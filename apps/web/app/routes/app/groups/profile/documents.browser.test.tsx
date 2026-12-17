@@ -1,6 +1,7 @@
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import { getByCss } from "../../../../../test/locators";
+import { forgetDeviceFiles } from "~/lib/documents/deviceFiles";
 import { documentHandlers, newDocumentStore, sealDocument } from "./documentsWorld";
 import { openProfile } from "./profileWorld";
 
@@ -22,6 +23,9 @@ const SEEDS = [
 
 const rowOf = (id: string) => getByCss(`[data-document="${id}"]`);
 const names = () => [...document.querySelectorAll("[data-document-name]")].map((el) => el.textContent);
+
+// Decrypted previews are kept in memory: each test starts without the last one's.
+beforeEach(() => forgetDeviceFiles());
 
 afterEach(() => {
   vi.restoreAllMocks();

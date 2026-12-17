@@ -1,4 +1,5 @@
-import type { OutgoingMessage } from "./senders";
+import type * as Data from "@caretook/data";
+import type { OutgoingMessage, Sender } from "./senders";
 
 import {
   appSettingSchema,
@@ -19,13 +20,34 @@ import {
 import { calendar, emails } from "@caretook/data/i18n/server";
 import { DETAILS_CONSENT_VERSION, memberCalendarSettingSchema } from "@caretook/data/schema";
 import { randomUUID } from "node:crypto";
-import { eq, inArray } from "drizzle-orm";
-import { beforeEach, describe, expect, it } from "vitest";
+import { eq, inArray, sql } from "drizzle-orm";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createGroup, createUser, ok, system } from "../../data/test/fixtures";
-import { deliverDue } from "./outbox";
+import { deliverDue, notify } from "./outbox";
 import { handleReminderUnsubscribe, sweepReminders } from "./reminders";
 import { createMemorySender } from "./senders";
 import { addDays, dayInZone, zonedInstant } from "@caretook/data/domain";
+
+// A hook that runs right after the sweep reads its inputs, in its transaction:
+// a change committed there lands between that read and what the sweep does next.
+const afterSweepRead = vi.hoisted(() => ({ run: null as (() => Promise<unknown>) | null }));
+vi.mock("@caretook/data", async (importOriginal) => {
+  const data = await importOriginal<typeof Data>();
+  return {
+    ...data,
+    calendarReminderService: {
+      ...data.calendarReminderService,
+      reminderInputs: async (args: Parameters<typeof data.calendarReminderService.reminderInputs>[0]) => {
+        const read = await data.calendarReminderService.reminderInputs(args);
+        await afterSweepRead.run?.();
+        return read;
+      },
+    },
+  };
+});
+afterEach(() => {
+  afterSweepRead.run = null;
+});
 
 // The reminder sweep on the test database, with the
 // memory sender: a send goes once however often the cron runs, a moved
@@ -424,5 +446,145 @@ describe("sweepReminders", { timeout: 30_000 }, () => {
     const { sent } = await sweep(HOUR_BEFORE);
     expect(to(sent, ana.user.email)).toHaveLength(1);
     expect(to(sent, ben.user.email)).toEqual([]);
+  });
+});
+
+// A detailed reminder whose first send failed is retried for a while: by then
+// its member may have lost access, consent or their reminders, or the owners
+// may have kept details in. The retry must not send it.
+describe("a queued reminder after its member's access or consent ends", { timeout: 30_000 }, () => {
+  type World = Awaited<ReturnType<typeof setup>>;
+  const revocations: [string, (w: World) => Promise<unknown>][] = [
+    ["leaves the group", (w) => careGroupMemberService.leave(w.ben.ctx, w.group.id)],
+    [
+      "withdraws details consent",
+      (w) => calendarSettingService.update(w.ben.ctx, w.group.id, { detailsConsent: false }),
+    ],
+    [
+      "turns reminders off",
+      (w) => calendarSettingService.update(w.ben.ctx, w.group.id, { remindersOn: false }),
+    ],
+    [
+      "unsubscribes",
+      (w) =>
+        calendarSettingService.unsubscribeReminders(
+          calendarSettingService.unsubscribeToken(w.ben.user.id, w.group.id)!,
+        ),
+    ],
+    [
+      "has details turned off by an owner",
+      (w) => calendarSettingService.setDetailsAllowed(w.ana.ctx, w.group.id, false),
+    ],
+  ];
+
+  const consent = { detailsConsent: true, detailsConsentVersion: DETAILS_CONSENT_VERSION };
+
+  /** Ben's 1 h reminder (detailed unless `plain`), queued and failed once: the row's id. */
+  const failedOnce = async (w: World, { plain = false } = {}) => {
+    await w.remindersOn(w.ben, { reminderLeads: [60], ...(plain ? {} : consent) });
+    await w.addAppointment();
+    const res = await sweepReminders(HOUR_BEFORE, { deliver: false });
+    if (isError(res)) throw new Error(String(res.code));
+    const rows = await getDb().select().from(outbox).where(inArray(outbox.id, res.ids));
+    const id = rows.find((row) => row.recipient === w.ben.user.email)!.id;
+    const failing = createMemorySender({ fail: () => true });
+    ok(await deliverDue({ ids: [id], sender: failing }));
+    expect(failing.sent).toEqual([]);
+    return id;
+  };
+
+  const retryNow = (id: string) =>
+    getDb()
+      .update(outbox)
+      .set({ nextAttemptAt: sql`now()` })
+      .where(eq(outbox.id, id));
+
+  it.each(revocations)("sends nothing once the member %s", async (_, revoke) => {
+    const w = await setup();
+    const id = await failedOnce(w);
+    const [queued] = await getDb().select().from(outbox).where(eq(outbox.id, id));
+    expect(queued?.status).toBe("pending");
+    expect(queued?.text).toContain("Riverside Clinic");
+
+    ok(await revoke(w));
+    await retryNow(id);
+    const sender = createMemorySender();
+    ok(await deliverDue({ ids: [id], sender }));
+    expect(sender.sent).toEqual([]);
+    const [row] = await getDb().select().from(outbox).where(eq(outbox.id, id));
+    expect(row?.status).toBe("skipped");
+    expect(row?.text).not.toContain("Riverside Clinic");
+  });
+
+  // Withdrawing consent ends details, not the reminder: a plain one queued
+  // before the member agreed, or a detailed one, goes on the next sweep, plain.
+  it.each([
+    ["plain", true],
+    ["detailed", false],
+  ])(
+    "still sends a queued %s reminder, without details, once the member withdraws consent",
+    async (_, plain) => {
+      const w = await setup();
+      const id = await failedOnce(w, { plain });
+      if (plain) ok(await calendarSettingService.update(w.ben.ctx, w.group.id, consent));
+      await retryNow(id);
+
+      ok(await calendarSettingService.update(w.ben.ctx, w.group.id, { detailsConsent: false }));
+      const mine = to((await sweep(plus(HOUR_BEFORE, 1))).sent, w.ben.user.email);
+      expect(mine).toHaveLength(1);
+      for (const part of [mine[0]!.subject, mine[0]!.text, mine[0]!.html]) {
+        expect(part).not.toContain("Dialysis");
+        expect(part).not.toContain("Riverside");
+      }
+    },
+  );
+
+  it("resends without details when consent is withdrawn after the sweep read it", async () => {
+    const w = await setup();
+    const id = await failedOnce(w);
+    await retryNow(id);
+    afterSweepRead.run = async () => {
+      afterSweepRead.run = null;
+      ok(await calendarSettingService.update(w.ben.ctx, w.group.id, { detailsConsent: false }));
+    };
+    await sweep(plus(HOUR_BEFORE, 1));
+    // The row the withdrawal set aside, queued again by that same sweep: plain.
+    const [row] = await getDb().select().from(outbox).where(eq(outbox.id, id));
+    expect(row?.text).not.toBe("");
+    for (const part of [row!.subject, row!.text, row!.html]) {
+      expect(part).not.toContain("Dialysis");
+      expect(part).not.toContain("Riverside");
+    }
+  });
+
+  it("sends nothing claimed in the same sweep once it's revoked mid-sweep", async () => {
+    const w = await setup();
+    const id = await failedOnce(w);
+    // An unrelated message claimed first: while it goes out, the member withdraws consent.
+    const first = ok(
+      await notify("testMessage", {
+        to: w.ana.user.email,
+        data: { name: "Ana", message: "First in line" },
+        idempotencyKey: `test:${randomUUID()}`,
+        deliver: false,
+      }),
+    );
+    await getDb()
+      .update(outbox)
+      .set({ nextAttemptAt: sql`now() - interval '1 hour'` })
+      .where(eq(outbox.id, first.id));
+    await retryNow(id);
+    const memory = createMemorySender();
+    const sender: Sender = {
+      name: "memory",
+      send: async (message) => {
+        if (message.to === w.ana.user.email)
+          ok(await calendarSettingService.update(w.ben.ctx, w.group.id, { detailsConsent: false }));
+        return memory.send(message);
+      },
+    };
+    ok(await deliverDue({ ids: [first.id, id], sender }));
+    expect(to(memory.sent, w.ben.user.email)).toEqual([]);
+    expect(to(memory.sent, w.ana.user.email)).toHaveLength(1);
   });
 });

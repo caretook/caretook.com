@@ -78,7 +78,7 @@ describe("medications, in English and Spanish", () => {
     ]);
     expect(both((w) => passLabel({ name: " " }, w))).toEqual(["Removed med time", "Ronda eliminada"]);
     expect(both((w) => m.scheduleZoneNote("America/New_York", ZONE, w))).toEqual([
-      "Times are New York time",
+      "Times are in New York time",
       "Las horas son las de New York",
     ]);
   });

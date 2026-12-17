@@ -10,6 +10,7 @@ export default {
     header: { born: "Nació el {{date}}" },
     sections: {
       basics: "Datos básicos",
+      location: "Ubicación",
       note: "Nota para ayudantes",
       contact: "Contacto",
       insurance: "Seguro",
@@ -18,16 +19,26 @@ export default {
     },
     empty: {
       basics: "Aún no se ha agregado nada.",
+      location: "Aún no hay una ubicación.",
       note: "Aún no hay una nota. Agrega lo que debería saber quien ayude, por ejemplo cómo oye o cómo se desplaza.",
-      contact: "Aún no hay teléfono, correo ni dirección.",
+      contact: "Aún no hay teléfono ni correo.",
       insurance: "Aún no hay planes de seguro.",
       emergency: "Aún no hay contactos de emergencia.",
     },
     edit: {
       profile: "Editar perfil",
+      location: "Editar ubicación",
       contact: "Editar contacto",
       insurance: "Editar seguro",
       emergency: "Editar contactos de emergencia",
+    },
+    location: {
+      address: "Dirección",
+      street: "Calle y número",
+      city: "Ciudad",
+      state: "Estado",
+      zip: "Código postal",
+      timeZone: "Zona horaria",
     },
     insurance: {
       memberId: "ID de afiliado",
@@ -41,7 +52,7 @@ export default {
       add: "Agregar un plan",
       most: "El máximo es {{limit}} planes",
     },
-    contactForm: { mobile: "Celular", email: "Correo electrónico", address: "Dirección" },
+    contactForm: { mobile: "Celular", email: "Correo electrónico" },
     basicsForm: {
       name: "Nombre",
       preferredName: "Nombre preferido",
@@ -50,8 +61,6 @@ export default {
       notSet: "Sin definir",
       note: "Nota para ayudantes",
       noteHelp: "Lo que debería saber quien ayude, por ejemplo “oye poco del lado izquierdo; usa andador”.",
-      timeZone: "Zona horaria: {{zone}}",
-      changeZone: "Cambiar en la configuración del grupo",
     },
     vitals: {
       caption: "Promedio de las lecturas de los últimos {{first}} y {{second}} días",
@@ -164,6 +173,7 @@ export default {
         saved: "Guardado en este dispositivo. Se subirá cuando vuelvas a tener conexión.",
         remove: "Quitar",
         removeLabel: "Quitar {{name}}",
+        refusedFile: "{{name}}: {{reason}}",
         refused: {
           groupFull: "No se subió: el almacenamiento de este grupo de cuidado está lleno.",
           personFull: "No se subió: ya usaste todo tu almacenamiento.",

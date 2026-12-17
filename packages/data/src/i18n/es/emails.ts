@@ -85,6 +85,24 @@ export default {
       footer:
         "El enlace funciona una sola vez, y el enlace y el código funcionan durante cinco minutos. Si no los pediste, puedes ignorar este correo: nadie puede iniciar sesión sin ellos.",
     },
+    demoLink: {
+      first: {
+        subject: "Tu demostración de Caretook está lista",
+        preview: "Abre la demostración y explórala. No necesitas contraseña.",
+        body: "Aquí tienes tu enlace a la demostración de Caretook. Inicia tu sesión sin contraseña y te muestra familias inventadas que puedes explorar y cambiar.",
+        footer: "Este enlace funciona durante una hora. Si no lo pediste, puedes ignorar este correo.",
+      },
+      back: {
+        subject: "Tu enlace para volver a la demostración de Caretook",
+        preview: "Abre la demostración de nuevo. No necesitas contraseña.",
+        body: "Aquí tienes un enlace nuevo a tu demostración de Caretook. Inicia tu sesión sin contraseña.",
+        footer:
+          "Este enlace funciona una sola vez, durante cinco minutos. Si no lo pediste, puedes ignorar este correo.",
+      },
+      button: "Abrir la demostración",
+      deleted:
+        "Por favor, no escribas información de salud real: cuenta con que todo en la demostración se borre cada pocos días.",
+    },
     reminder: {
       subject: "{{summary}} · {{when}}",
       place: "En {{place}}",

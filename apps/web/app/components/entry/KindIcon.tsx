@@ -1,30 +1,46 @@
 import type { TimelineEntryKind } from "@caretook/data/schema";
-import type { MouseEvent } from "react";
+import type { MouseEvent, ReactElement } from "react";
+import type { EntryMedication } from "~/lib/medications/medicationEntries";
 
 import { entries, labelWords } from "@caretook/data/i18n";
 import { entryKind } from "@caretook/data/labels/timeline";
 import { createContext, useContext } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
+import { MedicationTypeIcon } from "~/components/medications/MedicationTypePill";
 import { MemberAvatar } from "~/components/members";
-import { IconChip, toast, useLatestSearch } from "~/components/ui";
+import { PageSearchContext } from "~/components/shell";
+import { IconChip, toast, useLatestSearchFrom } from "~/components/ui";
 import { Tooltip } from "~/components/ui/tooltip";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { KIND_META } from "~/lib/timeline/entryDisplay";
 import { setAuthor, setKind } from "~/lib/timeline/timelineFilters";
+import { sheetlessSearch } from "~/lib/timeline/urls";
 
-/** A round icon for an entry's kind. Decorative: the kind is also given as text. */
+/**
+ * A round icon for an entry's kind. Decorative: the kind is also given as
+ * text. A dose whose live `medication` is known shows that medication's own
+ * icon (`MedicationTypeIcon`, B-2510); otherwise the kind's.
+ */
 export function KindIcon({
   kind,
   size = "md",
   title,
+  medication,
 }: {
   kind: TimelineEntryKind;
   size?: "sm" | "md";
+  medication?: EntryMedication | null;
   /** The hover text, when the icon is inside a control that does something. Default: the kind. */
   title?: string;
 }) {
   const label = labelWords({ entryKind }, kind, useWords());
+  if (kind === "dose" && medication && !medication.deletedAt)
+    return (
+      <span aria-hidden="true" title={title ?? label} className="inline-flex shrink-0" data-dose-icon="">
+        <MedicationTypeIcon decorative type={medication.type} size={size === "sm" ? "size-6" : "size-8"} />
+      </span>
+    );
   const { Icon, accent, look } = KIND_META[kind];
   return <IconChip icon={Icon} accent={accent} look={look} size={size} title={title ?? label} />;
 }
@@ -43,6 +59,22 @@ export type ShowOnlyLinks = {
 
 export const ShowOnlyContext = createContext<ShowOnlyLinks>({ kind: setKind, author: setAuthor });
 
+/** Reads the page's search from the location: a filter link outside the /app frame (component tests). */
+function LocatedSearch({ children }: { children: (search: string) => ReactElement }) {
+  return children(sheetlessSearch(useLocation().search));
+}
+
+/**
+ * Renders `children` with the page's search (a sheet's own parameters left
+ * out): the frame's (`PageSearchContext`), which a sheet opening leaves the
+ * same, so the link renders again only when the search changes; outside the
+ * frame, the location's.
+ */
+function WithPageSearch({ children }: { children: (search: string) => ReactElement }) {
+  const search = useContext(PageSearchContext);
+  return search === null ? <LocatedSearch>{children}</LocatedSearch> : children(search);
+}
+
 /**
  * A show-only link's target and its click: where it leads (where you are,
  * when that already shows), and on a tap that changes what shows, a toast
@@ -51,9 +83,8 @@ export const ShowOnlyContext = createContext<ShowOnlyLinks>({ kind: setKind, aut
  * while a newer one is on its way (a day jump still loading) goes by that one
  * instead, so it keeps the day.
  */
-function useShowOnly(lead: (search: string) => string, message: string) {
-  const { search } = useLocation();
-  const latestSearch = useLatestSearch();
+function useShowOnly(search: string, lead: (search: string) => string, message: string) {
+  const latestSearch = useLatestSearchFrom(search);
   const navigate = useNavigate();
   const { restore } = useContext(ShowOnlyContext);
   return {
@@ -64,7 +95,7 @@ function useShowOnly(lead: (search: string) => string, message: string) {
       const changes = after !== before;
       if (changes && restore) toast({ message, undo: () => restore(before) });
       const newTab = event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
-      if (newTab || before === search) return;
+      if (newTab || sheetlessSearch(before) === search) return;
       event.preventDefault();
       // Already showing: let what's on its way arrive.
       if (changes) void navigate({ search: after }, { replace: true, preventScrollReset: true });
@@ -93,11 +124,26 @@ const NAME_PRESS = "motion-press -mx-1 rounded-sm px-1 hover:bg-base-300 active:
  * on it filters and a tap anywhere else opens the entry. When that kind is
  * already showing, the link goes where you already are.
  */
-export function KindFilterLink({ kind, size = "md" }: { kind: TimelineEntryKind; size?: "sm" | "md" }) {
+export function KindFilterLink(props: KindFilterLinkProps) {
+  return <WithPageSearch>{(search) => <KindFilterLinkAt {...props} search={search} />}</WithPageSearch>;
+}
+
+type KindFilterLinkProps = {
+  kind: TimelineEntryKind;
+  size?: "sm" | "md";
+  medication?: EntryMedication | null;
+};
+
+function KindFilterLinkAt({
+  kind,
+  size = "md",
+  medication,
+  search,
+}: KindFilterLinkProps & { search: string }) {
   const t = useText(entries);
   const label = t(`showOnly.${kind}`);
   const links = useContext(ShowOnlyContext);
-  const link = useShowOnly((search) => links.kind(search, kind), t(`showingOnly.${kind}`));
+  const link = useShowOnly(search, (from) => links.kind(from, kind), t(`showingOnly.${kind}`));
   return (
     <Link
       {...link}
@@ -106,7 +152,7 @@ export function KindFilterLink({ kind, size = "md" }: { kind: TimelineEntryKind;
       aria-label={label}
       className={`${FILTER_FOCUS} inline-flex shrink-0 ${CIRCLE_PRESS}`}
     >
-      <KindIcon kind={kind} size={size} title={label} />
+      <KindIcon kind={kind} size={size} title={label} medication={medication} />
     </Link>
   );
 }
@@ -120,22 +166,29 @@ export function KindFilterLink({ kind, size = "md" }: { kind: TimelineEntryKind;
  * name) on hover and keyboard focus; without, the name as text (a card's
  * footer), which needs no tooltip.
  */
-export function AuthorFilterLink({
-  userId,
-  name,
-  circle,
-  image,
-}: {
+export function AuthorFilterLink(props: AuthorFilterLinkProps) {
+  return <WithPageSearch>{(search) => <AuthorFilterLinkAt {...props} search={search} />}</WithPageSearch>;
+}
+
+type AuthorFilterLinkProps = {
   userId: string;
   name: string;
   circle?: boolean;
   /** Their picture, for the circle and the tooltip. */
   image?: string | null;
-}) {
+};
+
+function AuthorFilterLinkAt({
+  userId,
+  name,
+  circle,
+  image,
+  search,
+}: AuthorFilterLinkProps & { search: string }) {
   const t = useText(entries);
   const links = useContext(ShowOnlyContext);
   const link = {
-    ...useShowOnly((search) => links.author(search, userId), t("showingOnly.author", { name })),
+    ...useShowOnly(search, (from) => links.author(from, userId), t("showingOnly.author", { name })),
     replace: true,
     preventScrollReset: true,
     "aria-label": t("showOnly.author", { name }),

@@ -1,8 +1,19 @@
-import { DEFAULT_UNITS } from "@caretook/data/schema";
-import { describe, expect, it } from "vitest";
-import { entryContentFromForm, entryUpdateFromForm, parseUnits, vitalInputName } from "./entryFormData";
+import type { NutritionDetails, UnitChoices } from "@caretook/data/schema";
 
-const METRIC = { temperature: "c", weight: "kg", glucose: "mg/dL", volume: "mL" } as const;
+import { DEFAULT_UNITS, timelineEntryContentZSchema } from "@caretook/data/schema";
+import { describe, expect, it } from "vitest";
+import { invalid } from "../../../../lib/core/api";
+import {
+  amountInputValue,
+  entryContentFromForm,
+  entryUpdateFromForm,
+  parseUnits,
+  storedAmountName,
+  vitalInputName,
+} from "./entryFormData";
+import { amountIssue, issueFor } from "./formIssues";
+
+const METRIC = { temperature: "c", weight: "kg", glucose: "mg/dL", volume: "mL", energy: "kcal" } as const;
 const WHEN = "2026-11-17T10:00:00-08:00[America/Los_Angeles]";
 const form = (fields: Record<string, string>) => {
   const f = new FormData();
@@ -105,6 +116,74 @@ describe("entryContentFromForm", () => {
       { type: "urineOutput", value: null },
       { type: "heartRate", value: null },
     ]);
+  });
+});
+
+describe("a nutrition entry", () => {
+  const IMPERIAL: UnitChoices = { ...METRIC, volume: "fl oz", energy: "kJ" };
+  const nutrition = (fields: Record<string, string>, units: UnitChoices = IMPERIAL) =>
+    entryContentFromForm(form({ kind: "nutrition", occurredAt: WHEN, ...fields }), units);
+  /** The fields a save refuses, as the form gets them. */
+  const issuesOf = (content: unknown) => {
+    const parsed = timelineEntryContentZSchema.safeParse(content);
+    return parsed.success ? [] : invalid("", parsed.error).issues;
+  };
+
+  it("builds a food's portion, with typed kJ stored as kcal and blank energy as none", () => {
+    const content = nutrition({ item: "food", title: " Lunch ", portion: "half", energy: "2092" });
+    expect(content).toMatchObject({ kind: "nutrition", title: "Lunch" });
+    expect(content.details).toMatchObject({ item: "food", portion: "half" });
+    expect((content.details as { energy: number }).energy).toBeCloseTo(500, 5);
+    expect(issuesOf(content)).toEqual([]);
+
+    const plain = nutrition({ item: "food", title: "", portion: "all", energy: "" });
+    expect(plain.title).toBeNull();
+    expect(plain.details).toEqual({ item: "food", portion: "all", energy: null });
+    expect(issuesOf(plain)).toEqual([]);
+  });
+
+  it("builds a drink's amount, typed in fl oz, stored in mL", () => {
+    const content = nutrition({ item: "drink", title: "Water", volume: "8" });
+    expect(content.details).toMatchObject({ item: "drink" });
+    expect((content.details as { volume: number }).volume).toBeCloseTo(236.588, 3);
+    expect(issuesOf(content)).toEqual([]);
+  });
+
+  it("refuses a food with no portion and a drink with no amount, on their own fields", () => {
+    const food = issuesOf(nutrition({ item: "food", energy: "100" }));
+    expect(food.map((i) => i.path)).toEqual(["details.portion"]);
+    expect(issueFor(food, "details.portion")).toBeDefined();
+    expect(issueFor(food, "details.portion")).not.toBe(food[0]!.message);
+
+    const drink = issuesOf(nutrition({ item: "drink", volume: "" }));
+    expect(drink.map((i) => i.path)).toEqual(["details.volume"]);
+    // The range is said in the unit the form showed: 5000 mL is about 169 fl oz.
+    expect(amountIssue(drink, "volume", IMPERIAL)).toContain("169");
+    expect(amountIssue(drink, "energy", IMPERIAL)).toBeUndefined();
+  });
+
+  it.each<[string, NutritionDetails]>([
+    ["a food", { item: "food", portion: "threeQuarters", energy: 610 }],
+    ["a drink", { item: "drink", volume: 240 }],
+  ])("round-trips %s through an edit shown in the user's units", (_, stored) => {
+    // What the form shows for the stored details, posted back as it was.
+    const fields: Record<string, string> = { item: stored.item, title: "Snack" };
+    if (stored.item === "food") {
+      fields.portion = stored.portion;
+      fields.energy = amountInputValue("energy", stored.energy, IMPERIAL);
+      fields[storedAmountName("energy")] = String(stored.energy);
+    } else {
+      fields.volume = amountInputValue("volume", stored.volume, IMPERIAL);
+      fields[storedAmountName("volume")] = String(stored.volume);
+    }
+    const update = entryUpdateFromForm(form({ kind: "nutrition", occurredAt: WHEN, ...fields }), IMPERIAL);
+    expect(update.details).toEqual(stored);
+    expect(update.title).toBe("Snack");
+  });
+
+  it("takes a changed amount as typed, not the stored one", () => {
+    const content = nutrition({ item: "drink", volume: "10", [storedAmountName("volume")]: "240" });
+    expect((content.details as { volume: number }).volume).toBeCloseTo(295.735, 3);
   });
 });
 

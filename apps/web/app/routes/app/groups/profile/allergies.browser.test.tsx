@@ -95,7 +95,7 @@ describe("the section", () => {
     async (role) => {
       await open(role, { fixtures: [LATEX, PENICILLIN, GONE] });
       await expect.poll(() => section().rows).toEqual(["Penicillin (hives, severe)", "Latex (mild)"]);
-      expect(sections().slice(0, 3)).toEqual(["basics", "allergies", "conditions"]);
+      expect(sections().slice(0, 4)).toEqual(["basics", "location", "allergies", "conditions"]);
       expect(section()).toMatchObject({
         state: "recorded",
         severe: ["Penicillin (hives, severe)"],

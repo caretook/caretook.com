@@ -1,31 +1,29 @@
 import type { LocalTodo, TodoLink } from "~/lib/todos/todos.sync";
 
 import { todos as todoText } from "@caretook/data/i18n";
-import { UserRound } from "lucide-react";
-import { Link } from "react-router";
-import { Badge, Message, Section, TITLE_SECTION } from "~/components/ui";
-import { appUrls } from "~/lib/app-shell/appUrls";
+import { useMemo, useRef } from "react";
+import { Message, Section, TITLE_SECTION } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
 import { useText } from "~/lib/i18n/useText";
-import { useWords } from "~/lib/i18n/useWords";
 import { linkOf } from "~/lib/todos/todos.sync";
-import { TodoClaim } from "./TodoClaim";
+import { todoTrees } from "~/lib/todos/todoTreeView";
 import { mayAddTodo, TodoQuickAdd } from "./TodoQuickAdd";
-import { TodoTick } from "./TodoTick";
+import { TodoTree } from "./TodoTree";
 import { useLinkedTodos } from "./useLinkedTodos";
-import { useQuickAddChains } from "./useQuickAddChains";
+import { useFoldFrom, useTickHold, withTicked } from "./useTickHold";
 import { useTodoTick } from "./useTodoTick";
-import { canCompleteTodo, todoState, assigneeLabel, dueText } from "@caretook/data/domain";
 
 /**
- * The open todos linked to this provider, medication or appointment (todos
- * PRD): each with its tick (for whoever may complete it; Undo in the
- * toast for about 10 s), its title opening the todo, its due line and assignee (or,
- * for any role, the control to take it: `TodoClaim`). Writers
- * get the full quick add (a todo linked here) under the list, even while
- * it's empty (one steady section, so the field keeps focus as the first
- * one lists), and each open row's compact one (a subtask, linked here too,
- * so it lists here); readers see nothing while there are none.
+ * The open todos linked to this provider or medication, as the
+ * shared `TodoTree` (B-2339): each with its steps under it (done ones struck
+ * in place), in list order, each row the Todos page's (tick for whoever may
+ * complete it, a parent's running down its steps; Undo in the toast; the
+ * claim; writers' ⋯ with Add step). A linked step whose parent isn't linked
+ * stands on its own with "Part of" (`useLinkedTodos`). A ticked tree holds,
+ * done, then folds away (B-2427). Writers get the full quick add (a todo
+ * linked here) under the list, even while it's empty (one steady section,
+ * so the field keeps focus as the first one lists); a step added here is
+ * linked here too. Readers see nothing while there are none.
  *
  * `band`: on a banded page (a provider's, a medication's) it is a `Section`
  * of its own; without it, a plain section. An entry's page has its own
@@ -42,76 +40,45 @@ export function LinkedTodos({
 }) {
   const group = useGroup();
   const t = useText(todoText);
-  const words = useWords();
-  const { todos, nameOf, now, timeZone, shown } = useLinkedTodos(link);
+  const { todos, now, timeZone, nameOf, imageOf, progressOf, tagsOf, parentOf } = useLinkedTodos(link);
   const { complete, reopen, busy, error } = useTodoTick(group.id);
-  const chainOf = useQuickAddChains(todos);
+  const live = useMemo(() => todoTrees(todos, { now, timeZone }), [todos, now, timeZone]);
+  const tickHold = useTickHold(group.id, live);
+  const { ticked } = tickHold;
+  const trees = useMemo(
+    () => (ticked.size ? tickHold.shown.map((tree) => withTicked(tree, ticked)) : tickHold.shown),
+    [tickHold.shown, ticked],
+  );
+  const listRef = useRef<HTMLDivElement>(null);
+  useFoldFrom(listRef, tickHold.leaving);
   const { id } = linkOf(link);
   const writer = mayAddTodo(group.role);
-  if (!shown && !writer) return null;
+  if (!trees.length && !writer) return null;
 
-  const tick = (todo: LocalTodo, done: boolean) => void (done ? complete(todo) : reopen(todo));
+  const tick = (todo: LocalTodo, done: boolean) =>
+    tickHold.hold(todo, done, () => (done ? complete(todo) : reopen(todo)));
   const list = (
     <>
-      {todos.length > 0 && (
-        <ul
-          className="rounded-box border-base-300 bg-base-100 divide-base-200 divide-y border px-3"
-          aria-label={t("linked.list")}
-        >
-          {todos.map((todo) => {
-            const state = todoState(todo, now, timeZone);
-            const assignee = assigneeLabel(todo, nameOf, words);
-            return (
-              <li
-                key={todo.id}
-                className="flex items-start gap-3 py-2.5"
-                data-todo={todo.id}
-                data-todo-state={state}
-              >
-                {canCompleteTodo({ role: group.role, userId: group.userId, todo: todo }) ? (
-                  <TodoTick
-                    title={todo.title}
-                    done={!!todo.doneAt}
-                    disabled={busy}
-                    onChange={(done) => tick(todo, done)}
-                  />
-                ) : (
-                  <span className="w-6 shrink-0" aria-hidden="true" />
-                )}
-                <div className="min-w-0 flex-1">
-                  <Link
-                    to={appUrls.todo(group.id, todo.id)}
-                    className="link-hover block font-medium break-words"
-                    data-todo-title
-                  >
-                    {todo.title}
-                  </Link>
-                  <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
-                    <span className={state === "overdue" ? "text-error-ink" : "text-muted"} data-todo-due>
-                      {dueText(todo, now, timeZone, words)}
-                    </span>
-                    <TodoClaim todo={todo} nameOf={nameOf} compact>
-                      <Badge
-                        icon={assignee.type === "name" ? UserRound : undefined}
-                        className="whitespace-nowrap"
-                        data-todo-assignee={assignee.type}
-                      >
-                        {assignee.label}
-                      </Badge>
-                    </TodoClaim>
-                  </div>
-                  <TodoQuickAdd
-                    parent={todo}
-                    ancestors={chainOf(todo)}
-                    link={link}
-                    form="compact"
-                    className="mt-1"
-                  />
-                </div>
-              </li>
-            );
-          })}
-        </ul>
+      {trees.length > 0 && (
+        <div ref={listRef} data-todos-leaving={tickHold.leaving ? "" : undefined}>
+          <TodoTree
+            trees={trees}
+            adding
+            ticksLeave
+            link={link}
+            label={t("linked.list")}
+            className="rounded-box border-base-300 bg-base-100 divide-base-200 divide-y border px-3"
+            now={now}
+            timeZone={timeZone}
+            busy={busy}
+            onTick={tick}
+            nameOf={nameOf}
+            imageOf={imageOf}
+            progressOf={progressOf}
+            tagsOf={tagsOf}
+            parentOf={parentOf}
+          />
+        </div>
       )}
       <TodoQuickAdd link={link} form="full" />
       {error && <Message tone="error">{error}</Message>}

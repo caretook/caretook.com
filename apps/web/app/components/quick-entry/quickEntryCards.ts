@@ -19,6 +19,7 @@ import {
   doseWarningText,
   dueDoses,
   givenInBatch,
+  nutritionDetailsOf,
   similarSymptoms,
   symptomKey,
   symptomName,
@@ -521,6 +522,17 @@ export const editTarget = (
         state: state({
           kind: "symptom",
           details: { name: action.name, severity: action.severity ?? null },
+          body: action.note ?? null,
+          occurredAt: action.occurredAt,
+        }),
+      };
+    case "logNutrition":
+      return {
+        to: appUrls.newSheet(groupId, "nutrition", { search }),
+        state: state({
+          kind: "nutrition",
+          details: nutritionDetailsOf(action),
+          title: action.title ?? null,
           body: action.note ?? null,
           occurredAt: action.occurredAt,
         }),

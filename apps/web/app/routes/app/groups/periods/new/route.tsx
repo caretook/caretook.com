@@ -13,8 +13,7 @@ import { loadPlaceRows, usePlaceChoices } from "~/lib/care-periods/placeChoices"
 import { useClosePeriodSheet } from "../periodSheet";
 import { carePeriods } from "@caretook/data/i18n";
 import { useText } from "~/lib/i18n/useText";
-import { useWords } from "~/lib/i18n/useWords";
-import { scheduleZoneNote } from "@caretook/data/schema";
+import { useZoneNote } from "~/lib/profiles/useZoneNote";
 
 // Shared by web + native. `periods/new`: the add sheet, over the periods
 // page. It reads its prefills from the URL (a type, a start, date-only, a
@@ -45,12 +44,11 @@ export { shouldRevalidate } from "~/lib/core/revalidate";
 export default function NewPeriodSheet({ loaderData, params }: Route.ComponentProps) {
   const close = useClosePeriodSheet();
   const t = useText(carePeriods);
-  const words = useWords();
   const group = useGroup();
   const { search } = useLocation();
   const providers = usePlaceChoices(params.groupId, loaderData.placeRows);
   const timeZone = group.recipient?.timeZone ?? "UTC";
-  const zoneNote = scheduleZoneNote(timeZone, Intl.DateTimeFormat().resolvedOptions().timeZone, words);
+  const zoneNote = useZoneNote(timeZone);
   return (
     <Sheet guardChanges isOpen onOpenChange={(open) => !open && close()} title={t("form.addTitle")}>
       <PeriodForm

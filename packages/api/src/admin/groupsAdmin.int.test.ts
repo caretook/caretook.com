@@ -7,6 +7,7 @@ import {
   careGroupService,
   carePeriodSchema,
   careRecipientDetailsSchema,
+  careRecipientHomeAddressSchema,
   careRecipientSchema,
   getDb,
   isError,
@@ -241,6 +242,7 @@ describe("admin.groups reads", () => {
         carePeriodSchema,
         careRecipientSchema,
         careRecipientDetailsSchema,
+        careRecipientHomeAddressSchema,
       ]
         .flatMap((table) => Object.entries(table))
         .filter(([, column]) => !!column && typeof column === "object" && "columnType" in column)
@@ -251,6 +253,38 @@ describe("admin.groups reads", () => {
 
     // Opening it records a view before it answers.
     expect((await auditFor(group.id, "group.view")).map((e) => e.actor?.id)).toEqual([supportUser.id]);
+  });
+
+  it("lists a group's last activity as its detail gives it, else its creation", async () => {
+    const { api } = await staff("support");
+    const tag = tagOf();
+    const active = await tagged(`${tag}a`);
+    ok(
+      await timelineEntryService.create(active.owner.ctx, {
+        groupId: active.group.id,
+        kind: "note",
+        title: "A made-up note",
+        occurredAt: "2026-11-10T18:30:00.000Z",
+        timeZone: "America/Los_Angeles",
+      }),
+    );
+    // Every member gone and nothing in it: no activity at all.
+    const idle = await tagged(`${tag}b`);
+    ok(
+      await careGroupMemberModel.remove({
+        ...system,
+        filter: { groupId: { type: "eq", value: idle.group.id } },
+      }),
+    );
+
+    const listed = new Map((await api.admin.groups.search({ q: tag })).groups.map((g) => [g.id, g]));
+    const activeDetail = await api.admin.groups.get({ id: active.group.id });
+    expect(activeDetail.lastActivityAt).not.toBeNull();
+    expect(listed.get(active.group.id)!.lastActivityAt).toBe(activeDetail.lastActivityAt);
+
+    const idleDetail = await api.admin.groups.get({ id: idle.group.id });
+    expect(idleDetail.lastActivityAt).toBeNull();
+    expect(listed.get(idle.group.id)!.lastActivityAt).toBe(idleDetail.createdAt);
   });
 
   it("answers a 404 for an unknown group", async () => {

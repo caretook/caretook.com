@@ -1,5 +1,6 @@
 import { BRAND } from "../../../components/brand/name";
 
+import { layoutContentEs } from "../layout/content.es";
 import type { Translated } from "../sections/types";
 import type { HomeContent } from "./content";
 import { MARKETING_LINKS, waitlistPath } from "../site/pages";
@@ -13,9 +14,9 @@ import { HOME_PRICE_PROMISE_ES, PRICE_HEADLINE_ES } from "../site/price";
  */
 export const homeContentEs = {
   meta: {
-    title: `${BRAND.name}: ${BRAND.tagline}`,
+    title: `${BRAND.name}: ${BRAND.tagline} Un diario para quienes cuidan`,
     description:
-      "Caretook, el diario de cuidado compartido y gratuito: notas diarias, síntomas, signos vitales, medicamentos y visitas de un ser querido, en un lugar. En cualquier teléfono, incluso sin conexión.",
+      "Caretook, el diario de cuidado compartido y gratuito: notas diarias, síntomas, signos vitales, medicamentos y citas de un ser querido, en un lugar. En cualquier teléfono, incluso sin conexión.",
   },
 
   hero: {
@@ -23,9 +24,10 @@ export const homeContentEs = {
       descriptor: "Un diario de cuidado familiar, hecho por quienes ya lo han vivido.",
       link: ["hecho por", "quienes ya lo han vivido"],
     },
-    lead: "Cómo durmió, qué dijo el médico, qué medicamento cambió: anótalo una vez y todas las personas que ayudan pueden verlo. Nadie tiene que contar la historia tres veces.",
+    lead: "Cómo durmió, qué dijo el médico, qué medicamento cambió: anótalo una vez y todas las personas que ayudan pueden verlo. Nadie tiene que volver a contar la historia. Nada se pierde en el chat del grupo.",
     primary: { label: "Únete a la lista de espera", href: waitlistPath("es") },
-    secondary: { label: "¿Tienes un código de acceso?", href: MARKETING_LINKS.join },
+    secondary: { label: layoutContentEs.header.demo, href: MARKETING_LINKS.demo },
+    tertiary: { label: "¿Tienes un código de acceso?", href: MARKETING_LINKS.join },
   },
 
   tour: {
@@ -36,37 +38,48 @@ export const homeContentEs = {
       {
         id: "timeline",
         label: "Cronología",
-        body: ["Mira cómo fue el día, desde la presión de la mañana hasta la última visita."],
+        body: ["Mira cómo fue cada día, desde la presión de la mañana hasta la última cita."],
         image: {
           name: "timeline-rows",
-          alt: "La cronología de Grandma Edie: la tarjeta de Hoy con su última presión arterial, el próximo evento, los medicamentos de la noche y una tarea vencida, y después los registros de hoy.",
-        },
-      },
-      {
-        id: "medications",
-        label: "Medicamentos",
-        body: ["Consulta las dosis pendientes y marca cada una como dada, omitida o rechazada."],
-        image: {
-          name: "medications",
-          alt: "El horario de medicamentos de hoy de Grandma Edie: los horarios de Mañana y Noche, cada uno con un botón de Todo dado, unas gotas para los ojos a la hora de dormir y acetaminofén según necesidad.",
+          alt: "La cronología de Grandma Edie: una línea de hoy con una tarea vencida, su última presión arterial y el próximo evento, y después los registros de hoy.",
         },
       },
       {
         id: "planner",
         label: "Planificador",
-        body: ["Organiza citas y tareas en un solo lugar y mira quién se encarga de cada una."],
+        body: ["Organiza citas y tareas en un solo lugar, para que todos sepan quién hace qué."],
         image: {
           name: "planner",
-          alt: "La lista de próximos eventos del Planificador: las tareas de hoy y de mañana junto con un evento semanal de un grupo de caminata en el centro para personas mayores.",
+          alt: "La lista de próximos del Planificador, con tareas y eventos juntos: recoger víveres, fisioterapia y una cena en casa de la tía June hoy, y mañana una llamada a la farmacia y un control de cardiología, cada uno con quién se encarga.",
         },
       },
       {
         id: "jot",
         label: "Jot",
-        body: ["Escribe o di una frase y Jot la guarda como una nota."],
+        body: ["Dilo como lo escribirías en un mensaje. Jot lo guarda como una nota."],
         image: {
           name: "quick-entry",
-          alt: "Jot con una línea escrita, leída como dos registros para guardar: una nota sobre caminar hasta el buzón con el andador y una medición de presión arterial de 128/76.",
+          alt: "Jot con una línea escrita sobre caminar hasta el buzón con el andador y una presión arterial de 128/76, lista para guardarse como una nota.",
+        },
+      },
+      {
+        id: "medications",
+        label: "Medicamentos",
+        body: ["Ten claro qué toma y por qué, qué dosis sigue y quién dio la última."],
+        image: {
+          name: "medications",
+          alt: "El horario de medicamentos de hoy de Grandma Edie: la ronda de la mañana ya dada, con quién la dio, la de la noche a continuación con un botón de Todo dado, unas gotas para los ojos a la hora de dormir y acetaminofén según necesidad.",
+        },
+      },
+      {
+        id: "providers",
+        label: "Profesionales",
+        body: [
+          "Médicos, farmacias y ayudantes en una sola lista, con un botón para llamar, cómo llegar y tus notas.",
+        ],
+        image: {
+          name: "providers",
+          alt: "El directorio de profesionales de salud de Grandma Edie: su farmacia, médicos, consultorio de medicina familiar, auxiliar de salud en casa y hospital, cada uno con un botón para llamar.",
         },
       },
     ],
@@ -85,6 +98,23 @@ export const homeContentEs = {
     id: "free-for-families",
     heading: PRICE_HEADLINE_ES,
     body: HOME_PRICE_PROMISE_ES,
+  },
+
+  demoStart: {
+    title: "Prueba la demostración de Caretook",
+    intro:
+      "Una demostración privada con familias inventadas, solo para ti. Escribe tu correo electrónico y te enviaremos un enlace para abrirla.",
+    warning:
+      "Por favor, no escribas información de salud real: cuenta con que todo aquí se borre cada pocos días.",
+    email: "Correo electrónico",
+    joinWaitlist:
+      "Unirme a la lista de espera para recibir noticias cuando Caretook abra. Si no, SOLO recibirás el enlace a la demostración.",
+    submit: "Envíame un enlace",
+    sending: "Enviando…",
+    sentHeading: "Revisa tu bandeja de entrada",
+    ended:
+      "Tu sesión está cerrada. Es posible que la demostración se haya borrado o que tu sesión haya terminado. Escribe tu correo electrónico para abrirla de nuevo.",
+    sent: (address: string) => `Enviamos un enlace a ${address}. Ábrelo para empezar tu demostración.`,
   },
 
   waitlist: {

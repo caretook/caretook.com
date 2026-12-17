@@ -14,8 +14,8 @@ import { entryUrl, NOW, PLANNER_ROUTES } from "../planner/plannerWorld";
 // event their role may add, with what they typed. The role back before the
 // save, the repeat is back too, shown on its button. The clock is the Planner tests'.
 
-const TITLE = () => document.querySelector<HTMLInputElement>('main [data-region="title"] input');
-const PLACE = () => document.querySelector<HTMLInputElement>('main [data-region="place"] input');
+const TITLE = () => document.querySelector<HTMLTextAreaElement>('main [data-region="title"] textarea');
+const PLACE = () => document.querySelector<HTMLTextAreaElement>('main [data-region="place"] textarea');
 const EDITOR = () => document.querySelector<HTMLElement>(".ProseMirror");
 const REPEAT = () => document.querySelector<HTMLButtonElement>("main [data-repeat-button]");
 const REPEAT_TEXT = () => document.querySelector<HTMLElement>("main header [data-repeat-text]");

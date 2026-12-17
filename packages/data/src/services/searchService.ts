@@ -13,6 +13,7 @@ import {
   VITALS,
 } from "../db/schema";
 import { isError, newError } from "../errors";
+import { entryKind } from "../i18n/en/labels/timeline";
 import { careGroupModel } from "../models";
 import { generateQueryWhere } from "../models/base/queryHelpers";
 import { compactPending } from "./noteDocumentService";
@@ -60,6 +61,8 @@ export type SearchOptions = {
    * and medications come with the first page only.
    */
   cursor?: string | null;
+  /** Entries only: whether an entry's snippet may show its place (default true); what matches stays the same. */
+  placeInSnippet?: boolean;
 };
 
 export type SearchHit = {
@@ -86,17 +89,6 @@ export type SearchResult = {
 };
 
 const EMPTY: SearchResult = { entries: [], nextCursor: null, providers: [], medications: [] };
-
-/** What an entry is called when it has no title, symptom, vitals or medication. */
-const KIND_TITLES: Record<string, string> = {
-  note: "Note",
-  symptom: "Symptom",
-  event: "Event",
-  vital: "Vitals",
-  dose: "Dose",
-  medicationChange: "Medication change",
-  conditionChange: "Condition change",
-};
 
 /** A vital reading type → its label ("bloodPressure" → "Blood pressure"), as the device indexes it. */
 const VITAL_LABELS = JSON.stringify(Object.fromEntries(Object.entries(VITALS).map(([k, v]) => [k, v.label])));
@@ -150,7 +142,7 @@ const toHit = (type: ServerSearchItemType, row: HitRow): SearchHit => ({
   id: row.id,
   type,
   kind: row.kind,
-  title: row.title?.trim() || (row.kind ? (KIND_TITLES[row.kind] ?? row.kind) : ""),
+  title: row.title?.trim() || (row.kind ? ((entryKind as Record<string, string>)[row.kind] ?? row.kind) : ""),
   snippet: row.snippet?.replace(/\s+/g, " ").trim() ?? "",
   occurredAt: row.occurredAt,
   status: row.status,
@@ -160,7 +152,7 @@ const toHit = (type: ServerSearchItemType, row: HitRow): SearchHit => ({
 const searchEntries = async (
   ctx: ServiceContext,
   query: string,
-  { groupId, kinds, from, to, authorId }: SearchOptions,
+  { groupId, kinds, from, to, authorId, placeInSnippet = true }: SearchOptions,
   limit: number,
   cursor: SearchCursor | null,
 ) => {
@@ -247,7 +239,7 @@ const searchEntries = async (
             (SELECT string_agg(${VITAL_LABELS}::jsonb ->> (r.value->>'type'), ', ')
               FROM jsonb_array_elements(CASE WHEN jsonb_typeof(page.details->'readings') = 'array'
                 THEN page.details->'readings' END) AS r(value)) AS vitals,
-            concat_ws(E'\n', page.body, page.doc_text, page.details->>'note', page.details->>'stopNote', page.place)
+            concat_ws(E'\n', page.body, page.doc_text, page.details->>'note', page.details->>'stopNote', ${placeInSnippet ? sql`page.place` : sql`NULL`})
               AS text
           FROM page
         )

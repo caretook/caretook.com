@@ -328,7 +328,7 @@ describe("what never waits for an owner or admin without two-factor", () => {
       expect(await careGroup.updateRecipient({ groupId, preferredName: "Patty" })).toMatchObject({
         preferredName: "Patty",
       });
-      expect(await codesOf(careGroup.updateRecipientDetails({ groupId, address: "1 Example St" }))).toBe(
+      expect(await codesOf(careGroup.updateRecipientDetails({ groupId, email: "pat@example.com" }))).toBe(
         "ok",
       );
       expect(await codesOf(careGroup.updateOutsideContacts({ groupId, contacts: [] }))).toBe("ok");

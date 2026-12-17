@@ -31,7 +31,8 @@ import { todoSheetSections, todoSheetSpecs, todoSheetState } from "../todos/Todo
 // Past's sheet's By), the tags (`?tag=`, repeated: a section on Upcoming, a
 // chip carried to Past), who it's assigned to (`?who=`, the Todos tab's)
 // and the todo view (`?subtasks=own`): sections on Upcoming, carried to Past
-// and back, though Past ignores them. Pure, so web:unit tests it.
+// and back, though Past ignores them. Past has Upcoming's Show too, and its own By.
+// Pure, so web:unit tests it.
 
 /** What Upcoming lists: everything (nothing chosen), events only, or todos only. */
 export const UPCOMING_SHOWS = ["all", "event", "todos"] as const;
@@ -59,9 +60,9 @@ const idsOf = (params: URLSearchParams, param: string) => [
 ];
 
 /**
- * The Past tab's filters: past events only, so who logged them (`?author=`,
- * user ids) and the tags (`?tag=`, carried from Upcoming), each repeated for
- * several. One value reads as it always has.
+ * The Past tab's filters other than Show (past events and done todos): who
+ * logged them (`?author=`, user ids) and the tags (`?tag=`, carried from
+ * Upcoming), each repeated for several. One value reads as it always has.
  */
 export const parsePastFilters = (search: string): { authors: string[]; tags: string[] } => {
   const params = new URLSearchParams(search);
@@ -142,23 +143,22 @@ export const upcomingEntryFilters = ({
 
 type Named = { id: string; name: string };
 
+/** The Show section, Upcoming's and Past's: pick one, Events or Todos; nothing chosen is both. */
+export const showSheetSection = (words: Words = activeWords()): FilterSheetSection => ({
+  id: SHOW_PARAM,
+  title: labelWords({ filterName }, "show", words),
+  pick: "one",
+  options: (["event", "todos"] as const).map((id) => ({ id, label: words.of(planner)(`show.${id}`) })),
+});
+
 /**
- * Upcoming's filter sheet: Show (pick one: Events, Todos; nothing chosen is
- * both), then the Todos tab's sections (`todoSheetSections`): Assigned to,
- * Tag (when the group has tags), Subtasks.
+ * Upcoming's filter sheet: Show (`showSheetSection`), then the Todos tab's
+ * sections (`todoSheetSections`): Assigned to, Tag (when the group has tags), Subtasks.
  */
 export const upcomingSheetSections = (
   tags: readonly Named[],
   words: Words = activeWords(),
-): FilterSheetSection[] => [
-  {
-    id: SHOW_PARAM,
-    title: labelWords({ filterName }, "show", words),
-    pick: "one",
-    options: (["event", "todos"] as const).map((id) => ({ id, label: words.of(planner)(`show.${id}`) })),
-  },
-  ...todoSheetSections(tags, words),
-];
+): FilterSheetSection[] => [showSheetSection(words), ...todoSheetSections(tags, words)];
 
 /** Where each of Upcoming's sections lives in the URL. */
 export const upcomingSheetSpecs = (tags: readonly { id: string }[]): ListChoiceSpec[] => [
@@ -234,15 +234,15 @@ export const setShow = (search: string, show: UpcomingShow) => {
 };
 
 /**
- * The search a link carries to the Planner tab (Upcoming: what it shows,
- * every author, who, every tag and the todo view) or to Past (every author,
- * who, every tag and the view, so going back to Upcoming keeps them), never
- * anything else.
+ * The search a link carries to the Planner tab or to Past, the same both
+ * ways: what it shows (Show is on both), every author, who, every tag and the
+ * todo view (Past ignores the last two, but going back to Upcoming keeps
+ * them), never anything else.
  */
-export const tabSearch = (search: string, tab: "planner" | "past") => {
+export const tabSearch = (search: string) => {
   const { show, authors, tags, view, who } = parseUpcomingFilters(search);
   const out = new URLSearchParams();
-  if (tab === "planner" && show !== "all") out.set(show === "event" ? KIND_PARAM : SHOW_PARAM, show);
+  if (show !== "all") out.set(show === "event" ? KIND_PARAM : SHOW_PARAM, show);
   for (const id of authors) out.append(AUTHOR_PARAM, id);
   if (who !== DEFAULT_WHO) out.set(WHO_PARAM, who);
   for (const id of tags) out.append(TAG_PARAM, id);
@@ -267,14 +267,11 @@ export const upcomingShowOnly = {
 };
 
 /**
- * Where Past's row links lead (`ShowOnlyContext`): Past lists events only, so
- * a kind icon stays where it is; an avatar shows that one person (in place of
- * any others). Every `?tag=` and other filter stays.
+ * Where Past's row links lead (`ShowOnlyContext`): as Upcoming's, a kind icon
+ * to events only, an avatar to that one person (in place of any others).
+ * Every `?tag=` and other filter stays.
  */
-export const pastShowOnly = {
-  kind: (search: string) => search,
-  author: upcomingShowOnly.author,
-};
+export const pastShowOnly = upcomingShowOnly;
 
 /** What `showsEntry` reads of an entry's people (`readEntryPeople`'s result). */
 type EntryPeopleOn = { holds: (userId: string) => boolean; open: readonly OpenNeed[] };
@@ -325,25 +322,27 @@ export const emptyUpcomingText = (
   });
 };
 
-/** What an empty Past tab says, naming what is on. */
+/** What an empty Past tab says, by what Show is on (All: past events and done todos), naming what else is on. */
 export const emptyPastText = (
   authorName?: string | null,
   q = "",
   tagName?: string | null,
+  show: UpcomingShow = "all",
   words: Words = activeWords(),
 ) => {
   const author = authorName ?? "";
   const tag = tagName ?? "";
   const text = q.trim();
-  return words.of(planner)(`emptyPast.${emptyVariant(author, tag, text)}`, { author, tag, text });
+  return words.of(planner)(`emptyPast.${show}.${emptyVariant(author, tag, text)}`, { author, tag, text });
 };
 
 /** The search box's text from the URL (`?q=`, the timeline's parameter), normalized. */
 export const plannerQueryOf = (search: string) =>
   normalizeQuery(new URLSearchParams(search).get(QUERY_PARAM));
 
-/** The Past tab's end, once there's nothing older. */
-export const pastEndText = (words: Words = activeWords()) => words.of(planner)("pastEnd");
+/** The Past tab's end, once there's nothing older, by what Show is on. */
+export const pastEndText = (show: UpcomingShow = "all", words: Words = activeWords()) =>
+  words.of(planner)(`pastEnd.${show}`);
 
 /** Whether a navigation changed only the search box's text (the live queries follow it; the loader needn't run). */
 export const onlyQueryChanged = (current: URL, next: URL) => {

@@ -6,7 +6,13 @@ import { clockText } from "@caretook/data/domain";
 import { common, medicationPages, medications as medicationsText } from "@caretook/data/i18n";
 import { CheckCheck, Clock, Ellipsis, Pencil, Trash2 } from "lucide-react";
 import { Link, useFetcher } from "react-router";
-import { PASS_TONE, PassExtraDoseWarnings, PassUndoStatus, usePassLog } from "~/components/medications";
+import {
+  ActionsColumn,
+  PASS_TONE,
+  PassExtraDoseWarnings,
+  PassUndoStatus,
+  usePassLog,
+} from "~/components/medications";
 import { Badge, Button, EmptyState, LINK, List, ListRow, Menu, Message, SEPARATOR } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useGroup } from "~/lib/app-shell/group";
@@ -163,11 +169,6 @@ function PassRow({
               )}
             </span>
           </span>
-          {today && (
-            <Badge tone={PASS_TONE[today.state]} className="shrink-0" data-pass-badge="">
-              {passStateText(today, words)}
-            </Badge>
-          )}
         </p>
         {medications.length ? (
           <ul className="text-sm" aria-label={t("passes.inPass", { pass: pass.name })} data-pass-medications>
@@ -196,33 +197,44 @@ function PassRow({
         )}
         {today && <PassExtraDoseWarnings pass={today} timeZone={timeZone} className="mt-1" />}
       </div>
-      {canWrite && (
-        <div className="flex shrink-0 items-center gap-1 self-center">
-          {today && today.open.length > 0 && (
-            <Button
-              variant="primary"
-              size="sm"
-              icon={CheckCheck}
-              disabled={busy}
-              aria-label={givenAllLabel(today, words)}
-              data-given-all=""
-              onClick={() => void givenAll(today, { place: PASSES_UNDO })}
-            >
-              {meds("pass.givenAll")}
-            </Button>
-          )}
-          <Menu
-            label={t("passes.actions", { pass: pass.name })}
-            items={menu}
-            variant="ghost"
-            size="sm"
-            shape="square"
-            className="shrink-0"
-          >
-            <Ellipsis className="size-4" aria-hidden="true" />
-          </Menu>
-        </div>
-      )}
+      <ActionsColumn
+        status={
+          today && (
+            <Badge tone={PASS_TONE[today.state]} className="shrink-0" data-pass-badge="">
+              {passStateText(today, words)}
+            </Badge>
+          )
+        }
+        actions={
+          canWrite && (
+            <>
+              {today && today.open.length > 0 && (
+                <Button
+                  variant="primary"
+                  size="sm"
+                  icon={CheckCheck}
+                  disabled={busy}
+                  aria-label={givenAllLabel(today, words)}
+                  data-given-all=""
+                  onClick={() => void givenAll(today, { place: PASSES_UNDO })}
+                >
+                  {meds("pass.givenAll")}
+                </Button>
+              )}
+              <Menu
+                label={t("passes.actions", { pass: pass.name })}
+                items={menu}
+                variant="ghost"
+                size="sm"
+                shape="square"
+                className="shrink-0"
+              >
+                <Ellipsis className="size-5" aria-hidden="true" />
+              </Menu>
+            </>
+          )
+        }
+      />
       {error && (
         <Message tone="error" className="w-full pl-11">
           {error}

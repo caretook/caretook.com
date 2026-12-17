@@ -1,3 +1,4 @@
+import type { StepMove } from "@caretook/data/domain";
 import type { TodoContent, TodoUpdateInput } from "@caretook/data/schema";
 import type { ActionResult, Refusal } from "../core/api";
 import type { NoteDocParts } from "../live-notes/noteStart.sync";
@@ -29,6 +30,8 @@ import {
   isTodoCompleter,
   isTodoWriter,
   MAX_TODO_DEPTH,
+  movedPositions,
+  nextPosition,
   repeatColumnsFor,
   ROLLUP_METADATA,
   rollupOf,
@@ -47,6 +50,7 @@ import {
   groupFor,
   myGroupQuery,
   nowTimestamp,
+  readIn,
   readRows,
 } from "../timeline/timeline.sync";
 import { entryTodoRow } from "./entryTodos.sync";
@@ -67,8 +71,9 @@ import { entryTodoRow } from "./entryTodos.sync";
 /** A todo's row. `Loose`: optional, as rows from before those columns synced lack them. */
 export type TodoRow = Loose<
   DeviceRow<typeof todos>,
-  // Added through a member's AI assistant (connectors); repeating: the rule, anchor and chain; a subtask's parent.
-  "via" | "repeat_rule" | "repeat_starts_on" | "repeat_id" | "parent_id"
+  // Added through a member's AI assistant (connectors); repeating: the rule, anchor and chain; a subtask's
+  // parent; a step's place.
+  "via" | "repeat_rule" | "repeat_starts_on" | "repeat_id" | "parent_id" | "position"
 >;
 
 export type LocalTodo = {
@@ -98,6 +103,8 @@ export type LocalTodo = {
   repeatId: string | null;
   /** The todo it's a subtask of, or null for a top-level one. */
   parentId: string | null;
+  /** A step's place among its siblings (`compareSiblings`); null keeps the date order. */
+  position?: number | null;
   /** The assignee took it themselves (server-decided; a device's claim shows at once). */
   claimed: boolean;
 };
@@ -128,6 +135,7 @@ export const toTodo = (row: TodoRow): LocalTodo | null => {
     repeatStartsOn: row.repeat_starts_on ?? null,
     repeatId: row.repeat_id ?? null,
     parentId: row.parent_id ?? null,
+    position: row.position ?? null,
     claimed: row.claimed === 1,
   };
 };
@@ -265,14 +273,6 @@ export const liveTodoIn = async (tx: Tx, id: string) => {
   return todo && !todo.deletedAt ? todo : null;
 };
 
-/** `readRows` inside a local write: the query's rows as the write finds them. */
-const readIn = <T>(tx: Tx, { sql: text, params }: LocalQuery) =>
-  tx.all<T>(
-    sql.join(
-      text.split("?").flatMap((part, i) => (i ? [sql`${params[i - 1]}`, sql.raw(part)] : sql.raw(part))),
-    ),
-  );
-
 /** This member's role in the group inside a local write (as `groupFor` reads it). */
 const roleIn = async (tx: Tx, db: SyncDb, groupId: string) => {
   const [group] = await readIn<DeviceRow<typeof careGroupMembers, "role">>(
@@ -349,10 +349,8 @@ const contentColumns = (content: Omit<TodoContent, "doneAt" | "doneBy">) => ({
 // the local copy as todoService checks them, so a refused upload is never
 // queued. The device doesn't roll a parent up yet: the server does.
 
-const badParent = refuse("Choose a todo in this care group that can have subtasks", [
-  { ...BAD_PARENT_ISSUE },
-]);
-const repeatWithSubtasks = refuse("A subtask, or a todo with subtasks, can't repeat", [
+const badParent = refuse("Choose a todo in this care group that can have steps", [{ ...BAD_PARENT_ISSUE }]);
+const repeatWithSubtasks = refuse("A step, or a todo with steps, can't repeat", [
   { ...REPEAT_WITH_SUBTASKS_ISSUE },
 ]);
 /** `todos:dueAfterParent`: an edit moving a subtask's due day past its parent's (`isDueAfterParent`). */
@@ -425,6 +423,15 @@ export type TodoInput = {
   parentId?: string | null;
 };
 
+/** The positions of `parentId`'s steps on this device, deleted ones too (as the server counts them). */
+const siblingPositions = async (db: SyncDb, parentId: string) =>
+  (
+    await readRows<DeviceRow<typeof todos, "position">>(db, {
+      sql: "SELECT position FROM todo WHERE parent_id = ?",
+      params: [parentId],
+    })
+  ).map((r) => r.position);
+
 /**
  * The row `createTodo` writes and the event it links, checked as it checks
  * them (the writer role, the shared schema, a member assignee, live links),
@@ -460,6 +467,8 @@ export const plannedTodo = async (
   // A subtask with no due takes its parent's; one past the parent's day is clamped (as todoService).
   const parentTodo = content.parentId ? await liveTodo(db, content.parentId) : null;
   const due = parentTodo ? clampDue(content.dueOn ? content : inheritedDue(parentTodo), parentTodo) : content;
+  // A new step goes last among its siblings (as todoService); a top-level todo keeps the date order.
+  const position = content.parentId ? nextPosition(await siblingPositions(db, content.parentId)) : null;
 
   const now = nowTimestamp();
   const id = crypto.randomUUID();
@@ -473,6 +482,7 @@ export const plannedTodo = async (
       dueOn: due.dueOn,
       dueTime: due.dueTime,
       parentId: content.parentId,
+      position,
       ...repeatColumnsFor(id, null, content),
       doneAt: null,
       doneBy: null,
@@ -1458,22 +1468,38 @@ export const linkOf = (link: TodoLink): { field: "providerId" | "medicationId" |
   return { field: "eventId", id: link.eventId };
 };
 
+/** A linked-todos row: the todo, and whether it's linked itself (1) or only listed under one that is (0). */
+export type LinkedTodoRow = TodoRow & { linked: number };
+
 /**
- * A group's open (not done, not deleted) todos linked to one provider,
- * medication or event (through its link rows), by due day (sort with
- * `todoOrder`, which knows the zone).
+ * A group's live todos linked to one provider, medication or entry (`eventId`,
+ * through its link rows), open ones only unless `done`, each with every
+ * live todo under it (open and done, to `MAX_TODO_DEPTH`), once each:
+ * the rows a linked list builds its trees from (`todoTrees`), `linked` on
+ * the ones linked themselves. Sort with `todoTrees`, which knows the zone.
  */
-export const linkedTodosQuery = (groupId: string, link: TodoLink): LocalQuery => {
+export const linkedTodosQuery = (
+  groupId: string,
+  link: TodoLink,
+  { done = false }: { done?: boolean } = {},
+): LocalQuery => {
   const { field, id } = linkOf(link);
   const linked =
     field === "eventId"
       ? "id IN (SELECT todo_id FROM timeline_entry_todo WHERE entry_id = ? AND group_id = todo.group_id)"
       : `${LINK_COLUMNS[field]} = ?`;
   return {
-    sql: `SELECT * FROM todo WHERE group_id = ? AND ${linked}
-            AND deleted_at IS NULL AND done_at IS NULL
-          ORDER BY due_on IS NULL, due_on, due_time, created_at, id`,
-    params: [groupId, id],
+    sql: `WITH RECURSIVE listed(id, depth) AS (
+            SELECT id, 0 FROM todo WHERE group_id = ? AND ${linked}
+              AND deleted_at IS NULL${done ? "" : " AND done_at IS NULL"}
+            UNION
+            SELECT t.id, listed.depth + 1 FROM todo t JOIN listed ON t.parent_id = listed.id
+              WHERE t.deleted_at IS NULL AND listed.depth < ?
+          )
+          SELECT todo.*, todo.id IN (SELECT id FROM listed WHERE depth = 0) AS linked FROM todo
+          WHERE todo.id IN (SELECT id FROM listed)
+          ORDER BY todo.created_at, todo.id`,
+    params: [groupId, id, MAX_TODO_DEPTH],
   };
 };
 
@@ -1542,13 +1568,20 @@ export const subtasksQuery = (todoId: string): LocalQuery => ({
 });
 
 /**
- * The parents of `parentIds`' todos, deleted ones too (they count for
- * depth): each one's own parent, for a flat list's quick adds
- * (`useQuickAddChains`).
+ * The todos above `parentIds` (each id's todo, its parent, and on up to
+ * `MAX_TODO_DEPTH`), deleted ones too (they count for depth): a linked
+ * list's "Part of" and quick-add chain for a step whose parent isn't listed
+ * (`useLinkedTodos`).
  */
-export const todoParentLinksQuery = (parentIds: readonly string[]): LocalQuery => ({
-  sql: `SELECT id, parent_id FROM todo WHERE id IN (${parentIds.map(() => "?").join(", ") || "NULL"})`,
-  params: [...parentIds],
+export const todoAncestorsQuery = (parentIds: readonly string[]): LocalQuery => ({
+  sql: `WITH RECURSIVE up(id, depth) AS (
+          SELECT id, 1 FROM todo WHERE id IN (${parentIds.map(() => "?").join(", ") || "NULL"})
+          UNION
+          SELECT t.parent_id, up.depth + 1 FROM todo t JOIN up ON t.id = up.id
+            WHERE t.parent_id IS NOT NULL AND up.depth < ?
+        )
+        SELECT id, parent_id, title FROM todo WHERE id IN (SELECT id FROM up) ORDER BY id`,
+  params: [...parentIds, MAX_TODO_DEPTH],
 });
 
 /**
@@ -1622,3 +1655,39 @@ export const todoDescendantsQuery = (groupId: string, todoId: string): LocalQuer
         SELECT todo.* FROM todo JOIN below ON below.id = todo.id ORDER BY todo.created_at, todo.id`,
   params: [todoId, groupId, groupId, MAX_TODO_DEPTH],
 });
+
+// ---------------------------------------------------------------------------
+// A step's order
+// ---------------------------------------------------------------------------
+
+/**
+ * Move step `id` one place up or down among its live siblings on this
+ * device (writers), as `todoService.move`: it goes just past `past` (the
+ * next sibling its tree shows; by default its neighbor) and the siblings are
+ * numbered in the new order (`movedPositions`), in one local write. Each
+ * renumbered sibling uploads its `position` (the server's `place`). First
+ * (up) or last (down), or a top-level todo: no change.
+ */
+export const moveTodo = async (
+  db: SyncDb,
+  id: string,
+  direction: StepMove,
+  past?: string,
+): Promise<TodoWriteResult> =>
+  db.drizzle.transaction(async (tx) => {
+    const todo = await liveTodoIn(tx, id);
+    if (!todo) return todoMissing;
+    const role = await roleIn(tx, db, todo.groupId);
+    if (isTodoCompleter(role)) return completionOnly;
+    if (!isTodoWriter(role)) return forbidden as Refusal;
+    if (!todo.parentId) return { ok: true as const, id };
+    const siblings = toTodos(
+      await tx.all<TodoRow>(
+        sql`SELECT * FROM todo WHERE parent_id = ${todo.parentId} AND deleted_at IS NULL`,
+      ),
+    );
+    for (const write of movedPositions(siblings, id, direction, past)) {
+      await tx.update(todos).set({ position: write.position }).where(eq(todos.id, write.id));
+    }
+    return { ok: true as const, id };
+  });

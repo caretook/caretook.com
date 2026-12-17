@@ -1,5 +1,6 @@
 import type { SchemaTables, TableColumns } from "./syncConfig";
 
+import { isDemoEnv } from "../../utils/deployedEnvs";
 import { syncedColumns } from "./syncConfig";
 
 // The database roles, as idempotent SQL that `pnpm db:roles`
@@ -34,6 +35,26 @@ export const DEFAULT_ROLE_NAMES: RoleNames = {
 };
 
 /**
+ * The demo's roles. Role names are server-wide and the demo's database sits on
+ * staging's server, so its roles are its own; the publication lives in one
+ * database and keeps its name.
+ */
+export const DEMO_ROLE_NAMES: RoleNames = {
+  migrations: "caretook_demo_migrations",
+  app: "caretook_demo_app",
+  replication: "caretook_demo_replication",
+  publication: "powersync",
+};
+
+/**
+ * The role names of the environment `appEnv` (`APP_ENV`): the demo's own,
+ * else the default (staging, production, local). deployEnv.ts's
+ * `migrationsRoleFor` follows the same rule; its test keeps the two in step.
+ */
+export const roleNamesFor = (appEnv: string | undefined): RoleNames =>
+  isDemoEnv(appEnv) ? DEMO_ROLE_NAMES : DEFAULT_ROLE_NAMES;
+
+/**
  * Synced tables the replication role reads whole (a table-level SELECT), not
  * column by column. PowerSync's first snapshot of a table runs `SELECT *`
  * (1.28.3: module-postgres SnapshotQuery), which Postgres refuses unless the
@@ -43,17 +64,24 @@ export const DEFAULT_ROLE_NAMES: RoleNames = {
  * other columns reach only PowerSync's server-side storage, in the snapshot,
  * never devices.
  *
- * - "user": its email, role, preferences and disabled fields must never
- *   reach devices (the streams and the publication list id, name, image and
- *   the two avatar ids).
  * - "note_document" and "timeline_entry": `search_vector` (migration 0016,
  *   hand-written, not in the Drizzle schema) is derived from text these
  *   tables already sync, and devices build their own index.
+ * - "care_recipient": its retired `place` column has left the Drizzle schema
+ *   and the streams but waits in the database for its drop (B-2553), which
+ *   takes the table off this list.
+ * - "care_recipient_details": its retired `address` column waits for the same
+ *   drop (B-2553), which takes this table off too.
  *
  * Keep this list short; the parser still refuses `*` in streams. A test
  * fails when a synced table can't be read with `SELECT *`.
  */
-export const REPLICATION_WHOLE_TABLES: readonly string[] = ["user", "note_document", "timeline_entry"];
+export const REPLICATION_WHOLE_TABLES: readonly string[] = [
+  "note_document",
+  "timeline_entry",
+  "care_recipient",
+  "care_recipient_details",
+];
 
 /**
  * Tables the app role may INSERT into and SELECT from but never UPDATE or

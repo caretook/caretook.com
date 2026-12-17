@@ -47,6 +47,9 @@ const sams = (entryId: string, role: EntryMemberRole, claimed: 0 | 1 = 1) =>
 const REGION = (id: string = CARDIOLOGY.id) => itemEl(id)?.querySelector("[data-entry-people]") ?? null;
 const OPEN = (id?: string) => REGION(id)?.querySelector<HTMLElement>("[data-open-need=driver]") ?? null;
 const CLAIM = (id?: string) => OPEN(id)?.querySelector<HTMLElement>("[data-claim]") ?? null;
+/** How many hold the card's roles (their avatars: the roles show no count). */
+const HELD = (id?: string) =>
+  REGION(id)?.querySelectorAll("[data-people-stack=roles] [data-person]").length ?? 0;
 const COUNT = (part: "people" | "roles", id?: string) =>
   REGION(id)?.querySelector(`[data-people-stack=${part}] [data-people-count]`)?.textContent ?? null;
 /** Whom the card's avatars name. */
@@ -68,7 +71,7 @@ const ROLES: GroupRole[] = ["viewer", "easy_helper", "caretaker"];
 
 describe("taking a role on a card", () => {
   test.each(ROLES)(
-    "%s: one line of Going and Roles, one tap takes the open role, with Undo; no chips or ×",
+    "%s: one line of Going and the roles' holders, one tap takes the open role, with Undo; no chips or ×",
     async (role) => {
       const device = await openPlanner({
         role,
@@ -77,13 +80,14 @@ describe("taking a role on a card", () => {
       const button = await found(CLAIM);
       expect(button.textContent).toBe(fill(claim.one, { role: roles.driver }));
       expect(COUNT("people")).toBe("1");
-      expect(COUNT("roles")).toBe(fill(stack.filled, { filled: 1, total: 2 }));
+      expect(COUNT("roles")).toBeNull();
+      expect(HELD()).toBe(1);
       expect(REGION()?.querySelector("[data-chip]")).toBeNull();
       expect(REGION()?.querySelectorAll("button")).toHaveLength(1);
 
       await userEvent.click(button);
       await waitUntil(() => !OPEN(), "the open role taken");
-      expect(COUNT("roles")).toBe(fill(stack.filled, { filled: 2, total: 2 }));
+      expect(HELD()).toBe(2);
       // Taken: no chip and no × on the card, and nothing else to press.
       expect(REGION()?.querySelector("[data-chip]")).toBeNull();
       expect(REGION()?.querySelectorAll("button")).toHaveLength(0);
@@ -147,14 +151,14 @@ test("a cancelled event: its people's counts, and nothing to press", async () =>
   expect(REGION(DENTIST.id)?.querySelectorAll("button")).toHaveLength(0);
 });
 
-test("each count reads before its avatars, the line ending on them at the card's right", async () => {
+test("Going's count reads before its avatars, the roles are their holders only, the line ending on them", async () => {
   await openPlanner({ role: "viewer", extra: [mine(CARDIOLOGY.id), sams(CARDIOLOGY.id, "going")] });
   await found(() => REGION()?.querySelector("[data-people-stack=roles] [role=group]"));
-  for (const part of ["people", "roles"] as const) {
-    const summary = REGION()?.querySelector(`[data-people-stack=${part}]`);
-    expect(summary?.lastElementChild?.getAttribute("role"), part).toBe("group");
-    expect(summary?.firstElementChild?.matches("[role=group]"), part).toBe(false);
-  }
+  const going = REGION()?.querySelector("[data-people-stack=people]");
+  expect(going?.lastElementChild?.getAttribute("role")).toBe("group");
+  expect(going?.firstElementChild?.matches("[role=group]")).toBe(false);
+  const held = REGION()?.querySelector("[data-people-stack=roles]");
+  expect([...(held?.children ?? [])].map((el) => el.getAttribute("role"))).toEqual(["group"]);
 });
 
 test("the 'with …' line shows each provider's type icon", async () => {

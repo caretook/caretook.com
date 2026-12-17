@@ -75,7 +75,7 @@ export function DoseSlotRow({
       medication={medication}
       groupId={groupId}
       data-slot={`${medication.id}@${slot.time}`}
-      badge={<SlotBadge slot={slot} timeZone={timeZone} />}
+      status={<SlotBadge slot={slot} timeZone={timeZone} />}
       actions={
         open && (
           <>
@@ -110,7 +110,7 @@ export function DoseSlotRow({
                 },
               ]}
             >
-              <Ellipsis className="size-4" aria-hidden="true" />
+              <Ellipsis className="size-5" aria-hidden="true" />
             </Menu>
           </>
         )

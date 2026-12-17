@@ -76,13 +76,13 @@ function Severity({ stored }: { stored?: number | null }) {
       <ChoiceGroup
         name="severity"
         label={t("fields.severity")}
+        help={t("fields.severityHelp")}
         layout="scale"
         options={RATINGS}
         value={rating}
         onChange={setRating}
       />
-      <div className="flex min-h-8 flex-wrap items-center justify-between">
-        <p className="text-muted text-xs">{t("fields.severityHelp")}</p>
+      <div className="flex min-h-8 flex-wrap items-center justify-end">
         {rating === null ? (
           <span className="text-muted text-sm">{t("fields.notRated")}</span>
         ) : (

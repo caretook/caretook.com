@@ -1,4 +1,4 @@
-import type { TimelineEntryDetails, TimelineEntryKind } from "../schema";
+import type { Portion, TimelineEntryDetails, TimelineEntryKind } from "../schema";
 
 import { inArray } from "drizzle-orm";
 import { getDb } from "../client";
@@ -19,38 +19,58 @@ export type SeedEntry = {
   body?: string;
   details?: TimelineEntryDetails;
   deleted?: boolean;
+  /**
+   * The sample-file slot (`SampleFile.slot`) whose picture sits on this note. Seed-only: rows
+   * are built field by field and never carry it.
+   */
+  fileSlot?: `note-${string}`;
 };
 
+const at = (daysAgo: number, time: `${number}:${number}`) => ({ daysAgo, time });
+
 // About a week of Grandma Edie's timeline, written by the owner and the caretaker.
-// The latest few are a note, a symptom, an event and vitals, so the timeline's
-// first screen shows each kind.
+// Today and yesterday are the fullest (with RECENT_ENTRIES below and the doses),
+// since a first glance sees only them: every kind, several people, long and short.
+// The last three days are placed at local times, so the story reads right at
+// whatever hour it's seeded; today's all come before 9:00, so a demo copied
+// later in a day than that has nothing ahead of it.
 const ENTRIES: SeedEntry[] = [
-  { hoursAgo: 1, author: "caretaker@example.com", kind: "note", body: "Ate most of lunch. Good spirits." },
   {
-    hoursAgo: 1.4,
+    at: at(1, "13:05"),
+    author: "caretaker@example.com",
+    kind: "note",
+    body: "Ate most of lunch. Good spirits.",
+  },
+  {
+    at: at(1, "12:15"),
     author: "caretaker@example.com",
     kind: "symptom",
     details: { name: "Knee pain", severity: 4 },
     body: "Left knee, after the walk.",
   },
   {
-    hoursAgo: 1.7,
+    at: at(1, "10:00"),
     author: "member@example.com",
     kind: "event",
     title: "Physical therapy",
-    body: "45 minutes.",
+    body: "45 minutes with Devon: sit-to-stands, heel raises, then marching in place. Her legs are steadier than last week. Next time: the porch steps.",
   },
-  { hoursAgo: 20, author: "member@example.com", kind: "note", body: "Slept through the night." },
+  { at: at(0, "07:20"), author: "member@example.com", kind: "note", body: "Slept through the night." },
   {
-    hoursAgo: 26,
+    at: at(2, "08:50"),
     author: "caretaker@example.com",
     kind: "symptom",
     details: { name: "Dizziness", severity: 2 },
   },
-  { hoursAgo: 30, author: "caretaker@example.com", kind: "note", body: "Asked about the garden again." },
-  { hoursAgo: 44, author: "member@example.com", kind: "event", title: "Pharmacy pickup" },
-  { hoursAgo: 50, author: "caretaker@example.com", kind: "symptom", details: { name: "Fatigue" } },
-  { hoursAgo: 52, author: "caretaker@example.com", kind: "note", body: "Wrong entry", deleted: true },
+  {
+    at: at(2, "17:30"),
+    author: "caretaker@example.com",
+    kind: "note",
+    body: "Asked about the garden again.",
+  },
+  { at: at(2, "16:30"), author: "member@example.com", kind: "event", title: "Pharmacy pickup" },
+  { at: at(2, "15:00"), author: "caretaker@example.com", kind: "symptom", details: { name: "Fatigue" } },
+  { at: at(2, "13:00"), author: "caretaker@example.com", kind: "note", body: "Wrong entry", deleted: true },
   { hoursAgo: 70, author: "member@example.com", kind: "note", body: "Called with Aunt June for an hour." },
   {
     hoursAgo: 75,
@@ -79,6 +99,7 @@ const ENTRIES: SeedEntry[] = [
     hoursAgo: 150,
     author: "member@example.com",
     kind: "note",
+    fileSlot: "note-pill-organiser",
     body: "Reorganized the pill organizer for the week.",
   },
   {
@@ -92,7 +113,7 @@ const ENTRIES: SeedEntry[] = [
   { hoursAgo: 190, author: "caretaker@example.com", kind: "note", body: "Started the new puzzle." },
   // Vitals (stored in canonical units: °C, kg, mg/dL, mL).
   {
-    hoursAgo: 2,
+    at: at(1, "08:05"),
     author: "caretaker@example.com",
     kind: "vital",
     details: {
@@ -104,16 +125,16 @@ const ENTRIES: SeedEntry[] = [
     },
   },
   {
-    hoursAgo: 8,
+    at: at(1, "12:20"),
     author: "caretaker@example.com",
     kind: "vital",
     details: {
-      readings: [{ type: "temperature", value: 37.4 }],
+      readings: [{ type: "temperature", value: 36.9 }],
     },
     body: "Took it after the walk.",
   },
   {
-    hoursAgo: 9,
+    at: at(1, "15:10"),
     author: "caretaker@example.com",
     kind: "vital",
     details: {
@@ -124,7 +145,7 @@ const ENTRIES: SeedEntry[] = [
     },
   },
   {
-    hoursAgo: 28,
+    at: at(1, "07:50"),
     author: "member@example.com",
     kind: "vital",
     details: {
@@ -135,7 +156,7 @@ const ENTRIES: SeedEntry[] = [
     },
   },
   {
-    hoursAgo: 32,
+    at: at(2, "14:30"),
     author: "member@example.com",
     kind: "vital",
     details: {
@@ -146,14 +167,14 @@ const ENTRIES: SeedEntry[] = [
     },
   },
   {
-    hoursAgo: 19,
+    at: at(0, "07:10"),
     author: "member@example.com",
     kind: "vital",
     details: { readings: [{ type: "sleep", value: 7.5 }] },
   },
   // Longer entries, so the timeline has a realistic mix of lengths.
   {
-    hoursAgo: 4,
+    at: at(1, "18:45"),
     author: "member@example.com",
     kind: "note",
     title: "Phone call with Maria about today",
@@ -163,8 +184,9 @@ const ENTRIES: SeedEntry[] = [
       "Morning",
       '- Up at 7:40, a bit later than usual. Said she slept "in fits" and woke up around 3 to use the bathroom, then took a while to get back to sleep.',
       "- A little unsteady getting out of bed. Maria had her sit on the edge for a minute first like the PT showed us, and that helped.",
-      "- Breakfast: half a bowl of oatmeal with banana, all of her coffee, a few bites of toast. Took morning pills with breakfast at 8:30, no trouble swallowing.",
+      "- Breakfast: half a bowl of oatmeal with banana, all of her coffee, a few bites of toast. Took morning pills with breakfast at 8:15, no trouble swallowing.",
       "- BP before breakfast was 132/84 sitting. Maria forgot the standing reading. I reminded her the nurse wants both, and she'll do it tomorrow.",
+      "- Aunt June drove her to PT at 10. Devon had her do sit-to-stands and heel raises, and she's steadier than last week.",
       "",
       "Midday",
       "- Did the crossword together for about 40 minutes. Sharp on the old movie clues, struggled with anything recent. Seemed to enjoy it.",
@@ -179,7 +201,7 @@ const ENTRIES: SeedEntry[] = [
       "",
       "Evening",
       "- Dinner at 5:30: baked chicken, rice, green beans. Ate about two-thirds. No dessert, said she was full.",
-      "- Evening pills at 6. Maria double-checked the organizer and all of today's slots are empty, so nothing missed.",
+      "- Evening pills are laid out for 8. Maria double-checked the organizer and the morning slots are empty, so nothing missed.",
       "- Bowel movement this afternoon, normal. Urine looked fine, no complaints of burning.",
       "",
       "Things Maria noticed",
@@ -195,7 +217,7 @@ const ENTRIES: SeedEntry[] = [
     ].join("\n"),
   },
   {
-    hoursAgo: 48,
+    at: at(2, "10:30"),
     author: "caretaker@example.com",
     kind: "event",
     title: "Primary care visit: Dr. Alvarez",
@@ -254,13 +276,13 @@ const ENTRIES: SeedEntry[] = [
     ].join("\n"),
   },
   {
-    hoursAgo: 12,
+    at: at(1, "11:15"),
     author: "caretaker@example.com",
     kind: "note",
     body: "Quiet morning. Did the crossword together and she remembered most of the answers about old movies. Needed reminding twice to drink water. Mentioned she misses driving to the library, so maybe a trip this weekend.",
   },
   {
-    hoursAgo: 58,
+    at: at(2, "19:30"),
     author: "member@example.com",
     kind: "note",
     title: "Phone call with Aunt June",
@@ -279,7 +301,6 @@ const ENTRIES: SeedEntry[] = [
 // physical therapy, an ordinary week before a planned knee replacement (a
 // walk, a shared errand, the surgery consult, a pre-op checkup), and the
 // everyday admin of caregiving.
-const at = (daysAgo: number, time: `${number}:${number}`) => ({ daysAgo, time });
 const MORE_ENTRIES: SeedEntry[] = [
   {
     at: at(62, "19:30"),
@@ -419,6 +440,7 @@ const MORE_ENTRIES: SeedEntry[] = [
     at: at(30, "15:25"),
     author: "caretaker@example.com",
     kind: "note",
+    fileSlot: "note-walker",
     body: "Afternoon walk to the park bench at the corner with the walker, about 20 minutes in all. Sat for ten minutes watching the dogs. She wants to go again Thursday.",
   },
   {
@@ -549,16 +571,16 @@ const MORE_ENTRIES: SeedEntry[] = [
     title: "Hearing aid check",
     body: "The audiologist cleaned both aids and replaced the left tube. Batteries are size 312; she goes through a pack about every 3 weeks.",
   },
-  // After today's nurse call: sitting and standing blood pressure.
+  // This morning's, as Dr. Alvarez asked: sitting, then standing.
   {
-    hoursAgo: 2.5,
+    at: at(0, "07:40"),
     author: "caretaker@example.com",
     kind: "vital",
     details: { readings: [{ type: "bloodPressure", systolic: 131, diastolic: 82 }] },
     body: "Sitting.",
   },
   {
-    hoursAgo: 2.45,
+    at: at(0, "07:42"),
     author: "caretaker@example.com",
     kind: "vital",
     details: {
@@ -631,8 +653,85 @@ const routineVitals = (): SeedEntry[] => {
   return out;
 };
 
-/** Every Edie's Family entry. New entries go at the end, so existing ids don't move. */
-export const SEED_ENTRIES: SeedEntry[] = [...ENTRIES, ...MORE_ENTRIES, ...routineVitals()];
+// The rest of today and yesterday: meals and drinks, and a few more moments.
+// Yesterday's match the evening phone call about it. Append only.
+const food = (
+  when: SeedEntry["at"],
+  title: string,
+  portion: Portion,
+  energy?: number,
+  author: SeedEntry["author"] = "caretaker@example.com",
+): SeedEntry => ({
+  at: when,
+  author,
+  kind: "nutrition",
+  title,
+  details: { item: "food", portion, ...(energy !== undefined && { energy }) },
+});
+const drink = (when: SeedEntry["at"], title: string, volume: number): SeedEntry => ({
+  at: when,
+  author: "caretaker@example.com",
+  kind: "nutrition",
+  title,
+  details: { item: "drink", volume },
+});
+const RECENT_ENTRIES: SeedEntry[] = [
+  // Today, all before 9:00.
+  food(at(0, "08:00"), "Scrambled eggs and toast", "all", 320, "member@example.com"),
+  drink(at(0, "08:05"), "Orange juice", 180),
+  {
+    at: at(0, "08:40"),
+    author: "member@example.com",
+    kind: "symptom",
+    details: { name: "Stiff knee", severity: 2 },
+    body: "First steps of the day. Eased once she got moving.",
+  },
+  {
+    at: at(0, "08:55"),
+    author: "member@example.com",
+    kind: "note",
+    title: "Plan for today",
+    body: [
+      "- Exercises after breakfast, then a rest with her feet up.",
+      "- The marked water bottle is on the kitchen table. Aim for two fills.",
+      "- Maria will write down the time if the afternoon gets muddled.",
+      "- Dinner is at June's, so put out the blue cardigan.",
+    ].join("\n"),
+  },
+  // Yesterday.
+  {
+    at: at(1, "07:45"),
+    author: "caretaker@example.com",
+    kind: "vital",
+    details: { readings: [{ type: "sleep", value: 5.5 }] },
+    body: "In fits. Up around 3 and slow to settle again.",
+  },
+  food(at(1, "08:10"), "Oatmeal with banana", "half", 160),
+  drink(at(1, "08:12"), "Coffee", 240),
+  food(at(1, "12:45"), "Turkey sandwich, tomato soup, applesauce", "threeQuarters", 420),
+  drink(at(1, "12:50"), "Water", 250),
+  {
+    at: at(1, "16:00"),
+    author: "caretaker@example.com",
+    kind: "symptom",
+    details: { name: "Confusion", severity: 3 },
+    body: "Asked when we were leaving for church. Tea and her Sinatra playlist helped, and she was back to herself in about 20 minutes.",
+  },
+  drink(at(1, "16:10"), "Tea with milk", 200),
+  food(at(1, "17:30"), "Baked chicken, rice and green beans", "threeQuarters", 450),
+  {
+    at: at(1, "20:30"),
+    author: "member@example.com",
+    kind: "note",
+    body: "Looked through the garden photos together before bed. She named every rose.",
+  },
+  // The day before.
+  food(at(2, "12:30"), "Vegetable soup and a roll", "quarter", 110, "member@example.com"),
+  drink(at(2, "15:30"), "Water", 350),
+];
+
+/** Every All the bells and whistles entry. New entries go at the end, so existing ids don't move. */
+export const SEED_ENTRIES: SeedEntry[] = [...ENTRIES, ...MORE_ENTRIES, ...routineVitals(), ...RECENT_ENTRIES];
 
 /** The UTC instant of a wall-clock time in `timeZone` (two passes, so DST edges land right). */
 const zonedToUtc = (y: number, m: number, d: number, minutes: number, timeZone: string) => {
@@ -702,6 +801,13 @@ export const seedContentOf = (entry: Omit<SeedEntry, "author"> & { author?: stri
   };
 };
 
+/** The entries that have happened by `now`, with their ids: seeded before 9:00, some of today's are still ahead. */
+export const laidEntries = (now: number) =>
+  SEED_ENTRIES.flatMap((entry, index) => {
+    const at = occurredAtOf(entry, now);
+    return at.getTime() <= now ? [{ entry, id: entryId(index), occurredAt: at.toISOString() }] : [];
+  });
+
 export const seed = async (now: number) => {
   const db = getDb();
 
@@ -712,14 +818,13 @@ export const seed = async (now: number) => {
     .where(inArray(userSchema.email, authors));
   const idByEmail = new Map(users.map((u) => [u.email, u.id]));
 
-  const rows = SEED_ENTRIES.flatMap((entry, index) => {
+  const rows = laidEntries(now).flatMap(({ entry, id, occurredAt }) => {
     const authorId = idByEmail.get(entry.author);
     if (!authorId) return [];
-    const occurredAt = occurredAtOf(entry, now).toISOString();
     const { documentText, ...content } = seedContentOf(entry);
     return [
       {
-        id: entryId(index),
+        id,
         groupId: DEV_GROUP_ID,
         recipientId: DEV_RECIPIENT_ID,
         kind: entry.kind,

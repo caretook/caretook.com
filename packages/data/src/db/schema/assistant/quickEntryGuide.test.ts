@@ -6,6 +6,7 @@ import {
   readCommand,
 } from "../../../domain/assistant/quickEntryGoTo";
 import { UNIT_WORDS, VITAL_WORDS } from "../../../domain/assistant/quickEntryVitalWords";
+import { NUTRITION_UNITS } from "../../../domain/assistant/quickEntryNutritionWords";
 import { QUICK_ENTRY_VOCABULARY } from "../../../domain/assistant/quickEntryVocabulary";
 import { VITAL_TYPES } from "../timeline/vitals";
 import { DOSE_VERBS, KIND_LABELS, parseQuickEntry, PREFIXES, SYMPTOM_STEMS } from "./quickEntry";
@@ -117,9 +118,15 @@ describe("the words", () => {
     ["vital", VITAL_WORDS.map(([words, type]) => [type, words.join(" ")] as const)],
     [
       "unit",
-      Object.entries(UNIT_WORDS).flatMap(([word, unit]) =>
-        ("fixed" in unit ? unit.fixed : [unit.measure]).map((key) => [key, word] as const),
-      ),
+      [
+        ...Object.entries(UNIT_WORDS).flatMap(([word, unit]) =>
+          ("fixed" in unit ? unit.fixed : [unit.measure]).map((key) => [key, word] as const),
+        ),
+        // A food's or drink's units, past those a vital has too.
+        ...Object.entries(NUTRITION_UNITS)
+          .filter(([word]) => !(word in UNIT_WORDS))
+          .map(([word, unit]) => [unit.measure, word] as const),
+      ],
     ],
     ["dose", Object.entries(DOSE_VERBS).map(([verb, status]) => [status, verb] as const)],
     ["role", QUICK_ENTRY_VOCABULARY.map(({ role, phrase }) => [role, phrase] as const)],

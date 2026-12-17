@@ -37,7 +37,7 @@ const backLink = () =>
   [...document.querySelectorAll<HTMLAnchorElement>("main a")].find((a) =>
     /^(Planner|Timeline)$/.test(a.textContent?.trim() ?? ""),
   ) ?? null;
-const TITLE = () => document.querySelector<HTMLInputElement>("main header input");
+const TITLE = () => document.querySelector<HTMLTextAreaElement>("main header textarea");
 const CHIP_DIALOG = () => document.querySelector<HTMLElement>('[role=dialog][aria-label="When it happened"]');
 const TIME_CHIP = () =>
   document.querySelector<HTMLButtonElement>('main header button[aria-label="Change when it happened"]');
@@ -112,15 +112,7 @@ describe("a new event from Add > Event", () => {
     await expect.element(item(id)).toBeInTheDocument();
   });
 
-  test("one in progress goes to Upcoming", async () => {
-    const device = await openPlanner({ role: "caretaker", url: PAST_URL });
-    const id = (await addEvent(device, "Home visit"))!;
-    await moveTo(device, id, -30 * MINUTE, 30 * MINUTE);
-    await goBack();
-    await expect.poll(() => device.location()).toBe(PLANNER_URL);
-    await expect.element(item(id)).toBeInTheDocument();
-  });
-
+  // In progress, all-day today: plannerReturn.test.ts.
   test("a time changed on the page before leaving decides it", async () => {
     const device = await openPlanner({ role: "caretaker" });
     const id = (await addEvent(device, "Flu shot"))!;

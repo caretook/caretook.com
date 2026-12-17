@@ -18,7 +18,7 @@ import { uuidV5 } from "../../../domain/core/uuidV5";
 // either end keeps the row (readers join live rows only).
 //
 // No kind check here or in the service: screens show links only on
-// `NOTE_DOCUMENT_KINDS` (notes and events).
+// `NOTE_DOCUMENT_KINDS` (notes, events and lab results).
 
 /** The namespace for link ids (a fixed, random UUID; never change it: the migration's backfill uses it). */
 export const ENTRY_TODO_NAMESPACE = "2fa00756-8b6f-4ca0-b198-c34baab5a7ce";

@@ -74,9 +74,10 @@ const openSheet = async () => {
   await expect.element(box()).toBeVisible();
 };
 const send = () => userEvent.click(sheet().getByRole("button", { name: t("send") }));
+const mayEmail = () => sheet().getByRole("checkbox", { name: t("mayEmail") });
 
 /** A report the server refused earlier, on the device. */
-const keepRefused = (message: string) => {
+const keepRefused = (message: string, mayEmail = false) => {
   const id = crypto.randomUUID();
   const details = {
     appVersion: "dev",
@@ -87,7 +88,7 @@ const keepRefused = (message: string) => {
     sync: { state: "ok" as const, waiting: 0 },
     errorCodes: [],
   };
-  keepReport(TEST_USER.id, { id, message, details }, 1);
+  keepReport(TEST_USER.id, { id, message, details, mayEmail }, 1);
   updateReport(TEST_USER.id, id, { refused: "BAD_REQUEST" });
   return id;
 };
@@ -118,6 +119,7 @@ describe("report a problem", () => {
     expect(more).toEqual([]);
     expect(report).toMatchObject({
       message: WORDS,
+      mayEmail: false,
       attempt: 1,
       details: { appVersion: "abc1234", screen: "groups/timeline" },
     });
@@ -150,6 +152,8 @@ describe("report a problem", () => {
     await device.settle();
     online = false;
     await openSheet();
+    await expect.element(mayEmail()).not.toBeChecked();
+    await userEvent.click(mayEmail());
     await expect
       .element(detail("sync"))
       .toHaveTextContent(t("details.syncWaiting", { state: t("details.state.offline"), count: 1 }));
@@ -159,6 +163,8 @@ describe("report a problem", () => {
     await expect.element(done()).toHaveTextContent(t("waiting"));
     expect(sent).toEqual([]);
     expect(kept()).toEqual([[WORDS, undefined]]);
+    // The tick waits with the words.
+    expect(waitingReports(TEST_USER.id).map((r) => r.mayEmail)).toEqual([true]);
   });
 
   test("closing with words typed asks first", async () => {
@@ -214,6 +220,16 @@ describe("a refused report", () => {
     await expect.element(done()).toBeVisible();
     expect(kept()).toEqual([]);
     expect(new Set([old, ...sent.map(({ id }) => id)]).size).toBe(3);
+  });
+
+  test("opens with the email tick it was kept with, and sends it", async () => {
+    keepRefused(WORDS, true);
+    const { sent } = await start();
+    await userEvent.click(getByCss("[data-report-refused]").getByRole("button", { name: t("refusedOpen") }));
+    await expect.element(mayEmail()).toBeChecked();
+    await send();
+    await expect.element(done()).toBeVisible();
+    expect(sent.map((r) => [r.message, r.mayEmail])).toEqual([[WORDS, true]]);
   });
 
   test("opened from the menu takes its toast away; discarded, after asking, it's gone", async () => {

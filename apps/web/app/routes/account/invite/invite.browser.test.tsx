@@ -1323,7 +1323,7 @@ describe("a reload with the sign-up form mounted, on screen or kept behind someo
       ["either", { preview: offline, session: offline }],
     ] as const;
 
-    test.each(NO_ANSWERS)(
+    test.each(NO_ANSWERS.slice(2))(
       "about %s, the form kept: the offline message, the form behind it",
       async (_, down) => {
         const opened = await refused();
@@ -1341,7 +1341,7 @@ describe("a reload with the sign-up form mounted, on screen or kept behind someo
       },
     );
 
-    test.each(NO_ANSWERS)(
+    test.each(NO_ANSWERS.slice(0, 2))(
       "about %s, the form on screen: hidden behind it until there is one",
       async (_, down) => {
         const opened = await filled();

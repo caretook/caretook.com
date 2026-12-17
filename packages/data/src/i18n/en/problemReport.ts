@@ -11,6 +11,7 @@ export const problemReport = defineNamespace("problemReport", {
   refusedBefore: "This report couldn't be sent. You can send it again, or discard it.",
   discardTitle: "Discard this report?",
   discardMessage: "What you wrote will be deleted from this device.",
+  mayEmail: "You can send me an email to discuss this problem",
   send: "Send",
   sending: "Sending…",
   refused: "We couldn't take your report. What you wrote is still here. You can email us at {{email}}.",

@@ -2,11 +2,11 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { emptyTodosText } from "~/lib/todos/todoList";
 import { renderWithDevice } from "../../../../../test/device";
-import { fx, recordTag, tag, TEST_USER, todo } from "../../../../../test/fixtures";
+import { fx, TEST_USER, todo } from "../../../../../test/fixtures";
 import { fixClock } from "../../../../../test/found";
 import { getByCss } from "../../../../../test/locators";
 import { sheetFits } from "../../../../../test/sheet";
-import { common } from "@caretook/data/i18n";
+import { common, medicationPages, planner, providers, todoPages } from "@caretook/data/i18n";
 import { textOf } from "~/lib/i18n/text";
 import { LIST, MEDICATION_ROUTES } from "../medications/medicationWorld";
 import { PROVIDER_ROUTES, PROVIDERS_URL } from "../providers/providerWorld";
@@ -44,7 +44,7 @@ const type = async (text: string) => {
   await userEvent.type(page.getByRole("searchbox"), text);
 };
 /** Past's filter sheet. */
-const pastSheet = () => page.getByRole("dialog", { name: "Filter past events" });
+const pastSheet = () => page.getByRole("dialog", { name: "Filter past events and todos" });
 const openPastSheet = async () => {
   await userEvent.click(filterButton());
   await expect.element(pastSheet()).toBeVisible();
@@ -70,18 +70,23 @@ const ALEX_VISIT = fx.event({ title: "Alex's visit", occurredAt: laTime(-2, 9), 
 const JO = fx.person({ name: "Jo Park", role: "caretaker" });
 const JO_AHEAD = fx.event({ title: "Jo's visit", occurredAt: laTime(2, 9), createdBy: JO.id });
 
-/** How the bar is built: one search form filling a row with the Filter button at its end. */
+/**
+ * How the bar is built: one search form filling a row, then the Filter
+ * button. A page's own `trailing` control after Filter (Providers' View
+ * options) isn't the bar's, so it's left out.
+ */
 const barShape = () => {
   const bars = document.querySelectorAll(BAR);
   const bar = bars[0]!;
   const row = bar.firstElementChild!;
+  const kids = [...row.children];
+  const filter = kids.findIndex((c) => c.hasAttribute("data-filter-button"));
   return {
     bars: bars.length,
-    row: [...row.children].map((c) => c.tagName + (c.getAttribute("role") ?? "")),
-    placeholder: box()?.placeholder,
+    row: kids.slice(0, filter + 1).map((c) => c.tagName + (c.getAttribute("role") ?? "")),
     rowClass: row.className,
     formClass: row.firstElementChild?.className,
-    filterLast: row.lastElementChild?.hasAttribute("data-filter-button"),
+    filterAfterForm: filter === 1,
   };
 };
 
@@ -91,8 +96,9 @@ afterEach(() => {
 });
 
 describe("one search and filter bar", () => {
-  test("the same bar renders on medications, providers, the Planner's three tabs and Todos", async () => {
+  test("the same bar renders on medications, providers, the Planner's three tabs and Todos, each box naming what it searches", async () => {
     const shapes = [];
+    const placeholders: (string | undefined)[] = [];
     for (const [route, url] of [
       [MEDICATION_ROUTES, LIST],
       [PROVIDER_ROUTES, PROVIDERS_URL],
@@ -100,6 +106,7 @@ describe("one search and filter bar", () => {
       const device = await renderWithDevice({ route, url, fixtures: [] });
       await expect.element(filterButton()).toBeVisible();
       shapes.push(barShape());
+      placeholders.push(box()?.placeholder);
       await device.screen.unmount();
     }
     for (const url of [PLANNER_URL, PAST_URL, TODOS_URL]) {
@@ -110,6 +117,7 @@ describe("one search and filter bar", () => {
       const barTop = document.querySelector(BAR)?.getBoundingClientRect().top ?? -1;
       expect(barTop).toBeGreaterThanOrEqual(tabs.bottom);
       shapes.push(barShape());
+      placeholders.push(box()?.placeholder);
       await device.screen.unmount();
     }
     expect(shapes).toHaveLength(5);
@@ -117,9 +125,15 @@ describe("one search and filter bar", () => {
     expect(shapes[0]).toMatchObject({
       bars: 1,
       row: ["FORMsearch", "BUTTON"],
-      placeholder: "Type to search",
     });
-    expect(shapes[0]?.filterLast).toBe(true);
+    expect(shapes[0]?.filterAfterForm).toBe(true);
+    expect(placeholders).toEqual([
+      textOf(medicationPages)("list.placeholder"),
+      textOf(providers)("directory.placeholder"),
+      textOf(planner)("filters.placeholder.upcoming"),
+      textOf(planner)("filters.placeholder.past"),
+      textOf(todoPages)("filters.placeholder"),
+    ]);
   });
 });
 
@@ -217,22 +231,6 @@ describe("the Past tab's By", () => {
     await expect.element(filterButton()).toHaveAccessibleName("Filter, 1 on");
     expect(tab("Upcoming").getAttribute("href")).toBe(`${PLANNER_URL}?author=${SAM.id}`);
     await old.screen.unmount();
-  });
-
-  test("with two tags chosen, a row's avatar link keeps both", async () => {
-    const urgent = tag("Urgent");
-    const move = tag("Care home move");
-    await openPlanner({
-      url: `${PAST_URL}?tag=${urgent.id}&tag=${move.id}`,
-      extra: [urgent, move, recordTag(urgent.id, PODIATRY.id), recordTag(move.id, PODIATRY.id)],
-    });
-    await expect.poll(listedIds).toEqual([PODIATRY.id]);
-    const href = () =>
-      document.querySelector<HTMLAnchorElement>(`main [data-author="${SAM.id}"]`)?.getAttribute("href") ?? "";
-    await expect.poll(href).not.toBe("");
-    const params = new URL(href(), "https://x.test").searchParams;
-    expect(params.getAll("tag")).toEqual([urgent.id, move.id]);
-    expect(params.getAll("author")).toEqual([SAM.id]);
   });
 
   test("the result line counts every matching past event, beyond the loaded page, and not one in progress", async () => {

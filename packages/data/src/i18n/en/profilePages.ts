@@ -7,6 +7,7 @@ export const profilePages = defineNamespace("profilePages", {
   header: { born: "Born {{date}}" },
   sections: {
     basics: "Basics",
+    location: "Location",
     note: "Note for helpers",
     contact: "Contact",
     insurance: "Insurance",
@@ -15,17 +16,27 @@ export const profilePages = defineNamespace("profilePages", {
   },
   empty: {
     basics: "Nothing added yet.",
+    location: "No location yet.",
     note: "No note yet. Add what anyone helping should know, such as how they hear or get around.",
-    contact: "No phone, email or address yet.",
+    contact: "No phone or email yet.",
     insurance: "No insurance plans yet.",
     emergency: "No emergency contacts yet.",
   },
   // The Edit buttons' and the sheets' names.
   edit: {
     profile: "Edit profile",
+    location: "Edit location",
     contact: "Edit contact",
     insurance: "Edit insurance",
     emergency: "Edit emergency contacts",
+  },
+  location: {
+    address: "Address",
+    street: "Street address",
+    city: "City",
+    state: "State",
+    zip: "ZIP code",
+    timeZone: "Time zone",
   },
   insurance: {
     memberId: "Member ID",
@@ -39,7 +50,7 @@ export const profilePages = defineNamespace("profilePages", {
     add: "Add a plan",
     most: "{{limit}} plans is the most",
   },
-  contactForm: { mobile: "Mobile", email: "Email", address: "Address" },
+  contactForm: { mobile: "Mobile", email: "Email" },
   basicsForm: {
     name: "Name",
     preferredName: "Preferred name",
@@ -48,8 +59,6 @@ export const profilePages = defineNamespace("profilePages", {
     notSet: "Not set",
     note: "Note for helpers",
     noteHelp: "What anyone helping should know, such as “hard of hearing on the left; uses a walker”.",
-    timeZone: "Time zone: {{zone}}",
-    changeZone: "Change in group settings",
   },
   vitals: {
     caption: "Average readings over the last {{first}} and {{second}} days",
@@ -169,6 +178,8 @@ export const profilePages = defineNamespace("profilePages", {
       saved: "Saved on this device. It will upload when you're back online.",
       remove: "Remove",
       removeLabel: "Remove {{name}}",
+      // A refused file's notice: its name, then why.
+      refusedFile: "{{name}}: {{reason}}",
       refused: {
         groupFull: "Not uploaded: this care group's storage is full.",
         personFull: "Not uploaded: you've used all your storage.",

@@ -1,5 +1,5 @@
-import { and, eq } from "drizzle-orm";
-import { describe, expect, it } from "vitest";
+import { and, asc, eq, notInArray } from "drizzle-orm";
+import { beforeAll, describe, expect, it } from "vitest";
 import { createWorld, ok } from "../../test/fixtures";
 import { getDb } from "../db";
 import { medicationPassSchema, medicationSchema, timelineEntrySchema } from "../db/schema";
@@ -12,6 +12,9 @@ import { dayInZone, timeInZone, zonedInstant } from "../domain/core/zonedDay";
 // runner: it writes the doses the same actions write one call after another.
 // Comfort (Morphine, Senna, Zofran) on a fixed day in the past, the clock
 // pinned late. All data is fictional.
+//
+// One world per med-time rule, shared by its tests: a run writes only doses,
+// and each test's `sameAsApart` deletes them before it starts.
 
 const LA = "America/Los_Angeles";
 const DAY = addDays(dayInZone(new Date(), LA), -5);
@@ -25,7 +28,7 @@ type Step = { give: string } | Mark;
 
 /** Comfort every few hours from 10:00 three days before `DAY`, or at 10:00 by the clock (null). */
 const world = async (rule: Rule) => {
-  const { u, group } = await createWorld();
+  const { u, group } = await createWorld({ members: ["caretaker"] });
   const addPass = async (name: string, time: string) =>
     ok(await medicationPassService.create(u.owner.ctx, { groupId: group.id, name, time }))!;
   const comfort = await addPass("Comfort", "10:00");
@@ -112,22 +115,20 @@ const world = async (rule: Rule) => {
       .sort();
   const medicationsGiven = async () =>
     (await rows()).map((e) => names.get((e.details as { medicationId: string }).medicationId)).sort();
-  const clear = () =>
-    getDb()
-      .delete(timelineEntrySchema)
-      .where(and(eq(timelineEntrySchema.groupId, group.id), eq(timelineEntrySchema.kind, "dose")));
+  const isDose = and(eq(timelineEntrySchema.groupId, group.id), eq(timelineEntrySchema.kind, "dose"));
+  /** Every dose row whole, deleted ones too. */
+  const doseRows = () =>
+    getDb().select().from(timelineEntrySchema).where(isDose).orderBy(asc(timelineEntrySchema.id));
   /**
    * Runs `steps` in one batch and one call after another, both after `first`
    * one by one, and expects the same doses; a refusal in the second way is the
    * batch's, at its index, with nothing written. Returns the batch's answer.
    */
   const sameAsApart = async (steps: Step[], first: Step[] = []) => {
-    const begin = async () => {
-      await clear();
-      for (const step of first) ok(await run(step));
-      return doses();
-    };
-    const started = await begin();
+    await getDb().delete(timelineEntrySchema).where(isDose);
+    for (const step of first) ok(await run(step));
+    const before = await doseRows();
+    const started = await doses();
     let refused: { code: string; index: number } | null = null;
     for (const [index, step] of steps.entries()) {
       const res = await run(step);
@@ -136,7 +137,13 @@ const world = async (rule: Rule) => {
       break;
     }
     const apart = await doses();
-    await begin();
+    // Back to where the calls started: what they wrote goes, and what `first` wrote stands as it was.
+    const added = notInArray(
+      timelineEntrySchema.id,
+      before.map((e) => e.id),
+    );
+    await getDb().delete(timelineEntrySchema).where(and(isDose, added));
+    expect(await doseRows()).toEqual(before);
     const res = await run(...steps);
     expect(await doses()).toEqual(refused ? started : apart);
     expect(isError(res) ? { code: res.code, index: res.meta.index } : null).toEqual(refused);
@@ -156,9 +163,12 @@ describe.each(RULES)("assistantActionService.run: a dose, then its med time, %s"
   const first: Step[] = rule ? [{ give: at("10:00", BEFORE) }, { give: at("06:00") }] : [];
   const give: Step = { give: at("10:05") };
   const morphine: Mark = { name: "Morphine", when: at("10:05") };
+  let w: Awaited<ReturnType<typeof world>>;
+  beforeAll(async () => {
+    w = await world(rule);
+  });
 
   it("is written once", async () => {
-    const w = await world(rule);
     const res = ok(await w.sameAsApart([morphine, give], first));
     expect(res.byAction.map((ids) => ids.length)).toEqual([1, 2]);
     expect(new Set(res.ids).size).toBe(3);
@@ -182,19 +192,16 @@ describe.each(RULES)("assistantActionService.run: a dose, then its med time, %s"
     ["the next round", [morphine, { give: at("14:10") }]],
     ["with something else between", [morphine, { name: "Tylenol", when: at("09:50") }, give]],
   ])("%s, writes what two calls write", async (_name, steps) => {
-    const w = await world(rule);
     await w.sameAsApart(steps, first);
   });
 
   it("already logged, is left alone and not given again", async () => {
-    const w = await world(rule);
     const res = ok(await w.sameAsApart([morphine, give], [...first, morphine]));
     expect(res.alreadyLogged).toEqual(res.byAction[0]);
     expect(res.byAction.map((ids) => ids.length)).toEqual([1, 2]);
   });
 
   it("that is the whole round, leaves nothing: refused at the med time, nothing written", async () => {
-    const w = await world(rule);
     const all = ["Morphine", "Senna", "Zofran"].map((name): Step => ({ name, when: at("10:05") }));
     const res = await w.sameAsApart([...all, give]);
     expect(isError(res) && [res.code, res.meta.index]).toEqual(["assistantActionService:nothingLeft", 3]);

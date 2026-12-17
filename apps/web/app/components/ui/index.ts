@@ -12,7 +12,8 @@ export { ConfirmDialog } from "./ConfirmDialog";
 export { Field } from "./Field";
 export type { FieldControl } from "./fieldIds";
 export { IconButton } from "./IconButton";
-export { Menu } from "./Menu";
+export { Menu, MenuStub } from "./Menu";
+export type { MenuPress } from "./Menu";
 export type { MenuEntry, MenuItem, MenuSection } from "./menuModel";
 export { SEPARATOR } from "./menuModel";
 export { Popover } from "./Popover";
@@ -50,7 +51,7 @@ export { ComboBox } from "./ComboBox";
 export type { ComboBoxOption, ComboBoxSection } from "./ComboBox";
 export { Highlight, MARK_CLASS } from "./Highlight";
 export { ViaTag } from "./ViaTag";
-export { useLatestSearch } from "./useLatestSearch";
+export { useLatestSearch, useLatestSearchFrom } from "./useLatestSearch";
 export { afterMenuCloses, useShowModal } from "./useShowModal";
 /** A press that ignores the rest of a double click or a held Enter begun elsewhere. */
 export { ownPress } from "./ownPress";
@@ -110,7 +111,7 @@ export { navLinkClass } from "./styles";
 // The chosen colors' classes and the icons' glyphs.
 export { avatarColorClass, avatarIconGlyph } from "./avatarLook";
 // Every list page's search and filter bar.
-export { SEARCH_PLACEHOLDER, SearchFilterBar } from "./SearchFilterBar";
+export { SearchFilterBar } from "./SearchFilterBar";
 export type { SearchFilterBarProps } from "./SearchFilterBar";
 // The shared toast queue (B-669); the region mounts once in the /app layout.
 export { ToastRegion } from "./Toast";
@@ -143,4 +144,5 @@ export { badgeClass } from "./badgeClass";
 // A list's sheet choices in its URL, and the search and filter bar's sheet data.
 export { readListChoices, writeListChoices } from "./filterModel";
 export type { ListChoiceSpec } from "./filterModel";
+export { SheetFilterBar } from "./SheetFilterBar";
 export type { ListExtraChip, ListFilterSheet } from "./SheetFilterBar";

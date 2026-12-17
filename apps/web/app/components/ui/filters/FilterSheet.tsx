@@ -20,13 +20,13 @@ export type FilterSheetProps = {
   state: FilterState;
   /** Every chip, Clear all and the range fields hand back the whole new state. */
   onChange: (next: FilterState) => void;
-  /** How many rows the state shows, for "Show N entries". */
-  count: number;
+  /** How many rows the state shows, for "Show N entries"; null: nothing is listed yet, and it reads "Done". */
+  count: number | null;
   /** What the rows are called in "Show N …" (default: entries). */
   noun?: FilterNoun;
   /** A folded section's line while nothing is on, per section id ("Any time", "Anyone"); else "Any". */
   anyLabels?: Readonly<Record<string, string>>;
-  /** A chip's icon while it is off (a kind's); a person's avatar otherwise. */
+  /** A chip's mark, on or off (a kind's icon, a tag's swatch, a member's avatar); else a person's avatar. */
   optionIcon?: (sectionId: string, option: FilterSheetOption) => ReactNode;
   /** Every section unfolded on opening ("Keep sections open", the caller's saved setting). */
   keepOpen?: boolean;
@@ -42,7 +42,7 @@ const startOpen = (sections: readonly FilterSheetSection[], state: FilterState) 
 
 /**
  * The shared filter sheet over `Sheet`: the model's sections as toggle chips
- * (a check when on), a chosen option's sub-choices nested under it, the custom
+ * (each led by its mark; on, pressed with a check after the label), a chosen option's sub-choices nested under it, the custom
  * range's two date fields, and a pinned footer with Clear all and "Show N
  * entries" (the list's `noun`; it closes the sheet). Sections fold: the first starts open, as does
  * any with a choice on; a folded one is one line naming what is on (a
@@ -127,7 +127,11 @@ function FilterSheetBody({
           </Button>
         )}
         <Button variant="primary" className="ms-auto" onClick={onDone}>
-          {count === 0 ? t(`kit.filterSheet.showNone.${noun}`) : t(`kit.filterSheet.show.${noun}`, { count })}
+          {count === null
+            ? t("actions.done")
+            : count === 0
+              ? t(`kit.filterSheet.showNone.${noun}`)
+              : t(`kit.filterSheet.show.${noun}`, { count })}
         </Button>
       </div>
     </div>

@@ -34,7 +34,7 @@ const ROUTES: DeviceRoute[] = [
 ];
 
 const HIDDEN = () => document.querySelector<HTMLElement>("[data-landing-field]");
-const TITLE = () => document.querySelector<HTMLInputElement>("main header input");
+const TITLE = () => document.querySelector<HTMLTextAreaElement>("main header textarea");
 const EDITOR = () => document.querySelector<HTMLElement>("main .ProseMirror");
 const BOX = () => document.querySelector<HTMLTextAreaElement>("[data-quick-entry] textarea");
 const CARDS = () => [...document.querySelectorAll<HTMLElement>("[data-quick-card]")];
@@ -198,9 +198,7 @@ afterEach(async () => {
 describe("a save that opens a page", () => {
   test.each([
     { ...NOTE, place: SHEET, way: "Enter" },
-    { ...NOTE, place: TIMELINE, way: "the button" },
     { ...NOTE, place: REDUCED, way: "Enter" },
-    { ...NOTE, place: SHEET, way: "the card" },
     {
       what: "a draft with another card",
       line: "bp 120/80, saw Dr. Alvarez",

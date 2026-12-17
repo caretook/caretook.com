@@ -9,8 +9,10 @@ export const layoutContentEs = {
     homeLabel: "Inicio de Caretook",
     signIn: "Iniciar sesión",
     waitlist: "Únete a la lista de espera",
+    demo: "Prueba una demostración",
     menu: "Menú",
     navLabel: "Principal",
+    backTo: "Volver a",
   },
   footer: {
     blurb: "Un lugar compartido para que una familia lleve el registro del cuidado de alguien.",

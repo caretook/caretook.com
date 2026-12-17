@@ -3,7 +3,11 @@ import type { Prompt } from "./prompts";
 import type { Tool, ToolContext } from "./registry";
 
 import { ERRORS, isError } from "@caretook/data";
-import { CONNECTOR_OAUTH_SCOPES, CONNECTOR_READ_ONLY_BY_OWNER_LABEL } from "@caretook/data/schema";
+import {
+  CONNECTOR_OAUTH_SCOPES,
+  CONNECTOR_READ_ONLY_BY_OWNER_LABEL,
+  consentCoversHome,
+} from "@caretook/data/schema";
 import { CONNECTOR_PROMPTS, describePrompt, promptAllowed } from "./prompts";
 import { describeTool, toolAllowed } from "./registry";
 
@@ -167,6 +171,7 @@ const contextFor = (connection: McpConnection, group: VerifiedGroup): ToolContex
   role: group.role,
   scope: group.scope,
   readOnlyByOwner: group.readOnlyByOwner,
+  homeAllowed: consentCoversHome(group.consentVersion),
   clientName: connection.clientName,
   now: connection.now,
   ...(connection.origin === undefined ? {} : { origin: connection.origin }),

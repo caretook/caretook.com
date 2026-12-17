@@ -48,16 +48,18 @@ export const DB_ERRORS = {
     message: "Refusing to seed a production database",
   },
   "db:seed:notLocal": {
-    message: "Refusing to seed a database that isn't on localhost (set APP_ENV=staging for staging)",
+    message:
+      "Refusing to seed a database that isn't on localhost (set APP_ENV=staging or demo for a hosted database)",
   },
   "db:seed:password": {
-    message: "Refusing to seed staging without a secret SEED_USER_PASSWORD (not the dev default)",
+    message: "Refusing to seed staging or the demo without a secret SEED_USER_PASSWORD (not the dev default)",
   },
   "db:seed:appEnv": {
-    message: 'Refusing to seed: APP_ENV must be "staging" or unset',
+    message: 'Refusing to seed: APP_ENV must be "staging", "demo" or unset',
   },
   "db:seed:linkKey": {
-    message: "Refusing to seed staging without INVITE_LINK_KEY (the server's key, so seeded links open)",
+    message:
+      "Refusing to seed staging or the demo without INVITE_LINK_KEY (the server's key, so seeded links open)",
   },
   "db:seed:marker": {
     message: "Refusing to seed: this database is marked as another environment than APP_ENV names",
@@ -69,13 +71,18 @@ export const DB_ERRORS = {
     message: "Refusing to seed: SEED_NOW is no time (an ISO 8601 time, or unset for the clock)",
   },
   "db:reset": {
-    message: "Failed to reset staging",
+    message: "Failed to reset staging or the demo",
   },
   "db:reset:notStaging": {
-    message: "Refusing to reset: only staging (APP_ENV=staging) can be wiped and reseeded",
+    message:
+      "Refusing to reset: only staging or the demo (APP_ENV=staging or demo) can be wiped and reseeded",
   },
   "db:reset:onboarding": {
     message: "Failed to reset the onboarding test account",
+  },
+  "db:reset:noFileStore": {
+    message:
+      "Refusing to reset: documents have stored files but no file store is set (BLOB_READ_WRITE_TOKEN)",
   },
   "db:reset:cycle": {
     message: "Refusing to reset: tables reference each other in a cycle, so there is no safe delete order",

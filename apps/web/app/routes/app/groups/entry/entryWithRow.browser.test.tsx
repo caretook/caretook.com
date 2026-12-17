@@ -22,8 +22,9 @@ import {
   MARIA,
   MERCY,
   NOTES,
-  offersAddPeople,
+  offersManageCaretakers,
   openPeople,
+  openProviders,
   openSection,
   option,
   PATEL,
@@ -82,6 +83,10 @@ const openSheet = async () => {
   await openPeople();
   await found(PICKER);
 };
+const openProviderSheet = async () => {
+  await openProviders();
+  await found(PICKER);
+};
 const focusedOn = (el: () => Element | null) =>
   expect.poll(() => !!el() && document.activeElement === el()).toBe(true);
 const REMOVE = (name: string) => () =>
@@ -89,11 +94,10 @@ const REMOVE = (name: string) => () =>
 
 beforeEach(clearToasts);
 
-describe("Add people, in the page's ⋯ menu", () => {
+describe("Manage caretakers, in the page's ⋯ menu", () => {
   for (const { what, url, want } of [
     { what: "an upcoming event", url: entryUrl(UPCOMING.id), want: [sheet.list.title, sheet.needs.title] },
     { what: "a cancelled event", url: entryUrl(CANCELLED.id), want: [] },
-    { what: "a note", url: entryUrl(NOTE.id), want: [] },
   ])
     test(`${what}: it opens the sheet (${want.length || "no"} tabs), and Close returns focus to the ⋯`, async () => {
       const device = await open(url, { fixtures: ENTRIES });
@@ -107,15 +111,15 @@ describe("Add people, in the page's ⋯ menu", () => {
       expect(await device.queued()).toEqual([]);
     });
 
-  for (const role of ["viewer", "easy_helper", "easy_viewer"] as const)
-    test(`${role}: the chips, and no Add people`, async () => {
+  for (const role of ["viewer", "easy_helper"] as const)
+    test(`${role}: the chips, and no Manage caretakers`, async () => {
       await open(entryUrl(VISIT.id), {
         role,
         fixtures: [ENTRIES, fx.link(VISIT.id, PATEL.id), fx.link(VISIT.id, CORNERSTONE.id)],
       });
       await waitUntil(() => chips().length === 2, "the chips");
       expect(chips().every((c) => !c.remove && !!c.href === (role === "viewer"))).toBe(true);
-      expect(await offersAddPeople()).toBe(false);
+      expect(await offersManageCaretakers()).toBe(false);
     });
 
   test("a viewer of an entry with nobody: no row", async () => {
@@ -128,7 +132,7 @@ describe("Add people, in the page's ⋯ menu", () => {
     const device = await open(entryUrl(UPCOMING.id), {
       fixtures: [ENTRIES, fx.link(UPCOMING.id, PATEL.id)],
     });
-    await openSheet();
+    await openProviderSheet();
     await userEvent.click(await found(REMOVE(String(PATEL.row.name))));
     await waitUntil(() => chips().length === 0, "the chip gone");
     await closeSheet();
@@ -138,7 +142,7 @@ describe("Add people, in the page's ⋯ menu", () => {
     const ERROR = () => document.querySelector("main header [data-people-refused]:not(:empty)");
     await found(ERROR);
     expect(await linkedIds(device, UPCOMING.id)).toEqual([]);
-    await openSheet();
+    await openProviderSheet();
     expect(ERROR()).toBeNull();
   });
 });
@@ -208,7 +212,7 @@ describe("the sheet's Roles needed tab", () => {
       fixtures: [ENTRIES, GROUPS.map((role) => entryNeed(UPCOMING.id, role)), people],
     });
     await applyLanguage("es");
-    await openPeople("Agregar personas");
+    await openPeople("Administrar cuidadores");
     await found(PICKER);
     await userEvent.click(page.getByRole("tab").nth(1));
     const rows = () => [...(SHEET()?.querySelectorAll<HTMLElement>("[data-need-role]") ?? [])];
@@ -233,7 +237,7 @@ describe("linking", () => {
     await addLink();
     expect(chips()).toEqual([]);
     const editor = NOTES();
-    await openSheet();
+    await openProviderSheet();
     expect(await device.queued()).toEqual([]);
 
     await pick("patel", "Dr. Samuel Patel");
@@ -311,7 +315,7 @@ describe("linking", () => {
       fixtures: [directory(), VISIT, fx.link(VISIT.id, PATEL.id), fx.link(VISIT.id, MARIA.id)],
     });
     await waitUntil(() => chips().length === 2);
-    const title = document.querySelector<HTMLElement>("main h1, main header input")?.outerHTML;
+    const title = document.querySelector<HTMLElement>("main h1, main header textarea")?.outerHTML;
     // The same row, deleted (soft) elsewhere.
     await device.sync({ ...MARIA, row: { ...MARIA.row, deleted_at: at() } });
     await device.settle();
@@ -326,7 +330,7 @@ describe("linking", () => {
       href: null,
       muted: true,
     });
-    expect(document.querySelector<HTMLElement>("main h1, main header input")?.outerHTML).toBe(title);
+    expect(document.querySelector<HTMLElement>("main h1, main header textarea")?.outerHTML).toBe(title);
     expect(NOTES()).not.toBeNull();
   });
 });
@@ -409,7 +413,7 @@ describe("other groups' providers in the sheet", () => {
 
   test("picking one copies it with its practice and links the copy, whose chip opens this group's page", async () => {
     const device = await open(entryUrl(VISIT.id), { fixtures: [directory(), VISIT, ...OTHERS] });
-    await openSheet();
+    await openProviderSheet();
     await userEvent.fill(await found(PICKER), "dr");
     await userEvent.click(await found(() => option("Dr. Nia Okafor")));
     await waitUntil(() => chips().length === 1, "the chip");

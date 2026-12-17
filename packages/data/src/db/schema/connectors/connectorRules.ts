@@ -29,11 +29,23 @@ export const OAUTH_SCOPES = [
 /**
  * What the member agrees to on /connect, recorded (by version) on the
  * grant. Change the text and the version together: a recorded version must
- * always mean the words that person saw.
+ * always mean the words that person saw. The version names the words, not a
+ * launch day: it doesn't move with the legal pages' dates, and the next one
+ * must sort after it.
  */
-export const CONNECTOR_CONSENT_VERSION = "2026-12-14";
+export const CONNECTOR_CONSENT_VERSION = "2026-12-19";
 export const CONNECTOR_CONSENT_TEXT =
-  "I understand that connecting sends the information I can see in the care groups I tick to the AI assistant I chose, under that company's terms: each group's timeline, notes, vitals, medications, events, todos, care periods and tags; providers, with the phone numbers and addresses of clinicians, practices and pharmacies; members' names and roles; the names of emergency contacts outside the group and how they are related; and the care recipient's name, age, pronouns, language and medical profile, including allergies, conditions, blood type, code status and notes for helpers. Contact details of members, the care recipient and emergency contacts are not sent, unless someone typed them into a note or other text. I can disconnect it from any of them at any time.";
+  "I understand that connecting sends the information I can see in the care groups I tick to the AI assistant I chose, under that company's terms: each group's timeline, notes, vitals, medications, events, todos, care periods and tags; providers, with the phone numbers and addresses of clinicians, practices and pharmacies; members' names and roles; the names of emergency contacts outside the group and how they are related; and the care recipient's name, age, pronouns, language, the city and state they live in, and medical profile, including allergies, conditions, blood type, code status and notes for helpers. Contact details of members, the care recipient and emergency contacts are not sent, unless someone typed them into a note or other text. I can disconnect it from any of them at any time.";
+
+/** The first consent version whose words name the city and state the care recipient lives in. */
+const CONNECTOR_CONSENT_HOME_SINCE = "2026-12-19";
+
+/**
+ * Whether a grant's recorded consent version allows sending the care
+ * recipient's city and state: versions are ISO dates, so any from the first
+ * that named them on does.
+ */
+export const consentCoversHome = (version: string) => version >= CONNECTOR_CONSENT_HOME_SINCE;
 
 /** The longest client name we keep or show (names come from the client's own registration). */
 export const CONNECTOR_CLIENT_NAME_MAX = 40;

@@ -62,3 +62,71 @@ describe("an entry's ⋯ menu", () => {
     expect(names()).toContain("Manage tags");
   });
 });
+
+describe("a row's ⋯ before its first press", () => {
+  const ITCH = fx.symptom({ name: "Itch", occurredAt: hoursAgo(3) });
+  const menu = () => document.querySelector("[role=menu]");
+  const focused = () => document.activeElement;
+  // React Aria's trigger marks its button `data-rac`; the plain one it stands in for doesn't.
+  const built = (text: string) => actionsOf(text)?.hasAttribute("data-rac");
+
+  test("is a plain button that opens on its first click, keeping its name", async () => {
+    await openTimeline({ role: "caretaker", fixtures: [SAM, MINE, SAMS] });
+    await waitUntil(() => rows().length === 2, "two rows");
+    const name = nameOf("Cough");
+    expect(menu()).toBeNull();
+    expect(built("Cough")).toBe(false);
+    expect(built("Dizzy")).toBe(false);
+    expect(actionsOf("Cough")?.getAttribute("aria-expanded")).toBe("false");
+    await openMenu("Cough");
+    expect(built("Cough")).toBe(true);
+    expect(built("Dizzy")).toBe(false);
+    expect(nameOf("Cough")).toBe(name);
+    expect(actionsOf("Cough")?.getAttribute("aria-expanded")).toBe("true");
+    await closeMenu();
+    expect(focused()).toBe(actionsOf("Cough"));
+  });
+
+  test("mounts none of the menu's parts until pressed, then opens with its items by pointer or Space", async () => {
+    await openTimeline({ role: "caretaker", fixtures: [SAM, MINE, SAMS] });
+    await waitUntil(() => rows().length === 2, "two rows");
+    // Copy link's "Link copied" status and its fallback dialog come with the menu.
+    const menuParts = (text: string) =>
+      rowWith(text)?.querySelectorAll("[data-copy-link] [role=status], [data-copy-link] dialog").length;
+    expect(menuParts("Cough")).toBe(0);
+    expect(menuParts("Dizzy")).toBe(0);
+    await openMenu("Cough");
+    const byPointer = names();
+    expect(byPointer.slice(0, 2)).toEqual(["Edit", "Manage tags"]);
+    expect(byPointer).toContain("Copy link");
+    expect(menuParts("Cough")).toBe(2);
+    expect(menuParts("Dizzy")).toBe(0);
+    await closeMenu();
+    (await found(() => actionsOf("Dizzy"))).focus();
+    await userEvent.keyboard(" ");
+    await waitUntil(() => items().length > 0, "the ⋯ menu by Space");
+    await waitUntil(() => focused() === items()[0], "the first item focused by Space");
+    expect(names()).toEqual(byPointer);
+    expect(menuParts("Dizzy")).toBe(2);
+    await closeMenu();
+  });
+
+  test("opens from the keyboard with its first item focused (its last on ArrowUp), and Escape returns focus", async () => {
+    await openTimeline({ role: "caretaker", fixtures: [SAM, MINE, SAMS, ITCH] });
+    await waitUntil(() => rows().length === 3, "three rows");
+    for (const [text, key, at] of [
+      ["Cough", "{Enter}", "first"],
+      ["Dizzy", "{ArrowDown}", "first"],
+      ["Itch", "{ArrowUp}", "last"],
+    ] as const) {
+      expect(built(text), text).toBe(false);
+      (await found(() => actionsOf(text))).focus();
+      await userEvent.keyboard(key);
+      await waitUntil(() => items().length > 0, `the ⋯ menu by ${key}`);
+      const want = at === "first" ? items()[0] : items().at(-1);
+      await waitUntil(() => focused() === want, `the ${at} item focused by ${key}`);
+      await closeMenu();
+      expect(focused(), text).toBe(actionsOf(text));
+    }
+  });
+});

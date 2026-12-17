@@ -59,6 +59,10 @@ export type { ContactMailer, SendResult } from "./contactMessageService";
 import * as careRecipientDetailsService from "./careRecipientDetailsService";
 export { careRecipientDetailsService };
 
+import * as careRecipientHomeService from "./careRecipientHomeService";
+export { careRecipientHomeService };
+export { careRecipientHomeZSchema } from "./careRecipientHomeService";
+
 import * as emergencyContactService from "./emergencyContactService";
 export { emergencyContactService };
 
@@ -87,6 +91,8 @@ export type { AuditEntryInput } from "./adminAuditService";
 export { auditActorId, staffRefusal } from "./staffAccess";
 import * as adminGrantService from "./adminGrantService";
 export { adminGrantService };
+import * as firstAccountService from "./firstAccountService";
+export { firstAccountService };
 // Not in `services` below: it reads several tables and has no model of its own.
 import * as accountAdminService from "./accountAdminService";
 export { accountAdminService };
@@ -206,6 +212,8 @@ export { recordTagService };
 
 import * as groupLimitService from "./groupLimitService";
 export { groupLimitService };
+import * as demoCopyService from "./demoCopyService";
+export { demoCopyService };
 
 // Not in `services`: it reads many tables and has no model of its own.
 import * as exportService from "./exportService";

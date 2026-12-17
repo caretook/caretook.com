@@ -51,7 +51,7 @@ export function absoluteUrl(siteUrl: string, path: string): string {
   return new URL(path, siteUrl + "/").toString();
 }
 
-/** "Features" → "Features · Caretook"; a title that already names Caretook (home's "Caretook: Care, taken.") is kept. */
+/** "Features" → "Features · Caretook"; a title that already names Caretook (home's, which opens with the name and tagline) is kept. */
 export function pageTitle(title: string): string {
   return title.includes(SITE_NAME) ? title : `${title} · ${SITE_NAME}`;
 }
@@ -155,6 +155,16 @@ export function organizationJsonLd(siteUrl: string) {
     name: SITE_NAME,
     url: absoluteUrl(siteUrl, "/"),
     logo: absoluteUrl(siteUrl, LOGO_PATH),
+  };
+}
+
+/** `WebSite` structured data (the English home): the site name search engines show above a result. */
+export function webSiteJsonLd(siteUrl: string) {
+  return {
+    "@context": "https://schema.org",
+    "@type": "WebSite",
+    name: SITE_NAME,
+    url: absoluteUrl(siteUrl, "/"),
   };
 }
 

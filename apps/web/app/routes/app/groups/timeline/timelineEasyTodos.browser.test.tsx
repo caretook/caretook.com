@@ -4,6 +4,8 @@ import type { Fixture, GroupRole } from "../../../../../test/fixtures";
 import { afterEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { renderWithDevice } from "../../../../../test/device";
+import { shortHold } from "../../../../../test/holdTimers";
+import { LEAVE_MS, TICK_HOLD_MS } from "~/lib/core/useHold";
 import { at, fx, hoursAgo, todo, TEST_GROUP, TEST_TIME_ZONE, TEST_USER } from "../../../../../test/fixtures";
 import { clearTodoUndo } from "~/lib/todos/todoUndo";
 import * as timeline from "./route";
@@ -115,6 +117,7 @@ describe("My todos in easy mode", () => {
   });
 
   test("a writer: a tick completes it with Undo in the toast, even for the last one; Undo brings it back", async () => {
+    shortHold(TICK_HOLD_MS, LEAVE_MS);
     const device = await open("owner", [mine("Pick up the walker", { dueOn: today })], "dark");
     const tick = page.getByRole("checkbox", { name: "Mark “Pick up the walker” done" });
     await expect.element(tick).toBeInTheDocument();
@@ -135,51 +138,50 @@ describe("My todos in easy mode", () => {
     await expect.element(toast).not.toBeInTheDocument();
   });
 
-  test.each(["viewer", "easy_viewer", "easy_helper"] as const)(
-    "a %s: the card too, and ticking their own todo is a done-only change",
-    async (role) => {
-      const device = await open(role, [
-        SAM,
-        mine("Pick up groceries", { dueOn: today }),
-        todo({ title: "Fax the form", dueOn: today, assigneeId: SAM_ID }),
-      ]);
-      await waitUntil(() => titles().length === 1, "the viewer's card");
-      expect(titles()).toEqual(["Pick up groceries"]);
-      // No box or tiles for viewers (an Easy helper has both); the card is still there.
-      const inputs = role === "easy_helper";
-      await expect.poll(() => !!document.querySelector("[data-quick-entry]")).toBe(inputs);
-      await expect.poll(() => !!document.querySelector("[data-easy-tiles]")).toBe(inputs);
+  // The viewer's ticks are todos.browser's, the Easy helper's the next test's.
+  test("an easy viewer: the card too, and ticking their own todo is a done-only change", async () => {
+    shortHold(TICK_HOLD_MS, LEAVE_MS);
+    const device = await open("easy_viewer", [
+      SAM,
+      mine("Pick up groceries", { dueOn: today }),
+      todo({ title: "Fax the form", dueOn: today, assigneeId: SAM_ID }),
+    ]);
+    await waitUntil(() => titles().length === 1, "the viewer's card");
+    expect(titles()).toEqual(["Pick up groceries"]);
+    // No box or tiles for viewers; the card is still there.
+    expect(document.querySelector("[data-quick-entry]")).toBeNull();
+    expect(document.querySelector("[data-easy-tiles]")).toBeNull();
 
-      await userEvent.click(page.getByRole("checkbox", { name: "Mark “Pick up groceries” done" }));
-      await expect
-        .element(page.getByRole("alertdialog", { name: "Done: Pick up groceries" }))
-        .toBeInTheDocument();
-      const patch = (await device.queued()).find((w) => w.op === "PATCH");
-      expect(Object.keys(patch?.data ?? {}).sort()).toEqual(["done_at", "done_by"]);
-      // The card can still show the todo before its query catches up: wait for
-      // it to go, so the title coming back below is the Undo's write landing
-      // (and the test doesn't end, closing the database, mid-write: B-475).
-      await expect.poll(() => titles()).toEqual([]);
-      await userEvent.click(
-        page
-          .getByRole("alertdialog", { name: "Done: Pick up groceries" })
-          .getByRole("button", { name: "Undo" }),
-      );
-      await expect.poll(() => titles()).toEqual(["Pick up groceries"]);
-      // The undo's write lands before the test ends (the title shows before it does).
-      await expect
-        .poll(async () => {
-          const [row] = await device.query<{ done_at: string | null }>(
-            "SELECT done_at FROM todo WHERE title = 'Pick up groceries'",
-          );
-          return row?.done_at;
-        })
-        .toBeNull();
-      await device.settle();
-    },
-  );
+    await userEvent.click(page.getByRole("checkbox", { name: "Mark “Pick up groceries” done" }));
+    await expect
+      .element(page.getByRole("alertdialog", { name: "Done: Pick up groceries" }))
+      .toBeInTheDocument();
+    const patch = (await device.queued()).find((w) => w.op === "PATCH");
+    expect(Object.keys(patch?.data ?? {}).sort()).toEqual(["done_at", "done_by"]);
+    // The card can still show the todo before its query catches up: wait for
+    // it to go, so the title coming back below is the Undo's write landing
+    // (and the test doesn't end, closing the database, mid-write: B-475).
+    await expect.poll(() => titles()).toEqual([]);
+    await userEvent.click(
+      page
+        .getByRole("alertdialog", { name: "Done: Pick up groceries" })
+        .getByRole("button", { name: "Undo" }),
+    );
+    await expect.poll(() => titles()).toEqual(["Pick up groceries"]);
+    // The undo's write lands before the test ends (the title shows before it does).
+    await expect
+      .poll(async () => {
+        const [row] = await device.query<{ done_at: string | null }>(
+          "SELECT done_at FROM todo WHERE title = 'Pick up groceries'",
+        );
+        return row?.done_at;
+      })
+      .toBeNull();
+    await device.settle();
+  });
 
   test("an Easy helper: their assigned step under its dimmed parent with the big tick, and they tick it with Undo; their parent waits on its subtasks (todo-subtasks-3)", async () => {
+    shortHold(TICK_HOLD_MS, LEAVE_MS);
     const BIRTHDAY = "5b2e8c10-4d7a-4f1e-9c3b-1a6f0e2e0001";
     const READY = "5b2e8c10-4d7a-4f1e-9c3b-1a6f0e2e0002";
     const device = await open("easy_helper", [
@@ -194,11 +196,16 @@ describe("My todos in easy mode", () => {
     await waitUntil(() => titles().length === 3, "the helper's card");
     expect(titles()).toEqual(["Get ready for the hospital stay", "Pack the bag", "Order the cake"]);
     expect(card()?.textContent).not.toContain("Send the invites");
+    // An Easy helper has the box and the tiles too.
+    await expect.poll(() => !!document.querySelector("[data-quick-entry]")).toBe(true);
+    await expect.poll(() => !!document.querySelector("[data-easy-tiles]")).toBe(true);
 
     const parent = card()!.querySelector<HTMLElement>(`[data-todo="${BIRTHDAY}"]`)!;
     expect(parent.dataset.todoLook).toBe("context");
     expect(parent.className).toContain("opacity-60");
-    expect(parent.querySelector("input")).toBeNull();
+    // No tick of its own: a greyed, inert box the guide line drops from.
+    expect(parent.querySelector("[data-todo-tick]")).toBeNull();
+    expect(parent.querySelector<HTMLInputElement>("[data-todo-place-tick]")?.disabled).toBe(true);
     expect(parent.querySelector("a")?.getAttribute("href")).toBe(
       `/app/groups/${TEST_GROUP.id}/todos/${BIRTHDAY}`,
     );
@@ -211,9 +218,7 @@ describe("My todos in easy mode", () => {
     const readyRow = card()!.querySelector(`[data-todo="${READY}"]`);
     await expect.poll(() => readyRow?.querySelector("[data-todo-progress]")?.textContent).toBe("0 of 1 done");
     await expect
-      .element(
-        page.getByRole("checkbox", { name: "“Get ready for the hospital stay”: 0 of 1 subtasks done" }),
-      )
+      .element(page.getByRole("checkbox", { name: "“Get ready for the hospital stay”: 0 of 1 steps done" }))
       .toBeDisabled();
 
     await userEvent.click(cakeTick);
@@ -224,6 +229,8 @@ describe("My todos in easy mode", () => {
       "SELECT done_by FROM todo WHERE title = 'Order the cake'",
     );
     expect(cake?.done_by).toBe(TEST_USER.id);
+    const patch = (await device.queued()).find((w) => w.op === "PATCH");
+    expect(Object.keys(patch?.data ?? {}).sort()).toEqual(["done_at", "done_by"]);
 
     await userEvent.click(
       page.getByRole("alertdialog", { name: "Done: Order the cake" }).getByRole("button", { name: "Undo" }),

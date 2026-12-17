@@ -43,7 +43,7 @@ const input = z.object({
 export const search = defineTool({
   name: "search",
   title: "Search the care group",
-  description: `Search the care group's timeline entries (including the text of notes and events), providers and medications with the app's query language: words each match as a prefix, "quoted phrases" match in order, -word leaves one out. Each hit has its tags. Best match first, at most ${SEARCH_LIMIT_MAX} of each kind; pass nextCursor back for more entries. Todos aren't searched: use list_todos.`,
+  description: `Search the care group's timeline entries (including the text of notes, events and lab results), providers and medications with the app's query language: words each match as a prefix, "quoted phrases" match in order, -word leaves one out. Each hit has its tags. Best match first, at most ${SEARCH_LIMIT_MAX} of each kind; pass nextCursor back for more entries. Todos aren't searched: use list_todos.`,
   scope: "read",
   input,
   annotations: READ_ANNOTATIONS,
@@ -60,6 +60,8 @@ export const search = defineTool({
       authorId: args.authorId,
       cursor: args.cursor ?? null,
       limit: args.limit ?? SEARCH_DEFAULT_LIMIT,
+      // A snippet can cut a place's address anywhere; the timeline gives the place.
+      placeInSnippet: false,
     });
     if (isError(result)) return result;
     const byRecord = await tagsByRecord(ctx);

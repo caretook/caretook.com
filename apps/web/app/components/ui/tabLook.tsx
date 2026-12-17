@@ -3,52 +3,63 @@ import type { RefObject } from "react";
 import type { Accent } from "./accents";
 
 import { CircleAlert } from "lucide-react";
-import { useLayoutEffect } from "react";
+import { useEffect, useLayoutEffect } from "react";
 import { accentClass } from "./accents";
 
 // The one tabs look, shared by `TabNav` (page tabs: links in a nav) and
 // `FormTabs` (form tabs: a tablist whose panels switch in place). Only the
-// behaviour differs; the bar, the tabs, the current tab's pill, the icon, the
-// count and the markers are drawn here. It is the phone footer nav's look
-// (`TabBar`, B-1168), on its solid surface.
+// behaviour differs; the bar, the tabs, the current tab's underline, the icon,
+// the count and the markers are drawn here. It is the homepage's tour switches'
+// look (`ProductTour`, B-2401): text on a hairline, the current tab underlined.
 
 /**
- * The bar: the footer nav's 48px (its 2px padding leaves 44px tabs), fully
- * rounded, on the solid `--tab-bar-surface` (no glass, no blur) with its
- * shadow. Full width on phones, fit to its tabs from `sm`; when the tabs don't
- * fit it scrolls sideways (the page doesn't). `isolate` keeps the pill, drawn
- * under every label, above the bar's own surface.
+ * The bar: a row of tabs on a 1px hairline (an inset shadow, so the current
+ * tab's underline, drawn inside the bar, covers it). On phones the tabs share
+ * the width equally (an 8px gap), a label too long for its share widening its
+ * tab; from `sm` they sit left-aligned 1.75rem
+ * apart. When the tabs don't fit it scrolls sideways (the page doesn't).
  */
 export const TAB_BAR =
-  "relative isolate flex min-h-(--tab-bar-bar) w-full max-w-full overflow-x-auto rounded-full bg-(--tab-bar-surface) p-0.5 shadow-lg [scrollbar-width:none] sm:w-fit";
+  "relative flex w-full max-w-full gap-2 overflow-x-auto sm:gap-7 shadow-[inset_0_-1px_0_color-mix(in_oklab,var(--color-base-content)_11%,transparent)] [scrollbar-width:none]";
 
 /**
- * One tab: 44px, rounded like the pill so the focus ring, drawn inside it in
- * the bar's content colour, follows the curve. Selected text and icon are
- * base-content in light and white in dark on every bar, accented or not: only
- * the pill (`TabPill`) carries colour. A hover tints the pill's place. Equal
- * tabs on phones.
+ * One tab: 44px tall, its label centred: an equal share of the bar on phones,
+ * from `sm` as wide as its label and 4px each side. Weight 550.
+ * The others are base-content at 75% and darken on hover; the current one is
+ * primary's ink (the accent's ink when there is one). The focus ring is drawn
+ * inside the tab, where the bar's clip can't hide it.
  */
-export function tabClass(current: boolean) {
-  return `relative flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-full px-4 text-sm font-medium whitespace-nowrap focus-visible:-outline-offset-2! focus-visible:outline-(--tab-bar-content)! sm:flex-none ${
+export function tabClass(current: boolean, accent?: Accent) {
+  return `relative flex min-h-11 shrink-0 grow basis-0 items-center justify-center gap-1.5 rounded-sm px-1 text-[0.95rem] font-[550] whitespace-nowrap motion-safe:transition-colors motion-safe:duration-(--motion-fast) motion-safe:ease-(--motion-ease) focus-visible:-outline-offset-2! sm:grow-0 sm:basis-auto ${
     current
-      ? "text-[light-dark(var(--color-base-content),white)]"
-      : "text-muted before:absolute before:inset-1 before:-z-10 before:rounded-full hover:before:bg-base-content/5"
+      ? accent
+        ? accentClass(accent, "text")
+        : "text-primary-ink"
+      : "text-base-content/75 hover:text-base-content"
   }`;
 }
 
 /**
- * The current tab's pill, 4px inside its tab: the accent's soft fill, else
- * `--nav-current-fill`, as in the footer nav. It is a child of the tab, so it
- * scrolls and resizes with it and is in the server's page; `useTabBar` starts
- * its slide (`[data-tab-pill]` in app.css).
+ * The underline's shape, without its colour or its place on the foot: 3px,
+ * its tab's full width, scaled from its left edge as it slides. In forced
+ * colours (where a background is overridden) a 3px Highlight border. Shared
+ * with the homepage's tour switches (`ProductTour`), which use `useTabSlide`.
+ */
+export const TAB_UNDERLINE =
+  "absolute inset-x-0 h-[3px] origin-left rounded-sm forced-colors:border-t-[3px] forced-colors:border-[Highlight]";
+
+/**
+ * The current tab's underline: along its foot, over the bar's hairline, in
+ * primary or the accent. It is a child of the tab, so it scrolls and resizes
+ * with it and is in the server's page; `useTabBar` starts its slide
+ * (`[data-tab-pill]` in app.css).
  */
 function TabPill({ accent }: { accent?: Accent }) {
   return (
     <span
       aria-hidden="true"
       data-tab-pill
-      className={`absolute inset-1 -z-10 rounded-full ${accent ? accentClass(accent, "soft") : "bg-(--nav-current-fill)"}`}
+      className={`${TAB_UNDERLINE} bottom-0 ${accent ? accentClass(accent, "solid") : "bg-primary"}`}
     />
   );
 }
@@ -133,15 +144,28 @@ const pills = new Map<string, { index: number; from: number; started: number; le
 const HANDOVER = 200;
 
 /**
- * The bar's layout: the current tab kept in view, and its pill slid there from
- * the tab that was current. The places are kept by `label`, not in the
- * component: a page whose tabs are separate routes (the planner) mounts a new
- * bar on each, mid-slide, and that bar carries the slide on.
+ * The bar's layout: the current tab kept in view (after paint), and its
+ * underline slid there (`useTabSlide`).
  */
 export function useTabBar(bar: RefObject<HTMLElement | null>, index: number, label: string) {
+  // After paint, when layout is done and its reads are cheap.
+  useEffect(() => {
+    keepTabInView(bar.current, index);
+  }, [bar, index, label]);
+  useTabSlide(bar, index, label);
+}
+
+/**
+ * Slides the current tab's underline (its `[data-tab-pill]`, a child of the
+ * tab at `index` among `bar`'s children) there, before paint, from the tab
+ * that was current. The places are kept by `label`, not in the component: a
+ * page whose tabs are separate routes (the planner) mounts a new bar on each,
+ * mid-slide, and that bar carries the slide on. The homepage's tour switches
+ * (`ProductTour`) use it too.
+ */
+export function useTabSlide(bar: RefObject<HTMLElement | null>, index: number, label: string) {
   useLayoutEffect(() => {
     const el = bar.current;
-    keepTabInView(el, index);
     const now = performance.now();
     const last = pills.get(label);
     const recent = last && now - last.left < HANDOVER ? last : undefined;
@@ -152,10 +176,8 @@ export function useTabBar(bar: RefObject<HTMLElement | null>, index: number, lab
     const from = el?.children[state.from] as HTMLElement | undefined;
     const pill = tab?.querySelector<HTMLElement>("[data-tab-pill]");
     if (tab && from && pill && from !== tab) {
-      const start = from.offsetLeft - tab.offsetLeft;
-      const end = tab.offsetWidth - from.offsetWidth - start;
-      pill.style.setProperty("--tab-pill-start", `${start}px`);
-      pill.style.setProperty("--tab-pill-end", `${end}px`);
+      pill.style.setProperty("--tab-pill-x", `${from.offsetLeft - tab.offsetLeft}px`);
+      pill.style.setProperty("--tab-pill-scale", String(from.offsetWidth / tab.offsetWidth));
       pill.style.setProperty("--tab-pill-delay", `${state.started - now}ms`);
       pill.dataset.slide = "";
     }

@@ -1,7 +1,7 @@
 import type { Language } from "@caretook/data/language";
 import type { ReactNode } from "react";
 
-import { Body, Button, Container, Head, Html, Preview, Section, Text } from "react-email";
+import { Body, Button, Column, Container, Head, Html, Preview, Row, Section, Text } from "react-email";
 
 // The building blocks every email template uses, on React Email's components
 // (table-based markup and inline styles that mail clients understand),
@@ -69,6 +69,36 @@ export const ButtonLink = ({ href, children }: { href: string; children: ReactNo
       {children}
     </Button>
   </Section>
+);
+
+/** The app's warning `Notice` (light theme), as fixed colors: 7:1 text on its tint. */
+const WARNING = { box: "#fffaef", ink: "#704f00", sign: "\u26a0\ufe0e" };
+
+/**
+ * A warning in a pale yellow block, beside a sign. The padding is on the cells (Outlook drops a table's),
+ * and the sign is a character (no image to block), left out of the plain text and hidden from screen readers.
+ */
+export const Warning = ({ children }: { children: ReactNode }) => (
+  <Row
+    style={{
+      margin: "0 0 16px",
+      backgroundColor: WARNING.box,
+      borderRadius: 8,
+    }}
+  >
+    <Column width={24} style={{ width: 24, padding: "12px 0 12px 14px", verticalAlign: "top" }}>
+      <Text
+        aria-hidden="true"
+        data-skip-in-text="true"
+        style={{ margin: 0, fontSize: 16, lineHeight: "24px", color: WARNING.ink }}
+      >
+        {WARNING.sign}
+      </Text>
+    </Column>
+    <Column style={{ padding: "12px 14px 12px 8px", verticalAlign: "top" }}>
+      <Text style={{ margin: 0, fontSize: 16, lineHeight: "24px", color: WARNING.ink }}>{children}</Text>
+    </Column>
+  </Row>
 );
 
 /** A one-time code in large, spaced type (sign-in codes). */

@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { TFunction } from "i18next";
 import type { Words } from "@caretook/data/i18n";
 import type { ProviderType } from "@caretook/data/schema";
@@ -6,12 +7,13 @@ import type { AvailableChoices, FilterSheetSection, FilterState } from "~/compon
 import { labelWords, providers } from "@caretook/data/i18n";
 import { providerTypes } from "@caretook/data/labels/providers";
 import { PROVIDER_TYPES } from "@caretook/data/schema";
+import { tagOptionMark } from "~/components/tags";
 import { SearchFilterBar } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { setQuery, TAG_SECTION, tagSpec, TYPE_SECTION, TYPE_SPEC } from "~/lib/providers/providerDirectory";
 
-type Tag = { id: string; name: string };
+type Tag = { id: string; name: string; color?: string | null };
 
 /** The sheet's sections: Type and, once the group has tags, Tag; both any of, neither has an All. */
 const sections = (tags: readonly Tag[], t: TFunction<"providers">, words: Words): FilterSheetSection[] => [
@@ -40,7 +42,7 @@ const sections = (tags: readonly Tag[], t: TFunction<"providers">, words: Words)
  * The directory's tools: the shared search and filter bar, its Filter button
  * opening the filter sheet with Type (any of: repeated `?type=`) and, once
  * the group has tags, Tag (any of: repeated `?tag=`). Nothing chosen is all;
- * `count` is the providers listed.
+ * `count` is the providers listed; `trailing` (View options) ends the row, after Filter.
  */
 export function DirectoryFilterRow({
   value,
@@ -51,6 +53,7 @@ export function DirectoryFilterRow({
   groupTags,
   count,
   available,
+  trailing,
 }: {
   value: string;
   urlQuery: string;
@@ -64,6 +67,8 @@ export function DirectoryFilterRow({
   count: number;
   /** The choices that would show something; the open sheet calls it. */
   available?: () => AvailableChoices;
+  /** The row's last control, after Filter. */
+  trailing?: ReactNode;
 }) {
   const t = useText(providers);
   const words = useWords();
@@ -76,10 +81,12 @@ export function DirectoryFilterRow({
   return (
     <SearchFilterBar
       searchLabel={t("directory.search")}
+      placeholder={t("directory.placeholder")}
       value={value}
       urlQuery={urlQuery}
       onChange={onChange}
       withQuery={setQuery}
+      trailing={trailing}
       sheet={{
         title: t("directory.filter"),
         sections: sections(groupTags, t, words),
@@ -88,6 +95,7 @@ export function DirectoryFilterRow({
         count,
         noun: "providers",
         available,
+        optionIcon: tagOptionMark(TAG_SECTION, groupTags),
       }}
     />
   );

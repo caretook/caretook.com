@@ -58,6 +58,11 @@ const openMenu = async (text: string) => {
   await userEvent.click(await found(() => actionsOf(text)));
   await waitUntil(() => menuItems().length > 0, "the menu");
 };
+/** Escape, then the menu gone: a closing menu's items stay in the page until its exit ends. */
+const closeMenu = async () => {
+  await userEvent.keyboard("{Escape}");
+  await waitUntil(() => menuItems().length === 0, "the menu to close");
+};
 /** The row's ⋯ → Manage tags: opens the picker. */
 const openPicker = async (text: string) => {
   await openMenu(text);
@@ -182,14 +187,14 @@ describe("quick tags on rows", () => {
     stayed();
   });
 
-  test("an Easy helper gets Manage tags on their own entries only, in the easy view", async () => {
+  test("an Easy helper gets Manage tags on their own entries only, in the easy view (whose rows show no chips)", async () => {
     const device = await open("easy_helper");
     await waitUntil(() => !!document.querySelector("[data-easy-list]"), "the easy view");
     await ready();
     expect(tagButtonsOf("Walked to the mailbox")).toEqual([]);
     expect(tagButtonsOf("Sore knee")).toEqual([]);
-    // Sam's: chips only and no Manage tags; a note's ⋯ keeps Print, a symptom's Copy link alone.
-    expect(chipsOf("Sam's visit notes")).toBe("Knee");
+    // Sam's: no chips (the easy view's rows have none) and no Manage tags; a note's ⋯ keeps Print, a symptom's Copy link alone.
+    expect(chipsOf("Sam's visit notes")).toBe("");
     expect(tagButtonsOf("Sam's visit notes")).toEqual([]);
     expect(tagButtonsOf("Tired")).toEqual([]);
     await openMenu("Sam's visit notes");
@@ -203,31 +208,34 @@ describe("quick tags on rows", () => {
     await toggle("Urgent");
     await device.settle();
     await closePicker();
-    await expect.poll(() => chipsOf("Sore knee")).toBe("Urgent");
+    const tagWrites = async (op: string) =>
+      (await device.queued()).filter((w) => w.type === "record_tag" && w.op === op).length;
+    await expect.poll(() => tagWrites("PUT")).toBe(1);
     await openPicker("Sore knee");
     await toggle("Urgent");
     await device.settle();
     await closePicker();
-    await expect.poll(() => chipsOf("Sore knee")).toBe("");
+    await expect.poll(() => tagWrites("DELETE")).toBe(1);
+    expect(chipsOf("Sore knee")).toBe("");
     stayed();
   });
 
   for (const role of ["viewer", "easy_viewer"] as const)
-    test(`a${role === "viewer" ? " viewer" : "n Easy viewer"} sees the chips only, and no Manage tags`, async () => {
+    test(`a${role === "viewer" ? " viewer" : "n Easy viewer"} sees ${role === "viewer" ? "the chips only" : "no chips (the easy view)"}, and no Manage tags`, async () => {
       await open(role);
       await ready();
-      expect(chipsOf("Sam's visit notes")).toBe("Knee");
+      expect(chipsOf("Sam's visit notes")).toBe(role === "viewer" ? "Knee" : "");
       expect(document.querySelectorAll("[data-quick-tags]")).toHaveLength(0);
       expect(
         document.querySelector("[data-quick-tag-add], [data-tag-remove], [data-tag-more-open]"),
       ).toBeNull();
       await openMenu("Walked to the mailbox");
       expect(menuItems()).toEqual(["Print", "Copy link"]);
-      await userEvent.keyboard("{Escape}");
+      await closeMenu();
       for (const text of ["Sore knee", "Lisinopril"]) {
         await openMenu(text);
         expect(menuItems()).toEqual(["Copy link"]);
-        await userEvent.keyboard("{Escape}");
+        await closeMenu();
       }
     });
 });

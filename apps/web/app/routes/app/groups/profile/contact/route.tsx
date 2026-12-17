@@ -13,8 +13,8 @@ import { useCloseProfileSheet } from "../profileSheet";
 import { RecipientContactForm } from "../RecipientContactForm";
 
 // Shared by web + native. `…/profile/contact`: the sheet over the profile
-// where writers (owners, admins, caretakers) edit the recipient's phones,
-// email and address. It starts from the device's copy and saves online
+// where writers (owners, admins, caretakers) edit the recipient's phones
+// and email. It starts from the device's copy and saves online
 // through `careGroup.updateRecipientDetails`. Anyone else lands on the profile.
 
 export const clientLoader = ({ params, context }: Route.ClientLoaderArgs) =>

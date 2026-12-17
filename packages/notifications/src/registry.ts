@@ -1,7 +1,9 @@
 import { accessCodeExistingAccount } from "./templates/accessCodeExistingAccount";
 import { assistantsRequested } from "./templates/assistantsRequested";
 import { contactMessage } from "./templates/contactMessage";
+import { demoBackLink, demoFirstLink } from "./templates/demoLink";
 import { approveEmailChange, confirmNewEmail } from "./templates/emailChange";
+import { firstAccountCode } from "./templates/firstAccountCode";
 import { groupInvite } from "./templates/groupInvite";
 import { joinApproved, joinDeclined, joinRequested } from "./templates/joinRequests";
 import { ownerInvite } from "./templates/ownerInvite";
@@ -37,6 +39,9 @@ export const NOTIFICATIONS = {
   confirmNewEmail,
   twoFactorChanged,
   problemReport,
+  demoFirstLink,
+  demoBackLink,
+  firstAccountCode,
 } as const;
 
 export type Notifications = typeof NOTIFICATIONS;

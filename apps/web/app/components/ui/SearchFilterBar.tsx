@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { ListFilterSheet } from "./SheetFilterBar";
 
 import { Search } from "lucide-react";
@@ -5,8 +6,6 @@ import { useEffect, useRef } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { SheetFilterBar } from "./SheetFilterBar";
 import { useLatestSearch } from "./useLatestSearch";
-import { common } from "@caretook/data/i18n";
-import { useText } from "~/lib/i18n/useText";
 
 /** Navigation state that marks a URL change as the search box's own. */
 const FROM_SEARCH_BOX = { listSearchBox: true } as const;
@@ -14,12 +13,11 @@ const NAVIGATION = { replace: true, preventScrollReset: true } as const;
 const isFromSearchBox = (state: unknown) =>
   typeof state === "object" && state !== null && "listSearchBox" in state;
 
-/** The placeholder in English, for what isn't translated yet; the box itself follows the language. */
-export const SEARCH_PLACEHOLDER = common.text.kit.typeToSearch;
-
 type SearchBarProps = {
   /** The search box's accessible name ("Search medications"). */
   searchLabel: string;
+  /** What the empty box says, naming what it searches ("Type to search medications"). */
+  placeholder: string;
   /** What the box shows (the caller filters by it as it's typed). */
   value: string;
   /** The URL's `?q=`: a change from elsewhere (a tab, Back) puts it back in the box. */
@@ -29,6 +27,8 @@ type SearchBarProps = {
   withQuery: (search: string, q: string) => string;
   /** Classes for the outer element. */
   className?: string;
+  /** A control at the row's right end, after Filter (a list's View options: a `CIRCLE` menu). */
+  trailing?: ReactNode;
 };
 
 export type SearchFilterBarProps = SearchBarProps & {
@@ -38,8 +38,9 @@ export type SearchFilterBarProps = SearchBarProps & {
 
 /**
  * Every list page's search and filter bar (the timeline keeps its own): a
- * search box ("Type to search") filling a row with the Filter button at its
- * end, and the chips of the filters on beneath. What's typed filters the list
+ * search box (its placeholder naming what it searches, "Type to search
+ * medications") filling a row, then the Filter button, then any `trailing`
+ * control (as the timeline's row), and the chips of the filters on beneath. What's typed filters the list
  * at once (`onChange`) and is written to `?q=` (replacing the entry, so Back
  * leaves the list), so a reload keeps it. The Filter button opens the shared
  * filter sheet (`SheetFilterBar`), its every change (an Undo's too) made over
@@ -47,14 +48,15 @@ export type SearchFilterBarProps = SearchBarProps & {
  */
 export function SearchFilterBar({
   searchLabel,
+  placeholder,
   value,
   urlQuery,
   onChange,
   withQuery,
   sheet,
   className = "",
+  trailing,
 }: SearchFilterBarProps) {
-  const t = useText(common);
   const location = useLocation();
   const navigate = useNavigate();
   // A keystroke can land before a filter choice shows, so the text is added to
@@ -86,7 +88,7 @@ export function SearchFilterBar({
           type="search"
           name="q"
           aria-label={searchLabel}
-          placeholder={t("kit.typeToSearch")}
+          placeholder={placeholder}
           autoComplete="off"
           value={value}
           onChange={(e) => {
@@ -103,5 +105,5 @@ export function SearchFilterBar({
   );
   const go = (change: (search: string) => string) =>
     void navigate({ search: change(withQuery(latestSearch(), text.current)) }, NAVIGATION);
-  return <SheetFilterBar form={form} sheet={sheet} go={go} className={className} />;
+  return <SheetFilterBar form={form} sheet={sheet} go={go} className={className} trailing={trailing} />;
 }

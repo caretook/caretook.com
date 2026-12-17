@@ -12,6 +12,7 @@ import { useMemo, useState } from "react";
 import { Outlet, useLocation } from "react-router";
 import { LayoutMenu } from "~/components/settings";
 import { useGroupRecordTags, useGroupTags } from "~/components/tags";
+import { PagePrint } from "~/components/print/controls";
 import { Button, Page, PageHeader } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
@@ -37,6 +38,9 @@ import { useProvidersView } from "./useProvidersView";
 // on the device (`lib/providers/providerDirectory.ts`).
 
 export const meta = () => [{ title: pageTitle(textOf(providersText)("title")) }];
+
+/** The care booklet's sheets the header's Print ticks. */
+const PROVIDER_SHEETS = ["providers", "contacts", "visit-notes"];
 
 /**
  * Every provider in the group (not deleted), and the user's groups (for
@@ -106,7 +110,6 @@ export default function Providers({ loaderData, params }: Route.ComponentProps) 
         {...sectionAccent("providers", { easy: group.easyRole })}
         actions={
           <>
-            <LayoutMenu view={view} onChange={setView} />
             {canImport && (
               <Button
                 size="sm"
@@ -119,6 +122,7 @@ export default function Providers({ loaderData, params }: Route.ComponentProps) 
                 data-import-providers=""
               />
             )}
+            <PagePrint sheets={PROVIDER_SHEETS} />
           </>
         }
         add={
@@ -143,6 +147,8 @@ export default function Providers({ loaderData, params }: Route.ComponentProps) 
         groupTags={tags}
         count={list.current.length + list.past.length}
         available={() => directoryChoices(providers, shown, recordTags)}
+        // View options ends the search row, after Filter, as on the timeline.
+        trailing={<LayoutMenu view={view} onChange={setView} />}
       />
 
       <DirectoryResults

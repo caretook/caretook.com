@@ -134,6 +134,28 @@ const writeOwner = (userId: string | null) => {
   }
 };
 
+/**
+ * Clearing tables isn't enough: SQLite keeps freed pages, so deleted rows
+ * could still be read off the disk. VACUUM rewrites the file without them
+ * (IndexedDB's blocks past the new end are deleted). The file itself stays:
+ * deleting the IndexedDB database is blocked while PowerSync's shared worker
+ * still holds it, and a blocked delete stays queued, so the next sign-in's
+ * open waited behind it for good.
+ */
+const purgeFreedPages = (powersync: AbstractPowerSyncDatabase) =>
+  powersync.execute("VACUUM").catch((e: unknown) => console.warn("Couldn't vacuum the local database", e));
+
+/**
+ * The one wipe of the previous person's rows, whenever the file changes hands
+ * (sign-out's `clear`, another person's `open`): the tables, the upload's
+ * bookkeeping of the queue that went with them, and the freed pages.
+ */
+const wipeTables = async (powersync: AbstractPowerSyncDatabase) => {
+  await powersync.disconnectAndClear();
+  forgetUploadBookkeeping();
+  await purgeFreedPages(powersync);
+};
+
 /** Make the file `userId`'s, wiped first if it's someone else's. In the file's turn. */
 const takeFile = async (powersync: AbstractPowerSyncDatabase, userId: string) => {
   const owner = readOwner();
@@ -145,9 +167,7 @@ const takeFile = async (powersync: AbstractPowerSyncDatabase, userId: string) =>
     void forgetUserData({ keepPending: { of: userId } });
     // The search index holds the same text, outside PowerSync's tables.
     await dropSearchTables(powersync);
-    await powersync.disconnectAndClear();
-    // The upload's bookkeeping was of the queue that just went.
-    forgetUploadBookkeeping();
+    await wipeTables(powersync);
     writeOwner(userId);
   }
   // Open for its owner again: no longer a kept copy.
@@ -223,17 +243,6 @@ const letGo = async (powersync: AbstractPowerSyncDatabase) => {
   releaseCopy(powersync);
 };
 
-/**
- * Clearing tables isn't enough: SQLite keeps freed pages, so deleted rows
- * could still be read off the disk. VACUUM rewrites the file without them
- * (IndexedDB's blocks past the new end are deleted). The file itself stays:
- * deleting the IndexedDB database is blocked while PowerSync's shared worker
- * still holds it, and a blocked delete stays queued, so the next sign-in's
- * open waited behind it for good.
- */
-const purgeFreedPages = (powersync: AbstractPowerSyncDatabase) =>
-  powersync.execute("VACUUM").catch((e: unknown) => console.warn("Couldn't vacuum the local database", e));
-
 /** OPFS, when PowerSync picks that VFS: removing a file still in use fails, and never waits. */
 const deleteOpfsFile = () =>
   navigator.storage
@@ -265,9 +274,7 @@ export const clear = async (db: SyncDb | null, whose = wiping.whose ?? [readOwne
     if (taken()) return spare();
     // From here the file goes, and with it every connection.
     releaseCopy(powersync);
-    await powersync.disconnectAndClear();
-    forgetUploadBookkeeping();
-    await purgeFreedPages(powersync);
+    await wipeTables(powersync);
     await powersync.close();
     // Opened for someone else since: the owner and the file are theirs.
     if (taken()) return false;

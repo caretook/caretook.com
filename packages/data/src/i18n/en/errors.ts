@@ -41,6 +41,10 @@ export const errors = defineNamespace("errors", {
       weakPassword: "Use at least 12 characters",
       breachedPassword: "This password has appeared in a data breach. Choose a different one.",
     },
+    demo: {
+      off: "The demo isn't available here",
+      locked: "The demo doesn't do this: it's a sample to look around in",
+    },
     twoFactor: { required: "Turn on two-factor sign-in in your account settings to do this" },
     calendarSettingService: {
       notMember: "Care group not found",
@@ -130,6 +134,7 @@ export const errors = defineNamespace("errors", {
       notFound: "Connection not found",
       notAllowed: "You can't disconnect that assistant",
     },
+    connectorTool: { onlyEvents: "Only events can be cancelled" },
     assistantRequestService: {
       notMember: "Care group not found",
       owner: "You're an owner, so you can turn Assistants on yourself in the group's settings",
@@ -166,6 +171,9 @@ export const errors = defineNamespace("errors", {
       invalid: "Check the form and try again",
       notFound: "Care recipient not found",
     },
+    careRecipientHomeService: {
+      invalid: "Check the form and try again",
+    },
     careRecipientDetailsService: {
       invalid: "Check the form and try again",
       notAllowed: "Only owners, admins and caretakers can see or change these details",
@@ -190,6 +198,7 @@ export const errors = defineNamespace("errors", {
       hasConditions: "Remove the conditions on file before recording No known conditions",
       invalidNoKnown: "No known conditions needs a time, or none to clear it",
       badProvider: "Choose a provider in this care group",
+      labProvider: "A lab can't diagnose or manage a condition",
       providerNotFound: "That provider is gone. It may have been deleted.",
       managerNotInGroup: "A condition and the providers who manage it must be in one care group",
     },
@@ -237,9 +246,9 @@ export const errors = defineNamespace("errors", {
       notAnOccurrence: "That isn't a repeating todo's next occurrence",
       completionOnly: "You can only complete or reopen todos assigned to you",
       badParent:
-        "A subtask's parent must be a live todo in this care group that doesn't repeat, at most 3 levels deep",
-      repeatWithSubtasks: "A subtask, or a todo with subtasks, can't repeat",
-      openSubtasks: "This todo is done when its subtasks are. Tick those first.",
+        "A step must belong to a live todo in this care group that doesn't repeat, at most 3 levels deep",
+      repeatWithSubtasks: "A step, or a todo with steps, can't repeat",
+      openSubtasks: "This todo is done when its steps are. Tick those first.",
       taken: "Someone else already has this",
       claimDone: "This todo is already done",
       notClaimed: "You can only take yourself off a todo you took yourself",
@@ -377,14 +386,14 @@ export const errors = defineNamespace("errors", {
     doneTogether: "Done needs who and when",
     dayToRepeat: "Choose a due day to repeat",
     someoneInGroup: "Choose someone in this care group",
-    parentTodo: "Choose a todo in this care group that can have subtasks",
-    subtaskRepeat: "A subtask, or a todo with subtasks, can't repeat",
+    parentTodo: "Choose a todo in this care group that can have steps",
+    subtaskRepeat: "A step, or a todo with steps, can't repeat",
     chooseProvider: "Choose a provider in this care group",
     chooseMedication: "Choose a medication in this care group",
     chooseEvent: "Choose an event in this care group",
     enterTodo: "Enter a todo",
     notRepeat: "Not a repeat",
-    subtaskDue: "A subtask can't be due after the todo it's part of",
+    subtaskDue: "A step can't be due after the todo it's part of",
     enterYear: "Enter a year, such as 2015",
     chooseMonth: "Choose a month",
     enterCondition: "Enter the condition",
@@ -452,6 +461,8 @@ export const errors = defineNamespace("errors", {
     jotNoRepeat:
       "Jot can't make a repeating event, so this is only the first one. Make it a todo to repeat it.",
     readAsNote: "Couldn't read a {{kind}} in this, so it's a note.",
+    drinkAtMost: "A drink can be at most {{most}}.",
+    caloriesAtMost: "Calories can be at most {{most}}.",
   },
   device: {
     permission: "You don't have permission to do that.",

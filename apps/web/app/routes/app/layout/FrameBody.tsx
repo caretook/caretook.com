@@ -1,0 +1,143 @@
+import type { SessionUser } from "~/lib/auth/session";
+import type { EasyModeState } from "~/lib/assistant/useEasyMode";
+import type { GroupRow } from "~/lib/care-groups/myGroups.sync";
+
+import { frame } from "@caretook/data/i18n";
+import { memo } from "react";
+import { Link, Outlet } from "react-router";
+import { Search } from "lucide-react";
+import { FullLogo } from "~/components/brand";
+import { DemoNotice, PageSearch } from "~/components/shell";
+import { IconButton, ToastRegion } from "~/components/ui";
+import { appUrls } from "~/lib/app-shell/appUrls";
+import { useText } from "~/lib/i18n/useText";
+import { Announcement } from "./Announcement";
+import { DemoWaitlist } from "./DemoWaitlist";
+import { GroupMenu } from "./GroupMenu";
+import { LayoutChunk, layoutChunk } from "./layoutChunk";
+import { PullToRefresh } from "./PullToRefresh";
+import { SectionNav } from "./SectionNav";
+import { SyncIndicator } from "./SyncIndicator";
+import { TwoFactorNotice } from "./TwoFactorNotice";
+import { UserMenu } from "./UserMenu";
+
+// The /app frame's body (route.tsx lays it out), in parts memoized on what
+// they show: the router renders the frame again with nothing changed (a
+// fetcher's state, an urgent render with the old router state), and such a
+// render reaches none of them. Parts reading the router's route context
+// (links, `useNavigate`, `useParams`) still render with it.
+
+/** The install tip's hook (`useInstallTip`), off the first load. */
+const loadInstallTip = layoutChunk((chunks) => chunks.installTip());
+
+/** The stuck notice's hook (`useStuckNotice`), loaded with the frame. */
+const loadStuckNotice = layoutChunk((chunks) => chunks.stuckNotice());
+
+/** Sends waiting problem reports (`ReportSender`), off the first load. */
+export const loadReportSender = layoutChunk((chunks) => chunks.reportSender());
+
+/** The header (fixed) and the spacer that holds its height in the page's flow. */
+export const FrameHeader = memo(function FrameHeader({
+  user,
+  groupId,
+  groupFrame,
+  rows,
+  easy,
+  pathname,
+  compact,
+}: {
+  user: SessionUser;
+  /** The frame's group (the route's or, on the settings pages, the remembered one). */
+  groupId: string | undefined;
+  /** That group when the frame shows its menu and sections (not the easy frame). */
+  groupFrame: string | undefined;
+  rows: GroupRow[];
+  easy: EasyModeState | null;
+  pathname: string;
+  compact: boolean;
+}) {
+  const t = useText(frame);
+  return (
+    <>
+      {/* The header's full height in the page's flow, before it, so the announcement stays right after the header. */}
+      <div aria-hidden="true" className="h-16 print:hidden" data-app-header-space="" />
+      {/* The phone's 16px gutter up to `lg`: at 640 the section links and search need the room (headerFit). */}
+      {/* Fixed (z-40: over the page's sticky headings and the offline strip, under sheets) at --app-header-h. */}
+      <header
+        data-app-header=""
+        data-compact={compact ? "" : undefined}
+        className="navbar fixed inset-x-0 top-0 z-40 h-(--app-header-h) min-h-(--app-header-h) gap-2 border-b border-base-300 bg-base-100/95 px-4 py-0 backdrop-blur lg:px-6 print:hidden"
+      >
+        <div data-region="group" className="flex min-w-0 flex-1 items-center gap-2">
+          <Link
+            to={appUrls.home()}
+            className={`shrink-0 origin-left rounded-field motion-safe:transition-transform motion-safe:duration-(--motion) motion-safe:ease-(--motion-ease) ${compact ? "scale-[0.85]" : ""}`}
+          >
+            <FullLogo wordHiddenBelow={groupId ? "sm" : undefined} />
+          </Link>
+          {groupFrame && <GroupMenu groupId={groupFrame} rows={rows} />}
+          <div data-region="status" className="flex shrink-0 items-center">
+            <SyncIndicator />
+          </div>
+        </div>
+        <div data-region="sections" className="hidden items-center sm:flex">
+          {groupFrame && <SectionNav groupId={groupFrame} pathname={pathname} />}
+        </div>
+        {groupId && (
+          <div data-region="search" className="flex items-center gap-1">
+            <IconButton to={appUrls.search(groupId)} icon={Search} label={t("group.search")} hitArea />
+          </div>
+        )}
+        {/* The demo's Join the waitlist (`DEMO_BUILD` is a literal at build: no other build holds it). */}
+        {import.meta.env.DEMO_BUILD && (
+          <div data-region="waitlist" className="flex shrink-0 items-center">
+            <DemoWaitlist userId={user.id} email={user.email} />
+          </div>
+        )}
+        {/* 4px more than the header's gap: search's and the account menu's 44px hit areas meet, never overlap. */}
+        <div data-region="user" className="ml-1 flex items-center">
+          <UserMenu user={user} easy={easy} severalGroups={rows.length > 1} />
+        </div>
+      </header>
+    </>
+  );
+});
+
+/** The `announcement` region under the header. */
+export const FrameAnnouncement = memo(function FrameAnnouncement({
+  user,
+  pathname,
+}: {
+  user: SessionUser;
+  pathname: string;
+}) {
+  return (
+    <div data-region="announcement" className="print:hidden">
+      <DemoNotice />
+      <Announcement pathname={pathname} />
+      <TwoFactorNotice key={user.id} user={user} pathname={pathname} />
+    </div>
+  );
+});
+
+/** The page: the outlet, under `PageSearch` (the page's search for every screen's filter links, read here once). */
+export const FramePage = memo(function FramePage() {
+  return (
+    <PageSearch>
+      <Outlet />
+    </PageSearch>
+  );
+});
+
+/** What the frame keeps running under the page: the lazy hooks, pull to refresh and the toast region. */
+export const FrameServices = memo(function FrameServices({ userId }: { userId: string }) {
+  return (
+    <>
+      <LayoutChunk on load={loadInstallTip} props={{ userId }} />
+      <LayoutChunk on load={loadStuckNotice} props={{}} />
+      <LayoutChunk on load={loadReportSender} props={{ userId }} />
+      <PullToRefresh />
+      <ToastRegion />
+    </>
+  );
+});

@@ -20,8 +20,8 @@ export const PROFILES_PERMISSIONS = {
     delete: groupEntry(MANAGERS),
   },
 
-  // The recipient's sensitive details (profiles): phones, email, address,
-  // insurance and outside contacts. Owners, admins and caretakers only;
+  // The recipient's sensitive details (profiles): phones, email, insurance
+  // and outside contacts. Owners, admins and caretakers only;
   // viewers get none (and the writers stream keeps it off their devices).
   // Outside contacts are the managers': careRecipientDetailsService checks
   // the role and writes them as the system.
@@ -34,6 +34,27 @@ export const PROFILES_PERMISSIONS = {
       ...groupEntry(WRITERS),
       fields: { groupId: SYSTEM_ONLY, recipientId: SYSTEM_ONLY, outsideContacts: SYSTEM_ONLY },
     },
+    delete: SYSTEM_ONLY_ENTRY,
+  },
+
+  // The recipient's home (City, State): every member reads it, writers
+  // write it (through the home service).
+  careRecipientHomeSchema: {
+    groupField: "groupId",
+    read: groupEntry(ANY_GROUP_ROLE),
+    list: groupEntry(ANY_GROUP_ROLE),
+    create: groupEntry(WRITERS),
+    update: { ...groupEntry(WRITERS), fields: { groupId: SYSTEM_ONLY, recipientId: SYSTEM_ONLY } },
+    delete: SYSTEM_ONLY_ENTRY,
+  },
+
+  // The home's street address and ZIP: writers only, as the details are.
+  careRecipientHomeAddressSchema: {
+    groupField: "groupId",
+    read: groupEntry(WRITERS),
+    list: groupEntry(WRITERS),
+    create: groupEntry(WRITERS),
+    update: { ...groupEntry(WRITERS), fields: { groupId: SYSTEM_ONLY, homeId: SYSTEM_ONLY } },
     delete: SYSTEM_ONLY_ENTRY,
   },
 

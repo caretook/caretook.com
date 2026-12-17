@@ -3,7 +3,7 @@
 
 import type { FrameSection } from "~/lib/app-shell/groupSections";
 
-import { useState } from "react";
+import { memo, useState } from "react";
 import { frame } from "@caretook/data/i18n";
 import { Link, useNavigation } from "react-router";
 import { ICON, navLinkClass } from "~/components/ui";
@@ -29,7 +29,13 @@ function useTargetPathname(pathname: string): string {
  * text and is the hover hint), so from `sm` to `lg` they leave the group menu
  * and the account menu room (B-848).
  */
-export function SectionNav({ groupId, pathname }: { groupId: string; pathname: string }) {
+export const SectionNav = memo(function SectionNav({
+  groupId,
+  pathname,
+}: {
+  groupId: string;
+  pathname: string;
+}) {
   const t = useText(frame);
   const target = useTargetPathname(pathname);
   return (
@@ -48,7 +54,7 @@ export function SectionNav({ groupId, pathname }: { groupId: string; pathname: s
                 className={navLinkClass(!!current)}
               >
                 <Icon className={ICON} aria-hidden="true" />
-                <span className="max-lg:sr-only">{t(`sections.${section.id}`)}</span>
+                <span className="motion-tab-label max-lg:sr-only">{t(`sections.${section.id}`)}</span>
               </Link>
             </li>
           );
@@ -56,7 +62,7 @@ export function SectionNav({ groupId, pathname }: { groupId: string; pathname: s
       </ul>
     </nav>
   );
-}
+});
 
 /**
  * The phone tab bar under the outlet (hidden on the entry page): a thin
@@ -90,9 +96,18 @@ export function SectionNav({ groupId, pathname }: { groupId: string; pathname: s
  * bottom, circle and all, `inert` and `aria-hidden`, and `data-keyboard-open`
  * is set; it returns when the keyboard closes (the spacer stays, so the page
  * doesn't jump). Tests select it by `data-tab-bar`. In a group's setup flow
- * (`useInSetupFlow`) it and its spacer are not rendered (B-2083).
+ * (`useInSetupFlow`) it and its spacer are not rendered (B-2083). Memoized,
+ * as `SectionNav` is: a frame render with the same props renders neither again.
  */
-export function TabBar({ groupId, pathname, jot }: { groupId: string; pathname: string; jot: boolean }) {
+export const TabBar = memo(function TabBar({
+  groupId,
+  pathname,
+  jot,
+}: {
+  groupId: string;
+  pathname: string;
+  jot: boolean;
+}) {
   const t = useText(frame);
   const target = useTargetPathname(pathname);
   const keyboard = useKeyboardOpen();
@@ -120,6 +135,7 @@ export function TabBar({ groupId, pathname, jot }: { groupId: string; pathname: 
           <div className="relative w-(--tab-bar-jot-gap) shrink-0">
             <JotButton
               place="bar"
+              groupId={groupId}
               className="absolute top-[calc(-0.125rem-var(--tab-bar-jot-rise))] left-1/2 -translate-x-1/2"
             />
           </div>
@@ -128,7 +144,7 @@ export function TabBar({ groupId, pathname, jot }: { groupId: string; pathname: 
       </nav>
     </>
   );
-}
+});
 
 /** One half of the tab bar: its sections' links over its own pill. */
 function TabBarHalf({
@@ -160,7 +176,10 @@ function TabBarHalf({
           transform: `translateX(${(here ? currentIndex : held) * 100}%)`,
         }}
       >
-        <span data-tab-bar-tint className="block size-full rounded-full bg-(--nav-current-fill)" />
+        <span
+          data-tab-bar-tint
+          className="block size-full rounded-full bg-(--nav-current-fill) forced-colors:border-2 forced-colors:border-[Highlight]"
+        />
       </span>
       {sections.map((section) => {
         const current = sectionCurrent(section, target, groupId);

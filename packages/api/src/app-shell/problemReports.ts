@@ -1,6 +1,7 @@
 import type { ProblemReportMailer } from "@caretook/data";
 
 import { problemReportService } from "@caretook/data";
+import { isDemoEnv } from "@caretook/data/deployedEnvs";
 import { problemReportSendZSchema } from "@caretook/data/domain";
 import { deliverSoon, getSupportEmail, notify } from "@caretook/notifications";
 import { unwrap } from "../errors";
@@ -14,7 +15,7 @@ import { limitedProcedure } from "../procedures";
 const problemReportMailer = (): ProblemReportMailer => (report, tx) =>
   notify("problemReport", {
     to: getSupportEmail(),
-    data: { reportId: report.id },
+    data: { reportId: report.id, demo: isDemoEnv(process.env.APP_ENV) },
     idempotencyKey: `problemReport:${report.id}`,
     tx,
   });

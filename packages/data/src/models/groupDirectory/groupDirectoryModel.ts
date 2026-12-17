@@ -30,6 +30,9 @@ const m = careGroupMemberSchema;
 const member = alias(userSchema, "directory_member");
 const inviter = alias(userSchema, "directory_inviter");
 
+/** A group's id, or the group id column of the query it's used in. */
+type GroupRef = string | typeof g.id;
+
 /** `value` as a literal ILIKE pattern: its `%`, `_` and backslash match only themselves. */
 const containsPattern = (value: string) => `%${value.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 
@@ -68,7 +71,11 @@ const filterSql = (tx: Tx | undefined, filter: GroupDirectoryFilter) => {
   );
 };
 
-/** One page of groups matching `filter`, newest first, with members' count and owners, and the total. */
+/**
+ * One page of groups matching `filter`, newest first, with members' count,
+ * owners and last activity (as `activity` gives it, else the group's
+ * creation), and the total.
+ */
 export const search = async (args: {
   tx?: Tx;
   filter: GroupDirectoryFilter;
@@ -85,6 +92,7 @@ export const search = async (args: {
           recipientName: r.name,
           recipientPreferredName: r.preferredName,
           memberCount: sql<number>`(select count(*)::int from ${m} where ${m.groupId} = ${g.id})`,
+          lastActivityAt: sql<string>`coalesce(${lastActivitySql(g.id)}, ${g.createdAt})::text`,
         })
         .from(g)
         .leftJoin(r, eq(r.groupId, g.id))
@@ -192,8 +200,22 @@ const latest = (
     | typeof medicationSchema
     | typeof carePeriodSchema
     | typeof noteDocumentSchema,
-  groupId: string,
+  groupId: GroupRef,
 ) => sql`(select max(${table.updatedAt}) from ${table} where ${table.groupId} = ${groupId})`;
+
+/**
+ * A group's last activity: the latest change to any of its entries,
+ * documents, providers, medications or care periods, or a member joining;
+ * null when there's none. `groupId` is an id or the outer query's group column.
+ */
+const lastActivitySql = (groupId: GroupRef) => sql`greatest(
+  ${latest(timelineEntrySchema, groupId)},
+  ${latest(noteDocumentSchema, groupId)},
+  ${latest(providerSchema, groupId)},
+  ${latest(medicationSchema, groupId)},
+  ${latest(carePeriodSchema, groupId)},
+  (select max(${m.createdAt}) from ${m} where ${m.groupId} = ${groupId})
+)`;
 
 /**
  * How much the group holds (live entries, providers and medications, by
@@ -209,14 +231,7 @@ export const activity = async (groupId: string, tx?: Tx) => {
           entries: countLive(timelineEntrySchema, groupId),
           providers: countLive(providerSchema, groupId),
           medications: countLive(medicationSchema, groupId),
-          lastActivityAt: sql<string | null>`greatest(
-            ${latest(timelineEntrySchema, groupId)},
-            ${latest(noteDocumentSchema, groupId)},
-            ${latest(providerSchema, groupId)},
-            ${latest(medicationSchema, groupId)},
-            ${latest(carePeriodSchema, groupId)},
-            (select max(${m.createdAt}) from ${m} where ${m.groupId} = ${groupId})
-          )::text`,
+          lastActivityAt: sql<string | null>`${lastActivitySql(groupId)}::text`,
         })
         .from(sql`(select 1) as one`),
     "groupDirectoryModel:activity",

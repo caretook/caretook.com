@@ -4,14 +4,12 @@ import type { GroupContext } from "~/lib/app-shell/groupContext";
 
 import { common, frame } from "@caretook/data/i18n";
 import { useEffect, useLayoutEffect } from "react";
-import { isRouteErrorResponse, Link, Outlet, useLocation, useRouteLoaderData } from "react-router";
-import { Search } from "lucide-react";
-import { FullLogo } from "~/components/brand";
+import { isRouteErrorResponse, useLocation, useRouteLoaderData } from "react-router";
 import { useOfferQuickEntry } from "~/lib/assistant/quickEntryOpen";
 import { FirstSyncPending } from "~/components/shell";
 import { useReportProblem } from "~/components/problem-report";
 import { SupportHelp } from "~/components/support";
-import { Button, IconButton, ToastRegion } from "~/components/ui";
+import { Button } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { startSettings } from "~/lib/app-shell/me";
 import { noteError } from "~/lib/app-shell/recentErrors";
@@ -22,31 +20,17 @@ import { useText } from "~/lib/i18n/useText";
 import { syncUserId } from "~/lib/sync";
 import { isFirstSyncPending } from "~/lib/sync/firstSync";
 import { holdPage, requireSession, sessionContext } from "~/lib/auth/session";
-import { Announcement } from "./Announcement";
-import { GroupMenu } from "./GroupMenu";
-import { LayoutChunk, layoutChunk } from "./layoutChunk";
+import { FrameAnnouncement, FrameHeader, FramePage, FrameServices, loadReportSender } from "./FrameBody";
+import { LayoutChunk } from "./layoutChunk";
 import { JotButton } from "./JotButton";
 import { OfflineBanner } from "./OfflineBanner";
-import { PullToRefresh } from "./PullToRefresh";
-import { SectionNav, TabBar } from "./SectionNav";
-import { SyncIndicator } from "./SyncIndicator";
+import { TabBar } from "./SectionNav";
 import { useEasyFrame } from "./useEasyFrame";
 import { useFrameGroup } from "./useFrameGroup";
 import { useUpdateNotice } from "./useUpdateNotice";
-import { TwoFactorNotice } from "./TwoFactorNotice";
-import { UserMenu } from "./UserMenu";
 import { useScrolledDown } from "./useScrolledDown";
 
 // Shared by web + native. Do not export a server `loader` or `action` from /app routes.
-
-/** The install tip's hook (`useInstallTip`), off the first load. */
-const loadInstallTip = layoutChunk((chunks) => chunks.installTip());
-
-/** The stuck notice's hook (`useStuckNotice`), loaded with the frame. */
-const loadStuckNotice = layoutChunk((chunks) => chunks.stuckNotice());
-
-/** Sends waiting problem reports (`ReportSender`), off the first load. */
-const loadReportSender = layoutChunk((chunks) => chunks.reportSender());
 
 /** The run of a save refused because someone else has signed in: its context, which the run after it shares. */
 let refused: unknown;
@@ -91,10 +75,13 @@ export async function clientLoader({ context }: Route.ClientLoaderArgs) {
  *   group menu's name truncates for them when the header is tight);
  * - header `sections` (wide screens): `SectionNav` on group routes;
  * - header `search`: the magnifier that opens the group's search, on group routes;
+ * - header `waitlist`: on the demo build only, `DemoWaitlist` (Join the waitlist),
+ *   at every width;
  * - header `user`: `UserMenu`;
- * - `announcement`: staff's banner (`Announcement`), when there is one, then
- *   `TwoFactorNotice`, for someone who must turn on two-factor sign-in;
- * - the outlet;
+ * - `announcement`: `DemoNotice` on the demo build, then staff's banner
+ *   (`Announcement`), when there is one, then `TwoFactorNotice`, for someone
+ *   who must turn on two-factor sign-in;
+ * - the outlet, under `PageSearch` (the page's search for its filter links);
  * - `TabBar` (phones) under the outlet, on group routes, with the Jot circle;
  * - from `sm`, the Jot button fixed lower right (`JotButton place="corner"`:
  *   the group layout's quick entry sheet), on group routes but not in the
@@ -125,9 +112,13 @@ export async function clientLoader({ context }: Route.ClientLoaderArgs) {
  * every group and settings page for an easy role (`useEasyFrame`), has no
  * group menu, sections or tab bar either, but keeps the search magnifier and
  * has a reduced user menu.
+ *
+ * The regions are memoized parts (`FrameBody.tsx`, `SectionNav`'s `TabBar`,
+ * `JotButton`), given only what they show: a render of the frame that changes
+ * no location, group or user (the router renders it again for a fetcher, or
+ * with its old state) renders none of them again.
  */
 export default function AppLayout({ loaderData }: Route.ComponentProps) {
-  const t = useText(frame);
   const { user } = loaderData;
   // Another person's session, whichever check finds it, replaces this page.
   useLayoutEffect(() => holdPage(user.id), [user.id]);
@@ -148,53 +139,21 @@ export default function AppLayout({ loaderData }: Route.ComponentProps) {
   const compact = useScrolledDown();
   return (
     <>
-      {/* The header's full height in the page's flow, before it, so the announcement stays right after the header. */}
-      <div aria-hidden="true" className="h-16 print:hidden" data-app-header-space="" />
-      {/* The phone's 16px gutter up to `lg`: at 640 the section links and search need the room (headerFit). */}
-      {/* Fixed (z-40: over the page's sticky headings and the offline strip, under sheets) at --app-header-h. */}
-      <header
-        data-app-header=""
-        data-compact={compact ? "" : undefined}
-        className="navbar fixed inset-x-0 top-0 z-40 h-(--app-header-h) min-h-(--app-header-h) gap-2 border-b border-base-300 bg-base-100/95 px-4 py-0 backdrop-blur lg:px-6 print:hidden"
-      >
-        <div data-region="group" className="flex min-w-0 flex-1 items-center gap-2">
-          <Link
-            to={appUrls.home()}
-            className={`shrink-0 origin-left rounded-field motion-safe:transition-transform motion-safe:duration-(--motion) motion-safe:ease-(--motion-ease) ${compact ? "scale-[0.85]" : ""}`}
-          >
-            <FullLogo wordHiddenBelow={groupId ? "sm" : undefined} />
-          </Link>
-          {groupFrame && <GroupMenu groupId={groupFrame} rows={rows} />}
-          <div data-region="status" className="flex shrink-0 items-center">
-            <SyncIndicator />
-          </div>
-        </div>
-        <div data-region="sections" className="hidden items-center sm:flex">
-          {groupFrame && <SectionNav groupId={groupFrame} pathname={pathname} />}
-        </div>
-        {groupId && (
-          <div data-region="search" className="flex items-center gap-1">
-            <IconButton to={appUrls.search(groupId)} icon={Search} label={t("group.search")} hitArea />
-          </div>
-        )}
-        {/* 4px more than the header's gap: search's and the account menu's 44px hit areas meet, never overlap. */}
-        <div data-region="user" className="ml-1 flex items-center">
-          <UserMenu user={user} easy={easy} severalGroups={rows.length > 1} />
-        </div>
-      </header>
-      <div data-region="announcement" className="print:hidden">
-        <Announcement pathname={pathname} />
-        <TwoFactorNotice key={user.id} user={user} pathname={pathname} />
-      </div>
+      <FrameHeader
+        user={user}
+        groupId={groupId}
+        groupFrame={groupFrame}
+        rows={rows}
+        easy={easy}
+        pathname={pathname}
+        compact={compact}
+      />
+      <FrameAnnouncement user={user} pathname={pathname} />
       <OfflineBanner />
-      <Outlet />
+      <FramePage />
       {groupFrame && <TabBar groupId={groupFrame} pathname={pathname} jot={quickEntry} />}
-      {quickEntry && <JotButton place="corner" />}
-      <LayoutChunk on load={loadInstallTip} props={{ userId: user.id }} />
-      <LayoutChunk on load={loadStuckNotice} props={{}} />
-      <LayoutChunk on load={loadReportSender} props={{ userId: user.id }} />
-      <PullToRefresh />
-      <ToastRegion />
+      {quickEntry && groupFrame && <JotButton place="corner" groupId={groupFrame} />}
+      <FrameServices userId={user.id} />
     </>
   );
 }

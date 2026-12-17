@@ -9,10 +9,10 @@ import { SEED_GROUPS as PROVIDER_GROUPS } from "./providers";
 import { SECOND_GROUP_ID, SECOND_RECIPIENT_ID } from "./secondGroup";
 import { addDays, localDate } from "../../domain/core/entryTiming";
 
-// Fictional todos: about eight for Edie's Family (assigned to member@,
+// Fictional todos: for All the bells and whistles (assigned to member@,
 // caretaker@ and viewer@, one to a typed-in "Aunt May", some unassigned;
 // today, later and undated; two done; one overdue and gentle, as the marketing
-// pictures show Edie's Family) and two for Lou's Family (one overdue).
+// pictures show All the bells and whistles) and two for Lou's Family (one overdue).
 // Placed by days from today in the recipients' zone (both Los Angeles).
 // The last three link to a seeded provider, appointment and medication
 // by their seeds' keys. Then the todo that
@@ -20,9 +20,11 @@ import { addDays, localDate } from "../../domain/core/entryTiming";
 // done, and the open one it made (its id is `nextTodoId` of the chain).
 // Then a todo with three subtasks: one done; one done by its
 // own done subtask; and viewer@'s, the only open one, so ticking it finishes
-// the parent (the `roundtrip` check).
+// the parent (the `roundtrip` check). Last, some due today and tomorrow that
+// nobody has yet, and Dr. Patel's visit with a full tree: steps done,
+// assigned and open to anyone.
 //
-// Their own ids (…3f1d2be0… Edie's Family's, …3f1d2be1… Lou's Family's),
+// Their own ids (…3f1d2be0… All the bells and whistles', …3f1d2be1… Lou's Family's),
 // following list order: append only.
 
 const TIME_ZONE = "America/Los_Angeles";
@@ -56,6 +58,8 @@ export type SeedTodo = {
   /** A subtask: its parent's title, an earlier todo in the same group. */
   parent?: string;
 };
+
+const PATEL_VISIT = "Get ready for Dr. Patel's visit";
 
 export const DEV_FAMILY_TODOS: SeedTodo[] = [
   {
@@ -195,6 +199,80 @@ export const DEV_FAMILY_TODOS: SeedTodo[] = [
     assignee: "caretaker@example.com",
     author: "member@example.com",
   },
+  // Today's and tomorrow's that need someone.
+  { title: "Buy nightlight bulbs for the bathroom", dueIn: 0, author: "member@example.com" },
+  { title: "Call June about Saturday afternoons", dueIn: 0, author: "caretaker@example.com" },
+  {
+    title: "Sit with Edie while Maria is out",
+    dueIn: 1,
+    dueTime: "13:00",
+    author: "caretaker@example.com",
+  },
+  { title: "Return the large-print mysteries", dueIn: 1, author: "caretaker@example.com", event: "library" },
+  // Dr. Patel's visit: the whole tree, linked to the event by its top todo.
+  {
+    title: PATEL_VISIT,
+    dueIn: 2,
+    assignee: "member@example.com",
+    author: "member@example.com",
+    event: "patel",
+  },
+  {
+    title: "Put the papers together",
+    dueIn: 1,
+    assignee: "caretaker@example.com",
+    author: "member@example.com",
+    parent: PATEL_VISIT,
+  },
+  {
+    title: "Print the medication list",
+    dueIn: 1,
+    assignee: "caretaker@example.com",
+    author: "member@example.com",
+    doneDaysAgo: 1,
+    doneBy: "caretaker@example.com",
+    parent: "Put the papers together",
+  },
+  {
+    title: "Copy out this week's blood pressure readings",
+    dueIn: 1,
+    assignee: "caretaker@example.com",
+    author: "member@example.com",
+    parent: "Put the papers together",
+  },
+  {
+    title: "Find the referral letter",
+    dueIn: 1,
+    author: "member@example.com",
+    parent: "Put the papers together",
+  },
+  {
+    title: "Write down our questions",
+    dueIn: 1,
+    assignee: "member@example.com",
+    author: "member@example.com",
+    doneDaysAgo: 1,
+    doneBy: "member@example.com",
+    parent: PATEL_VISIT,
+  },
+  { title: "Sort out the ride", dueIn: 2, author: "member@example.com", parent: PATEL_VISIT },
+  {
+    title: "Ask where to park near the door",
+    dueIn: 1,
+    assignee: "caretaker@example.com",
+    author: "member@example.com",
+    doneDaysAgo: 1,
+    doneBy: "caretaker@example.com",
+    parent: "Sort out the ride",
+  },
+  { title: "Find someone to drive", dueIn: 1, author: "member@example.com", parent: "Sort out the ride" },
+  {
+    title: "Put the walker in the car",
+    dueIn: 2,
+    author: "member@example.com",
+    parent: "Sort out the ride",
+  },
+  { title: "Lay out her slip-on shoes", dueIn: 2, author: "caretaker@example.com", parent: PATEL_VISIT },
 ];
 
 export const SECOND_GROUP_TODOS: SeedTodo[] = [

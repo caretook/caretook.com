@@ -12,6 +12,7 @@ export default {
     },
     filters: {
       search: "Buscar tareas",
+      placeholder: "Escribe para buscar tareas",
       label: "Filtrar tareas",
     },
     sheet: {
@@ -57,7 +58,18 @@ export default {
       saveFailed: "No se guardó. Inténtalo de nuevo.",
     },
     page: {
-      back: { timeline: "Cronología", todos: "Tareas" },
+      back: {
+        timeline: "Cronología",
+        todos: "Tareas",
+        todo: "Tarea",
+        planner: "Planificador",
+        search: "Buscar",
+        provider: "Profesional de salud",
+        medication: "Medicamento",
+        note: "Nota",
+        event: "Evento",
+        labResults: "Resultados de laboratorio",
+      },
       backTo: { timeline: "Volver a la cronología", todos: "Volver a las tareas" },
       deleted: "Se eliminó esta tarea.",
       details: { title: "Detalles", assigned: "Asignada a", due: "Fecha límite" },
@@ -71,11 +83,11 @@ export default {
       badge: { done: "Hecha", overdue: "Vencida" },
       status: {
         title: "Estado",
-        waiting_one: "{{done}} de {{count}} subtarea hecha. Queda hecha cuando se complete.",
-        waiting_many: "{{done}} de {{count}} de subtareas hechas. Queda hecha cuando se completen todas.",
-        waiting_other: "{{done}} de {{count}} subtareas hechas. Queda hecha cuando se completen todas.",
+        waiting_one: "{{done}} de {{count}} paso hecho. Queda hecha cuando se complete.",
+        waiting_many: "{{done}} de {{count}} de pasos hechos. Queda hecha cuando se completen todos.",
+        waiting_other: "{{done}} de {{count}} pasos hechos. Queda hecha cuando se completen todos.",
       },
-      subtasks: "Subtareas",
+      subtasks: "Pasos",
       notes: {
         title: "Notas",
         writer:

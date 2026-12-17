@@ -238,7 +238,8 @@ describe("cancel and undo", () => {
       // Manage tags first (no Edit on this page); the chips are plain.
       expect(items).toEqual([
         "Manage tags",
-        "Add people",
+        "Manage providers",
+        "Manage caretakers",
         "Prepare for this visit",
         "Reschedule",
         "Cancel event",

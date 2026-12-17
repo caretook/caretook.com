@@ -602,9 +602,9 @@ describe("provider events open a prefilled draft (quick-entry slice 3)", () => {
   const openWithPage = () =>
     renderWithDevice({ route: WITH_ENTRY_PAGE, url: TIMELINE_URL, fixtures: [METFORMIN, LEE, ALVAREZ] });
   type Device = Awaited<ReturnType<typeof openWithPage>>;
-  const TITLE = () => document.querySelector<HTMLInputElement>("main header input");
+  const TITLE = () => document.querySelector<HTMLTextAreaElement>("main header textarea");
   const HEADER_TIME = () => document.querySelector<HTMLTimeElement>("main header time");
-  const PLACE = () => document.querySelector<HTMLInputElement>('main [data-region="place"] input');
+  const PLACE = () => document.querySelector<HTMLTextAreaElement>('main [data-region="place"] textarea');
   const chipNames = () =>
     [...document.querySelectorAll('main header [data-region="with"] li[data-chip]')].map((li) =>
       li.textContent.trim(),
@@ -781,7 +781,7 @@ describe("the card's reading is a button that saves (B-676)", () => {
     await waitUntil(() => !!blocked.querySelector("[data-quick-blocking]"), "the block");
     // Save waits for every card, so both readings' buttons wait.
     expect(cardButton(blocked).disabled).toBe(true);
-    expect(cardButton(cardWith("Dizzy")).disabled).toBe(true);
+    expect(cardButton(cardWith("Dizziness")).disabled).toBe(true);
 
     // None of the card's other buttons is inside its reading.
     for (const card of cards()) expect(cardButton(card).querySelector("button, a, [role=button]")).toBeNull();

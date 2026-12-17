@@ -4,6 +4,7 @@ import {
   careGroupInviteService,
   careGroupService,
   careRecipientDetailsService,
+  careRecipientHomeService,
   careRecipientService,
   dueDoses,
   duePasses,
@@ -1150,6 +1151,79 @@ describe("read tools", { timeout: 60_000 }, () => {
     expect(JSON.stringify(quarter)).not.toContain("Elsewhere");
   });
 
+  it("event places: the home's address never leaves, in the timeline, upcoming or search, to a caretaker or a viewer", async () => {
+    const handler = handlerAt();
+    const w = await world();
+    ok(
+      await careRecipientHomeService.saveHome(w.owner.ctx, w.group.id, {
+        street: "1428 Elm Street",
+        city: "Springfield",
+        state: "OR",
+        zip: "97477",
+      }),
+    );
+    const places = {
+      "Therapy visit": "Home, 1428 Elm Street, Springfield, OR 97477",
+      "Nurse visit": "Casa, 9 Old Road, Eugene, OR 97401",
+      Checkup: "Oak Clinic, 12 Birch Lane",
+      "Street only": "Visit at 1428 ELM street.",
+    };
+    let hours = 10;
+    for (const [title, place] of Object.entries(places))
+      ok(
+        await addEntry(w.caretaker.ctx, w.group.id, {
+          kind: "event",
+          title,
+          occurredAt: hoursAhead((hours += 10)),
+          place,
+        }),
+      );
+    const expected = {
+      "Therapy visit": "Home",
+      "Nurse visit": "Casa",
+      Checkup: "Oak Clinic, 12 Birch Lane",
+      "Street only": "Home",
+    };
+
+    for (const who of [w.caretaker, w.viewer]) {
+      const token = await w.connect(who);
+      const timeline = await callTool(handler, token, "list_timeline");
+      const upcoming = await callTool(handler, token, "upcoming");
+      const search = await callTool(handler, token, "search", { q: "Elm" });
+      for (const result of [timeline, upcoming, search]) {
+        const sent = JSON.stringify(result);
+        for (const secret of ["Elm Street", "97477", "Old Road"]) expect(sent).not.toContain(secret);
+      }
+      const placeOf = (items: { title: string | null; place: string | null }[]) =>
+        Object.fromEntries(items.map((i) => [i.title ?? "", i.place] as const));
+      expect(placeOf(timeline.structuredContent.entries as never)).toEqual(expected);
+      expect(placeOf(upcoming.structuredContent.items as never)).toEqual(expected);
+      expect((search.structuredContent.entries as { title: string }[]).map((h) => h.title)).toEqual([
+        "Street only",
+        "Therapy visit",
+      ]);
+    }
+  });
+
+  it("withoutHomeAddress: a group with no recipient row gives places unchanged to a member, not-found to a non-member (B-2595)", async () => {
+    const w = await world();
+    const outsider = await createUser("outsider");
+    // The recipient's dependents (the default med-time rounds) go first.
+    const client = getDb().$client;
+    const deps = await client.query(
+      `SELECT conrelid::regclass::text AS tbl FROM pg_constraint WHERE confrelid = 'care_recipient'::regclass AND contype = 'f'`,
+    );
+    for (const { tbl } of deps.rows)
+      await client.query(`DELETE FROM ${tbl} WHERE group_id = $1`, [w.group.id]).catch(() => undefined);
+    await client.query("DELETE FROM care_recipient WHERE group_id = $1", [w.group.id]);
+    const places = ["Oak Clinic, 12 Birch Lane", null];
+    expect(ok(await careRecipientHomeService.withoutHomeAddress(w.viewer.ctx, w.group.id, places))).toEqual(
+      places,
+    );
+    const refused = await careRecipientHomeService.withoutHomeAddress(outsider.ctx, w.group.id, places);
+    expect(refused).toMatchObject({ code: "careRecipientService:notFound" });
+  });
+
   it("upcoming: lists open todos with a due day, overdue first, and no stored future note", async () => {
     const handler = handlerAt();
     const w = await world();
@@ -1607,6 +1681,35 @@ describe("read tools", { timeout: 60_000 }, () => {
     expect(result.content[0]?.text).toMatch(/Edie \(Edith Example\), age 8[34]/);
   });
 
+  it("recipient_profile: City, State to a viewer and a caretaker, never the street or ZIP; none under an older consent", async () => {
+    const handler = handlerAt();
+    const w = await world();
+    ok(
+      await careRecipientHomeService.saveHome(w.owner.ctx, w.group.id, {
+        street: "1428 Elm Street",
+        city: "Springfield",
+        state: "OR",
+        zip: "97477",
+      }),
+    );
+    for (const who of [w.viewer, w.caretaker]) {
+      const token = await w.connect(who);
+      const shared = await callTool(handler, token, "recipient_profile");
+      expect(shared.structuredContent.recipient).toMatchObject({ livesIn: "Springfield, OR" });
+      expect(shared.content[0]?.text).toContain("Lives in: Springfield, OR");
+      for (const secret of ["Elm Street", "97477"]) expect(JSON.stringify(shared)).not.toContain(secret);
+
+      await getDb().$client.query("UPDATE connector_grant SET consent_version = $1 WHERE user_id = $2", [
+        "2026-12-14",
+        who.user.id,
+      ]);
+      const older = await callTool(handler, token, "recipient_profile");
+      expect(JSON.stringify(older)).not.toContain("Springfield");
+      expect(older.structuredContent.recipient).toMatchObject({ livesIn: null });
+      expect(older.content[0]?.text).toContain("connect it again");
+    }
+  });
+
   it("recipient_profile: conditions in order with providers' names, the flag, no deleted ones, no contact details", async () => {
     const handler = handlerAt(new Date());
     const w = await world();
@@ -1798,9 +1901,11 @@ describe("read tools: nothing private leaves", { timeout: 60_000 }, () => {
       await careRecipientDetailsService.update(w.owner.ctx, w.group.id, {
         phones: [{ label: "Home", number: secrets.recipientPhone }],
         email: secrets.recipientEmail,
-        address: secrets.recipientAddress,
         insurance: [{ rank: "primary", insurer: "Fictional Health", memberId: secrets.insurance }],
       } as never),
+    );
+    ok(
+      await careRecipientHomeService.saveHome(w.owner.ctx, w.group.id, { street: secrets.recipientAddress }),
     );
     ok(
       await careRecipientDetailsService.updateOutsideContacts(w.owner.ctx, w.group.id, [

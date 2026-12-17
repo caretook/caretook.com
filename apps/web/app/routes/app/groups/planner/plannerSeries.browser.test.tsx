@@ -37,7 +37,7 @@ import { deviceTime } from "../../../../../test/zone";
 const ENTRY_MENU = 'main header [data-region="actions"] button[aria-label^="Actions for"]';
 const SCOPE = () => document.querySelector<HTMLDialogElement>("dialog[open][data-series-scope]");
 const SHEET = () => document.querySelector<HTMLFormElement>("[data-series-edit]");
-const TITLE = () => document.querySelector<HTMLInputElement>("main header input");
+const TITLE = () => document.querySelector<HTMLTextAreaElement>("main header textarea");
 
 /** Dialysis, Mon Wed Fri 6:00 for 4 h, since Mon 16 Nov, with its visits through Fri 27 Nov. */
 const DIALYSIS = series({ startsOn: "2026-11-16", title: "Dialysis" });

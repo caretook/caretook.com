@@ -4,6 +4,7 @@ import type { MenuEntry, SearchFilterBarProps } from "~/components/ui";
 import { planner } from "@caretook/data/i18n";
 import { CalendarPlus, ListTodo } from "lucide-react";
 import { useLocation } from "react-router";
+import { PagePrint } from "~/components/print/controls";
 import { PageHeader, SearchFilterBar, TabNav } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useGroup } from "~/lib/app-shell/group";
@@ -16,21 +17,30 @@ import { usePlannerOpener } from "./usePlannerOpener";
 
 type PlannerView = "upcoming" | "past" | "tags";
 
+/** Each tab's care booklet sheets (the Todos tab has no view). */
+const PRINT_SHEETS = {
+  upcoming: ["schedule", "visit-notes"],
+  past: ["schedule", "visit-notes"],
+  todos: ["todos"],
+  tags: [],
+} as const satisfies Record<PlannerView | "todos", readonly string[]>;
+
 /**
  * The Planner section's header, the same on its tabs: the "Planner" heading;
  * for writers the header's `+`, a menu named "Add" (Appointment, a draft that
  * picks the time first, `?when=pick`; Todo, the add sheet, which closes back
  * to the tab it was opened from); then the tabs, Upcoming, Past, Todos and
- * Tags (`TabNav`), links that carry the filters each reads (Upcoming: what it
- * shows, the author, who (`?who=`), the tag and the todo view, `?subtasks=`;
- * Past: the author, who, the tag and the view, kept for the way back; Todos:
+ * Tags (`TabNav`), links that carry the filters each reads (Upcoming and Past
+ * alike: what it shows, the author, who (`?who=`), the tag and the todo view,
+ * `?subtasks=`, Past keeping the last two for the way back; Todos:
  * its `?who=`, the tag and the view). Tags carries none of theirs, and from Tags
  * the others start bare: its own filters mean nothing to them.
  *
  * `view` is the Planner list on screen (none on Todos). `bar` is the open
  * tab's search and filter bar (`plannerFilters`, `todos/TodoFilters`): it
  * sits under the tabs and acts on that tab only. `actions` sit in the
- * header beside the `+` (a tab's own view menu).
+ * header beside the `+` (a tab's own view menu), then Print, the tab's
+ * booklet sheets (`PRINT_SHEETS`; Tags has none).
  */
 export function PlannerHeader({
   view,
@@ -51,11 +61,11 @@ export function PlannerHeader({
   const tabs = [
     {
       label: t("tabs.upcoming"),
-      to: appUrls.planner(groupId, tabSearch(search, view === "past" ? "past" : "planner")),
+      to: appUrls.planner(groupId, tabSearch(search)),
       // Past's path is under this one, so only the exact path counts.
       match: (pathname: string) => pathname.replace(/\/+$/, "") === upcoming,
     },
-    { label: t("tabs.past"), to: appUrls.plannerPast(groupId, tabSearch(search, "past")) },
+    { label: t("tabs.past"), to: appUrls.plannerPast(groupId, tabSearch(search)) },
     { label: t("tabs.todos"), to: appUrls.todos(groupId, listSearch(search)) },
     { label: t("tabs.tags"), to: appUrls.plannerTags(groupId) },
   ];
@@ -83,7 +93,12 @@ export function PlannerHeader({
     <div className="space-y-3">
       <PageHeader
         title={t("title")}
-        actions={actions}
+        actions={
+          <>
+            {actions}
+            <PagePrint sheets={PRINT_SHEETS[view ?? "todos"]} />
+          </>
+        }
         add={canWrite && { label: t("add.label"), items: add }}
         {...section}
       />

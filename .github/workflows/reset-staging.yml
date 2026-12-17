@@ -1,5 +1,6 @@
-# Reset staging (B-449): empty staging, then run the fictional seed again.
-# Destructive, so it only runs when the confirm input is exactly "staging".
+# Reset staging or demo (B-449): empty the environment, then run the fictional seed again.
+# Destructive, so it only runs when the confirm input equals the chosen environment.
+# On the demo it keeps only staff accounts and wipes every visitor's demo (demo-site-3).
 # It deletes rows as the app role (nothing is dropped, so PowerSync replicates
 # the deletes and devices empty themselves) and keeps real sign-ins: accounts
 # that aren't @example.com stay, with their staff role and sessions, and the
@@ -8,16 +9,24 @@
 # APP_ENV=staging, and staging without a secret SEED_USER_PASSWORD. For a
 # seed that removes nothing, run Seed staging.
 #
-# Secrets (the `staging` environment's):
+# Secrets (the chosen environment's):
 #   DATABASE_URL, SEED_USER_PASSWORD, INVITE_LINK_KEY (the server's own, so
-#   the seeded link invite opens there; the seed refuses staging without it)
-name: Reset staging
+#   the seeded link invite opens there; the seed refuses staging without it),
+#   BLOB_READ_WRITE_TOKEN (the documents' file store: the reset removes every
+#   stored object before the wipe, and refuses when there are some and no store)
+name: Reset staging or demo
 
 on:
   workflow_dispatch:
     inputs:
+      environment:
+        description: Which environment to empty and reseed
+        type: choice
+        options:
+          - staging
+          - demo
       confirm:
-        description: Type staging to delete staging's data and reseed it
+        description: Type the environment again (staging or demo) to delete its data and reseed it
         type: string
         required: true
 
@@ -34,10 +43,10 @@ concurrency:
 
 jobs:
   reset:
-    if: ${{ inputs.confirm == 'staging' }}
+    if: ${{ inputs.confirm == inputs.environment }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    environment: staging
+    environment: ${{ inputs.environment }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -48,8 +57,9 @@ jobs:
       - id: reset
         name: Wipe and reseed
         env:
-          APP_ENV: staging
+          APP_ENV: ${{ inputs.environment }}
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           SEED_USER_PASSWORD: ${{ secrets.SEED_USER_PASSWORD }}
           INVITE_LINK_KEY: ${{ secrets.INVITE_LINK_KEY }}
+          BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
         run: pnpm datastore:reset:staging

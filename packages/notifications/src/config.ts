@@ -1,3 +1,5 @@
+import { isDemoEnv } from "@caretook/data/deployedEnvs";
+
 export const SENDER_NAMES = ["resend", "log", "memory"] as const;
 export type SenderName = (typeof SENDER_NAMES)[number];
 
@@ -16,6 +18,8 @@ export type MailConfig = {
    * a missing or mistyped `APP_ENV` must not mail everyone (B-346).
    */
   allowlisted: boolean;
+  /** The demo environment (`APP_ENV=demo`): mail to any address, but only `DEMO_MAIL_KINDS`. */
+  demo: boolean;
 };
 
 const DEFAULT_APP_URL = "http://localhost:5173";
@@ -79,6 +83,8 @@ export const getMailConfig = (env: NodeJS.ProcessEnv = process.env): MailConfig 
     throw new Error("MAIL_SENDER=resend needs RESEND_API_KEY");
   }
 
+  const demo = isDemoEnv(env.APP_ENV);
+
   return {
     production,
     sender,
@@ -86,7 +92,8 @@ export const getMailConfig = (env: NodeJS.ProcessEnv = process.env): MailConfig 
     from: env.MAIL_FROM?.trim() || DEFAULT_FROM,
     resendApiKey,
     allowlist: parseAllowlist(env.MAIL_ALLOWLIST),
-    allowlisted: !production || env.APP_ENV?.trim() !== "production",
+    allowlisted: !demo && (!production || env.APP_ENV?.trim() !== "production"),
+    demo,
   };
 };
 

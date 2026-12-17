@@ -14,13 +14,13 @@ import {
   useRemindMe,
   useSeriesScope,
 } from "~/components/entry";
-import { QuickTags } from "~/components/tags";
 import { Message, ViaTag } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { isUpcoming } from "~/lib/appointments/upcoming";
 import { canRemind } from "~/lib/calendars/remindMe";
 import { canReschedule } from "~/lib/appointments/eventReschedule";
 import { asksScope } from "~/lib/appointments/seriesScope";
+import { isLiveEntryKind } from "~/lib/live-notes/liveEntry";
 import { useNow } from "~/lib/live-notes/editors.sync";
 import { useText } from "~/lib/i18n/useText";
 import { useVisitPrep } from "~/components/visitPrep";
@@ -29,12 +29,15 @@ import { EntryHeader, EntryTime } from "./EntryHeader";
 import { EntryPeopleSections } from "./EntryPeopleSections";
 import { EntryPlaceRow } from "./EntryPlaceRow";
 import { EntryProvidersSection } from "./EntryProvidersSection";
-import { usePeopleSheet } from "./people/usePeopleSheet";
+import { usePeopleSheet, useProvidersSheet } from "./people/usePeopleSheet";
 import { EntryRepeat } from "./EntryRepeat";
+import { EntryTagsSection } from "./EntryTagsSection";
 import { EntryTimeChip } from "./EntryTimeChip";
 import { EntryTitleRegion } from "./EntryTitleRegion";
+import { wordsKind } from "./entryPage";
 import { PeriodSuggestionChip } from "./PeriodSuggestionChip";
 import { ShareButton } from "./ShareButton";
+import { PlaceFillProvider } from "./usePlaceFill";
 
 /** Re-check every minute whether the event has ended. */
 const TICK_MS = 60_000;
@@ -42,15 +45,15 @@ const TICK_MS = 60_000;
 /**
  * The entry page's header, filled from its live entry: the title, when it
  * happened (a chip for who may change it), who's writing, and, once there's an entry to
- * link to, Share and the ⋯ menu (for writers, Add people (the People sheet,
- * a draft's menu too), an upcoming event's Prepare for this visit (not on a
+ * link to, Share and the ⋯ menu (for writers, Manage providers and Manage
+ * caretakers (their sheets, a draft's menu too), an upcoming event's Prepare for this visit (not on a
  * cancelled or rescheduled one), an event's Reschedule, its Cancel or Undo
  * cancel, then Print and Delete (at once, back to where it was opened from,
  * with the toast's Undo: `useEntryRemoval`); for viewers, Print);
- * for events, where it is; its tags (`QuickTags`); for writers on an event
+ * for events, where it is; for writers on an event
  * that says the recipient moved, a care period to start; then who's on it, a
  * section each: Providers, Caretakers and (events) Roles, with the roles an
- * event still to come needs.
+ * event still to come needs; then its Tags and Files.
  * On an upcoming series visit, the ⋯ menu's Edit, Reschedule, Cancel and
  * Delete, and a title, time or place typed here, ask Only this visit or
  * This and later visits first.
@@ -69,8 +72,8 @@ export function EntryPageHeader({
   groupId: string;
   heading: string;
   title: TitleState;
-  /** The title input, for the page to focus too. */
-  titleInput: RefObject<HTMLInputElement | null>;
+  /** The title field, for the page to focus too. */
+  titleInput: RefObject<HTMLTextAreaElement | null>;
   /** Open the time chip first (`?when=pick`). */
   pickDay: boolean;
   /** A suggested title was chosen. */
@@ -89,7 +92,7 @@ export function EntryPageHeader({
   const [typed, setTyped] = useState<{ text: string; over: string | null } | null>(null);
   const currentTitle = typed && typed.over === entry.title ? typed.text : entry.title;
   const schedule = { occurredAt: entry.occurredAt, endsAt: entry.endsAt, allDay: entry.allDay };
-  const liveKind = entry.kind === "event" || entry.kind === "note" ? entry.kind : null;
+  const liveKind = isLiveEntryKind(entry.kind) ? entry.kind : null;
   // Off the page once (the role changed), the time chip has had its arrival: it comes back closed.
   const [asksDay, setAsksDay] = useState(pickDay);
   if (asksDay && !canEditFields) setAsksDay(false);
@@ -110,8 +113,13 @@ export function EntryPageHeader({
     onDrop: live.dropProvider,
     onRestore: live.restoreProvider,
   };
-  const peopleSheet = usePeopleSheet({ ...people, pending });
-  const canAddPeople = canSetUp && !deleted && canHaveNoteDocument(entry.kind);
+  const peopleSheet = usePeopleSheet(people);
+  const providersSheet = useProvidersSheet({
+    entry: people.entry,
+    ensureStored: live.ensureStored,
+    pending,
+  });
+  const canManage = canSetUp && !deleted && canHaveNoteDocument(entry.kind);
   const canPrepare =
     canSetUp &&
     stored &&
@@ -161,15 +169,16 @@ export function EntryPageHeader({
           )
         }
         actions={
-          // A draft's menu is Add people alone: the People sheet saves it first.
-          (stored || canAddPeople) && (
+          // A draft's menu is Manage providers and Manage caretakers alone: each sheet saves it first.
+          (stored || canManage) && (
             <>
               {stored && <ShareButton title={heading} path={appUrls.entry(groupId, entry.id)} />}
               <EntryActions
                 kind={entry.kind}
                 entry={stored ? { id: entry.id, createdBy: entry.createdBy, label: heading } : undefined}
-                label={t(entry.kind === "event" ? "actionsLabel.event" : "actionsLabel.note")}
-                onAddPeople={canAddPeople ? peopleSheet.open : undefined}
+                label={t(`actionsLabel.${wordsKind(entry.kind)}`)}
+                onManageProviders={canManage ? providersSheet.open : undefined}
+                onManageCaretakers={canManage ? peopleSheet.open : undefined}
                 onPrepare={canPrepare ? () => prep.ask({ id: entry.id, title: entry.title }) : undefined}
                 onEdit={
                   stored && canSetUp && asksScope(entry, new Date())
@@ -215,23 +224,10 @@ export function EntryPageHeader({
         editors={editors}
         via={entry.via && <ViaTag via={entry.via} />}
         repeat={<EntryRepeat live={live} />}
-        // Tags: every chip for every role, plain; whoever may tag it does so from the ⋯ menu's Manage tags.
-        tags={
-          !deleted &&
-          stored && (
-            <QuickTags
-              target="entry"
-              recordId={entry.id}
-              label={heading}
-              createdBy={entry.createdBy}
-              max={null}
-              readOnly
-            />
-          )
-        }
         sections={
           !deleted && (
-            <>
+            <PlaceFillProvider groupId={groupId} entryId={entry.id}>
+              {providersSheet.element}
               {peopleSheet.element}
               <EntryProvidersSection
                 {...people}
@@ -240,11 +236,12 @@ export function EntryPageHeader({
                 title={currentTitle}
                 pending={pending}
               />
-              <EntryPeopleSections {...people} pending={pending} />
+              <EntryPeopleSections {...people} />
+              {stored && <EntryTagsSection entryId={entry.id} createdBy={entry.createdBy} label={heading} />}
               {stored && canHaveNoteDocument(entry.kind) && (
                 <EntryFiles entryId={entry.id} canAdd={live.canWriteText} />
               )}
-            </>
+            </PlaceFillProvider>
           )
         }
         suggestion={

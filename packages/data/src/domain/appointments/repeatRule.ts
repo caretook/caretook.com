@@ -40,7 +40,13 @@ export const SERIES_LIMITS = {
   interval: 99,
   count: 500,
   title: 200,
-  place: 200,
+  /**
+   * A place, an event's too (`TIMELINE_LIMITS.place`): the longest "Name, address" a suggestion
+   * joins. That is a provider's name (200), ", ", and an address (500) whose line breaks become
+   * ", " (up to 249 more): 951. Not derived: those limits' modules need Zod, which this file
+   * goes without; entryPlace.test.ts holds it to them.
+   */
+  place: 1000,
   providers: 20,
   /** An event's length: up to a day. */
   durationMinutes: 24 * 60,

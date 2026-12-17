@@ -16,6 +16,7 @@ import {
 import { cliFilters, filteredRunFiles } from "./scripts/ci/quarantine-filters.mjs";
 import { DurationSequencer } from "./scripts/ci/shard-sequencer.mjs";
 import { PRIMARY_ZONE, SECOND_ZONE, testZone } from "./scripts/ci/zones.mjs";
+import { RERUN_CONFIGS, RERUN_PACKAGES } from "./scripts/project/rerun-triggers.mjs";
 
 // Vitest projects:
 //   data:unit    pure functions, no database (packages/data *.test.ts)
@@ -136,14 +137,10 @@ const tooling = { sequence: { groupOrder: 3 } };
 // Vitest's default takes any package.json, so a package outside the workspace
 // (tools/deploy and apps/docs, each its own install) ran the whole suite. Here only the
 // root's and the workspace packages' (pnpm-workspace.yaml's), and the Vite and Vitest
-// configs as by default. Vitest matches them against absolute paths.
+// configs as by default (scripts/project/rerun-triggers.mjs, which the checks also read
+// to leave out a change no test can tell). Vitest matches them against absolute paths.
 const repoRoot = fileURLToPath(new URL(".", import.meta.url));
-const forceRerunTriggers = [
-  `${repoRoot}package.json`,
-  `${repoRoot}apps/web/package.json`,
-  `${repoRoot}packages/*/package.json`,
-  "**/{vitest,vite}.config.*",
-];
+const forceRerunTriggers = [...RERUN_PACKAGES.map((p) => `${repoRoot}${p}`), RERUN_CONFIGS];
 
 // Quarantined tests are skipped in every project (scripts/ci/quarantine.txt), or
 // alone are run under CARETOOK_QUARANTINE=run. Outside CI, a file RISA_QUARANTINE_RUN
@@ -249,8 +246,10 @@ const componentsProject = (
     // expect.poll and expect.element give up after 1 s by default, which a
     // loaded machine passes before a route's clientLoader or first query
     // has answered (B-131): 5 s, `WAIT_TIMEOUT` in apps/web/test/found.ts
-    // (the harness's one timeout; keep the two the same).
-    expect: { poll: { timeout: 5000 } },
+    // (the harness's one timeout; keep the two the same). Read every 10 ms, not
+    // Vitest's 50 (`POLL_INTERVAL` there): the suite polls thousands of times, and
+    // half a 50 ms gap went by, on average, after each screen was ready (B-2574).
+    expect: { poll: { timeout: 5000, interval: 10 } },
     browser: {
       enabled: true,
       headless: true,

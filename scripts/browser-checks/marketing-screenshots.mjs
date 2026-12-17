@@ -29,13 +29,12 @@
 // two in step.
 //
 // The section screens (medications to profile, search; symptoms is the
-// timeline filtered to them) are each one page in Edie's Family, as member@ (an
+// timeline filtered to them) are each one page in All the bells and whistles, as member@ (an
 // owner), once its first item shows. timeline-rows is the timeline as it loads:
 // the Today card collapsed to its line (the run fails unless it shows an
-// overdue count) and member@'s day summaries off; vitals opens the Today card,
-// day summaries as seeded. note-full is a seeded note on its
-// full-screen entry page. The booklet is its weekly dose chart's print preview
-// on a desktop screen (print media: black on white in both themes); quick-entry is Jot's sheet with a line typed, never
+// overdue count) and member@'s day summaries off. note-full is a seeded note on its
+// full-screen entry page. The booklet is BOOKLET_SHEETS, each captured as it
+// prints (black on white), laid out as a fan on one desktop picture; quick-entry is Jot's sheet with a line typed, never
 // saved; easy-mode is the timeline as easyhelper@ and members the timeline as
 // easyviewer@ (family with the right access); offline is the timeline with the
 // browser offline and PowerSync stopped, once the offline banner shows (after
@@ -43,6 +42,11 @@
 // connection, so shows none). assistants is no app page: it is
 // marketing-chat.html, a staged chat with Claude using Caretook (fictional;
 // marketing-chat.es.html in Spanish).
+//
+// A staged picture (STAGES: vitals, planner and the three med- ones) first
+// changes some of the group's rows in SQL, so the screen shows what it's for and
+// little else (todos and events moved weeks out of view, two Med times added),
+// is taken on a device signed in after that, and puts every row back as it was.
 //
 // For the live pictures it writes one note, a routine checkup (caretaker@
 // typing in it, for the Live now banner), and one event, a family lunch
@@ -73,32 +77,37 @@ import { BASE, DEV_FAMILY as GROUP, PASSWORD as PW, psql, randomIp, signIn, wait
 
 // The search page's everyday word, and the booklet page pictured (its weekly dose chart).
 const SEARCH = "pressure";
-const BOOKLET_PAGES = "weekly";
-// The margin round the booklet's sheet in its picture (CSS pixels).
-const BOOKLET_MARGIN = 32;
-// A section's screen: its page in Edie's Family, and what shows once its data has synced.
+// The booklet's sheets in its picture, back to front: the daily log (its Timeline page) on top.
+const BOOKLET_SHEETS = ["todos", "weekly", "as-needed-log", "timeline"];
+// US Letter at 96 px an inch, and the margin a printer leaves (CSS pixels);
+// `zoom` fits the whole daily log on its sheet, as a printer's "fit to page" does.
+const PAPER = { long: 1056, short: 816, margin: 40, zoom: 1.28 };
+// A section's screen: its page in All the bells and whistles, and what shows once its data has synced.
 const PAGES = {
   medications: ["medications/schedule", "main li"],
   todos: ["todos", "main li"],
-  planner: ["planner", "main li"],
   calendars: ["settings/calendar", 'main [data-section="reminders"]'],
   providers: ["providers", "main li"],
   "care-periods": ["periods", "main li"],
-  profile: ["profile", "main[data-profile] h2"],
   search: [`search?q=${SEARCH}`, "main [data-result]"],
-  // Scrolled to the filter chips (the optional third item), so at least three
-  // ratings show above the bottom bar.
-  symptoms: ["timeline?kind=symptom", "main ol > li", "[data-timeline-filters] > :nth-child(2)"],
+  // Scrolled to the search and filter chips (the optional third item), so at
+  // least three ratings show above the bottom bar.
+  symptoms: ["timeline?kind=symptom", "main ol > li", "[data-timeline-filters]"],
 };
 const ALL = [
   "timeline-rows",
-  "vitals",
   "timeline-cards",
   "members",
   "live-now",
   "live-note",
   "note-full",
   ...Object.keys(PAGES),
+  "profile",
+  "vitals",
+  "planner",
+  "med-schedules",
+  "med-details",
+  "med-changes",
   "assistants",
   "booklet",
   "quick-entry",
@@ -169,15 +178,31 @@ const USERS = ["member", "easyhelper", "easyviewer", "caretaker"].map((u) => `${
 // seeded as if then (reset with the seed's SEED_NOW at the same instant first:
 // `SEED_NOW=<ISO time> pnpm datastore:reset`). Each device's clock keeps that
 // one offset from the real clock, so a later device's runs no further from
-// the server's: who's typing counts only edits within two minutes of a
-// device's now, so the live pictures need SHOT_NOW within about a minute of
-// the real time.
+// the server's. Who's typing counts only edits within two minutes of a
+// device's now, and the server stamps them with the real time, so the live
+// pictures move those stamps by the same offset (`typedNow`).
 const SHOT_NOW = process.env.SHOT_NOW ? new Date(process.env.SHOT_NOW) : null;
 if (SHOT_NOW && Number.isNaN(SHOT_NOW.getTime())) {
   console.log(`FAIL SHOT_NOW is no time: ${process.env.SHOT_NOW}`);
   process.exit(1);
 }
 const SHOT_OFFSET = SHOT_NOW ? SHOT_NOW.getTime() - Date.now() : 0;
+// The pictures are of a late morning where the seed lives: the morning round
+// given, the day's events (the first at 2 PM) still ahead. Any other hour is
+// refused here, rather than timing out on a row that's already past.
+const shotHour = Number(
+  new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/Los_Angeles",
+    hour: "numeric",
+    hourCycle: "h23",
+  }).format(Date.now() + SHOT_OFFSET),
+);
+if (shotHour < 9 || shotHour >= 13) {
+  console.log(
+    `FAIL it's ${shotHour}:00 or later in Los Angeles: set SHOT_NOW (and the reset's SEED_NOW) to a time from 9 AM to 1 PM there`,
+  );
+  process.exit(1);
+}
 // A screen: the site's frame (its viewport) with a pixel ratio, a phone's 2x
 // so one render gives both widths.
 const FRAMES = {
@@ -264,13 +289,16 @@ async function shoot(page, name, theme, { connected = true, keepFocus = false, s
     window.scrollTo(0, 0);
   }, keepFocus);
   // Scroll so the element's top sits 12 px under the app's header (when it sticks, else 12 px from the top).
-  if (scrollTo)
+  // Twice: the header shrinks once the page scrolls.
+  for (let i = 0; scrollTo && i < 2; i++) {
     await page.evaluate((selector) => {
       const header = document.querySelector("header");
       const stuck = header && ["sticky", "fixed"].includes(getComputedStyle(header).position);
       const offset = (stuck ? header.getBoundingClientRect().bottom : 0) + 12;
       window.scrollTo(0, document.querySelector(selector).getBoundingClientRect().top + scrollY - offset);
     }, scrollTo);
+    await sleep(500);
+  }
   await sleep(800);
   // A capture's clip is in page coordinates: start it at the scroll.
   const top = scrollTo ? await page.evaluate(() => window.scrollY) : 0;
@@ -341,7 +369,7 @@ const savedPrefs = new Map(
 const fullNoteId = psql(
   `SELECT id FROM timeline_entry WHERE group_id = '${GROUP}' AND title = '${FULL_NOTE}' AND deleted_at IS NULL LIMIT 1`,
 );
-// caretaker@ writes the live pictures' note and event. Its entries in Edie's Family
+// caretaker@ writes the live pictures' note and event. Its entries in All the bells and whistles
 // before the run are kept; any other at the end is the run's own, so the cleanup
 // finds one whose id was never read (a step threw between its creation and the read).
 const caretakerId = userId("caretaker@example.com");
@@ -371,6 +399,319 @@ const cleanUp = () => {
   noteId = eventId = null;
 };
 
+/**
+ * Waits for `shown` (who's typing in a document), the edits' server times moved
+ * to the devices' clock first when SHOT_NOW sets it apart from the real one:
+ * again until it shows, since the last line may still be uploading.
+ */
+async function typedNow(documentId, shown) {
+  for (let tries = 0; ; tries++) {
+    if (Math.abs(SHOT_OFFSET) > 30_000) {
+      const at = new Date(Date.now() + SHOT_OFFSET).toISOString();
+      psql(`UPDATE note_update SET created_at = '${at}' WHERE document_id = '${documentId}'`);
+      psql(
+        `UPDATE note_document SET editors = (SELECT coalesce(jsonb_object_agg(key, '${at}'::text), '{}'::jsonb) FROM jsonb_each(editors)) WHERE id = '${documentId}'`,
+      );
+      await sleep(1500);
+    }
+    const visible = await shown.waitFor({ timeout: 3000 }).then(
+      () => true,
+      () => false,
+    );
+    if (visible) return;
+    if (tries === 9) throw new Error(`nobody shows as typing in ${documentId}`);
+  }
+}
+
+// --- Staged pictures -------------------------------------------------------
+
+const quote = (value) => (value === null ? "NULL" : `'${String(value).replace(/'/g, "''")}'`);
+const idsOf = (sql) => psql(sql).split("\n").filter(Boolean);
+
+/**
+ * Changes `columns` (column: SQL expression) of the table's rows `where` says,
+ * and returns the SQL that puts them back as they were.
+ */
+function change(table, where, columns) {
+  const names = Object.keys(columns);
+  const ids = idsOf(`SELECT id FROM ${table} WHERE ${where}`);
+  if (!ids.length) throw new Error(`the stage found no ${table} where ${where}`);
+  const undo = ids.map((id) => {
+    const row = JSON.parse(psql(`SELECT to_jsonb(t) FROM ${table} t WHERE id = '${id}'`));
+    const value = (v) => (v !== null && typeof v === "object" ? quote(JSON.stringify(v)) : quote(v));
+    return `UPDATE ${table} SET ${names.map((n) => `${n} = ${value(row[n])}`).join(", ")} WHERE id = '${id}'`;
+  });
+  const set = names.map((n) => `${n} = ${columns[n]}`).join(", ");
+  psql(`UPDATE ${table} SET ${set} WHERE id IN (${ids.map(quote).join(", ")})`);
+  return undo;
+}
+/** Deletes the tags on the records `where` says, and returns the SQL that puts them back. */
+function untag(where) {
+  const rows = idsOf(`SELECT to_jsonb(r) FROM record_tag r WHERE group_id = '${GROUP}' AND (${where})`);
+  psql(`DELETE FROM record_tag WHERE group_id = '${GROUP}' AND (${where})`);
+  return rows.map(
+    (row) => `INSERT INTO record_tag SELECT * FROM jsonb_populate_record(NULL::record_tag, ${quote(row)})`,
+  );
+}
+/** Runs a stage's undo, the last change first. */
+const restore = (undo) => {
+  for (const sql of [...undo].reverse()) psql(sql);
+};
+
+const LIVE = `group_id = '${GROUP}' AND deleted_at IS NULL`;
+const SHOT_TIME = new Date(Date.now() + SHOT_OFFSET).toISOString();
+// The group's events still ahead.
+const COMING = `${LIVE} AND kind = 'event' AND occurred_at > '${SHOT_TIME}'`;
+// Days enough (past a series' 90 days ahead) that neither the Today card nor the Planner's first days show it:
+// a todo later, an event earlier (a role in a coming one shows however far off).
+const AWAY = 120;
+/** Moves the open todos `where` says out of the pictured days. */
+const todosAway = (where = "true") =>
+  change("todo", `${LIVE} AND done_at IS NULL AND due_on IS NOT NULL AND (${where})`, {
+    due_on: `due_on + ${AWAY}`,
+  });
+/** Moves the coming events `where` says out of the pictured days. */
+const eventsAway = (where = "true") =>
+  change("timeline_entry", `${COMING} AND (${where})`, {
+    occurred_at: `occurred_at - interval '${AWAY} days'`,
+    ends_at: `ends_at - interval '${AWAY} days'`,
+  });
+/** Moves the one coming event with this title a day earlier. */
+const dayEarlier = (title) =>
+  change(
+    "timeline_entry",
+    `${LIVE} AND title = ${quote(title)} AND occurred_at > '${SHOT_TIME}' AND series_id IS NULL`,
+    {
+      occurred_at: "occurred_at - interval '1 day'",
+      ends_at: "ends_at - interval '1 day'",
+    },
+  );
+/** A seeded medication's id, by how its name starts. */
+const medicationId = (name) =>
+  psql(`SELECT id FROM medication WHERE ${LIVE} AND name LIKE ${quote(`${name}%`)} LIMIT 1`);
+/** Moves a medication's change entry to this many days before the shot. */
+const changeDaysAgo = (name, what, days) =>
+  change(
+    "timeline_entry",
+    `${LIVE} AND kind = 'medicationChange' AND details->>'medicationId' = '${medicationId(name)}' AND details->>'change' = '${what}'`,
+    { occurred_at: `timestamptz '${SHOT_TIME}' - interval '${days} days'` },
+  );
+const recipientId = psql(`SELECT recipient_id FROM medication WHERE ${LIVE} LIMIT 1`);
+
+// The rows the Med times picture adds, beside the seeded Morning and Evening.
+const STAGED = {
+  dropsPass: "0b6f3c1e-5d1a-4c2e-9a77-3f1d2bff1001",
+  painPass: "0b6f3c1e-5d1a-4c2e-9a77-3f1d2bff1002",
+  drops: "0b6f3c1e-5d1a-4c2e-9a77-3f1d2bff1003",
+  allergy: "0b6f3c1e-5d1a-4c2e-9a77-3f1d2bff1004",
+};
+const insert = (table, row) => {
+  const full = { group_id: GROUP, recipient_id: recipientId, created_by: memberId, updated_by: memberId };
+  // Added an hour ago, so it has missed nothing.
+  const at = new Date(Date.parse(SHOT_TIME) - 3_600_000).toISOString();
+  const all = { ...full, created_at: at, updated_at: at, ...row };
+  psql(
+    `INSERT INTO ${table} (${Object.keys(all).join(", ")}) VALUES (${Object.values(all)
+      .map((v) => quote(v !== null && typeof v === "object" ? JSON.stringify(v) : v))
+      .join(", ")})`,
+  );
+  return `DELETE FROM ${table} WHERE id = '${row.id}'`;
+};
+// The seeded person has no allergy on record; the pictures that show the list get one.
+const allergy = () =>
+  insert("recipient_allergy", {
+    id: STAGED.allergy,
+    substance: "Penicillin",
+    reaction: "Hives",
+    severity: "moderate",
+  });
+const inPass = (passId) => quote(JSON.stringify({ type: "scheduled", slots: [{ passId }] }));
+
+// Each staged picture: the rows it changes (`apply` returns the undo), its
+// page, when it's ready, and where it's scrolled to.
+const STAGES = {
+  profile: {
+    path: "profile",
+    apply: () => [allergy()],
+    ready: async (page) => {
+      await page.locator("main[data-profile]", { hasText: "Penicillin" }).waitFor({ timeout: 45_000 });
+    },
+  },
+  // The Today card open with every latest vital, one coming event and the next
+  // Med time, and no todos; the timeline below filtered to vitals.
+  vitals: {
+    path: "timeline?kind=vital",
+    scrollTo: TODAY,
+    apply: () => [...todosAway(), ...eventsAway("series_id IS NULL")],
+    ready: async (page) => {
+      await page.locator("main ol > li").first().waitFor({ timeout: 45_000 });
+      const card = page.locator(TODAY);
+      await card.waitFor({ timeout: 30_000 });
+      if ((await page.locator(`${TODAY}[data-collapsed]`).count()) > 0)
+        await page.locator("main [data-today-toggle]").click();
+      const row = card.locator('[data-today-row="vitals"]');
+      await row.waitFor({ timeout: 5000 });
+      await row.getByRole("button").click();
+    },
+  },
+  // Todos and events together: a few of each for today and tomorrow (physical
+  // therapy, a family dinner, the doctor), their notes, addresses
+  // and tags left out so they fit; the rest moved away.
+  planner: {
+    path: "planner",
+    apply: () => [
+      ...todosAway("title NOT IN ('Pick up groceries', 'Call the pharmacy about the refill')"),
+      ...eventsAway(
+        "title NOT IN ('Dinner at Aunt June''s', 'Physical therapy', 'Cardiology follow-up: Dr. Patel')",
+      ),
+      ...dayEarlier("Cardiology follow-up: Dr. Patel"),
+      ...dayEarlier("Physical therapy"),
+      ...change("timeline_entry", `${COMING} AND place IS NOT NULL`, { place: "NULL" }),
+      // No Call row under the appointment: in Spanish it takes a line of its own.
+      ...change("provider", `group_id = '${GROUP}' AND name = 'Maria Reyes'`, { phones: "'[]'" }),
+      ...change(
+        "note_document",
+        `text <> '' AND entry_id IN (SELECT id FROM timeline_entry WHERE ${COMING})`,
+        {
+          text: "''",
+        },
+      ),
+      ...untag(
+        `entry_id IN (SELECT id FROM timeline_entry WHERE ${COMING}) OR todo_id IN (SELECT id FROM todo WHERE ${LIVE})`,
+      ),
+    ],
+    ready: async (page) => {
+      for (const text of ["Dinner at Aunt June's", "Dr. Patel", "Physical therapy", "Pick up groceries"])
+        await page.locator("main li", { hasText: text }).first().waitFor({ timeout: 45_000 });
+    },
+  },
+  // The Med times tab with one of each kind: set times, every few hours, as needed.
+  "med-schedules": {
+    path: "medications/passes",
+    apply: () => [
+      insert("medication_pass", {
+        id: STAGED.dropsPass,
+        name: "Eye drops",
+        time: "08:00",
+        sort_order: 2,
+        timing: { type: "interval", everyMinutes: 360, from: "due", startsAt: startOfRound(8) },
+      }),
+      insert("medication_pass", {
+        id: STAGED.painPass,
+        name: "Knee pain",
+        time: "12:00",
+        sort_order: 3,
+        timing: { type: "asNeeded", maxPerDay: 4, minMinutes: 360 },
+      }),
+      insert("medication", {
+        id: STAGED.drops,
+        name: "Artificial tears",
+        type: "otc",
+        form: "drops",
+        dose: "1 drop in each eye",
+        reason: "Dry eyes",
+        schedule: { type: "scheduled", slots: [{ passId: STAGED.dropsPass }] },
+      }),
+      ...change("medication", `id = '${medicationId("Acetaminophen")}'`, {
+        schedule: inPass(STAGED.painPass),
+      }),
+    ],
+    ready: async (page) => {
+      for (const id of [STAGED.dropsPass, STAGED.painPass])
+        await page.locator(`[data-pass="${id}"] [data-pass-medication]`).first().waitFor({ timeout: 45_000 });
+    },
+  },
+  // One medication's page, from its name down: what it's for, its prescriber,
+  // pharmacy and refills (fewer details, so all of them fit).
+  "med-details": {
+    scrollTo: "main h1",
+    path: `medications/${medicationId("Metformin")}`,
+    apply: () => [
+      ...change("medication", `id = '${medicationId("Metformin")}'`, {
+        name: "'Metformin'",
+        dose: "NULL",
+        directions: "NULL",
+        reason: "NULL",
+        started_on: "NULL",
+        refills_left: "2",
+      }),
+      ...untag("provider_id IS NOT NULL"),
+      allergy(),
+    ],
+    ready: async (page) => {
+      await page.locator("main h1", { hasText: /^Metformin 500 mg$/ }).waitFor({ timeout: 45_000 });
+      await page.locator("main", { hasText: "Penicillin" }).waitFor({ timeout: 30_000 });
+    },
+  },
+  // The timeline filtered to medication changes: the last few days hold a start
+  // (calcium), a stop (oxybutynin) and a new strength (lisinopril).
+  "med-changes": {
+    path: "timeline?kind=medicationChange",
+    scrollTo: "[data-timeline-filters]",
+    apply: () => [...changeDaysAgo("Calcium", "started", 2), ...changeDaysAgo("Oxybutynin", "stopped", 3)],
+    ready: async (page) => {
+      for (const text of ["Calcium", "Oxybutynin", "Lisinopril"])
+        await page.locator("main ol > li", { hasText: text }).first().waitFor({ timeout: 45_000 });
+    },
+  },
+};
+/** Today's `hour` on the pictured day in Los Angeles, as an ISO time. */
+function startOfRound(hour) {
+  return psql(
+    `SELECT to_char(((timestamptz '${SHOT_TIME}' AT TIME ZONE 'America/Los_Angeles')::date + time '${hour}:00') AT TIME ZONE 'America/Los_Angeles' AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')`,
+  );
+}
+
+// --- The booklet's fan -----------------------------------------------------
+
+/** Each of BOOKLET_SHEETS as it prints, on a sheet of paper its way up: a PNG and its size. */
+async function bookletSheets(browser) {
+  const d = await openDevice(browser, "booklet");
+  await signIn(d, "member@example.com", PW, { home: true });
+  const sheets = [];
+  for (const id of BOOKLET_SHEETS) {
+    await d.goto(`/app/groups/${GROUP}/booklet?pages=${id}`);
+    const sheet = d.locator(`main [data-booklet-page="${id}"]`);
+    await sheet.waitFor({ timeout: 45_000 });
+    await d.emulateMedia({ media: "print", colorScheme: "light" });
+    const landscape = await sheet.evaluate((el) => el.className.includes("[page:weekly]"));
+    const [width, height] = landscape ? [PAPER.long, PAPER.short] : [PAPER.short, PAPER.long];
+    const viewport = { width: Math.round(width * PAPER.zoom), height: Math.round(height * PAPER.zoom) };
+    await d.setViewportSize(viewport);
+    // A printer's margin (print media alone leaves it to `@page`, which a capture skips).
+    await d.addStyleTag({
+      content: `@media print { body { padding: ${PAPER.margin}px !important; } }`,
+    });
+    await waitFor(d, () => window.caretookSync?.powersync.currentStatus.connected, { timeout: 20_000 });
+    await sleep(500);
+    const png = await d.screenshot({ clip: { x: 0, y: 0, ...viewport } });
+    await d.emulateMedia({ media: "screen" });
+    sheets.push({ id, width, height, src: `data:image/png;base64,${png.toString("base64")}` });
+  }
+  await d.context().close();
+  return sheets;
+}
+
+/** The sheets fanned out, the last in front and whole, each one behind showing its heading. */
+function fan(sheets) {
+  const { width, height } = FRAMES.desktop;
+  const scale = 0.7;
+  const last = sheets.length - 1;
+  const drawn = sheets.map((sheet, i) => {
+    const behind = last - i;
+    const left = width - 36 - PAPER.long * scale - behind * 118;
+    const bottom = sheet.height > sheet.width ? 22 : 30 + behind * 22;
+    return `<img alt="" src="${sheet.src}" style="width:${sheet.width * scale}px;height:${sheet.height * scale}px;left:${left}px;bottom:${bottom}px;transform:rotate(${-behind * 2.5}deg)">`;
+  });
+  return `<!doctype html><html><head><style>
+    :root { color-scheme: light dark; }
+    body { margin: 0; width: ${width}px; height: ${height}px; overflow: hidden; position: relative; background: #e6ebf1; }
+    img { position: absolute; background: #fff; border-radius: 3px; transform-origin: 0 100%;
+      box-shadow: 0 1px 2px rgb(0 0 0 / .25), 0 10px 28px rgb(0 0 0 / .22); }
+    @media (prefers-color-scheme: dark) { body { background: #1d232a; } }
+  </style></head><body>${drawn.join("")}</body></html>`;
+}
+
 const browser = await chromium.launch();
 let noteId = null;
 let eventId = null;
@@ -381,7 +722,7 @@ try {
     const m = await openDevice(browser, "timeline-rows");
     const c = await openDevice(browser, "timeline-rows");
     setView("rows");
-    // Straight to Edie's Family's timeline by URL (member@ also has Lou's Family).
+    // Straight to All the bells and whistles's timeline by URL (member@ also has Lou's Family).
     await signIn(m, "member@example.com", PW, { home: true });
     await m.goto(timeline);
     await waitFor(m, rowsShown, { timeout: 45_000 });
@@ -392,20 +733,6 @@ try {
       .waitFor({ timeout: 5000 })
       .then(() => true)
       .catch(() => false);
-
-    // vitals: the Today card opened (and closed after), day summaries as seeded.
-    if (wanted("vitals")) {
-      for (const theme of ["light", "dark"]) {
-        await scheme(m, theme);
-        await m.goto(timeline);
-        await waitFor(m, rowsShown, { timeout: 30_000 });
-        const collapsed = (await m.locator(`${TODAY}[data-collapsed]`).count()) > 0;
-        if (collapsed) await m.locator("main [data-today-toggle]").click();
-        await m.locator('main [data-today-row="vitals"]').first().waitFor({ timeout: 5000 });
-        await shoot(m, "vitals", theme);
-        if (collapsed) await m.locator("main [data-today-toggle]").click();
-      }
-    }
 
     // timeline-rows: the timeline as it loads, the Today card collapsed to a
     // line with an overdue count, member@'s day summaries off.
@@ -484,18 +811,39 @@ try {
       }
     }
 
-    // The booklet's weekly dose chart as it prints, in its frame (a desktop screen).
+    // The staged pictures, each on a device signed in once its rows are changed.
+    for (const [name, stage] of Object.entries(STAGES)) {
+      if (!wanted(name)) continue;
+      const before = stage.apply();
+      try {
+        const d = await openDevice(browser, name);
+        await signIn(d, "member@example.com", PW, { home: true });
+        for (const theme of ["light", "dark"]) {
+          await scheme(d, theme);
+          await d.goto(`/app/groups/${GROUP}/${stage.path}`);
+          await stage.ready(d);
+          await shoot(d, name, theme, { scrollTo: stage.scrollTo });
+        }
+        await d.context().close();
+      } finally {
+        restore(before);
+      }
+    }
+
+    // The booklet: its sheets as they print, fanned out on one desktop picture.
     if (wanted("booklet")) {
+      const before = [
+        ...change("care_group", `id = '${GROUP}'`, { name: "'Edie''s Family'" }),
+        // The daily log's key lists every symptom: the pictures stay everyday.
+        ...change("symptom_type", `group_id = '${GROUP}' AND name = 'Fall'`, { archived_at: "now()" }),
+      ];
+      const sheets = await bookletSheets(browser).finally(() => restore(before));
       const d = await openDevice(browser, "booklet");
-      await signIn(d, "member@example.com", PW, { home: true });
-      await d.goto(`/app/groups/${GROUP}/booklet?pages=${BOOKLET_PAGES}`);
-      await d.locator("main [data-booklet-page]").first().waitFor({ timeout: 45_000 });
-      await d.emulateMedia({ media: "print" });
-      // A print-like margin round the sheet (print media alone leaves it to `@page`, which a capture skips).
-      await d.addStyleTag({ content: `@media print { body { padding: ${BOOKLET_MARGIN}px !important; } }` });
+      await d.setContent(fan(sheets));
+      await d.evaluate(() => Promise.all([...document.images].map((img) => img.decode())));
       for (const theme of ["light", "dark"]) {
         await scheme(d, theme);
-        await shoot(d, "booklet", theme);
+        await shoot(d, "booklet", theme, { connected: false });
       }
       await d.context().close();
     }
@@ -568,7 +916,7 @@ try {
     if (wanted("live-now")) {
       await c.goto(`/app/groups/${GROUP}/entries/new?kind=note`);
       await c.locator(EDITOR).waitFor({ timeout: 30_000 });
-      await typeLines(c, ["Dr. Alvarez's visit: blood pressure looked good today."]);
+      await typeLines(c, ["Dr. Alvarez says her blood pressure looked good today."]);
       await c.waitForURL(/\/entries\/[0-9a-f-]{36}$/, { timeout: 10_000 });
       noteId = new URL(c.url()).pathname.split("/").at(-1);
       const title = c.locator("main header").getByRole("textbox", { name: LANGUAGES[lang].title });
@@ -582,11 +930,11 @@ try {
       await scheme(m, "light");
       setView("rows");
       await m.goto(timeline);
-      await m.locator(BANNER).waitFor({ timeout: 30_000 });
+      await typedNow(noteId, m.locator(BANNER));
       for (const theme of ["light", "dark"]) {
         await scheme(m, theme);
         await typeLines(c, theme === "light" ? ["Flu shot done; the next one in the fall."] : []);
-        await m.locator(BANNER).waitFor({ timeout: 15_000 });
+        await typedNow(noteId, m.locator(BANNER));
         await shoot(m, "live-now", theme);
       }
     }
@@ -600,7 +948,7 @@ try {
       await title.blur();
       await c.waitForURL(/\/entries\/[0-9a-f-]{36}$/, { timeout: 10_000 });
       eventId = new URL(c.url()).pathname.split("/").at(-1);
-      const place = c.locator("main header").getByRole("textbox", { name: LANGUAGES[lang].place });
+      const place = c.locator("main [data-place]").getByRole("combobox", { name: LANGUAGES[lang].place });
       await place.fill("The lake house");
       await place.blur();
       await typeLines(c, [
@@ -620,10 +968,10 @@ try {
       await m.locator(EDITOR, { hasText: "folding chair" }).waitFor({ timeout: 30_000 });
       await typeLines(m, ["I'll drive her over; leaving at 11:15."]);
       await typeLines(c, ["Aunt June is bringing the lemon cake."]);
-      await m.locator('main [data-region="editors"] [data-person]').first().waitFor({ timeout: 15_000 });
+      const editors = m.locator('main [data-region="editors"] [data-person]').first();
       for (const theme of ["light", "dark"]) {
         await scheme(m, theme);
-        await sleep(300);
+        await typedNow(eventId, editors);
         await shoot(m, "live-note", theme);
       }
     }

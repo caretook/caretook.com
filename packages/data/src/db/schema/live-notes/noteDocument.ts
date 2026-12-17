@@ -1,7 +1,6 @@
 import type { InferInsertModel, InferSelectModel } from "drizzle-orm";
 import type { ProtectedField } from "../core/columns";
 import type { NoteEditors } from "../../../domain/live-notes/noteEditors";
-import type { TimelineEntryKind } from "../timeline/timelineEntry";
 
 import { sql } from "drizzle-orm";
 import { check, foreignKey, index, jsonb, pgTable, text, unique, uuid } from "drizzle-orm/pg-core";
@@ -15,11 +14,9 @@ import { todoSchema } from "../todos/todo";
 import { timelineEntrySchema } from "../timeline/timelineEntry";
 
 // Live documents: collaborative notes attached to a timeline entry, a
-// provider or a medication (see noteYjs.ts for the Yjs side). Only notes and events have one
-// among entries.
-export const NOTE_DOCUMENT_KINDS = ["note", "event"] as const satisfies readonly TimelineEntryKind[];
-export const canHaveNoteDocument = (kind: string): kind is (typeof NOTE_DOCUMENT_KINDS)[number] =>
-  (NOTE_DOCUMENT_KINDS as readonly string[]).includes(kind);
+// provider or a medication (see noteYjs.ts for the Yjs side). Which entry kinds
+// have one: noteDocumentKinds.ts (kept free of Yjs for the app's frame).
+export * from "./noteDocumentKinds";
 
 /**
  * What a document belongs to: an entry (its text), a provider (shared notes

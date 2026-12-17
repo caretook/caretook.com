@@ -48,6 +48,12 @@ export type ScheduleHistoryMedication = {
   dose?: string | null;
   /** ISO 8601: no slot before this moment, unless its "started" entry, at a time of its own, is earlier. */
   createdAt?: string | null;
+  /**
+   * "YYYY-MM-DD": no slot before this day begins, in the recipient's zone,
+   * whatever its "started" entry says (one a server dated at its upload, or
+   * one not read).
+   */
+  startedOn?: string | null;
   /** "YYYY-MM-DD": while stopped, no slots from this day on (also when no entry records the stop). */
   stoppedOn?: string | null;
 };
@@ -274,6 +280,11 @@ export function scheduleHistory({
     (!started || started.ms >= created || started.ms === startOfItsDay(started.ms, started.zone ?? timeZone))
       ? created
       : Number.NEGATIVE_INFINITY;
+  // Nor before its start day, when that is later.
+  const startDay = medication.startedOn
+    ? zonedInstant(medication.startedOn, "00:00", timeZone).getTime()
+    : Number.NEGATIVE_INFINITY;
+  const from = Math.max(added, startDay);
 
   const beforeStop = (day: string) =>
     medication.status === "current" || !medication.stoppedOn || day < medication.stoppedOn;
@@ -285,7 +296,7 @@ export function scheduleHistory({
     const slots = timedSlots(endOf(day));
     return slots.filter((slot) => {
       const at = zonedInstant(day, slot.time, timeZone).getTime();
-      if (at < added) return false;
+      if (at < from) return false;
       if (!hasHistory) return true;
       const then = stateAt(at);
       return then.taking && timedSlots(then).some((s) => sameSlot(s, slot));
@@ -338,10 +349,10 @@ export function scheduleHistory({
       : Number.POSITIVE_INFINITY;
   const intervals: IntervalSpan[] = [];
   const oldestFirst = [...spans].reverse();
-  for (const [i, { from, state: s, by }] of oldestFirst.entries()) {
+  for (const [i, { from: spanFrom, state: s, by }] of oldestFirst.entries()) {
     const rule = s.taking ? readSchedule(s) : null;
     if (rule?.type !== "interval") continue;
-    const start = Math.max(from, added);
+    const start = Math.max(spanFrom, from);
     const end = Math.min(oldestFirst[i + 1]?.from ?? Number.POSITIVE_INFINITY, stopMs);
     if (start >= end) continue;
     const last = intervals.at(-1);
@@ -354,8 +365,11 @@ export function scheduleHistory({
       const began = !rule.passId || (by?.type === "move" && by.passId === rule.passId);
       const earlier =
         began && !(last && last.to === start) && first < start && first >= start - rule.everyMinutes * MINUTE;
-      const from = earlier ? first - intervalWindowMinutes(rule.everyMinutes) * MINUTE : start;
-      intervals.push({ rule, from, to: end });
+      // Never before its start day.
+      const opens = earlier
+        ? Math.max(first - intervalWindowMinutes(rule.everyMinutes) * MINUTE, startDay)
+        : start;
+      intervals.push({ rule, from: opens, to: end });
     }
   }
   const intervalsBetween = (fromMs: number, toMs: number) =>

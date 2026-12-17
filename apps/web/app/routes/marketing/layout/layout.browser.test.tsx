@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { cdp, userEvent } from "vitest/browser";
 import { LANGUAGE_COOKIE, LANGUAGE_NAMES } from "@caretook/data/language";
 import { BRAND } from "~/components/brand";
@@ -10,7 +10,9 @@ import { openMarketing, scrollsSideways, SITE_URL } from "../marketingWorld";
 import * as home from "../home/route";
 import { MARKETING_LINKS } from "../site/pages";
 import { BAND_ACCENT } from "../sections/look";
+import { layoutContent } from "./content";
 import { layoutContentEs } from "./content.es";
+import { MarketingHeader } from "./MarketingHeader";
 import * as layoutRoute from "./route";
 
 // The marketing frame on one device (moved down from marketing.spec.mjs): the
@@ -37,6 +39,7 @@ const listLinks = (nav: Element) =>
   [...nav.querySelectorAll(":scope ul > li > a")].map((a) => [a.textContent?.trim(), a.getAttribute("href")]);
 
 afterEach(async () => {
+  vi.unstubAllEnvs();
   document.documentElement.style.removeProperty("--motion");
   await devtools().send("Emulation.setEmulatedMedia", { features: [] });
 });
@@ -127,8 +130,21 @@ describe("the marketing frame", () => {
     await expect
       .element(banner.getByRole("link", { name: "Join the waitlist" }))
       .toHaveAttribute("href", MARKETING_LINKS.waitlist);
+    await expect
+      .element(banner.getByRole("link", { name: layoutContent.header.demo }))
+      .toHaveAttribute("href", "https://demo.caretook.com");
     await userEvent.click(banner.getByRole("link", { name: "Sign in" }).first());
     await expect.poll(() => device.location()).toBe(MARKETING_LINKS.signIn);
+  });
+
+  test("with waitlist off, neither the waitlist nor the demo link shows", async () => {
+    const { screen } = await renderInRouter(<MarketingHeader waitlist={false} />, { width: 1280 });
+    const banner = screen.getByRole("banner");
+    await expect.element(banner.getByRole("link", { name: "Sign in" }).first()).toBeVisible();
+    await expect.element(banner.getByRole("link", { name: "Join the waitlist" })).not.toBeInTheDocument();
+    await expect
+      .element(banner.getByRole("link", { name: layoutContent.header.demo }))
+      .not.toBeInTheDocument();
   });
 });
 
@@ -293,15 +309,23 @@ describe("the header's current page and the footer's groups", () => {
 });
 
 describe("home's head", () => {
-  test("its canonical URL is the site root, with the Organization JSON-LD; the layout leaves the manifest to root", () => {
-    const tags = home.meta({ matches: [{ loaderData: { siteUrl: SITE_URL } }] } as never) as Record<
-      string,
-      unknown
-    >[];
+  test("its canonical URL is the site root, with the Organization JSON-LD, and WebSite in English only; the layout leaves the manifest to root", () => {
+    const head = (id: string) =>
+      home.meta({
+        matches: [{ id: "marketing", loaderData: { siteUrl: SITE_URL } }, { id }],
+      } as never) as Record<string, unknown>[];
+    const tags = head("routes/marketing/home/route");
     expect(tags.find((t) => t.rel === "canonical")?.href).toBe(`${SITE_URL}/`);
     expect(tags.find((t) => t.property === "og:url")?.content).toBe(`${SITE_URL}/`);
-    const ld = tags.flatMap((t) => ("script:ld+json" in t ? [t["script:ld+json"]] : []));
-    expect(ld).toEqual([expect.objectContaining({ "@type": "Organization", name: BRAND.name })]);
+    const ld = (of: typeof tags) => of.flatMap((t) => ("script:ld+json" in t ? [t["script:ld+json"]] : []));
+    const organization: unknown = expect.objectContaining({ "@type": "Organization", name: BRAND.name });
+    const webSite: unknown = expect.objectContaining({
+      "@type": "WebSite",
+      name: BRAND.name,
+      url: `${SITE_URL}/`,
+    });
+    expect(ld(tags)).toEqual([organization, webSite]);
+    expect(ld(head("es/home"))).toEqual([organization]);
     expect("links" in layoutRoute).toBe(false);
   });
 });
@@ -326,6 +350,73 @@ describe("the site in Spanish", () => {
 
     expect(document.querySelector("[data-language-switch]")).toBeNull();
     await expect.element(banner.getByRole("link", { name: LANGUAGE_NAMES.en })).not.toBeInTheDocument();
+  });
+});
+
+describe("the demo build's frame", () => {
+  const links = (landmark: { element(): Element }) =>
+    [...landmark.element().querySelectorAll("a")].map((a) => a.getAttribute("href"));
+
+  test.each([
+    ["/", 320, "Go back to Caretook", ["/privacy", "/terms"]],
+    ["/es", 320, "Volver a Caretook", ["/es/privacy", "/es/terms"]],
+  ])(
+    "%s has only the start form, Privacy, Terms and, in the header and footer, the two logos, at %i",
+    async (path, width, back, legal) => {
+      vi.stubEnv("DEMO_BUILD", "true");
+      const { screen } = await openMarketing(path, { width });
+      await expect.element(screen.getByRole("main").getByRole("textbox")).toBeVisible();
+      expect(links(screen.getByRole("banner"))).toEqual([path, MARKETING_LINKS.mainSite]);
+      // The footer has them swapped.
+      expect(links(screen.getByRole("contentinfo"))).toEqual([MARKETING_LINKS.mainSite, path, ...legal]);
+      for (const landmark of ["banner", "contentinfo"] as const) {
+        const own = screen.getByRole(landmark).getByRole("link", { name: `${BRAND.name} Demo`, exact: true });
+        const real = screen.getByRole(landmark).getByRole("link", { name: back, exact: true });
+        await expect.element(own).toBeVisible();
+        await expect.element(real).toBeVisible();
+        // The mirrored logo: the same mark, to the right of the words, with no ribbon.
+        const mark = async (link: Element) =>
+          (await found(() => link.querySelector('svg[viewBox="0 0 64 64"] > rect'))).getBoundingClientRect();
+        const box = real.element().getBoundingClientRect();
+        const realMark = await mark(real.element());
+        expect(realMark.width).toBe((await mark(own.element())).width);
+        expect(realMark.right).toBeCloseTo(box.right, 0);
+        expect(real.element().querySelector("[data-demo-ribbon]")).toBeNull();
+        expect(box.height).toBeGreaterThanOrEqual(44);
+        // Beside the demo's logo, on the narrowest phone too: at its right in the header, its left in the footer.
+        const ownBox = own.element().getBoundingClientRect();
+        expect(box.top).toBe(ownBox.top);
+        expect(box.left > ownBox.left).toBe(landmark === "banner");
+      }
+      expect(document.querySelector("header button")).toBeNull();
+      expect(scrollsSideways()).toBe(false);
+    },
+  );
+
+  test("at 200% text on a phone, the header's link back to Caretook stays on screen", async () => {
+    vi.stubEnv("DEMO_BUILD", "true");
+    const root = document.documentElement;
+    root.style.fontSize = "200%";
+    try {
+      const { screen } = await openMarketing("/", { width: 320 });
+      const link = screen.getByRole("banner").getByRole("link", { name: "Go back to Caretook" });
+      await expect.element(link).toBeVisible();
+      const { left, right } = link.element().getBoundingClientRect();
+      expect(left).toBeGreaterThanOrEqual(0);
+      expect(right).toBeLessThanOrEqual(320);
+    } finally {
+      root.style.fontSize = "";
+    }
+  });
+
+  test("the frame's field corner stays off tick boxes: one is a square, not a circle", async () => {
+    vi.stubEnv("DEMO_BUILD", "true");
+    const { screen } = await openMarketing("/");
+    await expect.element(screen.getByRole("checkbox")).toBeVisible();
+    const corner = (el: Element) => parseFloat(getComputedStyle(el).borderTopLeftRadius);
+    const box = screen.getByRole("checkbox").element();
+    expect(corner(box)).toBeLessThan(box.getBoundingClientRect().width / 2);
+    expect(corner(screen.getByRole("main").getByRole("textbox").element())).toBeGreaterThan(corner(box));
   });
 });
 
@@ -376,4 +467,42 @@ describe("the refreshed look", () => {
       }
     },
   );
+});
+
+describe("the header fits in each language", () => {
+  const LANGUAGES = [
+    ["English", "/", layoutContent.header.waitlist],
+    ["Spanish", "/es", layoutContentEs.header.waitlist],
+  ] as const;
+  const WIDTHS = [767, 768, 800, 829, 830, 900, 901, 918, 919, 1024, 1151, 1152, 1280];
+  /** How many lines an element's text takes. */
+  const lines = (el: Element) => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size;
+  };
+
+  test.each(LANGUAGES.flatMap((language) => WIDTHS.map((width) => [width, ...language] as const)))(
+    "at %i px in %s nothing scrolls sideways and the waitlist button is on screen",
+    async (width, _, path, waitlist) => {
+      const { screen } = await openMarketing(path, { width });
+      const button = screen.getByRole("banner").getByRole("link", { name: waitlist });
+      await expect.element(button).toBeVisible();
+      expect(scrollsSideways()).toBe(false);
+      const { left, right } = button.element().getBoundingClientRect();
+      expect(left).toBeGreaterThanOrEqual(0);
+      expect(right).toBeLessThanOrEqual(window.innerWidth);
+    },
+  );
+
+  test.each(LANGUAGES)("in %s at 1280 each header link is on one line", async (_, path) => {
+    await openMarketing(path, { width: 1280 });
+    await expect.poll(() => shown(headerNav())).toBe(true);
+    // Every link but the wordmark's, whose logo is drawn on two lines.
+    const links = [...(document.querySelector("header")?.querySelectorAll("a") ?? [])].filter(
+      (a) => a.checkVisibility({ visibilityProperty: true }) && a.getAttribute("href") !== path,
+    );
+    expect(links.length).toBeGreaterThan(4);
+    for (const link of links) expect(lines(link), link.textContent ?? "").toBe(1);
+  });
 });

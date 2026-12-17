@@ -16,7 +16,6 @@ import { useLanguage, useText } from "~/lib/i18n/useText";
  *   [time] [via]
  *   [repeat ..........................]
  *   [place ...........................]
- *   [tags ............................]
  *   [suggestion ......................]
  *   [sections ........................]
  *
@@ -27,9 +26,8 @@ import { useLanguage, useText } from "~/lib/i18n/useText";
  * - `via`: the member's AI assistant it was added through (`ViaTag`), after the time.
  * - `repeat`: how it repeats (`EntryRepeat`: a series visit's rule, a new entry's Repeat button).
  * - `place`: where an event is (an appointment's address).
- * - `tags`: its tags (chips, every role).
  * - `suggestion`: an offer drawn from the entry (an event's care period).
- * - `sections`: who's on it, each under its heading (Providers, Caretakers, Needs someone).
+ * - `sections`: who's on it, and its tags and files, each under its heading (Providers, Caretakers, Needs someone, Tags, Files).
  *
  * Empty regions take no space.
  */
@@ -43,7 +41,6 @@ export function EntryHeader({
   place,
   via,
   repeat,
-  tags,
   sections,
 }: {
   kind: TimelineEntryKind;
@@ -56,9 +53,7 @@ export function EntryHeader({
   place?: ReactNode;
   /** How it repeats (a series visit's rule, or a new entry's Repeat button). */
   repeat?: ReactNode;
-  /** Its tags' chips. */
-  tags?: ReactNode;
-  /** Who's on it, a section each. */
+  /** Who's on it, its tags and its files, a section each. */
   sections?: ReactNode;
 }) {
   return (
@@ -96,11 +91,6 @@ export function EntryHeader({
         {place && (
           <div data-region="place" className="empty:hidden">
             {place}
-          </div>
-        )}
-        {tags && (
-          <div data-region="tags" className="py-2 empty:hidden">
-            {tags}
           </div>
         )}
         {suggestion && (
@@ -142,8 +132,9 @@ export function EntryTime({
 }
 
 /**
- * The title, as an input that saves on blur or Enter (no Save button).
- * `value` is the stored title; while the field isn't being edited it
+ * The title, as a field that saves on blur or Enter (no Save button). A long
+ * one wraps (a textarea as tall as its text), but it's one line of text: a
+ * pasted line break becomes a space. `value` is the stored title; while the field isn't being edited it
  * follows changes from other members.
  */
 export function EntryTitle({
@@ -158,8 +149,8 @@ export function EntryTitle({
   placeholder: string;
   /** It must be filled (a draft event's): `aria-required` (the label is hidden, so no `*`). */
   required?: boolean;
-  /** The input, for the page to focus. */
-  inputRef?: Ref<HTMLInputElement>;
+  /** The field, for the page to focus. */
+  inputRef?: Ref<HTMLTextAreaElement>;
   /** Called with the trimmed text when it differs from `value`. */
   onCommit: (title: string) => void;
   /** Called with the field's text as it's typed (before it's committed). */
@@ -186,10 +177,10 @@ export function EntryTitle({
   return (
     <Field label={t("titleLabel")} labelHidden required={required}>
       {(control) => (
-        <input
+        <textarea
           {...control}
           ref={inputRef}
-          type="text"
+          rows={1}
           value={text}
           maxLength={TIMELINE_LIMITS.title}
           placeholder={placeholder}
@@ -197,8 +188,9 @@ export function EntryTitle({
           enterKeyHint="done"
           onFocus={() => setEditing(true)}
           onChange={(e) => {
-            setText(e.target.value);
-            onTextChange?.(e.target.value);
+            const next = e.target.value.replace(/\s*\n\s*/g, " ");
+            setText(next);
+            onTextChange?.(next);
           }}
           onBlur={commit}
           onKeyDown={(e) => {
@@ -207,7 +199,7 @@ export function EntryTitle({
               e.currentTarget.blur();
             }
           }}
-          className="input input-ghost h-auto w-full px-1 -ml-1 py-0.5 text-xl font-semibold"
+          className="textarea textarea-ghost field-sizing-content h-auto min-h-0 w-full resize-none px-1 -ml-1 py-0.5 text-xl font-semibold"
         />
       )}
     </Field>

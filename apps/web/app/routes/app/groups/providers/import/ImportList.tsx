@@ -141,7 +141,12 @@ export function ImportList({
                   onChange={(e) => toggle(p.id, e.currentTarget.checked)}
                   label={
                     <span className="flex items-center gap-3">
-                      <ProviderTypeIcon type={p.type} past={p.status === "past"} />
+                      <ProviderTypeIcon
+                        type={p.type}
+                        past={p.status === "past"}
+                        primary={p.isPrimary}
+                        decorative
+                      />
                       <span className="min-w-0 flex-1">
                         <span className="block truncate font-medium" data-import-name>
                           {p.name}

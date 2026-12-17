@@ -46,7 +46,15 @@
    entry's box is a `textarea` like any other; the notes editor is none, so
    its frame and toolbar take `--color-field` by hand (LiveNotesEditor). */
 :root {
+  --color-field-border: light-dark(oklch(59% 0.02 255), oklch(68% 0.025 270));
   --color-field: light-dark(oklch(94% 0.01 255), oklch(18% 0.018 270));
+}
+/* Change only the resting edge in daisyUI's base layer. Ghost, disabled
+   and validation variants keep their own colours in higher layers. */
+@layer utilities.daisyui.l1.l2.l3 {
+  :is(.input, .select, .textarea):not(:focus-within) {
+    --input-color: var(--color-field-border);
+  }
 }
 :is(.input, .select, .textarea) {
   --color-base-100: var(--color-field);
@@ -217,13 +225,13 @@ fieldset:disabled :is(.input, .select, .textarea) {
    text no longer reads through it, B-2091), else solid (B-803).
 
    The current section (B-1129), in the bar and the header (`navLinkClass`):
-   a tint of `primary` (--nav-current-fill: 16% in light, 34% in dark), not
+   a tint of `primary` (--nav-current-fill: 20% in light, 40% in dark), not
    solid `primary`, under a deeper `primary` in light and a lighter one in
    dark (--nav-current-ink). Its shares of `primary` are tokens of their own
    (--nav-current-share-light, -dark).
 
-   The toast (`ui/ToastView`) takes the same colour: --toast-fill is those
-   shares of `primary` mixed into the bar's surface, opaque, since a toast
+   The toast (`ui/ToastView`) takes a softer tint: --toast-fill is a fixed
+   16% (light) and 34% (dark) of `primary` mixed into the bar's surface, opaque, since a toast
    floats over content (in dark that surface, `base-300`, stands out more than
    `base-100`). Its text is `base-content`, stronger on it than the nav's ink.
    In dark a solid `primary` button is under 3:1 on it, so the toast rings
@@ -255,8 +263,8 @@ fieldset:disabled :is(.input, .select, .textarea) {
   --tab-bar-surface: light-dark(var(--color-base-100), var(--color-base-300));
   --tab-bar-content: var(--color-base-content);
   --tab-bar-glass: var(--tab-bar-surface);
-  --nav-current-share-light: 16%;
-  --nav-current-share-dark: 34%;
+  --nav-current-share-light: 20%;
+  --nav-current-share-dark: 40%;
   --nav-current-fill: light-dark(
     color-mix(in oklab, var(--color-primary) var(--nav-current-share-light), transparent),
     color-mix(in oklab, var(--color-primary) var(--nav-current-share-dark), transparent)
@@ -266,8 +274,8 @@ fieldset:disabled :is(.input, .select, .textarea) {
     color-mix(in oklab, var(--color-primary) 22%, white)
   );
   --toast-fill: light-dark(
-    color-mix(in oklab, var(--color-primary) var(--nav-current-share-light), var(--tab-bar-surface)),
-    color-mix(in oklab, var(--color-primary) var(--nav-current-share-dark), var(--tab-bar-surface))
+    color-mix(in oklab, var(--color-primary) 16%, var(--tab-bar-surface)),
+    color-mix(in oklab, var(--color-primary) 34%, var(--tab-bar-surface))
   );
   --toast-edge: color-mix(in oklab, var(--color-primary) 40%, var(--toast-fill));
   --toast-ring: light-dark(transparent, var(--nav-current-ink));
@@ -617,7 +625,8 @@ body:has([data-sheet="overlay"]) [data-toast-region] {
 /* Motion (ui-kit-2; timings B-613): short and quiet. Two durations and one
    ease-out curve: `--motion-fast` (120 ms) for feedback (buttons, rows,
    hover), `--motion` (240 ms) for everything that opens or closes (overlays,
-   `Collapse` and the `Chevron` that turns with it). Fades, colour changes,
+   `Collapse` and the `Chevron` that turns with it), and `--motion-exit`
+   (150 ms) for a sheet, menu or popover closing. Fades, colour changes,
    turns and small slides only, no bounce, no scale above 1. Every rule that animates sits under `no-preference`, and
    under "reduce motion" nothing moves at all (daisyUI's own 0.2s on `.btn`
    is switched off too). `Chevron` takes `motion-turn`, `ListRow` and other
@@ -627,6 +636,7 @@ body:has([data-sheet="overlay"]) [data-toast-region] {
 :root {
   --motion-fast: 120ms;
   --motion: 240ms;
+  --motion-exit: 150ms;
   --motion-ease: cubic-bezier(0.2, 0, 0, 1);
 }
 
@@ -674,6 +684,13 @@ body:has([data-sheet="overlay"]) [data-toast-region] {
     &:active {
       scale: 0.97;
     }
+  }
+}
+@utility motion-tab-label {
+  @media (prefers-reduced-motion: no-preference) {
+    transition:
+      font-weight var(--motion) var(--motion-ease),
+      color var(--motion) var(--motion-ease);
   }
 }
 @utility motion-turn {
@@ -732,26 +749,27 @@ button.btn[aria-disabled="true"]:not(:disabled) {
   }
 }
 
-/* The current tab's pill (`ui/tabLook.tsx`) slides from the tab that was
-   current: its edges start at that tab's (`useTabBar` sets how far off they
-   are) and end 4px inside its own. A negative delay carries on a slide begun
-   on another page's bar. */
+/* The current tab's underline (`ui/tabLook.tsx`) slides from the tab that
+   was current: it starts moved and stretched over that tab (`useTabBar` sets
+   how far, `--tab-pill-x`, and how wide, `--tab-pill-scale`) and ends on its
+   own. A transform, so it runs off the main thread; on `--motion-fast`, like
+   the tab's colour. A negative delay carries on a slide begun on another
+   page's bar. */
 @keyframes tab-pill {
   from {
-    left: calc(0.25rem + var(--tab-pill-start));
-    right: calc(0.25rem + var(--tab-pill-end));
+    transform: translateX(var(--tab-pill-x)) scaleX(var(--tab-pill-scale));
   }
 }
 @media (prefers-reduced-motion: no-preference) {
   [data-tab-pill][data-slide] {
-    animation: tab-pill var(--motion) var(--motion-ease) var(--tab-pill-delay) backwards;
+    animation: tab-pill var(--motion-fast) var(--motion-ease) var(--tab-pill-delay) backwards;
   }
 }
 
 /* Overlay motion (ui-kit-3): menus and popovers (`motion-overlay`), toasts
    (`ToastRegion`'s `[data-toast]`) and every native modal dialog with its dimming
    (`.modal`, daisyUI's own 0.3s fade and grow re-timed) fade in and out on
-   `--motion`, with no scale. Under "reduce motion" nothing animates and each
+   `--motion` (menus and popovers out on `--motion-exit`), with no scale. Under "reduce motion" nothing animates and each
    closes at once. Tooltips are not here; `Sheet` has its own rules at the
    end. */
 @keyframes fade-out {
@@ -772,6 +790,11 @@ button.btn[aria-disabled="true"]:not(:disabled) {
     &[data-entering],
     &[data-exiting] {
       opacity: 0;
+    }
+    /* Closing is quicker than opening, and takes no taps: one reaches what's under it. */
+    &[data-exiting] {
+      transition-duration: var(--motion-exit);
+      pointer-events: none;
     }
     /* React Aria's inline hiding until the panel is placed: no fade to it. It
        cancels such a fade on reveal, and a close waiting on that one would
@@ -857,10 +880,12 @@ button.btn[aria-disabled="true"]:not(:disabled) {
   --color-avatar-rose: light-dark(oklch(50% 0.14 359), oklch(78% 0.1 359));
 }
 
-/* Sheet (ui-kit-3): the overlay fades in and out on `--motion` (the dimming
-   and the sheet with it); the panel doesn't move (B-613). Transitions, not
+/* Sheet (ui-kit-3): the overlay fades in on `--motion` and out on
+   `--motion-exit` (the dimming and the sheet with it); the panel doesn't move
+   (B-613). Closing, it takes no taps: one reaches what's under it. Transitions, not
    keyframes (see `motion-overlay`). `data-closing` is `useSheetExit`'s exit, played while the
-   sheet is still open; `data-exiting` is a caller closing it directly. */
+   caller still has the sheet open; `data-exiting` is React Aria's, set during
+   that exit too and when a caller closes it directly. */
 @media (prefers-reduced-motion: no-preference) {
   [data-sheet="overlay"] {
     transition: opacity var(--motion) var(--motion-ease);
@@ -868,7 +893,10 @@ button.btn[aria-disabled="true"]:not(:disabled) {
   [data-sheet="overlay"]:is([data-entering], [data-exiting], [data-closing]) {
     opacity: 0;
   }
-  [data-sheet][data-closing] {
+  /* Closing is quicker than opening (the centred card's height follows on
+     `--motion` too, so its exit, which `useSheetExit` reads, is retimed). */
+  [data-sheet]:is([data-exiting], [data-closing]) {
+    transition-duration: var(--motion-exit);
     pointer-events: none;
   }
 }
@@ -950,9 +978,16 @@ button.btn[aria-disabled="true"]:not(:disabled) {
   font-weight: 700;
 }
 
-/* The tappable scale (a `ChoiceGroup`): each number a tint of its color over a solid lower edge. The chosen one keeps the kit's primary fill. */
+/* The tappable scale (a `ChoiceGroup`): each number a tint of its color over a solid lower edge. The chosen
+   one fills solid in its own color, its number a dark shade of it (at least 4.5:1 at every value, in both
+   themes: the status colors are light in each); its focus ring stays the kit's primary (`--btn-color`). */
 .severity-scale label {
   box-shadow: inset 0 -4px var(--rating-color);
+}
+.severity-scale label:has(:checked) {
+  --btn-bg: var(--rating-color);
+  --btn-border: var(--rating-color);
+  --btn-fg: color-mix(in oklab, var(--rating-color) 30%, black);
 }
 .severity-scale label:not(:has(:checked)) {
   --btn-bg: color-mix(in oklab, var(--rating-color) 14%, var(--color-base-100));
@@ -960,4 +995,94 @@ button.btn[aria-disabled="true"]:not(:disabled) {
 }
 .severity-scale label:not(:has(:checked)):is(:hover, :active) {
   --btn-bg: color-mix(in oklab, var(--rating-color) 28%, var(--color-base-100));
+}
+
+/* The todo tick (`TickBox`, B-2427): ticked while on screen, the box pops, the
+   logo's heart draws in from its point, then its check sweeps across. A box
+   that mounts ticked stays still. A parent's steps wait their turn
+   (`--tick-delay`, `TodoTree`), so the tick runs down the tree. */
+@media (prefers-reduced-motion: no-preference) {
+  [data-tick-box][data-drawing] {
+    animation: tick-pop 360ms var(--tick-delay, 0ms) var(--motion-ease) both;
+    & > input {
+      transition-delay: var(--tick-delay, 0ms);
+    }
+    & [data-tick-heart] {
+      stroke-dasharray: 1;
+      animation: tick-draw 300ms var(--tick-delay, 0ms) ease-out both;
+    }
+    & [data-tick-sweep] {
+      transform-box: fill-box;
+      transform-origin: left;
+      animation: tick-sweep 200ms calc(var(--tick-delay, 0ms) + 180ms) ease-out both;
+    }
+  }
+}
+@keyframes tick-pop {
+  0% {
+    scale: 1;
+  }
+  25% {
+    scale: 0.85;
+  }
+  65% {
+    scale: 1.1;
+  }
+  100% {
+    scale: 1;
+  }
+}
+@keyframes tick-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes tick-sweep {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: none;
+  }
+}
+
+/* A ticked todo leaving a list of open ones (B-2427, `useTickHold`,
+   `useHeldRows`): after its hold, while the list is `data-todos-leaving`,
+   what it ticked (`data-ticked-out`) fades and folds from its own height
+   (`--leave-from`, `useFoldFrom`), so it leaves rather than vanishes. */
+@media (prefers-reduced-motion: no-preference) {
+  [data-todos-leaving] [data-ticked-out] {
+    overflow: hidden;
+    animation: todo-row-leave 350ms var(--motion-ease) forwards;
+  }
+}
+/* …and where a Done list waits below (an entry's), grows into it (`data-ticked-in`,
+   `useArriveTo`'s `--arrive-to`; B-2471), so it moves there rather than flashing back. */
+@media (prefers-reduced-motion: no-preference) {
+  [data-ticked-in] {
+    overflow: hidden;
+    animation: todo-row-arrive 350ms var(--motion-ease);
+  }
+}
+@keyframes todo-row-arrive {
+  from {
+    max-height: 0;
+    opacity: 0;
+  }
+  to {
+    max-height: var(--arrive-to, 6rem);
+    opacity: 1;
+  }
+}
+@keyframes todo-row-leave {
+  from {
+    max-height: var(--leave-from, 6rem);
+  }
+  to {
+    max-height: 0;
+    opacity: 0;
+  }
 }

@@ -116,7 +116,7 @@ export const HOST_HEADERS = {
 export type HeaderOptions = CspOptions & {
   /** HTTPS only: production (a check build too; browsers ignore it over http). */
   hsts?: boolean;
-  /** Staging: `X-Robots-Tag: noindex` on every response. */
+  /** Staging and the demo: `X-Robots-Tag: noindex` on every response. */
   noindex?: boolean;
 };
 

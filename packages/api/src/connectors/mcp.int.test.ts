@@ -286,7 +286,7 @@ describe("/mcp", () => {
       recipient: { preferredName: "Edith Example" },
       timeZone: "America/Los_Angeles",
       you: { role: "viewer", canAddEntries: false, groupReadOnly: false },
-      units: { temperature: "f", weight: "lb", glucose: "mg/dL", volume: "mL" },
+      units: { temperature: "f", weight: "lb", glucose: "mg/dL", volume: "mL", energy: "kcal" },
       members: [
         { id: w.owner.user.id, name: "owner", role: "owner" },
         { id: w.caretaker.user.id, name: "caretaker", role: "caretaker" },

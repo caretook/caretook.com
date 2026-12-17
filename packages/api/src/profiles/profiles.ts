@@ -1,6 +1,8 @@
 import {
   careRecipientDetailsService,
   careRecipientDetailsUpdateZSchema,
+  careRecipientHomeService,
+  careRecipientHomeZSchema,
   emergencyContactService,
   emergencyOrderZSchema,
   memberSharingService,
@@ -27,7 +29,6 @@ const toDetails = (details: {
   recipientId: string;
   phones: { label: string; number: string }[];
   email: string | null;
-  address: string | null;
   insurance: unknown[];
   outsideContacts: unknown[];
 }) => ({
@@ -35,7 +36,6 @@ const toDetails = (details: {
   recipientId: details.recipientId,
   phones: details.phones,
   email: details.email,
-  address: details.address,
   insurance: details.insurance,
   outsideContacts: details.outsideContacts,
 });
@@ -43,18 +43,26 @@ const toDetails = (details: {
 const groupInput = z.object({ groupId: id });
 
 export const profileCareGroup = {
-  /** The recipient's phones, email, address, insurance and outside contacts (owners, admins, caretakers). */
+  /** The recipient's phones, email, insurance and outside contacts (owners, admins, caretakers). */
   recipientDetails: authedProcedure.input(groupInput).handler(async ({ context, input }) => {
     return toDetails(unwrap(await careRecipientDetailsService.get(context, input.groupId)));
   }),
 
-  /** Save the recipient's phones, email, address or insurance. Fields left out keep their value. */
+  /** Save the recipient's phones, email or insurance. Fields left out keep their value. */
   updateRecipientDetails: authedProcedure
     .input(careRecipientDetailsUpdateZSchema.extend({ groupId: id }))
     .handler(async ({ context, input }) => {
       const { groupId, ...data } = input;
       unwrap(await careRecipientDetailsService.update(context, groupId, data));
       return toDetails(unwrap(await careRecipientDetailsService.get(context, groupId)));
+    }),
+
+  /** Save where the recipient lives: City, State, street, ZIP and the time zone. Fields left out keep their value. */
+  saveRecipientHome: authedProcedure
+    .input(careRecipientHomeZSchema.extend({ groupId: id }))
+    .handler(async ({ context, input }) => {
+      const { groupId, ...data } = input;
+      return unwrap(await careRecipientHomeService.saveHome(context, groupId, data));
     }),
 
   /** Replace the outside emergency contacts (owners and admins). */

@@ -125,17 +125,17 @@ const backHref = () =>
     ?.getAttribute("href") ?? null;
 
 describe("the medication list sheet", () => {
-  test("the Print menu offers both sheets; the list opens with the recipient, date of birth, group and day printed, each current medication with its prescriber, the stopped ones with why, the contacts' phones, and the active conditions after the allergies; Back goes to the list", async () => {
+  test("the Print menu offers both sheets, then the booklet's medication sheets; the list opens with the recipient, date of birth, group and day printed, each current medication with its prescriber, the stopped ones with why, the contacts' phones, and the active conditions after the allergies; Back goes to the list", async () => {
     const device = await open(LIST);
     await waitUntil(() => !!PRINT_MENU(), "the Print menu");
     await userEvent.click(await found(PRINT_MENU));
     await waitUntil(() => !!printItem("Weekly chart"), "the menu");
     expect(
-      // An item with a description: its label, then the description, in one text block.
+      // An item with a description: its label, then the description, in one text block; one without, its label.
       [...document.querySelectorAll<HTMLElement>("[role=menuitem]")].map((m) =>
-        m.querySelector("span > span:first-child")?.textContent?.trim(),
+        (m.querySelector("span > span:first-child") ?? m).textContent?.trim(),
       ),
-    ).toEqual(["Medication list", "Weekly chart"]);
+    ).toEqual(["Medication list", "Weekly chart", "This page's care booklet sheets"]);
     await userEvent.keyboard("{Escape}");
     // The closing menu fades with the same label as its button, so wait for it to go.
     await waitUntil(() => !document.querySelector("[role=menu]"), "the menu to close");

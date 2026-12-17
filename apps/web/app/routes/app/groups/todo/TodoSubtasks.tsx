@@ -11,6 +11,7 @@ import { appUrls } from "~/lib/app-shell/appUrls";
 import { useGroup } from "~/lib/app-shell/group";
 import { RichText } from "~/lib/i18n/RichText";
 import { useText } from "~/lib/i18n/useText";
+import { useTodoLinkState } from "~/lib/todos/todoOrigin";
 import { todoTrees } from "~/lib/todos/todoTreeView";
 
 /**
@@ -18,7 +19,8 @@ import { todoTrees } from "~/lib/todos/todoTreeView";
  * done" over the shared `TodoTree` of every live todo under this one
  * (children and grandchildren nested, done ones struck in place), each row
  * with its tick for whoever may complete it (a parent's waits on its own
- * open subtasks) and Undo for the shown ones, and for writers each row's
+ * open subtasks) and Undo for the shown ones, writers' "Fill it" beside an
+ * open one's "I'll take it", and for writers each row's
  * compact quick add where a subtask may go; then writers' "Add subtask"
  * field (the shared `TodoQuickAdd`, full) while the todo may take one. No
  * subtasks and no add: no band. The parent follows its children on the
@@ -76,6 +78,7 @@ export function TodoSubtasks({
             trees={trees}
             adding={adding}
             ancestors={chain}
+            fill
             className="rounded-box border-base-300 bg-base-100 divide-base-200 divide-y border px-3"
             nameOf={nameOf}
             now={now}
@@ -95,6 +98,7 @@ export function TodoSubtasks({
 
 /** A subtask's way up: "Part of <parent>", linking to the parent's page. */
 export function TodoParentLink({ groupId, parent }: { groupId: string; parent: LocalTodo | null }) {
+  const linkState = useTodoLinkState();
   if (!parent) return null;
   return (
     <p className="text-muted text-sm" data-todo-parent>
@@ -103,7 +107,7 @@ export function TodoParentLink({ groupId, parent }: { groupId: string; parent: L
         k="row.partOf"
         values={{ title: parent.title }}
         parts={{
-          parent: <Link to={appUrls.todo(groupId, parent.id)} className={LINK} />,
+          parent: <Link to={appUrls.todo(groupId, parent.id)} state={linkState} className={LINK} />,
         }}
       />
     </p>

@@ -6,6 +6,8 @@ import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import * as plannerRoute from "./route";
 import { renderWithDevice } from "../../../../../test/device";
+import { shortHold } from "../../../../../test/holdTimers";
+import { LEAVE_MS, TICK_HOLD_MS } from "~/lib/core/useHold";
 import { at, fx, todo, TEST_GROUP, TEST_TIME_ZONE, TEST_USER } from "../../../../../test/fixtures";
 import { addDays, localDate } from "@caretook/data/domain";
 
@@ -128,14 +130,16 @@ describe("todos on the Planner tab", () => {
   });
 
   test("a todo row is the Todos list's: its time in the due line, a writer's ⋯ at its right with Add subtask (B-2009)", async () => {
+    shortHold(TICK_HOLD_MS, LEAVE_MS);
     await open();
     await expect.poll(() => rowOf(SAMS)?.dataset.todoLook).toBe("list");
     const row = rowOf(SAMS)!;
     expect(plain(row.querySelector("[data-todo-due]")?.textContent)).toContain("3:30 PM");
     const menu = row.querySelector("[data-todo-menu]")!.getBoundingClientRect();
     expect(menu.left).toBeGreaterThan(row.querySelector("[data-todo-title]")!.getBoundingClientRect().right);
-    expect(Math.abs(menu.right - row.getBoundingClientRect().right)).toBeLessThan(1);
-    expect(await menuItems("Fax the form")).toEqual(["Add subtask", "Edit", "Manage tags", "Delete"]);
+    // In the row's padding (`-me-2`), as on the Todos list: 8px past the row's box.
+    expect(Math.abs(menu.right - 8 - row.getBoundingClientRect().right)).toBeLessThan(1);
+    expect(await menuItems("Fax the form")).toEqual(["Add step", "Edit", "Manage tags", "Delete"]);
 
     // And the checkbox still completes it.
     await userEvent.click(page.getByRole("checkbox", { name: "Mark “Fax the form” done" }));
@@ -144,6 +148,7 @@ describe("todos on the Planner tab", () => {
   });
 
   test("ticking a todo completes it (a done-only upload); it leaves the Planner tab, and Undo brings it back", async () => {
+    shortHold(TICK_HOLD_MS, LEAVE_MS);
     const device = await open();
     const tick = page.getByRole("checkbox", { name: "Mark “Call the pharmacy” done" });
     await expect.element(tick).toBeInTheDocument();
@@ -260,8 +265,8 @@ describe("trees by day on the Planner tab (todo-subtasks-3)", () => {
       document.querySelector(`[data-day="${day(1)}"] [data-todo="${PARENT}"] [data-todo-menu]`),
     ).toBeNull();
     await userEvent.click(page.getByRole("button", { name: `Actions for ${PARENT_TITLE}`, exact: true }));
-    await userEvent.click(page.getByRole("menuitem", { name: "Add subtask" }));
-    await userEvent.type(page.getByRole("textbox", { name: "New subtask" }), "Call the vet{Enter}");
+    await userEvent.click(page.getByRole("menuitem", { name: "Add step" }));
+    await userEvent.type(page.getByRole("textbox", { name: "New step" }), "Call the vet{Enter}");
     await expect
       .poll(() =>
         [...document.querySelectorAll(`[data-day="${day(2)}"] [data-planner-tree] [data-todo-title]`)].map(
@@ -326,9 +331,9 @@ describe("subtasks on their own on the Planner tab", () => {
     expect(partOf(PARENT)).toBeNull();
 
     // B-994: the step may take a subtask; its own subtask, at MAX_TODO_DEPTH, may not.
-    expect(await menuItems(STEP_TITLE)).toContain("Add subtask");
-    expect(await menuItems(PARENT_TITLE)).toContain("Add subtask");
-    expect(await menuItems("Leave the keys with the sitter")).not.toContain("Add subtask");
+    expect(await menuItems(STEP_TITLE)).toContain("Add step");
+    expect(await menuItems(PARENT_TITLE)).toContain("Add step");
+    expect(await menuItems("Leave the keys with the sitter")).not.toContain("Add step");
 
     // The view's chip, and the tabs carry it (Past too, for the way back).
     await expect.element(filterButton()).toHaveAccessibleName("Filter, 1 on");

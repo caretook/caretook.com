@@ -9,7 +9,7 @@ import type { TimelineEntry } from "~/lib/core/rpc";
 import type { EntryRow } from "~/lib/timeline/timeline.sync";
 import type { EntryPageData } from "./loadEntry";
 
-import { entryPage, entryWords } from "@caretook/data/i18n";
+import { entryPage } from "@caretook/data/i18n";
 import { canHaveNoteDocument } from "@caretook/data/schema";
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { UNSAFE_DataRouterContext, useLocation, useNavigate } from "react-router";
@@ -18,8 +18,8 @@ import { appUrls } from "~/lib/app-shell/appUrls";
 import { recordEdit } from "~/lib/app-shell/editUndo";
 import { useGroup } from "~/lib/app-shell/group";
 import { isLiveEntryKind, savedTitle, shouldMaterialize } from "~/lib/live-notes/liveEntry";
+import { copiedTitle, titleFromText } from "~/lib/live-notes/noteTitle";
 import { samePageState } from "~/lib/core/samePage";
-import { textOf } from "~/lib/i18n/text";
 import { useText } from "~/lib/i18n/useText";
 import { getSync, useLiveQuery } from "~/lib/sync";
 import { cancelEvent, uncancelEvent } from "~/lib/appointments/appointments.sync";
@@ -39,6 +39,7 @@ import { materializeLiveEntry, oneSaveAtATime } from "~/lib/live-notes/liveEntry
 import { linkProvider, unlinkProvider } from "~/lib/providers/providers.sync";
 import { canWrite as writesIn, forbidden, toTimelineEntry, updateEntry } from "~/lib/timeline/timeline.sync";
 import { canChangeEntry, canChangeEntryText, canLogEntry, noteText } from "@caretook/data/domain";
+import { wordsKind } from "./entryPage";
 
 /** Where the page was opened from: the screen Back names, and the deleted notice says. */
 export type BackWhere = "timeline" | "planner" | "provider" | "todo";
@@ -106,8 +107,12 @@ export type LiveEntry = {
   commitTitle: (title: string) => void;
   /** When it is (start, end, all day): a draft keeps it to be saved with; a stored entry is updated. */
   changeSchedule: (schedule: Schedule) => void;
-  /** An event's place (null clears it): a draft with a place is saved; a stored entry is updated. */
-  commitPlace: (place: string | null) => void;
+  /**
+   * An event's place (null clears it): a draft with a place is saved; a stored entry is updated.
+   * Resolves to whether it was saved; while the scope question is open, and once that's called off
+   * or answered This and later (the fields then follow the store), it doesn't.
+   */
+  commitPlace: (place: string | null) => Promise<boolean>;
   /** Cancels a stored event, with an optional reason (it stays, marked Cancelled). */
   cancel: (reason: string) => void;
   /** Undoes a cancel. */
@@ -168,6 +173,9 @@ export type LiveEntry = {
   onlyThisVisit: () => void;
 };
 
+/** How long typing pauses before an untitled note's title takes its text's start. */
+export const TITLE_COPY_PAUSE_MS = 1_000;
+
 /** The router's own state on the browser's history entry. */
 type HistoryEntry = { idx?: number };
 const historyEntry = () => window.history.state as HistoryEntry | null;
@@ -178,22 +186,21 @@ const historyEntry = () => window.history.state as HistoryEntry | null;
  * Then the entry and its document are saved together and the URL is
  * replaced with `/entries/:id`; the id never changes, so the page and its
  * editor stay mounted. Returns data and callbacks only.
+ *
+ * `text` is its document's text, live: while it changes, an untitled note's
+ * title follows its first line (`copiedTitle`), written on a pause.
  */
-export function useLiveEntry(data: EntryPageData, groupId: string): LiveEntry {
+export function useLiveEntry(data: EntryPageData, groupId: string, text = ""): LiveEntry {
   const group = useGroup();
   const { recipient } = group;
   const navigate = useNavigate();
   const location = useLocation();
   const t = useText(entryPage);
 
-  // Opened from the Planner (B-690), or a provider's or todo's page (B-936): read once, and
-  // carried over the first save's URL replace.
+  // Opened from the Planner (B-690), or a provider's or todo's page or the Timeline (B-936): read
+  // once, and carried over the first save's URL replace.
   const [returnTo] = useState(() => plannerReturnFrom(location.state));
   const [origin] = useState(() => (returnTo ? null : entryOriginFrom(groupId, location.state)));
-  // Which screen that was, in the words the label was made in (it keeps them: a later switch doesn't change it).
-  const [originWhere] = useState<BackWhere>(() =>
-    origin?.label === textOf(entryWords)("origin.provider") ? "provider" : "todo",
-  );
   const [savedState] = useState(() =>
     returnTo ? plannerReturnState(returnTo) : origin ? entryOriginState(origin) : undefined,
   );
@@ -219,6 +226,8 @@ export function useLiveEntry(data: EntryPageData, groupId: string): LiveEntry {
   // Saving: once, on the first real change (text or a title).
   const saved = useRef(!isNew && data.hasDocument);
   const titleRef = useRef(draft.title ?? "");
+  // A draft's title as last committed: what its first save writes, so the field compares with that.
+  const [draftTitle, setDraftTitle] = useState(draft.title);
   // A time (or place) picked on a draft is what it's saved with.
   const initialSchedule: Schedule = { occurredAt: draft.occurredAt, endsAt: null, allDay: draft.allDay };
   const [draftSchedule, setDraftSchedule] = useState(initialSchedule);
@@ -358,7 +367,7 @@ export function useLiveEntry(data: EntryPageData, groupId: string): LiveEntry {
    * and the toast never takes focus from the field being typed in.
    */
   const savedDraft = useCallback(() => {
-    toast({ message: t(draft.kind === "event" ? "saved.event" : "saved.note") });
+    toast({ message: t(`saved.${wordsKind(draft.kind)}`) });
     // Left while it was being saved: the URL is another page's now.
     renaming.current = true;
     rename();
@@ -541,7 +550,7 @@ export function useLiveEntry(data: EntryPageData, groupId: string): LiveEntry {
   const onlyRef = useRef(openedForOnlyThisVisit(location.state));
   const [scopeAsk, setScopeAsk] = useState<{
     change: SeriesEditChange;
-    only: () => Promise<ActionResult>;
+    only: () => void;
   } | null>(null);
   const [editRevision, setEditRevision] = useState(0);
   // The fields follow a role changed, or a series started, elsewhere: what was being typed
@@ -581,8 +590,9 @@ export function useLiveEntry(data: EntryPageData, groupId: string): LiveEntry {
    * Write a stored entry's change: at once (detaching a series visit), or after the scope is chosen.
    * Written to this entry alone, it offers Undo (`recordEdit`), joined with its other field saves
    * while the toast is up; a This and later change, and an entry made on this page, offer none.
+   * Resolves to whether this entry's own write was saved (never, for any other answer to the scope).
    */
-  const scoped = (change: SeriesEditChange, patch: Parameters<typeof updateEntry>[2]) => {
+  const scoped = (change: SeriesEditChange, patch: Parameters<typeof updateEntry>[2]): Promise<boolean> => {
     const was = live;
     const only = async () => {
       const db = getSync();
@@ -592,8 +602,15 @@ export function useLiveEntry(data: EntryPageData, groupId: string): LiveEntry {
       if (res.ok && was && !isNew) await recordFieldEdit(was, patch).catch(() => undefined);
       return res;
     };
-    if (live && !onlyRef.current && asksScopeOnEdit(live, new Date())) setScopeAsk({ change, only });
-    else void only().then(reportWrite);
+    const write = () =>
+      only().then((res) => {
+        reportWrite(res);
+        return res.ok;
+      });
+    if (!live || onlyRef.current || !asksScopeOnEdit(live, new Date())) return write();
+    return new Promise((resolve, reject) => {
+      setScopeAsk({ change, only: () => void write().then(resolve, reject) });
+    });
   };
   const chooseScope = (scope: SeriesScope | null) => {
     const pending = scopeAsk;
@@ -602,7 +619,8 @@ export function useLiveEntry(data: EntryPageData, groupId: string): LiveEntry {
     if (!scope) return setEditRevision((r) => r + 1);
     if (scope === "only") {
       onlyRef.current = true;
-      return void pending.only().then(reportWrite);
+      pending.only();
+      return;
     }
     void applySeriesEdit(getSync(), { visitId: draft.id, scope: "later", change: pending.change }).then(
       (res) => {
@@ -612,8 +630,45 @@ export function useLiveEntry(data: EntryPageData, groupId: string): LiveEntry {
     );
   };
 
+  // An untitled note's title follows its text (`copiedTitle`): `copied` is the title the text last gave
+  // it, null once one is typed here. Only a stored note's text counts, once it has changed since the page
+  // opened: from then on the title follows it whatever it becomes, the opening text again included. An
+  // ordinary title write (last write wins), once typing pauses, or as the page is left.
+  const copied = useRef<string | null>(titleFromText(text));
+  const [openedText] = useState(text);
+  const [textChanged, setTextChanged] = useState(false);
+  if (!textChanged && text !== openedText) setTextChanged(true);
+  const copyNow = useRef<(() => void) | null>(null);
+  const liveTitle = live?.title ?? null;
+  const copying =
+    !!live && !deleted && canEditFields && live.kind === "note" && (textChanged || text !== openedText);
+  useEffect(() => {
+    copyNow.current = null;
+    if (!copying) return;
+    const next = copiedTitle({ kind: "note", title: liveTitle, copied: copied.current, text });
+    if (next === null) {
+      if (liveTitle?.trim() === titleFromText(text)) copied.current = liveTitle.trim();
+      return;
+    }
+    const write = () => {
+      // A title typed meanwhile is the note's own.
+      if (copyNow.current !== write) return;
+      copyNow.current = null;
+      copied.current = next;
+      void updateEntry(getSync(), draft.id, { title: savedTitle("note", next) }).catch(() => undefined);
+    };
+    copyNow.current = write;
+    const timer = setTimeout(write, TITLE_COPY_PAUSE_MS);
+    return () => clearTimeout(timer);
+  }, [copying, liveTitle, text, draft]);
+  useEffect(() => () => copyNow.current?.(), []);
+
   const commitTitle = (next: string) => {
+    // Typed: the note's own title, unless cleared (then the text names it again).
+    copied.current = null;
+    copyNow.current = null;
     titleRef.current = next;
+    setDraftTitle(next);
     typedRef.current.title = isLiveEntryKind(kind) ? savedTitle(kind, next) : next;
     // A draft's title is saved with it. (An existing entry is renamed, even one still without its document.)
     if (isNew && !saved.current) {
@@ -622,7 +677,7 @@ export function useLiveEntry(data: EntryPageData, groupId: string): LiveEntry {
     }
     if (!isLiveEntryKind(kind)) return;
     const title = savedTitle(kind, next);
-    scoped({ action: "edit", title }, { title });
+    void scoped({ action: "edit", title }, { title });
   };
 
   const changeSchedule = (next: Schedule) => {
@@ -637,19 +692,18 @@ export function useLiveEntry(data: EntryPageData, groupId: string): LiveEntry {
       if (providersRef.current.length) void save();
       return;
     }
-    scoped({ action: "edit", ...timing }, timing);
+    void scoped({ action: "edit", ...timing }, timing);
   };
 
-  const commitPlace = (next: string | null) => {
+  const commitPlace = async (next: string | null) => {
     placeRef.current = next;
     setDraftPlace(next);
     typedRef.current.place = next;
     // A typed place is a real change: a draft is saved with it.
     if (isNew && !saved.current) {
-      if (next) void save();
-      return;
+      return next ? save() : true;
     }
-    scoped({ action: "edit", place: next }, { place: next });
+    return scoped({ action: "edit", place: next }, { place: next });
   };
 
   const cancel = (reason: string) => void cancelEvent(getSync(), draft.id, reason).then(reportWrite);
@@ -695,7 +749,7 @@ export function useLiveEntry(data: EntryPageData, groupId: string): LiveEntry {
   const entry: LiveEntry["entry"] = {
     id: draft.id,
     kind,
-    title: live ? live.title : draft.title,
+    title: live ? live.title : draftTitle,
     timeZone: live?.timeZone ?? draft.timeZone,
     occurredAt: live?.occurredAt ?? draftSchedule.occurredAt,
     endsAt: live ? (live.endsAt ?? null) : draftSchedule.endsAt,
@@ -721,7 +775,7 @@ export function useLiveEntry(data: EntryPageData, groupId: string): LiveEntry {
           where: "planner" as const,
         }
       : origin
-        ? { label: origin.label, to: origin.from, where: originWhere }
+        ? { label: origin.label, to: origin.from, where: origin.where }
         : { label: t("back.timeline"), to: appUrls.timeline(groupId), where: "timeline" as const };
   const leave = () => {
     const { to } = backTo(seen || saved.current || !isNew, new Date());

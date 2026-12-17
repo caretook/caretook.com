@@ -160,11 +160,7 @@
           "severity": 8,
           "time": "now"
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2197"
-      }
+      ]
     },
     {
       "id": "st-010",
@@ -242,7 +238,7 @@
       ],
       "sorted": {
         "as": "bug",
-        "item": "B-2202"
+        "item": "B-2203"
       }
     },
     {
@@ -262,10 +258,6 @@
           }
         }
       ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2197"
-      },
       "reviewed": true
     },
     {
@@ -280,11 +272,7 @@
           "name": ["Chills", "The chills"],
           "time": "now"
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2194"
-      }
+      ]
     },
     {
       "id": "st-016",
@@ -299,11 +287,7 @@
           "severity": 5,
           "time": "now"
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2194"
-      }
+      ]
     },
     {
       "id": "st-017",
@@ -437,11 +421,7 @@
           "severity": 4,
           "time": "now"
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2195"
-      }
+      ]
     },
     {
       "id": "st-024",
@@ -539,11 +519,7 @@
             "at": "10:00"
           }
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2195"
-      }
+      ]
     },
     {
       "id": "st-029",
@@ -707,11 +683,7 @@
           "severity": 5,
           "time": "now"
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2197"
-      }
+      ]
     },
     {
       "id": "st-038",
@@ -786,10 +758,6 @@
           "time": "now"
         }
       ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2197"
-      },
       "reviewed": true
     },
     {
@@ -808,11 +776,7 @@
             "at": "08:30"
           }
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2197"
-      }
+      ]
     },
     {
       "id": "st-043",
@@ -983,11 +947,7 @@
           "severity": 7,
           "time": "now"
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2195"
-      }
+      ]
     },
     {
       "id": "st-052",
@@ -1085,11 +1045,7 @@
             "at": "14:20"
           }
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2195"
-      }
+      ]
     },
     {
       "id": "st-057",
@@ -1122,11 +1078,7 @@
           "severity": 3,
           "time": "now"
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2202"
-      }
+      ]
     },
     {
       "id": "st-059",
@@ -1205,7 +1157,7 @@
       ],
       "sorted": {
         "as": "bug",
-        "item": "B-2202"
+        "item": "B-2199"
       }
     },
     {
@@ -1224,11 +1176,7 @@
             "part": "morning"
           }
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2201"
-      }
+      ]
     },
     {
       "id": "st-064",
@@ -1261,11 +1209,7 @@
           "severity": 7,
           "time": "now"
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2197"
-      }
+      ]
     },
     {
       "id": "st-066",
@@ -1300,11 +1244,7 @@
             "day": "2026-11-14"
           }
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2201"
-      }
+      ]
     },
     {
       "id": "st-068",
@@ -1343,7 +1283,7 @@
       ],
       "sorted": {
         "as": "bug",
-        "item": "B-2202"
+        "item": "B-2203"
       }
     },
     {
@@ -1362,11 +1302,7 @@
             "part": "night"
           }
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2197"
-      }
+      ]
     },
     {
       "id": "st-071",
@@ -1541,7 +1477,7 @@
       ],
       "sorted": {
         "as": "bug",
-        "item": "B-2202"
+        "item": "B-2196"
       }
     },
     {
@@ -1578,10 +1514,6 @@
           }
         }
       ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2195"
-      },
       "reviewed": true
     },
     {
@@ -1768,11 +1700,7 @@
             "at": "07:00"
           }
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2201"
-      }
+      ]
     },
     {
       "id": "st-092",
@@ -1960,11 +1888,11 @@
           "time": "now"
         }
       ],
+      "reviewed": true,
       "sorted": {
         "as": "bug",
         "item": "B-2194"
-      },
-      "reviewed": true
+      }
     },
     {
       "id": "st-102",
@@ -2078,11 +2006,7 @@
           "severity": 3,
           "time": "now"
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2195"
-      }
+      ]
     },
     {
       "id": "st-108",
@@ -2301,11 +2225,7 @@
             "at": "12:30"
           }
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2202"
-      }
+      ]
     },
     {
       "id": "st-120",
@@ -2339,10 +2259,6 @@
           "time": "now"
         }
       ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2197"
-      },
       "reviewed": true
     },
     {
@@ -2448,11 +2364,7 @@
             "day": "2026-11-16"
           }
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2197"
-      }
+      ]
     },
     {
       "id": "st-127",
@@ -2832,11 +2744,7 @@
           "severity": 6,
           "time": "now"
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2202"
-      }
+      ]
     },
     {
       "id": "st-147",
@@ -2892,11 +2800,7 @@
           "severity": 7,
           "time": "now"
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2197"
-      }
+      ]
     },
     {
       "id": "st-150",
@@ -2970,7 +2874,7 @@
       ],
       "sorted": {
         "as": "bug",
-        "item": "B-2202"
+        "item": "B-2203"
       }
     },
     {
@@ -2989,11 +2893,7 @@
             "part": "night"
           }
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2201"
-      }
+      ]
     },
     {
       "id": "st-155",
@@ -3129,10 +3029,6 @@
           }
         }
       ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2194"
-      },
       "reviewed": true
     },
     {
@@ -3166,11 +3062,7 @@
           "severity": 5,
           "time": "now"
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2195"
-      }
+      ]
     },
     {
       "id": "st-164",
@@ -3206,11 +3098,7 @@
             "at": "11:00"
           }
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2195"
-      }
+      ]
     },
     {
       "id": "st-166",
@@ -3270,7 +3158,7 @@
       ],
       "sorted": {
         "as": "bug",
-        "item": "B-2202"
+        "item": "B-2201"
       },
       "reviewed": true
     },
@@ -3374,11 +3262,7 @@
           "severity": 3,
           "time": "now"
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2202"
-      }
+      ]
     },
     {
       "id": "st-175",
@@ -3397,10 +3281,6 @@
           }
         }
       ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2202"
-      },
       "reviewed": true
     },
     {
@@ -3434,11 +3314,7 @@
           "severity": 5,
           "time": "now"
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2197"
-      }
+      ]
     },
     {
       "id": "st-178",
@@ -3536,11 +3412,7 @@
             "part": "evening"
           }
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2201"
-      }
+      ]
     },
     {
       "id": "st-183",
@@ -3712,11 +3584,7 @@
           "severity": 8,
           "time": "now"
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2195"
-      }
+      ]
     },
     {
       "id": "st-192",
@@ -3977,11 +3845,7 @@
           "severity": 6,
           "time": "now"
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2197"
-      }
+      ]
     },
     {
       "id": "st-206",
@@ -4075,11 +3939,7 @@
             "at": "14:50"
           }
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2197"
-      }
+      ]
     },
     {
       "id": "st-211",
@@ -4112,11 +3972,7 @@
           "severity": 4,
           "time": "now"
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2194"
-      }
+      ]
     },
     {
       "id": "st-213",
@@ -4350,11 +4206,7 @@
             "at": "12:00"
           }
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2195"
-      }
+      ]
     },
     {
       "id": "st-225",
@@ -4387,11 +4239,7 @@
           "severity": 7,
           "time": "now"
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2202"
-      }
+      ]
     },
     {
       "id": "st-227",
@@ -4488,11 +4336,7 @@
             "part": "morning"
           }
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2201"
-      }
+      ]
     },
     {
       "id": "st-232",
@@ -4525,11 +4369,7 @@
           "severity": 7,
           "time": "now"
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2202"
-      }
+      ]
     },
     {
       "id": "st-234",
@@ -4627,11 +4467,7 @@
             "part": "night"
           }
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2197"
-      }
+      ]
     },
     {
       "id": "st-239",
@@ -4705,11 +4541,11 @@
           }
         }
       ],
+      "reviewed": true,
       "sorted": {
         "as": "bug",
         "item": "B-2194"
-      },
-      "reviewed": true
+      }
     },
     {
       "id": "st-243",
@@ -5006,11 +4842,7 @@
           "severity": 5,
           "time": "now"
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2202"
-      }
+      ]
     },
     {
       "id": "st-259",
@@ -5159,11 +4991,7 @@
             "at": "14:00"
           }
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2197"
-      }
+      ]
     },
     {
       "id": "st-267",
@@ -5297,11 +5125,7 @@
             "part": "morning"
           }
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2194"
-      }
+      ]
     },
     {
       "id": "st-274",
@@ -5714,11 +5538,7 @@
             "at": "07:00"
           }
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2197"
-      }
+      ]
     },
     {
       "id": "st-295",
@@ -5973,7 +5793,7 @@
       ],
       "sorted": {
         "as": "bug",
-        "item": "B-2202"
+        "item": "B-2196"
       }
     },
     {
@@ -5991,11 +5811,7 @@
             "day": "2026-11-14"
           }
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2195"
-      }
+      ]
     },
     {
       "id": "st-309",
@@ -6123,10 +5939,6 @@
           }
         }
       ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2201"
-      },
       "reviewed": true
     },
     {
@@ -6160,11 +5972,7 @@
           "severity": 5,
           "time": "now"
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2197"
-      }
+      ]
     },
     {
       "id": "st-318",
@@ -6242,7 +6050,7 @@
       ],
       "sorted": {
         "as": "bug",
-        "item": "B-2202"
+        "item": "B-2197"
       }
     },
     {
@@ -6262,10 +6070,6 @@
           }
         }
       ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2201"
-      },
       "reviewed": true
     },
     {
@@ -6438,11 +6242,7 @@
           "severity": 5,
           "time": "now"
         }
-      ],
-      "sorted": {
-        "as": "bug",
-        "item": "B-2195"
-      }
+      ]
     },
     {
       "id": "st-332",

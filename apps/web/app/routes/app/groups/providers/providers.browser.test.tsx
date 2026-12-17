@@ -7,6 +7,7 @@ import { getByCss } from "../../../../../test/locators";
 import { pageHeader } from "../../../../../test/pageHeader";
 import { common, importText } from "@caretook/data/i18n";
 import { textOf } from "~/lib/i18n/text";
+import * as booklet from "../booklet/route";
 import { importButtonLabel, importSummary, notesStayIn } from "~/lib/providers/importWording";
 import {
   ADD_PROVIDER,
@@ -46,6 +47,8 @@ import {
 // links are pure rules with unit tests (providerDirectory.test.ts,
 // contactActions.test.ts); these cover the screen. A provider reaching
 // another device is roundtrip.mjs's sync matrix (6b).
+
+const BOOKLET_ROUTE = { path: "/app/groups/:groupId/booklet", module: booklet };
 
 const open = (options: Partial<Parameters<typeof renderWithDevice>[0]> = {}) =>
   renderWithDevice({ route: PROVIDER_ROUTES, url: PROVIDERS_URL, fixtures: directory(), ...options });
@@ -296,9 +299,19 @@ describe("Condensed and Full (B-909)", () => {
       },
     });
     await expect.poll(layout).toBe("rows");
-    await userEvent.click(
-      await found(() => document.querySelector<HTMLElement>('main button[aria-label="View options"]')),
+    // View options ends the search row, right after Filter, as on the timeline (B-2431).
+    const filter = await found(() => document.querySelector<HTMLElement>("main [data-filter-button]"));
+    const viewOptions = await found(() =>
+      document.querySelector<HTMLElement>('main button[aria-label="View options"]'),
     );
+    const row = filter.parentElement!;
+    expect(row.contains(viewOptions)).toBe(true);
+    expect([...row.querySelectorAll('input[type="search"], button')]).toEqual([
+      row.querySelector('input[type="search"]'),
+      filter,
+      viewOptions,
+    ]);
+    await userEvent.click(viewOptions);
     const radios = await waitUntil(() => {
       const items = [...document.querySelectorAll<HTMLElement>("[role=menu] [role=menuitemradio]")];
       return items.length ? items : null;
@@ -431,6 +444,19 @@ describe("who sees what", () => {
       .poll(() => pageHeader())
       .toEqual({ h1: "Providers", namesRecipient: false, viewerNote: false });
     expect(ADD_PROVIDER()).toBeNull();
+  });
+
+  test("a viewer's header Print opens the care booklet with Providers, Care team contacts and Visit notes ticked", async () => {
+    const device = await open({ role: "viewer", route: [...PROVIDER_ROUTES, BOOKLET_ROUTE] });
+    await expect.poll(() => listNames("Current providers")).toEqual(CURRENT_NAMES);
+    await userEvent.click(page.getByRole("link", { name: "Print", exact: true }));
+    const booklet = `/app/groups/${GROUP}/booklet?pages=providers,contacts,visit-notes`;
+    await expect.poll(() => device.location()).toBe(booklet);
+    const ticked = () =>
+      [...document.querySelectorAll<HTMLInputElement>("main [data-booklet-pick]")]
+        .filter((box) => box.checked)
+        .map((box) => box.dataset.bookletPick);
+    await expect.poll(ticked).toEqual(["providers", "contacts", "visit-notes"]);
   });
 
   test("a viewer's …/providers/new and …/:id/edit are the list (search kept), with no form", async () => {

@@ -12,17 +12,14 @@ import { currentLineText, periodTypeMeta } from "~/lib/care-periods/periodDispla
 import { PERIOD_SHEET_STATE } from "~/lib/care-periods/periodSheets";
 import { useLanguage, useText } from "~/lib/i18n/useText";
 import { useNow } from "~/lib/live-notes/editors.sync";
-import { CopyLinkButton } from "~/components/entry";
 import { QuickAddMenu } from "./QuickAddMenu";
-import { dayLinkPath } from "~/lib/timeline/timelineLinks";
 import { dayKeyIn } from "~/lib/timeline/timelineDays";
 import { periodAt, periodDayOn } from "@caretook/data/domain";
 
 /**
  * A day section's sticky header, just under the /app header (`--app-header-h`): the day's heading ("Today", "Monday, Nov
  * 16") on the left; on the right the care period that covers the day
- * (`DayPeriod`), a copy-link button (the day's `?day=` link; not in easy
- * mode) and, last, the writers' + menu (`QuickAddMenu`: adds start on that day). The heading names the section (`day-<key>`); the period isn't part of it.
+ * (`DayPeriod`) and, last, the writers' + menu (`QuickAddMenu`: adds start on that day). The heading names the section (`day-<key>`); the period isn't part of it.
  * Below `sm` the heading shows `short` ("Wed, Nov 18", B-999) so it doesn't
  * wrap into the actions; the full `label` stays its name (sr-only there) and
  * shows from `sm` up. CSS picks, so SSR and the first paint agree.
@@ -42,7 +39,7 @@ export function DayHeader({
 }: {
   /** The day's key ("2026-11-17", the viewer's zone). */
   dayKey: string;
-  /** The heading in full ("Wednesday, Nov 18"); the copy-link and + labels use it too. */
+  /** The heading in full ("Wednesday, Nov 18"); the + label uses it too. */
   label: string;
   /** The heading on a phone ("Wed, Nov 18"; `shortDayLabel`); the full label when left out. */
   short?: string;
@@ -55,7 +52,6 @@ export function DayHeader({
   summary?: ReactNode;
 }) {
   const { canWrite } = useGroup();
-  const t = useText(timeline);
   const today = dayKey === dayKeyIn(new Date().toISOString(), localTimeZone());
   return (
     <div className="day-band text-base-content sticky top-(--app-header-h) z-10 px-3 py-2" data-day-header="">
@@ -83,9 +79,6 @@ export function DayHeader({
             newestAt && (
               <DayPeriod groupId={groupId} dayKey={dayKey} periods={periods} at={newestAt} easy={easy} />
             )
-          )}
-          {!easy && (
-            <CopyLinkButton path={dayLinkPath(groupId, dayKey)} label={t("day.copyLink", { day: label })} />
           )}
           {canWrite && !easy && <QuickAddMenu groupId={groupId} dayKey={dayKey} label={label} />}
         </div>

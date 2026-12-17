@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Outlet, useLocation } from "react-router";
 
+import { BUILD_APP_ENV, isDemoBuild } from "~/lib/marketing/noindex";
 import { WaitlistDialog } from "../home/WaitlistDialog";
 import { resolveSiteUrl } from "../site/meta";
 import { MarketingAnalytics } from "./MarketingAnalytics";
@@ -28,13 +29,16 @@ export function loader() {
 // waitlist (a navigation that takes the hash away) works offline.
 export const shouldRevalidate = () => false;
 
+/** The demo has no waitlist: its home is the start page, and the waitlist's links simply lead there. */
+const DEMO = isDemoBuild(BUILD_APP_ENV);
+
 export default function MarketingLayout() {
   useHashMotion();
   // The history entry a waitlist link opened the dialog on: going to another entry closes it.
   const [openedOn, setOpenedOn] = useState<string | null>(null);
   const { key } = useLocation();
   return (
-    <WaitlistLinkContext value={() => setOpenedOn(key)}>
+    <WaitlistLinkContext value={DEMO ? null : () => setOpenedOn(key)}>
       <div className={`flex min-h-dvh flex-col bg-base-100 text-lg ${SITE_LOOK}`}>
         <SkipLink />
         <MarketingHeader />
@@ -42,7 +46,7 @@ export default function MarketingLayout() {
           <Outlet />
         </main>
         <MarketingFooter />
-        <WaitlistDialog openedHere={openedOn === key} onClosed={() => setOpenedOn(null)} />
+        {!DEMO && <WaitlistDialog openedHere={openedOn === key} onClosed={() => setOpenedOn(null)} />}
         <MarketingAnalytics />
       </div>
     </WaitlistLinkContext>

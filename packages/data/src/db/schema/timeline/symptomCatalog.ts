@@ -97,6 +97,19 @@ const typoAllowance = (a: string, b: string) => {
 };
 
 /**
+ * Whether two keys of one length differ in just two letters side by side,
+ * not swapped: another word ("sweating" and "swelling", "wheezing" and
+ * "sneezing", "back pain" and "neck pain"), never a typo of it.
+ */
+const otherWord = (a: string, b: string) => {
+  if (a.length !== b.length) return false;
+  const at = [...a].flatMap((c, i) => (c === b[i] ? [] : [i]));
+  if (at.length !== 2 || at[1] !== at[0]! + 1) return false;
+  const [i, j] = at as [number, number];
+  return a[i] !== b[j] || a[j] !== b[i];
+};
+
+/**
  * How close `name` is to a catalog name, lower is closer: 0 the same words
  * in another order, 1 a small typo, 2 the shorter name's words (two or
  * more) all inside the other's; null when they aren't similar (or are the
@@ -110,7 +123,7 @@ const similarity = (key: string, words: string[], other: string): number | null 
   const same = mine.size === theirs.size && [...mine].every((w) => theirs.has(w));
   if (same && mine.size > 0) return 0;
   const allowed = typoAllowance(key, other);
-  if (allowed > 0 && editDistance(key, other, allowed) <= allowed) return 1;
+  if (allowed > 0 && editDistance(key, other, allowed) <= allowed && !otherWord(key, other)) return 1;
   const [small, big] = mine.size <= theirs.size ? [mine, theirs] : [theirs, mine];
   // Two words at least: one word inside a longer name is too loose ("Pain"
   // isn't "Knee pain").

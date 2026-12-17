@@ -68,8 +68,6 @@ export const jot = defineNamespace("jot", {
   tips: {
     caption: "Why don’t you try",
     hide: "Hide these tips for good",
-    shorthand:
-      "{{note}} for a note, {{event}} for an event. Commas, “and”, “&” and “+” log several at once when each part is its own log; a line with none splits too, where each log begins.",
   },
   /** A card: one part of the line, as it will be saved. */
   card: {
@@ -81,6 +79,7 @@ export const jot = defineNamespace("jot", {
     instead: "{{title}} instead",
     makeIt: {
       vital: "Make it a vital",
+      nutrition: "Make it food or drink",
       symptom: "Make it a symptom",
       dose: "Make it a dose",
       note: "Make it a note",

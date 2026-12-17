@@ -253,7 +253,7 @@ const changedFrom = (branch: string): boolean => {
 };
 
 const summaryText = (summary: Summary, combined: Combined | null) => {
-  const { lists, sets, problems, fixed, questions } = summary;
+  const { lists, sets, problems, fixed, unreached, questions } = summary;
   const lines: string[] = ["Read right"];
   for (const l of lists)
     lines.push(
@@ -273,6 +273,14 @@ const summaryText = (summary: Summary, combined: Combined | null) => {
       const pin = f.pinned ? " (joining them breaks nothing; its phrases may still fail alone)" : "";
       lines.push(`  ${f.item ? `${f.item} ` : ""}${f.id}: ${oneLine(f.line)}${pin}`);
     }
+  }
+  if (unreached.length) {
+    lines.push("", "Read right alone, still wrong combined (keep the mark)");
+    for (const u of unreached)
+      lines.push(
+        `  ${u.item} ${u.id}: ${oneLine(u.line)}`,
+        `    in ${u.lines} combined line${u.lines === 1 ? "" : "s"}, as in: ${oneLine(u.example)}`,
+      );
   }
   const fresh = problems.filter((p) => p.status === "new").length;
   lines.push("", `Problems: ${fresh} new, ${problems.length - fresh} sorted`, ...problemLines(problems));

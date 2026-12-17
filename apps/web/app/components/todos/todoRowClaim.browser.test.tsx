@@ -12,14 +12,13 @@ import { renderWithDevice } from "../../../test/device";
 import { at, entryTodo, fx, todo, TEST_GROUP, TEST_TIME_ZONE, TEST_USER } from "../../../test/fixtures";
 import { found, waitUntil } from "../../../test/found";
 import * as entryRoute from "../../routes/app/groups/entry/route";
-import * as medicationRoute from "../../routes/app/groups/medication/route";
 import * as plannerRoute from "../../routes/app/groups/planner/route";
 import * as providerRoute from "../../routes/app/groups/provider/route";
 import * as todosRoute from "../../routes/app/groups/todos/route";
 import { addDays, localDate } from "@caretook/data/domain";
 
 // Taking a todo, and giving it back, on its rows: the Todos tab, the Planner's
-// rows, an event's Todos and a provider's and a medication's. The rules and
+// rows, an event's Todos and a provider's. The rules and
 // the writes are todoClaim's (the todo page) and todoClaims.sync's. The device
 // is offline throughout. Every name is made up.
 
@@ -29,14 +28,13 @@ const today = localDate(new Date(), TEST_TIME_ZONE);
 
 const JUDY = fx.person({ id: id(1), name: "Judy Marsh", role: "caretaker" });
 const LARK = fx.provider({ id: id(2), name: "Dr. Mira Lark" });
-const PILLS = fx.medication({ id: id(3), name: "Metformin" });
 const VISIT = fx.event({
   id: id(4),
   title: "Cardiology follow-up",
   occurredAt: at(new Date(Date.now() + 2 * 86_400_000)),
 });
 const TITLE = "Pick up the groceries";
-const FREE = todo({ id: id(10), title: TITLE, dueOn: today, providerId: LARK.id, medicationId: PILLS.id });
+const FREE = todo({ id: id(10), title: TITLE, dueOn: today, providerId: LARK.id });
 /** Nobody's either, due before and after it. */
 const BEFORE = todo({ id: id(11), title: "Sort the batteries", dueOn: addDays(today, -1) });
 const AFTER = todo({ id: id(12), title: "Fax the form", dueOn: addDays(today, 1) });
@@ -45,7 +43,6 @@ const ROUTES: DeviceRoute[] = [
   { path: `${G}/todos`, module: todosRoute },
   { path: `${G}/planner`, module: plannerRoute },
   { path: `${G}/providers/:providerId`, module: providerRoute },
-  { path: `${G}/medications/:medicationId`, module: medicationRoute },
   { path: `${G}/entries/:entryId`, module: entryRoute },
   {
     path: `${G}/todos/:todoId`,
@@ -64,7 +61,7 @@ const open = (path: string, role: GroupRole, todos = [FREE]) =>
     route: ROUTES,
     url: url(path),
     role,
-    fixtures: [JUDY, LARK, PILLS, VISIT, todos, entryTodo(VISIT.id, FREE.id)],
+    fixtures: [JUDY, LARK, VISIT, todos, entryTodo(VISIT.id, FREE.id)],
   });
 
 const { claim } = words.text;
@@ -90,10 +87,10 @@ const NOBODYS = { assignee_id: null, claimed: 0 };
 // Of these the Easy roles reach only the Planner and an event's page (easyModeLock.test.ts).
 const PLACES: [place: string, path: string, roles: GroupRole[]][] = [
   ["the Todos tab", "todos", ["viewer"]],
-  ["a Planner row", "planner", ["caretaker", "easy_viewer", "easy_helper"]],
-  ["an event's Todos", `entries/${VISIT.id}`, ["easy_viewer", "easy_helper"]],
+  ["a Planner row", "planner", ["easy_viewer"]],
+  ["an event's Todos", `entries/${VISIT.id}`, ["easy_helper"]],
+  // A medication's page has the same list (`LinkedTodos`).
   ["a provider's page", `providers/${LARK.id}`, ["caretaker"]],
-  ["a medication's page", `medications/${PILLS.id}`, ["viewer"]],
 ];
 
 describe.each(PLACES)("on %s", (_, path, roles) => {
@@ -181,6 +178,26 @@ describe("a row Unassigned drops", () => {
   });
 });
 
+// Undo straight after Fill it leaving it nobody's: todoFill's test.
+test("Fill it's Undo on an event's Todos leaves it with whoever another device gave it to meanwhile", async () => {
+  const SAM = fx.person({ id: id(5), name: "Sam Okafor", role: "caretaker" });
+  const who = async (device: Device) => (await holder(device))?.assignee_id;
+  const device = await renderWithDevice({
+    route: ROUTES,
+    url: url(`entries/${VISIT.id}`),
+    role: "caretaker",
+    fixtures: [JUDY, SAM, LARK, VISIT, [FREE], entryTodo(VISIT.id, FREE.id)],
+  });
+  await userEvent.click(await found(() => ROW()?.querySelector<HTMLElement>("[data-fill-need]") ?? null));
+  await userEvent.click(page.getByRole("option", { name: "Judy Marsh", exact: true }));
+  await expect.poll(() => who(device)).toBe(JUDY.id);
+  await device.sync({ ...FREE, row: { ...FREE.row, assignee_id: SAM.id } });
+  await expect.poll(() => who(device)).toBe(SAM.id);
+  await userEvent.click(undoIn(words.text.sheet.needs.filled.replace("{{name}}", "Judy Marsh")));
+  await device.settle();
+  expect(await who(device)).toBe(SAM.id);
+});
+
 /** A row on its own, Judy's or nobody's. */
 const show = (
   look: TodoRowLook,
@@ -258,26 +275,31 @@ describe("a row", () => {
     ["open, its I'll take it", {}, "[data-claim]"],
     ["taken by me, my chip", { assigneeId: TEST_USER.id, claimed: 1 }, "[data-chip]"],
     ["Judy's, her avatar", { assigneeId: id(1) }, "[data-todo-assignee]"],
-  ])(
-    "%s sits at the row's bottom right, under the ⋯ and after the title, due line and tags",
-    async (_, who, css) => {
-      await show("list", { ...who, tags: [{ id: id(20), name: "Errands" }] });
-      const row = await found(() => ROW());
-      const end = await found(() => row.querySelector<HTMLElement>(css));
-      const parts = ["[data-todo-title]", "[data-todo-due]", "[data-tag-chip]", "[data-todo-menu]"].map(
-        (p) => {
-          const el = row.querySelector(p);
-          if (!el) throw new Error(`the row lacks ${p}`);
-          return el.getBoundingClientRect();
-        },
-      );
-      const e = end.getBoundingClientRect();
+  ])("%s sits at the row's bottom right, under the ⋯", async (_, who, css) => {
+    await show("list", { ...who, tags: [{ id: id(20), name: "Errands" }] });
+    const row = await found(() => ROW());
+    const end = await found(() => row.querySelector<HTMLElement>(css));
+    const parts = ["[data-todo-title]", "[data-todo-due]", "[data-tag-chip]", "[data-todo-menu]"].map((p) => {
+      const el = row.querySelector(p);
+      if (!el) throw new Error(`the row lacks ${p}`);
+      return el.getBoundingClientRect();
+    });
+    const e = end.getBoundingClientRect();
+    const m = parts[3]!;
+    const text = parts.slice(0, 3);
+    if (css === "[data-todo-assignee]") {
+      // A lone avatar: under the ⋯ (clear of it), centred on it, beside the
+      // text (right of it), and the row's lowest part.
+      expect(e.top).toBeGreaterThanOrEqual(m.bottom - 0.5);
+      expect(e.left + e.width / 2).toBeCloseTo(m.left + m.width / 2, 0);
+      for (const r of text) expect(r.right).toBeLessThanOrEqual(e.left + 0.5);
+      for (const r of parts) expect(r.bottom).toBeLessThanOrEqual(e.bottom + 0.5);
+    } else {
+      // A claim control: its own line under the title, due line, tags and ⋯.
       for (const r of parts) expect(r.bottom).toBeLessThanOrEqual(e.top + 0.5);
-      // Right-aligned under the ⋯ (at the row's right edge), inset 4px; a lone avatar centred under it.
-      const m = parts[3]!;
-      expect(m.right).toBeCloseTo(row.getBoundingClientRect().right, 0);
       expect(e.right).toBeCloseTo(m.right - 4, 0);
-      if (css === "[data-todo-assignee]") expect(e.left + e.width / 2).toBeCloseTo(m.left + m.width / 2, 0);
-    },
-  );
+    }
+    // The ⋯ in the row's padding (`-me-2`): its dots as far from the right edge as the tick from the left.
+    expect(m.right).toBeCloseTo(row.getBoundingClientRect().right + 8, 0);
+  });
 });

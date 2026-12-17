@@ -289,13 +289,13 @@ describe("the group menu and the last group", () => {
     await expect.element(groupButton()).toHaveTextContent("Grandpa Lou");
   });
 
-  test("has New care group after the groups, then a separator, Finish setting up, the recipient's profile, Care periods and Group settings last; Group settings opens the group's settings", async () => {
+  test("has New care group after the groups, then a separator, Finish setting up, the recipient's profile, Care periods, Print care booklet and Group settings last; Group settings opens the group's settings", async () => {
     const device = await open();
     await userEvent.click(groupButton());
     await expect.element(page.getByRole("menu")).toBeVisible();
     const menu = page.getByRole("menu").element();
     const tail = [...menu.querySelectorAll('[role="menuitem"], [role="menuitemradio"], [role="separator"]')]
-      .slice(-6)
+      .slice(-7)
       .map((el) => `${el.getAttribute("role")}:${el.textContent?.trim()}`);
     expect(tail).toEqual([
       "menuitem:New care group",
@@ -303,6 +303,7 @@ describe("the group menu and the last group", () => {
       `menuitem:${textOf(frame)("group.finishSetup")}`,
       "menuitem:Grandma June's profile",
       "menuitem:Care periods",
+      "menuitem:Print care booklet",
       "menuitem:Group settings",
     ]);
     await userEvent.click(page.getByRole("menuitem", { name: "Group settings" }));
@@ -342,7 +343,8 @@ describe("the sections", () => {
     ["/medications/schedule", "Medications", "page"],
     ["/todos?who=everyone", "Planner", "true"],
   ])("%s: %s is current (%s), in the tab bar at 420 and the header at 1280", async (path, section, value) => {
-    for (const width of [420, 1280]) {
+    // Both bars read one current section: the first row shows each, the others the one they're on.
+    for (const width of path === "/timeline" ? [420, 1280] : path.startsWith("/entries") ? [420] : [1280]) {
       const device = await open({ url: `${G}${path}`, width });
       await expect.element(page.getByRole("heading", { name: "Probe", level: 1 })).toBeVisible();
       const bar = width === 420 && !path.startsWith("/entries");
@@ -583,7 +585,7 @@ describe("the floating tab bar", () => {
       expect(onPill).toBeGreaterThanOrEqual(3);
       // A tint, not solid primary.
       const alpha = rgba(getComputedStyle(pill).backgroundColor)[3];
-      expect(alpha).toBeCloseTo(theme === "light" ? 0.16 : 0.34, 1);
+      expect(alpha).toBeCloseTo(theme === "light" ? 0.2 : 0.4, 2);
     },
   );
 });

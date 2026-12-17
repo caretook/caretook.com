@@ -1,40 +1,41 @@
 import type { ReactNode } from "react";
 import type { TimelineEntry } from "~/lib/core/rpc";
+import type { CardActions } from "./UpcomingCardItem";
 import type { UpcomingListData } from "./useUpcomingData";
+import type { LocalTodo } from "~/lib/todos/todos.sync";
+import type { TodoTreeNode } from "~/lib/todos/todoTreeView";
 
 import { planner } from "@caretook/data/i18n";
-import { resolveUnits } from "@caretook/data/schema";
+import { useLayoutEffect, useMemo, useRef } from "react";
 import { useNavigate } from "react-router";
 import {
   CancelEventDialog,
-  UpcomingEntryCard,
   useEntryRemoval,
   useEventCancel,
   useEventReschedule,
   useRemindMe,
   useSeriesScope,
 } from "~/components/entry";
-import { CardPeople } from "~/components/members/people/CardPeople";
-import { focusNearRow, TodoTree, useTodoTick } from "~/components/todos";
+import {
+  allDone,
+  hasTicked,
+  TodoTree,
+  useFoldFrom,
+  useTickHold,
+  useTodoTick,
+  withTicked,
+} from "~/components/todos";
 import { EmptyState, Message, TITLE_SECTION } from "~/components/ui";
 import { useVisitPrep } from "~/components/visitPrep";
 import { useText } from "~/lib/i18n/useText";
-import { useWords } from "~/lib/i18n/useWords";
 import { appUrls } from "~/lib/app-shell/appUrls";
-import { canRemind } from "~/lib/calendars/remindMe";
-import { canReschedule } from "~/lib/appointments/eventReschedule";
-import { asksScope, ONLY_THIS_VISIT_STATE } from "~/lib/appointments/seriesScope";
+import { ONLY_THIS_VISIT_STATE } from "~/lib/appointments/seriesScope";
 import { plannerReturnState } from "~/lib/appointments/plannerReturn";
 import { useGroup } from "~/lib/app-shell/group";
-import { isUpcoming } from "~/lib/appointments/upcoming";
 import { isPlannerTree } from "~/lib/todos/plannerTodos";
-import { rescheduledLabel, upcomingTitle } from "~/lib/appointments/upcomingLabels";
-import { placeLine, placeOf, upcomingActions } from "./upcomingContact";
-import { UpcomingRowActions } from "./UpcomingRowParts";
+import { upcomingTitle } from "~/lib/appointments/upcomingLabels";
+import { UpcomingCardItem } from "./UpcomingCardItem";
 import { usePlannerOpener } from "./usePlannerOpener";
-
-// The Planner tab lists notes and events only, which show no vital readings: the default units do.
-const UNITS = resolveUnits(null);
 
 const LIST_CLASS = "rounded-box border-base-300 bg-base-100 divide-base-200 divide-y overflow-hidden border";
 
@@ -74,7 +75,7 @@ export function UpcomingList({
 }: {
   data: UpcomingListData;
   groupId: string;
-  /** The list's name for screen readers ("Upcoming", "Past events"). */
+  /** The list's name for screen readers ("Upcoming", "Past"). */
   label: string;
   empty: string;
   children?: ReactNode;
@@ -83,101 +84,122 @@ export function UpcomingList({
 }) {
   const { canWrite, userId } = useGroup();
   const t = useText(planner);
-  const words = useWords();
   const todoNameOf = (id: string) => (id === userId ? t("names.you") : data.nameOf(id));
   const cancelling = useEventCancel();
   const rescheduling = useEventReschedule(groupId, canWrite);
   const remind = useRemindMe(groupId);
   const tick = useTodoTick(groupId);
+  // A ticked todo's tree holds, done, then folds away (B-2427): Upcoming lists only open todos.
+  const tickHold = useTickHold(groupId, data.sections);
+  const { ticked } = tickHold;
+  const sections = useMemo(
+    () =>
+      ticked.size
+        ? tickHold.shown.map((section) => ({
+            ...section,
+            items: section.items.map((item) =>
+              isPlannerTree(item) && hasTicked(item.tree, ticked)
+                ? { ...item, tree: withTicked(item.tree, ticked) }
+                : item,
+            ),
+          }))
+        : tickHold.shown,
+    [tickHold.shown, ticked],
+  );
+  // A tree leaves only once a tick here left nothing in it open (a step's tick under an open parent stays).
+  const leaves = (tree: TodoTreeNode<LocalTodo>) =>
+    ticked.size > 0 && hasTicked(tree, ticked) && allDone(tree);
+  const listRef = useRef<HTMLElement>(null);
+  useFoldFrom(listRef, tickHold.leaving);
   const removal = useEntryRemoval();
   const scope = useSeriesScope(canWrite);
   const navigate = useNavigate();
   // The entry page goes back to this tab (B-690).
   const opener = usePlannerOpener(false);
   const prep = useVisitPrep(groupId, canWrite, { openAfter: true, openState: plannerReturnState(opener) });
-  const preparable = (entry: TimelineEntry) =>
-    entry.kind === "event" && !entry.cancelledAt && !entry.rescheduledTo && isUpcoming(entry, data.now);
-  const openState = plannerReturnState(opener);
-  // What a writer's ⋯ does (Print and Copy link are the menu's own, for every role).
-  const callbacksOf = (entry: TimelineEntry) => ({
-    onEdit:
-      canWrite && asksScope(entry, data.now)
-        ? () =>
-            scope.ask(entry, "edit", {
-              only: () =>
-                void navigate(appUrls.entry(groupId, entry.id), {
-                  state: plannerReturnState(opener, ONLY_THIS_VISIT_STATE),
-                }),
-            })
-        : undefined,
-    onPrepare: canWrite && preparable(entry) ? () => prep.ask(entry) : undefined,
-    onRemind: canRemind(entry, data.now)
-      ? () => remind.ask({ id: entry.id, title: upcomingTitle(entry) })
-      : undefined,
-    cancel:
-      canWrite && entry.kind === "event"
-        ? {
-            cancelled: !!entry.cancelledAt,
-            onCancel: () => scope.ask(entry, "cancel", { only: () => cancelling.ask(entry.id) }),
-            onUncancel: () => cancelling.undo(entry.id),
-            onReschedule: canReschedule(entry)
-              ? () => scope.ask(entry, "reschedule", { only: () => rescheduling.ask(entry) })
-              : undefined,
-          }
-        : undefined,
-    onDelete: canWrite
-      ? () => scope.ask(entry, "delete", { only: () => void removal.remove(entry) })
-      : undefined,
+  // What a writer's ⋯ does (Print and Copy link are the menu's own, for every role): one set of
+  // functions for every card, reading the hooks' latest, so a list render hands the cards nothing new.
+  const handlers = { navigate, groupId, opener, prep, remind, cancelling, rescheduling, scope, removal };
+  const latest = useRef(handlers);
+  useLayoutEffect(() => {
+    latest.current = handlers;
   });
-  const cardOf = (entry: TimelineEntry) => {
-    const contacts = data.contactsOf(entry.id);
-    const place = placeOf(entry, contacts);
-    const actions = upcomingActions(entry, contacts, words);
-    const people = data.peopleOf?.(entry);
-    const rescheduled = data.rescheduledOf(entry);
-    return (
-      <UpcomingEntryCard
-        key={entry.id}
-        entry={entry}
-        now={data.now}
-        units={UNITS}
-        authorName={data.nameOf(entry.createdBy)}
-        authorImage={data.imageOf(entry.createdBy)}
-        providers={contacts}
-        place={place && { text: placeLine(place.text), from: place.from }}
-        people={
-          people && (
-            <CardPeople
-              entryId={entry.id}
-              read={people}
-              members={data.memberRows}
-              roleNames={data.roleNames}
-              event={entry.kind === "event"}
-              onGone={(region) => focusNearRow(region, entry.id)}
-            />
-          )
-        }
-        rescheduledTo={rescheduled && { id: rescheduled.id, label: rescheduledLabel(rescheduled) }}
-        tags={data.tagsOf("entry", entry.id)}
-        openState={openState}
-        footer={actions.length > 0 ? <UpcomingRowActions actions={actions} /> : undefined}
-        readOnly={readOnly}
-        {...(readOnly ? {} : callbacksOf(entry))}
-      />
-    );
-  };
+  const actions = useMemo<CardActions>(
+    () => ({
+      edit: (entry) => {
+        const { scope, navigate, groupId, opener } = latest.current;
+        scope.ask(entry, "edit", {
+          only: () =>
+            void navigate(appUrls.entry(groupId, entry.id), {
+              state: plannerReturnState(opener, ONLY_THIS_VISIT_STATE),
+            }),
+        });
+      },
+      prepare: (entry) => latest.current.prep.ask(entry),
+      remind: (entry) => latest.current.remind.ask({ id: entry.id, title: upcomingTitle(entry) }),
+      cancel: (entry) => {
+        const { scope, cancelling } = latest.current;
+        scope.ask(entry, "cancel", { only: () => cancelling.ask(entry.id) });
+      },
+      uncancel: (entry) => latest.current.cancelling.undo(entry.id),
+      reschedule: (entry) => {
+        const { scope, rescheduling } = latest.current;
+        scope.ask(entry, "reschedule", { only: () => rescheduling.ask(entry) });
+      },
+      remove: (entry) => {
+        const { scope, removal } = latest.current;
+        scope.ask(entry, "delete", { only: () => void removal.remove(entry) });
+      },
+    }),
+    [],
+  );
+  const cardOf = (entry: TimelineEntry) => (
+    <UpcomingCardItem
+      key={entry.id}
+      entry={entry}
+      now={data.now}
+      canWrite={canWrite}
+      readOnly={readOnly}
+      authorName={data.nameOf(entry.createdBy)}
+      authorImage={data.imageOf(entry.createdBy)}
+      contacts={data.contactsOf(entry.id)}
+      people={data.peopleOf?.(entry)}
+      memberRows={data.memberRows}
+      roleNames={data.roleNames}
+      rescheduled={data.rescheduledOf(entry)}
+      tags={data.tagsOf("entry", entry.id)}
+      opener={opener}
+      actions={actions}
+    />
+  );
 
   return (
-    <section aria-labelledby="upcoming-list-heading" className="space-y-4" data-upcoming-list>
+    <section
+      ref={listRef}
+      aria-labelledby="upcoming-list-heading"
+      className="space-y-4"
+      data-upcoming-list
+      data-todos-leaving={tickHold.leaving ? "" : undefined}
+    >
       <h2 id="upcoming-list-heading" className="sr-only">
         {label}
       </h2>
       {(removal.error || cancelling.error || scope.error || tick.error) && (
         <Message tone="error">{removal.error ?? cancelling.error ?? scope.error ?? tick.error}</Message>
       )}
-      {data.sections.length === 0 && <EmptyState data-empty="">{empty}</EmptyState>}
-      {data.sections.map((section) => (
-        <section key={section.key} aria-labelledby={`day-${section.key}`} data-day={section.key}>
+      {sections.length === 0 && <EmptyState data-empty="">{empty}</EmptyState>}
+      {sections.map((section) => (
+        <section
+          key={section.key}
+          aria-labelledby={`day-${section.key}`}
+          data-day={section.key}
+          // A day of only what's leaving folds with it.
+          data-ticked-out={
+            ticked.size && section.items.every((item) => isPlannerTree(item) && leaves(item.tree))
+              ? ""
+              : undefined
+          }
+        >
           <h3
             id={`day-${section.key}`}
             className={`${TITLE_SECTION} bg-base-200/95 text-base-content sticky top-(--app-header-h) z-10 -mx-1 px-1 py-2 backdrop-blur lg:text-lg`}
@@ -188,7 +210,12 @@ export function UpcomingList({
             {section.items.map((entry) =>
               isPlannerTree(entry) ? (
                 // Padded as the day's event cards are.
-                <li key={entry.key} className="px-3" data-planner-tree={entry.key}>
+                <li
+                  key={entry.key}
+                  className="px-3"
+                  data-planner-tree={entry.key}
+                  data-ticked-out={leaves(entry.tree) ? "" : undefined}
+                >
                   <TodoTree
                     trees={[entry.tree]}
                     planner
@@ -197,7 +224,9 @@ export function UpcomingList({
                     imageOf={data.imageOf}
                     now={data.now.getTime()}
                     timeZone={data.todoZone ?? "UTC"}
-                    onTick={(todo, done) => void (done ? tick.complete(todo) : tick.reopen(todo))}
+                    onTick={(todo, done) =>
+                      tickHold.hold(todo, done, () => (done ? tick.complete(todo) : tick.reopen(todo)))
+                    }
                     busy={tick.busy}
                     tagsOf={(id) => data.tagsOf("todo", id)}
                     progressOf={data.progressOf}

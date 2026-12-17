@@ -10,11 +10,9 @@ import { useCallback } from "react";
 import { Link } from "react-router";
 import { Button, EmptyState, ICON, List, Section } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
-import { rpc } from "~/lib/core/rpc";
-import { PREVIEW_AAD, open, unwrapFileKey } from "~/lib/documents/documentFile";
-import { groupKeyFor } from "~/lib/documents/groupKey";
+import { onDemo } from "~/lib/marketing/noindex";
 import { useKeptIds } from "~/lib/documents/keptFiles";
-import { keptCopy } from "~/lib/documents/openDocument";
+import { loadPreview } from "~/lib/documents/openDocument";
 import { useWaiting } from "~/lib/documents/uploadOutbox";
 import { RichText } from "~/lib/i18n/RichText";
 import { useText } from "~/lib/i18n/useText";
@@ -26,7 +24,7 @@ import { NO_PREVIEW, useBlobUrl } from "./blobUrl";
 
 export { DocumentIcon } from "./DocumentThumb";
 
-type PreviewDocument = Pick<LocalDocument, "id" | "groupId" | "previewKey" | "wrappedKey">;
+type PreviewDocument = Pick<LocalDocument, "id" | "groupId" | "previewKey" | "wrappedKey" | "sealedAs">;
 
 /** A downloaded document's decrypted preview as a blob URL (images only), or null while it loads or can't. */
 export function usePreview(document: PreviewDocument) {
@@ -45,20 +43,11 @@ export function useThumbnail(document: PreviewDocument & Pick<LocalDocument, "di
  * waits on it.
  */
 export function usePreviewState(document: PreviewDocument): PreviewState {
-  const { id, groupId, previewKey, wrappedKey } = document;
-  const load = useCallback(async () => {
-    if (!previewKey) return null;
-    // A preview this device keeps shows first, with no connection; a kept
-    // copy that won't open is logged by `keptCopy` and the server's is tried.
-    const kept = (await keptCopy(id))?.preview;
-    if (kept) return kept;
-    const [groupKey, links] = await Promise.all([groupKeyFor(groupId), rpc.documents.links({ id })]);
-    if (!links.previewUrl) return null;
-    const response = await fetch(links.previewUrl);
-    if (!response.ok) throw new Error(`The preview's download answered ${response.status}`);
-    const fileKey = await unwrapFileKey(groupKey, wrappedKey, id);
-    return await open(fileKey, new Uint8Array(await response.arrayBuffer()), PREVIEW_AAD(id));
-  }, [id, groupId, previewKey, wrappedKey]);
+  const { id, groupId, previewKey, wrappedKey, sealedAs } = document;
+  const load = useCallback(
+    () => loadPreview({ id, groupId, previewKey, wrappedKey, sealedAs }),
+    [id, groupId, previewKey, wrappedKey, sealedAs],
+  );
   const state = useBlobUrl(load, `document ${id}`);
   return previewKey ? state : NO_PREVIEW;
 }
@@ -67,7 +56,8 @@ export function usePreviewState(document: PreviewDocument): PreviewState {
  * The recipient's documents, after Conditions: each one's preview (a PDF's
  * icon), name and kind, opening its sheet, then this user's files waiting to
  * upload. Only the kinds the role may see show; writers get Add (offline too:
- * the file waits), and a band with nothing to show is left out.
+ * the file waits) but on the demo (`onDemo`), and a band with nothing
+ * to show is left out.
  */
 export function DocumentsSection({
   groupId,
@@ -83,12 +73,13 @@ export function DocumentsSection({
   const t = useText(profilePages);
   const shown = documents.filter((d) => documentVisibleTo(d.kind, role));
   const waiting = useWaiting(groupId, "profile");
-  if (!shown.length && !waiting.length && !canWrite) return null;
+  const canAdd = canWrite && !onDemo();
+  if (!shown.length && !waiting.length && !canAdd) return null;
   return (
     <Section
       id="documents"
       title={t("documents.title")}
-      actions={canWrite && <AddDocument groupId={groupId} />}
+      actions={canAdd && <AddDocument groupId={groupId} />}
     >
       {shown.length || waiting.length ? (
         <DocumentList

@@ -157,10 +157,10 @@ describe("the header", () => {
     ]);
   });
 
-  test("the tabs carry what each reads: Upcoming what it shows, the author and who, Past the author, Todos its who", async () => {
+  test("the tabs carry what each reads: Upcoming and Past what it shows, the author and who, Todos its who", async () => {
     const device = await openPlanner({ url: `${PLANNER_URL}?kind=event&author=${SAM.id}` });
     expect(tab("Upcoming").getAttribute("href")).toBe(`${PLANNER_URL}?kind=event&author=${SAM.id}`);
-    expect(tab("Past").getAttribute("href")).toBe(`${PAST_URL}?author=${SAM.id}`);
+    expect(tab("Past").getAttribute("href")).toBe(`${PAST_URL}?kind=event&author=${SAM.id}`);
     expect(tab("Todos").getAttribute("href")).toBe(TODOS_URL);
     await userEvent.click(tab("Todos"));
     // Upcoming stays on screen, its own "Filter, 1 on" button with it, until the Todos
@@ -235,36 +235,41 @@ describe("the list", () => {
     ]);
     expect(rowOf(RIDE.id)?.actions).toEqual([]);
 
-    // A card with a contact has labelled Call and Directions in a footer, the initials on its right.
+    // A card with a contact has labelled Call and Directions in a footer, and no author avatar
+    // (a card's corner is its people, as a todo's is its assignee).
     const footer = itemEl(CARDIOLOGY.id)?.querySelector<HTMLElement>("[data-row-footer]");
     const call = footer?.querySelector<HTMLElement>('[data-action="call"]');
     const map = footer?.querySelector<HTMLElement>('[data-action="map"]');
     expect(call?.textContent).toBe("Call");
     expect(map?.textContent).toBe("Directions");
     expect(map?.getAttribute("aria-label")).toMatch(/^Directions to 48 Harbor/);
-    const pill = footer?.querySelector<HTMLElement>("[data-author]");
-    const box = pill?.getBoundingClientRect();
-    expect(box?.left).toBeGreaterThan(map?.getBoundingClientRect().right ?? Infinity);
-    expect(box?.right).toBeCloseTo(footer?.getBoundingClientRect().right ?? 0, 0);
-    // On top at their centres: a tap reaches the action or the filter, not the row's link.
+    expect(itemEl(CARDIOLOGY.id)?.querySelector("[data-author]")).toBeNull();
+    // On top at its centre: a tap reaches the action, not the row's link.
     const callBox = call?.getBoundingClientRect();
     expect(call?.contains(document.elementFromPoint((callBox?.x ?? 0) + 8, (callBox?.y ?? 0) + 8))).toBe(
       true,
     );
-    const hit = document.elementFromPoint((box?.left ?? 0) + 12, (box?.top ?? 0) + 12);
-    expect(hit?.closest("[data-author]")).toBe(pill);
   });
 
-  test("an easy role's card keeps its footer, with plain initials: a tap there opens the row", async () => {
+  test("a viewer's header Print opens the booklet's schedule and visit notes; an easy role, which can't open the booklet, has no Print", async () => {
+    const viewer = await openPlanner({ role: "viewer" });
+    await expect.poll(() => !!itemEl(CARDIOLOGY.id)).toBe(true);
+    const print = () => document.querySelector<HTMLAnchorElement>("main header a[data-page-print]");
+    expect(print()?.getAttribute("href")).toBe(
+      `/app/groups/${TEST_GROUP.id}/booklet?pages=schedule,visit-notes`,
+    );
+    await viewer.screen.unmount();
     await openPlanner({ role: "easy_viewer" });
+    await expect.poll(() => !!itemEl(CARDIOLOGY.id)).toBe(true);
+    expect(document.querySelector("main [data-page-print]")).toBeNull();
+  });
+
+  test("an easy role's card keeps its footer, with no author and no filter links", async () => {
+    await openPlanner({ role: "easy_viewer" });
+    await expect.poll(() => itemEl(CARDIOLOGY.id)?.querySelector("[data-row-footer]")).toBeTruthy();
     const row = itemEl(CARDIOLOGY.id);
-    const pill = row?.querySelector<HTMLElement>("[data-row-footer] [data-author]");
-    expect(pill?.tagName).toBe("SPAN");
+    expect(row?.querySelector("[data-author]")).toBeNull();
     expect(row?.querySelector('a[aria-label^="Show only"]')).toBeNull();
-    const box = pill?.getBoundingClientRect();
-    const hit = document.elementFromPoint((box?.left ?? 0) + 12, (box?.top ?? 0) + 12);
-    expect(hit?.getAttribute("href")).toBe(`/app/groups/${TEST_GROUP.id}/entries/${CARDIOLOGY.id}`);
-    expect(itemEl(RIDE.id)?.querySelector("[data-author]")?.tagName).toBe("SPAN");
   });
 
   test("the whole card still opens the entry, and its kind icon still filters", async () => {
@@ -319,22 +324,19 @@ describe("adding", () => {
     await expect.poll(() => device.location()).toBe(`${base}?kind=event&when=pick`);
   });
 
-  for (const [name, tabName, url] of [
-    ["Upcoming", "Upcoming", () => PLANNER_URL],
-    ["Todos", "Todos", () => TODOS_URL],
-  ] as const)
-    test(`on ${name}: Todo opens the add sheet, and Cancel comes back to ${name}`, async () => {
-      const device = await openPlanner({ role: "caretaker", url: url() });
-      await userEvent.click(addButton());
-      await userEvent.click(page.getByRole("menuitem", { name: "Todo" }));
-      const dialog = page.getByRole("dialog", { name: "Add a todo" });
-      await expect.element(dialog).toBeInTheDocument();
-      expect(device.location()).toBe(`${TODOS_URL}/new`);
-      await userEvent.click(dialog.getByRole("button", { name: "Cancel" }));
-      await expect.poll(() => device.location()).toBe(url());
-      await expect.poll(() => tab(tabName).getAttribute("aria-current")).toBe("page");
-      expect(document.querySelector('[role="dialog"]')).toBeNull();
-    });
+  // From Upcoming: plannerAddTodo.browser.test.tsx.
+  test("on Todos: Todo opens the add sheet, and Cancel comes back to Todos", async () => {
+    const device = await openPlanner({ role: "caretaker", url: TODOS_URL });
+    await userEvent.click(addButton());
+    await userEvent.click(page.getByRole("menuitem", { name: "Todo" }));
+    const dialog = page.getByRole("dialog", { name: "Add a todo" });
+    await expect.element(dialog).toBeInTheDocument();
+    expect(device.location()).toBe(`${TODOS_URL}/new`);
+    await userEvent.click(dialog.getByRole("button", { name: "Cancel" }));
+    await expect.poll(() => device.location()).toBe(TODOS_URL);
+    await expect.poll(() => tab("Todos").getAttribute("aria-current")).toBe("page");
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+  });
 
   test("a viewer sees the Planner with the same header and no Add menu, on every tab", async () => {
     const device = await openPlanner({ role: "viewer" });
@@ -445,28 +447,30 @@ describe("filters", () => {
     await expect.element(getByCss("main [data-empty]")).toBeVisible();
   });
 
-  test("an author's avatar shows only their items, with one person chip that isn't counted; its x clears the author, Undo puts it back; it shows on Past too", async () => {
+  test("the sheet's By shows only an author's items, as a person chip; its x clears the author, Undo puts it back; it shows on Past too", async () => {
     const device = await openPlanner();
-    await userEvent.click(getByCss(`[data-upcoming-item="${THERAPY.id}"] [data-author="${SAM.id}"]`));
+    await choose("Sam Okafor");
     await expect.poll(() => device.location()).toBe(`${PLANNER_URL}?author=${SAM.id}`);
     await expect.poll(() => listed().map((r) => r.id)).toEqual([THERAPY.id, HOSPICE.id, RIDE.id]);
     await expect.poll(filterChips).toEqual(["By: Sam Okafor"]);
     // The chip's people are the shared avatar stack.
     expect(document.querySelector(`main [data-active-filter] [data-person="${SAM.id}"]`)).not.toBeNull();
-    await expect.element(filterButton()).toHaveAccessibleName("Filter");
+    await expect.element(filterButton()).toHaveAccessibleName("Filter, 1 on");
 
     await choose("Events");
     await expect.poll(() => device.location()).toBe(`${PLANNER_URL}?author=${SAM.id}&kind=event`);
-    await expect.element(filterButton()).toHaveAccessibleName("Filter, 1 on");
+    await expect.element(filterButton()).toHaveAccessibleName("Filter, 2 on");
     expect(filterChips()).toEqual(["Events", "By: Sam Okafor"]);
 
-    // Past keeps the author, drops the rest: its own filter sheet, By, with the author on.
+    // Past keeps the show choice and the author: its own filter sheet, Show and By, both on.
     await userEvent.click(tab("Past"));
-    await expect.poll(() => device.location()).toBe(`${PAST_URL}?author=${SAM.id}`);
-    await expect.poll(filterChips).toEqual(["By: Sam Okafor"]);
-    await expect.element(filterButton()).toHaveAccessibleName("Filter, 1 on");
-    // Back to Upcoming: the author stays, the show choice is reset.
+    await expect.poll(() => device.location()).toBe(`${PAST_URL}?kind=event&author=${SAM.id}`);
+    await expect.poll(filterChips).toEqual(["Events", "By: Sam Okafor"]);
+    await expect.element(filterButton()).toHaveAccessibleName("Filter, 2 on");
+    // Back to Upcoming: both stay.
     await userEvent.click(tab("Upcoming"));
+    await expect.poll(() => device.location()).toBe(`${PLANNER_URL}?kind=event&author=${SAM.id}`);
+    await userEvent.click(page.getByRole("button", { name: `Events${CLEAR}` }));
     await expect.poll(() => device.location()).toBe(`${PLANNER_URL}?author=${SAM.id}`);
 
     await userEvent.click(page.getByRole("button", { name: `By: Sam Okafor${CLEAR}` }));
@@ -485,7 +489,7 @@ describe("filters", () => {
     await expect.poll(() => listed().map((r) => r.id)).toEqual([THERAPY.id, HOSPICE.id, RIDE.id]);
     expect(todoRows()).toBe(0);
     expect(filterChips()).toEqual(["Events", "By: Sam Okafor"]);
-    await expect.element(filterButton()).toHaveAccessibleName("Filter, 1 on");
+    await expect.element(filterButton()).toHaveAccessibleName("Filter, 2 on");
   });
 });
 

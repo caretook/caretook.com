@@ -27,8 +27,8 @@ export function EntryTitleRegion({
   kind: TimelineEntryKind;
   title: string | null;
   groupId: string;
-  /** The title input, for the page to focus. */
-  inputRef?: Ref<HTMLInputElement>;
+  /** The title field, for the page to focus. */
+  inputRef?: Ref<HTMLTextAreaElement>;
   onCommit: (title: string) => void;
   /** A suggested name was chosen. */
   onPick: (title: string) => void;

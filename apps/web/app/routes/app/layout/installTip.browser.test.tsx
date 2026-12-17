@@ -132,6 +132,7 @@ afterEach(() => {
   stopWatching();
   resetInstall();
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
   Reflect.deleteProperty(navigator, "userAgent");
   Reflect.deleteProperty(navigator, "userAgentData");
 });
@@ -175,6 +176,18 @@ describe("shows", () => {
 
 // Each shows once what kept it away has changed, so it was that.
 describe("doesn't show", () => {
+  test("on the demo", async () => {
+    vi.stubEnv("APP_ENV", "demo");
+    device(IPHONE);
+    const opened = await open();
+    await opened.settle();
+    expect(tips()).toEqual([]);
+    vi.unstubAllEnvs();
+    resetInstall();
+    await userEvent.click(getByCss('[data-go="timelineSheet"]'));
+    await expect.element(tip("ios")).toBeVisible();
+  });
+
   test("on a device that can't install, or in iOS Chrome", async () => {
     device(COMPUTER);
     const opened = await open();
@@ -361,6 +374,8 @@ describe("its buttons", () => {
         })
         .toBe(PROFILE);
       await opened.settle();
+      // The fake clock lets the exit's hold go before the fade it times (real time) ends.
+      await expect.poll(() => sheet.elements()).toEqual([]);
       // Long past the moment a sheet its caller kept open would come back.
       vi.advanceTimersByTime(2_000);
       await opened.settle();

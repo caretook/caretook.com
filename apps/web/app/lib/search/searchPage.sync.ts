@@ -12,6 +12,7 @@ import type {
 import type { EntryProviderLinkRow } from "../providers/entryProviders";
 import type { LocalQuery } from "../timeline/timeline.sync";
 
+import { MAX_TODO_DEPTH } from "@caretook/data/domain";
 import { TAG_TARGET_COLUMNS, TAG_TARGETS } from "@caretook/data/schema";
 import { windowLinksQuery } from "../providers/providers.sync";
 import { readRows } from "../timeline/timeline.sync";
@@ -58,13 +59,13 @@ export const readSearchEntries = (db: SyncDb, groupId: string, ids: string) =>
 
 export type SearchEntryMedicationRow = DeviceRow<
   typeof medications,
-  "id" | "name" | "strength" | "deleted_at"
+  "id" | "name" | "strength" | "type" | "deleted_at"
 >;
 
 /** The medications with these ids that entries name, deleted ones too (a dose keeps its medication's name). */
 export const readSearchEntryMedications = (db: SyncDb, groupId: string, ids: string) =>
   db.powersync.getAll<SearchEntryMedicationRow>(
-    `SELECT id, name, strength, deleted_at FROM medication WHERE group_id = ? AND ${inIds("id")}`,
+    `SELECT id, name, strength, type, deleted_at FROM medication WHERE group_id = ? AND ${inIds("id")}`,
     [groupId, ids],
   );
 
@@ -99,6 +100,42 @@ export const readSearchTodos = (db: SyncDb, groupId: string, ids: string) =>
     `SELECT * FROM todo WHERE group_id = ? AND deleted_at IS NULL AND ${inIds("id")}`,
     [groupId, ids],
   );
+
+/** A todo, and one on its way up its tree. */
+export type TodoRootRow = DeviceRow<typeof todos, "id"> & { root: string };
+
+/**
+ * The live todos with these ids, each with every live todo on its way up
+ * (itself first), so a todo's last row has the top of its tree.
+ */
+export const readTodoRoots = (db: SyncDb, groupId: string, ids: string) =>
+  db.powersync.getAll<TodoRootRow>(
+    `WITH RECURSIVE up(id, root, depth) AS (
+       SELECT id, id, 0 FROM todo WHERE group_id = ? AND deleted_at IS NULL AND ${inIds("id")}
+       UNION ALL
+       SELECT up.id, p.id, up.depth + 1 FROM up
+         JOIN todo t ON t.id = up.root
+         JOIN todo p ON p.id = t.parent_id AND p.group_id = t.group_id AND p.deleted_at IS NULL
+         WHERE up.depth < ?
+     )
+     SELECT id, root FROM up ORDER BY depth, id`,
+    [groupId, ids, MAX_TODO_DEPTH],
+  );
+
+/**
+ * The whole live trees under these top todos, done steps too, once each: the
+ * search page's todos. Build them with `todoTrees`.
+ */
+export const searchTodoTreesQuery = (groupId: string, roots: readonly string[]): LocalQuery => ({
+  sql: `WITH RECURSIVE tree(id, depth) AS (
+          SELECT id, 0 FROM todo WHERE group_id = ? AND deleted_at IS NULL AND ${inIds("id")}
+          UNION
+          SELECT t.id, tree.depth + 1 FROM todo t JOIN tree ON t.parent_id = tree.id
+            WHERE t.deleted_at IS NULL AND tree.depth < ?
+        )
+        SELECT * FROM todo WHERE id IN (SELECT id FROM tree) ORDER BY created_at, id`,
+  params: [groupId, JSON.stringify(roots), MAX_TODO_DEPTH],
+});
 
 export type SearchConditionRow = DeviceRow<typeof recipientConditions>;
 

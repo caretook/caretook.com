@@ -4,4 +4,18 @@
 #
 # One test per line, three tab-separated fields:
 # <repo-relative test file><TAB><full test name><TAB><backlog item>
-apps/web/app/routes/app/groups/entry/entryDraftNavigation.browser.test.tsx	a change made while the draft's first save is held a change made while that change is written	B-2227
+apps/web/app/components/ui/Toast.browser.test.tsx	the room a toast takes at the page's end at 420 px, tab bar true: scrolled to its end, the last control is wholly above the toast	B-2325
+apps/web/app/lib/documents/uploadOutbox.browser.test.tsx	the outbox a database closed as a drain reads whether its confirmed row arrived: nothing said, the file kept, the next sign-in's drain runs (B-2167)	B-2334
+apps/web/app/lib/documents/uploadOutbox.browser.test.tsx	the outbox a read failing while the database is open still warns	B-2335
+packages/notifications/src/reminders.int.test.ts	a queued reminder after its member's access or consent ends sends nothing claimed in the same sweep once it's revoked mid-sweep	B-2366
+apps/web/app/routes/app/groups/planner/plannerTags.browser.test.tsx	?tag= on the Planner the sheet offers a tag on an upcoming event or a dated todo, of the kind shown; not one only on an event that has ended or an undated todo; with one on, the others stay	B-2400
+apps/web/app/components/ui/Toast.browser.test.tsx	the room a toast takes at the page's end tabbing to the last control, out of view, under the toast or above it, leaves it above the toast	B-2418
+apps/web/app/routes/marketing/layout/waitlistLink.browser.test.tsx	a waitlist link in the frame the header's link and the page's call to action open the dialog in place and take focus back; the link keeps its address	B-2447
+packages/auth/src/demoFirstSignIn.int.test.ts	the demo's first sign-in makes a new person a caretaker in a copy of each template, once	B-2460
+packages/auth/src/demoFirstSignIn.int.test.ts	the demo's first sign-in makes one pair for two sessions at once	B-2461
+packages/auth/src/demoFirstSignIn.int.test.ts	the demo's first sign-in logs a copier refusal, keeps the session, and copies at the next sign-in	B-2462
+apps/web/app/routes/app/groups/entry/entryProvidersLost.browser.test.tsx	made an Easy helper with a provider on the draft the page says it won't have any, and the title being typed saves the event	B-2509
+apps/web/app/components/ui/Toast.browser.test.tsx	the room a toast takes at the page's end at 320 px, tab bar false: scrolled to its end, the last control is wholly above the toast	B-2530
+apps/web/app/routes/app/groups/entry/entryPickersLost.browser.test.tsx	the People sheet, open as the role changes made easy_helper and back: the sheet is closed, its provider kept, focus not taken	B-2531
+apps/web/app/components/ui/Toast.browser.test.tsx	the room a toast takes at the page's end a page about as tall as the screen (800px) clears it too	B-2539
+apps/web/app/routes/app/groups/timeline/timelineSheetUrls.browser.test.tsx	the add sheet + → Symptom goes to new/symptom with the filters; Back, Cancel, Escape and a save each close it onto the same scroll, pages and filters, leaving no sheet behind	B-2621

@@ -20,7 +20,7 @@ describe("entryHeading", () => {
   });
 
   it("names the kind on a draft without a title, apart from a stored one", () => {
-    for (const label of ["Note", "Event"]) {
+    for (const label of ["Note", "Event", "Lab results"]) {
       const draft = entryHeading(label, null, true);
       expect(draft).toContain(label.toLowerCase());
       expect(draft).not.toBe(label);

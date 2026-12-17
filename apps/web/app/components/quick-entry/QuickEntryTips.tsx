@@ -9,11 +9,6 @@ import { useGroup } from "~/lib/app-shell/group";
 import { dismissTips, takeTipsFocus } from "~/lib/assistant/quickEntryTips";
 import { useText } from "~/lib/i18n/useText";
 import { QuickEntryHelpLink } from "./QuickEntryHelpLink";
-import { mark, nodesIn } from "./nodesIn";
-
-/** The prefixes the parser reads for a note and an event (the shorthand the tips name). */
-const NOTE_PREFIX = "n:";
-const EVENT_PREFIX = "e:";
 
 /** How soon after a press on the field, or a Tab, its focus counts as the user's own. */
 const GESTURE_MS = 1000;
@@ -131,16 +126,17 @@ const PLACE = {
 };
 
 /**
- * "Why don't you try": the six example lines (`quickEntryExamples`, naming
- * the group's own provider and medication; a tap puts one in the box; they
- * look like plain links, not Try Jot's chips, by the user's decision), the two shorthands, the
- * commas and, with `hint`, the keyboard's microphone, floating under the field (inside its `relative` wrapper) so nothing
- * below moves; where it is cut short it scrolls inside itself and shows it
- * (`ScrollFade`, B-1404), its X staying in place. A press on it never
- * takes focus from the field. Its words, but the examples, are hidden from screen readers: the
- * box's description says the same (`quickEntryRules`). The cheat sheet's
- * link ends it, after the X, read by screen readers (the press rule leaves its
- * click alone). It fades in like the
+ * The cheat sheet's link, then "Why don't you try": the six example lines
+ * (`quickEntryExamples`, naming the group's own provider and medication; a tap
+ * puts one in the box; they look like plain links, not Try Jot's chips, by the
+ * user's decision) and, with `hint`, the keyboard's microphone. It floats under
+ * the field (inside its `relative` wrapper) so nothing below moves; where it is
+ * cut short it scrolls inside itself and shows it (`ScrollFade`, B-1404), its X
+ * staying in place. A press on it never takes focus from the field. Its words,
+ * but the examples and the link, are hidden from screen readers: the box's
+ * description says the same (`quickEntryRules`). The link comes first,
+ * after the X and clear of it, so a phone needn't scroll to it (B-2623); screen
+ * readers read it (the press rule leaves its click alone). It fades in like the
  * kit's overlays (`motion-overlay`; none under reduced motion).
  *
  * `inFlow` (always when asked for, and in the quick entry sheet): it covers
@@ -195,6 +191,7 @@ export function QuickEntryTips({
         <IconButton label={asked ? c("kit.close") : t("tips.hide")} icon={X} onPress={onClose} hitArea />
       </div>
       <ScrollFade className="py-3 pr-12 pl-3">
+        <QuickEntryHelpLink />
         <div className="space-y-2 text-sm">
           <p aria-hidden={wordsHidden} className="font-semibold">
             {t("tips.caption")}
@@ -213,19 +210,12 @@ export function QuickEntryTips({
               </li>
             ))}
           </ul>
-          <p aria-hidden={wordsHidden} className="text-muted">
-            {nodesIn(t("tips.shorthand", { note: mark("note"), event: mark("event") }), {
-              note: <span className="font-mono">{NOTE_PREFIX}</span>,
-              event: <span className="font-mono">{EVENT_PREFIX}</span>,
-            })}
-          </p>
           {hint && (
             <p aria-hidden={wordsHidden} className="text-muted">
               {hint}
             </p>
           )}
         </div>
-        <QuickEntryHelpLink />
       </ScrollFade>
     </div>
   );

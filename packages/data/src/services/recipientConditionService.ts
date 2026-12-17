@@ -32,6 +32,10 @@ import {
   timelineEntryContentZSchema,
   withManagersChange,
   changeTimes,
+  BAD_CONDITION_PROVIDER_MESSAGE,
+  canTreatConditions,
+  LAB_PROVIDER_MESSAGE,
+  PROVIDER_GONE_MESSAGE,
 } from "../db/schema";
 import { isError, newError } from "../errors";
 import {
@@ -56,7 +60,10 @@ import { resolveRecipient } from "./medicationService";
 //
 // Who diagnosed it (`diagnosed_by_id`) and who manages it (`condition_manager`
 // links) must be live providers in the condition's group when set;
-// one deleted later stays, and screens grey it "(removed)". Each manager link
+// one deleted later stays, and screens grey it "(removed)". A lab can't be
+// newly set as either (`canTreatConditions`); one already on the condition
+// stays (its type changed since), a replayed link passes, and `restoreOwn`
+// brings back what was stored. Each manager link
 // or unlink folds into the change entry of its save's time, so one save's
 // links (however many) are one entry with "Managed by: before → after".
 
@@ -64,12 +71,17 @@ export const schemaName = recipientConditionModel.schemaName;
 
 const notFound = () => newError({ code: "recipientConditionService:notFound" });
 
-const providerIssue = (code: "badProvider" | "providerNotFound", path: string, message: string) =>
-  newError({ code: `recipientConditionService:${code}`, meta: { issues: [{ path, message }] } });
-const badProvider = (path: string) =>
-  providerIssue("badProvider", path, "Choose a provider in this care group");
-const providerGone = (path: string) =>
-  providerIssue("providerNotFound", path, "That provider is gone. It may have been deleted.");
+const providerIssue = (
+  code: "badProvider" | "providerNotFound" | "labProvider",
+  path: string,
+  message: string,
+) => newError({ code: `recipientConditionService:${code}`, meta: { issues: [{ path, message }] } });
+const badProvider = (path: string) => providerIssue("badProvider", path, BAD_CONDITION_PROVIDER_MESSAGE);
+const providerGone = (path: string) => providerIssue("providerNotFound", path, PROVIDER_GONE_MESSAGE);
+
+/** The refusal (on `path`) of a provider newly set whose type can't diagnose or manage, or null. */
+const refuseLab = (provider: { type: string }, path: string) =>
+  canTreatConditions(provider.type) ? null : providerIssue("labProvider", path, LAB_PROVIDER_MESSAGE);
 
 /**
  * A live provider in `groupId`, or the refusal (on `path`): `unauthorized`
@@ -240,6 +252,8 @@ export const create = (
     if (data.diagnosedById) {
       const provider = await checkProvider(ctx, tx, data.groupId, data.diagnosedById, "diagnosedById");
       if (isError(provider)) return provider;
+      const lab = refuseLab(provider, "diagnosedById");
+      if (lab) return lab;
     }
 
     const created = await recipientConditionModel.create({
@@ -290,6 +304,8 @@ export const update = (
     if (diagnosedById && diagnosedById.toLowerCase() !== before.diagnosedById?.toLowerCase()) {
       const provider = await checkProvider(ctx, tx, before.groupId, diagnosedById, "diagnosedById");
       if (isError(provider)) return provider;
+      const lab = refuseLab(provider, "diagnosedById");
+      if (lab) return lab;
     }
 
     const updated = await recipientConditionModel.update({
@@ -557,7 +573,8 @@ export const listManagers = (ctx: ServiceContext, conditionId: string) =>
 /**
  * Say a provider manages a condition (writers). Both must be live and in
  * `groupId`. Linking a pair that's already linked returns the existing link
- * (a replay) and records nothing.
+ * (a replay) and records nothing, even if the provider is a lab by now; a new
+ * link to a lab is refused.
  */
 export const linkManager = (
   ctx: ServiceContext,
@@ -580,6 +597,8 @@ export const linkManager = (
     const existing = await conditionManagerModel.getById(id, { ...ctx, tx });
     if (isError(existing)) return existing;
     if (existing) return existing;
+    const lab = refuseLab(provider, "managedBy");
+    if (lab) return lab;
 
     const before = await managerRefs(tx, conditionId);
     if (isError(before)) return before;

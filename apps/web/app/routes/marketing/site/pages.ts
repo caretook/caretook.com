@@ -99,6 +99,10 @@ export const MARKETING_LINKS = {
   join: "/join",
   /** The waitlist dialog, open over home. */
   waitlist: "/#waitlist",
+  /** The demo site (deployEnv.test.ts asserts it is `TARGET_HOSTS.demo`). */
+  demo: "https://demo.caretook.com",
+  /** The main site, from the demo (deployEnv.test.ts asserts it is `TARGET_HOSTS.production`). */
+  mainSite: "https://caretook.com",
 } as const;
 
 /** The waitlist dialog over home in a language (English home's for a language home isn't written in). */

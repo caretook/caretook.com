@@ -8,7 +8,7 @@ import { content as privacy } from "../privacy/content";
 import { contentEs as privacyEs } from "../privacy/content.es";
 import { content as terms } from "../terms/content";
 import { contentEs as termsEs } from "../terms/content.es";
-import { MARKETING_PAGES } from "../site/pages";
+import { MARKETING_LINKS, MARKETING_PAGES } from "../site/pages";
 import { TOC_MIN_SECTIONS, formatLegalDate, inlineParts } from "./legal";
 import type { LegalPageContent } from "./legal";
 
@@ -67,7 +67,8 @@ describe.each(PAGES)("%s content", (name, page) => {
     );
     for (const part of texts.flatMap(inlineParts)) {
       if (typeof part === "string") continue;
-      const [path, hash] = part.href.split("#");
+      // The demo serves the same pages at its own address.
+      const [path, hash] = part.href.replace(MARKETING_LINKS.demo, "").split("#");
       if (path) expect(internalPaths).toContain(path);
       if (hash) expect(path ? anchors[path] : page.sections.map((s) => s.id)).toContain(hash);
     }
@@ -92,6 +93,9 @@ describe("compliance coverage", () => {
       expect(text(healthData)).toMatch(point);
     }
     expect(text(terms)).toMatch(/medical advice/i);
+    // The AI company staff may use is named wherever the service providers are.
+    for (const page of [privacy, privacyEs, healthData, healthDataEs])
+      expect(text(page)).toMatch(/"Anthropic: /);
   });
 });
 
@@ -187,7 +191,13 @@ describe("finished pages", () => {
     {
       name: "privacy",
       pages: [privacy, privacyEs],
-      gone: [/permanently removed/i, /(elimina|borra) de forma permanente/i],
+      gone: [
+        /permanently removed/i,
+        /(elimina|borra) de forma permanente/i,
+        // Staff may use AI on messages and reports, so only care records are free of it.
+        /use AI on your information/i,
+        /usa IA con tu información/i,
+      ],
     },
     {
       // Use alone never accepts a change.
@@ -248,6 +258,9 @@ describe("inlineParts", () => {
       ".",
     ]);
     expect(inlineParts("[Jump](#consent)")).toEqual([{ text: "Jump", href: "#consent" }]);
+    expect(inlineParts("[The demo](https://demo.caretook.com/privacy)")).toEqual([
+      { text: "The demo", href: "https://demo.caretook.com/privacy" },
+    ]);
     expect(inlineParts("[External](https://example.com)")).toEqual(["[External](https://example.com)"]);
   });
 });

@@ -270,6 +270,26 @@ describe("on the timeline", () => {
   });
 });
 
+test("a dose shows its medication's own icon, type and all; a removed medication's dose the kind's (B-2510)", async () => {
+  const typed = fx.medication({ name: "Melatonin", strength: "3 mg", type: "supplement" });
+  const gone = fx.medication({ name: "", strength: null, dose: null, deletedAt: at(daysAgo(0, 7)) });
+  const dose = (medicationId: string, amount: string) =>
+    fx.dose({ medicationId, amount, occurredAt: at(daysAgo(1, 9)) });
+  await open({
+    query: "?kind=dose",
+    fixtures: [doseWorld(), typed, gone, dose(typed.id, "1 gummy"), dose(gone.id, "1 capsule")],
+  });
+  await expect
+    .poll(() =>
+      rowWith("Given 1 gummy")
+        ?.querySelector("[data-dose-icon] [data-medication-type]")
+        ?.getAttribute("data-medication-type"),
+    )
+    .toBe("supplement");
+  expect(rowWith("Given 1 capsule")).toBeTruthy();
+  expect(rowWith("Given 1 capsule")?.querySelector("[data-dose-icon]")).toBeNull();
+});
+
 describe("a deleted medication", () => {
   // Scrubbed as a delete leaves it: no name or strength, its change's summary gone.
   const GONE = fx.medication({ name: "", strength: null, dose: null, deletedAt: at(daysAgo(0, 7)) });

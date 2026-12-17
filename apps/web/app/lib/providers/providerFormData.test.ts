@@ -1,12 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { providerContentZSchema } from "@caretook/data/schema";
-import { issuesForRows, providerFromForm } from "./providerFormData";
+import { PROVIDER_TYPES, providerContentZSchema } from "@caretook/data/schema";
+import { issuesForRows, PROVIDER_TYPE_CHOICES, providerFromForm } from "./providerFormData";
 
 const form = (fields: [string, string][]) => {
   const data = new FormData();
   for (const [k, v] of fields) data.append(k, v);
   return data;
 };
+
+describe("PROVIDER_TYPE_CHOICES", () => {
+  it("offers every provider type once", () => {
+    expect([...PROVIDER_TYPE_CHOICES].sort()).toEqual([...PROVIDER_TYPES].sort());
+  });
+});
 
 describe("providerFromForm", () => {
   it("reads every field, dropping blank phone rows", () => {

@@ -122,8 +122,8 @@ export const basicsValues = (form: FormData): BasicsValues => {
   ) as BasicsValues;
 };
 
-/** The hidden field holding a routine field's value as the form opened with it. */
-export const openedField = (field: RoutineFieldId) => `opened.${field}`;
+/** The hidden field holding a field's value as the form opened with it. */
+export const openedField = (field: string) => `opened.${field}`;
 
 /**
  * The daily routine as the form opened with it, from its hidden fields, or

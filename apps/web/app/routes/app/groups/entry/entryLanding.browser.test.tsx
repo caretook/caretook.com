@@ -37,7 +37,7 @@ const DRAFT: EventDraft = {
   timeZone: "America/Los_Angeles",
 };
 
-const TITLE = () => document.querySelector<HTMLInputElement>("main header input");
+const TITLE = () => document.querySelector<HTMLTextAreaElement>("main header textarea");
 const EDITOR = () => document.querySelector<HTMLElement>(".ProseMirror");
 const HIDDEN = () => document.querySelector<HTMLElement>("[data-landing-field]");
 const button = (name: string) =>

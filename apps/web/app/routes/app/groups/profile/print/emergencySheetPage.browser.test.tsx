@@ -4,7 +4,7 @@ import { condition, fx, medicationPass, TEST_GROUP } from "../../../../../../tes
 import { found } from "../../../../../../test/found";
 import { getByCss } from "../../../../../../test/locators";
 import { appUrls } from "~/lib/app-shell/appUrls";
-import { juneAge, openProfile, PRINT_URL, SAM } from "../profileWorld";
+import { ADDRESS_ID, HOME_ID, juneAge, openProfile, PRINT_URL, rowsFor, SAM } from "../profileWorld";
 
 // The emergency sheet as a page: its own
 // URL (the profile's Print opens the care booklet, which holds it as a page:
@@ -102,8 +102,15 @@ afterEach(async () => {
 
 describe("the emergency sheet", () => {
   test("its URL opens it: the name, birthday, age and day printed, every section in order, the contacts and team; Print calls the browser's print; it links to the care booklet beside Print, never printed", async () => {
-    await openProfile({ url: PRINT_URL, fixtures: WORLD });
+    const device = await openProfile({ url: PRINT_URL, fixtures: WORLD });
     await expect.poll(sheetSections).toEqual(SECTIONS);
+    const home = device.server;
+    home.home = { id: HOME_ID, city: "Springfield", state: "OR" };
+    home.address = { id: ADDRESS_ID, street: "22 Birch Road", zip: "97477" };
+    await device.sync(rowsFor(home, "owner"));
+    await expect
+      .poll(() => sheet()?.querySelector('[data-sheet-section="contact"]')?.textContent)
+      .toMatch(/22 Birch Road\s*Springfield, OR 97477/);
     const field = (f: string) => sheet()!.querySelector(`[data-sheet-field="${f}"]`)?.textContent?.trim();
     expect(field("name")).toBe("June Moreno (Grandma June)");
     expect(field("born")).toBe(`Born June 2, 1940 · ${juneAge()}`);

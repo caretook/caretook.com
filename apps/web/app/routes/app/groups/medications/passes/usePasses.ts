@@ -6,7 +6,7 @@ import type { LocalPass } from "~/lib/medications/medicationPasses.sync";
 import type { IntervalAnchors } from "~/lib/medications/medicationFormData";
 
 import { useMemo } from "react";
-import { useWords } from "~/lib/i18n/useWords";
+import { useZoneNote } from "~/lib/profiles/useZoneNote";
 import { useGroup } from "~/lib/app-shell/group";
 import { passIntervalAnchors } from "~/lib/medications/medicationFormData";
 import { useDueDoses } from "~/lib/medications/dueDoses.sync";
@@ -15,16 +15,11 @@ import { passesQuery, passesWithMedications, toPasses } from "~/lib/medications/
 import { medicationsQuery, toMedications } from "~/lib/medications/medications.sync";
 import { readRows } from "~/lib/timeline/timeline.sync";
 import type { DuePass } from "@caretook/data/schema";
-import {
-  currentRound,
-  isIntervalTiming,
-  scheduleHasPass,
-  scheduleZoneNote,
-  sortPasses,
-} from "@caretook/data/schema";
+import { currentRound, isIntervalTiming, scheduleHasPass, sortPasses } from "@caretook/data/schema";
 
 // The Passes screen's data: the group's live passes in the day's order, each
-// with the current medications in it and every medication's id, read locally (so it works offline) and
+// with the current medications in it, every medication's id and the current
+// scheduled ones that could join it, read locally (so it works offline) and
 // live (another device's change shows without a reload).
 
 export type PassesRows = { passes: PassRow[]; medications: MedicationRow[] };
@@ -53,6 +48,14 @@ export function usePasses(groupId: string, initial: PassesRows) {
       ...row,
       // Any status: a stopped medication's doses answered the pass's rounds too.
       memberIds: medications.filter((m) => scheduleHasPass(m.schedule, row.pass.id)).map((m) => m.id),
+      // What its edit offers to add: current ones at set times, not in it yet.
+      others: medications.filter(
+        (m) =>
+          !m.deletedAt &&
+          m.status === "current" &&
+          m.schedule.type === "scheduled" &&
+          !scheduleHasPass(m.schedule, row.pass.id),
+      ),
     }));
   }, [passRows, medicationRows]);
 }
@@ -74,15 +77,9 @@ export function byRound<Row extends { pass: LocalPass }>(
   ).flatMap(({ id }) => byId.get(id) ?? []);
 }
 
-/** "Times are Los Angeles time", when this device is in another zone than the recipient (the tab and its sheets say it). */
+/** "Times are in Los Angeles time" (or the recipient's place), when this device is in another zone than the recipient (the tab and its sheets say it). */
 export function usePassZoneNote() {
-  const group = useGroup();
-  const words = useWords();
-  return scheduleZoneNote(
-    group.recipient?.timeZone ?? null,
-    Intl.DateTimeFormat().resolvedOptions().timeZone,
-    words,
-  );
+  return useZoneNote(useGroup().recipient?.timeZone ?? null);
 }
 
 /**

@@ -16,11 +16,11 @@ import { useOnline } from "~/lib/sync/useOnline";
 import { PROFILE_SHEET_STATE } from "./profileSheet";
 
 // The writers' sections: the recipient's Contact (phones with
-// call and text, email, address with maps) and Insurance (each plan by rank,
+// call and text, email) and Insurance (each plan by rank,
 // with a call action), from the synced details row. The page shows them only
 // to owners, admins and caretakers; a viewer's device never has the data.
 
-/** The recipient's phones, email and address, as links. */
+/** The recipient's phones and email, as links. */
 export function ContactSection({
   groupId,
   name,
@@ -33,7 +33,7 @@ export function ContactSection({
   canEdit: boolean;
 }) {
   const t = useText(profilePages);
-  const lines = memberContactLines(name, details, useWords());
+  const lines = memberContactLines(name, { ...details, address: null }, useWords());
   return (
     <Section
       id="contact"

@@ -1,4 +1,3 @@
-import type { DaySummaryMode } from "@caretook/data/schema";
 import type { DaySummary, SummaryPart } from "./daySummary";
 
 import { timeline } from "@caretook/data/i18n";
@@ -50,26 +49,20 @@ function PartText({ part }: { part: SummaryPart }) {
  * Parts are bare text inside their line (no element per part), so an
  * event's title never matches on its own; a symptom's score is the exception,
  * drawn as the compact severity badge. The expanded state isn't
- * remembered. `mode` (the viewer's setting) picks the line: `highlights`
- * shows only what stands out, `full` everything; the expanded lines are
- * always the full breakdown. Nothing for a day with nothing to show in the
- * mode (the caller renders nothing at all when it's `off`).
+ * remembered. The line shows only what stands out (`highlights`); the
+ * expanded lines are always the full breakdown. Nothing for a day with
+ * nothing that stands out (the caller renders nothing at all while the
+ * viewer's setting is off).
  */
-export function DaySummaryLine({
-  summary,
-  mode = "highlights",
-}: {
-  summary: DaySummary | undefined;
-  mode?: Exclude<DaySummaryMode, "off">;
-}) {
+export function DaySummaryLine({ summary }: { summary: DaySummary | undefined }) {
   const t = useText(timeline);
   const [expanded, setExpanded] = useState(false);
   const id = useId();
-  const parts = mode === "full" ? summary?.parts : summary?.highlights;
+  const parts = summary?.highlights;
   if (!summary || !parts?.length) return null;
 
   return (
-    <div className="pt-0.5" data-day-summary>
+    <div className="pt-2" data-day-summary>
       <button
         type="button"
         className="text-muted hover:text-base-content motion-colors flex w-full min-w-0 cursor-pointer items-center gap-1 rounded text-left text-sm"

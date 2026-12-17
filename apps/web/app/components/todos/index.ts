@@ -4,7 +4,17 @@
 export { TodoTick, waitsOnSubtasks } from "./TodoTick";
 export type { TodoTickProgress, TodoTickWho } from "./TodoTick";
 export { useTodoTick } from "./useTodoTick";
+export {
+  allDone,
+  asTicked,
+  hasTicked,
+  useArriveTo,
+  useFoldFrom,
+  useTickHold,
+  withTicked,
+} from "./useTickHold";
 export { LinkedTodos } from "./LinkedTodos";
+export { useLinkedTodos } from "./useLinkedTodos";
 export { TodoRepeatMark } from "./TodoRepeatMark";
 export { TodoPartOf, TodoProgressMark } from "./TodoTreeMarks";
 export { TodoRow } from "./TodoRow";
@@ -14,5 +24,4 @@ export { TodoTree } from "./TodoTree";
 export { focusNearRow } from "./focusNearTodo";
 export { mayAddSubtask, mayAddTodo, TodoQuickAdd } from "./TodoQuickAdd";
 export type { QuickAddLink, QuickAddParent } from "./TodoQuickAdd";
-export { useQuickAddChains } from "./useQuickAddChains";
 export { LinkToBox } from "./LinkToBox";

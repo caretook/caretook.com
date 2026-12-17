@@ -1,3 +1,9 @@
+import {
+  BAD_CONDITION_PROVIDER_MESSAGE,
+  LAB_PROVIDER_MESSAGE,
+  PROVIDER_GONE_MESSAGE,
+} from "../db/schema/providers/provider";
+
 export const PROFILES_ERRORS = {
   "careRecipientService:invalidTimeZone": {
     message: "The care recipient needs a valid time zone",
@@ -22,6 +28,10 @@ export const PROFILES_ERRORS = {
   "careRecipientDetailsService:managersOnly": {
     message: "Only owners and admins can change emergency contacts",
     statusCode: 403,
+  },
+  "careRecipientHomeService:invalid": {
+    message: "Check the form and try again",
+    statusCode: 400,
   },
   "emergencyContactService:invalid": {
     message: "Check the emergency contacts and try again",
@@ -107,11 +117,15 @@ export const PROFILES_ERRORS = {
     statusCode: 400,
   },
   "recipientConditionService:badProvider": {
-    message: "Choose a provider in this care group",
+    message: BAD_CONDITION_PROVIDER_MESSAGE,
+    statusCode: 400,
+  },
+  "recipientConditionService:labProvider": {
+    message: LAB_PROVIDER_MESSAGE,
     statusCode: 400,
   },
   "recipientConditionService:providerNotFound": {
-    message: "That provider is gone. It may have been deleted.",
+    message: PROVIDER_GONE_MESSAGE,
     statusCode: 404,
   },
   "recipientConditionService:managerNotInGroup": {

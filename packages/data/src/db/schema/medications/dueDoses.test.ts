@@ -230,6 +230,62 @@ describe("dueDoses", () => {
     expect(result.slots.map((s) => `${s.medication.id} ${s.time}`)).toEqual(["a 08:00", "a 20:00"]);
   });
 
+  it("has no doses before a start day after the add, whenever its started entry is dated, and has them from it", () => {
+    // Added at 07:00 on the 19th, starting the 21st; its "started" entry at the
+    // add (a device's copy the server dated on arrival) or not read at all.
+    const createdAt = "2026-11-19T15:00:00.000Z";
+    const clock = med({ id: "c", createdAt, startedOn: "2026-11-21" });
+    const every6h = med({
+      id: "i",
+      createdAt,
+      startedOn: "2026-11-21",
+      schedule: { type: "interval", everyMinutes: 360, from: "due", startsAt: createdAt },
+    });
+    const started = (medicationId: string) => ({
+      id: `started-${medicationId}`,
+      occurredAt: createdAt,
+      details: { medicationId, change: "started" },
+    });
+    const at = (medications: DueMedication[], now: string, changes = [started("c"), started("i")]) => {
+      const result = dueDoses({
+        lastAnswers: [],
+        medications,
+        doses: [],
+        changes,
+        now: new Date(now),
+        timeZone: LA,
+      });
+      return [...result.yesterday, ...result.slots].map((s) => `${s.medication.id} ${s.day} ${s.time}`);
+    };
+    for (const changes of [undefined, []]) {
+      expect(at([clock, every6h], "2026-11-19T20:00:00Z", changes)).toEqual([]);
+      expect(at([clock, every6h], "2026-11-20T20:00:00Z", changes)).toEqual([]);
+      // Noon on the start day: the interval's 07:00 and its next, the clock's two.
+      expect(at([clock, every6h], "2026-11-21T20:00:00Z", changes)).toEqual([
+        "i 2026-11-21 07:00",
+        "c 2026-11-21 08:00",
+        "i 2026-11-21 13:00",
+        "c 2026-11-21 20:00",
+      ]);
+    }
+    // Moved back to the 20th: due from then, still not before the add.
+    const earlier = [clock, every6h].map((m) => ({ ...m, startedOn: "2026-11-20" }));
+    expect(at(earlier, "2026-11-20T20:00:00Z")).toEqual([
+      "i 2026-11-20 07:00",
+      "c 2026-11-20 08:00",
+      "i 2026-11-20 13:00",
+      "c 2026-11-20 20:00",
+    ]);
+    const before = [clock, every6h].map((m) => ({ ...m, startedOn: "2026-11-15" }));
+    // Started before the add: nothing yesterday, today's from 07:00.
+    expect(at(before, "2026-11-19T20:00:00Z")).toEqual([
+      "i 2026-11-19 07:00",
+      "c 2026-11-19 08:00",
+      "i 2026-11-19 13:00",
+      "c 2026-11-19 20:00",
+    ]);
+  });
+
   it("counts today's given as-needed doses against the maximum", () => {
     const prn = med({ id: "p", schedule: { type: "asNeeded", maxPerDay: 3 } });
     const open = med({ id: "q", schedule: { type: "asNeeded" } });

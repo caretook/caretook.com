@@ -15,7 +15,7 @@ import {
   Sun,
   Users,
 } from "lucide-react";
-import { useState } from "react";
+import { memo, useState } from "react";
 import { useReportProblem } from "~/components/problem-report";
 import { ConfirmDialog, Menu, SEPARATOR, UserAvatar } from "~/components/ui";
 import { adminLink } from "~/lib/admin/adminLink";
@@ -41,9 +41,10 @@ const isTheme = (id: string): id is Theme => THEME_ITEMS.some((t) => t.id === id
  * In easy mode (`easy`) it's reduced to Settings, "Report a problem", "Your care groups"
  * (with `severalGroups`: easy mode has no group menu), "Full app" (unless
  * locked) and Sign out. Sign out asks first when changes haven't reached
- * the server (`useSignOut`).
+ * the server (`useSignOut`). Memoized: a frame render with the same `user`,
+ * `easy` and `severalGroups` doesn't render it again.
  */
-export function UserMenu({
+export const UserMenu = memo(function UserMenu({
   user,
   easy,
   severalGroups,
@@ -182,4 +183,4 @@ export function UserMenu({
       {problem.sheet}
     </>
   );
-}
+});

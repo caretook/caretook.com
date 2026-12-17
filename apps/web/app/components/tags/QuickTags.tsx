@@ -1,4 +1,5 @@
 import type { TagTarget } from "@caretook/data/schema";
+import type { TagPickerTarget } from "./TagPickerSheet";
 
 import { tags as tagText } from "@caretook/data/i18n";
 import { canTagRecord } from "@caretook/data/schema";
@@ -32,6 +33,11 @@ type QuickTagsProps = {
   tags?: readonly QuickTag[];
   /** Chips only, whoever's looking (a deleted or unsaved record). */
   readOnly?: boolean;
+  /**
+   * The caller's own `useTagPicker`, whose sheet it renders: for a place that swaps this
+   * control as its first tag comes or its last one goes, under the open picker.
+   */
+  picker?: { ask: (record: TagPickerTarget) => void };
   className?: string;
 };
 
@@ -66,16 +72,17 @@ function QuickTagsView({
   max,
   tags,
   readOnly,
+  picker: given,
   className = "",
 }: QuickTagsProps & { tags: readonly QuickTag[] }) {
   const group = useGroup();
   const t = useText(tagText);
-  const picker = useTagPicker();
+  const own = useTagPicker();
   const [error, setError] = useState<string | null>(null);
   const editable = !readOnly && canTagRecord(group.role, { target, createdBy }, group.userId);
   if (!editable) return <TagChips tags={tags} max={max} className={className} />;
 
-  const pick = () => picker.ask({ target, recordIds: [recordId], label });
+  const pick = () => (given ?? own).ask({ target, recordIds: [recordId], label });
   const remove = async (tag: QuickTag) => {
     setError(null);
     const db = getSync();
@@ -91,27 +98,22 @@ function QuickTagsView({
       toastData: { "data-tag-removed": tag.id },
     });
   };
+  const addButton = (
+    <Button
+      variant="ghost"
+      size="xs"
+      icon={TagPlus}
+      label={t("chips.add")}
+      onClick={pick}
+      aria-haspopup="dialog"
+      data-quick-tag-add=""
+    />
+  );
   return (
     <div className={`relative z-10 w-fit space-y-1 ${className}`} data-quick-tags="">
-      <TagChips
-        tags={tags}
-        max={max}
-        onRemove={(tag) => void remove(tag)}
-        onMore={pick}
-        add={
-          <Button
-            variant="ghost"
-            size="xs"
-            icon={TagPlus}
-            label={t("chips.add")}
-            onClick={pick}
-            aria-haspopup="dialog"
-            data-quick-tag-add=""
-          />
-        }
-      />
+      <TagChips tags={tags} max={max} onRemove={(tag) => void remove(tag)} onMore={pick} add={addButton} />
       {error && <Message tone="error">{error}</Message>}
-      {picker.sheet}
+      {own.sheet}
     </div>
   );
 }

@@ -11,6 +11,8 @@ export const entrySections = defineNamespace("entrySections", {
     prefix: "Place:",
     add: "Add a place",
     from: "from {{provider}}",
+    home: "Home",
+    none: "No saved places",
   },
   repeat: {
     none: "Doesn't repeat",
@@ -33,10 +35,12 @@ export const entrySections = defineNamespace("entrySections", {
     empty: {
       note: "No todos linked to this note.",
       event: "No todos linked to this event.",
+      labResults: "No todos linked to these lab results.",
     },
     remove: {
       note: "Remove “{{title}}” from this note",
       event: "Remove “{{title}}” from this event",
+      labResults: "Remove “{{title}}” from these lab results",
     },
     picker: {
       label: "Find a todo to link",

@@ -61,7 +61,7 @@ describe("the heading", () => {
       el.textContent?.trim(),
     );
     expect(text.some((t) => t?.startsWith("Condensed"))).toBe(true);
-    expect(text.some((t) => t?.startsWith("Highlights"))).toBe(true);
+    expect(text.some((t) => t?.startsWith("On"))).toBe(true);
     expect(text.some((t) => /easy/i.test(t ?? ""))).toBe(false);
     expect(document.querySelector('[role="menu"]')?.textContent).toMatch(/Layout/);
     expect(document.querySelector('[role="menu"]')?.textContent).toMatch(/Day summaries/);
@@ -131,14 +131,25 @@ describe("the + menu", () => {
     expect(menuItems().map((el) => el.textContent?.trim())).toEqual([
       "Note",
       "Event",
+      "Lab results",
       "Dose",
       "Symptom",
+      "Nutrition",
       "Vitals",
     ]);
     await userEvent.click(page.getByRole("menuitem", { name: "Vitals" }));
     await expect
       .poll(() => menuItems().map((el) => el.textContent?.trim()))
-      .toEqual(["Note", "Event", "Dose", "Symptom", "Vitals", ...VITAL_TYPES.map((t) => VITALS[t].label)]);
+      .toEqual([
+        "Note",
+        "Event",
+        "Lab results",
+        "Dose",
+        "Symptom",
+        "Nutrition",
+        "Vitals",
+        ...VITAL_TYPES.map((t) => VITALS[t].label),
+      ]);
     await userEvent.keyboard("{Escape}");
 
     // Every day heading has its own +, named for the day, beside its heading; the timeline header has none.
@@ -230,11 +241,8 @@ describe("a past day's heading (B-999)", () => {
     await expect
       .element(page.getByRole("heading", { level: 3, name: full, exact: true }))
       .toBeInTheDocument();
-    // The copy-link and + labels keep the full label.
+    // The + label keeps the full label.
     const { header } = pastDay();
-    expect(header.querySelector("[data-copy-link] button")?.getAttribute("aria-label")).toBe(
-      `Copy link to ${full}`,
-    );
     expect(plusOf(header)?.getAttribute("aria-label")).toBe(`Add to ${full}`);
 
     const today = page.getByRole("heading", { level: 3, name: "Today", exact: true });

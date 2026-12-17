@@ -6,6 +6,7 @@ import { createGroup, createWorld, ok } from "../../test/fixtures";
 import { SYSTEM_USER } from "../constants";
 import { withTransaction } from "../db";
 import { isError } from "../errors";
+import { siblingOrder } from "../domain/todos/todoTree";
 import { todoModel } from "../models";
 import { todoService } from ".";
 
@@ -260,7 +261,7 @@ describe("todoService: the rollup and the cascading delete", () => {
       expect(codeOf(await todoService.complete(who.ctx, top.id))).toBe("todoService:openSubtasks");
     expect(await stateOf(u.owner.ctx, top.id)).toMatchObject({ done: false });
 
-    // Its subtasks done, the parent stays open; a hand tick goes through.
+    // Its steps done, the parent stays open; a hand tick goes through.
     ok(await todoService.complete(u.caretaker.ctx, open.id));
     expect(await stateOf(u.owner.ctx, top.id)).toMatchObject({ done: false });
     ok(await todoService.complete(u.viewer.ctx, top.id));
@@ -448,5 +449,65 @@ describe("todoService: subtask due dates", () => {
     // A writer's edit of it, even a title-only one, is clamped.
     ok(await todoService.update(u.caretaker.ctx, sub.id, { title: "Walk the dog early" }));
     expect(await dueOf(u.owner.ctx, sub.id)).toEqual({ dueOn: TUESDAY, dueTime: null });
+  });
+});
+
+describe("todoService: step order", () => {
+  /** The steps under `parentId` as the tree shows them. */
+  const shown = async (parentId: string) => {
+    const rows = ok(
+      await todoModel.list({ authUser: SYSTEM_USER, filter: { parentId: { type: "eq", value: parentId } } }),
+    );
+    return siblingOrder(rows.data).map((t) => t.title);
+  };
+
+  it("puts new steps last; moving one up swaps it with the one above", async () => {
+    const { u, input, addTodo } = await setup();
+    const top = await addTodo();
+    // Two steps from before steps were ordered (no position), dated out of order.
+    const late = ok(
+      await todoService.create(u.caretaker.ctx, input({ title: "Book a ride", parentId: top.id })),
+    )!;
+    const early = ok(
+      await todoService.create(u.caretaker.ctx, input({ title: "Pack a bag", parentId: top.id })),
+    )!;
+    await withTransaction(async (tx) => {
+      for (const [id, dueOn] of [
+        [late.id, "2026-11-30"],
+        [early.id, "2026-11-20"],
+      ] as const)
+        ok(
+          await todoModel.update({
+            authUser: SYSTEM_USER,
+            tx,
+            filter: { id: { type: "eq", value: id } },
+            data: { position: null, dueOn },
+          }),
+        );
+    });
+    const added = ok(
+      await todoService.create(u.owner.ctx, input({ title: "Find the charger", parentId: top.id })),
+    )!;
+    expect(await shown(top.id)).toEqual(["Pack a bag", "Book a ride", "Find the charger"]);
+
+    expect(ok(await todoService.move(u.caretaker.ctx, added.id, "up"))).toMatchObject({ position: 2 });
+    expect(await shown(top.id)).toEqual(["Pack a bag", "Find the charger", "Book a ride"]);
+    // First already: nothing moves.
+    ok(await todoService.move(u.caretaker.ctx, early.id, "up"));
+    expect(await shown(top.id)).toEqual(["Pack a bag", "Find the charger", "Book a ride"]);
+  });
+
+  it("refuses a move by a role that can't edit todos", async () => {
+    const { u, input, addTodo } = await setup();
+    const top = await addTodo();
+    ok(await todoService.create(u.caretaker.ctx, input({ title: "Pack a bag", parentId: top.id })));
+    const second = ok(
+      await todoService.create(u.caretaker.ctx, input({ title: "Book a ride", parentId: top.id })),
+    )!;
+
+    expect(codeOf(await todoService.move(u.viewer.ctx, second.id, "up"))).toBe("todoService:completionOnly");
+    expect(codeOf(await todoService.place(u.viewer.ctx, second.id, 1))).toBe("todoService:completionOnly");
+    expect(codeOf(await todoService.move(u.outsider.ctx, second.id, "up"))).toBe("todoService:notFound");
+    expect(await shown(top.id)).toEqual(["Pack a bag", "Book a ride"]);
   });
 });

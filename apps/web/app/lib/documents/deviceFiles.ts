@@ -273,18 +273,79 @@ export const changeKeepList = async (userId: string, id: string, on: boolean) =>
 };
 
 /**
- * `userId`'s kept or waiting file `id` opened: the plain file and preview, or
- * null when this device has neither. Throws when they don't open.
+ * `userId`'s kept record of document `id`, with the id its bytes were sealed
+ * under: a kept copy holds the server's bytes as they are, sealed under
+ * `sealedId` (the document's `sealedIdOf`); a waiting file is this device's
+ * own, sealed under its id. Null when this device has neither.
  */
-export const openKept = async (userId: string, id: string): Promise<OpenedFile | null> => {
-  const record = (await kept(userId, id)) ?? (await getOne<WaitingFile>(WAITING, userId, id));
-  if (!record) return null;
+const keptOrWaiting = async (userId: string, id: string, sealedId: string) => {
+  const keptRecord = await kept(userId, id);
+  if (keptRecord) return { record: keptRecord, sealedId };
+  const waitingRecord = await getOne<WaitingFile>(WAITING, userId, id);
+  return waitingRecord ? { record: waitingRecord, sealedId: id } : null;
+};
+
+/**
+ * `userId`'s kept or waiting file `id` opened: the plain file and preview, or
+ * null when this device has neither. `sealedId`: the id a kept copy was sealed
+ * under (`sealedIdOf`; its own id unless it shares another's bytes). Throws
+ * when they don't open.
+ */
+export const openKept = async (userId: string, id: string, sealedId = id): Promise<OpenedFile | null> => {
+  const found = await keptOrWaiting(userId, id, sealedId);
+  if (!found) return null;
+  const { record } = found;
   const fileKey = await openKey(await ready(), record);
   return {
     mime: record.mime,
-    file: await open(fileKey, record.file, FILE_AAD(id)),
-    preview: record.preview ? await open(fileKey, record.preview, PREVIEW_AAD(id)) : null,
+    file: await open(fileKey, record.file, FILE_AAD(found.sealedId)),
+    preview: record.preview ? await open(fileKey, record.preview, PREVIEW_AAD(found.sealedId)) : null,
   };
+};
+
+/**
+ * `userId`'s kept or waiting file `id`'s preview only: decrypted, or null
+ * when this device has no such record or it has no preview. Never opens the
+ * file. `sealedId` as for `openKept`. Throws when the preview doesn't open.
+ */
+export const openKeptPreview = async (userId: string, id: string, sealedId = id) => {
+  const found = await keptOrWaiting(userId, id, sealedId);
+  if (!found?.record.preview) return null;
+  const fileKey = await openKey(await ready(), found.record);
+  return open(fileKey, found.record.preview, PREVIEW_AAD(found.sealedId));
+};
+
+/** The most decrypted previews held in memory. */
+export const PREVIEW_CACHE_MAX = 200;
+// Decrypted previews by user and document id, oldest first. Memory only.
+const previews = new Map<string, Uint8Array<ArrayBuffer>>();
+const previewKeyOf = (userId: string, id: string) => JSON.stringify([userId, id]);
+
+/** The preview of `userId`'s document `id` opened before, from memory, or undefined. */
+export const rememberedPreview = (userId: string, id: string) => previews.get(previewKeyOf(userId, id));
+
+// Bumped by each `forgetDeviceFiles`, so a preview opened across one isn't held after it.
+let previewsGeneration = 0;
+
+/** The previews' generation now: a load notes it as it starts, for `rememberPreview`. */
+export const previewGeneration = () => previewsGeneration;
+
+/**
+ * Hold `bytes` as `userId`'s document `id`'s preview, unless the device's
+ * files were forgotten since `generation` (the load began before a sign-out);
+ * the oldest go past `PREVIEW_CACHE_MAX`.
+ */
+export const rememberPreview = (
+  userId: string,
+  id: string,
+  bytes: Uint8Array<ArrayBuffer>,
+  generation: number,
+) => {
+  if (generation !== previewsGeneration) return;
+  const key = previewKeyOf(userId, id);
+  previews.delete(key);
+  previews.set(key, bytes);
+  while (previews.size > PREVIEW_CACHE_MAX) previews.delete(previews.keys().next().value!);
 };
 
 /** How many wipes have begun so far: an outbox add notes it as it starts, for `wait`'s `since`. */
@@ -442,6 +503,8 @@ export const markBegun = (userId: string, id: string, begun: NonNullable<Waiting
  * there's nothing to forget.
  */
 export const forgetDeviceFiles = ({ keepWaiting }: { keepWaiting?: true | { of: string } } = {}) => {
+  previewsGeneration += 1;
+  previews.clear();
   if (typeof indexedDB === "undefined") return Promise.resolve();
   wipes.push((userId) => keepWaiting === true || keepWaiting?.of === userId);
   const run = wiped

@@ -66,11 +66,12 @@ export default {
       supplement: "Suplemento",
       other: "Otro",
     },
+    // Short, for the list's sub-pill (B-2502); never "Rx", which reads as an X-ray (radiografía).
     medicationTypeBadge: {
-      prescription: "Receta",
-      otc: "Sin receta",
-      supplement: "Suplemento",
-      other: "Otro",
+      prescription: "Rec",
+      otc: "Libre",
+      supplement: "Sup",
+      other: "?",
     },
     medicationTypeGroup: {
       prescription: "Con receta",
@@ -159,6 +160,8 @@ export default {
       dose: "Dosis",
       medicationChange: "Cambio de medicamento",
       conditionChange: "Cambio de afección",
+      nutrition: "Nutrición",
+      labResults: "Resultados de laboratorio",
     },
     entryKinds: {
       note: "Notas",
@@ -168,9 +171,12 @@ export default {
       dose: "Dosis",
       medicationChange: "Cambios de medicamentos",
       conditionChange: "Cambios de afecciones",
+      nutrition: "Nutrición",
+      labResults: "Resultados de laboratorio",
     },
     quickEntryKind: {
       vital: "Signo vital",
+      nutrition: "Nutrición",
       symptom: "Síntoma",
       dose: "Dosis",
       note: "Nota",
@@ -227,12 +233,14 @@ export default {
       clinician: "Profesional clínico",
       practice: "Consultorio",
       pharmacy: "Farmacia",
+      lab: "Laboratorio",
       other: "Otro contacto",
     },
     providerTypes: {
       clinician: "Profesionales clínicos",
       practice: "Consultorios",
       pharmacy: "Farmacias",
+      lab: "Laboratorios",
       other: "Otros",
     },
     periodType: {
@@ -309,7 +317,7 @@ export default {
       show: "Mostrar",
       author: "Por",
       assignee: "Asignada a",
-      subtasks: "Subtareas",
+      subtasks: "Pasos",
       others: "También activos",
     },
     filterAny: {

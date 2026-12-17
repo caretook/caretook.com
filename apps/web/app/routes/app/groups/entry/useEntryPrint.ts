@@ -5,7 +5,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { PRINT_PARAM } from "~/lib/live-notes/urls";
 import { useLiveQuery } from "~/lib/sync";
-import { documentPreviewQuery, previewRichText, previewText } from "~/lib/live-notes/notes.sync";
+import {
+  documentPreviewQuery,
+  previewRichText,
+  previewText,
+  snapshotText,
+} from "~/lib/live-notes/notes.sync";
 import { entryProvidersQuery, toProviders } from "~/lib/providers/providers.sync";
 
 const NO_PROVIDERS: ProviderRow[] = [];
@@ -22,11 +27,13 @@ export function useEntryPrint(entryId: string, initial: NoteDocParts) {
   const providerRows = useLiveQuery<ProviderRow>(providerQuery.sql, providerQuery.params, NO_PROVIDERS);
   const providers = useMemo(() => toProviders(providerRows), [providerRows]);
 
+  // The snapshot's text stands in for the server's (the loader doesn't read it), so a document with
+  // nothing pending has its text on the first render too, not "" until the live query answers.
   const [initialRows] = useState<NoteDocRow[]>(() => [
     {
       id: entryId,
       snapshot: initial.snapshot,
-      text: null,
+      text: snapshotText(initial.snapshot),
       updates: JSON.stringify(initial.updates.map((u) => u.data)),
     },
   ]);

@@ -4,7 +4,7 @@ import type { SyncDb } from "../sync/index";
 import type { DeviceRow, noteDocuments, timelineEntries } from "../sync/schema";
 import type { LocalQuery } from "../timeline/timeline.sync";
 
-import { entryTodoId } from "@caretook/data/schema";
+import { entryTodoId, NOTE_DOCUMENT_KINDS } from "@caretook/data/schema";
 import { eq } from "drizzle-orm";
 import { refuse } from "../core/api";
 import { timelineEntryTodos } from "../sync/schema";
@@ -18,8 +18,8 @@ import { isTodoWriter } from "@caretook/data/domain";
 // pair offline make one row.
 //
 // Soft-deleting an entry or a todo keeps its link rows; every read here
-// joins live rows only. No kind check: screens show links on notes and
-// events (`NOTE_DOCUMENT_KINDS`).
+// joins live rows only. No kind check: screens show links on notes, events
+// and lab results (`NOTE_DOCUMENT_KINDS`).
 // One live query per list, never one per row.
 
 // ---------------------------------------------------------------------------
@@ -148,16 +148,16 @@ export type LinkableEntryRow = Filled<
 > &
   DeviceRow<typeof noteDocuments, "text">;
 
-/** How many notes and events "Link an entry" reads (newest first). */
+/** How many notes, events and lab results "Link an entry" reads (newest first). */
 export const LINKABLE_ENTRIES_LIMIT = 500;
 
-/** The group's live notes and events this todo doesn't link yet, newest first, with their documents' text. */
+/** The group's live notes, events and lab results this todo doesn't link yet, newest first, with their documents' text. */
 export const linkableEntriesQuery = (groupId: string, todoId: string): LocalQuery => ({
   sql: `SELECT e.id, e.kind, e.title, e.occurred_at, d.text FROM timeline_entry e
         LEFT JOIN note_document d ON d.id = e.id
-        WHERE e.group_id = ? AND e.kind IN ('note', 'event') AND e.deleted_at IS NULL
+        WHERE e.group_id = ? AND e.kind IN (SELECT value FROM json_each(?)) AND e.deleted_at IS NULL
           AND NOT EXISTS (SELECT 1 FROM timeline_entry_todo l WHERE l.entry_id = e.id AND l.todo_id = ?)
         ORDER BY e.occurred_at DESC, e.id DESC
         LIMIT ${LINKABLE_ENTRIES_LIMIT}`,
-  params: [groupId, todoId],
+  params: [groupId, JSON.stringify(NOTE_DOCUMENT_KINDS), todoId],
 });

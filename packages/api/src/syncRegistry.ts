@@ -24,6 +24,7 @@ import {
   recipientAllergyService,
   recipientConditionService,
   seriesRoleService,
+  STARTED_MOVE_METADATA,
   symptomTypeService,
   tagService,
   timelineEntryService,
@@ -34,6 +35,7 @@ import {
   ENTRY_MEMBER_CLAIM_METADATA,
   ENTRY_MEMBER_COPY_METADATA,
   ENTRY_MEMBER_UNDO_FILL_METADATA,
+  ENTRY_PLACE_FILL_METADATA,
   ROLLUP_METADATA,
   SERIES_SENT_METADATA,
   TICK_NEXT_METADATA,
@@ -311,7 +313,7 @@ const TIMELINE_CONTENT: ColumnMap = {
   details: json,
 };
 
-const timelineEntry = softDelete({
+const timelineEntryRow = softDelete({
   service: timelineEntryService,
   errors: "timelineEntryService",
   fixed: { ...GROUP_RECIPIENT, kind: text },
@@ -338,6 +340,8 @@ const timelineEntry = softDelete({
       if (isError(theirs)) return theirs;
       if (theirs) return applied;
     }
+    // A medication's "started" entry moved with its start day: the medication's update moved it here.
+    if (op.metadata === STARTED_MOVE_METADATA) return applied;
     if (data.deleted_at) return remove(ctx, op.id);
     const content = mapped(TIMELINE_CONTENT, data);
     // An Undo of one's own delete, any kind: the same row back, with the
@@ -346,6 +350,17 @@ const timelineEntry = softDelete({
     return Object.keys(content).length === 0 ? applied : update(ctx, op, content);
   },
 });
+
+// A flagged place fill comes before the column checks: whatever else the
+// PATCH carries, it only fills an event's place that is still empty.
+const timelineEntry: UploadEntry = {
+  columns: timelineEntryRow.columns,
+  handle: async (ctx, op) => {
+    if (op.op === "PATCH" && op.metadata === ENTRY_PLACE_FILL_METADATA)
+      return outcome(await timelineEntryService.fillPlace(ctx, op.id, text(op.data?.place)));
+    return timelineEntryRow.handle(ctx, op);
+  },
+};
 
 const provider = softDelete({
   service: providerService,
@@ -531,8 +546,9 @@ const todoRow = softDelete({
   errors: "todoService",
   fixed: GROUP_RECIPIENT,
   content: TODO_CONTENT,
-  // A subtask's parent: on create only; the service checks it.
-  createOnly: { parent_id: text },
+  // A subtask's parent: on create only; the service checks it. A step's
+  // position: on create (none: last), and a PATCH's is its move (`place`).
+  createOnly: { parent_id: text, position: int },
   handled: ["done_at", "repeat_id", "repeat_starts_on"],
   serverSet: ["done_by", "via", "event_id", "claimed"],
   // A repeating todo's later occurrence (its chain is another todo's): the
@@ -583,6 +599,11 @@ const todoRow = softDelete({
     // A tick or reopen decides the repeat on the server (a reopen whose next
     // was edited stops repeating there too), so a device's copy of it is ignored.
     if ("done_at" in data) delete content.repeatRule;
+    // A step's move: its new place, a writer's, as any edit.
+    if ("position" in data) {
+      const placed = await todoService.place(ctx, op.id, int(data.position));
+      if (isError(placed)) return placed;
+    }
     if (Object.keys(content).length > 0) {
       const res = await update(ctx, op, content);
       if (isError(res)) return res;

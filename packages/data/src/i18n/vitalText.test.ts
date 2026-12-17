@@ -17,8 +17,14 @@ const inSpanish = (locale?: string) => wordsOf(serverText("es", { throwOnMissing
 const SPANISH = inSpanish("es-419");
 /** Written with a decimal comma. */
 const SPAIN = inSpanish("es-ES");
-const US: UnitChoices = { temperature: "f", weight: "lb", glucose: "mg/dL", volume: "fl oz" };
-const METRIC: UnitChoices = { temperature: "c", weight: "kg", glucose: "mmol/L", volume: "mL" };
+const US: UnitChoices = { temperature: "f", weight: "lb", glucose: "mg/dL", volume: "fl oz", energy: "kcal" };
+const METRIC: UnitChoices = {
+  temperature: "c",
+  weight: "kg",
+  glucose: "mmol/L",
+  volume: "mL",
+  energy: "kcal",
+};
 const ZONE = "America/Los_Angeles";
 /** Thursday, Nov 19, 2026 at 8:00 in Los Angeles. */
 const NOW = new Date("2026-11-19T16:00:00Z");

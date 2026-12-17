@@ -1,9 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { timelineEntryContentZSchema } from "../schema";
 import { SECOND_GROUP_ENTRIES } from "./secondGroup";
-import { occurredAtOf, SEED_ENTRIES as DEV_FAMILY_ENTRIES, seedContentOf } from "./timelineEntries";
+import {
+  laidEntries,
+  occurredAtOf,
+  SEED_ENTRIES as DEV_FAMILY_ENTRIES,
+  seedContentOf,
+} from "./timelineEntries";
 
-// Every seeded group's entries: Edie's Family's, then Lou's Family's.
+// Every seeded group's entries: All the bells and whistles', then Lou's Family's.
 const SEED_ENTRIES = [...DEV_FAMILY_ENTRIES, ...SECOND_GROUP_ENTRIES];
 
 // Seeds write straight to the table, skipping the service's validation, so
@@ -70,6 +75,30 @@ describe("timeline seed entries", () => {
       }).format(d);
     for (const now of [Date.UTC(2026, 10, 17, 20, 0), Date.UTC(2026, 10, 18, 9, 30)]) {
       expect(hourInLa(occurredAtOf(entry!, now))).toBe("16:00");
+    }
+  });
+
+  it("fill today and yesterday with every everyday kind, today's before 9:00, whatever the hour", () => {
+    const midnight = Date.UTC(2026, 10, 17, 8, 0); // in Los Angeles
+    for (const hour of [0, 5, 9, 14, 23]) {
+      const now = midnight + hour * 60 * 60 * 1000;
+      const laid = laidEntries(now).filter(({ entry }) => !entry.deleted);
+      expect(laid.every(({ occurredAt }) => Date.parse(occurredAt) <= now)).toBe(true);
+      const recent = laid.filter(
+        ({ occurredAt }) => Date.parse(occurredAt) >= midnight - 24 * 60 * 60 * 1000,
+      );
+      expect([...new Set(recent.map(({ entry }) => entry.kind))].sort()).toEqual([
+        "event",
+        "note",
+        "nutrition",
+        "symptom",
+        "vital",
+      ]);
+      const today = recent.filter(({ occurredAt }) => Date.parse(occurredAt) >= midnight);
+      expect(today.length > 0).toBe(hour >= 9);
+      expect(today.every(({ occurredAt }) => Date.parse(occurredAt) < midnight + 9 * 60 * 60 * 1000)).toBe(
+        true,
+      );
     }
   });
 });

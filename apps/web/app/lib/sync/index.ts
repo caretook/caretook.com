@@ -5,7 +5,7 @@ import type { Computed } from "./deviceRow";
 import type * as SearchModuleNs from "../search/search.sync";
 
 import sqliteWasm from "@journeyapps/wa-sqlite/dist/wa-sqlite-async.wasm?url";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { clearRemembered } from "./remembered";
 import { advanceStartup, resetStartup } from "./startup";
 
@@ -480,6 +480,24 @@ export const latestLiveRows = <T>(sql: string, params: unknown[]): T[] | undefin
   (watches.get(JSON.stringify([sql, params]))?.rows as T[] | null | undefined) ?? undefined;
 
 /**
+ * A watch's answer taken into a live query's state. Rows the same as those
+ * shown (`sameRows`: a first answer repeating what the loader read, or a
+ * restored window's kept rows) keep the shown array, so what's built from it
+ * (by identity: memos, memoized rows) isn't built or rendered again; an
+ * answer that changes nothing at all changes no state. An empty answer is
+ * always taken: an empty `initial` may be a marker for "not answered yet"
+ * (`useLoadedRecordTags`).
+ */
+export const keepSame = <S extends { rows: T[]; key: string | null }, T>(
+  state: S,
+  rows: T[],
+  key: string,
+): S => {
+  if (state.rows.length === 0 || !sameRows(state.rows, rows)) return { ...state, rows, key };
+  return state.key === key ? state : { ...state, key };
+};
+
+/**
  * Rows of a local query, kept up to date as the database changes (local
  * writes, or other members' changes arriving through sync). `initial` is
  * what the loader read, shown until the watch reports.
@@ -504,7 +522,7 @@ export const useLiveQuery = <T>(sql: string, params: unknown[], initial: T[]): T
     setState(current);
   }
 
-  useEffect(() => watchLiveQuery<T>(key, (rows) => setState((s) => ({ ...s, rows, key }))), [key]);
+  useEffect(() => watchLiveQuery<T>(key, (rows) => setState((s) => keepSame(s, rows, key))), [key]);
 
   return current.rows;
 };
@@ -540,48 +558,174 @@ const toState = (s: SyncStatus, counts: Counts): SyncState => ({
 const COUNTS_SQL = `SELECT (SELECT count(*) FROM ps_crud) AS waiting,
   (SELECT count(DISTINCT line_key) FROM unsaved_change) AS notSaved`;
 
+/** One open database's sync state, shared by every reader (`useSyncState`). */
+type SyncStore = {
+  subscribe: (onChange: () => void) => () => void;
+  /** The latest state (null until PowerSync's status is read); a new object only when a field changes. */
+  snapshot: () => SyncState | null;
+};
+
+const sameState = (a: SyncState, b: SyncState) =>
+  (Object.keys(a) as (keyof SyncState)[]).every((key) => Object.is(a[key], b[key]));
+
 /**
- * PowerSync's connection state and the counts, for the header's indicator.
- * The counts are watched, and read again on each status change too (B-1900):
- * a watch misses rows leaving `ps_crud` through a DELETE that SQLite runs as a
- * truncate (no WHERE), which reports no change, while an upload's end always
- * changes the status.
+ * The sync state of the database `source` opens: one status listener and one
+ * counts watch, started with the first subscriber and stopped after the last
+ * (the state is forgotten then, so a later first subscriber starts from null,
+ * not from stale counts). The counts are watched, and read again on each
+ * status change too (B-1900): a watch misses rows leaving `ps_crud` through a
+ * DELETE that SQLite runs as a truncate (no WHERE), which reports no change,
+ * while an upload's end always changes the status.
  */
-export const useSyncState = (): SyncState | null => {
-  const [status, setStatus] = useState<SyncStatus | null>(null);
-  const [counts, setCounts] = useState<Counts>({ waiting: 0, notSaved: 0 });
-  useEffect(() => {
+const createSyncStore = (source: Promise<SyncDb>): SyncStore => {
+  const listeners = new Set<() => void>();
+  let state: SyncState | null = null;
+  let status: SyncStatus | null = null;
+  let counts: Counts = { waiting: 0, notSaved: 0 };
+  let stop: (() => void) | null = null;
+  const publish = () => {
+    if (!status) return;
+    const next = toState(status, counts);
+    if (state && sameState(state, next)) return;
+    state = next;
+    for (const listener of [...listeners]) listener();
+  };
+  const start = () => {
     let dispose: (() => void) | undefined;
     const controller = new AbortController();
-    void current?.then((db) => {
-      if (controller.signal.aborted) return;
-      const onCounts = (rows: readonly Computed<Partial<Counts>>[] | undefined) => {
-        if (controller.signal.aborted) return;
-        const row = rows?.[0];
-        setCounts({ waiting: Number(row?.waiting ?? 0), notSaved: Number(row?.notSaved ?? 0) });
-      };
-      const onError = (error: unknown) => console.error("Local query failed", error);
-      setStatus(db.powersync.currentStatus);
-      dispose = db.powersync.registerListener({
-        statusChanged: (next) => {
-          setStatus(next);
-          void db.powersync.getAll<Computed<Partial<Counts>>>(COUNTS_SQL).then(onCounts, onError);
-        },
-      });
-      db.powersync.watch(
-        COUNTS_SQL,
-        [],
-        {
-          onResult: (result) => onCounts(result.rows?._array),
-          onError,
-        },
-        { signal: controller.signal, throttleMs: 30 },
-      );
-    });
-    return () => {
+    stop = () => {
       controller.abort();
       dispose?.();
     };
-  }, []);
-  return status ? toState(status, counts) : null;
+    void source.then(
+      (db) => {
+        if (controller.signal.aborted) return;
+        const onCounts = (rows: readonly Computed<Partial<Counts>>[] | undefined) => {
+          if (controller.signal.aborted) return;
+          const row = rows?.[0];
+          counts = { waiting: Number(row?.waiting ?? 0), notSaved: Number(row?.notSaved ?? 0) };
+          publish();
+        };
+        const onError = (error: unknown) => console.error("Local query failed", error);
+        status = db.powersync.currentStatus;
+        publish();
+        dispose = db.powersync.registerListener({
+          statusChanged: (next) => {
+            if (controller.signal.aborted) return;
+            status = next;
+            publish();
+            void db.powersync.getAll<Computed<Partial<Counts>>>(COUNTS_SQL).then(onCounts, onError);
+          },
+        });
+        db.powersync.watch(
+          COUNTS_SQL,
+          [],
+          {
+            onResult: (result) => onCounts(result.rows?._array),
+            onError,
+          },
+          { signal: controller.signal, throttleMs: 30 },
+        );
+      },
+      (error: unknown) => console.error("Couldn't open the local database for the sync status", error),
+    );
+  };
+  return {
+    subscribe: (onChange) => {
+      // Its own function, so the same callback subscribed twice counts twice.
+      const listener = () => onChange();
+      listeners.add(listener);
+      if (listeners.size === 1) start();
+      return () => {
+        if (!listeners.delete(listener) || listeners.size > 0) return;
+        stop?.();
+        stop = null;
+        state = null;
+        status = null;
+        counts = { waiting: 0, notSaved: 0 };
+      };
+    },
+    snapshot: () => state,
+  };
+};
+
+/** The stores, by the open database's promise (`current`): a new database gets a new store. */
+const syncStores = new WeakMap<Promise<SyncDb>, SyncStore>();
+
+const syncStoreOf = (source: Promise<SyncDb> | null): SyncStore | null => {
+  if (!source) return null;
+  let store = syncStores.get(source);
+  if (!store) {
+    store = createSyncStore(source);
+    syncStores.set(source, store);
+  }
+  return store;
+};
+
+const subscribeToNothing = () => () => undefined;
+const noSyncState = () => null;
+
+/** Whether two selected values are the same: `Object.is`, or for plain objects, each field `Object.is`. */
+const sameSelected = (a: unknown, b: unknown): boolean => {
+  if (Object.is(a, b)) return true;
+  if (typeof a !== "object" || typeof b !== "object" || !a || !b || Array.isArray(a) || Array.isArray(b))
+    return false;
+  const x = a as Record<string, unknown>;
+  const y = b as Record<string, unknown>;
+  const keys = Object.keys(x);
+  return keys.length === Object.keys(y).length && keys.every((key) => key in y && Object.is(x[key], y[key]));
+};
+
+/**
+ * A reader's selection, kept between renders: the same state and selector
+ * give the same value, and a selection `sameSelected` as the last gives the
+ * last (so the reader doesn't re-render). A reader switching selectors (one
+ * named function for another) gets the new one's at once, not after the next
+ * state change.
+ */
+const selectionCache = <T>() => {
+  let read = false;
+  let lastState: SyncState | null = null;
+  let lastSelect: ((s: SyncState) => T) | undefined;
+  let value: T | null = null;
+  return (s: SyncState | null, select: ((s: SyncState) => T) | undefined): T | null => {
+    if (read && s === lastState && select === lastSelect) return value;
+    const next = s === null ? null : select ? select(s) : (s as T);
+    if (!read || !sameSelected(value, next)) value = next;
+    read = true;
+    lastState = s;
+    lastSelect = select;
+    return value;
+  };
+};
+
+/**
+ * PowerSync's connection state and the counts (`SyncState`), for the
+ * header's indicator and the frame; null until known (and with no database
+ * open, and on the server). Every reader of a database shares one store (one
+ * status listener, one counts watch). With `select`, the reader gets (and
+ * re-renders for) only what it picks: `useSyncState((s) => s.waiting)`.
+ * A selection that is an object is compared field by field.
+ */
+export function useSyncState(): SyncState | null;
+export function useSyncState<T>(select: (s: SyncState) => T): T | null;
+export function useSyncState<T>(select?: (s: SyncState) => T): T | null {
+  const store = syncStoreOf(current);
+  const [selection] = useState(selectionCache<T>);
+  return useSyncExternalStore(
+    store ? store.subscribe : subscribeToNothing,
+    () => selection(store ? store.snapshot() : null, select),
+    noSyncState,
+  );
+}
+
+/**
+ * The sync state as it is when the returned function is called (a tap), for
+ * a reader that needs it only then: it keeps the store running but never
+ * re-renders its component.
+ */
+export const useSyncStateReader = (): (() => SyncState | null) => {
+  const store = syncStoreOf(current);
+  useEffect(() => store?.subscribe(() => undefined), [store]);
+  return useCallback(() => store?.snapshot() ?? null, [store]);
 };

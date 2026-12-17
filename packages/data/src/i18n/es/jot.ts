@@ -67,8 +67,6 @@ export default {
     tips: {
       caption: "Prueba con esto",
       hide: "Ocultar estos consejos para siempre",
-      shorthand:
-        "{{note}} para una nota, {{event}} para un evento. Las comas, “y”, “&” y “+” registran varias cosas a la vez cuando cada parte es un registro propio; una línea sin ellas también se divide donde empieza cada registro.",
     },
     card: {
       add: "Agregar {{label}}: {{title}}",
@@ -80,6 +78,7 @@ export default {
       instead: "Mejor {{title}}",
       makeIt: {
         vital: "Guardar como signo vital",
+        nutrition: "Guardar como comida o bebida",
         symptom: "Guardar como síntoma",
         dose: "Guardar como dosis",
         note: "Guardar como nota",

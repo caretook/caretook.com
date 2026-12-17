@@ -19,8 +19,7 @@ import { loadPlaceRows, usePlaceChoices } from "~/lib/care-periods/placeChoices"
 import { useClosePeriodSheet } from "../periodSheet";
 import { carePeriods } from "@caretook/data/i18n";
 import { useLanguage, useText } from "~/lib/i18n/useText";
-import { useWords } from "~/lib/i18n/useWords";
-import { scheduleZoneNote } from "@caretook/data/schema";
+import { useZoneNote } from "~/lib/profiles/useZoneNote";
 
 // Shared by web + native. `periods/:periodId/edit`: the edit sheet, over the
 // periods page (opened from a period's page, which it goes back to). The same
@@ -85,11 +84,10 @@ export default function EditPeriodSheet({ loaderData, params }: Route.ComponentP
   const close = useClosePeriodSheet();
   const t = useText(carePeriods);
   const language = useLanguage();
-  const words = useWords();
   const group = useGroup();
   const providers = usePlaceChoices(params.groupId, loaderData.placeRows);
   const timeZone = group.recipient?.timeZone ?? "UTC";
-  const zoneNote = scheduleZoneNote(timeZone, Intl.DateTimeFormat().resolvedOptions().timeZone, words);
+  const zoneNote = useZoneNote(timeZone);
 
   // Deleted while open (on another device): the page it came from is gone too, so the list.
   const query = carePeriodQuery(params.periodId);

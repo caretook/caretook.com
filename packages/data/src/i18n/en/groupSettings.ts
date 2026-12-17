@@ -41,8 +41,7 @@ export const groupSettings = defineNamespace("groupSettings", {
       none: "This care group has no care recipient yet.",
       timeZone: "Time zone",
       timeZoneHelp: "Medication times follow this zone.",
-      notSet: "Not set",
-      useDevice: "Use this device's ({{zone}})",
+      locationNote: "Change it in <location>{{name}}'s location</location>.",
       // The link goes to the recipient's profile, with an icon before its words.
       profileNote: "{{name}}'s name, birthday and details are on <profile>{{name}}'s profile</profile>.",
     },

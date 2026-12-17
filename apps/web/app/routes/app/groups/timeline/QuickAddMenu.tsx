@@ -20,9 +20,9 @@ import { dayKeyIn, dayStartAt } from "~/lib/timeline/timelineDays";
 /**
  * A day heading's + button ("Add to Today", "Add to Monday, Nov 16"; writers
  * only: `DayHeader` leaves it out for viewers and in easy mode), opening
- * one menu of what can be added: Note, Event, Dose, Symptom, then "Vitals",
- * a group that expands in place to each vital type. Notes and events open their page; doses, symptoms and
- * vitals their add sheet over the timeline (which keeps the scroll position
+ * one menu of what can be added: Note, Event, Lab results, Dose, Symptom, Nutrition, then
+ * "Vitals", a group that expands in place to each vital type. Notes, events and lab results open
+ * their page; doses, symptoms, nutrition and vitals their add sheet over the timeline (which keeps the scroll position
  * and the filters, and carries `SHEET_LINK_STATE`). Today's adds start at
  * now; another day's at 12:00 that day (`dayStartAt`, passed as `?at=`).
  */
@@ -49,8 +49,10 @@ export function QuickAddMenu({ groupId, dayKey, label }: { groupId: string; dayK
   const items: MenuEntry[] = [
     kind("note", () => void navigate(appUrls.newEntry(groupId, "note", { at: startAt() }))),
     kind("event", () => void navigate(appUrls.newEntry(groupId, "event", { at: startAt() }))),
+    kind("labResults", () => void navigate(appUrls.newEntry(groupId, "labResults", { at: startAt() }))),
     kind("dose", () => toSheet(appUrls.newDose(groupId, { search, at: startAt() }))),
     kind("symptom", () => sheet("symptom")),
+    kind("nutrition", () => sheet("nutrition")),
     {
       type: "group",
       id: "vitals",

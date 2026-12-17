@@ -127,7 +127,7 @@ describe("numbers", () => {
     const reading = (words: typeof ENGLISH) =>
       formatReading(
         { type: "temperature", value: 37 },
-        { temperature: "f", weight: "lb", glucose: "mg/dL", volume: "fl oz" },
+        { temperature: "f", weight: "lb", glucose: "mg/dL", volume: "fl oz", energy: "kcal" },
         words,
       );
     expect(reading(inSpanish("es-MX"))).toContain("98.6");

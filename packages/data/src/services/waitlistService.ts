@@ -3,7 +3,7 @@ import type { WaitlistEntryModel } from "../models";
 import type { ServiceContext, ServiceSelectArgs } from "./types";
 
 import { DEFAULT_PAGE_SIZE } from "../constants";
-import { waitlistJoinZSchema } from "../db/schema";
+import { publicEmailZ, waitlistJoinZSchema } from "../db/schema";
 import { isError, newError } from "../errors";
 import { waitlistEntryModel } from "../models";
 import type { SpamVerdict } from "../domain/marketing/publicFormRules";
@@ -13,8 +13,8 @@ export const schemaName = waitlistEntryModel.schemaName;
 
 type K = typeof schemaName;
 
-// The waitlist. Anyone may join from the public form;
-// staff (global admin) read the list. Joining again with the same address
+// The waitlist. Anyone may join from the public form, and our demo site's
+// server joins an address for its visitor (`joinFromDemo`); staff (global admin) read the list. Joining again with the same address
 // (any case) updates the entry, and the answer is the same either way, so the
 // form never says who's already on the list.
 
@@ -45,6 +45,32 @@ export const join = async (input: WaitlistJoinInput) => {
     caringFor: fields.caringFor ?? null,
     heardFrom: fields.heardFrom ?? null,
     source,
+  });
+  if (isError(entry)) return entry;
+  return { stored: true, entry } satisfies JoinResult;
+};
+
+/**
+ * Join the waitlist from the demo site, as the system: the address alone,
+ * with the source page `demo`. The caller is our own server, vouched for by a
+ * shared secret, never a public form, so the spam rules (the honeypot, the
+ * form time) don't apply. A known address keeps its name, caring-for and
+ * heard-from; its source becomes `demo`, as the latest join's source wins.
+ */
+export const joinFromDemo = async (email: string) => {
+  const parsed = publicEmailZ.safeParse(email);
+  if (!parsed.success) {
+    return newError({
+      code: "publicForms:invalid",
+      meta: { issues: parsed.error.issues.map((i) => ({ path: "email", message: i.message })) },
+    });
+  }
+  const entry = await waitlistEntryModel.upsertByEmail({
+    email: parsed.data,
+    firstName: null,
+    caringFor: null,
+    heardFrom: null,
+    source: { page: "demo" },
   });
   if (isError(entry)) return entry;
   return { stored: true, entry } satisfies JoinResult;

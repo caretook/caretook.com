@@ -78,6 +78,7 @@ packages/notifications/package.json      @suite
 # Email: the notifications package, the outbox sweep and the dev mailbox are
 # server only (no screen of the app); their unit and integration tests cover them.
 packages/notifications/src/              -
+packages/notifications/scripts/          -
 apps/web/app/routes/api/cron/            -
 apps/web/app/routes/dev/                 -
 apps/web/app/.server/notifications.ts    -

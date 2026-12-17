@@ -21,6 +21,7 @@ export default {
       finishSetup: "Terminar la configuración",
       profile: "Perfil de {{name}}",
       periods: "Períodos de cuidado",
+      booklet: "Imprimir la libreta de cuidado",
       settings: "Configuración del grupo",
       search: "Buscar en este grupo de cuidado",
     },
@@ -63,6 +64,9 @@ export default {
       failedWaiting_many: "No se puede sincronizar, reintentando · {{count}} en espera",
       failedWaiting_other: "No se puede sincronizar, reintentando · {{count}} en espera",
       failedHint: "El servidor no pudo guardar un cambio. Volverá a intentarlo pronto.",
+      failedToast:
+        "Los cambios no se pueden sincronizar ahora. Se guardan en este dispositivo y Caretook sigue intentándolo.",
+      details: "Estado de la sincronización",
       syncing: "Sincronizando…",
       synced: "Todos los cambios están sincronizados",
       notSaved_one: "{{count}} sin guardar",
@@ -93,6 +97,10 @@ export default {
       info: "Aviso",
       warning: "Aviso importante",
       dismiss: "Cerrar el aviso",
+    },
+    demo: {
+      notice:
+        "No escribas información de salud real. Cuenta con que todo lo que agregues se borre cada pocos días.",
     },
     error: {
       notFoundTitle: "No encontramos la página",

@@ -320,14 +320,21 @@ export const create = (
     const stamped = createdAt ? toChangeTime(createdAt) : null;
     const addedAt = stamped && stamped > saved.date ? stamped : saved.date;
 
+    const startedAt = startedEntryTime(created, addedAt, recipient.timeZone);
     const change = await writeChange(ctx, tx, {
       before: null,
       after: created,
-      changedAt: { ...saved, date: startedEntryTime(created, addedAt, recipient.timeZone) },
+      changedAt: { ...saved, date: startedAt },
       timeZone: recipient.timeZone,
       via: opts.via,
     });
     if (isError(change)) return change;
+    // The device's copy can reach the server first, dated no later than then
+    // (B-295): it moves to the day the medication started.
+    if (change && new Date(change.occurredAt).getTime() !== new Date(startedAt).getTime()) {
+      const moved = await timelineEntryModel.moveMedicationStarted(created.id, startedAt, tx);
+      if (isError(moved)) return moved;
+    }
     return created;
   }, ctx);
 
@@ -393,6 +400,14 @@ export const update = (
       via: opts.via,
     });
     if (isError(change)) return change;
+
+    // A new start day moves the "started" entry, from the add as stored.
+    const addedAt = toChangeTime(after.createdAt);
+    if ((before.startedOn ?? null) !== (after.startedOn ?? null) && addedAt) {
+      const at = startedEntryTime(after, addedAt, recipient?.timeZone ?? "UTC");
+      const moved = await timelineEntryModel.moveMedicationStarted(after.id, at, tx);
+      if (isError(moved)) return moved;
+    }
     return after;
   }, ctx);
 

@@ -6,7 +6,7 @@ export type OutgoingMessage = {
   subject: string;
   html: string;
   text: string;
-  /** The outbox row's key: Resend drops a second send with the same key. */
+  /** The outbox row's send key, else its key: Resend drops a second send with the same key. */
   idempotencyKey: string;
   /** Extra headers (`List-Unsubscribe`), from the notification's `headers`. */
   headers?: Record<string, string>;

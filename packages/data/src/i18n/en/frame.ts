@@ -18,6 +18,7 @@ export const frame = defineNamespace("frame", {
     finishSetup: "Finish setting up",
     profile: "{{name}}'s profile",
     periods: "Care periods",
+    booklet: "Print care booklet",
     settings: "Group settings",
     search: "Search this care group",
   },
@@ -56,6 +57,8 @@ export const frame = defineNamespace("frame", {
     failedWaiting_one: "Can't sync, retrying · {{count}} waiting",
     failedWaiting_other: "Can't sync, retrying · {{count}} waiting",
     failedHint: "The server couldn't save a change. It tries again soon.",
+    failedToast: "Changes can't sync right now. They're kept on this device, and Caretook keeps trying.",
+    details: "Sync status",
     syncing: "Syncing…",
     synced: "All changes synced",
     notSaved_one: "{{count}} not saved",
@@ -84,6 +87,10 @@ export const frame = defineNamespace("frame", {
     info: "Announcement",
     warning: "Important announcement",
     dismiss: "Dismiss announcement",
+  },
+  demo: {
+    notice:
+      "Don't enter any real health information. Expect everything you add to be deleted every few days.",
   },
   error: {
     notFoundTitle: "Not found",

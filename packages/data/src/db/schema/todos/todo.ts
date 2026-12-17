@@ -8,6 +8,7 @@ import {
   date,
   foreignKey,
   index,
+  integer,
   pgTable,
   text,
   timestamp,
@@ -82,6 +83,10 @@ export const todoSchema = pgTable(
     // FK, NO ACTION: todos are only soft-deleted). Null for a top-level todo.
     // Set on create only; the tree's rules are in todoTree.ts.
     parentId: uuid("parent_id"),
+    // A step's set place among its siblings (`compareSiblings`): a new step
+    // goes last, a move renumbers them. Null on a top-level todo and on a step
+    // never placed, which keeps the date order.
+    position: integer("position"),
     ...timestamps,
     ...audits,
   },
@@ -153,12 +158,12 @@ export const ASSIGNEE_NOT_MEMBER_ISSUE = {
 /** The field issue when a subtask's parent can't take one (gone, elsewhere, repeating or too deep). */
 export const BAD_PARENT_ISSUE = {
   path: "parentId",
-  message: "Choose a todo in this care group that can have subtasks",
+  message: "Choose a todo in this care group that can have steps",
 } as const;
 /** The field issue when a subtask, or a todo with subtasks, is given a repeat. */
 export const REPEAT_WITH_SUBTASKS_ISSUE = {
   path: "repeatRule",
-  message: "A subtask, or a todo with subtasks, can't repeat",
+  message: "A step, or a todo with steps, can't repeat",
 } as const;
 /** The field issues when a link isn't live in the group (or the event isn't an event). */
 export const BAD_TODO_LINK_ISSUES = {
@@ -205,6 +210,14 @@ const repeatRule = z
     const parsed = parseRule(v);
     if (!parsed.ok) ctx.addIssue({ code: "custom", message: parsed.problem });
   });
+
+/** A step's place among its siblings (`movedPositions`); a top-level todo's is ignored. */
+const position = z
+  .number()
+  .int()
+  .min(1)
+  .nullish()
+  .transform((v) => v ?? null);
 
 const todoFields = {
   title: todoTitle,
@@ -279,7 +292,8 @@ export type TodoContentInput = z.input<typeof todoContentZSchema>;
 /**
  * Create input. `id` may come from an offline device; `recipientId` defaults
  * to the group's recipient; `parentId` makes it a subtask (create only: the
- * parent never changes).
+ * parent never changes), and `position` is its place among its siblings
+ * (none: last).
  */
 export const todoCreateZSchema = z
   .object({
@@ -287,6 +301,7 @@ export const todoCreateZSchema = z
     groupId: z.uuid(),
     recipientId: z.uuid().optional(),
     parentId: optionalId,
+    position,
     ...todoFields,
   })
   .superRefine(crossFields);
@@ -299,6 +314,7 @@ export const todoUpsertZSchema = z
     groupId: z.uuid(),
     recipientId: z.uuid().optional(),
     parentId: optionalId,
+    position,
     ...todoFields,
   })
   .superRefine(crossFields);

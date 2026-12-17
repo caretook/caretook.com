@@ -13,7 +13,7 @@ const NOW = new Date("2026-11-19T16:00:00Z");
 const context: QuickEntryContext = {
   now: NOW,
   timeZone: "America/Los_Angeles",
-  units: { temperature: "f", weight: "lb", glucose: "mg/dL", volume: "mL" },
+  units: { temperature: "f", weight: "lb", glucose: "mg/dL", volume: "mL", energy: "kcal" },
   medications: [{ id: "33333333-3333-4333-8333-333333333333", name: "Tylenol", strength: "500 mg" }],
   providers: [{ id: "55555555-5555-4555-8555-555555555555", name: "Dr. Sandra Lee", type: "clinician" }],
   members: [],
@@ -377,5 +377,183 @@ describe("a period that has begun", () => {
     expect(topAt("bp 120/80 last night", now).actions[0]).toMatchObject({
       occurredAt: pst("2026-11-18", "22:00"),
     });
+  });
+});
+
+describe("clock times in words, 24-hour times and a day's part", () => {
+  const doseAt = (line: string) => {
+    const r = top(line);
+    expect(r.kind).toBe("dose");
+    return (r.actions[0] as { occurredAt: string }).occurredAt;
+  };
+
+  test.each([
+    ["gave tylenol at half past six this morning", pst("2026-11-19", "06:30")],
+    ["tylenol given at a quarter to seven this morning", pst("2026-11-19", "06:45")],
+    ["tylenol given at seven fifteen this morning", pst("2026-11-19", "07:15")],
+    ["gave tylenol at twenty two forty last night", pst("2026-11-18", "22:40")],
+    ["gave tylenol yesterday around nine pm", pst("2026-11-18", "21:00")],
+    ["gave tylenol at nine o'clock last night", pst("2026-11-18", "21:00")],
+    ["tylenol given at nineteen hundred yesterday", pst("2026-11-18", "19:00")],
+    ["refused tylenol @ 0545", pst("2026-11-19", "05:45")],
+    ["gave tylenol at 0610", pst("2026-11-19", "06:10")],
+    ["gave tylenol an hour and a half ago", pst("2026-11-19", "06:30")],
+    ["gave tylenol two hours and ten minutes ago", pst("2026-11-19", "05:50")],
+    ["gave tylenol forty five minutes ago", pst("2026-11-19", "07:15")],
+    ["tylenol refused monday night", pst("2026-11-16", "22:00")],
+    ["tylenol given on monday evening", pst("2026-11-16", "19:00")],
+    ["gave tylenol yesterday afternoon", pst("2026-11-18", "14:00")],
+    ["gave tylenol yesterday evening", pst("2026-11-18", "19:00")],
+  ])("%s", (line, at) => {
+    expect(doseAt(line)).toBe(at);
+  });
+
+  test.each([
+    "gave tylenol 500 mg",
+    "gave tylenol 1000 mg",
+    "gave tylenol 2026",
+    "gave one to two tylenol",
+    "gave tylenol at one point",
+  ])("%s is dated now", (line) => {
+    expect(doseAt(line)).toBe(NOW.toISOString());
+  });
+
+  test.each(["bp 140/90", "nausea 5/10"])("%s is still no time", (line) => {
+    expect(top(line).actions[0]).toMatchObject({ occurredAt: NOW.toISOString() });
+  });
+});
+
+describe("wave 129 review", () => {
+  test.each([
+    ["at 1000", { hour: 10, minute: 0, meridiem: "am" }],
+    ["@ 1130", { hour: 11, minute: 30, meridiem: "am" }],
+    ["at 1159", { hour: 11, minute: 59, meridiem: "am" }],
+    ["at 0030", { hour: 0, minute: 30 }],
+    ["at 1200", { hour: 12, minute: 0, meridiem: "pm" }],
+    ["at 2130", { hour: 21, minute: 30 }],
+  ])("four digits %s are the 24-hour clock", (line, clock) => {
+    expect(specOf(line)?.clock).toEqual(clock);
+  });
+
+  test("a four-digit morning time is that morning, not the evening before", () => {
+    expect(resolved("at 1000", "future", NOW).at).toBe(pst("2026-11-19", "10:00"));
+    expect(resolved("at 1000", "past", new Date(pst("2026-11-19", "11:00"))).at).toBe(
+      pst("2026-11-19", "10:00"),
+    );
+  });
+
+  test.each([
+    ["a quarter to twelve pm", { hour: 11, minute: 45, meridiem: "am" }],
+    ["a quarter to twelve am", { hour: 11, minute: 45, meridiem: "pm" }],
+    ["ten to one pm", { hour: 12, minute: 50, meridiem: "pm" }],
+    ["ten to one am", { hour: 12, minute: 50, meridiem: "am" }],
+    ["a quarter to seven pm", { hour: 6, minute: 45, meridiem: "pm" }],
+    ["five to twelve", { hour: 11, minute: 55 }],
+    ["ten past twelve pm", { hour: 12, minute: 10, meridiem: "pm" }],
+  ])("%s takes its am or pm from the hour said", (line, clock) => {
+    expect(specOf(`at ${line}`)?.clock).toEqual(clock);
+  });
+
+  test("a bare 'N to M' in digits is a range, not a clock time", () => {
+    const r = top("pain 5 to 10");
+    expect(r.kind).toBe("symptom");
+    expect(r.actions[0]).toMatchObject({ severity: 5, occurredAt: NOW.toISOString() });
+    expect(specOf("pain 5 to 10")?.clock).toBeUndefined();
+  });
+
+  test.each(["gave one to two tylenol", "gave tylenol 5 to 10 minutes ago"])(
+    "%s is no clock time",
+    (line) => {
+      expect(specOf(line)?.clock).toBeUndefined();
+    },
+  );
+
+  test.each([
+    ["at 5 to 10", { hour: 9, minute: 55 }],
+    ["5 to 10 pm", { hour: 9, minute: 55, meridiem: "pm" }],
+    ["a quarter to nine", { hour: 8, minute: 45 }],
+    ["five to twelve", { hour: 11, minute: 55 }],
+  ])("%s with a clock cue is still a time", (line, clock) => {
+    expect(specOf(line)?.clock).toEqual(clock);
+  });
+
+  test.each([
+    ["gave tylenol yesterday night at 0030", pst("2026-11-18", "00:30")],
+    ["gave tylenol this morning at 1200", pst("2026-11-19", "12:00")],
+    ["gave tylenol yesterday morning at 2130", pst("2026-11-18", "21:30")],
+    ["gave tylenol yesterday evening at 0645", pst("2026-11-18", "06:45")],
+  ])("%s: the 24-hour time wins over the part of the day", (line, at) => {
+    const r = top(line);
+    expect(r.kind).toBe("dose");
+    expect(r.actions[0]).toMatchObject({ occurredAt: at });
+  });
+});
+
+describe("wave 129 review, round 5", () => {
+  test.each([
+    "gave tylenol five hundred milligrams",
+    "walked one hundred steps",
+    "walked two hundred steps today",
+  ])("%s: a spelled count in hundreds is no clock time", (line) => {
+    expect(specOf(line)?.clock).toBeUndefined();
+    expect(top(line).actions[0]).toMatchObject({ occurredAt: NOW.toISOString() });
+  });
+
+  test.each([
+    ["gave tylenol at nineteen hundred", { hour: 19, minute: 0 }],
+    ["gave tylenol @ twenty one hundred", { hour: 21, minute: 0 }],
+    ["gave tylenol oh eight hundred hours", { hour: 8, minute: 0, meridiem: "am" }],
+    ["gave tylenol nineteen hundred hours", { hour: 19, minute: 0 }],
+  ])("%s: 'at' before or 'hours' after makes a spelled hundred a time", (line, clock) => {
+    expect(specOf(line)?.clock).toEqual(clock);
+  });
+});
+
+describe("a symptom's part of the day and 24-hour time", () => {
+  /** The one part a line reads as: a symptom, its name and when. */
+  const symptomOf = (line: string) => {
+    const { parts } = parseQuickEntry(line, context);
+    expect(parts).toHaveLength(1);
+    const r = parts[0]!.readings[0]!;
+    expect(r.kind).toBe("symptom");
+    expect(r.actions).toHaveLength(1);
+    return r.actions[0] as { name: string; occurredAt: string; note?: string | null };
+  };
+
+  test.each([
+    ["agitated last evening", "Agitat", pst("2026-11-18", "19:00")],
+    ["nausea last afternoon", "Nausea", pst("2026-11-18", "14:00")],
+    ["Mom was confused yesterday afternoon.", "Confus", pst("2026-11-18", "14:00")],
+    ["On Tuesday evening she was nauseated.", "Nause", pst("2026-11-17", "19:00")],
+    ["confusion 0300", "Confusion", pst("2026-11-19", "03:00")],
+    ["0300 confusion", "Confusion", pst("2026-11-19", "03:00")],
+    ["dizzy 1530 hrs", "Dizz", pst("2026-11-18", "15:30")],
+    ["dizzy 1530 hours", "Dizz", pst("2026-11-18", "15:30")],
+    ["At three o'clock this morning she was confused.", "Confus", pst("2026-11-19", "03:00")],
+    ["cough this am", "Cough", pst("2026-11-19", "08:00")],
+    ["coughing in the night", "Cough", pst("2026-11-18", "22:00")],
+  ])("%s", (line, name, at) => {
+    const symptom = symptomOf(line);
+    expect(symptom.name).toMatch(new RegExp(`^${name}[a-z]*$`, "i"));
+    expect(symptom.note ?? null).toBeNull();
+    expect(symptom.occurredAt).toBe(at);
+  });
+
+  test("a dose with a padded four-digit time is given then", () => {
+    const r = top("tylenol 0500");
+    expect(r.kind).toBe("dose");
+    expect(r.actions[0]).toMatchObject({ occurredAt: pst("2026-11-19", "05:00") });
+  });
+
+  test.each([
+    "nausea 2024",
+    "gave tylenol 1000 mg",
+    "gave tylenol 500",
+    "bp 140/90",
+    "dizzy 1530",
+    "fever 0100 mg",
+  ])("%s has no clock time", (line) => {
+    expect(specOf(line)?.clock).toBeUndefined();
+    expect(top(line).actions[0]).toMatchObject({ occurredAt: NOW.toISOString() });
   });
 });

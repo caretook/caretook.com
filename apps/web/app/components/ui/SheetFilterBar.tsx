@@ -3,6 +3,7 @@ import type { ActiveExtraChip, FilterChange } from "./ActiveFilters";
 import type {
   AvailableChoices,
   FilterNoun,
+  FilterSheetOption,
   FilterSheetSection,
   FilterState,
   ListChoiceSpec,
@@ -38,19 +39,21 @@ export type ListFilterSheet = {
   specs: readonly ListChoiceSpec[];
   /** What the URL has chosen. */
   state: FilterState;
-  /** How many rows the list shows: the result line and "Show N". */
-  count: number;
+  /** How many rows the list shows: the result line and "Show N" (null: nothing is listed yet, so "Done"). */
+  count: number | null;
   /** What the list's rows are called there ("3 medications"). */
   noun: FilterNoun;
   /** Chips after the sections' (not counted, not in the sheet). */
   extra?: readonly ListExtraChip[];
   /** The choices that would show something, per section id; only the open sheet calls it (null: all). */
   available?: () => AvailableChoices;
+  /** A chip's mark in the sheet (a tag's swatch: `tagOptionMark`); null: the person's avatar, if any. */
+  optionIcon?: (sectionId: string, option: FilterSheetOption) => ReactNode;
 };
 
 /**
  * The search and filter bar's sheet path: the search box (`form`) and the
- * Filter button (its badge the sections on, `sectionsOn`) in a row, the
+ * Filter button (its badge the sections on, `sectionsOn`), then `trailing`, in a row, the
  * shared `ActiveFilters` under them, and the lazy `FilterSheet` as a short
  * centred card. The sheet shows each tap at once (its own state); every
  * change, from the sheet, a chip's x, Clear all or their Undo, goes through
@@ -62,12 +65,15 @@ export function SheetFilterBar({
   sheet,
   go,
   className,
+  trailing,
 }: {
   form: ReactNode;
   sheet: ListFilterSheet;
   /** Navigates to the search a change makes of the current one (the box's live text in it). */
   go: (change: (search: string) => string) => void;
   className: string;
+  /** A control after the Filter button, at the row's end. */
+  trailing?: ReactNode;
 }) {
   const t = useText(common);
   const button = useRef<HTMLButtonElement>(null);
@@ -97,16 +103,20 @@ export function SheetFilterBar({
     <div className={`space-y-1.5 ${className}`} data-search-filter-bar="">
       <div className="flex items-center gap-2">
         {form}
-        <IconButton
-          ref={button}
-          label={on ? t("kit.filterOn", { count: on }) : t("kit.filter")}
-          icon={ListFilter}
-          count={on}
-          haspopup="dialog"
-          onPress={() => setOpen(true)}
-          className={CIRCLE}
-          data-filter-button=""
-        />
+        {/* Nothing to filter by, no button (the form stays put, so what's typed keeps its focus). */}
+        {sections.length > 0 && (
+          <IconButton
+            ref={button}
+            label={on ? t("kit.filterOn", { count: on }) : t("kit.filter")}
+            icon={ListFilter}
+            count={on}
+            haspopup="dialog"
+            onPress={() => setOpen(true)}
+            className={CIRCLE}
+            data-filter-button=""
+          />
+        )}
+        {trailing && <div className="flex shrink-0">{trailing}</div>}
       </div>
       {(on > 0 || chips.length > 0) && (
         <ActiveFilters
@@ -152,6 +162,7 @@ function OpenSheet({
       }}
       count={sheet.count}
       noun={sheet.noun}
+      optionIcon={sheet.optionIcon}
       short
     />
   );

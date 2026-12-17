@@ -14,13 +14,13 @@ import { entryUrl, laTime, NOW, PLANNER_ROUTES } from "../planner/plannerWorld";
 // Their single event, detached visit and draft keep the fields. The rule
 // itself is entryRules.test.ts's; the clock is the Planner tests'.
 
-const TITLE = () => document.querySelector<HTMLInputElement>('main [data-region="title"] input');
+const TITLE = () => document.querySelector<HTMLTextAreaElement>('main [data-region="title"] textarea');
 const TITLE_REGION = () => document.querySelector<HTMLElement>('main [data-region="title"]');
 const TIME = () => document.querySelector<HTMLElement>('main [data-region="time"]');
 const TIME_CHIP = () => TIME()?.querySelector<HTMLButtonElement>("button") ?? null;
 const DAY = () => document.querySelector<HTMLElement>('[role=dialog] [data-type="day"]');
 const PLACE_REGION = () => document.querySelector<HTMLElement>('main [data-region="place"]');
-const PLACE = () => PLACE_REGION()?.querySelector<HTMLInputElement>("input") ?? null;
+const PLACE = () => PLACE_REGION()?.querySelector<HTMLTextAreaElement>("textarea") ?? null;
 const EDITOR = () => document.querySelector<HTMLElement>(".ProseMirror");
 const SCOPE = () => document.querySelector("dialog[open][data-series-scope]");
 const LOST = () => document.querySelector<HTMLElement>("main [data-fields-lost]");
@@ -66,7 +66,7 @@ const repeats = (fixture: typeof SINGLE) => ({
   with: [],
   row: { ...fixture.row, series_id: DIALYSIS.id, series_day: "2026-11-25" },
 });
-const typeIn = async (field: () => HTMLInputElement | null, text: string) => {
+const typeIn = async (field: () => HTMLTextAreaElement | null, text: string) => {
   await userEvent.click(await found(field));
   await userEvent.keyboard(text);
 };
@@ -82,7 +82,8 @@ describe("an Easy helper", () => {
     expect(TIME()?.querySelector("time")?.dateTime).toBeTruthy();
     expect(PLACE_REGION()?.textContent).toContain("Room 2");
     expect(LOST()).toBeNull();
-    expect(EDITOR()?.getAttribute("contenteditable")).toBe("true");
+    // The editor loads on demand: wait for it.
+    expect((await found(EDITOR)).getAttribute("contenteditable")).toBe("true");
     await userEvent.click(await found(EDITOR));
     await userEvent.keyboard("More");
     await expect.poll(async () => (await device.queued()).map((op) => op.type)).toContain("note_update");

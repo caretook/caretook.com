@@ -13,8 +13,11 @@ export const layoutContent = {
     homeLabel: "Caretook home",
     signIn: "Sign in",
     waitlist: "Join the waitlist",
+    demo: "Try a demo",
     menu: "Menu",
     navLabel: "Main",
+    /** The demo's link to the main site: this, above "Caretook". */
+    backTo: "Go back to",
   },
   footer: {
     blurb: "A shared place for a family to keep track of someone's care.",

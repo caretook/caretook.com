@@ -13,7 +13,7 @@ import { medicationPageState } from "~/lib/medications/medicationOrigin";
 import { newMedicationGuard, sheetTab } from "~/lib/medications/medicationSheets";
 import { sessionContext } from "~/lib/auth/session";
 import { useText } from "~/lib/i18n/useText";
-import { useWords } from "~/lib/i18n/useWords";
+import { useZoneNote } from "~/lib/profiles/useZoneNote";
 import { createMedication, recipientQuery } from "~/lib/medications/medications.sync";
 import { checkMedicationConditions, setMedicationConditions } from "~/lib/profiles/medicationConditions.sync";
 import { readRows } from "~/lib/timeline/timeline.sync";
@@ -21,7 +21,7 @@ import { MedicationForm } from "~/components/medications";
 import { issuesForSlotRows, medicationFromForm } from "~/lib/medications/medicationFormData";
 import { loadFormSources, useMedicationFormSources } from "~/lib/medications/medicationFormSources";
 import { useCloseMedicationSheet } from "../medicationSheet";
-import { scheduleZoneNote } from "@caretook/data/schema";
+import { dayInZone } from "@caretook/data/domain";
 
 // Shared by web + native. `medications/<tab>/new`: the add sheet, over
 // Schedule or the list. A viewer lands on the tab. A save opens the new
@@ -72,7 +72,6 @@ export { shouldRevalidate } from "~/lib/core/revalidate";
 
 export default function NewMedicationSheet({ loaderData, params }: Route.ComponentProps) {
   const t = useText(medicationPages);
-  const words = useWords();
   const close = useCloseMedicationSheet();
   const navigate = useNavigate();
   const location = useLocation();
@@ -93,11 +92,10 @@ export default function NewMedicationSheet({ loaderData, params }: Route.Compone
     [navigate, groupId, pathname, search, close],
   );
   const { providers, names, passes, conditions } = useMedicationFormSources(params.groupId, loaderData);
-  const zoneNote = scheduleZoneNote(
-    loaderData.recipientTimeZone,
-    Intl.DateTimeFormat().resolvedOptions().timeZone,
-    words,
-  );
+  const deviceZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const zoneNote = useZoneNote(loaderData.recipientTimeZone);
+  // Started on opens on the recipient's today.
+  const [today] = useState(() => dayInZone(new Date(), loaderData.recipientTimeZone ?? deviceZone));
   return (
     <Sheet guardChanges isOpen onOpenChange={(open) => !open && close()} title={t("new")}>
       <MedicationForm
@@ -109,6 +107,7 @@ export default function NewMedicationSheet({ loaderData, params }: Route.Compone
         conditions={conditions}
         zoneNote={zoneNote}
         draft={draft}
+        today={today}
         onDone={opened}
         onCancel={() => close()}
       />

@@ -8,8 +8,8 @@ export const medicationType = {
 export const medicationTypeBadge = {
   prescription: "Rx",
   otc: "OTC",
-  supplement: "Supplement",
-  other: "Other",
+  supplement: "Sup",
+  other: "?",
 } as const;
 
 export const medicationTypeGroup = {

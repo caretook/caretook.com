@@ -16,7 +16,7 @@ import { addDays, localDate } from "@caretook/data/domain";
 // an entry is the timeline's row (`TimelineEntryRow`, `elsewhere`): kind
 // icon, day over time, the author's avatar, a ⋯ with Copy link and no
 // Delete, opening as on the timeline; a todo is the Todos page's row
-// (`TodoRow`, `list`, no tick): due line, assignee chip, repeat mark, its
+// (`TodoRow`, `list`, with its tick): due line, assignee chip, repeat mark, its
 // title's match marked and a line from its notes.
 
 const G = TEST_GROUP.id;
@@ -79,7 +79,7 @@ const searchFor = async (text: string) => {
 };
 
 describe("search's rows are the shared ones", () => {
-  test("an entry: kind icon, day over time, the author's avatar, no filter links, a ⋯ with Copy link and no Delete; a todo: due line, assignee chip, repeat mark, its match marked and a line from its notes, no tick; a writer's symptom opens its edit sheet", async () => {
+  test("an entry: kind icon, day over time, the author's avatar, no filter links, a ⋯ with Copy link and no Delete; a todo: due line, assignee chip, repeat mark, its match marked and a line from its notes, its tick; a writer's symptom opens its edit sheet", async () => {
     const device = await open("wrist");
     const wrist = await found(() => row(WRIST.id));
     expect(wrist.dataset.result).toBe("entry");
@@ -108,7 +108,7 @@ describe("search's rows are the shared ones", () => {
     expect(form.querySelector("[data-repeat-mark]")).not.toBeNull();
     expect(form.querySelector("[data-todo-title] mark")?.textContent).toBe("Insurance");
     expect(form.querySelector("[data-snippet]")).toBeNull();
-    expect(form.querySelector("input, [role=checkbox]")).toBeNull();
+    expect(form.querySelector<HTMLInputElement>("[data-todo-tick]")?.checked).toBe(false);
 
     // A match only in its notes shows a line from them, under the due line.
     await searchFor("claim");

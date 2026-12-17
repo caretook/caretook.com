@@ -1,7 +1,7 @@
 import type { SubtaskProgressRow, TodoRow } from "./todos.sync";
 
 import { describe, expect, test } from "vitest";
-import { renderWithDevice } from "../../../test/device";
+import { openDevice } from "../../../test/device";
 import { fx, hoursAgo, todo, TEST_GROUP, TEST_TIME_ZONE, TEST_USER } from "../../../test/fixtures";
 import { readRows } from "../timeline/timeline.sync";
 import {
@@ -40,12 +40,10 @@ const tree = [
 ];
 
 const device = (
-  fixtures: Parameters<typeof renderWithDevice>[0]["fixtures"] = tree,
-  role: Parameters<typeof renderWithDevice>[0]["role"] = "caretaker",
+  fixtures: NonNullable<Parameters<typeof openDevice>[0]>["fixtures"] = tree,
+  role: NonNullable<Parameters<typeof openDevice>[0]>["role"] = "caretaker",
 ) =>
-  renderWithDevice({
-    element: <p>Device</p>,
-    url: `/app/groups/${TEST_GROUP.id}/todos`,
+  openDevice({
     fixtures,
     role,
   });
@@ -322,7 +320,7 @@ describe("the rollup on the device", () => {
     expect(new Set(reopened.map((o) => o.tx)).size).toBe(1);
   });
 
-  test("a step with an open sibling names no parent ready; a parent reopened by hand leaves its subtasks done", async () => {
+  test("a step with an open sibling names no parent ready; a parent reopened by hand leaves its steps done", async () => {
     const SIBLING = id(50);
     const { db } = await device([
       ...tree,

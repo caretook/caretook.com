@@ -1,3 +1,4 @@
+import type { MenuPress } from "~/components/ui";
 import type { EntryViewProps } from "./TimelineEntryRow";
 
 import { entries } from "@caretook/data/i18n";
@@ -7,8 +8,9 @@ import { localTimeZone } from "~/lib/core/format";
 import { useLanguage, useText } from "~/lib/i18n/useText";
 import { actionsLabel, entryLabel } from "~/lib/timeline/entryLabels";
 import { entryLinkPath } from "~/lib/timeline/timelineLinks";
+import { useState } from "react";
 import { useCopyLink } from "./CopyLinkButton";
-import { EntryActions } from "./EntryActions";
+import { EntryActions, EntryActionsStub } from "./EntryActions";
 import { AuthorCircle, AuthorFilterLink } from "./KindIcon";
 import { RowEnd } from "./RowEnd";
 
@@ -31,8 +33,28 @@ type EntryMenuProps = Pick<EntryViewProps, "entry" | "onEdit" | "cancel" | "onRe
  * `label` names it for screen readers (default "Actions for <kind> at <time>";
  * the Planner's cards say "Actions for <title>"); `onPrepare` is the
  * Planner's Prepare; `tagging`, a pass log's whole round for Manage tags.
+ *
+ * Until its first press it's the ⋯ alone (`EntryActionsStub`), looking and
+ * reading the same: a long timeline mounts none of its menus, links or tag
+ * pickers. That press mounts the menu, which opens at once.
  */
-export function EntryMenu({
+export function EntryMenu(props: EntryMenuProps) {
+  const language = useLanguage();
+  const [pressed, setPressed] = useState<MenuPress>();
+  const label = props.label ?? actionsLabel(props.entry, language);
+  if (!pressed)
+    return (
+      <div className={MENU_CLASS} data-copy-link="">
+        <EntryActionsStub label={label} hitArea={props.hitArea} onPress={setPressed} />
+      </div>
+    );
+  return <PressedEntryMenu {...props} label={label} pressed={pressed} />;
+}
+
+const MENU_CLASS = "relative z-10 flex shrink-0";
+
+/** `EntryMenu` once pressed: the menu itself, with Copy link and its "Link copied". */
+function PressedEntryMenu({
   entry,
   label,
   tagging,
@@ -42,14 +64,15 @@ export function EntryMenu({
   onRemind,
   onDelete,
   hitArea,
-}: EntryMenuProps) {
+  pressed,
+}: EntryMenuProps & { label: string; pressed: MenuPress }) {
   const language = useLanguage();
   const link = useCopyLink(entryLinkPath(entry, localTimeZone()));
   return (
-    <div className="relative z-10 flex shrink-0" data-copy-link="">
+    <div className={MENU_CLASS} data-copy-link="">
       <EntryActions
         kind={entry.kind}
-        label={label ?? actionsLabel(entry, language)}
+        label={label}
         entry={{ id: entry.id, createdBy: entry.createdBy, label: entryLabel(entry, language), ...tagging }}
         onEdit={onEdit}
         cancel={cancel}
@@ -59,6 +82,7 @@ export function EntryMenu({
         onCopyLink={link.copy}
         onDelete={onDelete}
         hitArea={hitArea}
+        pressed={pressed}
       />
       {link.feedback}
     </div>
@@ -69,25 +93,31 @@ export function EntryMenu({
  * The ⋯'s column: the ⋯ over a 24px line (its centre on the row's first text
  * line, with the kind icon), with its 44px tap area (`hitArea`), at the row's
  * top right (the grid's first row, third column: `ENTRY_GRID`). Narrow
- * (32px), so the text gets the width.
+ * (32px), so the text gets the width. `-me-2` pulls it into the row's
+ * padding, so the ⋯'s dots sit as far from the right edge as the kind icon
+ * from the left (the button's own space would double the gap); `trailing`'s
+ * column gives the 8px back (`ms-2`), and the author's `RowEnd` moves with it
+ * (`-me-2`), so the avatar stays centred under the ⋯.
  */
-const ASIDE_CLASS = "col-start-3 row-start-1 flex w-8 shrink-0 justify-center";
+const ASIDE_CLASS = "col-start-3 row-start-1 -me-2 flex w-8 shrink-0 justify-center";
 
 /**
  * A row's right-hand parts, the same in both looks of `TimelineEntryRow`
  * and on the pass logs, in a row laid out by `ENTRY_GRID`: the ⋯ menu
  * (`EntryMenu`, with a 44px tap area) at its top right, and the author's
- * avatar at its bottom right (`RowEnd`, as on the Planner's cards), on a line
- * of its own under the text and the ⋯. `plain` (easy mode, away from the
- * timeline): the avatar isn't a filter ("By <name>" to a screen reader), so
- * a tap on it opens the row.
+ * avatar at its bottom right (`RowEnd`, as on the Planner's cards), under the
+ * ⋯ in its column, beside the text (which spans both rows: `AUTHOR_SPAN`).
+ * `plain` (easy mode, away from the timeline): the avatar isn't a filter
+ * ("By <name>" to a screen reader), so a tap on it opens the row. With no
+ * `author` (the timeline's avatars hidden), there's no avatar and no line
+ * for it.
  */
 export function EntryAside({
   author,
   plain,
   ...menu
 }: Omit<EntryMenuProps, "hitArea"> & {
-  author: { userId: string; name: string; image?: string | null };
+  author?: { userId: string; name: string; image?: string | null };
   plain?: boolean;
 }) {
   const t = useText(entries);
@@ -96,21 +126,23 @@ export function EntryAside({
       <div className={ASIDE_CLASS} data-entry-aside="">
         <EntryMenu {...menu} hitArea />
       </div>
-      <RowEnd
-        className="col-start-2 col-end-[-1] row-start-2"
-        author={
-          plain ? (
-            <AuthorCircle
-              userId={author.userId}
-              name={author.name}
-              image={author.image}
-              label={t("row.by", { name: author.name })}
-            />
-          ) : (
-            <AuthorFilterLink userId={author.userId} name={author.name} image={author.image} circle />
-          )
-        }
-      />
+      {author && (
+        <RowEnd
+          className="col-start-3 col-end-[-1] row-start-2 -me-2 self-end"
+          author={
+            plain ? (
+              <AuthorCircle
+                userId={author.userId}
+                name={author.name}
+                image={author.image}
+                label={t("row.by", { name: author.name })}
+              />
+            ) : (
+              <AuthorFilterLink userId={author.userId} name={author.name} image={author.image} circle />
+            )
+          }
+        />
+      )}
     </>
   );
 }

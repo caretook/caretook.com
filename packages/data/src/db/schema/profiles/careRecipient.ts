@@ -160,8 +160,8 @@ export const careRecipientUpdateZSchema = /* @__PURE__ */ createUpdateSchema(car
 /**
  * The profile fields every member sees and writers edit: the name, preferred
  * name and birthday, the medical basics, the note for helpers, the daily
- * routine and the time zone (edited in group settings). Each is optional: what's left out keeps
- * its value, and an empty text clears it.
+ * routine and the time zone (edited in group settings). Each is optional:
+ * what's left out keeps its value, and an empty text clears it.
  * Plain zod, not a pick of `careRecipientUpdateZSchema`: the web app parses
  * with it, and drizzle-zod keeps all of zod (its locales, JSON Schema) in the
  * app's first chunks (B-872).

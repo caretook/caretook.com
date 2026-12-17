@@ -7,6 +7,7 @@ import type { NoteBlock } from "~/lib/live-notes/noteRichText";
 import type { ReactNode } from "react";
 
 import { entries } from "@caretook/data/i18n";
+import { memo } from "react";
 import { KindFilterLink, KindIcon } from "./KindIcon";
 import { EntryAside } from "./EntryAside";
 import { EntryBody } from "./EntryBody";
@@ -15,6 +16,7 @@ import { QuickTags } from "~/components/tags";
 import { Badge, ViaTag } from "~/components/ui";
 import { formatTime, formatTimeInZone, localTimeZone } from "~/lib/core/format";
 import { useLanguage, useText } from "~/lib/i18n/useText";
+import { useGroupIfAny } from "~/lib/app-shell/group";
 import { cancelledLabel } from "~/lib/appointments/upcomingLabels";
 import { entryLabel, rowDayLabel } from "~/lib/timeline/entryLabels";
 import { entrySince, sinceText } from "~/lib/timeline/entrySince";
@@ -23,7 +25,8 @@ import { EntryOpenTarget } from "./EntryOpenTarget";
 import { FilesMark } from "./FilesMark";
 import { LiveDot } from "./LiveDot";
 import { OpenTodosMark } from "./OpenTodosMark";
-import { CONDENSED_LINE, ENTRY_COLUMNS, ENTRY_GRID } from "./layout";
+import { entryMedication } from "~/lib/medications/medicationEntries";
+import { AUTHOR_SPAN, CONDENSED_LINE, ENTRY_COLUMNS, ENTRY_GRID } from "./layout";
 import type { ParsedSearch } from "@caretook/data/domain";
 
 /** What an entry's display shows and does, in either look (`TimelineEntryRow`). */
@@ -57,6 +60,8 @@ export type EntryViewProps = {
   search?: ParsedSearch;
   /** Easy mode: the kind icon and the author aren't filters. */
   easy?: boolean;
+  /** The timeline's author avatars off (its view menu): no avatar, and no line left for it. */
+  authorHidden?: boolean;
   /**
    * Away from the timeline (search, a provider's or todo's links): the kind
    * icon and the author aren't filters (they'd point at the timeline's), and
@@ -71,7 +76,7 @@ export type EntryViewProps = {
   fileNotice?: ReactNode;
   /**
    * Its tags, from the list's one query: two chips, then "+N", for
-   * every role and in the easy view, as chips only unless `tagsReadOnly` is
+   * every role (none in the easy view: the list passes none), as chips only unless `tagsReadOnly` is
    * false (`RowTags`); whoever may tag it does so from the ⋯ menu.
    */
   tags?: readonly { id: string; name: string; color?: string | null }[];
@@ -119,7 +124,7 @@ export type EntryLook = "full" | "condensed";
  */
 const LOOK_CLASS: Record<EntryLook, string> = {
   full: "rounded-box border-base-300 bg-base-100 gap-x-3 border p-3 shadow-sm",
-  condensed: "gap-x-2.5 px-3 py-2",
+  condensed: "gap-x-2.5 px-3 py-2.5",
 };
 
 /**
@@ -128,7 +133,7 @@ const LOOK_CLASS: Record<EntryLook, string> = {
  * the text gets the width; the day over it `elsewhere`), then `EntryAside`:
  * the ⋯ menu (Copy link for every role) at the top right and the author's
  * avatar (a filter) at the bottom right, under the text, the same in both
- * looks (`ENTRY_GRID`). `look` is the timeline's view:
+ * looks (`ENTRY_GRID`; none with `authorHidden`). `look` is the timeline's view:
  * Full spaces entries apart and shows all the text (a note's or event's
  * formatted, from `richText`); Condensed (the default, off the timeline too)
  * sits closer, clamps the text to two lines, with "More", and centres the
@@ -136,9 +141,11 @@ const LOOK_CLASS: Record<EntryLook, string> = {
  * default) shows its tags as chips only: tags are managed from the ⋯ menu's
  * Manage tags; a caller passes false to keep the editable pills; `trailing` (a todo
  * link's Remove) sits after the ⋯ on the first line, above the open target; `data-*`
- * props go on the row's `<li>`.
+ * props go on the row's `<li>`. Memoized: a caller that hands it the same
+ * props doesn't render it again. The timeline's rows get new callbacks on
+ * each of their renders, so there `TimelineRowItem`'s memo is what spares them.
  */
-export function TimelineEntryRow({
+export const TimelineEntryRow = memo(function TimelineEntryRow({
   entry,
   authorName,
   authorImage,
@@ -155,6 +162,7 @@ export function TimelineEntryRow({
   richText,
   search,
   easy,
+  authorHidden,
   elsewhere,
   openTodos,
   files,
@@ -170,8 +178,10 @@ export function TimelineEntryRow({
   trailing?: ReactNode;
 } & DataHooks) {
   const language = useLanguage();
+  // The time where the recipient lives, when the device's zone differs.
+  const home = useGroupIfAny()?.recipient;
   // A condition's since is a date, not a moment: no zone note.
-  const otherZone = entrySince(entry) ? null : formatTimeInZone(entry.occurredAt, entry.timeZone, language);
+  const otherZone = entrySince(entry) ? null : formatTimeInZone(entry.occurredAt, home, language);
   // Plain icon and author: easy mode, and away from the timeline.
   const plain = easy || elsewhere;
   const full = look === "full";
@@ -186,7 +196,11 @@ export function TimelineEntryRow({
       data-cancelled={cancelled ? "" : undefined}
     >
       {open && <EntryOpenTarget open={open} entry={entry} />}
-      {plain ? <KindIcon kind={entry.kind} size={size} /> : <KindFilterLink kind={entry.kind} size={size} />}
+      {plain ? (
+        <KindIcon kind={entry.kind} size={size} medication={entryMedication(entry)} />
+      ) : (
+        <KindFilterLink kind={entry.kind} size={size} medication={entryMedication(entry)} />
+      )}
       <EntryBody
         entry={entry}
         units={units}
@@ -195,16 +209,22 @@ export function TimelineEntryRow({
         people={people}
         richText={full ? richText : undefined}
         search={search}
-        className={`${full ? "space-y-0.5" : ""} ${cancelled ? CANCELLED_TEXT : ""}`}
+        className={`${full ? "space-y-0.5" : ""} ${authorHidden ? "" : AUTHOR_SPAN} ${cancelled ? CANCELLED_TEXT : ""}`}
         aside={
           <>
             {liveLabel && <LiveDot label={liveLabel} />}
             <EntryTime entry={entry} elsewhere={elsewhere} />
           </>
         }
+        underLead={
+          otherZone && (
+            <p className="text-faint text-xs" data-other-zone="">
+              {otherZone}
+            </p>
+          )
+        }
         footer={
           <>
-            {otherZone && <p className="text-faint text-xs">{otherZone}</p>}
             {cancelled && <CancelledBadge label={cancelled} />}
             {entry.via && (
               <p className="inline-block">
@@ -225,12 +245,12 @@ export function TimelineEntryRow({
         cancel={cancel}
         onRemind={onRemind}
         onDelete={onDelete}
-        author={{ userId: entry.createdBy, name: authorName, image: authorImage }}
+        author={authorHidden ? undefined : { userId: entry.createdBy, name: authorName, image: authorImage }}
         plain={plain}
       />
       {trailing && (
         <div
-          className={`relative z-10 col-start-4 row-start-1 flex shrink-0 items-center gap-1 ${full ? "self-center" : CONDENSED_LINE}`}
+          className={`relative z-10 col-start-4 row-start-1 ms-2 flex shrink-0 items-center gap-1 ${full ? "self-center" : CONDENSED_LINE}`}
           data-entry-trailing=""
         >
           {trailing}
@@ -238,12 +258,13 @@ export function TimelineEntryRow({
       )}
     </li>
   );
-}
+});
 
 /**
  * An entry's time, beside its first line: "All day" or the time, a series
- * visit's repeat mark after it, and `elsewhere` (rows not grouped by day)
- * the day over it.
+ * visit's repeat mark just before it (so the times line up down the right
+ * edge, repeating or not), and `elsewhere` (rows not grouped by day) the day
+ * over it.
  */
 function EntryTime({ entry, elsewhere }: { entry: TimelineEntry; elsewhere?: boolean }) {
   const t = useText(entries);
@@ -251,7 +272,8 @@ function EntryTime({ entry, elsewhere }: { entry: TimelineEntry; elsewhere?: boo
   const words = useWords();
   const since = entrySince(entry);
   return (
-    <>
+    <span className="flex items-center gap-1" data-entry-time="">
+      <RepeatMark seriesId={entry.seriesId} className="text-muted" />
       <time
         dateTime={entry.occurredAt}
         className="text-muted text-right text-sm whitespace-nowrap tabular-nums"
@@ -275,8 +297,7 @@ function EntryTime({ entry, elsewhere }: { entry: TimelineEntry; elsewhere?: boo
           </>
         )}
       </time>
-      <RepeatMark seriesId={entry.seriesId} className="text-muted" />
-    </>
+    </span>
   );
 }
 

@@ -65,7 +65,7 @@ export const content = {
       id: "sources",
       heading: "Where it comes from",
       summary:
-        "From you and the other members of your care group, including through a Google Calendar or an AI assistant a member connects. We don't buy health data or get it from data brokers.",
+        "From you and the other members of your care group, including through a Google Calendar (coming soon) or an AI assistant a member connects. We don't buy health data or get it from data brokers.",
       formal: [
         "We collect consumer health data from these sources:",
         {
@@ -92,7 +92,7 @@ export const content = {
             "storing care records and showing them to the members of the care group they belong to;",
             "syncing records between members' devices, including for offline use;",
             "sending the reminders a member turns on, and sharing with a calendar or an AI assistant a member connects;",
-            "responding to your messages and requests;",
+            "responding to your messages and requests, and to problem reports, which our staff may do with the help of AI tools;",
             "securing the Service, preventing fraud and abuse, and responding to security incidents;",
             "complying with law and enforcing our [Terms](/terms).",
           ],
@@ -129,10 +129,11 @@ export const content = {
             "Resend: sends our email.",
             "Amazon Web Services: the keys that protect documents and photos.",
             "The company that hosts our email inbox: the messages you send us.",
+            "Anthropic: the AI tools our staff may use on support messages, problem reports and account admin.",
           ],
         },
         { subheading: "A calendar a member connects" },
-        "Any member can connect their own Google Calendar, or follow a care group in another calendar app through a private link (a feed). This is optional. Google, or the company behind the calendar app, then gets the name of the person being cared for and the times of events and of todos with a date. Titles, places and provider names are sent only if that member agrees and the group's owners allow it. The text of notes is not sent. These companies are not our service providers: their own terms apply to what they receive. Anyone who has a feed link can read that calendar without signing in, so keep it private. What happens to the calendar when you disconnect, leave or delete is in our [Privacy policy](/privacy#sharing).",
+        "Any member can connect their own Google Calendar (coming soon), or follow a care group in another calendar app through a private link (a feed). This is optional. Google, or the company behind the calendar app, then gets the name of the person being cared for and the times of events and of todos with a date. Titles, places and provider names are sent only if that member agrees and the group's owners allow it. The text of notes is not sent. These companies are not our service providers: their own terms apply to what they receive. Anyone who has a feed link can read that calendar without signing in, so keep it private. What happens to the calendar when you disconnect, leave or delete is in our [Privacy policy](/privacy#sharing).",
         { subheading: "What we never do" },
         "We do not have affiliates that receive consumer health data. We do not sell consumer health data, and we do not use geofencing around health care facilities.",
       ],
@@ -145,7 +146,7 @@ export const content = {
       formal: [
         "A care group member can choose to connect an AI assistant (for example Claude or ChatGPT) to one or more of their care groups, but only to a group whose owner has turned this on; it is off by default. The two easier roles can't connect one.",
         { subheading: "What is sent, and to whom" },
-        "When the assistant asks, we send it the health data the connecting member can see in the connected group it asks about: the timeline, notes and events, vitals, medications and what is due, todos, care periods, providers, tags, the names and roles of members, the names and relationships of emergency contacts outside the group, and the care recipient's name, age, pronouns, language, code status, blood type, notes for helpers, allergies and medical conditions. We do not send documents and photos, insurance details, the date of birth, the daily routine, or personal contact details: members', the care recipient's or emergency contacts' (the phone number, address and website of a clinician, practice or pharmacy can be sent). If someone typed one of these into a note or other text, the assistant can read it there. The data goes to the AI vendor the member chose, under that vendor's terms, not ours, including whether it keeps the conversation or uses it to train its models.",
+        "When the assistant asks, we send it the health data the connecting member can see in the connected group it asks about: the timeline, notes and events, vitals, medications and what is due, todos, care periods, providers, tags, the names and roles of members, the names and relationships of emergency contacts outside the group, and the care recipient's name, age, pronouns, language, the city and state they live in, code status, blood type, notes for helpers, allergies and medical conditions. We do not send documents and photos, insurance details, the date of birth, the daily routine, or personal contact details: members', the care recipient's (their street address and ZIP code included) or emergency contacts' (the phone number, address and website of a clinician, practice or pharmacy can be sent). If someone typed one of these into a note or other text, the assistant can read it there. The data goes to the AI vendor the member chose, under that vendor's terms, not ours, including whether it keeps the conversation or uses it to train its models.",
         { subheading: "What it can change" },
         "If the member allows it, the assistant can also add and change records for them as far as their role allows, such as entries, todos, medications, providers, conditions, allergies and tags, and remove some of them. An owner can limit a group's assistants to reading.",
         { subheading: "What we keep" },

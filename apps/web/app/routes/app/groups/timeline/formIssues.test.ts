@@ -8,7 +8,13 @@ import { issueFor, issueForIn, readingsIssue, vitalFieldIssue } from "./formIssu
 
 const SPANISH = wordsOf(serverText("es", { throwOnMissing: true }), "es");
 
-const METRIC: UnitChoices = { temperature: "c", weight: "kg", glucose: "mg/dL", volume: "mL" };
+const METRIC: UnitChoices = {
+  temperature: "c",
+  weight: "kg",
+  glucose: "mg/dL",
+  volume: "mL",
+  energy: "kcal",
+};
 const field = (type: keyof typeof VITALS, i = 0) => VITALS[type].fields[i]!;
 
 describe("issueFor", () => {

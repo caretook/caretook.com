@@ -1,16 +1,18 @@
 import { useSyncExternalStore } from "react";
 import { canDictate, hasCoarsePointer, type DictationNav } from "../assistant/canDictate";
+import { onDemo } from "../marketing/noindex";
 import { installListeners, installState, markInstalled, setInstall, STANDALONE_QUERY } from "./installWatch";
 
 export { STANDALONE_QUERY, watchInstall, type InstallPromptEvent } from "./installWatch";
 
 /**
  * How this device can install the app: the browser's own `prompt`, or the steps
- * of Safari on iOS (`ios`), of Chrome on Android (`chrome`) or of any other
- * Android browser (`menu`, which names no label: the browsers' differ, and
- * change); null when it can't, or needn't.
+ * of Safari on iOS (`ios`), of Chrome, Samsung Internet, Edge or Firefox on
+ * Android (`chrome`, `samsung`, `edge`, `firefox`) or of any other Android
+ * browser (`menu`, which names no label: the browsers' differ, and change);
+ * null when it can't, or needn't.
  */
-export type InstallWay = "prompt" | "ios" | "chrome" | "menu" | null;
+export type InstallWay = "prompt" | "ios" | "chrome" | "samsung" | "edge" | "firefox" | "menu" | null;
 
 /**
  * The parts of `navigator` the rule reads; `standalone` is Safari's own,
@@ -51,7 +53,11 @@ export function installWay({ nav, coarsePointer, standalone, target, hasPrompt }
     return SAFARI.test(nav.userAgent) && !nav.brave ? "ios" : null;
   if (WEB_VIEW.test(nav.userAgent)) return null;
   if (hasPrompt) return "prompt";
-  return isChrome(nav) ? "chrome" : "menu";
+  if (isChrome(nav)) return "chrome";
+  if (/SamsungBrowser\//.test(nav.userAgent)) return "samsung";
+  if (/EdgA\//.test(nav.userAgent)) return "edge";
+  if (/Android.*Firefox\//.test(nav.userAgent)) return "firefox";
+  return "menu";
 }
 
 /**
@@ -82,9 +88,9 @@ export function promptInstall(onRefused?: () => void): void {
   }
 }
 
-/** The way right now, on this device. */
+/** The way right now, on this device; none on the demo, so nothing there offers it: a visitor's copy is temporary. */
 export function currentInstallWay(): InstallWay {
-  if (installState.installed) return null;
+  if (installState.installed || onDemo()) return null;
   return installWay({
     nav: navigator,
     coarsePointer: hasCoarsePointer(),

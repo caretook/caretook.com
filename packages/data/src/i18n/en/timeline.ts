@@ -4,9 +4,8 @@ import { defineNamespace } from "../namespace";
 export const timeline = defineNamespace("timeline", {
   title: "Timeline",
   back: { today: "Back to today", anotherDay: "Go to another day" },
-  // A day's heading: its copy-link button, the care period's Change button, and the summary line's button name.
+  // A day's heading: the care period's Change button, and the summary line's button name.
   day: {
-    copyLink: "Copy link to {{day}}",
     changePeriod: "Change care period",
     summary: "Day summary: {{summary}}",
   },
@@ -40,7 +39,7 @@ export const timeline = defineNamespace("timeline", {
   symptomsShowAll: "Show all symptoms",
   // A live document with no title of its own, in the live dot's and the banner's words.
   liveEntry: "Entry",
-  // The Today card's role lines: the next event you hold a role on, and per role the events this week still needing someone.
+  // The Today card's role lines: the next event you hold a role on, and one line naming every role events this week still need someone in ({{role}} is the list) and how many events.
   today: {
     yourNext: "Your next: {{role}} · {{title}} · {{when}}",
     yourNextAll: "See everything you're on in Planner",

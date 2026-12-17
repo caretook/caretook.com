@@ -2,6 +2,7 @@ import type { InferInsertModel, InferSelectModel } from "drizzle-orm";
 import type { ProtectedField } from "../core/columns";
 import type { DoseDetails, MedicationChangeDetails, PassMovedDetails } from "../medications/medication";
 import type { ConditionChangeDetails } from "../profiles/conditionChange";
+import type { NutritionDetails } from "./nutrition";
 import type { VitalDetails } from "./vitals";
 
 import { sql } from "drizzle-orm";
@@ -24,11 +25,13 @@ import { appointmentSeriesSchema } from "../appointments/appointmentSeries";
 import { careGroupSchema } from "../care-groups/careGroup";
 import { careRecipientSchema } from "../profiles/careRecipient";
 import { audits, enumCheck, id, timestamps } from "../core/columns";
+import { SERIES_LIMITS } from "../../../domain/appointments/repeatRule";
 import { isStartOfDay } from "../../../domain/core/entryTiming";
 import { doseDetailsZSchema, medicationChangeEntryDetailsZSchema } from "../medications/medication";
 import { conditionChangeDetailsZSchema } from "../profiles/conditionChange";
 import { timeZoneZSchema } from "../core/timeZone";
 import { symptomTypeSchema } from "./symptomType";
+import { nutritionDetailsZSchema } from "./nutrition";
 import { vitalDetailsZSchema } from "./vitals";
 
 export const TIMELINE_ENTRY_KINDS = [
@@ -39,13 +42,16 @@ export const TIMELINE_ENTRY_KINDS = [
   "dose",
   "medicationChange",
   "conditionChange",
+  "nutrition",
+  "labResults",
 ] as const;
 export type TimelineEntryKind = (typeof TIMELINE_ENTRY_KINDS)[number];
 
 /**
  * Kind-specific fields: a symptom's name and severity, a vital's readings,
  * a dose's medication and status, a medication change's what and why
- * (see medication.ts), a condition change's what (see conditionChange.ts).
+ * (see medication.ts), a condition change's what (see conditionChange.ts),
+ * a food or a drink (see nutrition.ts).
  */
 export type SymptomDetails = { name: string; severity?: number | null };
 export type TimelineEntryDetails =
@@ -54,7 +60,8 @@ export type TimelineEntryDetails =
   | DoseDetails
   | MedicationChangeDetails
   | PassMovedDetails
-  | ConditionChangeDetails;
+  | ConditionChangeDetails
+  | NutritionDetails;
 
 export const isSymptomDetails = (d: TimelineEntryDetails | null | undefined): d is SymptomDetails =>
   !!d && "name" in d;
@@ -118,7 +125,7 @@ export const timelineEntrySchema = pgTable(
     // Appointments and reminders (a future event or note; see entryTiming.ts).
     // When it ends: events only, after `occurred_at`, null when all-day.
     endsAt: timestampColumn("ends_at"),
-    // Notes and events. `occurred_at` is then the start of its day in `time_zone`.
+    // Notes, events and lab results. `occurred_at` is then the start of its day in `time_zone`.
     allDay: boolean("all_day").notNull().default(false),
     // Where: events only.
     place: text("place"),
@@ -228,7 +235,7 @@ export const TIMELINE_LIMITS = {
   body: 10_000,
   symptomName: 120,
   severityMax: 10,
-  place: 200,
+  place: SERIES_LIMITS.place,
   cancelReason: 500,
 } as const;
 
@@ -251,7 +258,7 @@ const timestampText = z.iso.datetime({ offset: true });
 const onlyEvents = z.null({ error: "Only events have this" }).optional();
 const onlyRepeating = z.null({ error: "Only notes and events repeat" }).optional();
 
-/** Kinds other than notes and events: never all-day, and none of an event's appointment fields. */
+/** Kinds with no schedule: never all-day, and none of an event's appointment fields. */
 const notScheduled = {
   allDay: z.literal(false, { error: "Only notes and events can be all day" }).optional(),
   endsAt: onlyEvents,
@@ -263,6 +270,9 @@ const notScheduled = {
   seriesDay: onlyRepeating,
   seriesDetached: z.literal(false, { error: "Only notes and events repeat" }).optional(),
 };
+
+/** Lab results: they may be all day (the day the sample was taken), nothing else an event has, and never repeat. */
+const labResultsScheduling = { ...notScheduled, allDay: z.boolean().optional() };
 
 /** A visit of a series: notes and events. */
 const seriesVisitFields = {
@@ -298,7 +308,7 @@ type Scheduled = {
 };
 
 /**
- * Rules across a note's or event's time fields: an all-day item starts at
+ * Rules across a note's, an event's or lab results' time fields: an all-day item starts at
  * the start of its day and has no end; an end is after the start; a reason
  * and a replacement only on a cancelled event.
  */
@@ -319,7 +329,7 @@ const checkScheduling = (value: Scheduled, ctx: z.core.$RefinementCtx) => {
     issue("seriesDay", "A series visit needs its series and its day");
 };
 
-/** A note's or event's text is its live document (note_document), never `body`. */
+/** A note's, an event's or lab results' text is its live document (note_document), never `body`. */
 const noBody = z.null({ error: "Its text is its live document, not a body" }).optional();
 
 /** Doses and medication changes are named by their medication, and say everything in `details`. */
@@ -329,9 +339,9 @@ const noTitle = optionalText(TIMELINE_LIMITS.title).refine((v) => v == null, {
 const noText = z.null({ error: "It has no body: a dose's note is in its details" }).optional();
 
 /**
- * The content of an entry, by kind: notes and events have no body (their
- * text is their live document); a note's title is optional and an event's
- * required. A symptom needs a name, vitals at least one reading, a dose and
+ * The content of an entry, by kind: notes, events and lab results have no
+ * body (their text is their live document); an event's title is required, a
+ * note's and lab results' optional. A symptom needs a name, vitals at least one reading, a dose and
  * a medication change their medication. Used on create, and on update
  * against the merged row.
  */
@@ -375,6 +385,21 @@ export const timelineEntryContentZSchema = z.discriminatedUnion("kind", [
     body: noText,
     details: conditionChangeDetailsZSchema,
   }),
+  z.object({
+    ...entryFields,
+    ...notScheduled,
+    kind: z.literal("nutrition"),
+    details: nutritionDetailsZSchema,
+  }),
+  z
+    .object({
+      ...entryFields,
+      ...labResultsScheduling,
+      kind: z.literal("labResults"),
+      body: noBody,
+      details: noDetails,
+    })
+    .superRefine(checkScheduling),
 ]);
 export type TimelineEntryContent = z.infer<typeof timelineEntryContentZSchema>;
 
@@ -402,7 +427,9 @@ export const timelineEntryUpdateZSchema = z.strictObject({
   occurredAt: occurredAt.optional(),
   timeZone: timeZone.optional(),
   // Checked against the entry's kind once merged with the stored row.
-  details: z.union([symptomDetailsZSchema, vitalDetailsZSchema, doseDetailsZSchema]).nullish(),
+  details: z
+    .union([symptomDetailsZSchema, vitalDetailsZSchema, doseDetailsZSchema, nutritionDetailsZSchema])
+    .nullish(),
   // Appointment fields, also checked against the kind once merged.
   allDay: z.boolean().optional(),
   endsAt: timestampText.nullish(),

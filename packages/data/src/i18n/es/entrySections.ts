@@ -14,6 +14,8 @@ export default {
       prefix: "Lugar:",
       add: "Agregar un lugar",
       from: "de {{provider}}",
+      home: "Casa",
+      none: "No hay lugares guardados",
     },
     repeat: {
       none: "No se repite",
@@ -36,10 +38,12 @@ export default {
       empty: {
         note: "No hay tareas vinculadas a esta nota.",
         event: "No hay tareas vinculadas a este evento.",
+        labResults: "No hay tareas vinculadas a estos resultados de laboratorio.",
       },
       remove: {
         note: "Quitar “{{title}}” de esta nota",
         event: "Quitar “{{title}}” de este evento",
+        labResults: "Quitar “{{title}}” de estos resultados de laboratorio",
       },
       picker: {
         label: "Busca una tarea para vincular",

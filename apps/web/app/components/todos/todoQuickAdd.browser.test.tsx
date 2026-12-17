@@ -31,8 +31,8 @@ const show = ({ parent = TOP, ancestors = [], role = "caretaker" }: Options = {}
     fixtures: fixtures(),
   });
 
-const OPENER = () => page.getByRole("button", { name: `Add subtask to ${TOP.title}` });
-const FIELD = () => page.getByRole("textbox", { name: "New subtask" });
+const OPENER = () => page.getByRole("button", { name: `Add a step to ${TOP.title}` });
+const FIELD = () => page.getByRole("textbox", { name: "New step" });
 const childrenOf = async (device: Awaited<ReturnType<typeof show>>) =>
   (
     await device.query<{ title: string }>("SELECT title FROM todo WHERE parent_id = ? ORDER BY title", [
@@ -93,7 +93,7 @@ describe("the compact quick add", () => {
     // A parent the device doesn't have: the local rules refuse it.
     const GONE: QuickAddParent = { ...TOP, id: id(3), title: "Someone else's todo" };
     await show({ parent: GONE });
-    await userEvent.click(page.getByRole("button", { name: `Add subtask to ${GONE.title}` }));
+    await userEvent.click(page.getByRole("button", { name: `Add a step to ${GONE.title}` }));
     await userEvent.keyboard("Book the van{Enter}");
     await expect.element(page.getByRole("alert")).toBeVisible();
     await expect.element(FIELD()).toHaveValue("Book the van");

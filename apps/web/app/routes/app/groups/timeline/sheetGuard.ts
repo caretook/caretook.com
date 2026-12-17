@@ -21,11 +21,11 @@ import { DAY_PARAM, parseFilters } from "../../../../lib/timeline/timelineFilter
 /** What a sheet URL shows: its sheet, or a redirect (with the timeline's filters kept). */
 export type SheetDecision<Sheet> = { sheet: Sheet } | { redirect: string };
 
-/** The add sheet: a new symptom, or a new vital starting with one reading's type. */
+/** The add sheet: a new symptom or nutrition entry, or a new vital starting with one reading's type. */
 export type NewSheet = { kind: SheetKind; vitalType: VitalType | null };
 
 /**
- * `timeline/new/:kind`: a symptom or a vital for someone who logs care
+ * `timeline/new/:kind`: a symptom, vital or nutrition entry for someone who logs care
  * (writers and an Easy helper). Anything else (a note or event, an unknown
  * kind, a viewer or Easy viewer) is the timeline, with the
  * sheet's own parameters dropped. An unknown `?type=` opens the vital sheet

@@ -16,11 +16,10 @@ import { parseSearchPage } from "~/lib/search/searchResults";
 import { sessionContext } from "~/lib/auth/session";
 import { loadSearchPeriods, useSearchPeriods } from "~/lib/care-periods/periodSearch.sync";
 import { loadSearch } from "./loadSearch";
-import { PeriodField } from "./PeriodField";
 import { RecentSearches } from "./RecentSearches";
 import { SearchField } from "./SearchField";
+import { SearchFilters } from "./SearchFilters";
 import { SearchResults } from "./SearchResults";
-import { TagField } from "./TagField";
 import { useSearchPage } from "./useSearchPage";
 
 // Shared by web + native. Search one care group's entries, providers,
@@ -75,34 +74,24 @@ export default function SearchPage({ loaderData, params }: Route.ComponentProps)
   return (
     <Page data-search-page>
       <PageHeader title={t("title")} />
-      <SearchField
-        groupId={params.groupId}
-        urlQuery={q}
-        period={currentPeriod?.id ?? null}
+      <SearchFilters
+        form={
+          <SearchField
+            groupId={params.groupId}
+            urlQuery={q}
+            period={currentPeriod?.id ?? null}
+            tag={currentTag?.id ?? null}
+            label={t("field.label", { name: group.displayName })}
+            onUsed={(text) => recordSearch(group.userId, text)}
+          />
+        }
+        text={!!q.trim()}
+        periods={periods}
+        period={currentPeriod}
+        tags={tags}
         tag={currentTag?.id ?? null}
-        label={t("field.label", { name: group.displayName })}
-        onUsed={(text) => recordSearch(group.userId, text)}
+        count={q.trim() || currentTag ? data.sections.reduce((n, s) => n + s.total, 0) : null}
       />
-      {q.trim() && periods.length > 0 && (
-        <PeriodField
-          groupId={params.groupId}
-          q={q}
-          all={data.all}
-          tag={currentTag?.id ?? null}
-          choices={periods}
-          current={currentPeriod}
-        />
-      )}
-      {tags.length > 0 && (
-        <TagField
-          groupId={params.groupId}
-          q={q}
-          all={data.all}
-          period={currentPeriod?.id ?? null}
-          tags={tags}
-          current={currentTag?.id ?? null}
-        />
-      )}
       {/* Opening a result (any link in them, or an easy role's sheet) uses the search they're for. */}
       <div
         className="space-y-4"

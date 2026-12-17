@@ -1,6 +1,7 @@
 import type { MyGroup } from "../core/rpc";
 import type { GroupRow } from "../timeline/timeline.sync";
 
+import { homePlace } from "@caretook/data/domain";
 import { isEasyRole, isLoggerRole, isWriterRole } from "@caretook/data/permissions";
 
 // The care group a group route is about, as its layout loads it once per
@@ -16,6 +17,10 @@ export type GroupRecipient = Readonly<{
   displayName: string;
   /** Where they live (IANA): medication times are in it. Null until it has synced. */
   timeZone: string | null;
+  /** Their home's City, State, as saved; null when they have no home row. */
+  home: Readonly<{ city: string | null; state: string | null }> | null;
+  /** Where they live as people say it ("Springfield, OR"): from their home; null with no home, or a blank one. */
+  place: string | null;
 }>;
 
 /** Everything a group screen may read about its group. Nothing else is loaded. */
@@ -39,6 +44,7 @@ export type GroupContext = Readonly<{
 
 /** The context for one of `userId`'s local group rows. */
 export const toGroupContext = (row: GroupRow, userId: string): GroupContext => {
+  const home = row.recipient_home_id ? { city: row.recipient_city, state: row.recipient_state } : null;
   const recipient: GroupRecipient | null = row.recipient_id
     ? {
         id: row.recipient_id,
@@ -46,6 +52,8 @@ export const toGroupContext = (row: GroupRow, userId: string): GroupContext => {
         preferredName: row.recipient_preferred_name || null,
         displayName: row.recipient_preferred_name || row.recipient_name || "",
         timeZone: row.recipient_time_zone || null,
+        home,
+        place: homePlace(home),
       }
     : null;
   const name = row.name ?? "";

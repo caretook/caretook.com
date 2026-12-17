@@ -97,26 +97,29 @@ export default {
       suggested_other: "{{count}} sugeridos",
     },
     stack: {
-      filled: "{{filled}} de {{total}}",
       needed_one: "falta {{count}}",
       needed_many: "faltan {{count}}",
       needed_other: "faltan {{count}}",
     },
     sheet: {
       list: {
-        title: "Personas",
+        title: "Cuidadores",
         label: "Quiénes participan",
         provider: "Profesional de salud",
         remove: "Quitar a {{name}}",
         confirmTitle: "¿Quitar a “{{name}}”?",
       },
       search: {
-        label: "Agrega un miembro, profesional o nombre",
-        providers: "Profesionales de salud",
+        label: "Agrega un miembro o un nombre",
         newProvider: "Nuevo profesional de salud",
         addProvider: "Agregar “{{name}}” como profesional de salud",
         noMatch: "Nadie coincide",
         notSaved: "No se pudo guardar este registro, así que no se vinculó nada.",
+      },
+      providers: {
+        title: "Profesionales de salud",
+        label: "Profesionales de salud que participan",
+        search: "Agrega un profesional de salud",
       },
       roles: {
         button: "Rol",

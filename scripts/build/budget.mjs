@@ -7,11 +7,14 @@
 //     modules: { <chunk>: [id, …] },
 //     textImporters: { <English namespace's id>: [id, …] } }
 // A budget (budget.json):
-//   { forbidden: [prefix, …], forbiddenIn: [group, …], ceilings: { <group>: gzip bytes },
+//   { forbidden: [prefix, …], forbiddenIn: [group, …], forbiddenFor: { <group>: [prefix, …] },
+//     ceilings: { <group>: gzip bytes },
 //     together: { <prefix>: [chunk name, …] }, keepOut: { <group>: [chunk name, …] }, noRoutesIn: [group, …],
-//     textIn: { <group>: [namespace, …] } }
+//     textIn: { <group>: [namespace, …] }, lazyOnly: [prefix, …] }
 // A forbidden prefix matches a module's package name (`@tiptap/starter-kit`,
-// `yjs`) or, for our own files, its repo-relative path. A `together` package
+// `yjs`) or, for our own files, its repo-relative path. A `forbiddenFor` group also holds none of
+// its own list's (the home page none of the demo's start page: the budget's build isn't the demo's,
+// the one build that renders it there). A `together` package
 // (lucide-react's icons, B-960) is only in the named chunks of the whole build
 // (a chunk's name is its file's, less the hash: `icons` for assets/icons-C02J4h90.js),
 // one chunk each, not split across many small ones. A `keepOut` group loads
@@ -20,7 +23,9 @@
 // A `textIn` group holds no English namespace (packages/data/src/i18n/en/, but
 // the label maps) other than the named ones: a namespace is one module, loaded
 // with the routes that use it, unless one file the group loads imports it, which
-// brings all of it. A module of the `app-helpers` chunk is such a file too, as
+// brings all of it. A `lazyOnly` prefix (matched like `forbidden`) is in no chunk of the `pages` group,
+// the first load of any route: its modules only load on demand, from a dynamic import.
+// A module of the `app-helpers` chunk is such a file too, as
 // what it imports loads with the group.
 
 /** The package a module id belongs to (`@scope/name` or `name`), else the id itself. */
@@ -55,20 +60,22 @@ export const chunkName = (file) => file.replace(/^.*\//, "").replace(/-[\w-]{8}\
 /**
  * Violations: `{ kind: "forbidden", group, chunk, module, pattern }`, `{ kind: "size", group, size, limit }`,
  * `{ kind: "split", pattern, chunks }`, `{ kind: "keepOut", group, chunk }`,
- * `{ kind: "route", group, chunk, module }` and `{ kind: "text", group, chunk, namespace, importers }` (the group's
+ * `{ kind: "route", group, chunk, module }`, `{ kind: "lazy", chunk, module, pattern }` and `{ kind: "text", group, chunk, namespace, importers }` (the group's
  * modules that import it, else every one that does).
  */
 export function checkBudget(listing, budget) {
   const violations = [];
-  for (const group of budget.forbiddenIn ?? Object.keys(listing.groups)) {
+  const forbidden = (group, patterns) => {
     for (const chunk of listing.groups[group] ?? []) {
       for (const module of listing.chunks[chunk]?.modules ?? []) {
         const name = repoPath(packageOf(module));
-        const pattern = (budget.forbidden ?? []).find((p) => name.startsWith(p));
+        const pattern = patterns.find((p) => name.startsWith(p));
         if (pattern) violations.push({ kind: "forbidden", group, chunk, module, pattern });
       }
     }
-  }
+  };
+  for (const group of budget.forbiddenIn ?? Object.keys(listing.groups)) forbidden(group, budget.forbidden ?? []);
+  for (const [group, patterns] of Object.entries(budget.forbiddenFor ?? {})) forbidden(group, patterns);
   for (const [group, limit] of Object.entries(budget.ceilings ?? {})) {
     const size = groupSize(listing, group);
     if (size > limit) violations.push({ kind: "size", group, size, limit });
@@ -90,6 +97,13 @@ export function checkBudget(listing, budget) {
     for (const chunk of listing.groups[group] ?? []) {
       const module = listing.chunks[chunk]?.modules.find(isRouteModule);
       if (module) violations.push({ kind: "route", group, chunk, module });
+    }
+  }
+  for (const chunk of listing.groups.pages ?? []) {
+    for (const module of listing.chunks[chunk]?.modules ?? []) {
+      const name = repoPath(packageOf(module));
+      const pattern = (budget.lazyOnly ?? []).find((p) => name.startsWith(p));
+      if (pattern) violations.push({ kind: "lazy", chunk, module, pattern });
     }
   }
   for (const [group, names] of Object.entries(budget.textIn ?? {})) {
@@ -119,6 +133,8 @@ const shortId = (id) => id.slice(id.lastIndexOf("node_modules/") + (id.includes(
 
 export function formatViolation(v) {
   if (v.kind === "forbidden") return `${v.group}: ${v.chunk} contains ${shortId(v.module)} (forbidden: ${v.pattern})`;
+  if (v.kind === "lazy")
+    return `pages: ${v.chunk} contains ${shortId(v.module)}, in a page's first load (lazy only: ${v.pattern})`;
   if (v.kind === "split")
     return `${v.pattern} is outside its named chunks, or split, across ${v.chunks.length} chunks: ${v.chunks.join(", ")}`;
   if (v.kind === "keepOut") return `${v.group}: loads ${v.chunk}, kept out of it`;

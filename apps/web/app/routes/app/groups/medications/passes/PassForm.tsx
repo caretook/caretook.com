@@ -1,6 +1,7 @@
 import type { ActionResult, FieldIssue } from "~/lib/core/api";
 import type { IntervalAnchors } from "~/lib/medications/medicationFormData";
 import type { LocalPass } from "~/lib/medications/medicationPasses.sync";
+import type { LocalMedication } from "~/lib/medications/medications.sync";
 import type { FormEvent } from "react";
 
 import { common, medicationPages } from "@caretook/data/i18n";
@@ -13,14 +14,18 @@ import { localTimeZone } from "~/lib/core/format";
 import { useSaveOnce } from "~/lib/core/useSaveOnce";
 import { useText } from "~/lib/i18n/useText";
 import { changedForm, PASS_FIELD, shownInForm } from "./passActions";
+import { PassMedicationsField } from "./PassMedicationsField";
 import { PassWhen, WHEN_PATHS } from "./PassWhen";
 
 const issueFor = (issues: FieldIssue[], path: string) => issues.find((i) => i.path === path)?.message;
 
 const SHOWN = ["name", ...WHEN_PATHS];
 
+const NONE: readonly LocalMedication[] = [];
+
 /**
- * Add a pass, or edit one: a name, and when it's given (`PassWhen`). A save
+ * Add a pass, or edit one: a name, when it's given (`PassWhen`), and (editing)
+ * its medications (`PassMedicationsField`). A save
  * closes the sheet; a refusal (a taken name, a bad time, a medication with
  * other times) shows on its field, else as the form's message, and takes focus
  * there. The write is local, so it works offline. An edit posts only what the
@@ -30,6 +35,9 @@ const SHOWN = ["name", ...WHEN_PATHS];
 export function PassForm({
   pass,
   anchors = null,
+  medications = NONE,
+  others = NONE,
+  canWrite = true,
   zoneNote,
   onDone,
   onCancel,
@@ -38,7 +46,12 @@ export function PassForm({
   pass?: LocalPass;
   /** What its Next dose at starts from (editing), as of when the sheet opened. */
   anchors?: IntervalAnchors | null;
-  /** "Times are Los Angeles time", when the device is in another zone. */
+  /** Editing: the current medications in it, and those that could join it (live). */
+  medications?: readonly LocalMedication[];
+  others?: readonly LocalMedication[];
+  /** Whether its medications can be taken out and added. */
+  canWrite?: boolean;
+  /** "Times are in Los Angeles time", when the device is in another zone. */
   zoneNote: string | null;
   onDone: () => void;
   onCancel: () => void;
@@ -105,6 +118,14 @@ export function PassForm({
         )}
       </Field>
       <PassWhen pass={pass} anchors={anchors} zoneNote={zoneNote} issues={issues} />
+      {pass && (
+        <PassMedicationsField
+          passName={pass.name}
+          medications={medications}
+          others={others}
+          canWrite={canWrite}
+        />
+      )}
       {general && (
         <div ref={messageRef} tabIndex={-1} className="outline-none">
           <Message tone="error">{general}</Message>

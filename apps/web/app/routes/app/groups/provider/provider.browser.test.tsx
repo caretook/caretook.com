@@ -79,15 +79,17 @@ const notFound = () => page.getByRole("heading", { level: 1, name: "Not found" }
 const mainText = () => document.querySelector<HTMLElement>("main")?.innerText ?? "";
 
 describe("the page", () => {
-  test("a practice: its Primary badge, type and specialty, every contact action (each number with its label, the address in maps, the website), and its notes, writable", async () => {
+  test("a practice: its Primary star, type and specialty, every contact action (each number with its label, the address in maps, the website), and its notes, writable", async () => {
     await open(providerUrl(WESTSIDE.id), { role: "caretaker" });
     await waitUntil(() => !!NOTES()?.textContent?.includes("level 2"), "the notes");
     expect(pageHeader()).toMatchObject({
       h1: "Westside Family Medicine",
-      badges: ["Primary"],
+      badges: [],
       details: "Practice · Primary care",
       practice: null,
     });
+    expect(document.querySelector('main header [data-region="media"] [data-primary]')).not.toBeNull();
+    expect(document.querySelector("main header [data-primary-word]")?.textContent).toBe("Primary");
     expect(contactLinks()).toEqual([
       ["call", "tel:5550102200"],
       ["call", "tel:5550102201"],
@@ -465,14 +467,8 @@ describe("focus, when someone else deletes it", () => {
   const deleteIt = (device: Awaited<ReturnType<typeof open>>) =>
     device.sync({ ...ALVAREZ, row: { ...ALVAREZ.row, deleted_at: at() } });
 
+  // Its menu and its notes lose focus the same way as an entry's: entry.browser.test.tsx.
   const TAKEN: [string, () => Promise<unknown>][] = [
-    [
-      "its ⋯ menu open",
-      async () => {
-        await openActions();
-        await waitUntil(() => document.activeElement?.closest('[role="menu"]'), "focus in the menu");
-      },
-    ],
     [
       "its Copy dialog open",
       async () => {
@@ -480,10 +476,6 @@ describe("focus, when someone else deletes it", () => {
         await userEvent.click(page.getByRole("menuitem", { name: "Copy to another group" }));
         await waitUntil(() => document.activeElement?.closest("dialog[open]"), "focus in the dialog");
       },
-    ],
-    [
-      "its notes focused",
-      async () => (await found(() => document.querySelector<HTMLElement>("main .ProseMirror"))).focus(),
     ],
   ];
   test.each(TAKEN)("%s: focus goes to the notice's link", async (_, take) => {

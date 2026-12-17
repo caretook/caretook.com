@@ -11,7 +11,9 @@
 // A problem names the variable, never its value. No imports, so Node runs this
 // file directly (type stripping) from the CLI.
 
-export const DEPLOY_TARGETS = ["staging", "production"] as const;
+// Kept as its own list (the type check refuses an import with a `.ts`
+// extension); deployEnv.test.ts asserts it equals the data package's DEPLOYED_ENVS.
+export const DEPLOY_TARGETS = ["staging", "production", "demo"] as const;
 export type DeployTarget = (typeof DEPLOY_TARGETS)[number];
 
 export type DeployEnvProblem = { variable: string; problem: string };
@@ -25,6 +27,7 @@ export type DeployEnvScope = "deploy" | "server";
 export const TARGET_HOSTS: Record<DeployTarget, string> = {
   production: "caretook.com",
   staging: "staging.caretook.com",
+  demo: "demo.caretook.com",
 };
 
 /** The seed's dev password (packages/data/.env.example): never a deployed one. */
@@ -33,8 +36,13 @@ export const DEV_SEED_PASSWORD = "caretook-dev-password";
 /** The dev support address's domain: a deploy mails a real inbox. */
 const DEV_SUPPORT_DOMAIN = "example.com";
 
-/** The migrations role: DDL rights, held only by the deploy Action. */
-export const MIGRATIONS_ROLE = "caretook_migrations";
+/**
+ * The migrations role of `target` (DDL rights, held only by the deploy
+ * Action): the demo's own, else the default. The same rule as the data
+ * package's `roleNamesFor` (deployEnv.test.ts keeps them in step).
+ */
+export const migrationsRoleFor = (target: string | undefined) =>
+  target?.trim() === "demo" ? "caretook_demo_migrations" : "caretook_migrations";
 
 /** Secrets shorter than this are refused (`openssl rand -base64 32` gives 44). */
 export const MIN_SECRET_LENGTH = 32;
@@ -86,6 +94,8 @@ export const DEPLOY_ENV_VARIABLES: readonly string[] = [
   "MIGRATIONS_DATABASE_URL",
   // Optional: the health check's bearer (unset, the endpoint answers 503).
   "HEALTH_SECRET",
+  // Optional: the demo waitlist endpoint's bearer (unset, it answers 503).
+  "DEMO_WAITLIST_SECRET",
   "NATIVE_APP_ORIGINS",
   "BETTER_AUTH_SECRETS",
   ...STORAGE_VARIABLES,
@@ -132,10 +142,10 @@ export function checkDeployEnv(
   const has = (name: string) => value(env, name) !== "";
 
   const required: string[] = [...REQUIRED];
-  if (target === "staging") {
-    required.push(...REQUIRED_STAGING);
-    if (scope === "deploy") required.push(...REQUIRED_STAGING_DEPLOY);
-  }
+  if (target === "staging") required.push(...REQUIRED_STAGING);
+  // The demo's seed refuses without the seed password, as staging's does.
+  if ((target === "staging" || target === "demo") && scope === "deploy")
+    required.push(...REQUIRED_STAGING_DEPLOY);
   for (const name of required) if (!has(name)) problem(name, "is not set");
 
   // APP_ENV names the target (both run with NODE_ENV=production).
@@ -185,13 +195,18 @@ export function checkDeployEnv(
     if (!address) problem("SUPPORT_EMAIL", "is not an email address");
     else if (domainOf(address) === DEV_SUPPORT_DOMAIN) problem("SUPPORT_EMAIL", "is the dev default");
   }
-  // Staging mails only the allowlist; production mails everyone, so an
-  // allowlist there would be a staging setting copied by mistake.
-  if (target === "production" && has("MAIL_ALLOWLIST"))
-    problem("MAIL_ALLOWLIST", "must be empty in production");
+  // Staging mails only the allowlist; production and the demo mail everyone,
+  // so an allowlist there would be a staging setting copied by mistake.
+  if (target !== "staging" && has("MAIL_ALLOWLIST")) problem("MAIL_ALLOWLIST", `must be empty in ${target}`);
 
   // Secrets.
-  for (const name of ["BETTER_AUTH_SECRET", "CRON_SECRET", "INVITE_LINK_KEY", "HEALTH_SECRET"]) {
+  for (const name of [
+    "BETTER_AUTH_SECRET",
+    "CRON_SECRET",
+    "INVITE_LINK_KEY",
+    "HEALTH_SECRET",
+    "DEMO_WAITLIST_SECRET",
+  ]) {
     if (has(name) && value(env, name).length < MIN_SECRET_LENGTH)
       problem(name, `must be at least ${MIN_SECRET_LENGTH} characters`);
   }
@@ -229,7 +244,7 @@ export function checkDeployEnv(
       const user = decodeURIComponent(url.username);
       const migrations = parseUrl(value(env, "MIGRATIONS_DATABASE_URL"));
       const migrationsUser = migrations && decodeURIComponent(migrations.username);
-      if (user === MIGRATIONS_ROLE || (migrationsUser && user === migrationsUser))
+      if (user === migrationsRoleFor(target) || (migrationsUser && user === migrationsUser))
         problem("DATABASE_URL", "must not be the migrations role");
     }
   }
@@ -249,8 +264,8 @@ export function checkDeployEnv(
     for (const name of STORAGE_VARIABLES)
       if (!has(name)) problem(name, "is not set (documents storage needs all of them or none)");
 
-  // The seed's accounts on a public staging need a secret password.
-  if (target === "staging" && has("SEED_USER_PASSWORD")) {
+  // The seed's accounts on a public staging or demo need a secret password.
+  if ((target === "staging" || target === "demo") && has("SEED_USER_PASSWORD")) {
     if (value(env, "SEED_USER_PASSWORD") === DEV_SEED_PASSWORD)
       problem("SEED_USER_PASSWORD", "is the dev default");
     else if (value(env, "SEED_USER_PASSWORD").length < 16)
@@ -273,7 +288,8 @@ export const formatDeployEnvProblems = (problems: readonly DeployEnvProblem[]) =
 export function serverDeployEnvProblems(env: Env): DeployEnvProblem[] {
   const appEnv = value(env, "APP_ENV");
   if (!appEnv) return value(env, "VERCEL") ? [{ variable: "APP_ENV", problem: "is not set" }] : [];
-  if (!isDeployTarget(appEnv)) return [{ variable: "APP_ENV", problem: 'must be "staging" or "production"' }];
+  if (!isDeployTarget(appEnv))
+    return [{ variable: "APP_ENV", problem: 'must be "staging", "production" or "demo"' }];
   return checkDeployEnv(appEnv, env, { scope: "server" });
 }
 

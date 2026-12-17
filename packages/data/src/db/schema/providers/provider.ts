@@ -18,7 +18,7 @@ import { careGroupSchema } from "../care-groups/careGroup";
 import { audits, enumCheck, id, timestamps } from "../core/columns";
 
 // A care group's directory of providers: clinicians, practices and
-// facilities, pharmacies, and other contacts (an aide, a neighbor, the
+// facilities, pharmacies, labs, and other contacts (an aide, a neighbor, the
 // insurer's nurse line). Each belongs to one group; nothing is shared across
 // groups.
 //
@@ -26,7 +26,7 @@ import { audits, enumCheck, id, timestamps } from "../core/columns";
 // on the device, and soft deletes (`deleted_at`) so a removal reaches every
 // device and entries linked to it can still show its name, greyed.
 
-export const PROVIDER_TYPES = ["clinician", "practice", "pharmacy", "other"] as const;
+export const PROVIDER_TYPES = ["clinician", "practice", "pharmacy", "lab", "other"] as const;
 export type ProviderType = (typeof PROVIDER_TYPES)[number];
 
 export const PROVIDER_STATUSES = ["current", "past"] as const;
@@ -34,8 +34,8 @@ export type ProviderStatus = (typeof PROVIDER_STATUSES)[number];
 
 /**
  * Whether a provider's phones, address and website may reach a connected
- * assistant or fill an event's place: a clinician's, practice's or pharmacy's
- * are a business directory's, but an "other" contact (an aide, a neighbor) can
+ * assistant or fill an event's place: a clinician's, practice's, pharmacy's or
+ * lab's are a business directory's, but an "other" contact (an aide, a neighbor) can
  * be a private person.
  */
 export const sharesContactDetails = (type: ProviderType) => type !== "other";
@@ -44,6 +44,14 @@ export const sharesContactDetails = (type: ProviderType) => type !== "other";
 export const PRACTICE_TYPES = ["practice", "pharmacy"] as const satisfies readonly ProviderType[];
 export const isPracticeType = (type: string): type is (typeof PRACTICE_TYPES)[number] =>
   (PRACTICE_TYPES as readonly string[]).includes(type);
+
+/** Whether a provider of this type may be set as diagnosing or managing a condition: a lab only runs tests. */
+export const canTreatConditions = (type: string) => type !== "lab";
+
+/** Refusals of a condition's provider, the same on the device and the server. */
+export const LAB_PROVIDER_MESSAGE = "A lab can't diagnose or manage a condition";
+export const BAD_CONDITION_PROVIDER_MESSAGE = "Choose a provider in this care group";
+export const PROVIDER_GONE_MESSAGE = "That provider is gone. It may have been deleted.";
 
 /**
  * A practice or pharmacy becoming something clinicians can't work at. Refused

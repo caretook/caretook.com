@@ -223,6 +223,27 @@ describe("checkBudget: our own files and text", () => {
   });
 });
 
+describe("checkBudget: lazy-only modules", () => {
+  const tiptap = "/r/node_modules/.pnpm/x/node_modules/@tiptap/core/dist/index.js";
+  const lazy = { lazyOnly: ["@tiptap/", "prosemirror-"] };
+  const withPages = (pages, chunks) => ({
+    groups: { pages },
+    chunks: Object.fromEntries(pages.map((c) => [c, { gzip: 1, modules: chunks[c] ?? [] }])),
+  });
+
+  it("reports the editor in a chunk of a page's first load, naming chunk and module", () => {
+    const v = checkBudget(withPages(["a.js", "b.js"], { "b.js": [tiptap] }), lazy);
+    expect(v).toEqual([{ kind: "lazy", chunk: "b.js", module: tiptap, pattern: "@tiptap/" }]);
+    expect(formatViolation(v[0])).toMatch(/b\.js.*@tiptap\/core/);
+  });
+
+  it("passes the editor only in a dynamically loaded chunk, and yjs in a page", () => {
+    const l = withPages(["a.js"], { "a.js": ["/r/node_modules/.pnpm/y/node_modules/yjs/dist/yjs.mjs"] });
+    l.modules = { "a.js": [], "editor.js": [tiptap] };
+    expect(checkBudget(l, lazy)).toEqual([]);
+  });
+});
+
 describe("packageOf", () => {
   it("names the package, scoped or not, or keeps our own path", () => {
     expect(packageOf("/r/node_modules/.pnpm/p/node_modules/@tiptap/core/dist/a.js")).toBe("@tiptap/core");
@@ -267,6 +288,12 @@ describe("buildListing", () => {
     );
   });
 
+  it("lists the first load of every route as pages", () => {
+    const l = buildListing({ routeManifest, chunkModules, gzipOf: () => 10 });
+    expect(l.groups.pages).toEqual(expect.arrayContaining(["assets/ah.js", "assets/inv.js", "assets/mh.js", "assets/si.js"]));
+    expect(new Set(l.groups.pages).size).toBe(l.groups.pages.length);
+  });
+
   it("refuses a chunk with no module list", () => {
     expect(() => buildListing({ routeManifest, chunkModules: {}, gzipOf: () => 0 })).toThrow(/no module list/);
   });
@@ -296,6 +323,18 @@ describe("the app's own budget (budget.json)", () => {
     }
   });
 
+  // Every /app page loads lib/providers/urls.ts (appUrls): an import of the schema's provider table there
+  // (its PROVIDER_TYPES) brings drizzle-orm, drizzle-zod and the care group table (~10 KB gz) into the shell.
+  it("keeps drizzle out of the entry and the /app shell", () => {
+    for (const module of [
+      "/r/node_modules/.pnpm/d/node_modules/drizzle-orm/pg-core/table.js",
+      "/r/node_modules/.pnpm/d/node_modules/drizzle-zod/index.mjs",
+    ]) {
+      const found = checkBudget(listing({ "app.js": { gzip: 50, modules: [module] } }), real);
+      expect(found, module).toContainEqual(expect.objectContaining({ kind: "forbidden", group: "app", module }));
+    }
+  });
+
   // The group menu's care period loads in its own chunk (GroupMenuPeriod.tsx): a static import of these
   // from the header brings the period and provider queries (~13 KB gz) back into every /app page. One
   // of them is checked as the sample.
@@ -313,6 +352,20 @@ describe("the app's own budget (budget.json)", () => {
       const found = checkBudget(listing({ "app.js": { gzip: 50, modules: [module] } }), real);
       expect(found, path).toContainEqual(expect.objectContaining({ kind: "forbidden", group: "app", module }));
     }
+  });
+
+  // Only the demo build renders the start page on /: a static import of it from the home route (not a
+  // branch the build folds away) brings it and the account card into the real site's home page.
+  it("keeps the demo's start page out of the home page, not out of sign-in", () => {
+    const module = "/Users/x/caretook/apps/web/app/routes/account/AuthCard.tsx";
+    const at = (group) => ({
+      groups: { [group]: ["route.js"] },
+      chunks: { "route.js": { gzip: 50, modules: [module] } },
+    });
+    expect(checkBudget(at("home"), real)).toContainEqual(
+      expect.objectContaining({ kind: "forbidden", group: "home", module }),
+    );
+    expect(checkBudget(at("sign-in"), real)).toEqual([]);
   });
 
   it("keeps the icons only later pages show out of the /app shell", () => {

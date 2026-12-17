@@ -1,14 +1,15 @@
+import { layoutContentEs } from "../layout/content.es";
 import type { Translated } from "../sections/types";
 import type { AboutContent } from "./content";
 
-import { pagePath, waitlistPath } from "../site/pages";
+import { MARKETING_LINKS, pagePath, waitlistPath } from "../site/pages";
 import { STORY_OPENING } from "./story";
 
 /**
  * About in Spanish (neutral Latin American, "tú"; the glossary in
  * `packages/data/src/i18n/GLOSSARY.md`). A draft: reviewed: false. The founders'
  * story is theirs: a person checks this against the English before launch.
- * Tedder has no pronoun here either, and no word that agrees with a gender.
+ * Tedder is feminine here; Kal gets no pronoun and no word that agrees with a gender.
  */
 export const contentEs = {
   meta: {
@@ -27,16 +28,16 @@ export const contentEs = {
       id: "why",
       heading: "Por qué existe Caretook",
       paragraphs: [
-        "Cuando alguien que amas necesita cuidados, los detalles se acumulan rápido: cómo durmió, qué dijo el médico, qué lectura salió rara, quién acompaña a esa persona a la cita del jueves. La mayoría de las familias lleva el registro en chats de grupo, cuadernos de papel y la memoria, y siempre se pierde algo entre hermanos, turnos y visitas.",
-        "Caretook reúne todo en una sola cronología compartida que toda la familia puede ver y completar, desde cualquier teléfono, incluso sin señal. Las notas de una visita se escriben en conjunto, para que nadie tenga que contar la historia tres veces.",
+        "Cuando alguien que amas necesita cuidados, los detalles se acumulan rápido: cómo durmió, qué dijo el médico, qué lectura salió rara, quién acompaña a esa persona a la cita del jueves. La mayoría de las familias lleva el registro en chats de grupo, cuadernos de papel y la memoria, y siempre se pierde algo.",
+        "Queríamos un solo lugar para todo: un diario que toda la familia pueda leer y escribir, sin importar a quién le toque. Así, quien fue a la cita no tiene que explicársela a todos los demás esa noche.",
       ],
     },
     {
       id: "what-we-believe",
       heading: "Lo que creemos",
       paragraphs: [
-        "La persona a tu cuidado va primero. Su información se comparte solo con las personas que esa persona acepta, y ellas tienen solo el acceso que necesitan.",
-        "La información de salud es privada. No mostramos anuncios, no vendemos datos, ninguna herramienta de publicidad ni de analítica puede ver tus datos de cuidado, y puedes eliminar tu cuenta sin pedírselo a nadie.",
+        "La persona a tu cuidado va primero. Es su vida y su información, así que debe poder opinar sobre quién la ve.",
+        "La información de salud es privada y te pertenece. No mostramos anuncios, no vendemos tus datos y ninguna herramienta de publicidad ni de analítica puede verlos. Puedes eliminar tu cuenta o descargar tus datos cuando quieras, sin pedírnoslo.",
         "Cuidar ya es bastante difícil. Caretook debe ser tranquilo, rápido y claro, y debe funcionar en una sala de espera con una sola barra de señal.",
       ],
     },
@@ -45,10 +46,12 @@ export const contentEs = {
       heading: "Nuestra historia",
       paragraphs: [
         STORY_OPENING.es,
-        "A principios de 2025, al padre de Tedder le diagnosticaron cáncer de pulmón en etapa IV y murió unos meses después, con Tedder a cargo de su cuidado hasta el final. El padre de Bo vivió con esclerosis múltiple durante décadas. En sus últimos dos años, la madre de Bo se encargó del cuidado diario, y Bo los respaldó a ambos: abogó por su padre ante los médicos y mantuvo en marcha todo lo demás, hasta su muerte en cuidados paliativos en el otoño de 2026.",
-        "Las enfermedades eran distintas, pero el trabajo era el mismo. Mantuvimos en orden los detalles médicos, llevamos el control de los medicamentos, mantuvimos a los médicos y a la familia al tanto de lo mismo y tomamos decisiones difíciles sin tener toda la información. La cronología, las hojas de medicamentos para imprimir y las notas de visita que armamos con la ayuda de Kal, de la familia de Tedder, resultaron ser lo más útil que teníamos. Cuando el cansancio de tanto decidir nos alcanzó, llevar esas notas a un asistente de IA nos ayudó a pensar la siguiente decisión.",
-        "Llegamos a esto por caminos distintos. Tedder aportó su formación clínica y en resiliencia ante desastres a las conversaciones difíciles y a las crisis. Bo aportó veinte años creando software y la costumbre de convertir un desorden en un sistema. Entre los dos, vimos cómo esas herramientas improvisadas podían convertirse en algo mejor, para las familias que no tienen tiempo de crear las suyas.",
-        "Nos acompañamos mutuamente en las dos pérdidas. Caretook es la herramienta que nos hubiera gustado tener la energía de crear mientras estábamos en medio de todo. Es para cualquier familia que lleva un cuidado a largo plazo, para que la próxima no tenga que empezar de cero.",
+        "A principios de 2025, al padre de Tedder le diagnosticaron cáncer de pulmón en etapa IV. Tedder y su hermano lo cuidaron día y noche hasta que murió unos meses después.",
+        "El padre de Bo vivió con esclerosis múltiple durante décadas. En sus últimos dos años, la madre de Bo se encargó de la mayor parte del cuidado, día y noche. Bo los apoyó a ambos, casi a tiempo completo: tomó notas en las citas, mantuvo en orden los detalles, insistió ante los médicos cuando hizo falta y los ayudó a mudarse de Florida a Carolina del Norte. Su padre murió en cuidados paliativos en el otoño de 2026.",
+        "Las enfermedades eran distintas, pero el trabajo era el mismo. Llevábamos el control de los medicamentos y los tratamientos, y manteníamos a todos al tanto. La mayoría de las veces, elegíamos la opción menos terrible, con datos incompletos y consejos contradictorios.",
+        "Con la ayuda de Kal, de la familia de Tedder, armamos en Google Docs y Apple Notes una cronología, hojas de medicamentos para imprimir y notas de visita. La privacidad y la seguridad eran cuestionables, pero esas páginas eran lo más útil que teníamos. Cuando el cansancio ya no nos dejaba pensar con claridad, llevar esas notas a un asistente de IA nos ayudó a pensar la siguiente decisión difícil.",
+        "Llegamos a esto por caminos distintos. Tedder aportó su formación clínica y en resiliencia ante desastres a las conversaciones difíciles y a las crisis. Bo aportó veinte años creando software y la costumbre de convertir un desorden en un sistema. Juntos, vimos cómo esas herramientas improvisadas podían convertirse en algo mejor para las familias que no tienen tiempo de crear las suyas.",
+        "Nos cuidamos mutuamente en medio del caos, y seguimos cuidándonos en el duelo. Caretook es la herramienta que necesitábamos y que el cansancio no nos dejó crear. La estamos creando ahora para que la próxima familia no tenga que empezar de cero.",
       ],
     },
     {
@@ -93,6 +96,7 @@ export const contentEs = {
     actions: [
       { label: "Escríbenos", href: pagePath("contact", "es") },
       { label: "Únete a la lista de espera", href: waitlistPath("es") },
+      { label: layoutContentEs.header.demo, href: MARKETING_LINKS.demo },
     ],
   },
 } satisfies Translated<AboutContent>;

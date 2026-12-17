@@ -4,6 +4,7 @@ import { FullLogo } from "~/components/brand";
 import { BAND_ALT, CONTAINER } from "../sections/look";
 import { useSiteLanguage } from "../site/language";
 import { MARKETING_LINKS, MARKETING_PAGES, pagePath } from "../site/pages";
+import { DemoLogos } from "./DemoLogos";
 import { FRAME_WORDS } from "./frameWords";
 
 type Page = (typeof MARKETING_PAGES)[number];
@@ -14,8 +15,40 @@ const LEGAL_PAGES = MARKETING_PAGES.filter(inLegalColumn);
 
 const linkClass = "link link-hover text-base-content/80";
 
-/** The footer, in the page's language; a page not written in it is linked at its English address. */
+/** What the demo's start page must link: its form takes an email address. */
+const DEMO_PAGES = ["privacy", "terms"] as const;
+
+/** The site's footer; on the demo build only its two logos (the header's, swapped), Privacy and Terms. */
 export function MarketingFooter() {
+  // `DEMO_BUILD` is a literal at build: each build holds only its own footer.
+  return import.meta.env.DEMO_BUILD ? <DemoFooter /> : <SiteFooter />;
+}
+
+function DemoFooter() {
+  const language = useSiteLanguage();
+  const { footer: words, pages } = FRAME_WORDS[language];
+  return (
+    <footer className={`border-t border-base-300 ${BAND_ALT}`}>
+      <div className={`${CONTAINER} py-6`}>
+        <DemoLogos backFirst />
+        <nav aria-label={words.siteNavLabel} className="mt-4">
+          <ul className="flex flex-wrap justify-center gap-x-6 gap-y-2 text-base">
+            {DEMO_PAGES.map((id) => (
+              <li key={id}>
+                <Link to={pagePath(id, language)} className={linkClass}>
+                  {pages[id]}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      </div>
+    </footer>
+  );
+}
+
+/** The footer, in the page's language; a page not written in it is linked at its English address. */
+function SiteFooter() {
   const language = useSiteLanguage();
   const { footer: words, pages } = FRAME_WORDS[language];
   return (

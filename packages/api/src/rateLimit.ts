@@ -1,4 +1,4 @@
-import type { AuthUser, RateLimiter } from "@caretook/data";
+import type { AuthUser, RateLimiter, RateLimitStore } from "@caretook/data";
 
 import { clientIpKey, clientIpOf } from "@caretook/auth";
 import { createRateLimiter, postgresStore } from "@caretook/data";
@@ -36,6 +36,8 @@ const HOUR_MS = 60 * MINUTE_MS;
  *     hour, a ceiling nobody meets by hand (a waiting report just waits).
  *   - `deleteAccount`: `account.delete`, which locks the account, its groups
  *     and their members: 10 an hour, plenty for a mistyped email or a retry.
+ *   - `demoWaitlist`: `demo.joinWaitlist`, which posts the caller's address to
+ *     caretook.com's waitlist: 5 an hour, room for a retry after a failure.
  * Past one, the call is a 429 (`TOO_MANY_REQUESTS`) with `retry-after` (the
  * window, in seconds). The device's uploader sets aside only 400s, so a 429
  * keeps the change queued and PowerSync retries it. On only in production
@@ -49,6 +51,7 @@ export const USER_LIMITS = {
   export: { limit: 10, windowMs: HOUR_MS },
   deleteAccount: { limit: 10, windowMs: HOUR_MS },
   problemReport: { limit: 10, windowMs: HOUR_MS },
+  demoWaitlist: { limit: 5, windowMs: HOUR_MS },
 } as const;
 
 export type UserLimitName = keyof typeof USER_LIMITS;
@@ -61,16 +64,19 @@ export type UserLimits = {
 /**
  * The per-user limits, on (`enabled`) or off; on, they count in Postgres,
  * scope `user.<name>`, so every instance shares one count. `limits` changes
- * some for a test, `now` is the clock.
+ * some for a test, `now` is the clock, `store` makes a limit's store from
+ * its scope (a test's in memory).
  */
 export const createUserLimits = ({
   enabled = process.env.NODE_ENV === "production",
   limits = {},
   now = Date.now,
+  store = postgresStore,
 }: {
   enabled?: boolean;
   limits?: Partial<Record<UserLimitName, { limit: number; windowMs?: number }>>;
   now?: () => number;
+  store?: (scope: string) => RateLimitStore;
 } = {}): UserLimits => {
   if (!enabled) return { hit: () => Promise.resolve(null) };
   const entries = (Object.keys(USER_LIMITS) as UserLimitName[]).map((name) => {
@@ -78,7 +84,7 @@ export const createUserLimits = ({
     const limiter: RateLimiter = createRateLimiter({
       limit: limits[name]?.limit ?? USER_LIMITS[name].limit,
       windowMs,
-      store: postgresStore(`user.${name}`),
+      store: store(`user.${name}`),
     });
     return [name, { limiter, retryAfter: Math.ceil(windowMs / 1000) }] as const;
   });
@@ -137,18 +143,21 @@ export type IpLimits = {
  * The per-IP limits, on (`enabled`) or off; on, they count in Postgres,
  * scope `ip.<name>`, so every instance shares one count. `limits` changes
  * some for a test, `now` is the clock, `env` decides (through `clientIpKey`)
- * whether a missing address is refused (production) or pooled (elsewhere).
+ * whether a missing address is refused (production) or pooled (elsewhere),
+ * `store` makes a limit's store from its scope (a test's in memory).
  */
 export const createIpLimits = ({
   enabled = process.env.NODE_ENV === "production",
   limits = {},
   now = Date.now,
   env = process.env,
+  store = postgresStore,
 }: {
   enabled?: boolean;
   limits?: Partial<Record<IpLimitName, { limit: number; windowMs?: number }>>;
   now?: () => number;
   env?: Record<string, string | undefined>;
+  store?: (scope: string) => RateLimitStore;
 } = {}): IpLimits => {
   if (!enabled) return { hit: () => Promise.resolve(null) };
   const entries = (Object.keys(IP_LIMITS) as IpLimitName[]).map((name) => {
@@ -156,7 +165,7 @@ export const createIpLimits = ({
     const limiter: RateLimiter = createRateLimiter({
       limit: limits[name]?.limit ?? IP_LIMITS[name].limit,
       windowMs,
-      store: postgresStore(`ip.${name}`),
+      store: store(`ip.${name}`),
     });
     return [name, { limiter, retryAfter: Math.ceil(windowMs / 1000) }] as const;
   });

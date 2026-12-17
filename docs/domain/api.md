@@ -1,7 +1,5 @@
 # API: `packages/api` (oRPC)
 
-The api area's rules and decisions. Landings fold theirs in here.
-
 - **Procedures:** `publicProcedure`, `authedProcedure`, `staffProcedure` and, **for every new manager action, `managerProcedure`** (`limitedManagerProcedure(name)`), with context `{ authUser?, getAuthUser?, clientIp? }`. `/rpc` passes a memoised lookup (`lazyAuthUser`) only authed and staff procedures resolve; a lookup error is a 500. In-process callers pass `authUser`. Procedures never read requests.
 - **Required two-factor:** past `security.twoFactorRequiredFrom`, staff and manager procedures refuse an account that has it off (403 `twoFactor:required`; `ensureTwoFactor`, `asManager` for someone who may manage nothing yet). It asks about the account, whatever the group; in-process callers pass `groupRoles`.
 - **Per-user and per-IP limits** (`limitedProcedure`, context `userLimits`, `ipLimits`, `resHeaders`; _Limits_). Past one: 429 `TOO_MANY_REQUESTS` with `retry-after`; the device keeps a 429'd upload queued.
@@ -40,10 +38,10 @@ The api area's rules and decisions. Landings fold theirs in here.
 
 ## Limits
 
-From `CALL_LIMITS` (`src/callLimits.ts`). Tests fail on a call missing, unlimited or gone (`.int`), or on `betterAuth.*` or HTTP entries drifting from the auth config, `routes.ts` or the BA pin. **New calls add one.** Per user · per IP · other. BA: Better Auth's per-IP rule.
+From `CALL_LIMITS` (`callLimits.ts`). Tests fail on a call missing, unlimited or gone, or on `betterAuth.*` or HTTP entries drifting from the auth config, `routes.ts` or the BA pin. **New calls add one.** User · IP · other. BA: Better Auth's per-IP rule.
 
 - `me` `account.deleteBlockers` `careGroup` `timeline` `joinRequest` `admin` `search` `connector` `calendars`, the rest of `invite`: 300/min · 6,000/min
-- `account.export` `careGroup.export` (shared), `account.delete`, `problemReports.send`: 10/h · 6,000/min
+- `account.export` `careGroup.export` (shared), `account.delete`, `problemReports.send`: 10/h · 6,000/min; `demo.joinWaitlist`: 5/h · 6,000/min
 - `invite.createEmail` `resend` (shared), `accept`: 30/h · 6,000/min; `sync.upload`: 600/min · 6,000/min
 - `invite.preview` `decline` `undoDecline`, `accessCode`, `public.announcement`: · 120/min; `public.waitlist` `contact`: · 120/min, 10/min a form; `invite.signUp` `accessCode.signUp`: · 120/min, 10/h · 20/h a domain, 30/h a link
 - `/api/auth/sign-in/magic-link`: · BA 5/min · 5/h an address (`magic-link/verify`: BA 5/min); `sign-in/email-otp`: · BA 3/min · 10/h an address
@@ -53,5 +51,5 @@ From `CALL_LIMITS` (`src/callLimits.ts`). Tests fail on a call missing, unlimite
 - `oauth2/register`: · 600/min, BA 5/min; `authorize` `token` `introspect` `revoke`: · BA 30, 20, 100, 30/min
 - other `/api/auth/*`: · BA 100/10 s (`verify-email`: · 5/h an address); any request with a session: · · 300/min a session
 - `/mcp`: · 600/min · 60/min a grant; `/api/calendar/:file`: · 60/min · 30/min a token; `/api/google/connect` `callback`, `/connect`: 300/min · 6,000/min; `/admin/*`: its procedures' 300/min
-- `/api/cron/*`: `CRON_SECRET`; `/api/webhooks/resend`: Svix's signature
+- `/api/cron/*`: `CRON_SECRET`; `/api/waitlist/demo`: `DEMO_WAITLIST_SECRET`; `/api/webhooks/resend`: Svix's signature
 - None: `/api/reminders/unsubscribe/:token` (signed token), `/.well-known/*` (static), `/dev/*` (404)

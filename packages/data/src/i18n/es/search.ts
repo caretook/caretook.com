@@ -16,16 +16,13 @@ export default {
       onlyExclusions:
         "Agrega una palabra para buscar: una búsqueda con solo exclusiones (-palabra) no encuentra nada.",
     },
+    filter: "Filtrar la búsqueda",
     period: {
       label: "Cuándo",
       help: "Solo los registros de la cronología tienen fecha, así que solo se buscan ellos.",
-      any: "Cualquier fecha",
     },
     tags: {
       legend: "Etiqueta",
-      find: "Buscar una etiqueta",
-      chips: "Etiquetas",
-      none: "Ninguna etiqueta coincide.",
     },
     recent: {
       title: "Búsquedas recientes",

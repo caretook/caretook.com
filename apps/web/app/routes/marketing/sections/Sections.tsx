@@ -2,7 +2,7 @@ import type { ButtonVariant } from "~/components/ui/plain";
 
 import { Link } from "react-router";
 import { FullLogo } from "~/components/brand";
-import { Button } from "~/components/ui/plain";
+import { Button, LINK } from "~/components/ui/plain";
 import { buttonClass } from "~/components/ui/buttonClass";
 import { useWaitlistLink } from "../layout/waitlistLink";
 import { useSiteLanguage } from "../site/language";
@@ -17,7 +17,7 @@ import type { Cta, CtaBandContent, HeroContent } from "./types";
 
 /**
  * A call to action. `/join` belongs to another part of the site (access
- * codes), so it loads as a document; everything else navigates in place.
+ * codes) and the demo is another site, so they load as documents; everything else navigates in place.
  */
 export function CtaLink({
   cta,
@@ -37,7 +37,7 @@ export function CtaLink({
       </Link>
     );
   }
-  return cta.href.startsWith(MARKETING_LINKS.join) ? (
+  return cta.href.startsWith(MARKETING_LINKS.join) || cta.href === MARKETING_LINKS.demo ? (
     <Button {...look} href={cta.href}>
       {cta.label}
     </Button>
@@ -52,10 +52,31 @@ export function CtaLink({
 export const CTA_ON_ACCENT = "bg-base-100 text-base-content";
 
 /**
- * Both hero buttons share a row where they fit and wrap where they don't, their labels too under 768 px
+ * A pair's buttons share a row where they fit and wrap where they don't, their labels too under 768 px
  * (a long Spanish one would push the page sideways at 360 px).
  */
-const HERO_CTA = "max-[768px]:whitespace-normal max-sm:h-11 max-sm:min-h-0 max-sm:px-[0.6rem] max-sm:text-sm";
+const PAIR_CTA = "max-[768px]:whitespace-normal max-sm:h-11 max-sm:min-h-0 max-sm:px-[0.6rem] max-sm:text-sm";
+
+/** Home's two buttons, in its hero and closing section: the main one filled, the second outlined. */
+export function CtaPair({
+  primary,
+  secondary,
+  className = "",
+}: {
+  primary: Cta;
+  secondary?: Cta;
+  className?: string;
+}) {
+  return (
+    <div className={`flex flex-wrap gap-3 max-sm:gap-2 ${className}`}>
+      <CtaLink cta={primary} variant="primary" className={PAIR_CTA} />
+      {secondary && <CtaLink cta={secondary} variant="outlined" className={PAIR_CTA} />}
+    </div>
+  );
+}
+
+/** The hero's quietest call to action: a text link on its own line under the buttons, a full tap target high. */
+const HERO_LINK = `mt-2 inline-flex min-h-11 items-center max-sm:text-sm ${LINK}`;
 
 /**
  * The descriptor: its closing words (`link`, less the full stop) link to the founders' story, the link
@@ -135,10 +156,16 @@ export function Hero({ content }: { content: HeroContent }) {
             <p className={`mt-5 max-w-2xl text-pretty ${LEAD} min-[980px]:mt-0 min-[980px]:leading-[1.65]`}>
               {content.lead}
             </p>
-            <div className="mt-8 flex flex-wrap gap-3 max-[768px]:gap-[0.1rem] min-[980px]:mt-6">
-              <CtaLink cta={content.primary} variant="primary" className={HERO_CTA} />
-              {content.secondary && <CtaLink cta={content.secondary} variant="ghost" className={HERO_CTA} />}
-            </div>
+            <CtaPair
+              primary={content.primary}
+              secondary={content.secondary}
+              className="mt-8 min-[980px]:mt-6"
+            />
+            {content.tertiary && (
+              <a href={content.tertiary.href} className={HERO_LINK}>
+                {content.tertiary.label}
+              </a>
+            )}
           </div>
         </div>
       </div>
@@ -148,6 +175,10 @@ export function Hero({ content }: { content: HeroContent }) {
 
 export function CtaBand({ content, tone = "plain" }: { content: CtaBandContent; tone?: "plain" | "accent" }) {
   const accent = tone === "accent";
+  // The demo's own pages never offer the demo.
+  const actions = import.meta.env.DEMO_BUILD
+    ? content.actions.filter((cta) => cta.href !== MARKETING_LINKS.demo)
+    : content.actions;
   return (
     <section
       id={content.id}
@@ -166,9 +197,9 @@ export function CtaBand({ content, tone = "plain" }: { content: CtaBandContent; 
             {content.note}
           </p>
         )}
-        {content.actions.length > 0 && (
+        {actions.length > 0 && (
           <div className="mt-8 flex flex-wrap gap-3">
-            {content.actions.map((cta) => (
+            {actions.map((cta) => (
               <CtaLink
                 key={cta.href}
                 cta={cta}

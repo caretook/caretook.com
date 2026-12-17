@@ -40,6 +40,7 @@ import {
   schedulePassIds,
   scheduleWithPasses,
   slotIdReach,
+  STARTED_MOVE_METADATA,
   timelineEntryContentZSchema,
   withoutPass,
 } from "@caretook/data/schema";
@@ -368,15 +369,21 @@ const badPass = refuse("Choose med times in this care group", [
  * own (an interval one's, the medication's own rule), as the pass's deletion
  * made every other medication's. A live interval one can't be beside another
  * slot, unless it already was in `stored`, the schedule being replaced.
+ * `pending` stands for a pass as a write in the same transaction leaves it.
  */
 const checkPasses = async (
   db: SyncDb,
   groupId: string,
   schedule: MedicationSchedule,
   stored: MedicationSchedule | null = null,
+  pending?: PendingPass,
 ): Promise<MedicationSchedule | Refusal> => {
   const passes: Omit<PassLike, "sortOrder">[] = [];
   for (const passId of schedulePassIds(schedule)) {
+    if (passId === pending?.id) {
+      passes.push({ ...pending, deletedAt: null });
+      continue;
+    }
     const [row] = await readRows<
       DeviceRow<typeof medicationPasses, "group_id" | "name" | "time" | "timing" | "deleted_at">
     >(db, {
@@ -585,7 +592,7 @@ export const createMedication = async (
  * group and recipient are fixed; the merged medication must be valid. A stop,
  * a restart or an edit to a tracked field writes its change entry in the
  * same transaction, and a prescriber or pharmacy added with the edit goes in
- * it first. Only the columns that changed are written (the schedule compared
+ * it first; a new start day moves the "started" entry (`startedEntryTime`). Only the columns that changed are written (the schedule compared
  * as JSON), so an edit that changes nothing queues nothing.
  */
 export const updateMedication = async (
@@ -595,6 +602,38 @@ export const updateMedication = async (
   newProviders: NewMedicationProviders = {},
   opts: MedicationWriteOptions = {},
 ): Promise<MedicationWriteResult> => {
+  const planned = await planMedicationUpdate(db, id, patch, newProviders, opts);
+  if (!planned.ok) return planned;
+  const { write } = planned;
+  if (write) await db.drizzle.transaction(async (tx) => write(tx));
+  return { ok: true, id };
+};
+
+/** A local transaction's handle. */
+export type SyncTx = Parameters<Parameters<SyncDb["drizzle"]["transaction"]>[0]>[0];
+
+/**
+ * A pass as a save in the same transaction leaves it, before it's written:
+ * a schedule naming it is checked against this (`checkPasses`).
+ */
+export type PendingPass = Pick<PassLike, "id" | "name" | "time" | "timing">;
+
+/** A checked write, to run in the caller's transaction; null when it changes nothing. */
+export type PlannedWrite = { ok: true; id: string; write: ((tx: SyncTx) => Promise<void>) | null } | Refusal;
+
+/**
+ * `updateMedication`'s checks, without writing: its write, for a caller that
+ * writes it in its own transaction beside others (a Med time's edit). `pass`
+ * stands for that pass as the same transaction leaves it.
+ */
+export const planMedicationUpdate = async (
+  db: SyncDb,
+  id: string,
+  patch: MedicationUpdateInput,
+  newProviders: NewMedicationProviders = {},
+  opts: MedicationWriteOptions = {},
+  pass?: PendingPass,
+): Promise<PlannedWrite> => {
   const existing = await liveMedication(db, id);
   if (!existing) return medicationMissing;
   if (!(await canWrite(db, existing.groupId))) return forbidden as Refusal;
@@ -619,27 +658,41 @@ export const updateMedication = async (
     added.added,
   );
   if (badProviders) return badProviders;
-  const schedule = await checkPasses(db, existing.groupId, merged.data.schedule, before.schedule);
+  const schedule = await checkPasses(db, existing.groupId, merged.data.schedule, before.schedule, pass);
   if ("ok" in schedule) return schedule;
   const after = { ...merged.data, schedule };
 
   // Only what changed: the schedule rewritten unchanged would be re-sent and
   // overwrite a co-member's newer one on the server.
   const changed = changedColumns(contentColumns(before), contentColumns(after), ["schedule"]);
-  if (!Object.keys(changed).length && !added.rows.length) return { ok: true, id };
+  if (!Object.keys(changed).length && !added.rows.length) return { ok: true, id, write: null };
 
   const recipient = await recipientOf(db, existing.groupId);
   const now = nowTimestamp();
-  const entry = changeEntryRow(db.userId, existing, before, after, now, recipient?.time_zone ?? "UTC");
-  await db.drizzle.transaction(async (tx) => {
+  const timeZone = recipient?.time_zone ?? "UTC";
+  const entry = changeEntryRow(db.userId, existing, before, after, now, timeZone);
+  // A new start day moves the "started" entry, from the add, as the server's update does.
+  const startedAt =
+    "startedOn" in changed && existing.createdAt
+      ? toLocalTimestamp(startedEntryTime(after, existing.createdAt, timeZone))
+      : null;
+  const write = async (tx: SyncTx) => {
     for (const provider of added.rows) await tx.insert(providers).values(provider);
     await tx
       .update(medications)
       .set({ ...changed, updatedAt: now, updatedBy: db.userId })
       .where(eq(medications.id, id));
     if (entry) await tx.insert(timelineEntries).values(entry);
-  });
-  return { ok: true, id };
+    // `_metadata` is PowerSync's, outside the Drizzle table: the flag drops this PATCH on upload.
+    if (startedAt)
+      await tx.run(
+        sql`UPDATE ${timelineEntries} SET occurred_at = ${startedAt}, updated_at = ${now},
+              _metadata = ${STARTED_MOVE_METADATA}
+            WHERE kind = 'medicationChange' AND json_extract(details, '$.medicationId') = ${id}
+              AND json_extract(details, '$.change') = 'started'`,
+      );
+  };
+  return { ok: true, id, write };
 };
 
 export type MedicationStatusChange =

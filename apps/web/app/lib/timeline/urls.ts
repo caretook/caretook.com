@@ -5,7 +5,7 @@ import { VITAL_TYPES } from "@caretook/data/schema";
 import { groupHome, searchString, segment } from "../core/urls";
 
 /** The kinds added in a sheet over the timeline (notes and events have a page: `newEntry`). */
-export const SHEET_KINDS = ["symptom", "vital"] as const satisfies readonly TimelineEntryKind[];
+export const SHEET_KINDS = ["symptom", "vital", "nutrition"] as const satisfies readonly TimelineEntryKind[];
 export type SheetKind = (typeof SHEET_KINDS)[number];
 export const isSheetKind = (value: unknown): value is SheetKind =>
   (SHEET_KINDS as readonly unknown[]).includes(value);
@@ -42,13 +42,20 @@ export const withoutSheetParams = (search?: Search) => {
   return params;
 };
 
+/**
+ * The page's search as the screen under a sheet reads it (`PageSearch`): the
+ * add sheets' own parameters left out, so opening or closing any sheet over
+ * the timeline leaves the same string.
+ */
+export const sheetlessSearch = (search?: Search) => searchString(withoutSheetParams(search));
+
 export const timelineUrls = {
   /** A group's timeline, with its filters (`?kind=`, `?author=`) carried through. */
   timeline: (groupId: string, search?: Search) => `${groupHome(groupId)}/timeline${searchString(search)}`,
   /**
    * The add sheet over a group's timeline, carrying the timeline's filters.
    * A vital can start with a reading's `type`; an unknown type, or a type on
-   * a symptom, is dropped. An unknown kind is the timeline itself. `at`
+   * any other kind, is dropped. An unknown kind is the timeline itself. `at`
    * (an ISO time) starts the form at that time.
    */
   newSheet: (
@@ -63,7 +70,7 @@ export const timelineUrls = {
     return `${groupHome(groupId)}/timeline/new/${kind}${searchString(params)}`;
   },
   /**
-   * The edit sheet for a symptom or vital over a group's timeline, carrying
+   * The edit sheet for a symptom, vital, nutrition entry or dose over a group's timeline, carrying
    * the timeline's filters (the add sheet's own `type` is dropped).
    */
   editSheet: (groupId: string, entryId: string, { search }: { search?: Search } = {}) =>

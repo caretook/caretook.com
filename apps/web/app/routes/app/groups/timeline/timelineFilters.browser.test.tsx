@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { beforeEach, describe, expect, test } from "vitest";
 import { userEvent } from "vitest/browser";
 import {
   entryMember,
@@ -10,6 +10,7 @@ import {
   TEST_USER,
 } from "../../../../../test/fixtures";
 import {
+  chooseAuthorAvatars,
   activeChip,
   activeChips,
   authorOf,
@@ -76,8 +77,12 @@ const samLink = () =>
 const BY_SAM = "Logged by: Sam Okafor: clear this filter";
 const SAM_NAME = "Sam Okafor";
 
+// The rows' author avatars on (unset, they're off): these tests read them.
+beforeEach(() => chooseAuthorAvatars());
+
 describe("the kind icon", () => {
-  test.each(["owner", "viewer"] as const)(
+  // As a viewer: the tests below are an owner's.
+  test.each(["viewer"] as const)(
     "%s: every icon is a named link; a symptom's shows only symptoms, with its chip; the chip clears it; every author is a named link; one tap shows only theirs, with their chip and avatar",
     async (role) => {
       const device = await openTimeline({ role });
@@ -423,10 +428,12 @@ describe("the Filter button and its sheet", () => {
     await waitUntil(() => !document.querySelector('[role="dialog"]'), "the sheet to close");
     await expect.poll(() => document.activeElement).toBe(filterButton());
     expect(buttonName()).toBe("Filter");
-    expect(currentChips()).toBe("Matching “reading”: clear the search");
+    // The search stays, shown in its field (no chip stands for it).
+    expect(chipRow()).toBeNull();
+    expect(document.querySelector<HTMLInputElement>("[data-search-field]")?.value).toBe("reading");
   });
 
-  test("icon-only, one circle with the magnifier: “Filter” with nothing on and no chip row at phone width until a filter is set; a row's kind icon has the kit's button feel and filters without opening the entry (B-617); with a kind and an author, “Filter, 2 on”, the kit's IconButton with a badge of 2 (B-617); it opens the sheet", async () => {
+  test("icon-only, one circle with the date button: “Filter” with nothing on and no chip row at phone width until a filter is set; a row's kind icon has the kit's button feel and filters without opening the entry (B-617); with a kind and an author, “Filter, 2 on”, the kit's IconButton with a badge of 2 (B-617); it opens the sheet", async () => {
     const device = await openTimeline({ width: 420 });
     await waitUntil(() => rows().length > 0);
     const named = (name: string) => device.screen.getByRole("button", { name, exact: true });
@@ -435,10 +442,10 @@ describe("the Filter button and its sheet", () => {
     expect(filterButton().getAttribute("aria-haspopup")).toBe("dialog");
     expect(filterButton().textContent?.trim()).toBe("");
     expect(badge()).toBeNull();
-    const magnifier = document.querySelector<HTMLElement>('button[aria-label="Search entries"]')!;
-    const [m, f] = [magnifier, filterButton()].map((el) => el.getBoundingClientRect()) as [DOMRect, DOMRect];
-    expect([f.width, f.height]).toEqual([m.width, m.height]);
-    expect(getComputedStyle(filterButton()).borderRadius).toBe(getComputedStyle(magnifier).borderRadius);
+    const dayButton = device.screen.getByRole("button", { name: "Go to a day" }).element();
+    const [d, f] = [dayButton, filterButton()].map((el) => el.getBoundingClientRect()) as [DOMRect, DOMRect];
+    expect([f.width, f.height]).toEqual([d.width, d.height]);
+    expect(getComputedStyle(filterButton()).borderRadius).toBe(getComputedStyle(dayButton).borderRadius);
     expect(chipRow()).toBeNull();
     expect(chips()).toEqual([]);
 
@@ -471,9 +478,6 @@ describe("the Filter button and its sheet", () => {
     const button = filtered.screen.getByRole("button", { name: "Filter, 2 on", exact: true });
     await expect.element(button).toBeVisible();
     expect(badge()).toBe("2");
-    const classes = (el: Element) => [...el.classList].sort();
-    const searchButton = filtered.screen.getByRole("button", { name: "Search entries" }).element();
-    expect(classes(filterButton())).toEqual([...classes(searchButton), "relative"].sort());
     expect(filterButton().getAttribute("title")).toBe("Filter, 2 on");
     expect(filterButton().querySelector("[data-count]")?.getAttribute("aria-hidden")).toBe("true");
     await userEvent.click(button);

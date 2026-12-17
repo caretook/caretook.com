@@ -1,6 +1,6 @@
 {
   "extends": "../../tsconfig.base.json",
-  "include": ["src/**/*"],
+  "include": ["src/**/*", "scripts/**/*"],
   "compilerOptions": {
     "lib": ["DOM", "ES2022"],
     "types": ["node"],

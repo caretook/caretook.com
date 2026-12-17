@@ -1,13 +1,13 @@
-import { describe, expect, test } from "vitest";
-import { userEvent } from "vitest/browser";
+import { beforeEach, describe, expect, test } from "vitest";
+import { page, userEvent } from "vitest/browser";
 import { at, fx } from "../../../../../test/fixtures";
-import { openTimeline, rows, SAM, setView, TIMELINE_URL } from "./timelineWorld";
+import { openTimeline, rows, SAM, setView, showDaySummaries, TIMELINE_URL } from "./timelineWorld";
 import { found, waitUntil } from "../../../../../test/found";
 
 // The day summaries on the test device: the line in each day's sticky header,
 // what it says (arrows in words), expanding by tap and keyboard, live updates
 // (a local add and another device's entry), a kind filter and a search hiding it, and the
-// header's Highlights / Full / Off switch. What a day's line holds (no
+// setting: off by default, On (the day's highlights) or Off in View options. What a day's line holds (no
 // highlights, doses or notes alone) is daySummary.test.ts's; the header
 // staying stuck is timelineLayout.browser.test.tsx's.
 
@@ -38,9 +38,8 @@ const YESTERDAY = [
 ];
 const fixtures = [SAM, ...TODAY, ...YESTERDAY];
 
-/** The default line: highlights only (Cough 2 is old and mild; notes and authors aren't highlights). */
+/** The line: highlights only (Cough 2 is old and mild; notes and authors aren't highlights). */
 const TODAY_TEXT = "BP 150/90 ↑ · Nausea 5 (new) · Fell in bathroom";
-const TODAY_FULL = "BP 150/90 ↑ · Nausea 5 (new) · Cough 2 · Fell in bathroom · Alex, Sam";
 
 const summaries = () => [...document.querySelectorAll<HTMLElement>("[data-day-summary]")];
 const summaryButton = (i = 0) => summaries()[i]?.querySelector("button");
@@ -49,6 +48,8 @@ const shown = (el: HTMLElement) => el.checkVisibility({ visibilityProperty: true
 const lineOf = (i = 0) => summaryButton(i)?.querySelector(".truncate")?.textContent ?? "";
 
 describe("the day summary", () => {
+  beforeEach(() => showDaySummaries());
+
   test("sits in each day's sticky header under the date, is read as text with the arrow in words, and shows in cards", async () => {
     const device = await openTimeline({ fixtures });
     await waitUntil(() => summaries().length === 2, "two summaries");
@@ -116,38 +117,55 @@ describe("the day summary", () => {
 
   // Every filter takes the same branch (`summariesOff`); a kind and a search are its two entry points.
   test.each([
-    ["a kind", "?kind=symptom", /^Symptoms: clear this filter$/],
-    ["a search", "?q=cough", /clear the search$/],
+    [
+      "a kind",
+      "?kind=symptom",
+      () => userEvent.click(page.getByRole("button", { name: /^Symptoms: clear this filter$/ })),
+    ],
+    [
+      "a search",
+      "?q=cough",
+      async () =>
+        userEvent.clear(await found(() => document.querySelector<HTMLInputElement>("[data-search-field]"))),
+    ],
   ])("%s filter hides every summary; clearing it brings them back", async (_, query, clear) => {
     // With the search index on, a `?q=` load reads it at once, not after the loader's wait for an index.
     const device = await openTimeline({ fixtures, query, search: true });
     await waitUntil(() => rows().length > 0 || !!document.querySelector("[data-empty]"));
     expect(summaries()).toHaveLength(0);
 
-    await userEvent.click(device.screen.getByRole("button", { name: clear }));
+    await clear();
     await expect.poll(() => device.location()).toBe(TIMELINE_URL);
     await waitUntil(() => summaries().length === 2, "summaries back");
   });
+});
 
-  test("the header's menu switches to the full line, and off", async () => {
+describe("the day summaries setting", () => {
+  test("is off by default; View options offers only On and Off, and On shows the highlights line", async () => {
     const device = await openTimeline({ fixtures });
-    await waitUntil(() => summaries().length === 2);
+    await waitUntil(() => rows().length > 0, "rows");
+    expect(summaries()).toHaveLength(0);
+
     const choose = async (mode: string) => {
       await userEvent.click(device.screen.getByRole("button", { name: "View options" }));
-      // The Layout choice "Full" comes first in the menu; the summary mode is the last match.
-      await userEvent.click(
-        device.screen.getByRole("menuitemradio", { name: new RegExp(`^${mode}`) }).last(),
-      );
+      await userEvent.click(device.screen.getByRole("menuitemradio", { name: new RegExp(`^${mode}`) }));
     };
+    await userEvent.click(device.screen.getByRole("button", { name: "View options" }));
+    const choices = device.screen
+      .getByRole("group", { name: "Day summaries" })
+      .getByRole("menuitemradio")
+      .elements()
+      .map((el) => el.textContent ?? "");
+    expect(choices).toHaveLength(2);
+    expect(choices[0]).toMatch(/^On/);
+    expect(choices[1]).toMatch(/^Off/);
+    await userEvent.keyboard("{Escape}");
 
-    await choose("Full");
-    await waitUntil(() => lineOf(0) === TODAY_FULL, "the full line");
-    expect(lineOf(1)).toBe("BP 120/80 · Cough 3 (new) · Alex");
+    await choose("On");
+    await waitUntil(() => summaries().length === 2 && lineOf(0) === TODAY_TEXT, "the highlights line");
+    expect(lineOf(1)).toBe("Cough 3 (new)");
 
     await choose("Off");
     await waitUntil(() => summaries().length === 0, "no summaries");
-
-    await choose("Highlights");
-    await waitUntil(() => lineOf(0) === TODAY_TEXT, "highlights back");
   });
 });

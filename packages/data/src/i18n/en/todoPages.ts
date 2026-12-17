@@ -9,6 +9,7 @@ export const todoPages = defineNamespace("todoPages", {
   },
   filters: {
     search: "Search todos",
+    placeholder: "Type to search todos",
     label: "Filter todos",
   },
   sheet: {
@@ -55,7 +56,19 @@ export const todoPages = defineNamespace("todoPages", {
     saveFailed: "That didn't save. Try again.",
   },
   page: {
-    back: { timeline: "Timeline", todos: "Todos" },
+    // The screen a todo's page goes back to (todoOrigin.ts).
+    back: {
+      timeline: "Timeline",
+      todos: "Todos",
+      todo: "Todo",
+      planner: "Planner",
+      search: "Search",
+      provider: "Provider",
+      medication: "Medication",
+      note: "Note",
+      event: "Event",
+      labResults: "Lab results",
+    },
     backTo: { timeline: "Back to timeline", todos: "Back to todos" },
     deleted: "This todo was deleted.",
     details: { title: "Details", assigned: "Assigned to", due: "Due" },
@@ -70,10 +83,10 @@ export const todoPages = defineNamespace("todoPages", {
     status: {
       title: "Status",
       // `count` is how many subtasks it has.
-      waiting_one: "{{done}} of {{count}} subtasks done. It's done when they are.",
-      waiting_other: "{{done}} of {{count}} subtasks done. It's done when they are.",
+      waiting_one: "{{done}} of {{count}} steps done. It's done when they are.",
+      waiting_other: "{{done}} of {{count}} steps done. It's done when they are.",
     },
-    subtasks: "Subtasks",
+    subtasks: "Steps",
     notes: {
       title: "Notes",
       writer: "Shared with the care group: what the pharmacy said, numbers, what's left to do.",

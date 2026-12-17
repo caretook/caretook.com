@@ -8,18 +8,25 @@ import { renderWithDevice } from "../../../../../test/device";
 import { rgba } from "../../../../../test/contrast";
 import { at, condition, conditionChangeEntry, fx } from "../../../../../test/fixtures";
 import { found } from "../../../../../test/found";
+import { medicationTypeFill } from "~/components/medications";
 import { accentClass } from "~/components/ui";
 import { entryKind, entryKinds } from "@caretook/data/labels/timeline";
 import { KIND_META, TODO_CHIP } from "~/lib/timeline/entryDisplay";
+import { isTimelineKind } from "~/lib/timeline/timelineFilters";
 import * as timeline from "./timelineWithBox";
 import { iconOf, openTimeline, rowOf, TIMELINE_URL } from "./timelineWorld";
 
 // The entry-type colours as painted: a timeline day with one entry of every
-// kind, and quick entry's cards. Each chip paints its kind's accent, never a
-// status colour, and keeps its icon and name.
+// kind, and quick entry's cards. Each chip paints its kind's accent (a dose,
+// its medication's type color), never a status colour, and keeps its icon and name.
 
 const minutesAgo = (m: number) => at(new Date(Date.now() - m * 60_000));
-const MEDICATION = fx.medication({ name: "Metformin", strength: "500 mg", dose: "1 tablet" });
+const MEDICATION = fx.medication({
+  name: "Metformin",
+  strength: "500 mg",
+  dose: "1 tablet",
+  type: "prescription",
+});
 const HIP = condition({ name: "Hip fracture" });
 
 const EVERY_KIND = [
@@ -32,9 +39,12 @@ const EVERY_KIND = [
   fx.dose({ occurredAt: minutesAgo(25), medicationId: MEDICATION.id }),
   fx.medicationChange({ occurredAt: minutesAgo(30), medicationId: MEDICATION.id }),
   conditionChangeEntry({ occurredAt: minutesAgo(35), conditionId: HIP.id, conditionName: "Hip fracture" }),
+  fx.nutrition({ occurredAt: minutesAgo(40), title: "Lunch" }),
+  fx.labResults({ occurredAt: minutesAgo(45), text: "Iron is a little low" }),
 ];
 
-const KINDS = Object.keys(KIND_META) as TimelineEntryKind[];
+// Only the kinds the Timeline lists show a row; a kind joining TIMELINE_KINDS needs a fixture in EVERY_KIND.
+const KINDS = (Object.keys(KIND_META) as TimelineEntryKind[]).filter((kind) => isTimelineKind(kind));
 const STATUSES = ["bg-warning", "bg-error", "bg-success", "bg-info"];
 
 const fill = (el: Element) => rgba(getComputedStyle(el).backgroundColor);
@@ -58,9 +68,14 @@ describe("entry colours", () => {
       const row = await found(() => rowOf(label));
       const link = iconOf(row);
       expect(link.getAttribute("aria-label"), kind).toBe(`Show only ${plural.toLowerCase()}`);
-      const chip = link.querySelector("[data-icon-chip]")!;
+      // A dose wears its medication's own icon, in its type's color (B-2510).
+      const dose = kind === "dose";
+      const chip = await found(() =>
+        link.querySelector(dose ? "[data-medication-icon]" : "[data-icon-chip]"),
+      );
       expect(chip.querySelector("svg"), kind).not.toBeNull();
-      expect(fill(chip), kind).toEqual(painted(accentClass(accent, look)));
+      const expected = dose ? medicationTypeFill("prescription")! : accentClass(accent, look);
+      expect(fill(chip), kind).toEqual(painted(expected));
       for (const status of STATUSES) expect(fill(chip), `${kind} / ${status}`).not.toEqual(painted(status));
     }
   });

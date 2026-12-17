@@ -3,6 +3,7 @@ import type { Api } from "../testing";
 
 import {
   asLocalFileStore,
+  careGroupService,
   documentPurgeService,
   fileStore,
   getDb,
@@ -19,7 +20,9 @@ import { clientFor } from "../testing";
 
 // The purge on the local file store: removed files after 30 days, the files
 // of notes deleted 30 days ago, and uploads never confirmed after a day go,
-// row and stored objects; anything newer, live or restored stays.
+// row and stored objects; anything newer, live or restored stays. An object
+// that fails to go stays queued and goes on a later run. An object another
+// document row still names stays in the store, unqueued.
 
 beforeEach(async () => {
   vi.stubEnv("FILES_DIR", await mkdtemp(join(tmpdir(), "documents-purge-int-")));
@@ -98,8 +101,16 @@ const kept = async ({ id, keys }: { id: string; keys: string[] }) => {
   return all[0];
 };
 
-const purge = async (over?: FileStore) => {
-  const result = ok(await documentPurgeService.purge({ now: await dbNow(), store: over ?? store() }));
+/** Which of `keys` wait in the removal queue. */
+const queued = async (keys: string[]) =>
+  (await sqlOf(`SELECT storage_key FROM stored_file_removal WHERE storage_key = ANY($1)`, [keys])).rows.map(
+    (row: { storage_key: string }) => row.storage_key,
+  );
+
+const purge = async (over?: FileStore, later = 0) => {
+  const result = ok(
+    await documentPurgeService.purge({ now: (await dbNow()) + later, store: over ?? store() }),
+  );
   if ("skipped" in result) throw new Error("The purge skipped");
   return result;
 };
@@ -184,7 +195,7 @@ describe("the documents purge", () => {
     expect(await kept(file)).toBe(true);
   });
 
-  it("finishes when one object fails to go, deleting the rows, logging the key and counting the failure", async () => {
+  it("finishes when one object fails to go, keeping it queued, and removes it on a later run", async () => {
     const w = await world();
     const files = [await add(w.caretaker, w.groupId), await add(w.caretaker, w.groupId)];
     for (const file of files) {
@@ -205,6 +216,45 @@ describe("the documents purge", () => {
     expect(await stored([stuck, files[0]!.keys[1]!, ...files[1]!.keys])).toEqual([300, null, null, null]);
     expect(log).toHaveBeenCalledTimes(1);
     expect(String(log.mock.calls[0]![0])).toContain(stuck);
+    const keys = files.flatMap((file) => file.keys);
+    expect(await queued(keys)).toEqual([stuck]);
+
+    const retried = await purge(real, documentPurgeService.QUEUED_PURGE_AFTER_MS + 1000);
+    expect(retried.objectsFailed).toBe(0);
+    expect(await stored([stuck])).toEqual([null]);
+    expect(await queued(keys)).toEqual([]);
+  });
+
+  it("keeps a purged file's object while another document names its key, and removes its unnamed preview", async () => {
+    const w = await world();
+    const purged = await add(w.caretaker, w.groupId);
+    const sharer = await add(w.caretaker, w.groupId);
+    await sqlOf(`UPDATE recipient_document SET file_key = $2 WHERE id = $1`, [sharer.id, purged.keys[0]]);
+    await w.caretaker.documents.remove({ id: purged.id });
+    await backdate(purged.id, "deleted_at", await ago(31 * DAY));
+
+    await purge();
+    expect(await rowExists(purged.id)).toBe(false);
+    expect(await stored(purged.keys)).toEqual([300, null]);
+    expect(await queued(purged.keys)).toEqual([]);
+  });
+
+  it("keeps a deleted group's object while another group's document names its key", async () => {
+    const deleted = await world();
+    const other = await world();
+    const file = await add(deleted.caretaker, deleted.groupId);
+    const sharer = await add(other.caretaker, other.groupId);
+    await sqlOf(`UPDATE recipient_document SET file_key = $2 WHERE id = $1`, [sharer.id, file.keys[0]]);
+    ok(
+      await careGroupService.remove(deleted.u.owner.ctx, {
+        groupId: deleted.groupId,
+        confirmName: deleted.group.name,
+      }),
+    );
+
+    await purge(undefined, documentPurgeService.QUEUED_PURGE_AFTER_MS + 1000);
+    expect(await stored(file.keys)).toEqual([300, null]);
+    expect(await queued(file.keys)).toEqual([]);
   });
 
   it("does nothing without a store", async () => {

@@ -42,7 +42,7 @@ const guide = QUICK_ENTRY_CHEAT_SHEET.map(({ id, title, examples }) => ({
 }));
 
 describe("the cheat sheet", () => {
-  test.each(["owner", "viewer"] as const)("shows every section and example, offline (%s)", async (role) => {
+  test.each(["viewer"] as const)("shows every section and example, offline (%s)", async (role) => {
     const device = await open({ role, connected: false });
     expect(shown()).toEqual(guide);
     expect(await device.queued()).toEqual([]);

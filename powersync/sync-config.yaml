@@ -6,8 +6,11 @@
 # Rules:
 # - Members sync only the care groups they belong to. Removing a membership
 #   drops that group's buckets, so the next sync removes its data from the device.
-# - Never sync emails or account tables. The `user` table is also limited to
-#   public columns by the Postgres publication (migration 0005).
+# - Never sync emails or account tables. Accounts (`user`) are never synced:
+#   PowerSync may not read them. Co-members' names, pictures and avatars come
+#   from `public_profile`, a copy the database keeps of each account's public
+#   columns, read under the quoted alias `"user"` so devices keep their `user`
+#   table.
 # - Soft-deleted timeline entries are synced, so deletes reach other devices.
 #   A deleted entry's live document still syncs; screens hide it with the entry.
 #
@@ -54,6 +57,10 @@ streams:
         created_at, updated_at, created_by, updated_by, no_known_conditions_at,
         routine_meals, routine_mobility, routine_sleep, likes, dislikes
         FROM care_recipient WHERE group_id IN my_groups
+      # Where the recipient lives (City, State): every member sees it. Its time zone is care_recipient's.
+      - >-
+        SELECT id, group_id, recipient_id, city, state, created_at, updated_at, created_by, updated_by
+        FROM care_recipient_home WHERE group_id IN my_groups
       # `ends_at`, `all_day`, `place`, the cancel fields and `rescheduled_to`:
       # appointments and reminders (future events and notes).
       # `via`: written through a member's AI assistant ("via Claude"; connectors).
@@ -123,11 +130,12 @@ streams:
       # `via`: added through a member's AI assistant (connectors). `repeat_*`:
       # a repeating todo's rule, anchor and chain (planner-2). `parent_id`: a
       # subtask's parent (todo-subtasks). `claimed`: the assignee took it themselves.
+      # `position`: a step's place among its siblings.
       - >-
         SELECT id, group_id, recipient_id, title, assignee_id, assignee_name, due_on, due_time,
         done_at, done_by, provider_id, medication_id,
         deleted_at, created_at, updated_at, created_by, updated_by, via,
-        repeat_rule, repeat_starts_on, repeat_id, parent_id, claimed
+        repeat_rule, repeat_starts_on, repeat_id, parent_id, claimed, position
         FROM todo WHERE group_id IN my_groups
       # The recipient's conditions, soft-deleted ones included (so deletes reach devices).
       - >-
@@ -195,13 +203,13 @@ streams:
       # file whose audience changes moves between them on the next sync.
       - >-
         SELECT id, group_id, recipient_id, kind, entry_id, name, mime, file_bytes, preview_bytes, file_key,
-        preview_key, wrapped_key, state, disturbing_reason, audience, deleted_at, created_at, updated_at,
-        created_by, updated_by
+        preview_key, wrapped_key, state, disturbing_reason, audience, sealed_as, deleted_at, created_at,
+        updated_at, created_by, updated_by
         FROM recipient_document WHERE group_id IN my_groups
         AND (kind = 'directive' OR kind = 'other' OR kind = 'entry') AND audience = 'everyone' AND state = 'ready'
 
-  # The recipient's sensitive details (phones, email, address, insurance,
-  # outside contacts) for owners, admins and caretakers only (WRITER_ROLES in
+  # The recipient's sensitive details (phones, email, insurance,
+  # outside contacts) and their home's street for owners, admins and caretakers only (WRITER_ROLES in
   # constants/roles.ts): viewers' and the easy roles' devices never hold them.
   # A role change moves a device in or out on its next sync. PowerSync has no
   # `IN (…)` over a list, so this lists the roles that aren't writers: every
@@ -214,16 +222,20 @@ streams:
         WHERE user_id = auth.user_id() AND role != 'viewer' AND role != 'easy_helper' AND role != 'easy_viewer'
     queries:
       - >-
-        SELECT id, group_id, recipient_id, phones, email, address, insurance, outside_contacts, updated_at,
+        SELECT id, group_id, recipient_id, phones, email, insurance, outside_contacts, updated_at,
         created_at, created_by, updated_by
         FROM care_recipient_details WHERE group_id IN writer_groups
+      # The home's street address and ZIP. Its City, State are every member's (`care_recipient_home`).
+      - >-
+        SELECT id, group_id, home_id, street, zip, created_at, updated_at, created_by, updated_by
+        FROM care_recipient_home_address WHERE group_id IN writer_groups
       # The recipient's files for writers' devices only, once stored: every kind
       # at audience `everyone` or `writers` (`fileVisibleTo`; ID and insurance
       # cards at either, as the details above). `admins` is the next stream's.
       - >-
         SELECT id, group_id, recipient_id, kind, entry_id, name, mime, file_bytes, preview_bytes, file_key,
-        preview_key, wrapped_key, state, disturbing_reason, audience, deleted_at, created_at, updated_at,
-        created_by, updated_by
+        preview_key, wrapped_key, state, disturbing_reason, audience, sealed_as, deleted_at, created_at,
+        updated_at, created_by, updated_by
         FROM recipient_document WHERE group_id IN writer_groups
         AND (audience = 'everyone' OR audience = 'writers') AND state = 'ready'
 
@@ -243,8 +255,8 @@ streams:
     queries:
       - >-
         SELECT id, group_id, recipient_id, kind, entry_id, name, mime, file_bytes, preview_bytes, file_key,
-        preview_key, wrapped_key, state, disturbing_reason, audience, deleted_at, created_at, updated_at,
-        created_by, updated_by
+        preview_key, wrapped_key, state, disturbing_reason, audience, sealed_as, deleted_at, created_at,
+        updated_at, created_by, updated_by
         FROM recipient_document WHERE group_id IN manager_groups
         AND audience = 'admins' AND state = 'ready'
 
@@ -254,6 +266,6 @@ streams:
     with:
       my_groups: SELECT group_id FROM care_group_member WHERE user_id = auth.user_id()
     query: >-
-      SELECT "user".id, "user".name, "user".image, "user".avatar_color, "user".avatar_icon FROM "user"
+      SELECT "user".id, "user".name, "user".image, "user".avatar_color, "user".avatar_icon FROM public_profile AS "user"
       INNER JOIN care_group_member ON care_group_member.user_id = "user".id
       WHERE care_group_member.group_id IN my_groups

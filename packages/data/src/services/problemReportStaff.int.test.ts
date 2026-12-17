@@ -5,7 +5,8 @@ import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { createUser, createWorld, ok } from "../../test/fixtures";
 import { getDb } from "../db";
-import { adminAuditLogSchema, problemReportSchema } from "../db/schema";
+import { adminAuditLogSchema, problemReportSchema, userSchema } from "../db/schema";
+import { maskEmail } from "../domain/admin/problemReportRules";
 import { isError, newError } from "../errors";
 import { adminAuditLogModel } from "../models";
 import { problemReportService, problemReportStaffService } from ".";
@@ -114,7 +115,8 @@ describe("problemReportStaffService.list", () => {
         { id: older, hasPicture: false },
       ].map((row) => ({
         ...row,
-        sender: { id: sender.user.id, name: sender.user.name, email: sender.user.email },
+        sender: { id: sender.user.id, name: sender.user.name, email: maskEmail(sender.user.email) },
+        mayEmail: false,
         status: "new",
         createdAt: expect.any(String) as unknown,
         updatedAt: expect.any(String) as unknown,
@@ -123,6 +125,32 @@ describe("problemReportStaffService.list", () => {
     );
     const looking = ok(await problemReportStaffService.list(support.ctx, { status: "looking" }));
     expect(looking.data.map((r) => r.id)).toContain(moved);
+  });
+});
+
+describe("the sender's address", () => {
+  it("reaches staff in full only when they said they may be emailed; masked, a name that gives it away too", async () => {
+    const sender = await createUser("prs-address");
+    // A demo visitor's name: the address's part before the @.
+    const name = sender.user.email.slice(0, sender.user.email.lastIndexOf("@"));
+    await getDb().update(userSchema).set({ name }).where(eq(userSchema.id, sender.user.id));
+    const yes = await sent(sender, { mayEmail: true });
+    const no = await sent(sender, { mayEmail: false });
+    // An older app's report, kept on the device before the question.
+    const old = await sent(sender);
+    expect((await rowOf(old)).mayEmail).toBe(false);
+
+    const page = ok(await problemReportStaffService.list(support.ctx, { status: "new" }));
+    const listed = (id: string) => page.data.find((r) => r.id === id)!;
+    const full = { id: sender.user.id, name, email: sender.user.email };
+    for (const shown of [listed(yes), ok(await problemReportStaffService.open(support.ctx, yes))])
+      expect(shown).toMatchObject({ mayEmail: true, sender: full });
+    for (const id of [no, old])
+      for (const shown of [listed(id), ok(await problemReportStaffService.open(support.ctx, id))]) {
+        expect(shown).toMatchObject({ mayEmail: false, sender: { id: sender.user.id } });
+        expect(shown.sender.email).toBe(maskEmail(sender.user.email));
+        expect(JSON.stringify(shown)).not.toContain(name);
+      }
   });
 });
 
@@ -136,7 +164,7 @@ describe("opening a report", () => {
       id,
       message: WORDS,
       hasPicture: true,
-      sender: { id: sender.user.id, email: sender.user.email },
+      sender: { id: sender.user.id, email: maskEmail(sender.user.email) },
     });
     expect(opened).not.toHaveProperty("pictureSealed");
     const entry = {

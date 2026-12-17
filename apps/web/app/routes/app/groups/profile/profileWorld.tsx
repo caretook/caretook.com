@@ -14,6 +14,7 @@ import * as newDocument from "./documents/new/route";
 import * as viewDocument from "./documents/view/route";
 import * as emergency from "./emergency/route";
 import * as insurance from "./insurance/route";
+import * as location from "./location/route";
 import * as print from "./print/route";
 import * as profile from "./route";
 import { apiCalls } from "../../../../../test/api";
@@ -30,6 +31,8 @@ import {
   contactShare,
   fx,
   recipientDetails,
+  recipientHome,
+  recipientHomeAddress,
   TEST_GROUP,
   TEST_RECIPIENT,
   TEST_USER,
@@ -37,7 +40,7 @@ import {
 
 // The profile's component tests share one fictional recipient, like the
 // seeds' Grandma Edie (profiles.mjs used her): Grandma June's basics and note,
-// her writers-only details (a home phone, email, address, two plans), and an
+// her writers-only details (a home phone, email, two plans), and an
 // emergency list across members who share a phone and an outside contact.
 // The server is a small in-memory stand-in: each save updates it and syncs
 // the changed rows back, as the real sync would, so a sheet closes the way it
@@ -45,7 +48,7 @@ import {
 
 const GROUP = TEST_GROUP.id;
 export const PROFILE_URL = `/app/groups/${GROUP}/profile`;
-export const sheetUrl = (sheet: "basics" | "contact" | "insurance" | "emergency") =>
+export const sheetUrl = (sheet: "basics" | "location" | "contact" | "insurance" | "emergency") =>
   `${PROFILE_URL}/${sheet}`;
 export const PRINT_URL = `${PROFILE_URL}/print`;
 export const TIMELINE_URL = `/app/groups/${GROUP}/timeline`;
@@ -58,6 +61,7 @@ export const PROFILE_ROUTES: DeviceRoute[] = [
     module: profile,
     children: [
       { path: `${P}/basics`, module: basics },
+      { path: `${P}/location`, module: location },
       { path: `${P}/contact`, module: contact },
       { path: `${P}/insurance`, module: insurance },
       { path: `${P}/emergency`, module: emergency },
@@ -82,6 +86,9 @@ const MEMBERSHIP = {
 };
 export const NORA_ID = "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f1e01";
 
+export const HOME_ID = "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f1b01";
+export const ADDRESS_ID = "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f1b02";
+
 /** Grandma June's profile row's fields. */
 export const JUNE = {
   name: TEST_RECIPIENT.name,
@@ -104,7 +111,6 @@ export const juneAge = () => {
 export const DETAILS = {
   phones: [{ label: "Home", number: "(555) 010-7100" }],
   email: "june.moreno@example.com",
-  address: "22 Birch Road\nSpringfield, OR 97477",
   insurance: [
     {
       id: "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f1f01",
@@ -151,6 +157,10 @@ type MemberState = {
 /** What the stand-in server holds: it starts as the world and follows every save. */
 export type ProfileServer = {
   recipient: typeof JUNE & Record<string, unknown>;
+  /** The home row's City, State; null until a save makes one. */
+  home: { id: string; city: string | null; state: string | null } | null;
+  /** The home's street and ZIP, on their own row as writers alone get them; null until a save makes one. */
+  address: { id: string; street: string | null; zip: string | null } | null;
   details: typeof DETAILS & Record<string, unknown>;
   members: MemberState[];
   /** The documents and their sealed files. */
@@ -159,6 +169,8 @@ export type ProfileServer = {
 
 const startingServer = (role: GroupRole): ProfileServer => ({
   recipient: { ...JUNE },
+  home: null,
+  address: null,
   details: structuredClone(DETAILS),
   documents: newDocumentStore(),
   members: [
@@ -198,10 +210,11 @@ const startingServer = (role: GroupRole): ProfileServer => ({
   ],
 });
 
-/** The device's rows for what the server holds (a viewer's device has no details row). */
+/** The device's rows for what the server holds (a viewer's device has no details or address row). */
 export const rowsFor = (server: ProfileServer, role: GroupRole): Fixtures => [
   fx.group(server.documents.audiences),
   fx.recipient(server.recipient),
+  server.home && recipientHome(server.home),
   server.members.map((m) => [
     m.userId !== TEST_USER.id && fx.user({ id: m.userId, name: m.name }),
     fx.member({
@@ -221,6 +234,7 @@ export const rowsFor = (server: ProfileServer, role: GroupRole): Fixtures => [
       }),
   ]),
   isWriterRole(role) && recipientDetails(server.details),
+  isWriterRole(role) && server.address && recipientHomeAddress({ homeId: HOME_ID, ...server.address }),
   documentRows(server.documents, role),
 ];
 
@@ -266,6 +280,32 @@ export const openProfile = async ({
     "careGroup.updateRecipient": async (input) => {
       const { groupId: _, ...fields } = input as Input;
       server.recipient = { ...server.recipient, ...fields };
+      await push();
+      return null;
+    },
+    "careGroup.saveRecipientHome": async (input) => {
+      const {
+        groupId: _,
+        timeZone,
+        street,
+        zip,
+        ...place
+      } = input as Input & {
+        street?: string | null;
+        zip?: string | null;
+      };
+      const addressed = street !== undefined || zip !== undefined;
+      if (timeZone) server.recipient = { ...server.recipient, timeZone };
+      if (addressed || Object.keys(place).length)
+        server.home = { ...(server.home ?? { id: HOME_ID, city: null, state: null }), ...place };
+      if (addressed) {
+        const saved = server.address ?? { id: ADDRESS_ID, street: null, zip: null };
+        server.address = {
+          ...saved,
+          ...(street !== undefined && { street }),
+          ...(zip !== undefined && { zip }),
+        };
+      }
       await push();
       return null;
     },

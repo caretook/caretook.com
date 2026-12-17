@@ -60,6 +60,11 @@ export const CONNECTORS_ERRORS = {
     message: "The tool's arguments are invalid",
     statusCode: 400,
   },
+  // cancel_event on a note, a lab result or any other kind but an event.
+  "connectorTool:onlyEvents": {
+    message: "Only events can be cancelled",
+    statusCode: 409,
+  },
   // assistantActionService.run: an action the batch can't carry out. `meta.index` names it.
   "assistantActionService:invalid": {
     message: "This action can't be saved as it is",
@@ -99,7 +104,8 @@ export const CONNECTORS_ERRORS = {
     statusCode: 409,
   },
   "assistantActionService:notEditable": {
-    message: "Only notes and events can be changed this way. Change symptoms, vitals and doses in the app.",
+    message:
+      "Only notes, events and lab results can be changed this way. Change symptoms, vitals and doses in the app.",
     statusCode: 409,
   },
   // Conditions: one not in the group reads the same as one that doesn't exist.

@@ -11,6 +11,9 @@ const row = (patch: Partial<GroupRow> = {}): GroupRow => ({
   recipient_name: "Edith",
   recipient_preferred_name: "Grandma Edie",
   recipient_time_zone: "America/Los_Angeles",
+  recipient_home_id: null,
+  recipient_city: null,
+  recipient_state: null,
   ...patch,
 });
 
@@ -31,6 +34,8 @@ describe("toGroupContext", () => {
         preferredName: "Grandma Edie",
         displayName: "Grandma Edie",
         timeZone: "America/Los_Angeles",
+        home: null,
+        place: null,
       },
     });
   });
@@ -41,6 +46,14 @@ describe("toGroupContext", () => {
     const none = toGroupContext(row({ recipient_id: null }), "u1");
     expect(none.recipient).toBeNull();
     expect(none.displayName).toBe("Edie's Family");
+  });
+
+  it("places the recipient at their home's City, State", () => {
+    const home = { recipient_home_id: "h1", recipient_city: "Springfield", recipient_state: "OR" };
+    expect(toGroupContext(row(home), "u1").recipient).toMatchObject({
+      home: { city: "Springfield", state: "OR" },
+      place: "Springfield, OR",
+    });
   });
 
   it("lets owners, admins and caretakers write, and nobody else", () => {

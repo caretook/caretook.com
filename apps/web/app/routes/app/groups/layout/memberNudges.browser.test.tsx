@@ -115,6 +115,7 @@ beforeEach(() => {
 afterEach(async () => {
   closeQuickEntry();
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
   await motion("no-preference");
 });
 
@@ -213,31 +214,29 @@ describe("an invited member's nudges", () => {
     expect(reads()).toBe(0);
   });
 
-  describe.each<GroupRole>(["caretaker", "easy_helper"])("%s's entry Open", (role) => {
+  // Each role once, between them both presses.
+  describe.each([
+    ["caretaker", "a click", "no-preference"],
+    ["easy_helper", "a key", "reduce"],
+  ] as const)("%s's entry Open", (role, press, reduced) => {
     const mine = role === "caretaker" ? caretakerWith({ relationship: "Friend" }) : invitedHere(role);
 
-    test.each([
-      ["a click", "no-preference"],
-      ["a key", "reduce"],
-    ] as const)(
-      "by %s (motion: %s) opens Jot over the page, its field focused and kept once the toast has gone",
-      async (press, reduced) => {
-        await motion(reduced);
-        const { device } = await open({ role, mine });
-        const openButton = nudge("entry").getByRole("button", { name: "Open" });
-        await expect.element(openButton).toBeVisible();
-        await userEvent.click(page.getByRole("button", { name: "Timeline page" }));
-        if (press === "a click") await userEvent.click(openButton);
-        else {
-          (openButton.element() as HTMLElement).focus();
-          await userEvent.keyboard("{Enter}");
-        }
-        await expect.element(jotField()).toHaveFocus();
-        await toastGone("entry");
-        expect(document.activeElement).toBe(jotField().element());
-        expect(device.location()).toBe(appUrls.timeline(TEST_GROUP.id));
-      },
-    );
+    test(`by ${press} (motion: ${reduced}) opens Jot over the page, its field focused and kept once the toast has gone`, async () => {
+      await motion(reduced);
+      const { device } = await open({ role, mine });
+      const openButton = nudge("entry").getByRole("button", { name: "Open" });
+      await expect.element(openButton).toBeVisible();
+      await userEvent.click(page.getByRole("button", { name: "Timeline page" }));
+      if (press === "a click") await userEvent.click(openButton);
+      else {
+        (openButton.element() as HTMLElement).focus();
+        await userEvent.keyboard("{Enter}");
+      }
+      await expect.element(jotField()).toHaveFocus();
+      await toastGone("entry");
+      expect(document.activeElement).toBe(jotField().element());
+      expect(device.location()).toBe(appUrls.timeline(TEST_GROUP.id));
+    });
 
     if (role === "caretaker")
       test("focuses the field inside the press itself, as a phone's keyboard needs", async () => {
@@ -280,6 +279,18 @@ describe("an invited member's nudges", () => {
     expect(retired()).toBeUndefined();
     // The form retires it once open, told by the link which arrival it is.
     expect(device.locationState()).toEqual(inviteNudgeState(TEST_USER.id));
+  });
+
+  test("on the demo, a visitor who joined today gets entry at once, and no contact after it", async () => {
+    vi.stubEnv("APP_ENV", "demo");
+    fixClock();
+    const { device } = await open({ mine: caretakerWith({ createdAt: hoursAgo(0) }) });
+    await expect.element(nudge("entry")).toBeVisible();
+    await dontAskAgain("entry");
+    await expect.element(nudge("entry")).not.toBeInTheDocument();
+    vi.advanceTimersByTime(SETUP_NUDGE_FOLLOW_UP_MS);
+    await device.settle();
+    expect(anyNudge()).toBeNull();
   });
 
   test("an Easy viewer gets none", async () => {

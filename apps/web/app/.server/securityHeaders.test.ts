@@ -97,10 +97,11 @@ describe("securityHeaders", () => {
     });
   });
 
-  it("asks search engines to stay away on staging only (hosting slice 1)", () => {
+  it("asks search engines to stay away on staging and the demo only (hosting slice 1, B-2562)", () => {
     expect(securityHeaders({ noindex: true })["X-Robots-Tag"]).toBe("noindex");
     expect(securityHeaders()).not.toHaveProperty("X-Robots-Tag");
     expect(envOptions({ APP_ENV: "staging" }).noindex).toBe(true);
+    expect(envOptions({ APP_ENV: "demo" }).noindex).toBe(true);
     expect(envOptions({ APP_ENV: "production" }).noindex).toBe(false);
     expect(envOptions({}).noindex).toBe(false);
   });
@@ -131,7 +132,7 @@ describe("HOST_HEADERS", () => {
     expect(Object.fromEntries(all.headers.map((h) => [h.key, h.value]))).toEqual(HOST_HEADERS);
   });
 
-  it("adds X-Robots-Tag on the staging host only (hosting slice 1)", () => {
+  it("adds X-Robots-Tag on the staging and demo hosts only (hosting slice 1, B-2562)", () => {
     const config = JSON.parse(readFileSync(new URL("../../vercel.json", import.meta.url), "utf8")) as {
       headers: {
         source: string;
@@ -146,6 +147,11 @@ describe("HOST_HEADERS", () => {
       {
         source: "/(.*)",
         has: [{ type: "host", value: "staging.caretook.com" }],
+        headers: [{ key: "X-Robots-Tag", value: "noindex" }],
+      },
+      {
+        source: "/(.*)",
+        has: [{ type: "host", value: "demo.caretook.com" }],
         headers: [{ key: "X-Robots-Tag", value: "noindex" }],
       },
     ]);

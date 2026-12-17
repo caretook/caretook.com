@@ -70,7 +70,8 @@ export function useInstallTip(userId: string) {
   useEffect(() => () => setStepsOpen(false), [pathname]);
 
   // Read each render: another tab may have dismissed it since.
-  const applies = known && !never && !inFlow && onTipPage(path, groupId) && !isDismissed(userId) ? way : null;
+  const wanted = known && !never && !isDismissed(userId);
+  const applies = wanted && !inFlow && onTipPage(path, groupId) ? way : null;
   const shown = applies === "prompt" && asked ? null : applies;
 
   useEffect(() => {

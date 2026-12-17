@@ -1,7 +1,13 @@
 import type { Route } from "./+types/route";
 import type { ShouldRevalidateFunctionArgs } from "react-router";
 import type { ActionResult } from "~/lib/core/api";
-import type { LocalPass, PassRow } from "~/lib/medications/medicationPasses.sync";
+import type { MedicationSchedule } from "@caretook/data/schema";
+import type {
+  LocalPass,
+  PassEdit,
+  PassRow,
+  PassScheduleRewrite,
+} from "~/lib/medications/medicationPasses.sync";
 import type { SyncDb } from "~/lib/sync";
 import type { IntervalAnchors } from "~/lib/medications/medicationFormData";
 
@@ -19,7 +25,7 @@ import { useText } from "~/lib/i18n/useText";
 import { loadDueDoses } from "~/lib/medications/dueDoses.sync";
 import { onlyMedicationSheetChanged } from "~/lib/medications/medicationSheets";
 import { deletePass } from "~/lib/medications/deletePass";
-import { createPass, passQuery, toPass, updatePass } from "~/lib/medications/medicationPasses.sync";
+import { createPass, editPass, passQuery, toPass } from "~/lib/medications/medicationPasses.sync";
 import { readRows } from "~/lib/timeline/timeline.sync";
 import { passActionFromForm } from "./passActions";
 import { PassForm } from "./PassForm";
@@ -31,7 +37,8 @@ import { byRound, loadPasses, usePasses, usePassZoneNote, useTodayPasses } from 
 // passes (Morning, Evening…) in the day's order, with the medications in
 // each and today's state of each, read from the device's local copy (live,
 // so it works offline and follows other members' changes). Writers log a
-// pass (Given all, as on Schedule), rename, retime and delete them here (a
+// pass (Given all, as on Schedule), rename, retime, take medications out of
+// and put others in (the edit sheet's), and delete them here (a
 // delete at once, with Undo, and an edit's save offers Undo too (`recordEdit`); local
 // writes; see lib/medications/medicationPasses.sync.ts)
 // and add one in the add-pass sheet (`new`, a child route, opened from the
@@ -58,45 +65,62 @@ export async function clientAction({ request, context }: Route.ClientActionArgs)
     case "create":
       return createPass(db, group.id, { name: action.name, time: action.time, timing: action.timing });
     case "update":
-      return updateWithUndo(db, group.id, action.passId, {
-        name: action.name,
-        time: action.time,
-        timing: action.timing,
+      return editWithUndo(db, group.id, action.passId, {
+        pass: { name: action.name, time: action.time, timing: action.timing },
+        ...(action.medications && { medications: action.medications }),
       });
     case "remove":
       return deletePass(db, action.passId);
   }
 }
 
+/** The Undo's key for a medication's schedule, beside the pass's own fields. */
+const SCHEDULE_KEY = "schedule:";
+
 /**
- * A Med time's edit, then "Saved: <name>" with Undo for the fields it
- * changed (the form posts only those), at their values as stored.
+ * A Med time's edit (`editPass`: all or nothing), then "Saved: <name>" with
+ * Undo for the fields it changed (the form posts only those), at their values
+ * as stored, and for every medication schedule it rewrote: one edit putting
+ * them all back.
  */
-const updateWithUndo = async (
+const editWithUndo = async (
   db: SyncDb,
   groupId: string,
   passId: string,
-  patch: Parameters<typeof updatePass>[2],
+  edit: PassEdit,
 ): Promise<ActionResult> => {
-  const [row] = await readRows<PassRow>(db, passQuery(passId));
-  const result = await updatePass(db, passId, patch);
-  const before = result.ok && row ? toPass(row) : null;
+  const result = await editPass(db, passId, edit);
+  if (!result.ok) return result;
   const [savedRow] = await readRows<PassRow>(db, passQuery(passId));
   const saved = savedRow && toPass(savedRow);
-  if (!before || !saved) return result;
+  if (!saved) return result;
+  const patch = edit.pass ?? {};
   // A timing moves the time with it (an interval's is its first dose's), so Undo puts both back.
   const posted = (["name", "time", "timing"] as const).filter(
     (key) => patch[key] !== undefined || (key === "time" && patch.timing !== undefined),
   );
+  const schedules = (pick: (r: PassScheduleRewrite) => MedicationSchedule) =>
+    Object.fromEntries(result.rewrites.map((r) => [`${SCHEDULE_KEY}${r.medicationId}`, pick(r)]));
   recordEdit({
     groupId,
     name: saved.name,
     key: `medication_pass:${passId}`,
-    before,
-    after: Object.fromEntries(posted.map((key) => [key, saved[key]])),
-    write: (prior) => updatePass(db, passId, prior),
+    before: { ...result.prior, ...schedules((r) => r.prior) },
+    after: {
+      ...Object.fromEntries(posted.map((key) => [key, saved[key]])),
+      ...schedules((r) => r.schedule),
+    },
+    write: (prior) =>
+      editPass(db, passId, {
+        pass: Object.fromEntries(Object.entries(prior).filter(([key]) => !key.startsWith(SCHEDULE_KEY))),
+        schedules: Object.entries(prior).flatMap(([key, schedule]) =>
+          key.startsWith(SCHEDULE_KEY)
+            ? [{ medicationId: key.slice(SCHEDULE_KEY.length), schedule: schedule as MedicationSchedule }]
+            : [],
+        ),
+      }),
   });
-  return result;
+  return { ok: true };
 };
 
 /** Live queries keep the screen current, the add-pass sheet's opening and closing too: only another group reruns the loader. */
@@ -135,6 +159,8 @@ export default function MedicationPasses({ loaderData, params }: Route.Component
     const memberIds = passes.find((row) => row.pass.id === pass.id)?.memberIds ?? [];
     setEditing({ pass, anchors: anchorsOf(pass, memberIds) });
   };
+  // The edited pass's medications, live.
+  const editingRow = editing && passes.find((row) => row.pass.id === editing.pass.id);
   const zoneNote = usePassZoneNote();
   const close = () => setEditing(null);
 
@@ -164,6 +190,9 @@ export default function MedicationPasses({ loaderData, params }: Route.Component
           <PassForm
             pass={editing.pass}
             anchors={editing.anchors}
+            medications={editingRow?.medications ?? []}
+            others={editingRow?.others ?? []}
+            canWrite={group.canWrite}
             zoneNote={zoneNote}
             onDone={close}
             onCancel={close}

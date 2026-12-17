@@ -5,6 +5,7 @@ import type {
   DoseStatus,
   MedicationChangeType,
   MedicationSchedule,
+  NutritionDetails,
   SymptomDetails,
   VitalReading,
 } from "@caretook/data/schema";
@@ -239,9 +240,9 @@ const document = ({
   });
 };
 
-/** A note; with `text`, its live document too. Notes never have a body. */
-const note = ({ text, ...v }: EntryValues & { text?: string } = {}) => {
-  const entry = entryBase("note", { title: null, body: null, ...v });
+/** A note's row, or lab results' (kept as a note is); with `text`, its live document too. Neither has a body. */
+const noteLike = (kind: "note" | "labResults", { text, ...v }: EntryValues & { text?: string }) => {
+  const entry = entryBase(kind, { title: null, body: null, ...v });
   const doc =
     text === undefined
       ? []
@@ -255,6 +256,11 @@ const note = ({ text, ...v }: EntryValues & { text?: string } = {}) => {
         ];
   return row("timelineEntries", entry, doc);
 };
+
+const note = (v: EntryValues & { text?: string } = {}) => noteLike("note", v);
+
+/** Lab results: untitled unless named. */
+const labResults = (v: EntryValues & { text?: string } = {}) => noteLike("labResults", v);
 
 /** An event (a future one is an appointment); with `text`, its document. */
 const event = ({ text, ...v }: EntryValues & { text?: string } = {}) => {
@@ -289,6 +295,13 @@ const vital = ({
   ...v
 }: EntryValues & { readings?: VitalReading[] } = {}) =>
   row("timelineEntries", entryBase("vital", { details: pgJson({ readings }), ...v }));
+
+/** What was eaten or drunk (`food`, as the nutrition spec stores it): half a food by default. */
+const nutrition = ({
+  food = { item: "food", portion: "half" },
+  ...v
+}: EntryValues & { food?: NutritionDetails } = {}) =>
+  row("timelineEntries", entryBase("nutrition", { details: pgJson(food), ...v }));
 
 const dose = ({
   medicationId,
@@ -414,9 +427,11 @@ export const fx = {
   member,
   person,
   note,
+  labResults,
   event,
   symptom,
   vital,
+  nutrition,
   dose,
   medicationChange,
   document,
@@ -472,7 +487,7 @@ type Phone = { label: string; number: string };
 
 /**
  * The recipient's writers-only details (only writers' devices have the row):
- * phones, email, address, insurance plans and outside contacts, as JSON text.
+ * phones, email, insurance plans and outside contacts, as JSON text.
  */
 export const recipientDetails = ({
   phones = [],
@@ -492,6 +507,36 @@ export const recipientDetails = ({
     insurance: JSON.stringify(insurance),
     outsideContacts: JSON.stringify(outsideContacts),
     updatedAt: hoursAgo(24),
+    ...v,
+  });
+
+/** Where the recipient lives (`care_recipient_home`). */
+export const recipientHome = (v: Partial<Values<"careRecipientHomes">> = {}) =>
+  row("careRecipientHomes", {
+    id: newId(),
+    groupId,
+    recipientId,
+    city: "Springfield",
+    state: "OR",
+    createdAt: hoursAgo(24),
+    updatedAt: hoursAgo(24),
+    createdBy: TEST_USER.id,
+    updatedBy: TEST_USER.id,
+    ...v,
+  });
+
+/** The home's street address and ZIP (`care_recipient_home_address`; only writers' devices have the row). */
+export const recipientHomeAddress = (v: Partial<Values<"careRecipientHomeAddresses">> = {}) =>
+  row("careRecipientHomeAddresses", {
+    id: newId(),
+    groupId,
+    homeId: newId(),
+    street: "1428 Elm Street",
+    zip: "97477",
+    createdAt: hoursAgo(24),
+    updatedAt: hoursAgo(24),
+    createdBy: TEST_USER.id,
+    updatedBy: TEST_USER.id,
     ...v,
   });
 

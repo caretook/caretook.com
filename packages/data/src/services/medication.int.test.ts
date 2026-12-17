@@ -447,6 +447,34 @@ describe("medicationService: change entries", () => {
     expect(page.data.map((e) => e.id)).toEqual([changes[0]!.id]);
   });
 
+  it("saves a start day and moves the 'started' entry with each change of it, before or after the add, back to the add when cleared (B-2503)", async () => {
+    const { u, input, changesOf } = await setup();
+    // 1:45 pm on 17 November in Los Angeles (PST, UTC−8).
+    const changedAt = "2026-11-17T21:45:25.229Z";
+    const medication = ok(
+      await medicationService.create(u.caretaker.ctx, input({ startedOn: "2026-11-20" }), { changedAt }),
+    )!;
+    expect(medication.startedOn).toBe("2026-11-20");
+    const startedAt = async () => {
+      const changes = await changesOf(medication.id);
+      expect(changes.map((c) => [c.id, (c.details as MedicationChangeDetails).change])).toEqual([
+        [medicationChangeId(medication.id, changedAt), "started"],
+      ]);
+      return new Date(changes[0]!.occurredAt).toISOString();
+    };
+    expect(await startedAt()).toBe("2026-11-20T08:00:00.000Z");
+
+    for (const [startedOn, at] of [
+      ["2026-11-02", "2026-11-02T08:00:00.000Z"],
+      ["2026-11-24", "2026-11-24T08:00:00.000Z"],
+      [null, changedAt],
+    ] as const) {
+      const updated = ok(await medicationService.update(u.caretaker.ctx, medication.id, { startedOn }));
+      expect(updated?.startedOn).toBe(startedOn);
+      expect(await startedAt()).toBe(at);
+    }
+  });
+
   it("puts the server-only via on the 'started' entry, and none without it", async () => {
     const { u, input, changesOf } = await setup();
     const viaClaude = ok(await medicationService.create(u.caretaker.ctx, input(), { via: "Claude" }))!;

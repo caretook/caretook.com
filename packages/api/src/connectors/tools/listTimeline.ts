@@ -8,6 +8,7 @@ import type {
 import type { ToolContext } from "../registry";
 
 import {
+  careRecipientHomeService,
   changeText,
   conditionChangeText,
   doseText,
@@ -67,9 +68,10 @@ const input = z.object({
 
 type Author = { id: string; name: string | null };
 
-/** One entry as the assistant sees it: what happened, when, who wrote it, a note's or event's text, and its tags. */
+/** One entry as the assistant sees it: what happened, when, where (`place`, without the home address), who wrote it, a note's, event's or lab results' text, and its tags. */
 const toEntry = (
   entry: TimelineEntryModel,
+  place: string | null,
   timeZone: string,
   authors: Map<string, Author>,
   tags: string[],
@@ -82,7 +84,7 @@ const toEntry = (
   title: entry.title,
   text: entry.body,
   details: entry.details,
-  place: entry.place,
+  place,
   cancelled: entry.cancelledAt
     ? { at: zonedIso(entry.cancelledAt, timeZone), reason: entry.cancelReason }
     : null,
@@ -176,13 +178,13 @@ const authorsOf = async (ctx: ToolContext) => {
 
 /**
  * The group's timeline, newest first, paged (at most 50): notes, events,
- * symptoms, vitals, doses, medication changes and condition changes, with notes' and events'
- * text. Defaults to the last 90 days.
+ * lab results, symptoms, vitals, doses, medication changes and condition changes, with the text
+ * of notes, events and lab results. Defaults to the last 90 days.
  */
 export const listTimeline = defineTool({
   name: "list_timeline",
   title: "List timeline entries",
-  description: `The care group's timeline, newest first: notes, events (appointments), symptoms, vitals, doses, medication changes and condition changes, with notes' and events' text, who wrote each and its tags. Filter by time range, kinds or author. At most ${TIMELINE_PAGE_MAX} a page; pass nextCursor back for more. Without from, the last ${TIMELINE_DEFAULT_DAYS} days.`,
+  description: `The care group's timeline, newest first: notes, events (appointments), lab results, symptoms, vitals, doses, medication changes and condition changes, with the text of notes, events and lab results, who wrote each and its tags. Filter by time range, kinds or author. At most ${TIMELINE_PAGE_MAX} a page; pass nextCursor back for more. Without from, the last ${TIMELINE_DEFAULT_DAYS} days.`,
   scope: "read",
   input,
   annotations: READ_ANNOTATIONS,
@@ -207,8 +209,15 @@ export const listTimeline = defineTool({
     const byRecord = await tagsByRecord(ctx);
     if (isError(byRecord)) return byRecord;
 
-    const entries = page.data.map((entry) =>
-      toEntry(entry, loaded.timeZone, authors, tagsOf(byRecord, entry.id)),
+    // The places without the recipient's home address, which assistants never get.
+    const places = await careRecipientHomeService.withoutHomeAddress(
+      asMember(ctx),
+      ctx.groupId,
+      page.data.map((entry) => entry.place),
+    );
+    if (isError(places)) return places;
+    const entries = page.data.map((entry, i) =>
+      toEntry(entry, places[i] ?? null, loaded.timeZone, authors, tagsOf(byRecord, entry.id)),
     );
     // Only medication changes and doses need the medications and passes (deleted ones too, for their names).
     const medications = new Map<string, string>();

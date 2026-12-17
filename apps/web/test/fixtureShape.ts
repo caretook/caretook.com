@@ -73,6 +73,9 @@ export const FIXTURE_SCHEMAS: Readonly<Record<string, Shape>> = {
 
 /** Synced tables with no server schema for their rows, each with why. */
 export const NO_FIXTURE_SCHEMA: Readonly<Record<string, string>> = {
+  care_recipient_home: "written only by the server (the recipient's Location), with no schema for the row",
+  care_recipient_home_address:
+    "written only by the server (the recipient's Location), with no schema for the row",
   member_contact_share: "written only by the member's own contact form, with no schema for the row",
   recipient_document:
     "written only by the documents service (begin, then confirm), with no schema for the row",

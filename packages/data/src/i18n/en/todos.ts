@@ -22,6 +22,8 @@ export const todos = defineNamespace("todos", {
       text: "No todos matching “{{text}}” need someone.",
       tagText: "No todos tagged “{{tag}}” matching “{{text}}” need someone.",
     },
+    // Status Done with nothing to list: none done yet, or none the other filters or the search keep.
+    done: { plain: "No done todos yet.", narrowed: "No done todos match." },
   },
   section: { overdue: "Overdue", today: "Today", undated: "No due date" },
   // The timeline's one line for what's due.
@@ -43,12 +45,10 @@ export const todos = defineNamespace("todos", {
   },
   // The Link to box and its choices.
   link: {
-    chip: { all: "All", provider: "Providers", event: "Events", medication: "Meds", note: "Notes" },
     past: "Past",
     stopped: "Stopped",
     medication: "Medication",
     label: "Link to",
-    types: "Link type",
     placeholder: "Link to a provider, medication, note or event",
     start: "Type to find a provider, medication, note or event",
     preparing: "Preparing search…",
@@ -66,16 +66,18 @@ export const todos = defineNamespace("todos", {
     done: "Mark “{{title}}” done",
     reopen: "Reopen “{{title}}”",
     // `count` is how many subtasks it has.
-    waiting_one: "“{{title}}”: {{done}} of {{count}} subtasks done",
-    waiting_other: "“{{title}}”: {{done}} of {{count}} subtasks done",
+    waiting_one: "“{{title}}”: {{done}} of {{count}} steps done",
+    waiting_other: "“{{title}}”: {{done}} of {{count}} steps done",
     progress: "{{done}} of {{total}}",
     parentReady: "Mark “{{title}}” done too?",
     markDone: "Mark done",
   },
   menu: {
     label: "Actions for {{title}}",
-    addSubtask: "Add subtask",
+    addSubtask: "Add step",
     edit: "Edit",
+    moveUp: "Move up",
+    moveDown: "Move down",
     reopen: "Reopen",
     delete: "Delete",
   },
@@ -87,10 +89,10 @@ export const todos = defineNamespace("todos", {
     stop: "Delete and stop repeating",
   },
   quickAdd: {
-    addTo: "Add subtask to {{title}}",
-    close: "Stop adding subtasks to {{title}}",
+    addTo: "Add a step to {{title}}",
+    close: "Stop adding steps to {{title}}",
     todo: { label: "New todo", placeholder: "Add a todo", add: "Add todo" },
-    subtask: { label: "New subtask", placeholder: "Add a subtask", add: "Add subtask" },
+    subtask: { label: "New step", placeholder: "Add a step", add: "Add step" },
     adding: "Adding…",
   },
   // A provider's, medication's or event's open todos. `you` is only an assignee's chip.

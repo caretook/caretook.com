@@ -14,6 +14,8 @@ export default {
       dose: "dosis, {{time}}",
       medicationChange: "cambio de medicamento, {{time}}",
       conditionChange: "cambio de afección, {{time}}",
+      nutrition: "nutrición, {{time}}",
+      labResults: "resultados de laboratorio, {{time}}",
       conditionSince: "cambio de afección desde {{since}}",
     },
     open: {
@@ -25,6 +27,8 @@ export default {
       dose: "Abrir la dosis, {{time}}",
       medicationChange: "Abrir el cambio de medicamento, {{time}}",
       conditionChange: "Abrir el cambio de afección, {{time}}",
+      nutrition: "Abrir la nutrición, {{time}}",
+      labResults: "Abrir los resultados de laboratorio, {{time}}",
       conditionSince: "Abrir el cambio de afección desde {{since}}",
     },
     edit: {
@@ -36,6 +40,8 @@ export default {
       dose: "Editar la dosis, {{time}}",
       medicationChange: "Editar el cambio de medicamento, {{time}}",
       conditionChange: "Editar el cambio de afección, {{time}}",
+      nutrition: "Editar la nutrición, {{time}}",
+      labResults: "Editar los resultados de laboratorio, {{time}}",
       conditionSince: "Editar el cambio de afección desde {{since}}",
     },
     actions: {
@@ -46,6 +52,8 @@ export default {
       dose: "Acciones de la dosis, {{time}}",
       medicationChange: "Acciones del cambio de medicamento, {{time}}",
       conditionChange: "Acciones del cambio de afección, {{time}}",
+      nutrition: "Acciones de la nutrición, {{time}}",
+      labResults: "Acciones de los resultados de laboratorio, {{time}}",
       conditionSince: "Acciones del cambio de afección desde {{since}}",
     },
     empty: {
@@ -69,7 +77,7 @@ export default {
       earlierMatching:
         "No hay registros que coincidan el {{day}}. Se muestra el {{shown}}, el día anterior más cercano.",
     },
-    origin: { provider: "Profesional de salud", todo: "Tarea" },
+    origin: { provider: "Profesional de salud", todo: "Tarea", timeline: "Cronología" },
     editor: {
       toolbar: "Formato",
       bold: "Negrita",

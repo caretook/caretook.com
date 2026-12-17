@@ -1,7 +1,7 @@
 import type { LucideIcon } from "lucide-react";
 import type { FieldControl } from "./fieldIds";
 
-import type { RefObject } from "react";
+import type { ComponentProps, KeyboardEvent, Ref, RefObject } from "react";
 
 import { useContext, useEffect, useEffectEvent, useRef, useState } from "react";
 import {
@@ -9,10 +9,12 @@ import {
   ComboBoxStateContext,
   Header,
   Input,
+  InputContext,
   ListBox,
   ListBoxItem,
   ListBoxSection,
   Popover as AriaPopover,
+  useContextProps,
 } from "react-aria-components";
 import { SURFACE } from "./styles";
 import { common } from "@caretook/data/i18n";
@@ -33,6 +35,9 @@ const SHOW_ALL = () => true;
  * development build, comparing the two, reads a field that throws ("childNodes is not supported").
  */
 const UNFILTERED: readonly object[] = [];
+
+/** The text field: an input, or with `multiline` a textarea. Both types, so one ref fits either. */
+type TextField = HTMLInputElement & HTMLTextAreaElement;
 
 /** The list's tallest, in px; a longer one scrolls. */
 const LIST_MAX_HEIGHT = 288;
@@ -63,13 +68,17 @@ const ICON_ITEM = "grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3";
  * it stays closed (even when the caller clears the text) until the field is
  * typed in, tapped, arrowed into or left.
  *
- * `reopenOn` is for a filter beside the field (the Link to box's type
- * chips): when it changes, the cursor goes back in the field and its list
+ * `reopenOn` is for a filter beside the field (type chips, say): when it changes, the cursor goes back in the field and its list
  * opens again (when there's text to list for), showing what the filter left.
  *
  * `control` puts it inside a `Field`: the field's control props (its id,
  * `aria-invalid`, `aria-describedby` and classes) go on the text input, with
  * the input's own `name` (it then posts the text) and `maxLength`.
+ *
+ * `multiline` makes the field a textarea, as tall as its text, for a value
+ * that wraps or holds line breaks (an address): an input would drop them.
+ * Enter still picks a highlighted choice; with none, it's the caller's to
+ * handle, or it breaks the line. Its classes come from `control`.
  */
 export function ComboBox({
   label,
@@ -86,6 +95,7 @@ export function ComboBox({
   focusOnMount,
   opensOn = "focus",
   reopenOn,
+  multiline = false,
   control,
 }: {
   /** The field's accessible name. */
@@ -109,12 +119,14 @@ export function ComboBox({
   opensOn?: "focus" | "typing";
   /** A value that, when it changes, puts the cursor back in the field and opens its list (a filter beside it). */
   reopenOn?: unknown;
+  /** A textarea that grows with its text, keeping its line breaks. */
+  multiline?: boolean;
   /** From a `Field`'s render prop, plus the input's `name` and `maxLength`. */
-  control?: FieldControl & { name?: string; maxLength?: number };
+  control?: FieldControl & { name?: string; maxLength?: number; enterKeyHint?: "done" };
 }) {
   const t = useText(common);
   const open = useRef(false);
-  const input = useRef<HTMLInputElement>(null);
+  const input = useRef<TextField>(null);
   // Focused by the combo box itself (as it appears, or on `reopenOn`): it opens the list,
   // once the focus's own scroll is past (`OpenAfterScroll`), so focus alone doesn't meanwhile.
   const [placing, setPlacing] = useState(focusOnMount ? { opens: opensOn === "focus" } : null);
@@ -140,6 +152,26 @@ export function ComboBox({
     if (!quiet) return;
     setQuiet(false);
     setWoken((n) => n + 1);
+  };
+
+  const field = {
+    placeholder,
+    ref: input,
+    autoComplete: "off",
+    onBlur: () => {
+      setQuiet(false);
+      onClose?.("blur");
+    },
+    onPointerDown: wake,
+    onKeyDown: (e: KeyboardEvent) => {
+      if (e.key === "Escape") setPlacing(null);
+      if (e.key === "Escape" && !open.current && onClose) {
+        // It closed the field: a sheet around it stays.
+        e.stopPropagation();
+        onClose("escape");
+      }
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") wake();
+    },
   };
 
   return (
@@ -181,27 +213,11 @@ export function ComboBox({
       allowsEmptyCollection={listed}
       className="w-full"
     >
-      <Input
-        placeholder={placeholder}
-        ref={input}
-        autoComplete="off"
-        onBlur={() => {
-          setQuiet(false);
-          onClose?.("blur");
-        }}
-        onPointerDown={wake}
-        onKeyDown={(e) => {
-          if (e.key === "Escape") setPlacing(null);
-          if (e.key === "Escape" && !open.current && onClose) {
-            // It closed the field: a sheet around it stays.
-            e.stopPropagation();
-            onClose("escape");
-          }
-          if (e.key === "ArrowDown" || e.key === "ArrowUp") wake();
-        }}
-        className="input input-sm w-full"
-        {...control}
-      />
+      {multiline ? (
+        <ComboBoxTextArea {...field} className="textarea textarea-sm w-full" {...control} />
+      ) : (
+        <Input {...field} className="input input-sm w-full" {...control} />
+      )}
       <OpenAfterScroll placing={placing} input={input} listed={listed} onDone={() => setPlacing(null)} />
       <Reopen on={woken} input={input} listed={listed} />
       <CloseWhen quiet={quiet} />
@@ -238,6 +254,27 @@ export function ComboBox({
 }
 
 /**
+ * Inside the combo box: its text field as a textarea. React Aria gives a combo
+ * box's props to an `Input` alone, so this takes them from the same context (a
+ * plain textarea: its own `TextArea` costs the app bundle more). Nothing outside
+ * the combo box's state: React Aria also renders the children once to collect the
+ * options, where only its own parts hide themselves.
+ */
+function ComboBoxTextArea({ ref: own, ...props }: ComponentProps<"input">) {
+  const state = useContext(ComboBoxStateContext);
+  // An input's props and ref, but for `type`: the combo box only focuses it and reads its text and box.
+  const [{ type: _type, ...given }, ref] = useContextProps(props, own as Ref<HTMLInputElement>, InputContext);
+  if (!state) return null;
+  return (
+    <textarea
+      rows={1}
+      {...(given as ComponentProps<"textarea">)}
+      ref={ref as unknown as Ref<HTMLTextAreaElement>}
+    />
+  );
+}
+
+/**
  * Inside the combo box: focus the field when `placing`, and open its list on
  * the next frame, if it still has focus. Focus scrolls the field into view at
  * once, but that scroll's event comes with the next frame, just before its
@@ -250,7 +287,7 @@ function OpenAfterScroll({
   onDone,
 }: {
   placing: { opens: boolean } | null;
-  input: RefObject<HTMLInputElement | null>;
+  input: RefObject<TextField | null>;
   listed: boolean;
   onDone: () => void;
 }) {
@@ -269,15 +306,7 @@ function OpenAfterScroll({
 }
 
 /** Inside the combo box, so it can reach its state: focus the field and open the list when `on` changes. */
-function Reopen({
-  on,
-  input,
-  listed,
-}: {
-  on: unknown;
-  input: RefObject<HTMLInputElement | null>;
-  listed: boolean;
-}) {
+function Reopen({ on, input, listed }: { on: unknown; input: RefObject<TextField | null>; listed: boolean }) {
   const state = useContext(ComboBoxStateContext);
   const last = useRef(on);
   useEffect(() => {

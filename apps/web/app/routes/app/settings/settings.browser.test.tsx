@@ -47,10 +47,10 @@ const open = (url: string, width?: number) => renderWithDevice({ route: ROUTES, 
 
 // One width: what these pages hold doesn't change with it (the frame by width is settingsFrame.browser.test.tsx's).
 describe("the settings pages", () => {
-  test("Units: four named choices, one unit chosen in each; an arrow key moves the choice", async () => {
+  test("Units: five named choices, one unit chosen in each; an arrow key moves the choice", async () => {
     await open("/app/settings/units");
     await expect.element(page.getByRole("heading", { name: "Units", level: 1 })).toBeVisible();
-    const names = ["Temperature", "Weight", "Blood sugar", "Fluid volume"];
+    const names = ["Temperature", "Weight", "Blood sugar", "Fluid volume", "Food energy"];
     expect(page.getByRole("radiogroup").elements()).toHaveLength(names.length);
     for (const name of names)
       expect(

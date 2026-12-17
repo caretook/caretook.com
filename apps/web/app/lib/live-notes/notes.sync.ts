@@ -74,6 +74,19 @@ export const previewText = (row: NoteDocRow) => {
   }
 };
 
+/** A snapshot's plain text, or null when there's none or it can't be read. */
+export const snapshotText = (snapshot: string | null) => {
+  if (!snapshot) return null;
+  try {
+    const doc = buildNoteDoc(snapshot);
+    const text = noteText(doc);
+    doc.destroy();
+    return text;
+  } catch {
+    return null;
+  }
+};
+
 /**
  * The document's formatted blocks (`noteRichText`), from its snapshot and
  * pending updates, like `previewText`. Null when it can't be read (the plain

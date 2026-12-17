@@ -15,6 +15,8 @@ import {
   medicationSchema,
   noteDocumentSchema,
   normalizeSchedule,
+  passKey,
+  passRoundId,
   slotTimes,
   timelineEntrySchema,
   userSchema,
@@ -26,20 +28,21 @@ import { SECOND_GROUP_ID, SECOND_RECIPIENT_ID } from "./secondGroup";
 import { occurredAtOf } from "./timelineEntries";
 import { encodeNoteDoc, noteDocFromText, noteText } from "../../domain/live-notes/noteYjs";
 
-// Fictional medication lists for both seeded groups: Grandma Edie's (four
+// Fictional medication lists for both seeded groups: Grandma Edie's (five
 // current, one completed course, one discontinued for side effects), about
 // a week of her doses, and the change entries each save would have written;
 // and Grandpa Lou's four (one every few hours). Every type is used, and Oxybutynin's isn't set (as
 // for a medication added before types). Everything here is made up.
 //
-// Grandma Edie's scheduled medications are in Edie's Family's seeded passes
+// Grandma Edie's scheduled medications are in All the bells and whistles' seeded passes
 // (Morning 08:00, Evening 20:00, `medicationPasses.ts`), with Latanoprost at
 // bedtime as a time of its own; her doses in a pass name it (`passId`) as well
-// as the time (`scheduledFor`).
+// as the time (`scheduledFor`), and a pass's doses on a day are one round
+// (`passLogId`): one time, one author, one row on the timeline.
 //
 // Their own ids, following list order (append only):
-//   …3f1d2b9a… Edie's Family's medications     …3f1d2b9b… Lou's Family's
-//   …3f1d2b9c… Edie's Family's dose entries
+//   …3f1d2b9a… All the bells and whistles' medications     …3f1d2b9b… Lou's Family's
+//   …3f1d2b9c… All the bells and whistles' dose entries
 // Change entries get the id the service derives (`medicationChangeId`).
 
 const TIME_ZONE = "America/Los_Angeles";
@@ -68,7 +71,7 @@ export type SeedMedication = {
 
 const { morning: MORNING_PASS, evening: EVENING_PASS } = DEV_FAMILY_PASS_IDS;
 
-/** Grandma Edie's medications (Edie's Family). */
+/** Grandma Edie's medications (All the bells and whistles). */
 export const DEV_FAMILY_MEDICATIONS: SeedMedication[] = [
   {
     key: "lisinopril",
@@ -216,6 +219,21 @@ export const DEV_FAMILY_MEDICATIONS: SeedMedication[] = [
       },
     ],
   },
+  {
+    key: "calcium",
+    added: { daysAgo: 100, time: "10:30", author: "member@example.com" },
+    content: {
+      name: "Calcium with vitamin D",
+      type: "supplement",
+      strength: "600 mg",
+      form: "tablet",
+      dose: "1 tablet",
+      directions: "Twice a day with food.",
+      reason: "Bone health",
+      schedule: { type: "scheduled", slots: [{ passId: MORNING_PASS }, { passId: EVENING_PASS }] },
+    },
+    pharmacy: "cornerstone",
+  },
 ];
 
 /**
@@ -281,7 +299,7 @@ export const SECOND_GROUP_MEDICATIONS: SeedMedication[] = [
 ];
 
 // ---------------------------------------------------------------------------
-// Doses: about a week for Edie's Family's current medications.
+// Doses: about a week for All the bells and whistles' current medications.
 // ---------------------------------------------------------------------------
 
 export type SeedDose = When & {
@@ -300,20 +318,33 @@ const DOSE_DAYS = 7;
 const EXCEPTIONS: Record<string, { status: DoseStatus; note: string }> = {
   "metformin 6 08:00": { status: "refused", note: "Upset stomach. Didn't want it." },
   "metformin 3 20:00": { status: "skipped", note: "Asleep by 7. Didn't wake her." },
+  "calcium 3 20:00": { status: "skipped", note: "Asleep by 7. Didn't wake her." },
+  "calcium 1 20:00": { status: "refused", note: "Too full after dinner." },
   "latanoprost 5 21:00": { status: "skipped", note: "Bottle ran out. Refill picked up the next day." },
-  "lisinopril 2 08:00": { status: "skipped", note: "Out early for the farmers market. Missed this one." },
+  "lisinopril 2 08:00": { status: "skipped", note: "Not in the organizer this morning. Missed this one." },
 };
 
 /** Slots still ahead on a normal day: today's are left for someone to log. */
 const EVENING_HOURS = "18:00";
 
-/** Edie's Family's seeded passes: where its pass slots fall. */
+/** All the bells and whistles' seeded passes: where its pass slots fall. */
 const DEV_FAMILY_PASSES = seedPassRows().filter((p) => p.groupId === DEV_GROUP_ID);
 
-const scheduledDoses = (): SeedDose[] => {
+/** When a slot's doses were logged that day, and by whom: the same for every dose of a round. */
+const loggedAt = (daysAgo: number, slot: LocalTime): Pick<SeedDose, "time" | "author"> => {
+  const [h = 0, m = 0] = slot.split(":").map(Number);
+  // A few minutes after the slot, never the same two days in a row.
+  const late = (daysAgo * 7 + h) % 25;
+  return {
+    time: `${h}:${String(m + late).padStart(2, "0")}` as LocalTime,
+    author: (daysAgo + h) % 3 === 0 ? "member@example.com" : "caretaker@example.com",
+  };
+};
+
+const scheduledDoses = (keys: string[]): SeedDose[] => {
   const doses: SeedDose[] = [];
   for (let daysAgo = DOSE_DAYS; daysAgo >= 0; daysAgo--) {
-    for (const key of ["lisinopril", "metformin", "latanoprost"]) {
+    for (const key of keys) {
       const medication = DEV_FAMILY_MEDICATIONS.find((m) => m.key === key);
       const schedule = normalizeSchedule(medication?.content.schedule);
       if (schedule?.type !== "scheduled") continue;
@@ -321,14 +352,10 @@ const scheduledDoses = (): SeedDose[] => {
         const slot = time as LocalTime;
         if (daysAgo === 0 && slot >= EVENING_HOURS) continue;
         const exception = EXCEPTIONS[`${key} ${daysAgo} ${slot}`];
-        // A few minutes after the slot, never the same twice in a row.
-        const late = (doses.length * 7) % 25;
-        const [h, m] = slot.split(":").map(Number);
         doses.push({
           medication: key,
           daysAgo,
-          time: `${h ?? 0}:${String((m ?? 0) + late).padStart(2, "0")}` as LocalTime,
-          author: doses.length % 3 === 0 ? "member@example.com" : "caretaker@example.com",
+          ...loggedAt(daysAgo, slot),
           status: exception?.status ?? "given",
           scheduledFor: slot,
           ...(passId && { passId }),
@@ -360,14 +387,50 @@ const AS_NEEDED_DOSES: SeedDose[] = [
   {
     medication: "acetaminophen",
     daysAgo: 1,
-    time: "11:20",
+    time: "12:25",
     author: "caretaker@example.com",
     status: "given",
+    note: "For the knee, after the walk.",
   },
 ];
 
-/** Edie's Family's doses, in id order: the scheduled week, then the as-needed ones. Append only. */
-export const DEV_FAMILY_DOSES: SeedDose[] = [...scheduledDoses(), ...AS_NEEDED_DOSES];
+/** More of them over the last few days (at least 6 hours apart, under the daily maximum). */
+const RECENT_AS_NEEDED_DOSES: SeedDose[] = [
+  {
+    medication: "acetaminophen",
+    daysAgo: 3,
+    time: "10:05",
+    author: "caretaker@example.com",
+    status: "given",
+    note: "Knee sore on the stairs.",
+  },
+  { medication: "acetaminophen", daysAgo: 3, time: "16:40", author: "member@example.com", status: "given" },
+  {
+    medication: "acetaminophen",
+    daysAgo: 2,
+    time: "14:15",
+    author: "member@example.com",
+    status: "given",
+    note: "Stiff after sitting through the visit.",
+  },
+  { medication: "acetaminophen", daysAgo: 1, time: "21:20", author: "member@example.com", status: "given" },
+  {
+    medication: "acetaminophen",
+    daysAgo: 0,
+    time: "8:45",
+    author: "member@example.com",
+    status: "given",
+    note: "Stiff knee, before her exercises.",
+  },
+];
+
+/** All the bells and whistles' doses, in id order. Append only: a medication added later has its own run. */
+export const DEV_FAMILY_DOSES: SeedDose[] = [
+  ...scheduledDoses(["lisinopril", "metformin", "latanoprost"]),
+  ...AS_NEEDED_DOSES,
+  ...scheduledDoses(["calcium"]),
+  ...RECENT_AS_NEEDED_DOSES,
+];
 
 // ---------------------------------------------------------------------------
 // Rows
@@ -524,7 +587,9 @@ export const seedRows = (now: number) =>
           status: dose.status,
           ...(dose.status === "given" && medication.content.dose ? { amount: medication.content.dose } : {}),
           ...(dose.scheduledFor ? { scheduledFor: dose.scheduledFor } : {}),
-          ...(dose.passId ? { passId: dose.passId } : {}),
+          ...(dose.passId
+            ? { passId: dose.passId, passLogId: passRoundId(passKey(dose.passId), dayOf(dose.daysAgo, now)) }
+            : {}),
           ...(dose.note ? { note: dose.note } : {}),
         },
         author: dose.author,

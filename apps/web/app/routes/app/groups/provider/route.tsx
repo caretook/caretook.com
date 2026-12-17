@@ -134,8 +134,6 @@ function ProviderPage({ loaderData, params }: Route.ComponentProps) {
             <ProviderVisitPrep groupId={groupId} providerId={providerId} providerName={provider.name} />
           )}
 
-          <LinkedTodos link={{ providerId }} band />
-
           <Section
             title={t("page.notes")}
             id="notes"
@@ -154,6 +152,8 @@ function ProviderPage({ loaderData, params }: Route.ComponentProps) {
               providers={mentionProviders}
             />
           </Section>
+
+          <LinkedTodos link={{ providerId }} band />
 
           <LinkedEntries groupId={groupId} providerId={providerId} />
 

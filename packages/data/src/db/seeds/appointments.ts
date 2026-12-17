@@ -15,10 +15,10 @@ import { encodeNoteDoc, noteDocFromText, noteText } from "../../domain/live-note
 
 // Fictional appointments (future events), placed
 // relative to the seeding time so they stay in the future after a reset:
-// about three weeks ahead for Grandma Edie (Edie's Family), with a couple of
+// about three weeks ahead for Grandma Edie (All the bells and whistles), with a couple of
 // cancelled visits in the past, and one appointment for Grandpa Lou.
 //
-// Their own ids (…3f1d2bb1… for Edie's Family, …3f1d2bb2… for Lou's Family),
+// Their own ids (…3f1d2bb1… for All the bells and whistles, …3f1d2bb2… for Lou's Family),
 // following list order: append only. `rescheduledTo` names another seed in
 // the same list by its `key`.
 
@@ -51,7 +51,7 @@ export type SeedAppointment = {
 const HARBOR_HEART = "48 Harbor Heart Center\nSpringfield, CA 90000";
 const WESTSIDE = "1200 Westside Ave, Suite 300\nSpringfield, CA 90000";
 
-/** Grandma Edie's upcoming items and two past cancellations (Edie's Family). */
+/** Grandma Edie's upcoming items and two past cancellations (All the bells and whistles). */
 export const DEV_FAMILY_APPOINTMENTS: SeedAppointment[] = [
   {
     key: "patel",
@@ -90,6 +90,7 @@ export const DEV_FAMILY_APPOINTMENTS: SeedAppointment[] = [
     kind: "event",
     title: "Physical therapy",
     with: ["maria"],
+    text: "Porch steps this time. Wear the walking shoes and bring the exercise sheet.",
   },
   {
     key: "recliner",
@@ -154,6 +155,29 @@ export const DEV_FAMILY_APPOINTMENTS: SeedAppointment[] = [
     kind: "event",
     title: "Podiatry visit",
     cancelled: {},
+  },
+  // Tonight's; who's going and who's still needed: `entryMembers.ts`.
+  {
+    key: "dinner",
+    daysAhead: 0,
+    time: "17:30",
+    minutes: 120,
+    author: "member@example.com",
+    kind: "event",
+    title: "Dinner at Aunt June's",
+    place: "62 Larkspur Lane\nSpringfield, CA 90000",
+    text: "June is making the lemon chicken. Home by 7:30, so the evening pills are on time.",
+  },
+  {
+    key: "library",
+    daysAhead: 1,
+    time: "11:30",
+    minutes: 60,
+    author: "caretaker@example.com",
+    kind: "event",
+    title: "Library trip",
+    place: "Springfield Public Library",
+    text: "She has two large-print mysteries to return. The side door has no steps.",
   },
 ];
 

@@ -130,9 +130,15 @@ const fill = async (owner: Person, group: { id: string }, recipient: { id: strin
   await db.insert(schema.careRecipientDetailsSchema).values({
     id: recipientId,
     ...common,
-    address: `1 ${marker} Street`,
     email: `${marker.toLowerCase()}@example.com`,
   });
+  const homeId = randomUUID();
+  await db
+    .insert(schema.careRecipientHomeSchema)
+    .values({ id: homeId, ...common, city: `${marker}ton`, state: "OR" });
+  await db
+    .insert(schema.careRecipientHomeAddressSchema)
+    .values({ groupId, homeId, street: `2 ${marker} Street`, zip: "97477", ...by });
   await db.insert(schema.recipientDocumentSchema).values({
     ...common,
     kind: "directive",
@@ -300,6 +306,8 @@ describe("deleted rows", () => {
       [
         "careGroupMemberSchema",
         "careRecipientDetailsSchema",
+        "careRecipientHomeAddressSchema",
+        "careRecipientHomeSchema",
         "groupRoleSchema",
         "memberCalendarSettingSchema",
         "memberContactShareSchema",
@@ -373,7 +381,8 @@ describe("documents", () => {
 
 describe("a role", () => {
   // What the owner has but this role may not read in the app stays unreadable
-  // here: the recipient's contact and insurance details are the writers'.
+  // here: the recipient's contact and insurance details and street address are the
+  // writers'.
   const roleView: { role: GroupRoleName; details: boolean }[] = [
     { role: "admin", details: true },
     { role: "caretaker", details: true },
@@ -394,15 +403,21 @@ describe("a role", () => {
     }
     const shared = async (who: Person) => {
       const part = partFor(await exportOf(who), group.id);
-      const { careRecipientDetailsSchema: details, ...rest } = part.tables;
-      return { details, rest: { ...part, tables: rest } };
+      const {
+        careRecipientDetailsSchema: details,
+        careRecipientHomeAddressSchema: address,
+        ...rest
+      } = part.tables;
+      return { details, address, rest: { ...part, tables: rest } };
     };
     const whole = await shared(owner);
     expect(whole.details).toHaveLength(1);
+    expect(whole.address).toHaveLength(1);
     for (const { who, role, details } of people) {
       const view = await shared(who);
       expect(view.rest, role).toEqual(whole.rest);
       expect(view.details, role).toEqual(details ? whole.details : []);
+      expect(view.address, role).toEqual(details ? whole.address : []);
     }
   });
 
@@ -414,6 +429,7 @@ describe("a role", () => {
     const one = ok(await forGroup(viewer.ctx, group.id));
     expect(one.groups).toEqual([partFor(await exportOf(viewer), group.id)]);
     expect(one.groups[0]!.tables.careRecipientDetailsSchema).toEqual([]);
+    expect(one.groups[0]!.tables.careRecipientHomeAddressSchema).toEqual([]);
   });
 });
 

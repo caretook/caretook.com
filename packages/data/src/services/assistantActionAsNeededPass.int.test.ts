@@ -103,7 +103,7 @@ describe("assistantActionService.run: an as-needed Med time by name", () => {
     const parsed = parseQuickEntry("gave comfort kit at 3pm", {
       now: new Date(at("16:00")),
       timeZone: LA,
-      units: { temperature: "f", weight: "lb", glucose: "mg/dL", volume: "mL" },
+      units: { temperature: "f", weight: "lb", glucose: "mg/dL", volume: "mL", energy: "kcal" },
       medications: [],
       providers: [],
       passes: [{ id: w.kit.id, name: w.kit.name, time: w.kit.time, open: 2, due: false, asNeeded: true }],

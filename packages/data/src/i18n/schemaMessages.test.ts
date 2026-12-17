@@ -266,7 +266,7 @@ describe("the messages put together from words", () => {
   const QUICK_ENTRY: schema.QuickEntryContext = {
     now: new Date("2026-11-19T16:00:00Z"),
     timeZone: "America/Los_Angeles",
-    units: { temperature: "f", weight: "lb", glucose: "mg/dL", volume: "mL" },
+    units: { temperature: "f", weight: "lb", glucose: "mg/dL", volume: "mL", energy: "kcal" },
     medications: [],
     providers: [],
   };
@@ -285,6 +285,15 @@ describe("the messages put together from words", () => {
     expect(said("hr 190").map(inSpanish)).toContainEqual(
       "Frecuencia cardíaca: es un valor poco común. Revísalo antes de guardar.",
     );
+  });
+
+  it("gives Jot's food and drink limits their catalog words", () => {
+    const drink = said("drank 6000 ml water").find((m) => m.startsWith("A drink"));
+    const calories = said("ate lunch 6000 kcal").find((m) => m.startsWith("Calories"));
+    expect(messageKey(errors.text, drink ?? "")?.key).toBe("validation.drinkAtMost");
+    expect(messageKey(errors.text, calories ?? "")?.key).toBe("validation.caloriesAtMost");
+    expect(inSpanish(drink ?? "")).toBe("Una bebida puede ser de 5,000 mL como máximo.");
+    expect(inSpanish(calories ?? "")).toBe("Las calorías pueden ser 5,000 kcal como máximo.");
   });
 
   const kindOf = (label: string) =>

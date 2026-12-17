@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { cdp, page, userEvent } from "vitest/browser";
 
 import { renderInRouter } from "../../../../test/device";
+import { found } from "../../../../test/found";
 import { content } from "../features/content";
 import { homeContent } from "../home/content";
 import { openMarketing, scrollsSideways } from "../marketingWorld";
@@ -23,6 +24,7 @@ afterEach(() => devtools().send("Emulation.setEmulatedMedia", { features: [] }))
 
 const { tour } = homeContent;
 const ids = tour.views.map((v) => v.id);
+const last = ids.length - 1;
 
 const section = (id: string) => document.getElementById(id) as HTMLElement;
 const track = (id: string) => section(id).querySelector("[data-track]") as HTMLElement;
@@ -128,18 +130,26 @@ const only = (view: string | undefined) => ({
   described: [view],
 });
 
+const shows = (view: string | undefined) =>
+  expect.poll(() => showing(tour.id, tour.views)).toEqual(only(view));
+/** Press a round button: it keeps focus, its view shows, and neither button is dimmed. */
+const pressAndStay = async (button: HTMLElement | undefined, view: string | undefined) => {
+  if (!button) throw new Error("no round button");
+  await userEvent.click(button);
+  expect(document.activeElement).toBe(button);
+  await shows(view);
+  expect(steps(tour.id).map((b) => b.ariaDisabled)).toEqual([null, null]);
+};
+
 describe.each([420, 1280])("home's tour at %i", (width) => {
-  test("every view is in the page, and a click, the keys, a scroll and a new width each end on one", async () => {
+  test("every view is in the page; a click slides to its view, and the round buttons, a scroll and a new width each end on one", async () => {
     await openMarketing("/", { width });
-    const shows = (view: string | undefined) =>
-      expect.poll(() => showing(tour.id, tour.views)).toEqual(only(view));
     await shows(ids[0]);
     expect(panels(tour.id).map((p) => p.dataset.view)).toEqual(ids);
     panels(tour.id).forEach((panel, i) => {
       expect(panel.textContent).toContain(tour.views[i]?.body[0]);
       expect(panel.querySelector("img")?.alt).toBe(tour.views[i]?.image.alt);
     });
-    const buttons = switches(tour.id);
     const el = track(tour.id);
     section(tour.id).scrollIntoView({ block: "center" });
     const { scrollY } = window;
@@ -154,98 +164,34 @@ describe.each([420, 1280])("home's tour at %i", (width) => {
       strays.push(...beside.filter((e) => e.closest("[data-view]")));
     };
     el.addEventListener("scroll", watch);
-    await userEvent.click(buttons[1] as HTMLElement);
+    await userEvent.click(switches(tour.id)[1] as HTMLElement);
     await shows(ids[1]);
     el.removeEventListener("scroll", watch);
     expect(moving, "it slides to a neighbour").toBeGreaterThan(0);
     expect(strays, "no picture outside the track").toEqual([]);
+    // The picture was measured during that slide.
+    await besidePicture(tour.id);
 
-    for (const [key, at] of [
-      ["End", 3],
-      ["End", 3],
-      ["ArrowRight", 0],
-      ["Home", 0],
-      ["ArrowLeft", 3],
-      ["ArrowLeft", 2],
-      ["Home", 0],
-      ["ArrowRight", 1],
+    // Beside every view's picture, round both ends; how they slide is the next test's.
+    await motion("reduce");
+    const [back, next] = steps(tour.id);
+    for (const button of [back, next]) expect(button?.getAttribute("aria-controls")).toBe(el.id);
+    for (const [button, at] of [
+      [next, 2],
+      [next, 3],
+      [next, last],
+      [next, 0],
+      [back, last],
+      [back, 3],
+      [back, 2],
+      [back, 1],
     ] as const) {
-      await userEvent.keyboard(`{${key}}`);
-      expect(document.activeElement, key).toBe(buttons[at]);
-      await shows(ids[at]);
+      await pressAndStay(button, ids[at]);
+      await besidePicture(tour.id);
     }
+    await motion("no-preference");
     // A swipe: a finger on the track, then its scroll.
     swipeTo(tour.id, 2);
-    await shows(ids[2]);
-
-    // Next, then Back, a view at a time, round the ends: the button keeps focus and neither is ever dimmed.
-    const [back, next] = steps(tour.id) as [HTMLElement, HTMLElement];
-    for (const button of [back, next]) expect(button.getAttribute("aria-controls")).toBe(el.id);
-    for (const [button, at, over] of [
-      [next, 3, 0],
-      [next, 0, 1],
-      [next, 1, 0],
-      [back, 0, 0],
-      [back, 3, -1],
-      [back, 2, 0],
-      [back, 1, 0],
-      [back, 0, 0],
-    ] as const) {
-      const been = route(tour.id);
-      await userEvent.click(button);
-      expect(document.activeElement).toBe(button);
-      await shows(ids[at]);
-      expect(steps(tour.id).map((b) => b.ariaDisabled)).toEqual([null, null]);
-      await besidePicture(tour.id);
-      if (!over) continue;
-      // It slid the way asked, on to the copy, and never back the long way.
-      await expect
-        .poll(() => untilMoved(been).filter((p) => p % 1).length, { message: "it slides" })
-        .toBeGreaterThan(0);
-      const way = untilMoved(been);
-      expect(way, "one way").toEqual([...way].sort((a, b) => (a - b) * over));
-    }
-    // A finger's scroll on to a copy rests on the real view, and a press before it rests counts from that view.
-    swipeTo(tour.id, -1);
-    await shows(ids[3]);
-    swipeTo(tour.id, 4);
-    await shows(ids[0]);
-    swipeTo(tour.id, -1);
-    back.click();
-    await shows(ids[2]);
-    swipeTo(tour.id, 4);
-    next.click();
-    await shows(ids[1]);
-    // Quick presses over the seam each count.
-    back.click();
-    back.click();
-    await shows(ids[3]);
-    back.click();
-    await shows(ids[2]);
-    next.click();
-    next.click();
-    await shows(ids[0]);
-    buttons[3]?.click();
-    await shows(ids[3]);
-    const been = route(tour.id);
-    next.click();
-    next.click();
-    await shows(ids[1]);
-    expect(
-      been.filter((at) => at > 2.1 && at < 3.9),
-      "not back past the views between",
-    ).toEqual([]);
-    buttons[0]?.click();
-    await shows(ids[0]);
-    // Presses quicker than the slide each count.
-    for (let i = 0; i < 2; i++) next.click();
-    await shows(ids[2]);
-    // A switch far from where a slide is going, pressed during it, still ends on its view.
-    next.click();
-    await expect.poll(() => el.scrollLeft % el.clientWidth).toBeGreaterThan(0);
-    buttons[0]?.click();
-    await shows(ids[0]);
-    for (let i = 0; i < 2; i++) next.click();
     await shows(ids[2]);
     expect(window.scrollY, "the page stays").toBe(scrollY);
     expect(scrollsSideways(), "no sideways scroll").toBe(false);
@@ -259,6 +205,7 @@ describe.each([420, 1280])("home's tour at %i", (width) => {
   });
 
   test("one live region is rendered, and a switch, Next and a swipe each change what it says", async () => {
+    await motion("reduce");
     await openMarketing("/", { width });
     const regions = () =>
       [...section(tour.id).querySelectorAll<HTMLElement>("[aria-live=polite]")].filter((el) =>
@@ -277,10 +224,99 @@ describe.each([420, 1280])("home's tour at %i", (width) => {
     await says(2);
     steps(tour.id)[1]?.click();
     await says(3);
-    await expect.poll(() => showing(tour.id, tour.views)).toEqual(only(ids[3]));
+    await shows(ids[3]);
     swipeTo(tour.id, 1);
     await says(1);
   });
+});
+
+test("the switches' keys move the focus and the view, round the ends, and the page stays", async () => {
+  await motion("reduce");
+  await openMarketing("/", { width: 420 });
+  await shows(ids[0]);
+  section(tour.id).scrollIntoView({ block: "center" });
+  const { scrollY } = window;
+  const buttons = switches(tour.id);
+  buttons[0]?.focus({ preventScroll: true });
+  for (const [key, at] of [
+    ["End", last],
+    ["End", last],
+    ["ArrowRight", 0],
+    ["Home", 0],
+    ["ArrowLeft", last],
+    ["ArrowLeft", last - 1],
+    ["Home", 0],
+    ["ArrowRight", 1],
+  ] as const) {
+    await userEvent.keyboard(`{${key}}`);
+    expect(document.activeElement, key).toBe(buttons[at]);
+    await shows(ids[at]);
+  }
+  expect(window.scrollY).toBe(scrollY);
+});
+
+// Real slides, at one width: a place on the track is counted in its widths, whatever they are.
+test("a press over the seam slides on, one way, and presses from a copy or quicker than the slide each count", async () => {
+  await openMarketing("/", { width: 1280 });
+  await expect.poll(() => copies(tour.id)).toHaveLength(2);
+  section(tour.id).scrollIntoView({ block: "center" });
+  const { scrollY } = window;
+  const el = track(tour.id);
+  const buttons = switches(tour.id);
+  const [back, next] = steps(tour.id) as [HTMLElement, HTMLElement];
+  buttons[last]?.click();
+  await shows(ids[last]);
+  for (const [button, at, over] of [
+    [next, 0, 1],
+    [back, last, -1],
+  ] as const) {
+    const been = route(tour.id);
+    await pressAndStay(button, ids[at]);
+    // It slid the way asked, on to the copy, and never back the long way.
+    await expect
+      .poll(() => untilMoved(been).filter((p) => p % 1).length, { message: "it slides" })
+      .toBeGreaterThan(0);
+    const way = untilMoved(been);
+    expect(way, "one way").toEqual([...way].sort((a, b) => (a - b) * over));
+  }
+  // A finger's scroll on to a copy rests on the real view, and a press before it rests counts from that view.
+  swipeTo(tour.id, ids.length);
+  await shows(ids[0]);
+  swipeTo(tour.id, -1);
+  await shows(ids[last]);
+  swipeTo(tour.id, ids.length);
+  next.click();
+  await shows(ids[1]);
+  swipeTo(tour.id, -1);
+  back.click();
+  await shows(ids[last - 1]);
+  // Quick presses over the seam each count.
+  buttons[0]?.click();
+  await shows(ids[0]);
+  buttons[last]?.click();
+  await shows(ids[last]);
+  const been = route(tour.id);
+  next.click();
+  next.click();
+  await shows(ids[1]);
+  expect(
+    been.filter((at) => at > 2.1 && at < ids.length - 0.1),
+    "not back past the views between",
+  ).toEqual([]);
+  // Presses quicker than the slide each count.
+  next.click();
+  next.click();
+  await shows(ids[3]);
+  // A switch far from where a slide is going, pressed during it, still ends on its view.
+  buttons[0]?.click();
+  await shows(ids[0]);
+  buttons[2]?.click();
+  await shows(ids[2]);
+  next.click();
+  await expect.poll(() => el.scrollLeft % el.clientWidth).toBeGreaterThan(0);
+  buttons[0]?.click();
+  await shows(ids[0]);
+  expect(window.scrollY, "the page stays").toBe(scrollY);
 });
 
 // A real finger: its own scroll and snap slide, which an instant scroll and a pointer event don't have.
@@ -289,25 +325,22 @@ test("a second swipe over the seam, as the first still slides on to the copy, co
   await expect.poll(() => copies(tour.id)).toHaveLength(2);
   section(tour.id).scrollIntoView({ block: "center" });
   const el = track(tour.id);
-  for (const [from, way, first, second] of [
-    [3, 1, 0, 1],
-    [0, -1, 3, 2],
-  ] as const) {
-    switches(tour.id)[from]?.click();
-    await expect.poll(() => showing(tour.id, tour.views)).toEqual(only(ids[from]));
-    const start = el.scrollLeft;
-    // Most of the way to the copy, the finger gone and the snap slide still on.
-    const settling = new Promise<void>((resolve) =>
-      el.addEventListener("scroll", () => {
-        if (Math.abs(el.scrollLeft - start) > el.clientWidth * 0.85) resolve();
-      }),
-    );
-    await swipe(el, way);
-    await settling;
-    expect(switches(tour.id)[first]?.ariaPressed).toBe("true");
-    await swipe(el, way);
-    await expect.poll(() => showing(tour.id, tour.views)).toEqual(only(ids[second]));
-  }
+  // One way: the presses below count both ways over the seam.
+  const [from, way, first, second] = [last, 1, 0, 1] as const;
+  switches(tour.id)[from]?.click();
+  await shows(ids[from]);
+  const start = el.scrollLeft;
+  // Most of the way to the copy, the finger gone and the snap slide still on.
+  const settling = new Promise<void>((resolve) =>
+    el.addEventListener("scroll", () => {
+      if (Math.abs(el.scrollLeft - start) > el.clientWidth * 0.85) resolve();
+    }),
+  );
+  await swipe(el, way);
+  await settling;
+  expect(switches(tour.id)[first]?.ariaPressed).toBe("true");
+  await swipe(el, way);
+  await shows(ids[second]);
 });
 
 // Two more presses while the track has only begun to leave a view beside the last: it has no spot by the copied view yet.
@@ -317,11 +350,11 @@ test("three quick presses over the seam slide on from where the picture is, one 
   const el = track(tour.id);
   const [back, next] = steps(tour.id) as [HTMLElement, HTMLElement];
   for (const [button, from, end, way] of [
-    [next, 2, 1, 1],
-    [back, 1, 2, -1],
+    [next, last - 1, 1, 1],
+    [back, 1, last - 1, -1],
   ] as const) {
     switches(tour.id)[from]?.click();
-    await expect.poll(() => showing(tour.id, tour.views)).toEqual(only(ids[from]));
+    await shows(ids[from]);
     // How far the script itself moves the track, as it's pressed and as it scrolls: a slide's own steps are the browser's.
     const moved: number[] = [];
     let before = el.scrollLeft;
@@ -342,7 +375,7 @@ test("three quick presses over the seam slide on from where the picture is, one 
     await sliding;
     press();
     press();
-    await expect.poll(() => showing(tour.id, tour.views)).toEqual(only(ids[end]));
+    await shows(ids[end]);
     window.removeEventListener("scroll", starts, true);
     el.removeEventListener("scroll", ends);
 
@@ -409,18 +442,45 @@ test("the round buttons stand clear of, and halfway up, Features' pictures, and 
   await beside(helpers, "booklet");
 });
 
+test("the pressed switch's underline, the app tabs' own, slides from the switch pressed before", async () => {
+  await openMarketing("/", { width: 1280 });
+  await shows(ids[0]);
+  const underline = () => section(tour.id).querySelectorAll<HTMLElement>("[data-tab-pill]");
+  expect(underline()).toHaveLength(1);
+  const from = underline()[0]!.getBoundingClientRect();
+  switches(tour.id)[2]?.click();
+  await expect.poll(() => switches(tour.id)[2]?.querySelector("[data-tab-pill]")).toBeTruthy();
+  const pill = underline()[0]!;
+  expect(underline()).toHaveLength(1);
+  expect(getComputedStyle(pill).animationName).toBe("tab-pill");
+  // A busy run can find the slide already over; while it runs, frozen at its start it stands under the switch pressed before.
+  const [slide] = pill.getAnimations();
+  if (slide) {
+    slide.pause();
+    slide.currentTime = 0;
+    expect(Math.abs(pill.getBoundingClientRect().left - from.left)).toBeLessThan(1.5);
+    expect(Math.abs(pill.getBoundingClientRect().width - from.width)).toBeLessThan(1.5);
+    slide.finish();
+  }
+  const to = switches(tour.id)[2]!.getBoundingClientRect();
+  expect(pill.getBoundingClientRect().left).toBeCloseTo(to.left, 0);
+  expect(pill.getBoundingClientRect().width).toBeCloseTo(to.width, 0);
+});
+
 test("under reduced motion a change is there at once", async () => {
   await motion("reduce");
   await openMarketing("/", { width: 1280 });
   const el = track(tour.id);
-  await expect.poll(() => showing(tour.id, tour.views)).toEqual(only(ids[0]));
+  await shows(ids[0]);
   await expect.poll(() => copies(tour.id)).toHaveLength(2);
   const [first, second] = panels(tour.id);
   const left = (panel?: HTMLElement) =>
     (panel?.getBoundingClientRect().left ?? NaN) - el.getBoundingClientRect().left;
   switches(tour.id)[1]?.click();
   expect(left(second)).toBe(0);
-  switches(tour.id)[3]?.click();
+  const underline = await found(() => switches(tour.id)[1]?.querySelector<HTMLElement>("[data-tab-pill]"));
+  expect(getComputedStyle(underline).animationName).toBe("none");
+  switches(tour.id)[last]?.click();
   steps(tour.id)[1]?.click();
   expect(left(first), "round the end too").toBe(0);
 });
@@ -438,7 +498,7 @@ test("the first HTML holds each view once; the script adds a copy at each end, h
 
   await openMarketing("/", { width: 420 });
   await expect.poll(() => copies(tour.id)).toHaveLength(2);
-  await expect.poll(() => showing(tour.id, tour.views)).toEqual(only(ids[0]));
+  await shows(ids[0]);
   const around = [...track(tour.id).children];
   expect([around.at(0), around.at(-1)]).toEqual(copies(tour.id));
   for (const [i, copy] of copies(tour.id).entries()) {

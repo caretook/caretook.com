@@ -11,11 +11,17 @@ const roleNames = new Map([[ID, "Interpreter"]]);
 
 describe("needLineText", () => {
   it("names a built-in and a group's own role as written, never lowercased", () => {
-    const driver = needLineText({ role: "driver", count: 2 }, roleNames);
-    const own = needLineText({ role: customRole(ID), count: 1 }, roleNames);
+    const driver = needLineText({ roles: ["driver"], count: 2 }, roleNames);
+    const own = needLineText({ roles: [customRole(ID)], count: 1 }, roleNames);
     expect(driver).toContain("Driver");
     expect(own).toContain("Interpreter");
     expect([driver, own].join(" ")).not.toMatch(/driver|interpreter/);
+  });
+
+  it("names every open role in one list, the count once", () => {
+    const both = needLineText({ roles: ["driver", customRole(ID)], count: 3 }, roleNames);
+    expect(both).toContain("Driver and Interpreter");
+    expect(both.match(/3/g)).toHaveLength(1);
   });
 
   it("in Spanish, the role reads as the role's own word", () => {
@@ -23,9 +29,9 @@ describe("needLineText", () => {
     text.addResourceBundle("es", spanish.ns, spanish.text);
     text.addResourceBundle("es", spanishRoles.ns, spanishRoles.text);
     const words = wordsOf(text, "es");
-    expect(needLineText({ role: "driver", count: 2 }, roleNames, words)).toContain(
+    expect(needLineText({ roles: ["driver"], count: 2 }, roleNames, words)).toContain(
       spanishRoles.text.roles.driver,
     );
-    expect(needLineText({ role: customRole(ID), count: 2 }, roleNames, words)).toContain("Interpreter");
+    expect(needLineText({ roles: [customRole(ID)], count: 2 }, roleNames, words)).toContain("Interpreter");
   });
 });

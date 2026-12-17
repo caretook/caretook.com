@@ -1,6 +1,7 @@
 import type { UnitChoices } from "../timeline/vitals";
 import type { AssistantAction } from "./assistantActions";
 
+import { nutritionDetailsOf } from "./assistantActions";
 import { dayLabel } from "../../../domain/core/dayLabel";
 import { common } from "../../../i18n/en/common";
 import { planText } from "../../../i18n/en/planText";
@@ -10,6 +11,7 @@ import { doseText, medicationTitle } from "../medications/medicationDisplay";
 import { dueText, todoRepeatLine } from "../../../domain/todos/todoDisplay";
 import { isKnownReading } from "../timeline/vitals";
 import { formatReading } from "../timeline/vitalText";
+import { nutritionLine, nutritionTitle } from "../timeline/nutritionText";
 
 // The wording of a quick-entry card: what an assistant action will save, in
 // the app's own words (vitals' `formatReading`, `medicationTitle` and
@@ -132,6 +134,15 @@ export const actionPreview = (
         detail: action.note ?? null,
         when,
       };
+    case "logNutrition": {
+      // "Lunch", "Ate half · 600 kcal"; untitled, "Food" or "Drink".
+      const details = nutritionDetailsOf(action);
+      return {
+        title: nutritionTitle({ title: action.title, details }, words),
+        detail: joined(nutritionLine(details, context.units, words), action.note),
+        when,
+      };
+    }
     case "logDose": {
       const medication = context.medications.get(action.medicationId);
       return {

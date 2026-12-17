@@ -40,6 +40,10 @@ export default {
         weakPassword: "Usa al menos 12 caracteres",
         breachedPassword: "Esta contraseña apareció en una filtración de datos. Elige otra.",
       },
+      demo: {
+        off: "La demostración no está disponible aquí",
+        locked: "La demostración no hace esto: es una muestra para explorar",
+      },
       twoFactor: {
         required: "Activa la verificación en dos pasos en la configuración de tu cuenta para hacer esto",
       },
@@ -145,6 +149,7 @@ export default {
         notFound: "No encontramos la conexión",
         notAllowed: "No puedes desconectar ese asistente",
       },
+      connectorTool: { onlyEvents: "Solo se pueden cancelar los eventos" },
       assistantRequestService: {
         notMember: "No encontramos el grupo de cuidado",
         owner: "Como propietario, puedes activar Asistentes en la configuración del grupo",
@@ -182,6 +187,9 @@ export default {
         invalid: "Revisa el formulario y vuelve a intentarlo",
         notFound: "No encontramos a la persona a tu cuidado",
       },
+      careRecipientHomeService: {
+        invalid: "Revisa el formulario y vuelve a intentarlo",
+      },
       careRecipientDetailsService: {
         invalid: "Revisa el formulario y vuelve a intentarlo",
         notAllowed: "Solo los propietarios, administradores y cuidadores pueden ver o cambiar estos datos",
@@ -210,6 +218,7 @@ export default {
         hasConditions: "Quita las afecciones registradas antes de anotar Sin afecciones conocidas",
         invalidNoKnown: "Sin afecciones conocidas necesita una hora, o ninguna para borrarlo",
         badProvider: "Elige un profesional de salud de este grupo de cuidado",
+        labProvider: "Un laboratorio no puede diagnosticar ni atender una afección",
         providerNotFound: "Ese profesional de salud ya no está. Es posible que se haya eliminado.",
         managerNotInGroup:
           "Una afección y los profesionales de salud que la atienden deben estar en el mismo grupo de cuidado",
@@ -260,9 +269,9 @@ export default {
         notAnOccurrence: "Esa no es la próxima vez de una tarea que se repite",
         completionOnly: "Solo puedes completar o reabrir las tareas que tienes asignadas",
         badParent:
-          "Una subtarea debe ser parte de una tarea activa de este grupo de cuidado que no se repita, con 3 niveles como máximo",
-        repeatWithSubtasks: "Una subtarea, o una tarea con subtareas, no se puede repetir",
-        openSubtasks: "Esta tarea se completa cuando se completan sus subtareas. Márcalas primero.",
+          "Un paso debe ser parte de una tarea activa de este grupo de cuidado que no se repita, con 3 niveles como máximo",
+        repeatWithSubtasks: "Un paso, o una tarea con pasos, no se puede repetir",
+        openSubtasks: "Esta tarea se completa cuando se completan sus pasos. Márcalos primero.",
         taken: "Otra persona ya se encarga de esto",
         claimDone: "Esta tarea ya está completada",
         notClaimed: "Solo puedes dejar una tarea si tú decidiste encargarte de ella",
@@ -401,14 +410,14 @@ export default {
       doneTogether: "Para completarla hace falta quién y cuándo",
       dayToRepeat: "Elige un día de vencimiento para repetir",
       someoneInGroup: "Elige a alguien de este grupo de cuidado",
-      parentTodo: "Elige una tarea de este grupo de cuidado que pueda tener subtareas",
-      subtaskRepeat: "Una subtarea, o una tarea con subtareas, no se puede repetir",
+      parentTodo: "Elige una tarea de este grupo de cuidado que pueda tener pasos",
+      subtaskRepeat: "Un paso, o una tarea con pasos, no se puede repetir",
       chooseProvider: "Elige un profesional de salud de este grupo de cuidado",
       chooseMedication: "Elige un medicamento de este grupo de cuidado",
       chooseEvent: "Elige un evento de este grupo de cuidado",
       enterTodo: "Escribe una tarea",
       notRepeat: "No es una repetición",
-      subtaskDue: "Una subtarea no puede vencer después de la tarea de la que es parte",
+      subtaskDue: "Un paso no puede vencer después de la tarea de la que es parte",
       enterYear: "Escribe un año, como 2015",
       chooseMonth: "Elige un mes",
       enterCondition: "Escribe la afección",
@@ -477,6 +486,8 @@ export default {
       jotNoRepeat:
         "Jot no puede crear un evento que se repite, así que este es solo el primero. Conviértelo en tarea para que se repita.",
       readAsNote: "No se pudo leer esto como {{kind}}, así que es una nota.",
+      drinkAtMost: "Una bebida puede ser de {{most}} como máximo.",
+      caloriesAtMost: "Las calorías pueden ser {{most}} como máximo.",
     },
     device: {
       permission: "No tienes permiso para hacer eso.",

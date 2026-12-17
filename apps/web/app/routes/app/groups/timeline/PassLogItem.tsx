@@ -7,6 +7,7 @@ import { Link, useNavigate } from "react-router";
 import {
   EntryAside,
   ENTRY_COLUMNS,
+  AUTHOR_SPAN,
   ENTRY_GRID,
   KindFilterLink,
   MedicationHeading,
@@ -41,6 +42,7 @@ export function PassLogItem({
   occurredAt,
   authorName,
   authorImage,
+  authorHidden = false,
   sheetTo,
   onDelete,
 }: {
@@ -54,6 +56,8 @@ export function PassLogItem({
   occurredAt: string;
   authorName: string;
   authorImage?: string | null;
+  /** No author avatar, and no line left for it (easy mode). */
+  authorHidden?: boolean;
   /** The pass sheet's URL, for writers. */
   sheetTo?: string;
   /** Deletes the whole round; omitted for people who can't (viewers): no Delete. */
@@ -105,7 +109,7 @@ export function PassLogItem({
       className={
         cards
           ? `rounded-box border-base-300 bg-base-100 relative isolate ${ENTRY_GRID} ${ENTRY_COLUMNS.plain} gap-x-3 border p-3 shadow-sm`
-          : `relative isolate ${ENTRY_GRID} ${ENTRY_COLUMNS.plain} gap-x-2.5 px-3 py-2`
+          : `relative isolate ${ENTRY_GRID} ${ENTRY_COLUMNS.plain} gap-x-2.5 px-3 py-2.5`
       }
       data-look={cards ? "full" : "condensed"}
       data-pass-log={passLogId}
@@ -120,7 +124,7 @@ export function PassLogItem({
         />
       )}
       <KindFilterLink kind="dose" size={cards ? "md" : "sm"} />
-      <div className={`min-w-0 flex-1 ${cards ? "space-y-0.5" : ""}`}>
+      <div className={`min-w-0 flex-1 ${authorHidden ? "" : AUTHOR_SPAN} ${cards ? "space-y-0.5" : ""}`}>
         {/* The time beside the first line, as on the entries (`TimelineEntryRow`). */}
         <div className="flex items-baseline justify-between gap-2">
           <p className="font-semibold break-words" data-pass-log-text>
@@ -148,7 +152,7 @@ export function PassLogItem({
             : undefined
         }
         onDelete={onDelete}
-        author={{ userId: author, name: authorName, image: authorImage }}
+        author={authorHidden ? undefined : { userId: author, name: authorName, image: authorImage }}
       />
     </li>
   );

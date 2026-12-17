@@ -1,10 +1,11 @@
+import type { ReactNode } from "react";
 import type { ChoiceOption } from "./choices";
 
 import { useId, useRef } from "react";
 import { fieldControl } from "./fieldIds";
 import { buttonClass } from "./buttonClass";
 import { RequiredLabel } from "./Required";
-import { CHOICE_BUTTON, FIELD_ERROR, FIELD_LABEL } from "./styles";
+import { CHOICE_BUTTON, FIELD_ERROR, FIELD_HELP, FIELD_LABEL } from "./styles";
 import { useFittingColumns } from "./useFittingColumns";
 import { useMessageText } from "~/lib/i18n/errorText";
 
@@ -54,6 +55,8 @@ type Props<T extends string> = {
   label?: string;
   /** The id of an element on the page that names the group. */
   labelledBy?: string;
+  /** A line under the label that says how to choose (a scale's ends); it describes the group. */
+  help?: ReactNode;
   /** The message to show; none while the choice is fine. */
   error?: string;
   /** A choice must be made: a `*` after the label, `aria-required` on the group. */
@@ -91,7 +94,8 @@ type Props<T extends string> = {
  * A row of joined buttons that pick one of a few options (or, with `layout`
  * `grid`, two equal columns of them, or `scale`, rows of numbers): native radios
  * (`name`, one per option, named by its label) in a `radiogroup`, so the
- * choice posts with its form and arrow keys move it. With an `error` the group
+ * choice posts with its form and arrow keys move it. A `help` line under the
+ * label describes the group. With an `error` the group
  * is `aria-invalid`, described by the message, and focusable, so a form can
  * move focus to it. `required` marks the label with a `*` and the group
  * `aria-required`.
@@ -102,6 +106,7 @@ export function ChoiceGroup<T extends string>(props: Props<T>) {
     options,
     label,
     labelledBy,
+    help,
     error,
     required,
     disabled,
@@ -115,7 +120,7 @@ export function ChoiceGroup<T extends string>(props: Props<T>) {
   const said = useMessageText();
   const id = useId();
   const labelId = `${id}-label`;
-  const control = fieldControl(id, { error: !!error, required });
+  const control = fieldControl(id, { help: !!help, error: !!error, required });
   const boxed = layout !== "row";
   const group = useRef<HTMLDivElement>(null);
   useFittingColumns(
@@ -129,6 +134,11 @@ export function ChoiceGroup<T extends string>(props: Props<T>) {
         <span id={labelId} className={FIELD_LABEL}>
           <RequiredLabel required={required}>{label}</RequiredLabel>
         </span>
+      )}
+      {help && (
+        <p id={`${id}-help`} className={FIELD_HELP}>
+          {help}
+        </p>
       )}
       <div
         ref={group}

@@ -6,7 +6,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useFetcher } from "react-router";
 import { common, labelWords, providerParts, providerShell } from "@caretook/data/i18n";
 import { providerType } from "@caretook/data/labels/providers";
-import { PROVIDER_LIMITS, PROVIDER_TYPES } from "@caretook/data/schema";
+import { PROVIDER_LIMITS } from "@caretook/data/schema";
 import { PhoneFields } from "~/components/contact";
 import {
   Button,
@@ -23,7 +23,7 @@ import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { PHONE_LABELS } from "~/lib/providers/contactActions";
 import { specialtySuggestions } from "~/lib/providers/specialties";
-import { FIELD, hasPractice } from "~/lib/providers/providerFormData";
+import { FIELD, hasPractice, PROVIDER_TYPE_CHOICES } from "~/lib/providers/providerFormData";
 
 const issueFor = (issues: FieldIssue[], path: string) => issues.find((i) => i.path === path)?.message;
 
@@ -63,6 +63,9 @@ export function ProviderForm({
   const { submitOnce } = useSaveOnce(fetcher.state, fetcher.data);
   const formRef = useRef<HTMLFormElement>(null);
   const [type, setType] = useState<ProviderType>(provider?.type ?? initialType);
+  // A past provider is never primary (B-2510): ticking one unticks the other.
+  const [primary, setPrimary] = useState(provider?.isPrimary ?? false);
+  const [past, setPast] = useState(provider?.status === "past");
   const specialtyListId = useId();
 
   const result = fetcher.state === "idle" ? fetcher.data : undefined;
@@ -117,7 +120,7 @@ export function ProviderForm({
                 <ChoiceGroup
                   name={FIELD.type}
                   label={t("form.type")}
-                  options={PROVIDER_TYPES.map((value) => ({
+                  options={PROVIDER_TYPE_CHOICES.map((value) => ({
                     value,
                     label: labelWords({ providerType }, value, words),
                   }))}
@@ -240,13 +243,21 @@ export function ProviderForm({
                     name={FIELD.isPrimary}
                     label={t("primary")}
                     help={t("form.primaryHelp")}
-                    defaultChecked={provider?.isPrimary ?? false}
+                    checked={primary}
+                    onChange={(e) => {
+                      setPrimary(e.currentTarget.checked);
+                      if (e.currentTarget.checked) setPast(false);
+                    }}
                   />
                   <CheckField
                     name={FIELD.past}
                     label={shell("past")}
                     help={t("form.pastHelp")}
-                    defaultChecked={provider?.status === "past"}
+                    checked={past}
+                    onChange={(e) => {
+                      setPast(e.currentTarget.checked);
+                      if (e.currentTarget.checked) setPrimary(false);
+                    }}
                   />
                 </fieldset>
               </div>

@@ -10,7 +10,7 @@ import type { GroupRow } from "../care-groups/myGroups.sync";
 import type { GroupMember, LatestVital, TimelineEntry } from "../core/rpc";
 import type { Filled, Loose } from "../sync/deviceRow";
 import type { SyncDb } from "../sync/index";
-import type { careGroupMembers, DeviceRow, medications, users } from "../sync/schema";
+import type { DeviceRow, careGroupMembers, medications, users } from "../sync/schema";
 import type { KeptName } from "./entryMemberNames.sync";
 
 import { WRITERS, isLoggerRole } from "@caretook/data/permissions";
@@ -19,8 +19,9 @@ import {
   isSymptomDetails,
   symptomTypeId,
   timelineEntryContentZSchema,
+  timelineEntryUpdateZSchema,
 } from "@caretook/data/schema";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { myGroupsQuery, toMyGroup } from "../care-groups/myGroups.sync";
 import { historyCutoff } from "../appointments/upcoming";
 import { invalid as invalidAs } from "../core/api";
@@ -32,6 +33,7 @@ import { noteUpdates, timelineEntries } from "../sync/schema";
 import { fromLocalTimestamp, toLocalTimestamp } from "./timestamps.sync";
 import {
   DEVICE_FUTURE_SKEW_MS,
+  ENTRY_PLACE_FILL_METADATA,
   FUTURE_DATE_MESSAGE,
   FUTURE_KINDS,
   canChangeEntry,
@@ -508,6 +510,14 @@ export const toLatestVitals = (rows: ReadingRow[]): LatestVital[] => {
 
 export const readRows = <T>(db: SyncDb, query: LocalQuery) => db.powersync.getAll<T>(query.sql, query.params);
 
+/** `readRows` inside a local write: the query's rows as the write finds them. */
+export const readIn = <T>(tx: Pick<SyncDb["drizzle"], "all">, { sql: text, params }: LocalQuery) =>
+  tx.all<T>(
+    sql.join(
+      text.split("?").flatMap((part, i) => (i ? [sql`${params[i - 1]}`, sql.raw(part)] : sql.raw(part))),
+    ),
+  );
+
 // ---------------------------------------------------------------------------
 // Writes
 // ---------------------------------------------------------------------------
@@ -527,9 +537,14 @@ export const missing: ActionResult = {
   issues: [],
 };
 
-/** The actor's role in the group and the group's recipient, from the local copy. */
-export const groupFor = async (db: SyncDb, groupId: string) => {
-  const rows = await readRows<GroupRow>(db, myGroupsQuery(db.userId));
+/**
+ * The actor's role in the group and the group's recipient, from the local
+ * copy. Inside a local write, pass its `tx`: a read through `db` there can
+ * wait on the write's own lock.
+ */
+export const groupFor = async (db: SyncDb, groupId: string, tx?: Pick<SyncDb["drizzle"], "all">) => {
+  const query = myGroupsQuery(db.userId);
+  const rows = await (tx ? readIn<GroupRow>(tx, query) : readRows<GroupRow>(db, query));
   const row = rows.find((g) => g.id === groupId);
   return row ? toMyGroup(row) : null;
 };
@@ -743,6 +758,35 @@ export const updateEntry = async (
   });
   return { ok: true };
 };
+
+/**
+ * Fill an event's empty place (a provider's office), as one write flagged
+ * `ENTRY_PLACE_FILL_METADATA`: the server applies it only while its stored
+ * place is still empty, so the first fill wins and a typed place is never
+ * replaced. The row is read again in the write: a place set by now, here or
+ * by a download, or an entry that isn't a live event, is left as it is.
+ */
+export const fillPlace = (db: SyncDb, id: string, place: string): Promise<ActionResult> =>
+  db.drizzle.transaction(async (tx): Promise<ActionResult> => {
+    const parsed = timelineEntryUpdateZSchema.safeParse({ place });
+    if (!parsed.success) return invalid(parsed.error);
+    const filling = parsed.data.place;
+    const [row] = await tx
+      .select()
+      .from(timelineEntries)
+      .where(and(eq(timelineEntries.id, id), isNull(timelineEntries.deletedAt)))
+      .limit(1);
+    if (!row || row.kind !== "event" || row.place?.trim() || !filling) return { ok: true };
+    const group = await groupFor(db, row.groupId ?? "", tx);
+    if (!canChangeEntry({ role: group?.role, userId: db.userId, entry: row })) return forbidden;
+    if (!canLogEntry(group?.role, row.kind, parsed.data, row)) return forbidden;
+    // `_metadata` is PowerSync's, outside the Drizzle table (as a todo's claim).
+    await tx.run(
+      sql`UPDATE timeline_entry SET place = ${filling}, updated_at = ${nowTimestamp()},
+            updated_by = ${db.userId}, _metadata = ${ENTRY_PLACE_FILL_METADATA} WHERE id = ${id}`,
+    );
+    return { ok: true };
+  });
 
 /**
  * What a delete clears, kept on this device (in memory) so its Undo can

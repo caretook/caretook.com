@@ -26,11 +26,15 @@ const STAYS = {
   "a schema module's sentences, apart so the app's startup loads none, at the same import path": [
     "medications/intervalText.ts",
     "profiles/conditionChangeText.ts",
+    "timeline/nutritionText.ts",
     "timeline/vitalText.ts",
   ],
   "read by path from scripts/": ["connectors/connectorRules.ts", "timeline/symptomCatalog.ts"],
   "the @caretook/data/series entry (rrule, off the schema index)": ["appointments/series.ts"],
   "the @caretook/data/language entry (no Zod, for the startup chunks)": ["app-shell/language.ts"],
+  "the @caretook/data/noteDocumentKinds entry (no Yjs, for the app frame)": [
+    "live-notes/noteDocumentKinds.ts",
+  ],
 } as const;
 
 const here = path.dirname(fileURLToPath(import.meta.url));
