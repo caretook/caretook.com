@@ -11,7 +11,7 @@ import { waitlistPath, MARKETING_LINKS } from "../site/pages";
  */
 export const contentEs = {
   meta: {
-    title: "Funciones",
+    title: "Funciones: notas de cuidado, medicamentos y citas",
     description:
       "Qué incluye Caretook, el diario de cuidado compartido y gratuito: cronología, registros en segundos, modo fácil, libreta de cuidado para imprimir, notas en conjunto, medicamentos, tareas y más.",
   },

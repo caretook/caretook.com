@@ -309,15 +309,23 @@ describe("the header's current page and the footer's groups", () => {
 });
 
 describe("home's head", () => {
-  test("its canonical URL is the site root, with the Organization JSON-LD; the layout leaves the manifest to root", () => {
-    const tags = home.meta({ matches: [{ loaderData: { siteUrl: SITE_URL } }] } as never) as Record<
-      string,
-      unknown
-    >[];
+  test("its canonical URL is the site root, with the Organization JSON-LD, and WebSite in English only; the layout leaves the manifest to root", () => {
+    const head = (id: string) =>
+      home.meta({
+        matches: [{ id: "marketing", loaderData: { siteUrl: SITE_URL } }, { id }],
+      } as never) as Record<string, unknown>[];
+    const tags = head("routes/marketing/home/route");
     expect(tags.find((t) => t.rel === "canonical")?.href).toBe(`${SITE_URL}/`);
     expect(tags.find((t) => t.property === "og:url")?.content).toBe(`${SITE_URL}/`);
-    const ld = tags.flatMap((t) => ("script:ld+json" in t ? [t["script:ld+json"]] : []));
-    expect(ld).toEqual([expect.objectContaining({ "@type": "Organization", name: BRAND.name })]);
+    const ld = (of: typeof tags) => of.flatMap((t) => ("script:ld+json" in t ? [t["script:ld+json"]] : []));
+    const organization: unknown = expect.objectContaining({ "@type": "Organization", name: BRAND.name });
+    const webSite: unknown = expect.objectContaining({
+      "@type": "WebSite",
+      name: BRAND.name,
+      url: `${SITE_URL}/`,
+    });
+    expect(ld(tags)).toEqual([organization, webSite]);
+    expect(ld(head("es/home"))).toEqual([organization]);
     expect("links" in layoutRoute).toBe(false);
   });
 });

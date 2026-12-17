@@ -14,7 +14,7 @@ import { HOME_PRICE_PROMISE_ES, PRICE_HEADLINE_ES } from "../site/price";
  */
 export const homeContentEs = {
   meta: {
-    title: `${BRAND.name}: ${BRAND.tagline}`,
+    title: `${BRAND.name}: ${BRAND.tagline} Un diario para quienes cuidan`,
     description:
       "Caretook, el diario de cuidado compartido y gratuito: notas diarias, síntomas, signos vitales, medicamentos y citas de un ser querido, en un lugar. En cualquier teléfono, incluso sin conexión.",
   },
