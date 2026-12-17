@@ -32,6 +32,13 @@ export const APPS_ERRORS = {
     message: "This app isn't available",
     statusCode: 403,
   },
+  "registeredAppService:insecureRedirect": {
+    message: "Redirect addresses must start with https://",
+    statusCode: 400,
+  },
+  "registeredAppService:clientRefused": {
+    message: "The sign-in server refused the app's client change",
+  },
   "registeredAppService:query": {
     message: "Failed to read or change the app",
   },
