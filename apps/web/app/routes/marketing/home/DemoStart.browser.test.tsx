@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { apiCalls, refusal } from "../../../../test/api";
 import { renderWithDevice } from "../../../../test/device";
@@ -69,6 +69,7 @@ describe("the demo's start page", () => {
   });
 
   test("a ticked waitlist box sends joinWaitlist: true, and this device remembers it", async () => {
+    vi.stubEnv("DEMO_BUILD", "true");
     const calls = apiCalls();
     await open(calls.record({ "demo.start": () => ({ email: "visitor.example@example.com" }) }));
     await userEvent.fill(email(), "visitor.example@example.com");
@@ -80,6 +81,7 @@ describe("the demo's start page", () => {
     ]);
     // The app on this device then never asks them to join.
     expect(tickedAtStart()).toBe(true);
+    vi.unstubAllEnvs();
   });
 
   test("an error from the call shows the join page's error, and the form stays", async () => {
