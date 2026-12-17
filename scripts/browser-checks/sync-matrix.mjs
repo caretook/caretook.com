@@ -610,8 +610,12 @@ export const cleanupSql = (ctx, recordedAt) =>
 // The column comparison (B-371): a row reaching the other
 // device isn't enough; every column its stream sends must arrive as written.
 
-/** Words that can follow a FROM table without being its alias. */
-const NOT_AN_ALIAS = new Set(["WHERE", "INNER", "LEFT", "RIGHT", "FULL", "CROSS", "JOIN", "ON"]);
+/**
+ * Words that can follow a FROM table without being its alias: packages/data's
+ * `CLAUSE_WORDS` (syncConfig.ts) without FROM, copied because plain Node can't
+ * load that file; sync-matrix.test.mjs holds the two equal.
+ */
+export const NOT_AN_ALIAS = new Set(["WHERE", "INNER", "LEFT", "RIGHT", "FULL", "CROSS", "JOIN", "ON"]);
 
 /**
  * The columns each table's stream sends, keyed by the table's name on the
