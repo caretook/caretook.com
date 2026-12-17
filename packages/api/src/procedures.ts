@@ -56,6 +56,9 @@ export const lazyAuthUser = (lookup: AuthUserLookup): LazyAuthUser => {
  *     (rateLimit.ts); a test passes its own, everyone else gets the process's.
  *   - `resHeaders`: the response's headers (`/rpc`'s ResponseHeadersPlugin),
  *     where a 429's `retry-after` goes.
+ *   - `requestHeaders`: the caller's request headers (their session's
+ *     cookie), only for the procedures that act through the sign-in server
+ *     as the caller (`admin.app.*`'s client changes); never read otherwise.
  */
 export type ApiContext = {
   authUser?: AuthUser | null;
@@ -64,6 +67,7 @@ export type ApiContext = {
   userLimits?: UserLimits;
   ipLimits?: IpLimits;
   resHeaders?: Headers;
+  requestHeaders?: Headers;
 };
 
 /** The caller, as `authedProcedure` and `staffProcedure` resolve it (a lookup error is a 500). */
