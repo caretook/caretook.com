@@ -109,3 +109,34 @@ export const homeAddress = (home: {
       .join("\n") || null
   );
 };
+
+/** Text with case, spacing and punctuation dropped: letters and digits alone. */
+const bare = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+
+const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * A place with the recipient's home address taken out. One that starts with
+ * a Home name and a comma ("Home, …", "Casa, …", any case) becomes that name
+ * alone, whatever address follows. One that holds the saved street (case,
+ * spacing and punctuation ignored; of a street on several lines, each line
+ * with a number in it, or the whole street when none has) becomes the first
+ * name. Anything else comes back as it was. `homeNames` are the Home
+ * suggestion's name in each language, the first the default.
+ */
+export const placeWithoutHome = (
+  place: string | null,
+  street: string | null,
+  homeNames: readonly string[],
+): string | null => {
+  if (!place) return place;
+  const named = homeNames.find((name) =>
+    new RegExp(`^\\s*${escapeRegExp(name.trim())}\\s*,`, "iu").test(place),
+  );
+  if (named) return named;
+  const lines = (street ?? "").split("\n").map(bare).filter(Boolean);
+  const numbered = lines.filter((line) => /\d/.test(line));
+  const parts = numbered.length ? numbered : lines.length ? [lines.join("")] : [];
+  const inPlace = bare(place);
+  return parts.some((part) => inPlace.includes(part)) ? (homeNames[0] ?? place) : place;
+};

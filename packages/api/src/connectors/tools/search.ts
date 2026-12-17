@@ -60,6 +60,8 @@ export const search = defineTool({
       authorId: args.authorId,
       cursor: args.cursor ?? null,
       limit: args.limit ?? SEARCH_DEFAULT_LIMIT,
+      // A snippet can cut a place's address anywhere; the timeline gives the place.
+      placeInSnippet: false,
     });
     if (isError(result)) return result;
     const byRecord = await tagsByRecord(ctx);
