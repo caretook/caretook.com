@@ -15,6 +15,9 @@ import * as retentionService from "./retentionService";
 // sign-in server's; a fake issuer stands in for it here, writing the client
 // row the app's foreign key needs.
 
+/** When the test's clients and consents are dated: rows are dated from it, never from the wall clock. */
+const CREATED = new Date("2026-01-15T12:00:00Z");
+
 const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
 
 const fakeIssuer = () => {
@@ -30,17 +33,17 @@ const fakeIssuer = () => {
           name,
           redirectUris,
           scopes: ["openid", "profile", "email"],
-          createdAt: new Date(),
+          createdAt: CREATED,
         });
       return { clientId, clientSecret: `secret-${randomUUID()}` };
     },
-    rotate: async () => {
+    rotate: () => {
       calls.rotate++;
-      return { clientSecret: `secret-${randomUUID()}` };
+      return Promise.resolve({ clientSecret: `secret-${randomUUID()}` });
     },
-    setDisabled: async (_clientId, disabled) => {
+    setDisabled: (_clientId, disabled) => {
       calls.setDisabled.push(disabled);
-      return null;
+      return Promise.resolve(null);
     },
     setRedirects: async (clientId, redirectUris) => {
       calls.setRedirects.push(redirectUris);
@@ -283,8 +286,8 @@ describe("registeredAppService", () => {
       clientId,
       userId: member.user.id,
       scopes: ["openid"],
-      createdAt: new Date(),
-      updatedAt: new Date(),
+      createdAt: CREATED,
+      updatedAt: CREATED,
     });
     await getDb()
       .insert(oauthConsentSchema)
@@ -338,9 +341,9 @@ describe("registeredAppService", () => {
         name: "Test Assistant",
         redirectUris: ["https://assistant.example.com/callback"],
         scopes: ["group:read"],
-        createdAt: new Date(),
+        createdAt: CREATED,
       });
-    const later = Date.now() + (retentionService.UNUSED_CLIENT_DAYS + 1) * 24 * 60 * 60 * 1000;
+    const later = CREATED.getTime() + (retentionService.UNUSED_CLIENT_DAYS + 1) * 24 * 60 * 60 * 1000;
     ok(await retentionService.purge({ now: later }));
     const left = await getDb()
       .select({ clientId: oauthClientSchema.clientId })

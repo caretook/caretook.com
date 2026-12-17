@@ -127,7 +127,7 @@ const readOne = async (tx: Tx | undefined, where: ReturnType<typeof eq>, lock = 
     return lock ? query.for("update") : query;
   }, QUERY);
   if (isError(rows)) return rows;
-  return (rows[0] as RegisteredAppSummary | undefined) ?? null;
+  return rows[0] ?? null;
 };
 
 const redirectsOf = async (tx: Tx | undefined, clientId: string) => {
