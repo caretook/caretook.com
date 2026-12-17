@@ -1,3 +1,4 @@
+import { isDemoEnv } from "@caretook/data/deployedEnvs";
 import { useSyncExternalStore } from "react";
 
 /**
@@ -8,12 +9,13 @@ import { useSyncExternalStore } from "react";
  * a tester can switch one off and on for this device (the Flags settings page;
  * `caretook:flags`, a name-to-boolean map). Production and the demo are fixed:
  * each flag's own `production` value, overrides never read. Storage can be
- * missing or throw: every access is wrapped, and the fallback is no overrides.
+ * missing or throw: every access is wrapped, and the fallback is no overrides,
+ * with a `console.warn` naming the key so a tester can see why.
  *
  * To add a flag, put an entry in `FLAGS` with `production: false`, check it
  * with `useFlag` in screens and `isFlagOn` elsewhere, and remove the entry and
- * its checks in the release that turns it on for good. See "Feature flags" in
- * docs/domain/app-shell.md.
+ * its checks in the release that turns it on for good. See the guide,
+ * docs/domain/feature-flags.md.
  */
 export type FlagSpec = { description: string; production: boolean };
 
@@ -24,8 +26,12 @@ export const FLAGS_KEY = "caretook:flags";
 
 /** Do overrides and the Flags page exist in this environment? Not in production or the demo. */
 export function flagsTestable(appEnv: string | undefined): boolean {
-  const env = appEnv?.trim();
-  return env !== "production" && env !== "demo";
+  return appEnv?.trim() !== "production" && !isDemoEnv(appEnv);
+}
+
+/** The trace every storage fallback leaves: the choice still falls back, but a tester can see why. */
+function warnStorage(what: string, error: unknown) {
+  console.warn(`Feature flags (flags.ts): ${what} ${FLAGS_KEY}; using no overrides`, error);
 }
 
 /** A stored value → its boolean entries; anything else is none. */
@@ -34,10 +40,14 @@ export function parseOverrides(value: unknown): Record<string, boolean> {
   let parsed: unknown;
   try {
     parsed = JSON.parse(value);
-  } catch {
+  } catch (error) {
+    warnStorage("couldn't parse", error);
     return {};
   }
-  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return {};
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+    warnStorage("found no name-to-boolean map in", value);
+    return {};
+  }
   const overrides: Record<string, boolean> = {};
   for (const [name, on] of Object.entries(parsed)) if (typeof on === "boolean") overrides[name] = on;
   return overrides;
@@ -46,7 +56,8 @@ export function parseOverrides(value: unknown): Record<string, boolean> {
 export function readOverrides(): Record<string, boolean> {
   try {
     return parseOverrides(localStorage.getItem(FLAGS_KEY));
-  } catch {
+  } catch (error) {
+    warnStorage("couldn't read", error);
     return {};
   }
 }
@@ -88,14 +99,22 @@ function writeOverrides(overrides: Record<string, boolean>) {
   try {
     if (Object.keys(overrides).length === 0) localStorage.removeItem(FLAGS_KEY);
     else localStorage.setItem(FLAGS_KEY, JSON.stringify(overrides));
-  } catch {
-    // Storage unavailable: the choice is not kept.
+  } catch (error) {
+    // Storage unavailable: the choice is not kept, and the switch shows the stored state.
+    console.warn(`Feature flags (flags.ts): couldn't write ${FLAGS_KEY}; the change is not kept`, error);
   }
   notify();
 }
 
-/** Sets this device's override for a flag; `undefined` drops it. Nothing in production or the demo. */
-export function setFlagOverride(name: string, on: boolean | undefined) {
+/**
+ * Sets this device's override for a flag; `undefined` drops it. Nothing in production or the demo.
+ * The name is a `FLAGS` name; a caller with its own registry (tests, the Flags switches) names it:
+ * `setFlagOverride<typeof registry>(name, on)`.
+ */
+export function setFlagOverride<R extends Record<string, FlagSpec> = typeof FLAGS>(
+  name: keyof R & string,
+  on: boolean | undefined,
+) {
   if (!flagsTestable(import.meta.env.APP_ENV)) return;
   const overrides = readOverrides();
   if (on === undefined) delete overrides[name];
