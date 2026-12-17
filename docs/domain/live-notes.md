@@ -2,7 +2,7 @@
 
 PRD: `live-notes-ux`.
 
-- **What they are:** the text of every **note, event and lab results** (`NOTE_DOCUMENT_KINDS`), a Yjs document. **Its id is the entry's id**, so two devices adding one offline make the same row and merge.
+- **What they are:** the text of every **note, event and lab results** (`NOTE_DOCUMENT_KINDS`, in `@caretook/data/noteDocumentKinds`: no Yjs, so the app frame can read it), a Yjs document. **Its id is the entry's id**, so two devices adding one offline make the same row and merge.
 - **Tables:**
   - `note_document`: `snapshot` (compacted Yjs, base64), derived `text`, and `editors` jsonb `{ [userId]: lastEditAt }` (default `{}`, system-only writes; a forged one in an upload is ignored).
   - A deleted entry, provider, medication, period or todo has its note emptied ([data-layer](data-layer.md#scrub)).
