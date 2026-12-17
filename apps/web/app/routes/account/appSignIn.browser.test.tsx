@@ -18,16 +18,18 @@ const HARBOR = { slug: "harbor-notes", name: "Harbor Notes", hasLogo: true, enab
 
 const serve = (apps: Record<string, typeof HARBOR | null>) => {
   window.fetch = (input, init) => {
-    const { pathname } = new URL(new Request(input, init).url);
+    // One request: a second built from the first finds its body used.
+    const request = new Request(input, init);
+    const { pathname } = new URL(request.url);
     if (pathname === "/api/auth/get-session") return Promise.resolve(Response.json(null));
     if (pathname === "/rpc/app/bySlug") {
-      return new Request(input, init)
+      return request
         .json()
         .then((body: { json: { slug: string } }) =>
           Response.json({ json: apps[body.json.slug] ?? null, meta: [] }),
         );
     }
-    return realFetch(input, init);
+    return realFetch(request);
   };
 };
 
