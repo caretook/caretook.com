@@ -156,6 +156,14 @@ export function Hero({ content }: { content: HeroContent }) {
             <p className={`mt-5 max-w-2xl text-pretty ${LEAD} min-[980px]:mt-0 min-[980px]:leading-[1.65]`}>
               {content.lead}
             </p>
+            {content.note && (
+              <p
+                className="mt-4 max-w-2xl text-lg leading-relaxed font-semibold text-pretty sm:text-xl"
+                data-note
+              >
+                {content.note}
+              </p>
+            )}
             <CtaPair
               primary={content.primary}
               secondary={content.secondary}

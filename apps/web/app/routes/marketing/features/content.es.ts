@@ -3,6 +3,7 @@ import type { Translated } from "../sections/types";
 import type { FeaturesContent } from "./content";
 
 import { waitlistPath, MARKETING_LINKS } from "../site/pages";
+import { PRICE_LINE_ES } from "../site/price";
 
 /**
  * Features in Spanish (neutral Latin American, "tú"; the glossary in
@@ -306,7 +307,8 @@ export const contentEs = {
   cta: {
     id: "get-started",
     heading: "No tienes que guardarlo todo en la cabeza",
-    body: "Caretook es gratis para las familias. Lo estamos abriendo a unas pocas familias a la vez.",
+    body: "Estamos abriendo Caretook a unas pocas familias a la vez.",
+    note: PRICE_LINE_ES,
     actions: [
       { label: "Únete a la lista de espera", href: waitlistPath("es") },
       { label: layoutContentEs.header.demo, href: MARKETING_LINKS.demo },
