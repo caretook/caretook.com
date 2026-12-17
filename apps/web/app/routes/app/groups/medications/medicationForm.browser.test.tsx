@@ -9,7 +9,7 @@ import { userEvent } from "vitest/browser";
 import { fixClock, found, waitUntil } from "../../../../../test/found";
 import { getByCss } from "../../../../../test/locators";
 import { renderWithDevice } from "../../../../../test/device";
-import { at, fx, TEST_GROUP, TEST_TIME_ZONE } from "../../../../../test/fixtures";
+import { at, fx, recipientHome, TEST_GROUP, TEST_TIME_ZONE } from "../../../../../test/fixtures";
 import {
   CHANGES_SQL,
   CLOCK,
@@ -242,6 +242,24 @@ describe("adding", () => {
 
     await userEvent.fill(await found(name), "");
     await expect.poll(() => document.querySelector('[role="listbox"]')).toBeNull();
+  });
+
+  test("the Add form names the recipient's City, State in its zone note", async () => {
+    await open(`${LIST}/new`, {
+      fixtures: [
+        world(),
+        LOSARTAN,
+        LOSARTAN_STARTED,
+        fx.recipient({ timeZone: "America/Chicago" }),
+        recipientHome({ city: "Springfield", state: "IL" }),
+      ],
+    });
+    await waitUntil(() => !!FORM(), "the add sheet");
+    await userEvent.click(await found(() => scheduleType("scheduled")));
+    await waitUntil(
+      () => FORM()?.textContent?.includes("Times are in Springfield, IL time") ?? false,
+      "the zone note",
+    );
   });
 
   test("validation shows on the fields: a name, each time once (focus on the name), and an as-needed maximum in range; a new time row starts at the current hour in the recipient's zone, not the device's", async () => {
