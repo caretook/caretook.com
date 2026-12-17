@@ -87,6 +87,7 @@ const SAMPLES: { [N in keyof typeof NOTIFICATIONS]: Parameters<typeof renderNoti
   demoFirstLink: { token: "eyJhbGci.demo-x.sig_3" },
   demoBackLink: { token: "magicTokenDEMO" },
   firstAccountCode: { code: "CARE-7K3M-Q9TD" },
+  waitlistInvite: { code: "CARE-7K3M-Q9TD", firstName: "Robin" },
 };
 
 // Notifications whose email carries no link.

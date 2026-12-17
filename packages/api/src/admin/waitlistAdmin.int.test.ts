@@ -1,11 +1,12 @@
-import { getDb, isError, waitlistEntryModel } from "@caretook/data";
+import { emailSuppressionService, getDb, isError, waitlistEntryModel, waitlistService } from "@caretook/data";
 import { randomUUID } from "node:crypto";
 import { beforeAll, describe, expect, it } from "vitest";
 import { createGroup, createUser } from "../../../data/test/fixtures";
 import { clientFor, codeOf } from "../testing";
 
 // admin.waitlist.*: staff only, filtered, newest first,
-// and the export holds exactly the filtered rows.
+// and the export holds exactly the filtered rows; an invite makes a one-use
+// code, mails it, records it and replaces an unused earlier one.
 
 const tag = `wl${randomUUID().slice(0, 8)}`;
 
@@ -58,7 +59,7 @@ describe("admin.waitlist access", () => {
   it("shows staff only what visitors typed, and when they joined", async () => {
     const { entries } = await staff.admin.waitlist.list({ source: tag });
     expect(Object.keys(entries[0] ?? {}).sort()).toEqual(
-      ["caringFor", "createdAt", "email", "firstName", "heardFrom", "id", "source"].sort(),
+      ["caringFor", "createdAt", "email", "firstName", "heardFrom", "id", "invitedAt", "source"].sort(),
     );
   });
 });
@@ -110,5 +111,101 @@ describe("admin.waitlist filters", () => {
   it("refuses a filter that isn't valid", async () => {
     expect(await codeOf(staff.admin.waitlist.list({ from: "yesterday" }))).toBe("BAD_REQUEST");
     expect(await codeOf(staff.admin.waitlist.list({ caringFor: "cousin" as never }))).toBe("BAD_REQUEST");
+  });
+});
+
+describe("admin.waitlist.invite", () => {
+  const query = async <T>(text: string, values: unknown[]) =>
+    (await getDb().$client.query(text, values)).rows as T[];
+  /** A new person on the waitlist (no campaign tag, so the filter tests never see them). */
+  const person = async () => {
+    const entry = await waitlistEntryModel.upsertByEmail({
+      email: `inv-${randomUUID().slice(0, 8)}@example.com`,
+      firstName: "Robin",
+      caringFor: null,
+      heardFrom: null,
+      source: null,
+    });
+    if (isError(entry)) throw new Error(String(entry.code));
+    return entry;
+  };
+  type Code = { id: string; code: string; max_uses: number; use_count: number; revoked_at: Date | null };
+  const codesFor = (email: string) =>
+    query<Code>("SELECT * FROM access_code WHERE label = $1 ORDER BY created_at", [
+      waitlistService.inviteCodeLabel(email),
+    ]);
+  const mailsTo = (email: string) =>
+    query<{ name: string; subject: string; text: string }>(
+      "SELECT name, subject, text FROM notification_outbox WHERE recipient = $1",
+      [email],
+    );
+  const invitesOf = (email: string) =>
+    query<{ changes: Record<string, unknown> }>(
+      "SELECT changes FROM admin_audit_log WHERE action = 'waitlist.invite' AND changes -> 'email' ->> 1 = $1",
+      [email],
+    );
+  const stored = async (id: string) =>
+    (
+      await query<{ invited_at: Date | null; invite_code_id: string | null }>(
+        "SELECT invited_at, invite_code_id FROM waitlist_entry WHERE id = $1",
+        [id],
+      )
+    )[0];
+
+  it("makes a one-use code, mails its /join link once, records invited-at and an audit entry", async () => {
+    const { id, email } = await person();
+    const sent = await staff.admin.waitlist.invite({ id });
+
+    const [code, ...more] = await codesFor(email);
+    if (!code) throw new Error("no code");
+    expect(more).toEqual([]);
+    expect(code).toMatchObject({ max_uses: 1, use_count: 0, revoked_at: null });
+
+    const mails = await mailsTo(email);
+    expect(mails).toHaveLength(1);
+    expect(mails[0]).toMatchObject({ name: "waitlistInvite" });
+    expect(mails[0]?.text).toContain(`/join/${code.code}`);
+    expect(mails[0]?.subject).not.toContain(code.code);
+
+    const row = await stored(id);
+    expect(row?.invite_code_id).toBe(code.id);
+    expect(row?.invited_at?.toISOString()).toBe(sent.invitedAt);
+    const [entry, ...others] = await invitesOf(email);
+    expect(others).toEqual([]);
+    expect(entry?.changes).toMatchObject({ code: [null, code.code] });
+  });
+
+  it("Send again revokes the earlier unused code and mails a new one", async () => {
+    const { id, email } = await person();
+    await staff.admin.waitlist.invite({ id });
+    const again = await staff.admin.waitlist.invite({ id });
+    expect(again.revoked).toBe(true);
+
+    const [first, second] = await codesFor(email);
+    expect(first?.revoked_at).not.toBeNull();
+    expect(second).toMatchObject({ revoked_at: null, max_uses: 1 });
+    expect((await stored(id))?.invite_code_id).toBe(second?.id);
+    expect(await mailsTo(email)).toHaveLength(2);
+    expect(await invitesOf(email)).toHaveLength(2);
+  });
+
+  it("sends nothing to a suppressed address, and says so", async () => {
+    const { id, email } = await person();
+    await emailSuppressionService.suppress(email, "bounce", `evt-${randomUUID()}`);
+    expect(await codeOf(staff.admin.waitlist.invite({ id }))).toBe("CONFLICT");
+    expect(await codesFor(email)).toEqual([]);
+    expect(await mailsTo(email)).toEqual([]);
+    expect((await stored(id))?.invited_at).toBeNull();
+  });
+
+  it("refuses anyone without accessCodes.write, changing nothing", async () => {
+    const { id, email } = await person();
+    const member = await createUser("wl-inv-member");
+    expect(await codeOf(clientFor(member.ctx.authUser).admin.waitlist.invite({ id }))).toBe("FORBIDDEN");
+    const notMailed = () => Promise.reject(new Error("not mailed"));
+    const refused = await waitlistService.invite(member.ctx, { id }, { mail: notMailed });
+    expect(isError(refused) && refused.code).toBe("staff:notAllowed");
+    expect(await codesFor(email)).toEqual([]);
+    expect(await mailsTo(email)).toEqual([]);
   });
 });

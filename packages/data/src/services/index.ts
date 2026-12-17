@@ -50,7 +50,7 @@ export type { MedicationCreateOptions, MedicationWriteOptions } from "./medicati
 
 import * as waitlistService from "./waitlistService";
 export { waitlistService };
-export type { JoinResult } from "./waitlistService";
+export type { JoinResult, WaitlistInviteEmail, WaitlistInviteMailer } from "./waitlistService";
 
 import * as contactMessageService from "./contactMessageService";
 export { contactMessageService };
