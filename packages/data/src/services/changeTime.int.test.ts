@@ -208,8 +208,10 @@ describe("change entries' time", () => {
 
   it("dates a started entry that uploads before its medication on the start day, two days out", async () => {
     const { u, group, recipient, entries } = await setup();
-    const addedAt = new Date().toISOString();
-    const startedOn = dayInZone(new Date(Date.now() + 2 * DAY_MS), recipient.timeZone);
+    // Now and two days out, from the one clock read in `dayAhead`.
+    const ahead = Date.parse(dayAhead());
+    const addedAt = new Date(ahead - DAY_MS).toISOString();
+    const startedOn = dayInZone(new Date(ahead + DAY_MS), recipient.timeZone);
     const startDay = startOfDay(startedOn, recipient.timeZone).toISOString();
     const medicationId = "7e3f9a21-4c5d-4b6e-8f7a-2b3c4d5e6f70";
     const id = medicationChangeId(medicationId, addedAt);
