@@ -38,8 +38,9 @@ Our other first-party apps sign people in with their Caretook account over **Ope
 - ✅ Only an app's named admins send, resend, cancel and list (`*AsAdmin` by slug); anyone else gets the unknown app's answer. The switch `signup.appInvites` (on) is checked first; off refuses send, resend and `ticketFor`. A turned-off app's invites aren't usable.
 - ✅ `accept` locks the row and matches the address; it doesn't verify the email (the sign-up ticket does). Account deletion deletes invites to the inbox (`EMAIL_KEY_SQL`).
 - ✅ Email `appInvite`: `EmailLayout`'s optional `app` puts the app's name and logo (`/accounts/<slug>/logo`) where Caretook's stands; the link is `/accounts/<slug>/invite/<token>`.
-- ✅ `app.invite.*` (`api/src/apps/appInvites.ts`): `send`/`resend` (`limitedProcedure("inviteEmail")`), `list`, `cancel`, `accept` signed in; `preview` and `signUp` public (`forNobody` under a session: `UNAUTHORIZED`). `signUp`'s ticket (`signUpWithAppInvite`, an invite's limits) makes a verified account, its app acceptance `at_sign_up` and the accept in one transaction; no legal row, so it owes Caretook's terms. Mail queued in the invite's transaction, keyed `appInvite:<id>:<token hash>`; only the email carries the token. Pages: 🟡 the admins' invites page (slice 9).
+- ✅ `app.invite.*` (`api/src/apps/appInvites.ts`): `send`/`resend` (`limitedProcedure("inviteEmail")`), `list`, `cancel`, `accept` signed in; `preview` and `signUp` public (`forNobody` under a session: `UNAUTHORIZED`). `signUp`'s ticket (`signUpWithAppInvite`, an invite's limits) makes a verified account, its app acceptance `at_sign_up` and the accept in one transaction; no legal row, so it owes Caretook's terms. Mail queued in the invite's transaction, keyed `appInvite:<id>:<token hash>`; only the email carries the token.
 - ✅ The sign-up page `/accounts/<slug>/invite/<token>` (`routes/accounts/invite/`, client-only): the app's name, logo and terms; signed out it makes the account (`forNobody`), signs in and goes to the app's home address (from `preview`, checked against the slug); an address with an account is sent to sign in and back; signed in with the address, Continue accepts; as someone else, who and Sign out. A session begun since reloads the page; an account made whose sign-in failed offers sign-in, never the form.
+- ✅ The admins' invites page `/accounts/<slug>/invites` (`routes/accounts/invites/`, client-only, in the app's `AuthCard`): send (keeps the address on a refusal), every admin's invites newest first with their sender, Resend and Cancel (asked first) on a waiting or expired one, a refusal by its form or row; signed out to sign-in and back, not an admin 404. `/admin/app` shows its address to copy. **An app's home address must start Sign in with Caretook for someone signed out**, or people who have just signed up arrive signed out (said by the field).
 
 ## Elsewhere
 
@@ -50,4 +51,4 @@ Our other first-party apps sign people in with their Caretook account over **Ope
 ## Open
 
 - ❓ B-2643: an extra `registered_app` lookup on every `/mcp` call.
-- 🟡 B-2442: sign-up through invites (app-accounts-2). B-2437: a versioned API (app-accounts-3).
+- 🟡 B-2437: a versioned API (app-accounts-3).
