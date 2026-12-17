@@ -16,7 +16,7 @@ export const content = {
       "How Caretook collects, uses and protects your information and your family's health information, and the choices you have.",
   },
   heading: "Privacy policy",
-  lastUpdated: "2026-12-19",
+  lastUpdated: "2026-12-17",
   draft: false,
   intro: [
     "Caretook helps a family keep track of someone's care. That means you trust us with health information about a person you love. This policy explains what we collect, why, who can see it, and what you can do about it.",
@@ -61,7 +61,7 @@ export const content = {
             "Emergency contacts outside the group: the name, relationship and phone number of people who may not have an account.",
             "Care records: timeline entries (notes, symptoms and severity, vital sign readings, events), medications, their schedules and doses, todos, care periods (where the person was cared for, and when), tags, and the care providers you list (names, specialties, phone numbers, emails, addresses, websites and notes). We keep who added and changed them, and when.",
             "Documents and photos you add, such as an ID, an insurance card, a medical directive or a photo on an entry.",
-            "If you connect Google Calendar: the key Google gives us to your Caretook calendar, stored encrypted; the calendar's id and name; which of its events match which records; and when it last synced, with any error. Within 7 days of a disconnect, all of this is gone except the dates and the last error, which stay until your account or the care group is deleted.",
+            "If you connect Google Calendar (coming soon): the key Google gives us to your Caretook calendar, stored encrypted; the calendar's id and name; which of its events match which records; and when it last synced, with any error. Within 7 days of a disconnect, all of this is gone except the dates and the last error, which stay until your account or the care group is deleted.",
             "What you agreed to: which version of our legal documents and of each consent, and when.",
             "If you join our waitlist or write to us: your email address, first name, who you care for and how you heard about us (all optional except email), with the page and link that brought you; or your name, email, topic and message.",
             "If you report a problem: what you write, and technical details about the app and your device, which we show you before you send. You can also add a picture. A picture may show health information about the person being cared for. You can also tick a box to say we may email you about the problem; it's unticked unless you tick it.",

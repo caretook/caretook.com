@@ -17,7 +17,7 @@ export const content = {
       "What consumer health data Caretook collects, why, who it's shared with, and how to use your rights under Washington's My Health My Data Act.",
   },
   heading: "Consumer health data privacy notice",
-  lastUpdated: "2026-12-19",
+  lastUpdated: "2026-12-17",
   draft: false,
   intro: [
     "Caretook is built to hold health information about someone you care for. Washington's My Health My Data Act, and similar laws in other states, give people specific rights over that kind of information. This notice explains how those rights work at Caretook.",
@@ -65,7 +65,7 @@ export const content = {
       id: "sources",
       heading: "Where it comes from",
       summary:
-        "From you and the other members of your care group, including through a Google Calendar or an AI assistant a member connects. We don't buy health data or get it from data brokers.",
+        "From you and the other members of your care group, including through a Google Calendar (coming soon) or an AI assistant a member connects. We don't buy health data or get it from data brokers.",
       formal: [
         "We collect consumer health data from these sources:",
         {

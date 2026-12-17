@@ -29,7 +29,9 @@ export const OAUTH_SCOPES = [
 /**
  * What the member agrees to on /connect, recorded (by version) on the
  * grant. Change the text and the version together: a recorded version must
- * always mean the words that person saw.
+ * always mean the words that person saw. The version names the words, not a
+ * launch day: it doesn't move with the legal pages' dates, and the next one
+ * must sort after it.
  */
 export const CONNECTOR_CONSENT_VERSION = "2026-12-19";
 export const CONNECTOR_CONSENT_TEXT =

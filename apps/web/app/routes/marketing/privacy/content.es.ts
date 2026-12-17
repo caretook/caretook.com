@@ -15,7 +15,7 @@ export const contentEs = {
       "Cómo Caretook recopila, usa y protege tu información y la información de salud de tu familia, y las opciones que tienes.",
   },
   heading: "Política de privacidad",
-  lastUpdated: "2026-12-19",
+  lastUpdated: "2026-12-17",
   draft: false,
   intro: [
     "Caretook ayuda a una familia a llevar el registro del cuidado de alguien. Eso significa que nos confías información de salud de una persona que quieres. Esta política explica qué recopilamos, para qué, quién puede verla y qué puedes hacer al respecto.",
@@ -60,7 +60,7 @@ export const contentEs = {
             "Contactos de emergencia fuera del grupo: el nombre, la relación y el teléfono de personas que quizá no tengan una cuenta.",
             "Registros de cuidado: los registros de la cronología (notas, síntomas y su gravedad, lecturas de signos vitales, eventos), los medicamentos, sus horarios y sus dosis, las tareas, los períodos de cuidado (dónde se cuidó a la persona y cuándo), las etiquetas y los profesionales de salud que incluyes (nombres, especialidades, teléfonos, correos electrónicos, direcciones, sitios web y notas). Guardamos quién los agregó y los cambió, y cuándo.",
             "Los documentos y las fotos que agregas, como una identificación, una tarjeta del seguro, una directiva médica o una foto en un registro.",
-            "Si conectas Google Calendar: la clave que Google nos da para tu calendario de Caretook, que guardamos cifrada; el identificador y el nombre del calendario; qué evento suyo corresponde a qué registro; y cuándo se sincronizó por última vez, con cualquier error. En un plazo de 7 días después de desconectarlo, todo esto desaparece salvo las fechas y el último error, que quedan hasta que se borre tu cuenta o el grupo de cuidado.",
+            "Si conectas Google Calendar (próximamente): la clave que Google nos da para tu calendario de Caretook, que guardamos cifrada; el identificador y el nombre del calendario; qué evento suyo corresponde a qué registro; y cuándo se sincronizó por última vez, con cualquier error. En un plazo de 7 días después de desconectarlo, todo esto desaparece salvo las fechas y el último error, que quedan hasta que se borre tu cuenta o el grupo de cuidado.",
             "Lo que aceptaste: qué versión de nuestros documentos legales y de cada consentimiento, y cuándo.",
             "Si te unes a nuestra lista de espera o nos escribes: tu correo electrónico, tu nombre, a quién cuidas y cómo te enteraste de nosotros (todo opcional salvo el correo), con la página y el enlace por los que llegaste; o tu nombre, tu correo, el tema y tu mensaje.",
             "Si nos informas de un problema: lo que escribes, y detalles técnicos sobre la app y tu dispositivo, que te mostramos antes de enviar. También puedes agregar una imagen. Una imagen puede mostrar información de salud de la persona a la que se cuida. También puedes marcar una casilla para decir que podemos escribirte por correo sobre el problema; queda sin marcar si no la marcas.",
