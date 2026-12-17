@@ -18,6 +18,14 @@ export const settings = defineNamespace("settings", {
       label: "Changes not saved",
       description: "Changes from this device the server didn't save",
     },
+    flags: { label: "Flags", description: "Turn unfinished features on or off on this device, for testing" },
+  },
+  // The Flags page: each unfinished feature's switch for this device.
+  flags: {
+    help: "Unfinished features are on by default here. Switch one off to see the app without it. This is kept on this device only.",
+    changed: "Changed on this device",
+    reset: "Reset all",
+    none: "There are no flags right now.",
   },
   // How a save went, on every settings page.
   saved: {
