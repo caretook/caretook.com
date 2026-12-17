@@ -33,7 +33,11 @@ const SHEETS: {
     typedIn: () => field('[name="preferredName"]'),
     every: true,
   },
-  { sheet: "contact", call: "careGroup.updateRecipientDetails", typedIn: () => field('[name="email"]') },
+  {
+    sheet: "contact",
+    call: "careGroup.updateRecipientDetails",
+    typedIn: () => field('[name="phoneLabel"]').first(),
+  },
   {
     sheet: "insurance",
     call: "careGroup.updateRecipientDetails",

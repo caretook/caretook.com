@@ -109,15 +109,10 @@ describe("the page by role", () => {
     for (const id of ["contact", "insurance", "emergency"])
       expect(editLink(`[data-edit-sheet="${id}"]`)?.getAttribute("href")).toBe(sheetUrl(id as "contact"));
     await expect.element(getByCss("main [data-viewer-more]")).not.toBeInTheDocument();
-    // Contact calls, texts, emails and maps; Insurance shows each plan by rank with a call.
+    // Contact calls, texts and emails; Insurance shows each plan by rank with a call.
     await expect
       .poll(contactLinks)
-      .toEqual([
-        "call=tel:5550107100",
-        "text=sms:5550107100",
-        "email=mailto:june.moreno@example.com",
-        "map=https://www.google.com/maps/search/?api=1&query=22%20Birch%20Road%2C%20Springfield%2C%20OR%2097477",
-      ]);
+      .toEqual(["call=tel:5550107100", "text=sms:5550107100", "email=mailto:june.moreno@example.com"]);
     const [first, second] = plans();
     expect(plans()).toHaveLength(2);
     expect(first).toMatchObject({
