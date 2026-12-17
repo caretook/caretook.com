@@ -1,7 +1,7 @@
 import { getDb } from "@caretook/data";
 import { DEV_SUPPORT_EMAIL, setBackgroundRunner, sharedMemorySender } from "@caretook/notifications";
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { createUser } from "../../../data/test/fixtures";
 import { createUserLimits, USER_LIMITS } from "../rateLimit";
 import { clientFor, codeOf, rejection } from "../testing";
@@ -13,6 +13,7 @@ import { clientFor, codeOf, rejection } from "../testing";
 const pending: Promise<unknown>[] = [];
 beforeAll(() => setBackgroundRunner((work) => void pending.push(work)));
 afterAll(() => setBackgroundRunner(null));
+afterEach(() => vi.unstubAllEnvs());
 
 const mailTo = async (to: string) => {
   while (pending.length) await Promise.allSettled(pending.splice(0));
@@ -69,6 +70,18 @@ describe("problemReports.send", () => {
       sent[0]!.html,
     ])
       for (const secret of [words, me.user.name, me.user.email]) expect(part).not.toContain(secret);
+  });
+
+  it("names the demo in the team's email when sent from it (B-2599)", async () => {
+    vi.stubEnv("APP_ENV", "demo");
+    const me = await createUser("pr-api-demo");
+    const input = sendInput("The demo froze");
+    expect(await clientFor(me.ctx.authUser).problemReports.send(input)).toEqual({ ok: true });
+    const [mail] = await outboxFor(input.id);
+    expect(mail).toMatchObject({
+      recipient: DEV_SUPPORT_EMAIL,
+      subject: "A problem report arrived from the demo",
+    });
   });
 
   it("queues no second email for a repeat", async () => {
