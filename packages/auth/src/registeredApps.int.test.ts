@@ -6,6 +6,7 @@ import {
   oauthAccessTokenSchema,
   oauthClientSchema,
 } from "@caretook/data";
+import { isAPIError } from "better-auth/api";
 import { hashPassword } from "better-auth/crypto";
 import { eq } from "drizzle-orm";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
@@ -207,6 +208,9 @@ describe("appClientIssuer", () => {
     expect(
       codeOf(await issuer.issue({ name, homeUrl: "https://x.example.com", redirectUris: [REDIRECT] })),
     ).toBe("registeredAppService:clientRefused");
+    // The plugin's refusal stays the cause, for the logs.
+    const rotated = await issuer.rotate(client.clientId);
+    expect(isError(rotated) && isAPIError(rotated.cause)).toBe(true);
     expect(await getDb().select().from(oauthClientSchema).where(eq(oauthClientSchema.name, name))).toEqual(
       [],
     );
