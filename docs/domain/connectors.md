@@ -6,11 +6,12 @@ A member connects their own assistant to **the care groups they tick**: it reads
 
 - `@better-auth/oauth-provider`: PKCE S256, open dynamic registration of public clients (600/min per IP), scopes `group:read`, `group:write`, `offline_access`; 1 h access, 30-day rotating refresh. A replayed refresh or code revokes the family.
 - **Opaque tokens** (`disableJwtPlugin: true`); the resource is `${BETTER_AUTH_URL}/mcp`.
-- `CONNECTOR_DISABLED_PATHS` turns off client, consent admin, userinfo, end-session (`db/schema/auth/oauth.ts`); `clientPrivileges`, `resourcePrivileges` refuse all. The `caretook-connectors` plugin's `SERVER_ONLY` endpoints 404.
+- `CONNECTOR_DISABLED_PATHS` turns off client and consent admin, end-session; `resourcePrivileges` refuses all, `clientPrivileges` all but staff's app clients.
+- **[Registered apps](apps.md)** share it (OIDC), scopes and tokens apart. The `caretook-connectors` plugin's `SERVER_ONLY` endpoints 404.
 
 ## Consent (`/connect`)
 
-- Authorize sends to `/connect?…&sig=…` (signed, 10 min); signed out: `/sign-in`. It reads the session live. `connectMember` (`connect.ts`) rate-limits it.
+- Authorize sends to `/connect?…&sig=…` (signed, 10 min); signed out: `/sign-in`. `connectMember` (`connect.ts`) rate-limits it.
 - `ConnectConsent.tsx`: client and redirect host, a tick per group with the switch on (a lone one is), its scope by role, the consent checkbox (`CONNECTOR_CONSENT_TEXT`, `_VERSION`; new words, new version, hash-pinned), Connect (a tick and the box), Cancel. None on: the off groups, the ask button (non-owners) or Assistants' link (owners).
 - **Server side** (`submitConnectPage`): `forUser` must be the session's. A repeated `groupId`, a `scope:<groupId>` each; one `grantGroups` call; OAuth scopes: the union (write if any group may and the client asked); a refusal revokes every new grant. **Limit:** a live connection gains a group only after one is disconnected (the plugin skips `/connect` while consent stands).
 - **Needs JS:** `form-action 'self'` blocks a cross-origin 302.
@@ -64,5 +65,5 @@ A member connects their own assistant to **the care groups they tick**: it reads
 
 ## Tests
 
-- `testing.ts`: `connectAssistant` (OAuth in process), `callTool`, `toolResultOf`, `textOf`, `withoutIds` (to assert no digits).
-- Browser checks mint a token (`mintToken.ts`). By hand: [runbook](../../ops/runbook.md).
+- `testing.ts`: `connectAssistant` (OAuth in process), `callTool` and helpers (`withoutIds`: no digits).
+- Browser checks: `mintToken.ts`. By hand: [runbook](../../ops/runbook.md).
