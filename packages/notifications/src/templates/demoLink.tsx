@@ -4,7 +4,7 @@ import { emails } from "@caretook/data/i18n/server";
 import { z } from "zod";
 import { defineNotification } from "../define";
 import { appPathZ, greeting, tokenZ } from "./appPath";
-import { ButtonLink, EmailLayout, Muted, Paragraph } from "./layout";
+import { ButtonLink, EmailLayout, Muted, Paragraph, Warning } from "./layout";
 
 // The demo's two sign-in emails (`APP_ENV=demo` only), in place of `verifyEmail`
 // and `signInEmail`: the same links, worded as a way into the demo. No code in
@@ -19,7 +19,7 @@ const demoEmail = (visit: "first" | "back", href: string, { language, words }: E
         <Paragraph>{greeting(undefined, words)}</Paragraph>
         <Paragraph>{t(`demoLink.${visit}.body`)}</Paragraph>
         <ButtonLink href={href}>{t("demoLink.button")}</ButtonLink>
-        <Paragraph>{t("demoLink.deleted")}</Paragraph>
+        <Warning>{t("demoLink.deleted")}</Warning>
         <Muted>{t(`demoLink.${visit}.footer`)}</Muted>
       </EmailLayout>
     ),
