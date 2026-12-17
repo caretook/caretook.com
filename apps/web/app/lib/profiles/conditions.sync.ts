@@ -13,7 +13,10 @@ import type { DeviceRow } from "../sync/schema";
 import type { LocalQuery } from "../timeline/timeline.sync";
 
 import {
+  BAD_CONDITION_PROVIDER_MESSAGE,
   canTreatConditions,
+  LAB_PROVIDER_MESSAGE,
+  PROVIDER_GONE_MESSAGE,
   CONDITION_STATUSES,
   conditionAddedTime,
   conditionChange,
@@ -288,9 +291,6 @@ export type ConditionProviders = {
   newManagers?: readonly string[];
 };
 
-export const BAD_CONDITION_PROVIDER_MESSAGE = "Choose a provider in this care group";
-const PROVIDER_GONE_MESSAGE = "That provider is gone. It may have been deleted.";
-const LAB_PROVIDER_MESSAGE = "A lab can't diagnose or manage a condition";
 const providerRefusal = (path: string, message: string) => refuse(message, [{ path, message }]);
 
 type ProviderRowToAdd = Exclude<Awaited<ReturnType<typeof newProviderRow>>, Refusal>;

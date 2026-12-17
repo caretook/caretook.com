@@ -32,7 +32,10 @@ import {
   timelineEntryContentZSchema,
   withManagersChange,
   changeTimes,
+  BAD_CONDITION_PROVIDER_MESSAGE,
   canTreatConditions,
+  LAB_PROVIDER_MESSAGE,
+  PROVIDER_GONE_MESSAGE,
 } from "../db/schema";
 import { isError, newError } from "../errors";
 import {
@@ -73,16 +76,12 @@ const providerIssue = (
   path: string,
   message: string,
 ) => newError({ code: `recipientConditionService:${code}`, meta: { issues: [{ path, message }] } });
-const badProvider = (path: string) =>
-  providerIssue("badProvider", path, "Choose a provider in this care group");
-const providerGone = (path: string) =>
-  providerIssue("providerNotFound", path, "That provider is gone. It may have been deleted.");
+const badProvider = (path: string) => providerIssue("badProvider", path, BAD_CONDITION_PROVIDER_MESSAGE);
+const providerGone = (path: string) => providerIssue("providerNotFound", path, PROVIDER_GONE_MESSAGE);
 
 /** The refusal (on `path`) of a provider newly set whose type can't diagnose or manage, or null. */
 const refuseLab = (provider: { type: string }, path: string) =>
-  canTreatConditions(provider.type)
-    ? null
-    : providerIssue("labProvider", path, "A lab can't diagnose or manage a condition");
+  canTreatConditions(provider.type) ? null : providerIssue("labProvider", path, LAB_PROVIDER_MESSAGE);
 
 /**
  * A live provider in `groupId`, or the refusal (on `path`): `unauthorized`
