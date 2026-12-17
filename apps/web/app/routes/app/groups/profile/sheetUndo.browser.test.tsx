@@ -69,7 +69,7 @@ describe("Undo after a profile sheet's save", () => {
     expect(labels()).toEqual([]);
   });
 
-  test("Contact: a save that changes nothing records nothing; Undo puts back the old email, leaving the phones and address", async () => {
+  test("Contact: a save that changes nothing records nothing; Undo puts back the old email, leaving the phones", async () => {
     const device = await openProfile({ url: sheetUrl("contact") });
     await saveUnchangedThenReopen(device, "Edit contact", "Edit contact");
     await userEvent.fill(field("email"), "june.m@example.com");

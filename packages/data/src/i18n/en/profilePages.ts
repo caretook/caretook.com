@@ -18,7 +18,7 @@ export const profilePages = defineNamespace("profilePages", {
     basics: "Nothing added yet.",
     location: "No location yet.",
     note: "No note yet. Add what anyone helping should know, such as how they hear or get around.",
-    contact: "No phone, email or address yet.",
+    contact: "No phone or email yet.",
     insurance: "No insurance plans yet.",
     emergency: "No emergency contacts yet.",
   },
@@ -50,7 +50,7 @@ export const profilePages = defineNamespace("profilePages", {
     add: "Add a plan",
     most: "{{limit}} plans is the most",
   },
-  contactForm: { mobile: "Mobile", email: "Email", address: "Address" },
+  contactForm: { mobile: "Mobile", email: "Email" },
   basicsForm: {
     name: "Name",
     preferredName: "Preferred name",
