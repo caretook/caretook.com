@@ -255,6 +255,7 @@ describe("adding", () => {
       ],
     });
     await waitUntil(() => !!FORM(), "the add sheet");
+    await userEvent.click(await found(() => scheduleType("scheduled")));
     await waitUntil(
       () => FORM()?.textContent?.includes("Times are in Springfield, IL time") ?? false,
       "the zone note",
