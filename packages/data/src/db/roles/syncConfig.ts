@@ -230,7 +230,22 @@ const EXPRESSION_WORDS = new Set([
   "CAST",
   "AS",
 ]);
-const CLAUSE_WORDS = new Set(["FROM", "WHERE", "JOIN", "INNER", "LEFT", "RIGHT", "FULL", "CROSS", "ON"]);
+/**
+ * Words that end a FROM table, so never its alias. sync-matrix.mjs keeps its
+ * own copy (`NOT_AN_ALIAS`, this without FROM), as plain Node can't load this
+ * file; sync-matrix.test.mjs holds the two equal.
+ */
+export const CLAUSE_WORDS: ReadonlySet<string> = new Set([
+  "FROM",
+  "WHERE",
+  "JOIN",
+  "INNER",
+  "LEFT",
+  "RIGHT",
+  "FULL",
+  "CROSS",
+  "ON",
+]);
 
 type ColumnRef = { qualifier: string | null; column: string; renamed?: boolean };
 
