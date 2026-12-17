@@ -165,7 +165,7 @@ describe("appInviteService", () => {
 
     await getDb()
       .update(appInviteSchema)
-      .set({ expiresAt: new Date(Date.now() - 1000).toISOString() })
+      .set({ expiresAt: sql`now() - interval '1 second'` })
       .where(eq(appInviteSchema.id, first.invite.id));
     const second = await sendOne(app.slug, email);
     expect((await rowOf(first.invite.id))?.status).toBe("revoked");
@@ -296,19 +296,23 @@ describe("appInviteService", () => {
     const invitee = await userWith(email);
     const accept = (tx: Parameters<typeof appInviteService.accept>[0]) =>
       appInviteService.accept(tx, { token: made.token, userId: invitee.id });
-    let firstDone = 0;
+    let firstWrote: string | null | undefined;
     const { first, second } = await racing(
       async (tx) => {
         const res = await accept(tx);
-        firstDone = Date.now();
+        const [mine] = await tx
+          .select({ at: appInviteSchema.respondedAt })
+          .from(appInviteSchema)
+          .where(eq(appInviteSchema.id, made.invite.id));
+        firstWrote = mine?.at;
         return res;
       },
       () => withTransaction(accept),
     );
     expect(ok(second)).toEqual(ok(first));
-    // Written once, by the first: the second's write would come after the first committed.
-    const row = await rowOf(made.invite.id);
-    expect(new Date(row?.respondedAt ?? 0).getTime()).toBeLessThanOrEqual(firstDone);
+    // Written once, by the first: a second write would leave its own answer time.
+    expect(firstWrote).toBeTruthy();
+    expect((await rowOf(made.invite.id))?.respondedAt).toBe(firstWrote);
   });
 
   it("previews a usable invite with its address, sender and app, and an unusable one naming nobody", async () => {
