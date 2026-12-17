@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { powerSyncSchema } from "../../../apps/web/app/lib/sync/schema";
 import { schemaTables } from "../../data/src/db/roles/schemaTables";
-import { syncedColumns } from "../../data/src/db/roles/syncConfig";
+import { deviceColumns } from "../../data/src/db/roles/syncConfig";
 import { UPLOAD_REGISTRY } from "./syncRegistry";
 
 // The three column lists agree (B-292): every column
@@ -79,7 +79,7 @@ const disagreements = (
     });
 
 const SYNC_CONFIG = readFileSync(new URL("../../../powersync/sync-config.yaml", import.meta.url), "utf8");
-const SYNCED = new Map(syncedColumns(SYNC_CONFIG, schemaTables()).map((t) => [t.table, t.columns]));
+const SYNCED = new Map(deviceColumns(SYNC_CONFIG, schemaTables()).map((t) => [t.table, t.columns]));
 const DEVICE = deviceTables(powerSyncSchema);
 
 describe("the device schema, the sync config and the upload registry", () => {

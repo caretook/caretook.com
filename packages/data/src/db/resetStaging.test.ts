@@ -60,6 +60,7 @@ describe("KEPT_TABLES", () => {
         "email_suppression",
         "jwks",
         "oauth_resource",
+        "public_profile",
         "session",
         "two_factor",
         "user",
