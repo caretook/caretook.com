@@ -21,7 +21,7 @@ export default {
       basics: "Aún no se ha agregado nada.",
       location: "Aún no hay una ubicación.",
       note: "Aún no hay una nota. Agrega lo que debería saber quien ayude, por ejemplo cómo oye o cómo se desplaza.",
-      contact: "Aún no hay teléfono, correo ni dirección.",
+      contact: "Aún no hay teléfono ni correo.",
       insurance: "Aún no hay planes de seguro.",
       emergency: "Aún no hay contactos de emergencia.",
     },
@@ -52,7 +52,7 @@ export default {
       add: "Agregar un plan",
       most: "El máximo es {{limit}} planes",
     },
-    contactForm: { mobile: "Celular", email: "Correo electrónico", address: "Dirección" },
+    contactForm: { mobile: "Celular", email: "Correo electrónico" },
     basicsForm: {
       name: "Nombre",
       preferredName: "Nombre preferido",

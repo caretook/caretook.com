@@ -32,7 +32,7 @@ export function ContactLines({ lines, ...data }: { lines: MemberContactLine[] } 
             >
               <Icon className="size-3.5 shrink-0 opacity-70" aria-hidden="true" />
               <span className="sr-only">{action.label}: </span>
-              <span className="truncate">{text}</span>
+              <span className={field === "address" ? "min-w-0 break-words" : "truncate"}>{text}</span>
               {caption && (
                 <span aria-hidden="true" className="text-faint shrink-0 text-xs">
                   {caption}
