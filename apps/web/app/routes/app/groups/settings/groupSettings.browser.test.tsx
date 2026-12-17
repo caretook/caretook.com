@@ -81,7 +81,9 @@ const controls = (el: Element | null) =>
   el?.querySelectorAll("input:not([type=hidden]), select, button").length;
 const saveIn = (id: string) => section(id)!.querySelector<HTMLButtonElement>('button[type="submit"]')!;
 const NAME = () => page.getByRole("textbox", { name: "Name" });
-const ZONE = () => page.getByRole("combobox", { name: "Time zone" });
+const LOCATION_HREF = `/app/groups/${TEST_GROUP.id}/profile/location`;
+const locationLink = () =>
+  document.querySelector("main [data-location-note] a")?.getAttribute("href") ?? null;
 
 /** A control's description: the text of what `aria-describedby` names. */
 const described = (el: Element) =>
@@ -92,11 +94,11 @@ const described = (el: Element) =>
     .join(" | ");
 
 describe("Details", () => {
-  test("the owner, online: the forms and profile link, a blank name refused unsent, a trimmed rename, the zone's options and saving, \"Use this device's\"", async () => {
+  test("the owner, online: the forms and profile link, a blank name refused unsent, a trimmed rename, the zone as text and the link to Location", async () => {
     const calls = apiCalls();
     await open({
       url: DETAILS,
-      api: calls.record({ "careGroup.update": () => null, "careGroup.updateRecipient": () => null }),
+      api: calls.record({ "careGroup.update": () => null }),
     });
     await expect.element(NAME()).toHaveValue(TEST_GROUP.name);
     expect(
@@ -141,29 +143,10 @@ describe("Details", () => {
     await expect.element(page.getByCss('[data-section="group-details"] [role="status"]')).toBeVisible();
     expect(calls.of("careGroup.update")).toEqual([{ groupId: TEST_GROUP.id, name: "Moreno Family Care" }]);
 
-    // The recipient's time zone: the zone, every zone, the note; a change saves.
-    await expect.element(ZONE()).toHaveValue("America/Los_Angeles");
-    const zone = ZONE().element() as HTMLSelectElement;
-    expect(zone.options.length).toBeGreaterThan(50);
-    expect(described(zone)).not.toBe("");
-
-    await userEvent.selectOptions(ZONE(), "America/New_York");
-    const recipientCard = section("care-recipient")!;
-    await userEvent.click(saveIn("care-recipient"));
-    await expect
-      .poll(() => calls.of("careGroup.updateRecipient"))
-      .toEqual([{ groupId: TEST_GROUP.id, timeZone: "America/New_York" }]);
-    await expect.poll(() => recipientCard.querySelector('[role="status"]')?.textContent?.trim()).toBeTruthy();
-
-    // The shortcut names and picks this device's zone, wherever the test runs (Chicago is neither runner zone).
-    const deviceZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    expect(deviceZone).not.toBe("America/Chicago");
-    await userEvent.selectOptions(ZONE(), "America/Chicago");
-    const shortcut = page.getByRole("button", {
-      name: `Use this device's (${deviceZone.replaceAll("_", " ")})`,
-    });
-    await userEvent.click(shortcut);
-    await expect.element(ZONE()).toHaveValue(deviceZone);
+    // The recipient's time zone is text, with a link to the Location sheet to change it.
+    expect(section("care-recipient")?.textContent).toContain("America/Los Angeles");
+    expect(document.querySelectorAll("main select")).toHaveLength(0);
+    expect(locationLink()).toBe(LOCATION_HREF);
   });
 
   test("a caretaker: the group's name is read-only, with no controls; the profile is linked; a synced rename shows without a reload", async () => {
@@ -178,9 +161,10 @@ describe("Details", () => {
     await expect.element(page.getByText("Moreno Family Care")).toBeVisible();
   });
 
-  test("a viewer: the time zone is read-only text", async () => {
+  test("a viewer: the time zone is read-only text, with no link to Location", async () => {
     await open({ url: DETAILS, role: "viewer" });
     await expect.element(page.getByText("America/Los Angeles")).toBeVisible();
+    expect(locationLink()).toBeNull();
     expect(document.querySelectorAll("main select")).toHaveLength(0);
     expect(controls(section("group-details"))).toBe(0);
   });
@@ -193,6 +177,7 @@ describe("Details", () => {
       .toBeVisible();
     expect(section("group-details")?.textContent).toContain(TEST_GROUP.name);
     expect(section("care-recipient")?.textContent).toContain("America/Los Angeles");
+    expect(locationLink()).toBeNull();
     // The one control left is the export card's button, off with its reason.
     const button = page.getByRole("region", { name: "Download this care group's data" }).getByRole("button");
     expect(document.querySelectorAll("main input, main select, main button, main form")).toHaveLength(1);
