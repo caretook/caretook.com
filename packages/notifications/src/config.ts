@@ -18,7 +18,7 @@ export type MailConfig = {
    * a missing or mistyped `APP_ENV` must not mail everyone (B-346).
    */
   allowlisted: boolean;
-  /** The demo environment (`APP_ENV=demo`): mail to any address, but only sign-in kinds. */
+  /** The demo environment (`APP_ENV=demo`): mail to any address, but only `DEMO_MAIL_KINDS`. */
   demo: boolean;
 };
 

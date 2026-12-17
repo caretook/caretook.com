@@ -134,6 +134,7 @@ export const errors = defineNamespace("errors", {
       notFound: "Connection not found",
       notAllowed: "You can't disconnect that assistant",
     },
+    connectorTool: { onlyEvents: "Only events can be cancelled" },
     assistantRequestService: {
       notMember: "Care group not found",
       owner: "You're an owner, so you can turn Assistants on yourself in the group's settings",

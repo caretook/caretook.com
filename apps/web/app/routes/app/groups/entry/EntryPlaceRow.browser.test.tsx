@@ -51,7 +51,7 @@ const open = (options: Partial<Parameters<typeof renderWithDevice>[0]> = {}) =>
   });
 
 const REGION = () => document.querySelector<HTMLElement>('main [data-region="place"]');
-const INPUT = () => REGION()?.querySelector<HTMLInputElement>("input") ?? null;
+const INPUT = () => REGION()?.querySelector<HTMLTextAreaElement>("textarea") ?? null;
 const MAP_LINK = () => REGION()?.querySelector<HTMLAnchorElement>('a[data-action="map"]') ?? null;
 const OPTIONS = () => [...document.querySelectorAll<HTMLElement>("[role=option]")];
 const names = () => OPTIONS().map((o) => o.firstElementChild?.textContent);
@@ -174,6 +174,27 @@ describe("the event's place", () => {
     expect(INPUT()?.value).toBe("Room 4B");
     (await found(INPUT)).blur();
     await expect.poll(() => place(device)).toBe("Room 4B");
+  });
+
+  test("a stored address keeps its lines: shown on two, untouched by leaving, kept by an edit", async () => {
+    const ADDRESS = "48 Harbor Heart Center\nSpringfield, CA 90000";
+    const device = await open({ fixtures: [BASE, { ...VISIT, row: { ...VISIT.row, place: ADDRESS } }] });
+    const field = await found(INPUT);
+    expect(field.value).toBe(ADDRESS);
+    const line = parseFloat(getComputedStyle(field).lineHeight);
+    expect(field.clientHeight).toBeGreaterThanOrEqual(line * 2);
+    expect(field.scrollHeight).toBeLessThanOrEqual(field.clientHeight);
+    field.focus();
+    field.blur();
+    await device.settle();
+    expect((await device.queued()).filter((op) => op.type === "timeline_entry")).toEqual([]);
+
+    await userEvent.click(field);
+    field.setSelectionRange(ADDRESS.length, ADDRESS.length);
+    // Enter saves; it adds no line.
+    await userEvent.keyboard("1{Enter}");
+    await expect.poll(() => place(device)).toBe(`${ADDRESS}1`);
+    expect(document.activeElement).not.toBe(field);
   });
 
   test("a viewer sees the place as text, with no field", async () => {

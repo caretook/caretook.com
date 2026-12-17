@@ -40,7 +40,7 @@ import {
 
 // The profile's component tests share one fictional recipient, like the
 // seeds' Grandma Edie (profiles.mjs used her): Grandma June's basics and note,
-// her writers-only details (a home phone, email, address, two plans), and an
+// her writers-only details (a home phone, email, two plans), and an
 // emergency list across members who share a phone and an outside contact.
 // The server is a small in-memory stand-in: each save updates it and syncs
 // the changed rows back, as the real sync would, so a sheet closes the way it
@@ -111,7 +111,6 @@ export const juneAge = () => {
 export const DETAILS = {
   phones: [{ label: "Home", number: "(555) 010-7100" }],
   email: "june.moreno@example.com",
-  address: "22 Birch Road\nSpringfield, OR 97477",
   insurance: [
     {
       id: "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f1f01",

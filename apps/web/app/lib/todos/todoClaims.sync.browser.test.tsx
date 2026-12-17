@@ -11,8 +11,8 @@ import {
 } from "@caretook/data/domain";
 import { nextTodoId } from "@caretook/data/series";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { renderWithDevice } from "../../../test/device";
-import { fx, hoursAgo, todo, TEST_GROUP, TEST_TIME_ZONE, TEST_USER } from "../../../test/fixtures";
+import { openDevice } from "../../../test/device";
+import { fx, hoursAgo, todo, TEST_TIME_ZONE, TEST_USER } from "../../../test/fixtures";
 import { readRows } from "../timeline/timeline.sync";
 import { claimTodo, releaseTodo } from "./todoClaims.sync";
 import { completeTodo, reopenTodo, skipTodo, todoQuery, toTodo, updateTodo } from "./todos.sync";
@@ -39,9 +39,7 @@ const daily: Values = { dueOn: today, repeatRule: DAILY, repeatStartsOn: "2026-0
 const done: Values = { doneAt: hoursAgo(1), doneBy: TEST_USER.id };
 
 const device = (fixtures: ReturnType<typeof open>[] = [open()], role: GroupRole | null = "caretaker") =>
-  renderWithDevice({
-    element: <p>Device</p>,
-    url: `/app/groups/${TEST_GROUP.id}/todos`,
+  openDevice({
     fixtures: [JUDY, fixtures],
     role,
   });

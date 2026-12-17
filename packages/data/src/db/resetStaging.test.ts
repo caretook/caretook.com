@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { KEPT_TABLES, resetRefusal, wipedTables } from "./resetStaging";
+import { DEMO_KEPT_TABLES, KEPT_TABLES, resetRefusal, wipedTables } from "./resetStaging";
 import { APP_APPEND_ONLY_TABLES } from "./roles/rolesSql";
 
 const HOSTED = "postgresql://caretook_app:pw@ep-fictional-123.us-east-2.aws.neon.tech/caretook";
@@ -71,7 +71,15 @@ describe("KEPT_TABLES", () => {
 describe("wipedTables", () => {
   it("empties care data but never a kept or append-only table", () => {
     const tables = ["care_group", "timeline_entry", ...KEPT_TABLES, ...APP_APPEND_ONLY_TABLES];
-    expect(wipedTables(tables)).toEqual(["care_group", "timeline_entry"]);
+    for (const demo of [false, true])
+      expect(wipedTables(tables, { demo })).toEqual(["care_group", "timeline_entry"]);
     expect(APP_APPEND_ONLY_TABLES).toContain("admin_audit_log");
+  });
+
+  it("keeps problem reports on the demo only (B-2599)", () => {
+    expect(DEMO_KEPT_TABLES).toEqual(["problem_report"]);
+    const tables = ["care_group", "problem_report"];
+    expect(wipedTables(tables, { demo: true })).toEqual(["care_group"]);
+    expect(wipedTables(tables, { demo: false })).toEqual(tables);
   });
 });

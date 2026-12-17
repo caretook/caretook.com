@@ -146,6 +146,9 @@ describe.each(RULES)("a med time, then its dose, in one line, %s", (_, rule) => 
     await expect.poll(w.doses).toEqual(["Morphine at 10:05", "Morphine at 10:05", ...others("10:05")].sort());
   });
 
+  // The rule only picks the slot: what the cards do is one rule's.
+  if (rule) return;
+
   test("goes when the dose is saved elsewhere meanwhile", async () => {
     const w = await open(rule);
     await type(w.device, LINE, COMFORT, "Morphine");

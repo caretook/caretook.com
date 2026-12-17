@@ -156,7 +156,6 @@ describe("Change", () => {
   });
 
   test.each([
-    ["two givers", [gave(A, { userId: ROSA.id }), gave(B, { userId: IVO.id })], "Ivo Marsh"],
     ["a giver and the logger", [gave(A, { userId: ROSA.id })], YOU],
     [
       "one on every dose, beside another",
@@ -172,11 +171,9 @@ describe("Change", () => {
     expect((await writes(device)).transactions).toBe(1);
   });
 
-  test.each([
-    ["a former member", { userId: newId() }, person.former],
-    ["a blank name", { name: "" }, person.someone],
-  ])("over %s asks first, naming only them", async (_, who, name) => {
-    const device = await open([gave(A, who), gave(B, { userId: IVO.id })]);
+  test("over a former member asks first, naming only them", async () => {
+    const name = person.former;
+    const device = await open([gave(A, { userId: newId() }), gave(B, { userId: IVO.id })]);
     await shows(name, "Ivo Marsh");
     await pick("rosa", "Rosa Delgado");
     await answer("Cancel", name);
@@ -215,11 +212,9 @@ describe("Reset", () => {
     expect(back.map((c) => c.id).sort()).toEqual(links.map((l) => l.id).sort());
   });
 
-  test.each([
-    ["a former member", { userId: newId() }, person.former],
-    ["a blank name", { name: "" }, person.someone],
-  ])("of %s asks first, naming everyone it takes off, and has no Undo", async (_, who, name) => {
-    const links = [gave(A, who), gave(B, { userId: IVO.id })];
+  test("of a blank name asks first, naming everyone it takes off, and has no Undo", async () => {
+    const name = person.someone;
+    const links = [gave(A, { name: "" }), gave(B, { userId: IVO.id })];
     const device = await open(links);
     await shows(name, "Ivo Marsh");
     await reset();

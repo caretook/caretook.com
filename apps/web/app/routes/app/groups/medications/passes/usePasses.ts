@@ -6,7 +6,7 @@ import type { LocalPass } from "~/lib/medications/medicationPasses.sync";
 import type { IntervalAnchors } from "~/lib/medications/medicationFormData";
 
 import { useMemo } from "react";
-import { useWords } from "~/lib/i18n/useWords";
+import { useZoneNote } from "~/lib/profiles/useZoneNote";
 import { useGroup } from "~/lib/app-shell/group";
 import { passIntervalAnchors } from "~/lib/medications/medicationFormData";
 import { useDueDoses } from "~/lib/medications/dueDoses.sync";
@@ -15,13 +15,7 @@ import { passesQuery, passesWithMedications, toPasses } from "~/lib/medications/
 import { medicationsQuery, toMedications } from "~/lib/medications/medications.sync";
 import { readRows } from "~/lib/timeline/timeline.sync";
 import type { DuePass } from "@caretook/data/schema";
-import {
-  currentRound,
-  isIntervalTiming,
-  scheduleHasPass,
-  scheduleZoneNote,
-  sortPasses,
-} from "@caretook/data/schema";
+import { currentRound, isIntervalTiming, scheduleHasPass, sortPasses } from "@caretook/data/schema";
 
 // The Passes screen's data: the group's live passes in the day's order, each
 // with the current medications in it, every medication's id and the current
@@ -85,14 +79,7 @@ export function byRound<Row extends { pass: LocalPass }>(
 
 /** "Times are in Los Angeles time" (or the recipient's place), when this device is in another zone than the recipient (the tab and its sheets say it). */
 export function usePassZoneNote() {
-  const group = useGroup();
-  const words = useWords();
-  return scheduleZoneNote(
-    group.recipient?.timeZone ?? null,
-    Intl.DateTimeFormat().resolvedOptions().timeZone,
-    words,
-    group.recipient,
-  );
+  return useZoneNote(useGroup().recipient?.timeZone ?? null);
 }
 
 /**

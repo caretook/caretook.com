@@ -64,7 +64,8 @@ import {
  * Todos) puts its own control for a row (`action`: Remove the link) just
  * before the ⋯, and has its steps' quick adds link them there too (`link`). Where
  * rows have ticks (`onTick`), the `list` look shows `TodoClaim` in
- * the assignee's place, for any role. The ⋯ stays at the top right.
+ * the assignee's place, for any role; with `fill` (an entry's and a todo's
+ * page) writers' "Fill it" beside "I'll take it". The ⋯ stays at the top right.
  */
 const NO_TAGS: readonly { id: string; name: string }[] = [];
 
@@ -106,6 +107,7 @@ export function TodoRow({
   link,
   action,
   place,
+  fill = false,
   ...data
 }: {
   todo: LocalTodo;
@@ -157,6 +159,8 @@ export function TodoRow({
   action?: (todo: LocalTodo) => ReactNode;
   /** A step's place among its shown siblings (a tree's): its ⋯'s Move up and Move down. */
   place?: StepPlace;
+  /** Its claim offers writers "Fill it" too (`TodoClaim`'s `fill`): the todos an entry's or a todo's page lists. */
+  fill?: boolean;
 } & DataHooks) {
   const group = useGroup();
   const words = useWords();
@@ -218,7 +222,13 @@ export function TodoRow({
     );
   const withClaim = (badge: ReactNode, underText = false) =>
     onTick && !context ? (
-      <TodoClaim todo={todo} nameOf={nameOf} compact className={underText ? "justify-start" : "justify-end"}>
+      <TodoClaim
+        todo={todo}
+        nameOf={nameOf}
+        compact
+        fill={fill}
+        className={underText ? "justify-start" : "justify-end"}
+      >
         {badge}
       </TodoClaim>
     ) : (

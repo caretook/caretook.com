@@ -13,7 +13,7 @@ import { renderWithDevice } from "../../../../../../test/device";
 import { fx, newId, TEST_GROUP, TEST_RECIPIENT } from "../../../../../../test/fixtures";
 
 // The shared edit Undo (`recordEdit`) on the group's Details: saving the
-// group's name, or the recipient's time zone, shows "Saved: <name>" with
+// group's name shows "Saved: <name>" with
 // Undo, which sends the field the save changed back at its old value
 // through the same API call. The server is the test's `api` handlers; every
 // name is made up.
@@ -58,18 +58,16 @@ const section = (id: string) => document.querySelector(`main [data-section="${id
 const saveIn = (id: string) => section(id)!.querySelector<HTMLButtonElement>('button[type="submit"]')!;
 const alertIn = (id: string) => section(id)?.querySelector('[role="alert"]')?.textContent?.trim();
 const NAME = () => page.getByRole("textbox", { name: "Name" });
-const ZONE = () => page.getByRole("combobox", { name: "Time zone" });
 
 afterEach(() => clearRecentActions());
 
 describe("Details' Undo", () => {
-  test("a rename or the recipient's zone shows Saved: <name> with Undo, in Recent actions, which sends only the old value back (after another device's rename, that name); a refused save offers no Undo", async () => {
+  test("a rename shows Saved: <name> with Undo, in Recent actions, which sends only the old value back (after another device's rename, that name); a refused save offers no Undo", async () => {
     const calls = apiCalls();
     let refuse = false;
     const device = await open({
       api: calls.record({
         "careGroup.update": () => (refuse ? refusal("careGroupService:notFound") : null),
-        "careGroup.updateRecipient": () => null,
       }),
     });
     // Renamed on another device first: Undo puts back that name, not the one the page opened with.
@@ -86,22 +84,6 @@ describe("Details' Undo", () => {
       .toEqual([
         { groupId: TEST_GROUP.id, name: "The Morenos" },
         { groupId: TEST_GROUP.id, name: "Moreno Household" },
-      ]);
-    await expect.poll(labels).toEqual([]);
-
-    // The recipient's time zone: Saved: <their name> with Undo, which sends the old zone back.
-    await expect.element(ZONE()).toHaveValue("America/Los_Angeles");
-    await userEvent.selectOptions(ZONE(), "America/New_York");
-    await userEvent.click(saveIn("care-recipient"));
-    const saved = savedAs(TEST_RECIPIENT.preferredName);
-    await expect.element(undo(saved)).toBeVisible();
-    expect(labels()).toEqual([saved]);
-    await userEvent.click(undo(saved));
-    await expect
-      .poll(() => calls.of("careGroup.updateRecipient"))
-      .toEqual([
-        { groupId: TEST_GROUP.id, timeZone: "America/New_York" },
-        { groupId: TEST_GROUP.id, timeZone: "America/Los_Angeles" },
       ]);
     await expect.poll(labels).toEqual([]);
 

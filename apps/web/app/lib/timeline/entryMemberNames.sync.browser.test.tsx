@@ -3,7 +3,7 @@ import type { Device } from "../../../test/device";
 import { customRole } from "@caretook/data/domain";
 import { hereOnlyRoleId } from "@caretook/data/schema";
 import { describe, expect, test } from "vitest";
-import { renderWithDevice } from "../../../test/device";
+import { openDevice } from "../../../test/device";
 import { entryMember, fx, groupRole, hoursAgo, newId, TEST_GROUP, TEST_USER } from "../../../test/fixtures";
 import { removeDoses } from "../medications/medications.sync";
 import { restorePassLog } from "../medications/passLogs.sync";
@@ -18,8 +18,8 @@ import { readRows, removeEntry, restoreEntry } from "./timeline.sync";
 // uploaded first. What the server does with them is
 // syncEntryMembersUndo.int.test.ts's. Every name is made up.
 
-const open = async (options: Pick<Parameters<typeof renderWithDevice>[0], "fixtures" | "role">) =>
-  renderWithDevice({ element: <p>Device</p>, ...options });
+const open = async (options: Pick<NonNullable<Parameters<typeof openDevice>[0]>, "fixtures" | "role">) =>
+  openDevice({ ...options });
 
 /** The queued writes to the entries, their people and roles, a local transaction at a time. */
 const queuedWrites = async ({ db }: Pick<Device, "db">) => {

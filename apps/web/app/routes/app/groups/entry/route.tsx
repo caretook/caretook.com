@@ -143,7 +143,7 @@ function EntryPage({ loaderData, params }: Route.ComponentProps) {
     t: shell,
   });
   // Opened by quick entry's save: the empty field has the cursor, if they may write it.
-  const titleInput = useRef<HTMLInputElement>(null);
+  const titleInput = useRef<HTMLTextAreaElement>(null);
   const landing = useLanding(titleInput, () => {
     const hasText = !!noteText(createNoteDoc(loaderData.initial)).trim();
     const field = landingField({ kind: entry.kind, title: entry.title, hasText });

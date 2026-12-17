@@ -62,7 +62,7 @@ export const cancelEvent = defineTool({
     if (!entry || entry.groupId !== ctx.groupId)
       return newError({ code: "assistantActionService:entryNotFound" });
     if (entry.deletedAt) return newError({ code: "assistantActionService:entryDeleted" });
-    if (entry.kind !== "event") return newError({ code: "assistantActionService:notEditable" });
+    if (entry.kind !== "event") return newError({ code: "connectorTool:onlyEvents" });
     if (!entry.seriesId && scope === "later")
       return invalid("That event doesn't repeat, so there are no later visits; leave scope out.", "scope");
     if (entry.cancelledAt && scope === "only")

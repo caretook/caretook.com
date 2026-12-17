@@ -36,6 +36,8 @@ const HOUR_MS = 60 * MINUTE_MS;
  *     hour, a ceiling nobody meets by hand (a waiting report just waits).
  *   - `deleteAccount`: `account.delete`, which locks the account, its groups
  *     and their members: 10 an hour, plenty for a mistyped email or a retry.
+ *   - `demoWaitlist`: `demo.joinWaitlist`, which posts the caller's address to
+ *     caretook.com's waitlist: 5 an hour, room for a retry after a failure.
  * Past one, the call is a 429 (`TOO_MANY_REQUESTS`) with `retry-after` (the
  * window, in seconds). The device's uploader sets aside only 400s, so a 429
  * keeps the change queued and PowerSync retries it. On only in production
@@ -49,6 +51,7 @@ export const USER_LIMITS = {
   export: { limit: 10, windowMs: HOUR_MS },
   deleteAccount: { limit: 10, windowMs: HOUR_MS },
   problemReport: { limit: 10, windowMs: HOUR_MS },
+  demoWaitlist: { limit: 5, windowMs: HOUR_MS },
 } as const;
 
 export type UserLimitName = keyof typeof USER_LIMITS;

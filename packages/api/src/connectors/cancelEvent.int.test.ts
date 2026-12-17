@@ -284,7 +284,9 @@ describe("cancel_event", () => {
 
     expect(await callTool(handler, token, "cancel_event", { eventId: note.id })).toMatchObject({
       isError: true,
-      structuredContent: { error: { code: "assistantActionService:notEditable" } },
+      structuredContent: {
+        error: { code: "connectorTool:onlyEvents", message: "Only events can be cancelled" },
+      },
     });
     expect(await callTool(handler, token, "cancel_event", { eventId: elsewhere.id })).toMatchObject({
       isError: true,

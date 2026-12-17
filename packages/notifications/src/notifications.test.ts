@@ -77,6 +77,8 @@ const SAMPLES: { [N in keyof typeof NOTIFICATIONS]: Parameters<typeof renderNoti
   approveEmailChange: { name: "Avery", newEmail: "avery.new@example.com", token: "eyJhbGci.approve-x.sig_1" },
   confirmNewEmail: { name: "Avery", token: "eyJhbGci.confirm-x.sig_2" },
   twoFactorChanged: { name: "Avery", change: "on", supportEmail: "support@example.com" },
+  demoFirstLink: { token: "eyJhbGci.demo-x.sig_3" },
+  demoBackLink: { token: "magicTokenDEMO" },
 };
 
 // Notifications whose email carries no link.
@@ -265,18 +267,79 @@ describe("the demo's mail kinds", () => {
     idempotencyKey: "k",
   };
 
-  it("sends the sign-in kinds to any address and skips the rest without calling the inner sender", async () => {
+  it("sends its kinds to any address and skips the rest without calling the inner sender", async () => {
     const inner = createMemorySender();
     const sender = withMailKinds(inner, DEMO_MAIL_KINDS);
-    for (const name of ["signInEmail", "verifyEmail"])
+    expect(DEMO_MAIL_KINDS).toContain("problemReport");
+    for (const name of DEMO_MAIL_KINDS)
       expect(await sender.send({ ...message, name })).toMatchObject({ status: "sent" });
     for (const name of ["groupInvite", "appointmentReminder", "todoDue"])
       expect(await sender.send({ ...message, name })).toEqual({
         status: "skipped",
-        reason: "Only sign-in mail on the demo",
+        reason: "Not a kind of mail the demo sends",
       });
-    expect(inner.sent.map((m) => m.name)).toEqual(["signInEmail", "verifyEmail"]);
+    expect(inner.sent.map((m) => m.name)).toEqual([...DEMO_MAIL_KINDS]);
   });
+
+  it("says in the team's email that a problem report came from the demo (B-2599)", async () => {
+    const { reportId } = SAMPLES.problemReport;
+    const [real, demo] = await Promise.all(
+      [false, true].map((sentFromDemo) =>
+        renderNotification("problemReport", { reportId, demo: sentFromDemo }, ctx),
+      ),
+    );
+    expect(real).toMatchObject({ subject: "A problem report arrived" });
+    expect(demo).toMatchObject({ subject: "A problem report arrived from the demo" });
+  });
+
+  it("words the demo's links apart from the standard emails, and from each other", async () => {
+    for (const language of ["en", "es"] as const) {
+      const outs = await Promise.all(
+        (["verifyEmail", "signInEmail", "demoFirstLink", "demoBackLink"] as const).map((name) =>
+          renderNotification(name, SAMPLES[name], { ...ctx, language }),
+        ),
+      );
+      const subjects = outs.map((out) => ("code" in out ? "" : out.subject));
+      expect(subjects).not.toContain("");
+      expect(new Set(subjects).size).toBe(4);
+    }
+  });
+
+  it.each(["demoFirstLink", "demoBackLink"] as const)(
+    "%s warns in a pale yellow block, its sign left out of the plain text",
+    async (name) => {
+      const out = await renderNotification(name, SAMPLES[name], ctx);
+      if ("code" in out) throw new Error(String(out.code));
+      const block = /<table[^>]*background-color:#fffaef.*?<\/table>/s.exec(out.html)?.[0];
+      expect(block).toContain("Please don&#x27;t enter real health information");
+      expect(block).toContain("\u26a0");
+      expect(block).not.toContain("<img");
+      expect(out.text).toContain("Please don't enter real health information");
+      expect(out.text).not.toContain("\u26a0");
+    },
+  );
+
+  it.each([
+    ["demoFirstLink", "/verify-email", "next"],
+    ["demoBackLink", "/api/auth/magic-link/verify", "callbackURL"],
+  ] as const)("%s carries one link, to %s, that lands in /app", async (name, path, landing) => {
+    const out = await renderNotification(name, SAMPLES[name], ctx);
+    if ("code" in out) throw new Error(String(out.code));
+    const links = extractLinks(out.html);
+    expect(links).toHaveLength(1);
+    const url = new URL(links[0]!);
+    expect(url.pathname).toBe(path);
+    expect(url.searchParams.get("token")).toBe(SAMPLES[name].token);
+    expect(url.searchParams.get(landing)).toBe("/app");
+  });
+
+  it.each(["demoFirstLink", "demoBackLink"] as const)(
+    "%s is sensitive and reaches a suppressed address",
+    (name) => {
+      expect(NOTIFICATIONS[name].sensitive).toBe(true);
+      expect(SUPPRESSION_EXEMPT).toContain(name);
+    },
+  );
 
   it("is a demo config that isn't allowlisted", () => {
     const resend = { NODE_ENV: "production", APP_URL, RESEND_API_KEY: "re_x" } as const;

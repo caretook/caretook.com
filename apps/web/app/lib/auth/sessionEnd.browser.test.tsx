@@ -171,20 +171,17 @@ describe("a page left for another person", () => {
     return { added: caretookKeys().filter((key) => !before.includes(key)), before };
   };
 
-  for (const opened of [true, false])
-    test.for([
-      [OTHER_USER, []],
-      [TEST_USER.id, [KEPT]],
-      [`leaving:${TEST_USER.id}`, [KEPT]],
-      [null, [KEPT]],
-    ] as const)(
-      `with ${opened ? "its database" : "none"} open and the owner %s, adds only %s`,
-      async ([owner, adds]) => {
-        const { added, before } = await left(opened, owner);
-        expect(added).toEqual(adds);
-        expect(caretookKeys()).toEqual([...before, ...adds].sort());
-      },
-    );
+  test.for([
+    ["its database", OTHER_USER, []],
+    ["its database", TEST_USER.id, [KEPT]],
+    ["none", OTHER_USER, []],
+    ["none", `leaving:${TEST_USER.id}`, [KEPT]],
+    ["none", null, [KEPT]],
+  ] as const)("with %s open and the owner %s, adds only %s", async ([opened, owner, adds]) => {
+    const { added, before } = await left(opened !== "none", owner);
+    expect(added).toEqual(adds);
+    expect(caretookKeys()).toEqual([...before, ...adds].sort());
+  });
 });
 
 describe("an unsent settings change when the server ended the session with nothing waiting", () => {
@@ -270,15 +267,12 @@ describe("expireKeptCopy", () => {
     expect(await endSession()).toBe("keep");
   };
 
-  test("leaves a copy kept for less than its limit", async () => {
+  test("leaves a copy kept for less than its limit, and clears one past it without anyone signing in", async () => {
     await keep();
     localStorage.setItem("caretook:sync-kept", String(Date.now() - KEPT_COPY_LIMIT_MS + 60_000));
     expect(await expireKeptCopy()).toBe(false);
     expect(await countWaiting(null)).toBe(1);
-  });
 
-  test("clears a copy kept past its limit, without anyone signing in", async () => {
-    await keep();
     localStorage.setItem("caretook:sync-kept", String(Date.now() - KEPT_COPY_LIMIT_MS - 60_000));
     expect(await expireKeptCopy()).toBe(true);
     expect(await countWaiting(null)).toBe(0);

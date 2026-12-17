@@ -5,7 +5,7 @@ import type { SyncDb } from "~/lib/sync";
 import type { PrefillEntryRow } from "~/lib/todos/todos.sync";
 
 import { todoPages } from "@caretook/data/i18n";
-import { NOTE_DOCUMENT_KINDS, scheduleZoneNote } from "@caretook/data/schema";
+import { NOTE_DOCUMENT_KINDS } from "@caretook/data/schema";
 import { useMemo } from "react";
 import { redirect, useLocation } from "react-router";
 import { Sheet } from "~/components/ui";
@@ -14,7 +14,7 @@ import { TODO_PREFILL_PARAMS } from "~/lib/todos/urls";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { sessionContext } from "~/lib/auth/session";
 import { useText } from "~/lib/i18n/useText";
-import { useWords } from "~/lib/i18n/useWords";
+import { useZoneNote } from "~/lib/profiles/useZoneNote";
 import { createTodo, prefillEntryQuery } from "~/lib/todos/todos.sync";
 import { readRows } from "~/lib/timeline/timeline.sync";
 import { TodoForm } from "../TodoForm";
@@ -87,9 +87,9 @@ export { shouldRevalidate } from "~/lib/core/revalidate";
 
 export default function NewTodoSheet({ loaderData, params }: Route.ComponentProps) {
   const t = useText(todoPages);
-  const words = useWords();
   const close = useCloseTodoSheet();
   const group = useGroup();
+  const zoneNote = useZoneNote(group.recipient?.timeZone ?? null);
   const { search, state, key } = useLocation() as Location<unknown>;
   const draft = useMemo(() => todoDraftFrom(state), [state]);
   const members = useAssigneeMembers(params.groupId, loaderData.memberRows);
@@ -113,11 +113,7 @@ export default function NewTodoSheet({ loaderData, params }: Route.ComponentProp
           }
         }
         links={links}
-        zoneNote={scheduleZoneNote(
-          group.recipient?.timeZone ?? null,
-          Intl.DateTimeFormat().resolvedOptions().timeZone,
-          words,
-        )}
+        zoneNote={zoneNote}
         // From the Planner's Upcoming or Past, a save lands on the Todos tab;
         // from a list filtered to Done, on the list without that filter.
         onDone={() => close({ saved: true, added: true })}

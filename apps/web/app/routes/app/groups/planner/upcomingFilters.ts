@@ -60,9 +60,9 @@ const idsOf = (params: URLSearchParams, param: string) => [
 ];
 
 /**
- * The Past tab's filters: past events only, so who logged them (`?author=`,
- * user ids) and the tags (`?tag=`, carried from Upcoming), each repeated for
- * several. One value reads as it always has.
+ * The Past tab's filters other than Show (past events and done todos): who
+ * logged them (`?author=`, user ids) and the tags (`?tag=`, carried from
+ * Upcoming), each repeated for several. One value reads as it always has.
  */
 export const parsePastFilters = (search: string): { authors: string[]; tags: string[] } => {
   const params = new URLSearchParams(search);
@@ -234,15 +234,15 @@ export const setShow = (search: string, show: UpcomingShow) => {
 };
 
 /**
- * The search a link carries to the Planner tab (Upcoming: what it shows,
- * every author, who, every tag and the todo view) or to Past (every author,
- * who, every tag and the view, so going back to Upcoming keeps them), never
- * anything else.
+ * The search a link carries to the Planner tab or to Past, the same both
+ * ways: what it shows (Show is on both), every author, who, every tag and the
+ * todo view (Past ignores the last two, but going back to Upcoming keeps
+ * them), never anything else.
  */
-export const tabSearch = (search: string, tab: "planner" | "past") => {
+export const tabSearch = (search: string) => {
   const { show, authors, tags, view, who } = parseUpcomingFilters(search);
   const out = new URLSearchParams();
-  if (tab === "planner" && show !== "all") out.set(show === "event" ? KIND_PARAM : SHOW_PARAM, show);
+  if (show !== "all") out.set(show === "event" ? KIND_PARAM : SHOW_PARAM, show);
   for (const id of authors) out.append(AUTHOR_PARAM, id);
   if (who !== DEFAULT_WHO) out.set(WHO_PARAM, who);
   for (const id of tags) out.append(TAG_PARAM, id);
@@ -322,7 +322,7 @@ export const emptyUpcomingText = (
   });
 };
 
-/** What an empty Past tab says, naming what is on: under Todos, its todos' sentences. */
+/** What an empty Past tab says, by what Show is on (All: past events and done todos), naming what else is on. */
 export const emptyPastText = (
   authorName?: string | null,
   q = "",
@@ -333,16 +333,16 @@ export const emptyPastText = (
   const author = authorName ?? "";
   const tag = tagName ?? "";
   const text = q.trim();
-  const key = show === "todos" ? "emptyPastTodos" : "emptyPast";
-  return words.of(planner)(`${key}.${emptyVariant(author, tag, text)}`, { author, tag, text });
+  return words.of(planner)(`emptyPast.${show}.${emptyVariant(author, tag, text)}`, { author, tag, text });
 };
 
 /** The search box's text from the URL (`?q=`, the timeline's parameter), normalized. */
 export const plannerQueryOf = (search: string) =>
   normalizeQuery(new URLSearchParams(search).get(QUERY_PARAM));
 
-/** The Past tab's end, once there's nothing older. */
-export const pastEndText = (words: Words = activeWords()) => words.of(planner)("pastEnd");
+/** The Past tab's end, once there's nothing older, by what Show is on. */
+export const pastEndText = (show: UpcomingShow = "all", words: Words = activeWords()) =>
+  words.of(planner)(`pastEnd.${show}`);
 
 /** Whether a navigation changed only the search box's text (the live queries follow it; the loader needn't run). */
 export const onlyQueryChanged = (current: URL, next: URL) => {

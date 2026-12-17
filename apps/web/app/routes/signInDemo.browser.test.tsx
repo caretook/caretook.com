@@ -7,6 +7,7 @@ import { apiCalls } from "../../test/api";
 import { renderWithDevice } from "../../test/device";
 import { labelled } from "../../test/required";
 import { homeContent } from "./marketing/home/content";
+import { MARKETING_LINKS } from "./marketing/site/pages";
 import * as signIn from "./sign-in";
 
 // The demo build's /sign-in (B-2563): the start page's email form, saying why it's there, never the
@@ -46,6 +47,7 @@ describe("the demo's sign-in page", () => {
     );
     await startForm();
     await expect.element(page.getByRole("status")).toHaveTextContent(WORDS.ended);
+    expect(page.getByRole("status").element().matches(".alert-warning")).toBe(true);
     await userEvent.fill(email(), ADDRESS);
     await userEvent.click(page.getByRole("button", { name: WORDS.submit }));
     await expect.element(page.getByRole("status")).toHaveTextContent(WORDS.sent(ADDRESS));
@@ -57,7 +59,10 @@ describe("the demo's sign-in page", () => {
     await startForm();
     expect(page.getByRole("status").elements()).toHaveLength(0);
     expect(page.getByRole("alert").elements()).toHaveLength(0);
-    expect(document.querySelectorAll("header a")).toHaveLength(1);
+    expect([...document.querySelectorAll("header a")].map((a) => a.getAttribute("href"))).toEqual([
+      "/",
+      MARKETING_LINKS.mainSite,
+    ]);
   });
 
   test.each([

@@ -37,7 +37,7 @@ const backLink = () =>
   [...document.querySelectorAll<HTMLAnchorElement>("main a")].find((a) =>
     /^(Planner|Timeline)$/.test(a.textContent?.trim() ?? ""),
   ) ?? null;
-const TITLE = () => document.querySelector<HTMLInputElement>("main header input");
+const TITLE = () => document.querySelector<HTMLTextAreaElement>("main header textarea");
 const CHIP_DIALOG = () => document.querySelector<HTMLElement>('[role=dialog][aria-label="When it happened"]');
 const TIME_CHIP = () =>
   document.querySelector<HTMLButtonElement>('main header button[aria-label="Change when it happened"]');

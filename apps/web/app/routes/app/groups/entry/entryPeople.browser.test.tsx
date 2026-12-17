@@ -7,7 +7,7 @@ import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { EntryPeople } from "~/components/members/people";
 import { replaceMember, restoreMember, linkMember, unlinkMember } from "~/lib/timeline/entryMembers.sync";
-import { renderWithDevice } from "../../../../../test/device";
+import { openDevice, renderWithDevice } from "../../../../../test/device";
 import { entryMember, fx, hoursAgo, newId, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
 import { found, waitUntil } from "../../../../../test/found";
 import { getByCss } from "../../../../../test/locators";
@@ -302,11 +302,10 @@ describe("Gave and Measured (the edit sheets')", () => {
     await shows({ measured: ["Rosa Delgado"] });
   });
 
-  test.each([
-    ["a former member", { userId: newId() }, person.former],
-    ["a blank name", { name: "" }, person.someone],
-  ])("Reset and Change of %s ask first, and Reset has no Undo", async (_, who, name) => {
-    const link = entryMember(VITAL.id, "measured", who);
+  // A blank name asks the same: roundGave.browser.test.tsx.
+  test("Reset and Change of a former member ask first, and Reset has no Undo", async () => {
+    const name = person.former;
+    const link = entryMember(VITAL.id, "measured", { userId: newId() });
     const device = await openVital([link]);
     await shows({ measured: [name] });
     await reset();
@@ -373,7 +372,7 @@ describe("Gave and Measured (the edit sheets')", () => {
   });
 
   test.each(["viewer", "easy_helper"] as const)("%s can't replace or restore", async (role) => {
-    const { db } = await renderWithDevice({ element: <p>Device</p>, role, fixtures: [MEMBERS, VITAL] });
+    const { db } = await openDevice({ role, fixtures: [MEMBERS, VITAL] });
     expect(await replaceMember(db, VITAL.id, "measured", { userId: ROSA.id })).toMatchObject({ ok: false });
     expect(await restoreMember(db, VITAL.id, [])).toMatchObject({ ok: false });
   });

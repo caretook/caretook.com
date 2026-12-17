@@ -1,20 +1,25 @@
-import { describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { found, waitUntil } from "../../../../../../test/found";
 import { renderWithDevice } from "../../../../../../test/device";
 import { fx, medicationPass } from "../../../../../../test/fixtures";
 import { EVENING, MEDICATION_ROUTES, menuItem, MORNING, PASSES } from "../medicationWorld";
-import { medicationPages } from "@caretook/data/i18n";
+import { frame, medicationPages } from "@caretook/data/i18n";
+import { clearRecentActions } from "~/lib/app-shell/recentActions";
 import { textOf } from "~/lib/i18n/text";
 
 // A Med time's edit sheet lists its medications: a writer takes one out
 // (Undo puts it back) and puts another in, and the save rewrites each one's
 // schedule with a change entry each; a refused one (a medication with other
 // times into an as-needed Med time) says why and writes nothing. A viewer
-// gets no add or remove. The rewrite rules are setPassMedications'; the
-// upload is syncPassMedications.int.test.ts's.
+// gets no add or remove. A save is all or nothing: a refused Med time change
+// takes no medication out, and its Undo puts the Med time and every schedule
+// it rewrote back. The rewrite rules are editPass's.
 
 const t = textOf(medicationPages);
+const savedAs = (name: string) => textOf(frame)("saved", { name });
+
+afterEach(() => clearRecentActions());
 
 const LISINOPRIL = fx.medication({
   name: "Lisinopril",
@@ -71,6 +76,10 @@ const add = async (label: string) => {
   await waitUntil(() => !!option(label), `the option ${label}`);
   await userEvent.click(await found(() => option(label)));
 };
+const rename = async (name: string) => {
+  const input = await found(() => FORM()?.querySelector<HTMLInputElement>('input[name="name"]'));
+  await userEvent.fill(input, name);
+};
 const save = async () => userEvent.click(await found(() => FORM()?.querySelector('button[type="submit"]')));
 
 const scheduleOf = async (device: Device, id: string) =>
@@ -78,6 +87,9 @@ const scheduleOf = async (device: Device, id: string) =>
     (await device.query<{ schedule: string }>("SELECT schedule FROM medication WHERE id = ?", [id]))[0]
       ?.schedule ?? "null",
   ) as unknown;
+const passName = async (device: Device) =>
+  (await device.query<{ name: string }>("SELECT name FROM medication_pass WHERE id = ?", [MORNING.id]))[0]
+    ?.name;
 const changesOf = async (device: Device, id: string) =>
   device.query<{ id: string }>(
     "SELECT id FROM timeline_entry WHERE kind = 'medicationChange' AND json_extract(details, '$.medicationId') = ?",
@@ -132,6 +144,48 @@ describe("a Med time's edit sheet", () => {
     expect(FORM()).not.toBeNull();
     expect(await scheduleOf(device, ASPIRIN.id)).toEqual(ASPIRIN_SCHEDULE);
     expect(await changesOf(device, ASPIRIN.id)).toHaveLength(0);
+  });
+
+  test("a remove saved with a Med time change that's refused leaves the medication in, with no change entry", async () => {
+    const device = await open();
+    await edit("Morning");
+    await userEvent.click(await found(() => removeButton("Lisinopril 10 mg")));
+    await expect.poll(chips).toEqual(["Metformin 500 mg"]);
+    // Taken by the other Med time.
+    await rename("Evening");
+    await save();
+    await found(() => FORM()?.querySelector('input[name="name"][aria-invalid="true"]'));
+    await device.settle();
+    expect(await scheduleOf(device, LISINOPRIL.id)).toEqual({
+      type: "scheduled",
+      slots: [{ passId: MORNING.id }],
+    });
+    expect(await changesOf(device, LISINOPRIL.id)).toHaveLength(0);
+    expect(await passName(device)).toBe("Morning");
+  });
+
+  test("Undo after a save with a remove, an add and a rename puts the Med time and both schedules back", async () => {
+    const device = await open();
+    await edit("Morning");
+    await userEvent.click(await found(() => removeButton("Lisinopril 10 mg")));
+    await add("Aspirin 81 mg");
+    await rename("Breakfast");
+    await save();
+    await waitUntil(() => !FORM(), "the sheet to close");
+    await device.settle();
+    expect(await scheduleOf(device, LISINOPRIL.id)).toEqual({ type: "asNeeded" });
+    expect(await passName(device)).toBe("Breakfast");
+
+    await userEvent.click(
+      page.getByRole("alertdialog", { name: savedAs("Breakfast") }).getByRole("button", { name: "Undo" }),
+    );
+    await expect.poll(() => passName(device)).toBe("Morning");
+    await device.settle();
+    expect(await scheduleOf(device, LISINOPRIL.id)).toEqual({
+      type: "scheduled",
+      slots: [{ passId: MORNING.id }],
+    });
+    expect(await scheduleOf(device, ASPIRIN.id)).toEqual(ASPIRIN_SCHEDULE);
   });
 
   test("a viewer gets no add or remove", async () => {

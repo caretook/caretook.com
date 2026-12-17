@@ -1,11 +1,15 @@
 import type { ServiceContext } from "./types";
 
 import { z } from "zod";
+import { SYSTEM_USER } from "../constants";
 import { withTransaction } from "../db";
+import { LANGUAGES } from "../db/schema/app-shell/language";
 import { optionalTextZSchema, timeZoneZSchema } from "../db/schema";
 import { canEditRecipient } from "../domain/profiles/profileVisibility";
-import { HOME_LIMITS } from "../domain/profiles/recipientHome";
+import { HOME_LIMITS, homePlace, placeWithoutHome } from "../domain/profiles/recipientHome";
 import { isError, newError } from "../errors";
+import { entrySections } from "../i18n/en/entrySections";
+import { serverWords } from "../i18n/server";
 import {
   careGroupMemberModel,
   careRecipientHomeAddressModel,
@@ -22,6 +26,7 @@ import { invalid } from "./invalid";
 // and the time zone that applies there (`care_recipient.time_zone`), saved
 // together. Owners, admins and caretakers write. Every member reads the City,
 // State and zone from their device; only writers read the street and ZIP.
+// A connected assistant reads the City, State alone (`getPlace`), as its member.
 
 export const schemaName = careRecipientHomeModel.schemaName;
 
@@ -149,4 +154,61 @@ export const saveHome = (
       address: address && { street: address.street, zip: address.zip },
       timeZone: timeZone ?? recipient.timeZone,
     };
+  }, ctx);
+
+/**
+ * The recipient's "City, State" (`homePlace`) in group `groupId`, read as
+ * `ctx`'s member through the home's own permissions, or null when none is
+ * saved or `ctx` can't see it. Never the street or ZIP.
+ */
+export const getPlace = async (ctx: ServiceContext, groupId: string) => {
+  const home = await careRecipientHomeModel.get({
+    ...ctx,
+    filter: { groupId: { type: "eq", value: groupId } },
+  });
+  if (isError(home)) return home;
+  return homePlace(home);
+};
+
+/** The Home suggestion's name in every language, English first. */
+const homeNames = () => [
+  ...new Set(LANGUAGES.map((language) => serverWords(language).of(entrySections)("place.home"))),
+];
+
+/**
+ * `places` in order, each with the recipient's home address taken out
+ * (`placeWithoutHome`), for what leaves the app. The caller must see the
+ * group's recipient (a non-member gets not-found); the street is read as the
+ * system, as a viewer may not read it, and never leaves this function.
+ */
+export const withoutHomeAddress = (
+  ctx: ServiceContext,
+  groupId: string,
+  places: readonly (string | null)[],
+) =>
+  withTransaction(async (tx) => {
+    const recipient = await careRecipientModel.get({
+      ...ctx,
+      tx,
+      filter: { groupId: { type: "eq", value: groupId } },
+    });
+    if (isError(recipient)) return recipient;
+    if (!recipient) return newError({ code: "careRecipientService:notFound" });
+
+    const system = { authUser: SYSTEM_USER, tx };
+    const home = await careRecipientHomeModel.get({
+      ...system,
+      filter: { recipientId: { type: "eq", value: recipient.id } },
+    });
+    if (isError(home)) return home;
+    const address = home
+      ? await careRecipientHomeAddressModel.get({
+          ...system,
+          filter: { homeId: { type: "eq", value: home.id } },
+        })
+      : null;
+    if (isError(address)) return address;
+
+    const names = homeNames();
+    return places.map((place) => placeWithoutHome(place, address?.street ?? null, names));
   }, ctx);

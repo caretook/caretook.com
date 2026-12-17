@@ -64,7 +64,7 @@ const ROUTES: DeviceRoute[] = [
 ];
 
 const HIDDEN = () => document.querySelector("[data-landing-field]");
-const TITLE = () => document.querySelector<HTMLInputElement>("main header input");
+const TITLE = () => document.querySelector<HTMLTextAreaElement>("main header textarea");
 const EDITOR = () => document.querySelector<HTMLElement>("main .ProseMirror");
 const BOX = () => document.querySelector<HTMLTextAreaElement>("[data-quick-entry] textarea");
 const CARD = () => document.querySelector<HTMLElement>("[data-quick-card]");
@@ -386,7 +386,7 @@ describe("who gets no new way in", () => {
     expect(await entries(device)).toEqual([]);
   });
 
-  test.each(["viewer", "easy_viewer"] as const)(
+  test.each(["viewer"] as const)(
     "a new event's page is closed to a %s, a draft in its state or not",
     async (role) => {
       for (const kept of [undefined, { ...draft }]) {

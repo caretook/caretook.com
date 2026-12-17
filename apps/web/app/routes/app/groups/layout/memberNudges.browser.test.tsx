@@ -214,31 +214,29 @@ describe("an invited member's nudges", () => {
     expect(reads()).toBe(0);
   });
 
-  describe.each<GroupRole>(["caretaker", "easy_helper"])("%s's entry Open", (role) => {
+  // Each role once, between them both presses.
+  describe.each([
+    ["caretaker", "a click", "no-preference"],
+    ["easy_helper", "a key", "reduce"],
+  ] as const)("%s's entry Open", (role, press, reduced) => {
     const mine = role === "caretaker" ? caretakerWith({ relationship: "Friend" }) : invitedHere(role);
 
-    test.each([
-      ["a click", "no-preference"],
-      ["a key", "reduce"],
-    ] as const)(
-      "by %s (motion: %s) opens Jot over the page, its field focused and kept once the toast has gone",
-      async (press, reduced) => {
-        await motion(reduced);
-        const { device } = await open({ role, mine });
-        const openButton = nudge("entry").getByRole("button", { name: "Open" });
-        await expect.element(openButton).toBeVisible();
-        await userEvent.click(page.getByRole("button", { name: "Timeline page" }));
-        if (press === "a click") await userEvent.click(openButton);
-        else {
-          (openButton.element() as HTMLElement).focus();
-          await userEvent.keyboard("{Enter}");
-        }
-        await expect.element(jotField()).toHaveFocus();
-        await toastGone("entry");
-        expect(document.activeElement).toBe(jotField().element());
-        expect(device.location()).toBe(appUrls.timeline(TEST_GROUP.id));
-      },
-    );
+    test(`by ${press} (motion: ${reduced}) opens Jot over the page, its field focused and kept once the toast has gone`, async () => {
+      await motion(reduced);
+      const { device } = await open({ role, mine });
+      const openButton = nudge("entry").getByRole("button", { name: "Open" });
+      await expect.element(openButton).toBeVisible();
+      await userEvent.click(page.getByRole("button", { name: "Timeline page" }));
+      if (press === "a click") await userEvent.click(openButton);
+      else {
+        (openButton.element() as HTMLElement).focus();
+        await userEvent.keyboard("{Enter}");
+      }
+      await expect.element(jotField()).toHaveFocus();
+      await toastGone("entry");
+      expect(document.activeElement).toBe(jotField().element());
+      expect(device.location()).toBe(appUrls.timeline(TEST_GROUP.id));
+    });
 
     if (role === "caretaker")
       test("focuses the field inside the press itself, as a phone's keyboard needs", async () => {

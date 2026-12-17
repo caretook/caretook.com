@@ -11,15 +11,15 @@ import { audits, id, timestamps } from "../core/columns";
 import {
   CONTACT_LIMITS,
   contactPhonesZSchema,
-  optionalAddressZSchema,
   optionalEmailZSchema,
   optionalTextZSchema,
   phoneNumberZSchema,
 } from "../core/contactFields";
 
-// The recipient's sensitive details (profiles): their phones, email and
-// address, insurance plans, and outside emergency contacts (people without
-// an account, such as a neighbour). Owners, admins and caretakers only: it
+// The recipient's sensitive details (profiles): their phones and email,
+// insurance plans, and outside emergency contacts (people without an
+// account, such as a neighbour). Their street is the home's
+// (`careRecipientHomeAddress`). Owners, admins and caretakers only: it
 // syncs through the `care_group_writers` stream, so viewers' devices never
 // hold it. One row per recipient; its id is the recipient's id.
 //
@@ -69,8 +69,6 @@ export const careRecipientDetailsSchema = pgTable(
     recipientId: uuid("recipient_id").notNull(),
     phones: jsonb("phones").$type<ContactPhone[]>().notNull().default([]),
     email: text("email"),
-    // Multi-line.
-    address: text("address"),
     insurance: jsonb("insurance").$type<InsurancePlan[]>().notNull().default([]),
     outsideContacts: jsonb("outside_contacts").$type<OutsideContact[]>().notNull().default([]),
     ...timestamps,
@@ -166,7 +164,14 @@ export const outsideContactsZSchema = z
 export const careRecipientDetailsUpdateZSchema = z.strictObject({
   phones: contactPhonesZSchema.optional(),
   email: optionalEmailZSchema.optional(),
-  address: optionalAddressZSchema.optional(),
   insurance: insurancePlansZSchema.optional(),
+  // Retired: the client before recipient-location-2 always sends `address`, so
+  // a tab left open across that deploy must still save. Accepted and dropped
+  // (parsed to undefined, which the service skips); nothing reads or writes it.
+  // Remove with B-2553, which drops the column.
+  address: z
+    .string()
+    .nullish()
+    .transform(() => undefined),
 });
 export type CareRecipientDetailsUpdateInput = z.input<typeof careRecipientDetailsUpdateZSchema>;

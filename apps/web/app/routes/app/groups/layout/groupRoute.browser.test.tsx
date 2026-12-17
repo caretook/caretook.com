@@ -45,7 +45,7 @@ const heading = () => document.querySelector("h1")?.textContent?.trim();
 /** The header's group menu, which names the recipient (not the timeline's heading). */
 const groupButton = () =>
   document.querySelector<HTMLElement>('header [aria-label$="switch care group"]')?.textContent?.trim();
-const TITLE = () => document.querySelector<HTMLInputElement>("main header input");
+const TITLE = () => document.querySelector<HTMLTextAreaElement>("main header textarea");
 const EDITOR = () => document.querySelector(".ProseMirror");
 /** Whether anything in main names the group, its recipient or its members. */
 const leaks = () =>

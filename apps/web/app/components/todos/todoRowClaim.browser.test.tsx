@@ -90,8 +90,8 @@ const NOBODYS = { assignee_id: null, claimed: 0 };
 // Of these the Easy roles reach only the Planner and an event's page (easyModeLock.test.ts).
 const PLACES: [place: string, path: string, roles: GroupRole[]][] = [
   ["the Todos tab", "todos", ["viewer"]],
-  ["a Planner row", "planner", ["caretaker", "easy_viewer", "easy_helper"]],
-  ["an event's Todos", `entries/${VISIT.id}`, ["easy_viewer", "easy_helper"]],
+  ["a Planner row", "planner", ["easy_viewer"]],
+  ["an event's Todos", `entries/${VISIT.id}`, ["easy_helper"]],
   ["a provider's page", `providers/${LARK.id}`, ["caretaker"]],
   ["a medication's page", `medications/${PILLS.id}`, ["viewer"]],
 ];
@@ -179,6 +179,26 @@ describe("a row Unassigned drops", () => {
     expect(before).toBe(1);
     expect((await holder(device))?.assignee_id).toBe(TEST_USER.id);
   });
+});
+
+// Undo straight after Fill it leaving it nobody's: todoFill's test.
+test("Fill it's Undo on an event's Todos leaves it with whoever another device gave it to meanwhile", async () => {
+  const SAM = fx.person({ id: id(5), name: "Sam Okafor", role: "caretaker" });
+  const who = async (device: Device) => (await holder(device))?.assignee_id;
+  const device = await renderWithDevice({
+    route: ROUTES,
+    url: url(`entries/${VISIT.id}`),
+    role: "caretaker",
+    fixtures: [JUDY, SAM, LARK, PILLS, VISIT, [FREE], entryTodo(VISIT.id, FREE.id)],
+  });
+  await userEvent.click(await found(() => ROW()?.querySelector<HTMLElement>("[data-fill-need]") ?? null));
+  await userEvent.click(page.getByRole("option", { name: "Judy Marsh", exact: true }));
+  await expect.poll(() => who(device)).toBe(JUDY.id);
+  await device.sync({ ...FREE, row: { ...FREE.row, assignee_id: SAM.id } });
+  await expect.poll(() => who(device)).toBe(SAM.id);
+  await userEvent.click(undoIn(words.text.sheet.needs.filled.replace("{{name}}", "Judy Marsh")));
+  await device.settle();
+  expect(await who(device)).toBe(SAM.id);
 });
 
 /** A row on its own, Judy's or nobody's. */

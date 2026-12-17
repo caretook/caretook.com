@@ -318,6 +318,7 @@ const SCHEMA_EXPORTS = [
   "confirmsGroupName",
   "connectorClientName",
   "connectorGrantSchema",
+  "consentCoversHome",
   "contactMessageSchema",
   "contactPhonesZSchema",
   "contactSendZSchema",

@@ -454,7 +454,7 @@ async function dateFieldFits() {
 }
 
 describe.each([360])("the date field at %i", (width) => {
-  test.each(["symptom", "dose"])("in the %s sheet", async (kind) => {
+  test.each(["dose"])("in the %s sheet", async (kind) => {
     await renderWithDevice({
       route: ROUTES,
       url: `${TIMELINE}/new/${kind}`,

@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { renderWithDevice } from "../../../test/device";
+import { openDevice } from "../../../test/device";
 import { fx, hoursAgo, series, TEST_USER } from "../../../test/fixtures";
 import { readRows, updateEntry } from "./timeline.sync";
 
@@ -14,8 +14,7 @@ const detached = fx.event({ ...at, seriesId: dialysis.id, seriesDay: "2026-11-20
 const single = fx.event(at);
 
 const open = async (role: "caretaker" | "easy_helper") => {
-  const { db } = await renderWithDevice({
-    element: <p>Device</p>,
+  const { db } = await openDevice({
     role,
     fixtures: [dialysis, visit, detached, single],
   });

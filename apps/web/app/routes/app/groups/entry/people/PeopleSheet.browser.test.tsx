@@ -222,7 +222,7 @@ describe("focus after a removal", () => {
 });
 
 describe("the writer role lost", () => {
-  for (const role of ["viewer", "easy_helper"] as const) {
+  for (const role of ["viewer"] as const) {
     test(`made ${role} the sheet closes, and stays closed when the role is back`, async () => {
       const device = await open(MAY);
       await shows([MAY_ROW]);

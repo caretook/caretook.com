@@ -752,6 +752,23 @@ describe("every few hours", () => {
       ]);
   });
 
+  test("one added an hour ago that starts in two days has no dose today, its started entry dated at the add", async () => {
+    const added = clockMoment(-60);
+    const later = fx.medication({
+      name: "Later",
+      strength: "5 mg",
+      dose: "1 tablet",
+      startedOn: clockMoment(2 * 24 * 60).slice(0, 10),
+      createdAt: added,
+      updatedAt: added,
+      schedule: { type: "interval", everyMinutes: 240, from: "due", startsAt: added },
+    });
+    const start = fx.medicationChange({ medicationId: later.id, occurredAt: added });
+    await open([MORPHINE, later, start]);
+    await expect.poll(() => slotTimes(MORPHINE.id)).toHaveLength(2);
+    expect(slotTimes(later.id)).toEqual([]);
+  });
+
   test("Given logs the due one; the next comes due an interval after it was given", async () => {
     const device = await open([LORAZEPAM]);
     await expect.poll(() => slotTimes(LORAZEPAM.id)).toEqual([{ time: clockAt(-5), state: "due" }]);
