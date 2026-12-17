@@ -19,8 +19,8 @@ export type * from "./types";
 export const settingsAllowlist = (fromEnv: readonly string[]) => async (): Promise<readonly string[]> =>
   (await appSettingService.getSetting("mail.allowlist")) ?? fromEnv;
 
-/** The only notifications the demo sends. */
-export const DEMO_MAIL_KINDS = ["signInEmail", "verifyEmail"] as const;
+/** The only notifications the demo sends: sign-in mail to visitors, and their problem reports to the team. */
+export const DEMO_MAIL_KINDS = ["signInEmail", "verifyEmail", "problemReport"] as const;
 
 /** The sender `config` names. Only Resend sends real email, so only it is allowlisted. */
 export const createSender = (config: MailConfig): Sender => {

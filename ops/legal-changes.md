@@ -41,6 +41,12 @@ Unsure which? Take the stricter kind and ask the founder.
 
 That holds for the feature behind the change as well as the text.
 
+## Changes on the user's word
+
+The choices behind a changed promise, newest first.
+
+- **2026-12-16, the demo keeps problem reports (B-2599).** The privacy policy said a demo reset deletes everything. The user wants the reports sent from the demo ("we WANT those reports"; "it is fine if they stay in the demo db as long as they don't get cleaned on a reset"), so _The demo_ now says they are kept after a reset, without the sender's email or account. A kept report holds the words, any picture and the technical details. Kept until 90 days after staff close a report, as everywhere. Before launch, so no notice.
+
 ## Ready wording
 
 Text the founder has read, or reads with the rest, for something not built yet. It goes on the pages in the release that ships the feature, as _An important one_, once checked again against what was built. Nothing is waiting now: the problem-reports wording (B-2065) was used on 2026-12-17.
