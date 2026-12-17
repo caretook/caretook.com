@@ -58,7 +58,7 @@ export function flagOn<R extends Record<string, FlagSpec>>(
   appEnv: string | undefined,
   overrides: Record<string, boolean>,
 ): boolean {
-  const spec = registry[name] as FlagSpec | undefined;
+  const spec = (registry as Record<string, FlagSpec | undefined>)[name];
   if (!spec) return false;
   if (!flagsTestable(appEnv)) return spec.production;
   const override = overrides[name];
