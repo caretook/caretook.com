@@ -94,9 +94,11 @@ export const homeContent = {
   // The demo build's start page (DemoStart.tsx), which takes the place of the whole page.
   demoStart: {
     title: "Try the Caretook demo",
-    deleted: "Everything here is deleted every few days.",
+    intro:
+      "A private demo with made-up families, just for you. Enter your email address and we'll send a link to open it.",
     /** Below the button, in the warning color. */
-    notReal: "Please don't enter any real health information.",
+    warning:
+      "Please don't enter real health information: expect everything here to be deleted every few days.",
     email: "Email",
     /** The privacy page quotes its first words. */
     joinWaitlist:

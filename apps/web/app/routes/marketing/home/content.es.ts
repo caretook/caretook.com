@@ -89,8 +89,10 @@ export const homeContentEs = {
 
   demoStart: {
     title: "Prueba la demostración de Caretook",
-    deleted: "Todo aquí se borra cada pocos días.",
-    notReal: "Por favor, no escribas información de salud real.",
+    intro:
+      "Una demostración privada con familias inventadas, solo para ti. Escribe tu correo electrónico y te enviaremos un enlace para abrirla.",
+    warning:
+      "Por favor, no escribas información de salud real: cuenta con que todo aquí se borre cada pocos días.",
     email: "Correo electrónico",
     joinWaitlist:
       "Unirme a la lista de espera para recibir noticias cuando Caretook abra. Si no, SOLO recibirás el enlace a la demostración.",

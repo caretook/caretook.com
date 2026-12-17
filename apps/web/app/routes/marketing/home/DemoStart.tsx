@@ -77,7 +77,7 @@ export function DemoStart({
     <AuthCard framed={framed} title={words.title}>
       {ended && <StatusMessage>{words.ended}</StatusMessage>}
       {children}
-      <p className="text-sm">{words.deleted}</p>
+      <p className="text-sm">{words.intro}</p>
       <Form method="post" onSubmit={submitOnce} className="space-y-1">
         <input type="hidden" name="intent" value={DEMO_START} />
         <input type="hidden" name="language" value={language} />
@@ -115,7 +115,7 @@ export function DemoStart({
       </Form>
       {/* Plain text, not a live region: it's there from the start, and /sign-in's own message is the status. */}
       <Notice tone="warning" role="none">
-        {words.notReal}
+        {words.warning}
       </Notice>
     </AuthCard>
   );
