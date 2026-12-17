@@ -6,6 +6,7 @@ import {
   oauthProviderOpenIdConfigMetadata,
 } from "@better-auth/oauth-provider";
 import { getAuth } from "./auth";
+import { servedDiscovery } from "./connectors";
 
 /**
  * Validates a connector's access token through the OAuth plugin, for
@@ -23,10 +24,10 @@ export const validateConnectorToken =
 export const isSignedConnectQuery = async (query: string, auth: () => Auth = getAuth) =>
   (await auth().api.checkConnectorQuery({ body: { query } })).valid;
 
-/** RFC 8414's authorization-server metadata, for the root `/.well-known/` routes (the issuer is `/api/auth`). */
-export const connectorAuthServerMetadata = (request: Request, auth: () => Auth = getAuth) =>
-  oauthProviderAuthServerMetadata(auth())(request);
+/** RFC 8414's authorization-server metadata (as `servedDiscovery` trims it), for the root `/.well-known/` routes (the issuer is `/api/auth`). */
+export const connectorAuthServerMetadata = async (request: Request, auth: () => Auth = getAuth) =>
+  servedDiscovery(await oauthProviderAuthServerMetadata(auth())(request));
 
-/** OpenID Connect's discovery document (the plugin's), for the root `/.well-known/openid-configuration` route. */
-export const connectorOpenIdConfiguration = (request: Request, auth: () => Auth = getAuth) =>
-  oauthProviderOpenIdConfigMetadata(auth())(request);
+/** OpenID Connect's discovery document (the plugin's, as `servedDiscovery` trims it), for the root `/.well-known/openid-configuration` route. */
+export const connectorOpenIdConfiguration = async (request: Request, auth: () => Auth = getAuth) =>
+  servedDiscovery(await oauthProviderOpenIdConfigMetadata(auth())(request));

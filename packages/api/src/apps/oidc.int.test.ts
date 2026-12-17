@@ -2,6 +2,7 @@ import type { AuthUser } from "@caretook/data";
 
 import {
   appClientIssuer,
+  connectorAuthServerMetadata,
   connectorOpenIdConfiguration,
   getAuth,
   getAuthUser,
@@ -250,14 +251,26 @@ describe("OpenID Connect for registered apps", () => {
     expect((await userinfo(tokens.access_token)).picture).toBe(picture);
   });
 
-  it("serves the plugin's discovery document under the issuer and at the root, with the identity scopes and HS256", async () => {
-    const document = await discovery();
-    expect(document.scopes_supported).toEqual(expect.arrayContaining([...OAUTH_SCOPES, ...IDENTITY_SCOPES]));
-    expect(document.id_token_signing_alg_values_supported).toEqual(["HS256"]);
-    const root = await connectorOpenIdConfiguration(
-      new Request(`${TEST_ORIGIN}/.well-known/openid-configuration`),
-    );
-    expect(await root.json()).toEqual(document);
+  it("serves every discovery document advertising only the connector scopes and no logout endpoint", async () => {
+    const documents = [
+      await discovery(),
+      await (
+        await connectorOpenIdConfiguration(new Request(`${TEST_ORIGIN}/.well-known/openid-configuration`))
+      ).json(),
+      await (await authRequest("/.well-known/oauth-authorization-server")).json(),
+      await (
+        await connectorAuthServerMetadata(
+          new Request(`${TEST_ORIGIN}/.well-known/oauth-authorization-server`),
+        )
+      ).json(),
+    ] as Record<string, unknown>[];
+    for (const document of documents) {
+      expect(document).toMatchObject({
+        scopes_supported: [...OAUTH_SCOPES],
+        id_token_signing_alg_values_supported: ["HS256"],
+      });
+      expect(document).not.toHaveProperty("end_session_endpoint");
+    }
   });
 
   it("registers an assistant with the connector scopes only, whatever it names", async () => {
@@ -276,12 +289,13 @@ describe("OpenID Connect for registered apps", () => {
       }),
     );
 
-    const client = await registerAssistant((await discovery()).scopes_supported.join(" "));
+    const advertised = (await discovery()).scopes_supported.join(" ");
+    const client = await registerAssistant(advertised);
     expect(sorted(client.scope)).toEqual([...OAUTH_SCOPES].sort());
 
     const { verifier, challenge } = pkce();
     const cookies = await signInCookies(owner.user.email);
-    const page = await authorize(client.client_id, { challenge, cookies });
+    const page = await authorize(client.client_id, { challenge, cookies, scope: advertised });
     expect(page.pathname).toBe("/connect");
     const outcome = await submitConnectPage({
       authUser: (await getAuthUser(cookies)) as AuthUser,
