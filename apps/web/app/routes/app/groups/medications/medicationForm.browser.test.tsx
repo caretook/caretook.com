@@ -405,7 +405,10 @@ describe("editing", () => {
   test("Started on is editable: an earlier day moves the Started entry to its start, flagged so the server's own move stands; clearing it puts the entry back at the add (B-2503)", async () => {
     const device = await open(medicationUrl(LOSARTAN.id));
     await openEdit(device);
-    expect(field("startedOn")?.value).toBe("");
+    // The form opens on the day it has (the fixture's).
+    const had = await startedOn(device, LOSARTAN.id);
+    expect(had).toBeTruthy();
+    expect(field("startedOn")?.value).toBe(had);
     const earlier = addDays(TODAY, -10);
     await userEvent.fill(await found(() => field("startedOn")), earlier);
     const before = (await device.queued()).length;
