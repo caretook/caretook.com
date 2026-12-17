@@ -141,7 +141,7 @@ export const contentEs = {
         {
           question: "¿Usa Caretook IA con nuestra información?",
           answer: [
-            "Hoy no. Si agregamos funciones de IA propias, solo usaremos proveedores que no conserven tus datos ni entrenen con ellos. Conectar tu propio asistente es aparte y es decisión tuya; mira la siguiente pregunta.",
+            "No con los registros de tu grupo de cuidado. Nuestro personal puede apoyarse en herramientas de IA para responder los mensajes de ayuda, clasificar los informes de problemas y administrar las cuentas, solo con empresas de IA que no entrenan con esa información. Si agregamos funciones de IA para los registros de cuidado, solo usaremos proveedores que no conserven tus datos ni entrenen con ellos. Conectar tu propio asistente es aparte y es decisión tuya; mira la siguiente pregunta.",
           ],
         },
         {

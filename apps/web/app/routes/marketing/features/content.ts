@@ -299,7 +299,7 @@ export const content = {
           label: "AI assistants",
           heading: "Connect your own Claude or ChatGPT",
           paragraphs: [
-            "If a group owner enables it, Claude or ChatGPT can help you catch up before an appointment. The AI provider receives what it reads under its own terms. Caretook itself doesn't use AI on your information.",
+            "If a group owner enables it, Claude or ChatGPT can help you catch up before an appointment. The AI provider receives what it reads under its own terms. Caretook itself doesn't use AI on your care group's records.",
           ],
           image: {
             name: "assistants",

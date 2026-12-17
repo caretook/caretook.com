@@ -23,7 +23,7 @@ export const demoContentEs: DemoPrivacyContent = {
       id: "sharing",
       heading: "Quién lo ve",
       body: [
-        "Nuestro equipo y las empresas que alojan la demostración, la sincronizan y envían su correo. No lo vendemos ni lo usamos para publicidad.",
+        "Nuestro equipo y las empresas que alojan la demostración, la sincronizan, envían su correo y hacen funcionar las herramientas de IA que nuestro equipo puede usar con los informes de problemas. No lo vendemos ni lo usamos para publicidad.",
         "Agregamos tu dirección de correo a nuestra lista de espera solo si pides unirte. En ese caso se queda en la lista hasta que nos pidas quitarla, aunque se borre la demostración.",
       ],
     },
