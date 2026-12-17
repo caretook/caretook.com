@@ -299,6 +299,10 @@ describe("OpenID Connect for registered apps", () => {
     expect(res.status).toBe(200);
     const tokens = (await res.json()) as { access_token: string; id_token?: string };
     expect(tokens.id_token).toBeUndefined();
+    const info = await authRequest("/oauth2/userinfo", {
+      headers: { authorization: `Bearer ${tokens.access_token}` },
+    });
+    expect(info.status).not.toBe(200);
 
     const result = await callTool(mcpHandler(), tokens.access_token, "list_groups");
     expect(result.isError).toBeFalsy();

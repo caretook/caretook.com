@@ -397,12 +397,7 @@ describe("the OAuth dance", () => {
   it("keeps the client admin endpoints off", async () => {
     const m = await member();
     const cookies = await signInCookies(m.email);
-    for (const path of [
-      "/oauth2/create-client",
-      "/oauth2/get-clients",
-      "/oauth2/get-consents",
-      "/oauth2/userinfo",
-    ]) {
+    for (const path of ["/oauth2/create-client", "/oauth2/get-clients", "/oauth2/get-consents"]) {
       const res = await authRequest(path, {
         method: path.includes("create") ? "POST" : "GET",
         headers: cookies,
