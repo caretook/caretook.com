@@ -1,5 +1,5 @@
 // The web app's door for connectors (server only; see data.ts for why
-// .server/): /connect's loader and action, /mcp, and the two discovery
+// .server/): /connect's loader and action, /mcp, and the discovery
 // documents. Members' own AI assistants; the work is in
 // @caretook/api's connectors module.
 import type { ConnectedTo, ConnectPage } from "@caretook/api";
@@ -16,6 +16,7 @@ import {
   allowedOrigins,
   clientIpOf,
   connectorAuthServerMetadata,
+  connectorOpenIdConfiguration,
   getAuthConfig,
   getAuthUser,
   validateConnectorToken,
@@ -42,6 +43,9 @@ export const protectedResourceMetadata = () =>
 
 /** RFC 8414's authorization-server metadata (the plugin's), at the root as well as under the issuer. */
 export const authorizationServerMetadata = (request: Request) => connectorAuthServerMetadata(request);
+
+/** OpenID Connect's discovery document (the plugin's), at the root as well as under the issuer. */
+export const openIdConfiguration = (request: Request) => connectorOpenIdConfiguration(request);
 
 // ---------------------------------------------------------------------------
 // /mcp

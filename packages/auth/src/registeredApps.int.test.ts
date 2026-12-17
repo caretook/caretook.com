@@ -1,18 +1,11 @@
-import {
-  accountSchema,
-  getDb,
-  isError,
-  OAUTH_SCOPES,
-  oauthAccessTokenSchema,
-  oauthClientSchema,
-} from "@caretook/data";
+import { accountSchema, getDb, isError, oauthAccessTokenSchema, oauthClientSchema } from "@caretook/data";
 import { isAPIError } from "better-auth/api";
 import { hashPassword } from "better-auth/crypto";
 import { eq } from "drizzle-orm";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { beforeAll, describe, expect, it } from "vitest";
 import { createUser } from "../../data/test/fixtures";
-import { APP_CLIENT_REFERENCE, appClientIssuer, connectorAuthServerMetadata, getAuth } from ".";
+import { APP_CLIENT_REFERENCE, appClientIssuer, getAuth } from ".";
 
 // A registered app's OAuth client, made and changed through the OAuth
 // plugin as a staff member: the plugin keeps the secret, only staff who may
@@ -238,34 +231,5 @@ describe("appClientIssuer", () => {
       );
       expect([path, res.status]).toEqual([path, 404]);
     }
-  });
-
-  it("leaves assistants' registration and the server metadata on the connector scopes", async () => {
-    const register = (scope?: string) =>
-      getAuth().handler(
-        new Request(authUrl("/oauth2/register"), {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({
-            client_name: "Test assistant",
-            redirect_uris: ["https://assistant.example.com/oauth/callback"],
-            token_endpoint_auth_method: "none",
-            grant_types: ["authorization_code", "refresh_token"],
-            response_types: ["code"],
-            ...(scope ? { scope } : {}),
-          }),
-        }),
-      );
-    const plain = await register();
-    expect(plain.status).toBe(201);
-    const registered = (await plain.json()) as { scope: string };
-    expect(registered.scope.split(" ").sort()).toEqual([...OAUTH_SCOPES].sort());
-    expect((await register("openid profile email")).status).toBe(400);
-
-    const metadata = await connectorAuthServerMetadata(
-      new Request(`${ORIGIN}/.well-known/oauth-authorization-server/api/auth`),
-    );
-    const document = (await metadata.json()) as { scopes_supported: string[] };
-    expect([...document.scopes_supported].sort()).toEqual([...OAUTH_SCOPES].sort());
   });
 });

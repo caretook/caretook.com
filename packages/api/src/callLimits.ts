@@ -94,6 +94,7 @@ export const LIMITS = {
   "betterAuth.oauthIntrospect": betterAuth(100, 60, "OAuth provider, /oauth2/introspect"),
   "betterAuth.oauthRevoke": betterAuth(30, 60, "OAuth provider, /oauth2/revoke"),
   "betterAuth.oauthRegister": betterAuth(5, 60, "OAuth provider, /oauth2/register"),
+  "betterAuth.oauthUserinfo": betterAuth(60, 60, "OAuth provider, /oauth2/userinfo"),
   "connector.ip": { per: "ip", ...CONNECTOR_IP_LIMIT, source: "CONNECTOR_IP_LIMIT" },
   "connector.grant": { per: "grant", limit: MCP_RATE_LIMIT, windowMs: MINUTE_MS, source: "MCP_RATE_LIMIT" },
   "form.waitlist": {
@@ -368,6 +369,7 @@ export const CALL_LIMITS: Record<string, CallEntry> = {
   "/api/auth/oauth2/token": { kind: "connector", limits: ["betterAuth.oauthToken"] },
   "/api/auth/oauth2/introspect": { kind: "connector", limits: ["betterAuth.oauthIntrospect"] },
   "/api/auth/oauth2/revoke": { kind: "connector", limits: ["betterAuth.oauthRevoke"] },
+  "/api/auth/oauth2/userinfo": { kind: "connector", limits: ["betterAuth.oauthUserinfo"] },
   "/api/auth/oauth2/register": {
     kind: "connector",
     limits: ["auth.connectorRegisterIp", "betterAuth.oauthRegister"],
@@ -392,6 +394,11 @@ export const CALL_LIMITS: Record<string, CallEntry> = {
     unlimited: "static metadata, no database work",
   },
   "/.well-known/oauth-authorization-server": {
+    kind: "connector",
+    limits: [],
+    unlimited: "static metadata, no database work",
+  },
+  "/.well-known/openid-configuration": {
     kind: "connector",
     limits: [],
     unlimited: "static metadata, no database work",
