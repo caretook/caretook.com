@@ -69,6 +69,8 @@ const appRoutes = [
   route("join/:code", "routes/account/join/route.tsx"),
   // The page that asks for the code and opens it.
   route("join", "routes/account/join/code/route.tsx"),
+  // Caretook's terms, before anything else, for an account made through an app that owes them.
+  route("agree", "routes/account/agree/route.tsx"),
 ];
 
 // Web-only: marketing, auth callbacks, anything needing server loaders.

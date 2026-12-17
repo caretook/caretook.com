@@ -32,7 +32,7 @@ import { textOf } from "~/lib/i18n/text";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { AuthCard, ErrorMessage, StatusMessage } from "../AuthCard";
-import { LegalAgreement } from "../LegalAgreement";
+import { LegalBox } from "../LegalAgreement";
 import { invitedLine, inviteTitle, inviteView, isLink, joinLabel, roleMeaning } from "./invitePage";
 import { LEGAL_REQUIRED_MESSAGE } from "@caretook/data/domain";
 import { isNetworkError } from "~/lib/sync/networkError";
@@ -444,20 +444,6 @@ const pick = (data: ActionData | undefined, intent: string) =>
   data?.intent === intent ? data.error : undefined;
 const pickLegal = (data: ActionData | undefined, intent: string) =>
   data?.intent === intent ? data.legalIssue : undefined;
-
-function LegalBox({ error }: { error?: string }) {
-  return (
-    <CheckField
-      className="mt-3 text-sm"
-      name="legal"
-      required
-      nativeRequired
-      error={error}
-      data-legal-box=""
-      label={<LegalAgreement />}
-    />
-  );
-}
 
 function SignUpForm({
   page,

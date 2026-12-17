@@ -35,6 +35,16 @@ export const auth = defineNamespace("auth", {
     invalidTitle: "This sign-in can’t continue",
     invalid: "The link has expired, or the app isn’t available. Start signing in again from the app.",
   },
+  // Caretook's terms, asked once of an account made through an app, before anything else in Caretook.
+  agree: {
+    title: "Caretook’s terms · Caretook",
+    heading: "Caretook’s terms",
+    intro: "Your account was made through another app. Before you use Caretook, read and agree to its terms.",
+    continue: "Continue",
+    continuing: "Continuing…",
+    signOut: "Sign out",
+    signingOut: "Signing out…",
+  },
   twoFactor: {
     ask: "Your account asks for a second step. Type the 6-digit code from your authenticator app.",
     askBackup: "Type one of the backup codes you saved when you turned on two-factor sign-in.",
