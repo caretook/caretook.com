@@ -16,6 +16,10 @@ export const auth = defineNamespace("auth", {
     code: "Code",
     resend: "Send a new link and code",
   },
+  appBrand: {
+    logoAlt: "{{name}} logo",
+    account: "This is a Caretook account. It works in Caretook too.",
+  },
   twoFactor: {
     ask: "Your account asks for a second step. Type the 6-digit code from your authenticator app.",
     askBackup: "Type one of the backup codes you saved when you turned on two-factor sign-in.",

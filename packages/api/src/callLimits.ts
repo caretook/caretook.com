@@ -268,6 +268,7 @@ export const CALL_LIMITS: Record<string, CallEntry> = {
   "public.waitlist.join": publicRpc("form.waitlist"),
   "public.contact.send": publicRpc("form.contact"),
   "public.announcement": publicRpc(),
+  "app.bySlug": publicRpc(),
   "search.query": signedIn,
   "connector.listMine": signedIn,
   "connector.listForGroup": signedIn,
