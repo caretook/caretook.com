@@ -229,7 +229,7 @@ describe("a report sent again", () => {
 describe("a person's own reports", () => {
   it("are in their download, without the picture, and no one else's", async () => {
     const [me, other] = [await createUser("pr-mine"), await createUser("pr-other")];
-    const mine = draft({ message: "Mine to keep", picture: jpeg() });
+    const mine = draft({ message: "Mine to keep", picture: jpeg(), mayEmail: true });
     ok(await send(me, mine));
     ok(await send(other, draft({ message: "Someone else's" })));
 
@@ -240,6 +240,7 @@ describe("a person's own reports", () => {
         message: "Mine to keep",
         details,
         hasPicture: true,
+        mayEmail: true,
         status: "new",
         createdAt: expect.any(String) as unknown,
         updatedAt: expect.any(String) as unknown,

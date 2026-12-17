@@ -38,10 +38,10 @@
 
 ## Limits
 
-From `CALL_LIMITS` (`src/callLimits.ts`). Tests fail on a call missing, unlimited or gone (`.int`), or on `betterAuth.*` or HTTP entries drifting from the auth config, `routes.ts` or the BA pin. **New calls add one.** Per user · per IP · other. BA: Better Auth's per-IP rule.
+From `CALL_LIMITS` (`callLimits.ts`). Tests fail on a call missing, unlimited or gone, or on `betterAuth.*` or HTTP entries drifting from the auth config, `routes.ts` or the BA pin. **New calls add one.** User · IP · other. BA: Better Auth's per-IP rule.
 
 - `me` `account.deleteBlockers` `careGroup` `timeline` `joinRequest` `admin` `search` `connector` `calendars`, the rest of `invite`: 300/min · 6,000/min
-- `account.export` `careGroup.export` (shared), `account.delete`, `problemReports.send`: 10/h · 6,000/min
+- `account.export` `careGroup.export` (shared), `account.delete`, `problemReports.send`: 10/h · 6,000/min; `demo.joinWaitlist`: 5/h · 6,000/min
 - `invite.createEmail` `resend` (shared), `accept`: 30/h · 6,000/min; `sync.upload`: 600/min · 6,000/min
 - `invite.preview` `decline` `undoDecline`, `accessCode`, `public.announcement`: · 120/min; `public.waitlist` `contact`: · 120/min, 10/min a form; `invite.signUp` `accessCode.signUp`: · 120/min, 10/h · 20/h a domain, 30/h a link
 - `/api/auth/sign-in/magic-link`: · BA 5/min · 5/h an address (`magic-link/verify`: BA 5/min); `sign-in/email-otp`: · BA 3/min · 10/h an address

@@ -3,17 +3,17 @@ import type { Tx } from "../db";
 import type { Candidate, CopyRule, DateMover, DateRule, LocalId, TemplateRow } from "./demoCopyRegistry";
 
 import { randomBytes, randomUUID } from "node:crypto";
-import { sql } from "drizzle-orm";
+import { inArray, sql } from "drizzle-orm";
 import { SYSTEM_USER } from "../constants";
-import { withTransaction } from "../db";
-import { careGroupMemberSchema, FALLBACK_TIME_ZONE } from "../db/schema";
+import { getDb, withTransaction } from "../db";
+import { careGroupMemberSchema, FALLBACK_TIME_ZONE, groupFileKeySchema } from "../db/schema";
 import { deleteOrder, references } from "../db/deleteOrder";
 import { BASICS_GROUP_ID, DEV_GROUP_ID } from "../db/seeds/templateGroupIds";
 import { dayInZone } from "../domain/core/zonedDay";
 import { daysBetween, moveDate, moveInstant, moveRule } from "../domain/demo/dateShift";
 import { FILE_KEY_BYTES, sealedIdOf, unwrapFileKey, wrapFileKey } from "../domain/documents";
 import { isError, newError } from "../errors";
-import { keyService } from "../files";
+import { type KeyService, keyService } from "../files";
 import {
   DEMO_COPY_REGISTRY,
   DEMO_GROUP_DATES,
@@ -38,6 +38,8 @@ import {
 // Documents share the template's stored bytes: a copy group gets its own file
 // key, each document's file key is wrapped again with it under the copy's id,
 // and the copy names the id the bytes were sealed under. No bytes are read.
+// The key service is called only before the copy's transaction (`copyKeys`),
+// never while it is open.
 
 /** The template groups, in the order `copyFor` returns their copies. */
 export const TEMPLATE_GROUP_IDS = { bells: DEV_GROUP_ID, basics: BASICS_GROUP_ID } as const;
@@ -128,6 +130,7 @@ const idMap = (
   rows: { table: string; row: TemplateRow }[],
   registry: Readonly<Record<string, CopyRule>>,
   moverFor: (table: string, row: TemplateRow) => DateMover,
+  fixed: ReadonlyMap<string, string>,
 ) => {
   const byId = new Map<string, { table: string; row: TemplateRow }>();
   const locals = new Map<string, LocalId & { move: DateMover }>();
@@ -143,7 +146,7 @@ const idMap = (
       }
   }
 
-  const memo = new Map<string, string>();
+  const memo = new Map<string, string>(fixed);
   const working = new Set<string>();
   const build = (id: string, candidates: readonly Candidate[], move: DateMover) => {
     const found = builder(id, candidates);
@@ -242,39 +245,88 @@ type Rekey = (table: string, template: TemplateRow, copy: TemplateRow) => Templa
 
 const keyUnavailable = (cause?: unknown) => newError({ code: "demoCopyService:keyUnavailable", cause });
 
+type GroupKeys = {
+  /** The template's wrapped key these were made from. */
+  wrapped: string;
+  from: Uint8Array<ArrayBuffer>;
+  to: Uint8Array<ArrayBuffer>;
+  /** `to`, wrapped by the key service for the copy group. */
+  wrappedTo: string;
+};
+
+/** A copy's group ids and group keys, made by `copyKeys` before its transaction. */
+export type CopyKeys = {
+  /** Each template group's id to its copy's. */
+  groups: ReadonlyMap<string, string>;
+  /** Each template group with a file key: its keys. */
+  keys: ReadonlyMap<string, GroupKeys>;
+};
+
 /**
- * How the copy's group file keys and documents are keyed: each template
- * group's key unwrapped, and a fresh one made and wrapped (the key service,
- * with the copy group's id) for its copy; each document's file key unwrapped
- * with the template group's key under the template's id and wrapped with the
- * copy group's key under the copy's id, the copy's `sealed_as` naming the id
- * its stored bytes were sealed under. Store keys and sizes stay. A key that
- * won't open, or no key service, refuses (`demoCopyService:keyUnavailable`).
+ * The key-service half of a copy, run before its transaction opens so no
+ * transaction waits on the key service: picks each copy group's id, and for
+ * each template group with a file key unwraps it and wraps a fresh key for
+ * its copy (`documentService.groupKey` likewise wraps between transactions).
+ * Writes nothing, so a refusal or failure here leaves no copy. A key that
+ * won't open, or no key service while a template has a key, refuses
+ * (`demoCopyService:keyUnavailable`).
+ */
+export const copyKeys = async (
+  keys: KeyService | null = keyService(),
+): Promise<CopyKeys | ReturnType<typeof keyUnavailable>> => {
+  const templates: string[] = Object.values(TEMPLATE_GROUP_IDS);
+  const groups = new Map(templates.map((id) => [id, randomUUID()] as const));
+  const rows = await getDb()
+    .select({ groupId: groupFileKeySchema.groupId, wrappedKey: groupFileKeySchema.wrappedKey })
+    .from(groupFileKeySchema)
+    .where(inArray(groupFileKeySchema.groupId, templates));
+  const made = new Map<string, GroupKeys>();
+  if (!rows.length) return { groups, keys: made };
+  if (!keys) return keyUnavailable();
+  try {
+    for (const { groupId, wrappedKey } of rows) {
+      const from = new Uint8Array(await keys.unwrap(wrappedKey, groupId));
+      const to = new Uint8Array(randomBytes(FILE_KEY_BYTES));
+      made.set(groupId, {
+        wrapped: wrappedKey,
+        from,
+        to,
+        wrappedTo: await keys.wrap(to, groups.get(groupId)!),
+      });
+    }
+  } catch (cause) {
+    return keyUnavailable(cause);
+  }
+  return { groups, keys: made };
+};
+
+/**
+ * How the copy's group file keys and documents are keyed, from `copyKeys`'
+ * keys: each copy group's key wrapped for it; each document's file key
+ * unwrapped with the template group's key under the template's id and wrapped
+ * with the copy group's key under the copy's id (no key service), the copy's
+ * `sealed_as` naming the id its stored bytes were sealed under. Store keys and
+ * sizes stay. A template key that isn't the one `copyKeys` opened, or a file
+ * key that won't open, refuses (`demoCopyService:keyUnavailable`).
  */
 const documentKeys = async (
   rows: { table: string; row: TemplateRow }[],
   idOf: (id: string) => string,
+  prepared: CopyKeys,
 ): Promise<Rekey | ReturnType<typeof keyUnavailable>> => {
   const groupKeys = rows.filter((r) => r.table === "group_file_key").map((r) => r.row);
   const documents = rows.filter((r) => r.table === "recipient_document").map((r) => r.row);
   if (!groupKeys.length && !documents.length) return (_, __, copy) => copy;
-  const keys = keyService();
-  if (!keys) return keyUnavailable();
 
-  const byGroup = new Map<string, { from: Uint8Array<ArrayBuffer>; to: Uint8Array<ArrayBuffer> }>();
-  const wrappedGroup = new Map<string, string>();
+  for (const row of groupKeys)
+    if (prepared.keys.get(String(row.group_id))?.wrapped !== row.wrapped_key) return keyUnavailable();
   const wrappedFile = new Map<string, string>();
   try {
-    for (const row of groupKeys) {
-      const template = String(row.group_id);
-      const from = new Uint8Array(await keys.unwrap(String(row.wrapped_key), template));
-      const to = new Uint8Array(randomBytes(FILE_KEY_BYTES));
-      byGroup.set(template, { from, to });
-      wrappedGroup.set(template, await keys.wrap(to, idOf(template)));
-    }
     for (const row of documents) {
       const id = idOfRow(row);
-      const group = byGroup.get(String(row.group_id));
+      const group = groupKeys.some((g) => g.group_id === row.group_id)
+        ? prepared.keys.get(String(row.group_id))
+        : undefined;
       if (!group) return keyUnavailable();
       const fileKey = await unwrapFileKey(group.from, String(row.wrapped_key), id);
       wrappedFile.set(id, await wrapFileKey(group.to, fileKey, idOf(id)));
@@ -285,7 +337,7 @@ const documentKeys = async (
 
   return (table, template, copy) => {
     if (table === "group_file_key")
-      return { ...copy, wrapped_key: wrappedGroup.get(String(template.group_id)) };
+      return { ...copy, wrapped_key: prepared.keys.get(String(template.group_id))?.wrappedTo };
     if (table === "recipient_document")
       return {
         ...copy,
@@ -309,12 +361,13 @@ const documentKeys = async (
  * Refuses when a table with a `group_id` column has no registry entry
  * (`demoCopyService:unlisted`), a template group is missing
  * (`demoCopyService:noTemplate`), or its documents can't be keyed for the copy
- * (`demoCopyService:keyUnavailable`). Key-service calls run inside the
- * transaction.
+ * (`demoCopyService:keyUnavailable`, also when a template's key changed
+ * since `copyKeys`). The copies' group ids and keys are `keys`', made by
+ * `copyKeys` before the transaction; nothing here calls the key service.
  */
 export const copyFor = (
   tx: Tx,
-  { userId, now = Date.now() }: { userId: string; now?: number },
+  { userId, keys, now = Date.now() }: { userId: string; keys: CopyKeys; now?: number },
   registry: Readonly<Record<string, CopyRule>> = DEMO_COPY_REGISTRY,
 ) =>
   withTransaction(
@@ -380,8 +433,8 @@ export const copyFor = (
         return shift ? moverOf(shift.days, zoneOf(row, shift.zone)) : UNMOVED;
       };
 
-      const { idOf, copyRow } = idMap(kept, registry, moverFor);
-      const rekey = await documentKeys(kept, idOf);
+      const { idOf, copyRow } = idMap(kept, registry, moverFor, keys.groups);
+      const rekey = await documentKeys(kept, idOf, keys);
       if (isError(rekey)) return rekey;
       for (const table of insertOrder) {
         const copies = kept

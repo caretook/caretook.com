@@ -26,9 +26,12 @@ const sender = {
   name: "Robin Lindqvist",
   email: "robin@example.com",
 };
-const row = (id: string, status: ProblemReportStatus, hasPicture = false): Row => ({
+/** How the server sends a sender who didn't say they may be emailed. */
+const maskedSender = { id: sender.id, name: "Robin Lindqvist", email: "r•••@e•••.com" };
+const row = (id: string, status: ProblemReportStatus, hasPicture = false, mayEmail = true): Row => ({
   id,
-  sender,
+  sender: mayEmail ? sender : maskedSender,
+  mayEmail,
   hasPicture,
   status,
   createdAt: "2026-12-10T10:00:00.000Z",
@@ -40,7 +43,9 @@ const NEW_WITH_PICTURE = "5a7d0c00-0000-4000-8000-00000000b001";
 const NEW_PLAIN = "5a7d0c00-0000-4000-8000-00000000b002";
 const LOOKING = "5a7d0c00-0000-4000-8000-00000000b003";
 const DONE = "5a7d0c00-0000-4000-8000-00000000b004";
+const NO_EMAIL = "5a7d0c00-0000-4000-8000-00000000b005";
 const STORED: Row[] = [
+  row(NO_EMAIL, "looking", false, false),
   row(NEW_WITH_PICTURE, "new", true),
   row(NEW_PLAIN, "new"),
   row(LOOKING, "looking"),
@@ -176,6 +181,21 @@ describe("/admin/reports/:reportId", () => {
     expect(of("picture")).toEqual([{ id: NEW_WITH_PICTURE }]);
     // Asking for the picture opens the report no second time.
     expect(of("open")).toHaveLength(1);
+  });
+
+  it("shows a sender who didn't say they may be emailed as sent, masked, with no mailto", async () => {
+    const { device } = open(`/admin/reports/${NO_EMAIL}`);
+    const { screen } = await device;
+    await expect.element(screen.getByText(/The save button froze/)).toBeVisible();
+    await expect.element(screen.getByText(maskedSender.email, { exact: false })).toBeVisible();
+    expect(document.querySelector("a[href^='mailto:']")).toBeNull();
+    expect(document.querySelector("[data-report-may-email]")?.getAttribute("data-report-may-email")).toBe(
+      "no",
+    );
+    // The sender's account page stays the way to them.
+    await expect
+      .element(screen.getByRole("link", { name: maskedSender.name }))
+      .toHaveAttribute("href", expect.stringContaining(sender.id) as string);
   });
 
   it("offers no picture when the report has none", async () => {

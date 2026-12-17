@@ -13,7 +13,7 @@ export const layoutContent = {
     homeLabel: "Caretook home",
     signIn: "Sign in",
     waitlist: "Join the waitlist",
-    demo: "View a demo",
+    demo: "Try a demo",
     menu: "Menu",
     navLabel: "Main",
   },

@@ -1,6 +1,6 @@
 import type { Language } from "@caretook/data/language";
 
-// The demo app's waitlist button and dialog, in each language. Kept here, not in
+// The demo app's waitlist button, dialog and nudge, in each language. Kept here, not in
 // a catalog, so no other build holds these words: a catalog's English ships with
 // the app frame and its Spanish in the app's text chunk, on every build. `email`
 // is the visitor's own address, shown as it is.
@@ -17,6 +17,7 @@ export type DemoWaitlistText = {
   joining: string;
   done: AroundAddress;
   failed: string;
+  nudge: string;
 };
 
 const en: DemoWaitlistText = {
@@ -34,6 +35,8 @@ const en: DemoWaitlistText = {
   joining: "Joining…",
   done: (email: string) => ["You're on the waitlist. We'll send news to ", email, " when Caretook opens."],
   failed: "That didn't work: you're not on the waitlist yet. Try again in a moment.",
+  /** The toast after ten minutes of use; its button is `join`. */
+  nudge: "Want to hear when Caretook opens?",
 };
 
 const es: DemoWaitlistText = {
@@ -53,6 +56,7 @@ const es: DemoWaitlistText = {
     " cuando Caretook abra.",
   ],
   failed: "No funcionó: todavía no estás en la lista de espera. Vuelve a intentarlo en un momento.",
+  nudge: "¿Quieres saber cuándo abre Caretook?",
 };
 
 export const DEMO_WAITLIST_TEXT: Record<Language, DemoWaitlistText> = { en, es };

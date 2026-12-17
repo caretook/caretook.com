@@ -39,9 +39,12 @@ describe("homeContent", () => {
     expect(lead.split(/\s+/).length).toBeLessThanOrEqual(30);
   });
 
-  it("offers both calls to action: the waitlist and an access code", () => {
+  it("offers three calls to action: the waitlist, the demo, then an access code", () => {
     expect(homeContent.hero.primary.href).toBe(MARKETING_LINKS.waitlist);
-    expect(homeContent.hero.secondary?.href).toBe(MARKETING_LINKS.join);
+    for (const { hero } of [homeContent, homeContentEs]) {
+      expect(hero.secondary.href).toBe(MARKETING_LINKS.demo);
+      expect(hero.tertiary.href).toBe(MARKETING_LINKS.join);
+    }
     // The waitlist link's hash is what opens the dialog.
     expect(MARKETING_LINKS.waitlist).toBe(`/#${homeContent.waitlist.id}`);
   });

@@ -57,7 +57,7 @@ function DemoHeader() {
 }
 
 /**
- * The marketing header: the wordmark, the header pages, Sign in, View a demo and Join the waitlist (left out when
+ * The marketing header: the wordmark, the header pages, Sign in, Try a demo and Join the waitlist (left out when
  * `waitlist` is false), in the page's
  * language (a page not written in it is linked at its English address; the browser's language picks the page, there is no switch). Below `md` the pages and Sign in move into a disclosure menu: a
  * button with `aria-expanded` that slides and fades open a panel under the

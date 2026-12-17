@@ -93,6 +93,12 @@ test.each([360, 1280])(
         expect(new Set([...words.getClientRects()].map((r) => r.top)).size, "one line of text").toBe(1);
         expect(el.scrollWidth, "label fits").toBeLessThanOrEqual(el.clientWidth);
       }
+      // The access code is a text link on its own line under them.
+      const code = [...(section?.querySelectorAll("a") ?? [])].find(
+        (el) => el.textContent === homeContent.hero.tertiary.label,
+      );
+      expect(box(code)?.top ?? 0, "under the buttons").toBeGreaterThanOrEqual(a?.bottom ?? Infinity);
+      expect(code?.classList.contains("btn"), "not a button").toBe(false);
     }
   },
 );
@@ -179,15 +185,15 @@ test("on a phone the old section links land at the tour, and the story and the p
   expect(scrollsSideways(), "no horizontal scroll").toBe(false);
 });
 
-// Spanish at the narrowest width: its long access-code button wraps instead of pushing the page sideways.
+// Spanish at the narrowest width: its long buttons wrap instead of pushing the page sideways.
 test("/es at 360: no sideways scroll, and the hero's and the story's links go to the Spanish About page", async () => {
   const { screen } = await openMarketing("/es", { width: 360 });
   await expect.element(screen.getByRole("heading", { level: 1 })).toBeVisible();
   expect(scrollsSideways(), "no horizontal scroll").toBe(false);
   const code = [...(heroSection()?.querySelectorAll("a") ?? [])].find(
-    (a) => a.textContent === homeContentEs.hero.secondary.label,
+    (a) => a.textContent === homeContentEs.hero.tertiary.label,
   );
-  expect(code && box(code)?.right, "the button stays on the screen").toBeLessThanOrEqual(360);
+  expect(code && box(code)?.right, "the link stays on the screen").toBeLessThanOrEqual(360);
   const founders = screen.getByRole("link", { name: homeContentEs.hero.lockup.link.join(" "), exact: true });
   await expect.element(founders).toBeVisible();
   expect(hrefOf(founders.element())).toBe("/es/about#who");
