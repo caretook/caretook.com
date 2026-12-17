@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { renderInRouter } from "../../../../../test/device";
-import { found } from "../../../../../test/found";
 import { FLAGS_KEY } from "~/lib/app-shell/flags";
 import { applyLanguage } from "~/lib/i18n/language";
 import { FlagSwitches } from "./FlagSwitches";
@@ -30,7 +29,7 @@ afterEach(() => {
 describe("the Flags switches", () => {
   test("lists each flag on; unchecking stores false and marks it; checking again drops both; Reset clears all", async () => {
     await renderInRouter(<FlagSwitches registry={REGISTRY} />);
-    await found(() => document.body.textContent?.includes("The first made-up feature"));
+    await expect.element(page.getByText("The first made-up feature")).toBeVisible();
     await expect.element(box("test-alpha")).toBeChecked();
     await expect.element(box("test-beta")).toBeChecked();
     expect(marks()).toHaveLength(0);
@@ -56,15 +55,15 @@ describe("the Flags switches", () => {
 
   test("an empty registry shows the empty state", async () => {
     await renderInRouter(<FlagSwitches registry={{}} />);
-    await found(() => document.body.textContent?.includes("There are no flags right now."));
+    await expect.element(page.getByText("There are no flags right now.")).toBeVisible();
   });
 
   test("the words come from the catalog: Spanish renders Spanish", async () => {
     await applyLanguage("es");
     await renderInRouter(<FlagSwitches registry={REGISTRY} />);
-    await found(() => document.body.textContent?.includes("Solo se guarda en este dispositivo"));
+    await expect.element(page.getByText("Solo se guarda en este dispositivo")).toBeVisible();
     await userEvent.click(box("test-alpha"));
-    await found(() => document.body.textContent?.includes("Cambiado en este dispositivo"));
+    await expect.element(page.getByText("Cambiado en este dispositivo")).toBeVisible();
     expect(document.body.textContent).toContain("Restablecer todo");
   });
 });
