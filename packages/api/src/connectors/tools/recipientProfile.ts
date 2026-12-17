@@ -1,4 +1,5 @@
 import {
+  careRecipientHomeService,
   conditionSinceWords,
   isError,
   providerService,
@@ -20,15 +21,20 @@ export const allergyWords = (a: { substance: string; reaction: string | null; se
 
 /**
  * The care recipient's medical basics: names, age (never the birthday),
- * pronouns, language, code status, blood type, the note for helpers,
- * allergies and conditions (with the providers' names). Their phones, email, address, insurance and emergency contacts
- * are never part of it.
+ * pronouns, language, the City, State they live in, code status, blood type,
+ * the note for helpers, allergies and conditions (with the providers' names).
+ * Their phones, email, street address, ZIP, insurance and emergency contacts
+ * are never part of it. The City, State is read only when the grant's consent
+ * named it (`homeAllowed`); otherwise the text says how to share it.
  */
+const HOME_NOT_SHARED =
+  "The city and state aren't shared with this connection, which was made before Caretook asked. To share them, disconnect this assistant in Caretook (Settings, Devices) and connect it again.";
+
 export const recipientProfile = defineTool({
   name: "recipient_profile",
   title: "Care recipient profile",
   description:
-    "The care recipient's profile: name and preferred name, age (not the birthday), pronouns, primary language, code status, blood type, the note for helpers, allergies (id, substance, reaction, severity, or that no known allergies is recorded), and conditions (id, name, active or resolved, since, note, who diagnosed it and which providers manage it by name, active first, or that no known conditions is recorded). Contact details and insurance are not available.",
+    "The care recipient's profile: name and preferred name, age (not the birthday), pronouns, primary language, the city and state they live in (never the street address or ZIP), code status, blood type, the note for helpers, allergies (id, substance, reaction, severity, or that no known allergies is recorded), and conditions (id, name, active or resolved, since, note, who diagnosed it and which providers manage it by name, active first, or that no known conditions is recorded). Contact details and insurance are not available.",
   scope: "read",
   input: z.object({}),
   annotations: READ_ANNOTATIONS,
@@ -38,6 +44,11 @@ export const recipientProfile = defineTool({
     const { recipient, timeZone } = loaded;
     if (!recipient)
       return { text: "No care recipient is set up for this group.", structured: { recipient: null } };
+
+    const livesIn = ctx.homeAllowed
+      ? await careRecipientHomeService.getPlace(asMember(ctx), ctx.groupId)
+      : null;
+    if (isError(livesIn)) return livesIn;
 
     const allergies = await recipientAllergyService.list(asMember(ctx), { groupId: ctx.groupId });
     if (isError(allergies)) return allergies;
@@ -77,6 +88,7 @@ export const recipientProfile = defineTool({
       age: recipientAge(recipient.dateOfBirth, ctx.now, timeZone),
       pronouns: recipient.pronouns,
       primaryLanguage: recipient.primaryLanguage,
+      livesIn,
       codeStatus: recipient.codeStatus,
       bloodType: recipient.bloodType,
       noteForHelpers: recipient.notes,
@@ -97,6 +109,7 @@ export const recipientProfile = defineTool({
       ...[
         profile.pronouns && `Pronouns: ${profile.pronouns}`,
         profile.primaryLanguage && `Language: ${profile.primaryLanguage}`,
+        ctx.homeAllowed ? profile.livesIn && `Lives in: ${profile.livesIn}` : HOME_NOT_SHARED,
         profile.codeStatus && `Code status: ${profile.codeStatus}`,
         profile.bloodType && `Blood type: ${profile.bloodType}`,
         profile.noteForHelpers && `Note for helpers: ${profile.noteForHelpers}`,
