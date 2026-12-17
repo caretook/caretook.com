@@ -3,6 +3,8 @@ import type { ValidatedToken } from "@caretook/data";
 
 import { getOAuthProviderApi, oauthProvider, verifyOAuthQueryParams } from "@better-auth/oauth-provider";
 import { createAuthEndpoint } from "better-auth/api";
+import { getDb, staffCan, userSchema } from "@caretook/data";
+import { eq } from "drizzle-orm";
 import {
   OAUTH_SCOPES,
   oauthAccessTokenSchema,
@@ -26,7 +28,9 @@ import {
 //   - The login step and the consent step are both /connect: it sends the
 //     member to /sign-in?redirectTo=… first, then shows our consent page
 //     (one group, the scope, the consent text).
-//   - No session-backed client admin: registration is the only way in.
+//   - No session-backed client admin over HTTP: registration is the only way
+//     in for assistants. Server side, staff who may manage registered apps
+//     create, update and rotate those apps' clients (registeredApps.ts).
 
 /** Our consent page, which is also where the plugin sends a signed-out member. */
 export const CONNECT_PAGE = "/connect";
@@ -59,11 +63,36 @@ export const CONNECTOR_DISABLED_PATHS = [
   "/admin/oauth2/resources",
 ];
 
+/** The identity scopes a registered app's client holds (OpenID Connect). */
+export const APP_CLIENT_SCOPES = ["openid", "profile", "email"] as const;
+
+/** The one owner of every registered app's client, so any staff member who may manage apps manages each. */
+export const APP_CLIENT_REFERENCE = "registered-apps";
+
+/** The client actions staff may take, server side only (the paths stay off over HTTP). */
+const STAFF_CLIENT_ACTIONS: readonly string[] = ["create", "update", "rotate"];
+
+/** Whether `userId`'s account, read live, may manage registered apps. */
+const mayManageApps = async (userId: string) => {
+  const [row] = await getDb()
+    .select({ role: userSchema.role, disabledAt: userSchema.disabledAt })
+    .from(userSchema)
+    .where(eq(userSchema.id, userId))
+    .limit(1);
+  return Boolean(row && !row.disabledAt && staffCan([row.role], "apps.manage"));
+};
+
 /** The OAuth provider plugin, configured for connectors. `origin` is BETTER_AUTH_URL. */
 export const connectorOAuthProvider = (origin: string) => {
   const resource = mcpResourceUrl(origin);
   return oauthProvider({
-    scopes: [...OAUTH_SCOPES],
+    // The identity scopes are only for registered apps' clients, which staff
+    // make server side: assistants register with, and discovery advertises,
+    // the connector scopes alone.
+    scopes: [...OAUTH_SCOPES, ...APP_CLIENT_SCOPES],
+    clientRegistrationDefaultScopes: [...OAUTH_SCOPES],
+    clientRegistrationAllowedScopes: [...OAUTH_SCOPES],
+    advertisedMetadata: { scopes_supported: [...OAUTH_SCOPES] },
     loginPage: CONNECT_PAGE,
     consentPage: CONNECT_PAGE,
     grantTypes: ["authorization_code", "refresh_token"],
@@ -77,7 +106,9 @@ export const connectorOAuthProvider = (origin: string) => {
     disableJwtPlugin: true,
     resources: [{ identifier: resource, name: "Caretook" }],
     clientRegistrationDefaultResources: [resource],
-    clientPrivileges: () => false,
+    clientPrivileges: async ({ action, user }) =>
+      !!user && STAFF_CLIENT_ACTIONS.includes(action) && (await mayManageApps(user.id)),
+    clientReference: () => APP_CLIENT_REFERENCE,
     resourcePrivileges: () => false,
   });
 };

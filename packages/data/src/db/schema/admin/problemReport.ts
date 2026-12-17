@@ -2,7 +2,7 @@ import type { InferInsertModel, InferSelectModel } from "drizzle-orm";
 import type { ProblemReportDetails } from "../../../domain/admin/problemReportRules";
 
 import { sql } from "drizzle-orm";
-import { check, index, integer, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { boolean, check, index, integer, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import { PROBLEM_MESSAGE_MAX, PROBLEM_REPORT_STATUSES } from "../../../domain/admin/problemReportRules";
 import { userSchema } from "../auth/user";
 import { audits, enumCheck, id, timestamps } from "../core/columns";
@@ -11,7 +11,9 @@ import { audits, enumCheck, id, timestamps } from "../core/columns";
 // show health information, so the table is the system's only (see
 // PERMISSIONS): reached through its services, kept out of personal database
 // access, never synced. A report goes with its sender's account. No address,
-// name or IP is stored: staff see the sender from the account.
+// name or IP is stored: staff see the sender from the account, the address
+// masked unless the sender said they may be emailed (`mayEmail`). The one
+// exception is `keptEmail`, below.
 export const problemReportSchema = pgTable(
   "problem_report",
   {
@@ -26,6 +28,11 @@ export const problemReportSchema = pgTable(
     details: jsonb("details").$type<ProblemReportDetails>().notNull(),
     // The JPEG's base64, sealed for this report's id (problemReportService); null without one.
     pictureSealed: text("picture_sealed"),
+    // The sender ticked "You can send me an email to discuss this problem".
+    mayEmail: boolean("may_email").notNull().default(false),
+    // The sender's address, kept when a demo reset removes their account
+    // (resetStaging.ts): only for a report with `mayEmail`, null otherwise.
+    keptEmail: text("kept_email"),
     status: text("status", { enum: PROBLEM_REPORT_STATUSES }).notNull().default("new"),
     // Set exactly while the status is done (the check holds it).
     closedAt: timestamp("closed_at", { precision: 3, mode: "string", withTimezone: true }),
@@ -41,6 +48,7 @@ export const problemReportSchema = pgTable(
       "problem_report_message_check",
       sql`char_length(${t.message}) BETWEEN 1 AND ${sql.raw(String(PROBLEM_MESSAGE_MAX))}`,
     ),
+    check("problem_report_kept_email_check", sql`${t.keptEmail} IS NULL OR ${t.mayEmail}`),
     check("problem_report_closed_check", sql`(${t.status} = 'done') = (${t.closedAt} IS NOT NULL)`),
   ],
 );

@@ -1,3 +1,4 @@
+import { layoutContentEs } from "../layout/content.es";
 import type { Translated } from "../sections/types";
 import type { FeaturesContent } from "./content";
 
@@ -6,7 +7,7 @@ import { waitlistPath, MARKETING_LINKS } from "../site/pages";
 /**
  * Features in Spanish (neutral Latin American, "tú"; the glossary in
  * `packages/data/src/i18n/GLOSSARY.md`). A draft: reviewed: false. Jot is never
- * translated. The pictures show the English app: alt text says what each shows.
+ * translated. The pictures show the app in Spanish (the sample entries stay English).
  */
 export const contentEs = {
   meta: {
@@ -36,7 +37,7 @@ export const contentEs = {
           ],
           image: {
             name: "timeline-rows",
-            alt: "La cronología de Grandma Edie en un teléfono: la tarjeta de Hoy con su última presión arterial, el próximo evento, los medicamentos de la noche y una tarea vencida, y después los registros de hoy: una nota del almuerzo, dolor de rodilla, fisioterapia y una medición de presión arterial.",
+            alt: "La cronología de Grandma Edie en un teléfono: una línea de hoy con una tarea vencida, su última presión arterial y el próximo evento, y después los registros de hoy: su grupo de caminata, un plan para el día, acetaminofén administrado, rigidez en la rodilla y los medicamentos de la mañana.",
           },
         },
         {
@@ -49,7 +50,7 @@ export const contentEs = {
           ],
           image: {
             name: "quick-entry",
-            alt: "Jot abierto en un teléfono con una línea escrita, leída como dos registros para guardar: una nota sobre caminar hasta el buzón con el andador y una medición de presión arterial de 128/76.",
+            alt: "Jot abierto en un teléfono con una línea escrita sobre caminar hasta el buzón con el andador y una presión arterial de 128/76, lista para guardarse como una nota.",
           },
         },
         {
@@ -61,7 +62,7 @@ export const contentEs = {
           ],
           image: {
             name: "symptoms",
-            alt: "La cronología de Grandma Edie en un teléfono, filtrada por síntomas: dolor de rodilla con intensidad 4 de 10 hoy, mareo con 2, fatiga y un dolor de rodilla anterior con 6, cada uno en su día.",
+            alt: "La cronología de Grandma Edie en un teléfono, filtrada por síntomas: rigidez en la rodilla con intensidad 2 de 10 hoy, confusión con 3 y dolor de rodilla con 4 ayer, y después fatiga y mareo, cada uno en su día.",
           },
         },
         {
@@ -73,7 +74,7 @@ export const contentEs = {
           ],
           image: {
             name: "vitals",
-            alt: "Todos los signos vitales más recientes abiertos sobre la cronología: presión arterial, frecuencia cardíaca, oxígeno, temperatura, evacuación intestinal, orina, sueño, peso, glucosa y frecuencia respiratoria, cada uno con cuánto tiempo hace que se tomó.",
+            alt: "La tarjeta de Hoy abierta con todos los signos vitales más recientes: presión arterial, frecuencia cardíaca, sueño, evacuación intestinal, orina, temperatura, oxígeno, glucosa, peso y frecuencia respiratoria, cada uno con cuánto tiempo hace que se tomó, sobre la cronología filtrada por signos vitales.",
           },
         },
         {
@@ -96,22 +97,58 @@ export const contentEs = {
       sections: [
         {
           id: "medications",
-          label: "Medicamentos",
-          heading: "Medicamentos y dosis",
+          label: "Hoy",
+          heading: "Lo que ya se dio y lo que sigue",
           paragraphs: [
-            "Cuando alguien más se hace cargo, puede ver en el horario compartido qué dosis ya se dieron y cuál toca después.",
+            "Consulta qué dosis tocan, cuáles ya se dieron y quién las dio. Marca toda la ronda de la mañana como dada con un solo toque.",
           ],
           image: {
             name: "medications",
-            alt: "El horario de medicamentos de hoy de Grandma Edie: los horarios de Mañana y Noche, cada uno con un botón de Todo dado, unas gotas para los ojos a la hora de dormir y acetaminofén según necesidad.",
+            alt: "El horario de medicamentos de hoy de Grandma Edie: la ronda de la mañana ya dada, con quién la dio, la de la noche a continuación con un botón de Todo dado, unas gotas para los ojos a la hora de dormir y acetaminofén según necesidad.",
+          },
+        },
+        {
+          id: "med-schedules",
+          label: "Horarios",
+          heading: "Un horario que se adapta a la vida real",
+          paragraphs: [
+            "Dos veces al día, cada seis horas o solo cuando haga falta. Caretook te avisa si es demasiado pronto para otra dosis.",
+          ],
+          image: {
+            name: "med-schedules",
+            alt: "Las rondas de medicamentos de Grandma Edie, una de cada tipo: la de la mañana y la de la noche a una hora fija, unas gotas para los ojos cada 6 horas y un medicamento para el dolor de rodilla según necesidad, hasta 4 al día y con al menos 6 horas entre dosis.",
+          },
+        },
+        {
+          id: "med-details",
+          label: "Detalles",
+          heading: "Para qué es cada uno",
+          paragraphs: [
+            "Ten juntos el motivo, quién lo recetó, la farmacia y los resurtidos que quedan, para que cualquiera pueda responder las preguntas del médico.",
+          ],
+          image: {
+            name: "med-details",
+            alt: "La página de un medicamento: metformina, con receta, mañana y noche para la diabetes tipo 2, con su alergia a la penicilina, quién lo recetó y la farmacia, cada uno con un botón para llamar, y 2 resurtidos restantes.",
+          },
+        },
+        {
+          id: "med-changes",
+          label: "Cambios",
+          heading: "Lo nuevo y lo que se suspendió",
+          paragraphs: [
+            "Cada inicio, suspensión y cambio de dosis queda en la cronología, listo para la próxima cita.",
+          ],
+          image: {
+            name: "med-changes",
+            alt: "La cronología de Grandma Edie filtrada por cambios de medicamentos: se empezó el calcio con vitamina D, se suspendió la oxibutinina por efectos secundarios y el lisinopril pasó de 5 mg a 10 mg, cada cambio en su día.",
           },
         },
       ],
     },
     {
       id: "planning",
-      heading: "Visitas y planes",
-      intro: "Ten claro quién irá a la consulta, qué dijo el médico y quién se encargará del seguimiento.",
+      heading: "Citas y planes",
+      intro: "Ten claro quién irá a la cita, qué dijo el médico y quién se encargará del seguimiento.",
       sections: [
         {
           id: "notes-together",
@@ -119,11 +156,11 @@ export const contentEs = {
           alsoAt: ["live-now"],
           heading: "Notas, escritas en conjunto",
           paragraphs: [
-            "Tú y tu hermana pueden escribir en la misma nota durante la consulta, aunque una participe por teléfono.",
+            "Tú y tu hermana pueden escribir en la misma nota durante la cita, aunque una participe por teléfono.",
           ],
           image: {
             name: "live-note",
-            alt: "Un evento titulado Family lunch at the lake, abierto en un teléfono: hoy a las 4:30 p. m. en la casa del lago, con los planes del día y, arriba, las iniciales de la otra persona que lo está escribiendo.",
+            alt: "Un evento titulado Family lunch at the lake house, abierto en un teléfono: la hora, el lugar y los planes del día y, arriba, las iniciales de la otra persona que lo está escribiendo.",
           },
         },
         {
@@ -132,11 +169,11 @@ export const contentEs = {
           alsoAt: ["calendars"],
           heading: "Un planificador compartido",
           paragraphs: [
-            "Consulta las próximas citas en tu calendario habitual. Antes de cada consulta, repasa qué ha cambiado desde la última visita con ese profesional.",
+            "Consulta las próximas citas en tu calendario habitual. Antes de cada cita, repasa qué ha cambiado desde la última vez que vieron a ese profesional.",
           ],
           image: {
             name: "planner",
-            alt: "La lista de próximos eventos del Planificador: las tareas de hoy y de mañana junto con un evento semanal de un grupo de caminata en el centro para personas mayores.",
+            alt: "La lista de próximos del Planificador, con tareas y eventos juntos: recoger víveres, fisioterapia y una cena en casa de la tía June hoy, y mañana una llamada a la farmacia y un control de cardiología, cada uno con quién se encarga.",
           },
         },
         {
@@ -148,7 +185,7 @@ export const contentEs = {
           ],
           image: {
             name: "todos",
-            alt: "La lista de tareas compartida por día: comprar víveres y recoger el andador hoy, llamar a la farmacia mañana, cada una con la persona a quien está asignada.",
+            alt: "La lista de tareas compartida por día: pedir la vacuna contra la gripe, vencida desde ayer, y después lo de hoy: víveres, focos para la luz de noche, una llamada a June y recoger el andador, cada una con la persona asignada o un botón para encargarse.",
           },
         },
         {
@@ -199,11 +236,11 @@ export const contentEs = {
           label: "Libreta",
           heading: "Una libreta de cuidado, para quien prefiere el papel",
           paragraphs: [
-            "La libreta impresa incluye los contactos de emergencia y una hoja semanal para marcar cada dosis a mano.",
+            "Imprime las páginas que necesites y complétalas a mano: dosis, comidas, síntomas, tareas y notas de cada cita. También incluye los contactos de emergencia y su rutina diaria.",
           ],
           image: {
             name: "booklet",
-            alt: "La hoja semanal de medicamentos de la libreta de cuidado de Grandma Edie: cada dosis de la mañana, la noche y la hora de dormir por día de la semana, con casillas para marcar dada, omitida o rechazada, y espacios para escribir la hora de un medicamento que se toma solo cuando hace falta.",
+            alt: "Cuatro páginas de la libreta de cuidado de Grandma Edie en abanico: delante, el registro del día, con filas en blanco para la hora, el dolor, la temperatura, la presión arterial, las comidas, los líquidos, los síntomas y las notas, y un recuadro para la siguiente persona; detrás, las dosis según necesidad, la hoja semanal de medicamentos y la lista de tareas.",
           },
         },
         {
@@ -215,7 +252,7 @@ export const contentEs = {
           ],
           image: {
             name: "profile",
-            alt: "El perfil de Grandma Edie: su nombre, cumpleaños y edad, grupo sanguíneo, idioma, alergias y sus afecciones con la fecha en que empezó cada una.",
+            alt: "El perfil de Grandma Edie: su nombre, cumpleaños y edad, tipo de sangre, idioma, dirección, una alergia a la penicilina y el comienzo de la lista de sus afecciones.",
           },
         },
       ],
@@ -223,7 +260,7 @@ export const contentEs = {
     {
       id: "good-to-know",
       heading: "Conviene saber",
-      intro: "Ponte al día antes de la consulta, aunque tengas poco tiempo.",
+      intro: "Ponte al día antes de una cita, aunque tengas poco tiempo.",
       sections: [
         {
           id: "offline",
@@ -246,7 +283,7 @@ export const contentEs = {
           ],
           image: {
             name: "search",
-            alt: "Resultados de la búsqueda de pressure en el grupo de cuidado de Grandma Edie: filtros por etiqueta, y después su médico de cabecera y su medicamento para la presión arterial, cada uno con su etiqueta Blood pressure.",
+            alt: "Resultados de la búsqueda de pressure en el grupo de cuidado de Grandma Edie: su médico de cabecera y su medicamento para la presión arterial, cada uno con su etiqueta Blood pressure, y después la presión alta entre sus afecciones.",
           },
         },
         {
@@ -254,11 +291,11 @@ export const contentEs = {
           label: "Asistentes de IA",
           heading: "Conecta tu propio Claude o ChatGPT",
           paragraphs: [
-            "Si un propietario del grupo lo activa, Claude o ChatGPT pueden ayudarte a preparar una consulta. El proveedor de IA recibe los datos que lee y aplica sus propias condiciones. Caretook no usa IA con tu información.",
+            "Si un propietario del grupo lo activa, Claude o ChatGPT pueden ayudarte a ponerte al día antes de una cita. El proveedor de IA recibe los datos que lee y aplica sus propias condiciones. Caretook no usa IA con tu información.",
           ],
           image: {
             name: "assistants",
-            alt: "Un chat con Claude, conectado a Caretook: al preguntarle qué cambió con Grandma Edie esta semana, responde con lo que hay en la cronología de la familia: la visita al médico, tardes de confusión, una nueva hinchazón en el tobillo, algunas buenas noticias y un resurtido que toca en unos cinco días.",
+            alt: "Un chat con Claude, conectado a Caretook: al preguntarle qué cambió con Grandma Edie esta semana, responde con lo que hay en la cronología de la familia: la cita con el médico, tardes de confusión, una nueva hinchazón en el tobillo, algunas buenas noticias y un resurtido que toca en unos cinco días.",
           },
         },
       ],
@@ -271,6 +308,7 @@ export const contentEs = {
     body: "Caretook es gratis para las familias. Únete a la lista de espera, o usa tu código de acceso si tienes uno.",
     actions: [
       { label: "Únete a la lista de espera", href: waitlistPath("es") },
+      { label: layoutContentEs.header.demo, href: MARKETING_LINKS.demo },
       { label: "¿Tienes un código de acceso?", href: MARKETING_LINKS.join },
     ],
   },

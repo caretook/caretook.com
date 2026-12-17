@@ -1,6 +1,7 @@
 import { type RouteConfig, index, layout, prefix, route } from "@react-router/dev/routes";
 
 import { isNative } from "../build-target";
+import { accountRoutes } from "./routes/accounts/routes";
 import { adminRoutes } from "./routes/admin/routes";
 import { bookletRoutes } from "./routes/app/groups/booklet/routes";
 import { entryRoutes } from "./routes/app/groups/entry/routes";
@@ -77,6 +78,7 @@ const webRoutes = [
   route("rpc/*", "routes/rpc.ts"),
   ...notificationRoutes,
   ...adminRoutes,
+  ...accountRoutes,
   ...connectorRoutes,
   ...googleCalendarRoutes,
   ...devUiRoutes,

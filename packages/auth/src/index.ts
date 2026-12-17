@@ -6,6 +6,7 @@ export * from "./config";
 export * from "./connectors";
 export * from "./connectorAuthorize";
 export * from "./connectorToken";
+export * from "./registeredApps";
 export * from "./tickets";
 export * from "./demoAccount";
 export * from "./limits";

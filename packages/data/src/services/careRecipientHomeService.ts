@@ -178,7 +178,8 @@ const homeNames = () => [
 /**
  * `places` in order, each with the recipient's home address taken out
  * (`placeWithoutHome`), for what leaves the app. The caller must see the
- * group's recipient (a non-member gets not-found); the street is read as the
+ * group (a non-member gets not-found; a member of a group with no recipient
+ * row gets `places` unchanged); the street is read as the
  * system, as a viewer may not read it, and never leaves this function.
  */
 export const withoutHomeAddress = (
@@ -193,7 +194,14 @@ export const withoutHomeAddress = (
       filter: { groupId: { type: "eq", value: groupId } },
     });
     if (isError(recipient)) return recipient;
-    if (!recipient) return newError({ code: "careRecipientService:notFound" });
+    if (!recipient) {
+      // Null means a non-member or a group with no recipient row: tell them
+      // apart by membership. A member's group has no home to take out.
+      const role = await actorRole(ctx, groupId, tx);
+      if (isError(role)) return role;
+      if (!role) return newError({ code: "careRecipientService:notFound" });
+      return [...places];
+    }
 
     const system = { authUser: SYSTEM_USER, tx };
     const home = await careRecipientHomeModel.get({

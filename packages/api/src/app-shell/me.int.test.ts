@@ -92,7 +92,7 @@ describe("me.setAvatar", () => {
     const tables = rows.map((r) => r.tablename);
     expect(tables).toEqual(
       expect.arrayContaining([
-        "user",
+        "public_profile",
         "care_group",
         "care_group_member",
         "timeline_entry",
@@ -100,6 +100,7 @@ describe("me.setAvatar", () => {
         "provider",
       ]),
     );
+    expect(tables).not.toContain("user");
   });
 });
 
