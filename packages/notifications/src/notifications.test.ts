@@ -267,17 +267,29 @@ describe("the demo's mail kinds", () => {
     idempotencyKey: "k",
   };
 
-  it("sends the sign-in kinds to any address and skips the rest without calling the inner sender", async () => {
+  it("sends its kinds to any address and skips the rest without calling the inner sender", async () => {
     const inner = createMemorySender();
     const sender = withMailKinds(inner, DEMO_MAIL_KINDS);
+    expect(DEMO_MAIL_KINDS).toContain("problemReport");
     for (const name of DEMO_MAIL_KINDS)
       expect(await sender.send({ ...message, name })).toMatchObject({ status: "sent" });
     for (const name of ["groupInvite", "appointmentReminder", "todoDue"])
       expect(await sender.send({ ...message, name })).toEqual({
         status: "skipped",
-        reason: "Only sign-in mail on the demo",
+        reason: "Not a kind of mail the demo sends",
       });
     expect(inner.sent.map((m) => m.name)).toEqual([...DEMO_MAIL_KINDS]);
+  });
+
+  it("says in the team's email that a problem report came from the demo (B-2599)", async () => {
+    const { reportId } = SAMPLES.problemReport;
+    const [real, demo] = await Promise.all(
+      [false, true].map((sentFromDemo) =>
+        renderNotification("problemReport", { reportId, demo: sentFromDemo }, ctx),
+      ),
+    );
+    expect(real).toMatchObject({ subject: "A problem report arrived" });
+    expect(demo).toMatchObject({ subject: "A problem report arrived from the demo" });
   });
 
   it("words the demo's links apart from the standard emails, and from each other", async () => {

@@ -5,6 +5,7 @@ import type { Tool, ToolContext } from "./registry";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { newError } from "@caretook/data";
+import { CONNECTOR_CONSENT_VERSION } from "@caretook/data/schema";
 import { handleMcp, JSON_RPC, MCP_PROTOCOL_VERSIONS, resolveGroup } from "./protocol";
 import { defineTool, READ_ANNOTATIONS, WRITE_ANNOTATIONS } from "./registry";
 import { CONNECTOR_TOOLS } from "./tools";
@@ -64,6 +65,7 @@ const group = (n: number, name: string, scope: ToolContext["scope"], extra: Part
   scope,
   readOnlyByOwner: false,
   grantId: `00000000-0000-4000-8000-00000000020${n}`,
+  consentVersion: CONNECTOR_CONSENT_VERSION,
   ...extra,
 });
 

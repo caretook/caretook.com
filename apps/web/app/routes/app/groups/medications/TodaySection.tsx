@@ -6,22 +6,13 @@ import { common, medications } from "@caretook/data/i18n";
 import { useMemo, useState } from "react";
 import { List, TITLE_SECTION, TITLE_SUB } from "~/components/ui";
 import { DoseSlotRow, MarkDoseDialog, PassCard, UndoToastProvider } from "~/components/medications";
-import { useGroup } from "~/lib/app-shell/group";
+import { useZoneNote } from "~/lib/profiles/useZoneNote";
 import { useMemberNames } from "~/lib/care-groups/memberNames.sync";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { AsNeededPassGroup } from "./AsNeededPassGroup";
 import { AsNeededRow } from "./AsNeededRow";
-import {
-  asNeededRounds,
-  duePasses,
-  isNamedPass,
-  missedText,
-  scheduleZoneNote,
-  sortPasses,
-} from "@caretook/data/schema";
-
-const deviceZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
+import { asNeededRounds, duePasses, isNamedPass, missedText, sortPasses } from "@caretook/data/schema";
 
 /**
  * Today in order, one time display (B-2494): each time once, as a header,
@@ -72,14 +63,13 @@ export function TodaySection({
   const words = useWords();
   const [marking, setMarking] = useState<Marking | null>(null);
   const nameOf = useMemberNames(groupId, userId);
-  const home = useGroup().recipient;
+  const zoneNote = useZoneNote(due.timeZone);
   const blocks = useMemo(() => blocksOf(duePasses(due, passes)), [due, passes]);
   const rounds = useMemo(() => asNeededRounds(due, sortPasses(passes)), [due, passes]);
   const inRounds = new Set(rounds.flatMap((r) => r.medications.map((a) => a.medication.id)));
   const ownAsNeeded = due.asNeeded.filter((a) => !inRounds.has(a.medication.id));
   const missed = missedText(due.missed, words);
   if (!due.slots.length && !due.asNeeded.length && !missed) return null;
-  const zoneNote = scheduleZoneNote(due.timeZone, deviceZone(), words, home);
 
   return (
     <UndoToastProvider value={true}>

@@ -214,6 +214,8 @@ export type VerifiedGroup = {
   /** The group's read-only setting is what stops this connection writing. */
   readOnlyByOwner: boolean;
   grantId: string;
+  /** The consent words' version the grant was given under (what it allows to be sent). */
+  consentVersion: string;
 };
 
 /** What a verified token may do: whom it acts for, through which client, and in which groups now. */
@@ -270,6 +272,7 @@ export const verify = async (accessToken: string, validate: ValidateToken) => {
       scope: allowed === "readWrite" && tokenCanWrite ? "readWrite" : "read",
       readOnlyByOwner: readOnlyByOwner(grant.scope, role, group.connectorsReadOnly, tokenCanWrite),
       grantId: grant.id,
+      consentVersion: grant.consentVersion,
     });
   }
   if (groups.length === 0) return refused();

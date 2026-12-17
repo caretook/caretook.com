@@ -37,5 +37,5 @@ export const withMailKinds = (sender: Sender, kinds: readonly string[]): Sender 
   send: async (message) =>
     kinds.includes(message.name)
       ? sender.send(message)
-      : { status: "skipped", reason: "Only sign-in mail on the demo" },
+      : { status: "skipped", reason: "Not a kind of mail the demo sends" },
 });
