@@ -6,6 +6,25 @@ import { auth, common } from "@caretook/data/i18n";
 import { Button, CheckField, LINK, Message } from "~/components/ui/plain";
 import { useText } from "~/lib/i18n/useText";
 
+/** The app's terms and privacy links, each in a new tab: the continue and invite pages show them alike. */
+export function AppTermsLinks({ app }: { app: { termsUrl: string; privacyUrl: string } }) {
+  const t = useText(auth);
+  return (
+    <ul className="space-y-1 text-sm">
+      <li>
+        <a href={app.termsUrl} target="_blank" rel="noreferrer" className={LINK}>
+          {t("appContinue.terms")}
+        </a>
+      </li>
+      <li>
+        <a href={app.privacyUrl} target="_blank" rel="noreferrer" className={LINK}>
+          {t("appContinue.privacy")}
+        </a>
+      </li>
+    </ul>
+  );
+}
+
 /**
  * The app's terms: its terms and privacy links, one checkbox, Continue and
  * Cancel. Continue stays disabled until the box is ticked. The form names
@@ -30,18 +49,7 @@ export function AppContinueTerms({
     <Form method="post" className="space-y-4" data-app-terms="">
       <input type="hidden" name="forUser" value={userId} />
       <p className="text-sm">{t("appContinue.intro", { app: app.name })}</p>
-      <ul className="space-y-1 text-sm">
-        <li>
-          <a href={app.termsUrl} target="_blank" rel="noreferrer" className={LINK}>
-            {t("appContinue.terms")}
-          </a>
-        </li>
-        <li>
-          <a href={app.privacyUrl} target="_blank" rel="noreferrer" className={LINK}>
-            {t("appContinue.privacy")}
-          </a>
-        </li>
-      </ul>
+      <AppTermsLinks app={app} />
       <CheckField
         className="text-sm"
         name="accept"

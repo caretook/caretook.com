@@ -435,6 +435,11 @@ export const CALL_LIMITS: Record<string, CallEntry> = {
     unlimited: "two indexed reads by slug, cached a day",
   },
   "/accounts/:slug/continue": { kind: "connector", limits: ["ip.signedInCeiling", "user.default"] },
+  "/accounts/:slug/invite/:token": {
+    kind: "public",
+    limits: [],
+    unlimited: "a client-only page: no server loader or action; its calls are app.invite.*'s",
+  },
   "/api/cron/outbox": { kind: "cron", limits: ["secret.cron"] },
   "/api/cron/calendar": { kind: "cron", limits: ["secret.cron"] },
   "/api/cron/files": { kind: "cron", limits: ["secret.cron"] },
