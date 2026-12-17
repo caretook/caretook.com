@@ -6,7 +6,7 @@ import { page, userEvent } from "vitest/browser";
 import * as todosRoute from "./route";
 import { renderWithDevice } from "../../../../../test/device";
 import { shortHold } from "../../../../../test/holdTimers";
-import { TICK_HOLD_MS } from "~/lib/core/useHold";
+import { LEAVE_MS, TICK_HOLD_MS } from "~/lib/core/useHold";
 import { at, hoursAgo, todo, TEST_GROUP, TEST_TIME_ZONE, TEST_USER } from "../../../../../test/fixtures";
 import { sheetFits } from "../../../../../test/sheet";
 import { appUrls } from "~/lib/app-shell/appUrls";
@@ -65,7 +65,7 @@ afterEach(() => clearTodoUndo());
 
 describe("the Todos tab's trees", () => {
   test("a tree shows its children under it, under its most urgent step's day; a writer adds two children from a row, and ticks the last open subtask of another tree, whose toast offers Mark done", async () => {
-    shortHold(TICK_HOLD_MS);
+    shortHold(TICK_HOLD_MS, LEAVE_MS);
     await open();
     await expect.element(page.getByText("1 of 3 done")).toBeVisible();
 
@@ -299,7 +299,7 @@ describe("the Todos tab with subtasks on their own", () => {
   const choice = (label: string) => sheet().getByRole("button", { name: label, exact: true });
 
   test("On their own in the filter sheet splits the trees: a subtask is its own row, Part of its parent; its tick works with Undo; a done step is in Done; In their tree puts them back", async () => {
-    shortHold(TICK_HOLD_MS);
+    shortHold(TICK_HOLD_MS, LEAVE_MS);
     const device = await open();
     await expect.element(filterButton()).toBeVisible();
     await userEvent.click(filterButton());

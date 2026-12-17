@@ -6,7 +6,7 @@ import { STORY_OPENING } from "./story";
 /**
  * About page copy. The founder story, bios and thanks are the founders' own
  * words: change them only on the user's word.
- * The co-founder is named Tedder, with no pronoun.
+ * The co-founder is named Tedder (she/her); Kal gets no pronoun.
  * `content.es.ts` has it in Spanish; the sections are a tuple, so a translation
  * that leaves one out fails `typecheck`.
  */
@@ -27,17 +27,17 @@ export const content = {
       id: "why",
       heading: "Why Caretook exists",
       paragraphs: [
-        "When someone you love needs care, the details pile up fast: how they slept, what the doctor said, which reading looked off, who's taking them to Thursday's appointment. Most families keep track in group texts, paper notebooks and memory, and something always gets lost between siblings, shifts and visits.",
-        "Caretook puts all of it on one shared timeline that everyone in the family can see and add to, from any phone, even with no signal. Notes from a visit are written together, so nobody has to retell the story three times.",
+        "When someone you love needs care, the details pile up fast: how they slept, what the doctor said, which reading looked off, who's taking them to Thursday's appointment. Most families keep track in group texts, paper notebooks, and memory, and something always gets lost.",
+        "We wanted one place for all of it: a journal the whole family can read and write in, whoever's turn it is. Then the person who went to the appointment doesn't have to explain it to everyone else that night.",
       ],
     },
     {
       id: "what-we-believe",
       heading: "What we believe",
       paragraphs: [
-        "The person being cared for comes first. Their information is shared only with the people they agree to, and those people get only the access they need.",
-        "Health information is private. We don't show ads, we don't sell data, no advertising or analytics tools can see your care data, and you can delete your account yourself.",
-        "Caretaking is hard enough. Caretook should be calm, quick and plain-spoken, and it should work in a waiting room with one bar of signal.",
+        "The person being cared for comes first. It's their life and their information, so they should have a say in who sees it.",
+        "Health information is private, and it belongs to you. We don't show ads, we don't sell your data, and no advertising or analytics tools can see it. You can delete your account or download your data yourself, any time, without asking us.",
+        "Caretaking is hard enough. Caretook should be calm, quick, and plain-spoken, and it should work in a waiting room with one bar of signal.",
       ],
     },
     {
@@ -45,10 +45,12 @@ export const content = {
       heading: "Our story",
       paragraphs: [
         STORY_OPENING.en,
-        "In early 2025, Tedder's father was diagnosed with stage IV lung cancer and died a few months later, with Tedder as caregiver to the end. Bo's father lived with multiple sclerosis for decades. Through his last two years, Bo's mother did the daily care, and Bo stood behind them both, speaking up for his father with his doctors and keeping the rest of life running, until he died in hospice in the fall of 2026.",
-        "The illnesses were different, but the work was the same. We kept medical details straight, tracked medications, kept doctors and family on the same page, and made hard decisions without all the facts. The timeline, printable medication sheets and visit notes we pieced together with the help of Tedder's kid turned out to be the most useful things we had. When decision fatigue set in, bringing those notes to an AI assistant helped us think through the next choice.",
-        "We came to it from different directions. Tedder brought clinical and disaster resilience training to the hard conversations and the crises. Bo brought twenty years of building software and the habit of turning a mess into a system. Between us, we could see how those rough tools could become something better, for families who don't have the time to build their own.",
-        "We cared for each other through both losses. Caretook is the tool we wish we'd had the energy to build while we were in the middle of it. It's for any family managing long-term care, so the next one doesn't have to start from scratch.",
+        "In early 2025, Tedder's father was diagnosed with stage IV lung cancer. Tedder and her brother cared for him around the clock until he died a few months later.",
+        "Bo's father lived with multiple sclerosis for decades. In his last two years, Bo's mother handled most of the around-the-clock care. Bo supported them both, nearly full time: taking notes at appointments, keeping the details straight, being pushy with doctors when needed, and helping them move from Florida to North Carolina. His father died in hospice in the fall of 2026.",
+        "The illnesses were different, but the work was the same. We tracked medications and treatments, and kept everyone on the same page. More often than not, we were choosing the least terrible option, with incomplete facts and conflicting advice.",
+        "With help from Tedder's kid, we pieced together a timeline, printable medication sheets, and visit notes in Google Docs and Apple Notes. The privacy and security were questionable, but those pages were the most useful things we had. When we were too worn out to think straight, bringing those notes to an AI assistant helped us work through the next difficult decision.",
+        "We came to it from different directions. Tedder brought clinical and disaster resilience training to the hard conversations and the crises. Bo brought twenty years of building software and a habit of turning a mess into a system. Together, we saw how those rough tools could become something better for families who don't have time to build their own.",
+        "We cared for each other through the turmoil, and we're still caring for each other through the loss. Caretook is the tool we needed and were too tired to build. We're building it now so the next family doesn't have to start from scratch.",
       ],
     },
     {

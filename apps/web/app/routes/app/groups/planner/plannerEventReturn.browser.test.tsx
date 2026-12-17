@@ -112,15 +112,7 @@ describe("a new event from Add > Event", () => {
     await expect.element(item(id)).toBeInTheDocument();
   });
 
-  test("one in progress goes to Upcoming", async () => {
-    const device = await openPlanner({ role: "caretaker", url: PAST_URL });
-    const id = (await addEvent(device, "Home visit"))!;
-    await moveTo(device, id, -30 * MINUTE, 30 * MINUTE);
-    await goBack();
-    await expect.poll(() => device.location()).toBe(PLANNER_URL);
-    await expect.element(item(id)).toBeInTheDocument();
-  });
-
+  // In progress, all-day today: plannerReturn.test.ts.
   test("a time changed on the page before leaving decides it", async () => {
     const device = await openPlanner({ role: "caretaker" });
     const id = (await addEvent(device, "Flu shot"))!;

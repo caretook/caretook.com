@@ -16,7 +16,7 @@ export const content = {
       "How Caretook collects, uses and protects your information and your family's health information, and the choices you have.",
   },
   heading: "Privacy policy",
-  lastUpdated: "2026-12-19",
+  lastUpdated: "2026-12-17",
   draft: false,
   intro: [
     "Caretook helps a family keep track of someone's care. That means you trust us with health information about a person you love. This policy explains what we collect, why, who can see it, and what you can do about it.",
@@ -61,7 +61,7 @@ export const content = {
             "Emergency contacts outside the group: the name, relationship and phone number of people who may not have an account.",
             "Care records: timeline entries (notes, symptoms and severity, vital sign readings, events), medications, their schedules and doses, todos, care periods (where the person was cared for, and when), tags, and the care providers you list (names, specialties, phone numbers, emails, addresses, websites and notes). We keep who added and changed them, and when.",
             "Documents and photos you add, such as an ID, an insurance card, a medical directive or a photo on an entry.",
-            "If you connect Google Calendar: the key Google gives us to your Caretook calendar, stored encrypted; the calendar's id and name; which of its events match which records; and when it last synced, with any error. Within 7 days of a disconnect, all of this is gone except the dates and the last error, which stay until your account or the care group is deleted.",
+            "If you connect Google Calendar (coming soon): the key Google gives us to your Caretook calendar, stored encrypted; the calendar's id and name; which of its events match which records; and when it last synced, with any error. Within 7 days of a disconnect, all of this is gone except the dates and the last error, which stay until your account or the care group is deleted.",
             "What you agreed to: which version of our legal documents and of each consent, and when.",
             "If you join our waitlist or write to us: your email address, first name, who you care for and how you heard about us (all optional except email), with the page and link that brought you; or your name, email, topic and message.",
             "If you report a problem: what you write, and technical details about the app and your device, which we show you before you send. You can also add a picture. A picture may show health information about the person being cared for. You can also tick a box to say we may email you about the problem; it's unticked unless you tick it.",
@@ -107,13 +107,13 @@ export const content = {
         { subheading: "Your care group" },
         "Care records are shared with the members of the care group they belong to, according to each member's role (owner, admin, caretaker, viewer, or an easier version of the last two). Only owners, admins and caretakers see the contact details, insurance and outside emergency contacts of the person being cared for, and ID and insurance documents. Co-members can see your name, your picture and the contact details you share with the group; owners and admins can also see whether you confirmed your email address and when you last signed in. If you are invited by email, or ask to join through a link, the group's owners and admins can see your email address; when you ask to join, we also email it to them. Care groups are invitation-only, and an invitation is how information in a group is shared with a new person. Before someone agrees to anything, an invitation shows them the name of the person being cared for. Please see [Consent before sharing](#consent).",
         { subheading: "A calendar a member connects" },
-        "Any member can connect their own Google Calendar, or follow a care group in another calendar app through a private link (a feed). This is optional. Google, or the company behind the calendar app, then gets the name of the person being cared for and the times of events and of todos with a date. Titles, places and provider names are sent only if that member agrees and the group's owners allow it. The text of notes is not sent. These companies are not our service providers: their own terms apply to what they receive. Anyone who has a feed link can read that calendar without signing in, so keep it private. The reminder emails we send follow the same rule about titles, places and provider names.",
+        "Any member can connect their own Google Calendar (coming soon), or follow a care group in another calendar app through a private link (a feed). This is optional. Google, or the company behind the calendar app, then gets the name of the person being cared for and the times of events and of todos with a date. Titles, places and provider names are sent only if that member agrees and the group's owners allow it. The text of notes is not sent. These companies are not our service providers: their own terms apply to what they receive. Anyone who has a feed link can read that calendar without signing in, so keep it private. The reminder emails we send follow the same rule about titles, places and provider names.",
         "With Google, we make a separate calendar in the member's account and use only that one, never their others. We also read it back: moving an event or a todo there changes its day and time in Caretook, deleting an upcoming event there cancels it, and an event added there becomes one the whole group can see, with its title. A todo deleted there before it's due is put back, and so is a change the member's role doesn't allow. If their role doesn't allow adding events, one they add to that calendar is deleted from Google. Deleting something there that has already started changes nothing in Caretook.",
         "While Google is connected, an event deleted in Caretook is removed there too. Deleting your account or the care group removes Caretook's whole calendar from Google; if Google can't be reached, we keep trying for up to 7 days. Disconnecting, leaving a group or being removed from it leaves the calendar in Google until you delete it there. We can't reach a calendar whose access has already ended, or take back what a calendar app has already fetched from a feed.",
         { subheading: "An AI assistant you connect" },
         "If you choose to connect your own AI assistant, the information you can see in the groups you connect it to is sent to the AI vendor you chose. See [Connecting your own AI assistant](#own-assistant).",
         { subheading: "Service providers" },
-        "We use service providers to host the Service, store and sync data, and send email. We use them only to run the Service. Each handles information under its own published terms. Our current service providers are:",
+        "We use service providers to host the Service, store and sync data, send email, and run the AI tools our staff may use. We use them only to run the Service. Each handles information under its own published terms. Our current service providers are:",
         {
           list: [
             "Neon: our database.",
@@ -122,6 +122,7 @@ export const content = {
             "Resend: sends our email.",
             "Amazon Web Services: the keys that protect documents and photos.",
             "The company that hosts our email inbox: the messages you send us.",
+            "Anthropic: the AI tools our staff may use on support messages, problem reports and account admin.",
           ],
         },
         { subheading: "Other services" },
@@ -155,8 +156,9 @@ export const content = {
       id: "ai",
       heading: "AI features",
       summary:
-        "Caretook itself doesn't use AI on your information today (connecting your own assistant is your choice: see the next section). If we add AI features of our own, we'll only use AI providers that don't keep your data or train on it, and we'll update this policy first.",
+        "Caretook itself doesn't use AI on your care group's records (connecting your own assistant is your choice: see the next section). Our staff may use AI tools to help answer support messages, sort problem reports and handle account admin. We only use AI companies that don't train on this information and keep it only for a limited time. If we add AI features for care records, we'll only use AI providers that don't keep your data or train on it, and we'll update this policy first.",
       formal: [
+        "Our staff may use AI tools to help answer the messages people send us, to process problem reports, with any picture, and to handle account admin, using the account details described under [How we use it](#how-we-use-it). A message or a problem report may show health information. The companies that run these tools act for us, under their terms for business customers. They may not use this information to train their models, and may keep it only for a limited time. We don't give these tools your care group's records, apart from what a message or a report's picture shows.",
         "The Service does not currently send care records to artificial intelligence (AI) providers. If we offer AI features in the future (for example, summarizing a timeline), we will use only AI providers that are contractually prohibited from retaining the information we send beyond what is needed to process the request and from using it to train or improve their models. We will update this policy, and ask for your consent where the law requires it, before any such feature processes your information.",
       ],
     },
@@ -213,7 +215,7 @@ export const content = {
       formal: [
         { subheading: "Your account" },
         "You can delete your account yourself in the app (Settings, Account) while you are online. This cannot be undone. You may also ask us to delete your account and personal information by writing to privacy@caretook.com or using the [contact page](/contact). Either way, if you are the only owner of a care group that has other members, you must first make another member an owner or delete the group. If you write to us, we will verify your request, respond within 45 days (see the [Consumer health data notice](/health-data-privacy) for details), and confirm when the deletion is done.",
-        "Deleting your account deletes your sign-in, your contact details, invitations sent to you, the calendar we made in your Google account if it is still connected, the care groups only you belong to, and any waitlist entry and contact messages under the account's exact email address. Problem reports you sent are deleted too, with any picture.",
+        "Deleting your account deletes your sign-in, your contact details, invitations sent to you, the calendar we made in your Google account if it is still connected (Google Calendar is coming soon), the care groups only you belong to, and any waitlist entry and contact messages under the account's exact email address. Problem reports you sent are deleted too, with any picture.",
         "What stays after your account is deleted:",
         {
           list: [

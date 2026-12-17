@@ -30,17 +30,17 @@ export function holdTimers(ms: number) {
 }
 
 /**
- * The timers of exactly `ms` at a tenth of their length for the rest of this test: for one that only waits
- * a hold out (a ticked todo leaving its list) and says nothing of the time it lasts. As `fastMotion` is to
+ * The timers of exactly each `ms` at a tenth of their length for the rest of this test: for one that only
+ * waits a hold out (a ticked todo leaving its list, then its fold) and says nothing of the time it lasts. As `fastMotion` is to
  * the motion. A test of the hold itself takes `holdTimers`.
  */
-export function shortHold(ms: number) {
+export function shortHold(...ms: number[]) {
   // eslint-disable-next-line @typescript-eslint/unbound-method -- called with `window`, and put back as it was
   const start = window.setTimeout;
   const short = ((run: () => void, wait?: number, ...args: unknown[]) =>
     Reflect.apply(start, window, [
       run,
-      wait === ms ? ms / 10 : wait,
+      wait !== undefined && ms.includes(wait) ? wait / 10 : wait,
       ...args,
     ]) as number) as typeof setTimeout;
   window.setTimeout = short;

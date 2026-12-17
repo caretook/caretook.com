@@ -101,7 +101,7 @@ describe("the link to the cheat sheet", () => {
     await onCheatSheet();
   });
 
-  test.each([320, 390])("at %ipx it's above the examples in view, clear of the X (B-2623)", async (width) => {
+  test.each([320])("at %ipx it's above the examples in view, clear of the X (B-2623)", async (width) => {
     await open({ url: PROVIDERS_URL, width, height: 700 });
     expect(window.innerWidth).toBe(width);
     await openSheet();

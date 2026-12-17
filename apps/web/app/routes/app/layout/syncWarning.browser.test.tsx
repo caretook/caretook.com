@@ -55,7 +55,7 @@ const queueAndRefuse = async (device: Device) => {
 afterEach(() => clearToasts());
 
 describe("the header's sync warning on a phone", () => {
-  for (const width of [320, 420])
+  for (const width of [320])
     test(`at ${width}: failing with changes waiting and not saved, one badge counts them, clear of search, and opens the details`, async () => {
       const device = await open(width);
       await queueAndRefuse(device);

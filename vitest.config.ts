@@ -246,8 +246,10 @@ const componentsProject = (
     // expect.poll and expect.element give up after 1 s by default, which a
     // loaded machine passes before a route's clientLoader or first query
     // has answered (B-131): 5 s, `WAIT_TIMEOUT` in apps/web/test/found.ts
-    // (the harness's one timeout; keep the two the same).
-    expect: { poll: { timeout: 5000 } },
+    // (the harness's one timeout; keep the two the same). Read every 10 ms, not
+    // Vitest's 50 (`POLL_INTERVAL` there): the suite polls thousands of times, and
+    // half a 50 ms gap went by, on average, after each screen was ready (B-2574).
+    expect: { poll: { timeout: 5000, interval: 10 } },
     browser: {
       enabled: true,
       headless: true,
