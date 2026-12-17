@@ -2,13 +2,20 @@ import type { AppClientIssuer } from "./registeredAppService";
 
 import { randomUUID } from "node:crypto";
 import { eq, inArray, sql } from "drizzle-orm";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { createUser, ok } from "../../test/fixtures";
 import { getDb } from "../db";
 import { adminAuditLogSchema, oauthClientSchema, oauthConsentSchema } from "../db/schema";
-import { isError } from "../errors";
+import { isError, newError } from "../errors";
+import * as adminAuditService from "./adminAuditService";
 import * as registeredAppService from "./registeredAppService";
 import * as retentionService from "./retentionService";
+
+// The real audit log, whose write a test can make fail once.
+vi.mock(import("./adminAuditService"), async (importOriginal) => {
+  const real = await importOriginal();
+  return { ...real, record: vi.fn(real.record) };
+});
 
 // Apps that sign people in with their Caretook account: the record staff
 // keep, its admins, and the terms people accept. The OAuth client is the
@@ -21,9 +28,14 @@ const CREATED = new Date("2026-01-15T12:00:00Z");
 const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
 
 const fakeIssuer = () => {
-  const calls = { issue: 0, rotate: 0, setDisabled: [] as boolean[], setRedirects: [] as string[][] };
+  const calls = {
+    issue: 0,
+    rotate: 0,
+    setDisabled: [] as boolean[],
+    update: [] as Parameters<AppClientIssuer["update"]>[1][],
+  };
   const issuer: AppClientIssuer = {
-    issue: async ({ name, redirectUris }) => {
+    issue: async ({ name, homeUrl, redirectUris }) => {
       calls.issue++;
       const clientId = `app-${randomUUID()}`;
       await getDb()
@@ -31,6 +43,7 @@ const fakeIssuer = () => {
         .values({
           clientId,
           name,
+          uri: homeUrl,
           redirectUris,
           scopes: ["openid", "profile", "email"],
           createdAt: CREATED,
@@ -45,17 +58,53 @@ const fakeIssuer = () => {
       calls.setDisabled.push(disabled);
       return Promise.resolve(null);
     },
-    setRedirects: async (clientId, redirectUris) => {
-      calls.setRedirects.push(redirectUris);
+    update: async (clientId, change) => {
+      calls.update.push(change);
       await getDb()
         .update(oauthClientSchema)
-        .set({ redirectUris })
+        .set({ name: change.name, uri: change.homeUrl, redirectUris: change.redirectUris })
         .where(eq(oauthClientSchema.clientId, clientId));
       return null;
     },
   };
   return { issuer, calls };
 };
+
+/** As `fakeIssuer`, but every change writes the client row on its own connection, as the sign-in server does. */
+const clientIssuer = () => {
+  const { issuer, calls } = fakeIssuer();
+  const write = (clientId: string, set: Partial<typeof oauthClientSchema.$inferInsert>) =>
+    getDb().update(oauthClientSchema).set(set).where(eq(oauthClientSchema.clientId, clientId));
+  return {
+    calls,
+    issuer: {
+      ...issuer,
+      rotate: async (clientId) => {
+        const clientSecret = `secret-${randomUUID()}`;
+        await write(clientId, { clientSecret });
+        return { clientSecret };
+      },
+      setDisabled: async (clientId, disabled) => {
+        await write(clientId, { disabled });
+        return null;
+      },
+    } satisfies AppClientIssuer,
+  };
+};
+
+const clientRow = async (clientId: string) =>
+  (
+    await getDb()
+      .select({
+        clientSecret: oauthClientSchema.clientSecret,
+        name: oauthClientSchema.name,
+        uri: oauthClientSchema.uri,
+        disabled: oauthClientSchema.disabled,
+        redirectUris: oauthClientSchema.redirectUris,
+      })
+      .from(oauthClientSchema)
+      .where(eq(oauthClientSchema.clientId, clientId))
+  )[0];
 
 const appInput = (slug = `harbor-notes-${randomUUID().slice(0, 8)}`) => ({
   slug,
@@ -195,7 +244,10 @@ describe("registeredAppService", () => {
 
     expect(rotated.clientSecret).toMatch(/^secret-/);
     expect(calls).toMatchObject({ rotate: 1, setDisabled: [true, false] });
-    expect(calls.setRedirects).toEqual([["https://harbor.example.com/cb"]]);
+    expect(calls.update).toEqual([
+      { name: "Harbor Notes 2" },
+      { redirectUris: ["https://harbor.example.com/cb"] },
+    ]);
     expect(await auditOf(app.id)).toEqual([
       { action: "app.create", reason: "Registering a test app" },
       { action: "app.update", reason: "Renamed" },
@@ -208,6 +260,57 @@ describe("registeredAppService", () => {
     ]);
     const missing = await registeredAppService.disable(admin.ctx, app.id, { reason: "" }, issuer);
     expect(isError(missing) && missing.code).toBe("registeredAppService:invalid");
+  });
+
+  it("gives the client the app's new name and home address in one call, and calls nothing for a terms change", async () => {
+    const { issuer, calls } = fakeIssuer();
+    const { app } = await register(issuer);
+    ok(
+      await registeredAppService.update(
+        admin.ctx,
+        app.id,
+        { name: "Harbor Log", homeUrl: "https://log.harbor.example.com", reason: "Renamed and moved" },
+        issuer,
+      ),
+    );
+    expect(await clientRow(app.clientId)).toMatchObject({
+      name: "Harbor Log",
+      uri: "https://log.harbor.example.com",
+    });
+    ok(
+      await registeredAppService.update(admin.ctx, app.id, { termsVersion: 2, reason: "New terms" }, issuer),
+    );
+    expect(calls.update).toEqual([{ name: "Harbor Log", homeUrl: "https://log.harbor.example.com" }]);
+  });
+
+  it("leaves the client as it was when the audit write fails after a rotate, a redirect change or turning off", async () => {
+    const { issuer } = clientIssuer();
+    const { app } = await register(issuer);
+    await getDb()
+      .update(oauthClientSchema)
+      .set({ clientSecret: "hashed-old-secret" })
+      .where(eq(oauthClientSchema.clientId, app.clientId));
+    const before = await clientRow(app.clientId);
+    const changes = [
+      () => registeredAppService.rotateSecret(admin.ctx, app.id, { reason: "Leaked" }, issuer),
+      () =>
+        registeredAppService.update(
+          admin.ctx,
+          app.id,
+          { redirectUris: ["https://harbor.example.com/cb"], reason: "New callback" },
+          issuer,
+        ),
+      () => registeredAppService.disable(admin.ctx, app.id, { reason: "Paused" }, issuer),
+    ];
+    for (const change of changes) {
+      vi.mocked(adminAuditService.record).mockResolvedValueOnce(
+        newError({ code: "adminAuditService:invalid" }),
+      );
+      expect(isError(await change())).toBe(true);
+      expect(await clientRow(app.clientId)).toEqual(before);
+    }
+    expect(ok(await registeredAppService.get(admin.ctx, app.id)).app.disabledAt).toBeNull();
+    expect(await auditOf(app.id)).toHaveLength(1);
   });
 
   it("refuses the whole admin list when one email has no account", async () => {

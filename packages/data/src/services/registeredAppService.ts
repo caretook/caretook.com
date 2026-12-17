@@ -41,8 +41,13 @@ import { auditActorId, staffRefusal } from "./staffAccess";
 // it, so this package never imports auth. `issue` runs before the app's own
 // transaction (the client must exist for the app's foreign key); a failure
 // after it leaves a client no app names, which the retention sweep deletes as
-// unused. The other issuer calls run inside the transaction, before its
-// audit entry, so a refused call rolls the app's change back.
+// unused. The other issuer calls (`update`, `setDisabled`, `rotate`)
+// write on the sign-in server's own connection, so the app's transaction
+// can't undo them: each is the transaction's last step, after the audit entry
+// and every other write that can fail. A refused call rolls the app's change
+// back; only a failed commit after it leaves the client changed and the app
+// not (after a rotate, a secret nobody was shown), and staff then make the
+// change again (rotate again).
 
 /** Makes and changes an app's OAuth client: implemented over the sign-in server. */
 export type AppClientIssuer = {
@@ -56,8 +61,11 @@ export type AppClientIssuer = {
   rotate: (clientId: string) => Promise<{ clientSecret: string } | AppError>;
   /** Turn the client off (its sign-ins stop) or back on. */
   setDisabled: (clientId: string, disabled: boolean) => Promise<unknown>;
-  /** Replace where the client may send a person back. */
-  setRedirects: (clientId: string, redirectUris: string[]) => Promise<unknown>;
+  /** Change the client's copy of the app's name and home address, and replace where it may send a person back: only the fields given. */
+  update: (
+    clientId: string,
+    change: { name?: string; homeUrl?: string; redirectUris?: string[] },
+  ) => Promise<unknown>;
 };
 
 const notFound = () => newError({ code: "registeredAppService:notFound" });
@@ -226,6 +234,7 @@ export const create = async (ctx: ServiceContext, input: unknown, issuer: AppCli
  * version (the slug stays). Raising `termsVersion` deletes the app's OAuth
  * consents in the same transaction, so everyone is asked its terms again;
  * lowering it is refused. A change that changes nothing records nothing.
+ * A new name, home address or redirects reach the OAuth client too.
  */
 export const update = async (ctx: ServiceContext, appId: string, input: unknown, issuer: AppClientIssuer) => {
   const refused = staffRefusal(ctx, "apps.manage");
@@ -267,15 +276,23 @@ export const update = async (ctx: ServiceContext, appId: string, input: unknown,
         );
         if (isError(dropped)) return dropped;
       }
-      if (changes.redirectUris && redirectUris) {
-        const set = await issuer.setRedirects(before.clientId, redirectUris);
-        if (isError(set)) return set;
-      }
       const recorded = await audit(ctx, tx, "app.update", appId, reason, changes);
       if (isError(recorded)) return recorded;
       const after = await readOne(tx, eq(app.id, appId));
       if (isError(after)) return after;
-      return after ? { app: after, redirectUris: redirectUris ?? redirectsBefore } : notFound();
+      if (!after) return notFound();
+      // The client keeps its own copy of the name and home address: one call
+      // carries whichever of them and the redirects changed, none when none did.
+      const client = {
+        ...(changes.name ? { name: after.name } : {}),
+        ...(changes.homeUrl ? { homeUrl: after.homeUrl } : {}),
+        ...(changes.redirectUris && redirectUris ? { redirectUris } : {}),
+      };
+      if (Object.keys(client).length > 0) {
+        const set = await issuer.update(before.clientId, client);
+        if (isError(set)) return set;
+      }
+      return { app: after, redirectUris: redirectUris ?? redirectsBefore };
     },
     { tx: ctx.tx },
   );
@@ -362,8 +379,6 @@ const setDisabled = async (
         QUERY,
       );
       if (isError(updated)) return updated;
-      const set = await issuer.setDisabled(before.clientId, disabled);
-      if (isError(set)) return set;
       const recorded = await audit(
         ctx,
         tx,
@@ -376,7 +391,9 @@ const setDisabled = async (
       if (isError(recorded)) return recorded;
       const after = await readOne(tx, eq(app.id, appId));
       if (isError(after)) return after;
-      return after ?? notFound();
+      if (!after) return notFound();
+      const set = await issuer.setDisabled(before.clientId, disabled);
+      return isError(set) ? set : after;
     },
     { tx: ctx.tx },
   );
@@ -476,10 +493,10 @@ export const rotateSecret = async (
       const before = await readOne(tx, eq(app.id, appId), true);
       if (isError(before)) return before;
       if (!before) return notFound();
-      const rotated = await issuer.rotate(before.clientId);
-      if (isError(rotated)) return rotated;
       const recorded = await audit(ctx, tx, "app.rotateSecret", appId, reason.data);
       if (isError(recorded)) return recorded;
+      const rotated = await issuer.rotate(before.clientId);
+      if (isError(rotated)) return rotated;
       return { clientSecret: rotated.clientSecret };
     },
     { tx: ctx.tx },
