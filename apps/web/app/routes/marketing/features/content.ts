@@ -20,7 +20,7 @@ import { MARKETING_LINKS } from "../site/pages";
  */
 export const content = {
   meta: {
-    title: "Features",
+    title: "Features: care notes, medications, appointments",
     description:
       "What's in Caretook, the free shared care journal: a timeline, logging in seconds, an easy mode, a printable care booklet, notes written together, medications, todos, providers and sharing.",
   } satisfies PageMeta,
