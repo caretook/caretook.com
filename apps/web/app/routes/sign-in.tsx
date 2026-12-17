@@ -70,7 +70,10 @@ const appSlugOf = (redirectTo: string) => /^\/accounts\/([^/?#]+)\//.exec(redire
 async function readApp(redirectTo: string) {
   const slug = appSlugOf(redirectTo);
   if (!slug) return null;
-  const found = await rpc.app.bySlug({ slug }).catch(() => null);
+  const found = await rpc.app.bySlug({ slug }).catch((e: unknown) => {
+    console.error("Couldn't read the app for sign-in", e);
+    return null;
+  });
   return found?.enabled ? { slug: found.slug, name: found.name, hasLogo: found.hasLogo } : null;
 }
 
