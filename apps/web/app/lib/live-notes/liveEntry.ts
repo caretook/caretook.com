@@ -1,7 +1,7 @@
 import type { TFunction } from "i18next";
+import type { NoteDocumentKind } from "@caretook/data/schema";
 
 import { entryShell } from "@caretook/data/i18n";
-import { NOTE_DOCUMENT_KINDS } from "@caretook/data/schema";
 
 // The pure decisions behind a live entry (a note, an event or lab results, whose
 // text is its live document). No database or React here:
@@ -17,8 +17,12 @@ import { NOTE_DOCUMENT_KINDS } from "@caretook/data/schema";
 export const NEW_ENTRY = "new";
 
 /** Kinds with a page of their own to write on, started there as a draft: those with a live document. */
-export const LIVE_ENTRY_KINDS = NOTE_DOCUMENT_KINDS;
-export type LiveEntryKind = (typeof LIVE_ENTRY_KINDS)[number];
+export type LiveEntryKind = NoteDocumentKind;
+
+// Typed from `NOTE_DOCUMENT_KINDS`, so a kind missing here, or one too many, fails typecheck. Not
+// imported as a value: the app's frame loads this file, and the schema would bring Yjs into it.
+const LIVE_KINDS: Record<LiveEntryKind, true> = { note: true, event: true, labResults: true };
+export const LIVE_ENTRY_KINDS = Object.keys(LIVE_KINDS) as LiveEntryKind[];
 
 export const isLiveEntryKind = (kind: string | null | undefined): kind is LiveEntryKind =>
   (LIVE_ENTRY_KINDS as readonly string[]).includes(kind ?? "");
