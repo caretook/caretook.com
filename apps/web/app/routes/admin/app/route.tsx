@@ -89,8 +89,9 @@ const HOME_HELP =
   "It must start Sign in with Caretook for someone signed out: people who have just signed up from an invite arrive there signed out.";
 
 /** The app's invites page address, where its admins invite people, with Copy. */
-function InvitesAddress({ slug, url }: { slug: string; url: string }) {
-  const { copy, feedback } = useCopyLink(accountUrls.appInvites(slug));
+function InvitesAddress({ url }: { url: string }) {
+  // Copy copies the address shown, built once by the loader.
+  const { copy, feedback } = useCopyLink(url);
   return (
     <>
       <dt className="text-muted">Invites page</dt>
@@ -145,7 +146,7 @@ export default function AppPage({ loaderData, actionData }: Route.ComponentProps
           <dd className="font-mono break-all">{app.clientId}</dd>
           <dt className="text-muted">Terms version</dt>
           <dd>{app.termsVersion}</dd>
-          <InvitesAddress slug={app.slug} url={invitesUrl} />
+          <InvitesAddress url={invitesUrl} />
         </dl>
       </AdminCard>
 

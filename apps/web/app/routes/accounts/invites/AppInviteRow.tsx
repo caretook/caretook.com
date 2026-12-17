@@ -1,4 +1,6 @@
 import type { InvitesAction } from "./route";
+import type { InviteState } from "@caretook/data/schema";
+import type { rpc } from "~/lib/core/rpc";
 
 import { auth } from "@caretook/data/i18n";
 import { Mail } from "lucide-react";
@@ -9,23 +11,22 @@ import { useFormat } from "~/lib/i18n/useFormat";
 import { useText } from "~/lib/i18n/useText";
 
 /** One of the app's invites, as `app.invite.list` returns it. */
-export type AppInviteItem = {
-  id: string;
-  email: string;
-  state: string;
-  expiresAt: string;
-  createdAt: string;
-  respondedAt: string | null;
-  senderName: string | null;
-};
+export type AppInviteItem = Awaited<ReturnType<typeof rpc.app.invite.list>>["invites"][number];
 
-/** The states with words; another shows only when it was sent. */
-const STATES = ["usable", "expired", "accepted", "revoked", "declined"] as const;
-type Stated = (typeof STATES)[number];
-const stated = (state: string): state is Stated => (STATES as readonly string[]).includes(state);
+/** The states with words (`appInvites.state.*`); another shows only when it was sent. */
+type Worded = Exclude<InviteState, "usedUp">;
+const WORDED: Record<InviteState, boolean> = {
+  usable: true,
+  expired: true,
+  accepted: true,
+  revoked: true,
+  declined: true,
+  usedUp: false,
+};
+const worded = (state: InviteState): state is Worded => WORDED[state];
 
 /** Resend and Cancel are for an invite not yet answered: waiting, or expired unanswered. */
-const open = (state: string) => state === "usable" || state === "expired";
+const open = (state: InviteState) => state === "usable" || state === "expired";
 
 /**
  * An invite's row: its address, who sent it and when, its state, and Resend
@@ -56,7 +57,7 @@ export function AppInviteRow({
     : t("appInvites.sentOn", { date: date(invite.createdAt) });
   const { state } = invite;
   const when = open(state) ? invite.expiresAt : (invite.respondedAt ?? invite.expiresAt);
-  const line = stated(state) ? `${sent} · ${t(`appInvites.state.${state}`, { date: date(when) })}` : sent;
+  const line = worded(state) ? `${sent} · ${t(`appInvites.state.${state}`, { date: date(when) })}` : sent;
   return (
     <ListRow data-invite={invite.id} data-invite-state={state} className="space-y-1">
       <div className="flex items-start gap-3">
