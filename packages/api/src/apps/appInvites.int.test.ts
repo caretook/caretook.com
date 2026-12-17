@@ -32,8 +32,9 @@ const mailTo = async (to: string) => {
   return sharedMemorySender().sent.filter((m) => m.to === to && m.name === "appInvite");
 };
 
-/** Plain SQL on the test database. */
-const sql = async (text: string, values: unknown[]) => (await getDb().$client.query(text, values)).rows;
+/** Plain SQL on the test database: its rows. */
+const sql = async (text: string, values: unknown[]): Promise<Record<string, unknown>[]> =>
+  (await getDb().$client.query<Record<string, unknown>>(text, values)).rows;
 
 const newAddress = (label: string) => `${label}-${randomUUID().slice(0, 8)}@example.com`;
 
@@ -103,8 +104,10 @@ const invited = async (app: App, email = newAddress("invitee")) => {
 const signUp = (token: string, email: string, password = PASSWORD) =>
   anonymous.app.invite.signUp({ token, name: "Nova Harbor", email, password, appTerms: true });
 
-const userIdOf = async (email: string) =>
-  ((await sql(`select id from "user" where email = $1`, [email.toLowerCase()]))[0]?.id as string) ?? null;
+const userIdOf = async (email: string) => {
+  const id = (await sql(`select id from "user" where email = $1`, [email.toLowerCase()]))[0]?.id;
+  return typeof id === "string" ? id : null;
+};
 
 const appAcceptances = (userId: string) =>
   sql(`select app_id, at_sign_up from registered_app_acceptance where user_id = $1`, [userId]);
@@ -166,7 +169,7 @@ describe("app.invite.signUp", () => {
     expect(await signUp(token, email)).toEqual({ email, verified: true });
 
     const userId = await userIdOf(email);
-    expect(userId).not.toBeNull();
+    if (!userId) throw new Error("no account made");
     await expect(signInCookies(email, PASSWORD)).resolves.toBeInstanceOf(Headers);
     expect(await appAcceptances(userId)).toEqual([{ app_id: app.id, at_sign_up: true }]);
     expect(await sql(`select 1 from legal_acceptance where user_id = $1`, [userId])).toEqual([]);
