@@ -27,9 +27,9 @@ export const RECIPIENT_CONTACT_FIELD = { email: "email" } as const;
 export type RecipientContactChange = { phones: ContactPhone[]; email: string | null };
 
 /**
- * A submitted Contact form: the phones (blank rows left out), the email and
- * Empty email clears it. An issue on a phone is moved
- * to the form's row it came from (`phones.<row>.number`).
+ * A submitted Contact form: the phones (blank rows left out) and the email. An
+ * empty email clears it. An issue on a phone is moved to the form's row it came
+ * from (`phones.<row>.number`).
  */
 export const parseRecipientContact = (
   form: FormData,
