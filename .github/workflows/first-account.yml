@@ -1,0 +1,53 @@
+# First account (B-2622): while an environment has no staff account, email a
+# one-time access code to FIRST_ACCOUNT_EMAIL, so its first account can sign up;
+# then Grant staff makes it staff. Dispatched by hand, recorded in the audit log
+# with the system as actor. It refuses once any staff account exists, and a new
+# run replaces an unused code. The deployed app sends the email (its outbox
+# cron), so the app must be live. Not on the demo, which needs no code.
+#
+# The address is a secret, not an input: only the repository's admins can set
+# it, so whoever approves the run needn't see it, and Actions masks it.
+#
+# Secrets (GitHub environment secrets):
+#   DATABASE_URL (the app role: the code and its email are ordinary writes)
+#   APP_URL (the email's link)
+#   FIRST_ACCOUNT_EMAIL (who gets the code; delete it afterwards)
+name: First account
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Where
+        type: choice
+        options:
+          - staging
+          - production
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  first-account:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: ${{ inputs.environment }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup
+
+      - id: first-account
+        name: Email the first account's access code
+        env:
+          APP_ENV: ${{ inputs.environment }}
+          APP_URL: ${{ secrets.APP_URL }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          FIRST_ACCOUNT_EMAIL: ${{ secrets.FIRST_ACCOUNT_EMAIL }}
+        run: pnpm --silent admin:first-account

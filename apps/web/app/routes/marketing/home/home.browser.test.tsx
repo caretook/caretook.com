@@ -3,6 +3,7 @@ import { userEvent } from "vitest/browser";
 import { BRAND } from "~/components/brand";
 import { STORY_OPENING } from "../about/story";
 import { openMarketing, scrollsSideways } from "../marketingWorld";
+import { MARKETING_LINKS } from "../site/pages";
 import { homeContent } from "./content";
 import { homeContentEs } from "./content.es";
 
@@ -175,13 +176,16 @@ test("on a phone the old section links land at the tour, and the story and the p
   expect(ground(promise)).not.toBe(ground(section));
   expect(ground(story)).toBe("rgba(0, 0, 0, 0)");
   expect(section?.textContent).toContain(homeContent.promise.body);
-  // The story links to About's who section, the promise to the privacy policy, and the price has the waitlist button.
+  // The story links to About's who section, the promise to the privacy policy, and the price has the waitlist and demo buttons.
   expect(hrefOf(story?.querySelector("a"))).toBe("/about#who");
   expect(hrefOf(promise?.querySelector("a"))).toBe("/privacy");
   expect(story?.textContent).toContain(STORY_OPENING.en);
   const price = document.getElementById(homeContent.price.id);
   expect(price?.querySelector("h2")?.textContent).toBe(homeContent.price.heading);
-  expect(hrefOf(price?.querySelector("a"))).toBe("/#waitlist");
+  expect([...(price?.querySelectorAll("a") ?? [])].map((a) => a.getAttribute("href"))).toEqual([
+    MARKETING_LINKS.waitlist,
+    MARKETING_LINKS.demo,
+  ]);
   expect(scrollsSideways(), "no horizontal scroll").toBe(false);
 });
 

@@ -1,3 +1,4 @@
+import { layoutContentEs } from "../layout/content.es";
 import type { Translated } from "../sections/types";
 import type { FeaturesContent } from "./content";
 
@@ -307,6 +308,7 @@ export const contentEs = {
     body: "Caretook es gratis para las familias. Únete a la lista de espera, o usa tu código de acceso si tienes uno.",
     actions: [
       { label: "Únete a la lista de espera", href: waitlistPath("es") },
+      { label: layoutContentEs.header.demo, href: MARKETING_LINKS.demo },
       { label: "¿Tienes un código de acceso?", href: MARKETING_LINKS.join },
     ],
   },
