@@ -16,7 +16,7 @@
 - **Price:** `site/price.ts`: "Free for families" and two promises, the user's words: `HOME_PRICE_PROMISE` (home's band), `PRICE_PROMISE` (the FAQ's cost answer), each also in Spanish (`…_ES`).
 - **An event is an "appointment"** ("cita") in the copy, never a "visit" or "event" (except alt texts, About's story, legal pages).
 - **Claims rule:** copy says only what the app does today (checked against the area docs); a doubtful claim is left out; nothing is listed as coming (but the FAQ's app stores line, the user's). `site/claims.test.ts` bans "early access", "HIPAA" (but in its own FAQ question, the user's words), "free forever" and any "secure" form outside the legal pages. About's founder story (opening: `about/story.ts`) and bios are the user's verbatim, test-held text.
-- **SEO:** `site/meta.ts` `marketingMeta({ title, description, path, siteUrl, image?, jsonLd? })`; `siteUrl` from `APP_URL`. `robots.txt` disallows the app's prefixes (`/app`, `/admin`, `/api`…); public files avoid them.
+- **SEO:** `site/meta.ts` `marketingMeta`; `siteUrl` from `APP_URL`. Home's title: `BRAND` first. `WebSite`: English home only. `robots.txt` disallows the app's prefixes (`/app`, `/admin`, `/api`…); public files avoid them.
 - **Brand assets:** `apps/web/public/`, PNGs from the SVG. `LogoMark` and `FullLogo` (`components/brand/`) draw one mark: change both.
 - **No third-party requests or analytics** (`MarketingAnalytics` is empty). A changed promise updates the privacy page.
 - **FAQ:** answers start closed; `matchFaq` searches the shown words locally. Its JSON-LD (`faqPageJsonLd`) lists every question; an answer may hold `[text](/path)`; `draft` marks one not final.

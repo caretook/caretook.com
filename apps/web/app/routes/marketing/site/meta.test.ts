@@ -10,6 +10,7 @@ import { content as contact } from "../contact/content";
 import { content as faq } from "../faq/content";
 import { content as features } from "../features/content";
 import { homeContent } from "../home/content";
+import { homeContentEs } from "../home/content.es";
 import {
   DEFAULT_OG_IMAGE,
   DEFAULT_SITE_URL,
@@ -19,6 +20,7 @@ import {
   pageTitle,
   resolveSiteUrl,
   siteUrlFrom,
+  webSiteJsonLd,
 } from "./meta";
 
 type Tag = Record<string, unknown>;
@@ -56,16 +58,21 @@ describe("pageTitle", () => {
     expect(pageTitle("Caretook: keep track")).toBe("Caretook: keep track");
   });
 
-  it("gives home the tagline and every other page its own name", () => {
-    expect(pageTitle(homeContent.meta.title)).toBe(`${BRAND.name}: ${BRAND.tagline}`);
+  it("opens home's with the name and tagline, then what Caretook is, and gives every other page its own name", () => {
+    for (const { meta } of [homeContent, homeContentEs]) {
+      expect(pageTitle(meta.title)).toBe(meta.title);
+      const opening = `${BRAND.name}: ${BRAND.tagline} `;
+      expect(meta.title.startsWith(opening)).toBe(true);
+      expect(meta.title.length).toBeGreaterThan(opening.length);
+    }
     for (const page of [features, faq, about, contact])
       expect(pageTitle(page.meta.title)).toBe(`${page.meta.title} · ${BRAND.name}`);
   });
 
-  it("gives home, features, FAQ and About a description of a sane length that names Caretook", () => {
+  it("gives home, features, FAQ and About a description of a sane length, Caretook named in it or the title", () => {
     for (const page of [homeContent, features, faq, about]) {
-      const { description } = page.meta;
-      expect(description).toMatch(/caretook/i);
+      const { title, description } = page.meta;
+      expect(`${title} ${description}`).toMatch(/caretook/i);
       expect(description.length).toBeGreaterThan(80);
       expect(description.length).toBeLessThanOrEqual(200);
       expect(description).not.toMatch(/care notebook/i);
@@ -148,7 +155,7 @@ describe("marketingMeta", () => {
       path: "/",
       siteUrl: "http://localhost:6273",
       image: { path: "/shots/timeline.webp", width: 840, height: 1800, alt: "The timeline" },
-      jsonLd: [organizationJsonLd("http://localhost:6273")],
+      jsonLd: [organizationJsonLd("http://localhost:6273"), webSiteJsonLd("http://localhost:6273")],
     }) as Tag[];
     expect(own.find((t) => t.rel === "canonical")?.href).toBe("http://localhost:6273/");
     expect(content(own, "property", "og:image")).toBe("http://localhost:6273/shots/timeline.webp");
@@ -161,6 +168,14 @@ describe("marketingMeta", () => {
           name: "Caretook",
           url: "http://localhost:6273/",
           logo: "http://localhost:6273/icons/icon-512.png",
+        },
+      },
+      {
+        "script:ld+json": {
+          "@context": "https://schema.org",
+          "@type": "WebSite",
+          name: "Caretook",
+          url: "http://localhost:6273/",
         },
       },
     ]);

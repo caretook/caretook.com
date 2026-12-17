@@ -26,7 +26,7 @@ describe("homeContent", () => {
   });
 
   it("carries the tagline in its title, and keeps the founder clause out of the description", () => {
-    expect(homeContent.meta.title).toBe(`${BRAND.name}: ${BRAND.tagline}`);
+    expect(homeContent.meta.title).toContain(`${BRAND.name}: ${BRAND.tagline}`);
     // With the founder clause, the description would pass the search length
     // the first test holds it to.
     const [, founder = ""] = homeContent.hero.lockup.descriptor.split(", ");

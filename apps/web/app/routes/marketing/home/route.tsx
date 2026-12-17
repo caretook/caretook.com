@@ -6,9 +6,9 @@ import { SERIF } from "../sections/look";
 import { ProductTour } from "../sections/ProductTour";
 import { CtaPair, Hero } from "../sections/Sections";
 import { metaLanguage, useSiteLanguage } from "../site/language";
-import { marketingMeta, organizationJsonLd, pageMeta, siteUrlFrom } from "../site/meta";
+import { marketingMeta, organizationJsonLd, pageMeta, siteUrlFrom, webSiteJsonLd } from "../site/meta";
 import { STORY_OPENING } from "../about/story";
-import { foundersPath, pagePath } from "../site/pages";
+import { ENGLISH, foundersPath, pagePath } from "../site/pages";
 import { homeContent } from "./content";
 import { homeContentEs } from "./content.es";
 import { DemoStart } from "./DemoStart";
@@ -23,7 +23,8 @@ export function meta({ matches }: Route.MetaArgs) {
     ...CONTENT[language].meta,
     ...pageMeta("home", language),
     siteUrl,
-    jsonLd: [organizationJsonLd(siteUrl)],
+    // The site has one name and one root, so only the English home names it.
+    jsonLd: [organizationJsonLd(siteUrl), ...(language === ENGLISH ? [webSiteJsonLd(siteUrl)] : [])],
   });
 }
 

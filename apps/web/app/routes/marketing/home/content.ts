@@ -11,9 +11,9 @@ import { HOME_PRICE_PROMISE, PRICE_HEADLINE } from "../site/price";
  */
 export const homeContent = {
   meta: {
-    title: `${BRAND.name}: ${BRAND.tagline}`,
+    title: `${BRAND.name}: ${BRAND.tagline} A family caregiver journal`,
     description:
-      "Caretook, the free shared care journal: a place to keep track of a loved one's care, with daily notes, symptoms and vitals, medications and appointments. On any phone, even offline.",
+      "Care, taken. A free, shared journal for a loved one's care: daily notes, symptoms, vitals, medications and appointments. On any phone, even offline.",
   } satisfies PageMeta,
 
   hero: {
