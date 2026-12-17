@@ -56,6 +56,13 @@ describe("admin.app", () => {
     for (const secret of [created.clientSecret, rotated.clientSecret]) expect(read).not.toContain(secret);
   });
 
+  it("creates an app at the terms version given, else 1", async () => {
+    const admin = await signedIn("apps-terms", "admin");
+    const given = await admin.api.admin.app.create({ ...harbor(), termsVersion: 3 });
+    expect((await admin.api.admin.app.get({ appId: given.app.id })).app.termsVersion).toBe(3);
+    expect((await admin.api.admin.app.create(harbor())).app.termsVersion).toBe(1);
+  });
+
   it("stores an uploaded logo file's bytes under its type", async () => {
     const admin = await signedIn("apps-logo", "admin");
     const { app } = await admin.api.admin.app.create(harbor());

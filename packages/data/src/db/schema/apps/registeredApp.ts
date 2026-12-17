@@ -153,6 +153,9 @@ export const appSlugZSchema = z
   .max(APP_SLUG_MAX)
   .regex(APP_SLUG_PATTERN, "Lower-case letters, digits and hyphens");
 
+/** An app's terms version: a whole number from 1; people accept each one. */
+const termsVersion = z.number().int().min(1);
+
 const appFields = {
   name: z.string().trim().min(1).max(APP_NAME_MAX),
   homeUrl: appUrl,
@@ -165,6 +168,7 @@ const appFields = {
 export const registeredAppCreateZSchema = z.object({
   slug: appSlugZSchema,
   ...appFields,
+  termsVersion: termsVersion.default(1),
   reason: staffReasonZSchema,
 });
 export type RegisteredAppCreateInput = z.input<typeof registeredAppCreateZSchema>;
@@ -172,7 +176,7 @@ export type RegisteredAppCreateInput = z.input<typeof registeredAppCreateZSchema
 /** What staff may change (the slug stays); `termsVersion` only rises. */
 export const registeredAppUpdateZSchema = z.object({
   ...z.object(appFields).partial().shape,
-  termsVersion: z.number().int().min(1).optional(),
+  termsVersion: termsVersion.optional(),
   reason: staffReasonZSchema,
 });
 export type RegisteredAppUpdateInput = z.input<typeof registeredAppUpdateZSchema>;
