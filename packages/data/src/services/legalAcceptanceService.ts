@@ -70,7 +70,8 @@ export const owesTerms = async (userId: string, tx?: Tx) => {
     .from(legalAcceptanceSchema)
     .where(eq(legalAcceptanceSchema.userId, userId));
   const res = await dbMayFail(
-    () => db.execute<{ owes: boolean }>(sql`select ${and(exists(appAtSignUp), not(exists(caretook)))} as owes`),
+    () =>
+      db.execute<{ owes: boolean }>(sql`select ${and(exists(appAtSignUp), not(exists(caretook)))} as owes`),
     "legalAcceptanceService:query",
   );
   return isError(res) ? res : res.rows[0]?.owes === true;
@@ -85,7 +86,8 @@ export const acceptOwed = (userId: string, tx?: Tx) =>
   withTransaction(
     async (tx) => {
       const locked = await dbMayFail(
-        () => tx.select({ id: userSchema.id }).from(userSchema).where(eq(userSchema.id, userId)).for("update"),
+        () =>
+          tx.select({ id: userSchema.id }).from(userSchema).where(eq(userSchema.id, userId)).for("update"),
         "legalAcceptanceService:query",
       );
       if (isError(locked)) return locked;

@@ -64,12 +64,10 @@ export const me = {
    * Agree to Caretook's terms when they're owed; for anyone else it does
    * nothing. `legal`: they ticked the box.
    */
-  acceptTerms: authedProcedure
-    .input(z.object({ legal: z.literal(true) }))
-    .handler(async ({ context }) => {
-      unwrap(await legalAcceptanceService.acceptOwed(context.authUser.id));
-      return { termsDue: false };
-    }),
+  acceptTerms: authedProcedure.input(z.object({ legal: z.literal(true) })).handler(async ({ context }) => {
+    unwrap(await legalAcceptanceService.acceptOwed(context.authUser.id));
+    return { termsDue: false };
+  }),
 
   /**
    * Change your own settings. Fields left out keep their current value;
