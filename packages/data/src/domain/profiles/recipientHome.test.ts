@@ -60,4 +60,10 @@ describe("placeWithoutHome", () => {
     expect(without("Homestead Cafe")).toBe("Homestead Cafe");
     expect(without(null)).toBeNull();
   });
+
+  it("matches on the street's first numbered line, not a short unit line found inside another place", () => {
+    const without = (place: string) => placeWithoutHome(place, "1428 Elm St\nApt 2", ["Home"]);
+    expect(without("Dr. Lee, 50 Oak Ave Apt 22")).toBe("Dr. Lee, 50 Oak Ave Apt 22");
+    expect(without("Dinner at 1428  ELM st., Springfield")).toBe("Home");
+  });
 });

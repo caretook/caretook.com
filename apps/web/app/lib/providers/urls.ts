@@ -1,8 +1,21 @@
 import type { ProviderType } from "@caretook/data/schema";
 import type { Search } from "../core/urls";
 
-import { PROVIDER_TYPES } from "@caretook/data/schema";
 import { groupHome, searchString, segment } from "../core/urls";
+
+/**
+ * The provider types, for dropping an unknown one. Not the schema's
+ * PROVIDER_TYPES: that module defines the provider table, and every /app page
+ * loads this one (appUrls), so it would bring drizzle-orm with it. Its type
+ * keeps the two lists in step: a type missing or extra fails the typecheck.
+ */
+const PROVIDER_TYPE_SET: Record<ProviderType, true> = {
+  clinician: true,
+  practice: true,
+  pharmacy: true,
+  lab: true,
+  other: true,
+};
 
 /** A new provider's type (`providers/new?type=pharmacy`), the same parameter as the directory's type filter. */
 export const PROVIDER_TYPE_PARAM = "type";
@@ -17,7 +30,7 @@ export const providerUrls = {
    */
   newProvider: (groupId: string, { type, search }: { type?: ProviderType; search?: Search } = {}) => {
     const params = new URLSearchParams(searchString(search));
-    if (type && (PROVIDER_TYPES as readonly string[]).includes(type)) params.set(PROVIDER_TYPE_PARAM, type);
+    if (type && Object.hasOwn(PROVIDER_TYPE_SET, type)) params.set(PROVIDER_TYPE_PARAM, type);
     return `${groupHome(groupId)}/providers/new${searchString(params)}`;
   },
   /** The import sheet over the directory (copying providers from another group), carrying the list's search and filters. */

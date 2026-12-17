@@ -9,7 +9,7 @@ import { ImagePlus } from "lucide-react";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, test } from "vitest";
-import { userEvent } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { apiCalls } from "../../../../../test/api";
 import { renderWithDevice } from "../../../../../test/device";
@@ -168,6 +168,8 @@ describe("adding a file to an entry", () => {
     const device = await open(EVENT);
     const add = await found(addButton);
     expect(add.getAttribute("aria-label")).toBe("Add Image");
+    // The notes editor's toolbar, mounting once the editor exists, has an Add Image too: press the band's.
+    const press = page.elementLocator(await found(band)).getByLabelText("Add Image", { exact: true });
     await expect.element(add).toBeVisible();
     const icon = document.createElement("div");
     icon.innerHTML = renderToStaticMarkup(createElement(ImagePlus));
@@ -179,7 +181,8 @@ describe("adding a file to an entry", () => {
       e.preventDefault();
       opened += 1;
     });
-    await userEvent.click(add);
+    await found(() => document.querySelector("[data-add-photo]"));
+    await userEvent.click(press);
     expect(opened).toBe(1);
     await pick(new File([await drawnJpeg(640, 400)], "scan.jpg", { type: "image/jpeg" }));
     await found(() => band()?.querySelector("[data-document]"));

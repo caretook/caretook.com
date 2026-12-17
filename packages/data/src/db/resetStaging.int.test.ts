@@ -12,7 +12,7 @@ import { getDb, withTransaction } from "./client";
 import { REMOVED_SENDER, resetStaging, wipeStaging } from "./resetStaging";
 import type { LocalFileStore } from "../files/fileStore";
 import { localFileStore, readLocal, writeLocal } from "../files/fileStore";
-import { copyFor, TEMPLATE_GROUP_IDS } from "../services/demoCopyService";
+import { copyFor, copyKeys, TEMPLATE_GROUP_IDS } from "../services/demoCopyService";
 import { purge } from "../services/documentPurgeService";
 import { send } from "../services/problemReportService";
 import { open, picture } from "../services/problemReportStaffService";
@@ -369,7 +369,8 @@ describe("resetStaging", () => {
     const staffer = await signIn(STAFF_EMAIL, "admin");
     // A visitor signs in with a real-looking address (not `@example.com`) and gets the copies.
     const visitor = await signIn("pat.visitor@caretook.test", "member");
-    const copies = ok(await withTransaction((tx) => copyFor(tx, { userId: visitor.id })));
+    const keys = ok(await copyKeys());
+    const copies = ok(await withTransaction((tx) => copyFor(tx, { userId: visitor.id, keys })));
     const copyIds = Object.values(copies);
     expect(copyIds).toHaveLength(2);
 
