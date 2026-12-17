@@ -20,8 +20,16 @@ const SUPPORT = [
   "settings.read",
   "users.limits",
   "problemReports.handle",
+  "apps.read",
 ];
-const ADMIN_ONLY = ["users.disable", "users.delete", "users.setRole", "groups.manage", "settings.write"];
+const ADMIN_ONLY = [
+  "users.disable",
+  "users.delete",
+  "users.setRole",
+  "groups.manage",
+  "settings.write",
+  "apps.manage",
+];
 
 describe("staffCan", () => {
   it.each(STAFF_CAPABILITY_NAMES)("%s: admin yes, member and nobody no", (capability) => {

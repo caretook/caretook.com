@@ -1,4 +1,5 @@
 import { account } from "./app-shell/account";
+import { app } from "./apps/apps";
 import { admin } from "./admin/admin";
 import { announcement } from "./admin/announcement";
 import { calendars } from "./calendars/calendars";
@@ -19,6 +20,7 @@ import { timeline } from "./timeline/timeline";
 export const router = {
   me,
   account,
+  app,
   careGroup,
   timeline,
   sync,

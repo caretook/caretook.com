@@ -1,10 +1,11 @@
 // The web app's door for connectors (server only; see data.ts for why
-// .server/): /connect's loader and action, /mcp, and the two discovery
+// .server/): /connect's loader and action, /mcp, and the discovery
 // documents. Members' own AI assistants; the work is in
 // @caretook/api's connectors module.
 import type { ConnectedTo, ConnectPage } from "@caretook/api";
 
 import {
+  appSignInUrl,
   connectMember,
   createMcpHandler,
   loadConnectPage,
@@ -16,6 +17,7 @@ import {
   allowedOrigins,
   clientIpOf,
   connectorAuthServerMetadata,
+  connectorOpenIdConfiguration,
   getAuthConfig,
   getAuthUser,
   validateConnectorToken,
@@ -43,6 +45,9 @@ export const protectedResourceMetadata = () =>
 /** RFC 8414's authorization-server metadata (the plugin's), at the root as well as under the issuer. */
 export const authorizationServerMetadata = (request: Request) => connectorAuthServerMetadata(request);
 
+/** OpenID Connect's discovery document (the plugin's), at the root as well as under the issuer. */
+export const openIdConfiguration = (request: Request) => connectorOpenIdConfiguration(request);
+
 // ---------------------------------------------------------------------------
 // /mcp
 // ---------------------------------------------------------------------------
@@ -69,8 +74,15 @@ const failed = (event: string, error: Parameters<typeof logError>[1]) => {
 
 const searchOf = (request: Request) => new URL(request.url).search.replace(/^\?/, "");
 
+/** Sign-in for someone signed out: a registered app's request comes back to its continue page, any other here. */
+const signInFor = async (request: Request) => {
+  const forApp = await appSignInUrl(searchOf(request));
+  if (isError(forApp)) throw failed("connect: app lookup failed", forApp);
+  return forApp ?? signInUrl(request);
+};
+
 /**
- * The signed-in member, or a redirect to sign in and come back here; past a
+ * The signed-in member, or a redirect to sign in and come back; past a
  * rate limit, its Response as is. Read live, not from the 3-minute cookie
  * cache (B-140): consent mints 30-day tokens, so a session ended elsewhere
  * must not still grant one.
@@ -81,14 +93,15 @@ const requireMember = async (request: Request) => {
   });
   if (authUser instanceof Response) throw authUser;
   if (isError(authUser)) throw failed("connect: session lookup failed", authUser);
-  if (!authUser) throw redirect(signInUrl(request));
+  if (!authUser) throw redirect(await signInFor(request));
   return authUser;
 };
 
-/** The consent page's data; signed out, sign in first and come back. */
+/** The consent page's data; signed out, sign in first and come back. A registered app's request goes to its continue page. */
 export const loadConnect = async (request: Request): Promise<ConnectPage> => {
   const page = await loadConnectPage(await requireMember(request), searchOf(request));
   if (isError(page)) throw failed("connect: load failed", page);
+  if (page.state === "redirect") throw redirect(page.to);
   return page;
 };
 

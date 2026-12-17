@@ -1,4 +1,5 @@
 import { admin as accessCodeAdmin } from "../care-groups/groups";
+import { appsAdmin } from "./appsAdmin";
 import { auditAdmin } from "./auditAdmin";
 import { groupsAdmin } from "./groupsAdmin";
 import { problemReportsAdmin } from "./problemReportsAdmin";
@@ -17,4 +18,5 @@ export const admin = {
   settings: settingsAdmin,
   suppressions: suppressionsAdmin,
   problemReports: problemReportsAdmin,
+  app: appsAdmin,
 };

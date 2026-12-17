@@ -256,3 +256,8 @@ export type { ProblemReportMailer } from "./problemReportService";
 // Not in `services`: the same reports, as staff reach them.
 import * as problemReportStaffService from "./problemReportStaffService";
 export { problemReportStaffService };
+
+// Not in `services`: no model behind it (apps that sign people in with Caretook, the system's only).
+import * as registeredAppService from "./registeredAppService";
+export { registeredAppService };
+export type { AppClientIssuer, PublicRegisteredApp, RegisteredAppSummary } from "./registeredAppService";

@@ -13,7 +13,9 @@ import { redirect } from "react-router";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { signInUrl } from "~/lib/core/redirect";
 
-const apiFor = (authUser: AuthUser) => createRouterClient(router, { context: { authUser } });
+// The request's headers let the app procedures act through the sign-in server as the staff member.
+const apiFor = (authUser: AuthUser, requestHeaders?: Headers) =>
+  createRouterClient(router, { context: { authUser, requestHeaders } });
 export type AdminApi = ReturnType<typeof apiFor>;
 
 /**
@@ -35,7 +37,11 @@ export const requireStaff = async (request: Request, capability?: StaffCapabilit
   if (!isStaff(authUser.roleNames) || (capability && !staffCan(authUser.roleNames, capability)))
     throw new Response("Not found", { status: 404 });
   if (await needsTwoFactor(authUser)) throw redirect(appUrls.settings("account"));
-  return { authUser, api: apiFor(authUser), capabilities: staffCapabilities(authUser.roleNames) };
+  return {
+    authUser,
+    api: apiFor(authUser, request.headers),
+    capabilities: staffCapabilities(authUser.roleNames),
+  };
 };
 
 /** Where a code is used: `/join/<code>` on APP_URL, never the request's host. */

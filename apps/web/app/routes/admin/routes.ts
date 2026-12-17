@@ -16,6 +16,8 @@ export const adminRoutes: RouteConfigEntry[] = [
     route("admin/groups", "routes/admin/groups/route.tsx"),
     route("admin/groups/:groupId", "routes/admin/group/route.tsx"),
     route("admin/settings", "routes/admin/settings/route.tsx"),
+    route("admin/apps", "routes/admin/apps/route.tsx"),
+    route("admin/apps/:appId", "routes/admin/app/route.tsx"),
     route("admin/suppressions", "routes/admin/suppressions/route.tsx"),
   ]),
   route("admin/access-codes/:id/print", "routes/admin/access-codes-print/route.tsx"),
