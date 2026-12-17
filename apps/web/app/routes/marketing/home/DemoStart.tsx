@@ -75,7 +75,7 @@ export function DemoStart({
   const refused = result && "refusal" in result ? refusalIn(result.refusal, language) : undefined;
   return (
     <AuthCard framed={framed} title={words.title}>
-      {ended && <StatusMessage>{words.ended}</StatusMessage>}
+      {ended && <Notice tone="warning">{words.ended}</Notice>}
       {children}
       <p className="text-sm">{words.intro}</p>
       <Form method="post" onSubmit={submitOnce} className="space-y-1">
