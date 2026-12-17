@@ -393,6 +393,14 @@ export const update = (
       via: opts.via,
     });
     if (isError(change)) return change;
+
+    // A new start day moves the "started" entry, from the add as stored.
+    const addedAt = toChangeTime(after.createdAt);
+    if ((before.startedOn ?? null) !== (after.startedOn ?? null) && addedAt) {
+      const at = startedEntryTime(after, addedAt, recipient?.timeZone ?? "UTC");
+      const moved = await timelineEntryModel.moveMedicationStarted(after.id, at, tx);
+      if (isError(moved)) return moved;
+    }
     return after;
   }, ctx);
 

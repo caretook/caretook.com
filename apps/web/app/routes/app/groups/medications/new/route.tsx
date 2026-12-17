@@ -22,6 +22,7 @@ import { issuesForSlotRows, medicationFromForm } from "~/lib/medications/medicat
 import { loadFormSources, useMedicationFormSources } from "~/lib/medications/medicationFormSources";
 import { useCloseMedicationSheet } from "../medicationSheet";
 import { scheduleZoneNote } from "@caretook/data/schema";
+import { dayInZone } from "@caretook/data/domain";
 
 // Shared by web + native. `medications/<tab>/new`: the add sheet, over
 // Schedule or the list. A viewer lands on the tab. A save opens the new
@@ -93,11 +94,10 @@ export default function NewMedicationSheet({ loaderData, params }: Route.Compone
     [navigate, groupId, pathname, search, close],
   );
   const { providers, names, passes, conditions } = useMedicationFormSources(params.groupId, loaderData);
-  const zoneNote = scheduleZoneNote(
-    loaderData.recipientTimeZone,
-    Intl.DateTimeFormat().resolvedOptions().timeZone,
-    words,
-  );
+  const deviceZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const zoneNote = scheduleZoneNote(loaderData.recipientTimeZone, deviceZone, words);
+  // Started on opens on the recipient's today.
+  const [today] = useState(() => dayInZone(new Date(), loaderData.recipientTimeZone ?? deviceZone));
   return (
     <Sheet guardChanges isOpen onOpenChange={(open) => !open && close()} title={t("new")}>
       <MedicationForm
@@ -109,6 +109,7 @@ export default function NewMedicationSheet({ loaderData, params }: Route.Compone
         conditions={conditions}
         zoneNote={zoneNote}
         draft={draft}
+        today={today}
         onDone={opened}
         onCancel={() => close()}
       />

@@ -52,10 +52,10 @@ import * as medicationPage from "../medication/route";
 import * as editSheet from "./edit/route";
 import * as medicationsLayout from "./route";
 import { chosenLabel } from "~/lib/providers/providerPicker";
-import { clockText, zonedInstant } from "@caretook/data/domain";
+import { addDays, clockText, dayInZone, zonedInstant } from "@caretook/data/domain";
 import { activeWords } from "~/lib/i18n/useWords";
 import { medicationStatus as STATUS_LABELS } from "@caretook/data/labels/medications";
-import { changeText } from "@caretook/data/schema";
+import { changeText, STARTED_MOVE_METADATA } from "@caretook/data/schema";
 
 // Adding, editing, stopping, restarting and deleting a medication
 // (medications.mjs's add, edit, status, offline form and viewer form steps):
@@ -161,6 +161,20 @@ const pageBack = () => {
   const link = document.querySelector<HTMLAnchorElement>("main a");
   return link ? { label: link.textContent?.trim(), href: link.getAttribute("href") } : null;
 };
+/** When a medication's "started" entry is dated on the device (PowerSync's timestamp text). */
+const startedAt = async (device: Awaited<ReturnType<typeof open>>, id: string) =>
+  (
+    await device.query<{ occurred_at: string }>(
+      "SELECT occurred_at FROM timeline_entry WHERE kind = 'medicationChange' AND json_extract(details, '$.medicationId') = ? AND json_extract(details, '$.change') = 'started'",
+      [id],
+    )
+  )[0]?.occurred_at;
+const startedOn = async (device: Awaited<ReturnType<typeof open>>, id: string) =>
+  (
+    await device.query<{ started_on: string | null }>("SELECT started_on FROM medication WHERE id = ?", [id])
+  )[0]?.started_on;
+/** The start of `day` in the recipient's zone, as the device stores a time. */
+const dayStart = (day: string) => at(zonedInstant(day, "00:00", TEST_TIME_ZONE));
 const badge = () =>
   document.querySelector<HTMLElement>('main header [data-region="title"] .badge')?.textContent ?? null;
 
@@ -313,6 +327,21 @@ describe("adding", () => {
     expect(FORM()).toBeNull();
   });
 
+  test("Started on opens on the recipient's today; a chosen later day is saved and dates the Started entry at its start (B-2503)", async () => {
+    const device = await open(`${LIST}/new`);
+    await waitUntil(() => !!FORM(), "the add sheet");
+    const today = dayInZone(new Date(), TEST_TIME_ZONE);
+    await expect.poll(() => field("startedOn")?.value).toBe(today);
+    await userEvent.fill(await found(() => field("name")), "Sertraline");
+    const later = addDays(today, 3);
+    await userEvent.fill(await found(() => field("startedOn")), later);
+    await userEvent.click(submit());
+
+    const id = await savedOpens(device, "Sertraline");
+    expect(await startedOn(device, id)).toBe(later);
+    expect(await startedAt(device, id)).toBe(dayStart(later));
+  });
+
   // Cancel closing onto the list is tabs.browser.test.tsx's.
   test("Escape closes onto the list it opened over, adding nothing; the discard prompt counts a change on another tab", async () => {
     const device = await open(LIST);
@@ -369,6 +398,33 @@ describe("editing", () => {
     expect(entries.map((c) => c.change)).toEqual(["started", "changed"]);
     expect(entries[1]).toMatchObject({ before: { dose: "1 tablet" }, after: { dose: "2 tablets" } });
     await expect.poll(() => historyTexts()[0]).toBe("Changed dose 1 tablet → 2 tablets");
+  });
+
+  test("Started on is editable: an earlier day moves the Started entry to its start, flagged so the server's own move stands; clearing it puts the entry back at the add (B-2503)", async () => {
+    const device = await open(medicationUrl(LOSARTAN.id));
+    await openEdit(device);
+    expect(field("startedOn")?.value).toBe("");
+    const earlier = addDays(dayInZone(new Date(), TEST_TIME_ZONE), -10);
+    await userEvent.fill(await found(() => field("startedOn")), earlier);
+    const before = (await device.queued()).length;
+    await userEvent.click(submit());
+    await expect.poll(() => !SHEET() && device.location()).toBe(medicationUrl(LOSARTAN.id));
+    await device.settle();
+    expect(await startedOn(device, LOSARTAN.id)).toBe(earlier);
+    expect(await startedAt(device, LOSARTAN.id)).toBe(dayStart(earlier));
+    const moved = (await device.queued()).slice(before).find((w) => w.type === "timeline_entry");
+    expect(moved).toMatchObject({ op: "PATCH", id: LOSARTAN_STARTED.id, metadata: STARTED_MOVE_METADATA });
+    // A start day is no tracked change: the history gains no line.
+    expect((await changes(device, LOSARTAN.id)).map((c) => c.change)).toEqual(["started"]);
+
+    await openEdit(device);
+    expect(field("startedOn")?.value).toBe(earlier);
+    await userEvent.fill(await found(() => field("startedOn")), "");
+    await userEvent.click(submit());
+    await expect.poll(() => !SHEET() && device.location()).toBe(medicationUrl(LOSARTAN.id));
+    await device.settle();
+    expect(await startedOn(device, LOSARTAN.id)).toBeNull();
+    expect(await startedAt(device, LOSARTAN.id)).toBe(at(daysAgo(3, 9)));
   });
 });
 
@@ -430,9 +486,11 @@ describe("the tabs (B-694)", () => {
     await expect.poll(() => field("strength")?.hasAttribute("aria-required")).toBe(false);
     expect(openFormTab()).toBe("Essentials");
     expect(
-      ["name", "type", "strength", "dose", "scheduleType", "prescriberId", "pharmacyId"].map(panelOf),
-    ).toEqual(Array(7).fill("essentials"));
-    expect(["form", "directions", "reason", "startedOn"].map(panelOf)).toEqual(Array(4).fill("details"));
+      ["name", "type", "strength", "dose", "scheduleType", "prescriberId", "pharmacyId", "startedOn"].map(
+        panelOf,
+      ),
+    ).toEqual(Array(8).fill("essentials"));
+    expect(["form", "directions", "reason"].map(panelOf)).toEqual(Array(3).fill("details"));
     expect(["refillsLeft", "rxNumber", "lastFilledOn", "quantity"].map(panelOf)).toEqual(
       Array(4).fill("refills"),
     );
