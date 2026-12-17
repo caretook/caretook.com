@@ -315,7 +315,7 @@ The public site's app pictures live on one public Vercel Blob store, shared by s
    node scripts/project/screenshots-upload.mjs [--only name,…]
    ```
 
-   Seed and shoot at one instant near the real time: `SEED_NOW=<ISO time> pnpm datastore:reset`, then the generator with `SHOT_NOW=<the same time>` (the seed lays its rows around `SEED_NOW`; the phones' clock starts at `SHOT_NOW`; start the run within about a minute of `SHOT_NOW`, or the live pictures fail: who's typing counts only edits from the last two minutes).
+   Seed and shoot at one instant: `SEED_NOW=<ISO time> pnpm datastore:reset`, then the generator with `SHOT_NOW=<the same time>` (the seed lays its rows around `SEED_NOW`; the phones' clock starts at `SHOT_NOW`). Pick a past time from 9 AM to 1 PM in Los Angeles, the seed's zone (the generator refuses other hours), at most a day back (the morning round is given, the day's events are ahead), never a future time: sign-in tokens would look expired. The generator moves the live pictures' edit times to that clock itself.
 
    The generator shoots every picture once per language in `LANGS` (default `en,es`): the Spanish pass sets the seed users' saved language, the browser locale and the language cookie to Spanish, stages `marketing-chat.es.html`, and names its files `<name>-<theme>-<width>.es.webp` (the uploader stores them as `…-es-<hash>.webp` in the manifest's `es` set). Both tools refuse a WebP whose width isn't its name's.
 

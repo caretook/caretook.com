@@ -1,3 +1,4 @@
+import { layoutContent } from "../layout/content";
 import type { CtaBandContent, PageIntroContent, PageMeta, ProseContent } from "../sections/types";
 import { MARKETING_LINKS, pagePath } from "../site/pages";
 import { STORY_OPENING } from "./story";
@@ -92,6 +93,7 @@ export const content = {
     actions: [
       { label: "Contact us", href: pagePath("contact") },
       { label: "Join the waitlist", href: MARKETING_LINKS.waitlist },
+      { label: layoutContent.header.demo, href: MARKETING_LINKS.demo },
     ],
   } satisfies CtaBandContent,
 };
