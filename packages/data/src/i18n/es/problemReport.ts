@@ -14,6 +14,7 @@ export default {
     refusedBefore: "Este informe no se pudo enviar. Puedes enviarlo de nuevo o descartarlo.",
     discardTitle: "¿Descartar este informe?",
     discardMessage: "Lo que escribiste se borrará de este dispositivo.",
+    mayEmail: "Pueden enviarme un correo electrónico para hablar de este problema",
     send: "Enviar",
     sending: "Enviando…",
     refused: "No pudimos recibir tu informe. Lo que escribiste sigue aquí. Puedes escribirnos a {{email}}.",

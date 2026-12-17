@@ -3,13 +3,14 @@ import { readItem, writeItem } from "../auth/storedItem";
 
 // Problem reports waiting on the device (`sendReport.ts` sends them): each is
 // its own entry in localStorage, named by person and report, so two tabs never
-// write over each other. Words and details only, never a picture. One the
+// write over each other. Words, details and whether the person may be
+// emailed about it, never a picture. One the
 // server refused stays, with its code, until the person sends it again or
 // discards it; a sign-out, anyone else's sign-in and the kept changes' limit
 // delete them all (lib/auth/keptChanges.ts). Light: the layout loads it.
 
-/** A report's words and details: all of it that may wait on the device. */
-export type ReportWords = Pick<ProblemReportSendInput, "id" | "message" | "details">;
+/** A report's words, details and email tick: all of it that may wait on the device. */
+export type ReportWords = Pick<ProblemReportSendInput, "id" | "message" | "details" | "mayEmail">;
 
 export type WaitingReport = ReportWords & {
   /** The last try at sending it; 0 before the first. */
@@ -68,7 +69,7 @@ export const waitingReportCount = (userId: string) => waitingReports(userId).len
 /** Keep a report to send, last tried as `lastTry` (or later), no longer refused if it was; false when storage can't. */
 export const keepReport = (
   userId: string,
-  { id, message, details }: ReportWords,
+  { id, message, details, mayEmail }: ReportWords,
   lastTry: number,
 ): boolean => {
   const { attempt = 0, at = Date.now() } = readReport(userId, id) ?? {};
@@ -76,6 +77,8 @@ export const keepReport = (
     id,
     message,
     details,
+    // Absent in one an older app kept: sent as a no.
+    mayEmail: mayEmail === true,
     attempt: Math.max(attempt, lastTry),
     at,
     version: crypto.randomUUID(),
