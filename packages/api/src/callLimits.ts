@@ -404,6 +404,11 @@ export const CALL_LIMITS: Record<string, CallEntry> = {
     limits: [],
     unlimited: "a signed token, checked before any row is read",
   },
+  "/accounts/:slug/logo": {
+    kind: "public",
+    limits: [],
+    unlimited: "two indexed reads by slug, cached a day",
+  },
   "/api/cron/outbox": { kind: "cron", limits: ["secret.cron"] },
   "/api/cron/calendar": { kind: "cron", limits: ["secret.cron"] },
   "/api/cron/files": { kind: "cron", limits: ["secret.cron"] },
