@@ -1,4 +1,5 @@
 import type { DeviceRoute } from "../../../../test/device";
+import type { SessionUser } from "~/lib/auth/session";
 
 import { auth } from "@caretook/data/i18n";
 import { describe, expect, onTestFinished, test, vi } from "vitest";
@@ -65,7 +66,7 @@ const open = async (api: Api = {}, start: Partial<World> = {}) => {
   });
   const went: string[] = [];
   vi.spyOn(invite.appInviteExit, "go").mockImplementation((url) => void went.push(url));
-  onTestFinished(() => vi.restoreAllMocks());
+  onTestFinished(() => void vi.restoreAllMocks());
   return { calls, device, world, went };
 };
 
@@ -80,7 +81,7 @@ const fillSignUp = async () => {
   await userEvent.fill(field("Password again"), PASSWORD);
   await userEvent.click(termsBox());
 };
-const signedInAs = (world: World, user: typeof TEST_USER) => (world.session = sessionOf(user));
+const signedInAs = (world: World, user: SessionUser) => (world.session = sessionOf(user));
 
 describe("signed out", () => {
   test("the form is in the app's name: its logo, terms and privacy, a Caretook account, the address locked", async () => {
