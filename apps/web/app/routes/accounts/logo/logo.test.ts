@@ -9,9 +9,10 @@ import { loader } from "./route";
 // The service is faked: its rules have their own integration tests.
 const publicBySlug = vi.hoisted(() => vi.fn());
 const logoBySlug = vi.hoisted(() => vi.fn());
+const logError = vi.hoisted(() => vi.fn());
 vi.mock("~/.server/data", async (importOriginal) => {
   const real = await importOriginal<typeof Data>();
-  return { ...real, registeredAppService: { publicBySlug, logoBySlug } };
+  return { ...real, logError, registeredAppService: { publicBySlug, logoBySlug } };
 });
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]);
@@ -49,8 +50,16 @@ describe("/accounts/:slug/logo", () => {
     expect((await get("harbor-notes")).status).toBe(404);
   });
 
-  it("is a 404 when the lookup fails", async () => {
+  it("logs a failed app read and answers 500", async () => {
     publicBySlug.mockResolvedValue(newError({ code: "registeredAppService:disabled" }));
-    expect((await get("harbor-notes")).status).toBe(404);
+    expect((await get("harbor-notes")).status).toBe(500);
+    expect(logError).toHaveBeenCalledOnce();
+  });
+
+  it("logs a failed logo read and answers 500", async () => {
+    publicBySlug.mockResolvedValue({ enabled: true });
+    logoBySlug.mockResolvedValue(newError({ code: "registeredAppService:disabled" }));
+    expect((await get("harbor-notes")).status).toBe(500);
+    expect(logError).toHaveBeenCalledOnce();
   });
 });
