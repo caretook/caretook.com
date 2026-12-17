@@ -38,6 +38,15 @@ export default {
       invalid:
         "El enlace venció o la aplicación no está disponible. Vuelve a iniciar sesión desde la aplicación.",
     },
+    agree: {
+      title: "Términos de Caretook · Caretook",
+      heading: "Términos de Caretook",
+      intro: "Tu cuenta se creó desde otra aplicación. Antes de usar Caretook, lee y acepta sus términos.",
+      continue: "Continuar",
+      continuing: "Continuando…",
+      signOut: "Cerrar sesión",
+      signingOut: "Cerrando sesión…",
+    },
     twoFactor: {
       ask: "Tu cuenta pide un segundo paso. Escribe el código de 6 dígitos de tu aplicación de autenticación.",
       askBackup:

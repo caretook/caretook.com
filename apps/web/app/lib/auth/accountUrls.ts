@@ -1,8 +1,8 @@
 import { safeRedirect } from "../core/redirect";
 import { searchString } from "../core/urls";
 
-// The signed-out account pages: sign-in (and its two methods), password
-// reset and email verification. Like `appUrls`, but for the pages outside
+// The account pages outside /app: sign-in (and its two methods), password
+// reset, email verification and Caretook's terms. Like `appUrls`, but for the pages outside
 // /app. Pure; unit-tested in web:unit.
 
 /** A password, or one email with a sign-in link and a code (B-96). */
@@ -52,6 +52,8 @@ export const accountUrls = {
   inviteSignedUp: (token: string) => `/invite/${encodeURIComponent(token)}?signedUp=1`,
   /** A staff access code's page (`/join/CARE-…`): an account and a new care group. */
   join: (code: string) => `/join/${encodeURIComponent(code)}`,
+  /** Caretook's terms, asked before anything else of an account that owes them, then on to `redirectTo`. */
+  agree: (redirectTo?: string | null) => `/agree${searchString({ redirectTo: nextParam(redirectTo) })}`,
   verifyEmail: (email?: string | null, next?: string | null) =>
     `/verify-email${searchString({ email: email?.trim() || undefined, next: nextParam(next) })}`,
 };

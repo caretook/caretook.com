@@ -11,7 +11,6 @@ import { useReportProblem } from "~/components/problem-report";
 import { SupportHelp } from "~/components/support";
 import { Button } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
-import { startSettings } from "~/lib/app-shell/me";
 import { noteError } from "~/lib/app-shell/recentErrors";
 import { useKeptFilesRunner } from "~/lib/documents/keptFiles";
 import { enterApp } from "~/lib/i18n/language";
@@ -25,6 +24,7 @@ import { LayoutChunk } from "./layoutChunk";
 import { JotButton } from "./JotButton";
 import { OfflineBanner } from "./OfflineBanner";
 import { TabBar } from "./SectionNav";
+import { termsGate } from "./termsGate";
 import { useEasyFrame } from "./useEasyFrame";
 import { useFrameGroup } from "./useFrameGroup";
 import { useUpdateNotice } from "./useUpdateNotice";
@@ -45,17 +45,18 @@ let refused: unknown;
  * the settings and the setup redirect would replace it and what was typed. So
  * that run ends at once, loading nothing. Only for the page's own address: a
  * navigation under way is checked as usual.
+ *
+ * Then `termsGate`: the settings fetch, and Caretook's terms for an account that owes them.
  */
 export const clientMiddleware: Route.ClientMiddlewareFunction[] = [
   async ({ request, context }, next) => {
     if (context === refused && request.url === document.URL) return {};
     const session = await requireSession(request);
     context.set(sessionContext, session);
-    // On a new device, the settings fetch runs while the screen's routes load (B-958).
-    startSettings(request, session.user.id);
     const results = Object.values(await next()) as { result?: { init?: ResponseInit } | null }[];
     if (results.some(({ result }) => result?.init?.status === 401)) refused = context;
   },
+  termsGate,
 ];
 
 export async function clientLoader({ context }: Route.ClientLoaderArgs) {
