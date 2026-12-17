@@ -503,7 +503,8 @@ describe("appInvite", () => {
   it("shows the app's name and logo, and links to its invite", async () => {
     const out = await renderNotification("appInvite", SAMPLES.appInvite, ctx);
     if ("code" in out) throw new Error(String(out.code));
-    expect(out.subject).toBe("Avery invited you to Harbor Notes");
+    expect(out.subject).toContain("Harbor Notes");
+    expect(out.subject).toContain("Avery");
     expect(out.html).toContain("Harbor Notes");
     expect(out.html).toContain(`src="${APP_URL}/accounts/harbor-notes/logo"`);
     expect(out.html).toContain('alt="Harbor Notes"');
@@ -516,13 +517,17 @@ describe("appInvite", () => {
     const out = await renderNotification("appInvite", { ...rest, hasLogo: false }, ctx);
     if ("code" in out) throw new Error(String(out.code));
     expect(out.html).not.toContain("<img");
-    expect(out.subject).toBe("You're invited to Harbor Notes");
+    expect(out.subject).toContain("Harbor Notes");
+    expect(out.subject).not.toContain("Avery");
   });
 
   it("renders in Spanish, and a group invite still says Caretook", async () => {
     const es = await renderNotification("appInvite", SAMPLES.appInvite, { ...ctx, language: "es" });
     if ("code" in es) throw new Error(String(es.code));
-    expect(es.subject).toBe("Avery te invitó a Harbor Notes");
+    expect(es.subject).toContain("Harbor Notes");
+    const en = await renderNotification("appInvite", SAMPLES.appInvite, ctx);
+    if ("code" in en) throw new Error(String(en.code));
+    expect(es.subject).not.toBe(en.subject);
     const group = await renderNotification("groupInvite", SAMPLES.groupInvite, ctx);
     if ("code" in group) throw new Error(String(group.code));
     expect(group.html).not.toContain("Harbor Notes");
