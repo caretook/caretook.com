@@ -95,6 +95,12 @@ test.each([360, 1280])(
         expect(new Set([...words.getClientRects()].map((r) => r.top)).size, "one line of text").toBe(1);
         expect(el.scrollWidth, "label fits").toBeLessThanOrEqual(el.clientWidth);
       }
+      // The price line closes the lead, above them.
+      const note = box(section?.querySelector("p[data-note]"));
+      expect(note?.top ?? 0, "the price line under the lead").toBeGreaterThanOrEqual(
+        leadBox?.bottom ?? Infinity,
+      );
+      expect(note?.bottom ?? Infinity, "and above the buttons").toBeLessThanOrEqual(a?.top ?? 0);
       // The access code is a text link on its own line under them.
       const code = [...(section?.querySelectorAll("a") ?? [])].find(
         (el) => el.textContent === homeContent.hero.tertiary.label,

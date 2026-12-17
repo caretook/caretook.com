@@ -5,7 +5,7 @@
 // can't change unversioned. Change `wording` when the words below change.
 
 export const LEGAL_VERSIONS = {
-  terms: "2026-12-14",
+  terms: "2026-12-17",
   privacy: "2026-12-17",
   healthDataPrivacy: "2026-12-17",
   wording: "2026-11-23",

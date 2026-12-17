@@ -6,6 +6,7 @@ import type { IpLimits, UserLimits } from "./rateLimit";
 import type { CrudOp } from "./sync";
 
 import { createRouterClient, ORPCError } from "@orpc/server";
+import { requestHeadersOnlyWhereRead } from "./procedures";
 import { router } from "./router";
 
 /**
@@ -22,6 +23,7 @@ export const clientFor = (
 ) =>
   createRouterClient(router, {
     context: { authUser, ...(clientIp ? { clientIp } : {}), ...opts },
+    interceptors: [requestHeadersOnlyWhereRead],
   });
 export type Api = ReturnType<typeof clientFor>;
 

@@ -14,7 +14,7 @@ export const content = {
       "The terms for using Caretook: your account, your care group's records, what Caretook is and isn't, and early access.",
   },
   heading: "Terms of use",
-  lastUpdated: "2026-12-14",
+  lastUpdated: "2026-12-17",
   draft: false,
   intro: [
     "These terms are the agreement between you and Caretook when you use the website or the app. Each section starts with a short summary in plain words, followed by the formal text. If the two ever seem to differ, the formal text applies.",
@@ -90,9 +90,9 @@ export const content = {
       id: "early-access",
       heading: "Early access",
       summary:
-        "Caretook is free for families and stays free. Whatever we add later, families who join now keep everything they have. It's still being built, so features may change, and it may sometimes be unavailable.",
+        "Caretook is free for families, and what's free today stays free. We'd only ever charge for something new that costs more to run. It's still being built, so features may change, and it may sometimes be unavailable.",
       formal: [
-        "The Service is free of charge for families and will stay free. Whatever we add later, families who join now keep everything they have, free of charge. This is a promise about price: the Service is still being built, and features may change, be added or be removed. If we ever offer something paid, we will tell you in advance, and you will not be charged without agreeing to pay.",
+        "The Service is free of charge for families, and what's free today stays free. We'd only ever charge for something new that costs more to run. This is a promise about price: the Service is still being built, and features may change, be added or be removed. If we ever offer something paid, we will tell you in advance, and you will not be charged without agreeing to pay.",
         "Much of the Service works offline, for up to 3 days at a time, and syncs when you reconnect. Some things, such as inviting people, need a connection. When two people change the same record while apart, the last change to reach us may replace the other. The text of notes and events is merged instead. Please don't rely on Caretook as the only copy of information that matters.",
       ],
     },

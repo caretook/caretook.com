@@ -51,14 +51,14 @@ describe("/accounts/:slug/logo", () => {
   });
 
   it("logs a failed app read and answers 500", async () => {
-    publicBySlug.mockResolvedValue(newError({ code: "registeredAppService:disabled" }));
+    publicBySlug.mockResolvedValue(newError({ code: "registeredAppService:query" }));
     expect((await get("harbor-notes")).status).toBe(500);
     expect(logError).toHaveBeenCalledOnce();
   });
 
   it("logs a failed logo read and answers 500", async () => {
     publicBySlug.mockResolvedValue({ enabled: true });
-    logoBySlug.mockResolvedValue(newError({ code: "registeredAppService:disabled" }));
+    logoBySlug.mockResolvedValue(newError({ code: "registeredAppService:query" }));
     expect((await get("harbor-notes")).status).toBe(500);
     expect(logError).toHaveBeenCalledOnce();
   });

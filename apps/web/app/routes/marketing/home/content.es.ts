@@ -4,7 +4,7 @@ import { layoutContentEs } from "../layout/content.es";
 import type { Translated } from "../sections/types";
 import type { HomeContent } from "./content";
 import { MARKETING_LINKS, waitlistPath } from "../site/pages";
-import { HOME_PRICE_PROMISE_ES, PRICE_HEADLINE_ES } from "../site/price";
+import { HOME_PRICE_PROMISE_ES, PRICE_HEADLINE_ES, PRICE_LINE_ES } from "../site/price";
 
 /**
  * Home in Spanish (neutral Latin American, "tú"; the glossary in
@@ -30,6 +30,7 @@ export const homeContentEs = {
       link: ["hecho por", "quienes ya lo han vivido"],
     },
     lead: "Cómo durmió, qué dijo el médico, qué medicamento cambió: anótalo una vez y todas las personas que ayudan pueden verlo. Nadie tiene que volver a contar la historia. Nada se pierde en el chat del grupo.",
+    note: PRICE_LINE_ES,
     primary: { label: "Únete a la lista de espera", href: waitlistPath("es") },
     secondary: { label: layoutContentEs.header.demo, href: MARKETING_LINKS.demo },
     tertiary: { label: "¿Tienes un código de acceso?", href: MARKETING_LINKS.join },

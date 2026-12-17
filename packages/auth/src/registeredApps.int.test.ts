@@ -210,11 +210,11 @@ describe("appClientIssuer", () => {
     ).toBe("registeredAppService:clientRefused");
     // The plugin's refusal stays the cause, for the logs.
     const rotated = await issuer.rotate(client.clientId);
+    expect(codeOf(rotated)).toBe("registeredAppService:clientRefused");
     expect(isError(rotated) && isAPIError(rotated.cause)).toBe(true);
     expect(await getDb().select().from(oauthClientSchema).where(eq(oauthClientSchema.name, name))).toEqual(
       [],
     );
-    expect(codeOf(await issuer.rotate(client.clientId))).toBe("registeredAppService:clientRefused");
     expect(codeOf(await issuer.setDisabled(client.clientId, true))).toBe(
       "registeredAppService:clientRefused",
     );
