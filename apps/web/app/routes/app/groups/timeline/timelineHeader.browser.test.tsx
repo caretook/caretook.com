@@ -131,6 +131,7 @@ describe("the + menu", () => {
     expect(menuItems().map((el) => el.textContent?.trim())).toEqual([
       "Note",
       "Event",
+      "Lab results",
       "Dose",
       "Symptom",
       "Nutrition",
@@ -142,6 +143,7 @@ describe("the + menu", () => {
       .toEqual([
         "Note",
         "Event",
+        "Lab results",
         "Dose",
         "Symptom",
         "Nutrition",
