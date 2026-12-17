@@ -161,6 +161,7 @@ export default {
       medicationChange: "Cambio de medicamento",
       conditionChange: "Cambio de afección",
       nutrition: "Nutrición",
+      labResults: "Resultados de laboratorio",
     },
     entryKinds: {
       note: "Notas",
@@ -171,6 +172,7 @@ export default {
       medicationChange: "Cambios de medicamentos",
       conditionChange: "Cambios de afecciones",
       nutrition: "Nutrición",
+      labResults: "Resultados de laboratorio",
     },
     quickEntryKind: {
       vital: "Signo vital",
@@ -231,12 +233,14 @@ export default {
       clinician: "Profesional clínico",
       practice: "Consultorio",
       pharmacy: "Farmacia",
+      lab: "Laboratorio",
       other: "Otro contacto",
     },
     providerTypes: {
       clinician: "Profesionales clínicos",
       practice: "Consultorios",
       pharmacy: "Farmacias",
+      lab: "Laboratorios",
       other: "Otros",
     },
     periodType: {

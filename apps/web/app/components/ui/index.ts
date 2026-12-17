@@ -144,4 +144,5 @@ export { badgeClass } from "./badgeClass";
 // A list's sheet choices in its URL, and the search and filter bar's sheet data.
 export { readListChoices, writeListChoices } from "./filterModel";
 export type { ListChoiceSpec } from "./filterModel";
+export { SheetFilterBar } from "./SheetFilterBar";
 export type { ListExtraChip, ListFilterSheet } from "./SheetFilterBar";

@@ -29,7 +29,6 @@ export type RecipientProfileRow = DeviceRow<
   | "routine_sleep"
   | "likes"
   | "dislikes"
-  | "place"
 >;
 
 export type RecipientProfile = {
@@ -51,14 +50,12 @@ export type RecipientProfile = {
   routineSleep: string | null;
   likes: string | null;
   dislikes: string | null;
-  /** Where they live ("Springfield, OR"). */
-  place: string | null;
 };
 
 /** The group's care recipient, with everything every member reads. */
 export const recipientProfileQuery = (groupId: string): LocalQuery => ({
   sql: `SELECT id, group_id, name, preferred_name, date_of_birth, time_zone, code_status, blood_type,
-    primary_language, pronouns, notes, routine_meals, routine_mobility, routine_sleep, likes, dislikes, place
+    primary_language, pronouns, notes, routine_meals, routine_mobility, routine_sleep, likes, dislikes
     FROM care_recipient WHERE group_id = ? ORDER BY id LIMIT 1`,
   params: [groupId],
 });
@@ -84,7 +81,6 @@ export const toRecipientProfile = (row: RecipientProfileRow): RecipientProfile =
     routineSleep: row.routine_sleep || null,
     likes: row.likes || null,
     dislikes: row.dislikes || null,
-    place: row.place || null,
   };
 };
 
@@ -120,7 +116,6 @@ export type RecipientProfileFields = Partial<
     | "routineSleep"
     | "likes"
     | "dislikes"
-    | "place"
   >
 >;
 

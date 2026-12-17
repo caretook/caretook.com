@@ -159,17 +159,31 @@ describe("a page opened from a scrolled timeline", () => {
     const top = rows().find((li) => li.getBoundingClientRect().bottom > 0)!;
     const text = top.textContent;
     const was = top.getBoundingClientRect().top;
-    const note = rows()
-      .slice(2 * PAGE_SIZE)
-      .find((li) => li.querySelector('a[aria-label^="Open "]'))!;
-    note.querySelector<HTMLElement>('a[aria-label^="Open "]')!.click();
-    await expect.element(page.getByRole("heading", { name: "Entry page" })).toBeVisible();
-
-    await userEvent.click(await found(() => button("Go back")));
-    await waitUntil(() => rows().length > 0, "the timeline");
-    await device.settle();
-    await frames(4);
+    /** Open a note's page, from the row `from` on, and come Back. */
+    const thereAndBack = async (from: number) => {
+      const note = rows()
+        .slice(from)
+        .find((li) => li.querySelector('a[aria-label^="Open "]'))!;
+      note.querySelector<HTMLElement>('a[aria-label^="Open "]')!.click();
+      await expect.element(page.getByRole("heading", { name: "Entry page" })).toBeVisible();
+      await userEvent.click(await found(() => button("Go back")));
+      await waitUntil(() => rows().length > 0, "the timeline");
+      await device.settle();
+      await frames(4);
+    };
+    await thereAndBack(2 * PAGE_SIZE);
     const again = rows().find((li) => li.textContent === text)!;
     expect(Math.abs(again.getBoundingClientRect().top - was)).toBeLessThan(3);
+
+    // Left a little way down, the row kept is one the top of the page shows too. Left from the top
+    // after that, Back stays at the top: it doesn't hold the row the earlier visit kept (B-2480).
+    window.scrollTo(0, 300);
+    await frames();
+    await thereAndBack(0);
+    expect(Math.abs(scrollY - 300)).toBeLessThan(3);
+    window.scrollTo(0, 0);
+    await frames();
+    await thereAndBack(0);
+    expect(scrollY).toBe(0);
   });
 });

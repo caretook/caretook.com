@@ -17,6 +17,7 @@ const KIND_ROLES: Readonly<Partial<Record<TimelineEntryKind, readonly EntryMembe
   dose: ["gave", "assisted", "with"],
   vital: ["measured", "assisted", "with"],
   nutrition: ["assisted", "with"],
+  labResults: ["with"],
 };
 
 /** The role an entry's logger holds when no row names anyone in it. */

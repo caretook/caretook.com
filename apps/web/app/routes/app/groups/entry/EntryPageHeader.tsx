@@ -21,6 +21,7 @@ import { isUpcoming } from "~/lib/appointments/upcoming";
 import { canRemind } from "~/lib/calendars/remindMe";
 import { canReschedule } from "~/lib/appointments/eventReschedule";
 import { asksScope } from "~/lib/appointments/seriesScope";
+import { isLiveEntryKind } from "~/lib/live-notes/liveEntry";
 import { useNow } from "~/lib/live-notes/editors.sync";
 import { useText } from "~/lib/i18n/useText";
 import { useVisitPrep } from "~/components/visitPrep";
@@ -33,8 +34,10 @@ import { usePeopleSheet, useProvidersSheet } from "./people/usePeopleSheet";
 import { EntryRepeat } from "./EntryRepeat";
 import { EntryTimeChip } from "./EntryTimeChip";
 import { EntryTitleRegion } from "./EntryTitleRegion";
+import { wordsKind } from "./entryPage";
 import { PeriodSuggestionChip } from "./PeriodSuggestionChip";
 import { ShareButton } from "./ShareButton";
+import { PlaceFillProvider } from "./usePlaceFill";
 
 /** Re-check every minute whether the event has ended. */
 const TICK_MS = 60_000;
@@ -89,7 +92,7 @@ export function EntryPageHeader({
   const [typed, setTyped] = useState<{ text: string; over: string | null } | null>(null);
   const currentTitle = typed && typed.over === entry.title ? typed.text : entry.title;
   const schedule = { occurredAt: entry.occurredAt, endsAt: entry.endsAt, allDay: entry.allDay };
-  const liveKind = entry.kind === "event" || entry.kind === "note" ? entry.kind : null;
+  const liveKind = isLiveEntryKind(entry.kind) ? entry.kind : null;
   // Off the page once (the role changed), the time chip has had its arrival: it comes back closed.
   const [asksDay, setAsksDay] = useState(pickDay);
   if (asksDay && !canEditFields) setAsksDay(false);
@@ -110,7 +113,7 @@ export function EntryPageHeader({
     onDrop: live.dropProvider,
     onRestore: live.restoreProvider,
   };
-  const peopleSheet = usePeopleSheet({ ...people, pending });
+  const peopleSheet = usePeopleSheet(people);
   const providersSheet = useProvidersSheet({
     entry: people.entry,
     ensureStored: live.ensureStored,
@@ -173,7 +176,7 @@ export function EntryPageHeader({
               <EntryActions
                 kind={entry.kind}
                 entry={stored ? { id: entry.id, createdBy: entry.createdBy, label: heading } : undefined}
-                label={t(entry.kind === "event" ? "actionsLabel.event" : "actionsLabel.note")}
+                label={t(`actionsLabel.${wordsKind(entry.kind)}`)}
                 onManageProviders={canManage ? providersSheet.open : undefined}
                 onManageCaretakers={canManage ? peopleSheet.open : undefined}
                 onPrepare={canPrepare ? () => prep.ask({ id: entry.id, title: entry.title }) : undefined}
@@ -239,7 +242,7 @@ export function EntryPageHeader({
         }
         sections={
           !deleted && (
-            <>
+            <PlaceFillProvider groupId={groupId} entryId={entry.id}>
               {providersSheet.element}
               {peopleSheet.element}
               <EntryProvidersSection
@@ -249,11 +252,11 @@ export function EntryPageHeader({
                 title={currentTitle}
                 pending={pending}
               />
-              <EntryPeopleSections {...people} pending={pending} />
+              <EntryPeopleSections {...people} />
               {stored && canHaveNoteDocument(entry.kind) && (
                 <EntryFiles entryId={entry.id} canAdd={live.canWriteText} />
               )}
-            </>
+            </PlaceFillProvider>
           )
         }
         suggestion={

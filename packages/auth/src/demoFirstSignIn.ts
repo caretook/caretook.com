@@ -7,6 +7,7 @@ import {
   userSchema,
   withTransaction,
 } from "@caretook/data";
+import { isDemoEnv } from "@caretook/data/deployedEnvs";
 
 /**
  * On the demo (`APP_ENV=demo`), a person's first session makes their copies
@@ -17,7 +18,7 @@ import {
  * Elsewhere it does nothing.
  */
 export const firstDemoSignIn = async (userId: string): Promise<void> => {
-  if (process.env.APP_ENV?.trim() !== "demo") return;
+  if (!isDemoEnv(process.env.APP_ENV)) return;
   try {
     const res = await withTransaction(async (tx) => {
       const key = `demo_first_sign_in:${userId}`;

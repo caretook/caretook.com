@@ -3,7 +3,7 @@ import type { Fixture } from "../../../../../test/fixtures";
 
 import { useNavigate, useParams } from "react-router";
 import { describe, expect, test } from "vitest";
-import { userEvent } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { found } from "../../../../../test/found";
 import { getByCss } from "../../../../../test/locators";
 import { appUrls } from "~/lib/app-shell/appUrls";
@@ -360,21 +360,46 @@ describe("within a care period", () => {
     visit: fx.event({ title: "Ankle visit", occurredAt: at(new Date(Date.now() + 2 * dayMs)) }),
   };
   const periods = [place, hospital, rehab, home, ...Object.values(tagged)];
-  const select = () => document.querySelector<HTMLSelectElement>("[data-search-period]")!;
+  const sheet = () => page.getByRole("dialog", { name: "Filter search" });
+  const filterButton = () => document.querySelector<HTMLElement>("[data-filter-button]");
+  const openSheet = async () => {
+    await userEvent.click(await found(filterButton));
+    await expect.element(sheet()).toBeVisible();
+  };
+  const option = (id: string) => sheet().element().querySelector<HTMLElement>(`[data-filter-option="${id}"]`);
+  /** Taps a period in the filter sheet (a second tap turns it off), then closes the sheet. */
+  const choose = async (id: string) => {
+    await openSheet();
+    await userEvent.click(await found(() => option(id)));
+    await userEvent.keyboard("{Escape}");
+    await expect.element(sheet()).not.toBeInTheDocument();
+  };
   const sorted = (ids: (string | undefined)[]) => [...ids].sort().join(",");
 
-  test("any time, then the periods newest first; one narrows to the matches within its dates, kept in the URL and through a reload; the current one's run up to now", async () => {
+  test("the Filter button is there once there's text, and typing keeps the field", async () => {
+    await open("", { fixtures: [world(), periods] });
+    const box = await found(() => field());
+    expect(filterButton()).toBeNull();
+    await userEvent.type(box, "ankle");
+    await showing("ankle");
+    await found(filterButton);
+    expect(field()).toBe(box);
+    expect(document.activeElement).toBe(box);
+    expect(box.value).toBe("ankle");
+  });
+
+  test("the filter sheet has the periods newest first; one narrows to the matches within its dates, kept in the URL and through a reload; the current one's run up to now", async () => {
     const device = await open("?q=ankle", { fixtures: [world(), periods] });
     await showing("ankle");
     expect(resultIds("entry").length).toBe(5);
-    const options = [...select().options].map((o) => [o.value, o.textContent]);
-    expect(options[0]).toEqual(["", "Any time"]);
-    expect(options[1]?.[0]).toBe(home.id);
-    expect(options.find(([v]) => v === rehab.id)?.[1]).toMatch(
-      /^Rehab at Oak Hills Rehab · \w{3} \d+ – \w{3} \d+$/,
-    );
+    await openSheet();
+    const options = [...sheet().element().querySelectorAll<HTMLElement>("[data-filter-option]")];
+    expect(options.map((o) => o.dataset.filterOption)).toEqual([home.id, rehab.id, hospital.id]);
+    expect(option(rehab.id)?.textContent).toMatch(/^Rehab at Oak Hills Rehab · \w{3} \d+ – \w{3} \d+$/);
+    await userEvent.keyboard("{Escape}");
+    await expect.element(sheet()).not.toBeInTheDocument();
 
-    await userEvent.selectOptions(select(), rehab.id);
+    await choose(rehab.id);
     await expect.poll(() => sorted(resultIds("entry"))).toBe(tagged.inrehab.id);
     expect(device.location()).toBe(searchUrl(`?q=ankle&period=${rehab.id}`));
     expect(document.querySelector("[data-see-timeline]")?.getAttribute("href")).toContain(
@@ -384,10 +409,12 @@ describe("within a care period", () => {
 
     await open(`?q=ankle&period=${rehab.id}`, { fixtures: [world(), periods] });
     await expect.poll(() => sorted(resultIds("entry"))).toBe(tagged.inrehab.id);
-    expect(select().value).toBe(rehab.id);
-    await userEvent.selectOptions(select(), home.id);
+    const chip = () => document.querySelector<HTMLElement>("[data-active-filter]");
+    expect(chip()?.dataset.activeFilter).toBe(`period:${rehab.id}`);
+    expect(document.querySelector("[data-search-period-help]")).not.toBeNull();
+    await choose(home.id);
     await expect.poll(() => sorted(resultIds("entry"))).toBe(sorted([tagged.edge.id, tagged.now.id]));
-    await userEvent.selectOptions(select(), "");
+    await userEvent.click(await found(chip));
     await expect.poll(() => resultIds("entry").length).toBe(5);
   });
 });

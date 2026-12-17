@@ -22,6 +22,7 @@ export const providers = defineNamespace("providers", {
       clinician: "No clinicians match “{{text}}”.",
       practice: "No practices match “{{text}}”.",
       pharmacy: "No pharmacies match “{{text}}”.",
+      lab: "No labs match “{{text}}”.",
       other: "No other match “{{text}}”.",
     },
     // Nothing of the chosen type, or with the chosen tag.
@@ -30,6 +31,7 @@ export const providers = defineNamespace("providers", {
       clinician: "No clinicians.",
       practice: "No practices.",
       pharmacy: "No pharmacies.",
+      lab: "No labs.",
       other: "No other.",
     },
   },
@@ -128,6 +130,11 @@ export const providers = defineNamespace("providers", {
       compounding: "Compounding",
       specialty: "Specialty",
       hospital: "Hospital",
+    },
+    lab: {
+      bloodTests: "Blood tests",
+      imaging: "Imaging",
+      pathology: "Pathology",
     },
     other: {
       homeHealthAide: "Home health aide",

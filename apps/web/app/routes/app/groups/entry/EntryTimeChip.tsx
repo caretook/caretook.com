@@ -1,4 +1,5 @@
 import type { Schedule } from "~/lib/appointments/entrySchedule";
+import type { LiveEntryKind } from "~/lib/live-notes/liveEntry";
 
 import { common, entrySections as sectionText } from "@caretook/data/i18n";
 import { CalendarClock } from "lucide-react";
@@ -37,7 +38,7 @@ export function EntryTimeChip({
   onFirstDayPick,
   onChange,
 }: {
-  kind: "note" | "event";
+  kind: LiveEntryKind;
   schedule: Schedule;
   /** The entry's own zone, where an all-day item's day is. */
   timeZone: string;
@@ -110,7 +111,7 @@ function SchedulePanel({
   onDayPick,
   onDone,
 }: {
-  kind: "note" | "event";
+  kind: LiveEntryKind;
   initial: Schedule;
   timeZone: string;
   pickDay: boolean;

@@ -7,6 +7,7 @@ import {
   careGroupService,
   carePeriodSchema,
   careRecipientDetailsSchema,
+  careRecipientHomeAddressSchema,
   careRecipientSchema,
   getDb,
   isError,
@@ -241,6 +242,7 @@ describe("admin.groups reads", () => {
         carePeriodSchema,
         careRecipientSchema,
         careRecipientDetailsSchema,
+        careRecipientHomeAddressSchema,
       ]
         .flatMap((table) => Object.entries(table))
         .filter(([, column]) => !!column && typeof column === "object" && "columnType" in column)

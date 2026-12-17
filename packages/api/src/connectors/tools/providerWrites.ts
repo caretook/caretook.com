@@ -18,8 +18,8 @@ import { asMember } from "./shared";
 // update_provider and remove_provider: a member's assistant edits or deletes
 // one of the group's providers through providerService as the member (its
 // checks and its SQL scope decide). The answer shows a provider as
-// list_providers does: a clinician's, practice's or pharmacy's phones and
-// address, an "other" contact's name and role only, never an email.
+// list_providers does: a clinician's, practice's, pharmacy's or lab's phones
+// and address, an "other" contact's name and role only, never an email.
 
 const notFound = () => newError({ code: "providerService:notFound" });
 
@@ -69,7 +69,9 @@ const updateInput = z.object({
   type: z
     .enum(PROVIDER_TYPES)
     .optional()
-    .describe("clinician (a person who treats), practice, pharmacy or other (an aide, a neighbor)."),
+    .describe(
+      "clinician (a person who treats), practice, pharmacy, lab (a lab that does tests) or other (an aide, a neighbor).",
+    ),
   name: z.string().trim().min(1).max(PROVIDER_LIMITS.name).optional().describe("The name as people say it."),
   specialty: clearable(PROVIDER_LIMITS.specialty, 'What they do: "Cardiology", "Home health aide".'),
   practiceId: z
@@ -96,7 +98,7 @@ export const updateProvider = defineTool({
   name: "update_provider",
   title: "Update a provider",
   description:
-    "Change a provider in the care group's directory: type, name, specialty, practice, phone numbers, address or website. Send only what changes; phone numbers are the whole new list. A practice is a practice's or pharmacy's id from list_providers. Ask the member before calling.",
+    "Change a provider in the care group's directory: type (clinician, practice, pharmacy, lab (a lab that does tests) or other), name, specialty, practice, phone numbers, address or website. Send only what changes; phone numbers are the whole new list. A practice is a practice's or pharmacy's id from list_providers. A lab's phone numbers and address are included in answers, as a practice's are. Ask the member before calling.",
   scope: "readWrite",
   input: updateInput,
   annotations: WRITE_ANNOTATIONS,

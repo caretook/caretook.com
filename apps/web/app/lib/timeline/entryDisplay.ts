@@ -19,6 +19,7 @@ import {
   Bandage,
   CalendarCheck,
   ClipboardPlus,
+  FlaskConical,
   HeartPulse,
   NotebookPen,
   Pill,
@@ -71,6 +72,8 @@ export const KIND_META: Record<TimelineEntryKind, { Icon: LucideIcon } & KindChi
   },
   // A food or a drink.
   nutrition: { Icon: Utensils, accent: "lime", look: "solid" },
+  // Lab results: solid, where a condition's change is soft.
+  labResults: { Icon: FlaskConical, accent: "indigo", look: "solid" },
 };
 
 /** Quick entry's to-do card: a todo isn't a timeline entry, so it has no `KIND_META`. */

@@ -58,6 +58,7 @@ import {
   todoRepeatText,
   WEEKDAYS,
 } from "@caretook/data/domain";
+import { entryKind } from "@caretook/data/labels/timeline";
 
 // The write tools: one per assistant action, each a batch
 // of one through the server's runner (`assistantActionService.run`) with
@@ -84,21 +85,25 @@ const unitsOf = async (ctx: ToolContext) => {
   return isError(me) ? me : resolveUnits(me?.preferences);
 };
 
-/** What a note ahead is answered with: notes are for what has happened. */
-export const FUTURE_NOTE_REFUSAL =
-  "A note can't be in the future. Use add_todo with a due day for something to do later.";
-
-const futureNoteRefusal = () =>
+/** What a note or lab results ahead is answered with: both are for what has happened. */
+const futureNoteRefusal = (kind: string) =>
   newError({
     code: "assistantActionService:invalid",
-    meta: { issues: [{ path: "occurredAt", message: FUTURE_NOTE_REFUSAL }] },
+    meta: {
+      issues: [
+        {
+          path: "occurredAt",
+          message: `${kind === "labResults" ? entryKind.labResults : "A note"} can't be in the future. Use add_todo with a due day for something to do later.`,
+        },
+      ],
+    },
   });
 
-/** A service's "Can't be in the future" (only a note is ever refused) in the connector's words. */
-const withNoteRefusal = <T>(res: T | AppError): T | AppError => {
+/** A service's "Can't be in the future" (never an event's) in the connector's words. */
+const withNoteRefusal = <T>(res: T | AppError, kind = "note"): T | AppError => {
   if (!isError(res)) return res;
   const issues = (res.meta as { issues?: { message?: string }[] } | undefined)?.issues;
-  return issues?.some((i) => i.message === FUTURE_DATE_MESSAGE) ? futureNoteRefusal() : res;
+  return issues?.some((i) => i.message === FUTURE_DATE_MESSAGE) ? futureNoteRefusal(kind) : res;
 };
 
 type Made =
@@ -505,7 +510,9 @@ export const addTodo = defineTool({
 // Edits
 // ---------------------------------------------------------------------------
 
-const entryIdInput = z.uuid().describe("The note's or event's id, from list_timeline, search or upcoming.");
+const entryIdInput = z
+  .uuid()
+  .describe("The note's, event's or lab results entry's id, from list_timeline, search or upcoming.");
 
 /** What an entry is called in an answer: its title, else its first line, else its kind. */
 const entryName = (entry: Pick<TimelineEntry, "kind" | "title" | "body">) => {
@@ -513,8 +520,7 @@ const entryName = (entry: Pick<TimelineEntry, "kind" | "title" | "body">) => {
     ?.split("\n")
     .find((line) => line.trim())
     ?.trim();
-  const fallback = entry.kind === "event" ? "Event" : "Note";
-  const name = entry.title?.trim() || first || fallback;
+  const name = entry.title?.trim() || first || entryKind[entry.kind];
   return name.length > 80 ? `${name.slice(0, 79)}…` : name;
 };
 
@@ -537,19 +543,20 @@ const carryOutEdit = async (
   const loaded = await loadGroup(ctx);
   if (isError(loaded)) return loaded;
   const before = await timelineEntryService.getById({ authUser: ctx.authUser }, action.entryId);
-  // A note already dated ahead (stored before notes became past-only) takes no more text.
+  // An entry already dated ahead (a note stored before notes became past-only) takes no more text.
   if (
     action.type === "appendToEntry" &&
     !isError(before) &&
     before &&
     isTooFarAhead(before.kind, new Date(before.occurredAt).toISOString(), ctx.now, DEVICE_FUTURE_SKEW_MS)
   )
-    return futureNoteRefusal();
+    return futureNoteRefusal(before.kind);
   const res = withNoteRefusal(
     await assistantActionService.run({ authUser: ctx.authUser }, ctx.groupId, [action], {
       via: ctx.clientName,
       now: ctx.now,
     }),
+    isError(before) ? undefined : before?.kind,
   );
   if (isError(res)) return res;
   const after = await timelineEntryService.getById({ authUser: ctx.authUser }, action.entryId);
@@ -571,8 +578,8 @@ const carryOutEdit = async (
 
 export const appendToEntry = defineTool({
   name: "append_to_entry",
-  title: "Add to a note or event",
-  description: `Add lines at the end of an existing note's or event's text (say, questions for an upcoming visit; notes are for what has happened), leaving what's there as it is. Each line is a paragraph or a bullet; runs of bullets make one list. At most ${ENTRY_APPEND_LIMITS.lines} lines and ${ENTRY_APPEND_LIMITS.characters.toLocaleString("en-US")} characters. Anyone with the note open sees the lines arrive. Ask the member before calling.`,
+  title: "Add to a note, event or lab results",
+  description: `Add lines at the end of an existing note's, event's or lab results entry's text (say, questions for an upcoming visit; notes and lab results are for what has happened), leaving what's there as it is. Each line is a paragraph or a bullet; runs of bullets make one list. At most ${ENTRY_APPEND_LIMITS.lines} lines and ${ENTRY_APPEND_LIMITS.characters.toLocaleString("en-US")} characters. Anyone with the entry open sees the lines arrive. Ask the member before calling.`,
   scope: "readWrite",
   input: z.object({
     entryId: entryIdInput,
@@ -591,9 +598,9 @@ export const appendToEntry = defineTool({
 
 export const updateEntry = defineTool({
   name: "update_entry",
-  title: "Change a note's or event's title or time",
+  title: "Change a note's, event's or lab results' title or time",
   description:
-    "Change an existing note's or event's title, its time, or both (an event's end moves with its start; a note's time can't be moved into the future, since notes are for what has happened). Its text is left alone: use append_to_entry to add to it. Ask the member before calling.",
+    "Change an existing note's, event's or lab results entry's title, its time, or both (an event's end moves with its start; a note's or lab results entry's time can't be moved into the future, since they're for what has happened). Its text is left alone: use append_to_entry to add to it. Ask the member before calling.",
   scope: "readWrite",
   input: z.object({
     entryId: entryIdInput,
@@ -671,7 +678,7 @@ export const addCondition = defineTool({
   name: "add_condition",
   title: "Add a condition",
   description:
-    'Add an active condition to the care recipient\'s profile: a name ("Type 2 diabetes"), optionally since which year (and month), a short note and the provider who diagnosed it (an id from the provider directory). It also clears "no known conditions" and adds a line to the timeline. Check recipient_profile first so you don\'t add one that\'s already there. Ask the member before calling.',
+    "Add an active condition to the care recipient's profile: a name (\"Type 2 diabetes\"), optionally since which year (and month), a short note and the provider who diagnosed it (an id from the provider directory; a lab can't be the one who diagnosed it). It also clears \"no known conditions\" and adds a line to the timeline. Check recipient_profile first so you don't add one that's already there. Ask the member before calling.",
   scope: "readWrite",
   input: z.object({
     ...shapeOf(addConditionActionZSchema),
@@ -689,7 +696,7 @@ export const addCondition = defineTool({
 export const updateCondition = defineTool({
   name: "update_condition",
   title: "Change a condition",
-  description: `Change an existing condition's name, status (${CONDITION_STATUSES.join(" or ")}: "active" brings a resolved one back), since, note or diagnosing provider. What you leave out stays; null clears an optional one. Use a condition's id from recipient_profile. To mark one over, resolve_condition is simpler. Ask the member before calling.`,
+  description: `Change an existing condition's name, status (${CONDITION_STATUSES.join(" or ")}: "active" brings a resolved one back), since, note or diagnosing provider (a lab can't be the one who diagnosed it). What you leave out stays; null clears an optional one. Use a condition's id from recipient_profile. To mark one over, resolve_condition is simpler. Ask the member before calling.`,
   scope: "readWrite",
   input: z.object({
     ...shapeOf(updateConditionActionZSchema),

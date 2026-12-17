@@ -78,9 +78,9 @@ describe("availableChoicesQuery (each section's choices with entries)", () => {
   tag("event-ben", TAG_B);
   entry("drink-ben", "nutrition", BEN, { item: "drink", volume: 240 });
 
-  // Kind offers Nutrition only while an entry under the other sections' choices is one.
+  // Kind offers Nutrition and Lab results only while an entry under the other sections' choices is one.
   const KINDS = [...TIMELINE_KINDS].sort();
-  const KINDS_NOT_NUTRITION = KINDS.filter((kind) => kind !== "nutrition");
+  const ALWAYS = KINDS.filter((kind) => kind !== "nutrition" && kind !== "labResults");
 
   const available = (s: FilterState) => {
     const query = availableChoicesQuery(
@@ -100,7 +100,7 @@ describe("availableChoicesQuery (each section's choices with entries)", () => {
 
   it("Logged by on: every logger stays offered, the other sections only under it", () => {
     expect(available(state({ [LOGGED_BY_SECTION]: [ANA] }))).toEqual({
-      [KIND_SECTION]: KINDS_NOT_NUTRITION,
+      [KIND_SECTION]: ALWAYS,
       [LOGGED_BY_SECTION]: [ANA, BEN],
       // Ben is With on Ana's note; Ana measured her own pulse.
       [INVOLVED_SECTION]: [ANA, BEN],
@@ -112,7 +112,7 @@ describe("availableChoicesQuery (each section's choices with entries)", () => {
 
   it("a tag on: every tag in use stays offered, people only from its entries, typed names folded", () => {
     expect(available(state({ [TAG_SECTION]: [TAG_B] }))).toEqual({
-      [KIND_SECTION]: KINDS_NOT_NUTRITION,
+      [KIND_SECTION]: ALWAYS,
       [LOGGED_BY_SECTION]: [BEN],
       // As the sheet's ids (`nameChoiceId`): a non-ASCII capital folded, a tab trimmed.
       [INVOLVED_SECTION]: [BEN, nameChoiceId(" Aunt Rosa"), nameChoiceId("ólafur")],
@@ -124,7 +124,7 @@ describe("availableChoicesQuery (each section's choices with entries)", () => {
 
   it("a vital type on: every vital type stays offered, Kind still narrows the rest", () => {
     expect(available(state({ [KIND_SECTION]: ["vital"], [VITAL_SECTION]: ["heartRate"] }))).toEqual({
-      [KIND_SECTION]: KINDS,
+      [KIND_SECTION]: KINDS.filter((kind) => kind !== "labResults"),
       [LOGGED_BY_SECTION]: [ANA],
       [INVOLVED_SECTION]: [ANA],
       [TAG_SECTION]: [],

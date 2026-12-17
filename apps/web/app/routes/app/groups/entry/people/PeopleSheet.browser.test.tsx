@@ -1,49 +1,42 @@
 import type { Device, RouteModule } from "../../../../../../test/device";
 import type { Fixtures, GroupRole } from "../../../../../../test/fixtures";
 import type { EntryPageData } from "../loadEntry";
-import type { LiveEntry } from "../useLiveEntry";
 
-import { entryMembers as words, shellText } from "@caretook/data/i18n";
-import { useEffect, useState } from "react";
+import { entryMembers as words } from "@caretook/data/i18n";
+import { useState } from "react";
 import { beforeEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { clearToasts } from "~/components/ui";
 import { renderWithDevice } from "../../../../../../test/device";
-import { at, entryMember, fx, newId, TEST_GROUP, TEST_USER } from "../../../../../../test/fixtures";
+import { entryMember, fx, hoursAgo, newId, TEST_GROUP, TEST_USER } from "../../../../../../test/fixtures";
 import { found, waitUntil } from "../../../../../../test/found";
 import * as entryRoute from "../route";
 import { useLiveEntry } from "../useLiveEntry";
 import { PeopleSheet } from "./PeopleSheet";
 
-// The People sheet and its list, on a page of its own around the entry's live
-// state: who has a row, taking them off with Undo (a draft's providers too),
-// what asks first, focus, and a role lost while it's open. Every name is made up.
+// The Manage caretakers sheet and its list, on a page of its own around the
+// entry's live state: who has a row, taking them off with Undo, what asks
+// first, focus, and a role lost while it's open. Every name is made up.
 
 const ROSA = fx.user({ id: "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f1a61", name: "Rosa Delgado" });
 const ME = fx.member({ userId: TEST_USER.id, role: "caretaker" });
 const me = (role: GroupRole) => ({ ...ME, row: { ...ME.row, role } });
 const VISIT = fx.event({ title: "Heart check" });
 const LEE = fx.provider({ name: "Dr. Sandra Lee" });
-const GONE = fx.provider({ name: "Dr. Omar Finch", deletedAt: at() });
 const GOING = entryMember(VISIT.id, "going", { userId: ROSA.id });
 const DRIVING = entryMember(VISIT.id, "driver", { userId: ROSA.id });
 const MAY = entryMember(VISIT.id, "driver", { name: "Aunt May" });
+// Put on after Aunt May: one role's people are listed oldest first, and a tie goes by their random ids.
+const IVO = entryMember(VISIT.id, "driver", { name: "Ivo Marsh" }, { createdAt: hoursAgo(0.5) });
 const FORMER = entryMember(VISIT.id, "phoneSupport", { userId: newId() });
 
 const { roles, person, remove, sheet } = words.text;
-const REMOVED_PROVIDER = shellText.text.removedProvider;
 const fill = (text: string, name: string) => text.replaceAll("{{name}}", name);
-
-/** The entry's live state, as the page last rendered it. */
-const live: { current: LiveEntry | null } = { current: null };
 
 function Page({ loaderData, params }: { loaderData: EntryPageData; params: { groupId: string } }) {
   const entry = useLiveEntry(loaderData, params.groupId);
   const [isOpen, setOpen] = useState(false);
   const [onClose] = useState(() => () => setOpen(false));
-  useEffect(() => {
-    live.current = entry;
-  });
   return (
     <main>
       <button type="button" data-open="" onClick={() => setOpen(true)}>
@@ -54,11 +47,6 @@ function Page({ loaderData, params }: { loaderData: EntryPageData; params: { gro
         onClose={onClose}
         ensureStored={entry.ensureStored}
         entry={{ id: entry.entry.id, kind: entry.entry.kind, createdBy: entry.entry.createdBy }}
-        pending={{
-          ids: entry.pendingProviders,
-          onDrop: entry.dropProvider,
-          onRestore: entry.restoreProvider,
-        }}
       />
     </main>
   );
@@ -75,7 +63,7 @@ const PLACE = () => document.querySelector<HTMLElement>("[data-people-search]");
 const SEARCH = () => document.querySelector<HTMLInputElement>("[data-people-search] input");
 const LIST = () => document.querySelector<HTMLElement>('[role="listbox"]');
 const DIALOG = () => SHEET()?.querySelector<HTMLDialogElement>("dialog[open]") ?? null;
-const TOAST = () => document.querySelector<HTMLElement>("[data-person-removed], [data-provider-removed]");
+const TOAST = () => document.querySelector<HTMLElement>("[data-person-removed]");
 /** The rows, each as its name and what's under it. */
 const rows = () =>
   [...document.querySelectorAll("[data-sheet-row]")].map((row) =>
@@ -94,62 +82,35 @@ const undo = async (name: string) => {
 const confirm = () =>
   userEvent.click(page.getByRole("dialog").getByRole("button", { name: remove.confirm, exact: true }));
 
-const mount = async (path: string, fixtures: Fixtures) => {
+const open = async (...fixtures: Fixtures[]) => {
   const device = await renderWithDevice({
     route: { path: "/app/groups/:groupId/entries/:entryId", module },
-    url: `/app/groups/${TEST_GROUP.id}/entries/${path}`,
+    url: `/app/groups/${TEST_GROUP.id}/entries/${VISIT.id}`,
     role: null,
-    fixtures: [me("caretaker"), ROSA, fx.member({ userId: ROSA.id }), LEE, GONE, VISIT, fixtures],
+    fixtures: [me("caretaker"), ROSA, fx.member({ userId: ROSA.id }), LEE, VISIT, fixtures],
   });
   await userEvent.click(await found(OPEN));
   await found(SHEET);
   return device;
 };
-const open = (...fixtures: Fixtures[]) => mount(VISIT.id, fixtures);
-const openDraft = () => mount(`new?kind=event&provider=${LEE.id}`, []);
 const become = async (device: Device, role: GroupRole) => {
   await device.sync(me(role));
   await device.settle();
 };
 const people = (device: Device) =>
   device.query("SELECT id, role, user_id, name, claimed FROM timeline_entry_member ORDER BY id");
-const linked = async (device: Device) =>
-  (await device.query<{ provider_id: string }>("SELECT provider_id FROM timeline_entry_provider")).map(
-    (r) => r.provider_id,
-  );
 
 const ROSA_ROW = ["Rosa Delgado", `${roles.going} · ${roles.driver}`];
 const MAY_ROW = ["Aunt May", roles.driver];
-const LEE_ROW = ["Dr. Sandra Lee", sheet.list.provider];
 
-beforeEach(() => {
-  clearToasts();
-  live.current = null;
-});
+beforeEach(clearToasts);
 
 describe("the list", () => {
-  test("a provider, a deleted provider (unnamed), a member in two roles (once), a typed name and a former member each have a row", async () => {
-    const device = await open(
-      GOING,
-      DRIVING,
-      MAY,
-      FORMER,
-      fx.link(VISIT.id, LEE.id),
-      fx.link(VISIT.id, GONE.id),
-    );
-    const gone = [REMOVED_PROVIDER, sheet.list.provider];
-    await expect
-      .poll(() => rows().filter((row) => row[0] !== REMOVED_PROVIDER))
-      .toEqual([LEE_ROW, ROSA_ROW, MAY_ROW, [person.former, roles.phoneSupport]]);
-    expect(rows()).toContainEqual(gone);
+  test("a member in two roles (once), a typed name and a former member each have a row, a provider none", async () => {
+    const device = await open(GOING, DRIVING, MAY, FORMER, fx.link(VISIT.id, LEE.id));
+    await shows([ROSA_ROW, MAY_ROW, [person.former, roles.phoneSupport]]);
     expect(page.getByRole("dialog", { name: sheet.list.title }).query()).not.toBeNull();
-    expect(document.querySelectorAll("[data-sheet-remove]")).toHaveLength(5);
-    expect(await device.queued()).toEqual([]);
-  });
-
-  test("a draft's provider is listed, and nothing is stored", async () => {
-    const device = await openDraft();
-    await shows([LEE_ROW]);
+    expect(document.querySelectorAll("[data-sheet-remove]")).toHaveLength(3);
     expect(await device.queued()).toEqual([]);
   });
 
@@ -183,128 +144,42 @@ describe("taking someone off", () => {
     await shows([ROSA_ROW, MAY_ROW]);
   });
 
-  test("a provider goes, and Undo links it again", async () => {
-    const device = await open(fx.link(VISIT.id, LEE.id));
-    await pressRemove("Dr. Sandra Lee");
-    await shows([]);
-    expect(await linked(device)).toEqual([]);
-    await undo("Dr. Sandra Lee");
-    await shows([LEE_ROW]);
-    expect(await linked(device)).toEqual([LEE.id]);
-  });
+  test("a former member asks first, and then has no Undo", async () => {
+    const device = await open(MAY, FORMER);
+    const queued = await device.queued();
+    await pressRemove(person.former);
+    const dialog = await found(DIALOG);
+    expect(dialog.textContent).toContain(fill(sheet.list.confirmTitle, person.former));
+    expect(await device.queued()).toEqual(queued);
 
-  test("a refused Undo says so in the sheet", async () => {
-    const device = await open(fx.link(VISIT.id, LEE.id));
-    await pressRemove("Dr. Sandra Lee");
-    await shows([]);
-    await device.sync({ ...LEE, row: { ...LEE.row, deleted_at: at() } });
-    await undo("Dr. Sandra Lee");
-    await found(() => SHEET()?.querySelector('[role="alert"]:not(:empty)'));
-    expect(await linked(device)).toEqual([]);
-  });
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(DIALOG).toBeNull();
+    expect(rows()).toHaveLength(2);
 
-  test("a former member and a deleted provider ask first, and then have no Undo", async () => {
-    const device = await open(MAY, FORMER, fx.link(VISIT.id, GONE.id));
-    for (const [name, left] of [
-      [person.former, 2],
-      [REMOVED_PROVIDER, 1],
-    ] as const) {
-      const queued = await device.queued();
-      await pressRemove(name);
-      const dialog = await found(DIALOG);
-      expect(dialog.textContent).toContain(fill(sheet.list.confirmTitle, name));
-      expect(await device.queued()).toEqual(queued);
-
-      await userEvent.keyboard("{Escape}");
-      await expect.poll(DIALOG).toBeNull();
-      expect(rows()).toHaveLength(left + 1);
-
-      await pressRemove(name);
-      await found(DIALOG);
-      await confirm();
-      await expect.poll(() => rows().length).toBe(left);
-      expect((await found(TOAST)).querySelector("[data-toast-action]")).toBeNull();
-      await focusedOn(REMOVE("Aunt May"));
-    }
+    await pressRemove(person.former);
+    await found(DIALOG);
+    await confirm();
     await shows([MAY_ROW]);
-  });
-});
-
-describe("a draft's provider", () => {
-  test("goes, and Undo brings it back to the draft: nothing is stored, and the save links it", async () => {
-    const device = await openDraft();
-    await pressRemove("Dr. Sandra Lee");
-    await shows([]);
-    await undo("Dr. Sandra Lee");
-    await shows([LEE_ROW]);
-    expect(await device.queued()).toEqual([]);
-    expect(await live.current?.ensureStored()).toBe(true);
-    await expect.poll(() => linked(device)).toEqual([LEE.id]);
-    await shows([LEE_ROW]);
-  });
-
-  test("taken off and left off: the save doesn't link it", async () => {
-    const device = await openDraft();
-    await pressRemove("Dr. Sandra Lee");
-    await shows([]);
-    expect(await live.current?.ensureStored()).toBe(true);
-    await device.settle();
-    expect(await linked(device)).toEqual([]);
-    expect(rows()).toEqual([]);
-  });
-
-  test("the draft saved before Undo: Undo links it", async () => {
-    const device = await openDraft();
-    await pressRemove("Dr. Sandra Lee");
-    await shows([]);
-    expect(await live.current?.ensureStored()).toBe(true);
-    await device.settle();
-    expect(await linked(device)).toEqual([]);
-    await undo("Dr. Sandra Lee");
-    await expect.poll(() => linked(device)).toEqual([LEE.id]);
-    await shows([LEE_ROW]);
-  });
-
-  test("Undo while the draft is being saved: it ends up linked", async () => {
-    const device = await openDraft();
-    await pressRemove("Dr. Sandra Lee");
-    await shows([]);
-    const saving = live.current?.ensureStored();
-    const restored = live.current?.restoreProvider(LEE.id);
-    expect(await saving).toBe(true);
-    expect(await restored).toEqual({ ok: true });
-    expect(await linked(device)).toEqual([LEE.id]);
-    await shows([LEE_ROW]);
-  });
-
-  test("dropped again before its Undo is done: it stays off", async () => {
-    const device = await openDraft();
-    live.current?.dropProvider(LEE.id);
-    const saving = live.current?.ensureStored();
-    const restored = live.current?.restoreProvider(LEE.id);
-    live.current?.dropProvider(LEE.id);
-    expect(await saving).toBe(true);
-    await restored;
-    await device.settle();
-    expect(await linked(device)).toEqual([]);
+    expect((await found(TOAST)).querySelector("[data-toast-action]")).toBeNull();
+    await focusedOn(REMOVE("Aunt May"));
   });
 });
 
 describe("focus after a removal", () => {
   test("goes to the next row's ×, the last one's, then the search", async () => {
-    await open(GOING, MAY, fx.link(VISIT.id, LEE.id));
-    await pressRemove("Dr. Sandra Lee");
-    await focusedOn(REMOVE("Rosa Delgado"));
-    await userEvent.keyboard("{Enter}");
+    await open(GOING, MAY, IVO);
+    await pressRemove("Rosa Delgado");
     await focusedOn(REMOVE("Aunt May"));
+    await userEvent.keyboard("{Enter}");
+    await focusedOn(REMOVE("Ivo Marsh"));
     await userEvent.keyboard("{Enter}");
     await shows([]);
     await focusedOn(PLACE);
-    // The search's list stays shut, and after the last provider one Escape closes the sheet.
+    // The search's list stays shut, and after the last row one Escape closes the sheet.
     expect(LIST()).toBeNull();
-    await undo("Dr. Sandra Lee");
-    await shows([LEE_ROW]);
-    await pressRemove("Dr. Sandra Lee");
+    await undo("Rosa Delgado");
+    await shows([["Rosa Delgado", roles.going]]);
+    await pressRemove("Rosa Delgado");
     await shows([]);
     await focusedOn(PLACE);
     expect(LIST()).toBeNull();
@@ -335,8 +210,7 @@ describe("focus after a removal", () => {
   });
 
   test("a row taken off elsewhere leaves focus where it is", async () => {
-    const other = entryMember(VISIT.id, "driver", { name: "Ivo Marsh" });
-    const device = await open(GOING, MAY, other);
+    const device = await open(GOING, MAY, IVO);
     (await found(REMOVE("Rosa Delgado"))).focus();
     await device.unsync([MAY]);
     await shows([

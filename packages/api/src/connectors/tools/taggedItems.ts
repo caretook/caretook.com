@@ -8,6 +8,7 @@ import {
   medicationTitle,
   TAG_TARGETS,
 } from "@caretook/data";
+import { entryKind } from "@caretook/data/labels/timeline";
 import { z } from "zod";
 import { linkTo, entryPath, medicationPath, providerPath, todoPath } from "../links";
 import { defineTool, READ_ANNOTATIONS } from "../registry";
@@ -28,18 +29,6 @@ const input = z.object({
     ),
   ...pagingInput,
 });
-
-/** What an entry is called when it has no title. */
-const KIND_TITLES: Record<string, string> = {
-  note: "Note",
-  symptom: "Symptom",
-  event: "Event",
-  vital: "Vitals",
-  dose: "Dose",
-  medicationChange: "Medication change",
-  conditionChange: "Condition change",
-  nutrition: "Nutrition",
-};
 
 /** Every live record carrying one tag, by kind, each with its tags and its link. */
 export const taggedItems = defineTool({
@@ -105,7 +94,7 @@ export const taggedItems = defineTool({
       e.title?.trim() ||
       (isSymptomDetails(e.details) ? e.details.name : null) ||
       (isDoseDetails(e.details) ? (medicationNames.get(e.details.medicationId) ?? null) : null) ||
-      (KIND_TITLES[e.kind] ?? e.kind);
+      entryKind[e.kind];
     const url = (path: string) => linkTo(ctx.origin, path);
 
     const all = [

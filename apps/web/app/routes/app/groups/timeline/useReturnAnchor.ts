@@ -4,7 +4,7 @@ import type { RowAnchor } from "./timelinePaging";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useLocation } from "react-router";
 import { appHeaderCover } from "~/lib/app-shell/appHeader";
-import { keepAnchor, keptAnchor } from "./timelinePaging";
+import { clearAnchor, keepAnchor, keptAnchor } from "./timelinePaging";
 import { holdInPlace } from "./useJumpLanding";
 
 /** The list's rows (entries, pass logs and markers), each under its day's section. */
@@ -45,9 +45,10 @@ function rowAt(list: Element, { day, index }: RowAnchor) {
 /**
  * Back to the timeline puts the row that was at the screen's top there again
  * (`keepAnchor`, `timelinePaging.ts`). Leaving, the timeline keeps that row,
- * unless the page is at its top (the newest rows stay the top). Back to the same
- * history entry (`returning`) finds it a frame later, after the router's own
- * scroll restoration, and holds it at its old top while the rows above settle
+ * unless the page is at its top (the newest rows stay the top) or shows no row:
+ * then it forgets the one an earlier visit kept. Back to the same history
+ * entry (`returning`) finds it a frame later, after the router's own scroll
+ * restoration, and holds it at its old top while the rows above settle
  * (`holdInPlace`), until the reader scrolls, taps or types. Only when that
  * restoration left the row on the screen: the hold refines the router's
  * restore, it doesn't stand in for one (a Back the router didn't put back
@@ -67,10 +68,10 @@ export function useReturnAnchor(
   useLayoutEffect(
     () => () => {
       const el = list.current;
-      if (!el || window.scrollY <= 0) return;
-      const anchor = anchorIn(el);
+      const anchor = el && window.scrollY > 0 ? anchorIn(el) : undefined;
       const { userId, groupId, key } = here.current;
       if (anchor) keepAnchor(userId, groupId, key, anchor);
+      else clearAnchor(userId, groupId, key);
     },
     [list],
   );

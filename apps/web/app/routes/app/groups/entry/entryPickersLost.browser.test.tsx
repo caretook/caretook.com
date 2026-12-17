@@ -7,9 +7,9 @@ import { fixClock, found, waitUntil } from "../../../../../test/found";
 import { fx, TEST_USER } from "../../../../../test/fixtures";
 import { renderWithDevice } from "../../../../../test/device";
 import { entryUrl, NOW, PLANNER_ROUTES, TRAN } from "../planner/plannerWorld";
-import { ADD_LINK as ADD, openPeople } from "./entrySectionsWorld";
+import { ADD_LINK as ADD, openProviders } from "./entrySectionsWorld";
 
-// A picker open on a draft (the People sheet's search, the time chip's) as a role
+// A picker open on a draft (Manage providers' search, the time chip's) as a role
 // change takes it off the page: the role back, its button or chip is there, closed,
 // with what was picked. The repeat sheet's is entryRepeatLost.browser.test.tsx. The
 // clock is the Planner tests'.
@@ -36,7 +36,7 @@ const become = async (device: Device, role: GroupRole) => {
 const open = (url: string) =>
   renderWithDevice({ route: PLANNER_ROUTES, url, role: null, fixtures: [me("caretaker"), TRAN, LEE] });
 const openPicker = async () => {
-  await openPeople();
+  await openProviders();
   await userEvent.click(await found(PICKER));
   await waitUntil(() => focused(PICKER), "the search, focused");
 };

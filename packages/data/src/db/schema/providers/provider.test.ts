@@ -1,14 +1,17 @@
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
+  canTreatConditions,
   entryProviderId,
   entryProviderLinkZSchema,
+  isPracticeType,
   isWebsite,
   parseProviderPhones,
   PROVIDER_LIMITS,
   providerContentZSchema,
   providerCreateZSchema,
   providerUpdateZSchema,
+  sharesContactDetails,
 } from "..";
 import { uuidV5 } from "../../../domain/core/uuidV5";
 
@@ -150,6 +153,21 @@ describe("providerContentZSchema", () => {
         "practiceId",
       ]);
     }
+  });
+
+  it("takes a lab as a business that may name its practice, but isn't one and treats no condition", () => {
+    const lab = {
+      type: "lab",
+      name: "Riverside Lab",
+      phones: [{ label: "Office", number: "(555) 010-0142" }],
+      address: "12 Example Ave",
+      practiceId: randomUUID(),
+    } as const;
+    expect(providerContentZSchema.parse(lab)).toMatchObject(lab);
+    expect(isPracticeType("lab")).toBe(false);
+    expect(sharesContactDetails("lab")).toBe(true);
+    expect(canTreatConditions("lab")).toBe(false);
+    expect(canTreatConditions("pharmacy")).toBe(true);
   });
 });
 

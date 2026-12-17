@@ -10,6 +10,7 @@ import {
   SECTION_SIZE,
   searchSections,
   sectionLimits,
+  treeHits,
 } from "./searchResults";
 
 const hit = (id: string, over: Partial<RankedHit> = {}): RankedHit => ({
@@ -75,14 +76,45 @@ describe("sectionLimits", () => {
     expect(sectionLimits(null)).toEqual({
       provider: SECTION_SIZE,
       medication: SECTION_SIZE,
-      todo: SECTION_SIZE,
+      todo: Number.POSITIVE_INFINITY,
       entry: SECTION_SIZE,
       condition: SECTION_SIZE,
     });
     expect(sectionLimits("condition").condition).toBe(FULL_SECTION_SIZE);
     expect(sectionLimits("medication").medication).toBe(FULL_SECTION_SIZE);
     expect(sectionLimits("medication").entry).toBe(SECTION_SIZE);
-    expect(sectionLimits("todo").todo).toBe(FULL_SECTION_SIZE);
+  });
+
+  it("asks for every todo, as several can be one tree", () => {
+    expect(sectionLimits(null).todo).toBe(Number.POSITIVE_INFINITY);
+    expect(sectionLimits("todo").todo).toBe(Number.POSITIVE_INFINITY);
+  });
+});
+
+describe("treeHits", () => {
+  const todoHit = (id: string, rank: number) => hit(id, { type: "todo", rank });
+  const roots = new Map([
+    ["step1", "top"],
+    ["step2", "top"],
+    ["alone", "alone"],
+  ]);
+
+  it("is one hit per tree, placed by its best match, with all its matches", () => {
+    const { hits, total, matched } = treeHits(
+      [todoHit("step2", -1), todoHit("alone", -2), todoHit("step1", -3)],
+      roots,
+    );
+    expect(hits.map((h) => [h.id, h.rank])).toEqual([
+      ["top", -3],
+      ["alone", -2],
+    ]);
+    expect(total).toBe(2);
+    expect(matched.get("top")).toEqual(["step1", "step2"]);
+    expect(matched.get("alone")).toEqual(["alone"]);
+  });
+
+  it("drops a match that's gone", () => {
+    expect(treeHits([todoHit("gone", -5)], roots)).toMatchObject({ hits: [], total: 0 });
   });
 });
 

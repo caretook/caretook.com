@@ -40,6 +40,7 @@ const EVERY_KIND = [
   fx.medicationChange({ occurredAt: minutesAgo(30), medicationId: MEDICATION.id }),
   conditionChangeEntry({ occurredAt: minutesAgo(35), conditionId: HIP.id, conditionName: "Hip fracture" }),
   fx.nutrition({ occurredAt: minutesAgo(40), title: "Lunch" }),
+  fx.labResults({ occurredAt: minutesAgo(45), text: "Iron is a little low" }),
 ];
 
 // Only the kinds the Timeline lists show a row; a kind joining TIMELINE_KINDS needs a fixture in EVERY_KIND.

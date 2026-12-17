@@ -8,6 +8,7 @@ export default {
     heading: {
       newNote: "Nueva nota",
       newEvent: "Nuevo evento",
+      newLabResults: "Nuevos resultados de laboratorio",
       upcoming: "Evento próximo",
       past: "Evento pasado",
     },
@@ -28,10 +29,12 @@ export default {
     editorLabel: {
       note: "Texto de la nota",
       event: "Texto del evento",
+      labResults: "Texto de los resultados de laboratorio",
     },
     actionsLabel: {
       note: "Acciones de esta nota",
       event: "Acciones de este evento",
+      labResults: "Acciones de estos resultados de laboratorio",
     },
     viewOnly: "Puedes ver esto",
     titleLabel: "Título",
@@ -39,11 +42,14 @@ export default {
     saved: {
       note: "Nota guardada",
       event: "Evento guardado",
+      labResults: "Resultados de laboratorio guardados",
     },
     fieldsLost: {
       note: "Ya no puedes cambiar el título ni la hora de esta nota. Un cambio que no habías terminado no se guardó.",
       event:
         "Ya no puedes cambiar el título, la hora ni el lugar de este evento. Un cambio que no habías terminado no se guardó.",
+      labResults:
+        "Ya no puedes cambiar el título ni la hora de estos resultados de laboratorio. Un cambio que no habías terminado no se guardó.",
       ok: "Aceptar",
     },
     repeatLost: {

@@ -2,7 +2,14 @@ import type { EventDraft } from "../../../../lib/assistant/quickEntryDraft";
 import type { EntryPageData } from "./loadEntry";
 
 import { describe, expect, it } from "vitest";
-import { entryHeading, landingField, showTitleChips, titleState, withEventDraft } from "./entryPage";
+import {
+  entryHeading,
+  landingField,
+  showTitleChips,
+  titleState,
+  withEventDraft,
+  wordsKind,
+} from "./entryPage";
 
 describe("entryHeading", () => {
   it("says when a saved, unnamed event is, and keeps a name, a draft and an event in progress", () => {
@@ -20,7 +27,7 @@ describe("entryHeading", () => {
   });
 
   it("names the kind on a draft without a title, apart from a stored one", () => {
-    for (const label of ["Note", "Event"]) {
+    for (const label of ["Note", "Event", "Lab results"]) {
       const draft = entryHeading(label, null, true);
       expect(draft).toContain(label.toLowerCase());
       expect(draft).not.toBe(label);
@@ -31,6 +38,16 @@ describe("entryHeading", () => {
   it("is the kind's label for a stored entry without a title", () => {
     expect(entryHeading("Note", null, false)).toBe("Note");
     expect(entryHeading("Note", "", false)).toBe("Note");
+  });
+});
+
+describe("wordsKind", () => {
+  it("gives each kind with a page its own words", () => {
+    expect((["note", "event", "labResults"] as const).map(wordsKind)).toEqual([
+      "note",
+      "event",
+      "labResults",
+    ]);
   });
 });
 

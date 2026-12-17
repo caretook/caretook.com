@@ -1,4 +1,5 @@
 import type { Schedule } from "~/lib/appointments/entrySchedule";
+import type { LiveEntryKind } from "~/lib/live-notes/liveEntry";
 
 import { events } from "@caretook/data/i18n";
 import { useState } from "react";
@@ -20,10 +21,10 @@ import {
 const EVENT_MINUTE_STEP = 15;
 
 /**
- * When a note or event is: its start (or day, all day), All day, and for
+ * When a note, an event or lab results is: its start (or day, all day), All day, and for
  * events an optional end ("Add an end time", "No end time"). Controlled: the
  * caller holds the schedule and gets each edit. An end before the start
- * shows the field's error (`endError`), and a note's start ahead of now
+ * shows the field's error (`endError`), and any other kind's start ahead of now
  * shows `startError` (the field maxes at now); the caller checks both before it
  * saves. An event's minutes step by 15 (a saved minute stays) and a time it
  * has to invent is the current hour at :00. Used by the entry page's time chip
@@ -39,12 +40,12 @@ export function ScheduleFields({
   onDayPick,
   moveStart = withStart,
 }: {
-  kind: "note" | "event";
+  kind: LiveEntryKind;
   schedule: Schedule;
   /** The entry's own zone, where an all-day item's day is. */
   timeZone: string;
   onChange: (schedule: Schedule) => void;
-  /** The start field's label, when not "Starts" (events) or "When" (notes). */
+  /** The start field's label, when not "Starts" (events) or "When" (the others). */
   startLabel?: string;
   /** Open the calendar first, and start at the current hour once a day is picked. */
   pickDay?: boolean;
@@ -58,9 +59,9 @@ export function ScheduleFields({
   const [version, setVersion] = useState(0);
   const [endVersion, setEndVersion] = useState(0);
   const error = endError(schedule);
-  // A note is what happened: its start maxes at now (fixed at mount) and shows the message past it.
+  // Anything but an event is what happened: its start maxes at now (fixed at mount) and shows the message past it.
   const [now] = useState(() => new Date());
-  const past = kind === "note";
+  const past = kind !== "event";
   const futureError = startError(kind, schedule, now);
 
   const minuteStep = kind === "event" ? EVENT_MINUTE_STEP : undefined;

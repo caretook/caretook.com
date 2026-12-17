@@ -13,6 +13,7 @@ import {
   VITALS,
 } from "../db/schema";
 import { isError, newError } from "../errors";
+import { entryKind } from "../i18n/en/labels/timeline";
 import { careGroupModel } from "../models";
 import { generateQueryWhere } from "../models/base/queryHelpers";
 import { compactPending } from "./noteDocumentService";
@@ -87,18 +88,6 @@ export type SearchResult = {
 
 const EMPTY: SearchResult = { entries: [], nextCursor: null, providers: [], medications: [] };
 
-/** What an entry is called when it has no title, symptom, vitals or medication. */
-const KIND_TITLES: Record<string, string> = {
-  note: "Note",
-  symptom: "Symptom",
-  event: "Event",
-  vital: "Vitals",
-  dose: "Dose",
-  medicationChange: "Medication change",
-  conditionChange: "Condition change",
-  nutrition: "Nutrition",
-};
-
 /** A vital reading type → its label ("bloodPressure" → "Blood pressure"), as the device indexes it. */
 const VITAL_LABELS = JSON.stringify(Object.fromEntries(Object.entries(VITALS).map(([k, v]) => [k, v.label])));
 
@@ -151,7 +140,7 @@ const toHit = (type: ServerSearchItemType, row: HitRow): SearchHit => ({
   id: row.id,
   type,
   kind: row.kind,
-  title: row.title?.trim() || (row.kind ? (KIND_TITLES[row.kind] ?? row.kind) : ""),
+  title: row.title?.trim() || (row.kind ? ((entryKind as Record<string, string>)[row.kind] ?? row.kind) : ""),
   snippet: row.snippet?.replace(/\s+/g, " ").trim() ?? "",
   occurredAt: row.occurredAt,
   status: row.status,

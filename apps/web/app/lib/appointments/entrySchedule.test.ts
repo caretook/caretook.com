@@ -144,6 +144,7 @@ describe("startError (a note is past-only)", () => {
     expect(startError("note", at(6 * 60_000), now)).toBe("Can't be in the future");
     expect(startError("note", at(5 * 60_000), now)).toBeNull();
     expect(startError("note", at(-86_400_000), now)).toBeNull();
+    expect(startError("labResults", at(6 * 60_000), now)).toBe("Can't be in the future");
     expect(startError("event", at(86_400_000), now)).toBeNull();
   });
 
