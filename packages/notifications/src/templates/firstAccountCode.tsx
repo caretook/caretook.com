@@ -1,3 +1,4 @@
+import { normalizeAccessCode } from "@caretook/data/schema";
 import { z } from "zod";
 import { defineNotification } from "../define";
 import { ButtonLink, EmailLayout, Muted, Paragraph } from "./layout";
@@ -19,7 +20,7 @@ const TEXT = {
 export const firstAccountCode = defineNotification({
   name: "firstAccountCode",
   sensitive: true,
-  data: z.object({ code: z.string().regex(/^[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/, "An access code") }),
+  data: z.object({ code: z.string().refine((code) => normalizeAccessCode(code) === code, "An access code") }),
   email: (data, { link }) => ({
     subject: TEXT.subject,
     react: (

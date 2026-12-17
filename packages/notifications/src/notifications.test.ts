@@ -189,6 +189,7 @@ describe("the registry", () => {
     expect(extractLinks(first.html)).toEqual([`${APP_URL}/join/CARE-7K3M-Q9TD`]);
     expect(first.subject).not.toContain("7K3M");
     expect(NOTIFICATIONS.firstAccountCode.sensitive).toBe(true);
+    expect(SUPPRESSION_EXEMPT).toContain("firstAccountCode");
     const existing = await render("accessCodeExistingAccount");
     expect(extractLinks(existing.html)).toEqual([`${APP_URL}/sign-in?redirectTo=%2Fapp%2Fgroups%2Fnew`]);
   });

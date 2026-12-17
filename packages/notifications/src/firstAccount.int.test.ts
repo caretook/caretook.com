@@ -2,6 +2,7 @@ import {
   accessCodeSchema,
   accessCodeService,
   adminAuditLogSchema,
+  databaseEnvironmentSchema,
   firstAccountService,
   getDb,
   isError,
@@ -119,13 +120,29 @@ describe("sendFirstAccountCode", () => {
     expect((await codes()).filter((c) => !c.revokedAt)).toHaveLength(1);
   });
 
-  it("refuses the demo, a database of another environment, and missing settings", async () => {
+  it("refuses the demo and missing settings", async () => {
     expect(codeOf(await send({ APP_ENV: "demo", APP_URL: "https://demo.example.test" }))).toBe(
       "firstAccount:demo",
     );
     expect(codeOf(await send({ APP_ENV: "production" }))).toBe("firstAccount:noAppUrl");
     expect(codeOf(await sendFirstAccountCode({}))).toBe("firstAccount:noAddress");
     expect(await codes()).toEqual([]);
+  });
+
+  it("refuses a database marked as another environment", async () => {
+    const marks = await db().select().from(databaseEnvironmentSchema);
+    await db().delete(databaseEnvironmentSchema);
+    await db().insert(databaseEnvironmentSchema).values({ name: "production" });
+    try {
+      const url = { APP_URL: "https://app.example.test" };
+      expect(codeOf(await send({ APP_ENV: "staging", ...url }))).toBe("db:environment:mismatch");
+      expect(await codes()).toEqual([]);
+      expect(await mails()).toEqual([]);
+      ok(await send({ APP_ENV: "production", ...url }));
+    } finally {
+      await db().delete(databaseEnvironmentSchema);
+      if (marks.length) await db().insert(databaseEnvironmentSchema).values(marks);
+    }
   });
 
   it("makes no code when its email can't be queued", async () => {
