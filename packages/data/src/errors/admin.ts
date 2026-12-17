@@ -19,6 +19,22 @@ export const ADMIN_ERRORS = {
     message: "The role must be admin or support",
     statusCode: 400,
   },
+  // `pnpm admin:first-account`, run by the team only: no screen shows these.
+  "firstAccount:demo": {
+    message: "Refusing: the demo needs no access code (its start page makes accounts)",
+  },
+  "firstAccount:staffExists": {
+    message: "Refusing: a staff account exists, so staff make access codes in /admin",
+  },
+  "firstAccount:noAddress": {
+    message: "Set FIRST_ACCOUNT_EMAIL: who gets the code",
+  },
+  "firstAccount:noAppUrl": {
+    message: "Set APP_URL: the email's link is built from it",
+  },
+  "firstAccount:lock": {
+    message: "Failed to lock the first account's code",
+  },
   "accountAdmin:invalid": {
     message: "Check the form and try again",
     statusCode: 400,
