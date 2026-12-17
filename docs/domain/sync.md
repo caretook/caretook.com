@@ -5,7 +5,7 @@
 - **Sync Streams** (`powersync/sync-config.yaml`, edition 3). **Queries name their columns**: add one there, then restart `powersync`.
   - `care_groups`: one bucket per group the user is in: the care tables (most with soft-deleted rows), and the link tables `medication_condition`, `condition_manager` and `timeline_entry_todo` (hard deletes; [todos](todos.md)). `care_recipient` carries `no_known_allergies_at` and `no_known_conditions_at`, `note_document` `todo_id`, `care_group` `details_outside_allowed` ([calendars](calendars.md)).
   - `member_profiles`: co-members' `PUBLIC_PROFILE_FIELDS`.
-  - `care_group_writers`: `care_recipient_details` for writers' groups. PowerSync rejects `role IN (...)`: it lists excluded roles (`viewer`, `easy_helper`, `easy_viewer`): **exclude every new non-writer role there too**.
+  - `care_group_writers`: `care_recipient_details` and `care_recipient_home_address`. PowerSync rejects `role IN (...)`, so it lists `viewer`, `easy_helper`, `easy_viewer`: **add every new non-writer role**.
   - `care_group_managers`: files at `admins` (`manager_groups` also excludes `caretaker`; **exclude every new non-manager role there too**). Ready files by audience: `care_groups` `everyone`, writers also `writers`, managers `admins` (`audienceStreams.int.test.ts` vs `fileVisibleTo`).
 - **Publication** (`powersync`): the care tables, `user`'s public columns. Migrations drop and re-add `user`, never `SET TABLE` (drops unlisted tables; `db:roles` names all).
 - **Local:** `datastore:start` waits for it; `datastore:reset` freshens slot, storage. `serve` and browser checks refuse a trailing stack (`stack.sh behind`): reset. JWKS: `PS_JWKS_URL`.

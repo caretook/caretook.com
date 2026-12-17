@@ -95,8 +95,6 @@ export const careRecipients = sqliteTable(
     routineSleep: text("routine_sleep"),
     likes: text("likes"),
     dislikes: text("dislikes"),
-    // Where they live ("Springfield, OR"): the timeline's "… in …" time text (profiles).
-    place: text("place"),
   },
   (t) => [index("care_recipient_group").on(t.groupId)],
 );
@@ -337,6 +335,27 @@ export const careRecipientDetails = sqliteTable(
     updatedAt: text("updated_at"),
   },
   (t) => [index("care_recipient_details_group").on(t.groupId)],
+);
+
+/**
+ * The street address and ZIP of the recipient's home, one row per home, on
+ * owners', admins' and caretakers' devices only (the `care_group_writers`
+ * stream). The server writes it.
+ */
+export const careRecipientHomeAddresses = sqliteTable(
+  "care_recipient_home_address",
+  {
+    id: text("id").primaryKey(),
+    groupId: text("group_id"),
+    homeId: text("home_id"),
+    street: text("street"),
+    zip: text("zip"),
+    createdAt: text("created_at"),
+    updatedAt: text("updated_at"),
+    createdBy: text("created_by"),
+    updatedBy: text("updated_by"),
+  },
+  (t) => [index("care_recipient_home_address_group").on(t.groupId)],
 );
 
 /**
@@ -827,6 +846,7 @@ export const drizzleSchema = {
   medications,
   memberContactShares,
   careRecipientDetails,
+  careRecipientHomeAddresses,
   medicationPasses,
   recipientAllergies,
   carePeriods,

@@ -70,11 +70,19 @@ export const roleNamesFor = (appEnv: string | undefined): RoleNames =>
  * - "note_document" and "timeline_entry": `search_vector` (migration 0016,
  *   hand-written, not in the Drizzle schema) is derived from text these
  *   tables already sync, and devices build their own index.
+ * - "care_recipient": its retired `place` column has left the Drizzle schema
+ *   and the streams but waits in the database for its drop (B-2553), which
+ *   takes the table off this list.
  *
  * Keep this list short; the parser still refuses `*` in streams. A test
  * fails when a synced table can't be read with `SELECT *`.
  */
-export const REPLICATION_WHOLE_TABLES: readonly string[] = ["user", "note_document", "timeline_entry"];
+export const REPLICATION_WHOLE_TABLES: readonly string[] = [
+  "user",
+  "note_document",
+  "timeline_entry",
+  "care_recipient",
+];
 
 /**
  * Tables the app role may INSERT into and SELECT from but never UPDATE or

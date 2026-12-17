@@ -59,7 +59,6 @@ const toRecipientProfile = (recipient: {
   primaryLanguage: string | null;
   pronouns: string | null;
   notes: string | null;
-  place: string | null;
 }) => ({
   id: recipient.id,
   groupId: recipient.groupId,
@@ -72,7 +71,6 @@ const toRecipientProfile = (recipient: {
   primaryLanguage: recipient.primaryLanguage,
   pronouns: recipient.pronouns,
   notes: recipient.notes,
-  place: recipient.place,
 });
 
 export const careGroup = {
