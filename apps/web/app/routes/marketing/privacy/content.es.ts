@@ -121,6 +121,7 @@ export const contentEs = {
             "Resend: envía nuestros correos.",
             "Amazon Web Services: las claves que protegen los documentos y las fotos.",
             "La empresa que aloja nuestro buzón de correo: los mensajes que nos envías.",
+            "Anthropic: las herramientas de IA que nuestro personal puede usar con los mensajes de ayuda, los informes de problemas y la administración de las cuentas.",
           ],
         },
         { subheading: "Otros servicios" },
@@ -154,8 +155,9 @@ export const contentEs = {
       id: "ai",
       heading: "Funciones de IA",
       summary:
-        "Caretook en sí no usa IA con tu información hoy (conectar tu propio asistente es decisión tuya: consulta la sección siguiente). Si agregamos funciones de IA propias, solo usaremos proveedores de IA que no conserven tus datos ni entrenen con ellos, y actualizaremos antes esta política.",
+        "Caretook en sí no usa IA con los registros de tu grupo de cuidado (conectar tu propio asistente es decisión tuya: consulta la sección siguiente). Nuestro personal puede apoyarse en herramientas de IA para responder los mensajes de ayuda, clasificar los informes de problemas y administrar las cuentas. Solo usamos empresas de IA que no entrenan con esta información y la conservan solo por un tiempo limitado. Si agregamos funciones de IA para los registros de cuidado, solo usaremos proveedores de IA que no conserven tus datos ni entrenen con ellos, y actualizaremos antes esta política.",
       formal: [
+        "Nuestro personal puede apoyarse en herramientas de IA para responder los mensajes que nos envían, para procesar los informes de problemas, con la imagen si la hay, y para administrar las cuentas, usando los datos de las cuentas que se describen en [Cómo la usamos](#how-we-use-it). Un mensaje o un informe de problemas puede mostrar información de salud. Las empresas que hacen funcionar estas herramientas actúan por nosotros bajo un contrato. No pueden usar esta información para entrenar sus modelos, y pueden conservarla solo por un tiempo limitado. No damos a estas herramientas los registros de tu grupo de cuidado.",
         "El Servicio no envía actualmente registros de cuidado a proveedores de inteligencia artificial (IA). Si en el futuro ofrecemos funciones de IA (por ejemplo, resumir una cronología), usaremos solo proveedores de IA a quienes un contrato les prohíba conservar la información que enviamos más allá de lo necesario para procesar la solicitud y usarla para entrenar o mejorar sus modelos. Antes de que una función así procese tu información, actualizaremos esta política y pediremos tu consentimiento cuando la ley lo exija.",
       ],
     },

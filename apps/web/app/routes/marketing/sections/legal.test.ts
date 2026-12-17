@@ -93,6 +93,9 @@ describe("compliance coverage", () => {
       expect(text(healthData)).toMatch(point);
     }
     expect(text(terms)).toMatch(/medical advice/i);
+    // The AI company staff may use is named wherever the service providers are.
+    for (const page of [privacy, privacyEs, healthData, healthDataEs])
+      expect(text(page)).toMatch(/"Anthropic: /);
   });
 });
 
@@ -188,7 +191,13 @@ describe("finished pages", () => {
     {
       name: "privacy",
       pages: [privacy, privacyEs],
-      gone: [/permanently removed/i, /(elimina|borra) de forma permanente/i],
+      gone: [
+        /permanently removed/i,
+        /(elimina|borra) de forma permanente/i,
+        // Staff may use AI on messages and reports, so only care records are free of it.
+        /use AI on your information/i,
+        /usa IA con tu información/i,
+      ],
     },
     {
       // Use alone never accepts a change.

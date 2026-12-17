@@ -141,7 +141,7 @@ export const content = {
         {
           question: "Does Caretook use AI on our information?",
           answer: [
-            "Not today. If we add AI features of our own, we'll only use providers that don't keep your data or train on it. Connecting your own assistant is separate and is your choice; see the next question.",
+            "Not on your care group's records. Our staff may use AI tools to help answer support messages, sort problem reports and handle account admin, only with AI companies that don't train on that information. If we add AI features for care records, we'll only use providers that don't keep your data or train on it. Connecting your own assistant is separate and is your choice; see the next question.",
           ],
         },
         {

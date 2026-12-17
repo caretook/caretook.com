@@ -122,6 +122,7 @@ export const content = {
             "Resend: sends our email.",
             "Amazon Web Services: the keys that protect documents and photos.",
             "The company that hosts our email inbox: the messages you send us.",
+            "Anthropic: the AI tools our staff may use on support messages, problem reports and account admin.",
           ],
         },
         { subheading: "Other services" },
@@ -155,8 +156,9 @@ export const content = {
       id: "ai",
       heading: "AI features",
       summary:
-        "Caretook itself doesn't use AI on your information today (connecting your own assistant is your choice: see the next section). If we add AI features of our own, we'll only use AI providers that don't keep your data or train on it, and we'll update this policy first.",
+        "Caretook itself doesn't use AI on your care group's records (connecting your own assistant is your choice: see the next section). Our staff may use AI tools to help answer support messages, sort problem reports and handle account admin. We only use AI companies that don't train on this information and keep it only for a limited time. If we add AI features for care records, we'll only use AI providers that don't keep your data or train on it, and we'll update this policy first.",
       formal: [
+        "Our staff may use AI tools to help answer the messages people send us, to process problem reports, with any picture, and to handle account admin, using the account details described under [How we use it](#how-we-use-it). A message or a problem report may show health information. The companies that run these tools act for us under a contract. They may not use this information to train their models, and may keep it only for a limited time. We don't give these tools your care group's records.",
         "The Service does not currently send care records to artificial intelligence (AI) providers. If we offer AI features in the future (for example, summarizing a timeline), we will use only AI providers that are contractually prohibited from retaining the information we send beyond what is needed to process the request and from using it to train or improve their models. We will update this policy, and ask for your consent where the law requires it, before any such feature processes your information.",
       ],
     },
