@@ -16,6 +16,38 @@ const HEADER_PAGES = MARKETING_PAGES.filter((p) => "header" in p && p.header);
 const FADE =
   "motion-safe:transition-opacity motion-safe:duration-(--motion) motion-safe:ease-(--motion-ease)";
 
+const HEADER = `sticky top-0 z-30 ${HEADER_SURFACE}`;
+
+/** The wordmark, linking home. */
+function HomeLink() {
+  const language = useSiteLanguage();
+  return (
+    <Link
+      to={pagePath("home", language)}
+      className="mr-auto rounded-field"
+      aria-label={FRAME_WORDS[language].header.homeLabel}
+    >
+      <FullLogo />
+    </Link>
+  );
+}
+
+/** The site's header; on the demo build only the wordmark (no pages, Sign in or menu). */
+export function MarketingHeader({ waitlist = true }: { waitlist?: boolean }) {
+  // `DEMO_BUILD` is a literal at build: each build holds only its own header.
+  return import.meta.env.DEMO_BUILD ? <DemoHeader /> : <SiteHeader waitlist={waitlist} />;
+}
+
+function DemoHeader() {
+  return (
+    <header className={HEADER}>
+      <div className={`${CONTAINER} flex h-16 items-center`}>
+        <HomeLink />
+      </div>
+    </header>
+  );
+}
+
 /**
  * The marketing header: the wordmark, the header pages, Sign in, View a demo and Join the waitlist (left out when
  * `waitlist` is false), in the page's
@@ -26,7 +58,7 @@ const FADE =
  * once: a panel still sliding shut would move the page under the scroll to
  * where the link goes.
  */
-export function MarketingHeader({ waitlist = true }: { waitlist?: boolean }) {
+function SiteHeader({ waitlist }: { waitlist: boolean }) {
   const language = useSiteLanguage();
   const { header: words, pages } = FRAME_WORDS[language];
   const [open, setOpen] = useState(false);
@@ -59,11 +91,9 @@ export function MarketingHeader({ waitlist = true }: { waitlist?: boolean }) {
     `rounded-2xl px-3 py-2 font-medium hover:bg-base-200 max-[900px]:px-2 ${isActive ? "bg-primary/6 text-primary-ink" : ""}`;
 
   return (
-    <header className={`sticky top-0 z-30 ${HEADER_SURFACE}`}>
+    <header className={HEADER}>
       <div className={`${CONTAINER} flex h-16 items-center gap-2 max-[380px]:gap-0.5 max-[380px]:px-2`}>
-        <Link to={pagePath("home", language)} className="mr-auto rounded-field" aria-label={words.homeLabel}>
-          <FullLogo />
-        </Link>
+        <HomeLink />
         <nav
           aria-label={words.navLabel}
           className="hidden items-center gap-2.5 max-[900px]:gap-1 max-[900px]:text-base md:flex"

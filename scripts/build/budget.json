@@ -7,7 +7,8 @@
   "forbiddenFor": {
     "home": ["apps/web/app/routes/marketing/home/DemoStart.tsx", "apps/web/app/routes/account/AuthCard.tsx",
       "apps/web/app/routes/account/callRefusal.ts", "apps/web/app/lib/auth/useSubmitOnce.ts",
-      "apps/web/app/lib/auth/authMessages.ts"]
+      "apps/web/app/lib/auth/authMessages.ts"],
+    "sign-in": ["apps/web/app/routes/marketing/home/"]
   },
   "together": { "lucide-react": ["icons", "icons-pages", "icons-marketing", "icons-public"] },
   "keepOut": { "public": ["icons", "icons-pages"], "sign-in": ["icons-marketing"], "app": ["icons-pages"] },

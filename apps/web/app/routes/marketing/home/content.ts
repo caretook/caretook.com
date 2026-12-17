@@ -101,6 +101,9 @@ export const homeContent = {
     submit: "Email me a link",
     sending: "Sending…",
     sentHeading: "Check your inbox",
+    /** On /sign-in, when the app sent a visitor there signed out. */
+    ended:
+      "You're signed out. The demo may have been cleared, or your session ended. Enter your email address to open it again.",
     sent: (address: string) => `We've sent a link to ${address}. Open it to start your demo.`,
   },
 

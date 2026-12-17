@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { cdp, userEvent } from "vitest/browser";
 import { LANGUAGE_COOKIE, LANGUAGE_NAMES } from "@caretook/data/language";
 import { BRAND } from "~/components/brand";
@@ -38,6 +38,7 @@ const listLinks = (nav: Element) =>
   [...nav.querySelectorAll(":scope ul > li > a")].map((a) => [a.textContent?.trim(), a.getAttribute("href")]);
 
 afterEach(async () => {
+  vi.unstubAllEnvs();
   document.documentElement.style.removeProperty("--motion");
   await devtools().send("Emulation.setEmulatedMedia", { features: [] });
 });
@@ -339,6 +340,27 @@ describe("the site in Spanish", () => {
     expect(document.querySelector("[data-language-switch]")).toBeNull();
     await expect.element(banner.getByRole("link", { name: LANGUAGE_NAMES.en })).not.toBeInTheDocument();
   });
+});
+
+describe("the demo build's frame", () => {
+  const links = (landmark: { element(): Element }) =>
+    [...landmark.element().querySelectorAll("a")].map((a) => a.getAttribute("href"));
+
+  test.each([
+    ["/", 360, ["/privacy", "/terms"]],
+    ["/es", 1280, ["/es/privacy", "/es/terms"]],
+  ])(
+    "%s has only the logo, the start form, Privacy, Terms and caretook.com, at %i",
+    async (path, width, legal) => {
+      vi.stubEnv("DEMO_BUILD", "true");
+      const { screen } = await openMarketing(path, { width });
+      await expect.element(screen.getByRole("main").getByRole("textbox")).toBeVisible();
+      expect(links(screen.getByRole("banner"))).toEqual([path]);
+      expect(document.querySelector("header button")).toBeNull();
+      expect(links(screen.getByRole("contentinfo"))).toEqual([...legal, MARKETING_LINKS.mainSite]);
+      expect(scrollsSideways()).toBe(false);
+    },
+  );
 });
 
 describe("the refreshed look", () => {

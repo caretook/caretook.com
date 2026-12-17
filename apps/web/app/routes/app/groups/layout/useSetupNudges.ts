@@ -26,6 +26,7 @@ import {
 } from "~/lib/app-shell/setupNudges";
 import { openQuickEntry } from "~/lib/assistant/quickEntryOpen";
 import { textOf } from "~/lib/i18n/text";
+import { onDemo } from "~/lib/marketing/noindex";
 import { useConnected } from "./useConnected";
 
 // The setup nudges for the group on screen: the group layout
@@ -184,6 +185,7 @@ export function useSetupNudges() {
   const device = live && { ...live.setup, ...live.facts };
   const joinedAt = live?.joinedAt ?? null;
   const timeZone = deviceZone();
+  const demo = onDemo();
   const connected = useConnected(
     groupId,
     connectToast !== null ||
@@ -198,6 +200,7 @@ export function useSetupNudges() {
         lastNudge,
         now: wake.at,
         timeZone,
+        demo,
       }),
   );
   const facts = useMemo(() => (live ? { ...live.setup, ...live.facts, connected } : null), [live, connected]);
@@ -251,11 +254,12 @@ export function useSetupNudges() {
       settings,
       now: Date.now(),
       timeZone,
+      demo,
     };
     if (!stepDone && nudgeStillApplies(shown.nudge, input)) return;
     dismissToast(shown.id);
     shownToast.current = null;
-  }, [groupId, userId, role, facts, joinedAt, known, settings, timeZone]);
+  }, [groupId, userId, role, facts, joinedAt, known, settings, timeZone, demo]);
 
   useEffect(() => {
     const leftKey = leftSetupKey(userId, groupId);
@@ -275,6 +279,7 @@ export function useSetupNudges() {
       leftSetup: leftSetupHere.has(leftKey),
       now,
       timeZone,
+      demo,
       lastShownAt: readLastShown(userId),
       shownThisSession: readSessionShown(userId),
       followUpAt: followUpAt.current,
@@ -335,6 +340,7 @@ export function useSetupNudges() {
     known,
     settings,
     timeZone,
+    demo,
     setupPage,
     lastNudge,
     navigate,

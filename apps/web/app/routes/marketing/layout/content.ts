@@ -22,6 +22,8 @@ export const layoutContent = {
     siteHeading: "Caretook",
     siteNavLabel: "Site",
     signIn: "Sign in",
+    /** The demo's link to the main site. */
+    mainSite: "caretook.com",
     legalHeading: "Legal",
     legalNavLabel: "Legal",
     owner: "Caretook",
