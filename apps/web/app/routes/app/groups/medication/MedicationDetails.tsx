@@ -6,12 +6,12 @@ import { labelWords, medicationPrint } from "@caretook/data/i18n";
 import { medicationType } from "@caretook/data/labels/medicationTypes";
 import { EmptyState, LINK, Section } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
-import { localTimeZone } from "~/lib/core/format";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { PROFILE_SHEET_STATE } from "~/lib/profiles/profileSheetLink";
+import { useZoneNote } from "~/lib/profiles/useZoneNote";
 import type { SchedulePass } from "@caretook/data/schema";
-import { formatDate, scheduleText, scheduleZoneNote, stoppedText } from "@caretook/data/schema";
+import { formatDate, scheduleText, stoppedText } from "@caretook/data/schema";
 
 function Row({ id, label, children }: { id: string; label: string; children: ReactNode }) {
   return (
@@ -47,7 +47,7 @@ export function MedicationDetails({
 }) {
   const t = useText(medicationPrint);
   const words = useWords();
-  const zoneNote = scheduleZoneNote(recipientTimeZone, localTimeZone(), words);
+  const zoneNote = useZoneNote(recipientTimeZone);
   const stopped = stoppedText(medication, undefined, words);
 
   return (

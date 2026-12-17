@@ -17,7 +17,7 @@ export const content = {
       "What consumer health data Caretook collects, why, who it's shared with, and how to use your rights under Washington's My Health My Data Act.",
   },
   heading: "Consumer health data privacy notice",
-  lastUpdated: "2026-12-17",
+  lastUpdated: "2026-12-19",
   draft: false,
   intro: [
     "Caretook is built to hold health information about someone you care for. Washington's My Health My Data Act, and similar laws in other states, give people specific rights over that kind of information. This notice explains how those rights work at Caretook.",
@@ -145,7 +145,7 @@ export const content = {
       formal: [
         "A care group member can choose to connect an AI assistant (for example Claude or ChatGPT) to one or more of their care groups, but only to a group whose owner has turned this on; it is off by default. The two easier roles can't connect one.",
         { subheading: "What is sent, and to whom" },
-        "When the assistant asks, we send it the health data the connecting member can see in the connected group it asks about: the timeline, notes and events, vitals, medications and what is due, todos, care periods, providers, tags, the names and roles of members, the names and relationships of emergency contacts outside the group, and the care recipient's name, age, pronouns, language, code status, blood type, notes for helpers, allergies and medical conditions. We do not send documents and photos, insurance details, the date of birth, the daily routine, or personal contact details: members', the care recipient's or emergency contacts' (the phone number, address and website of a clinician, practice or pharmacy can be sent). If someone typed one of these into a note or other text, the assistant can read it there. The data goes to the AI vendor the member chose, under that vendor's terms, not ours, including whether it keeps the conversation or uses it to train its models.",
+        "When the assistant asks, we send it the health data the connecting member can see in the connected group it asks about: the timeline, notes and events, vitals, medications and what is due, todos, care periods, providers, tags, the names and roles of members, the names and relationships of emergency contacts outside the group, and the care recipient's name, age, pronouns, language, the city and state they live in, code status, blood type, notes for helpers, allergies and medical conditions. We do not send documents and photos, insurance details, the date of birth, the daily routine, or personal contact details: members', the care recipient's (their street address and ZIP code included) or emergency contacts' (the phone number, address and website of a clinician, practice or pharmacy can be sent). If someone typed one of these into a note or other text, the assistant can read it there. The data goes to the AI vendor the member chose, under that vendor's terms, not ours, including whether it keeps the conversation or uses it to train its models.",
         { subheading: "What it can change" },
         "If the member allows it, the assistant can also add and change records for them as far as their role allows, such as entries, todos, medications, providers, conditions, allergies and tags, and remove some of them. An owner can limit a group's assistants to reading.",
         { subheading: "What we keep" },

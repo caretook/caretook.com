@@ -7,7 +7,7 @@ import { groupSettings, members } from "@caretook/data/i18n";
 import { isOwnerRole } from "@caretook/data/permissions";
 import { EASY_TILE_COUNT } from "@caretook/data/schema";
 import { ORPCError } from "@orpc/client";
-import { UserRound } from "lucide-react";
+import { MapPin, UserRound } from "lucide-react";
 import { Link, redirect } from "react-router";
 import { ExportCard } from "~/components/export";
 import { StorageUsage } from "~/components/documents/StorageUsage";
@@ -25,7 +25,7 @@ import { loadAudienceDefaults } from "~/lib/documents/documents.sync";
 import { waitForMembershipGone } from "~/lib/care-groups/members.sync";
 import { FOR_USER_FIELD } from "~/lib/auth/refusedFor";
 import { failedSaveFor, loadRecipientProfile } from "../api";
-import { GroupNameForm, RecipientTimeZoneForm } from "./DetailsForms";
+import { GroupNameForm } from "./DetailsForms";
 import { DeleteGroupCard } from "./DeleteGroupCard";
 import { DetailsOutsideCard } from "./DetailsOutsideCard";
 import { EasyTilesCard } from "./EasyTilesCard";
@@ -33,7 +33,6 @@ import { FileAudienceCard } from "./FileAudienceCard";
 import {
   groupSettingsAccess,
   parseGroupName,
-  parseRecipientTimeZone,
   parseEasyTilesChoice,
   tileFieldName,
   timeZoneLabel,
@@ -44,13 +43,14 @@ import { textOf } from "~/lib/i18n/text";
 import { useText } from "~/lib/i18n/useText";
 
 // `…/settings/details`. Shared by web + native. The group's name and the
-// recipient's time zone come from the device's local copy (live, so they work
-// offline and follow other members' changes); saving goes through the API:
-// online only. The rest of the recipient is edited on their profile
-// (`appUrls.profile`), linked from here. Easy mode's tiles card is the
+// recipient's time zone (shown as text) come from the device's local copy
+// (live, so they work offline and follow other members' changes); saving the
+// name goes through the API: online only. The rest of the recipient, the time
+// zone too, is edited on their profile (`appUrls.profile`, and its Location
+// sheet), linked from here. Easy mode's tiles card is the
 // group's too (`careGroup.update`'s `easyTiles`). Owners also get the
 // "Details outside Caretook" switch (calendars), read from the device, and
-// the "Delete care group" card, last. Saving the name or the time zone
+// the "Delete care group" card, last. Saving the name
 // offers Undo (`recordEdit`), which sends the old value back through the
 // same call, as the same user, and only while that user still holds the
 // device (`editUndoGuard`).
@@ -96,24 +96,6 @@ export async function clientAction({ request, params, context }: Route.ClientAct
           before: { name: group.name },
           after: parsed.data,
           write: (prior) => undoWith(() => rpc.careGroup.update({ groupId, ...prior }, asShownTo)),
-        });
-      return { ok: true };
-    }
-    if (intent === "updateRecipient") {
-      const parsed = parseRecipientTimeZone({ timeZone: formString(form, "timeZone") });
-      if (!parsed.ok) return parsed;
-      const { recipient } = getGroup(context);
-      const undoable = editUndoGuard(forUser);
-      await rpc.careGroup.updateRecipient({ groupId, ...parsed.data }, asShownTo);
-      // A zone not yet known can't be put back (the API sets a zone, never clears one).
-      if (recipient?.timeZone && undoable())
-        recordEdit({
-          groupId,
-          name: recipient.displayName,
-          key: `careRecipient:${recipient.id}`,
-          before: { timeZone: recipient.timeZone },
-          after: parsed.data,
-          write: (prior) => undoWith(() => rpc.careGroup.updateRecipient({ groupId, ...prior }, asShownTo)),
         });
       return { ok: true };
     }
@@ -202,10 +184,18 @@ const groupRefusal = (e: unknown): string | null => {
 };
 
 /** The link to the recipient's profile: the words are the translated text's, the icon is the page's. */
-function ProfileLink({ to, children }: { to: string; children?: ReactNode }) {
+function ProfileLink({
+  to,
+  icon: Icon = UserRound,
+  children,
+}: {
+  to: string;
+  icon?: typeof UserRound;
+  children?: ReactNode;
+}) {
   return (
     <Link to={to} className={`${LINK} inline-flex items-center gap-1`}>
-      <UserRound className="size-4" aria-hidden="true" />
+      <Icon className="size-4" aria-hidden="true" />
       {children}
     </Link>
   );
@@ -240,15 +230,23 @@ export default function GroupDetails({ loaderData }: Route.ComponentProps) {
           <EmptyState>{t("details.recipient.none")}</EmptyState>
         ) : (
           <>
-            {online && access.editRecipient ? (
-              <RecipientTimeZoneForm userId={userId} timeZone={group.recipient.timeZone ?? null} />
-            ) : (
-              <Details>
-                <Detail
-                  label={t("details.recipient.timeZone")}
-                  value={group.recipient.timeZone ? timeZoneLabel(group.recipient.timeZone) : null}
+            <Details>
+              <Detail
+                label={t("details.recipient.timeZone")}
+                value={group.recipient.timeZone ? timeZoneLabel(group.recipient.timeZone) : null}
+              />
+            </Details>
+            {online && access.editRecipient && (
+              <p className="text-sm" data-location-note="">
+                <RichText
+                  of={groupSettings}
+                  k="details.recipient.locationNote"
+                  values={{ name: group.recipient.displayName }}
+                  parts={{
+                    location: <ProfileLink to={appUrls.profile(group.id, "location")} icon={MapPin} />,
+                  }}
                 />
-              </Details>
+              </p>
             )}
             <p className="text-sm" data-profile-note="">
               <RichText

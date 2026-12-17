@@ -61,6 +61,8 @@ export type SearchOptions = {
    * and medications come with the first page only.
    */
   cursor?: string | null;
+  /** Entries only: whether an entry's snippet may show its place (default true); what matches stays the same. */
+  placeInSnippet?: boolean;
 };
 
 export type SearchHit = {
@@ -150,7 +152,7 @@ const toHit = (type: ServerSearchItemType, row: HitRow): SearchHit => ({
 const searchEntries = async (
   ctx: ServiceContext,
   query: string,
-  { groupId, kinds, from, to, authorId }: SearchOptions,
+  { groupId, kinds, from, to, authorId, placeInSnippet = true }: SearchOptions,
   limit: number,
   cursor: SearchCursor | null,
 ) => {
@@ -237,7 +239,7 @@ const searchEntries = async (
             (SELECT string_agg(${VITAL_LABELS}::jsonb ->> (r.value->>'type'), ', ')
               FROM jsonb_array_elements(CASE WHEN jsonb_typeof(page.details->'readings') = 'array'
                 THEN page.details->'readings' END) AS r(value)) AS vitals,
-            concat_ws(E'\n', page.body, page.doc_text, page.details->>'note', page.details->>'stopNote', page.place)
+            concat_ws(E'\n', page.body, page.doc_text, page.details->>'note', page.details->>'stopNote', ${placeInSnippet ? sql`page.place` : sql`NULL`})
               AS text
           FROM page
         )

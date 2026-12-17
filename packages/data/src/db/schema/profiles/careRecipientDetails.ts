@@ -165,5 +165,13 @@ export const careRecipientDetailsUpdateZSchema = z.strictObject({
   phones: contactPhonesZSchema.optional(),
   email: optionalEmailZSchema.optional(),
   insurance: insurancePlansZSchema.optional(),
+  // Retired: the client before recipient-location-2 always sends `address`, so
+  // a tab left open across that deploy must still save. Accepted and dropped
+  // (parsed to undefined, which the service skips); nothing reads or writes it.
+  // Remove with B-2553, which drops the column.
+  address: z
+    .string()
+    .nullish()
+    .transform(() => undefined),
 });
 export type CareRecipientDetailsUpdateInput = z.input<typeof careRecipientDetailsUpdateZSchema>;
