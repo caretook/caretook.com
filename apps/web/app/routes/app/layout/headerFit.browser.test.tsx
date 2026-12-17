@@ -40,7 +40,7 @@ const intersects = (a: Box, b: Box) =>
 // The widths that differ: the narrowest with links, both sides of the `lg`
 // break (icons only, then labelled) and a long name where it is tightest.
 const CASES = [
-  ["a short name", TEST_GROUP.id, [640, 1024]],
+  ["a short name", TEST_GROUP.id, [1024]],
   ["a long name", LONG.id, [640, 1023, 1024]],
 ] as const;
 

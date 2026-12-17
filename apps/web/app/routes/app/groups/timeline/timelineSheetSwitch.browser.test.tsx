@@ -50,15 +50,13 @@ const closesOntoTimeline = async (device: Awaited<ReturnType<typeof openFirst>>,
   expect(device.location()).toBe(TIMELINE_URL);
 };
 
-test.each(["Escape", "Close"])(
-  "Escape on an edit sheet, then a tap on another row during the exit: the second sheet closes with %s, onto the timeline",
-  async (how) => {
-    const device = await openFirst();
-    escapeNow();
-    tapSecond();
-    await closesOntoTimeline(device, how);
-  },
-);
+// Closed by its Close button: the next two tests.
+test("Escape on an edit sheet, then a tap on another row during the exit: the second sheet closes with Escape, onto the timeline", async () => {
+  const device = await openFirst();
+  escapeNow();
+  tapSecond();
+  await closesOntoTimeline(device, "Escape");
+});
 
 test.each(["before", "after"])(
   "a tap on another row just %s the exit's end: the second sheet opens, and closes onto the timeline",

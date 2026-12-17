@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { renderWithDevice } from "../../../test/device";
 import { shortHold } from "../../../test/holdTimers";
-import { TICK_HOLD_MS } from "~/lib/core/useHold";
+import { LEAVE_MS, TICK_HOLD_MS } from "~/lib/core/useHold";
 import { TEST_GROUP, todo } from "../../../test/fixtures";
 import { getSync } from "~/lib/sync";
 import { clearTodoUndo } from "~/lib/todos/todoUndo";
@@ -49,7 +49,7 @@ afterEach(() => {
 
 describe("a todo write that throws", () => {
   test("a failed Done says so, offers no Undo and leaves the todo open", async () => {
-    shortHold(TICK_HOLD_MS);
+    shortHold(TICK_HOLD_MS, LEAVE_MS);
     const device = await open();
     failNextWrite();
 

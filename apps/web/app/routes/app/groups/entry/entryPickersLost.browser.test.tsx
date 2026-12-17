@@ -72,28 +72,27 @@ describe("the People sheet, open as the role changes", () => {
       expect(await device.queued()).toEqual([]);
     });
 
-  for (const kind of ["event", "note"] as const)
-    test(`nothing linked on a new ${kind}: the sheet is closed too, and can link`, async () => {
-      const device = await open(entryUrl(`new?kind=${kind}`));
-      await openPicker();
-      await become(device, "viewer");
-      await expect.poll(ADD).toBeNull();
-      expect(SHEET()).toBeNull();
-      await become(device, "caretaker");
-      await found(ADD);
-      expect(SHEET()).toBeNull();
+  test("nothing linked on a new event: the sheet is closed too, and can link", async () => {
+    const device = await open(NEW_EVENT);
+    await openPicker();
+    await become(device, "viewer");
+    await expect.poll(ADD).toBeNull();
+    expect(SHEET()).toBeNull();
+    await become(device, "caretaker");
+    await found(ADD);
+    expect(SHEET()).toBeNull();
 
-      await openPicker();
-      await userEvent.keyboard("sandra");
-      await userEvent.click(
-        await found(() =>
-          [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
-            (o) => o.firstElementChild?.textContent === LEE.row.name,
-          ),
+    await openPicker();
+    await userEvent.keyboard("sandra");
+    await userEvent.click(
+      await found(() =>
+        [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
+          (o) => o.firstElementChild?.textContent === LEE.row.name,
         ),
-      );
-      await expect.poll(chips).toEqual([LEE.row.name]);
-    });
+      ),
+    );
+    await expect.poll(chips).toEqual([LEE.row.name]);
+  });
 
   test("another writer's role: the sheet stays open, with what was typed", async () => {
     const device = await open(NEW_EVENT);

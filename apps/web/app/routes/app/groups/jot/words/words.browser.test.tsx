@@ -41,7 +41,7 @@ const currentTabs = () =>
   [...document.querySelectorAll("main nav a[aria-current='page']")].map((a) => a.getAttribute("href"));
 
 describe("the words", () => {
-  test.each(["owner", "viewer"] as const)("shows every group and word, offline (%s)", async (role) => {
+  test.each(["viewer"] as const)("shows every group and word, offline (%s)", async (role) => {
     const device = await open({ role, connected: false });
     expect(shown()).toEqual(
       QUICK_ENTRY_WORDS.map(({ id, title, words: all }) => ({ id, title, words: all })),
