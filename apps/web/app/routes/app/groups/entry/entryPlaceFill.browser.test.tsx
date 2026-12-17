@@ -36,6 +36,7 @@ const THEIRS = fx.provider({
 const DIALYSIS = series({ title: "Dialysis" });
 // With a document (`text`), so the page has nothing of its own to save before a link.
 const EMPTY = fx.event({ title: "Knee check", occurredAt: laTime(2, 9), text: "" });
+const PLACED = fx.event({ title: "Knee check", occurredAt: laTime(2, 9), place: "Room 4B" });
 const NOTE = fx.note({ text: "Slept through", occurredAt: laTime(-1, 9) });
 const VISIT = fx.event({
   title: "Dialysis",
@@ -55,7 +56,7 @@ const open = (id: string, ...more: Fixtures[]) =>
   renderWithDevice({
     route: PLANNER_ROUTES,
     url: entryUrl(id),
-    fixtures: [CLINIC, LEE, DIALYSIS, EMPTY, NOTE, VISIT, DETACHED, more],
+    fixtures: [CLINIC, LEE, DIALYSIS, EMPTY, PLACED, NOTE, VISIT, DETACHED, more],
   });
 
 const pick = async (typed: string, name: string) => {
@@ -174,8 +175,8 @@ test("a visit taken off its series is filled as any event", async () => {
   await expect.poll(() => entryWrites(device)).toEqual(fillOf(CLINIC_PLACE));
 });
 
-// An event with a place: fillPlace.sync's, and `placeToFill`'s unit tests.
 for (const { what, id } of [
+  { what: "an event with a place", id: PLACED.id },
   { what: "a note", id: NOTE.id },
   { what: "a visit on its series", id: VISIT.id },
 ])
