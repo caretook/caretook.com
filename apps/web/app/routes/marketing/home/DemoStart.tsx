@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { ActionFunctionArgs } from "react-router";
 import type { CallRefusal } from "../../account/callRefusal";
 
@@ -19,11 +20,18 @@ import { homeContentEs } from "./content.es";
 // join page's email field and an unticked waitlist box (no acceptance box: a visitor gives only an address), submitted once
 // to `demo.start` with the page's language (the emailed link's), then "check your inbox" naming the
 // address. Errors read as the join page's do, in the page's language (`/es`), whatever the device's.
+// The demo's /sign-in shows it too, in place of the password form (a visitor has no password, and after
+// a reset no account), with why they're there.
 
-type ActionData = { sentTo: string } | { refusal: CallRefusal };
+export type DemoStartData = { sentTo: string } | { refusal: CallRefusal };
 
-export async function demoStartAction({ request }: Pick<ActionFunctionArgs, "request">): Promise<ActionData> {
-  const form = await request.formData();
+/** The form's `intent`, which tells it from the two-factor step's on /sign-in. */
+export const DEMO_START = "demo-start";
+
+export const demoStartAction = async ({ request }: Pick<ActionFunctionArgs, "request">) =>
+  sendDemoStart(await request.formData());
+
+export async function sendDemoStart(form: FormData): Promise<DemoStartData> {
   const email = formString(form, "email").trim();
   const language = parseLanguage(formString(form, "language")) ?? undefined;
   const joinWaitlist = form.get("joinWaitlist") === "on";
@@ -36,28 +44,42 @@ export async function demoStartAction({ request }: Pick<ActionFunctionArgs, "req
   }
 }
 
-export function DemoStart() {
+export function DemoStart({
+  framed = true,
+  ended = false,
+  children,
+}: {
+  /** Inside the site's frame (off: /sign-in, where the card brings its own). */
+  framed?: boolean;
+  /** Say that the session ended or the demo was cleared. */
+  ended?: boolean;
+  /** Another message above the form. */
+  children?: ReactNode;
+}) {
   const language = useSiteLanguage();
   const words = (language === "es" ? homeContentEs : homeContent).demoStart;
   // Its error words come from the shared text, which an English device has only in English.
   usePageText(language);
   const submitOnce = useSubmitOnce();
   const busy = useNavigation().state !== "idle";
-  const result = useActionData<ActionData>();
+  const result = useActionData<DemoStartData>();
   const [email, setEmail] = useState("");
 
   if (result && "sentTo" in result) {
     return (
-      <AuthCard framed title={words.sentHeading}>
+      <AuthCard framed={framed} title={words.sentHeading}>
         <StatusMessage>{words.sent(result.sentTo)}</StatusMessage>
       </AuthCard>
     );
   }
   const refused = result && "refusal" in result ? refusalIn(result.refusal, language) : undefined;
   return (
-    <AuthCard framed title={words.title}>
+    <AuthCard framed={framed} title={words.title}>
+      {ended && <StatusMessage>{words.ended}</StatusMessage>}
+      {children}
       <p className="text-sm">{words.intro}</p>
       <Form method="post" onSubmit={submitOnce} className="space-y-1">
+        <input type="hidden" name="intent" value={DEMO_START} />
         <input type="hidden" name="language" value={language} />
         <Field
           kind="input"

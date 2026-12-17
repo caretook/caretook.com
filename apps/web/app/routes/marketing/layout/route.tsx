@@ -41,7 +41,7 @@ export default function MarketingLayout() {
     <WaitlistLinkContext value={DEMO ? null : () => setOpenedOn(key)}>
       <div className={`flex min-h-dvh flex-col bg-base-100 text-lg ${SITE_LOOK}`}>
         <SkipLink />
-        <MarketingHeader waitlist={!DEMO} />
+        <MarketingHeader />
         <main id="main" tabIndex={-1} className="flex-1 focus:outline-none">
           <Outlet />
         </main>

@@ -235,6 +235,29 @@ describe("the rotation", () => {
   });
 });
 
+describe("on the demo", () => {
+  const CARETAKER = { role: "caretaker", facts: facts({ earliestMemberId: OTHER }) };
+
+  it.each<[string, Partial<SetupNudgeInput>]>([
+    ["a visitor", CARETAKER],
+    ["the setter, every step left", { facts: facts({ connected: false }) }],
+    ["an admin", { ...CARETAKER, role: "admin" }],
+  ])("%s gets entry as they join, and no other after it", (_, over) => {
+    const now = { ...over, demo: true, joinedAt: daysAgo(0) };
+    expect(nextSetupNudge(input(now))).toEqual({ nudge: "entry" });
+    expect(nextSetupNudge(input({ ...now, lastNudge: "entry" }))).toEqual({ nudge: "entry" });
+    const logged = input({ ...now, facts: { ...facts(over.facts ?? {}), hasOwnEntry: true } });
+    expect(nextSetupNudge(logged)).toEqual({ nudge: null, checkAt: null });
+    expect(nextSetupNudge({ ...logged, leftSetup: true })).toEqual({ nudge: null, checkAt: null });
+    expect(wantsConnected({ ...logged, lastNudge: "invite" })).toBe(false);
+  });
+
+  it("never offers entry to a role that doesn't log", () => {
+    const viewer = { ...CARETAKER, role: "viewer", demo: true };
+    expect(nextSetupNudge(input(viewer))).toEqual({ nudge: null, checkAt: null });
+  });
+});
+
 describe("entry, from the day after joining", () => {
   /** The setter with only entry left, and an Easy helper, who gets no other. */
   const SETTER = retiring("help", "invite", "connect", "contact");

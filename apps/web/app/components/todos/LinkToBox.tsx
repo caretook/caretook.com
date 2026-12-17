@@ -12,26 +12,29 @@ import { linkTypeWord } from "~/lib/todos/linkOptions";
 import { useLinkSearch } from "./useLinkSearch";
 
 /** Each type's icon, the same as its display's: the timeline's kinds, the medication's pill. */
-const ICONS: Record<Exclude<LinkOption["type"], "provider">, LucideIcon> = {
+const ICONS: Record<Exclude<LinkOption["type"], "provider" | "note">, LucideIcon> = {
   medication: MEDICATION_GLYPH,
   event: KIND_META.event.Icon,
-  note: KIND_META.note.Icon,
 };
 
-const iconOf = (option: LinkOption) =>
-  option.type === "provider" ? PROVIDER_TYPE_ICONS[option.providerType ?? "other"] : ICONS[option.type];
+const iconOf = (option: LinkOption) => {
+  if (option.type === "provider") return PROVIDER_TYPE_ICONS[option.providerType ?? "other"];
+  if (option.type === "note") return KIND_META[option.entryKind ?? "note"].Icon;
+  return ICONS[option.type];
+};
 
 /**
  * The one "Link to…" box: a search over what a todo can link
- * to (providers, medications, notes and events, through site search's
- * index, in its order), each choice with its type's icon and a second line.
- * What's `linked` already isn't offered. It searches every type: a type
- * word typed first or last ("provider lee", "meds") narrows the list to
- * its type (unless nothing of that type matches: then the whole text is
- * searched, "eye doctor"). The list opens on focus: with no text (or a
- * type word alone) it suggests (B-947) the record it was opened from
- * (`cameFrom`), the next events and what this user viewed recently,
- * narrowed by a type word; typing replaces them with results. A pick calls
+ * to (providers, medications, notes, events and lab results, listed under
+ * Notes, through site search's index, in its order), each choice with its
+ * type's icon and a second line. What's `linked` already isn't offered. It
+ * searches every type: a type word typed first or last ("provider lee",
+ * "meds") narrows the list to its type (unless nothing of that type
+ * matches: then the whole text is searched, "eye doctor"). The list opens
+ * on focus: with no text (or a type word alone) it suggests (B-947) the
+ * record it was opened from (`cameFrom`), the next events and what this
+ * user viewed recently, narrowed by a type word; typing replaces them with
+ * results. A pick calls
  * `onPick`, clears the text and closes the list. While the index is being
  * prepared it says so, and still suggests. Writers only: the caller decides.
  */

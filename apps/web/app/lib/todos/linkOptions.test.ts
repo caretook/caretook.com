@@ -72,7 +72,13 @@ describe("the Link to box's options", () => {
       },
       { id: "m1", type: "medication", label: "Metformin", description: "500 mg" },
       { id: "e1", type: "event", label: "Cardiology follow-up", description: "Tomorrow 10:30 AM" },
-      { id: "n1", type: "note", label: "Pharmacy said the refill is late", description: "Yesterday" },
+      {
+        id: "n1",
+        type: "note",
+        label: "Pharmacy said the refill is late",
+        description: "Yesterday",
+        entryKind: "note",
+      },
     ]);
   });
 

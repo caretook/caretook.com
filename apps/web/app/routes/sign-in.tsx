@@ -1,6 +1,7 @@
 import type { PlainAuthMessage } from "~/lib/auth/authMessages";
 import type { SignInMethod } from "~/lib/auth/accountUrls";
 import type { TwoFactorIntent } from "./account/TwoFactorStep";
+import type { DemoStartData } from "./marketing/home/DemoStart";
 import type { Route } from "./+types/sign-in";
 
 import { auth } from "@caretook/data/i18n";
@@ -29,6 +30,7 @@ import { useText } from "~/lib/i18n/useText";
 import { safeRedirect } from "~/lib/core/redirect";
 import { AuthCard, EmailField, ErrorMessage, StatusMessage } from "./account/AuthCard";
 import { TwoFactorStep } from "./account/TwoFactorStep";
+import { DEMO_START, DemoStart, sendDemoStart } from "./marketing/home/DemoStart";
 
 // Shared by web + native: client-only, like every /app route.
 //
@@ -43,10 +45,22 @@ import { TwoFactorStep } from "./account/TwoFactorStep";
 // session, and the page moves to its second step (`?step=two-factor`, where
 // the server also sends an emailed link): the authenticator's code or a backup
 // code. A step that has ended (10 minutes, or its tries) starts over here.
+//
+// The demo build shows the start page's form instead of both ways in: a
+// visitor has no password, and after a reset no account, which only
+// `demo.start` makes. Staff get their sign-in link from it too. `DEMO_BUILD` is
+// a literal at build, so every other build's page holds none of it.
 
 export function meta({}: Route.MetaArgs) {
   return [{ title: textOf(auth)("signIn.title") }];
 }
+
+/**
+ * A demo link that failed comes back as /app's error (`startDemo` names no page for it), so it
+ * reaches this page inside `redirectTo`.
+ */
+const demoLinkFailed = (redirectTo: string) =>
+  new URL(redirectTo, "https://caretook.invalid").searchParams.has("error");
 
 export async function clientLoader({ request }: Route.ClientLoaderArgs) {
   const params = new URL(request.url).searchParams;
@@ -64,6 +78,8 @@ export async function clientLoader({ request }: Route.ClientLoaderArgs) {
   if (data) throw redirect(redirectTo);
   return {
     redirectTo,
+    // The app sent them here signed out; signing out, and the account pages' links, name nowhere in it.
+    sessionEnded: params.has("redirectTo") && !redirectTo.startsWith(accountUrls.invite("")),
     method: parseSignInMethod(params.get("with")),
     // Better Auth sends an expired or used magic link back here.
     linkExpired: params.has("expired") || params.has("error"),
@@ -105,7 +121,7 @@ async function finishTwoFactor(
   throw redirect(redirectTo);
 }
 
-export async function clientAction({ request }: Route.ClientActionArgs): Promise<ActionData> {
+export async function clientAction({ request }: Route.ClientActionArgs): Promise<ActionData | DemoStartData> {
   const form = await request.formData();
   const intent = formString(form, "intent");
   const email = formString(form, "email").trim();
@@ -114,6 +130,7 @@ export async function clientAction({ request }: Route.ClientActionArgs): Promise
   // session check would end the new session too. It fails only offline.
   if ((await finishPendingSignOut()) === "pending") {
     if (isTwoFactorIntent(intent)) return { intent, error: "offline" };
+    if (import.meta.env.DEMO_BUILD && intent === DEMO_START) return { refusal: { said: "offline" } };
     return {
       intent: intent === "send-email" || intent === "code" ? "email" : "password",
       error: "offline",
@@ -121,6 +138,8 @@ export async function clientAction({ request }: Route.ClientActionArgs): Promise
   }
 
   if (isTwoFactorIntent(intent)) return finishTwoFactor(intent, formString(form, "code"), redirectTo);
+
+  if (import.meta.env.DEMO_BUILD && intent === DEMO_START) return sendDemoStart(form);
 
   if (intent === "send-email") {
     // One request, one email: the server adds the code to the link's email.
@@ -169,9 +188,19 @@ export async function clientAction({ request }: Route.ClientActionArgs): Promise
 
 const METHODS: readonly SignInMethod[] = ["password", "email"];
 
-export default function SignIn({ loaderData, actionData }: Route.ComponentProps) {
-  const { redirectTo, method, linkExpired, offlineTooLong, rateLimited, twoFactor, twoFactorEnded } =
-    loaderData;
+export default function SignIn({ loaderData, actionData: answer }: Route.ComponentProps) {
+  // The start form reads its own answer.
+  const actionData = answer && "intent" in answer ? answer : undefined;
+  const {
+    redirectTo,
+    sessionEnded,
+    method,
+    linkExpired,
+    offlineTooLong,
+    rateLimited,
+    twoFactor,
+    twoFactorEnded,
+  } = loaderData;
   const t = useText(auth);
   // Busy from submit until the navigation it starts is idle: a successful sign-in
   // redirects, and the state is "loading" while /app's loaders run (up to the first
@@ -198,6 +227,21 @@ export default function SignIn({ loaderData, actionData }: Route.ComponentProps)
         />
       </AuthCard>
     );
+
+  if (import.meta.env.DEMO_BUILD) {
+    const failed = twoFactorEnded
+      ? twoFactorEndKey[twoFactorEnded]
+      : linkExpired || demoLinkFailed(redirectTo)
+        ? "linkExpired"
+        : undefined;
+    const status = offlineTooLong ? "offlineTooLong" : rateLimited ? "sessionRateLimited" : undefined;
+    return (
+      <DemoStart framed={false} ended={sessionEnded && !failed && !status}>
+        {failed && <ErrorMessage>{t(`messages.${failed}`)}</ErrorMessage>}
+        {status && <StatusMessage>{t(`messages.${status}`)}</StatusMessage>}
+      </DemoStart>
+    );
+  }
 
   return (
     <AuthCard title={t("signIn.heading")} waitlist={!redirectTo.startsWith(accountUrls.invite(""))}>
