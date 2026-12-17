@@ -40,7 +40,7 @@ export const demoContent: DemoPrivacyContent = {
       heading: "Who sees it",
       body: [
         "Our team, and the companies that host the demo, sync it and send its email. We don't sell it or use it for ads.",
-        "We add your email address to our waitlist only if you tick the box. It then stays on the waitlist until you ask us to take it off, even after the demo is cleared.",
+        "We add your email address to our waitlist only if you ask to join it. It then stays on the waitlist until you ask us to take it off, even after the demo is cleared.",
       ],
     },
     {

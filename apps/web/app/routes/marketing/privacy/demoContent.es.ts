@@ -24,7 +24,7 @@ export const demoContentEs: DemoPrivacyContent = {
       heading: "Quién lo ve",
       body: [
         "Nuestro equipo y las empresas que alojan la demostración, la sincronizan y envían su correo. No lo vendemos ni lo usamos para publicidad.",
-        "Agregamos tu dirección de correo a nuestra lista de espera solo si marcas la casilla. En ese caso se queda en la lista hasta que nos pidas quitarla, aunque se borre la demostración.",
+        "Agregamos tu dirección de correo a nuestra lista de espera solo si pides unirte. En ese caso se queda en la lista hasta que nos pidas quitarla, aunque se borre la demostración.",
       ],
     },
     {
