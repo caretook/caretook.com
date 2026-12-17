@@ -2,10 +2,11 @@ import { describe, expect, it } from "vitest";
 
 import { JOT } from "~/components/quick-entry/quickEntryCopy";
 
-import { MARKETING_LINKS } from "../site/pages";
+import { MARKETING_LINKS, waitlistPath } from "../site/pages";
 import { content as faq } from "../faq/content";
 import { homeContent } from "../home/content";
 import { content, featureSections } from "./content";
+import { contentEs } from "./content.es";
 
 const nonEmpty = (s: string | undefined) => typeof s === "string" && s.trim().length > 0;
 
@@ -127,7 +128,9 @@ describe("features content", () => {
     }
   });
 
-  it("ends with both calls to action", () => {
-    expect(content.cta.actions.map((a) => a.href)).toEqual([MARKETING_LINKS.waitlist, MARKETING_LINKS.join]);
+  it("ends with the waitlist, the demo, then an access code, in both languages", () => {
+    const { waitlist, demo, join } = MARKETING_LINKS;
+    expect(content.cta.actions.map((a) => a.href)).toEqual([waitlist, demo, join]);
+    expect(contentEs.cta.actions.map((a) => a.href)).toEqual([waitlistPath("es"), demo, join]);
   });
 });

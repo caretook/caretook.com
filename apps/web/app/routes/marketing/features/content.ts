@@ -1,3 +1,4 @@
+import { layoutContent } from "../layout/content";
 import type {
   CtaBandContent,
   PageMeta,
@@ -278,6 +279,7 @@ export const content = {
     body: "Caretook is free for families. Join the waitlist, or use your access code if you have one.",
     actions: [
       { label: "Join the waitlist", href: MARKETING_LINKS.waitlist },
+      { label: layoutContent.header.demo, href: MARKETING_LINKS.demo },
       { label: "Have an access code?", href: MARKETING_LINKS.join },
     ],
   } satisfies CtaBandContent,
