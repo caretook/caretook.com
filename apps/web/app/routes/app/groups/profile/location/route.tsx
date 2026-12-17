@@ -18,6 +18,7 @@ import { formString } from "~/lib/core/form";
 import { rpc } from "~/lib/core/rpc";
 import { textOf } from "~/lib/i18n/text";
 import { useText } from "~/lib/i18n/useText";
+import { loadHomeAddressRows } from "~/lib/profiles/homeAddress.sync";
 import { failedProfileSave } from "~/lib/profiles/profileSave";
 import { toRecipientLocation, waitForRecipientLocation } from "~/lib/profiles/recipientHome.sync";
 import { parseRecipientTimeZone, timeZoneLabel, timeZoneOptions } from "../../settings/groupSettings";
@@ -27,15 +28,15 @@ import { recordProfileEdit } from "../profileUndo";
 import { SheetButtons } from "../SheetButtons";
 
 // Shared by web + native. `…/profile/location`: the sheet over the profile
-// where writers edit where the recipient lives: City, State and the time zone
-// there. It starts from the device's copy, and saves online through
+// where writers edit where the recipient lives: the street, City, State, ZIP
+// and the time zone there. It starts from the device's copy, and saves online through
 // `careGroup.saveRecipientHome`, only what was changed. A viewer, or a group
 // with no recipient, lands on the profile. A save offers Undo (`recordProfileEdit`).
 
 /** What a save sends: the changed fields. A zone is replaced, never cleared. */
-type LocationChange = { city?: string | null; state?: string | null; timeZone?: string };
+type LocationChange = Partial<Omit<RecipientLocation, "timeZone">> & { timeZone?: string };
 
-const PLACE_FIELDS = ["city", "state"] as const;
+const PLACE_FIELDS = ["street", "city", "state", "zip"] as const;
 const FIELDS = [...PLACE_FIELDS, "timeZone"] as const;
 
 /** The submitted form's changes from what it opened with, or an error on each field that's wrong. */
@@ -62,12 +63,13 @@ const parseLocation = (
   return { ok: true, data: Object.fromEntries(changed) };
 };
 
-export function clientLoader({ context }: Route.ClientLoaderArgs) {
+export async function clientLoader({ context }: Route.ClientLoaderArgs) {
   const group = getGroup(context);
-  const { user } = context.get(sessionContext);
+  const { db, user } = context.get(sessionContext);
   if (!canEditRecipient(group.role, "identity") || !group.recipient)
     throw redirect(appUrls.profile(group.id));
-  return { userId: user.id, location: toRecipientLocation(group.recipient) };
+  const [address] = await loadHomeAddressRows(db, group.id);
+  return { userId: user.id, location: toRecipientLocation(group.recipient, address) };
 }
 
 export async function clientAction({
@@ -87,6 +89,8 @@ export async function clientAction({
   const save = (fields: LocationChange) =>
     rpc.careGroup.saveRecipientHome({ groupId, ...fields }, { context: { forUser } });
   const undoable = editUndoGuard(forUser);
+  // What an Undo puts back: read before the save syncs over it.
+  const [address] = await loadHomeAddressRows(db, groupId);
   try {
     await save(change);
   } catch (e) {
@@ -95,7 +99,7 @@ export async function clientAction({
   // The page reads the device's copy: wait for the change to sync back, so it shows when the sheet closes.
   await waitForRecipientLocation(db, groupId, change);
   if (recipient) {
-    const before = toRecipientLocation(recipient);
+    const before = toRecipientLocation(recipient, address);
     const { timeZone, ...place } = change;
     await recordProfileEdit<LocationChange>({
       db,
@@ -124,7 +128,7 @@ export default function LocationSheet({ loaderData, params }: Route.ComponentPro
 }
 
 /**
- * City, State and the time zone. A US state fills in its main zone; the zone
+ * The street, City, State, ZIP and the time zone. A US state fills in its main zone; the zone
  * stays a choice. A save closes the sheet, and an error shows on its field,
  * which takes focus.
  */
@@ -156,6 +160,18 @@ function LocationForm({ location, onClose }: { location: RecipientLocation; onCl
   return (
     <fetcher.Form method="post" noValidate className="space-y-1" ref={formRef} data-location-form="">
       {/* `maxLength` is a little over the limit, so a pasted long text gets the field's message, not a silent cut. */}
+      <Field kind="textarea" label={t("location.street")} error={error("street")}>
+        {(control) => (
+          <textarea
+            {...control}
+            name="street"
+            rows={2}
+            defaultValue={opened.street ?? ""}
+            maxLength={HOME_LIMITS.street + 20}
+            autoComplete="off"
+          />
+        )}
+      </Field>
       <Field kind="input" label={t("location.city")} error={error("city")}>
         {(control) => (
           <input
@@ -175,6 +191,17 @@ function LocationForm({ location, onClose }: { location: RecipientLocation; onCl
             value={state}
             onChange={(e) => setState(e.target.value)}
             maxLength={HOME_LIMITS.state + 20}
+            autoComplete="off"
+          />
+        )}
+      </Field>
+      <Field kind="input" label={t("location.zip")} error={error("zip")}>
+        {(control) => (
+          <input
+            {...control}
+            name="zip"
+            defaultValue={opened.zip ?? ""}
+            maxLength={HOME_LIMITS.zip + 20}
             autoComplete="off"
           />
         )}

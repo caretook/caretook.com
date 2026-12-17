@@ -32,7 +32,14 @@ export default {
       insurance: "Editar seguro",
       emergency: "Editar contactos de emergencia",
     },
-    location: { city: "Ciudad", state: "Estado", timeZone: "Zona horaria" },
+    location: {
+      address: "Dirección",
+      street: "Calle y número",
+      city: "Ciudad",
+      state: "Estado",
+      zip: "Código postal",
+      timeZone: "Zona horaria",
+    },
     insurance: {
       memberId: "ID de afiliado",
       groupNumber: "Número de grupo",
