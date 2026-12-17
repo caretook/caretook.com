@@ -60,10 +60,10 @@ export const send = async (
   if (isError(person)) return person;
   const parsed = problemReportSendZSchema.safeParse(input);
   if (!parsed.success) return invalid("problemReportService:invalid", parsed.error);
-  const { id, attempt, message, details, picture } = parsed.data;
+  const { id, attempt, message, details, picture, mayEmail = false } = parsed.data;
   const pictureSealed = picture === undefined ? null : sealPicture(picture, id);
   if (isError(pictureSealed)) return pictureSealed;
-  const content = { attempt, message, details, pictureSealed, updatedBy: person.id };
+  const content = { attempt, message, details, pictureSealed, mayEmail, updatedBy: person.id };
 
   return withTransaction(async (tx): Promise<{ id: string; queued: string[] } | AppError> => {
     const inserted = await dbMayFail(
@@ -117,6 +117,7 @@ export const own = async (ctx: ServiceContext) => {
           message: report.message,
           details: report.details,
           hasPicture,
+          mayEmail: report.mayEmail,
           status: report.status,
           createdAt: report.createdAt,
           updatedAt: report.updatedAt,

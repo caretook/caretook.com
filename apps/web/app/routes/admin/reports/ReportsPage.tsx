@@ -10,8 +10,9 @@ import { adminUrls } from "../adminUrls";
 import { REPORT_STATUS_LABEL, reportsSearch } from "./reportSearch";
 
 // /admin/reports: the reports at one status (a link each, in the address),
-// newest first. Each row names the sender and the day and says whether a
-// picture came with it; the words are on the report's own page.
+// newest first. Each row names the sender (masked unless they said we may
+// email them, which a badge says) and the day and says whether a picture
+// came with it; the words are on the report's own page.
 
 const reports = (n: number) => `${n.toLocaleString("en-US")} ${n === 1 ? "report" : "reports"}`;
 
@@ -47,6 +48,7 @@ export function ReportsPage({ data }: { data: ReportsData }) {
                     {r.sender.name && <p className="text-muted text-xs break-all">{r.sender.email}</p>}
                   </div>
                   <div className="flex items-center gap-2 text-sm">
+                    {r.mayEmail && <Badge tone="success">Open to an email</Badge>}
                     {r.hasPicture && <Badge tone="info">Has a picture</Badge>}
                     <span>{adminDay(r.createdAt)}</span>
                   </div>
