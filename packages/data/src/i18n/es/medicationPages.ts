@@ -97,6 +97,11 @@ export default {
       clock: "A una hora",
       time: "Hora",
       changes: "Todos los medicamentos de {{pass}} cambian con ella.",
+      medications: "Medicamentos",
+      addMedication: "Agregar un medicamento a {{pass}}",
+      chooseMedication: "Elige un medicamento",
+      noOtherMedications: "No hay otros medicamentos a horas fijas",
+      removed: "Se quitó de {{pass}}: {{name}}",
     },
     deleted: "Se eliminó: {{name}}",
     deleteWarning: {

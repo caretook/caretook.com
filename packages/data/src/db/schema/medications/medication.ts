@@ -599,6 +599,13 @@ export const MEDICATION_TRACKED_FIELDS = [
 export type MedicationTrackedField = (typeof MEDICATION_TRACKED_FIELDS)[number];
 
 export const MEDICATION_CHANGES = ["started", "changed", "stopped", "resumed"] as const;
+
+/**
+ * The device's move of a medication's "started" entry when its start day is
+ * edited (`_metadata` on that entry's PATCH): the medication's own update
+ * moves it on the server (`medicationService.update`), so the upload drops it.
+ */
+export const STARTED_MOVE_METADATA = "medication:startedMove";
 export type MedicationChangeType = (typeof MEDICATION_CHANGES)[number];
 
 export const MEDICATION_STOP_STATUSES = [

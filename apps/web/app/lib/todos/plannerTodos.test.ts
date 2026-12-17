@@ -1,8 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { upcomingSections } from "../appointments/upcomingDays";
+import { pastSections, upcomingSections } from "../appointments/upcomingDays";
 import type { TodoTreeNode } from "./todoTreeView";
 
-import { isPlannerTree, plannerDayTrees, showsTodos, withDueTodos } from "./plannerTodos";
+import {
+  isPlannerTree,
+  pastDoneTrees,
+  plannerDayTrees,
+  showsTodos,
+  withDueTodos,
+  withPastTodos,
+} from "./plannerTodos";
 import { splitTrees, todoTrees } from "./todoTreeView";
 import type { TodoRuleFields } from "@caretook/data/domain";
 
@@ -265,6 +272,56 @@ describe("plannerDayTrees over splitTrees (todo-links-2)", () => {
     expect(shape(sections)).toEqual([
       ["Today", ["tree:forms:overdue"]],
       ["Friday, Nov 27", [`tree:trip:${FRIDAY}`]],
+    ]);
+  });
+});
+
+describe("pastDoneTrees and withPastTodos", () => {
+  const row = (id: string, parentId: string | null, doneAt: string | null, dueOn: string | null = null) => ({
+    ...todo(id, dueOn, null, { doneAt }),
+    parentId,
+    deletedAt: null,
+  });
+  // Done late on Monday in Los Angeles (already Tuesday in New York), due the week before.
+  const MONDAY = row("monday", null, "2026-11-17T07:30:00.000Z", "2026-11-10");
+  // Done this morning; its step done later, which is when the tree counts as done.
+  const TODAY = row("today", null, "2026-11-18T16:00:00.000Z");
+  const STEP = row("step", "today", "2026-11-18T17:00:00.000Z");
+  // A done step of an open tree (not in the done rows' trees): Upcoming's, struck in its tree.
+  const LONE = row("lone", "open-parent", "2026-11-18T17:45:00.000Z");
+  const DONE = [MONDAY, TODAY, STEP, LONE];
+  const entries = [
+    entry("visit", "2026-11-18T17:30:00.000Z"),
+    entry("draw", "2026-11-18T16:30:00.000Z"),
+    entry("older", "2026-11-15T18:00:00.000Z"),
+  ];
+  const keys = (sections: { key: string; items: object[] }[]) =>
+    sections.map((s) => [
+      s.key,
+      s.items.map((i) => (isPlannerTree(i) ? `todo:${i.todo.id}` : (i as Item).id)),
+    ]);
+
+  it("a done tree is placed on the day it was completed where the viewer is, newest first, by its newest step", () => {
+    const trees = pastDoneTrees(DONE, NOW, LA, LA);
+    expect(trees.map((t) => [t.todo.id, t.day, t.at])).toEqual([
+      ["today", "2026-11-18", STEP.doneAt],
+      ["monday", "2026-11-16", MONDAY.doneAt],
+    ]);
+    expect(trees[0]!.tree.children.map((c) => c.todo.id)).toEqual(["step"]);
+    expect(pastDoneTrees(DONE, NOW, LA, NY).map((t) => t.day)).toEqual(["2026-11-18", "2026-11-17"]);
+  });
+
+  it("goes among the past events by when it was done, a day of its own in day order, and not before `since`", () => {
+    const trees = pastDoneTrees(DONE, NOW, LA, LA);
+    const sections = pastSections(entries, NOW, LA);
+    expect(keys(withPastTodos(sections, trees, NOW, LA))).toEqual([
+      ["2026-11-18", ["visit", "todo:today", "draw"]],
+      ["2026-11-16", ["todo:monday"]],
+      ["2026-11-15", ["older"]],
+    ]);
+    // The events' pages reach back to Nov 17 only: Monday's tree waits for the next page.
+    expect(keys(withPastTodos(sections.slice(0, 1), trees, NOW, LA, "2026-11-17"))).toEqual([
+      ["2026-11-18", ["visit", "todo:today", "draw"]],
     ]);
   });
 });
