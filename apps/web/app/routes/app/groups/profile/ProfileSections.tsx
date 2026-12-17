@@ -1,11 +1,15 @@
+import type { HomeAddressRow } from "~/lib/profiles/homeAddress.sync";
 import type { RecipientProfile } from "~/lib/profiles/profile.sync";
 
-import { canEditRecipient } from "@caretook/data/domain";
+import { canEditRecipient, canReadRecipient } from "@caretook/data/domain";
 import { profile as profileText, profilePages } from "@caretook/data/i18n";
+import { ContactLines } from "~/components/contact";
 import { EmptyState, Section } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
+import { useHomeAddress } from "~/lib/profiles/homeAddress.sync";
+import { memberContactLines } from "~/lib/profiles/memberContact";
 import { basicLines, routineLines } from "~/lib/profiles/recipientDisplay";
 import { timeZoneLabel } from "../settings/groupSettings";
 import { EditSheetLink } from "./DetailsSections";
@@ -46,13 +50,27 @@ export function BasicsSection({ profile }: { profile: RecipientProfile }) {
   );
 }
 
-/** Where the recipient lives: City, State and the time zone, each only when set; writers edit them in the sheet. */
-export function LocationSection() {
+/**
+ * Where the recipient lives: City, State and the time zone, each only when
+ * set; writers edit them in the sheet. Once a street or ZIP is saved, writers
+ * see the whole address as one map link in place of City and State. The role
+ * is live, so a member demoted to viewer loses it before the row leaves their device.
+ */
+export function LocationSection({ addressRows }: { addressRows: HomeAddressRow[] }) {
   const t = useText(profilePages);
+  const words = useWords();
   const { id: groupId, role, recipient } = useGroup();
-  const lines = [
+  const { street, zip, text } = useHomeAddress(groupId, addressRows);
+  const address =
+    canReadRecipient(role, "details") && (street || zip)
+      ? memberContactLines(recipient?.displayName ?? "", { phones: null, email: null, address: text }, words)
+      : [];
+  const place = [
     { id: "city", label: t("location.city"), value: recipient?.home?.city },
     { id: "state", label: t("location.state"), value: recipient?.home?.state },
+  ];
+  const lines = [
+    ...(address.length ? [] : place),
     {
       id: "timeZone",
       label: t("location.timeZone"),
@@ -69,8 +87,16 @@ export function LocationSection() {
         )
       }
     >
-      {lines.length ? (
+      {address.length || lines.length ? (
         <dl className="grid grid-cols-2 gap-3">
+          {address.length > 0 && (
+            <div className="col-span-2 min-w-0" data-location="address">
+              <dt className="text-muted text-sm">{t("location.address")}</dt>
+              <dd>
+                <ContactLines lines={address} />
+              </dd>
+            </div>
+          )}
           {lines.map((line) => (
             <div key={line.id} data-location={line.id}>
               <dt className="text-muted text-sm">{line.label}</dt>

@@ -30,7 +30,14 @@ export const profilePages = defineNamespace("profilePages", {
     insurance: "Edit insurance",
     emergency: "Edit emergency contacts",
   },
-  location: { city: "City", state: "State", timeZone: "Time zone" },
+  location: {
+    address: "Address",
+    street: "Street address",
+    city: "City",
+    state: "State",
+    zip: "ZIP code",
+    timeZone: "Time zone",
+  },
   insurance: {
     memberId: "Member ID",
     groupNumber: "Group number",
