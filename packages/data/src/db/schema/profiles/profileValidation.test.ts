@@ -74,6 +74,15 @@ describe("recipient details", () => {
     expect(issuePaths(careRecipientDetailsUpdateZSchema.safeParse({ phones: many }))).toEqual(["phones"]);
   });
 
+  it("still accepts the retired address from an older tab, and drops it (B-2587)", () => {
+    for (const address of ["1 Main St", ""]) {
+      const parsed = careRecipientDetailsUpdateZSchema.parse({ email: "a@example.com", address });
+      expect(parsed.email).toBe("a@example.com");
+      expect(parsed.address).toBeUndefined();
+    }
+    expect(careRecipientDetailsUpdateZSchema.safeParse({ nickname: "x" }).success).toBe(false);
+  });
+
   it("checks the email and clears empty text", () => {
     expect(issuePaths(careRecipientDetailsUpdateZSchema.safeParse({ email: "robin" }))).toEqual(["email"]);
     expect(careRecipientDetailsUpdateZSchema.parse({ email: " " })).toEqual({ email: null });
