@@ -185,5 +185,14 @@ export default {
       footer:
         "Si no fuiste tú, o no lo esperabas, cambia tu contraseña y escribe a {{support}} para que lo revisemos.",
     },
+    waitlistInvite: {
+      subject: "Tu invitación a Caretook",
+      preview: "Tu lugar en Caretook está listo.",
+      body: "Gracias por unirte a la lista de espera de Caretook: tu lugar está listo. Caretook ayuda a la familia y a quienes ayudan a compartir lo que pasa con el cuidado de alguien.",
+      codeIntro: "Usa este código de acceso para crear tu cuenta y empezar tu grupo de cuidado:",
+      button: "Empezar tu grupo de cuidado",
+      footer:
+        "El código funciona una vez, durante {{days}} días. Si no te uniste a la lista de espera, puedes ignorar este correo.",
+    },
   },
 } satisfies Translation<typeof emails>;

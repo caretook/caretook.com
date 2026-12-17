@@ -57,6 +57,7 @@ export const AUDIT_ACTIONS = [
   "app.disable",
   "app.enable",
   "app.setAdmins",
+  "waitlist.invite",
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
@@ -101,6 +102,7 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   "app.disable": "Turned an app off",
   "app.enable": "Turned an app back on",
   "app.setAdmins": "Changed an app's admins",
+  "waitlist.invite": "Emailed a waitlist invite",
 };
 
 /** A JSON value as `changes` stores it. */

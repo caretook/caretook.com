@@ -3,16 +3,17 @@ import type { ProtectedField } from "../core/columns";
 import type { WaitlistSource } from "../../../domain/marketing/publicFormRules";
 
 import { sql } from "drizzle-orm";
-import { check, jsonb, pgTable, text, uniqueIndex } from "drizzle-orm/pg-core";
+import { check, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { audits, enumCheck, id, timestamps } from "../core/columns";
+import { accessCodeSchema } from "../care-groups/accessCode";
 import { CARING_FOR, HEARD_FROM_MAX } from "../../../domain/marketing/publicFormRules";
 
 // Someone waiting to start using Caretook, from the
 // marketing site's waitlist form. One row per address: the email is stored
 // trimmed and lowercased (a check enforces it), so the unique index is
 // case-insensitive, and joining again updates the row. No IP address or user
-// agent is stored. Written only by the system (waitlistService.join); staff
-// (global admin) read it.
+// agent is stored. Written only by the system (waitlistService.join, and
+// the invited-at waitlistService.invite records); staff (global admin) read it.
 export const waitlistEntrySchema = pgTable(
   "waitlist_entry",
   {
@@ -23,6 +24,10 @@ export const waitlistEntrySchema = pgTable(
     heardFrom: text("heard_from"),
     /** The page and UTM parameters they joined from. */
     source: jsonb("source").$type<WaitlistSource>(),
+    /** When staff last emailed them an access code (waitlistService.invite). */
+    invitedAt: timestamp("invited_at", { precision: 3, mode: "string", withTimezone: true }),
+    /** That email's one-use code, revoked if unused when staff send again. */
+    inviteCodeId: uuid("invite_code_id").references(() => accessCodeSchema.id, { onDelete: "set null" }),
     ...timestamps,
     ...audits,
   },
@@ -36,6 +41,9 @@ export const waitlistEntrySchema = pgTable(
     ),
   ],
 );
+
+/** How long a waitlist invite's one-use access code works. */
+export const WAITLIST_INVITE_DAYS = 30;
 
 export type WaitlistEntrySchema = typeof waitlistEntrySchema;
 export type WaitlistEntry = InferSelectModel<WaitlistEntrySchema>;

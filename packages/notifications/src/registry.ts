@@ -15,6 +15,7 @@ import { staffGroupChange } from "./templates/staffGroupChange";
 import { testMessage } from "./templates/testMessage";
 import { twoFactorChanged } from "./templates/twoFactorChanged";
 import { verifyEmail } from "./templates/verifyEmail";
+import { waitlistInvite } from "./templates/waitlistInvite";
 
 // Every notification Caretook sends, by name. Append new ones at the end.
 // Typed as the literal object (never Record<string, …>), so a name picks its
@@ -42,6 +43,7 @@ export const NOTIFICATIONS = {
   demoFirstLink,
   demoBackLink,
   firstAccountCode,
+  waitlistInvite,
 } as const;
 
 export type Notifications = typeof NOTIFICATIONS;
