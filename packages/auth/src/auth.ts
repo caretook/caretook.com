@@ -10,8 +10,11 @@ import { bearer, emailOTP, jwt, magicLink, twoFactor } from "better-auth/plugins
 import {
   accountSchema,
   getDb,
+  isError,
   JWKS_GRACE_SECONDS,
   jwksSchema,
+  legalAcceptanceService,
+  newError,
   rateLimitSchema,
   sessionSchema,
   SYSTEM_USER,
@@ -47,6 +50,20 @@ import { refuseOtherUser } from "./namedUser";
 import { disconnectAssistants, endAssistantsAfter } from "./sessionsEnded";
 import { twoFactorGate } from "./twoFactorGate";
 import { twoFactorNotice } from "./twoFactorNotice";
+
+/** Whether this account owes Caretook's terms; a failed read throws (a 500), never mints a token. */
+const owesCaretookTerms = async (userId: string) => {
+  const owes = await legalAcceptanceService.owesTerms(userId);
+  if (isError(owes)) throw owes;
+  return owes;
+};
+
+/** The answer to a sync token asked for while Caretook's terms are owed: `legal:required`, a 403. */
+const termsRequired = () =>
+  APIError.from("FORBIDDEN", {
+    code: "legal:required",
+    message: newError({ code: "legal:required" }).message,
+  });
 
 // The email-OTP plugin's endpoints we don't use: a code only signs in.
 // Resets go through the emailed link, and verification through its own link.
@@ -445,8 +462,12 @@ export const createAuth = ({
           expirationTime: "15m",
           // No token for a disabled account (its sessions are gone too; this
           // covers a request already under way): the answer is "no session".
+          // None either while Caretook's terms are owed: a 403, not a 401
+          // (which the device takes for a lost session), so PowerSync asks
+          // again and sync starts by itself once they're agreed to.
           definePayload: async ({ user }) => {
             if (await isDisabledUser(user.id)) throw noSession();
+            if (await owesCaretookTerms(user.id)) throw termsRequired();
             return { sub: user.id, role: (user as { role?: string }).role };
           },
         },

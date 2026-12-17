@@ -24,6 +24,7 @@ import {
 } from "@caretook/auth";
 import { isError, logError } from "@caretook/data";
 import { redirect } from "react-router";
+import { accountUrls } from "~/lib/auth/accountUrls";
 import { signInUrl } from "~/lib/core/redirect";
 
 export type { ConnectGroup, ConnectPage, OffGroup } from "@caretook/api";
@@ -97,11 +98,19 @@ const requireMember = async (request: Request) => {
   return authUser;
 };
 
-/** The consent page's data; signed out, sign in first and come back. A registered app's request goes to its continue page. */
-export const loadConnect = async (request: Request): Promise<ConnectPage> => {
+/**
+ * The consent page's data; signed out, sign in first and come back. A
+ * registered app's request goes to its continue page; someone who owes
+ * Caretook's terms agrees to them first and comes back to the same address.
+ */
+export const loadConnect = async (request: Request): Promise<Exclude<ConnectPage, { state: "terms" }>> => {
   const page = await loadConnectPage(await requireMember(request), searchOf(request));
   if (isError(page)) throw failed("connect: load failed", page);
   if (page.state === "redirect") throw redirect(page.to);
+  if (page.state === "terms") {
+    const { pathname, search } = new URL(request.url);
+    throw redirect(accountUrls.agree(pathname + search));
+  }
   return page;
 };
 
