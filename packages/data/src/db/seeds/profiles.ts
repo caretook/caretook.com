@@ -79,7 +79,6 @@ export const OUTSIDE_CONTACTS: OutsideContact[] = [
 export const RECIPIENT_DETAILS = {
   phones: [{ label: "Home", number: "(555) 010-2231" }],
   email: "edie.example@example.com",
-  address: "1428 Elm Street\nSpringfield, OR 97477",
   insurance: RECIPIENT_INSURANCE,
   outsideContacts: OUTSIDE_CONTACTS,
 };

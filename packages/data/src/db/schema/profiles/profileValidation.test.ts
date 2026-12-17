@@ -76,10 +76,7 @@ describe("recipient details", () => {
 
   it("checks the email and clears empty text", () => {
     expect(issuePaths(careRecipientDetailsUpdateZSchema.safeParse({ email: "robin" }))).toEqual(["email"]);
-    expect(careRecipientDetailsUpdateZSchema.parse({ email: "", address: " " })).toEqual({
-      email: null,
-      address: null,
-    });
+    expect(careRecipientDetailsUpdateZSchema.parse({ email: " " })).toEqual({ email: null });
   });
 
   it("requires an insurer and member ID, and fills in an id and rank", () => {

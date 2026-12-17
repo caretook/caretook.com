@@ -12,7 +12,7 @@ import { actorRole, renumber } from "./emergencyContactService";
 import { invalid } from "./invalid";
 import { canEditRecipient, canReadRecipient } from "../domain/profiles/profileVisibility";
 
-// The recipient's sensitive details (profiles): phones, email, address and
+// The recipient's sensitive details (profiles): phones, email and
 // insurance (owners, admins and caretakers), and outside emergency contacts
 // (read by those, written by owners and admins). Viewers get nothing. One
 // row per recipient, its id the recipient's, made on the first save.
@@ -50,7 +50,6 @@ const empty = (recipient: { id: string; groupId: string }) => ({
   recipientId: recipient.id,
   phones: [],
   email: null,
-  address: null,
   insurance: [],
   outsideContacts: [],
 });
@@ -70,8 +69,8 @@ export const get = (ctx: ServiceContext, groupId: string) =>
   }, ctx);
 
 /**
- * Save the recipient's phones, email, address and insurance (owners, admins
- * and caretakers). Fields left out keep their value; empty text clears.
+ * Save the recipient's phones, email and insurance (owners, admins and
+ * caretakers). Fields left out keep their value; empty text clears.
  */
 export const update = (
   ctx: ServiceContext,
