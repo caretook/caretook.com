@@ -15,7 +15,7 @@ import { deleteMedication } from "~/lib/medications/deleteMedication";
 import { statusRequestFromForm } from "~/lib/medications/medicationStatusForm";
 import { sessionContext } from "~/lib/auth/session";
 import { useText } from "~/lib/i18n/useText";
-import { useWords } from "~/lib/i18n/useWords";
+import { useZoneNote } from "~/lib/profiles/useZoneNote";
 import { useLiveQuery } from "~/lib/sync";
 import {
   changeMedicationStatus,
@@ -36,7 +36,7 @@ import { MedicationTags } from "../MedicationTags";
 import { issuesForSlotRows, medicationFromForm } from "~/lib/medications/medicationFormData";
 import { loadFormSources, useMedicationFormSources } from "~/lib/medications/medicationFormSources";
 import { useCloseMedicationSheet } from "../medicationSheet";
-import { medicationTitle, scheduleZoneNote } from "@caretook/data/schema";
+import { medicationTitle } from "@caretook/data/schema";
 
 // Shared by web + native. `medications/<tab>/:medicationId/edit`: the edit
 // sheet, over Schedule or the list (opened from a tab or from the
@@ -149,7 +149,6 @@ export { shouldRevalidate } from "~/lib/core/revalidate";
 
 export default function EditMedicationSheet({ loaderData, params }: Route.ComponentProps) {
   const t = useText(medicationPages);
-  const words = useWords();
   const close = useCloseMedicationSheet();
   const { providers, names, passes, conditions } = useMedicationFormSources(params.groupId, loaderData);
 
@@ -168,11 +167,7 @@ export default function EditMedicationSheet({ loaderData, params }: Route.Compon
   // A status change is a save of its own: the sheet closes, back where it came from.
   const statusDone = useCallback((intent: StatusIntent) => close(intent === "remove"), [close]);
 
-  const zoneNote = scheduleZoneNote(
-    loaderData.recipientTimeZone,
-    Intl.DateTimeFormat().resolvedOptions().timeZone,
-    words,
-  );
+  const zoneNote = useZoneNote(loaderData.recipientTimeZone);
 
   return (
     <Sheet
