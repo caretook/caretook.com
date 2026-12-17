@@ -23,6 +23,8 @@ const NO_ROWS: ProviderRow[] = [];
  * that arrives meanwhile shows at once and stays, unless something is typed:
  * that wins on leaving. A save that fails is tried again on leaving. Either
  * has a map action. Viewers see the place, or nothing when there's none.
+ * A long place wraps, and the field keeps a stored address's line breaks, so
+ * saving an edit never runs its lines together.
  */
 export function EntryPlaceRow({
   entryId,
@@ -81,7 +83,7 @@ export function EntryPlaceRow({
     return (
       <div className="flex items-center gap-1.5 text-sm" data-place>
         <MapPin className="text-faint size-4 shrink-0" aria-hidden="true" />
-        <span className={`min-w-0 ${shown.from ? "text-muted" : ""}`}>
+        <span className={`min-w-0 break-words ${shown.from ? "text-muted" : ""}`}>
           <span className="sr-only">{t("place.prefix")} </span>
           {shown.text} {from}
         </span>
@@ -106,7 +108,7 @@ export function EntryPlaceRow({
   };
 
   // Leaving the field saves its text and closes the list. Once the event is over: the combo box is still handling it.
-  const leave = () => queueMicrotask(() => row.current?.querySelector("input")?.blur());
+  const leave = () => queueMicrotask(() => row.current?.querySelector("textarea")?.blur());
 
   return (
     <div
@@ -114,9 +116,10 @@ export function EntryPlaceRow({
       className="flex items-center gap-1.5"
       data-place
       // Enter with no choice highlighted leaves the field (the field's own keys only: the map link
-      // is in here too). Caught on the way down: the combo box keeps its keys from bubbling.
+      // is in here too), rather than breaking the line. Caught on the way down: the combo box keeps
+      // its keys from bubbling.
       onKeyDownCapture={(e) => {
-        if (e.key !== "Enter" || !(e.target instanceof HTMLInputElement)) return;
+        if (e.key !== "Enter" || !(e.target instanceof HTMLTextAreaElement)) return;
         if (e.target.getAttribute("aria-activedescendant")) return;
         e.preventDefault();
         leave();
@@ -126,6 +129,7 @@ export function EntryPlaceRow({
       <Field label={t("place.label")} labelHidden className="min-w-0 flex-1">
         {(control) => (
           <ComboBox
+            multiline
             label={t("place.label")}
             placeholder={fallback ? fallback.text : t("place.add")}
             options={options}
@@ -148,7 +152,8 @@ export function EntryPlaceRow({
               ...control,
               maxLength: TIMELINE_LIMITS.place,
               enterKeyHint: "done",
-              className: "input input-ghost input-sm -ml-1 h-auto w-full px-1 py-0.5 text-sm",
+              className:
+                "textarea textarea-ghost textarea-sm field-sizing-content -ml-1 h-auto min-h-0 w-full resize-none px-1 py-0.5 text-sm",
             }}
           />
         )}

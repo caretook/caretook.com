@@ -52,7 +52,7 @@ const pressedDays = () =>
   );
 const radio = (label: string) =>
   document.querySelector<HTMLInputElement>(`[data-repeat-field] input[type=radio][aria-label="${label}"]`);
-const TITLE = () => document.querySelector<HTMLInputElement>("main header input");
+const TITLE = () => document.querySelector<HTMLTextAreaElement>("main header textarea");
 /** The header's repeat line, past its mark. */
 const ENTRY_REPEAT_TEXT = () =>
   plain(

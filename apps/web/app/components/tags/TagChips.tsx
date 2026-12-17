@@ -31,6 +31,9 @@ type ChipTag = { id: string; name: string; color?: string | null };
  * line taller than the chip and off its centre). Add tag is in the chips' own
  * wrap, so it follows the last chip on its line rather than dropping below
  * every chip as a box of its own.
+ *
+ * `inButton` is for inside a button (a closed section's line): no list or
+ * controls, which a button can't hold, on one line whose long names are cut.
  */
 export function TagChips({
   tags,
@@ -39,6 +42,7 @@ export function TagChips({
   onRemove,
   onMore,
   add,
+  inButton = false,
 }: {
   tags: readonly ChipTag[] | undefined;
   max?: number | null;
@@ -46,6 +50,7 @@ export function TagChips({
   onRemove?: (tag: ChipTag) => void;
   onMore?: () => void;
   add?: ReactNode;
+  inButton?: boolean;
 }) {
   const t = useText(tagText);
   const words = useWords();
@@ -57,6 +62,31 @@ export function TagChips({
   // wrapped, so it started 6px in from the chips' left edge (B-1023); the padding stays behind at
   // the end of the line above. Padding, not a margin, so the item stays inside `max-w-full`.
   const beforeAdd = add ? "pr-1.5" : "";
+  if (inButton)
+    return (
+      <span className={`flex min-w-0 items-center gap-1 ${className}`} data-tag-chips="">
+        {shown.map((tag) => {
+          const fill = tagColorClass(tag.color);
+          return (
+            <Badge
+              key={tag.id}
+              className="min-w-0 shrink"
+              fill={fill}
+              data-tag-chip={tag.id}
+              data-tag-color={fill ? (tag.color ?? undefined) : undefined}
+            >
+              <span className="truncate">{tag.name}</span>
+            </Badge>
+          );
+        })}
+        {more > 0 && (
+          <Badge className="shrink-0" data-tag-more="">
+            <span aria-hidden="true">+{more}</span>
+            <span className="sr-only">{moreLabel}</span>
+          </Badge>
+        )}
+      </span>
+    );
   return (
     <ul
       className={`flex flex-wrap items-center gap-1 ${className}`}

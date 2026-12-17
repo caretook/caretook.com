@@ -61,8 +61,8 @@ const ENTRY: DeviceRoute = {
 };
 const ROUTES = [ENTRY, PROBE].map(withNav);
 
-const TITLE = () => document.querySelector<HTMLInputElement>("main header input");
-const PLACE = () => document.querySelector<HTMLInputElement>('main [data-region="place"] input');
+const TITLE = () => document.querySelector<HTMLTextAreaElement>("main header textarea");
+const PLACE = () => document.querySelector<HTMLTextAreaElement>('main [data-region="place"] textarea');
 const EDITOR = () => document.querySelector<HTMLElement>("main .ProseMirror");
 const BOX = () => document.querySelector<HTMLTextAreaElement>("[data-quick-entry] textarea");
 const OVERLAY = () => document.querySelector("[data-sheet=overlay]");
@@ -124,7 +124,7 @@ const openJot = async () => {
   await userEvent.keyboard("{Control>}k{/Control}");
   await waitUntil(() => BOX() && document.activeElement === BOX(), "Jot's focus");
 };
-const typeIn = async (field: () => HTMLInputElement | null, text: string) => {
+const typeIn = async (field: () => HTMLTextAreaElement | null, text: string) => {
   await userEvent.click(await found(field));
   await userEvent.keyboard(text);
 };

@@ -316,7 +316,7 @@ describe("linking", () => {
       fixtures: [directory(), VISIT, fx.link(VISIT.id, PATEL.id), fx.link(VISIT.id, MARIA.id)],
     });
     await waitUntil(() => chips().length === 2);
-    const title = document.querySelector<HTMLElement>("main h1, main header input")?.outerHTML;
+    const title = document.querySelector<HTMLElement>("main h1, main header textarea")?.outerHTML;
     // The same row, deleted (soft) elsewhere.
     await device.sync({ ...MARIA, row: { ...MARIA.row, deleted_at: at() } });
     await device.settle();
@@ -331,7 +331,7 @@ describe("linking", () => {
       href: null,
       muted: true,
     });
-    expect(document.querySelector<HTMLElement>("main h1, main header input")?.outerHTML).toBe(title);
+    expect(document.querySelector<HTMLElement>("main h1, main header textarea")?.outerHTML).toBe(title);
     expect(NOTES()).not.toBeNull();
   });
 });

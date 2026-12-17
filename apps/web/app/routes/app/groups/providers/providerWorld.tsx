@@ -311,7 +311,7 @@ export const suggestion = (name: string) =>
   [...(SUGGESTIONS()?.querySelectorAll<HTMLButtonElement>("button") ?? [])].find(
     (b) => b.textContent?.trim() === name,
   );
-export const ENTRY_TITLE = () => document.querySelector<HTMLInputElement>("main header input");
+export const ENTRY_TITLE = () => document.querySelector<HTMLTextAreaElement>("main header textarea");
 
 /** Open Manage providers (unless a sheet is open), type `text` in its search, and take the option `optionText`. */
 export const pick = async (text: string, optionText: string) => {

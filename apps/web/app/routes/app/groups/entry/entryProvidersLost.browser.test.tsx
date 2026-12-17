@@ -23,8 +23,8 @@ const LEE = fx.provider({ name: "Dr. Sandra Lee" });
 const NEW_EVENT = entryUrl("new?kind=event");
 const LAUNCH = "/launch";
 
-const TITLE = () => document.querySelector<HTMLInputElement>('main [data-region="title"] input');
-const PLACE = () => document.querySelector<HTMLInputElement>('main [data-region="place"] input');
+const TITLE = () => document.querySelector<HTMLTextAreaElement>('main [data-region="title"] textarea');
+const PLACE = () => document.querySelector<HTMLTextAreaElement>('main [data-region="place"] textarea');
 const EDITOR = () => document.querySelector<HTMLElement>(".ProseMirror");
 const LOST = () => document.querySelector<HTMLElement>("main [data-providers-lost]");
 const REPEAT_LOST = () => document.querySelector<HTMLElement>("main [data-repeat-lost]");

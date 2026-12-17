@@ -7,7 +7,7 @@ export { TagSwatch } from "./TagSwatch";
 export { tagOptionMark } from "./tagOptionMark";
 export { useManageTags } from "./useManageTags";
 export { useTagPicker } from "./useTagPicker";
-export { useGroupRecordTags, useGroupTags, useRecordTags } from "./useTags";
+export { useGroupRecordTags, useGroupTags, useLoadedRecordTags, useRecordTags } from "./useTags";
 // The Tags page in group settings shares the editor, the delete confirm and one counts query.
 export { DeleteTagDialog } from "./DeleteTagDialog";
 export { TagEditor } from "./TagEditor";

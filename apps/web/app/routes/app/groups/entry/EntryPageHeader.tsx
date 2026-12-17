@@ -14,7 +14,6 @@ import {
   useRemindMe,
   useSeriesScope,
 } from "~/components/entry";
-import { QuickTags } from "~/components/tags";
 import { Message, ViaTag } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { isUpcoming } from "~/lib/appointments/upcoming";
@@ -32,6 +31,7 @@ import { EntryPlaceRow } from "./EntryPlaceRow";
 import { EntryProvidersSection } from "./EntryProvidersSection";
 import { usePeopleSheet, useProvidersSheet } from "./people/usePeopleSheet";
 import { EntryRepeat } from "./EntryRepeat";
+import { EntryTagsSection } from "./EntryTagsSection";
 import { EntryTimeChip } from "./EntryTimeChip";
 import { EntryTitleRegion } from "./EntryTitleRegion";
 import { wordsKind } from "./entryPage";
@@ -50,10 +50,10 @@ const TICK_MS = 60_000;
  * cancelled or rescheduled one), an event's Reschedule, its Cancel or Undo
  * cancel, then Print and Delete (at once, back to where it was opened from,
  * with the toast's Undo: `useEntryRemoval`); for viewers, Print);
- * for events, where it is; its tags (`QuickTags`, editable, on the time's line); for writers on an event
+ * for events, where it is; for writers on an event
  * that says the recipient moved, a care period to start; then who's on it, a
  * section each: Providers, Caretakers and (events) Roles, with the roles an
- * event still to come needs.
+ * event still to come needs; then its Tags and Files.
  * On an upcoming series visit, the ⋯ menu's Edit, Reschedule, Cancel and
  * Delete, and a title, time or place typed here, ask Only this visit or
  * This and later visits first.
@@ -72,8 +72,8 @@ export function EntryPageHeader({
   groupId: string;
   heading: string;
   title: TitleState;
-  /** The title input, for the page to focus too. */
-  titleInput: RefObject<HTMLInputElement | null>;
+  /** The title field, for the page to focus too. */
+  titleInput: RefObject<HTMLTextAreaElement | null>;
   /** Open the time chip first (`?when=pick`). */
   pickDay: boolean;
   /** A suggested title was chosen. */
@@ -224,22 +224,6 @@ export function EntryPageHeader({
         editors={editors}
         via={entry.via && <ViaTag via={entry.via} />}
         repeat={<EntryRepeat live={live} />}
-        // Tags, on the time's line: every chip for every role; whoever may tag it gets the full
-        // control there (× on a chip, Add tag), the user's exception to "no inline add" (B-2464),
-        // and the ⋯ menu's Manage tags too.
-        tags={
-          !deleted &&
-          stored && (
-            <QuickTags
-              target="entry"
-              recordId={entry.id}
-              label={heading}
-              createdBy={entry.createdBy}
-              max={null}
-              align="end"
-            />
-          )
-        }
         sections={
           !deleted && (
             <PlaceFillProvider groupId={groupId} entryId={entry.id}>
@@ -253,6 +237,7 @@ export function EntryPageHeader({
                 pending={pending}
               />
               <EntryPeopleSections {...people} />
+              {stored && <EntryTagsSection entryId={entry.id} createdBy={entry.createdBy} label={heading} />}
               {stored && canHaveNoteDocument(entry.kind) && (
                 <EntryFiles entryId={entry.id} canAdd={live.canWriteText} />
               )}

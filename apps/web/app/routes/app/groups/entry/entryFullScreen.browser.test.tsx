@@ -23,7 +23,7 @@ const TOOLBAR = () => document.querySelector<HTMLElement>('[role=toolbar][aria-l
 const BAR = () => document.querySelector<HTMLElement>("[data-note-bar]");
 const BAR_TITLE = () => BAR()?.querySelector("h2");
 /** The page's title field. */
-const TITLE = () => document.querySelector<HTMLInputElement>("main header input");
+const TITLE = () => document.querySelector<HTMLTextAreaElement>("main header textarea");
 const BAR_AVATARS = () => [...(BAR()?.querySelectorAll("[data-person]") ?? [])];
 /** The editor's frame while it reads as plain text (a note you can't edit, on the page). */
 const PLAIN = () => document.querySelector<HTMLElement>("[data-note-plain]");

@@ -34,7 +34,7 @@ const ROUTES: DeviceRoute[] = [
 ];
 
 const HIDDEN = () => document.querySelector<HTMLElement>("[data-landing-field]");
-const TITLE = () => document.querySelector<HTMLInputElement>("main header input");
+const TITLE = () => document.querySelector<HTMLTextAreaElement>("main header textarea");
 const EDITOR = () => document.querySelector<HTMLElement>("main .ProseMirror");
 const BOX = () => document.querySelector<HTMLTextAreaElement>("[data-quick-entry] textarea");
 const CARDS = () => [...document.querySelectorAll<HTMLElement>("[data-quick-card]")];
