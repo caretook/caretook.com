@@ -1048,7 +1048,9 @@ export const anotherMembersDose = (ctx: ServiceContext, id: string) =>
  * - A system change entry (medication or condition change) is never edited
  *   here: one that exists (written by its service with the save) is left as
  *   it is; one that doesn't is refused for members (`create`). One that does
- *   create here is dated no later than now, as its service dates it (B-295).
+ *   create here is dated no later than now, as its service dates it (B-295);
+ *   a medication's "started" entry then moves to its start day with the
+ *   medication's save.
  */
 export const upsert = (ctx: ServiceContext, input: TimelineEntryUpsertInput) =>
   withTransaction(async (tx) => {

@@ -3,6 +3,7 @@ import type { ServiceContext } from "./types";
 import { describe, expect, it } from "vitest";
 import { createWorld, ok, system } from "../../test/fixtures";
 import { conditionChangeId, medicationChangeId, passMovedId } from "../db/schema";
+import { dayInZone, startOfDay } from "../domain";
 import { isError } from "../errors";
 import {
   medicationPassService,
@@ -203,6 +204,46 @@ describe("change entries' time", () => {
     );
     ok(await stop());
     expectOneDatedNow(await entries("medicationChange"), id, since);
+  });
+
+  it("dates a started entry that uploads before its medication on the start day, two days out", async () => {
+    const { u, group, recipient, entries } = await setup();
+    const addedAt = new Date().toISOString();
+    const startedOn = dayInZone(new Date(Date.now() + 2 * DAY_MS), recipient.timeZone);
+    const startDay = startOfDay(startedOn, recipient.timeZone).toISOString();
+    const medicationId = "7e3f9a21-4c5d-4b6e-8f7a-2b3c4d5e6f70";
+    const id = medicationChangeId(medicationId, addedAt);
+    const input = {
+      id: medicationId,
+      groupId: group.id,
+      name: "Metformin",
+      startedOn,
+      schedule: { type: "scheduled" as const, slots: [{ time: "09:00" }] },
+    };
+
+    // The device's copy, dated on the start day, is created first: dated now (B-295).
+    const early = ok(
+      await timelineEntryService.upsert(
+        system,
+        deviceCopy(
+          {
+            id,
+            groupId: group.id,
+            recipientId: recipient.id,
+            kind: "medicationChange",
+            timeZone: recipient.timeZone,
+            details: { medicationId, change: "started", after: { name: "Metformin" } },
+          },
+          startDay,
+        ) as never,
+      ),
+    );
+    expect(early.created).toBe(true);
+    ok(await medicationService.create(u.caretaker.ctx, input, { changedAt: addedAt, fromDevice: true }));
+
+    const rows = (await entries("medicationChange")).filter((e) => e.id === id);
+    expect(rows).toHaveLength(1);
+    expect(new Date(rows[0]!.occurredAt).toISOString()).toBe(startDay);
   });
 
   it("dates a change entry a PUT creates no later than now", async () => {
