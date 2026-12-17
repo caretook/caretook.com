@@ -50,6 +50,9 @@ export const accountUrls = {
   invite: (token: string) => `/invite/${encodeURIComponent(token)}`,
   /** The same page right after signing up on it; only the URL differs (B-666). */
   inviteSignedUp: (token: string) => `/invite/${encodeURIComponent(token)}?signedUp=1`,
+  /** An app's email invite's page, in the app's name (`/accounts/<slug>/invite/<token>`). */
+  appInvite: (slug: string, token: string) =>
+    `/accounts/${encodeURIComponent(slug)}/invite/${encodeURIComponent(token)}`,
   /** A staff access code's page (`/join/CARE-…`): an account and a new care group. */
   join: (code: string) => `/join/${encodeURIComponent(code)}`,
   /** Caretook's terms, asked before anything else of an account that owes them, then on to `redirectTo`. */

@@ -38,6 +38,49 @@ export default {
       invalid:
         "El enlace venció o la aplicación no está disponible. Vuelve a iniciar sesión desde la aplicación.",
     },
+    appInvite: {
+      title: "Invitación",
+      heading: "Crea tu cuenta para {{app}}",
+      invitedBy: "{{sender}} te invitó a {{app}}.",
+      invited: "Te invitaron a {{app}}.",
+      addressHelp:
+        "La invitación se envió a esta dirección. Estás creando una cuenta de Caretook: con ella inicias sesión en {{app}}.",
+      createAccount: "Crear cuenta",
+      creatingAccount: "Creando cuenta…",
+      accountExists:
+        "Esta dirección ya tiene una cuenta de Caretook. Inicia sesión con ella y luego continúa a {{app}} desde aquí.",
+      accountReadyHeading: "Tu cuenta está lista",
+      accountReady: "Inicia sesión para continuar a {{app}}.",
+      signedInAs: "Iniciaste sesión como {{email}}.",
+      going: "Yendo a {{app}}…",
+      goToApp: "Ir a {{app}}",
+      wrongAccountHeading: "Esta invitación es para otra dirección de correo",
+      wrongAccount:
+        "Iniciaste sesión como <strong>{{email}}</strong>, pero la invitación se envió a otra dirección. Cierra sesión y luego inicia sesión o crea una cuenta con la dirección a la que se envió.",
+      closed: {
+        notFound: {
+          title: "Esta invitación no es válida",
+          message:
+            "Puede que el enlace esté incompleto o que una invitación más reciente lo haya reemplazado. Pide a quien te invitó que la envíe de nuevo.",
+        },
+        expired: {
+          title: "Esta invitación venció",
+          message: "Las invitaciones sirven durante 7 días. Pide a quien te invitó que envíe una nueva.",
+        },
+        revoked: {
+          title: "Esta invitación se canceló",
+          message: "Quien la envió la canceló. Pregúntale si crees que es un error.",
+        },
+        accepted: {
+          title: "Esta invitación ya se usó",
+          message: "Ya se creó una cuenta con ella. Abre la aplicación e inicia sesión.",
+        },
+        unavailable: {
+          title: "Esta invitación no se puede usar ahora",
+          message: "Crear una cuenta de esta forma no está disponible en este momento. Inténtalo más tarde.",
+        },
+      },
+    },
     agree: {
       title: "Términos de Caretook · Caretook",
       heading: "Términos de Caretook",

@@ -35,6 +35,50 @@ export const auth = defineNamespace("auth", {
     invalidTitle: "This sign-in can’t continue",
     invalid: "The link has expired, or the app isn’t available. Start signing in again from the app.",
   },
+  // The page an app's email invite opens: make a Caretook account in the app's name, or go on with one.
+  appInvite: {
+    title: "Invitation",
+    heading: "Make your account for {{app}}",
+    invitedBy: "{{sender}} invited you to {{app}}.",
+    invited: "You’re invited to {{app}}.",
+    addressHelp:
+      "The invite was sent to this address. You’re making a Caretook account: it signs you in to {{app}}.",
+    createAccount: "Create account",
+    creatingAccount: "Creating account…",
+    accountExists:
+      "This address already has a Caretook account. Sign in to it, then continue to {{app}} from here.",
+    accountReadyHeading: "Your account is ready",
+    accountReady: "Sign in to go on to {{app}}.",
+    signedInAs: "You’re signed in as {{email}}.",
+    going: "Going to {{app}}…",
+    goToApp: "Go to {{app}}",
+    wrongAccountHeading: "This invite is for another email address",
+    wrongAccount:
+      "You’re signed in as <strong>{{email}}</strong>, but the invite was sent to a different address. Sign out, then sign in or make an account with the address it was sent to.",
+    closed: {
+      notFound: {
+        title: "This invite isn’t valid",
+        message:
+          "The link may be incomplete, or a newer invite replaced it. Ask whoever invited you to send it again.",
+      },
+      expired: {
+        title: "This invite has expired",
+        message: "Invites work for 7 days. Ask whoever invited you to send a new one.",
+      },
+      revoked: {
+        title: "This invite was cancelled",
+        message: "Whoever sent it cancelled it. Ask them if you think that’s a mistake.",
+      },
+      accepted: {
+        title: "This invite has been used",
+        message: "An account was already made with it. Open the app and sign in.",
+      },
+      unavailable: {
+        title: "This invite can’t be used right now",
+        message: "Making an account this way isn’t available at the moment. Try again later.",
+      },
+    },
+  },
   // Caretook's terms, asked once of an account made through an app, before anything else in Caretook.
   agree: {
     title: "Caretook’s terms · Caretook",
