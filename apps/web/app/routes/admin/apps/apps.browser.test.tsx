@@ -52,7 +52,7 @@ const openApp = (a: AppDto, extra: { staff?: "admin" | "support"; actionResult?:
   });
 
 describe("/admin/apps", () => {
-  test("create shows the client id and secret once, and the list gains the app", async () => {
+  test("create shows the client id and secret once, posts the terms version, and the list gains the app", async () => {
     let list: AppDto[] = [];
     const made = appDto();
     const posted = postedForms(() => {
@@ -82,12 +82,15 @@ describe("/admin/apps", () => {
       page.getByLabelText("Redirect addresses"),
       "https://harbor-notes.example.com/callback\nhttps://harbor-notes.example.com/other",
     );
+    await expect.element(page.getByLabelText("Terms version")).toHaveValue(1);
+    await userEvent.fill(page.getByLabelText("Terms version"), "3");
     await userEvent.fill(page.getByLabelText("Reason"), "New partner");
     await userEvent.click(page.getByRole("button", { name: "Register app" }));
     await expect.element(page.getByText("s3cret-value-once")).toBeVisible();
     await expect.element(page.getByText(/won't show again/)).toBeVisible();
     expect(posted.posts[0]).toMatchObject({
       slug: "harbor-notes",
+      termsVersion: "3",
       redirectUris: "https://harbor-notes.example.com/callback\nhttps://harbor-notes.example.com/other",
       reason: "New partner",
     });
