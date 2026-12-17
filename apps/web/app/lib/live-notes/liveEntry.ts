@@ -1,7 +1,7 @@
 import type { TFunction } from "i18next";
-import type { TimelineEntryKind } from "@caretook/data/schema";
 
 import { entryShell } from "@caretook/data/i18n";
+import { NOTE_DOCUMENT_KINDS } from "@caretook/data/schema";
 
 // The pure decisions behind a live entry (a note, an event or lab results, whose
 // text is its live document). No database or React here:
@@ -16,12 +16,8 @@ import { entryShell } from "@caretook/data/i18n";
 /** The `:entryId` that means "a new entry": `/entries/new?kind=note`. */
 export const NEW_ENTRY = "new";
 
-/** Kinds with a page of their own to write on, started there as a draft. */
-export const LIVE_ENTRY_KINDS = [
-  "note",
-  "event",
-  "labResults",
-] as const satisfies readonly TimelineEntryKind[];
+/** Kinds with a page of their own to write on, started there as a draft: those with a live document. */
+export const LIVE_ENTRY_KINDS = NOTE_DOCUMENT_KINDS;
 export type LiveEntryKind = (typeof LIVE_ENTRY_KINDS)[number];
 
 export const isLiveEntryKind = (kind: string | null | undefined): kind is LiveEntryKind =>

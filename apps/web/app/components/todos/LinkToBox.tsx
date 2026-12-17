@@ -13,19 +13,21 @@ import { linkTypeChips, linkTypeWord } from "~/lib/todos/linkOptions";
 import { useLinkSearch } from "./useLinkSearch";
 
 /** Each type's icon, the same as its display's: the timeline's kinds, the medication's pill. */
-const ICONS: Record<Exclude<LinkOption["type"], "provider">, LucideIcon> = {
+const ICONS: Record<Exclude<LinkOption["type"], "provider" | "note">, LucideIcon> = {
   medication: MEDICATION_GLYPH,
   event: KIND_META.event.Icon,
-  note: KIND_META.note.Icon,
 };
 
-const iconOf = (option: LinkOption) =>
-  option.type === "provider" ? PROVIDER_TYPE_ICONS[option.providerType ?? "other"] : ICONS[option.type];
+const iconOf = (option: LinkOption) => {
+  if (option.type === "provider") return PROVIDER_TYPE_ICONS[option.providerType ?? "other"];
+  if (option.type === "note") return KIND_META[option.entryKind ?? "note"].Icon;
+  return ICONS[option.type];
+};
 
 /**
  * The one "Link to…" box: a search over what a todo can link
- * to (providers, medications, notes and events, through site search's
- * index, in its order), each choice with its type's icon and a second line.
+ * to (providers, medications, notes, events and lab results, listed under
+ * Notes, through site search's index, in its order), each choice with its type's icon and a second line.
  * What's `linked` already isn't offered. Type chips above it (All,
  * Providers, Events, Meds, Notes; one on) narrow it; a type word typed
  * first or last ("provider lee") turns its chip on while it narrows the
