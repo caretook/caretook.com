@@ -22,13 +22,13 @@ const zodIssues = (issues: readonly { path: PropertyKey[]; message: string }[]):
 // ─────────────────────────── Contact ───────────────────────────
 
 /** The Contact sheet's field names (besides the phones, which `PhoneFields` names). */
-export const RECIPIENT_CONTACT_FIELD = { email: "email", address: "address" } as const;
+export const RECIPIENT_CONTACT_FIELD = { email: "email" } as const;
 
-export type RecipientContactChange = { phones: ContactPhone[]; email: string | null; address: string | null };
+export type RecipientContactChange = { phones: ContactPhone[]; email: string | null };
 
 /**
  * A submitted Contact form: the phones (blank rows left out), the email and
- * the address. Empty email or address clears it. An issue on a phone is moved
+ * Empty email clears it. An issue on a phone is moved
  * to the form's row it came from (`phones.<row>.number`).
  */
 export const parseRecipientContact = (
@@ -38,7 +38,6 @@ export const parseRecipientContact = (
   const parsed = careRecipientDetailsUpdateZSchema.safeParse({
     phones,
     email: formString(form, RECIPIENT_CONTACT_FIELD.email),
-    address: formString(form, RECIPIENT_CONTACT_FIELD.address),
   });
   if (!parsed.success)
     return {
@@ -51,7 +50,6 @@ export const parseRecipientContact = (
     data: {
       phones: parsed.data.phones ?? [],
       email: parsed.data.email ?? null,
-      address: parsed.data.address ?? null,
     },
   };
 };
