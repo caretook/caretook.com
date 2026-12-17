@@ -1,3 +1,4 @@
+import { layoutContent } from "../layout/content";
 import type {
   CtaBandContent,
   PageMeta,
@@ -8,8 +9,9 @@ import type {
 import { MARKETING_LINKS } from "../site/pages";
 
 /**
- * Features page copy. The words are the user's (2026-12-13, B-2060): copy them
- * letter for letter, never reword. Change them here; the layout is in the
+ * Features page copy. The words are the user's (2026-12-13, B-2060; the
+ * Medications tour and the booklet 2026-12-14; an event is an "appointment"
+ * here, 2026-12-17): copy them letter for letter, never reword. Change them here; the layout is in the
  * section components and `route.tsx`. Screenshots are named
  * from `site/screenshots.ts`, with alt text saying what each one shows.
  *
@@ -43,7 +45,7 @@ export const content = {
           ],
           image: {
             name: "timeline-rows",
-            alt: "Grandma Edie's timeline on a phone: the Today card with her latest blood pressure, the next event, the evening medicines and one overdue todo, then today's entries: a lunch note, knee pain, physical therapy and a blood pressure reading.",
+            alt: "Grandma Edie's timeline on a phone: a line for today with one overdue todo, her latest blood pressure and the next event, then today's entries: her walking group, a plan for the day, acetaminophen given, a stiff knee and the morning medicines.",
           },
         },
         {
@@ -67,7 +69,7 @@ export const content = {
           ],
           image: {
             name: "symptoms",
-            alt: "Grandma Edie's timeline on a phone, filtered to symptoms: knee pain rated 4 out of 10 today, dizziness rated 2, fatigue, and an earlier knee pain rated 6, each under its day.",
+            alt: "Grandma Edie's timeline on a phone, filtered to symptoms: a stiff knee rated 2 out of 10 today, confusion rated 3 and knee pain rated 4 yesterday, then fatigue and dizziness, each under its day.",
           },
         },
         {
@@ -79,7 +81,7 @@ export const content = {
           ],
           image: {
             name: "vitals",
-            alt: "Every latest vital opened above the timeline: blood pressure, heart rate, oxygen, temperature, bowel movement, urine, sleep, weight, blood sugar and breathing rate, each with how long ago it was taken.",
+            alt: "The Today card opened to every latest vital: blood pressure, heart rate, sleep, bowel movement, urine, temperature, oxygen, blood sugar, weight and breathing rate, each with how long ago it was taken, above the timeline filtered to vitals.",
           },
         },
         {
@@ -100,22 +102,58 @@ export const content = {
       sections: [
         {
           id: "medications",
-          label: "Medications",
-          heading: "Medications and doses",
+          label: "Today",
+          heading: "What's been given, and what's next",
           paragraphs: [
-            "When someone else takes over, one shared schedule shows which doses have already been given and what’s due next.",
+            "See what's due, what's been given and who gave it. Mark the whole morning round given with one tap.",
           ],
           image: {
             name: "medications",
-            alt: "Grandma Edie's medication schedule for today: the Morning and Evening med times, each with a Given all button, an eye drop at bedtime, and acetaminophen as needed.",
+            alt: "Grandma Edie's medication schedule for today: the Morning round done, with who gave it, the Evening round next with a Given all button, an eye drop at bedtime, and acetaminophen as needed.",
+          },
+        },
+        {
+          id: "med-schedules",
+          label: "Schedules",
+          heading: "A schedule that fits real life",
+          paragraphs: [
+            "Twice a day, every six hours or only when needed. Caretook warns you if it's too soon for another dose.",
+          ],
+          image: {
+            name: "med-schedules",
+            alt: "Grandma Edie's Med times, one of each kind: Morning at 8:00 AM and Evening at 8:00 PM, eye drops every 6 hours, and knee pain medicine as needed, up to 4 a day and at least 6 hours apart.",
+          },
+        },
+        {
+          id: "med-details",
+          label: "Details",
+          heading: "What each one is for",
+          paragraphs: [
+            "Keep the reason, the prescriber, the pharmacy and the refills left together, so anyone can answer the doctor's questions.",
+          ],
+          image: {
+            name: "med-details",
+            alt: "One medication's page: metformin, a prescription taken morning and evening for type 2 diabetes, with her penicillin allergy, the prescriber and pharmacy, each with a call button, and 2 refills left.",
+          },
+        },
+        {
+          id: "med-changes",
+          label: "Changes",
+          heading: "What's new, what's stopped",
+          paragraphs: [
+            "Every start, stop and dose change is on the timeline, ready for the next appointment.",
+          ],
+          image: {
+            name: "med-changes",
+            alt: "Grandma Edie's timeline filtered to medication changes: calcium with vitamin D started, oxybutynin discontinued because of side effects, and lisinopril raised from 5 mg to 10 mg, each under its day.",
           },
         },
       ],
     },
     {
       id: "planning",
-      heading: "Visits and planning",
-      intro: "Know who’s going to the visit, what the doctor said and who’s following up.",
+      heading: "Appointments and planning",
+      intro: "Know who’s going to the appointment, what the doctor said and who’s following up.",
       sections: [
         {
           id: "notes-together",
@@ -124,11 +162,11 @@ export const content = {
           alsoAt: ["live-now"],
           heading: "Notes, written together",
           paragraphs: [
-            "You and your sister can write in the same note during a visit, even if one of you joins by phone.",
+            "You and your sister can write in the same note during an appointment, even if one of you joins by phone.",
           ],
           image: {
             name: "live-note",
-            alt: "An event titled Family lunch at the lake, open on a phone: today at 4:30 PM at the lake house, with the plans for the day, and the initials of the other person writing it at the top.",
+            alt: "An event titled Family lunch at the lake house, open on a phone: the time, the place and the plans for the day, with the initials of the other person writing it at the top.",
           },
         },
         {
@@ -138,11 +176,11 @@ export const content = {
           alsoAt: ["calendars"],
           heading: "A planner you share",
           paragraphs: [
-            "See upcoming visits in the calendar you already use. Before each visit, catch up on what’s changed since you last saw that provider.",
+            "See upcoming appointments in the calendar you already use. Before each appointment, catch up on what’s changed since you last saw that provider.",
           ],
           image: {
             name: "planner",
-            alt: "The Planner's upcoming list: today's and tomorrow's todos together with a weekly walking group event at the senior center.",
+            alt: "The Planner's upcoming list, todos and events together: groceries to pick up, physical therapy and dinner at Aunt June's today, then a call to the pharmacy and a cardiology follow-up tomorrow, each with who's on it.",
           },
         },
         {
@@ -154,7 +192,7 @@ export const content = {
           ],
           image: {
             name: "todos",
-            alt: "The shared todo list by day: pick up groceries and the walker today, call the pharmacy tomorrow, each with who it's assigned to.",
+            alt: "The shared todo list by day: a flu shot to book, one day overdue, then today's groceries, nightlight bulbs, a call to June and the walker to pick up, each with who it's assigned to or a button to take it.",
           },
         },
         {
@@ -205,12 +243,12 @@ export const content = {
           label: "Booklet",
           heading: "A care booklet, for anyone who'd rather use paper",
           paragraphs: [
-            "A printed booklet keeps emergency contacts close at hand and gives everyone a weekly dose chart they can mark by hand.",
+            "Print the pages you need and fill them in by hand: doses, meals, symptoms, todos and notes from each appointment. Emergency contacts and their daily routine are in there too.",
           ],
           // The printed page is always white, so its light and dark files are the same picture (one hash).
           image: {
             name: "booklet",
-            alt: "The care booklet's weekly medication chart for Grandma Edie: each morning, evening and bedtime dose by day of the week, with boxes to mark given, skipped or refused, and spaces to write the time of a medicine taken only when needed.",
+            alt: "Four pages of Grandma Edie's care booklet fanned out: in front, the daily log, with blank rows for the time, pain, temperature, blood pressure, meals, fluids, symptoms and notes, and a box for the next person; behind it, the as-needed doses, the weekly medication chart and the todo list.",
           },
         },
         {
@@ -222,7 +260,7 @@ export const content = {
           ],
           image: {
             name: "profile",
-            alt: "Grandma Edie's profile: her name, birthday and age, blood type, language, allergies and her conditions with when each began.",
+            alt: "Grandma Edie's profile: her name, birthday and age, blood type, language, address, a penicillin allergy and the start of her list of conditions.",
           },
         },
       ],
@@ -230,7 +268,7 @@ export const content = {
     {
       id: "good-to-know",
       heading: "Good to know",
-      intro: "Catch up before a visit, even when you’re short on time.",
+      intro: "Catch up before an appointment, even when you’re short on time.",
       sections: [
         {
           id: "offline",
@@ -253,7 +291,7 @@ export const content = {
           ],
           image: {
             name: "search",
-            alt: "Search results for pressure in Grandma Edie's care group: tag filters, then her primary care doctor and her blood pressure medicine, each with its Blood pressure tag.",
+            alt: "Search results for pressure in Grandma Edie's care group: her primary care doctor and her blood pressure medicine, each with its Blood pressure tag, then high blood pressure among her conditions.",
           },
         },
         {
@@ -261,11 +299,11 @@ export const content = {
           label: "AI assistants",
           heading: "Connect your own Claude or ChatGPT",
           paragraphs: [
-            "If a group owner enables it, Claude or ChatGPT can help you catch up before a visit. The AI provider receives what it reads under its own terms. Caretook itself doesn't use AI on your information.",
+            "If a group owner enables it, Claude or ChatGPT can help you catch up before an appointment. The AI provider receives what it reads under its own terms. Caretook itself doesn't use AI on your information.",
           ],
           image: {
             name: "assistants",
-            alt: "A chat with Claude, connected to Caretook: asked what changed with Grandma Edie this week, it answers from the family's timeline with her doctor's visit, afternoons of confusion, new ankle swelling and some good news, and a refill due in about five days.",
+            alt: "A chat with Claude, connected to Caretook: asked what changed with Grandma Edie this week, it answers from the family's timeline with her doctor's appointment, afternoons of confusion, new ankle swelling and some good news, and a refill due in about five days.",
           },
         },
       ],
@@ -278,6 +316,7 @@ export const content = {
     body: "Caretook is free for families. Join the waitlist, or use your access code if you have one.",
     actions: [
       { label: "Join the waitlist", href: MARKETING_LINKS.waitlist },
+      { label: layoutContent.header.demo, href: MARKETING_LINKS.demo },
       { label: "Have an access code?", href: MARKETING_LINKS.join },
     ],
   } satisfies CtaBandContent,

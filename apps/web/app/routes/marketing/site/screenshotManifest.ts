@@ -45,29 +45,29 @@ export const SCREENSHOT_MANIFEST: Partial<Record<ScreenshotName, ScreenshotUrls>
     en: {
       light: {
         "420":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/booklet-light-420-bcdbb2fb.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/booklet-light-420-02c147aa.webp",
         "840":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/booklet-light-840-ab48ca79.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/booklet-light-840-702a71e0.webp",
       },
       dark: {
         "420":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/booklet-dark-420-bcdbb2fb.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/booklet-dark-420-df0ca133.webp",
         "840":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/booklet-dark-840-ab48ca79.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/booklet-dark-840-7b873e9d.webp",
       },
     },
     es: {
       light: {
         "420":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/booklet-light-420-es-f6c0c10a.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/booklet-light-420-es-8ef9e2b7.webp",
         "840":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/booklet-light-840-es-c3e6f039.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/booklet-light-840-es-bccc043f.webp",
       },
       dark: {
         "420":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/booklet-dark-420-es-f6c0c10a.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/booklet-dark-420-es-02e969df.webp",
         "840":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/booklet-dark-840-es-c3e6f039.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/booklet-dark-840-es-d82dc811.webp",
       },
     },
   },
@@ -75,29 +75,29 @@ export const SCREENSHOT_MANIFEST: Partial<Record<ScreenshotName, ScreenshotUrls>
     en: {
       light: {
         "420":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/calendars-light-420-c860a404.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/calendars-light-420-8fc914f4.webp",
         "840":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/calendars-light-840-c1bd76cf.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/calendars-light-840-2c46118f.webp",
       },
       dark: {
         "420":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/calendars-dark-420-48ae5e8e.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/calendars-dark-420-62dac698.webp",
         "840":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/calendars-dark-840-a1801d9f.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/calendars-dark-840-b2f91021.webp",
       },
     },
     es: {
       light: {
         "420":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/calendars-light-420-es-9aa7756a.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/calendars-light-420-es-2d48dd41.webp",
         "840":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/calendars-light-840-es-1ba7c3f0.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/calendars-light-840-es-e2d28157.webp",
       },
       dark: {
         "420":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/calendars-dark-420-es-c20b46e4.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/calendars-dark-420-es-a4e95287.webp",
         "840":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/calendars-dark-840-es-0733f512.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/calendars-dark-840-es-ff3f4146.webp",
       },
     },
   },
@@ -105,29 +105,29 @@ export const SCREENSHOT_MANIFEST: Partial<Record<ScreenshotName, ScreenshotUrls>
     en: {
       light: {
         "420":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/care-periods-light-420-d3afe2ab.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/care-periods-light-420-83a1b343.webp",
         "840":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/care-periods-light-840-5c935228.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/care-periods-light-840-d95c206d.webp",
       },
       dark: {
         "420":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/care-periods-dark-420-8969c2bf.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/care-periods-dark-420-b4232f8c.webp",
         "840":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/care-periods-dark-840-bb9cbd9a.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/care-periods-dark-840-27eb037e.webp",
       },
     },
     es: {
       light: {
         "420":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/care-periods-light-420-es-cc8d3a10.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/care-periods-light-420-es-e9e1e426.webp",
         "840":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/care-periods-light-840-es-226efb26.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/care-periods-light-840-es-a7330ff7.webp",
       },
       dark: {
         "420":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/care-periods-dark-420-es-ec7d2cf6.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/care-periods-dark-420-es-1bc1c700.webp",
         "840":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/care-periods-dark-840-es-e879ec47.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/care-periods-dark-840-es-6c3a1f77.webp",
       },
     },
   },
@@ -135,29 +135,29 @@ export const SCREENSHOT_MANIFEST: Partial<Record<ScreenshotName, ScreenshotUrls>
     en: {
       light: {
         "420":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/easy-mode-light-420-7fb52472.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/easy-mode-light-420-74fd3908.webp",
         "840":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/easy-mode-light-840-cceba11d.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/easy-mode-light-840-11e3df88.webp",
       },
       dark: {
         "420":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/easy-mode-dark-420-1a1f47c6.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/easy-mode-dark-420-228b7d34.webp",
         "840":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/easy-mode-dark-840-0fadf1f9.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/easy-mode-dark-840-5f5c85a7.webp",
       },
     },
     es: {
       light: {
         "420":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/easy-mode-light-420-es-ce44f580.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/easy-mode-light-420-es-56d3ba79.webp",
         "840":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/easy-mode-light-840-es-fc2735ef.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/easy-mode-light-840-es-9062a1b2.webp",
       },
       dark: {
         "420":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/easy-mode-dark-420-es-dfe1b537.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/easy-mode-dark-420-es-94bbbfa4.webp",
         "840":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/easy-mode-dark-840-es-f5cfcc2f.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/easy-mode-dark-840-es-d610cb38.webp",
       },
     },
   },
@@ -165,29 +165,29 @@ export const SCREENSHOT_MANIFEST: Partial<Record<ScreenshotName, ScreenshotUrls>
     en: {
       light: {
         "420":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/live-note-light-420-d031e15b.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/live-note-light-420-31553cf4.webp",
         "840":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/live-note-light-840-97305487.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/live-note-light-840-23479f3f.webp",
       },
       dark: {
         "420":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/live-note-dark-420-6aa29242.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/live-note-dark-420-779a26f4.webp",
         "840":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/live-note-dark-840-5cf8e09d.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/live-note-dark-840-015bad30.webp",
       },
     },
     es: {
       light: {
         "420":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/live-note-light-420-es-6faa82c1.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/live-note-light-420-es-1aaed391.webp",
         "840":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/live-note-light-840-es-67ca325b.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/live-note-light-840-es-2c7f7241.webp",
       },
       dark: {
         "420":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/live-note-dark-420-es-f110c83f.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/live-note-dark-420-es-7d13a7cc.webp",
         "840":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/live-note-dark-840-es-9cf1f07e.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/live-note-dark-840-es-38a870ba.webp",
       },
     },
   },
@@ -195,29 +195,119 @@ export const SCREENSHOT_MANIFEST: Partial<Record<ScreenshotName, ScreenshotUrls>
     en: {
       light: {
         "420":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/live-now-light-420-dad120aa.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/live-now-light-420-f95800e9.webp",
         "840":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/live-now-light-840-2206d1cd.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/live-now-light-840-a754b3d1.webp",
       },
       dark: {
         "420":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/live-now-dark-420-a3abd32d.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/live-now-dark-420-a103a0ad.webp",
         "840":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/live-now-dark-840-754fd756.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/live-now-dark-840-17ce2f63.webp",
       },
     },
     es: {
       light: {
         "420":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/live-now-light-420-es-43ad2b40.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/live-now-light-420-es-0b2e9e05.webp",
         "840":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/live-now-light-840-es-16f352a0.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/live-now-light-840-es-3d8b649c.webp",
       },
       dark: {
         "420":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/live-now-dark-420-es-2b8248c6.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/live-now-dark-420-es-d955d761.webp",
         "840":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/live-now-dark-840-es-3767adb0.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/live-now-dark-840-es-3b1d1345.webp",
+      },
+    },
+  },
+  "med-changes": {
+    en: {
+      light: {
+        "420":
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/med-changes-light-420-374d13f2.webp",
+        "840":
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/med-changes-light-840-5538adcf.webp",
+      },
+      dark: {
+        "420":
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/med-changes-dark-420-becc8839.webp",
+        "840":
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/med-changes-dark-840-083bcb49.webp",
+      },
+    },
+    es: {
+      light: {
+        "420":
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/med-changes-light-420-es-10059872.webp",
+        "840":
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/med-changes-light-840-es-c418b79e.webp",
+      },
+      dark: {
+        "420":
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/med-changes-dark-420-es-e41adb6d.webp",
+        "840":
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/med-changes-dark-840-es-85d6d96c.webp",
+      },
+    },
+  },
+  "med-details": {
+    en: {
+      light: {
+        "420":
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/med-details-light-420-e5a37d53.webp",
+        "840":
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/med-details-light-840-4dc49bf9.webp",
+      },
+      dark: {
+        "420":
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/med-details-dark-420-d70e7a9b.webp",
+        "840":
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/med-details-dark-840-215ea77b.webp",
+      },
+    },
+    es: {
+      light: {
+        "420":
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/med-details-light-420-es-076549cd.webp",
+        "840":
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/med-details-light-840-es-e573cf42.webp",
+      },
+      dark: {
+        "420":
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/med-details-dark-420-es-a4907e8b.webp",
+        "840":
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/med-details-dark-840-es-b9133e29.webp",
+      },
+    },
+  },
+  "med-schedules": {
+    en: {
+      light: {
+        "420":
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/med-schedules-light-420-ee4580c5.webp",
+        "840":
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/med-schedules-light-840-5ce192f8.webp",
+      },
+      dark: {
+        "420":
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/med-schedules-dark-420-b14f7ff3.webp",
+        "840":
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/med-schedules-dark-840-776c52e8.webp",
+      },
+    },
+    es: {
+      light: {
+        "420":
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/med-schedules-light-420-es-2c940afd.webp",
+        "840":
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/med-schedules-light-840-es-5515f333.webp",
+      },
+      dark: {
+        "420":
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/med-schedules-dark-420-es-f9f95628.webp",
+        "840":
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/med-schedules-dark-840-es-53fbbb47.webp",
       },
     },
   },
@@ -225,29 +315,29 @@ export const SCREENSHOT_MANIFEST: Partial<Record<ScreenshotName, ScreenshotUrls>
     en: {
       light: {
         "420":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/medications-light-420-70b12b4a.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/medications-light-420-6b364a80.webp",
         "840":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/medications-light-840-c65a2878.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/medications-light-840-32eb8552.webp",
       },
       dark: {
         "420":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/medications-dark-420-851da074.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/medications-dark-420-9a31c0ab.webp",
         "840":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/medications-dark-840-e1cc4b5c.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/medications-dark-840-6aa51a0b.webp",
       },
     },
     es: {
       light: {
         "420":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/medications-light-420-es-fb796cd0.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/medications-light-420-es-4b8077c7.webp",
         "840":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/medications-light-840-es-45cc3f15.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/medications-light-840-es-874b5a76.webp",
       },
       dark: {
         "420":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/medications-dark-420-es-b9de8928.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/medications-dark-420-es-6c9cd584.webp",
         "840":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/medications-dark-840-es-e6dad630.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/medications-dark-840-es-7e95fd30.webp",
       },
     },
   },
@@ -255,29 +345,29 @@ export const SCREENSHOT_MANIFEST: Partial<Record<ScreenshotName, ScreenshotUrls>
     en: {
       light: {
         "420":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/members-light-420-dbb2dcb7.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/members-light-420-4da2c937.webp",
         "840":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/members-light-840-c2be22d3.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/members-light-840-137960e3.webp",
       },
       dark: {
         "420":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/members-dark-420-9827414b.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/members-dark-420-3ed35145.webp",
         "840":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/members-dark-840-ea800cee.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/members-dark-840-5f7c6d2b.webp",
       },
     },
     es: {
       light: {
         "420":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/members-light-420-es-96ab87eb.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/members-light-420-es-575a2bfc.webp",
         "840":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/members-light-840-es-ea1ae42b.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/members-light-840-es-b492a3c5.webp",
       },
       dark: {
         "420":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/members-dark-420-es-acf75b8d.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/members-dark-420-es-dce8ef3a.webp",
         "840":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/members-dark-840-es-1772e027.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/members-dark-840-es-5b712d0a.webp",
       },
     },
   },
@@ -285,29 +375,29 @@ export const SCREENSHOT_MANIFEST: Partial<Record<ScreenshotName, ScreenshotUrls>
     en: {
       light: {
         "420":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/note-full-light-420-637f7260.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/note-full-light-420-8040bd06.webp",
         "840":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/note-full-light-840-028fcf03.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/note-full-light-840-34350158.webp",
       },
       dark: {
         "420":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/note-full-dark-420-c32d3ac2.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/note-full-dark-420-764f53a2.webp",
         "840":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/note-full-dark-840-9f6572c6.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/note-full-dark-840-d6852850.webp",
       },
     },
     es: {
       light: {
         "420":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/note-full-light-420-es-bcc2b68a.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/note-full-light-420-es-849e8a88.webp",
         "840":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/note-full-light-840-es-b44286e0.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/note-full-light-840-es-a1749616.webp",
       },
       dark: {
         "420":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/note-full-dark-420-es-449f0238.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/note-full-dark-420-es-e708e6b2.webp",
         "840":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/note-full-dark-840-es-05f857b9.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/note-full-dark-840-es-df03c4fb.webp",
       },
     },
   },
@@ -315,29 +405,29 @@ export const SCREENSHOT_MANIFEST: Partial<Record<ScreenshotName, ScreenshotUrls>
     en: {
       light: {
         "420":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/offline-light-420-b517f8a9.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/offline-light-420-e954619c.webp",
         "840":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/offline-light-840-e12c5b4b.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/offline-light-840-f3fd2b30.webp",
       },
       dark: {
         "420":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/offline-dark-420-bc3d3255.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/offline-dark-420-4fa5a12a.webp",
         "840":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/offline-dark-840-e2ded8cb.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/offline-dark-840-41aefe8f.webp",
       },
     },
     es: {
       light: {
         "420":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/offline-light-420-es-7534b15e.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/offline-light-420-es-de670a8b.webp",
         "840":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/offline-light-840-es-ea51aab8.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/offline-light-840-es-f71e03aa.webp",
       },
       dark: {
         "420":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/offline-dark-420-es-27a67333.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/offline-dark-420-es-553450bd.webp",
         "840":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/offline-dark-840-es-d36863d3.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/offline-dark-840-es-d0c989d4.webp",
       },
     },
   },
@@ -345,29 +435,29 @@ export const SCREENSHOT_MANIFEST: Partial<Record<ScreenshotName, ScreenshotUrls>
     en: {
       light: {
         "420":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/planner-light-420-d548fa2b.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/planner-light-420-73f959f5.webp",
         "840":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/planner-light-840-de9d7110.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/planner-light-840-c40cc402.webp",
       },
       dark: {
         "420":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/planner-dark-420-94d762b2.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/planner-dark-420-897a7a3d.webp",
         "840":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/planner-dark-840-fbb69e7e.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/planner-dark-840-d53dc412.webp",
       },
     },
     es: {
       light: {
         "420":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/planner-light-420-es-498969b3.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/planner-light-420-es-c7804f05.webp",
         "840":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/planner-light-840-es-86a10d7e.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/planner-light-840-es-367876ee.webp",
       },
       dark: {
         "420":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/planner-dark-420-es-d6cc0092.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/planner-dark-420-es-ee671602.webp",
         "840":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/planner-dark-840-es-ec567ebf.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/planner-dark-840-es-10644e05.webp",
       },
     },
   },
@@ -375,29 +465,29 @@ export const SCREENSHOT_MANIFEST: Partial<Record<ScreenshotName, ScreenshotUrls>
     en: {
       light: {
         "420":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/profile-light-420-2d77c71a.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/profile-light-420-59363b21.webp",
         "840":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/profile-light-840-1d48ca1b.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/profile-light-840-ff103723.webp",
       },
       dark: {
         "420":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/profile-dark-420-c32d1bb6.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/profile-dark-420-44885666.webp",
         "840":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/profile-dark-840-c78f4b4b.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/profile-dark-840-ba638ce5.webp",
       },
     },
     es: {
       light: {
         "420":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/profile-light-420-es-9c7a58ba.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/profile-light-420-es-2bbf8306.webp",
         "840":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/profile-light-840-es-3a5275f1.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/profile-light-840-es-e4afd5de.webp",
       },
       dark: {
         "420":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/profile-dark-420-es-d98e8085.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/profile-dark-420-es-5ec3b06d.webp",
         "840":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/profile-dark-840-es-18782334.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/profile-dark-840-es-42f39a80.webp",
       },
     },
   },
@@ -405,29 +495,29 @@ export const SCREENSHOT_MANIFEST: Partial<Record<ScreenshotName, ScreenshotUrls>
     en: {
       light: {
         "420":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/providers-light-420-171607d4.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/providers-light-420-4127e698.webp",
         "840":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/providers-light-840-01a17e30.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/providers-light-840-85e6a7b6.webp",
       },
       dark: {
         "420":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/providers-dark-420-11678d87.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/providers-dark-420-b5cf4ad9.webp",
         "840":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/providers-dark-840-e2555585.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/providers-dark-840-ae1d7ce4.webp",
       },
     },
     es: {
       light: {
         "420":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/providers-light-420-es-5f9a6a1b.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/providers-light-420-es-4ae44bde.webp",
         "840":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/providers-light-840-es-cd569704.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/providers-light-840-es-b5d5a752.webp",
       },
       dark: {
         "420":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/providers-dark-420-es-fb5d5e8c.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/providers-dark-420-es-f6e7ffa4.webp",
         "840":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/providers-dark-840-es-24ed59bc.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/providers-dark-840-es-7e836940.webp",
       },
     },
   },
@@ -435,29 +525,29 @@ export const SCREENSHOT_MANIFEST: Partial<Record<ScreenshotName, ScreenshotUrls>
     en: {
       light: {
         "420":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/quick-entry-light-420-2a8963ca.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/quick-entry-light-420-2d822e75.webp",
         "840":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/quick-entry-light-840-ce7ed0ac.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/quick-entry-light-840-d39382b5.webp",
       },
       dark: {
         "420":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/quick-entry-dark-420-3deaa11c.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/quick-entry-dark-420-e6a5da04.webp",
         "840":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/quick-entry-dark-840-7319c47e.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/quick-entry-dark-840-db2b6552.webp",
       },
     },
     es: {
       light: {
         "420":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/quick-entry-light-420-es-7f288227.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/quick-entry-light-420-es-6c5d77cf.webp",
         "840":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/quick-entry-light-840-es-1f9a8e00.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/quick-entry-light-840-es-4cf06528.webp",
       },
       dark: {
         "420":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/quick-entry-dark-420-es-24afe7f9.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/quick-entry-dark-420-es-aeca74d0.webp",
         "840":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/quick-entry-dark-840-es-ec15f0c4.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/quick-entry-dark-840-es-a7a80f2c.webp",
       },
     },
   },
@@ -465,29 +555,29 @@ export const SCREENSHOT_MANIFEST: Partial<Record<ScreenshotName, ScreenshotUrls>
     en: {
       light: {
         "420":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/search-light-420-8855c80f.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/search-light-420-d857641e.webp",
         "840":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/search-light-840-3d593132.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/search-light-840-be63e5c3.webp",
       },
       dark: {
         "420":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/search-dark-420-46102314.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/search-dark-420-c98a149d.webp",
         "840":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/search-dark-840-b4185e3b.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/search-dark-840-7e5f26d6.webp",
       },
     },
     es: {
       light: {
         "420":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/search-light-420-es-8cf72868.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/search-light-420-es-644c3094.webp",
         "840":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/search-light-840-es-8deb5d5d.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/search-light-840-es-58fc30b4.webp",
       },
       dark: {
         "420":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/search-dark-420-es-99895430.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/search-dark-420-es-d49761be.webp",
         "840":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/search-dark-840-es-8019538d.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/search-dark-840-es-4382afae.webp",
       },
     },
   },
@@ -495,29 +585,29 @@ export const SCREENSHOT_MANIFEST: Partial<Record<ScreenshotName, ScreenshotUrls>
     en: {
       light: {
         "420":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/symptoms-light-420-c9827ea8.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/symptoms-light-420-013a596b.webp",
         "840":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/symptoms-light-840-140bed61.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/symptoms-light-840-36755547.webp",
       },
       dark: {
         "420":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/symptoms-dark-420-5616ca7e.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/symptoms-dark-420-64c8c583.webp",
         "840":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/symptoms-dark-840-89509151.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/symptoms-dark-840-1cc4612f.webp",
       },
     },
     es: {
       light: {
         "420":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/symptoms-light-420-es-83fe1935.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/symptoms-light-420-es-6f63c921.webp",
         "840":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/symptoms-light-840-es-c271d74f.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/symptoms-light-840-es-efd4a405.webp",
       },
       dark: {
         "420":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/symptoms-dark-420-es-990d65cb.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/symptoms-dark-420-es-71291917.webp",
         "840":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/symptoms-dark-840-es-81d3ffa6.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/symptoms-dark-840-es-2247936f.webp",
       },
     },
   },
@@ -525,29 +615,29 @@ export const SCREENSHOT_MANIFEST: Partial<Record<ScreenshotName, ScreenshotUrls>
     en: {
       light: {
         "420":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/timeline-cards-light-420-b69b5292.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/timeline-cards-light-420-413dd6a6.webp",
         "840":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/timeline-cards-light-840-e6892d6b.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/timeline-cards-light-840-2bf2be57.webp",
       },
       dark: {
         "420":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/timeline-cards-dark-420-5f48e39e.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/timeline-cards-dark-420-d97bfbf6.webp",
         "840":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/timeline-cards-dark-840-791e8c01.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/timeline-cards-dark-840-f00885dc.webp",
       },
     },
     es: {
       light: {
         "420":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/timeline-cards-light-420-es-5a99c94c.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/timeline-cards-light-420-es-a8eb39c4.webp",
         "840":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/timeline-cards-light-840-es-47e3d5b8.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/timeline-cards-light-840-es-78c84b93.webp",
       },
       dark: {
         "420":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/timeline-cards-dark-420-es-1beffb3f.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/timeline-cards-dark-420-es-692450a5.webp",
         "840":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/timeline-cards-dark-840-es-71402031.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/timeline-cards-dark-840-es-9a040242.webp",
       },
     },
   },
@@ -555,29 +645,29 @@ export const SCREENSHOT_MANIFEST: Partial<Record<ScreenshotName, ScreenshotUrls>
     en: {
       light: {
         "420":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/timeline-rows-light-420-9ea1d4cc.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/timeline-rows-light-420-bb999fee.webp",
         "840":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/timeline-rows-light-840-0fecab39.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/timeline-rows-light-840-58f5796b.webp",
       },
       dark: {
         "420":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/timeline-rows-dark-420-25ddd6d1.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/timeline-rows-dark-420-1052467a.webp",
         "840":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/timeline-rows-dark-840-bdd424e4.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/timeline-rows-dark-840-a38fbd0c.webp",
       },
     },
     es: {
       light: {
         "420":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/timeline-rows-light-420-es-6c8858dd.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/timeline-rows-light-420-es-19c8a686.webp",
         "840":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/timeline-rows-light-840-es-814bfa2b.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/timeline-rows-light-840-es-01dc219c.webp",
       },
       dark: {
         "420":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/timeline-rows-dark-420-es-897e7871.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/timeline-rows-dark-420-es-ba31b435.webp",
         "840":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/timeline-rows-dark-840-es-ead26d10.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/timeline-rows-dark-840-es-4df83881.webp",
       },
     },
   },
@@ -585,29 +675,29 @@ export const SCREENSHOT_MANIFEST: Partial<Record<ScreenshotName, ScreenshotUrls>
     en: {
       light: {
         "420":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/todos-light-420-3118b985.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/todos-light-420-cc871278.webp",
         "840":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/todos-light-840-72843fdc.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/todos-light-840-85003071.webp",
       },
       dark: {
         "420":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/todos-dark-420-06e9840c.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/todos-dark-420-59e7bf80.webp",
         "840":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/todos-dark-840-bbbf3fc2.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/todos-dark-840-18e37550.webp",
       },
     },
     es: {
       light: {
         "420":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/todos-light-420-es-e251bebc.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/todos-light-420-es-b154e656.webp",
         "840":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/todos-light-840-es-5e533965.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/todos-light-840-es-30c0f89b.webp",
       },
       dark: {
         "420":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/todos-dark-420-es-645e558d.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/todos-dark-420-es-8ca54863.webp",
         "840":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/todos-dark-840-es-bd1cbb62.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/todos-dark-840-es-d7df53d3.webp",
       },
     },
   },
@@ -615,29 +705,29 @@ export const SCREENSHOT_MANIFEST: Partial<Record<ScreenshotName, ScreenshotUrls>
     en: {
       light: {
         "420":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/vitals-light-420-687d63fe.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/vitals-light-420-649e5aba.webp",
         "840":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/vitals-light-840-af59391a.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/vitals-light-840-982f0c2c.webp",
       },
       dark: {
         "420":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/vitals-dark-420-050f8d5b.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/vitals-dark-420-7aa0b8d6.webp",
         "840":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/vitals-dark-840-33f87de0.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/vitals-dark-840-ef708d25.webp",
       },
     },
     es: {
       light: {
         "420":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/vitals-light-420-es-e1dc1aad.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/vitals-light-420-es-7cd3a81b.webp",
         "840":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/vitals-light-840-es-159d4899.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/vitals-light-840-es-15bbc804.webp",
       },
       dark: {
         "420":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/vitals-dark-420-es-4a592dde.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/vitals-dark-420-es-e6c5fee9.webp",
         "840":
-          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/vitals-dark-840-es-4610695a.webp",
+          "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/vitals-dark-840-es-d4c5ba4f.webp",
       },
     },
   },

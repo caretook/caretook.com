@@ -13,7 +13,7 @@ export const homeContent = {
   meta: {
     title: `${BRAND.name}: ${BRAND.tagline}`,
     description:
-      "Caretook, the free shared care journal: a place to keep track of a loved one's care, with daily notes, symptoms and vitals, medications and visits. On any phone, even offline.",
+      "Caretook, the free shared care journal: a place to keep track of a loved one's care, with daily notes, symptoms and vitals, medications and appointments. On any phone, even offline.",
   } satisfies PageMeta,
 
   hero: {
@@ -34,14 +34,35 @@ export const homeContent = {
     id: "see-it",
     heading: "A look inside Caretook",
     all: "Explore all features",
+    // The phone's bottom bar: its items, in its order (content.test.ts holds them to it).
     views: [
       {
         id: "timeline",
         label: "Timeline",
-        body: ["See how the day went, from the morning’s blood pressure reading to the last visit."],
+        body: ["See how the day went, from the morning’s blood pressure reading to the last appointment."],
         image: {
           name: "timeline-rows",
-          alt: "Grandma Edie's timeline: the Today card with her latest blood pressure, the next event, the evening medicines and one overdue todo, then today's entries.",
+          alt: "Grandma Edie's timeline: a line for today with one overdue todo, her latest blood pressure and the next event, then today's entries.",
+        },
+      },
+      {
+        id: "planner",
+        label: "Planner",
+        body: ["Keep appointments and tasks in one place, with a name next to each one."],
+        image: {
+          name: "planner",
+          alt: "The Planner's upcoming list, todos and events together: groceries to pick up, physical therapy and dinner at Aunt June's today, then a call to the pharmacy and a cardiology follow-up tomorrow, each with who's on it.",
+        },
+      },
+      {
+        id: "jot",
+        label: "Jot",
+        body: [
+          "Write or say one line about a walk and a blood pressure reading. Jot turns it into two entries for you to review.",
+        ],
+        image: {
+          name: "quick-entry",
+          alt: "Jot with one typed line, read as two entries to save: a note about walking to the mailbox with the walker and a blood pressure reading of 128/76.",
         },
       },
       {
@@ -50,27 +71,18 @@ export const homeContent = {
         body: ["See what’s due and mark each dose as given, skipped or refused."],
         image: {
           name: "medications",
-          alt: "Grandma Edie's medication schedule for today: the Morning and Evening med times, each with a Given all button, an eye drop at bedtime, and acetaminophen as needed.",
+          alt: "Grandma Edie's medication schedule for today: the Morning round done, with who gave it, the Evening round next with a Given all button, an eye drop at bedtime, and acetaminophen as needed.",
         },
       },
       {
-        id: "planner",
-        label: "Planner",
-        body: ["Keep visits and tasks in one place, with a name next to each one."],
-        image: {
-          name: "planner",
-          alt: "The Planner's upcoming list: today's and tomorrow's todos together with a weekly walking group event at the senior center.",
-        },
-      },
-      {
-        id: "jot",
-        label: "Jot",
+        id: "providers",
+        label: "Providers",
         body: [
-          "Write one line about a walk and a blood pressure reading. Jot turns it into two entries for you to review.",
+          "Anyone helping can find the number for the doctor or pharmacy, without asking the family chat.",
         ],
         image: {
-          name: "quick-entry",
-          alt: "Jot with one typed line, read as two entries to save: a note about walking to the mailbox with the walker and a blood pressure reading of 128/76.",
+          name: "providers",
+          alt: "Grandma Edie's provider directory: her pharmacy, doctors, family medicine practice, home health aide and hospital, each with a call button.",
         },
       },
     ],

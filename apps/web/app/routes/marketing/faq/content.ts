@@ -3,7 +3,8 @@ import { foundersPath, pagePath } from "../site/pages";
 import { PRICE_PROMISE } from "../site/price";
 
 /**
- * FAQ copy. The words are the user's (2026-12-11): don't reword them. The page
+ * FAQ copy. The words are the user's (2026-12-11; an event is an "appointment"
+ * here, 2026-12-17): don't reword them. The page
  * and its `FAQPage` JSON-LD are both built from `groups`, so they always match.
  * Keep answers true to what the app does today; anything that changes a
  * privacy promise also changes the privacy policy.
@@ -65,7 +66,7 @@ export const content = {
         {
           question: "How is this different from a group text?",
           answer: [
-            "A group text is good at getting news out and bad at finding it again. Caretook keeps medications, readings, symptoms and visit notes in order and searchable, so “when did that start?” is a search, not a scroll. A relative who joins later can read the whole record.",
+            "A group text is good at getting news out and bad at finding it again. Caretook keeps medications, readings, symptoms and appointment notes in order and searchable, so “when did that start?” is a search, not a scroll. A relative who joins later can read the whole record.",
           ],
         },
         {
@@ -83,7 +84,7 @@ export const content = {
         {
           question: "Does Caretook work for someone who doesn't use apps?",
           answer: [
-            "Yes. Easy mode gives them a simpler screen with big buttons. For anyone who'd rather not use an app at all, print a care booklet with a weekly dose chart to mark by pen.",
+            "Yes. Easy mode gives them a simpler screen with big buttons. For anyone who'd rather not use an app at all, print a care booklet to fill in by pen, with pages for doses, meals, symptoms, todos and appointments.",
           ],
         },
       ],
@@ -146,7 +147,7 @@ export const content = {
         {
           question: "Can I connect my own AI assistant like Claude or ChatGPT?",
           answer: [
-            "Yes, if an owner of your care group has turned it on (it's off until they do). When you connect, what you can see in that group goes to the AI vendor you chose, under that vendor's terms. Members' and the care recipient's contact details aren't sent unless someone put them in a note, an event's place or other text, and we keep no record of what the assistant read, only that you connected and when it was last used.",
+            "Yes, if an owner of your care group has turned it on (it's off until they do). When you connect, what you can see in that group goes to the AI vendor you chose, under that vendor's terms. Members' and the care recipient's contact details aren't sent unless someone put them in a note, an appointment's place or other text, and we keep no record of what the assistant read, only that you connected and when it was last used.",
             "You can disconnect in Settings, then Devices, and an owner can switch it off for the whole group.",
           ],
         },
@@ -165,7 +166,7 @@ export const content = {
         {
           question: "Can two of us write the same note at once?",
           answer: [
-            "Yes. Notes and events are written together: everyone sees each other's words appear, and nothing anyone types is lost, even if one of you was offline.",
+            "Yes. Notes and appointments are written together: everyone sees each other's words appear, and nothing anyone types is lost, even if one of you was offline.",
           ],
         },
       ],

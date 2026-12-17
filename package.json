@@ -46,6 +46,7 @@
     "datastore:powersync": "pnpm --filter @caretook/data datastore:powersync",
     "datastore:studio": "pnpm --filter @caretook/data datastore:studio",
     "admin:grant": "pnpm --filter @caretook/data admin:grant",
+    "admin:first-account": "pnpm --filter @caretook/data exec tsx --tsconfig ../notifications/tsconfig.json ../notifications/scripts/firstAccount.ts",
     "db:roles": "pnpm --filter @caretook/data db:roles",
     "db:access": "pnpm --filter @caretook/data db:access",
     "auth:rotate-jwks": "pnpm --filter @caretook/data auth:rotate-jwks",

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { BRAND } from "../../../components/brand/name";
+import { GROUP_SECTIONS } from "../../../lib/app-shell/groupSections";
 import { MARKETING_LINKS } from "../site/pages";
 import { homeContent } from "./content";
 import { homeContentEs } from "./content.es";
@@ -62,12 +63,19 @@ describe("homeContent", () => {
 
   it("looks inside the app at the same views in both languages, each with words and its own picture", () => {
     const views = homeContent.tour.views.map((v) => ({ id: v.id, picture: v.image.name }));
-    expect(views.map((v) => v.id)).toEqual(["timeline", "medications", "planner", "jot"]);
     expect(new Set(views.map((v) => v.picture)).size).toBe(views.length);
     expect(homeContentEs.tour.views.map((v) => ({ id: v.id, picture: v.image.name }))).toEqual(views);
     for (const view of [...homeContent.tour.views, ...homeContentEs.tour.views]) {
       expect(nonEmpty(view.label) && view.body.length > 0 && view.body.every(nonEmpty), view.id).toBe(true);
     }
+  });
+
+  it("tours the phone's bottom bar: its items in its order, Jot in the middle, under its names", () => {
+    const bar = GROUP_SECTIONS.map(({ id, label }) => ({ id, label }));
+    const middle = Math.ceil(bar.length / 2);
+    const jot = { id: "jot", label: "Jot" };
+    const items = [...bar.slice(0, middle), jot, ...bar.slice(middle)];
+    expect(homeContent.tour.views.map(({ id, label }) => ({ id, label }))).toEqual(items);
   });
 
   it("says what Caretook is for, mentioning medication, and nothing as coming", () => {
