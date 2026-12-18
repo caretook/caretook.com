@@ -196,10 +196,10 @@ const groupMembers = async (groupId: string, tx: Tx) => {
   if (!memberships.data.length) return [];
   const shares = await memberContactShareModel.list({ ...system, filter });
   if (isError(shares)) return shares;
+  // Unpaged, as a page holds at most `MAX_PAGE_SIZE` rows and every member counts.
   const users = await userModel.listWhole({
     ...system,
     filter: { id: { type: "inArray", value: memberships.data.map((m) => m.userId) } },
-    paginate: { page: 1, limit: memberships.data.length },
   });
   if (isError(users)) return users;
   return memberships.data.map((m) => ({

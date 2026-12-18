@@ -13,9 +13,10 @@ import { callerOf, defineEndpoint } from "./table";
 // The apps' API's group invites: a group's owners and admins invite someone
 // by email, in the app's name, to an app role or as an admin, and cancel a
 // waiting invite. Who may and what is refused is `appInviteService`'s; an
-// invite counts against the sender's hourly invite emails (`inviteEmail`,
-// shared with Caretook's own invites), and an `admin` one follows Caretook's
-// two-factor rule for managers.
+// invite that passes its input, group and two-factor checks counts against
+// the sender's hourly invite emails (`inviteEmail`, shared with Caretook's
+// own invites), and an `admin` one follows Caretook's two-factor rule for
+// managers.
 
 const ADMIN_ROLE = "admin";
 
@@ -79,15 +80,15 @@ export const INVITE_ENDPOINTS: readonly AppEndpoint[] = [
     status: 201,
     handler: async ({ email, role, attested }, ctx) => {
       const { actor, appId, groupId } = scopeOf(ctx);
+      // A group out of reach is a 404, and another role a 403, before two-factor is named.
+      const group = await appGroupService.get(actor, { appId, groupId });
+      if (isError(group)) return group;
+      if (!isManagerRole(group.role)) return newError({ code: "appGroupService:managersOnly" });
       if (isManagerRole(role) && (await needsTwoFactor(actor.authUser, { asManager: true }))) {
-        // A group out of reach stays a 404, and another role a 403, before two-factor is named.
-        const group = await appGroupService.get(actor, { appId, groupId });
-        if (isError(group)) return group;
-        if (!isManagerRole(group.role)) {
-          return newError({ code: "appGroupService:managersOnly" });
-        }
         return newError({ code: "twoFactor:required" });
       }
+      const reached = await ctx.countUserLimit();
+      if (reached) return reached;
       const sent = await appInviteService.sendToGroup(
         actor,
         { appId, groupId, email, role, ...(attested === undefined ? {} : { attested }) },
