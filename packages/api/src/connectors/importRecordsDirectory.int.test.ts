@@ -6,7 +6,7 @@ import {
 } from "@caretook/data";
 import { describe, expect, it } from "vitest";
 import { createGroup, createUser, ok } from "../../../data/test/fixtures";
-import { callTool, connectAssistant, enablePasswordSignIn, mcpHandler } from "./testing";
+import { callTool, connectAssistant, enablePasswordSignIn, mcpHandler, textOf } from "./testing";
 
 // import_records' directory kinds through /mcp: providers, allergies and
 // medications are added by their own tools, a tool's duplicate answer is
@@ -35,6 +35,8 @@ const world = async () => {
     group,
     importRecords: async (records: Record<string, unknown>[]) =>
       (await callTool(handler, token, "import_records", { records })).structuredContent.records as Answer[],
+    importText: async (records: Record<string, unknown>[]) =>
+      textOf(await callTool(handler, token, "import_records", { records })),
     providers: async () => ok(await providerService.list(owner.ctx, { groupId: group.id })).data,
     allergies: async () => ok(await recipientAllergyService.list(owner.ctx, { groupId: group.id })).data,
     medications: async () => ok(await medicationService.list(owner.ctx, { groupId: group.id })).data,
@@ -106,5 +108,19 @@ describe("import_records: directory kinds", () => {
     expect(answers.map((a) => a.outcome)).toEqual(["added", "refused", "added"]);
     expect(answers[1]!.id).toBeNull();
     expect(await w.medications()).toEqual([]);
+  });
+
+  it("names as untagged only the added kinds whose tool sets no via tag", async () => {
+    const w = await world();
+    const viaLine = (text: string) => text.split("\n").filter((l) => l.startsWith("What was added"));
+    expect(viaLine(await w.importText([medication, allergy]))).toEqual([
+      'What was added shows as "via Test Importer", except the allergy records.',
+    ]);
+    // Already there and untagged-only batches say nothing of the tag.
+    expect(viaLine(await w.importText([provider]))).toEqual([]);
+    expect(viaLine(await w.importText([medication, allergy]))).toEqual([]);
+    expect(viaLine(await w.importText([{ ...medication, externalId: "2", name: "Samplozine" }]))).toEqual([
+      'What was added shows as "via Test Importer".',
+    ]);
   });
 });
