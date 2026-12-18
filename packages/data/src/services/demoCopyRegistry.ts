@@ -433,4 +433,5 @@ export const DEMO_COPY_REGISTRY: Readonly<Record<string, CopyRule>> = {
   registered_app_group: skip("apps turned on for a group (no apps in the demo)"),
   registered_app_member: skip("roles in an app (no apps in the demo)"),
   reminder_override: skip("a member's own reminder choices (no reminders in the demo)"),
+  usage_event: skip("usage counts, not care data"),
 };
