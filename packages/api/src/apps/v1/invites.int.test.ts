@@ -251,6 +251,20 @@ describe("the apps' group invites", () => {
     expect(Number(past.headers.get("retry-after"))).toBeGreaterThan(0);
   });
 
+  it("counts an invite against the hourly invite emails only once it passes its checks", async () => {
+    const limited = handlerWith(
+      createUserLimits({ enabled: true, limits: { inviteEmail: { limit: 1 } }, store: () => memoryStore() }),
+    );
+    const send = (path: string, body: unknown) => call(tokens.owner, "POST", path, body, limited);
+    const { group: elsewhere } = await createGroup(owner);
+    const refused = [
+      await send(invites, { email: "not an address", role: "reader" }),
+      await send(`/groups/${elsewhere.id}/invites`, { email: newAddress("hour-off"), role: "reader" }),
+    ];
+    expect(refused.map((res) => res.status)).toEqual([400, 404]);
+    expect((await send(invites, { email: newAddress("hour-after"), role: "reader" })).status).toBe(201);
+  });
+
   it("asks two-factor for an admin invite past its date, but not for an app role or a cancel", async () => {
     await setting("security.twoFactorRequiredFrom", "2020-01-01T00:00:00.000Z");
     expect(owner.authUser.twoFactorEnabled).toBeFalsy();
