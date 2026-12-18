@@ -5,15 +5,17 @@ import type { LocalMedication } from "~/lib/medications/medications.sync";
 import { clockText } from "@caretook/data/domain";
 import { common, medicationPages, medications as medicationsText } from "@caretook/data/i18n";
 import { CheckCheck, Clock, Ellipsis, Pencil, Trash2 } from "lucide-react";
-import { Link, useFetcher } from "react-router";
+import { useFetcher } from "react-router";
+import { RecordLink } from "~/components/links";
 import {
   ActionsColumn,
+  MEDICATION_GLYPH,
   PASS_TONE,
   PassExtraDoseWarnings,
   PassUndoStatus,
   usePassLog,
 } from "~/components/medications";
-import { Badge, Button, EmptyState, LINK, List, ListRow, Menu, Message, SEPARATOR } from "~/components/ui";
+import { Badge, Button, EmptyState, List, ListRow, Menu, Message, SEPARATOR } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useGroup } from "~/lib/app-shell/group";
 import { sectionAccent } from "~/lib/app-shell/sectionAccents";
@@ -174,14 +176,15 @@ function PassRow({
           <ul className="text-sm" aria-label={t("passes.inPass", { pass: pass.name })} data-pass-medications>
             {medications.map((m) => (
               <li key={m.id} className="inline after:content-[',_'] last:after:content-none">
-                <Link
+                <RecordLink
                   to={appUrls.medication(groupId, m.id)}
                   state={linkState}
-                  className={LINK}
+                  icon={MEDICATION_GLYPH}
+                  accent={sectionAccent("medications", { easy: easyRole })?.accent}
                   data-pass-medication={m.id}
                 >
                   {medicationTitle(m)}
-                </Link>
+                </RecordLink>
               </li>
             ))}
           </ul>

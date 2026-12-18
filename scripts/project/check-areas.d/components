@@ -9,3 +9,5 @@ apps/web/app/app.css                     ui
 apps/web/app/routes/dev/ui/              -
 apps/web/app/.server/devUi.ts            -
 apps/web/app/components/members/         -
+# The linked record name (RecordLink): its component test covers it.
+apps/web/app/components/links/           -
