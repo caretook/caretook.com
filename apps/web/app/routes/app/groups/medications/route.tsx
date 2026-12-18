@@ -58,7 +58,7 @@ export default function Medications({ params }: Route.ComponentProps) {
       {/* The sheets' modules, loaded ahead, so they open offline too. */}
       {group.canWrite && add.prefetch.map((page) => <PrefetchPageLinks key={page} page={page} />)}
 
-      <TabNav label={t("tabs.label")} tabs={tabs} accent={section?.accent} />
+      <TabNav label={t("tabs.label")} tabs={tabs} />
 
       {/* The tab, and any sheet over it. */}
       <Outlet />

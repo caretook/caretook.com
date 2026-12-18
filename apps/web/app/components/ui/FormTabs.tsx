@@ -1,10 +1,9 @@
 import type { KeyboardEvent, ReactNode } from "react";
-import type { Accent } from "./accents";
 import type { TabParts } from "./tabLook";
 
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { TAB_BAR, TabContent, tabClass, tabName, useTabBar } from "./tabLook";
+import { TAB_BAR, TabContent, pressWithoutFocus, tabClass, tabName, useTabBar } from "./tabLook";
 
 export type FormTab = TabParts & {
   /** Stable and unique among the tabs (it keys the tab and its panel). */
@@ -65,21 +64,19 @@ const same = (a: Set<string>, b: Set<string>) => a.size === b.size && [...a].eve
  * while its panel holds a field that failed native validation (until each is
  * fixed) or one marked `aria-invalid="true"`, or when its `error` says so; its
  * content marker when `hasContent` says so (a caller's own rule, such as "a
- * saved value is on this tab"). `accent` tints the current pill and the counts;
- * `className` is for the outer element only.
+ * saved value is on this tab"). A tap selects a tab without focusing it, so no
+ * ring is left on it. `className` is for the outer element only.
  */
 export function FormTabs({
   label,
   tabs,
   defaultTab,
-  accent,
   className = "",
 }: {
   /** The tablist's name ("Medication sections"). */
   label: string;
   tabs: readonly FormTab[];
   defaultTab?: string;
-  accent?: Accent;
   className?: string;
 }) {
   const base = useId();
@@ -198,11 +195,12 @@ export function FormTabs({
               aria-controls={panelId(tab.id)}
               tabIndex={isCurrent ? 0 : -1}
               aria-label={tabName(parts)}
-              className={tabClass(isCurrent, accent)}
+              className={tabClass(isCurrent)}
+              onMouseDown={pressWithoutFocus}
               onClick={() => setSelectedId(tab.id)}
               onKeyDown={onKeyDown}
             >
-              <TabContent {...parts} accent={accent} current={isCurrent} />
+              <TabContent {...parts} current={isCurrent} />
             </button>
           );
         })}
