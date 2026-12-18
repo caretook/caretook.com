@@ -57,11 +57,15 @@
      light fill. */
   --color-quiet-dark: oklch(36% 0.024 270);
 }
-/* The secondary (default) button's fill. Per themed element, so a nested
-   `data-theme` resolves its own `base-200`. */
+/* The quiet fills, set once and read everywhere: the secondary (default)
+   button's, and the outlined button's fill and edge (`OUTLINED`; in dark the
+   edge shows on a card, 1.5:1 or more). Per themed element, so a nested
+   `data-theme` resolves its own bases. */
 :root,
 [data-theme] {
   --color-quiet-btn: light-dark(var(--color-base-200), var(--color-quiet-dark));
+  --quiet-outlined: light-dark(var(--color-base-100), var(--color-quiet-dark));
+  --quiet-border: light-dark(var(--color-base-300), oklch(50% 0.025 270));
 }
 /* daisyUI draws a button with no colour of its own (rest, hover, press, edge)
    from `base-200`, so that button takes the quiet fill as its `base-200`. */
@@ -70,11 +74,10 @@
 ) {
   --color-base-200: var(--color-quiet-btn);
 }
-/* The outlined button's fill and edge (`OUTLINED`); in dark the edge shows on
-   a card (1.5:1 or more). */
+/* `bg-quiet-outlined` and `border-quiet-border` read them where they're used. */
 @theme inline {
-  --color-quiet-outlined: light-dark(var(--color-base-100), var(--color-quiet-dark));
-  --color-quiet-border: light-dark(var(--color-base-300), oklch(50% 0.025 270));
+  --color-quiet-outlined: var(--quiet-outlined);
+  --color-quiet-border: var(--quiet-border);
 }
 /* Change only the resting edge in daisyUI's base layer. Ghost, disabled
    and validation variants keep their own colours in higher layers. */
@@ -755,7 +758,7 @@ button.btn[aria-disabled="true"]:not(:disabled) {
     --btn-bg: transparent;
   }
   &.bg-quiet-outlined {
-    background-color: light-dark(var(--color-base-100), var(--color-quiet-dark));
+    background-color: var(--quiet-outlined);
   }
 }
 

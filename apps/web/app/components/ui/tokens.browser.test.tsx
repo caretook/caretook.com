@@ -192,6 +192,9 @@ describe("quiet buttons", () => {
         <div className="bg-base-100 p-2" data-surface="card">
           <Button>Log</Button>
           <Button variant="outlined">Edit</Button>
+          <Button variant="outlined" aria-disabled>
+            Manage
+          </Button>
           <Field kind="input" label="Name">
             {(control) => <input {...control} />}
           </Field>
@@ -207,6 +210,7 @@ describe("quiet buttons", () => {
       page: box('[data-surface="page"]'),
       secondary: page.getByRole("button", { name: "Log" }).element(),
       outlined: page.getByRole("button", { name: "Edit" }).element(),
+      held: page.getByRole("button", { name: "Manage" }).element(),
       input: page.getByRole("textbox", { name: "Name" }).element(),
     };
   };
@@ -214,9 +218,11 @@ describe("quiet buttons", () => {
   const lightness = (colour: ReturnType<typeof rgba>) => ratio(colour, rgba("rgb(0, 0, 0)"));
 
   test("in dark they sit a step lighter than the card, with an edge that shows", async () => {
-    const { bg, card, page: under, secondary, outlined, input } = await onCard("dark");
+    const { bg, card, page: under, secondary, outlined, held, input } = await onCard("dark");
     for (const button of [secondary, outlined])
       expect(lightness(bg(button)), button.textContent).toBeGreaterThan(lightness(bg(card)));
+    // An `aria-disabled` outlined button rests on the same fill.
+    expect(bg(held)).toEqual(bg(outlined));
     const edge = over(rgba(getComputedStyle(outlined).borderTopColor), bg(card));
     expect(ratio(edge, bg(card))).toBeGreaterThanOrEqual(1.5);
     // The text box stays the dark well, darker than the page.
@@ -224,8 +230,9 @@ describe("quiet buttons", () => {
   });
 
   test("in light each look keeps its own fill", async () => {
-    const { bg, card, page: under, secondary, outlined } = await onCard("light");
+    const { bg, card, page: under, secondary, outlined, held } = await onCard("light");
     expect(bg(secondary)).toEqual(bg(under));
     expect(bg(outlined)).toEqual(bg(card));
+    expect(bg(held)).toEqual(bg(card));
   });
 });
