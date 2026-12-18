@@ -157,6 +157,19 @@ const answerLine = (a: ConnectorImportAnswer) => {
   ].join("\n");
 };
 
+/**
+ * The closing line on the "via" tag, when an added record carries it: the
+ * added kinds whose tool sets no tag (KINDS' `via`) are named as the exception.
+ */
+const viaLine = (answers: ConnectorImportAnswer[], clientName: string) => {
+  const added = new Set(answers.filter((a) => a.outcome === "added").map((a) => a.kind));
+  const addedKinds = IMPORT_KINDS.filter((k) => added.has(k));
+  if (!addedKinds.some((k) => KINDS[k].via)) return [];
+  const untagged = addedKinds.filter((k) => !KINDS[k].via);
+  const except = untagged.length ? `, except the ${untagged.join(" and ")} records` : "";
+  return [`What was added shows as "via ${clientName}"${except}.`];
+};
+
 export const importRecords = defineTool({
   name: "import_records",
   title: "Import records",
@@ -204,9 +217,7 @@ export const importRecords = defineTool({
       text: [
         `${answers.length} records: ${totals.added} added, ${totals.alreadyThere} already there, ${totals.refused} refused.`,
         ...answers.map(answerLine),
-        ...(answers.some((a) => a.outcome === "added" && isImportKind(a.kind) && KINDS[a.kind].via)
-          ? [`What was added shows as "via ${ctx.clientName}", except providers and allergies.`]
-          : []),
+        ...viaLine(answers, ctx.clientName),
       ].join("\n"),
       structured: {
         ...totals,
