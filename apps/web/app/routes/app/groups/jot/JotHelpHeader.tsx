@@ -37,7 +37,7 @@ export function JotHelpHeader() {
         <>
           <TabNav label={t("tabsLabel", { jot: JOT })} tabs={tabs} />
           <a
-            {...helpLink("/jot/start/")}
+            {...helpLink("jot")}
             data-jot-help-site=""
             className={`${LINK} inline-flex min-h-11 items-center gap-1 text-sm`}
           >

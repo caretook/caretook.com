@@ -11,6 +11,9 @@ import { HELP_SITE } from "./helpSite";
 // so with no connection a toast says so and nothing opens. The browser's own
 // signal answers that, not sync's: the help site needs no sync.
 
+/** The help site's pages the app links to. */
+const PAGES = { home: "/", jot: "/jot/start/" } as const;
+
 /** Whether the help site can open now; if not, says it needs a connection. */
 function helpReachable() {
   if (navigator.onLine) return true;
@@ -18,9 +21,9 @@ function helpReachable() {
   return false;
 }
 
-/** An `<a>`'s props for a page of the help site (`path`, such as `/jot/start/`; its home by default). */
-export const helpLink = (path = "/") => ({
-  href: `${HELP_SITE}${path}`,
+/** An `<a>`'s props for a page of the help site (its home by default). */
+export const helpLink = (page: keyof typeof PAGES = "home") => ({
+  href: `${HELP_SITE}${PAGES[page]}`,
   target: "_blank",
   rel: "noreferrer",
   onClick: (event: MouseEvent) => {
