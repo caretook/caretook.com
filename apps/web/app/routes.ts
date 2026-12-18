@@ -78,6 +78,7 @@ const webRoutes = [
   ...marketingRoutes,
   route("api/auth/*", "routes/api/auth.ts"),
   route("rpc/*", "routes/rpc.ts"),
+  route("api/v1/*", "routes/apps/v1/route.ts"),
   ...notificationRoutes,
   ...adminRoutes,
   ...accountRoutes,
