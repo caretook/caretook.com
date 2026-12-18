@@ -34,7 +34,7 @@ function DemoFooter() {
           size="footer"
           middle={
             <nav aria-label={words.siteNavLabel}>
-              <ul className="flex flex-col items-center gap-x-6 gap-y-1 text-sm whitespace-nowrap max-[360px]:text-xs sm:flex-row sm:justify-center sm:text-base">
+              <ul className="flex flex-col items-center gap-x-6 gap-y-1 text-center text-sm max-[360px]:text-xs sm:flex-row sm:justify-center sm:text-base">
                 {DEMO_PAGES.map((id) => (
                   <li key={id}>
                     <Link to={pagePath(id, language)} className={linkClass}>
