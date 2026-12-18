@@ -2,8 +2,11 @@ import type { Language } from "@caretook/data/language";
 
 import { useRouteLoaderData } from "react-router";
 
-/** `SUPPORT_PAYMENT_LINK` as the site uses it: trimmed, `null` when there is none. */
-export const readSupportLink = (value: string | undefined): string | null => value?.trim() || null;
+/** `SUPPORT_PAYMENT_LINK` as the site uses it: trimmed, `null` when there is none or it isn't an https URL. */
+export const readSupportLink = (value: string | undefined): string | null => {
+  const link = value?.trim();
+  return link && URL.canParse(link) && new URL(link).protocol === "https:" ? link : null;
+};
 
 /** The `marketing` layout's support link; `null` when unset or outside the site's frame. */
 export const useSupportLink = (): string | null =>
