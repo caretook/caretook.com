@@ -1,9 +1,9 @@
 import { accountSchema, getDb, isError, oauthAccessTokenSchema, oauthClientSchema } from "@caretook/data";
-import { isAPIError } from "better-auth/api";
+import { APIError, isAPIError } from "better-auth/api";
 import { hashPassword } from "better-auth/crypto";
 import { eq } from "drizzle-orm";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { createUser } from "../../data/test/fixtures";
 import { APP_CLIENT_REFERENCE, appClientIssuer, getAuth } from ".";
 
@@ -207,6 +207,52 @@ describe("appClientIssuer", () => {
     expect(codeOf(refused)).toBe("registeredAppService:insecureRedirect");
   });
 
+  it("leaves no client behind when linking it to the API fails, and returns that refusal", async () => {
+    const auth = getAuth();
+    const failingLink = {
+      ...auth,
+      api: {
+        ...auth.api,
+        adminLinkClientResource: () => Promise.reject(new APIError("BAD_REQUEST", { message: "link down" })),
+      },
+    } as typeof auth;
+    const name = `Unlinked ${randomUUID()}`;
+    const result = await appClientIssuer(failingLink, admin.headers).issue({
+      name,
+      homeUrl: "https://harbor.example.com",
+      redirectUris: [REDIRECT],
+    });
+    expect(codeOf(result)).toBe("registeredAppService:clientRefused");
+    expect(isError(result) && isAPIError(result.cause) && result.cause.message).toBe("link down");
+    expect(await getDb().select().from(oauthClientSchema).where(eq(oauthClientSchema.name, name))).toEqual(
+      [],
+    );
+  });
+
+  it("still returns the link's refusal when taking the client back fails too", async () => {
+    const auth = getAuth();
+    const failing = {
+      ...auth,
+      api: {
+        ...auth.api,
+        adminLinkClientResource: () => Promise.reject(new APIError("BAD_REQUEST", { message: "link down" })),
+        deleteOAuthClient: () => Promise.reject(new Error("database gone")),
+      },
+    } as typeof auth;
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      const result = await appClientIssuer(failing, admin.headers).issue({
+        name: `Unlinked ${randomUUID()}`,
+        homeUrl: "https://harbor.example.com",
+        redirectUris: [REDIRECT],
+      });
+      expect(isError(result) && isAPIError(result.cause) && result.cause.message).toBe("link down");
+      expect(logged).toHaveBeenCalledTimes(1);
+    } finally {
+      logged.mockRestore();
+    }
+  });
+
   it("refuses a member's session every change", async () => {
     const client = await issued(admin.headers);
     const issuer = appClientIssuer(getAuth(), member.headers);
@@ -235,6 +281,7 @@ describe("appClientIssuer", () => {
       ["/oauth2/client/rotate-secret", { client_id: client.clientId }],
       ["/admin/oauth2/update-client", { client_id: client.clientId, update: { disabled: true } }],
       ["/oauth2/update-client", { client_id: client.clientId, update: { client_name: "x" } }],
+      ["/oauth2/delete-client", { client_id: client.clientId }],
     ] as const) {
       const headers = new Headers(admin.headers);
       headers.set("content-type", "application/json");
