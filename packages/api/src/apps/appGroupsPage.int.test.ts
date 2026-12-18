@@ -97,10 +97,11 @@ const turn = (app: App, authUser: AuthUser, groupId: string, intent: "on" | "off
 const seenInApp = async (app: App, authUser: AuthUser) =>
   ok(await appGroupService.list({ authUser }, { appId: app.id })).map((g) => g.id);
 
-const setTwoFactorFrom = async (ms: number) => {
+/** Two-factor required from a date long past. */
+const requireTwoFactor = async () => {
   await getDb()
     .insert(appSettingSchema)
-    .values({ key: "security.twoFactorRequiredFrom", value: new Date(Date.now() + ms).toISOString() });
+    .values({ key: "security.twoFactorRequiredFrom", value: "2020-01-01T00:00:00.000Z" });
   appSettingService.clearSettingsCache();
 };
 
@@ -170,7 +171,7 @@ describe("the app's groups page", () => {
     const world = await createWorld({ members: [] as const });
     const owner = world.u.owner.ctx.authUser;
     ok(await appGroupService.turnOn({ authUser: owner }, { appId: app.id, groupId: world.groupId }));
-    await setTwoFactorFrom(-60_000);
+    await requireTwoFactor();
 
     expect(await turn(app, owner, world.groupId, "off")).toMatchObject({ ok: true, on: false });
     expect(await turn(app, owner, world.groupId, "on")).toEqual({
