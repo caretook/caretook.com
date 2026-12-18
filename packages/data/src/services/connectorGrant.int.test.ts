@@ -2,7 +2,7 @@ import type { ValidatedToken } from "./connectorGrantService";
 
 import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createGroup, createUser, createWorld, ok, system } from "../../test/fixtures";
 import { getDb } from "../db";
 import {
@@ -545,6 +545,56 @@ describe("connectorGrantService.verify", () => {
       await connectorGrantService.verify(tokenFor(w.caretaker.user.id, clientId), validate),
     );
     expect(verified.groups).toMatchObject([{ role: "viewer", scope: "read" }]);
+  });
+});
+
+describe("connectorGrantService.verify's queries", () => {
+  /** The statements `run` sends to the database. */
+  const statements = async (run: () => Promise<unknown>) => {
+    const query = vi.spyOn(getDb().$client, "query");
+    try {
+      await run();
+      return query.mock.calls.map(([sent]) =>
+        typeof sent === "string" ? sent : (sent as { text: string }).text,
+      );
+    } finally {
+      query.mockRestore();
+    }
+  };
+
+  it("looks up no registered app for an assistant's token, and still refuses an app's token with a grant", async () => {
+    const w = await world();
+    const { clientId } = await connect(w.caretaker, w.group.id);
+    const token = tokenFor(w.caretaker.user.id, clientId);
+    let verified: unknown;
+    const sent = await statements(async () => {
+      verified = await connectorGrantService.verify(token, validate);
+    });
+    expect(codeOf(verified)).toBe("ok");
+    expect(sent.length).toBeGreaterThan(0);
+    expect(sent.filter((text) => text.includes('"registered_app"'))).toEqual([]);
+
+    // An app's client (the plugin gives it a reference) holding group scopes and a live grant.
+    const appClient = await newClient("Harbor Notes");
+    await getDb()
+      .update(oauthClientSchema)
+      .set({ referenceId: "registered-apps" })
+      .where(eq(oauthClientSchema.clientId, appClient));
+    await getDb().insert(connectorGrantSchema).values({
+      userId: w.caretaker.user.id,
+      groupId: w.group.id,
+      oauthClientId: appClient,
+      clientName: "Harbor Notes",
+      redirectHost: "harbor.example.com",
+      scope: "readWrite",
+      consentVersion: CONNECTOR_CONSENT_VERSION,
+      consentedAt: "2026-01-01T00:00:00.000Z",
+      createdBy: system.authUser.id,
+      updatedBy: system.authUser.id,
+    });
+    expect(
+      codeOf(await connectorGrantService.verify(tokenFor(w.caretaker.user.id, appClient), validate)),
+    ).toBe("connectorGrantService:invalidToken");
   });
 });
 

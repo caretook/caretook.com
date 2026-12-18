@@ -170,6 +170,34 @@ export const listLive = async (userId: string, clientId: string, tx?: Tx) => {
   return res.map(dbToModel);
 };
 
+/**
+ * `listLive` for a call's token: only when `clientId` is an assistant's
+ * client, one with no `reference_id` (a registered app's client always has
+ * one), so an app's client yields none, whatever grants it holds. One query:
+ * the grants joined to their client. Unscoped, as `listLive`.
+ */
+export const listLiveForAssistant = async (userId: string, clientId: string, tx?: Tx) => {
+  const res = await dbMayFail(
+    () =>
+      txOrDb(tx)
+        .select({ grant: connectorGrantSchema })
+        .from(connectorGrantSchema)
+        .innerJoin(oauthClientSchema, eq(oauthClientSchema.clientId, connectorGrantSchema.oauthClientId))
+        .where(
+          and(
+            eq(connectorGrantSchema.userId, userId),
+            eq(connectorGrantSchema.oauthClientId, clientId),
+            isNull(connectorGrantSchema.revokedAt),
+            isNull(oauthClientSchema.referenceId),
+          ),
+        )
+        .orderBy(asc(connectorGrantSchema.consentedAt), asc(connectorGrantSchema.id)),
+    "connectorGrantModel:listLive",
+  );
+  if (isError(res)) return res;
+  return res.map((row) => dbToModel(row.grant));
+};
+
 /** Stamp `last_used_at`, at most once a minute (one statement; no row lock held). */
 export const touch = async (id: string, tx?: Tx) => {
   const res = await dbMayFail(
