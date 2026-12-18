@@ -90,7 +90,23 @@ fieldset:disabled :is(.input, .select, .textarea) {
     color-mix(in oklab, var(--color-info) 60%, black),
     color-mix(in oklab, var(--color-info) 80%, white)
   );
-  --color-neutral-ink: light-dark(var(--color-neutral), color-mix(in oklab, var(--color-neutral) 25%, white));
+  --color-neutral-ink: light-dark(var(--color-neutral), var(--color-base-content));
+}
+
+/* The neutral pill (a grey badge, the header's offline mark, a plain chip):
+   in light daisyUI's soft neutral badge as before; in dark the neutral soft
+   icon chip's fill (`base-content` at 10%, stored here once), a step lighter
+   than whatever it sits on, with no edge. */
+@theme inline {
+  --color-neutral-pill: light-dark(
+    color-mix(in oklab, var(--color-neutral) 8%, var(--color-base-100)),
+    color-mix(in oklab, var(--color-base-content) 10%, transparent)
+  );
+  --color-list-chip: light-dark(var(--color-base-100), var(--color-neutral-pill));
+  --color-neutral-pill-edge: light-dark(
+    color-mix(in oklab, var(--color-neutral) 10%, var(--color-base-100)),
+    transparent
+  );
 }
 
 /* The typeface (B-415): Atkinson Hyperlegible Next, one variable family for
@@ -838,46 +854,48 @@ button.btn[aria-disabled="true"]:not(:disabled) {
 /* Accents (ui-kit-3): six hues for sections and kinds of entry, in the gaps
    between the status colours (error 13, warning 84, success 163, info 233),
    so a colour never implies urgency. Each has a solid, a tint and a text
-   colour per theme; the solids share one content colour. Only `ui/accents.ts`
-   names these. */
+   colour per theme; the solids share one content colour. Dark tints sit a
+   notch dim (35%, low chroma) so a name beside them is the brightest text.
+   Only `ui/accents.ts` names these. */
 @theme inline {
   --color-hue-content: light-dark(oklch(100% 0 0), oklch(22% 0.02 270));
   --color-hue-indigo: light-dark(oklch(50% 0.13 277), oklch(76% 0.12 277));
-  --color-hue-indigo-tint: light-dark(oklch(93% 0.04 277), oklch(37% 0.06 277));
+  --color-hue-indigo-tint: light-dark(oklch(93% 0.04 277), oklch(35% 0.05 277));
   --color-hue-indigo-ink: light-dark(oklch(42% 0.13 277), oklch(86% 0.09 277));
   --color-hue-teal: light-dark(oklch(50% 0.09 195), oklch(76% 0.11 195));
-  --color-hue-teal-tint: light-dark(oklch(93% 0.04 195), oklch(37% 0.06 195));
+  --color-hue-teal-tint: light-dark(oklch(93% 0.04 195), oklch(35% 0.05 195));
   --color-hue-teal-ink: light-dark(oklch(42% 0.08 195), oklch(86% 0.09 195));
   --color-hue-orange: light-dark(oklch(52% 0.14 50), oklch(76% 0.13 50));
-  --color-hue-orange-tint: light-dark(oklch(93% 0.04 50), oklch(37% 0.06 50));
+  --color-hue-orange-tint: light-dark(oklch(93% 0.04 50), oklch(35% 0.05 50));
   --color-hue-orange-ink: light-dark(oklch(42% 0.12 50), oklch(86% 0.09 50));
   --color-hue-lime: light-dark(oklch(50% 0.12 125), oklch(76% 0.15 125));
-  --color-hue-lime-tint: light-dark(oklch(93% 0.06 125), oklch(37% 0.06 125));
+  --color-hue-lime-tint: light-dark(oklch(93% 0.06 125), oklch(35% 0.05 125));
   --color-hue-lime-ink: light-dark(oklch(42% 0.1 125), oklch(86% 0.12 125));
   --color-hue-plum: light-dark(oklch(50% 0.14 312), oklch(76% 0.12 312));
-  --color-hue-plum-tint: light-dark(oklch(93% 0.04 312), oklch(37% 0.06 312));
+  --color-hue-plum-tint: light-dark(oklch(93% 0.04 312), oklch(35% 0.05 312));
   --color-hue-plum-ink: light-dark(oklch(42% 0.13 312), oklch(86% 0.09 312));
   --color-hue-pink: light-dark(oklch(52% 0.16 345), oklch(76% 0.13 345));
-  --color-hue-pink-tint: light-dark(oklch(93% 0.04 345), oklch(37% 0.06 345));
+  --color-hue-pink-tint: light-dark(oklch(93% 0.04 345), oklch(35% 0.05 345));
   --color-hue-pink-ink: light-dark(oklch(42% 0.14 345), oklch(86% 0.09 345));
 }
 
 /* Avatar colors (member-avatars): ten hues at the midpoints between the status
    and section colors, so a member's color never reads as either. Deeper in
-   light theme, paler in dark; all share one content color. Only
+   light theme, paler in dark (a notch below the text, so names outshine
+   avatars and tag chips); all share one content color. Only
    `ui/avatarLook.ts` names these. */
 @theme inline {
   --color-avatar-content: light-dark(oklch(100% 0 0), oklch(22% 0.02 270));
-  --color-avatar-coral: light-dark(oklch(50% 0.13 32), oklch(78% 0.1 32));
-  --color-avatar-ochre: light-dark(oklch(50% 0.1 67), oklch(78% 0.1 67));
-  --color-avatar-moss: light-dark(oklch(50% 0.1 105), oklch(78% 0.1 105));
-  --color-avatar-fern: light-dark(oklch(50% 0.12 144), oklch(78% 0.1 144));
-  --color-avatar-jade: light-dark(oklch(50% 0.09 179), oklch(78% 0.1 179));
-  --color-avatar-sky: light-dark(oklch(50% 0.09 214), oklch(78% 0.1 214));
-  --color-avatar-blue: light-dark(oklch(50% 0.12 255), oklch(78% 0.1 255));
-  --color-avatar-violet: light-dark(oklch(50% 0.14 295), oklch(78% 0.1 295));
-  --color-avatar-orchid: light-dark(oklch(50% 0.14 329), oklch(78% 0.1 329));
-  --color-avatar-rose: light-dark(oklch(50% 0.14 359), oklch(78% 0.1 359));
+  --color-avatar-coral: light-dark(oklch(50% 0.13 32), oklch(72% 0.085 32));
+  --color-avatar-ochre: light-dark(oklch(50% 0.1 67), oklch(72% 0.085 67));
+  --color-avatar-moss: light-dark(oklch(50% 0.1 105), oklch(72% 0.085 105));
+  --color-avatar-fern: light-dark(oklch(50% 0.12 144), oklch(72% 0.085 144));
+  --color-avatar-jade: light-dark(oklch(50% 0.09 179), oklch(72% 0.085 179));
+  --color-avatar-sky: light-dark(oklch(50% 0.09 214), oklch(72% 0.085 214));
+  --color-avatar-blue: light-dark(oklch(50% 0.12 255), oklch(72% 0.085 255));
+  --color-avatar-violet: light-dark(oklch(50% 0.14 295), oklch(72% 0.085 295));
+  --color-avatar-orchid: light-dark(oklch(50% 0.14 329), oklch(72% 0.085 329));
+  --color-avatar-rose: light-dark(oklch(50% 0.14 359), oklch(72% 0.085 359));
 }
 
 /* Sheet (ui-kit-3): the overlay fades in on `--motion` and out on
