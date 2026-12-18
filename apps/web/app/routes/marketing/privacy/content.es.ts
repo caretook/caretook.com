@@ -142,6 +142,15 @@ export const contentEs = {
       ],
     },
     {
+      id: "supporting",
+      heading: "Apoyar a Caretook",
+      summary:
+        "Si haces un aporte desde nuestra página [Apoyar a Caretook](/es/support), Stripe recibe el pago en su propia página. Nunca vinculamos un aporte con tu cuenta de Caretook ni con nada de lo que registras, y guardamos sus registros el tiempo que exige la ley tributaria.",
+      formal: [
+        "Si decides hacer un aporte desde nuestra página [Apoyar a Caretook](/es/support), pagas en la página de Stripe, no en la nuestra. Stripe recopila tu nombre, tu correo electrónico, los datos de tu tarjeta, y el código postal y el país de facturación, según su propia política de privacidad, y nos los comparte para que podamos llevar los registros que exige la ley tributaria, responder preguntas sobre recibos y reembolsos, y prevenir el fraude. Nunca vinculamos un aporte con una cuenta de Caretook ni con nada de lo registrado en Caretook, y nunca lo usamos para marketing. Guardamos estos registros el tiempo que exige la ley tributaria, así que una solicitud de eliminación no puede borrarlos.",
+      ],
+    },
+    {
       id: "consent",
       heading: "Consentimiento antes de compartir",
       summary:
