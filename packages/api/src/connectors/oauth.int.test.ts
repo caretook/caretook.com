@@ -74,6 +74,9 @@ const consentTo = async (
 
 const errorOf = (outcome: unknown) =>
   outcome && typeof outcome === "object" && "error" in outcome ? String(outcome.error) : null;
+/** A refusal's key under `connectPage.refused`. */
+const refusalOf = (outcome: unknown) =>
+  outcome && typeof outcome === "object" && "refused" in outcome ? String(outcome.refused) : null;
 
 const codeFrom = (outcome: unknown) => {
   if (!outcome || typeof outcome !== "object" || !("redirect" in outcome))
@@ -196,20 +199,20 @@ describe("the OAuth dance", () => {
     );
     expect(ok(await loadConnectPage(at.authUser, tampered))).toEqual({ state: "invalid" });
     expect(
-      errorOf(
+      refusalOf(
         await consentTo(
           { ...at, search: tampered },
           { ...groupFields([{ groupId: m.group.id, scope: "read" }]), consent: "on" },
         ),
       ),
-    ).toMatch(/expired/);
+    ).toBe("expired");
   });
 
   it("needs the consent ticked, and Cancel connects nothing", async () => {
     const m = await member();
     const at = await atConsent(m.email);
-    expect(errorOf(await consentTo(at, groupFields([{ groupId: m.group.id, scope: "read" }])))).toMatch(
-      /Tick/,
+    expect(refusalOf(await consentTo(at, groupFields([{ groupId: m.group.id, scope: "read" }])))).toBe(
+      "tickConsent",
     );
     const cancelled = await consentTo(at, { intent: "cancel" });
     expect("redirect" in cancelled && new URL(cancelled.redirect).searchParams.get("error")).toBe(
@@ -244,15 +247,14 @@ describe("the OAuth dance", () => {
     const consent = vi.spyOn(getAuth().api, "oauth2Consent");
     const refused = await consentTo(now, { ...ticked, forUser: first.user.id });
     expect(refused).not.toHaveProperty("redirect");
-    expect(errorOf(refused)).toContain(`signed in as ${next.user.name}`);
-    expect(errorOf(refused)).not.toContain(first.user.id);
+    expect(refused).toEqual({ refused: "otherUser", name: next.user.name });
     expect(consent).not.toHaveBeenCalled();
     consent.mockRestore();
     for (const who of [first, next]) expect(ok(await connectorGrantService.listMine(who.ctx))).toEqual([]);
 
     // A named user loosens nothing: a tampered request is still refused.
     const tampered = { ...now, search: now.search.replace(/state=[^&]+/, "state=other") };
-    expect(errorOf(await consentTo(tampered, { ...ticked, forUser: next.user.id }))).toMatch(/expired/);
+    expect(refusalOf(await consentTo(tampered, { ...ticked, forUser: next.user.id }))).toBe("expired");
     // Cancel acts for no one, whoever is signed in.
     const cancelled = await consentTo(now, { intent: "cancel", forUser: first.user.id });
     expect("redirect" in cancelled && new URL(cancelled.redirect).searchParams.get("error")).toBe(
@@ -518,19 +520,19 @@ describe("connecting several groups", () => {
   it("refuses no tick, and a ticked group with no scope, granting nothing", async () => {
     const m = await twoGroups("connect-no-tick");
     const at = await atConsent(m.email);
-    expect(errorOf(await consentTo(at, { consent: "on", intent: "connect" }))).toBe("Choose a care group.");
+    expect(refusalOf(await consentTo(at, { consent: "on", intent: "connect" }))).toBe("chooseGroup");
     expect(
-      errorOf(
+      refusalOf(
         await consentTo(at, {
           groupId: [m.a, m.b],
           [`scope:${m.a}`]: "read",
           consent: "on",
         }),
       ),
-    ).toBe("Choose what the assistant may do.");
+    ).toBe("chooseScope");
     // A scope names its group: a plain one is no answer, even for a lone group.
-    expect(errorOf(await consentTo(at, { groupId: m.a, scope: "read", consent: "on" }))).toBe(
-      "Choose what the assistant may do.",
+    expect(refusalOf(await consentTo(at, { groupId: m.a, scope: "read", consent: "on" }))).toBe(
+      "chooseScope",
     );
     expect(ok(await connectorGrantService.listMine(m.ctx))).toEqual([]);
   });

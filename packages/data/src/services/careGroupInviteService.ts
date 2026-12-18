@@ -435,7 +435,8 @@ const currentState = async (invite: CareGroupInviteModel, tx?: Tx) => {
 /**
  * What a token's holder may know before joining: the invite's state, and
  * while it's usable, the group's display name, the inviter's name, the role
- * and (email invites) the address. Null for a token that matches nothing.
+ * and (email invites) the address; closed, only its state and kind. Null for
+ * a token that matches nothing.
  * `unavailable` while its kind is switched off (admin settings).
  *
  * A link its sign-ups used up still reads usable to the one signed-in person
@@ -460,15 +461,23 @@ export const preview = async (
       state = theirs;
     }
   }
-  if (state !== "usable") return { state, invite: null, groupName: null, inviterName: null };
+  // A closed invite says its kind (never its group): an expired link's page can't name an email invite's lifetime.
+  if (state !== "usable")
+    return { state, kind: invite.kind, invite: null, groupName: null, inviterName: null };
   // Its kind switched off (admin settings): say so, and nothing about the group.
   if (await kindRefusal(invite))
-    return { state: "unavailable" as const, invite: null, groupName: null, inviterName: null };
+    return {
+      state: "unavailable" as const,
+      kind: invite.kind,
+      invite: null,
+      groupName: null,
+      inviterName: null,
+    };
   const groupName = await groupDisplayName(invite.groupId);
   if (isError(groupName)) return groupName;
   const inviterName = await nameOf(invite.consentAttestedBy ?? invite.createdBy);
   if (isError(inviterName)) return inviterName;
-  return { state, invite, groupName, inviterName };
+  return { state, kind: invite.kind, invite, groupName, inviterName };
 };
 
 /** What accepting an invite did: joined the group, or asked to (a link). */

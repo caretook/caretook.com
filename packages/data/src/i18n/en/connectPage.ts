@@ -28,6 +28,20 @@ export const connectPage = defineNamespace("connectPage", {
     title: "This link has expired",
     message: "Start connecting again from your assistant. The request is good for 10 minutes.",
   },
+  // Why Connect connected nothing: the server answers with the key (and, signed in as another, their name).
+  refused: {
+    expired: "This request has expired. Start connecting again from your assistant.",
+    termsOwed: "Agree to Caretook's terms first, then connect again from your assistant.",
+    otherUser:
+      "You’re signed in as {{name}} now, so nothing was connected. Choose from your own care groups, or cancel.",
+    otherUserUnnamed:
+      "You’re signed in as someone else now, so nothing was connected. Choose from your own care groups, or cancel.",
+    chooseGroup: "Choose a care group.",
+    chooseScope: "Choose what the assistant may do.",
+    tickConsent: "Tick the box to agree first.",
+    noRead: "This assistant didn't ask to read a care group.",
+    invalid: "This assistant's request isn't valid.",
+  },
   // No group allows assistants.
   none: {
     notice:

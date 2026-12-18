@@ -27,6 +27,19 @@ export default {
       title: "Este enlace venció",
       message: "Vuelve a empezar la conexión desde tu asistente. La solicitud es válida durante 10 minutos.",
     },
+    refused: {
+      expired: "Esta solicitud venció. Vuelve a empezar la conexión desde tu asistente.",
+      termsOwed: "Primero acepta los términos de Caretook y luego vuelve a conectar desde tu asistente.",
+      otherUser:
+        "Ahora iniciaste sesión como {{name}}, así que no se conectó nada. Elige entre tus propios grupos de cuidado o cancela.",
+      otherUserUnnamed:
+        "Ahora iniciaste sesión con otra cuenta, así que no se conectó nada. Elige entre tus propios grupos de cuidado o cancela.",
+      chooseGroup: "Elige un grupo de cuidado.",
+      chooseScope: "Elige qué puede hacer el asistente.",
+      tickConsent: "Marca la casilla para aceptar primero.",
+      noRead: "Este asistente no pidió leer un grupo de cuidado.",
+      invalid: "La solicitud de este asistente no es válida.",
+    },
     none: {
       notice:
         "Ninguno de tus grupos de cuidado permite asistentes todavía. Pide al propietario de un grupo que active Asistentes en la configuración del grupo y luego vuelve a conectar.",

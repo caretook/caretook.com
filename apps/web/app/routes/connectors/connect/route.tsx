@@ -43,6 +43,15 @@ export const shouldRevalidate = ({ actionResult, defaultShouldRevalidate }: Shou
 
 export default function Connect({ loaderData, actionData }: Route.ComponentProps) {
   const t = useText(connectPage);
+  // A refusal by key, in the page's language; a service's message as it came.
+  const error =
+    actionData && "refused" in actionData
+      ? actionData.refused === "otherUser"
+        ? t("refused.otherUser", { name: actionData.name })
+        : t(`refused.${actionData.refused}`)
+      : actionData && "error" in actionData
+        ? actionData.error
+        : undefined;
   if (actionData && "connected" in actionData) {
     return (
       <ConnectCard title={t("success.title", { group: actionData.connected.groupName })}>
@@ -64,9 +73,9 @@ export default function Connect({ loaderData, actionData }: Route.ComponentProps
       </p>
       {/* Keyed by user: what one ticked and agreed to is never another's. */}
       {groups.length ? (
-        <ConnectConsent key={userId} userId={userId} groups={groups} error={actionData?.error} />
+        <ConnectConsent key={userId} userId={userId} groups={groups} error={error} />
       ) : (
-        <NoEligibleGroups key={userId} userId={userId} offGroups={offGroups} error={actionData?.error} />
+        <NoEligibleGroups key={userId} userId={userId} offGroups={offGroups} error={error} />
       )}
     </ConnectCard>
   );

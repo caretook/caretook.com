@@ -79,7 +79,27 @@ export type ConnectedTo = { groupName: string; clientName: string };
  * access denied), or what to fix. A connection also says what was connected,
  * so the page shows the success step before it returns.
  */
-export type ConnectOutcome = { redirect: string; connected?: ConnectedTo } | { error: string };
+/**
+ * Why Connect connected nothing, as a key under `connectPage.refused` the page
+ * words in its own language; `name` is who is signed in now, for `otherUser`.
+ */
+export type ConnectRefusal =
+  | { refused: "otherUser"; name: string }
+  | {
+      refused:
+        | "expired"
+        | "termsOwed"
+        | "otherUserUnnamed"
+        | "chooseGroup"
+        | "chooseScope"
+        | "tickConsent"
+        | "noRead"
+        | "invalid";
+    };
+
+/** Connect's answer: the client's redirect, a refusal by key, or a service's own message (`error`). */
+export type ConnectOutcome =
+  { redirect: string; connected?: ConnectedTo } | ConnectRefusal | { error: string };
 
 const hostOf = (uri: string) => {
   try {
@@ -337,7 +357,7 @@ export const submitConnectPage = async (
   auth: () => Auth = getAuth,
 ): Promise<ConnectOutcome | AppError> => {
   const signed = await signedConnectRequest(search, auth);
-  if (!signed) return { error: "This request has expired. Start connecting again from your assistant." };
+  if (!signed) return { refused: "expired" };
   const consent = (body: { accept: boolean; scope?: string }) =>
     auth().api.oauth2Consent({ body: { ...body, oauth_query: signed.search }, headers });
 
@@ -346,33 +366,30 @@ export const submitConnectPage = async (
   // Nothing is connected before Caretook's terms are agreed to.
   const owes = await legalAcceptanceService.owesTerms(authUser.id);
   if (isError(owes)) return owes;
-  if (owes) return { error: "Agree to Caretook's terms first, then connect again from your assistant." };
+  if (owes) return { refused: "termsOwed" };
 
   // A page shown to someone else: they ticked and agreed, not whoever is signed in now.
   const forUser = form.get("forUser");
   if (forUser !== null && forUser !== authUser.id) {
     const me = await userModel.getWholeById(authUser.id, { authUser: SYSTEM_USER });
     if (isError(me)) return me;
-    return {
-      error: `You’re signed in as ${me?.name ?? "someone else"} now, so nothing was connected. Choose from your own care groups, or cancel.`,
-    };
+    return me?.name ? { refused: "otherUser", name: me.name } : { refused: "otherUserUnnamed" };
   }
 
   const asked = tickedGroups(form);
-  if (!asked.length) return { error: "Choose a care group." };
+  if (!asked.length) return { refused: "chooseGroup" };
   const picked: { groupId: string; scope: ConnectorScope }[] = [];
   for (const { groupId, scope } of asked) {
-    if (!isConnectorScope(scope)) return { error: "Choose what the assistant may do." };
+    if (!isConnectorScope(scope)) return { refused: "chooseScope" };
     picked.push({ groupId, scope });
   }
-  if (field(form, "consent") !== "on") return { error: "Tick the box to agree first." };
+  if (field(form, "consent") !== "on") return { refused: "tickConsent" };
 
   const accepted = acceptedOAuthScopes(
     picked.some((g) => g.scope === "readWrite") ? "readWrite" : "read",
     signed.scopes,
   );
-  if (!accepted.includes(CONNECTOR_OAUTH_SCOPES.read))
-    return { error: "This assistant didn't ask to read a care group." };
+  if (!accepted.includes(CONNECTOR_OAUTH_SCOPES.read)) return { refused: "noRead" };
   const mayWrite = accepted.includes(CONNECTOR_OAUTH_SCOPES.write);
   const granted = await connectorGrantService.grantGroups(
     { authUser },
@@ -386,8 +403,7 @@ export const submitConnectPage = async (
     },
   );
   if (isError(granted)) {
-    if (granted.code === "connectorGrantService:invalid")
-      return { error: "This assistant's request isn't valid." };
+    if (granted.code === "connectorGrantService:invalid") return { refused: "invalid" };
     if (String(granted.code).startsWith("connectorGrantService:")) return { error: granted.message };
     return granted;
   }
