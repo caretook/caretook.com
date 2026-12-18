@@ -88,17 +88,19 @@ const fillSignUp = async (password = "a long fictional passphrase", confirm = pa
 
 describe("an invite that can't be used", () => {
   // Every state's own words are invitePage.test.ts's; two states show the page wires them.
-  const CLOSED = ["expired", "unavailable"] as const;
-  const closedTitle = (state: (typeof CLOSED)[number]) => {
-    const view = inviteView({ state }, null);
+  const CLOSED = [{ state: "expired", kind: "link" }, { state: "unavailable" }] as const;
+  const closedTitle = (preview: (typeof CLOSED)[number]) => {
+    const view = inviteView(preview, null);
     return view.view === "closed" ? view.title : "";
   };
 
   test("each state says why in its own words, with no form", async () => {
-    for (const state of CLOSED) {
-      const device = await open({ "invite.preview": () => ({ state }) });
-      await expect.element(heading()).toHaveTextContent(closedTitle(state));
-      expect(document.querySelector<HTMLElement>("[data-invite-state]")?.dataset.inviteState).toBe(state);
+    for (const preview of CLOSED) {
+      const device = await open({ "invite.preview": () => preview });
+      await expect.element(heading()).toHaveTextContent(closedTitle(preview));
+      expect(document.querySelector<HTMLElement>("[data-invite-state]")?.dataset.inviteState).toBe(
+        preview.state,
+      );
       expect(document.querySelector("[data-invite-form]")).toBeNull();
       expect(document.querySelector("main")?.textContent).not.toMatch(/Grandma|Sam Okafor|example\.com/);
       await expect.element(page.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", SIGN_IN);
@@ -120,7 +122,10 @@ describe("an invite that can't be used", () => {
   });
 
   test("signed in, the link goes to Caretook instead", async () => {
-    await open({ "invite.preview": () => ({ state: "expired" }), ...signedIn("a@example.com") });
+    await open({
+      "invite.preview": () => ({ state: "expired", kind: "email" }),
+      ...signedIn("a@example.com"),
+    });
     await expect.element(page.getByRole("link", { name: "Go to Caretook" })).toHaveAttribute("href", "/app");
   });
 
