@@ -367,8 +367,9 @@ describe("the demo build's frame", () => {
       const { screen } = await openMarketing(path, { width });
       await expect.element(screen.getByRole("main").getByRole("textbox")).toBeVisible();
       expect(links(screen.getByRole("banner"))).toEqual([path, MARKETING_LINKS.mainSite]);
-      // The footer has them swapped.
-      expect(links(screen.getByRole("contentinfo"))).toEqual([MARKETING_LINKS.mainSite, path, ...legal]);
+      // The footer has them on the header's sides.
+      expect(links(screen.getByRole("contentinfo"))).toEqual([path, ...legal, MARKETING_LINKS.mainSite]);
+      const marks: Record<string, number> = {};
       for (const landmark of ["banner", "contentinfo"] as const) {
         const own = screen.getByRole(landmark).getByRole("link", { name: `${BRAND.name} Demo`, exact: true });
         const real = screen.getByRole(landmark).getByRole("link", { name: back, exact: true });
@@ -383,11 +384,14 @@ describe("the demo build's frame", () => {
         expect(realMark.right).toBeCloseTo(box.right, 0);
         expect(real.element().querySelector("[data-demo-ribbon]")).toBeNull();
         expect(box.height).toBeGreaterThanOrEqual(44);
-        // Beside the demo's logo, on the narrowest phone too: at its right in the header, its left in the footer.
+        // Beside the demo's logo, at its right, on the narrowest phone too.
         const ownBox = own.element().getBoundingClientRect();
         expect(box.top).toBe(ownBox.top);
-        expect(box.left > ownBox.left).toBe(landmark === "banner");
+        expect(box.left).toBeGreaterThan(ownBox.left);
+        marks[landmark] = realMark.width;
       }
+      // The footer's logos are smaller than the header's.
+      expect(marks.contentinfo).toBeLessThan(marks.banner!);
       expect(document.querySelector("header button")).toBeNull();
       expect(scrollsSideways()).toBe(false);
     },
