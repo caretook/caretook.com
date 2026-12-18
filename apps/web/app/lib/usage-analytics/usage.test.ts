@@ -1,0 +1,198 @@
+import type { UsageEvent } from "@caretook/data/domain";
+import type { SendOutcome } from "./usage";
+
+import { ORPCError } from "@orpc/client";
+import { describe, expect, it, vi } from "vitest";
+
+const api = vi.hoisted(() => ({ record: vi.fn() }));
+vi.mock("../core/rpc", () => ({ rpc: { usage: api } }));
+
+const { createRecorder, sendUsage, usageQueueKey, USAGE_QUEUE_MAX } = await import("./usage");
+
+const USER = "00000000-0000-4000-8000-0000000000aa";
+const KEY = usageQueueKey(USER);
+const GROUP = "00000000-0000-4000-8000-0000000000bb";
+
+const fakeStorage = (failWrites = false) => {
+  const store = new Map<string, string>();
+  return {
+    store,
+    getItem: (k: string) => store.get(k) ?? null,
+    setItem: (k: string, v: string) => {
+      if (failWrites) throw new DOMException("full", "QuotaExceededError");
+      store.set(k, v);
+    },
+    removeItem: (k: string) => void store.delete(k),
+  };
+};
+
+/** A sender answering each call with the next outcome (then "sent"), keeping every batch. */
+const fakeSend = (...outcomes: SendOutcome[]) => {
+  const batches: UsageEvent[][] = [];
+  const send = vi.fn((events: UsageEvent[]) => {
+    batches.push(events);
+    return Promise.resolve(outcomes.shift() ?? "sent");
+  });
+  return { send, batches };
+};
+
+const recorder = (
+  opts: {
+    send?: ReturnType<typeof fakeSend>["send"];
+    storage?: ReturnType<typeof fakeStorage>;
+    enabled?: boolean;
+  } = {},
+) => {
+  const storage = opts.storage ?? fakeStorage();
+  const send = opts.send ?? fakeSend().send;
+  const r = createRecorder({
+    userId: USER,
+    send,
+    storage,
+    now: () => new Date("2026-03-01T10:00:00.000Z"),
+    enabled: () => opts.enabled ?? true,
+    release: () => "dev",
+  });
+  return { r, storage, send };
+};
+
+const stored = (storage: ReturnType<typeof fakeStorage>) =>
+  JSON.parse(storage.store.get(KEY) ?? "[]") as UsageEvent[];
+
+const SCREENS = ["groups/timeline", "groups/todos", "settings"] as const;
+const open = (n: number) => ({ screen: SCREENS[n % SCREENS.length]! });
+
+describe("the recorder", () => {
+  it("records nothing while disabled", () => {
+    const { r, storage } = recorder({ enabled: false });
+    r.track("page.opened", open(1));
+    expect(r.size()).toBe(0);
+    expect(storage.store.has(KEY)).toBe(false);
+  });
+
+  it("never queues an event outside the catalog", () => {
+    const { r, storage } = recorder();
+    r.track("page.opened", open(1), "not-a-uuid");
+    r.track("page.opened", { screen: "groups/2" });
+    r.track("page.opened", open(1), GROUP);
+    expect(stored(storage)).toMatchObject([{ name: "page.opened", groupId: GROUP }]);
+  });
+
+  it("keeps the newest events past the cap", () => {
+    const { r, storage } = recorder();
+    for (let i = 0; i <= USAGE_QUEUE_MAX; i++) r.track("jot.command", { command: i === 0 ? "page" : "day" });
+    const kept = stored(storage);
+    expect(kept).toHaveLength(USAGE_QUEUE_MAX);
+    expect(kept.every((event) => event.name === "jot.command" && event.fields.command === "day")).toBe(true);
+  });
+
+  it("sends in batches of at most 50 until the queue is empty", async () => {
+    const { send, batches } = fakeSend();
+    const { r, storage } = recorder({ send });
+    for (let i = 0; i < 120; i++) r.track("page.opened", open(i));
+    await r.flush();
+    expect(batches.map((b) => b.length)).toEqual([50, 50, 20]);
+    expect(new Set(batches.flat().map((e) => e.id)).size).toBe(120);
+    expect(storage.store.has(KEY)).toBe(false);
+  });
+
+  it("keeps a batch to retry, then sends it with the same ids", async () => {
+    const { send, batches } = fakeSend("retry");
+    const { r } = recorder({ send });
+    r.track("page.opened", open(1));
+    r.track("page.opened", open(2));
+    await r.flush();
+    expect(r.size()).toBe(2);
+    await r.flush();
+    expect(batches).toHaveLength(2);
+    expect(batches[1]!.map((e) => e.id)).toEqual(batches[0]!.map((e) => e.id));
+    expect(r.size()).toBe(0);
+  });
+
+  it("drops a refused batch and goes on", async () => {
+    const { send, batches } = fakeSend("drop");
+    const { r } = recorder({ send });
+    for (let i = 0; i < 60; i++) r.track("page.opened", open(i));
+    await r.flush();
+    expect(batches.map((b) => b.length)).toEqual([50, 10]);
+    expect(r.size()).toBe(0);
+  });
+
+  it("keeps an event tracked during a send", async () => {
+    const answers: ((outcome: SendOutcome) => void)[] = [];
+    const batches: UsageEvent[][] = [];
+    const send = vi.fn(
+      (events: UsageEvent[]) =>
+        new Promise<SendOutcome>((resolve) => {
+          batches.push(events);
+          answers.push(resolve);
+        }),
+    );
+    const { r } = recorder({ send });
+    r.track("page.opened", open(1));
+    const flushed = r.flush();
+    await vi.waitFor(() => expect(answers).toHaveLength(1));
+    r.track("jot.command", { command: "day" });
+    answers[0]!("sent");
+    await vi.waitFor(() => expect(answers).toHaveLength(2));
+    expect(batches[1]!.map((e) => e.name)).toEqual(["jot.command"]);
+    answers[1]!("retry");
+    await flushed;
+    expect(r.size()).toBe(1);
+  });
+
+  it("sends from memory when storage refuses writes", async () => {
+    const { send, batches } = fakeSend();
+    const { r } = recorder({ send, storage: fakeStorage(true) });
+    r.track("page.opened", open(1));
+    await r.flush();
+    expect(batches.flat()).toHaveLength(1);
+  });
+
+  it("reads a malformed stored queue as empty", () => {
+    const storage = fakeStorage();
+    storage.store.set(KEY, "{not json");
+    const { r } = recorder({ storage });
+    expect(r.size()).toBe(0);
+    r.track("page.opened", open(1));
+    expect(stored(storage)).toHaveLength(1);
+  });
+
+  it("forgets the queue and its key", () => {
+    const { r, storage } = recorder();
+    r.track("page.opened", open(1));
+    r.forget();
+    expect(r.size()).toBe(0);
+    expect(storage.store.has(KEY)).toBe(false);
+  });
+});
+
+describe("sendUsage", () => {
+  const event = (): UsageEvent => ({
+    id: crypto.randomUUID(),
+    name: "page.opened",
+    at: "2026-03-01T10:00:00.000Z",
+    release: "dev",
+    fields: { screen: "groups/timeline" },
+  });
+  const outcome = (failure: unknown) => {
+    api.record.mockRejectedValueOnce(failure);
+    return sendUsage(USER)([event()]);
+  };
+
+  it("retries what may get through later and drops a refused batch", async () => {
+    await expect(outcome(new TypeError("Failed to fetch"))).resolves.toBe("retry");
+    await expect(outcome(new ORPCError("TOO_MANY_REQUESTS", { status: 429 }))).resolves.toBe("retry");
+    await expect(outcome(new ORPCError("UNAUTHORIZED", { status: 401 }))).resolves.toBe("retry");
+    await expect(outcome(new ORPCError("BAD_REQUEST", { status: 400 }))).resolves.toBe("drop");
+  });
+
+  it("sends as the user and maps success to sent", async () => {
+    api.record.mockResolvedValueOnce({ stored: 1 });
+    await expect(sendUsage(USER)([event()])).resolves.toBe("sent");
+    expect(api.record).toHaveBeenLastCalledWith(
+      expect.objectContaining({ events: [expect.objectContaining({ name: "page.opened" })] }),
+      expect.objectContaining({ context: { forUser: USER } }),
+    );
+  });
+});

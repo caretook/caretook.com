@@ -21,7 +21,12 @@ import { useSyncExternalStore } from "react";
  */
 export type FlagSpec = { description: string; production: boolean };
 
-export const FLAGS = {} satisfies Record<string, FlagSpec>;
+export const FLAGS = {
+  usageCounts: {
+    description: "Record usage counts (pages opened, Jot's funnel) for the /admin Usage page",
+    production: false,
+  },
+} satisfies Record<string, FlagSpec>;
 export type FlagName = keyof typeof FLAGS;
 
 export const FLAGS_KEY = "caretook:flags";
