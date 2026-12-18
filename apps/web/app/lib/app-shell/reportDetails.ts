@@ -13,7 +13,7 @@ import { recentErrorCodes } from "./recentErrors";
  * The commit this page was built from. A page the service worker kept names the
  * one it was cached from: its client files are the same, or it would be replaced.
  */
-const pageVersion = () => {
+export const pageVersion = () => {
   const meta = document.querySelector<HTMLMetaElement>(`meta[name="${APP_VERSION_META}"]`);
   const version = problemReportDetailsZSchema.shape.appVersion.safeParse(meta?.content);
   return version.success ? version.data : "unknown";

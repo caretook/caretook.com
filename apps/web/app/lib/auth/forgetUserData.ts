@@ -11,13 +11,15 @@ import { forgetToggles } from "../assistant/easyModeToggle";
 import { clearRecentActions } from "../app-shell/recentActions";
 import { forgetDeviceFiles } from "../documents/deviceFiles";
 import { forgetGroupKeys } from "../documents/groupKey";
+import { forgetUsageQueue } from "../usage/usage";
 import { clearChangesKept, pendingEntries } from "./keptChanges";
 
 /**
  * The forget list: everything a user leaves in this device's localStorage
  * besides the session itself: settings and calendar settings (pending changes
  * too), problem reports waiting to be sent or refused, last group, recent searches, recently viewed records, quick entry's recent lines and
- * tips panel, and easy-mode toggles; and, in memory, the recent actions and what
+ * tips panel, easy-mode toggles, and the usage events waiting to be sent
+ * (`forgetUsageQueue`, everyone's, whatever `keepPending` says); and, in memory, the recent actions and what
  * their Undos keep (`clearRecentActions`), and the groups' file keys
  * (`forgetGroupKeys`); and, in IndexedDB, the device's kept and waiting files
  * (`forgetDeviceFiles`, started here, its failure logged). Sign-out runs it (`wipeDevice`), and so does opening
@@ -51,6 +53,7 @@ export const forgetUserData = ({ keepPending }: { keepPending?: true | { of: str
   forgetRecentLines();
   forgetQuickEntryTips();
   forgetToggles();
+  forgetUsageQueue();
   clearRecentActions();
   forgetGroupKeys();
   const files = forgetDeviceFiles({ keepWaiting: keepPending }).catch((e: unknown) =>
