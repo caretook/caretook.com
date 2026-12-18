@@ -14,7 +14,7 @@ import { formString } from "~/lib/core/form";
 import { rpc } from "~/lib/core/rpc";
 import { textOf } from "~/lib/i18n/text";
 import { isNetworkError } from "~/lib/sync/networkError";
-import { appInviteView } from "./appInviteView";
+import { appInviteView, needsConsent } from "./appInviteView";
 import { AppInvitePage } from "./AppInvitePage";
 
 // /accounts/<slug>/invite/<token> (web only): the page an app's email invite
@@ -24,7 +24,10 @@ import { AppInvitePage } from "./AppInvitePage";
 // starts the app's sign-in with Caretook); an address with an account is told
 // to sign in, and comes back here. Signed in with the invite's address,
 // Continue accepts it and goes on to the app; as someone else, it says who,
-// with Sign out. An invite that can't be used says why, naming nobody.
+// with Sign out. An invite that can't be used says why, naming nobody. An
+// invite to a care group names it; an `admin` one also says it opens the group
+// in Caretook, and both steps go on only with the person's consent to what the
+// group shares (Caretook's own words), which they send.
 //
 // The page may be stale: someone may have signed in from another tab. Create
 // account asks first, and tells the server the page was shown to nobody, so
@@ -114,6 +117,9 @@ async function signUp(token: string, invite: UsableAppInvite, form: FormData): P
   const problem = newPasswordProblem(password, formString(form, "confirm"));
   if (problem) return { intent, error: problem };
   if (form.get("appTerms") !== "on") return { intent, error: textOf(auth)("appContinue.notTicked") };
+  const consent = needsConsent(invite);
+  if (consent && form.get("consent") !== "on")
+    return { intent, error: textOf(joining)("invite.tickToAgree") };
   const now = await cookieSession();
   if (now === "unknown") return { intent, error: authMessages.offline };
   // Someone signed in since: the page loads again to say who.
@@ -129,6 +135,7 @@ async function signUp(token: string, invite: UsableAppInvite, form: FormData): P
       email,
       password,
       appTerms: true,
+      ...(consent ? { consent: true as const } : {}),
       forNobody: true,
     });
   } catch (e) {
@@ -157,10 +164,17 @@ async function signUp(token: string, invite: UsableAppInvite, form: FormData): P
 }
 
 /** Continue: the invite accepted as the person the page was shown to, then the app. */
-async function accept(token: string, invite: UsableAppInvite, userId: string): Promise<ActionData> {
+async function accept(token: string, invite: UsableAppInvite, form: FormData): Promise<ActionData> {
   const intent = "continue";
+  const consent = needsConsent(invite);
+  if (consent && form.get("consent") !== "on")
+    return { intent, error: textOf(joining)("invite.tickToAgree") };
+  const userId = formString(form, "userId");
   try {
-    await rpc.app.invite.accept({ token }, { context: { forUser: userId } });
+    await rpc.app.invite.accept(
+      { token, ...(consent ? { consent: true as const } : {}) },
+      { context: { forUser: userId } },
+    );
   } catch (e) {
     // Someone else since, or it changed: the page loads again to say what now.
     if (isSignedOut(e)) {
@@ -182,7 +196,7 @@ export async function clientAction({ request, params }: Route.ClientActionArgs):
   const invite = shown.get(token);
   if (!invite) return { intent, error: authMessages.failed };
   if (intent === "signUp") return signUp(token, invite, form);
-  if (intent === "continue") return accept(token, invite, formString(form, "userId"));
+  if (intent === "continue") return accept(token, invite, form);
   return { intent, error: authMessages.failed };
 }
 
