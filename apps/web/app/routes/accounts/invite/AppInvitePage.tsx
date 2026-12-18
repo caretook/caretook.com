@@ -1,4 +1,4 @@
-import type { AppInviteView, InviteApp } from "./appInviteView";
+import type { AppInviteView, UsableAppInvite } from "./appInviteView";
 
 import { auth, joining } from "@caretook/data/i18n";
 import { INVITE_TTL_DAYS } from "@caretook/data/schema";
@@ -10,7 +10,8 @@ import { useSubmitOnce } from "~/lib/auth/useSubmitOnce";
 import { RichText } from "~/lib/i18n/RichText";
 import { useText } from "~/lib/i18n/useText";
 import { AuthCard, ErrorMessage, StatusMessage } from "../../account/AuthCard";
-import { AppInviteSignUp } from "./AppInviteSignUp";
+import { AppInviteSignUp, ConsentBox } from "./AppInviteSignUp";
+import { needsConsent } from "./appInviteView";
 
 type Action = { intent: string; error?: string; exists?: boolean; made?: boolean; going?: boolean };
 
@@ -99,17 +100,17 @@ export function AppInvitePage({
   if (view.view === "continue") {
     return (
       <AuthCard title={t("appContinue.heading", { app: app.name })} app={app}>
-        <Invited app={app} sender={invite.senderName} />
+        <Invited invite={invite} />
         <p className="text-muted text-sm">
           {t("appInvite.signedInAs", { email: user?.email ?? invite.email })}
         </p>
-        {going || <ContinueForm userId={user?.id} error={action?.error} />}
+        {going || <ContinueForm userId={user?.id} consent={needsConsent(invite)} error={action?.error} />}
       </AuthCard>
     );
   }
   return (
     <AuthCard title={t("appInvite.heading", { app: app.name })} app={app}>
-      <Invited app={app} sender={invite.senderName} />
+      <Invited invite={invite} />
       {going ||
         (action?.exists ? (
           <>
@@ -127,21 +128,54 @@ export function AppInvitePage({
   );
 }
 
-/** "Avery invited you to Harbor Notes." */
-function Invited({ app, sender }: { app: InviteApp; sender: string | null }) {
+/**
+ * "Avery invited you to Harbor Notes.", or to a care group: "… to the care
+ * group Edie's care in Harbor Notes.", and for an admin that it opens the
+ * group in Caretook too.
+ */
+function Invited({ invite }: { invite: UsableAppInvite }) {
   const t = useText(auth);
-  const name = sender?.trim();
+  const { app, group } = invite;
+  const sender = invite.senderName?.trim();
+  if (!group) {
+    return (
+      <p className="text-sm">
+        {sender
+          ? t("appInvite.invitedBy", { sender, app: app.name })
+          : t("appInvite.invited", { app: app.name })}
+      </p>
+    );
+  }
+  const names = { group: group.name, app: app.name };
   return (
-    <p className="text-sm">
-      {name
-        ? t("appInvite.invitedBy", { sender: name, app: app.name })
-        : t("appInvite.invited", { app: app.name })}
-    </p>
+    <>
+      <p className="text-sm">
+        {sender
+          ? t("appInvite.invitedToGroupBy", { sender, ...names })
+          : t("appInvite.invitedToGroup", names)}
+      </p>
+      {needsConsent(invite) && (
+        <p data-opens-caretook="" className="text-sm">
+          {t("appInvite.opensCaretook")}
+        </p>
+      )}
+    </>
   );
 }
 
-/** Continue: accepts the invite as the person the page was shown to (`userId`), then goes to the app. */
-function ContinueForm({ userId = "", error }: { userId?: string; error?: string }) {
+/**
+ * Continue: accepts the invite as the person the page was shown to
+ * (`userId`), then goes to the app; with their consent when it asks one.
+ */
+function ContinueForm({
+  userId = "",
+  consent,
+  error,
+}: {
+  userId?: string;
+  consent: boolean;
+  error?: string;
+}) {
   const submitOnce = useSubmitOnce();
   const t = useText(auth);
   const busy = useNavigation().state !== "idle";
@@ -149,6 +183,7 @@ function ContinueForm({ userId = "", error }: { userId?: string; error?: string 
     <Form method="post" onSubmit={submitOnce} className="space-y-3" data-invite-form="continue">
       <input type="hidden" name="intent" value="continue" />
       <input type="hidden" name="userId" value={userId} />
+      {consent && <ConsentBox />}
       {error && <ErrorMessage>{error}</ErrorMessage>}
       <Button type="submit" variant="primary" block busy={busy} busyLabel={t("appContinue.continuing")}>
         {t("appContinue.continue")}

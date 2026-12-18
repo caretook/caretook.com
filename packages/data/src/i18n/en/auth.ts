@@ -41,6 +41,12 @@ export const auth = defineNamespace("auth", {
     heading: "Make your account for {{app}}",
     invitedBy: "{{sender}} invited you to {{app}}.",
     invited: "You’re invited to {{app}}.",
+    // An invite to a care group, which the group's owner or admin sent from the app.
+    invitedToGroupBy: "{{sender}} invited you to the care group {{group}} in {{app}}.",
+    invitedToGroup: "You’re invited to the care group {{group}} in {{app}}.",
+    // An admin invite: the person agrees to what the group shares (consents.join) before joining.
+    opensCaretook:
+      "You’re invited as an admin, so this also opens the group in Caretook, where you’ll see the care recipient’s health information and can manage the group.",
     addressHelp:
       "The invite was sent to this address. You’re making a Caretook account: it signs you in to {{app}}.",
     createAccount: "Create account",
