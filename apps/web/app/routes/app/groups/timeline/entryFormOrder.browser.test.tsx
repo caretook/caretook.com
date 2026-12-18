@@ -17,8 +17,8 @@ const open = (url: string, width?: number) =>
 
 /** Which field a focused element belongs to. */
 const fieldOf = (el: Element) => {
-  if (el.getAttribute("role") === "spinbutton" || el.getAttribute("aria-label") === "Choose date")
-    return "when";
+  // The date field's segments, zone and calendar button are all one field.
+  if (el.closest(".fieldset")?.querySelector("[role=spinbutton]")) return "when";
   if (el.getAttribute("aria-label") === "Clear rating") return "severity";
   return el.getAttribute("name") ?? el.outerHTML.slice(0, 80);
 };
