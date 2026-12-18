@@ -71,9 +71,13 @@ const view = () => document.querySelector("[role=dialog] [data-document-view]");
 const opened = () => found(() => panel()?.contains(document.activeElement) && view());
 const asked = () => page.getByRole("heading", { name: "Discard changes?" });
 
-const open = async (entry: { id: string }, url = editUrl(entry.id)) => {
+const open = async (
+  entry: { id: string },
+  url = editUrl(entry.id),
+  files: readonly SeededDocument[] = [FILE, NOTE_FILE],
+) => {
   const store = newDocumentStore();
-  for (const file of [FILE, NOTE_FILE]) store.documents.push(await sealDocument(store, file));
+  for (const file of files) store.documents.push(await sealDocument(store, file));
   store.entries = [{ id: SYMPTOM.id, createdBy: TEST_USER.id }];
   const calls = apiCalls();
   let push = async () => {};
@@ -124,6 +128,23 @@ describe("a symptom's edit sheet", () => {
     await userEvent.keyboard("{Escape}");
     await expect.poll(device.location).toBe(TIMELINE_URL);
     expect(document.querySelector("dialog[open]")).toBeNull();
+  });
+
+  test("the Files title starts where the form's labels do, with and without files", async () => {
+    await open(SYMPTOM, editUrl(SYMPTOM.id), []);
+    const offset = () => {
+      const title = document.getElementById(band()?.getAttribute("aria-labelledby") ?? "");
+      const name = panel()?.querySelector("[name=symptomName]");
+      return title && name && title.getBoundingClientRect().left - name.getBoundingClientRect().left;
+    };
+    const field = await found(() => band()?.querySelector<HTMLInputElement>("input[type=file]"));
+    expect(offset()).toBeCloseTo(0, 0);
+    const chosen = new DataTransfer();
+    chosen.items.add(new File([await drawnJpeg(640, 400)], "arm.jpg", { type: "image/jpeg" }));
+    field.files = chosen.files;
+    field.dispatchEvent(new Event("change", { bubbles: true }));
+    await found(toggle);
+    expect(offset()).toBeCloseTo(0, 0);
   });
 
   test("with the name changed and not saved, a tap on a file asks to discard", async () => {
