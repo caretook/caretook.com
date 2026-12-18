@@ -62,7 +62,7 @@ export const USAGE_EVENT_FIELDS = {
       .array(jotKind)
       .min(1)
       .max(JOT_KINDS.length)
-      .refine((kinds) => new Set(kinds).size === kinds.length, "Each kind once"),
+      .refine((kinds) => new Set(kinds).size === kinds.length),
     kindChanged: z.boolean(),
     noteFallback: z.boolean(),
     seconds,
