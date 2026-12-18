@@ -75,7 +75,7 @@ const isId = (value: unknown): value is string | number =>
   typeof value === "string" || (typeof value === "number" && Number.isFinite(value));
 
 /** The issues of a Zod error or an AppError's meta, as `{ path, message }`. */
-const issuesOf = (raw: unknown) =>
+export const issuesOf = (raw: unknown) =>
   Array.isArray(raw)
     ? raw.filter(isObject).map((issue) => ({
         path: Array.isArray(issue.path)
