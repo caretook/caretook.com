@@ -16,6 +16,7 @@ import { publicForms } from "./marketing/publicForms";
 import { search } from "./search/search";
 import { sync } from "./sync";
 import { timeline } from "./timeline/timeline";
+import { usage } from "./usage/usage";
 
 export const router = {
   me,
@@ -35,5 +36,6 @@ export const router = {
   calendars,
   documents,
   problemReports,
+  usage,
 };
 export type Router = typeof router;
