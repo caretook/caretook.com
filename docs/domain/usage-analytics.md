@@ -1,0 +1,15 @@
+# Usage analytics
+
+First-party counts of what people do in the app (pages opened, Jot's funnel), reported to staff on `/admin/usage`. No health data, no third party: events carry kinds, counts and buckets, never text, labels or names. Behind the `usageCounts` [flag](feature-flags.md) (off in production) until the switch-on work in `usage-analytics-2`.
+
+- **The catalog** (`@caretook/data/domain`, `domain/admin/usageEvents.ts`, client-safe): `USAGE_EVENT_FIELDS` names every event and its fields' Zod schema; `usageEventZSchema` is one event, `usageBatchZSchema` a batch of at most `USAGE_BATCH_MAX` (50). An event outside the catalog, or a field outside its event's, is refused. Never add a free-text field.
+- **The table** (`usage_event`, `db/schema/admin/`): one row per event, keyed by the device's own event id, so a resent batch counts once. Written only by `usageEventService.record`, always for the caller: an event over `USAGE_MAX_AGE_DAYS` (30) old is dropped, one from the future is stored at now, and a group the caller isn't in is stored as none.
+- **The record call** (`usage.record`, any signed-in user, the default per-user rate limit): takes a batch for the caller.
+- **The device recorder** (`lib/usage-analytics/usage.ts`): `track(name, fields, groupId?)` queues an event (no-op while the flag is off; one failing the catalog is discarded, never sent) in `localStorage` per user, at most 200; `startUsage(userId)` sends batches at start, every 30 s while online, on `online` and when the page is hidden. A failed send keeps the batch on a network error, 429, 401 or 5xx and drops it on any other refusal. Sign-out forgets the queue.
+- **The report** (`admin.usage.summary`, staff with `usage.read`; `usageReportService.summary`): for 7, 30 or 90 days, active people and groups, by day, by event, by screen, and Jot's funnel. The page is `/admin/usage` ([admin](admin.md)).
+
+## Adding an event
+
+1. Add it and its fields to `USAGE_EVENT_FIELDS` (kinds, enums, buckets; nothing typed by a person).
+2. Call `track` where it happens, with the group id when there is one.
+3. Add its numbers to the report and the Usage page if staff need them.
