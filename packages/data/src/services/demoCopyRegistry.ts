@@ -429,6 +429,7 @@ export const DEMO_COPY_REGISTRY: Readonly<Record<string, CopyRule>> = {
   google_calendar_connection: skip("Google Calendar (none in the demo)"),
   google_oauth_state: skip("a Google sign-in in progress (none in the demo)"),
   member_calendar_setting: skip("a member's calendar feed and reminders (none in the demo)"),
+  app_invite: skip("invites through an app (no apps in the demo)"),
   registered_app_group: skip("apps turned on for a group (no apps in the demo)"),
   registered_app_member: skip("roles in an app (no apps in the demo)"),
   reminder_override: skip("a member's own reminder choices (no reminders in the demo)"),

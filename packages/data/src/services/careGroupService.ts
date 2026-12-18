@@ -5,6 +5,7 @@ import { and, eq, inArray, isNotNull, isNull, like, or, sql } from "drizzle-orm"
 import { DEFAULT_PAGE_SIZE, isOwnerRole, SYSTEM_USER } from "../constants";
 import { dbMayFail, txOrDb, withTransaction } from "../db";
 import {
+  appInviteSchema,
   careGroupInviteSchema,
   careGroupJoinRequestSchema,
   careGroupSchema,
@@ -136,6 +137,12 @@ const skipGroupMail = (tx: Tx, groupId: string) =>
       like(outbox.idempotencyKey, `groupInvite:${id}:%`),
       like(outbox.idempotencyKey, `ownerInvite:${id}:%`),
     ]);
+    // Invites to the group from an app are keyed `appInvite:<inviteId>:<tokenHash>`.
+    const appInvites = await db
+      .select({ id: appInviteSchema.id })
+      .from(appInviteSchema)
+      .where(eq(appInviteSchema.groupId, groupId));
+    const appInviteKeys = appInvites.map(({ id }) => like(outbox.idempotencyKey, `appInvite:${id}:%`));
     // Join mail is keyed `<kind>:<requestId>:<userId>`; a decline links only to `/app`.
     const requests = await db
       .select({ id: careGroupJoinRequestSchema.id })
@@ -170,6 +177,7 @@ const skipGroupMail = (tx: Tx, groupId: string) =>
             like(outbox.idempotencyKey, `reminder:%:${groupId}:%`),
             sql`position(${`/app/groups/${groupId}`} in ${outbox.text}) > 0`,
             ...inviteKeys,
+            ...appInviteKeys,
             ...joinKeys,
           ),
         ),

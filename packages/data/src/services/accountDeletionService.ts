@@ -2,7 +2,7 @@ import type { SQL, SQLWrapper } from "drizzle-orm";
 import type { Tx } from "../db";
 import type { ServiceContext } from "./types";
 
-import { and, eq, inArray, isNull, ne, not, notInArray, or, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, ne, not, notInArray, or, sql } from "drizzle-orm";
 import { alias, union } from "drizzle-orm/pg-core";
 import { OWNER_ROLES, SYSTEM_USER } from "../constants";
 import { dbMayFail, txOrDb, withTransaction } from "../db";
@@ -133,7 +133,7 @@ const UUID_SQL = sql.raw("'[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}'");
 
 /**
  * The groups an outbox row may be about, from every id its key and text
- * carry: a group's own, an invite's or a join request's. At least what
+ * carry: a group's own, an invite's (from an app too) or a join request's. At least what
  * deleting a group takes as its mail (`skipGroupMail`), as a lateral `about`.
  */
 const aboutGroups = sql`(
@@ -143,12 +143,14 @@ const aboutGroups = sql`(
     SELECT g.id AS group_id FROM ${careGroupSchema} g WHERE g.id = ref.id[1]::uuid
     UNION ALL SELECT i.group_id FROM ${invite} i WHERE i.id = ref.id[1]::uuid
     UNION ALL SELECT r.group_id FROM ${request} r WHERE r.id = ref.id[1]::uuid
+    UNION ALL SELECT ai.group_id FROM ${appInvite} ai WHERE ai.id = ref.id[1]::uuid AND ai.group_id IS NOT NULL
   ) named
 ) about`;
 
 /**
- * The groups the deletion writes in: theirs, those with an invite or a join
- * request that names them, and those their waiting mail is about.
+ * The groups the deletion writes in: theirs, those with an invite (from an
+ * app too) or a join request that names them, and those their waiting mail is
+ * about.
  */
 const touchedGroups = ({ id, emailKey }: { id: string; emailKey: string }, tx: Tx) =>
   union(
@@ -161,6 +163,15 @@ const touchedGroups = ({ id, emailKey }: { id: string; emailKey: string }, tx: T
       .select({ id: request.groupId })
       .from(request)
       .where(or(eq(request.userId, id), eq(request.decidedBy, id))),
+    tx
+      .select({ id: sql<string>`${appInvite.groupId}` })
+      .from(appInvite)
+      .where(
+        and(
+          isNotNull(appInvite.groupId),
+          or(appInvitesTo(emailKey), eq(appInvite.acceptedBy, id), eq(appInvite.sentBy, id)),
+        ),
+      ),
     tx
       .select({ id: sql<string>`about.group_id` })
       .from(outbox)
@@ -342,15 +353,21 @@ const clearExactAddress = async (email: string, tx: Tx) => {
 /**
  * What's kept by the account's address rather than its id, so nothing cascades
  * it: invites (app invites too), mail, pending links and codes, and what
- * `clearExactAddress` names. Group invites and waiting mail only of the groups `held`.
+ * `clearExactAddress` names. Invites to a group (from an app too) and waiting
+ * mail only of the groups `held`.
  */
 const clearAddress = async (account: Account, held: string[], tx: Tx) => {
   const invites = await dbFails(() =>
     tx.delete(invite).where(and(invitesTo(account.emailKey), inArray(invite.groupId, held))),
   );
   if (isError(invites)) return invites;
-  // App invites belong to no group: all of them go.
-  const appInvites = await dbFails(() => tx.delete(appInvite).where(appInvitesTo(account.emailKey)));
+  const appInvites = await dbFails(() =>
+    tx
+      .delete(appInvite)
+      .where(
+        and(appInvitesTo(account.emailKey), or(isNull(appInvite.groupId), inArray(appInvite.groupId, held))),
+      ),
+  );
   if (isError(appInvites)) return appInvites;
   const mail = await emptyMail(account.emailKey, held, tx);
   if (isError(mail)) return mail;
