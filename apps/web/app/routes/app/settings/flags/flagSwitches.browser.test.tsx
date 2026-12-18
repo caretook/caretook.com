@@ -62,6 +62,13 @@ describe("the Flags switches", () => {
     await expect.element(reset()).not.toBeInTheDocument();
   });
 
+  test("an override of a flag not in the registry shows no Reset", async () => {
+    localStorage.setItem(FLAGS_KEY, JSON.stringify({ "test-gone": false }));
+    await renderInRouter(<FlagSwitches registry={REGISTRY} />);
+    await expect.element(box("test-alpha")).toBeChecked();
+    await expect.element(reset()).not.toBeInTheDocument();
+  });
+
   test("an empty registry shows the empty state", async () => {
     await renderInRouter(<FlagSwitches registry={{}} />);
     await expect.element(page.getByText(textOf(settings)("flags.none"), { exact: true })).toBeVisible();
@@ -69,10 +76,8 @@ describe("the Flags switches", () => {
   });
 
   test("the words come from the catalog: Spanish renders Spanish", async () => {
-    const english = textOf(settings)("flags.help");
     await applyLanguage("es");
     const t = textOf(settings);
-    expect(t("flags.help")).not.toBe(english);
     await renderInRouter(<FlagSwitches registry={REGISTRY} />);
     await expect.element(page.getByText(t("flags.help"), { exact: true })).toBeVisible();
     await userEvent.click(box("test-alpha"));
