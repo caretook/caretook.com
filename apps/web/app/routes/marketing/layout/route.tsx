@@ -4,6 +4,7 @@ import { Outlet, useLocation } from "react-router";
 import { BUILD_APP_ENV, isDemoBuild } from "~/lib/marketing/noindex";
 import { WaitlistDialog } from "../home/WaitlistDialog";
 import { resolveSiteUrl } from "../site/meta";
+import { readSupportLink } from "../site/support";
 import { MarketingAnalytics } from "./MarketingAnalytics";
 import { MarketingFooter } from "./MarketingFooter";
 import { MarketingHeader } from "./MarketingHeader";
@@ -21,8 +22,12 @@ import { WaitlistLinkContext } from "./waitlistLink";
 
 // The canonical origin for meta tags, sitemap and robots: APP_URL, read on
 // the server (at prerender), so client navigations reuse the same value.
+// The support link is read the same way.
 export function loader() {
-  return { siteUrl: resolveSiteUrl(process.env.APP_URL) };
+  return {
+    siteUrl: resolveSiteUrl(process.env.APP_URL),
+    supportLink: readSupportLink(process.env.SUPPORT_PAYMENT_LINK),
+  };
 }
 
 // It never changes, so nothing asks the server for it again: closing the
