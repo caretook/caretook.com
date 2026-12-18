@@ -11,7 +11,7 @@ import { forgetToggles } from "../assistant/easyModeToggle";
 import { clearRecentActions } from "../app-shell/recentActions";
 import { forgetDeviceFiles } from "../documents/deviceFiles";
 import { forgetGroupKeys } from "../documents/groupKey";
-import { forgetUsageQueue } from "../usage/usage";
+import { forgetUsageQueue } from "../usage-analytics/usage";
 import { clearChangesKept, pendingEntries } from "./keptChanges";
 
 /**
