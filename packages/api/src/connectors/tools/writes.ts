@@ -79,9 +79,16 @@ const shapeOf = <S extends z.ZodRawShape & { type: unknown }>(schema: { shape: S
   return rest;
 };
 
-/** The member's units, for the preview's wording (the readings themselves are canonical). */
+/**
+ * The member's units, for the preview's wording (the readings themselves are
+ * canonical). Read in the caller's transaction when it has one (an import's),
+ * so a record doesn't take a second connection.
+ */
 const unitsOf = async (ctx: ToolContext) => {
-  const me = await userModel.getWholeById(ctx.authUser.id, { authUser: SYSTEM_USER });
+  const me = await userModel.getWholeById(ctx.authUser.id, {
+    authUser: SYSTEM_USER,
+    ...(ctx.tx ? { tx: ctx.tx } : {}),
+  });
   return isError(me) ? me : resolveUnits(me?.preferences);
 };
 
