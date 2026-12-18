@@ -38,8 +38,6 @@ import { UserLimitReached } from "./table";
 // stable. Logs hold codes, the endpoint (`procedure`) and the actor, never
 // bodies or values.
 
-export { APP_API_IP_LIMIT, APP_API_RATE_LIMIT } from "./limits";
-
 /** The API's error codes, with their status and message. */
 export const APP_API_CODES = {
   badRequest: { status: 400, message: "The request is malformed or its input is invalid" },
