@@ -439,6 +439,7 @@ export const CALL_LIMITS: Record<string, CallEntry> = {
     unlimited: "two indexed reads by slug, cached a day",
   },
   "/accounts/:slug/continue": { kind: "connector", limits: ["ip.signedInCeiling", "user.default"] },
+  "/accounts/:slug/groups": signedIn,
   "/accounts/:slug/invite/:token": {
     kind: "public",
     limits: [],

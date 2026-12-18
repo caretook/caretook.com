@@ -14,8 +14,10 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import { userSchema } from "../auth/user";
+import { careGroupSchema } from "../care-groups/careGroup";
 import { audits, enumCheck, id, timestamps } from "../core/columns";
 import { registeredAppSchema } from "./registeredApp";
+import { APP_RESERVED_ROLES, APP_ROLE_PATTERN } from "./registeredAppGroup";
 
 export const APP_INVITE_STATUSES = ["pending", "accepted", "revoked"] as const;
 export type AppInviteStatus = (typeof APP_INVITE_STATUSES)[number];
@@ -29,6 +31,12 @@ const timestampColumn = (name: string) =>
 // as `pending`. The system's only (see PERMISSIONS): appInviteService is the
 // one way in. The sender and the accepter go blank with their accounts; the
 // invite goes with its app.
+//
+// An invite to a care group (`group_id`) gives its `role` there on accepting:
+// `admin` a membership of the group in Caretook, any other an app role. An
+// `admin` one keeps when its sender attested and to which words
+// (`attested_at`, `attested_version`), copied into the joiner's consent. It
+// goes with the group.
 export const appInviteSchema = pgTable(
   "app_invite",
   {
@@ -44,20 +52,38 @@ export const appInviteSchema = pgTable(
     sentBy: uuid("sent_by").references(() => userSchema.id, { onDelete: "set null" }),
     acceptedBy: uuid("accepted_by").references(() => userSchema.id, { onDelete: "set null" }),
     respondedAt: timestampColumn("responded_at"),
+    groupId: uuid("group_id").references(() => careGroupSchema.id, { onDelete: "cascade" }),
+    role: text("role"),
+    attestedAt: timestampColumn("attested_at"),
+    attestedVersion: text("attested_version"),
     ...timestamps,
     ...audits,
   },
   (t) => [
-    // One waiting invite per address per app.
+    // One waiting invite per address per app, and one per address per app and group.
     uniqueIndex("app_invite_pending_unique")
       .on(t.appId, t.email)
-      .where(sql`${t.status} = 'pending'`),
+      .where(sql`${t.status} = 'pending' AND ${t.groupId} IS NULL`),
+    uniqueIndex("app_invite_group_pending_unique")
+      .on(t.appId, t.groupId, t.email)
+      .where(sql`${t.status} = 'pending' AND ${t.groupId} IS NOT NULL`),
+    // A group's deletion cascades by it.
+    index("app_invite_group_idx").on(t.groupId),
     index("app_invite_app_idx").on(t.appId, t.createdAt),
     index("app_invite_email_idx").on(t.email),
     // An account's deletion sets these null.
     index("app_invite_sent_by_idx").on(t.sentBy),
     index("app_invite_accepted_by_idx").on(t.acceptedBy),
     enumCheck("app_invite_status_check", t.status, APP_INVITE_STATUSES),
+    // A group and a role come together; a role is `admin` or the app's own
+    // (never `owner`); an `admin` one is attested.
+    check(
+      "app_invite_group_role_check",
+      sql`(${t.groupId} IS NULL) = (${t.role} IS NULL)
+        AND (${t.role} IS NULL OR ${t.role} = 'admin' OR (${t.role} ~ ${sql.raw(`'${APP_ROLE_PATTERN.source}'`)}
+          AND ${t.role} NOT IN (${sql.raw(APP_RESERVED_ROLES.map((role) => `'${role}'`).join(", "))})))
+        AND (${t.role} IS DISTINCT FROM 'admin' OR (${t.attestedAt} IS NOT NULL AND ${t.attestedVersion} IS NOT NULL))`,
+    ),
   ],
 );
 
