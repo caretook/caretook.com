@@ -4,7 +4,7 @@ import type { RefObject } from "react";
 import type { Location, NavigateOptions } from "react-router";
 import type { QuickEntryReads } from "./useQuickEntryReads";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router";
 import { parseQuickEntry, symptomKey } from "@caretook/data/schema";
 import { jot } from "@caretook/data/i18n";
@@ -53,6 +53,8 @@ import { commandTarget } from "./quickEntryText";
 import { closeQuickEntry } from "~/lib/assistant/quickEntryOpen";
 import { pageContextFor, readCommand } from "@caretook/data/domain";
 import { actionPreview } from "@caretook/data/schema";
+import { track } from "~/lib/usage-analytics/usage";
+import { jotAbandoned, jotSaved } from "./jotUsage";
 
 /** Where quick entry's Undo is shown (`PassUndoStatus`'s `place`): in the box, under what was saved. */
 export const QUICK_ENTRY_UNDO = "quickEntry";
@@ -105,6 +107,13 @@ export function useQuickEntry({
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
   const [announcement, setAnnouncement] = useState("");
+  // The line's usage: when it last went from empty to typed (null while empty), and whether it was
+  // handed on (an editor opened) rather than left. One object for the box's life, so its unmount reads the last.
+  const typing = useRef<{ startedAt: number | null; handedOn: boolean; plain: boolean }>({
+    startedAt: null,
+    handedOn: false,
+    plain: false,
+  });
 
   const timeZone = group.recipient?.timeZone ?? deviceZone();
   // The provider's or medication's page the box is on (none on the timeline): what a line naming none is about.
@@ -233,11 +242,30 @@ export function useQuickEntry({
     return () => clearTimeout(timer);
   }, [spoken]);
 
-  const setText = useCallback((value: string) => {
-    setTextState(value);
-    setErrors(new Map());
-    setStatus("");
-  }, []);
+  const setText = useCallback(
+    (value: string) => {
+      const line = typing.current;
+      if (!value.trim()) line.startedAt = null;
+      else line.startedAt ??= Date.now();
+      line.handedOn = false;
+      line.plain = plain;
+      setTextState(value);
+      setErrors(new Map());
+      setStatus("");
+    },
+    [plain],
+  );
+
+  // Closed with a line typed and neither saved, run nor handed to an editor: abandoned, once. The sheet's box
+  // unmounts as it closes; the timeline's as its page is left.
+  useEffect(() => {
+    const line = typing.current;
+    return () => {
+      if (line.startedAt === null || line.handedOn) return;
+      track("jot.abandoned", jotAbandoned({ ...line, startedAt: line.startedAt, now: Date.now() }), groupId);
+      line.startedAt = null;
+    };
+  }, [groupId]);
 
   /** A due pass in one tap: Given all now, with Undo in the box. */
   const givePass = (pass: DuePass) => {
@@ -246,6 +274,7 @@ export function useQuickEntry({
   };
 
   const reset = () => {
+    typing.current.startedAt = null;
     setTextState("");
     setChosen(new Map());
     setRemoved(new Set());
@@ -344,6 +373,7 @@ export function useQuickEntry({
   const go = async () => {
     const target = readCommand(text, { now: new Date(), timeZone: localTimeZone() });
     if (!target || (target.kind === "day" && target.ahead)) return;
+    track("jot.command", { command: target.kind }, groupId);
     reset();
     setStatus("");
     await runCommand(target, { groupId, pathname, search, navigate });
@@ -363,8 +393,18 @@ export function useQuickEntry({
     try {
       // The first provider event opens as a draft; everything else is written first, as one batch.
       const { draft, rest } = draftCardOf(cards);
+      const startedAt = typing.current.startedAt;
       const saved = rest.length ? await write(rest) : { ids: [], todos: 0, typed: [] };
       if (saved) {
+        // A lone draft wrote nothing: it is saved, if at all, on its own page.
+        if (rest.length) {
+          const now = Date.now();
+          track(
+            "jot.saved",
+            jotSaved({ plain, cards: rest, chosen, startedAt: startedAt ?? now, now }),
+            groupId,
+          );
+        }
         recordLine(
           group.userId,
           groupId,
@@ -401,10 +441,17 @@ export function useQuickEntry({
     }
   };
 
+  /** The card's editor is opening: what's typed is handed on there, not left. */
+  const editOpened = (card: QuickEntryCard) => {
+    typing.current.handedOn = true;
+    track("jot.editOpened", { kind: card.reading.kind }, groupId);
+  };
+
   const edit = async (card: QuickEntryCard) => {
     // A provider event is finished on the new-event page, a new medication or provider on its Add sheet: Edit opens it there, writing nothing.
     if (isDraftReading(card.reading) || card.reading.newItem) {
       if (card.blocking.length) return;
+      editOpened(card);
       if (opensEntryPage([{ ...card, opensDraft: true }])) beginLanding(field.current);
       remove(card);
       await openDraft(card);
@@ -422,10 +469,12 @@ export function useQuickEntry({
         if (!id) releaseLanding(field.current);
       }
       if (!id) return;
+      editOpened(card);
       remove(card);
       await openPage(appUrls.entry(groupId, id));
       return;
     }
+    editOpened(card);
     remove(card);
     await navigate(target.to, { state: target.state, preventScrollReset: keepsScroll(pathname, target.to) });
   };
