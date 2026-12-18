@@ -1,4 +1,4 @@
-import type { AppError, AuthUser, ConnectorScope, GroupRoleName, VerifiedGroup } from "@caretook/data";
+import type { AppError, AuthUser, ConnectorScope, GroupRoleName, Tx, VerifiedGroup } from "@caretook/data";
 
 import { z } from "zod";
 
@@ -25,6 +25,8 @@ export type ToolContext = {
   origin?: string;
   /** Every group the connection reaches, as verified for this call (for `list_groups`). */
   connectionGroups?: readonly VerifiedGroup[];
+  /** The transaction the tool's services run in, when its caller holds one. */
+  tx?: Tx;
 };
 
 /** A tool's answer: a short text rendering for the model, and the same as data. */
@@ -46,6 +48,8 @@ export type Tool<I extends z.ZodType = z.ZodType> = {
   /** `read` tools are listed for every grant; `readWrite` ones only for a grant that may write. */
   scope: ConnectorScope;
   input: I;
+  /** What `tools/list` describes in place of `input`, when the caller is told something other than what a call checks. */
+  listedInput?: z.ZodType;
   annotations: ToolAnnotations;
   /**
    * Answers for the whole connection, not one group: it takes no `group`
@@ -88,6 +92,6 @@ export const describeTool = (tool: Tool) => ({
   name: tool.name,
   title: tool.title,
   description: tool.description,
-  inputSchema: inputJsonSchema(tool.input),
+  inputSchema: inputJsonSchema(tool.listedInput ?? tool.input),
   annotations: { title: tool.title, ...tool.annotations },
 });

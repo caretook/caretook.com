@@ -11,7 +11,7 @@ A member connects their own assistant to **the care groups they tick**: it reads
 
 ## Consent (`/connect`)
 
-- Authorize sends to `/connect?…&sig=…` (signed, 10 min); signed out: sign-in.
+- Authorize sends to `/connect?…&sig=…` (signed, 10 min) or sign-in.
 - `ConnectConsent.tsx`: client and redirect host, a tick per group with the switch on (a lone one is), its scope by role, the consent checkbox (`CONNECTOR_CONSENT_TEXT`, `_VERSION`; new words, new version, hash-pinned), Connect (a tick and the box), Cancel. None on: the off groups, an ask button (non-owners) or Assistants' link.
 - **Server side** (`submitConnectPage`): `forUser` must be the session's. Refusals: `connectPage.refused` keys; a service's message as is. `groupId`s, a `scope:<groupId>` each; one `grantGroups` call; OAuth scopes: the union (write if a group may and the client asked); a refusal revokes every new grant. **Limit:** a live connection gains a group only once disconnected (the plugin skips `/connect` while consent stands).
 - **Needs JS:** `form-action 'self'` blocks a cross-origin 302.
@@ -31,26 +31,30 @@ A member connects their own assistant to **the care groups they tick**: it reads
 - `request`: not owners or while on; within 7 days of the last ask `created: false`; else a row and `assistantsRequested`.
 - oRPC `connector.requestEnable`, `myRequest`; the button sits under the off note.
 
+## Import keys (`connector_import_key`)
+
+- (group, kind, external id) → record, unique; `system` writes, unsynced; group data. `connectorImportService.importEach`: a savepoint per new key; writers return errors (a throw fails all).
+
 ## `/mcp` (`packages/api/src/connectors/`)
 
 - `protocol.ts` (`handleMcp`, pure): stateless JSON-RPC POST. Each tool gains an optional `group` (`withGroupArgument`); `resolveGroup` takes an id or name (case folded), else `mcp:groupRequired`/`groupNotConnected` naming the groups. Lists by the union of scopes; replies carry `usedGrantId`. `initialize`, notifications (202), `ping`, `tools/*`, `prompts/*`. **Tool failures are `isError: true` results** (code, message, issues); a server fault 500.
-- `http.ts` (`createMcpHandler`): GET 405; foreign `Origin` refused; 600/min per client IP (`CONNECTOR_IP_LIMIT`; none in production: 400) before the token is read; no or bad token 401 (`WWW-Authenticate: Bearer resource_metadata=…`); a write on a read grant 403 `insufficient_scope`; 60/min per connection (`connectionKey`); past either, 429 (`Retry-After: 60`).
-- `registry.ts`: `defineTool`, inputs `z.toJSONSchema`; reads `readOnlyHint`, writes `WRITE_ANNOTATIONS` (all false).
-- `prompts.ts` (`CONNECTOR_PROMPTS`): `catch_me_up`, `prepare_for_event`, `weekly_summary`, `log_what_happened` (write only).
+- `http.ts` (`createMcpHandler`): GET 405; foreign `Origin` refused; 600/min per client IP (`CONNECTOR_IP_LIMIT`; none in production: 400) before the token; no or bad token 401 (`WWW-Authenticate`); a write on a read grant 403 `insufficient_scope`; 60/min per connection (`connectionKey`); past either, 429 (`Retry-After: 60`).
+- `registry.ts`: `defineTool`, inputs `z.toJSONSchema` (`listedInput` listed in its place); reads `readOnlyHint`, writes `WRITE_ANNOTATIONS` (all false). `ToolContext.tx`: the caller's tx.
+- `prompts.ts` (`CONNECTOR_PROMPTS`): four; `log_what_happened` write only.
 
 ## Tools
 
-- **Reads:** `list_groups` (id, name, recipient's name, scope, `readOnlyByOwner`; `acrossGroups`: no `group`, stamps no grant), `group_overview`, `list_timeline` (day, kind, author; 90d), `latest_vitals`, `search` (≤ 25, no todos), `list_medications` (`includePast`; `type`), `todays_doses` (as Today; `passId`, `nextAllowedAt`), `dose_schedule` and `past_doses` (7d, 14 max; past 90 back), `upcoming` (30 days, 90 max), `list_todos` (open; done 90 days; `mine`), `list_providers`, `list_care_periods`, `list_outside_contacts`, `emergency_contacts`, `list_med_times`, `recipient_profile` (`conditions` by `sortConditions`). Pages of 50; times in the recipient's offset. **Text has every record id and the cursor** (`textIds.ts`), last.
-  - **`upcoming`**: events plus open dated todos, overdue first, then by day (untimed first), time; subtasks by `upcomingListsSubtask`.
+- **Reads:** `list_groups` (id, name, recipient's name, scope, `readOnlyByOwner`; `acrossGroups`: no `group`, stamps no grant), `group_overview`, `list_timeline` (90d), `latest_vitals`, `search` (≤ 25, no todos), `list_medications` (`includePast`; `type`), `todays_doses` (as Today; `passId`, `nextAllowedAt`), `dose_schedule` and `past_doses` (7d, 14 max; past 90 back), `upcoming` (30 days, 90 max), `list_todos` (open; done 90 days; `mine`), `list_providers` and the other lists, `recipient_profile` (`conditions` by `sortConditions`). Pages of 50; the recipient's offset. **Text has every record id and the cursor** (`textIds.ts`), last.
+  - **`upcoming`**: events plus open dated todos, overdue first, then by day, time; subtasks by `upcomingListsSubtask`.
 - **Tags** (`tagSupport.ts`): `list_tags` (counts by kind), `tagged_items` (`tag` a name or id, `kinds`; unknown or another group's: `tagFound: false`); `tag_record`, `untag_record` (`tagWrites.ts`: `canTagRecord` on a live record first; names fold (`tagKey`)). Lists' records carry `tags`.
 - **Never returned:** members', the recipient's and emergency contacts' emails, phones, addresses (City, State: `livesIn`, if `consentCoversHome`; places, `withoutHomeAddress`: the home "Home", a member's name-prefixed place or (street of) shared address their name; `search`: no place); invite and access-code data; birth date (age only); `rxNumber`, quantity; a provider's email; `other` providers' contacts (`sharesContactDetails`, Jot's place too).
-- **Writes** (`tools/writes.ts`): `log_vitals`, `log_symptom` (a catalog spelling, else adds), `log_dose`, `give_pass` (`givenByName`), `add_note`, `add_event`, `add_todo`, `append_to_entry`, `update_entry`, `add_`/`update_`/`resolve_condition`, `add_provider` (no type-and-name repeat), `add_medication` (interval: `everyHours`, `from`, `nextDoseAt`; as needed: `minHoursBetween`), as member; quick entry's through **`assistantActionService.run`** (one transaction; errors: `meta.index`), the rest via services (`asMember`). `add_note` (text), `add_event` take `providerIds`. `add_todo` takes an assignee's name and a structured `repeat` (`todoRepeatInput`). `log_dose`: a slot's id; a repeat adds nothing; a given dose gets the Dose sheet's warnings (`doseWarnings.ts`) for its slot; `give_pass` as needed, its round's `warnings(at)`.
-  - **Medications:** `add_medication`: any Med time, a timed one alone (`intervalPassMixIssue`); a past `status` (a started entry dated `startedOn`, else `stoppedOn`). `update_medication`: details, stop and `schedule` (`add_medication`'s shape).
-  - **Care periods, contacts, Med times** `add_`/`update_`/`remove_` `care_period`, `outside_contact`, `med_time`; `set_emergency_contacts` (the order, optional primary); `restore_med_time` takes back a delete from `remove_med_time`'s `undo`. `cancel_event` takes `scope` `only|later` (else `onlyEvents`); a series visit is applied on the server (`seriesEditService.applySeriesEdit`).
+- **Writes** (`tools/writes.ts`): `log_vitals`, `log_symptom` (a catalog spelling, else adds), `log_dose`, `give_pass` (`givenByName`), `add_note`, `add_event`, `add_todo`, `append_to_entry`, `update_entry`, `add_`/`update_`/`resolve_condition`, `add_provider` (no type-and-name repeat), `add_medication` (interval: `everyHours`, `from`, `nextDoseAt`; as needed: `minHoursBetween`), as member; quick entry's by **`assistantActionService.run`** (one transaction; errors: `meta.index`), the rest via services (`asMember`). `add_note` (text), `add_event` take `providerIds`. `add_todo` takes an assignee's name and a structured `repeat` (`todoRepeatInput`). `log_dose`: a slot's id; a repeat adds nothing; a given dose gets the Dose sheet's warnings (`doseWarnings.ts`) for its slot; `give_pass` as needed, its round's `warnings(at)`.
+  - **Medications:** `add_medication`: any Med time, a timed one alone (`intervalPassMixIssue`); a past `status` (an entry at `startedOn`, else `stoppedOn`). `update_medication`: details, stop and `schedule` (`add_medication`'s shape).
+  - **Care periods, contacts, Med times** `add_`/`update_`/`remove_` `care_period`, `outside_contact`, `med_time`; `set_emergency_contacts` (the order, optional primary); `restore_med_time` takes back a delete from `remove_med_time`'s `undo`. `cancel_event` takes `scope` `only|later` (else `onlyEvents`); a series visit by `seriesEditService.applySeriesEdit`.
   - **Profile and directory** (`*Writes.ts`): `update_recipient_profile`, `add_`/`update_`/`remove_allergy`, `mark_no_known_allergies`, `update_`/`remove_provider`, `remove_condition`, `set_condition_providers`. **Check the record's group against the grant** (services scope to every group the member writes in). `remove_*`: soft, `destructiveHint`, ask first.
   - **`log_past_doses`** (≤ `SHEET_DOSE_MARKS_MAX` marks) runs `assistantActionService.logPastDoses` (shared `openBatch`): ids from `doseSlotIdFor`, 14 days; each slot locked whatever its answer (`lockDoseSlot`; an interval medication's day too); rounds by `passKeyOf`. Outcomes and times by `sheetDosePlan` (`cantPlace`: none). A repeated time: the earlier, or `at`. Never changes a dose.
-  - **Notes are for what has happened:** `add_note`, `update_entry`, `append_to_entry` refuse a note ahead (pointing to `add_todo`); `append_to_entry` a stored future one too.
-  - Answers: `actionPreview` wording, a link (`links.ts`).
+  - **Notes are past only:** `add_note`, `update_entry`, `append_to_entry` refuse one ahead (pointing to `add_todo`); `append_to_entry` a stored one too.
+  - Answers: `actionPreview` wording, a `links.ts` link.
 - **Edits and conditions** are server-only (`runnableActionZSchema`). `append_to_entry`: a live entry with text. `update_entry`: title, time (a series visit detaches). Conditions use `recipientConditionService`. Refused: deleted (`entryDeleted`, `conditionDeleted`), symptoms, vitals, doses (`notEditable`), another group's (`…NotFound`).
 
 ## The "via" tag
@@ -60,10 +64,10 @@ A member connects their own assistant to **the care groups they tick**: it reads
 ## Managing connections
 
 - oRPC (`connectors/connector.ts`): `connector.listMine`, `listForGroup` (owners and admins; 404 non-members), `revoke`. No token is returned.
-- **Group settings → Assistants**: owners the switch; owners and admins Disconnect; others the status. **Settings → Devices:** "Connected assistants"; Disconnect asks.
-- **`ConnectGuide`**: the `/mcp` URL (Copy), vendor steps.
+- **Group settings → Assistants**: the switch (owners), Disconnect (owners, admins), else the status. **Settings → Devices:** "Connected assistants"; Disconnect asks.
+- **`ConnectGuide`**: URL, vendor steps.
 
 ## Tests
 
-- `testing.ts`: `connectAssistant` (OAuth in process), `callTool` and helpers (`withoutIds`: no digits).
+- `testing.ts`: `connectAssistant` (OAuth in process), `callTool`, `withoutIds`.
 - Browser checks: `mintToken.ts`. By hand: [runbook](../../ops/runbook.md).
