@@ -12,7 +12,7 @@ export const content = {
   meta: {
     title: "Support Caretook",
     description:
-      "Help cover what Caretook costs to run with a one-time gift through Stripe. It is not tax-deductible, and it doesn't unlock anything.",
+      "Caretook is free for families. A one-time gift helps cover what it costs to run, so it stays that way.",
   },
   hero: {
     eyebrow: "Support Caretook",
