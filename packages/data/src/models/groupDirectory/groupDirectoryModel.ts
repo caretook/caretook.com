@@ -71,6 +71,9 @@ const filterSql = (tx: Tx | undefined, filter: GroupDirectoryFilter) => {
   );
 };
 
+/** How many members the outer query's group has. */
+const memberCountSql = sql<number>`(select count(*)::int from ${m} where ${m.groupId} = ${g.id})`;
+
 /**
  * One page of groups matching `filter`, newest first, with members' count,
  * owners and last activity (as `activity` gives it, else the group's
@@ -91,7 +94,7 @@ export const search = async (args: {
           createdAt: g.createdAt,
           recipientName: r.name,
           recipientPreferredName: r.preferredName,
-          memberCount: sql<number>`(select count(*)::int from ${m} where ${m.groupId} = ${g.id})`,
+          memberCount: memberCountSql,
           lastActivityAt: sql<string>`coalesce(${lastActivitySql(g.id)}, ${g.createdAt})::text`,
         })
         .from(g)
@@ -139,6 +142,31 @@ const ownersOf = async (tx: Tx | undefined, groupIds: string[]) => {
   if (isError(rows)) return rows;
   for (const { groupId, ...owner } of rows) byGroup.set(groupId, [...(byGroup.get(groupId) ?? []), owner]);
   return byGroup;
+};
+
+/** The groups `ids`, by name: each one's name, recipient's name, members' count and owners. */
+export const listByIds = async (ids: string[], tx?: Tx) => {
+  if (!ids.length) return [];
+  const rows = await dbMayFail(
+    () =>
+      txOrDb(tx)
+        .select({
+          id: g.id,
+          name: g.name,
+          recipientName: r.name,
+          recipientPreferredName: r.preferredName,
+          memberCount: memberCountSql,
+        })
+        .from(g)
+        .leftJoin(r, eq(r.groupId, g.id))
+        .where(inArray(g.id, ids))
+        .orderBy(asc(g.name), asc(g.id)),
+    "groupDirectoryModel:list",
+  );
+  if (isError(rows)) return rows;
+  const owners = await ownersOf(tx, ids);
+  if (isError(owners)) return owners;
+  return rows.map((row) => ({ ...row, owners: owners.get(row.id) ?? [] }));
 };
 
 /** The group's name and created date, and its recipient's name; null when there's no such group. */

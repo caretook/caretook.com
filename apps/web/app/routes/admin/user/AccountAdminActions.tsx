@@ -65,7 +65,7 @@ export function AccountAdminActions({
           {canSetRole && <RoleControl current={account.role} />}
           {canDelete && !isStaff([account.role]) && (
             <div data-delete-controls="">
-              <DeleteAccountAction email={account.email} />
+              <DeleteAccountAction userId={account.id} email={account.email} />
             </div>
           )}
         </>

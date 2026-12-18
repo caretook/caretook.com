@@ -62,7 +62,7 @@ const othersInApps = (userId: string) => sql`EXISTS (
  * Each group of `userId`'s: whether anyone else uses it (in Caretook, or with
  * a role in an app that is on for it), and whether they're its only owner.
  */
-const standings = async (userId: string, tx?: Tx) =>
+export const standings = async (userId: string, tx?: Tx) =>
   dbFails(() =>
     txOrDb(tx)
       .select({

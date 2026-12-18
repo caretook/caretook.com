@@ -1,13 +1,13 @@
 import type { Tx } from "../db";
 
-import { and, asc, eq, gt, inArray, isNull, or } from "drizzle-orm";
+import { and, asc, count, eq, gt, inArray, isNull, or } from "drizzle-orm";
 import { SYSTEM_USER } from "../constants";
 import { dbMayFail } from "../db";
 import { appointmentSeriesSchema as series, timelineEntrySchema as entry } from "../db/schema";
 import { isError } from "../errors";
 import * as accountDeletionService from "./accountDeletionService";
 import * as timelineEntryService from "./timelineEntryService";
-import { deleteTodosOf } from "./todoRecordsDeletion";
+import { countTodosOf, deleteTodosOf } from "./todoRecordsDeletion";
 
 // Deleting the records someone wrote, in every group they wrote them in, also
 // ones they've left. Server work, as the system, in the caller's transaction.
@@ -31,6 +31,33 @@ const entriesBy = (userId: string, tx: Tx) =>
     ),
   );
 
+/** The live entries that go with `userId`'s records. */
+const entriesToDelete = (userId: string, tx: Tx) =>
+  and(entriesBy(userId, tx), inArray(entry.kind, [...ENTRY_KINDS]), isNull(entry.deletedAt));
+
+/**
+ * What `deleteRecordsOf` would take, by group id: how many entries, and how
+ * many todos at most (one over another's subtask stays, emptied). Only groups
+ * with some. Counts only, and locks nothing. The caller has checked who may.
+ */
+export const countRecordsOf = async (tx: Tx, { userId }: { userId: string }) => {
+  const entries = await dbFails(() =>
+    tx
+      .select({ groupId: entry.groupId, count: count() })
+      .from(entry)
+      .where(entriesToDelete(userId, tx))
+      .groupBy(entry.groupId),
+  );
+  if (isError(entries)) return entries;
+  const todos = await countTodosOf(tx, { userId });
+  if (isError(todos)) return todos;
+  const byGroup = new Map<string, { entries: number; todos: number }>();
+  for (const row of entries) byGroup.set(row.groupId, { entries: row.count, todos: 0 });
+  for (const row of todos)
+    byGroup.set(row.groupId, { entries: byGroup.get(row.groupId)?.entries ?? 0, todos: row.count });
+  return byGroup;
+};
+
 /**
  * Delete `userId`'s entries inside `tx` (from `withTransaction`; an error
  * means the caller rolls it back), in id order. Their groups are locked
@@ -42,21 +69,14 @@ export const deleteEntriesOf = async (tx: Tx, { userId }: { userId: string }) =>
   const locked = await accountDeletionService.lockRecordGroups(userId, tx);
   if (locked) return locked;
 
-  let count = 0;
+  let deleted = 0;
   let after: string | undefined;
   for (;;) {
     const rows = await dbFails(() =>
       tx
         .select({ id: entry.id })
         .from(entry)
-        .where(
-          and(
-            entriesBy(userId, tx),
-            inArray(entry.kind, [...ENTRY_KINDS]),
-            isNull(entry.deletedAt),
-            after ? gt(entry.id, after) : undefined,
-          ),
-        )
+        .where(and(entriesToDelete(userId, tx), after ? gt(entry.id, after) : undefined))
         .orderBy(asc(entry.id))
         .limit(BATCH)
         .for("update"),
@@ -65,10 +85,10 @@ export const deleteEntriesOf = async (tx: Tx, { userId }: { userId: string }) =>
     for (const { id } of rows) {
       const removed = await timelineEntryService.remove({ authUser: SYSTEM_USER, tx }, id);
       if (isError(removed)) return removed;
-      count++;
+      deleted++;
     }
     after = rows.at(-1)?.id;
-    if (!after) return count;
+    if (!after) return deleted;
   }
 };
 

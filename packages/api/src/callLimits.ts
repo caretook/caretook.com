@@ -267,6 +267,7 @@ export const CALL_LIMITS: Record<string, CallEntry> = {
   "admin.users.delete": staff,
   "admin.users.deleteRecords": staff,
   "admin.users.deletedAt": staff,
+  "admin.users.recordsToDelete": staff,
   "admin.groups.search": staff,
   "admin.groups.get": staff,
   "admin.groups.promoteOwner": staff,

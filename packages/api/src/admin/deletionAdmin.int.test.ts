@@ -3,6 +3,7 @@ import type { WorldUser } from "../../../data/test/fixtures";
 import { randomUUID } from "node:crypto";
 import {
   adminAuditLogModel,
+  careGroupMemberService,
   careGroupService,
   SYSTEM_USER,
   timelineEntryService,
@@ -13,7 +14,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { createGroup, createUser, createWorld, ok, system } from "../../../data/test/fixtures";
 import { clientFor, codeOf, codesOf, rejection } from "../testing";
 
-// admin.users.delete, deleteRecords and deletedAt: admins only. The service's
+// admin.users.delete, deleteRecords, recordsToDelete and deletedAt: admins only. The service's
 // own rules are in packages/data's staffDeletion.int.test.ts. Every name and
 // word is made up.
 
@@ -31,6 +32,7 @@ const deletes = (who: WorldUser, records = false, confirmEmail = who.user.email,
   usersOf(by).delete({ userId: who.user.id, reason, confirmEmail, records });
 const deletesRecords = (who: WorldUser, by = admin) =>
   usersOf(by).deleteRecords({ userId: who.user.id, reason });
+const toDelete = (who: WorldUser, by = admin) => usersOf(by).recordsToDelete({ userId: who.user.id });
 const deletedAt = (userId: string, by = admin) => usersOf(by).deletedAt({ userId });
 
 const exists = async ({ user }: WorldUser) => !!ok(await userService.getById(system, user.id));
@@ -78,11 +80,12 @@ describe("who may", () => {
       deletes(me, true, undefined, by),
       deletesRecords(me, by),
       deletedAt(me.user.id, by),
+      toDelete(me, by),
     ];
     for (const by of [support, owner, me])
-      expect(await Promise.all(calls(by).map(codeOf))).toEqual(Array(3).fill("FORBIDDEN"));
+      expect(await Promise.all(calls(by).map(codeOf))).toEqual(Array(4).fill("FORBIDDEN"));
     const nobody = { ...me, ctx: { authUser: null } } as unknown as WorldUser;
-    expect(await Promise.all(calls(nobody).map(codeOf))).toEqual(Array(3).fill("UNAUTHORIZED"));
+    expect(await Promise.all(calls(nobody).map(codeOf))).toEqual(Array(4).fill("UNAUTHORIZED"));
     expect(await exists(me)).toBe(true);
     expect(await noteLives()).toBe(true);
     expect(await audits(me)).toEqual([]);
@@ -163,6 +166,102 @@ describe("admin.users.deleteRecords", () => {
       audited("user.recordsDeleted"),
       audited("user.recordsDeleted"),
     ]);
+  });
+});
+
+describe("admin.users.recordsToDelete", () => {
+  it("counts per group what deleteRecords then takes, a group they left too, and changes nothing", async () => {
+    const { me, owner, groupId, recipient, noteLives } = await setup();
+    const other = await createUser("del-other");
+    const { group: shared } = await createGroup(other, [{ user: me.user, role: "caretaker" }]);
+    const solo = await createGroup(me);
+    const note = (who: WorldUser, group: string, kind: "note" | "event" = "note") =>
+      timelineEntryService.create(who.ctx, {
+        id: randomUUID(),
+        groupId: group,
+        kind,
+        occurredAt: "2026-03-02T12:00:00.000Z",
+        timeZone: "America/Los_Angeles",
+        title: "Walked to the pond",
+      });
+    const todo = (who: WorldUser, group: string) =>
+      todoService.create(who.ctx, { groupId: group, title: "Fold the towels" });
+    // Theirs in the group they leave and their own, others' beside them, and one already deleted.
+    for (const group of [shared.id, shared.id, solo.group.id]) ok(await note(me, group));
+    ok(await todo(me, shared.id));
+    ok(await note(other, shared.id));
+    ok(await todo(other, shared.id));
+    ok(await note(owner, groupId));
+    const gone = ok(await note(me, shared.id))!;
+    ok(await timelineEntryService.remove(me.ctx, gone.id));
+    const membership = ok(
+      await careGroupMemberService.list(system, {
+        filter: {
+          groupId: { type: "eq", value: shared.id },
+          userId: { type: "eq", value: me.user.id },
+        },
+        paginate: { page: 1, limit: 1 },
+      }),
+    ).data[0]!;
+    ok(await careGroupMemberService.remove(system, membership.id));
+
+    const person = ({ user }: WorldUser) => ({ id: user.id, name: user.name, email: user.email });
+    const groups = await toDelete(me);
+    expect(new Map(groups.map((g) => [g.id, g]))).toEqual(
+      new Map([
+        [
+          groupId,
+          expect.objectContaining({
+            displayName: recipient.displayName,
+            isMember: true,
+            goesWhole: false,
+            entries: 1,
+            // One stays, emptied, over the owner's subtask: the count is the most that go.
+            todos: COUNTS.todos + COUNTS.emptied,
+            otherMembers: 1,
+            owners: [person(owner)],
+          }),
+        ],
+        [
+          shared.id,
+          expect.objectContaining({
+            isMember: false,
+            goesWhole: false,
+            entries: 2,
+            todos: 1,
+            otherMembers: 1,
+            owners: [person(other)],
+          }),
+        ],
+        [
+          solo.group.id,
+          expect.objectContaining({
+            isMember: true,
+            goesWhole: true,
+            entries: 1,
+            todos: 0,
+            otherMembers: 0,
+            owners: [],
+          }),
+        ],
+      ]),
+    );
+    expect(await noteLives()).toBe(true);
+    expect(await audits(me)).toEqual([]);
+
+    // The account goes first, and its own group with it: the rest is as counted.
+    await deletes(me);
+    const rest = await toDelete(me);
+    expect(rest.map((g) => g.id).sort()).toEqual([groupId, shared.id].sort());
+    const sum = (key: "entries" | "todos") => rest.reduce((n, g) => n + g[key], 0);
+    const deleted = await deletesRecords(me);
+    expect({ entries: sum("entries"), todos: sum("todos") }).toEqual({
+      entries: deleted.entries,
+      todos: deleted.todos + deleted.emptied,
+    });
+    expect(deleted.entries).toBe(3);
+    // What stayed emptied isn't theirs to delete again.
+    expect(await toDelete(me)).toEqual([]);
   });
 });
 
