@@ -2,7 +2,7 @@
 // .server/): /connect's loader and action, /mcp, and the discovery
 // documents. Members' own AI assistants; the work is in
 // @caretook/api's connectors module.
-import type { ConnectedTo, ConnectPage } from "@caretook/api";
+import type { ConnectedTo, ConnectPage, ConnectRefusal } from "@caretook/api";
 
 import {
   appSignInUrl,
@@ -27,7 +27,7 @@ import { redirect } from "react-router";
 import { accountUrls } from "~/lib/auth/accountUrls";
 import { signInUrl } from "~/lib/core/redirect";
 
-export type { ConnectGroup, ConnectPage, OffGroup } from "@caretook/api";
+export type { ConnectGroup, ConnectPage, ConnectRefusal, OffGroup } from "@caretook/api";
 
 /** The success step's data: who was connected where, and the client's redirect (with its code). */
 export type ConnectSuccessData = ConnectedTo & { redirect: string };
@@ -117,12 +117,13 @@ export const loadConnect = async (request: Request): Promise<Exclude<ConnectPage
 /**
  * Connect or cancel. Cancel goes straight back to the assistant; Connect
  * answers with the success step's data (the page returns to the assistant
- * from there); a refusal comes back with what to fix.
+ * from there); a refusal comes back with what to fix: a key the page words
+ * in its language, or a service's own message.
  */
 export const submitConnect = async (
   request: Request,
   form: FormData,
-): Promise<{ error: string } | { connected: ConnectSuccessData }> => {
+): Promise<ConnectRefusal | { error: string } | { connected: ConnectSuccessData }> => {
   const authUser = await requireMember(request);
   const outcome = await submitConnectPage({
     authUser,

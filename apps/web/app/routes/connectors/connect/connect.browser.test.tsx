@@ -227,14 +227,14 @@ describe("/connect", () => {
   });
 
   test("refused as another person's page, it shows the next person's groups, nothing ticked or agreed", async () => {
-    const refused = "You’re signed in as Kemi Okafor now, so nothing was connected.";
+    const refused = words()("refused.otherUser", { name: "Kemi Okafor" });
     let shown: ConnectPage = oneGroup;
     const { posts } = await open(
       () => shown,
       (form) => {
         if (form.get("forUser") === OTHER_USER.id) return { connected: CONNECTED };
         shown = { ...oneGroup, userId: OTHER_USER.id };
-        return { error: refused };
+        return { refused: "otherUser", name: "Kemi Okafor" };
       },
     );
     await userEvent.click(radio("Read and add entries"));
@@ -255,13 +255,13 @@ describe("/connect", () => {
   });
 
   test("refused as another person's page, it says so when the next person has no group to connect", async () => {
-    const refused = "You’re signed in as Kemi Okafor now, so nothing was connected.";
+    const refused = words()("refused.otherUser", { name: "Kemi Okafor" });
     let shown: ConnectPage = oneGroup;
     await open(
       () => shown,
       () => {
         shown = { ...consent, userId: OTHER_USER.id, groups: [] };
-        return { error: refused };
+        return { refused: "otherUser", name: "Kemi Okafor" };
       },
     );
     await userEvent.click(consentBox());
@@ -498,5 +498,18 @@ describe("/connect in Spanish", () => {
     const day = formatDate(ASKED_AT, "longMonthDay", localTimeZone(), "es");
     expect(asked.querySelector("[data-asked-on]")?.textContent).toBe(pageEs("ask.asked", { date: day }));
     expect(asked.textContent).toContain(pageEs("ask.note"));
+  });
+
+  test("words the server's refusal in Spanish, the signed-in person's name in it", async () => {
+    const es = serverText("es");
+    const refused = es.getFixedT("es", "connectPage")("refused.otherUser", { name: "Kemi Okafor" });
+    expect(refused).not.toBe(
+      serverText("en").getFixedT("en", "connectPage")("refused.otherUser", { name: "Kemi Okafor" }),
+    );
+    await open(oneGroup, () => ({ refused: "otherUser", name: "Kemi Okafor" }));
+    const consentEs = es.getFixedT("es", "consents")("connector");
+    await userEvent.click(page.getByRole("checkbox", { name: consentEs, exact: true }));
+    await userEvent.click(page.getByRole("button", { name: "Conectar", exact: true }));
+    await expect.element(page.getByRole("alert")).toHaveTextContent(refused);
   });
 });
