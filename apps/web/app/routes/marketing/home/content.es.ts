@@ -96,7 +96,7 @@ export const homeContentEs = {
   promise: {
     id: "privacy-promise",
     heading: "Nuestra promesa de privacidad",
-    body: "El diario de cuidado es de tu familia, no nuestro. Descarga una copia cuando quieras, y los propietarios de tu grupo de cuidado pueden borrarlo cuando decidan. Sin anuncios ni rastreadores. Nunca vendemos tu información ni usamos tus notas de cuidado para entrenar IA.",
+    body: "El diario de cuidado es de tu familia, no nuestro. Descarga una copia o bórralo cuando quieras. Sin anuncios ni rastreadores. Nunca vendemos tu información ni usamos tus notas de cuidado para entrenar IA.",
     policy: "Lee nuestra política de privacidad",
   },
 

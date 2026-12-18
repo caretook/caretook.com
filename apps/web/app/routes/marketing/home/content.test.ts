@@ -86,7 +86,7 @@ describe("homeContent", () => {
   it("keeps the privacy promise in both languages: ads, trackers, selling, AI training, a copy and deletion", () => {
     const points = {
       en: [/ads/i, /trackers/i, /sell/i, /train AI/i, /download a copy/i, /delete/i],
-      es: [/anuncios/i, /rastreadores/i, /vendemos/i, /entrenar IA/i, /descarga una copia/i, /borrarlo/i],
+      es: [/anuncios/i, /rastreadores/i, /vendemos/i, /entrenar IA/i, /descarga una copia/i, /bórralo/i],
     };
     for (const [language, content] of [
       ["en", homeContent],
