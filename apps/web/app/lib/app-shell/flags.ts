@@ -5,7 +5,8 @@ import { useSyncExternalStore } from "react";
  * Feature flags: hide unready work so a release to production can go out
  * without it. Client-safe, the same on web and native; no server part.
  *
- * Outside production every flag is on (dev, staging, tests, check builds), and
+ * Outside production every flag is on (dev, staging, tests, check builds; a native
+ * release build with no `APP_ENV` counts as production), and
  * a tester can switch one off and on for this device (the Flags settings page;
  * `caretook:flags`, a name-to-boolean map). Production and the demo are fixed:
  * each flag's own `production` value, overrides never read. Storage can be
@@ -25,9 +26,18 @@ export type FlagName = keyof typeof FLAGS;
 
 export const FLAGS_KEY = "caretook:flags";
 
+/**
+ * What an unset (or blank) `APP_ENV` counts as: production in a native release build, which goes to the
+ * app stores and must never show unready work; outside production in every other build (dev, tests, the
+ * web check build; a web deploy always sets it). Read when called, so tests can stub the build.
+ */
+const unsetAppEnv = () =>
+  import.meta.env.BUILD_TARGET === "native" && !import.meta.env.DEV ? "production" : undefined;
+
 /** Do overrides and the Flags page exist in this environment? Not in production or the demo. */
 export function flagsTestable(appEnv: string | undefined): boolean {
-  return appEnv?.trim() !== "production" && !isDemoEnv(appEnv);
+  const env = appEnv?.trim() || unsetAppEnv();
+  return env !== "production" && !isDemoEnv(env);
 }
 
 const UNREADABLE = Symbol("unreadable");
