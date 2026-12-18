@@ -750,6 +750,13 @@
       "when": 1797580030845,
       "tag": "0106_invite_email_key",
       "breakpoints": true
+    },
+    {
+      "idx": 107,
+      "version": "7",
+      "when": 1797581764529,
+      "tag": "0107_usage_event",
+      "breakpoints": true
     }
   ]
 }
