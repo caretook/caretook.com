@@ -11,5 +11,6 @@ export const accountSettingsRoutes: RouteConfigEntry[] = [
     route("contact", "routes/app/settings/contact/route.tsx"),
     route("devices", "routes/app/settings/devices/route.tsx"),
     route("not-saved", "routes/app/settings/not-saved/route.tsx"),
+    route("flags", "routes/app/settings/flags/route.tsx"),
   ]),
 ];
