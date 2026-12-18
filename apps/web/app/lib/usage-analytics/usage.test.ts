@@ -175,6 +175,18 @@ describe("the recorder", () => {
     expect(stored(storage)).toHaveLength(1);
   });
 
+  it("keeps another tab's unsent events when writing the shared queue", async () => {
+    const storage = fakeStorage();
+    const first = recorder({ storage }).r;
+    const second = recorder({ storage }).r;
+    first.track("page.opened", open(1));
+    second.track("jot.command", { command: "day" });
+    // The first tab closes without a flush; a later one sends what both queued.
+    const { send, batches } = fakeSend();
+    await recorder({ send, storage }).r.flush();
+    expect(batches.flat().map((e) => e.name)).toEqual(["page.opened", "jot.command"]);
+  });
+
   it("forgets the queue and its key", () => {
     const { r, storage } = recorder();
     r.track("page.opened", open(1));
