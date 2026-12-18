@@ -1,4 +1,4 @@
-import { emailKey, getDb } from "@caretook/data";
+import { emailKey, getDb, isError, userService } from "@caretook/data";
 import { setBackgroundRunner, sharedMemorySender } from "@caretook/notifications";
 import { DEMO_WAITLIST_URL } from "./demoWaitlist";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -97,6 +97,15 @@ describe("demo.start", () => {
       expect(JSON.parse(init.body as string)).toEqual({ email });
     });
 
+    it("ticked from the Spanish page sends the page's language", async () => {
+      const fetchMock = setup(ok);
+      const email = unknownEmail();
+      await visitor().demo.start({ email, joinWaitlist: true, language: "es" });
+      await drain();
+      const [, init] = fetchMock.mock.calls[0]! as unknown as [string, RequestInit];
+      expect(JSON.parse(init.body as string)).toEqual({ email, language: "es" });
+    });
+
     it("unticked or absent sends nothing", async () => {
       const fetchMock = setup(ok);
       await visitor().demo.start({ email: unknownEmail(), joinWaitlist: false });
@@ -171,6 +180,22 @@ describe("demo.joinWaitlist", () => {
     expect(await call({ email: "someone-else@example.com" })).toEqual({ joined: true });
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(sentAddress(fetchMock)).toBe(user.email);
+  });
+
+  it("sends the app's language, else the account's saved one", async () => {
+    const fetchMock = setup(ok);
+    const sentLanguage = (call: number) => {
+      const [, init] = fetchMock.mock.calls[call]! as unknown as [string, RequestInit];
+      return (JSON.parse(init.body as string) as { language?: string }).language;
+    };
+    const { ctx } = await createUser("demo-language");
+    const api = clientFor(ctx.authUser);
+    await api.demo.joinWaitlist({ language: "es" });
+    await api.demo.joinWaitlist();
+    const saved = await userService.updateOwnPreferences(ctx, { language: "es" });
+    if (isError(saved)) throw new Error(saved.code);
+    await api.demo.joinWaitlist();
+    expect([sentLanguage(0), sentLanguage(1), sentLanguage(2)]).toEqual(["es", undefined, "es"]);
   });
 
   it("answers that it didn't join when the waitlist refuses", async () => {
