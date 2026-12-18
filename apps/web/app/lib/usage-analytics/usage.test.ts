@@ -7,8 +7,15 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 const api = vi.hoisted(() => ({ record: vi.fn() }));
 vi.mock("../core/rpc", () => ({ rpc: { usage: api } }));
 
-const { createRecorder, sendUsage, usageQueueKey, USAGE_FLUSH_MS, USAGE_QUEUE_MAX, USAGE_RETRY_MAX_MS } =
-  await import("./usage");
+const {
+  createRecorder,
+  forgetUsageQueue,
+  sendUsage,
+  usageQueueKey,
+  USAGE_FLUSH_MS,
+  USAGE_QUEUE_MAX,
+  USAGE_RETRY_MAX_MS,
+} = await import("./usage");
 const { sessionChanged, sessionEpoch } = await import("../auth/sessionEpoch");
 const { USAGE_BATCH_MAX } = await import("@caretook/data/domain");
 
@@ -67,6 +74,8 @@ const open = (n: number) => ({ screen: SCREENS[n % SCREENS.length]! });
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 /** The sizes `n` queued events go out in. */
@@ -162,16 +171,16 @@ describe("the recorder", () => {
     expect(sentAt).toHaveLength(before + 1);
   });
 
-  it("drops a refused batch with a trace and goes on", async () => {
+  it("drops each refused batch with its own trace and goes on", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
-    const { send, batches } = fakeSend("drop");
+    const { send, batches } = fakeSend("drop", "drop");
     const { r } = recorder({ send });
     const n = USAGE_BATCH_MAX + 10;
     for (let i = 0; i < n; i++) r.track("page.opened", open(i));
     await r.flush();
     expect(batches.map((b) => b.length)).toEqual(batchSizes(n));
     expect(r.size()).toBe(0);
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining(`dropped ${USAGE_BATCH_MAX} event`));
+    expect(warn).toHaveBeenCalledTimes(2);
   });
 
   it("keeps an event tracked during a send", async () => {
@@ -235,6 +244,32 @@ describe("the recorder", () => {
     expect(r.size()).toBe(0);
     expect(storage.store.has(KEY)).toBe(false);
   });
+
+  it("leaves a trace when storage refuses to forget the queue", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const storage = fakeStorage();
+    storage.removeItem = () => {
+      throw new DOMException("denied", "SecurityError");
+    };
+    const { r } = recorder({ storage });
+    r.forget();
+    expect(r.size()).toBe(0);
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("forgetUsageQueue", () => {
+  it("leaves a trace when storage refuses to remove a queue", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    vi.stubGlobal("localStorage", {
+      [KEY]: "[]",
+      removeItem: () => {
+        throw new DOMException("denied", "SecurityError");
+      },
+    });
+    forgetUsageQueue();
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("sendUsage", () => {
@@ -266,6 +301,16 @@ describe("sendUsage", () => {
       expect.stringContaining("didn't reach the server"),
       expect.any(TypeError),
     );
+  });
+
+  it("answers retry to a send that goes unanswered, with a trace", async () => {
+    vi.useFakeTimers();
+    const info = vi.spyOn(console, "info").mockImplementation(() => undefined);
+    api.record.mockReturnValueOnce(new Promise(() => undefined));
+    const sent = sendUsage(USER)([event()]);
+    await vi.runAllTimersAsync();
+    await expect(sent).resolves.toBe("retry");
+    expect(info).toHaveBeenCalledTimes(1);
   });
 
   it("after a 401, asks again (and tells the session check again) only once someone signs in", async () => {
