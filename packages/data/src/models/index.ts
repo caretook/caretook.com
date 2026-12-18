@@ -148,6 +148,10 @@ import * as assistantRequestModel from "./assistantRequest";
 export { assistantRequestModel };
 export type * from "./assistantRequest/types";
 
+import * as connectorImportKeyModel from "./connectorImportKey";
+export { connectorImportKeyModel };
+export type * from "./connectorImportKey/types";
+
 import * as symptomTypeModel from "./symptomType";
 export { symptomTypeModel };
 export type * from "./symptomType/types";
