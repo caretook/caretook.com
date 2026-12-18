@@ -24,6 +24,14 @@ export type PageLoadingProps = {
   onBack?: () => void;
   /** Milliseconds before the "taking a while" prompt (`PAGE_LOADING_SLOW_AFTER`); `null` never shows it. */
   slowAfter?: number | null;
+  /** With it, a slow load offers Try again beside Go back. */
+  onRetry?: () => void;
+  /**
+   * The start-up screen carried on (`brand/AppLoading`): the same place on the
+   * screen, shown at once, the frame hidden until the load is slow, so the
+   * change from one to the other can't be seen.
+   */
+  startup?: boolean;
   /** The prompt's text ("This is taking a while."). */
   slowMessage?: string;
   /** Data hooks (`data-*`). */
@@ -37,6 +45,7 @@ export type PageLoadingProps = {
  * invisible for its first 300 ms (app.css's `[data-page-loading]`). After
  * `slowAfter` it says the load is taking a while and offers Go back, which
  * steps back in history when the app has any, else opens the groups list.
+ * With `startup` it stands in for the start-up screen, which was already up.
  */
 export function PageLoading({
   message,
@@ -47,24 +56,43 @@ export function PageLoading({
   onBack,
   slowAfter = PAGE_LOADING_SLOW_AFTER,
   slowMessage,
+  onRetry,
+  startup = false,
   ...data
 }: PageLoadingProps) {
   const t = useText(common);
   const slow = useSlow(slowAfter);
   const goBack = useGoBack();
   return (
-    <main {...data} data-page-loading="" className="grid min-h-[70dvh] place-items-center px-4 py-10">
-      <div className="flex flex-col items-center gap-4 text-center">
+    <main
+      {...data}
+      data-page-loading=""
+      data-page-loading-startup={startup ? (slow ? "slow" : "steady") : undefined}
+      className={`grid place-items-center ${startup ? "fixed inset-0 p-6" : "min-h-[70dvh] px-4 py-10"}`}
+    >
+      <div className="relative flex flex-col items-center gap-4 text-center">
         <LoadingMark message={message} detail={detail} progress={progress} />
-        {slow && (
-          <p role="status" className="text-muted text-sm" data-page-loading-slow="">
-            {slowMessage ?? t("kit.slow")}
-          </p>
-        )}
         {(back || slow) && (
-          <Button size="sm" onClick={onBack ?? goBack} data-page-loading-back="">
-            {backLabel ?? t("kit.goBack")}
-          </Button>
+          // Under the mark without moving it, when it's the start-up screen's.
+          <div
+            className={`flex flex-col items-center gap-4 ${startup ? "absolute top-full mt-4 w-max max-w-[80vw]" : ""}`}
+          >
+            {slow && (
+              <p role="status" className="text-muted text-sm" data-page-loading-slow="">
+                {slowMessage ?? t("kit.slow")}
+              </p>
+            )}
+            <div className="flex items-center gap-3">
+              {slow && onRetry && (
+                <Button size="sm" variant="primary" onClick={onRetry} data-page-loading-retry="">
+                  {t("kit.tryAgain")}
+                </Button>
+              )}
+              <Button size="sm" onClick={onBack ?? goBack} data-page-loading-back="">
+                {backLabel ?? t("kit.goBack")}
+              </Button>
+            </div>
+          </div>
         )}
       </div>
     </main>

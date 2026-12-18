@@ -31,6 +31,7 @@ export const common = defineNamespace("common", {
     previousMonth: "Previous month",
     remove: "Remove {{label}}",
     slow: "This is taking a while.",
+    tryAgain: "Try again",
     undo: "Undo",
     via: "via {{name}}",
     filterSheet: {

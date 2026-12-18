@@ -33,6 +33,7 @@ export default {
       previousMonth: "Mes anterior",
       remove: "Quitar {{label}}",
       slow: "Esto está tardando.",
+      tryAgain: "Intentar de nuevo",
       undo: "Deshacer",
       via: "mediante {{name}}",
       filterSheet: {
