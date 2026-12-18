@@ -1,10 +1,8 @@
 import type { LucideIcon } from "lucide-react";
-import type { RefObject } from "react";
-import type { Accent } from "./accents";
+import type { FocusEvent, MouseEvent, RefObject } from "react";
 
 import { CircleAlert } from "lucide-react";
 import { useEffect, useLayoutEffect } from "react";
-import { accentClass } from "./accents";
 
 // The one tabs look, shared by `TabNav` (page tabs: links in a nav) and
 // `FormTabs` (form tabs: a tablist whose panels switch in place). Only the
@@ -26,18 +24,41 @@ export const TAB_BAR =
  * One tab: 44px tall, its label centred: an equal share of the bar on phones,
  * from `sm` as wide as its label and 4px each side. Weight 550.
  * The others are base-content at 75% and darken on hover; the current one is
- * primary's ink (the accent's ink when there is one). The focus ring is drawn
- * inside the tab, where the bar's clip can't hide it.
+ * primary's ink on every page (a section's accent stays on its title chip).
+ * The focus ring, keyboard focus only (`pressWithoutFocus`, `pressedTab`), is
+ * drawn inside the tab, where the bar's clip can't hide it, with the field radius.
  */
-export function tabClass(current: boolean, accent?: Accent) {
-  return `relative flex min-h-11 shrink-0 grow basis-0 items-center justify-center gap-1.5 rounded-sm px-1 text-[0.95rem] font-[550] whitespace-nowrap motion-safe:transition-colors motion-safe:duration-(--motion-fast) motion-safe:ease-(--motion-ease) focus-visible:-outline-offset-2! sm:grow-0 sm:basis-auto ${
-    current
-      ? accent
-        ? accentClass(accent, "text")
-        : "text-primary-ink"
-      : "text-base-content/75 hover:text-base-content"
+export function tabClass(current: boolean) {
+  return `relative flex min-h-11 shrink-0 grow basis-0 items-center justify-center gap-1.5 rounded-field px-1 text-[0.95rem] font-[550] whitespace-nowrap data-pressed:focus-visible:outline-none! motion-safe:transition-colors motion-safe:duration-(--motion-fast) motion-safe:ease-(--motion-ease) focus-visible:-outline-offset-2! sm:grow-0 sm:basis-auto ${
+    current ? "text-primary-ink" : "text-base-content/75 hover:text-base-content"
   }`;
 }
+
+/**
+ * A tab's `onMouseDown`: a press with the main button doesn't move focus to
+ * the tab. A tab focused by a tap would keep focus after it, and the next key
+ * press anywhere (an arrow to scroll, a lone Shift) makes it `:focus-visible`,
+ * drawing the ring nobody asked for. Keyboard focus is untouched.
+ */
+export function pressWithoutFocus(event: MouseEvent) {
+  if (event.button === 0) event.preventDefault();
+}
+
+/**
+ * A form tab's handlers: a tap still focuses the tab, but it draws no ring
+ * until the tab loses focus (`data-pressed`, read by `tabClass`). Form tabs
+ * can't use `pressWithoutFocus`: the field focused on the old panel must
+ * blur (committing its change) and focus must stay in the form (a sheet's
+ * Escape reaches it), not drop to the page as the panel hides.
+ */
+export const pressedTab = {
+  onMouseDown(event: MouseEvent<HTMLElement>) {
+    if (event.button === 0) event.currentTarget.dataset.pressed = "";
+  },
+  onBlur(event: FocusEvent<HTMLElement>) {
+    delete event.currentTarget.dataset.pressed;
+  },
+};
 
 /**
  * The underline's shape, without its colour or its place on the foot: 3px,
@@ -50,18 +71,12 @@ export const TAB_UNDERLINE =
 
 /**
  * The current tab's underline: along its foot, over the bar's hairline, in
- * primary or the accent. It is a child of the tab, so it scrolls and resizes
+ * primary. It is a child of the tab, so it scrolls and resizes
  * with it and is in the server's page; `useTabBar` starts its slide
  * (`[data-tab-pill]` in app.css).
  */
-function TabPill({ accent }: { accent?: Accent }) {
-  return (
-    <span
-      aria-hidden="true"
-      data-tab-pill
-      className={`${TAB_UNDERLINE} bottom-0 ${accent ? accentClass(accent, "solid") : "bg-primary"}`}
-    />
-  );
+function TabPill() {
+  return <span aria-hidden="true" data-tab-pill className={`${TAB_UNDERLINE} bottom-0 bg-primary`} />;
 }
 
 /** What a tab shows besides its label. */
@@ -97,17 +112,15 @@ export function TabContent({
   count,
   hasContent,
   error,
-  accent,
   current,
-}: TabParts & { accent?: Accent; current: boolean }) {
-  const countBadge = accent ? `border-transparent ${accentClass(accent, "solid")}` : "badge-primary";
+}: TabParts & { current: boolean }) {
   return (
     <>
-      {current && <TabPill accent={accent} />}
+      {current && <TabPill />}
       {Icon && <Icon className="size-4 shrink-0" aria-hidden="true" />}
       {label}
       {count !== undefined && (
-        <span aria-hidden="true" className={`badge badge-sm ${countBadge}`}>
+        <span aria-hidden="true" className="badge badge-sm badge-primary">
           {count}
         </span>
       )}

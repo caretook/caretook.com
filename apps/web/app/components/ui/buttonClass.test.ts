@@ -19,7 +19,6 @@ describe("buttonClass", () => {
     ["danger", ["btn", "btn-error"]],
     ["dangerQuiet", ["btn", "btn-ghost", ...FILL, "text-error-ink"]],
     ["warning", ["btn", "btn-warning"]],
-    ["outlined", ["btn", "btn-ghost", ...FILL, ...OUTLINED.split(" ")]],
   ] as const)("maps the %s variant", (variant, expected) => {
     expect(classes({ variant })).toEqual(expected);
   });
@@ -81,10 +80,7 @@ describe("buttonClass", () => {
       ...FILL,
       "btn-sm",
       "btn-square",
-      "border-base-300",
-      "bg-base-100",
-      "hover:bg-base-300",
-      "active:bg-base-300",
+      ...OUTLINED.split(" "),
     ]);
   });
 

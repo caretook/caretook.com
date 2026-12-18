@@ -204,16 +204,34 @@ describe("TabNav", () => {
   const THREE = ["One", "Two", "Medications"];
   const EIGHT = Array.from({ length: 8 }, (_, i) => `Section ${i + 1}`);
 
+  /** What the current tab's ink, underline and focus ring are measured against. */
+  const Probes = () => (
+    <>
+      <span data-probe="ink" className="text-primary-ink" />
+      <span data-probe="underline" className="bg-primary" />
+      <span data-probe="radius" className="rounded-field" />
+    </>
+  );
+  const probe = (name: string) => getComputedStyle(document.querySelector(`[data-probe="${name}"]`)!);
+
   describe.each(KINDS)("$kind's underline", ({ kind, Tabs, bar }) => {
     test.each(["light", "dark"] as const)(
-      "marks selection with a solid underline and coloured text, no change of weight, in %s",
+      "marks selection with a solid primary underline and primary ink, no change of weight, in %s",
       async (theme) => {
-        await renderInRouter(<Tabs names={THREE} />, { url: "/s/1", theme });
+        await renderInRouter(
+          <>
+            <Tabs names={THREE} />
+            <Probes />
+          </>,
+          { url: "/s/1", theme },
+        );
         const style = getComputedStyle(pillIn(bar()));
         expect(style.borderTopWidth).toBe("0px");
         expect(style.height).toBe("3px");
         expect(rgba(style.backgroundColor)[3]).toBe(1);
+        expect(style.backgroundColor).toBe(probe("underline").backgroundColor);
         const [current, other] = [currentIn(bar()), bar().children[1] as HTMLElement];
+        expect(getComputedStyle(current).color).toBe(probe("ink").color);
         expect(getComputedStyle(current).color).not.toBe(getComputedStyle(other).color);
         expect(getComputedStyle(current).fontWeight).toBe(getComputedStyle(other).fontWeight);
         await userEvent.tab();
@@ -267,6 +285,30 @@ describe("TabNav", () => {
       await expect.poll(() => currentIn(bar())).toBe(bar().children[index]);
       expect(pillIn(bar())).not.toBe(before);
     };
+
+    test("a tap leaves no focus ring, even after a key press; keyboard focus draws one with the field radius", async () => {
+      await renderInRouter(
+        <>
+          <button type="button">Before</button>
+          <Tabs names={THREE} />
+          <Probes />
+        </>,
+        { url: "/s/1" },
+      );
+      await tap(2);
+      // A key press makes a focused tab :focus-visible; a tapped page tab isn't
+      // focused, a tapped form tab is (focus stays in its form) but draws no ring.
+      await userEvent.keyboard("{Shift}");
+      expect(getComputedStyle(currentIn(bar())).outlineStyle).toBe("none");
+      (page.getByRole("button", { name: "Before" }).element() as HTMLElement).focus();
+      await userEvent.tab();
+      const focused = bar().querySelector<HTMLElement>(":focus-visible");
+      expect(focused).not.toBeNull();
+      const ring = getComputedStyle(focused!);
+      expect(ring.outlineStyle).toBe("solid");
+      expect(ring.borderTopLeftRadius).toBe(probe("radius").borderTopLeftRadius);
+      expect(parseFloat(ring.borderTopLeftRadius)).toBeGreaterThan(0);
+    });
 
     test("runs along the current tab's foot, and slides to the next", async () => {
       await renderInRouter(<Tabs names={THREE} />, { url: "/s/1", width: 420 });

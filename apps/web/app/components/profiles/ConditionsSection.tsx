@@ -3,7 +3,7 @@ import type { ConditionState } from "~/lib/profiles/conditions";
 import type { LocalCondition } from "~/lib/profiles/conditions.sync";
 
 import { profile, setup } from "@caretook/data/i18n";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, Plus } from "lucide-react";
 import { Link, useFetcher } from "react-router";
 import { Button, EmptyState, ICON, List, Message, Section, TITLE_SUB } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
@@ -53,8 +53,9 @@ export function ConditionsSection({
             // Loaded ahead, so the sheet opens offline too.
             prefetch="render"
             preventScrollReset
-            variant="ghost"
+            variant="outlined"
             size="sm"
+            icon={Plus}
             data-add-condition=""
           >
             <RichText of={setup} k="conditions.add" parts={{ hidden: <span className="sr-only" /> }} />

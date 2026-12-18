@@ -2,7 +2,7 @@ import type { ActionResult } from "~/lib/core/api";
 import type { AllergyState } from "~/lib/medications/allergies";
 
 import { medications, setup } from "@caretook/data/i18n";
-import { ShieldAlert } from "lucide-react";
+import { Pencil, Plus, ShieldAlert } from "lucide-react";
 import { useFetcher } from "react-router";
 import { Button, ICON, List, ListRow, Message, Section } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
@@ -55,8 +55,9 @@ export function AllergiesSection({
             // Loaded ahead, so the sheet opens offline too.
             prefetch="render"
             preventScrollReset
-            variant="ghost"
+            variant="outlined"
             size="sm"
+            icon={state.kind === "recorded" ? Pencil : Plus}
             data-edit-allergies=""
           >
             <RichText

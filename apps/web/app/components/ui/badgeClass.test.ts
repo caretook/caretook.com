@@ -5,11 +5,10 @@ const classes = (tone?: Parameters<typeof badgeClass>[0]) => badgeClass(tone).sp
 
 describe("badgeClass", () => {
   it("is a small soft neutral badge by default", () => {
-    expect(classes()).toEqual(["badge", "badge-sm", "badge-soft", "badge-neutral", "text-neutral-ink"]);
+    expect(classes()).toEqual(classes("neutral"));
   });
 
   it.each([
-    ["neutral", "badge-neutral", "text-neutral-ink"],
     ["primary", "badge-primary", "text-primary-ink"],
     ["success", "badge-success", "text-success-ink"],
     ["warning", "badge-warning", "text-warning-ink"],

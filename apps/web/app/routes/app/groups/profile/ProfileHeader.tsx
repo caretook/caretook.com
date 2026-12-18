@@ -67,6 +67,7 @@ function EditBasics({ groupId }: { groupId: string }) {
     return (
       <div className="flex shrink-0 flex-col items-end gap-1 text-right">
         <Button
+          variant="outlined"
           size="sm"
           icon={Pencil}
           disabled
@@ -87,6 +88,7 @@ function EditBasics({ groupId }: { groupId: string }) {
       state={PROFILE_SHEET_STATE}
       prefetch="render"
       preventScrollReset
+      variant="outlined"
       size="sm"
       icon={Pencil}
       className="shrink-0"

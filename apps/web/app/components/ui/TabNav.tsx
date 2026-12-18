@@ -1,9 +1,8 @@
 import type { LucideIcon } from "lucide-react";
-import type { Accent } from "./accents";
 
 import { useRef } from "react";
 import { Link, useLocation, useNavigation } from "react-router";
-import { TAB_BAR, TabContent, tabClass, tabName, useTabBar } from "./tabLook";
+import { TAB_BAR, TabContent, pressWithoutFocus, tabClass, tabName, useTabBar } from "./tabLook";
 
 export type TabNavTab = {
   label: string;
@@ -44,26 +43,21 @@ const claims = (tab: TabNavTab, pathname: string) => {
  * at once, before its loader finishes; a cancelled navigation falls back to
  * the current path. Links prefetch on render, so a switch works offline.
  *
- * The look (shared with `FormTabs`, in `tabLook.tsx`) is the phone footer
- * nav's: a 48px, fully rounded bar on its solid surface, the current tab a
- * pill 4px inside its 44px tab that slides to the next one (not under reduced
- * motion). Selected text is black in light and white in dark, whatever the
- * accent; only the pill carries colour. Full width with equal tabs on phones,
- * fit to its tabs from `sm`; when the tabs don't fit it scrolls sideways (the
- * page doesn't), keeping the current tab in view. `accent` puts the pill and
- * the counts in a
- * section's colour instead of primary. `className` is for the outer element
- * only.
+ * The look (shared with `FormTabs`, in `tabLook.tsx`): 44px tabs on a
+ * hairline, the current one in primary's ink over a primary underline that
+ * slides to the next one (not under reduced motion), its count primary too,
+ * on every page. Full width with equal tabs on phones, fit to its tabs from
+ * `sm`; when the tabs don't fit it scrolls sideways (the page doesn't),
+ * keeping the current tab in view. A tap doesn't focus a tab, so no
+ * ring is left on it. `className` is for the outer element only.
  */
 export function TabNav({
   label,
   tabs,
-  accent,
   className = "",
 }: {
   label: string;
   tabs: readonly TabNavTab[];
-  accent?: Accent;
   className?: string;
 }) {
   const { pathname } = useLocation();
@@ -82,15 +76,10 @@ export function TabNav({
           prefetch="render"
           aria-current={index === current ? "page" : undefined}
           aria-label={tabName(tab)}
-          className={tabClass(index === current, accent)}
+          className={tabClass(index === current)}
+          onMouseDown={pressWithoutFocus}
         >
-          <TabContent
-            label={tab.label}
-            icon={tab.icon}
-            count={tab.count}
-            accent={accent}
-            current={index === current}
-          />
+          <TabContent label={tab.label} icon={tab.icon} count={tab.count} current={index === current} />
         </Link>
       ))}
     </nav>
