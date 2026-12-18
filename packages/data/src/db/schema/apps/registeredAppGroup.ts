@@ -17,7 +17,6 @@ import { registeredAppSchema } from "./registeredApp";
 
 /** A role an app gives: a short lower-case word of the app's own. */
 export const APP_ROLE_PATTERN = /^[a-z][a-z0-9_-]{0,39}$/;
-const APP_ROLE_SQL = "^[a-z][a-z0-9_-]{0,39}$";
 
 /** The roles that live only in the group's membership, never as an app's own. */
 export const APP_RESERVED_ROLES = ["owner", "admin"] as const;
@@ -92,7 +91,7 @@ export const registeredAppMemberSchema = pgTable(
     index("registered_app_member_given_by_idx").on(t.givenBy),
     check(
       "registered_app_member_role_check",
-      sql`${t.role} ~ ${sql.raw(`'${APP_ROLE_SQL}'`)} AND ${t.role} NOT IN (${sql.raw(
+      sql`${t.role} ~ ${sql.raw(`'${APP_ROLE_PATTERN.source}'`)} AND ${t.role} NOT IN (${sql.raw(
         APP_RESERVED_ROLES.map((role) => `'${role}'`).join(", "),
       )})`,
     ),
