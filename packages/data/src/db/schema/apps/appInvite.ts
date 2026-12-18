@@ -17,6 +17,7 @@ import { userSchema } from "../auth/user";
 import { careGroupSchema } from "../care-groups/careGroup";
 import { audits, enumCheck, id, timestamps } from "../core/columns";
 import { registeredAppSchema } from "./registeredApp";
+import { EMAIL_KEY_SQL } from "../auth/emailKey";
 import { APP_RESERVED_ROLES, APP_ROLE_PATTERN } from "./registeredAppGroup";
 
 export const APP_INVITE_STATUSES = ["pending", "accepted", "revoked"] as const;
@@ -71,6 +72,8 @@ export const appInviteSchema = pgTable(
     index("app_invite_group_idx").on(t.groupId),
     index("app_invite_app_idx").on(t.appId, t.createdAt),
     index("app_invite_email_idx").on(t.email),
+    // An account's deletion finds its invites by inbox key (a bare expression needs its parentheses).
+    index("app_invite_email_key_idx").on(sql`(${EMAIL_KEY_SQL(t.email)})`),
     // An account's deletion sets these null.
     index("app_invite_sent_by_idx").on(t.sentBy),
     index("app_invite_accepted_by_idx").on(t.acceptedBy),
