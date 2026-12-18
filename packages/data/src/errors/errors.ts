@@ -23,3 +23,9 @@ export const {
 export type ErrorCodes = typeof ERRORS;
 export type ErrorCode = keyof ErrorCodes;
 export type AppError = TSError<ErrorCodes>;
+
+/** `error`, its `meta.index` naming the item of a batch it refused (null: the whole batch). */
+export const atIndex = (error: AppError, index: number | null): AppError => {
+  error.meta = { ...error.meta, index };
+  return error;
+};
