@@ -59,7 +59,11 @@ function Segment({ segment }: { segment: ComponentProps<typeof DateSegment>["seg
   const at = segments.indexOf(segment);
   const literal = segment.type === "literal";
   const text = literal ? segment.text.replace(DIRECTION_MARKS, "") : segment.text;
-  const before = segments.slice(0, at).findLast((s) => s.type !== "literal")?.type ?? "";
+  const before =
+    segments
+      .slice(0, at)
+      .reverse()
+      .find((s) => s.type !== "literal")?.type ?? "";
   const after = segments.slice(at + 1).find((s) => s.type !== "literal")?.type ?? "";
   const between =
     literal &&
