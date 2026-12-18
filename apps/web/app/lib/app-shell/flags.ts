@@ -128,7 +128,8 @@ export function clearFlagOverrides() {
   writeOverrides({});
 }
 
-function subscribeStore(listener: () => void) {
+/** Calls `listener` after every override change, on this page and in other tabs; returns the unsubscribe. */
+export function subscribeStore(listener: () => void) {
   const unsubscribe = subscribeFlags(listener);
   window.addEventListener("storage", listener);
   return () => {
