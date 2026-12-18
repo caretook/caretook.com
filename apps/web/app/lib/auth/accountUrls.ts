@@ -53,6 +53,9 @@ export const accountUrls = {
   /** An app's email invite's page, in the app's name (`/accounts/<slug>/invite/<token>`). */
   appInvite: (slug: string, token: string) =>
     `/accounts/${encodeURIComponent(slug)}/invite/${encodeURIComponent(token)}`,
+  /** An app's invites page, where its admins invite people (`/accounts/<slug>/invites`). */
+  appInvites: (slug: string, page?: number) =>
+    `/accounts/${encodeURIComponent(slug)}/invites${searchString({ page: page && page > 1 ? String(page) : undefined })}`,
   /** A staff access code's page (`/join/CARE-…`): an account and a new care group. */
   join: (code: string) => `/join/${encodeURIComponent(code)}`,
   /** Caretook's terms, asked before anything else of an account that owes them, then on to `redirectTo`. */

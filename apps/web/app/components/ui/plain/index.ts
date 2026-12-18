@@ -49,3 +49,5 @@ export { ACCENTS, accentClass } from "../accents";
 export type { Accent, AccentLook, AccentOrNeutral } from "../accents";
 export { IconChip } from "../IconChip";
 export type { IconChipLook, IconChipSize } from "../IconChip";
+// The confirm dialog (a native <dialog>).
+export { ConfirmDialog } from "../ConfirmDialog";

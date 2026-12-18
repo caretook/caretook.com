@@ -4,7 +4,9 @@ import type { AdminActionResult } from "../adminForms";
 
 import { Form, useNavigation } from "react-router";
 import { requireStaff } from "~/.server/admin";
+import { useCopyLink } from "~/components/entry";
 import { BackLink, Badge, Button, Field, FormFooter, Message, Notice } from "~/components/ui";
+import { accountUrls } from "~/lib/auth/accountUrls";
 import { formString } from "~/lib/core/form";
 import { adminFailure, issueFor, linesOf } from "../adminForms";
 import { adminUrls } from "../adminUrls";
@@ -12,14 +14,16 @@ import { SecretPanel } from "../apps/SecretPanel";
 
 // /admin/apps/:appId: one app. Staff with `apps.read` see it; admins edit its
 // fields, upload its logo, name its admins by email, rotate its secret (shown
-// once) and turn it off or on, each with a reason in the audit log.
+// once) and turn it off or on, each with a reason in the audit log. It shows
+// the app's invites page address, to hand to its admins.
 
 export const meta = () => [{ title: "App · Caretook admin" }, { name: "robots", content: "noindex" }];
 
 export async function loader({ request, params }: Route.LoaderArgs) {
   const { api, capabilities } = await requireStaff(request, "apps.read");
   const found = await api.admin.app.get({ appId: params.appId });
-  return { ...found, canManage: capabilities.includes("apps.manage") };
+  const invitesUrl = new URL(accountUrls.appInvites(found.app.slug), request.url).href;
+  return { ...found, invitesUrl, canManage: capabilities.includes("apps.manage") };
 }
 
 // A rotation returns the new secret only; the page pairs it with the loaded app's client id.
@@ -81,9 +85,31 @@ export async function action({ request, params }: Route.ActionArgs): Promise<App
 }
 
 const REASON_HELP = "Why you're changing it. Goes in the audit log.";
+const HOME_HELP =
+  "It must start Sign in with Caretook for someone signed out: people who have just signed up from an invite arrive there signed out.";
+
+/** The app's invites page address, where its admins invite people, with Copy. */
+function InvitesAddress({ url }: { url: string }) {
+  // Copy copies the address shown, built once by the loader.
+  const { copy, feedback } = useCopyLink(url);
+  return (
+    <>
+      <dt className="text-muted">Invites page</dt>
+      <dd className="relative flex flex-wrap items-center gap-2">
+        <span className="break-all select-all" data-app-invites-url="">
+          {url}
+        </span>
+        <Button size="sm" variant="ghost" onClick={copy}>
+          Copy
+        </Button>
+        {feedback}
+      </dd>
+    </>
+  );
+}
 
 export default function AppPage({ loaderData, actionData }: Route.ComponentProps) {
-  const { app, redirectUris, admins, canManage } = loaderData;
+  const { app, redirectUris, admins, invitesUrl, canManage } = loaderData;
   const { state, formData } = useNavigation();
   const sending = (intent: string) => state !== "idle" && formData?.get("intent") === intent;
   const result = (intent: string) => (actionData?.intent === intent ? actionData : undefined);
@@ -120,6 +146,7 @@ export default function AppPage({ loaderData, actionData }: Route.ComponentProps
           <dd className="font-mono break-all">{app.clientId}</dd>
           <dt className="text-muted">Terms version</dt>
           <dd>{app.termsVersion}</dd>
+          <InvitesAddress url={invitesUrl} />
         </dl>
       </AdminCard>
 
@@ -140,7 +167,7 @@ export default function AppPage({ loaderData, actionData }: Route.ComponentProps
                   <input {...control} name="name" maxLength={100} defaultValue={app.name} required />
                 )}
               </Field>
-              <Field kind="input" label="Home address" error={issue("update", "homeUrl")}>
+              <Field kind="input" label="Home address" help={HOME_HELP} error={issue("update", "homeUrl")}>
                 {(control) => (
                   <input {...control} name="homeUrl" type="url" defaultValue={app.homeUrl} required />
                 )}
@@ -196,7 +223,10 @@ export default function AppPage({ loaderData, actionData }: Route.ComponentProps
         ) : (
           <dl className="grid grid-cols-[auto_1fr] gap-x-3 text-sm" data-app-details="">
             <dt className="text-muted">Home address</dt>
-            <dd className="break-all">{app.homeUrl}</dd>
+            <dd className="break-all">
+              {app.homeUrl}
+              <span className="text-muted block">{HOME_HELP}</span>
+            </dd>
             <dt className="text-muted">Terms link</dt>
             <dd className="break-all">{app.termsUrl}</dd>
             <dt className="text-muted">Privacy link</dt>
