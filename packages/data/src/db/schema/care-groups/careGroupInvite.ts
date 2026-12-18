@@ -10,6 +10,7 @@ import { careGroupSchema } from "./careGroup";
 import { audits, enumCheck, id, timestamps } from "../core/columns";
 import { INVITE_KINDS, LINK_ROLES } from "./inviteRules";
 import { LANGUAGES } from "../app-shell/language";
+import { EMAIL_KEY_SQL } from "../auth/emailKey";
 import { userSchema } from "../auth/user";
 
 export const INVITE_STATUSES = ["pending", "accepted", "declined", "revoked"] as const;
@@ -63,6 +64,8 @@ export const careGroupInviteSchema = pgTable(
       .on(t.groupId, t.email)
       .where(sql`${t.status} = 'pending'`),
     index("care_group_invite_email_idx").on(t.email),
+    // An account's deletion finds its invites by inbox key (a bare expression needs its parentheses).
+    index("care_group_invite_email_key_idx").on(sql`(${EMAIL_KEY_SQL(t.email)})`),
     enumCheck("care_group_invite_role_check", t.role, GROUP_ROLE_NAMES),
     enumCheck("care_group_invite_status_check", t.status, INVITE_STATUSES),
     enumCheck("care_group_invite_kind_check", t.kind, INVITE_KINDS),
