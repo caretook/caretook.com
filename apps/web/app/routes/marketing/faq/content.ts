@@ -27,7 +27,7 @@ export const content = {
     contact: "Contact us",
     /** The line under it, with its link to the help site. */
     howTo: "Want to see how something works?",
-    helpSite: "Visit the help site",
+    helpSite: "Go to the help site",
     empty: "No matching questions.",
     clear: "Clear search",
     matches: "Matches",

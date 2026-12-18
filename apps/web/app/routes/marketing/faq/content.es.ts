@@ -27,7 +27,7 @@ export const contentEs = {
     help: "¿No encuentras la respuesta?",
     contact: "Escríbenos",
     howTo: "¿Quieres ver cómo funciona algo?",
-    helpSite: "Visita el sitio de ayuda (en inglés)",
+    helpSite: "Ir al sitio de ayuda (en inglés)",
     empty: "No hay preguntas que coincidan.",
     clear: "Borrar búsqueda",
     matches: "Resultados",

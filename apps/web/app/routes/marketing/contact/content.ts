@@ -32,7 +32,7 @@ export const content = {
     {
       heading: "Already using Caretook?",
       body: "Sign in and tell us which care group you mean, but never send passwords or codes. We'll never ask for them.",
-      help: { text: "Want to see how something works?", link: "Visit the help site" },
+      help: { text: "Want to see how something works?", link: "Go to the help site" },
     },
   ],
 } satisfies ContactPageContent;
