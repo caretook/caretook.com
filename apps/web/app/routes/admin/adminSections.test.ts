@@ -15,6 +15,7 @@ describe("adminSections", () => {
       "New group",
       "Waitlist",
       "Audit",
+      "Usage",
       "Settings",
       "Suppressions",
       "Apps",

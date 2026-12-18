@@ -686,9 +686,11 @@ describe("medicationService: change entries", () => {
     const edit = { changedAt: "2026-11-18T08:00:00.000000Z" };
     ok(await medicationService.update(u.caretaker.ctx, id, { strength: "20 mg" }, edit));
     ok(await medicationService.update(u.caretaker.ctx, id, { strength: "20 mg" }, edit));
-    const changes = await changesOf(id);
-    expect(changes).toHaveLength(2);
-    expect(changes[1]?.id).toBe(medicationChangeId(id, "2026-11-18T08:00:00.000Z"));
+    // Order-free: an add over 30 days back is dated 30 days ago, which can sort after the edit.
+    const ids = (await changesOf(id)).map((c) => c.id).sort();
+    expect(ids).toEqual(
+      [medicationChangeId(id, changedAt), medicationChangeId(id, "2026-11-18T08:00:00.000Z")].sort(),
+    );
   });
 
   it("can't be created or edited by hand, but a writer can delete one", async () => {

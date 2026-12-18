@@ -13,7 +13,7 @@
   - CORS for `allowedOrigins()` only (`packages/auth/src/host.ts`, shared with Better Auth): `AUTH_TRUSTED_ORIGINS`, plus Capacitor's origins only with `NATIVE_APP_ORIGINS=1`.
   - `clientIp` is `host.ts` `clientIpOf(headers)`: the configured `CLIENT_IP_HEADER`'s first entry (`x-vercel-forwarded-for` on Vercel; a spoofed `x-forwarded-for` ignored), else `x-forwarded-for`'s first, then `x-real-ip`. Better Auth uses it too (`ipAddressHeaders`).
   - GET is refused.
-- **Mounting:** apps/web, `/rpc/*`, via `app/.server/api.ts`. The client (`app/lib/core/rpc.ts`) imports only the router's type.
+- **Mounting:** apps/web, `/rpc/*`, via `app/.server/api.ts`. The client (`lib/core/rpc.ts`) imports only the router's type.
 - **Procedures** live in `packages/api/src/<area>/`; `router.ts` composes the area routers:
   - `me.get`, `updatePreferences`, `setName`, `twoFactor`; `account.export`, `deleteBlockers`, `delete` (the caller's own);
   - `careGroup.listMine`, `members` and `export` (one group; any member);
@@ -24,23 +24,24 @@
   - `careGroup.changeRole` and `careGroup.removeMember` (removing yourself is leaving) over `careGroupMemberService`, public profiles only. `removed()` maps `baseModel:remove:nothingRemoved` to a 403;
   - `timeline.list`, `create`, `update`, `remove` and `latestVitals`;
   - `calendars.settings.get|update`, `group.setDetailsAllowed`, `feed.create|rotate|revoke`, `google.status|disconnect` and `overrides.get|set` (`calendars/`; no token or feed secret beyond `feed`'s one-time URL; [calendars](calendars.md)); web-only routes `GET /api/calendar/:token.ics`, `/api/google/connect` and `/api/google/callback` (`feed.ts`, `googleRoutes.ts`; behind `.server/` doors) and `/api/reminders/unsubscribe/:token`;
-  - `search.query` (`search/search.ts`, over `searchService`; see _Search_);
+  - `search.query` (`searchService`; _Search_);
+  - `usage.record`, `admin.usage.summary`: [usage-analytics](usage-analytics.md);
   - `sync.upload` (per op `applied`, `rejected` or `failed`: [sync](sync.md));
   - `admin.suppressions.list` (`users.read`) and `admin.suppressions.clear` (`users.help`; see [admin](admin.md)).
 
 - **Notes' and events' text:** `timelineEntryService.getById`/`list` (and so `timeline.list` and `timeline.update`) fill a note's or event's `body` from its document's **compacted** `text` (`withDocumentText`, one query in the actor's scope). No document or empty text → the stored body (null). Deleted entries never get their text. Pending updates are only in `noteDocumentService.currentText`.
 - **Deploy environment:**
   - `APP_ENV` (`staging` | `production`; unset in dev, tests and check builds) names the deploy target, since both run with `NODE_ENV=production`. Builds bake it in (`vite.config.ts` `envPrefix`) for prerendered pages.
-  - `checkDeployEnv(target, env, { scope })` (`apps/web/app/.server/deployEnv.ts`, pure, no imports) returns `{ variable, problem }[]`: required variables per target, `APP_URL` https on the target's host (`TARGET_HOSTS`), `BETTER_AUTH_URL === APP_URL`, `POWERSYNC_URL === VITE_POWERSYNC_URL`, Resend with a `mail.` sender, secret lengths, a pooled `DATABASE_URL` that isn't the migrations role, `CLIENT_IP_HEADER` (one header name, both targets), `NATIVE_APP_ORIGINS` unset or `1`, the allowlist set on staging and empty in production, and staging's `SEED_USER_PASSWORD` (`scope: "server"` skips it: only the Action holds it). `DEPLOY_ENV_VARIABLES` lists every name; `pnpm deploy:env <target>` prints names only and exits 1.
+  - `checkDeployEnv(target, env, { scope })` (`.server/deployEnv.ts`, pure, no imports) returns `{ variable, problem }[]`: required variables per target, `APP_URL` https on the target's host (`TARGET_HOSTS`), `BETTER_AUTH_URL === APP_URL`, `POWERSYNC_URL === VITE_POWERSYNC_URL`, Resend with a `mail.` sender, secret lengths, a pooled `DATABASE_URL` that isn't the migrations role, `CLIENT_IP_HEADER` (one header name, both targets), `NATIVE_APP_ORIGINS` unset or `1`, the allowlist set on staging and empty in production, and staging's `SEED_USER_PASSWORD` (`scope: "server"` skips it: only the Action holds it). `DEPLOY_ENV_VARIABLES` lists every name; `pnpm deploy:env <target>` prints names only and exits 1.
   - **The server refuses until it's right:** with `APP_ENV` set, or unset on Vercel (`VERCEL`), `deployEnvRefusal(request)` (entry.server's handlers, the `web` layout middleware) answers a generic 503 and logs the names once, never values. Prerenders are exempt (`IS_RR_BUILD_REQUEST` plus the `X-React-Router-Prerender` header); if an upgrade renames that, staging builds fail at prerender.
-  - `pnpm deploy:smoke <target>` (`scripts/deploy/smoke-checks.mjs`, a pure `smoke()` over an injected fetch): `home` (200 with HSTS, CSP, X-Frame-Options), `jwks`, `rpc-unauthenticated` (401), `cron-locked` (401, both crons), `powersync` (`/probes/liveness`), `noindex` on staging. The deploy Action is in [`ops/runbook.md`](../../ops/runbook.md).
+  - `pnpm deploy:smoke <target>` (`scripts/deploy/smoke-checks.mjs`, pure `smoke()`, injected fetch): `home` (200 with HSTS, CSP, X-Frame-Options), `jwks`, `rpc-unauthenticated` (401), `cron-locked` (401, both crons), `powersync` (`/probes/liveness`), `noindex` on staging. Deploy Action: [runbook](../../ops/runbook.md).
 - 🟡 **Later, the split:** Vercel for request/response work; AWS for long-running work (AI jobs, a self-hosted sync service).
 
 ## Limits
 
 From `CALL_LIMITS` (`callLimits.ts`). Tests fail on a call missing, unlimited or gone, or on `betterAuth.*` or HTTP entries drifting from the auth config, `routes.ts` or the BA pin. **New calls add one.** User · IP · other. BA: Better Auth's per-IP rule.
 
-- `me` `account.deleteBlockers` `careGroup` `timeline` `joinRequest` `admin` `search` `connector` `calendars`, the rest of `invite`: 300/min · 6,000/min
+- `me` `account.deleteBlockers` `careGroup` `timeline` `joinRequest` `admin` `search` `connector` `calendars` `usage`, the rest of `invite`: 300/min · 6,000/min
 - `account.export` `careGroup.export` (shared), `account.delete`, `problemReports.send`: 10/h · 6,000/min; `demo.joinWaitlist`: 5/h · 6,000/min
 - `invite.createEmail` `resend` (shared), `accept`: 30/h · 6,000/min; `sync.upload`: 600/min · 6,000/min
 - `invite.preview` `decline` `undoDecline`, `accessCode`, `public.announcement`: · 120/min; `public.waitlist` `contact`: · 120/min, 10/min a form; `invite.signUp` `accessCode.signUp`: · 120/min, 10/h · 20/h a domain, 30/h a link

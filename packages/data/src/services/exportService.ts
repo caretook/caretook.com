@@ -172,6 +172,7 @@ export const EXPORT_SPEC = {
     accessCodeRedemptionSchema: "staff only",
     connectorGrantSchema: "assistant access, not care data",
     assistantRequestSchema: "bookkeeping for a request email",
+    connectorImportKeySchema: "the group's import bookkeeping, kept with the group",
     googleCalendarConnectionSchema: "sealed Google tokens",
     googleOauthStateSchema: "sealed sign-in secrets",
     calendarSyncJobSchema: "a job queue",
@@ -179,6 +180,7 @@ export const EXPORT_SPEC = {
     appInviteSchema: "invitees' addresses and tokens",
     registeredAppGroupSchema: "which apps reach the group, not care data",
     registeredAppMemberSchema: "roles in other apps, not care data",
+    usageEventSchema: "usage counts, not care data",
   },
 } as const satisfies {
   exported: Partial<Record<DbSchemaName, ExportedTable>>;

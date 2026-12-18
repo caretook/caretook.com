@@ -426,6 +426,7 @@ export const DEMO_COPY_REGISTRY: Readonly<Record<string, CopyRule>> = {
   care_group_invite: skip("invites (none in the demo)"),
   care_group_join_request: skip("join requests (none in the demo)"),
   connector_grant: skip("a member's AI connector (none in the demo)"),
+  connector_import_key: skip("an assistant's import ids (no assistant in the demo)"),
   google_calendar_connection: skip("Google Calendar (none in the demo)"),
   google_oauth_state: skip("a Google sign-in in progress (none in the demo)"),
   member_calendar_setting: skip("a member's calendar feed and reminders (none in the demo)"),
@@ -433,4 +434,5 @@ export const DEMO_COPY_REGISTRY: Readonly<Record<string, CopyRule>> = {
   registered_app_group: skip("apps turned on for a group (no apps in the demo)"),
   registered_app_member: skip("roles in an app (no apps in the demo)"),
   reminder_override: skip("a member's own reminder choices (no reminders in the demo)"),
+  usage_event: skip("usage counts, not care data"),
 };

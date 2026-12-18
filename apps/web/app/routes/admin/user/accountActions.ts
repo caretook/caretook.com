@@ -174,6 +174,7 @@ export const RECORDS_STAY = [
 
 /** What staff need to know before deleting anyone's records. */
 export const RECORDS_NOTES = [
+  "These records belong to their care groups, whose owners look after them for the family, and other people there rely on them. If deleting them would hurt a group, tell the person what it would lose, and you may contact the group's owners. If the person still asks, delete them within the 45 days.",
   "Doses they logged go, so a dose that was given can show as due again. Tell the family before you delete.",
   "What other people typed in their notes and todos goes too.",
   "Later occurrences of a repeating todo stay with their words, also the ones this person made.",

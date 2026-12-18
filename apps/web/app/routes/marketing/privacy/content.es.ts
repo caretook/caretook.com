@@ -227,7 +227,7 @@ export const contentEs = {
         "Lo que queda después de borrar tu cuenta:",
         {
           list: [
-            "Los registros y otros datos que agregaste a grupos de cuidado que compartías. Los registros de cuidado pertenecen a un grupo de cuidado, y los demás miembros dependen de ellos. Se quedan con el grupo y aparecen como agregados por “Exmiembro”.",
+            "Los registros y otros datos que agregaste a grupos de cuidado que compartías. Los registros de cuidado pertenecen al grupo de cuidado, que sus propietarios cuidan para la familia, y los demás miembros dependen de ellos. Se quedan con el grupo y aparecen como agregados por “Exmiembro”.",
             "Tu nombre, como texto, en las tareas que seguían asignadas a ti cuando saliste de un grupo de cuidado o te quitaron de él (no las que tomaste por tu cuenta). Si todavía estás en el grupo cuando borras tu cuenta, sus tareas dejan de mostrar tu nombre como la persona asignada.",
             "Tu nombre donde alguien lo escribió o te mencionó con una @, como en una nota.",
             "Si un correo a tu dirección fue rechazado, o se denunció como spam, un registro de la dirección que impide que volvamos a escribirle.",
@@ -236,7 +236,7 @@ export const contentEs = {
             "La copia de cualquier mensaje que nos enviaste que esté en nuestro buzón de ayuda, hasta que la borremos allí.",
           ],
         },
-        "Si nos lo pides, también borraremos los registros y las tareas que agregaste a grupos de cuidado que compartías. Las listas compartidas del grupo, como los medicamentos, los profesionales de salud y las afecciones, se quedan, y también los eventos que se repiten y las fechas posteriores de una tarea que se repite. Nuestro personal también puede borrar una cuenta, y esos registros y tareas, sin que nadie lo pida.",
+        "Esos registros pertenecen al grupo, pero puedes pedirnos que borremos los registros y las tareas que agregaste a grupos de cuidado que compartías. Antes de hacerlo, nos aseguramos de que sepas lo que perderían los demás miembros, y podemos avisar a los propietarios del grupo. Si aun así quieres que se borren, los borramos, dentro del plazo de tu solicitud. Las listas compartidas del grupo, como los medicamentos, los profesionales de salud y las afecciones, se quedan, y también los eventos que se repiten y las fechas posteriores de una tarea que se repite. Nuestro personal también puede borrar una cuenta, y esos registros y tareas, sin que nadie lo pida.",
         { subheading: "Registros y otros datos" },
         "En la app, los miembros cuyo rol lo permite pueden borrar registros, y cualquier miembro puede salir de un grupo de cuidado. Cuando se borra un registro, sus palabras se eliminan de inmediato de nuestra base de datos. Algunos datos quedan, ocultos para el grupo, hasta que se borre el grupo: datos como el tipo, la hora y el autor del registro, el nombre de un síntoma, de qué medicamento era una dosis y su estado, qué tipo de cambio anotó el registro y sus vínculos con etiquetas, profesionales de salud y tareas.",
         "Borrar otra cosa, como un medicamento, un profesional de salud, una tarea, un período de cuidado o un evento que se repite, también elimina sus palabras y deja datos como sus fechas, su estado y sus reglas de repetición. Las dosis ya registradas quedan completas, y un registro anterior puede conservar el nombre de un profesional de salud o de una hora de medicamentos que se borró.",

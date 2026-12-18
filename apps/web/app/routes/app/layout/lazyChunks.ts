@@ -9,3 +9,4 @@ export const pullToRefresh = () => import("./PullToRefreshView").then((m) => m.P
 export const setupMenuStep = () => import("./SetupMenuStep").then((m) => m.SetupMenuStep);
 export const groupMenuPeriod = () => import("./GroupMenuPeriod").then((m) => m.GroupMenuPeriod);
 export const reportSender = () => import("./ReportSender").then((m) => m.ReportSender);
+export const usageRecorder = () => import("./UsageRecorder").then((m) => m.UsageRecorder);

@@ -38,7 +38,7 @@ export const contentEs = {
       heading: "Lo que creemos",
       paragraphs: [
         "La persona a tu cuidado va primero. Es su vida y su información, así que debe poder opinar sobre quién la ve.",
-        "La información de salud es privada y te pertenece. No mostramos anuncios, no vendemos tus datos y ninguna herramienta de publicidad ni de analítica puede verlos. Puedes eliminar tu cuenta o descargar tus datos cuando quieras, sin pedírnoslo.",
+        "La información de salud es privada y le pertenece a tu familia. No mostramos anuncios, no vendemos tus datos y ninguna herramienta de publicidad ni de analítica puede verlos. Puedes eliminar tu cuenta o descargar tus datos cuando quieras, sin pedírnoslo.",
         `Cuidar ya cuesta bastante tiempo, energía y dinero. Caretook debe ser rápido, tranquilo y gratuito, y debe funcionar en una sala de espera con una sola barra de señal. ${ABOUT_PRICE_PROMISE_ES}`,
       ],
     },

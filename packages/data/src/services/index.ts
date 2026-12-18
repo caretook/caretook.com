@@ -153,6 +153,15 @@ export type {
   AssistantRequestView,
 } from "./assistantRequestService";
 
+import * as connectorImportService from "./connectorImportService";
+export { connectorImportService };
+export type {
+  ImportAnswer as ConnectorImportAnswer,
+  ImportItem as ConnectorImportItem,
+  ImportOptions as ConnectorImportOptions,
+  ImportWritten as ConnectorImportWritten,
+} from "./connectorImportService";
+
 // Not in `services`: no model of its own (assistant actions through connectors).
 import * as assistantActionService from "./assistantActionService";
 export { assistantActionService };
@@ -275,3 +284,11 @@ export type { AppInviteEmail, AppInviteMailer } from "./appInviteService";
 import * as appGroupService from "./appGroupService";
 export { appGroupService };
 export type { AppGroupPerson, AppGroupView, AppRole } from "./appGroupService";
+
+// Not in `services`: usage events, recorded for the signed-in person (the system's only).
+import * as usageEventService from "./usageEventService";
+export { usageEventService };
+// Not in `services`: the usage report, as staff read it.
+import * as usageReportService from "./usageReportService";
+export { usageReportService };
+export type { UsageReport } from "./usageReportService";

@@ -210,4 +210,10 @@ export const ADMIN_ERRORS = {
     message: "That report has no picture",
     statusCode: 404,
   },
+  "usageEventService:query": {
+    message: "Failed to store the usage events",
+  },
+  "usageReportService:query": {
+    message: "Failed to read the usage report",
+  },
 } as const;
