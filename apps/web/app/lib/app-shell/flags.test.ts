@@ -5,7 +5,6 @@ import {
   clearFlagOverrides,
   flagOn,
   flagsTestable,
-  isFlagOn,
   parseOverrides,
   readOverrides,
   setFlagOverride as setFlagOverrideOf,
@@ -155,11 +154,5 @@ describe("subscribeFlags", () => {
     unsubscribe();
     setFlagOverride("newThing", true);
     expect(listener).toHaveBeenCalledTimes(2);
-  });
-});
-
-describe("isFlagOn", () => {
-  it("is false for a name outside the empty registry", () => {
-    expect(isFlagOn("nope" as never)).toBe(false);
   });
 });
