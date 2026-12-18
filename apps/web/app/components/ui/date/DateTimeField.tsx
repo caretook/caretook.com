@@ -1,5 +1,5 @@
 import type { ZonedDateTime } from "@internationalized/date";
-import type { Dispatch, KeyboardEvent, ReactNode, SetStateAction } from "react";
+import type { ComponentProps, Dispatch, KeyboardEvent, ReactNode, SetStateAction } from "react";
 
 import { now, parseAbsolute } from "@internationalized/date";
 import { createContext, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
@@ -12,6 +12,7 @@ import {
   CalendarGridBody,
   CalendarGridHeader,
   CalendarHeaderCell,
+  DateFieldStateContext,
   DateInput,
   DatePicker,
   DateSegment,
@@ -43,6 +44,37 @@ const SEGMENT_STEPS: Record<string, { sign: 1 | -1; page: boolean }> = {
   PageDown: { sign: -1, page: true },
 };
 
+const DATE_PARTS = new Set(["year", "month", "day", "era"]);
+const TIME_PARTS = new Set(["hour", "minute", "second", "dayPeriod", "timeZoneName"]);
+/** The direction marks React Aria adds as literals around the time in some languages: no width. */
+const DIRECTION_MARKS = /[\u061c\u200e\u200f\u2066-\u2069]/g;
+
+/**
+ * One segment. The literal between the date and the time, found by its place
+ * (its words differ by language), draws as a gap. The "/" and ":" literals
+ * get some air; blank ones keep their spaces.
+ */
+function Segment({ segment }: { segment: ComponentProps<typeof DateSegment>["segment"] }) {
+  const segments = useContext(DateFieldStateContext)?.segments ?? [];
+  const at = segments.indexOf(segment);
+  const literal = segment.type === "literal";
+  const text = literal ? segment.text.replace(DIRECTION_MARKS, "") : segment.text;
+  const before = segments.slice(0, at).findLast((s) => s.type !== "literal")?.type ?? "";
+  const after = segments.slice(at + 1).find((s) => s.type !== "literal")?.type ?? "";
+  const between =
+    literal &&
+    text !== "" &&
+    ((DATE_PARTS.has(before) && TIME_PARTS.has(after)) || (TIME_PARTS.has(before) && DATE_PARTS.has(after)));
+  return (
+    <DateSegment
+      segment={segment}
+      className={`rounded tabular-nums outline-none data-[focused]:bg-primary data-[focused]:text-primary-content data-[placeholder]:not-data-[focused]:text-faint ${literal ? "whitespace-pre" : ""} ${!literal || (!between && text.trim()) ? "px-0.5" : ""}`}
+    >
+      {between ? "  " : segment.text}
+    </DateSegment>
+  );
+}
+
 /** Which field's calendar is open, inside InlineCalendars. */
 const InlineCalendarsContext = createContext<{
   openId: string | null;
@@ -69,7 +101,7 @@ const InlineCalendarsContext = createContext<{
  * is called after a day is picked in the calendar (not typed), once
  * `onChange` has the new value. `timeZone` shows
  * and edits the time in that zone (the care recipient's) instead of the
- * device's. `minuteStep` makes the minute segment's step keys move on that
+ * device's, and then the zone shows after the time. `minuteStep` makes the minute segment's step keys move on that
  * grid (:10 goes to :15 or :00); a typed or saved minute stays as it is.
  * The hour segment's arrow keys move through the day's 24 hours (11 AM up is
  * 12 PM) and never change the date (11 PM up is 12 AM that day); PageUp and
@@ -207,6 +239,8 @@ export function DateTimeField({
         isOpen={open}
         onOpenChange={setOpen}
         granularity={granularity}
+        // The zone shows only when it isn't the device's own.
+        hideTimeZone={zone === localTimeZone()}
         maxValue={max ? parseAbsolute(max, zone) : undefined}
         isRequired={required}
         isInvalid={error ? true : undefined}
@@ -223,12 +257,7 @@ export function DateTimeField({
           {/* Captures the step keys before the segment's own handler (stepClamped). */}
           <div className="contents" onKeyDownCapture={stepClamped}>
             <DateInput className="flex min-w-0 flex-1 flex-wrap items-center">
-              {(segment) => (
-                <DateSegment
-                  segment={segment}
-                  className={`rounded tabular-nums outline-none data-[focused]:bg-primary data-[focused]:text-primary-content data-[placeholder]:not-data-[focused]:text-faint ${segment.type === "literal" ? "" : "px-0.5"}`}
-                />
-              )}
+              {(segment) => <Segment segment={segment} />}
             </DateInput>
           </div>
           {/* 32 px to look at, at least 44 px to tap (the after: box, kept inside the field on the right). */}
