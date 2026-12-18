@@ -166,11 +166,14 @@ test("a layout change made offline reaches the server; units too", { tag: "@smok
     // Still offline: a row's edit link opens its edit sheet. The tap is a
     // person's on the card's top padding, which only the stretched link covers:
     // the row's middle can fall on its tag chips (their own controls, above the
-    // link; B-967), depending on how long the first row's tags are. Which
-    // entry sorts first is the seeds' and the clock's, so any sheet kind
-    // passes (timelineForms' edit headings; B-2775: a nutrition entry).
+    // link; B-967), depending on how long the first row's tags are. Which row
+    // sorts first is the seeds' and the clock's (B-2775: a nutrition entry, a
+    // medications log), so it takes the first entry's (`timeline/:entryId/edit`,
+    // not a log's `pass/…`) and any entry sheet passes (timelineForms' headings).
     await test.step("offline: a row's edit link opens its edit sheet", async () => {
-      const edit = page.locator('main ol a[aria-label^="Edit "]').first();
+      const edit = page
+        .locator('main ol a[aria-label^="Edit "][href$="/edit"]:not([href*="/timeline/pass/"])')
+        .first();
       const box = await edit.boundingBox({ timeout: 10_000 });
       await edit.click({ position: { x: box.width / 2, y: 4 }, timeout: 10_000 });
       await expect(dialog.locator("form")).toBeVisible({ timeout: 10_000 });
