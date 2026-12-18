@@ -1,6 +1,5 @@
 import type { InviteMailer } from "@caretook/data";
 
-import { createHash } from "node:crypto";
 import { signUpWithTicket } from "@caretook/auth";
 import {
   accessCodeCreateZSchema,
@@ -19,6 +18,7 @@ import { ORPCError } from "@orpc/server";
 import { z } from "zod";
 import { iso } from "../dto";
 import { unwrap } from "../errors";
+import { hashed } from "../inviteTokens";
 import {
   authedProcedure,
   ensureTerms,
@@ -37,8 +37,6 @@ import {
 const id = z.uuid();
 /** What someone types or scans; normalized by the service. */
 const codeInput = z.string().trim().min(1).max(40);
-
-const hashed = (value: string) => createHash("sha256").update(value).digest("base64url");
 
 /**
  * Start a care group: the group, its care recipient and the creator as its

@@ -1,7 +1,6 @@
 import type { AuthUser, CareGroupInviteModel, InviteMailer } from "@caretook/data";
 import type { ApiContext } from "../procedures";
 
-import { createHash } from "node:crypto";
 import { signUpWithTicket } from "@caretook/auth";
 import {
   appSettingService,
@@ -23,6 +22,7 @@ import { ORPCError } from "@orpc/server";
 import { z } from "zod";
 import { iso } from "../dto";
 import { unwrap } from "../errors";
+import { hashed, inviteToken as token } from "../inviteTokens";
 import { joinMailer } from "./joinRequests";
 import {
   authedProcedure,
@@ -42,17 +42,9 @@ import {
 // token is returned to managers (createLink, copyLink) while it's active.
 
 const id = z.uuid();
-/** Invite tokens are 32 random bytes, base64url. */
-const token = z
-  .string()
-  .min(20)
-  .max(200)
-  .regex(/^[A-Za-z0-9_-]+$/);
 
 /** Declined invites stay in the list this long, so the inviter sees the answer. */
 const DECLINED_SHOWN_DAYS = 30;
-
-const hashed = (value: string) => createHash("sha256").update(value).digest("base64url");
 
 /** Queues `groupInvite` in the service's transaction. */
 const inviteMailer =
