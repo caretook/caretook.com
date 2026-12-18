@@ -7,6 +7,7 @@ export default {
   text: {
     chips: {
       label: "Etiquetas",
+      none: "Ninguna",
       add: "Agregar etiqueta",
       remove: "Quitar la etiqueta {{name}}",
       removed: "Se quitó la etiqueta: {{name}}",
