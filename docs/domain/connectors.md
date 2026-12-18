@@ -1,6 +1,6 @@
 # Connectors (a member's own Claude or ChatGPT, over MCP)
 
-A member connects their own assistant to **the care groups they tick**: it reads what they see, writes by quick entry's rules. **No MCP SDK**. **Web only:** `/mcp`, `/connect` (a server loader), `/.well-known/` (`routes/connectors/routes.ts`).
+A member connects their own assistant to **the care groups they tick**: it reads what they see, writes by quick entry's rules. **Web only:** `/mcp`, `/connect` (a server loader), `/.well-known/` (`routes/connectors/routes.ts`).
 
 ## OAuth (`packages/auth/src/connectors.ts`)
 
@@ -12,7 +12,7 @@ A member connects their own assistant to **the care groups they tick**: it reads
 ## Consent (`/connect`)
 
 - Authorize sends to `/connect?…&sig=…` (signed, 10 min) or sign-in.
-- `ConnectConsent.tsx`: client and redirect host, a tick per group with the switch on (a lone one is), its scope by role, the consent checkbox (`CONNECTOR_CONSENT_TEXT`, `_VERSION`; new words, new version, hash-pinned), Connect (a tick and the box), Cancel. None on: the off groups, an ask button (non-owners) or Assistants' link.
+- `ConnectConsent.tsx`: client and redirect host, a tick per group with the switch on, its scope by role, the consent checkbox (`CONNECTOR_CONSENT_TEXT`, `_VERSION`; new words, new version, hash-pinned), Connect (a tick and the box), Cancel. None on: the off groups, an ask button (non-owners) or Assistants' link.
 - **Server side** (`submitConnectPage`): `forUser` must be the session's. Refusals: `connectPage.refused` keys; a service's message as is. `groupId`s, a `scope:<groupId>` each; one `grantGroups` call; OAuth scopes: the union (write if a group may and the client asked); a refusal revokes every new grant. **Limit:** a live connection gains a group only once disconnected (the plugin skips `/connect` while consent stands).
 - **Needs JS:** `form-action 'self'` blocks a cross-origin 302.
 
@@ -27,20 +27,21 @@ A member connects their own assistant to **the care groups they tick**: it reads
 
 ## Asking owners (`assistant_request`, `assistantRequestService`)
 
-- Cascades from group and membership; not synced; read: member, owners, admins; `system` writes.
+- Cascades from group and membership; unsynced; read: member, owners, admins; `system` writes.
 - `request`: not owners or while on; within 7 days of the last ask `created: false`; else a row and `assistantsRequested`.
 - oRPC `connector.requestEnable`, `myRequest`; the button sits under the off note.
 
 ## Import keys (`connector_import_key`)
 
-- (group, kind, external id) → record, unique; `system` writes, unsynced; group data. `connectorImportService.importEach`: a savepoint per new key; writers return errors (a throw fails all).
+- (group, kind, external id) → record, unique; `system` writes, unsynced; group data. `importEach`: a savepoint per new key, in key order; writers return errors (a throw fails all).
+- **`import_records`** (≤ 100): `{ kind, externalId, …its tool's input }`, each by its tool in `tx`; `isRefusal` refuses one record.
 
 ## `/mcp` (`packages/api/src/connectors/`)
 
 - `protocol.ts` (`handleMcp`, pure): stateless JSON-RPC POST. Each tool gains an optional `group` (`withGroupArgument`); `resolveGroup` takes an id or name (case folded), else `mcp:groupRequired`/`groupNotConnected` naming the groups. Lists by the union of scopes; replies carry `usedGrantId`. `initialize`, notifications (202), `ping`, `tools/*`, `prompts/*`. **Tool failures are `isError: true` results** (code, message, issues); a server fault 500.
 - `http.ts` (`createMcpHandler`): GET 405; foreign `Origin` refused; 600/min per client IP (`CONNECTOR_IP_LIMIT`; none in production: 400) before the token; no or bad token 401 (`WWW-Authenticate`); a write on a read grant 403 `insufficient_scope`; 60/min per connection (`connectionKey`); past either, 429 (`Retry-After: 60`).
-- `registry.ts`: `defineTool`, inputs `z.toJSONSchema` (`listedInput` listed in its place); reads `readOnlyHint`, writes `WRITE_ANNOTATIONS` (all false). `ToolContext.tx`: the caller's tx.
-- `prompts.ts` (`CONNECTOR_PROMPTS`): four; `log_what_happened` write only.
+- `registry.ts`: `defineTool`, inputs `z.toJSONSchema` (`listedInput` in its place); reads `readOnlyHint`, writes `WRITE_ANNOTATIONS` (all false); `ToolContext.tx`.
+- `prompts.ts`: four; `log_what_happened` write only.
 
 ## Tools
 
@@ -63,11 +64,11 @@ A member connects their own assistant to **the care groups they tick**: it reads
 
 ## Managing connections
 
-- oRPC (`connectors/connector.ts`): `connector.listMine`, `listForGroup` (owners and admins; 404 non-members), `revoke`. No token is returned.
+- oRPC: `connector.listMine`, `listForGroup` (owners and admins; 404 non-members), `revoke`. No token is returned.
 - **Group settings → Assistants**: the switch (owners), Disconnect (owners, admins), else the status. **Settings → Devices:** "Connected assistants"; Disconnect asks.
 - **`ConnectGuide`**: URL, vendor steps.
 
 ## Tests
 
-- `testing.ts`: `connectAssistant` (OAuth in process), `callTool`, `withoutIds`.
+- `testing.ts`: `connectAssistant`, `callTool`, `withoutIds`.
 - Browser checks: `mintToken.ts`. By hand: [runbook](../../ops/runbook.md).
