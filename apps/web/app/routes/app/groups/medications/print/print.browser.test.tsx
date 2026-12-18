@@ -5,8 +5,8 @@ import { commands, page, userEvent } from "vitest/browser";
 import { found, waitUntil } from "../../../../../../test/found";
 import { getByCss } from "../../../../../../test/locators";
 import { renderWithDevice } from "../../../../../../test/device";
-import { allergy, condition, fx } from "../../../../../../test/fixtures";
-import { clockText } from "@caretook/data/domain";
+import { allergy, condition, fx, TEST_TIME_ZONE } from "../../../../../../test/fixtures";
+import { clockText, dayInZone, zonedInstant } from "@caretook/data/domain";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { activeWords } from "~/lib/i18n/useWords";
 import { GROUP, LIST, MEDICATION_ROUTES, MEDS, SCHEDULE, world } from "../medicationWorld";
@@ -206,16 +206,19 @@ describe("the medication list sheet", () => {
 describe("the weekly chart", () => {
   const ymd = (d: Date) =>
     `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-  /** This week's Monday (the test browser's zone is the recipient's), and a day moved by `n`. */
+  /** A day moved by `n` (by the day's noon, so any device zone counts whole days). */
   const shiftDay = (day: string, n: number) => {
     const d = new Date(`${day}T12:00:00`);
     d.setDate(d.getDate() + n);
     return ymd(d);
   };
+  /** This week's Monday in the recipient's zone, the chart's, whatever the device's. */
   const monday = () => {
-    const d = new Date();
-    return shiftDay(ymd(d), -((d.getDay() + 6) % 7));
+    const today = dayInZone(new Date(), TEST_TIME_ZONE);
+    return shiftDay(today, -((new Date(`${today}T12:00:00`).getDay() + 6) % 7));
   };
+  /** A wall-clock time on `day` in the recipient's zone, where the chart prints due times. */
+  const recipientTime = (day: string, time: string) => zonedInstant(day, time, TEST_TIME_ZONE).toISOString();
   const weekOf = (start: string) => Array.from({ length: 7 }, (_, i) => shiftDay(start, i));
 
   const weekState = () => ({
@@ -295,8 +298,8 @@ describe("the weekly chart", () => {
   test("medications every few hours are their own group before the as-needed lines: a line per dose a day with G, S and R, the time printed from the due time, left to write from when given", async () => {
     const start = monday();
     // Mondays never change the clock, so Monday's doses read as the rule's hours.
-    const midnight = new Date(`${start}T00:00:00`).toISOString();
-    const ninth = new Date(`${start}T09:00:00`).toISOString();
+    const midnight = recipientTime(start, "00:00");
+    const ninth = recipientTime(start, "09:00");
     const ONDANSETRON = fx.medication({
       name: "Ondansetron",
       strength: "4 mg",
@@ -456,7 +459,7 @@ describe("the weekly chart", () => {
           type: "interval",
           everyMinutes: 1440,
           from: "due",
-          startsAt: new Date(`${monday()}T22:00:00`).toISOString(),
+          startsAt: recipientTime(monday(), "22:00"),
         },
       });
       await open(`${MEDS}/print/week`, { width, theme, fixtures: [world(), NIGHTLY] });
