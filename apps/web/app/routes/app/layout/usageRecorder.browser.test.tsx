@@ -1,9 +1,10 @@
 import type { DeviceRoute } from "../../../../test/device";
 
-import { useState } from "react";
-import { Link } from "react-router";
+import { StrictMode, useState } from "react";
+import { createRoutesStub, Link } from "react-router";
 import { beforeEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import { render } from "vitest-browser-react";
 import { track, usageQueueKey } from "~/lib/usage-analytics/usage";
 import { renderWithDevice } from "../../../../test/device";
 import { TEST_GROUP, TEST_USER } from "../../../../test/fixtures";
@@ -15,12 +16,18 @@ import { UsageRecorder } from "./UsageRecorder";
 
 type Queued = { name: string; groupId?: string; fields: { screen: string } };
 
-const queued = () =>
-  (JSON.parse(localStorage.getItem(usageQueueKey(TEST_USER.id)) ?? "[]") as Queued[]).map(
+const OTHER_USER_ID = "00000000-0000-4000-8000-0000000fe762";
+
+const queuedFor = (userId: string) =>
+  (JSON.parse(localStorage.getItem(usageQueueKey(userId)) ?? "[]") as Queued[]).map(
     ({ name, fields, groupId }) => [name, fields.screen, groupId],
   );
+const queued = () => queuedFor(TEST_USER.id);
 
-beforeEach(() => localStorage.removeItem(usageQueueKey(TEST_USER.id)));
+beforeEach(() => {
+  localStorage.removeItem(usageQueueKey(TEST_USER.id));
+  localStorage.removeItem(usageQueueKey(OTHER_USER_ID));
+});
 
 const TIMELINE = `/app/groups/${TEST_GROUP.id}/timeline`;
 const PROVIDERS = `/app/groups/${TEST_GROUP.id}/providers`;
@@ -82,6 +89,43 @@ describe("usage counts on the frame", () => {
     await expect.poll(() => queued().length).toBe(1);
     await userEvent.click(page.getByRole("button", { name: "Fictional leave" }));
     track("page.opened", { screen: "settings" });
+    expect(queued()).toHaveLength(1);
+  });
+
+  test("another user on the same screen records their page open", async () => {
+    function Switching() {
+      const [userId, setUserId] = useState<string>(TEST_USER.id);
+      return (
+        <>
+          <button type="button" onClick={() => setUserId(OTHER_USER_ID)}>
+            Fictional switch user
+          </button>
+          <UsageRecorder userId={userId} />
+        </>
+      );
+    }
+    const device = await renderWithDevice({ element: <Switching />, url: "/app" });
+    await expect.poll(() => queued().length).toBe(1);
+    await userEvent.click(page.getByRole("button", { name: "Fictional switch user" }));
+    await expect.poll(() => queuedFor(OTHER_USER_ID).length).toBe(1);
+    await device.settle();
+    expect(queued()).toHaveLength(1);
+  });
+
+  // As entry.client.tsx mounts the app: StrictMode at a root reruns each effect
+  // on mount (the device's element mounts after its router's first commit, where
+  // it doesn't). The device stays for its offline recorder setup.
+  test("under StrictMode the first screen is tracked once", async () => {
+    await renderWithDevice({ element: null, url: "/app" });
+    const Strict = createRoutesStub([
+      { id: "strict", path: "/app", Component: () => <UsageRecorder userId={TEST_USER.id} /> },
+    ]);
+    await render(
+      <StrictMode>
+        <Strict initialEntries={["/app"]} />
+      </StrictMode>,
+    );
+    await expect.poll(() => queued().length).toBe(1);
     expect(queued()).toHaveLength(1);
   });
 });
