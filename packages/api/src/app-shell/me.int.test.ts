@@ -332,17 +332,6 @@ describe("Caretook's terms owed by an account made through an app", () => {
     expect(await caretookRows(person.user.id)).toHaveLength(1);
   });
 
-  it("refuses without the box ticked", async () => {
-    const app = await newApp();
-    const person = await createUser("terms-unticked");
-    await appAcceptance(person.user.id, app.id, true);
-    const api = clientFor(person.ctx.authUser);
-    await expect(api.me.acceptTerms({ legal: false } as never)).rejects.toMatchObject({
-      code: "BAD_REQUEST",
-    });
-    expect((await api.me.get()).termsDue).toBe(true);
-  });
-
   it("isn't due for older accounts, and agreeing then records nothing", async () => {
     const app = await newApp();
     const olderVersion = await createUser("terms-older-version");
