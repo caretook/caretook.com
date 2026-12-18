@@ -47,8 +47,8 @@ test.each(THEMES)("in %s a neutral Badge and a plain ChipList chip rest on the r
   const chip = fill("[data-chip]");
   if (theme === "dark") {
     const note = fill("[data-icon-chip]");
-    expect(same(badge, note), `badge ${badge} vs note ${note}`).toBe(true);
-    expect(same(chip, note), `chip ${chip} vs note ${note}`).toBe(true);
+    expect(same(badge, note), `badge ${badge.join()} vs note ${note.join()}`).toBe(true);
+    expect(same(chip, note), `chip ${chip.join()} vs note ${note.join()}`).toBe(true);
     expect(lightness(note)).toBeGreaterThan(lightness(card));
   } else {
     expect(same(badge, fill('[data-was="badge"]'))).toBe(true);
