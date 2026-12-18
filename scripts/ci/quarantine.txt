@@ -20,3 +20,5 @@ apps/web/app/routes/app/groups/entry/entryPickersLost.browser.test.tsx	the Peopl
 apps/web/app/components/ui/Toast.browser.test.tsx	the room a toast takes at the page's end a page about as tall as the screen (800px) clears it too	B-2539
 apps/web/app/routes/app/groups/timeline/timelineSheetUrls.browser.test.tsx	the add sheet + → Symptom goes to new/symptom with the filters; Back, Cancel, Escape and a save each close it onto the same scroll, pages and filters, leaving no sheet behind	B-2621
 apps/web/app/routes/app/groups/entry/entryDraftNavigation.browser.test.tsx	a change made while the draft's first save is held the save fails: the change is on the page, and written by the next	B-2687
+apps/web/app/components/ui/TabNav.browser.test.tsx	TabNav TabNav's underline scrolls with its tab, which is kept in view	B-2746
+apps/web/app/components/ui/TabNav.browser.test.tsx	TabNav FormTabs's underline scrolls with its tab, which is kept in view	B-2749
