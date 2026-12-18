@@ -7,6 +7,7 @@ import type { FileStore } from "../files";
 import { and, asc, eq, exists, gt, inArray, isNotNull, lt, or } from "drizzle-orm";
 import { dbMayFail, getDb, PURGE_BATCH_SIZE, PURGE_MAX_BATCHES, withTransaction } from "../db";
 import { recipientDocumentSchema, storedFileRemovalSchema, timelineEntrySchema } from "../db/schema";
+import { DAY_MS } from "../domain/core/time";
 import { isError } from "../errors";
 import { LINK_SECONDS } from "../files";
 import { logError } from "../logging";
@@ -25,7 +26,6 @@ import { logError } from "../logging";
 // a document row still names, as its file or preview (another group's copy
 // sharing the stored bytes), stays in the store; only its queue row goes.
 
-const DAY_MS = 24 * 60 * 60 * 1000;
 /** How long a removed file, or a deleted entry's file, is kept before the purge. */
 export const PURGE_AFTER_MS = 30 * DAY_MS;
 /** How long an upload may stay unconfirmed before the purge. */

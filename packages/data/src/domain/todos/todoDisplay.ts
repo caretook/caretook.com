@@ -6,14 +6,13 @@ import { parseRule } from "../appointments/repeatRule";
 import { repeatEnd, repeatPart } from "../appointments/repeatText";
 import { clockText } from "../core/clockText";
 import { localDate } from "../core/entryTiming";
+import { DAY_MS } from "../core/time";
 import { assigneeOf, todoState } from "./todoRules";
 
 // How todos are worded (pure; web:unit tests it; the one home for it): the
 // due line, the done line, the assignee chip and a link's label. Due days
 // and times are wall-clock in the recipient's zone, and so is "today". Times
 // follow the words' clock (AM and PM or 24-hour), like medication slots.
-
-const DAY_MS = 86_400_000;
 
 /** Whole calendar days from `a` to `b` ("YYYY-MM-DD"). */
 const daysBetween = (a: string, b: string) => {
