@@ -4,7 +4,8 @@ import { join } from "node:path";
 import type { Config } from "@react-router/dev/config";
 import { vercelPreset } from "@vercel/react-router/vite";
 
-import { PRERENDER_PATHS } from "./app/routes/marketing/site/pages";
+import { prerenderPaths } from "./app/routes/marketing/site/seo";
+import { readSupportLink } from "./app/routes/marketing/site/support";
 import { isNative } from "./build-target";
 
 // Vercel's preset: web builds on Vercel only (`vercel build`
@@ -36,8 +37,11 @@ export default {
   // such as a note saved offline (/entries/:id), and fail without a network.
   routeDiscovery: { mode: "initial" },
   // The marketing site is static: its pages, sitemap.xml and robots.txt are
-  // prerendered to files in the web build. Native has no marketing routes.
-  ...(!isNative && { prerender: PRERENDER_PATHS }),
+  // prerendered to files in the web build (Support only with a support link:
+  // without one it is the server's 404). Native has no marketing routes.
+  ...(!isNative && {
+    prerender: prerenderPaths(readSupportLink(process.env.SUPPORT_PAYMENT_LINK) !== null),
+  }),
   ...(onVercel && { presets: [vercelPreset()] }),
   ...(!isNative && { buildEnd: writeServiceWorker }),
 } satisfies Config;

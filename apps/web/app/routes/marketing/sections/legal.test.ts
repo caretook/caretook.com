@@ -118,6 +118,14 @@ describe("connecting your own AI assistant", () => {
   });
 });
 
+describe("giving through the Support page", () => {
+  it("privacy's sharing summary points givers to the Supporting section, in both languages", () => {
+    // A gift's details reach the payment processor, so "no one else" must not stand alone.
+    for (const page of [privacy, privacyEs])
+      expect(page.sections.find((s) => s.id === "sharing")?.summary).toMatch(/\]\(#supporting\)/);
+  });
+});
+
 describe("what the app really does", () => {
   // One row per page; a page's slice adds its row. Patterns of the old claims
   // that must be gone from every passage of the page, never the new sentences.
