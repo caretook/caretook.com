@@ -521,7 +521,7 @@ describe("Delete account", () => {
     await open();
     expect(asked).toEqual([]);
     await userEvent.click(box());
-    await expect.element(dialog().getByRole("status")).toBeVisible();
+    await expect.element(getByCss(`dialog[open] [data-records-to-delete] [role="status"]`)).toBeVisible();
     await expect.poll(() => asked).toEqual([{ userId: ID }]);
     answer([shared, left, alone]);
 
