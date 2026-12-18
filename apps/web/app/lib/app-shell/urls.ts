@@ -15,6 +15,7 @@ export const ACCOUNT_SETTINGS_PAGES = [
   "contact",
   "devices",
   "not-saved",
+  "flags",
 ] as const;
 export type AccountSettingsPage = (typeof ACCOUNT_SETTINGS_PAGES)[number];
 const isAccountSettingsPage = (page: unknown): page is AccountSettingsPage =>
