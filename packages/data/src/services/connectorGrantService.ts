@@ -247,11 +247,8 @@ export const verify = async (accessToken: string, validate: ValidateToken) => {
   const token = await validate(accessToken);
   if (!token) return refused();
   if (!token.scopes.includes(CONNECTOR_OAUTH_SCOPES.read)) return refused();
-  const app = await registeredAppService.byClientId(token.clientId);
-  if (isError(app)) return app;
-  if (app) return refused();
-
-  const found = await connectorGrantModel.listLive(token.userId, token.clientId);
+  // A registered app's client has a `reference_id`: its grants, if any, aren't listed.
+  const found = await connectorGrantModel.listLiveForAssistant(token.userId, token.clientId);
   if (isError(found)) return found;
   const first = found[0];
   if (!first) return refused();
