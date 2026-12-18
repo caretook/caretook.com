@@ -80,7 +80,7 @@ describe("/admin/usage", () => {
     expect(row("Pages", "groups/timeline")).toBe("groups/timeline338");
     const jot = Object.fromEntries(
       [...document.querySelectorAll("[data-jot]")].map((li) => [
-        li.getAttribute("data-jot"),
+        li.getAttribute("data-jot") ?? "",
         li.lastElementChild?.textContent,
       ]),
     );
