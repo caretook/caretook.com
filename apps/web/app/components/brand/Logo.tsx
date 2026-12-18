@@ -12,7 +12,8 @@ export const MARK_HEART =
 /**
  * The draft Caretook mark (a heart with a check, in a rounded square) and
  * wordmark, drawn inline so it follows the theme's primary color. The same
- * drawing is in `public/favicon.svg` and the PNG icons, and in the help site's
+ * drawing is in `public/favicon.svg` and the PNG icons, in `public/logo.svg`
+ * (`FullLogo` at `header` size, light colors; `Logo.test.ts`), and in the help site's
  * (`apps/docs/`) `public/favicon.svg`, `src/assets/mark-light.svg` and
  * `src/assets/mark-dark.svg`; replace all of them together when the brand changes.
  */
