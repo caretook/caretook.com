@@ -45,4 +45,8 @@ export const ADMIN_PERMISSIONS = {
   // Problem reports: the words and the picture can show health information.
   // Written and read directly by its services, after their own checks.
   problemReportSchema: SYSTEM_ONLY_SCHEMA,
+
+  // Usage events: only usageEventService writes them and only the usage
+  // report reads them, directly, after their own checks.
+  usageEventSchema: SYSTEM_ONLY_SCHEMA,
 } as const satisfies PartialPermissions;

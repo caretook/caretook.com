@@ -275,3 +275,7 @@ export type { AppInviteEmail, AppInviteMailer } from "./appInviteService";
 import * as appGroupService from "./appGroupService";
 export { appGroupService };
 export type { AppGroupPerson, AppGroupView, AppRole } from "./appGroupService";
+
+// Not in `services`: usage events, recorded for the signed-in person (the system's only).
+import * as usageEventService from "./usageEventService";
+export { usageEventService };
