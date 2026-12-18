@@ -99,6 +99,19 @@ describe("connectorImportService.importEach", () => {
     expect((await keysOf(w.groupId)).map((k) => k.externalId).sort()).toEqual(["a", "d"]);
   });
 
+  it("writes in key order (kind, then id), so overlapping runs lock keys in one order, and answers in item order", async () => {
+    const w = await createWorld();
+    const items = [item("b", "Second b"), item("z", "Note z", "note"), item("a", "First a")];
+    const f = fakes(w.groupId);
+    const res = ok(await connectorImportService.importEach(w.u.owner.ctx, w.groupId, items, f));
+    expect(f.write.mock.calls.map(([, it]) => `${it.kind}:${it.externalId}`)).toEqual([
+      "note:z",
+      "todo:a",
+      "todo:b",
+    ]);
+    expect(res.map((a) => a.externalId)).toEqual(["b", "z", "a"]);
+  });
+
   it("marks a known key whose record is gone as deleted, and writes nothing for it", async () => {
     const w = await createWorld();
     const [added] = ok(
