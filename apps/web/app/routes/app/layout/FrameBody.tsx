@@ -36,6 +36,9 @@ const loadStuckNotice = layoutChunk((chunks) => chunks.stuckNotice());
 /** Sends waiting problem reports (`ReportSender`), off the first load. */
 export const loadReportSender = layoutChunk((chunks) => chunks.reportSender());
 
+/** Records page opens for usage counts (`UsageRecorder`), off the first load. */
+const loadUsageRecorder = layoutChunk((chunks) => chunks.usageRecorder());
+
 /** The header (fixed) and the spacer that holds its height in the page's flow. */
 export const FrameHeader = memo(function FrameHeader({
   user,
@@ -136,6 +139,7 @@ export const FrameServices = memo(function FrameServices({ userId }: { userId: s
       <LayoutChunk on load={loadInstallTip} props={{ userId }} />
       <LayoutChunk on load={loadStuckNotice} props={{}} />
       <LayoutChunk on load={loadReportSender} props={{ userId }} />
+      <LayoutChunk on load={loadUsageRecorder} props={{ userId }} />
       <PullToRefresh />
       <ToastRegion />
     </>
