@@ -1,10 +1,10 @@
 import type { ERRORS, ValidateToken } from "@caretook/data";
-import type { RateLimiter } from "../../rateLimit";
+import type { RateLimiter, UserLimits } from "../../rateLimit";
 import type { AppEndpoint } from "./endpoints";
 
 import { APP_API_SCOPE, clientIpKey } from "@caretook/auth";
 import { appCallerService, isError, logError } from "@caretook/data";
-import { createRateLimiter, defaultStore } from "../../rateLimit";
+import { createRateLimiter, defaultStore, processUserLimitsOf } from "../../rateLimit";
 import { APP_API_BASE, APP_ENDPOINTS, pathParams } from "./endpoints";
 import { APP_API_IP_LIMIT, APP_API_RATE_LIMIT } from "./limits";
 
@@ -21,7 +21,8 @@ import { APP_API_IP_LIMIT, APP_API_RATE_LIMIT } from "./limits";
 //   4. the person-and-app limit (APP_API_RATE_LIMIT); past either limit a
 //      429 with Retry-After;
 //   5. the scope: a row that needs `app_groups` on a token without it is a
-//      403 `insufficientScope`;
+//      403 `insufficientScope`; then the row's own per-person count
+//      (`userLimit`, shared with Caretook's own calls), past it a 429;
 //   6. the input: path ids must be UUIDs (else 404), the body JSON (else
 //      400) matching the row's schema (else 400 naming the field);
 //   7. the handler; its error through APP_API_ERRORS (an unmapped one is a
@@ -44,7 +45,15 @@ export const APP_API_CODES = {
   twoFactorRequired: { status: 403, message: "The person must turn on two-factor sign-in in Caretook first" },
   notFound: { status: 404, message: "Not found" },
   methodNotAllowed: { status: 405, message: "Method not allowed" },
+  invitesUnavailable: { status: 403, message: "Caretook isn't sending invites right now: try again later" },
   managedInCaretook: { status: 409, message: "Owners' and admins' roles are changed in Caretook" },
+  alreadyInvited: { status: 409, message: "That address already has an invite to this group waiting" },
+  alreadyHasRole: { status: 409, message: "That person already has this role or a higher one here" },
+  alreadyInCaretookGroup: {
+    status: 409,
+    message: "That person is already in the group in Caretook: change their role there",
+  },
+  appInviteLimit: { status: 409, message: "This app has sent as many invites as it can today" },
   groupLimitReached: {
     status: 409,
     message: "The person has started as many care groups as their plan allows",
@@ -66,6 +75,14 @@ export const APP_API_ERRORS: Partial<Record<ErrorCode, AppApiCode>> = {
   "appGroupService:managedInCaretook": "managedInCaretook",
   "groupLimitService:atLimit": "groupLimitReached",
   "twoFactor:required": "twoFactorRequired",
+  "appInviteService:invalid": "badRequest",
+  "appInviteService:notAttested": "badRequest",
+  "appInviteService:notFound": "notFound",
+  "appInviteService:alreadyInvited": "alreadyInvited",
+  "appInviteService:hasRole": "alreadyHasRole",
+  "appInviteService:inCaretook": "alreadyInCaretookGroup",
+  "appInviteService:dailyLimit": "appInviteLimit",
+  "settings:signupClosed": "invitesUnavailable",
 };
 
 export type AppApiHandlerOptions = {
@@ -78,6 +95,8 @@ export type AppApiHandlerOptions = {
   limiter?: RateLimiter;
   /** Per client IP, before the token is read. */
   ipLimiter?: RateLimiter;
+  /** The per-person counts a row's `userLimit` names (Caretook's own, by default). */
+  userLimits?: UserLimits;
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -126,6 +145,7 @@ export const createAppApiHandler = ({
   endpoints = APP_ENDPOINTS,
   limiter = createRateLimiter({ ...APP_API_RATE_LIMIT, store: defaultStore("app-api") }),
   ipLimiter = createRateLimiter({ ...APP_API_IP_LIMIT, store: defaultStore("app-api-ip") }),
+  userLimits,
 }: AppApiHandlerOptions) => {
   const tooMany = (windowMs: number) =>
     failure("tooManyRequests", { "retry-after": String(Math.ceil(windowMs / 1000)) });
@@ -186,6 +206,13 @@ export const createAppApiHandler = ({
         return failure("insufficientScope", {
           "www-authenticate": `Bearer realm="Caretook API", error="insufficient_scope", scope="${APP_API_SCOPE}"`,
         });
+      }
+      if (endpoint.userLimit) {
+        const wait = await (userLimits ?? processUserLimitsOf()).hit(
+          endpoint.userLimit,
+          verified.authUser.id,
+        );
+        if (wait !== null) return failure("tooManyRequests", { "retry-after": String(wait) });
       }
     }
     const fields = { procedure, actorId: caller?.authUser.id ?? null };

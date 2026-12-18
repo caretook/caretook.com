@@ -1,6 +1,7 @@
 import type { AppCaller, AppError } from "@caretook/data";
 import type { APP_API_SCOPE } from "@caretook/auth";
 import type { z } from "zod";
+import type { UserLimitName } from "../../rateLimit";
 
 // What a row of the apps' API table is (endpoints.ts has the table).
 
@@ -35,6 +36,11 @@ export type AppEndpoint<I extends z.ZodType = z.ZodType, O extends z.ZodType = z
   /** The answer's schema (unknown fields are dropped); null with a 204. */
   output: O | null;
   status: 200 | 201 | 204;
+  /**
+   * A per-person count (rateLimit.ts's USER_LIMITS) the call also counts
+   * against, shared with Caretook's own calls of its kind; past it, a 429.
+   */
+  userLimit?: Exclude<UserLimitName, "default">;
   /** `Cache-Control` on a success; else `no-store`. */
   cacheControl?: string;
   handler: (input: z.output<I>, ctx: AppCallContext) => Promise<z.input<O> | AppError | null>;
