@@ -43,7 +43,7 @@ export const content = {
         {
           question: "How do I get in?",
           answer: [
-            "Caretook is invitation-only while we build it with the first families. Join the waitlist and we'll let you know when there's room for yours. If someone gave you an access code, or a family member invited you, you can start right away.",
+            "Caretook is invitation-only while we build it with the first families. Join the beta: we review each request and email you when your family can start. If someone gave you an access code, or a family member invited you, you can start right away.",
           ],
         },
         {

@@ -163,7 +163,7 @@ test("home makes no third-party request but the pictures' host and loads no /app
 // `open` alone isn't "on screen": a dialog the page's styles show is visible without it.
 const waitlist = (page) => page.locator("dialog:has(#waitlist)");
 
-test("the header's Join the waitlist opens the waitlist dialog", async ({ site: { page } }) => {
+test("the header's Join the beta opens the waitlist dialog", async ({ site: { page } }) => {
   await openHome(page);
   await page.locator("header a.btn-primary").click();
   await expect(waitlist(page)).toHaveJSProperty("open", true);

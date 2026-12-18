@@ -8,7 +8,7 @@ import { hasCronSecret } from "~/.server/notifications";
 
 // The demo site's waitlist join (web only). demo.caretook.com's server calls it
 // with `POST`, `Authorization: Bearer $DEMO_WAITLIST_SECRET` and `{ "email": …, "language"?: … }`
-// when a visitor ticks "Join the waitlist". It answers 404 on the demo itself.
+// when a visitor ticks "Join the beta". It answers 404 on the demo itself.
 
 const json = (body: unknown, status: number) =>
   new Response(JSON.stringify(body), {

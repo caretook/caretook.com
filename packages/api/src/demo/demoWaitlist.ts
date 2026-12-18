@@ -2,7 +2,7 @@ import type { Language } from "@caretook/data/language";
 
 import { logError } from "@caretook/data";
 
-// The demo's sender: a visitor who ticked "Join the waitlist" on the start page, or pressed the
+// The demo's sender: a visitor who ticked "Join the beta" on the start page, or pressed the
 // app header's button, has their address posted to production's waitlist endpoint with a shared
 // secret. It never throws, and the address is never logged (a status or an error class only).
 

@@ -16,7 +16,7 @@ import { EARLIER_OWNER } from "../groups/timeline/timelineWorld";
 import { DEMO_WAITLIST_TEXT } from "./demoWaitlistText";
 import { IDLE_AFTER_MS, NUDGE_AFTER_MS } from "./useDemoWaitlistNudge";
 
-// The demo's Join the waitlist nudge, on a fake clock: it comes after ten
+// The demo's Join the beta nudge, on a fake clock: it comes after ten
 // minutes of use (idle and hidden time don't count, a reload doesn't start
 // over), waits for the Jot nudge, a sheet or a dialog to go, opens the header
 // button's dialog, and shows once, never to someone who joined.

@@ -310,7 +310,7 @@ export const contentEs = {
     body: "Estamos abriendo Caretook a unas pocas familias a la vez.",
     note: PRICE_LINE_ES,
     actions: [
-      { label: "Únete a la lista de espera", href: waitlistPath("es") },
+      { label: "Únete a la beta", href: waitlistPath("es") },
       { label: layoutContentEs.header.demo, href: MARKETING_LINKS.demo },
       { label: "¿Tienes un código de acceso?", href: MARKETING_LINKS.join },
     ],
