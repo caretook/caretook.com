@@ -213,4 +213,7 @@ export const ADMIN_ERRORS = {
   "usageEventService:query": {
     message: "Failed to store the usage events",
   },
+  "usageReportService:query": {
+    message: "Failed to read the usage report",
+  },
 } as const;

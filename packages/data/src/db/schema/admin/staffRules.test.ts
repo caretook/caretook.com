@@ -21,6 +21,7 @@ const SUPPORT = [
   "users.limits",
   "problemReports.handle",
   "apps.read",
+  "usage.read",
 ];
 const ADMIN_ONLY = [
   "users.disable",

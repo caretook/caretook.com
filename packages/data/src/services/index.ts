@@ -279,3 +279,7 @@ export type { AppGroupPerson, AppGroupView, AppRole } from "./appGroupService";
 // Not in `services`: usage events, recorded for the signed-in person (the system's only).
 import * as usageEventService from "./usageEventService";
 export { usageEventService };
+// Not in `services`: the usage report, as staff read it.
+import * as usageReportService from "./usageReportService";
+export { usageReportService };
+export type { UsageReport } from "./usageReportService";
