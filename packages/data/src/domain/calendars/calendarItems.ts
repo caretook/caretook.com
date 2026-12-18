@@ -2,6 +2,7 @@ import type { TimelineEntry } from "../../db/schema/timeline/timelineEntry";
 import type { Todo } from "../../db/schema/todos/todo";
 
 import { addDays, dayStart, localDate } from "../core/entryTiming";
+import { DAY_MS } from "../core/time";
 import { zonedInstant } from "../core/zonedDay";
 
 // One projection of a care group's calendar, shared by the
@@ -16,7 +17,6 @@ export const CALENDAR_WINDOW_DAYS = 90;
 /** How far ahead Google sync looks (specialist visits are booked months out); it looks back as far as the rest. */
 export const GOOGLE_WINDOW_AHEAD_DAYS = 365;
 
-const DAY_MS = 86_400_000;
 const MINUTE_MS = 60_000;
 
 /** The window around `now`: 90 days back to 90 days ahead, as `[from, to)`. */

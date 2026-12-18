@@ -24,6 +24,7 @@ import { hashFeedToken } from "../models/memberCalendarSetting/memberCalendarSet
 import { demoLocked } from "./demoLock";
 import { calendarItems, calendarWindow } from "../domain/calendars/calendarItems";
 import type { CalendarItem } from "../domain/calendars/calendarItems";
+import { DAY_MS } from "../domain/core/time";
 
 // A member's calendar feed for one care group: a
 // secret URL that Apple, Google or Outlook calendars subscribe to. The token
@@ -162,8 +163,6 @@ export type CalendarFeed = {
   language: Language;
   items: CalendarItem[];
 };
-
-const DAY_MS = 86_400_000;
 
 /**
  * The feed behind `token` at `now`: the group's appointments and

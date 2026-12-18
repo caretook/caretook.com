@@ -14,6 +14,7 @@ import {
   sessionSchema,
 } from "../db/schema";
 import { PROBLEM_REPORT_KEEP_DAYS } from "../domain/admin/problemReportRules";
+import { DAY_MS } from "../domain/core/time";
 
 // Retention for Better Auth's own tables (what nobody can use any more) and
 // for closed problem reports: deleted by the outbox cron's sweep, in batches
@@ -22,8 +23,6 @@ import { PROBLEM_REPORT_KEEP_DAYS } from "../domain/admin/problemReportRules";
 
 /** A registered OAuth client nobody connected is deleted this many days after it registered. */
 export const UNUSED_CLIENT_DAYS = 30;
-
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 export type RetentionPurged = {
   sessions: number;

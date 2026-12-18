@@ -5,6 +5,7 @@ import type { ServiceContext } from "./types";
 import { eq } from "drizzle-orm";
 import { dbMayFail, txOrDb } from "../db";
 import { careGroupMemberSchema, usageEventSchema } from "../db/schema";
+import { DAY_MS } from "../domain/core/time";
 import { isError } from "../errors";
 import { isSystemUser, rejectError } from "../permissions";
 
@@ -15,8 +16,6 @@ import { isSystemUser, rejectError } from "../permissions";
 
 /** An event older than this many days when it arrives is dropped. */
 export const USAGE_MAX_AGE_DAYS = 30;
-
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
  * Stores the signed-in person's `events`: an event timed after `now` is

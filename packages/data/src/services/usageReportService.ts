@@ -6,6 +6,7 @@ import { and, count, countDistinct, desc, eq, gte, lt, sql } from "drizzle-orm";
 import { dbMayFail, txOrDb } from "../db";
 import { usageEventSchema as usage } from "../db/schema";
 import { USAGE_SECONDS } from "../domain/admin/usageEvents";
+import { DAY_MS } from "../domain/core/time";
 import { isError } from "../errors";
 import { staffRefusal } from "./staffAccess";
 
@@ -13,8 +14,6 @@ import { staffRefusal } from "./staffAccess";
 // last 7, 30 or 90 UTC days, never one person's activity. Not a model
 // service: the events table is the system's only, so the queries are direct.
 // A listing, so no audit entry (as the other admin listings).
-
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 type Seconds = (typeof USAGE_SECONDS)[number];
 

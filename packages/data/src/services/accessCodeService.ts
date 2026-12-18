@@ -13,6 +13,7 @@ import {
   normalizeAccessCode,
   resolveNewCareGroup,
 } from "../db/schema";
+import { DAY_MS } from "../domain/core/time";
 import { isError, newError } from "../errors";
 import { accessCodeModel, accessCodeRedemptionModel, careGroupModel, careRecipientModel } from "../models";
 import * as adminAuditService from "./adminAuditService";
@@ -31,7 +32,6 @@ export const schemaName = accessCodeModel.schemaName;
 // audit entry in their own transaction.
 
 const system = (tx?: Tx) => ({ authUser: SYSTEM_USER, tx });
-const DAY_MS = 24 * 60 * 60 * 1000;
 const ATTEMPTS = 5;
 
 /** Staff: every code, newest first, with how many times each was used. */
