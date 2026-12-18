@@ -102,7 +102,7 @@ export const content = {
       id: "sharing",
       heading: "Who can see your information",
       summary:
-        "The people in your care group, the service providers that run Caretook for us, and the calendars or AI assistants that members choose to connect. No one else, unless the law requires it. We never sell your information.",
+        "The people in your care group, the service providers that run Caretook for us, and the calendars or AI assistants that members choose to connect. If you give through our Support page, Stripe processes the payment (see [Supporting Caretook](#supporting)). No one else, unless the law requires it. We never sell your information.",
       formal: [
         { subheading: "Your care group" },
         "Care records are shared with the members of the care group they belong to, according to each member's role (owner, admin, caretaker, viewer, or an easier version of the last two). Only owners, admins and caretakers see the contact details, insurance and outside emergency contacts of the person being cared for, and ID and insurance documents. Co-members can see your name, your picture and the contact details you share with the group; owners and admins can also see whether you confirmed your email address and when you last signed in. If you are invited by email, or ask to join through a link, the group's owners and admins can see your email address; when you ask to join, we also email it to them. Care groups are invitation-only, and an invitation is how information in a group is shared with a new person. Before someone agrees to anything, an invitation shows them the name of the person being cared for. Please see [Consent before sharing](#consent).",
