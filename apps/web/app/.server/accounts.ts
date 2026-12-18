@@ -1,15 +1,26 @@
 // The web app's door for apps' pages (server only; see data.ts for why
-// .server/): /accounts/<slug>/continue's loader and action. The work is in
-// @caretook/api's appContinue.
-import type { AppContinuePage, AppContinueRefusal } from "@caretook/api";
+// .server/): /accounts/<slug>/continue's and /accounts/<slug>/groups's
+// loaders and actions. The work is in @caretook/api's appContinue and
+// appGroupsPage.
+import type { AppContinuePage, AppContinueRefusal, AppGroupsOutcome, AppGroupsPage } from "@caretook/api";
 
-import { connectMember, loadAppContinue, submitAppContinue } from "@caretook/api";
+import {
+  connectMember,
+  loadAppContinue,
+  loadAppGroups,
+  submitAppContinue,
+  submitAppGroups,
+} from "@caretook/api";
 import { getAuthUser } from "@caretook/auth";
 import { isError, logError } from "@caretook/data";
 import { redirect } from "react-router";
 import { signInUrl } from "~/lib/core/redirect";
 
 export type { AppContinueApp, AppContinuePage, AppContinueRefusal } from "@caretook/api";
+export type { AppGroupsApp, AppGroupsItem, AppGroupsRefusal } from "@caretook/api";
+
+/** What one switch's post answers its row with. */
+export type AppGroupsResult = Extract<AppGroupsOutcome, { groupId: string }>;
 
 /** The route the continue page's requests are counted on (its `CALL_LIMITS` key). */
 const CONTINUE_ROUTE = "/accounts/:slug/continue";
@@ -68,6 +79,37 @@ export const submitAccountContinue = async (
     form,
   });
   if (isError(outcome)) throw failed("accounts: continue submit failed", outcome);
+  if ("redirect" in outcome) throw redirect(outcome.redirect);
+  return outcome;
+};
+
+const groupsFailed = (event: string, error: Parameters<typeof logError>[1]) => {
+  logError(event, error, { procedure: "accounts.groups" });
+  return new Response("Something went wrong", { status: 500 });
+};
+
+/** The app-groups page's data; a redirect (to sign in), a 404 or a limit's Response is thrown. */
+export const loadAccountGroups = async (
+  request: Request,
+  slug: string,
+): Promise<Extract<AppGroupsPage, { state: "groups" }>> => {
+  const page = await loadAppGroups({ request, slug });
+  if (page instanceof Response) throw page;
+  if (isError(page)) throw groupsFailed("accounts: groups load failed", page);
+  if (page.state === "redirect") throw redirect(page.to);
+  if (page.state === "notFound") throw new Response("Not found", { status: 404 });
+  return page;
+};
+
+/** One switch turned: the outcome for its row; a redirect (to sign in) or a refused request is thrown. */
+export const submitAccountGroups = async (
+  request: Request,
+  slug: string,
+  form: FormData,
+): Promise<AppGroupsResult> => {
+  const outcome = await submitAppGroups({ request, slug, form });
+  if (isError(outcome)) throw groupsFailed("accounts: groups submit failed", outcome);
+  if ("response" in outcome) throw outcome.response;
   if ("redirect" in outcome) throw redirect(outcome.redirect);
   return outcome;
 };

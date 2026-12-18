@@ -136,6 +136,16 @@ export default {
         dailyLimit: "Esta aplicación ya envió todas las invitaciones que puede hoy. Inténtalo mañana.",
         wrongEmail: "Esta invitación es para otra dirección de correo",
         unusable: "Esta invitación ya no se puede usar",
+        notAttested: "Primero confirma que la persona a tu cuidado aceptó compartir con esta persona",
+        noConsent: "Antes de unirte, acepta lo que comparte el grupo de cuidado",
+        hasRole: "Esa persona ya tiene este rol o uno mayor",
+        inCaretook: "Esa persona ya está en el grupo en Caretook: cambia su rol allí",
+      },
+      appGroupService: {
+        invalid: "Revisa el formulario y vuelve a intentarlo",
+        notFound: "No encontramos ese grupo de cuidado",
+        managersOnly: "Solo los propietarios y administradores del grupo pueden hacer esto",
+        managedInCaretook: "Los propietarios y administradores se cambian en Caretook",
       },
       groupLimitService: {
         atLimit:

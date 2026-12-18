@@ -127,13 +127,13 @@ describe("appClientIssuer", () => {
     ]);
   });
 
-  it("issues a confidential client with the identity scopes, its secret stored the plugin's way", async () => {
+  it("issues a confidential client with the identity and API scopes and refresh tokens, its secret stored the plugin's way", async () => {
     const client = await issued(admin.headers);
     expect(client.clientSecret.length).toBeGreaterThan(0);
     const row = await clientRow(client.clientId);
     expect(row).toMatchObject({
       tokenEndpointAuthMethod: "client_secret_basic",
-      grantTypes: ["authorization_code"],
+      grantTypes: ["authorization_code", "refresh_token"],
       responseTypes: ["code"],
       requirePKCE: true,
       referenceId: APP_CLIENT_REFERENCE,
@@ -141,7 +141,13 @@ describe("appClientIssuer", () => {
       redirectUris: [REDIRECT],
     });
     expect(row.skipConsent).not.toBe(true);
-    expect([...(row.scopes ?? [])].sort()).toEqual(["email", "openid", "profile"]);
+    expect([...(row.scopes ?? [])].sort()).toEqual([
+      "app_groups",
+      "email",
+      "offline_access",
+      "openid",
+      "profile",
+    ]);
     expect(row.clientSecret).toBeTruthy();
     expect(row.clientSecret).not.toBe(client.clientSecret);
   });

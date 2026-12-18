@@ -6,3 +6,6 @@ apps/web/app/routes/rpc.ts               sign-in
 # The typed oRPC client and its error mapping: every /app route calls them.
 apps/web/app/lib/core/api.ts             sign-in phase2 roundtrip
 apps/web/app/lib/core/rpc.ts             sign-in phase2 roundtrip
+# The apps' API (/api/v1): its door and route have integration tests (packages/api/src/apps/v1/).
+apps/web/app/.server/appApi.ts           -
+apps/web/app/routes/apps/                -
