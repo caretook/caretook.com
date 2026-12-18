@@ -45,7 +45,7 @@ describe("usageEventService.record", () => {
           noteFallback: false,
           seconds: "under15",
         },
-      } as Partial<UsageEvent>),
+      }),
     ];
     expect(ok(await usageEventService.record(ana.ctx, { events, now: NOW }))).toEqual({ stored: 2 });
     expect(ok(await usageEventService.record(ana.ctx, { events, now: NOW }))).toEqual({ stored: 0 });
