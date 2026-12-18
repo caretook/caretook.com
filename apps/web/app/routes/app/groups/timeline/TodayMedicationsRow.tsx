@@ -2,10 +2,13 @@ import type { TodayCardData } from "./useTodayCard";
 
 import { timelineToday } from "@caretook/data/i18n";
 import { CheckCheck, Pill } from "lucide-react";
-import { Link, useLocation } from "react-router";
-import { PassUndoStatus, usePassLog } from "~/components/medications";
-import { Button, LINK, Message } from "~/components/ui";
+import { useLocation } from "react-router";
+import { RecordLink } from "~/components/links";
+import { MEDICATION_GLYPH, PassUndoStatus, usePassLog } from "~/components/medications";
+import { Button, Message } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
+import { useGroup } from "~/lib/app-shell/group";
+import { sectionAccent } from "~/lib/app-shell/sectionAccents";
 import { useHold } from "~/lib/core/useHold";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
@@ -39,6 +42,7 @@ export function TodayMedicationsRow({
   status: TodayCardData["status"]["medications"];
 }) {
   const t = useText(timelineToday);
+  const { easyRole } = useGroup();
   const words = useWords();
   const { ready, fresh, timeZone } = medications;
   const zoneNote = useZoneNote(timeZone);
@@ -99,7 +103,7 @@ export function TodayMedicationsRow({
       >
         <span className={dueNow ? "font-semibold" : "text-muted"}>{lead}:</span>{" "}
         {canWrite && !tomorrow ? (
-          <Link
+          <RecordLink
             to={appUrls.newDose(
               groupId,
               pass.passId
@@ -113,12 +117,13 @@ export function TodayMedicationsRow({
             state={SHEET_LINK_STATE}
             preventScrollReset
             prefetch="render"
-            className={`${LINK} font-medium`}
+            icon={MEDICATION_GLYPH}
+            accent={sectionAccent("medications", { easy: easyRole })?.accent}
             aria-label={t("card.openDose", { title })}
-            data-med-open
+            data-med-open=""
           >
             {title}
-          </Link>
+          </RecordLink>
         ) : (
           <span className="font-medium">{title}</span>
         )}

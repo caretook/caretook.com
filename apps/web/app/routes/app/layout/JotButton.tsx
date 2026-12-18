@@ -8,7 +8,7 @@ import { openQuickEntry, warmQuickEntry } from "~/lib/assistant/quickEntryOpen";
 
 /**
  * The one Jot button (B-1129): Jot's mark (`JotIcon`, a `primary` disc) with
- * a thin white rim and a `primary` glow (`jot-glow`, app.css), named Jot,
+ * a thin white rim (`jot-glow`, app.css), named Jot,
  * opening the quick entry sheet (`openQuickEntry`; pressing it readies the
  * sheet first, `warmQuickEntry`). No text beside it, on the
  * user's word. The kit's `Button` has no raised-circle form, so it's a plain

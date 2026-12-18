@@ -1,7 +1,7 @@
 import type { ButtonVariant } from "./buttonClass";
 
 import { describe, expect, it } from "vitest";
-import { buttonClass, GHOST_FILL } from "./buttonClass";
+import { buttonClass, GHOST_FILL, OUTLINED } from "./buttonClass";
 
 const FILL = GHOST_FILL.split(" ");
 const classes = (look: Parameters<typeof buttonClass>[0]) => buttonClass(look).split(" ");
@@ -80,10 +80,7 @@ describe("buttonClass", () => {
       ...FILL,
       "btn-sm",
       "btn-square",
-      "border-base-300",
-      "bg-base-100",
-      "hover:bg-base-300",
-      "active:bg-base-300",
+      ...OUTLINED.split(" "),
     ]);
   });
 
