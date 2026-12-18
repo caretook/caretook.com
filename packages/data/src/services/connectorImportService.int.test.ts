@@ -48,8 +48,8 @@ const fakes = (groupId: string, gone: Set<string> = new Set()) => {
     if (it.refuse) return newError({ code: "connectorTool:invalid" });
     return { id: todo.id };
   });
-  const isLive = vi.fn<ConnectorImportOptions<Item>["isLive"]>(async (_txCtx, _kind, ids) =>
-    ids.filter((id) => !gone.has(id)),
+  const isLive = vi.fn<ConnectorImportOptions<Item>["isLive"]>((_txCtx, _kind, ids) =>
+    Promise.resolve(ids.filter((id) => !gone.has(id))),
   );
   return { write, isLive };
 };
@@ -158,10 +158,9 @@ describe("connectorImportService.importEach", () => {
   it("stores the key against the record a writer finds already there", async () => {
     const w = await createWorld();
     const existing = ok(await todoService.create(w.u.owner.ctx, { groupId: w.groupId, title: "Existing" }))!;
-    const write = vi.fn<ConnectorImportOptions<Item>["write"]>(async () => ({
-      id: existing.id,
-      alreadyThere: true,
-    }));
+    const write = vi.fn<ConnectorImportOptions<Item>["write"]>(() =>
+      Promise.resolve({ id: existing.id, alreadyThere: true }),
+    );
     const opts = { write, isLive: fakes(w.groupId).isLive };
     const [first] = ok(
       await connectorImportService.importEach(w.u.owner.ctx, w.groupId, [item("e", "x")], opts),
