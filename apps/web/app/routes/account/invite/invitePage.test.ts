@@ -1,5 +1,6 @@
 import type { UsablePreview } from "./invitePage";
 
+import { INVITE_TTL_DAYS } from "@caretook/data/schema";
 import { describe, expect, it } from "vitest";
 import {
   invitedLine,
@@ -60,6 +61,12 @@ describe("inviteView", () => {
       ),
     );
     expect(titles.size).toBe(2);
+  });
+
+  it("says an expired invite's lifetime, the one it expires by", () => {
+    const view = inviteView({ state: "expired" }, null) as { message: string };
+    expect(view.message).toContain(String(INVITE_TTL_DAYS));
+    expect(view.message).not.toContain("{{");
   });
 });
 

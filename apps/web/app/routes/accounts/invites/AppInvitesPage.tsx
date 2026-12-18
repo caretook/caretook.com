@@ -3,6 +3,7 @@ import type { AppInviteItem } from "./AppInviteRow";
 import type { AuthCardApp } from "../../account/AuthCard";
 
 import { auth, joining } from "@caretook/data/i18n";
+import { INVITE_TTL_DAYS } from "@caretook/data/schema";
 import { useEffect, useRef, useState } from "react";
 import { useFetcher } from "react-router";
 import { Button, ConfirmDialog, EmptyState, List, TITLE_SECTION } from "~/components/ui/plain";
@@ -39,7 +40,7 @@ export function AppInvitesPage(props: Loaded | { slug: string; page: number; unr
   const { slug, page, app, invites, hasMore } = props;
   return (
     <AuthCard title={t("appInvites.heading", { app: app.name })} app={app}>
-      <p className="text-sm">{t("appInvites.intro", { app: app.name })}</p>
+      <p className="text-sm">{t("appInvites.intro", { app: app.name, days: INVITE_TTL_DAYS })}</p>
       <SendInvite />
       <h2 className={TITLE_SECTION}>{t("appInvites.listTitle")}</h2>
       <Invites invites={invites} />

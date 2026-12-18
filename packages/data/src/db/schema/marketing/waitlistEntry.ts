@@ -7,6 +7,7 @@ import { check, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from "drizz
 import { audits, enumCheck, id, timestamps } from "../core/columns";
 import { accessCodeSchema } from "../care-groups/accessCode";
 import { CARING_FOR, HEARD_FROM_MAX } from "../../../domain/marketing/publicFormRules";
+import { LANGUAGES } from "../app-shell/language";
 
 // Someone waiting to start using Caretook, from the
 // marketing site's waitlist form. One row per address: the email is stored
@@ -24,6 +25,8 @@ export const waitlistEntrySchema = pgTable(
     heardFrom: text("heard_from"),
     /** The page and UTM parameters they joined from. */
     source: jsonb("source").$type<WaitlistSource>(),
+    /** The language of the page they joined from, which writes their invite. Null: English. */
+    language: text("language", { enum: LANGUAGES }),
     /** When staff last emailed them an access code (waitlistService.invite). */
     invitedAt: timestamp("invited_at", { precision: 3, mode: "string", withTimezone: true }),
     /** That email's one-use code, revoked if unused when staff send again. */
@@ -35,6 +38,7 @@ export const waitlistEntrySchema = pgTable(
     uniqueIndex("waitlist_entry_email_unique").on(t.email),
     check("waitlist_entry_email_lower", sql`${t.email} = lower(${t.email})`),
     enumCheck("waitlist_entry_caring_for_check", t.caringFor, CARING_FOR),
+    enumCheck("waitlist_entry_language_check", t.language, LANGUAGES),
     check(
       "waitlist_entry_heard_from_length",
       sql`char_length(${t.heardFrom}) <= ${sql.raw(String(HEARD_FROM_MAX))}`,

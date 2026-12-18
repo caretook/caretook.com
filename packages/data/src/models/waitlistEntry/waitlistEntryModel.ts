@@ -41,6 +41,7 @@ export const upsertByEmail = async (data: WaitlistEntryInsert, opts: { tx?: Tx }
             caringFor: sql`coalesce(excluded.caring_for, ${t.caringFor})`,
             heardFrom: sql`coalesce(excluded.heard_from, ${t.heardFrom})`,
             source: sql`coalesce(excluded.source, ${t.source})`,
+            language: sql`coalesce(excluded.language, ${t.language})`,
             updatedBy: SYSTEM_USER.id,
             updatedAt: sql`now()`,
           },

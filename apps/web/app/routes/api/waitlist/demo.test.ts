@@ -83,6 +83,15 @@ describe("/api/waitlist/demo", () => {
     expect(res.headers.get("cache-control")).toBe("no-store");
     expect(await res.json()).toEqual({ ok: true });
     expect(joinFromDemo).toHaveBeenCalledTimes(1);
-    expect(joinFromDemo).toHaveBeenCalledWith("visitor@example.com");
+    expect(joinFromDemo).toHaveBeenCalledWith("visitor@example.com", undefined);
+  });
+
+  it("joins in the page's language, leaving out one we don't speak", async () => {
+    await call(`Bearer ${SECRET}`, { email: "visitor@example.com", language: "es" });
+    await call(`Bearer ${SECRET}`, { email: "visitor@example.com", language: "xx" });
+    expect(joinFromDemo.mock.calls).toEqual([
+      ["visitor@example.com", "es"],
+      ["visitor@example.com", undefined],
+    ]);
   });
 });

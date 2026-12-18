@@ -1,0 +1,2 @@
+ALTER TABLE "waitlist_entry" ADD COLUMN "language" text;--> statement-breakpoint
+ALTER TABLE "waitlist_entry" ADD CONSTRAINT "waitlist_entry_language_check" CHECK ("waitlist_entry"."language" IN ('en', 'es'));
