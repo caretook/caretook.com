@@ -257,6 +257,17 @@ describe("sendUsage", () => {
     await expect(outcome(new ORPCError("BAD_REQUEST", { status: 400 }))).resolves.toBe("drop");
   });
 
+  it("logs no connection as info, not a warning (B-2775)", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const info = vi.spyOn(console, "info").mockImplementation(() => undefined);
+    await expect(outcome(new TypeError("Failed to fetch"))).resolves.toBe("retry");
+    expect(warn).not.toHaveBeenCalled();
+    expect(info).toHaveBeenCalledWith(
+      expect.stringContaining("didn't reach the server"),
+      expect.any(TypeError),
+    );
+  });
+
   it("after a 401, asks again (and tells the session check again) only once someone signs in", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => undefined);
     // The client tells the session check on each 401 for a user (lib/core/rpc.ts).
