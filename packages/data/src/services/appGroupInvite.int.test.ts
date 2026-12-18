@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
 import { createUser, createWorld, ok, system } from "../../test/fixtures";
+import { racing } from "../../test/racing";
 import { SYSTEM_USER } from "../constants";
 import { getDb, withTransaction } from "../db";
 import {
@@ -203,6 +204,54 @@ describe("appInviteService: invites to a care group", () => {
       consentAttestedAt: sent.invite.attestedAt,
       consentAttestedVersion: CONSENT_VERSION,
     });
+  });
+
+  it("waits for a sender's role change in flight, then grants nothing once they're lowered", async () => {
+    const world = await worldWithApp();
+    const person = await createUser("raced");
+    const sent = ok(await invite(world, world.u.admin, person.user.email, "reader"));
+    const theirs = await membershipOf(world.groupId, world.u.admin.user.id);
+    const { second } = await racing(
+      (tx) =>
+        tx
+          .update(careGroupMemberSchema)
+          .set({ role: "caretaker" })
+          .where(eq(careGroupMemberSchema.id, theirs!.id))
+          .returning({ id: careGroupMemberSchema.id }),
+      () => accept(sent.token, person.user.id),
+    );
+    expect(second).toMatchObject({ code: "appInviteService:unusable", meta: { state: "revoked" } });
+    expect(await appRoleOf(world.appId, world.groupId, person.user.id)).toBeUndefined();
+  });
+
+  it("refuses an admin invite to someone in the group below admin, and lets an admin accept as before", async () => {
+    const world = await worldWithApp();
+    const [lower, higher] = await Promise.all([createUser("lower"), createUser("higher")]);
+    const toLower = ok(await invite(world, world.u.owner, lower.user.email, "admin", { attested: true }));
+    const toHigher = ok(await invite(world, world.u.owner, higher.user.email, "admin", { attested: true }));
+    for (const [who, role] of [
+      [lower, "caretaker"],
+      [higher, "admin"],
+    ] as const)
+      ok(await careGroupMemberService.create(system, { groupId: world.groupId, userId: who.user.id, role }));
+
+    expect(codeOf(await accept(toLower.token, lower.user.id, true))).toBe("appInviteService:alreadyInGroup");
+    expect((await inviteRow(toLower.invite.id))?.status).toBe("pending");
+    expect((await membershipOf(world.groupId, lower.user.id))?.role).toBe("caretaker");
+    const consents = await getDb()
+      .select()
+      .from(careGroupConsentSchema)
+      .where(
+        and(
+          eq(careGroupConsentSchema.groupId, world.groupId),
+          eq(careGroupConsentSchema.userId, lower.user.id),
+        ),
+      );
+    expect(consents).toEqual([]);
+
+    ok(await accept(toHigher.token, higher.user.id, true));
+    expect((await inviteRow(toHigher.invite.id))?.status).toBe("accepted");
+    expect((await membershipOf(world.groupId, higher.user.id))?.role).toBe("admin");
   });
 
   it("refuses a lower role, a stranger, and a group the app isn't on for", async () => {

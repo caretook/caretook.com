@@ -45,6 +45,12 @@ export const emails = defineNamespace("emails", {
     body: "{{inviter}} invited you to {{app}}. Caretook runs the accounts for {{app}}, so you'll make a Caretook account to use it.",
     bodyNoInviter:
       "You're invited to {{app}}. Caretook runs the accounts for {{app}}, so you'll make a Caretook account to use it.",
+    groupSubject: "{{inviter}} invited you to the care group {{group}} on {{app}}",
+    groupSubjectNoInviter: "You're invited to the care group {{group}} on {{app}}",
+    groupBody:
+      "{{inviter}} invited you to the care group {{group}} on {{app}}. Caretook runs the accounts for {{app}}, so you'll make a Caretook account to use it.",
+    groupBodyNoInviter:
+      "You're invited to the care group {{group}} on {{app}}. Caretook runs the accounts for {{app}}, so you'll make a Caretook account to use it.",
     button: "Accept the invitation",
     footer:
       "Caretook runs the accounts for {{app}}. The invitation works for {{days}} days, with this email address only. If you weren't expecting it, you can ignore this email.",

@@ -47,6 +47,8 @@ export default {
       invitedToGroup: "Te invitaron al grupo de cuidado {{group}} en {{app}}.",
       opensCaretook:
         "Te invitaron como administrador, así que esto también abre el grupo en Caretook, donde verás la información de salud de la persona a su cuidado y podrás administrar el grupo.",
+      alreadyInGroup:
+        "Ya estás en este grupo de cuidado en Caretook. Tu rol allí se cambia en Caretook: pídeselo a uno de sus propietarios.",
       addressHelp:
         "La invitación se envió a esta dirección. Estás creando una cuenta de Caretook: con ella inicias sesión en {{app}}.",
       createAccount: "Crear cuenta",

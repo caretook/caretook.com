@@ -168,6 +168,9 @@ export const MODEL_ERRORS = {
   "careGroupMemberModel:holdMember": {
     message: "Failed to lock the member's membership",
   },
+  "careGroupMemberModel:holdRole": {
+    message: "Failed to hold the member's role",
+  },
   "careGroupMemberModel:accountStatuses": {
     message: "Failed to read members' account status",
   },

@@ -85,6 +85,8 @@ export type AppInviteEmail = {
   token: string;
   app: PublicRegisteredApp;
   senderName: string | null;
+  /** To a care group: its name as its members see it; else null. */
+  groupName: string | null;
 };
 
 /**
@@ -183,7 +185,9 @@ const mailInvite = async (
   if (!mail) return null;
   const senderName = await nameOf(invite.sentBy, tx);
   if (isError(senderName)) return senderName;
-  const queued = await mail({ invite, token, app, senderName }, tx);
+  const groupName = invite.groupId ? await groupDisplayName(invite.groupId, tx) : null;
+  if (isError(groupName)) return groupName;
+  const queued = await mail({ invite, token, app, senderName, groupName }, tx);
   if (isError(queued)) return queued;
   return queued.id;
 };
@@ -692,10 +696,12 @@ const holdAppGroup = (tx: Tx, { appId, groupId }: { appId: string; groupId: stri
 
 /**
  * Give `userId` what a group invite gives, in `tx`: for `admin` a membership
- * (unless they're in the group already) and a consent row with the sender's
- * attestation, as Caretook's own accept writes (no Caretook invite behind
- * it); for an app role, that role in the app (an owner's or admin's
- * membership wins, so they get none).
+ * (unless they're an owner or admin there already) and a consent row with the
+ * sender's attestation, as Caretook's own accept writes (no Caretook invite
+ * behind it); someone in the group at a lower role is refused
+ * (`alreadyInGroup`: their role is changed in Caretook), as `sendToGroup`
+ * refuses at send time. For an app role, that role in the app (an owner's or
+ * admin's membership wins, so they get none).
  */
 const joinGroup = async (
   tx: Tx,
@@ -705,6 +711,7 @@ const joinGroup = async (
   const current = await careGroupMemberModel.getRole(invite.groupId, userId, { tx });
   if (isError(current)) return current;
   if (isManagerRole(invite.role)) {
+    if (current && !isManagerRole(current)) return newError({ code: "appInviteService:alreadyInGroup" });
     if (!current) {
       const member = await careGroupMemberService.create(system(tx), {
         groupId: invite.groupId,
@@ -763,10 +770,11 @@ const joinGroup = async (
  * changes nothing; anyone else is refused.
  *
  * To a group: the accounts (the joiner's, then the sender's) and the group
- * are held first (`lockForJoin`), then the invite, then the app's row for the
- * group; the person is added in the same transaction (`joinGroup`). An
- * `admin` invite needs the joiner's `consent` to what a group shares
- * (`noConsent` without it).
+ * are held first (`lockForJoin`), then the sender's membership (`holdRole`),
+ * then the invite, then the app's row for the group; the person is added in
+ * the same transaction (`joinGroup`). An `admin` invite needs the joiner's
+ * `consent` to what a group shares (`noConsent` without it), and is refused
+ * to someone already in the group in Caretook below admin (`alreadyInGroup`).
  */
 export const accept = (
   tx: Tx,
@@ -786,6 +794,12 @@ export const accept = (
         );
         if (isError(held)) return held;
         if (!held.includes(userId)) return newError({ code: "permissions:unauthenticated" });
+        // The sender's role, held until this ends: lowered or removed at the
+        // same moment, they can't still grant what the invite gives.
+        if (found.sentBy) {
+          const role = await careGroupMemberModel.holdRole(found.groupId, found.sentBy, tx);
+          if (isError(role)) return role;
+        }
       }
       const invite = await appInviteModel.getByToken(token, { tx, lock: true });
       if (isError(invite)) return invite;

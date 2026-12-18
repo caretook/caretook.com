@@ -47,6 +47,12 @@ export default {
       body: "{{inviter}} te invitó a {{app}}. Caretook gestiona las cuentas de {{app}}, así que crearás una cuenta de Caretook para usarla.",
       bodyNoInviter:
         "Te invitaron a {{app}}. Caretook gestiona las cuentas de {{app}}, así que crearás una cuenta de Caretook para usarla.",
+      groupSubject: "{{inviter}} te invitó al grupo de cuidado {{group}} en {{app}}",
+      groupSubjectNoInviter: "Te invitaron al grupo de cuidado {{group}} en {{app}}",
+      groupBody:
+        "{{inviter}} te invitó al grupo de cuidado {{group}} en {{app}}. Caretook gestiona las cuentas de {{app}}, así que crearás una cuenta de Caretook para usarla.",
+      groupBodyNoInviter:
+        "Te invitaron al grupo de cuidado {{group}} en {{app}}. Caretook gestiona las cuentas de {{app}}, así que crearás una cuenta de Caretook para usarla.",
       button: "Aceptar la invitación",
       footer:
         "Caretook gestiona las cuentas de {{app}}. La invitación funciona durante {{days}} días y solo con esta dirección de correo. Si no la esperabas, puedes ignorar este correo.",
