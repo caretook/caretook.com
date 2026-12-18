@@ -112,7 +112,20 @@ export const importEach = <T extends ImportItem>(
       if (before.has(keyOf(a.kind, a.externalId)) && !live.has(keyOf(a.kind, id))) a.deleted = true;
     };
 
-    for (const a of open) {
+    // Written in key order, whatever the items' order: two runs storing the
+    // same keys then wait on each other in one order and never deadlock.
+    const inKeyOrder = [...open].sort((x, y) =>
+      x.kind !== y.kind
+        ? x.kind < y.kind
+          ? -1
+          : 1
+        : x.externalId !== y.externalId
+          ? x.externalId < y.externalId
+            ? -1
+            : 1
+          : x.index - y.index,
+    );
+    for (const a of inKeyOrder) {
       const key = keyOf(a.kind, a.externalId);
       const knownId = known.get(key);
       if (knownId !== undefined) {
