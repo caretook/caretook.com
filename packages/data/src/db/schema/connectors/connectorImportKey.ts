@@ -22,8 +22,8 @@ export type ConnectorImportKind = (typeof CONNECTOR_IMPORT_KINDS)[number];
 // (kept as written), per care group and kind, and the record it added or
 // found. A re-run that names a known id adds nothing and answers with the
 // record. A key belongs to the group, whoever imported it: a member's
-// account deletion leaves it (its audits then name a previous member), and
-// only the group's deletion removes it.
+// account deletion leaves it (its audits name the system, which writes
+// every key), and only the group's deletion removes it.
 //
 // Written only by the system, in the same savepoint as its record. Not
 // synced, and no member reads it.

@@ -1,0 +1,211 @@
+import type {
+  AppError,
+  ConnectorImportAnswer,
+  ConnectorImportItem,
+  ConnectorImportKind,
+} from "@caretook/data";
+import type { Tool, ToolContext } from "../registry";
+
+import {
+  connectorImportService,
+  ERRORS,
+  isError,
+  newError,
+  recipientConditionModel,
+  timelineEntryModel,
+  todoModel,
+} from "@caretook/data";
+import { z } from "zod";
+import { issuesOf } from "../protocol";
+import { defineTool, WRITE_ANNOTATIONS } from "../registry";
+import { asMember, eq } from "./shared";
+import { addCondition, addEvent, addNote, addTodo } from "./writes";
+
+// import_records: many records of mixed kinds in one call, each under the
+// assistant's own id for it (its external id). Each record is checked
+// against its kind's own tool input and added by that tool's handler, in a
+// savepoint of one import (connectorImportService.importEach), so it gets
+// the same checks, duplicate rules, refusals and "via" tag as a single
+// call. A known external id adds nothing and answers with its record. One
+// record's refusal leaves the rest; a server fault fails the whole call.
+
+/** The most records one call takes. */
+export const IMPORT_RECORDS_MAX = 100;
+/** An external id's length, as the id map stores it. */
+const EXTERNAL_ID_MAX = 200;
+
+type ImportKind = {
+  /** Today's tool for the kind: its input checks a record, its handler adds it. */
+  tool: Tool;
+  /** The added record's id in the tool's structured answer. */
+  idOf: (structured: Record<string, unknown>) => unknown;
+  /** Of `ids`, those whose records are still live (in the member's scope and the group). */
+  live: (ctx: ToolContext, ids: string[]) => Promise<string[] | AppError>;
+};
+
+const idsOf = (res: { data: { id: string }[] } | AppError) =>
+  isError(res) ? res : res.data.map((r) => r.id);
+const byIds = (ctx: ToolContext, ids: string[]) => ({
+  ...asMember(ctx),
+  filter: { groupId: eq(ctx.groupId), id: { type: "inArray" as const, value: ids } },
+});
+const liveEntries = async (ctx: ToolContext, ids: string[]) =>
+  idsOf(await timelineEntryModel.list(byIds(ctx, ids)));
+const firstEntryId = (structured: Record<string, unknown>) =>
+  Array.isArray(structured.entryIds) ? (structured.entryIds[0] as unknown) : undefined;
+
+const KINDS = {
+  note: { tool: addNote, idOf: firstEntryId, live: liveEntries },
+  event: { tool: addEvent, idOf: firstEntryId, live: liveEntries },
+  todo: {
+    tool: addTodo,
+    idOf: (s) => s.todoId,
+    live: async (ctx, ids) => idsOf(await todoModel.list(byIds(ctx, ids))),
+  },
+  condition: {
+    tool: addCondition,
+    idOf: (s) => s.conditionId,
+    live: async (ctx, ids) => idsOf(await recipientConditionModel.list(byIds(ctx, ids))),
+  },
+} satisfies Partial<Record<ConnectorImportKind, ImportKind>>;
+
+type Kind = keyof typeof KINDS;
+const IMPORT_KINDS = Object.keys(KINDS) as [Kind, ...Kind[]];
+const isImportKind = (kind: string): kind is Kind => kind in KINDS;
+
+/** A kind's tool input as an object, to list beside `kind` and `externalId`. */
+const objectInput = (tool: Tool) => {
+  if (!(tool.input instanceof z.ZodObject)) throw new Error(`${tool.name}'s input isn't an object`);
+  return tool.input;
+};
+
+const externalIdInput = z
+  .string()
+  .min(1)
+  .max(EXTERNAL_ID_MAX)
+  .describe(
+    "Your own id for this record, unique per kind in what you import (such as its number in your list). Running the import again with the same id adds nothing and answers with the record already there.",
+  );
+
+/** What tools/list shows a record as: its kind, its external id and that kind's tool's arguments. */
+const listedRecord = z.discriminatedUnion(
+  "kind",
+  IMPORT_KINDS.map((kind) =>
+    z.object({
+      kind: z.literal(kind).describe(`Added as ${KINDS[kind].tool.name} adds it, with its arguments.`),
+      externalId: externalIdInput,
+      ...objectInput(KINDS[kind].tool).shape,
+    }),
+  ) as unknown as [z.ZodObject<{ kind: z.ZodLiteral<Kind> }>],
+);
+
+type Item = ConnectorImportItem & { kind: Kind; input?: unknown };
+
+/** Whether `error` is a refusal the model can act on (a 4xx), not a server fault. */
+const isRefusal = (error: AppError) => {
+  const status = (ERRORS[error.code] as { statusCode?: number }).statusCode;
+  return !!status && status < 500;
+};
+
+/** One record's check: its external id and its kind's tool input, the issues of both. */
+const itemOf = ({ kind, externalId, ...rest }: { kind: Kind; externalId: string }): Item => {
+  const ownId = externalIdInput.safeParse(externalId);
+  const parsed = KINDS[kind].tool.input.safeParse(rest);
+  const issues = [
+    ...(ownId.success ? [] : ownId.error.issues.map((i) => ({ ...i, path: ["externalId", ...i.path] }))),
+    ...(parsed.success ? [] : parsed.error.issues),
+  ];
+  if (issues.length)
+    return {
+      kind,
+      externalId,
+      error: newError({ code: "connectorTool:invalid", meta: { issues: issuesOf(issues) } }),
+    };
+  return { kind, externalId, input: parsed.data };
+};
+
+const OUTCOME_WORDS = { added: "added", alreadyThere: "already there", refused: "refused" } as const;
+
+/** A record's line: its index, kind and external id, then what happened and its id or the reasons. */
+const answerLine = (a: ConnectorImportAnswer) => {
+  const head = `records[${a.index}] ${a.kind} ${JSON.stringify(a.externalId)}: ${OUTCOME_WORDS[a.outcome]}`;
+  if (a.outcome !== "refused") return `${head}, id ${a.id}${a.deleted ? " (since deleted in Caretook)" : ""}`;
+  const issues = issuesOf((a.error?.meta as { issues?: unknown } | undefined)?.issues) ?? [];
+  return [
+    `${head}: ${a.error?.message ?? "Refused"}`,
+    ...issues.map((i) => `  - ${i.path || "input"}: ${i.message}`),
+  ].join("\n");
+};
+
+export const importRecords = defineTool({
+  name: "import_records",
+  title: "Import records",
+  description: `Add up to ${IMPORT_RECORDS_MAX} records in one call, of mixed kinds: ${IMPORT_KINDS.map((k) => `${k} (as ${KINDS[k].tool.name})`).join(", ")}. Use it to move a care document or a list into Caretook. Each record has its kind, your own externalId for it and that tool's arguments, checked and added exactly as that tool would. A record whose externalId (of its kind) this care group already has is not added again: it answers "already there" with the record's id, so running the same import again, after a stop or to be sure, adds nothing twice. Each record gets its own answer, one line each, in order: added (with its id), already there (with its id), or refused with the reasons; a refused one doesn't stop the rest, so fix and send only those. Ask the member before calling.`,
+  scope: "readWrite",
+  input: z.object({
+    records: z
+      .array(z.looseObject({ kind: z.enum(IMPORT_KINDS), externalId: z.string() }))
+      .min(1)
+      .max(IMPORT_RECORDS_MAX),
+  }),
+  listedInput: z.object({
+    records: z
+      .array(listedRecord)
+      .min(1)
+      .max(IMPORT_RECORDS_MAX)
+      .describe(`The records, at most ${IMPORT_RECORDS_MAX} a call.`),
+  }),
+  annotations: WRITE_ANNOTATIONS,
+  handler: async ({ records }, ctx) => {
+    const items = records.map(itemOf);
+    const answers = await connectorImportService.importEach(asMember(ctx), ctx.groupId, items, {
+      write: async (txCtx, item) => {
+        const kind = KINDS[item.kind];
+        const out = await kind.tool.handler(item.input, { ...ctx, tx: txCtx.tx });
+        if (isError(out)) {
+          // A server fault fails the whole import, as it would fail the one tool call.
+          if (!isRefusal(out)) throw out;
+          return out;
+        }
+        const id = kind.idOf(out.structured);
+        if (typeof id !== "string") throw new Error(`${kind.tool.name} answered without the record's id`);
+        return { id };
+      },
+      isLive: (txCtx, kind, ids) =>
+        isImportKind(kind) ? KINDS[kind].live({ ...ctx, tx: txCtx.tx }, ids) : Promise.resolve([]),
+    });
+    if (isError(answers)) return answers;
+
+    const count = (outcome: ConnectorImportAnswer["outcome"]) =>
+      answers.filter((a) => a.outcome === outcome).length;
+    const totals = { added: count("added"), alreadyThere: count("alreadyThere"), refused: count("refused") };
+    return {
+      text: [
+        `${answers.length} records: ${totals.added} added, ${totals.alreadyThere} already there, ${totals.refused} refused.`,
+        ...answers.map(answerLine),
+        ...(totals.added ? [`What was added shows as "via ${ctx.clientName}".`] : []),
+      ].join("\n"),
+      structured: {
+        ...totals,
+        records: answers.map((a) => ({
+          index: a.index,
+          kind: a.kind,
+          externalId: a.externalId,
+          outcome: a.outcome,
+          id: a.id ?? null,
+          ...(a.deleted ? { deleted: true } : {}),
+          ...(a.error
+            ? {
+                error: {
+                  code: a.error.code,
+                  message: a.error.message,
+                  issues: issuesOf((a.error.meta as { issues?: unknown } | undefined)?.issues) ?? [],
+                },
+              }
+            : {}),
+        })),
+        via: ctx.clientName,
+      },
+    };
+  },
+});
