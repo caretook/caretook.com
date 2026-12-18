@@ -1,6 +1,6 @@
 # Registered apps (sign in with a Caretook account)
 
-Our other first-party apps sign people in with their Caretook account over **OpenID Connect** and, through **the API** (`/api/v1`), reach the care groups a manager turns them on for. Never a grant or care records: of the recipient only the name, preferred name and time zone; of people no email but the caller's. The OAuth server is the connectors' ([connectors](connectors.md)). Staff manage apps in `/admin` ([admin](admin.md)). `/accounts/` and `/api/v1` are web only.
+Our other first-party apps sign people in with their Caretook account over **OpenID Connect** and, through **the API** (`/api/v1`), reach the care groups a manager turns them on for. Never a grant or care records: of the recipient only the name, preferred name and time zone; of people no email but the caller's. Staff manage apps in `/admin` ([admin](admin.md)). `/accounts/` and `/api/v1` are web only.
 
 ## The record (`db/schema/apps/registeredApp.ts`, `registeredAppService`)
 
@@ -13,14 +13,14 @@ Our other first-party apps sign people in with their Caretook account over **Ope
 
 - ✅ `apps.read` (support and admin): `list`, `get`. `apps.manage` (admin): `create`, `update`, `setLogo`, `rotateSecret`, `disable`, `enable`, `setAdmins`. Each needs a reason and writes one `app.*` audit entry in its transaction. A no-op records nothing.
 - ✅ The client is changed through the plugin's server-side endpoints as the staff member (`appClientIssuer`, `packages/auth/src/registeredApps.ts`, the request's headers). `clientPrivileges` allows `create`, `update` and `rotate`, and `resourcePrivileges` linking to `/api/v1`, only inside `asStaffClientCall` and for a live, enabled account with `apps.manage`. Over HTTP those paths stay off (`CONNECTOR_DISABLED_PATHS`, `SERVER_ONLY`).
-- ✅ The client: `client_secret_basic`, `authorization_code` with PKCE and rotating refresh tokens, `APP_CLIENT_SCOPES` (identity, `app_groups`, `offline_access`), `skip_consent: false`, linked once to the `/api/v1` resource. Each change writes the whole definition, so **an existing client gains new scopes only when staff save its app's name, home address or redirects** (a terms-only save calls nothing). **Redirects are https only** (`insecureRedirect`; the Zod schema alone allows http).
+- ✅ The client: `client_secret_basic`, `authorization_code` with PKCE and rotating refresh tokens, `APP_CLIENT_SCOPES` (identity, `app_groups`, `offline_access`), `skip_consent: false`, linked once to the `/api/v1` resource. Each change writes the whole definition, so **an existing client gains new scopes only when staff save its app's name, home address or redirects**. **Redirects are https only** (`insecureRedirect`; Zod alone allows http).
 - ✅ **The secret is shown once** (`SecretPanel`); only `create` and `rotateSecret` return it. A rotation ends the old secret at once.
 - ✅ `issue` runs before the app's transaction (a failed one leaves an unused client retention deletes). `update`, `setDisabled` and `rotate` write on their own connection: each is the transaction's last step, after the audit.
 - ✅ Raising `terms_version` deletes the client's `oauth_consent` rows in the same transaction. `disable` turns the client off and revokes its tokens; they stay dead after `enable`.
 
 ## OIDC (`packages/auth/src/connectors.ts`)
 
-- ✅ One `oauthProvider` shared with connectors. Scopes are `OAUTH_SCOPES` plus the apps' (`openid`, `profile`, `email`, `app_groups`). **Kept apart:** open registration allows and defaults to connector scopes only, and `connectorRegistrationBody` drops any app scope an assistant asks for. `verify` refuses an app's token on `/mcp`; `/api/v1` an assistant's.
+- ✅ One `oauthProvider` shared with [connectors](connectors.md). Scopes are `OAUTH_SCOPES` plus the apps' (`openid`, `profile`, `email`, `app_groups`). **Kept apart:** open registration allows and defaults to connector scopes only, and `connectorRegistrationBody` drops any app scope an assistant asks for. `verify` refuses an app's token on `/mcp`; `/api/v1` an assistant's.
 - ✅ The ID token is **HS256, signed with the client's secret** (`disableJwtPlugin`; access tokens opaque). Claims in the ID token and at userinfo (`appIdentityClaims`): `sub`, `name`, `email`, `email_verified`, `picture` when set. End-session stays off.
 - ✅ Discovery (`servedDiscovery`, also at the root): only `OAUTH_SCOPES` (apps are told theirs), no `end_session_endpoint`.
 
@@ -53,14 +53,14 @@ Our other first-party apps sign people in with their Caretook account over **Ope
 - ✅ Only an app's named admins send, resend, cancel and list (`*AsAdmin`, never a group's invite); anyone else gets the unknown app's answer. The switch `signup.appInvites` (on) is checked first. A turned-off app's invites aren't usable.
 - ✅ **To a group:** `group_id` (cascade), `role` (`admin` or an app role), and an `admin` one's sender attestation (`attested_at`, `_version`); one pending per app, group and address. `sendToGroup` (an owner or admin, membership held), `cancelInGroup` (any of them). `accept`: `admin` a membership and consent with the attestation (`noConsent` without the joiner's), else the app role; locks accounts, group (`lockForJoin`), invite, then the app group row. It stops working once the app is off for the group or its sender no longer manages it; deletion treats it as a Caretook invite.
 - ✅ `accept` matches the address; the sign-up ticket verifies it. Email `appInvite` carries the app's name and logo; the link is `/accounts/<slug>/invite/<token>`. `app.invite.*`: `send`/`resend` (`inviteEmail`), `list`, `cancel`, `accept`; `preview`, `signUp` public (a verified account, the app's acceptance `at_sign_up` and the accept, one transaction; it owes Caretook's terms). Mail keyed `appInvite:<id>:<token hash>`.
-- ✅ `/accounts/<slug>/invite/<token>` (client-only): the app's terms; makes the account or sends an address with one to sign in, then the app's home address; signed in as someone else, who and Sign out. `/accounts/<slug>/invites`: the admins' send, Resend, Cancel (asked). **An app's home address must start Sign in with Caretook for someone signed out.**
+- ✅ `/accounts/<slug>/invite/<token>` (client-only): the app's terms; makes the account or sends an address with one to sign in, then the app's home address; signed in as someone else, who and Sign out. A group invite names the group; an `admin` one shows Caretook's consent words, required at sign-up and Continue. `/accounts/<slug>/invites`: the admins' send, Resend, Cancel (asked). **An app's home address must start Sign in with Caretook for someone signed out.**
 
 ## Elsewhere
 
 - ✅ Retention never deletes a client an app names. Limits: [api](api.md#limits).
-- ✅ Tests: `registeredAppService.int.test.ts`, `registeredApps.int.test.ts`, `packages/api/src/apps/**/*.int.test.ts`, `appGroup*.int.test.ts`, `appSignIn.browser.test.tsx`, `admin/apps/apps.browser.test.tsx`.
+- ✅ Tests: `registeredApp*.int.test.ts`, `packages/api/src/apps/**/*.int.test.ts`, `appGroup*.int.test.ts`, `appSignIn`/`appInvite`/`admin/apps/apps` `.browser.test.tsx`.
 
 ## Open
 
 - ❓ B-2643: an extra `registered_app` lookup on every `/mcp` call.
-- 🟡 B-2437 (app-accounts-3): the groups calls, accepting and sending group invites.
+- 🟡 B-2437 (app-accounts-3): sending group invites. ✅ `/groups` (list, start), one group, recipient, members (`PUT`/`DELETE` an app role).
