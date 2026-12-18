@@ -56,7 +56,7 @@ export function PassLogItem({
   occurredAt: string;
   authorName: string;
   authorImage?: string | null;
-  /** No author avatar, and no line left for it (easy mode). */
+  /** No author avatar, and no line left for it (easy mode, or author avatars off). */
   authorHidden?: boolean;
   /** The pass sheet's URL, for writers. */
   sheetTo?: string;

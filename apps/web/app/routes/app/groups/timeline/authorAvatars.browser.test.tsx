@@ -153,14 +153,34 @@ describe("the author avatars setting", () => {
     return { logId, fixtures: [pass, medication, dose] };
   };
 
-  test("unset: no avatar and no line for it on a row; a pass log keeps its", async () => {
+  /** The round's row once it's in the given look, and its author link (none when hidden). */
+  const roundIn = async (logId: string, look: "condensed" | "full") => {
+    const li = await found(() =>
+      document.querySelector<HTMLElement>(`[data-pass-log="${logId}"][data-look="${look}"]`),
+    );
+    return li.querySelector<HTMLAnchorElement>("a[data-author]");
+  };
+
+  test("unset: no avatar and no line for it on a row or a round, in Condensed and Full", async () => {
     const round = passLog();
     await openTimeline({ fixtures: [PEOPLE, NOTES, round.fixtures] });
     const row = await found(() => rowWith("Rosa's walk note"));
-    await found(() => document.querySelector(`[data-pass-log="${round.logId}"] a[data-author="${ROSA_ID}"]`));
+    expect(await roundIn(round.logId, "condensed")).toBeNull();
     expect(row.querySelector("[data-author]")).toBeNull();
     expect(row.querySelector("[data-row-end]")).toBeNull();
     expect(avatars()).toBe(0);
+    await setView("Full");
+    expect(await roundIn(round.logId, "full")).toBeNull();
+  });
+
+  test("Show: a round shows its author's avatar, in Condensed and Full", async () => {
+    chooseAuthorAvatars("show");
+    const round = passLog();
+    await openTimeline({ fixtures: [PEOPLE, NOTES, round.fixtures] });
+    await waitUntil(() => avatars() === 3, "every row's avatar");
+    expect((await roundIn(round.logId, "condensed"))?.dataset.author).toBe(ROSA_ID);
+    await setView("Full");
+    expect((await roundIn(round.logId, "full"))?.dataset.author).toBe(ROSA_ID);
   });
 
   test("filtered by two authors, each row shows its author", async () => {

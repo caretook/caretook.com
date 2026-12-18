@@ -1,7 +1,7 @@
 import type { Words } from "@caretook/data/i18n";
 
 import { joining } from "@caretook/data/i18n";
-import { emailMatches } from "@caretook/data/schema";
+import { emailMatches, INVITE_TTL_DAYS } from "@caretook/data/schema";
 import { activeWords } from "~/lib/i18n/useWords";
 
 // The pure parts of `/invite/:token`: which view to show, and what the
@@ -33,7 +33,10 @@ export const closedInvite = (
   words: Words = activeWords(),
 ) => {
   const t = words.of(joining);
-  return { title: t(`invite.closed.${state}.title`), message: t(`invite.closed.${state}.message`) };
+  return {
+    title: t(`invite.closed.${state}.title`),
+    message: t(`invite.closed.${state}.message`, { days: INVITE_TTL_DAYS }),
+  };
 };
 
 /** What the page shows for this invite and whoever is signed in (null: nobody). */

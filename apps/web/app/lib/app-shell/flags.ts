@@ -5,12 +5,14 @@ import { useSyncExternalStore } from "react";
  * Feature flags: hide unready work so a release to production can go out
  * without it. Client-safe, the same on web and native; no server part.
  *
- * Outside production every flag is on (dev, staging, tests, check builds), and
+ * Outside production every flag is on (dev, staging, tests, check builds; a native
+ * release build with no `APP_ENV` counts as production), and
  * a tester can switch one off and on for this device (the Flags settings page;
  * `caretook:flags`, a name-to-boolean map). Production and the demo are fixed:
  * each flag's own `production` value, overrides never read. Storage can be
  * missing or throw: every access is wrapped, and the fallback is no overrides,
- * with a `console.warn` naming the key so a tester can see why.
+ * with a `console.warn` naming the key so a tester can see why: once per stored
+ * value (screens read storage on every render), again when it changes.
  *
  * To add a flag, put an entry in `FLAGS` with `production: false`, check it
  * with `useFlag` in screens and `isFlagOn` elsewhere, and remove the entry and
@@ -24,13 +26,30 @@ export type FlagName = keyof typeof FLAGS;
 
 export const FLAGS_KEY = "caretook:flags";
 
+/**
+ * What an unset (or blank) `APP_ENV` counts as: production in a native release build, which goes to the
+ * app stores and must never show unready work; outside production in every other build (dev, tests, the
+ * web check build; a web deploy always sets it). Read when called, so tests can stub the build.
+ */
+const unsetAppEnv = () =>
+  import.meta.env.BUILD_TARGET === "native" && !import.meta.env.DEV ? "production" : undefined;
+
 /** Do overrides and the Flags page exist in this environment? Not in production or the demo. */
 export function flagsTestable(appEnv: string | undefined): boolean {
-  return appEnv?.trim() !== "production" && !isDemoEnv(appEnv);
+  const env = appEnv?.trim() || unsetAppEnv();
+  return env !== "production" && !isDemoEnv(env);
 }
 
-/** The trace every storage fallback leaves: the choice still falls back, but a tester can see why. */
-function warnStorage(what: string, error: unknown) {
+const UNREADABLE = Symbol("unreadable");
+let lastWarned: string | typeof UNREADABLE | undefined;
+
+/**
+ * The trace every storage fallback leaves: the choice still falls back, but a tester can see why.
+ * `stored` is the value it fell back from (`UNREADABLE` when storage threw); the same one warns once.
+ */
+function warnStorage(stored: string | typeof UNREADABLE, what: string, error: unknown) {
+  if (stored === lastWarned) return;
+  lastWarned = stored;
   console.warn(`Feature flags (flags.ts): ${what} ${FLAGS_KEY}; using no overrides`, error);
 }
 
@@ -41,11 +60,11 @@ export function parseOverrides(value: unknown): Record<string, boolean> {
   try {
     parsed = JSON.parse(value);
   } catch (error) {
-    warnStorage("couldn't parse", error);
+    warnStorage(value, "couldn't parse", error);
     return {};
   }
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-    warnStorage("found no name-to-boolean map in", value);
+    warnStorage(value, "found no name-to-boolean map in", value);
     return {};
   }
   const overrides: Record<string, boolean> = {};
@@ -57,7 +76,7 @@ export function readOverrides(): Record<string, boolean> {
   try {
     return parseOverrides(localStorage.getItem(FLAGS_KEY));
   } catch (error) {
-    warnStorage("couldn't read", error);
+    warnStorage(UNREADABLE, "couldn't read", error);
     return {};
   }
 }
