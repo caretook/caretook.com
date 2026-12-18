@@ -9,7 +9,9 @@ import { activeWords } from "~/lib/i18n/useWords";
 // for, so a forwarded or old link leaks nothing.
 
 export type InvitePreview =
-  | { state: "notFound" | "expired" | "revoked" | "usedUp" | "accepted" | "declined" | "unavailable" }
+  | { state: "notFound" | "revoked" | "usedUp" | "accepted" | "declined" | "unavailable" }
+  // An expired invite says its kind and nothing else: an email invite's lifetime is fixed, a link's its maker's.
+  | { state: "expired"; kind: "email" | "link" }
   | {
       state: "usable";
       kind: "email" | "link";
@@ -21,6 +23,7 @@ export type InvitePreview =
     };
 
 export type UsablePreview = Extract<InvitePreview, { state: "usable" }>;
+export type ClosedPreview = Exclude<InvitePreview, UsablePreview>;
 
 export type InviteView =
   | { view: "closed"; title: string; message: string }
@@ -28,15 +31,15 @@ export type InviteView =
   | { view: "wrongAccount"; invite: UsablePreview; signedInAs: string };
 
 /** What a closed invite says, in the language in use unless `words` says otherwise. */
-export const closedInvite = (
-  state: Exclude<InvitePreview["state"], "usable">,
-  words: Words = activeWords(),
-) => {
+export const closedInvite = (preview: ClosedPreview, words: Words = activeWords()) => {
   const t = words.of(joining);
-  return {
-    title: t(`invite.closed.${state}.title`),
-    message: t(`invite.closed.${state}.message`, { days: INVITE_TTL_DAYS }),
-  };
+  const { state } = preview;
+  // A link's lifetime is whatever its maker chose, so its words name no number.
+  const message =
+    preview.state === "expired" && preview.kind === "link"
+      ? t("invite.closed.expired.linkMessage")
+      : t(`invite.closed.${state}.message`, { days: INVITE_TTL_DAYS });
+  return { title: t(`invite.closed.${state}.title`), message };
 };
 
 /** What the page shows for this invite and whoever is signed in (null: nobody). */
@@ -45,7 +48,7 @@ export const inviteView = (
   user: { email: string } | null,
   words: Words = activeWords(),
 ): InviteView => {
-  if (preview.state !== "usable") return { view: "closed", ...closedInvite(preview.state, words) };
+  if (preview.state !== "usable") return { view: "closed", ...closedInvite(preview, words) };
   if (!user) return { view: "signUp", invite: preview };
   if (preview.kind === "email" && !emailMatches(preview, user))
     return { view: "wrongAccount", invite: preview, signedInAs: user.email };

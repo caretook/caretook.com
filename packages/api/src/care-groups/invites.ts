@@ -252,13 +252,16 @@ export const invite = {
   /**
    * What the invite link's holder sees before joining. A usable invite gives
    * the group's display name, the inviter's name, the role and the address
-   * it was sent to; anything else gives only its state, never the group.
+   * it was sent to; anything else gives only its state (an expired one its
+   * kind too), never the group.
    */
   preview: publicProcedure.input(z.object({ token })).handler(async ({ context, input }) => {
     // The session is looked up only for a used-up link (the service says why).
     const viewerId = async () => (await optionalAuthUser(context))?.id;
     const found = unwrap(await careGroupInviteService.preview(input.token, { viewerId }));
     if (!found) return { state: "notFound" as const };
+    // An expired invite's page words an email invite and a link apart; its kind names nobody.
+    if (found.state === "expired") return { state: found.state, kind: found.kind };
     if (found.state !== "usable" || !found.invite) return { state: found.state };
     return {
       state: "usable" as const,

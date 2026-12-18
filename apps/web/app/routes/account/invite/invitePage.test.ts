@@ -1,4 +1,4 @@
-import type { UsablePreview } from "./invitePage";
+import type { ClosedPreview, UsablePreview } from "./invitePage";
 
 import { INVITE_TTL_DAYS } from "@caretook/data/schema";
 import { describe, expect, it } from "vitest";
@@ -40,33 +40,37 @@ describe("inviteView", () => {
   });
 
   it("says plainly when an invite can't be used, naming nothing", () => {
-    for (const state of [
-      "notFound",
-      "expired",
-      "revoked",
-      "usedUp",
-      "accepted",
-      "declined",
-      "unavailable",
-    ] as const) {
-      const view = inviteView({ state }, null);
+    const closed: ClosedPreview[] = [
+      { state: "notFound" },
+      { state: "expired", kind: "email" },
+      { state: "expired", kind: "link" },
+      { state: "revoked" },
+      { state: "usedUp" },
+      { state: "accepted" },
+      { state: "declined" },
+      { state: "unavailable" },
+    ];
+    for (const preview of closed) {
+      const view = inviteView(preview, null);
       expect(view.view).toBe("closed");
       if (view.view !== "closed") continue;
       expect(view.title.length).toBeGreaterThan(0);
       expect(`${view.title} ${view.message}`).not.toContain("Grandma");
     }
     const titles = new Set(
-      (["expired", "unavailable"] as const).map(
-        (state) => (inviteView({ state }, null) as { title: string }).title,
+      ([{ state: "expired", kind: "email" }, { state: "unavailable" }] as const).map(
+        (preview) => (inviteView(preview, null) as { title: string }).title,
       ),
     );
     expect(titles.size).toBe(2);
   });
 
-  it("says an expired invite's lifetime, the one it expires by", () => {
-    const view = inviteView({ state: "expired" }, null) as { message: string };
-    expect(view.message).toContain(String(INVITE_TTL_DAYS));
-    expect(view.message).not.toContain("{{");
+  it("says an expired email invite's lifetime, and no number for a link, whose lifetime its maker chose", () => {
+    const message = (kind: "email" | "link") =>
+      (inviteView({ state: "expired", kind }, null) as { message: string }).message;
+    expect(message("email")).toContain(String(INVITE_TTL_DAYS));
+    expect(message("email")).not.toContain("{{");
+    expect(message("link")).not.toMatch(/\d|\{\{/);
   });
 });
 
