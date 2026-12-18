@@ -3,10 +3,9 @@
 // passes the days and the zone. Client-safe.
 
 import { addDays } from "../core/entryTiming";
+import { DAY_MS } from "../core/time";
 import { zonedInstant, dayInZone } from "../core/zonedDay";
 import { zoneParts } from "../core/zoneParts";
-
-const DAY_MS = 86_400_000;
 
 const dayNumber = (day: string) => {
   const [y, m, d] = day.split("-").map(Number);

@@ -1,7 +1,7 @@
 // A day heading in a zone ("Today", "Yesterday", "Monday, Nov 16"). Pure, shared with the
 // connector's wording.
 
-const DAY_MS = 86_400_000;
+import { DAY_MS } from "./time";
 
 /** A machine format (en-US whatever the language): the calendar day an instant falls on in a zone, as a UTC-midnight timestamp (so days subtract evenly). */
 const dayFormats = new Map<string, Intl.DateTimeFormat>();

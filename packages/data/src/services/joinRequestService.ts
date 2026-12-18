@@ -7,6 +7,7 @@ import type { ServiceContext, ServiceSelectArgs } from "./types";
 import { DEFAULT_PAGE_SIZE, GROUP_MANAGER_ROLES, SYSTEM_USER } from "../constants";
 import { withTransaction } from "../db";
 import { CONSENT_VERSION, linkRoleAllowed } from "../db/schema";
+import { DAY_MS } from "../domain/core/time";
 import { isError, newError } from "../errors";
 import {
   careGroupConsentModel,
@@ -36,7 +37,6 @@ export const schemaName = careGroupJoinRequestModel.schemaName;
  * request and no email, so a refused person can't fill managers' inboxes.
  */
 export const REASK_COOLDOWN_DAYS = 7;
-const DAY_MS = 24 * 60 * 60_000;
 
 type K = typeof schemaName;
 
