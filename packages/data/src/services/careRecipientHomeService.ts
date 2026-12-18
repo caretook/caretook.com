@@ -1,4 +1,5 @@
 import type { ServiceContext } from "./types";
+import type { Tx } from "../db";
 
 import { z } from "zod";
 import { SYSTEM_USER } from "../constants";
@@ -6,7 +7,12 @@ import { withTransaction } from "../db";
 import { LANGUAGES } from "../db/schema/app-shell/language";
 import { optionalTextZSchema, timeZoneZSchema } from "../db/schema";
 import { canEditRecipient } from "../domain/profiles/profileVisibility";
-import { HOME_LIMITS, homePlace, placeWithoutHome } from "../domain/profiles/recipientHome";
+import {
+  HOME_LIMITS,
+  homePlace,
+  placeWithoutHome,
+  placeWithoutMembers,
+} from "../domain/profiles/recipientHome";
 import { isError, newError } from "../errors";
 import { entrySections } from "../i18n/en/entrySections";
 import { serverWords } from "../i18n/server";
@@ -15,6 +21,8 @@ import {
   careRecipientHomeAddressModel,
   careRecipientHomeModel,
   careRecipientModel,
+  memberContactShareModel,
+  userModel,
 } from "../models";
 import { rejectError } from "../permissions";
 import { actorRole } from "./emergencyContactService";
@@ -175,12 +183,36 @@ const homeNames = () => [
   ...new Set(LANGUAGES.map((language) => serverWords(language).of(entrySections)("place.home"))),
 ];
 
+/** The group's members who share an address with it, with their names; read as the system. */
+const addressSharers = async (groupId: string, tx: Tx) => {
+  const system = { authUser: SYSTEM_USER, tx };
+  const shares = await memberContactShareModel.list({
+    ...system,
+    filter: { groupId: { type: "eq", value: groupId } },
+  });
+  if (isError(shares)) return shares;
+  const sharers = shares.data.flatMap((s) => (s.address?.trim() ? [{ ...s, address: s.address }] : []));
+  if (!sharers.length) return [];
+  const users = await userModel.listWhole({
+    ...system,
+    filter: { id: { type: "inArray", value: sharers.map((s) => s.userId) } },
+    paginate: { page: 1, limit: sharers.length },
+  });
+  if (isError(users)) return users;
+  return sharers.map((s) => ({
+    name: users.data.find((u) => u.id === s.userId)?.name ?? null,
+    address: s.address,
+  }));
+};
+
 /**
  * `places` in order, each with the recipient's home address taken out
- * (`placeWithoutHome`), for what leaves the app. The caller must see the
+ * (`placeWithoutHome`) and then members' shared addresses
+ * (`placeWithoutMembers`), for what leaves the app. The caller must see the
  * group (a non-member gets not-found; a member of a group with no recipient
- * row gets `places` unchanged); the street is read as the
- * system, as a viewer may not read it, and never leaves this function.
+ * row has no home to take out); the street and the members' addresses are
+ * read as the system, as a viewer may not read the street, and never leave
+ * this function.
  */
 export const withoutHomeAddress = (
   ctx: ServiceContext,
@@ -200,8 +232,10 @@ export const withoutHomeAddress = (
       const role = await actorRole(ctx, groupId, tx);
       if (isError(role)) return role;
       if (!role) return newError({ code: "careRecipientService:notFound" });
-      return [...places];
     }
+    const members = await addressSharers(groupId, tx);
+    if (isError(members)) return members;
+    if (!recipient) return places.map((place) => placeWithoutMembers(place, members));
 
     const system = { authUser: SYSTEM_USER, tx };
     const home = await careRecipientHomeModel.get({
@@ -218,5 +252,7 @@ export const withoutHomeAddress = (
     if (isError(address)) return address;
 
     const names = homeNames();
-    return places.map((place) => placeWithoutHome(place, address?.street ?? null, names));
+    return places.map((place) =>
+      placeWithoutMembers(placeWithoutHome(place, address?.street ?? null, names), members),
+    );
   }, ctx);
