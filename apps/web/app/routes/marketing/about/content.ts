@@ -1,6 +1,7 @@
 import { layoutContent } from "../layout/content";
 import type { CtaBandContent, PageIntroContent, PageMeta, ProseContent } from "../sections/types";
 import { MARKETING_LINKS, pagePath } from "../site/pages";
+import { ABOUT_PRICE_PROMISE } from "../site/price";
 import { STORY_OPENING } from "./story";
 
 /**
@@ -37,7 +38,7 @@ export const content = {
       paragraphs: [
         "The person being cared for comes first. It's their life and their information, so they should have a say in who sees it.",
         "Health information is private, and it belongs to you. We don't show ads, we don't sell your data, and no advertising or analytics tools can see it. You can delete your account or download your data yourself, any time, without asking us.",
-        "Caretaking is hard enough. Caretook should be calm, quick, and plain-spoken, and it should work in a waiting room with one bar of signal.",
+        `Caregiving costs enough time, energy, and money. Caretook should be quick, calm, and free, and it should work in a waiting room with one bar of signal. ${ABOUT_PRICE_PROMISE}`,
       ],
     },
     {
