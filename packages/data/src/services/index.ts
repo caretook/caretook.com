@@ -141,6 +141,10 @@ export type {
   VerifiedGroup,
 } from "./connectorGrantService";
 
+import * as appCallerService from "./appCallerService";
+export { appCallerService };
+export type { AppCaller } from "./appCallerService";
+
 import * as assistantRequestService from "./assistantRequestService";
 export { assistantRequestService };
 export type {
@@ -266,3 +270,8 @@ export type { AppClientIssuer, PublicRegisteredApp, RegisteredAppSummary } from 
 import * as appInviteService from "./appInviteService";
 export { appInviteService };
 export type { AppInviteEmail, AppInviteMailer } from "./appInviteService";
+
+// Not in `services`: care groups as a registered app sees them, and roles there (the system's only).
+import * as appGroupService from "./appGroupService";
+export { appGroupService };
+export type { AppGroupPerson, AppGroupView, AppRole } from "./appGroupService";

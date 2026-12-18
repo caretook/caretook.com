@@ -574,6 +574,12 @@ export const byClientId = async (clientId: string, tx?: Tx) => {
   return row ? { ...toPublic(row), clientId: row.clientId } : null;
 };
 
+/** Every registered app's OAuth client id, turned off or not. */
+export const clientIds = async (tx?: Tx) => {
+  const rows = await dbMayFail(() => txOrDb(tx).select({ clientId: app.clientId }).from(app), QUERY);
+  return isError(rows) ? rows : rows.map((row) => row.clientId);
+};
+
 /** Whether `userId` is one of the app's admins. */
 export const isAdmin = async (appId: string, userId: string, tx?: Tx) => {
   const rows = await dbMayFail(

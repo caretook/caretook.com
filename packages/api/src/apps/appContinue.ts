@@ -8,11 +8,12 @@ import { appContinuePath, appSignInPath, signedConnectRequest } from "../connect
 // /accounts/<slug>/continue's server side, framework-free so its integration
 // test drives the same code the page does. /connect sends a registered app's
 // signed authorize request here. With the app's current terms accepted, the
-// plugin's consent for the identity scopes is given at once and the person
+// plugin's consent for the scopes it asked for is given at once and the person
 // goes on to the app with a code; without, the page asks the app's terms (its
 // links and one checkbox), and Continue records the acceptance and the
-// consent. Cancel answers the app with access denied. Apps get identity only:
-// nothing here reaches a care group, a grant or care data.
+// consent. Cancel answers the app with access denied. Consent covers the
+// scopes the app asked for, within its client's; nothing here reaches a care
+// group, a grant or care data.
 
 /** The app as the terms page shows it. */
 export type AppContinueApp = {
@@ -54,12 +55,12 @@ const appRequest = async (slug: string, search: string, auth: () => Auth) => {
 
 type AppRequest = Exclude<Awaited<ReturnType<typeof appRequest>>, AppError | null>;
 
-/** The plugin's answer for the request: consent to the identity scopes it asked for, or deny it. */
+/** The plugin's answer for the request: consent to the scopes it asked for, within an app client's, or deny it. */
 const consent = async (request: AppRequest, accept: boolean, headers: Headers, auth: () => Auth) => {
-  const identity = request.signed.scopes.filter((s) => (APP_CLIENT_SCOPES as readonly string[]).includes(s));
+  const asked = request.signed.scopes.filter((s) => (APP_CLIENT_SCOPES as readonly string[]).includes(s));
   const body =
-    accept && identity.length
-      ? { accept, scope: identity.join(" "), oauth_query: request.signed.search }
+    accept && asked.length
+      ? { accept, scope: asked.join(" "), oauth_query: request.signed.search }
       : { accept, oauth_query: request.signed.search };
   return (await auth().api.oauth2Consent({ body, headers })).url;
 };

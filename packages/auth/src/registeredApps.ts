@@ -1,10 +1,18 @@
-import type { AppClientIssuer, AppError } from "@caretook/data";
+import type { AppClientIssuer, AppError, ValidateToken } from "@caretook/data";
 import type { Auth } from "./auth";
 
-import { getDb, isError, newError, oauthAccessTokenSchema, oauthRefreshTokenSchema } from "@caretook/data";
+import {
+  getDb,
+  isError,
+  newError,
+  oauthAccessTokenSchema,
+  oauthClientResourceSchema,
+  oauthRefreshTokenSchema,
+} from "@caretook/data";
 import { isAPIError } from "better-auth/api";
 import { and, eq, isNull } from "drizzle-orm";
-import { APP_CLIENT_SCOPES, asStaffClientCall } from "./connectors";
+import { getAuth } from "./auth";
+import { APP_CLIENT_SCOPES, apiResourceUrl, asStaffClientCall, LOCAL_AUTH_ORIGIN } from "./connectors";
 
 // A registered app's OAuth client, made and changed through the OAuth
 // plugin's own server-side endpoints with the staff member's request
@@ -14,8 +22,11 @@ import { APP_CLIENT_SCOPES, asStaffClientCall } from "./connectors";
 // reference, so any such staff member manages each.
 //
 // The client: confidential (client_secret_basic), authorization code with
-// PKCE, the identity scopes only, consent not skipped (the consent step is
-// where the app's terms are asked), redirect addresses https only.
+// PKCE and rotating refresh tokens, the identity scopes and the API's,
+// consent not skipped (the consent step is where the app's terms are asked),
+// redirect addresses https only, linked to the API resource (/api/v1).
+// Every change writes the client's whole definition, so a client made with
+// fewer scopes gains the current ones on its app's next save.
 
 /** The plugin refused (`cause`: its APIError, whose status and message the logs keep). */
 const refused = (cause?: unknown): AppError =>
@@ -60,15 +71,57 @@ const revokeClientTokens = async (clientId: string) => {
     .where(and(eq(oauthRefreshTokenSchema.clientId, clientId), isNull(oauthRefreshTokenSchema.revoked)));
 };
 
+/** What every app client is, written on each change (the update endpoint's share of it). */
+const clientDefinition = () => ({
+  grant_types: ["authorization_code" as const, "refresh_token" as const],
+  response_types: ["code" as const],
+  application_type: "web" as const,
+  scope: APP_CLIENT_SCOPES.join(" "),
+  skip_consent: false,
+});
+
+/** Whether `clientId` is linked to `resource` already. */
+const isLinked = async (clientId: string, resource: string) => {
+  const rows = await getDb()
+    .select({ clientId: oauthClientResourceSchema.clientId })
+    .from(oauthClientResourceSchema)
+    .where(
+      and(
+        eq(oauthClientResourceSchema.clientId, clientId),
+        eq(oauthClientResourceSchema.resourceId, resource),
+      ),
+    )
+    .limit(1);
+  return rows.length > 0;
+};
+
 /** The `AppClientIssuer` for `registeredAppService`, acting as the staff member whose request `headers` are. */
 export const appClientIssuer = (auth: Auth, headers: Headers): AppClientIssuer => {
-  const patch = (
+  const api = apiResourceUrl(auth.options.baseURL ?? LOCAL_AUTH_ORIGIN);
+
+  // Linking twice throws (the plugin doesn't recognise our driver's
+  // duplicate-key error), so a client is linked only while it isn't.
+  const linkToApi = async (clientId: string) => {
+    if (await isLinked(clientId, api)) return null;
+    const linked = await viaPlugin(() =>
+      auth.api.adminLinkClientResource({ params: { identifier: api, client_id: clientId }, headers }),
+    );
+    return isError(linked) ? linked : null;
+  };
+
+  const patch = async (
     clientId: string,
     change: { disabled?: boolean; client_name?: string; client_uri?: string; redirect_uris?: string[] },
-  ) =>
-    viaPlugin(() =>
-      auth.api.adminUpdateOAuthClient({ body: { client_id: clientId, update: change }, headers }),
+  ) => {
+    const changed = await viaPlugin(() =>
+      auth.api.adminUpdateOAuthClient({
+        body: { client_id: clientId, update: { ...clientDefinition(), ...change } },
+        headers,
+      }),
     );
+    if (isError(changed)) return changed;
+    return linkToApi(clientId);
+  };
 
   return {
     issue: async ({ name, homeUrl, redirectUris }) => {
@@ -79,19 +132,17 @@ export const appClientIssuer = (auth: Auth, headers: Headers): AppClientIssuer =
             client_name: name,
             client_uri: homeUrl,
             redirect_uris: redirectUris,
+            ...clientDefinition(),
             token_endpoint_auth_method: "client_secret_basic",
-            grant_types: ["authorization_code"],
-            response_types: ["code"],
-            application_type: "web",
-            scope: APP_CLIENT_SCOPES.join(" "),
             require_pkce: true,
-            skip_consent: false,
           },
           headers,
         }),
       );
       if (isError(client)) return client;
       if (!client.client_secret) return refused();
+      const linked = await linkToApi(client.client_id);
+      if (linked) return linked;
       return { clientId: client.client_id, clientSecret: client.client_secret };
     },
     rotate: async (clientId) => {
@@ -119,3 +170,15 @@ export const appClientIssuer = (auth: Auth, headers: Headers): AppClientIssuer =
     },
   };
 };
+
+/**
+ * Validates a registered app's access token through the OAuth plugin, for
+ * `appCallerService.verify`: whom it's for, its client and scopes, or null
+ * when it's unknown, expired, revoked or doesn't name the API resource.
+ */
+export const validateAppToken =
+  (auth: () => Auth = getAuth): ValidateToken =>
+  async (token) => {
+    const res = await auth().api.verifyAppToken({ body: { token } });
+    return res.active ? { userId: res.userId, clientId: res.clientId, scopes: res.scopes } : null;
+  };
