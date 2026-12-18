@@ -12,7 +12,7 @@ import {
 } from "../constants";
 import { withTransaction } from "../db";
 import { isError, newError } from "../errors";
-import { careGroupInviteModel, careGroupMemberModel } from "../models";
+import { careGroupInviteModel, careGroupMemberModel, registeredAppGroupModel } from "../models";
 import { isSystemUser } from "../permissions";
 import { getService } from "./baseService";
 import { removeForMember as removeCalendarSettings } from "./calendarSettingService";
@@ -32,6 +32,8 @@ export const schemaName = careGroupMemberModel.schemaName;
 //   - a member who goes loses their calendar settings, feed and reminder overrides there
 //   - a member who goes, or drops below manager, loses their waiting invites and
 //     links; an owner who stops being one loses their owner invites
+//   - an owner or admin who goes, or drops below admin, loses their roles in
+//     the group's apps (a lower role's app roles stay)
 export const { get, getById, list } = getService(careGroupMemberModel);
 
 /** Whether the actor may touch owner memberships in `groupId`. */
@@ -135,6 +137,12 @@ export const updateRole = (ctx: ServiceContext, { id, role }: { id: string; role
     const [changed] = updated;
     if (!changed) return newError({ code: "careGroupMemberService:notFound" });
 
+    // Their app roles end with a manager's role; a lower role's stay.
+    if (isManagerRole(target.role) && !isManagerRole(role)) {
+      const ended = await registeredAppGroupModel.endRolesOf(tx, target);
+      if (ended) return ended;
+    }
+
     // Their invites end with the role that let them make them.
     if (!isManagerRole(role)) {
       const withdrawn = await revokeInvitesOf(target.groupId, target.userId, tx);
@@ -207,6 +215,10 @@ export const remove = (ctx: ServiceContext, id: string) =>
       filter: { id: { type: "eq", value: id } },
     });
     if (isError(removed)) return removed;
+    if (isManagerRole(target.role)) {
+      const ended = await registeredAppGroupModel.endRolesOf(tx, target);
+      if (ended) return ended;
+    }
     const left = await leaveSteps(tx, { groupId: target.groupId, userId: target.userId, keepName: true });
     if (left) return left;
     return removed;

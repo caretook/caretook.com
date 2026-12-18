@@ -73,4 +73,27 @@ export const APPS_ERRORS = {
   "appInviteService:query": {
     message: "Failed to read or change the invite",
   },
+  // Care groups in an app and the roles people have there: appGroupService.
+  "appGroupService:invalid": {
+    message: "Check the form and try again",
+    statusCode: 400,
+  },
+  "appGroupService:notFound": {
+    message: "No such care group",
+    statusCode: 404,
+  },
+  "appGroupService:managersOnly": {
+    message: "Only the group's owners and admins can do this",
+    statusCode: 403,
+  },
+  "appGroupService:managedInCaretook": {
+    message: "Owners and admins are changed in Caretook",
+    statusCode: 409,
+  },
+  "registeredAppGroupModel:endRolesOf": {
+    message: "Failed to end the app roles",
+  },
+  "appGroupService:query": {
+    message: "Failed to read or change the group's apps",
+  },
 } as const;

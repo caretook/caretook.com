@@ -17,6 +17,8 @@ import {
   isStaff,
   normalizeAddress,
   notificationOutboxSchema as outbox,
+  registeredAppGroupSchema as appGroup,
+  registeredAppMemberSchema as appMember,
   timelineEntrySchema as entry,
   todoSchema as todo,
   userSchema,
@@ -48,13 +50,24 @@ const dbFails = <T>(run: () => PromiseLike<T>) => dbMayFail(run, "accountDeletio
 const m = careGroupMemberSchema;
 const other = alias(careGroupMemberSchema, "other_member");
 
-/** Each group of `userId`'s: whether anyone else is in it, and whether they're its only owner. */
+/** Whether someone else has a role in `groupId` in an app that is on for it. */
+const othersInApps = (userId: string) => sql`EXISTS (
+  SELECT 1 FROM ${appMember}
+  JOIN ${appGroup} ON ${appGroup.appId} = ${appMember.appId} AND ${appGroup.groupId} = ${appMember.groupId}
+  WHERE ${appMember.groupId} = ${m.groupId} AND ${appMember.userId} <> ${userId}
+    AND ${appGroup.turnedOffAt} IS NULL
+)`;
+
+/**
+ * Each group of `userId`'s: whether anyone else uses it (in Caretook, or with
+ * a role in an app that is on for it), and whether they're its only owner.
+ */
 const standings = async (userId: string, tx?: Tx) =>
   dbFails(() =>
     txOrDb(tx)
       .select({
         groupId: m.groupId,
-        shared: sql<boolean>`count(${other.id}) > 0`,
+        shared: sql<boolean>`count(${other.id}) > 0 OR ${othersInApps(userId)}`,
         onlyOwner: sql<boolean>`${inArray(m.role, [...OWNER_ROLES])}
           AND count(${other.id}) FILTER (WHERE ${inArray(other.role, [...OWNER_ROLES])}) = 0`,
       })

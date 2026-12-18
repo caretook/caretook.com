@@ -123,6 +123,12 @@ export const errors = defineNamespace("errors", {
       wrongEmail: "This invite is for a different email address",
       unusable: "This invite can no longer be used",
     },
+    appGroupService: {
+      invalid: "Check the form and try again",
+      notFound: "No such care group",
+      managersOnly: "Only the group's owners and admins can do this",
+      managedInCaretook: "Owners and admins are changed in Caretook",
+    },
     groupLimitService: {
       atLimit: "You've started as many care groups as the free plan allows. Contact us if you need more.",
     },
