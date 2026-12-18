@@ -186,6 +186,26 @@ describe("Jot's usage events", () => {
     holdsNone("bp");
   });
 
+  test("Jot closed while its save's write runs tracks only jot.saved once the write finishes", async () => {
+    const device = await open();
+    const { drizzle } = device.db;
+    const real = drizzle.transaction.bind(drizzle);
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const write = vi.spyOn(drizzle, "transaction").mockImplementationOnce(async (run, config) => {
+      await held;
+      return real(run, config);
+    });
+    await type("bp 120/80", ["vital"]);
+    await submit();
+    await waitUntil(() => write.mock.calls.length === 1, "the save's write");
+    closeQuickEntry();
+    await waitUntil(() => !sheetOpen(), "the sheet to close");
+    release();
+    await expect.poll(() => named("jot.saved")).toHaveLength(1);
+    expect(tracked().map(([name]) => name)).toEqual(["jot.saved"]);
+  });
+
   test("closing the sheet empty tracks nothing", async () => {
     await open();
     await escape();
