@@ -2,7 +2,7 @@ import type { Locator } from "vitest/browser";
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
-import { fixClock } from "../../../test/found";
+import { fixClock, found } from "../../../test/found";
 import { fromLocalTimestamp } from "../../lib/timeline/timestamps.sync";
 import { entryNeed, fx, recordTag, series, tag } from "../../../test/fixtures";
 import {
@@ -17,6 +17,7 @@ import {
   NURSE,
   openPlanner,
   rowActions,
+  TRAN,
 } from "../../routes/app/groups/planner/plannerWorld";
 import { deviceTime } from "../../../test/zone";
 
@@ -25,7 +26,7 @@ import { deviceTime } from "../../../test/zone";
 // Directions, tags, and no author avatar; its end (`RowEnd`: its people and
 // an open role's claim at the footer line's right); its ⋯ (`EntryMenu`,
 // with Copy link); the easy roles' card (no menu, chips only); and a
-// cancelled, rescheduled one's link. The menus' other items and
+// cancelled, rescheduled one's link to its new event. The menus' other items and
 // their actions are the planner tests'.
 
 const MOVE = tag("Care home move");
@@ -131,11 +132,37 @@ describe("a writer's card", () => {
     }
   });
 
-  test("a cancelled one, rescheduled, links its new event", async () => {
-    await openPlanner({ extra });
-    const link = itemEl(EYES_OLD.id)?.querySelector<HTMLAnchorElement>("[data-rescheduled-to]");
-    expect(link?.dataset.rescheduledTo).toBe(EYES_NEW.id);
-    expect(link?.getAttribute("href")).toBe(entryUrl(EYES_NEW.id));
+  test.each([
+    ["shows its icon chip and opens the new event", EYES_NEW.id, "[data-rescheduled-to]"],
+    ["leaves the rest of the card opening the cancelled one", EYES_OLD.id, "[data-cancelled-label]"],
+  ])("a cancelled one's new date %s, with no overflow at 320px", async (_, opens, target) => {
+    // With Call and Directions under it, whose taps its own must not take.
+    const device = await openPlanner({ extra: [...extra, fx.link(EYES_OLD.id, TRAN.id)], width: 320 });
+    await found(() => itemEl(EYES_OLD.id)?.querySelector("[data-action]"));
+    const card = await found(() => itemEl(EYES_OLD.id));
+    const link = await found(() => card.querySelector<HTMLElement>("[data-rescheduled-to]"));
+    expect(link.querySelector("[data-icon-chip]")).not.toBeNull();
+    expect(card.scrollWidth).toBeLessThanOrEqual(card.clientWidth);
+    expect(link.getBoundingClientRect().right).toBeLessThanOrEqual(card.getBoundingClientRect().right);
+
+    card.scrollIntoView({ block: "center" });
+    const box = link.getBoundingClientRect();
+    const x = box.left + box.width / 2;
+    // Its tap room reaches past the chip, and ends before the actions.
+    for (const y of [box.top - 8, box.bottom + 8]) {
+      expect(link.contains(document.elementFromPoint(x, y))).toBe(true);
+    }
+    for (const action of card.querySelectorAll<HTMLElement>("[data-action]")) {
+      const r = action.getBoundingClientRect();
+      expect(action.contains(document.elementFromPoint(r.left + r.width / 2, r.top + 1))).toBe(true);
+    }
+
+    // What a tap at the target's left edge reaches: the link, or the card's own under the label.
+    const t = (await found(() => card.querySelector(target))).getBoundingClientRect();
+    const hit = document.elementFromPoint(t.left + 4, t.top + 4)?.closest("a");
+    expect(hit?.getAttribute("href")).toBe(entryUrl(opens));
+    hit?.click();
+    await expect.poll(() => device.location()).toBe(entryUrl(opens));
   });
 });
 
