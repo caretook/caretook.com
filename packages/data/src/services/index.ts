@@ -153,6 +153,15 @@ export type {
   AssistantRequestView,
 } from "./assistantRequestService";
 
+import * as connectorImportService from "./connectorImportService";
+export { connectorImportService };
+export type {
+  ImportAnswer as ConnectorImportAnswer,
+  ImportItem as ConnectorImportItem,
+  ImportOptions as ConnectorImportOptions,
+  ImportWritten as ConnectorImportWritten,
+} from "./connectorImportService";
+
 // Not in `services`: no model of its own (assistant actions through connectors).
 import * as assistantActionService from "./assistantActionService";
 export { assistantActionService };
