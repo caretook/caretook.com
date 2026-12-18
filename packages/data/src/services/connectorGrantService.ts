@@ -395,8 +395,10 @@ export const revokeForGroup = async (tx: Tx, groupId: string) => {
 /**
  * The account's sessions ended everywhere (a password reset, "sign out
  * everywhere", staff's sign-out-all or disable): every live grant of the
- * account ends, in every group and client, with their tokens and consent. Runs as the system, inside `tx` when given (staff's
- * transactions), else its own. Returns how many grants ended.
+ * account ends, in every group and client, with their tokens and consent,
+ * and so do the account's tokens for every registered app (the app asks
+ * them to sign in again). Runs as the system, inside `tx` when given
+ * (staff's transactions), else its own. Returns how many grants ended.
  */
 export const revokeAllForUser = (userId: string, tx?: Tx) =>
   withTransaction(
@@ -404,7 +406,14 @@ export const revokeAllForUser = (userId: string, tx?: Tx) =>
       const revoked = await connectorGrantModel.revokeForUser(userId, SYSTEM_USER.id, inner);
       if (isError(revoked)) return revoked;
       const ended = await endGrants(revoked, inner);
-      return ended ?? { count: revoked.length };
+      if (ended) return ended;
+      const apps = await registeredAppService.clientIds(inner);
+      if (isError(apps)) return apps;
+      for (const clientId of apps) {
+        const appTokens = await connectorGrantModel.revokeTokens(userId, clientId, inner);
+        if (appTokens) return appTokens;
+      }
+      return { count: revoked.length };
     },
     tx ? { tx } : {},
   );

@@ -32,6 +32,7 @@ import {
   connectorOAuthProvider,
   connectorRegistrationBody,
   connectorTokens,
+  LOCAL_AUTH_ORIGIN,
 } from "./connectors";
 import { firstDemoSignIn } from "./demoFirstSignIn";
 import { isDisabledEmail, isDisabledUser, noSession, wrongCode, wrongPassword } from "./disabled";
@@ -473,8 +474,8 @@ export const createAuth = ({
         },
       }),
       // Members' own AI assistants: OAuth 2.1 for /mcp.
-      connectorOAuthProvider(baseURL ?? "http://localhost:5173"),
-      connectorTokens(baseURL ?? "http://localhost:5173"),
+      connectorOAuthProvider(baseURL ?? LOCAL_AUTH_ORIGIN),
+      connectorTokens(baseURL ?? LOCAL_AUTH_ORIGIN),
     ],
   });
   createSignInCode = (email) => instance.api.createVerificationOTP({ body: { email, type: "sign-in" } });

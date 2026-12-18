@@ -73,4 +73,10 @@ export const APPS_ERRORS = {
   "appInviteService:query": {
     message: "Failed to read or change the invite",
   },
+  // Every way an app's token stops working reads the same to the app: it
+  // refreshes once, then asks the person to sign in (a 401).
+  "appCallerService:invalidToken": {
+    message: "The access token is invalid, expired or revoked",
+    statusCode: 401,
+  },
 } as const;
