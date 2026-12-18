@@ -65,7 +65,8 @@ export default {
         },
         expired: {
           title: "Esta invitación venció",
-          message: "Las invitaciones sirven durante 7 días. Pide a quien te invitó que envíe una nueva.",
+          message:
+            "Las invitaciones sirven durante {{days}} días. Pide a quien te invitó que envíe una nueva.",
         },
         revoked: {
           title: "Esta invitación se canceló",
@@ -85,7 +86,7 @@ export default {
       title: "Invitaciones",
       heading: "Invita a personas a {{app}}",
       intro:
-        "Reciben un correo para crear una cuenta de Caretook para {{app}}. El enlace sirve durante 7 días.",
+        "Reciben un correo para crear una cuenta de Caretook para {{app}}. El enlace sirve durante {{days}} días.",
       send: "Enviar invitación",
       sending: "Enviando…",
       sent: "Invitación enviada a {{email}}.",

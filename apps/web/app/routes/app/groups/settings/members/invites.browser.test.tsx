@@ -2,7 +2,7 @@ import type { DeviceRoute } from "../../../../../../test/device";
 import type { GroupRole } from "../../../../../../test/fixtures";
 
 import { GROUP_ROLES } from "@caretook/data/permissions";
-import { ATTESTATION_TEXT } from "@caretook/data/schema";
+import { ATTESTATION_TEXT, INVITE_TTL_DAYS } from "@caretook/data/schema";
 import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { useNavigate, useRevalidator } from "react-router";
@@ -114,6 +114,8 @@ describe("the Invite by email sheet", () => {
       .poll(() => sheet()?.querySelector<HTMLSelectElement>('select[name="role"]')?.value)
       .toBe("caretaker");
     await expect.element(page.getByLabelText(labelled(ATTESTATION_TEXT))).not.toBeChecked();
+    // The intro says how long the link works for: the lifetime email invites expire by.
+    expect(sheet()?.textContent).toContain(`${INVITE_TTL_DAYS} days`);
     // The chosen role's short line is the select's help (the guide's closed dialog repeats it).
     const select = page.getByLabelText("Role");
     const describes = (name: string) => GROUP_ROLES.find((r) => r.name === name)?.description ?? "";

@@ -14,6 +14,7 @@ import * as home from "./home/route";
 import * as layout from "./layout/route";
 import * as privacy from "./privacy/route";
 import { MARKETING_LINKS } from "./site/pages";
+import * as support from "./support/route";
 import * as terms from "./terms/route";
 
 // The marketing site on the test device: the real layout (skip link, header,
@@ -31,6 +32,7 @@ const PAGES: [string, RouteModule][] = [
   ["/privacy", privacy],
   ["/terms", terms],
   ["/health-data-privacy", healthDataPrivacy],
+  ["/support", support],
 ];
 
 /** The translated pages, each its own module again at its Spanish address, under an id naming the language (routes.ts). */
@@ -44,6 +46,7 @@ const SPANISH: [string, string, RouteModule][] = [
   ["privacy", "/es/privacy", privacy],
   ["terms", "/es/terms", terms],
   ["health-data-privacy", "/es/health-data-privacy", healthDataPrivacy],
+  ["support", "/es/support", support],
 ];
 
 /** Where the site's links leave it (sign-in, access codes): a stand-in page each, so `location()` follows. */
@@ -93,10 +96,21 @@ const scrollingLayout: RouteModule = {
   ),
 };
 
-/** Open a marketing page at `url` (a path, with any search). The device is offline unless `api` answers; `scrolls` adds the site's scrolling between pages and to hashes. */
+/**
+ * Open a marketing page at `url` (a path, with any search). The device is offline unless `api` answers;
+ * `scrolls` adds the site's scrolling between pages and to hashes; `supportLink` is the site's
+ * `SUPPORT_PAYMENT_LINK` (none by default).
+ */
 export const openMarketing = (
   url: string,
-  { scrolls, ...options }: Omit<DeviceOptions, "route" | "url" | "element"> & { scrolls?: boolean } = {},
+  {
+    scrolls,
+    supportLink = null,
+    ...options
+  }: Omit<DeviceOptions, "route" | "url" | "element"> & {
+    scrolls?: boolean;
+    supportLink?: string | null;
+  } = {},
 ) =>
   renderWithDevice({
     ...options,
@@ -105,7 +119,7 @@ export const openMarketing = (
         id: "marketing",
         path: "/",
         module: scrolls ? scrollingLayout : probedLayout,
-        loaderData: { siteUrl: SITE_URL },
+        loaderData: { siteUrl: SITE_URL, supportLink },
         children: [
           ...PAGES.map(([path, module]) => ({ path, module })),
           ...SPANISH.map(([id, path, module]) => ({ id: `es/${id}`, path, module })),

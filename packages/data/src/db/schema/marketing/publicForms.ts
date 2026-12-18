@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { LANGUAGES } from "../app-shell/language";
 import {
   CARING_FOR,
   CONTACT_MESSAGE_MAX,
@@ -68,6 +69,8 @@ export const waitlistJoinZSchema = z.object({
   caringFor: optionalChoice(CARING_FOR),
   heardFrom: optionalText(HEARD_FROM_MAX, `Keep it under ${HEARD_FROM_MAX} characters`),
   source: waitlistSourceZSchema.optional(),
+  /** The page's language (`/es` is Spanish): their invite's. */
+  language: z.enum(LANGUAGES).optional(),
   ...guardFields,
 });
 export type WaitlistJoinInput = z.input<typeof waitlistJoinZSchema>;

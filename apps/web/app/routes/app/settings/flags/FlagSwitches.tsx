@@ -58,10 +58,17 @@ export function FlagSwitches<R extends Record<string, FlagSpec> = typeof FLAGS>(
 }) {
   const t = useText(settings);
   const names = (Object.keys(registry) as (keyof R & string)[]).sort();
-  // Only overrides of this registry's flags count: a stale key marks no switch, so it shows no Reset.
-  const anyOverride = useSyncExternalStore(
+  // Reset shows exactly when a switch carries the changed mark: the same comparison, the stored
+  // overrides against none. A stale key or an override equal to the default marks nothing.
+  const anyChanged = useSyncExternalStore(
     subscribeStore,
-    () => Object.keys(readOverrides()).some((name) => Object.hasOwn(registry, name)),
+    () => {
+      const appEnv = import.meta.env.APP_ENV;
+      const overrides = readOverrides();
+      return names.some(
+        (name) => flagOn(registry, name, appEnv, overrides) !== flagOn(registry, name, appEnv, {}),
+      );
+    },
     () => false,
   );
   return (
@@ -74,7 +81,7 @@ export function FlagSwitches<R extends Record<string, FlagSpec> = typeof FLAGS>(
           {names.map((name) => (
             <FlagSwitch key={name} name={name} registry={registry} />
           ))}
-          {anyOverride && (
+          {anyChanged && (
             <Button type="button" onClick={clearFlagOverrides}>
               {t("flags.reset")}
             </Button>

@@ -3,6 +3,7 @@ import type { WaitlistFilter, WaitlistJoinInput } from "../db/schema";
 import type { AppError } from "../errors";
 import type { WaitlistEntryModel } from "../models";
 import type { ServiceContext, ServiceSelectArgs } from "./types";
+import type { Language } from "../db/schema/app-shell/language";
 
 import { DEFAULT_PAGE_SIZE } from "../constants";
 import { withTransaction } from "../db";
@@ -58,6 +59,7 @@ export const join = async (input: WaitlistJoinInput) => {
     caringFor: fields.caringFor ?? null,
     heardFrom: fields.heardFrom ?? null,
     source,
+    language: fields.language ?? null,
   });
   if (isError(entry)) return entry;
   return { stored: true, entry } satisfies JoinResult;
@@ -69,8 +71,9 @@ export const join = async (input: WaitlistJoinInput) => {
  * shared secret, never a public form, so the spam rules (the honeypot, the
  * form time) don't apply. A known address keeps its name, caring-for and
  * heard-from; its source becomes `demo`, as the latest join's source wins.
+ * `language`: the demo page's they joined from; left out, a known address keeps its own.
  */
-export const joinFromDemo = async (email: string) => {
+export const joinFromDemo = async (email: string, language?: Language) => {
   const parsed = publicEmailZ.safeParse(email);
   if (!parsed.success) {
     return newError({
@@ -84,6 +87,7 @@ export const joinFromDemo = async (email: string) => {
     caringFor: null,
     heardFrom: null,
     source: { page: "demo" },
+    language: language ?? null,
   });
   if (isError(entry)) return entry;
   return { stored: true, entry } satisfies JoinResult;
@@ -120,10 +124,14 @@ export const exportAll = async (ctx: ServiceContext, filter: Partial<WaitlistFil
   return isError(res) ? res : res.data;
 };
 
-/** What a waitlist invite's email needs: the address, their first name and the one-use code. */
+/**
+ * What a waitlist invite's email needs: the address, their first name, the
+ * language of the page they joined from (null: English) and the one-use code.
+ */
 export type WaitlistInviteEmail = {
   to: string;
   firstName: string | null;
+  language: Language | null;
   codeId: string;
   code: string;
   expiresAt: string;
@@ -180,6 +188,7 @@ export const invite = (
       {
         to: entry.email,
         firstName: entry.firstName,
+        language: entry.language,
         codeId: code.id,
         code: code.code,
         expiresAt: code.expiresAt,

@@ -143,6 +143,15 @@ export const content = {
       ],
     },
     {
+      id: "supporting",
+      heading: "Supporting Caretook",
+      summary:
+        "If you give through our [Support Caretook](/support) page, Stripe takes the payment on its own page. We never link a gift to your Caretook account or to anything you record, and we keep its records as long as tax law requires.",
+      formal: [
+        "If you choose to give through our [Support Caretook](/support) page, you pay on Stripe's page, not ours. Stripe collects your card details, name, email address, and billing postal code and country, under its own privacy policy, and shares your name, email address, billing postal code and country, and your card's brand and last four digits with us so we can keep the records tax law requires, answer receipt and refund questions, and prevent fraud. We never link a gift to a Caretook account or to anything recorded in Caretook, and we never use it for marketing. We keep these records as long as tax law requires, so a deletion request can't remove them.",
+      ],
+    },
+    {
       id: "consent",
       heading: "Consent before sharing",
       summary:

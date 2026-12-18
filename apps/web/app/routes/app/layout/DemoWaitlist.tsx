@@ -45,7 +45,7 @@ export function DemoWaitlist({ userId, email }: { userId: string; email: string 
     setState("sending");
     // Names the account shown: a session changed in another tab is refused, not joined.
     const answer = await rpc.demo
-      .joinWaitlist(undefined, { context: { forUser: userId } })
+      .joinWaitlist({ language }, { context: { forUser: userId } })
       .catch(() => ({ joined: false }));
     if (answer.joined) keepJoinedInApp(userId);
     setState(answer.joined ? "joined" : "failed");

@@ -36,7 +36,7 @@ export const emails = defineNamespace("emails", {
       "Someone invited you to join {{group}}'s care group on Caretook as {{role}}. Caretook helps family and helpers share what's going on with someone's care.",
     button: "See the invitation",
     footer:
-      "The invitation works for 7 days, with this email address only. If you weren't expecting it, you can ignore this email.",
+      "The invitation works for {{days}} days, with this email address only. If you weren't expecting it, you can ignore this email.",
   },
   appInvite: {
     subject: "{{inviter}} invited you to {{app}}",
@@ -47,7 +47,7 @@ export const emails = defineNamespace("emails", {
       "You're invited to {{app}}. Caretook runs the accounts for {{app}}, so you'll make a Caretook account to use it.",
     button: "Accept the invitation",
     footer:
-      "Caretook runs the accounts for {{app}}. The invitation works for 7 days, with this email address only. If you weren't expecting it, you can ignore this email.",
+      "Caretook runs the accounts for {{app}}. The invitation works for {{days}} days, with this email address only. If you weren't expecting it, you can ignore this email.",
   },
   joinRequested: {
     subject: "{{who}} asked to join {{group}}'s care group",
@@ -75,7 +75,7 @@ export const emails = defineNamespace("emails", {
     body: "The Caretook team set up a care group for {{group}}, with you as its owner. Caretook helps family and helpers share what's going on with someone's care. Once you've joined, you can invite the others who help.",
     button: "Set up your care group",
     footer:
-      "The invitation works for 7 days, with this email address only. If you weren't expecting it, you can ignore this email.",
+      "The invitation works for {{days}} days, with this email address only. If you weren't expecting it, you can ignore this email.",
   },
   accessCodeExistingAccount: {
     subject: "Starting a care group on Caretook",

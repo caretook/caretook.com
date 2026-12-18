@@ -63,7 +63,7 @@ export const auth = defineNamespace("auth", {
       },
       expired: {
         title: "This invite has expired",
-        message: "Invites work for 7 days. Ask whoever invited you to send a new one.",
+        message: "Invites work for {{days}} days. Ask whoever invited you to send a new one.",
       },
       revoked: {
         title: "This invite was cancelled",
@@ -83,7 +83,7 @@ export const auth = defineNamespace("auth", {
   appInvites: {
     title: "Invites",
     heading: "Invite people to {{app}}",
-    intro: "They get an email to make a Caretook account for {{app}}. The link works for 7 days.",
+    intro: "They get an email to make a Caretook account for {{app}}. The link works for {{days}} days.",
     send: "Send invite",
     sending: "Sending…",
     sent: "Invite sent to {{email}}.",

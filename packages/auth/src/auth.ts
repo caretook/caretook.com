@@ -10,10 +10,8 @@ import { bearer, emailOTP, jwt, magicLink, twoFactor } from "better-auth/plugins
 import {
   accountSchema,
   getDb,
-  isError,
   JWKS_GRACE_SECONDS,
   jwksSchema,
-  legalAcceptanceService,
   newError,
   rateLimitSchema,
   sessionSchema,
@@ -49,15 +47,9 @@ import { addressKey, AUTH_LIMITS, CONNECTOR_IP_LIMIT, createAuthLimits, sessionK
 import { readsLiveSession } from "./liveSession";
 import { refuseOtherUser } from "./namedUser";
 import { disconnectAssistants, endAssistantsAfter } from "./sessionsEnded";
+import { owesCaretookTerms } from "./terms";
 import { twoFactorGate } from "./twoFactorGate";
 import { twoFactorNotice } from "./twoFactorNotice";
-
-/** Whether this account owes Caretook's terms; a failed read throws (a 500), never mints a token. */
-const owesCaretookTerms = async (userId: string) => {
-  const owes = await legalAcceptanceService.owesTerms(userId);
-  if (isError(owes)) throw owes;
-  return owes;
-};
 
 /** The answer to a sync token asked for while Caretook's terms are owed: `legal:required`, a 403. */
 const termsRequired = () =>

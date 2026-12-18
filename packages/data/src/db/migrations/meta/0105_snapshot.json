@@ -1,6 +1,6 @@
 {
-  "id": "c7eed0c8-92cc-4c55-a27b-133131fd4418",
-  "prevId": "054f31ea-e7ce-4636-89ea-0996560114c1",
+  "id": "df75d8f2-cfe0-41f8-b11f-0bea6ea50473",
+  "prevId": "9db7e7a4-c506-41e3-a590-1493e3a852b2",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -7505,6 +7505,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "language": {
+          "name": "language",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "invited_at": {
           "name": "invited_at",
           "type": "timestamp(3) with time zone",
@@ -7587,6 +7593,10 @@
         "waitlist_entry_caring_for_check": {
           "name": "waitlist_entry_caring_for_check",
           "value": "\"waitlist_entry\".\"caring_for\" IN ('parent', 'spouse', 'child', 'sibling', 'friend', 'other')"
+        },
+        "waitlist_entry_language_check": {
+          "name": "waitlist_entry_language_check",
+          "value": "\"waitlist_entry\".\"language\" IN ('en', 'es')"
         },
         "waitlist_entry_heard_from_length": {
           "name": "waitlist_entry_heard_from_length",
