@@ -151,23 +151,27 @@ test.each([
     const cost = items()[0]!;
     cost.querySelector("summary")!.click();
     const paragraphs = [...cost.querySelectorAll("p")];
+    const [first, added] = paragraphs;
+    const { question, answer } = page.items[0]!;
     expect(paragraphs).toHaveLength(2);
-    expect(paragraphs[0]!.textContent).toBe(page.items[0]!.answer[0]);
-    expect(paragraphs[1]!.querySelector("a")?.getAttribute("href")).toBe(page.href);
+    expect(first?.textContent).toBe(answer[0]);
+    expect(added?.querySelector("a")?.getAttribute("href")).toBe(page.href);
     expect(jsonLd(page.id, LINK)).toEqual(shown());
 
     // A word only the added line has still finds the question.
     await userEvent.fill(screen.getByRole("searchbox"), page.url === "/faq" ? "support" : "apoyar");
-    expect(items().map((d) => d.querySelector("h3")?.textContent)).toContain(page.items[0]!.question);
+    expect(items().map((d) => d.querySelector("h3")?.textContent)).toContain(question);
   },
 );
 
 test("without a support link, the cost answer is the price promise alone and the line isn't searched", async () => {
   const { screen } = await openMarketing("/faq");
   await expect.element(screen.getByRole("heading", { level: 1 })).toBeVisible();
-  expect([...items()[0]!.querySelectorAll("p")].map((p) => p.textContent)).toEqual(faqItems[0]!.answer);
-  expect(jsonLd("marketing/faq")?.[0]?.a).toBe(faqItems[0]!.answer[0]);
+  const { question, answer } = faqItems[0]!;
+  const cost = items()[0]!;
+  expect([...cost.querySelectorAll("p")].map((p) => p.textContent)).toEqual(answer);
+  expect(jsonLd("marketing/faq")?.[0]?.a).toBe(answer[0]);
 
   await userEvent.fill(screen.getByRole("searchbox"), "support");
-  expect(items().map((d) => d.querySelector("h3")?.textContent)).not.toContain(faqItems[0]!.question);
+  expect(items().map((d) => d.querySelector("h3")?.textContent)).not.toContain(question);
 });
