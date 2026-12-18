@@ -122,6 +122,10 @@ export const errors = defineNamespace("errors", {
       dailyLimit: "This app has sent as many invites as it can today. Try again tomorrow.",
       wrongEmail: "This invite is for a different email address",
       unusable: "This invite can no longer be used",
+      notAttested: "Confirm the care recipient agreed to share with this person first",
+      noConsent: "Agree to what the care group shares before joining",
+      hasRole: "That person already has this role or a higher one",
+      inCaretook: "That person is already in the group in Caretook: change their role there",
     },
     appGroupService: {
       invalid: "Check the form and try again",

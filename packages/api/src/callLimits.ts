@@ -2,6 +2,7 @@ import type { AuthLimitName } from "@caretook/auth";
 import type { IpLimitName, UserLimitName } from "./rateLimit";
 
 import { AUTH_LIMITS, CONNECTOR_IP_LIMIT } from "@caretook/auth";
+import { APP_API_IP_LIMIT, APP_API_RATE_LIMIT } from "./apps/v1/http";
 import { FEED_RATE_LIMIT } from "./calendars/feed";
 import { MCP_RATE_LIMIT } from "./connectors/http";
 import { PUBLIC_FORM_LIMIT } from "./marketing/publicForms";
@@ -97,6 +98,8 @@ export const LIMITS = {
   "betterAuth.oauthUserinfo": betterAuth(60, 60, "OAuth provider, /oauth2/userinfo"),
   "connector.ip": { per: "ip", ...CONNECTOR_IP_LIMIT, source: "CONNECTOR_IP_LIMIT" },
   "connector.grant": { per: "grant", limit: MCP_RATE_LIMIT, windowMs: MINUTE_MS, source: "MCP_RATE_LIMIT" },
+  "appApi.ip": { per: "ip", ...APP_API_IP_LIMIT, source: "APP_API_IP_LIMIT" },
+  "appApi.grant": { per: "grant", ...APP_API_RATE_LIMIT, source: "APP_API_RATE_LIMIT (a person and an app)" },
   "form.waitlist": {
     per: "ip",
     limit: PUBLIC_FORM_LIMIT,
@@ -421,6 +424,7 @@ export const CALL_LIMITS: Record<string, CallEntry> = {
     limits: [],
     unlimited: "static metadata, no database work",
   },
+  "/api/v1/*": { kind: "connector", limits: ["appApi.ip", "appApi.grant"] },
   "/api/calendar/:file": { kind: "public", limits: ["feed.ip", "feed.token"] },
   "/api/google/connect": signedIn,
   "/api/google/callback": signedIn,
@@ -435,6 +439,7 @@ export const CALL_LIMITS: Record<string, CallEntry> = {
     unlimited: "two indexed reads by slug, cached a day",
   },
   "/accounts/:slug/continue": { kind: "connector", limits: ["ip.signedInCeiling", "user.default"] },
+  "/accounts/:slug/groups": signedIn,
   "/accounts/:slug/invite/:token": {
     kind: "public",
     limits: [],

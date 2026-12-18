@@ -141,6 +141,10 @@ export type {
   VerifiedGroup,
 } from "./connectorGrantService";
 
+import * as appCallerService from "./appCallerService";
+export { appCallerService };
+export type { AppCaller } from "./appCallerService";
+
 import * as assistantRequestService from "./assistantRequestService";
 export { assistantRequestService };
 export type {

@@ -67,6 +67,22 @@ export const APPS_ERRORS = {
     message: "This invite can no longer be used",
     statusCode: 410,
   },
+  "appInviteService:notAttested": {
+    message: "Confirm the care recipient agreed to share with this person first",
+    statusCode: 400,
+  },
+  "appInviteService:noConsent": {
+    message: "Agree to what the care group shares before joining",
+    statusCode: 400,
+  },
+  "appInviteService:hasRole": {
+    message: "That person already has this role or a higher one",
+    statusCode: 409,
+  },
+  "appInviteService:inCaretook": {
+    message: "That person is already in the group in Caretook: change their role there",
+    statusCode: 409,
+  },
   "appInviteModel:getByToken": {
     message: "Failed to look up the invite",
   },
@@ -95,5 +111,11 @@ export const APPS_ERRORS = {
   },
   "appGroupService:query": {
     message: "Failed to read or change the group's apps",
+  },
+  // Every way an app's token stops working reads the same to the app: it
+  // refreshes once, then asks the person to sign in (a 401).
+  "appCallerService:invalidToken": {
+    message: "The access token is invalid, expired or revoked",
+    statusCode: 401,
   },
 } as const;
