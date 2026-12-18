@@ -12,7 +12,8 @@ import { staffProcedure } from "../procedures";
 // is exactly what the visitor typed into the form, plus when they joined
 // and when staff last invited them: no ids of who wrote it, nothing else
 // about them. Staff who make access codes (`accessCodes.write`) send an
-// invite: a one-use code in the `waitlistInvite` email.
+// invite: a one-use code in the `waitlistInvite` email, in the language of
+// the page they joined from (English when none is known).
 
 /** Rows per page on /admin/waitlist. */
 export const WAITLIST_PAGE_SIZE = 50;
@@ -32,9 +33,11 @@ export type WaitlistEntryDto = ReturnType<typeof toWaitlistEntry>;
 /** Queues `waitlistInvite` in the service's transaction, once per code. */
 const inviteMailer =
   (actorId: string): WaitlistInviteMailer =>
-  ({ to, firstName, codeId, code, expiresAt }, tx) =>
+  ({ to, firstName, language, codeId, code, expiresAt }, tx) =>
     notify("waitlistInvite", {
       to,
+      // In the language of the page they joined from, unless their account has one saved.
+      ...(language ? { fallbackLanguage: language } : {}),
       actor: { id: actorId },
       data: { code, ...(firstName ? { firstName } : {}) },
       idempotencyKey: `waitlistInvite:${codeId}`,
