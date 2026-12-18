@@ -116,6 +116,17 @@ const bare = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ""
 const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /**
+ * Whether `place` holds `address`: case, spacing and punctuation ignored,
+ * and of an address on several lines only the first line with a number in
+ * it (else all of them; why, at `placeWithoutHome`).
+ */
+const holdsAddress = (place: string, address: string | null) => {
+  const lines = (address ?? "").split("\n").map(bare).filter(Boolean);
+  const key = lines.find((line) => /\d/.test(line)) ?? lines.join("");
+  return !!key && bare(place).includes(key);
+};
+
+/**
  * A place with the recipient's home address taken out. One that starts with
  * a Home name and a comma ("Home, …", "Casa, …", any case) becomes that name
  * alone, whatever address follows. One that holds the saved street (case,
@@ -137,7 +148,25 @@ export const placeWithoutHome = (
     new RegExp(`^\\s*${escapeRegExp(name.trim())}\\s*,`, "iu").test(place),
   );
   if (named) return named;
-  const lines = (street ?? "").split("\n").map(bare).filter(Boolean);
-  const key = lines.find((line) => /\d/.test(line)) ?? lines.join("");
-  return key && bare(place).includes(key) ? (homeNames[0] ?? place) : place;
+  return holdsAddress(place, street) ? (homeNames[0] ?? place) : place;
+};
+
+/**
+ * A place with members' shared addresses taken out: one that holds a
+ * member's address (as `placeWithoutHome` matches the street), or starts
+ * with their name and a comma as the place picker saves it ("Ann Lee, …"),
+ * becomes their name alone (null when they have none). Anything else comes
+ * back as it was.
+ */
+export const placeWithoutMembers = (
+  place: string | null,
+  members: readonly { name: string | null; address: string }[],
+): string | null => {
+  if (!place) return place;
+  const member = members.find(
+    ({ name, address }) =>
+      (name?.trim() && new RegExp(`^\\s*${escapeRegExp(name.trim())}\\s*,`, "iu").test(place)) ||
+      holdsAddress(place, address),
+  );
+  return member ? member.name?.trim() || null : place;
 };
