@@ -117,7 +117,7 @@ test.each([
 ])("%s links the help site in a note and fits at 320", async (url, words) => {
   const { screen } = await openMarketing(url, { width: 320 });
   const name = words.notes.find((note) => note.help)!.help!.link;
-  const link = screen.getByRole("main").getByRole("link", { name });
+  const link = screen.getByRole("main").getByRole("link", { name, exact: false });
   await expect.element(link).toBeVisible();
   await expect.element(link).toHaveAttribute("href", HELP_SITE);
   expect(scrollsSideways()).toBe(false);

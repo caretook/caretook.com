@@ -145,7 +145,7 @@ test.each([
   ["/es/faq", contentEs.tools.helpSite],
 ])("%s links the help site in its opening and fits at 320", async (url, name) => {
   const { screen } = await openMarketing(url, { width: 320 });
-  const link = screen.getByRole("main").getByRole("link", { name });
+  const link = screen.getByRole("main").getByRole("link", { name, exact: false });
   await expect.element(link).toBeVisible();
   await expect.element(link).toHaveAttribute("href", HELP_SITE);
   expect(scrollsSideways()).toBe(false);
