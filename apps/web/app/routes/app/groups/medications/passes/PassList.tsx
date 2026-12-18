@@ -126,6 +126,7 @@ function PassRow({
   onDelete: (pass: LocalPass) => void;
 }) {
   const t = useText(medicationPages);
+  const { easyRole } = useGroup();
   const shared = useText(common);
   const meds = useText(medicationsText);
   const words = useWords();
