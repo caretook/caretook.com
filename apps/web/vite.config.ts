@@ -129,6 +129,9 @@ export default defineConfig({
     "import.meta.env.APP_VERSION": JSON.stringify(
       (process.env.VERCEL_GIT_COMMIT_SHA || process.env.GITHUB_SHA || "dev").slice(0, 7),
     ),
+    // The support link the build saw, as react-router.config.ts prerenders Support by it: the sitemap,
+    // served at runtime on Vercel where SUPPORT_PAYMENT_LINK is unset, lists Support by it too.
+    "import.meta.env.BUILD_SUPPORT_LINK": JSON.stringify(process.env.SUPPORT_PAYMENT_LINK ?? ""),
   },
   // Component tests (Vitest's `web:components` project) load this config for
   // `~/`, Tailwind, daisyUI and the dedupes, but render routes in React
