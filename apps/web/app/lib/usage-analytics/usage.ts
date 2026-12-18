@@ -53,13 +53,14 @@ type Warn = (kind: string, message: string, error?: unknown) => void;
  * A console trace for a failure recording swallows: once per kind for the
  * warner's life (a page load's recorder or sender), so a failing send every
  * `USAGE_FLUSH_MS` doesn't fill the console. Never field values or typed text.
+ * `info` for what's expected (no connection), so it isn't a warning (B-2775).
  */
-const warner = (): Warn => {
+const warner = (level: "warn" | "info" = "warn"): Warn => {
   const warned = new Set<string>();
   return (kind, message, error) => {
     if (warned.has(kind)) return;
     warned.add(kind);
-    console.warn(`Usage counts (usage.ts): ${message}`, ...(error === undefined ? [] : [error]));
+    console[level](`Usage counts (usage.ts): ${message}`, ...(error === undefined ? [] : [error]));
   };
 };
 
@@ -214,6 +215,7 @@ const retries = (status: number) => status === 429 || status === 401 || status >
  */
 export const sendUsage = (userId: string): UsageSend => {
   const warn = warner();
+  const note = warner("info");
   // The session epoch a 401 left, while sends wait for it to move.
   let refusedAt: number | null = null;
   return async (events) => {
@@ -231,8 +233,9 @@ export const sendUsage = (userId: string): UsageSend => {
       return outcome;
     } catch (e) {
       // `isNetworkError` reads any TypeError as no connection; the trace names it, so another shows.
+      // No connection is expected (offline), so it's an info line, not a warning.
       if (isNetworkError(e)) {
-        warn("network", `the send didn't reach the server (${describeFailure(e)}); retrying later`, e);
+        note("network", `the send didn't reach the server (${describeFailure(e)}); retrying later`, e);
         return "retry";
       }
       if (e instanceof ORPCError && !retries(e.status)) {
