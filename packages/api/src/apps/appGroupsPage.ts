@@ -4,7 +4,7 @@ import type { IpLimits, UserLimits } from "../rateLimit";
 import { allowedOrigins, getAuthConfig, getAuthUser } from "@caretook/auth";
 import { appGroupService, isError, registeredAppService } from "@caretook/data";
 import { appSignInPath, connectMember } from "../connectors/connect";
-import { needsTwoFactor } from "../procedures";
+import { needsTwoFactor, UUID } from "../procedures";
 
 // /accounts/<slug>/groups's server side, framework-free so its integration
 // test drives the same code the page does. A person turns a registered app on
@@ -118,8 +118,6 @@ const field = (form: FormData, name: string) => {
   const value = form.get(name);
   return typeof value === "string" ? value : "";
 };
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * One switch: the form's `groupId` and `intent` (`on` or `off`). Turning on
