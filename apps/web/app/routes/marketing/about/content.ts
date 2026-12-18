@@ -37,7 +37,7 @@ export const content = {
       heading: "What we believe",
       paragraphs: [
         "The person being cared for comes first. It's their life and their information, so they should have a say in who sees it.",
-        "Health information is private, and it belongs to you. We don't show ads, we don't sell your data, and no advertising or analytics tools can see it. You can delete your account or download your data yourself, any time, without asking us.",
+        "Health information is private, and what your family records belongs to your family, not to us. We don't show ads, we don't sell your data, and no advertising or analytics tools can see it. You can delete your account or download your data yourself, any time, without asking us.",
         `Caregiving costs enough time, energy, and money. Caretook should be quick, calm, and free, and it should work in a waiting room with one bar of signal. ${ABOUT_PRICE_PROMISE}`,
       ],
     },

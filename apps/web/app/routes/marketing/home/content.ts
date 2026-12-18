@@ -100,7 +100,7 @@ export const homeContent = {
   promise: {
     id: "privacy-promise",
     heading: "Our privacy promise",
-    body: "Your care journal belongs to your family, not to us. Download a copy or delete it whenever you choose. No ads or trackers. We never sell your information or use your care notes to train AI.",
+    body: "Your care journal belongs to your family, not to us. Download a copy any time, and your care group's owners can delete it whenever they choose. No ads or trackers. We never sell your information or use your care notes to train AI.",
     policy: "Read our privacy policy",
   },
 
