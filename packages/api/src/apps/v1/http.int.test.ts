@@ -10,6 +10,7 @@ import { connectAssistant, TEST_ORIGIN } from "../../connectors/testing";
 import { appSignIn, registerApp, signedIn, type Person, type TestApp } from "../testing";
 import { APP_ENDPOINTS, defineEndpoint } from "./endpoints";
 import { createAppApiHandler } from "./http";
+import { APP_API_IP_LIMIT, APP_API_RATE_LIMIT } from "./limits";
 
 // The apps' API door (/api/v1): who a call acts for (`me`), what refuses it
 // and how (401, 403, 404, 405, 400, 429, 500), and the description. Test-only
@@ -228,9 +229,14 @@ describe("the apps' API door", () => {
     expect(res.headers.get("cache-control")).toContain("public");
     const doc = (await res.json()) as {
       openapi: string;
+      info: { description: string };
       paths: Record<string, Record<string, Record<string, unknown>>>;
     };
     expect(doc.openapi).toBe("3.1.0");
+    // The limits it states are the ones the handler applies.
+    for (const { limit } of [APP_API_RATE_LIMIT, APP_API_IP_LIMIT]) {
+      expect(doc.info.description).toContain(`${limit.toLocaleString("en-US")} calls a minute`);
+    }
     for (const endpoint of ENDPOINTS) {
       const operation = doc.paths[endpoint.path]?.[endpoint.method.toLowerCase()];
       expect(operation?.operationId).toBe(endpoint.id);

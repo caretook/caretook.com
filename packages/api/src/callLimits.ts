@@ -2,7 +2,7 @@ import type { AuthLimitName } from "@caretook/auth";
 import type { IpLimitName, UserLimitName } from "./rateLimit";
 
 import { AUTH_LIMITS, CONNECTOR_IP_LIMIT } from "@caretook/auth";
-import { APP_API_IP_LIMIT, APP_API_RATE_LIMIT } from "./apps/v1/http";
+import { APP_API_IP_LIMIT, APP_API_RATE_LIMIT } from "./apps/v1/limits";
 import { FEED_RATE_LIMIT } from "./calendars/feed";
 import { MCP_RATE_LIMIT } from "./connectors/http";
 import { PUBLIC_FORM_LIMIT } from "./marketing/publicForms";
