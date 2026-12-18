@@ -38,16 +38,46 @@ export type Recorder = {
   size: () => number;
 };
 
-const readQueue = (storage: UsageStorage | undefined, key: string): UsageEvent[] => {
+type Warn = (kind: string, message: string, error?: unknown) => void;
+
+/**
+ * A console trace for a failure recording swallows: once per kind for the
+ * warner's life (a page load's recorder or sender), so a failing send every
+ * `USAGE_FLUSH_MS` doesn't fill the console. Never field values or typed text.
+ */
+const warner = (): Warn => {
+  const warned = new Set<string>();
+  return (kind, message, error) => {
+    if (warned.has(kind)) return;
+    warned.add(kind);
+    console.warn(`Usage counts (usage.ts): ${message}`, ...(error === undefined ? [] : [error]));
+  };
+};
+
+/** A refusal's code and status, or what was thrown. */
+const describeFailure = (e: unknown) =>
+  e instanceof ORPCError ? `${String(e.code)} (${e.status})` : e instanceof Error ? e.name : typeof e;
+
+const readQueue = (storage: UsageStorage | undefined, key: string, warn: Warn): UsageEvent[] => {
   try {
     const parsed: unknown = JSON.parse(storage?.getItem(key) ?? "[]");
-    if (!Array.isArray(parsed)) return [];
-    return parsed.flatMap((event) => {
+    if (!Array.isArray(parsed)) {
+      warn("read", `${key} isn't a list; starting with an empty queue`);
+      return [];
+    }
+    const events = parsed.flatMap((event) => {
       const valid = usageEventZSchema.safeParse(event);
       return valid.success ? [valid.data] : [];
     });
-  } catch {
+    if (events.length < parsed.length)
+      warn(
+        "stored-invalid",
+        `discarded ${parsed.length - events.length} stored event(s) in ${key} outside the catalog`,
+      );
+    return events;
+  } catch (error) {
     // Unreadable or malformed: an empty queue.
+    warn("read", `couldn't read ${key}; starting with an empty queue`, error);
     return [];
   }
 };
@@ -68,15 +98,17 @@ export function createRecorder({
   release?: () => string;
 }): Recorder {
   const key = usageQueueKey(userId);
-  let queue = readQueue(storage, key);
+  const warn = warner();
+  let queue = readQueue(storage, key, warn);
   let sending: Promise<void> | null = null;
 
   const save = () => {
     try {
       if (queue.length === 0) storage?.removeItem(key);
       else storage?.setItem(key, JSON.stringify(queue));
-    } catch {
+    } catch (error) {
       // Storage refusing or full: the queue stays in memory.
+      warn("write", `couldn't write ${key}; the queue stays in memory`, error);
     }
   };
 
@@ -92,11 +124,15 @@ export function createRecorder({
         fields,
       });
       // An event outside the catalog would get its whole batch refused: it is never queued.
-      if (!event.success) return;
+      if (!event.success) {
+        warn(`invalid:${name}`, `discarded a ${name} event outside the catalog`);
+        return;
+      }
       queue = [...queue, event.data].slice(-USAGE_QUEUE_MAX);
       save();
-    } catch {
+    } catch (error) {
       // Recording never fails the caller.
+      warn("track", `couldn't record a ${name} event`, error);
     }
   };
 
@@ -106,10 +142,12 @@ export function createRecorder({
       let outcome: SendOutcome;
       try {
         outcome = await send(batch);
-      } catch {
+      } catch (error) {
+        warn("send-threw", "the send failed; the batch stays for the next one", error);
         outcome = "retry";
       }
       if (outcome === "retry") return;
+      if (outcome === "drop") warn("drop", `dropped ${batch.length} event(s) the server refused`);
       const done = new Set(batch.map((event) => event.id));
       queue = queue.filter((event) => !done.has(event.id));
       save();
@@ -139,9 +177,9 @@ export function createRecorder({
 const retries = (status: number) => status === 429 || status === 401 || status >= 500;
 
 /** One batch through `usage.record`, as the signed-in `userId`. */
-export const sendUsage =
-  (userId: string): UsageSend =>
-  async (events) => {
+export const sendUsage = (userId: string): UsageSend => {
+  const warn = warner();
+  return async (events) => {
     const abort = new AbortController();
     try {
       const answer = rpc.usage
@@ -151,11 +189,24 @@ export const sendUsage =
       if (outcome === "retry") abort.abort();
       return outcome;
     } catch (e) {
-      if (isNetworkError(e)) return "retry";
-      if (e instanceof ORPCError) return retries(e.status) ? "retry" : "drop";
+      // `isNetworkError` reads any TypeError as no connection; the trace names it, so another shows.
+      if (isNetworkError(e)) {
+        warn("network", `the send didn't reach the server (${describeFailure(e)}); retrying later`, e);
+        return "retry";
+      }
+      if (e instanceof ORPCError && !retries(e.status)) {
+        warn(
+          `drop:${e.status}`,
+          `the server refused ${events.length} event(s): ${describeFailure(e)}; dropped`,
+          e,
+        );
+        return "drop";
+      }
+      warn(`retry:${describeFailure(e)}`, `the send failed (${describeFailure(e)}); retrying later`, e);
       return "retry";
     }
   };
+};
 
 const browserStorage = (): UsageStorage | undefined => {
   try {
