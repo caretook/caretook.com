@@ -126,6 +126,8 @@ export const errors = defineNamespace("errors", {
       noConsent: "Agree to what the care group shares before joining",
       hasRole: "That person already has this role or a higher one",
       inCaretook: "That person is already in the group in Caretook: change their role there",
+      alreadyInGroup:
+        "You’re already in this care group in Caretook. Ask an owner to change your role there.",
     },
     appGroupService: {
       invalid: "Check the form and try again",

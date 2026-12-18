@@ -83,6 +83,10 @@ export const APPS_ERRORS = {
     message: "That person is already in the group in Caretook: change their role there",
     statusCode: 409,
   },
+  "appInviteService:alreadyInGroup": {
+    message: "You’re already in this care group in Caretook. Ask an owner to change your role there.",
+    statusCode: 409,
+  },
   "appInviteModel:getByToken": {
     message: "Failed to look up the invite",
   },

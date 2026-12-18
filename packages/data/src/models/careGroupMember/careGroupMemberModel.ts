@@ -221,6 +221,26 @@ export const holdCurrentMember = async (groupId: string, userId: string, tx: Tx)
   return res.length ? (userId as HeldMember) : null;
 };
 
+/**
+ * Hold `userId`'s membership of `groupId` `FOR SHARE`, so a change of their
+ * role (or their removal) waits until the transaction ends; the caller reads
+ * the role after. Called once the join's locks are held (`lockForJoin`), and
+ * before any invite's or request's own lock. Nothing is held of a membership
+ * that isn't there.
+ */
+export const holdRole = async (groupId: string, userId: string, tx: Tx) => {
+  const res = await dbMayFail(
+    () =>
+      tx
+        .select({ id: m.id })
+        .from(m)
+        .where(and(eq(m.groupId, groupId), eq(m.userId, userId)))
+        .for("share"),
+    "careGroupMemberModel:holdRole",
+  );
+  return isError(res) ? res : null;
+};
+
 /** Every membership of `userId`. Unscoped: for keeping their own shares in step. */
 export const listForUser = async (userId: string, tx: Tx) =>
   dbMayFail(

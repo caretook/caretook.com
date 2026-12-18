@@ -183,6 +183,8 @@ async function accept(token: string, invite: UsableAppInvite, form: FormData): P
     }
     const code = errorCode(e);
     if (code === "appInviteService:unusable" || code === "appInviteService:wrongEmail") return { intent };
+    if (code === "appInviteService:alreadyInGroup")
+      return { intent, error: textOf(auth)("appInvite.alreadyInGroup") };
     return { intent, error: apiFailure(e) };
   }
   appInviteExit.go(invite.app.homeUrl);
