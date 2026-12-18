@@ -7,7 +7,8 @@ import { buttonClass } from "~/components/ui/buttonClass";
 import { useWaitlistLink } from "../layout/waitlistLink";
 import { useSiteLanguage } from "../site/language";
 import { foundersPath, MARKETING_LINKS } from "../site/pages";
-import { BAND_ACCENT, BAND_ALT, CONTAINER, H1, H2, LEAD, SECTION } from "./look";
+import { Horizon } from "./Horizon";
+import { BAND_ACCENT, BAND_ALT, CONTAINER, OPENING, H1, H2, LEAD, SECTION } from "./look";
 import type { Cta, CtaBandContent, HeroContent } from "./types";
 
 /**
@@ -101,38 +102,15 @@ function Descriptor({ text, link }: { text: string; link: readonly [string, stri
   );
 }
 
-/** The hero's ground: a soft primary glow low on the left over a slant from the page tone to the wash and the cream. */
-const HERO =
-  "relative isolate overflow-clip bg-[image:radial-gradient(ellipse_at_16%_95%,color-mix(in_oklab,var(--color-primary)_11%,transparent),transparent_56%),linear-gradient(112deg,var(--color-base-100),var(--wash)_62%,var(--cream))]";
-
-/** The lines drawn behind the hero: seven curves, kept at the foot of the section on a phone. */
-const HERO_LINES = Array.from(
-  { length: 7 },
-  (_, i) =>
-    `M -30 ${302 + i * 17} C 360 ${615 - i * 12} 620 ${185 + i * 52} 1040 ${379 + i * 10} S 1470 ${188 - i * 31} 1520 ${153 - i * 34}`,
-);
-
 /**
  * The page's opening, left aligned: the lockup (or a heading) on the left and the lead with its buttons
- * on the right from 980 px, one column below. The line art is decorative.
+ * on the right from 980 px, one column below.
  */
 export function Hero({ content }: { content: HeroContent }) {
   return (
-    <section aria-labelledby="hero-heading" className={HERO}>
-      <div className={`${CONTAINER} pt-8 pb-14 sm:pt-16 min-[901px]:pb-16`}>
-        <svg
-          className="pointer-events-none absolute inset-0 -z-10 size-full text-primary opacity-[0.13] max-[901px]:top-auto max-[901px]:h-[45%]"
-          aria-hidden="true"
-          viewBox="0 0 1440 420"
-          preserveAspectRatio="none"
-          fill="none"
-          stroke="currentColor"
-        >
-          {HERO_LINES.map((d) => (
-            <path key={d} d={d} />
-          ))}
-        </svg>
-        <div className="text-start min-[980px]:grid min-[980px]:grid-cols-2 min-[980px]:items-center min-[980px]:gap-16 min-[980px]:pt-10 min-[980px]:pb-14">
+    <section aria-labelledby="hero-heading" className={OPENING}>
+      <div className={`${CONTAINER} pt-8 sm:pt-16`}>
+        <div className="text-start min-[980px]:grid min-[980px]:grid-cols-2 min-[980px]:items-center min-[980px]:gap-16 min-[980px]:pt-6">
           <div className="min-w-0">
             {content.lockup ? (
               <>
@@ -177,6 +155,7 @@ export function Hero({ content }: { content: HeroContent }) {
           </div>
         </div>
       </div>
+      <Horizon home />
     </section>
   );
 }

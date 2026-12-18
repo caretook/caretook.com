@@ -1,7 +1,8 @@
 import type { Language } from "@caretook/data/language";
 import type { Route } from "./+types/route";
 
-import { CONTAINER, H3, SERIF } from "../sections/look";
+import { Horizon } from "../sections/Horizon";
+import { CONTAINER, OPENING, H3, SERIF } from "../sections/look";
 import type { ProseContent } from "../sections/types";
 import { CtaBand } from "../sections/Sections";
 import { metaLanguage, useSiteLanguage } from "../site/language";
@@ -77,8 +78,8 @@ export default function About() {
   const [opening, ...paragraphs] = story.paragraphs;
   return (
     <>
-      <header className="border-b border-(--line) bg-linear-115 from-(--wash) via-base-100 via-70% to-(--cream)">
-        <div className={`${CONTAINER} ${TWO_UP} items-center gap-4 py-6 min-[761px]:py-10`}>
+      <header className={OPENING}>
+        <div className={`${CONTAINER} ${TWO_UP} items-center gap-4 pt-6 pb-3 min-[761px]:pt-10`}>
           <h1 className="text-[clamp(2.25rem,4.3vw,3.5rem)] leading-[1.08] font-bold tracking-[-0.05em] text-balance">
             {words.intro.heading}
           </h1>
@@ -86,6 +87,7 @@ export default function About() {
             {words.intro.lead}
           </p>
         </div>
+        <Horizon />
       </header>
       <section id={story.id} aria-labelledby={`${story.id}-heading`} className={`${CONTAINER} scroll-mt-20`}>
         <div className="py-8 min-[761px]:py-14">

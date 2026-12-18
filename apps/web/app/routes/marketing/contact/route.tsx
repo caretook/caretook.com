@@ -1,7 +1,8 @@
 import type { Language } from "@caretook/data/language";
 import type { Route } from "./+types/route";
 
-import { BAND_ALT, CONTAINER, H1, H3, LEAD, SECTION } from "../sections/look";
+import { Horizon } from "../sections/Horizon";
+import { CONTAINER, OPENING, H1, H3, LEAD } from "../sections/look";
 import { metaLanguage, useSiteLanguage } from "../site/language";
 import { marketingMeta, pageMeta, siteUrlFrom } from "../site/meta";
 import { ContactForm } from "./ContactForm";
@@ -23,9 +24,9 @@ export function meta({ matches }: Route.MetaArgs) {
 export default function Page() {
   const words = CONTENT[useSiteLanguage()];
   return (
-    <section aria-labelledby="page-heading" className={BAND_ALT}>
+    <section aria-labelledby="page-heading" className={OPENING}>
       <div
-        className={`${CONTAINER} ${SECTION} grid gap-4 md:grid-cols-[2fr_3fr] md:grid-rows-[auto_1fr] md:gap-x-14 md:gap-y-5`}
+        className={`${CONTAINER} pt-10 pb-4 sm:pt-16 grid gap-4 md:grid-cols-[2fr_3fr] md:grid-rows-[auto_1fr] md:gap-x-14 md:gap-y-5`}
       >
         <div>
           <h1 id="page-heading" className={H1}>
@@ -45,6 +46,7 @@ export default function Page() {
           ))}
         </div>
       </div>
+      <Horizon />
     </section>
   );
 }
