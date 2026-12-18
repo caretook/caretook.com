@@ -234,6 +234,29 @@ test.each([
   },
 );
 
+// The price band is short enough that one word left alone on its last line shows.
+test.each([
+  ["/", homeContent],
+  ["/es", homeContentEs],
+] as const)("at %s the price band leaves no word alone on a last line on phones", async (url, words) => {
+  await openMarketing(url, { width: 320 });
+  const band = await found(() => document.getElementById(words.price.id));
+  for (const width of [320, 375, 402]) {
+    await page.viewport(width, 900);
+    for (const el of [band.querySelector("h2"), band.querySelector("p")]) {
+      const text = el?.firstChild as Text;
+      const tops = [...text.data.matchAll(/\S+/g)].map((word) => {
+        const range = document.createRange();
+        range.setStart(text, word.index);
+        range.setEnd(text, word.index + word[0].length);
+        return range.getBoundingClientRect().top;
+      });
+      const last = tops.filter((top) => top === tops.at(-1));
+      expect(last.length, `the last line of "${text.data}" at ${width}`).toBeGreaterThan(1);
+    }
+  }
+});
+
 // Spanish at the narrowest width: its long buttons wrap instead of pushing the page sideways.
 test("/es at 360: no sideways scroll, and the hero's and the story's links go to the Spanish About page", async () => {
   const { screen } = await openMarketing("/es", { width: 360 });

@@ -19,6 +19,7 @@ type GroupLimit = ApiOutputs["admin"]["users"]["groupLimit"];
 type UserRow = ApiOutputs["admin"]["users"]["search"]["users"][number];
 type GroupRow = ApiOutputs["admin"]["groups"]["search"]["groups"][number];
 type GroupPage = ApiOutputs["admin"]["groups"]["get"];
+type GroupLoss = ApiOutputs["admin"]["users"]["recordsToDelete"][number];
 type GroupMember = GroupPage["members"][number];
 
 let n = 0;
@@ -122,6 +123,20 @@ export const adminFx = {
 
   /** An account's care group limit (`admin.users.groupLimit`): 2 started of the default 3. */
   groupLimit: (v: Partial<GroupLimit> = {}): GroupLimit => ({ started: 2, limit: 3, override: null, ...v }),
+
+  /** What a group would lose with someone's records (`admin.users.recordsToDelete`): they share it with its owner. */
+  groupLoss: (v: Partial<GroupLoss> = {}): GroupLoss => ({
+    id: nextId(),
+    displayName: "Grandma June",
+    groupName: "Lindqvist Family",
+    isMember: true,
+    goesWhole: false,
+    entries: 12,
+    todos: 3,
+    otherMembers: 1,
+    owners: [{ id: nextId(), name: "Maya Lindqvist", email: "maya.lindqvist@example.com" }],
+    ...v,
+  }),
 
   /** One audit log entry, by the admin unless `actor` says otherwise. */
   auditEntry: (v: Partial<AuditEntryView> = {}): AuditEntryView => ({
