@@ -22,7 +22,6 @@ import {
   inviteState,
   registeredAppGroupSchema,
   registeredAppMemberSchema,
-  registeredAppSchema,
   userSchema,
 } from "../db/schema";
 import { isError, newError } from "../errors";
@@ -106,38 +105,9 @@ const nameOf = async (userId: string | null, tx?: Tx) => {
   return user?.name?.trim() || null;
 };
 
-/** The app with id `appId` as an invite shows it (no secret, no admins, no logo bytes), or null. */
-const appById = async (appId: string, tx?: Tx) => {
-  const app = registeredAppSchema;
-  const rows = await dbMayFail(
-    () =>
-      txOrDb(tx)
-        .select({
-          id: app.id,
-          slug: app.slug,
-          name: app.name,
-          homeUrl: app.homeUrl,
-          hasLogo: sql<boolean>`${app.logo} IS NOT NULL`,
-          termsUrl: app.termsUrl,
-          privacyUrl: app.privacyUrl,
-          termsVersion: app.termsVersion,
-          disabledAt: app.disabledAt,
-        })
-        .from(app)
-        .where(eq(app.id, appId))
-        .limit(1),
-    QUERY,
-  );
-  if (isError(rows)) return rows;
-  const row = rows[0];
-  if (!row) return null;
-  const { disabledAt, ...rest } = row;
-  return { ...rest, enabled: disabledAt === null } satisfies PublicRegisteredApp;
-};
-
 /** The app, if it's on; `registeredAppService:disabled` when off, `notFound` when gone. */
 const enabledApp = async (appId: string, tx?: Tx) => {
-  const app = await appById(appId, tx);
+  const app = await registeredAppService.publicById(appId, tx);
   if (isError(app)) return app;
   if (!app) return unknownApp();
   return app.enabled ? app : newError({ code: "registeredAppService:disabled" });

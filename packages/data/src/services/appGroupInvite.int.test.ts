@@ -1,11 +1,10 @@
 import type { Tx } from "../db";
 import type { AppInviteMailer } from "./appInviteService";
-import type { AppClientIssuer } from "./registeredAppService";
 
 import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
-import { createUser, createWorld, ok, system } from "../../test/fixtures";
+import { createUser, createWorld, ok, system, fakeAppIssuer } from "../../test/fixtures";
 import { racing } from "../../test/racing";
 import { SYSTEM_USER } from "../constants";
 import { getDb, withTransaction } from "../db";
@@ -15,7 +14,6 @@ import {
   careGroupMemberSchema,
   CONSENT_VERSION,
   notificationOutboxSchema,
-  oauthClientSchema,
   registeredAppMemberSchema,
 } from "../db/schema";
 import { isError } from "../errors";
@@ -29,18 +27,7 @@ import * as registeredAppService from "./registeredAppService";
 // Invites to a care group from an app: who may send them, what accepting
 // gives, what ends them, and that the app admins' own tools never reach them.
 
-const issuer: AppClientIssuer = {
-  issue: async ({ name, redirectUris }) => {
-    const clientId = `app-${randomUUID()}`;
-    await getDb()
-      .insert(oauthClientSchema)
-      .values({ clientId, name, redirectUris, scopes: ["openid", "profile", "email"] });
-    return { clientId, clientSecret: `secret-${randomUUID()}` };
-  },
-  rotate: () => Promise.resolve({ clientSecret: "unused" }),
-  setDisabled: () => Promise.resolve(null),
-  update: () => Promise.resolve(null),
-};
+const { issuer } = fakeAppIssuer();
 
 const codeOf = (res: unknown) => (isError(res) ? res.code : null);
 const address = (label: string) => `${label}-${randomUUID().slice(0, 8)}@example.com`;

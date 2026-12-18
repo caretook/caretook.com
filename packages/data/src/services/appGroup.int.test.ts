@@ -1,13 +1,10 @@
-import type { AppClientIssuer } from "./registeredAppService";
-
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
-import { createUser, createWorld, ok, system } from "../../test/fixtures";
+import { createUser, createWorld, ok, system, fakeAppIssuer } from "../../test/fixtures";
 import { getDb, withTransaction } from "../db";
 import {
   careGroupMemberSchema,
-  oauthClientSchema,
   registeredAppGroupSchema,
   registeredAppMemberSchema,
   userSchema,
@@ -23,18 +20,7 @@ import * as registeredAppService from "./registeredAppService";
 // group, what they see of it, who changes roles, and what ends with a
 // manager's role, a group or an account.
 
-const issuer: AppClientIssuer = {
-  issue: async ({ name, redirectUris }) => {
-    const clientId = `app-${randomUUID()}`;
-    await getDb()
-      .insert(oauthClientSchema)
-      .values({ clientId, name, redirectUris, scopes: ["openid", "profile", "email"] });
-    return { clientId, clientSecret: `secret-${randomUUID()}` };
-  },
-  rotate: () => Promise.resolve({ clientSecret: "unused" }),
-  setDisabled: () => Promise.resolve(null),
-  update: () => Promise.resolve(null),
-};
+const { issuer } = fakeAppIssuer();
 
 const codeOf = (res: unknown) => (isError(res) ? res.code : null);
 

@@ -549,6 +549,13 @@ export const publicBySlug = async (slug: string, tx?: Tx) => {
   return row ? toPublic(row) : null;
 };
 
+/** Anyone: the app with id `appId` (as `publicBySlug`), or null. */
+export const publicById = async (appId: string, tx?: Tx) => {
+  const row = await readOne(tx, eq(app.id, appId));
+  if (isError(row)) return row;
+  return row ? toPublic(row) : null;
+};
+
 /** Anyone: the app at `slug`'s logo, or null (none, or no such app). */
 export const logoBySlug = async (slug: string, tx?: Tx) => {
   const parsed = appSlugZSchema.safeParse(slug);

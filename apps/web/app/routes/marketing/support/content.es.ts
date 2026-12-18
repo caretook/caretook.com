@@ -8,7 +8,7 @@ export const contentEs = {
   meta: {
     title: "Apoyar a Caretook",
     description:
-      "Ayuda a cubrir lo que cuesta mantener Caretook con un aporte único por Stripe. No es deducible de impuestos y no desbloquea nada.",
+      "Caretook es gratis para las familias. Un aporte único ayuda a cubrir lo que cuesta mantenerlo, para que siga así.",
   },
   hero: {
     eyebrow: "Apoyar a Caretook",
