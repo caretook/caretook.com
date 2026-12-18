@@ -1,6 +1,9 @@
+import { settings } from "@caretook/data/i18n";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import { renderInRouter } from "../../../../../test/device";
+import { FLAGS } from "~/lib/app-shell/flags";
+import { textOf } from "~/lib/i18n/text";
 import { accountSettings } from "../layout/settingsPages";
 import * as flagsRoute from "./route";
 
@@ -31,6 +34,13 @@ describe("the Flags settings page", () => {
     vi.stubEnv("APP_ENV", "");
     const Page = flagsRoute.default;
     await renderInRouter(<Page />);
-    await expect.element(page.getByRole("heading", { name: "Flags" })).toBeInTheDocument();
+    // The heading is the page frame's; the switches' own output is a checkbox per
+    // flag of `FLAGS`, or their empty state while it has none.
+    const names = Object.keys(FLAGS);
+    const switches =
+      names.length === 0
+        ? [page.getByText(textOf(settings)("flags.none"), { exact: true })]
+        : names.map((name) => page.getByRole("checkbox", { name }));
+    for (const item of switches) await expect.element(item).toBeVisible();
   });
 });
