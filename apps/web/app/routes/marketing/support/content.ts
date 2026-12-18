@@ -15,7 +15,6 @@ export const content = {
       "Caretook is free for families. A one-time gift helps cover what it costs to run, so it stays that way.",
   },
   hero: {
-    eyebrow: "Support Caretook",
     heading: "Caretook is free for families. Help us keep it that way.",
     lead: "Caregiving already costs a family enough. We didn't want Caretook to be one more bill, so there isn't one.",
     note: ABOUT_PRICE_PROMISE,
@@ -37,15 +36,15 @@ export const content = {
     heading: "What your gift does",
     items: [
       {
-        heading: "Keeps the lights on",
+        heading: "Helps keep the lights on",
         body: "It pays for the database that holds each family's journal and the sync that keeps everyone's phone up to date.",
       },
       {
-        heading: "Keeps it free",
+        heading: "Helps keep it free",
         body: "Families who can spare something carry Caretook for the ones who can't.",
       },
       {
-        heading: "Keeps it private",
+        heading: "Helps keep it private",
         body: "No ads, and no selling anyone's data. Gifts are how we'd rather pay the bills.",
       },
     ],
@@ -61,7 +60,7 @@ export const content = {
   },
 } satisfies {
   meta: PageMeta;
-  hero: { eyebrow: string; heading: string; lead: string; note: string };
+  hero: { heading: string; lead: string; note: string };
   letter: {
     id: string;
     heading: string;

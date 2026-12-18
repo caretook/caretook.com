@@ -11,13 +11,13 @@ import { useDemoWaitlistNudge } from "./useDemoWaitlistNudge";
 type State = "ask" | "sending" | "failed" | "joined";
 
 /**
- * The demo app's header button, Join the waitlist (the frame renders it only
+ * The demo app's header button, Join the beta (the frame renders it only
  * on the demo build). It opens a small dialog naming the visitor's own address
  * with one button to join (`demo.joinWaitlist`, which sends the session's
  * address, never one from here, and refuses a session that isn't this
  * account's). The dialog waits for the answer: it says so
  * plainly when it didn't work, and when it did; from then on the button says
- * "On the waitlist", after a reload too (this device remembers it, per account),
+ * "On the beta list", after a reload too (this device remembers it, per account),
  * and opens the dialog's "you're on it" again. After ten minutes of use a toast
  * offers the same dialog, once (`useDemoWaitlistNudge`).
  *

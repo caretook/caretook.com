@@ -88,7 +88,6 @@ export default function Page() {
       <HeroGround labelledBy="page-heading">
         <div className={HERO_COLUMNS}>
           <div className="min-w-0">
-            <p className="mb-3 text-base font-semibold tracking-wide text-primary-ink">{hero.eyebrow}</p>
             <h1 id="page-heading" className={`max-w-3xl ${H1} lg:!text-[3.4rem]`}>
               {hero.heading}
             </h1>

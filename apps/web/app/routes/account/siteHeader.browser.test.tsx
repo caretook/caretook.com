@@ -86,9 +86,9 @@ describe.each(PAGES)("%s", (name, path, module, url) => {
     }
 
     // Only plain sign-in offers the waitlist: the other pages are for people already joining.
-    const waitlist = page.getByRole("link", { name: "Join the waitlist" });
+    const waitlist = page.getByRole("link", { name: "Join the beta" });
     if (name === "sign-in") await expect.element(waitlist.first()).toBeVisible();
-    else expect(document.querySelector("header")?.textContent).not.toContain("Join the waitlist");
+    else expect(document.querySelector("header")?.textContent).not.toContain("Join the beta");
 
     installed();
     await expect.element(banner()).not.toBeInTheDocument();
@@ -113,7 +113,7 @@ describe.each(PAGES.filter(([name]) => name === "sign-in" || name === "join"))(
 );
 
 describe("the waitlist button on sign-in", () => {
-  const gone = () => expect(document.querySelector("header")?.textContent).not.toContain("Join the waitlist");
+  const gone = () => expect(document.querySelector("header")?.textContent).not.toContain("Join the beta");
   test("is left out when an invitation sent the person there", async () => {
     await open("/sign-in", signIn, "/sign-in?redirectTo=%2Finvite%2Ftok-fictional");
     gone();

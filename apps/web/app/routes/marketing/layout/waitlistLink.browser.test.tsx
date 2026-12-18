@@ -23,7 +23,7 @@ describe("a waitlist link in the frame", () => {
     const { screen } = await openMarketing("/features", { width: 1280 });
     const header = screen.getByRole("banner").getByRole("link", { name: layoutContent.header.waitlist });
     await expect.element(header).toHaveAttribute("href", "/#waitlist");
-    const cta = screen.getByRole("main").getByRole("link", { name: "Join the waitlist" });
+    const cta = screen.getByRole("main").getByRole("link", { name: "Join the beta" });
     await expect.element(cta).toHaveAttribute("href", "/#waitlist");
 
     for (const link of [header, cta]) {
