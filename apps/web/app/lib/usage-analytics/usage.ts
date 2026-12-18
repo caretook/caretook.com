@@ -101,9 +101,19 @@ export function createRecorder({
   const warn = warner();
   let queue = readQueue(storage, key, warn);
   let sending: Promise<void> | null = null;
+  // Ids this recorder sent or dropped, so a write doesn't take them back from storage.
+  const done = new Set<string>();
 
+  // Other tabs for the user share the key: a write keeps their stored, unsent
+  // events (oldest first) along with this one's, so closing a tab loses none.
+  // An event another tab already sent may be sent again; the server counts it once.
   const save = () => {
     try {
+      const mine = new Set(queue.map((event) => event.id));
+      const others = readQueue(storage, key, warn).filter(
+        (event) => !mine.has(event.id) && !done.has(event.id),
+      );
+      queue = [...others, ...queue].slice(-USAGE_QUEUE_MAX);
       if (queue.length === 0) storage?.removeItem(key);
       else storage?.setItem(key, JSON.stringify(queue));
     } catch (error) {
@@ -148,7 +158,7 @@ export function createRecorder({
       }
       if (outcome === "retry") return;
       if (outcome === "drop") warn("drop", `dropped ${batch.length} event(s) the server refused`);
-      const done = new Set(batch.map((event) => event.id));
+      for (const event of batch) done.add(event.id);
       queue = queue.filter((event) => !done.has(event.id));
       save();
     }
