@@ -1,7 +1,7 @@
 import { validateAppToken } from "@caretook/auth";
 import { appGroupService, appSettingService, getDb, legalAcceptanceService } from "@caretook/data";
 import { appSettingSchema } from "@caretook/data/schema";
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { createGroup, createUser, ok } from "../../../../data/test/fixtures";
 import { TEST_ORIGIN } from "../../connectors/testing";
 import { createRateLimiter } from "../../rateLimit";
@@ -10,6 +10,13 @@ import { APP_ENDPOINTS } from "./endpoints";
 import { createAppApiHandler } from "./http";
 
 // The apps' care group calls through the API's handler, with real tokens.
+// A test that sets an app setting puts it back: left on, the worker's next
+// file inherits it (two-factor required failed deletionAdmin's, B-2703).
+
+afterEach(async () => {
+  await getDb().delete(appSettingSchema);
+  appSettingService.clearSettingsCache();
+});
 
 const handler = createAppApiHandler({
   validate: validateAppToken(),
