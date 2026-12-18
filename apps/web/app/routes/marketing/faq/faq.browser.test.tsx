@@ -1,7 +1,8 @@
 import { expect, test } from "vitest";
 import { userEvent } from "vitest/browser";
+import { HELP_SITE } from "~/lib/app-shell/helpSite";
 import { inlineParts } from "../sections/legal";
-import { openMarketing, SITE_URL } from "../marketingWorld";
+import { openMarketing, scrollsSideways, SITE_URL } from "../marketingWorld";
 import { pagePath } from "../site/pages";
 import { content, faqItems } from "./content";
 import { contentEs, faqItemsEs } from "./content.es";
@@ -137,6 +138,17 @@ test("the Spanish FAQ finds a word ignoring accents and case, says when nothing 
   await userEvent.click(screen.getByRole("button", { name: contentEs.tools.clear }).first());
   expect(items()).toHaveLength(faqItemsEs.length);
   expect(document.activeElement).toBe(box.element());
+});
+
+test.each([
+  ["/faq", content.tools.helpSite],
+  ["/es/faq", contentEs.tools.helpSite],
+])("%s links the help site in its opening and fits at 320", async (url, name) => {
+  const { screen } = await openMarketing(url, { width: 320 });
+  const link = screen.getByRole("main").getByRole("link", { name });
+  await expect.element(link).toBeVisible();
+  await expect.element(link).toHaveAttribute("href", HELP_SITE);
+  expect(scrollsSideways()).toBe(false);
 });
 
 const LINK = "https://buy.stripe.com/test_madeup";

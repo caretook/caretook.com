@@ -5,6 +5,7 @@ import { Link } from "react-router";
 import type { Route } from "./+types/route";
 
 import type { FaqGroup, FaqItem } from "../sections/types";
+import { HELP_SITE } from "~/lib/app-shell/helpSite";
 import { FaqList } from "../sections/PageSections";
 import { inlineParts } from "../sections/legal";
 import { Horizon } from "../sections/Horizon";
@@ -114,6 +115,12 @@ export default function Faq() {
               >
                 {tools.contact} →
               </Link>
+            </p>
+            <p className="mt-1 text-[0.94rem] min-[901px]:text-base">
+              {tools.howTo}{" "}
+              <a href={HELP_SITE} className="font-semibold text-primary-ink hover:underline">
+                {tools.helpSite}&nbsp;→
+              </a>
             </p>
           </div>
           <div

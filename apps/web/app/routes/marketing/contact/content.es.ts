@@ -37,6 +37,7 @@ export const contentEs = {
     {
       heading: "¿Ya usas Caretook?",
       body: "Inicia sesión y dinos de qué grupo de cuidado hablas, pero nunca envíes contraseñas ni códigos. Nunca te los pediremos.",
+      help: { text: "¿Quieres ver cómo funciona algo?", link: "Visita el sitio de ayuda (en inglés)" },
     },
   ],
 } satisfies Translated<typeof content>;
