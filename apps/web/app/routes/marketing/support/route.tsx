@@ -1,15 +1,25 @@
 import type { Language } from "@caretook/data/language";
 import type { Route } from "./+types/route";
 
+import { data } from "react-router";
+
 import { CONTAINER, H1, LEAD, OPENING, SECTION } from "../sections/look";
 import { metaLanguage, useSiteLanguage } from "../site/language";
 import { marketingMeta, pageMeta, siteUrlFrom } from "../site/meta";
-import { supportLinkFor, useSupportLink } from "../site/support";
+import { readSupportLink, supportLinkFor, useSupportLink } from "../site/support";
 import { content } from "./content";
 import { contentEs } from "./content.es";
 
 /** The page in each language; the route (`/support` or `/es/support`) says which. */
 const CONTENT: Record<Language, typeof contentEs> = { en: content, es: contentEs };
+
+/** The page is there only with a support link; without one it is the site's 404. */
+export const supportPage = (link: string | null) => {
+  if (!link) throw data("Not found", { status: 404 });
+  return null;
+};
+
+export const loader = () => supportPage(readSupportLink(process.env.SUPPORT_PAYMENT_LINK));
 
 export function meta({ matches }: Route.MetaArgs) {
   const language = metaLanguage(matches);

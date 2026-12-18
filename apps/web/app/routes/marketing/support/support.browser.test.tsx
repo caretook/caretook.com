@@ -15,13 +15,21 @@ test.for([
   expect(button.element().getAttribute("rel")?.split(" ")).toContain("noreferrer");
 });
 
-test("with no link there is no button; the price promise is followed by what a gift is", async () => {
-  const { screen } = await openMarketing("/support");
+test("the price promise is followed by what a gift is", async () => {
+  const { screen } = await openMarketing("/support", { supportLink: LINK });
   await expect.element(screen.getByRole("heading", { level: 1 })).toBeVisible();
   expect(document.querySelectorAll("h1")).toHaveLength(1);
-  expect(screen.getByRole("link", { name: content.button }).query()).toBeNull();
   const paragraphs = [...document.querySelectorAll("main p")].map((p) => p.textContent);
   const price = paragraphs.indexOf(content.price);
   expect(price).toBeGreaterThanOrEqual(0);
   expect(paragraphs.indexOf(content.terms)).toBeGreaterThan(price);
+});
+
+test.for([
+  ["/support", content],
+  ["/es/support", contentEs],
+] as const)("with no link %s is the site's missing page", async ([path, words]) => {
+  const { screen } = await openMarketing(path);
+  await expect.element(screen.getByRole("heading", { name: "404" })).toBeVisible();
+  expect(screen.getByRole("heading", { name: words.heading }).query()).toBeNull();
 });
