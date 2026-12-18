@@ -4,6 +4,7 @@ import type { Auth } from "./auth";
 import {
   getDb,
   isError,
+  logError,
   newError,
   oauthAccessTokenSchema,
   oauthClientResourceSchema,
@@ -142,7 +143,18 @@ export const appClientIssuer = (auth: Auth, headers: Headers): AppClientIssuer =
       if (isError(client)) return client;
       if (!client.client_secret) return refused();
       const linked = await linkToApi(client.client_id);
-      if (linked) return linked;
+      if (linked) {
+        // An unlinked client is no use: take it back, so a retry doesn't leave another beside it.
+        const deleted = await viaPlugin(() =>
+          auth.api.deleteOAuthClient({ body: { client_id: client.client_id }, headers }),
+        ).catch((error: unknown) => refused(error));
+        if (isError(deleted)) {
+          logError("apps: couldn't delete a client whose link failed", deleted, {
+            recordId: client.client_id,
+          });
+        }
+        return linked;
+      }
       return { clientId: client.client_id, clientSecret: client.client_secret };
     },
     rotate: async (clientId) => {
