@@ -5,10 +5,10 @@ Rules, tests: [components](components.md).
 ## What's in it
 
 - **Primitives** import no feature folder; **only `ui/` imports React Aria** (lint).
-- `ui/tooltip/`, `ui/date/`: own indexes. `DateTimeField`: hour arrows cross AM/PM; `InlineCalendars`: one open; `onCalendarPick`: picks only.
+- `ui/tooltip/`, `ui/date/`: own indexes. `DateTimeField`: hours cross AM/PM; `InlineCalendars`: one open; `onCalendarPick`: picks only.
 - **`ui/plain`**, the light entry (no React Aria): sign-in, account, `/connect` and marketing import it, never `ui`.
 - **Append-only:** both indexes, `ui/styles.ts`, the gallery registry.
-- **The gallery** `/dev/ui` (`routes/dev/ui/`, web only): each primitive, both themes, a `sections/` file in `registry.ts`. A new primitive (**only a repeated pattern**) adds one.
+- **The gallery** `/dev/ui` (web only): each primitive, both themes, a `sections/` file in `registry.ts`; a new primitive (**only a repeated pattern**) adds one.
 
 ## Which to use
 
@@ -17,15 +17,15 @@ Rules, tests: [components](components.md).
 
 ## Contracts
 
-- `Button`: `variant` (default `secondary`), `size`, `shape`, `block` (`buttonClass.ts`); `icon` (square unless shaped); `pressed` (toggle look; `outlined`: its off look), `expanded`, `controls`; `busy`+`busyLabel` (disabled, `aria-busy`); type `button`. An `aria-disabled` `<button>` keeps focus, no hover look; its handler ignores it. `to`: a router link; `href`: a plain `<a>`. `buttonClass` (pure) underlies `TOOL_CIRCLE`, chips, the date field, `Menu`'s trigger. `OUTLINED`: filled on hover and press; ghosts: `GHOST_FILL` (base-300 `--btn-bg`; an own `bg-` wins); non-`btn`s: `GHOST_BG`. `IconButton`/`Menu` `hitArea`: 44px (header, `Sheet` Close, rows' ⋯).
-- `Menu`'s trigger: a `buttonClass` look, `className` only outer classes; `scrollable`: 320px `maxHeight`; `MenuStub` till a press mounts it `pressed` (`EntryMenu`); one column, ≤ 100vw−1.5rem, labels wrap; `Popover`'s a look or a string. Nav link: `navLinkClass`. Solid `danger` only in a confirm, a delete-only form, overdue Given all.
+- `Button`: `variant` (default `secondary`), `size`, `shape`, `block` (`buttonClass.ts`); `icon` (square unless shaped); `pressed` (toggle look; `outlined`: its off look), `expanded`, `controls`; `busy`+`busyLabel` (disabled, `aria-busy`); type `button`. Flat (`--depth: 0`). Dark: default, `OUTLINED` a step above the card (`--color-quiet-btn`, `--quiet-outlined`/`-border`). An `aria-disabled` `<button>` keeps focus, no hover look; its handler ignores it. `to`: a router link; `href`: a plain `<a>`. `buttonClass` (pure) underlies `TOOL_CIRCLE`, chips, the date field, `Menu`'s trigger. `OUTLINED`: filled on hover and press; ghosts: `GHOST_FILL` (base-300 `--btn-bg`; an own `bg-` wins); non-`btn`s: `GHOST_BG`. `IconButton`/`Menu` `hitArea`: 44px (header, `Sheet` Close, rows' ⋯).
+- `Menu`'s trigger: a `buttonClass` look, `className` only outer classes; `scrollable`: 320px `maxHeight`; `MenuStub` till a press mounts it (`EntryMenu`); one column, ≤ 100vw−1.5rem; `Popover`'s a look or a string. Nav link: `navLinkClass`. Solid `danger`: a confirm, a delete-only form, overdue Given all.
 - `FormFooter` (forms only): Cancel (`{ label, to }` or `{ label, onCancel }`) then submit (`submitLabel`, `busy`, `busyLabel`, `submitDisabled`, `danger`, `size`); right or `align="start"`; `status` slot.
-- `ConfirmDialog`/`useShowModal`: `confirmVariant` `danger` (default) or `primary`; waits out an open menu; `busy`: nothing closes it (`closedby`); ignores a late close. `TypedConfirmDialog` (`ui/typed`, not the shell) adds `typed` (`{ label, matches, inputMode?, name? }`): confirm waits for `matches`; `onConfirm(text)`.
+- `ConfirmDialog`/`useShowModal`: `confirmVariant` `danger` (default) or `primary`; waits out an open menu; `busy`: nothing closes it; ignores a late close. `TypedConfirmDialog` (`ui/typed`, not the shell) adds `typed` (`{ label, matches, inputMode?, name? }`): confirm waits for `matches`; `onConfirm(text)`.
 - `ChoiceDialog` (`title`, `message`, up to 3 `choices` `{ id, label, tone }`, `onChoose(id)`): `ConfirmDialog`'s rules; stacked, then Cancel.
 - `PageHeader` `icon`, `accent`: soft title chip. `add`: a `label` and `to`, `onPress` or `items` (`menuLabel`); a primary `sm` icon `+` after `actions`.
 - `Chevron` (`open`, `closed` `right`|`down`). `Collapse` (`open`, `id`, `axis` `block`|`inline`): closed: inert, hidden, mounted; the toggle keeps `aria-expanded`/`aria-controls`. `ScrollFade`: capped flex.
-- `Sheet` is full screen below `sm` (from the visible top), centred from it, above the tab bar (`placement="center"`: a card below the top inset, above the keyboard), on a blurred `primary` tint; title (or `titleButton`), Close in a 44px band; `SHEET_BLEED`: a centred one's padding; focus: in at mount, back to the opener. Dismissals play the exit (`useSheetExit`, 150 ms). The topmost sheet holds a path change for the exit (not search, hash, a submission, reduced motion, `isSamePage`); a save plays it on its caller's navigation. `guardChanges`: a changed form asks "Discard changes?" on those or Back, not on save.
-- **Accents** (`ui/accents.ts`): `ACCENTS`, `accentClass(accent | "neutral", "solid" | "soft" | "text")` over the `--color-hue-*` tokens; nothing else names one, none is a status colour. `IconChip` is `aria-hidden` unless labelled.
+- `Sheet` is full screen below `sm`, centred from it, above the tab bar (`placement="center"`: a card below the top inset, above the keyboard), on a blurred tint; title (or `titleButton`), Close in a 44px band; `SHEET_BLEED`: centred padding; focus: in at mount, back to the opener. Dismissals play the exit (`useSheetExit`). The topmost sheet holds a path change for the exit (not search, hash, a submission, reduced motion, `isSamePage`); a save plays it on its caller's navigation. `guardChanges`: a changed form asks "Discard changes?" on those or Back, not on save.
+- **Accents** (`ui/accents.ts`): `ACCENTS`, `accentClass(accent | "neutral", "solid" | "soft" | "text")` over the `--color-hue-*` tokens; nothing else names one, none is a status colour. `IconChip`: `aria-hidden` unless labelled.
 - `UserAvatar` `look` beats `image`; `AvatarSpace`: empty.
 - `Field` gives its control `id`, `aria-invalid`, `aria-describedby`; a `warning` line (not invalid) if no error. `kind` (`input`, `select`, `textarea`): `<kind> w-full`, `<kind>-error` on error (`fieldControlClass`). Resting edge: `--color-field-border` (3:1; notes' box too).
 - **Required fields pass `required`** (`Field`, `ChoiceGroup`, `CheckField`, `DateTimeField`, `TimeSelect`): an `aria-hidden` `*` after the label (`text-error-ink`), `aria-required`, no native `required` (`CheckField` `nativeRequired`: consent boxes). No "(optional)".
@@ -34,22 +34,22 @@ Rules, tests: [components](components.md).
 - `List` (`{ label? }`): a `ul` box with dividers. `ListRow` (`{ to?, trailing? }`, `data-*` on the `li`): with `to` one stretched link, `trailing` controls above it; for `href` or `state`, hand-write it.
 - `DetailHeader`: `icon`, `tone` (`primary`, `neutral`, `muted`) or `media`; `title` the `h1` (`titleProps`; `min-w-0`, wraps beside the actions, which are Edit and a ⋯); `badges` (`STATUS_TONE`), `details` (`detailsProps`), `editors`, `actions`: each a `data-region`, empty: nothing.
 - `ChipGroup`: links a `nav` (`aria-current`), buttons a `ul` (`aria-pressed`; `wrap`).
-- `ComboBox`: `options`, controlled `inputValue`, `onSelect`, `onCreate?` (last), `sections`; caller filters. `opensOn` `focus` (default; a pick closes) or `typing`; `reopenOn` reopens. `focusOnMount` (read once) opens a frame late. `control`: in a `Field`; `multiline`: textarea. Caps by `maxHeight`.
-- `TabNav` (`tabLook.tsx`, with `FormTabs`) (`{ label, tabs: [{ label, to, match?, current?, icon?, count?, replace? }] }`): a `nav` of links. A tab claims its path and below (`match` replaces, `current` overrides); the first claimant gets `aria-current="page"`, pending too. `count`: a badge in the name. Homepage tour look: 44px, weight 550, on a hairline; current in primary ink over a 3px underline (`[data-tab-pill]`, `TAB_UNDERLINE`) sliding (`useTabSlide` via `useTabBar`; `label` unique per screen). `accent` colours it. Equal widths on phones; from `sm` fit, 1.75rem apart.
+- `ComboBox`: `options`, controlled `inputValue`, `onSelect`, `onCreate?` (last), `sections`; caller filters. `opensOn` `focus` (default; a pick closes) or `typing`; `reopenOn` reopens. `focusOnMount` (read once). `control`: in a `Field`; `multiline`: textarea. Caps by `maxHeight`.
+- `TabNav` (`tabLook.tsx`, with `FormTabs`) (`{ label, tabs: [{ label, to, match?, current?, icon?, count?, replace? }] }`): a `nav` of links. A tab claims its path and below (`match` replaces, `current` overrides); the first claimant gets `aria-current="page"`, pending too. `count`: a badge in the name. 44px, weight 550, on a hairline; current in primary ink (every page) over a 3px underline (`[data-tab-pill]`, `TAB_UNDERLINE`) sliding (`useTabSlide` via `useTabBar`; `label` unique per screen). A pointer press doesn't focus a tab (`pressWithoutFocus`). Equal widths on phones; from `sm` fit, 1.75rem apart.
 - `FormTabs` (`{ label, tabs: [{ id, label, panel, hasContent?, error?, icon?, count? }], defaultTab? }`): hidden panels stay mounted; Essentials first, Save outside it. Tabs show filled (`hasContent`) or errored (`error`, a native `invalid` or `aria-invalid` field on its panel); `revealField(form, field?)` shows a field's tab, focuses it (no field: the first `aria-invalid`); from a `useEffect` wrap it in `requestAnimationFrame` (its `flushSync` is ignored there). Long forms only.
 - `Message` (`{ tone, children }`): `error` `role="alert"`, else `status`; stays mounted empty.
 - `Notice` (`{ tone, icon?, action? }`): a soft alert, words in the tone's ink, its icon (or `icon`) and role (`role` overrides; `"none"` in a live region); `action`: `to` or `onAction`. `ref`: `useLostFocus(gone)`.
 - `EmptyState`: optional action; `icon`, `accent`: soft circle.
-- `toast({ message, action?, secondAction?, undo?, timeout?, nudge? })` → id, `dismissToast(id)`: newest 3 show (1 `nudge`, small, only with no other up); actions run once; 10 s, Undo 20 s (`null` stays), hover holds all; `secondAction` ghost. Phones: room at the page's or sheet's end (`--toast-height`).
+- `toast({ message, action?, secondAction?, undo?, timeout?, nudge? })` → id, `dismissToast(id)`: newest 3 (1 `nudge`, small, alone); actions run once; 10 s, Undo 20 s (`null` stays), hover holds; `secondAction` ghost. Phones: room at the end (`--toast-height`).
 - `Loading` (`{ label, lines? }`): a spinner, or with `lines` a `Skeleton` (`aria-hidden`, `data-skeleton`).
-- `PageLoading` (`{ message, back? }`): `LoadingMark`, Go back, a slow note at 10 s.
-- `Badge` (`{ tone, icon? }`): one size, soft (`badgeClass`); `neutral`, `primary`, `success`, `warning`, `danger`, `info`. **Status tones** (`STATUS_TONE`): current, now `primary`; past, stopped `neutral`; overdue `danger`; due soon `warning`; done `success`.
+- `PageLoading` (`{ message, back? }`): `LoadingMark`, Go back, slow note at 10 s.
+- `Badge` (`{ tone, icon? }`): one size, soft (`badgeClass`; `neutral`: `--color-neutral-pill`); `neutral`, `primary`, `success`, `warning`, `danger`, `info`. **Status tones** (`STATUS_TONE`): current, now `primary`; past, stopped `neutral`; overdue `danger`; due soon `warning`; done `success`.
 - `SearchFilterBar`: search (`?q=`, `textFilter.ts`), Filter (the sheet), chips. It refills only when `?q=` changes; search-string changes go over `useLatestSearch()` (pending first). `Highlight` (`MARK_CLASS`).
 
 ## Page, headings and tokens (`/app` only; marketing, print, `/admin` keep theirs)
 
 - `Page` is a page's one `main` (`max-w-2xl`; `width="wide"` `max-w-4xl`), passes `data-*`, `id`, `className`. All `/app` pages but print, error, first sync.
-- **Every section page opens with a `PageHeader`** (`h1`).
+- **Section pages open with a `PageHeader`** (`h1`).
 - **Heading scale** (`ui/styles.ts`): `TITLE_PAGE`, `TITLE_SECTION` (sections, cards), `TITLE_SUB`.
 - **Tokens:** `text-muted` (70%), `text-faint` (62%) in `app.css`; text on solid `primary` is white in dark. `LINK` (`link text-primary-ink`); text and icons take `text-<tone>-ink`, never `text-<tone>`. `ui/styles.ts`: `ICON_SM`/`ICON`/`ICON_LG` (`size-3.5`, `4`, `5`), `COUNT_BADGE`, `CHOICE_BUTTON`, `CHOICE_TILE`.
 

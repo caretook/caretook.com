@@ -1,10 +1,11 @@
 import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { JOT } from "~/components/quick-entry/quickEntryCopy";
-import { clearToasts, toast } from "~/components/ui";
+import { Button, clearToasts, toast } from "~/components/ui";
 import { SETUP_FLOW_STATE } from "~/lib/app-shell/setupFlow";
 import { closeQuickEntry } from "~/lib/assistant/quickEntryOpen";
-import { renderWithDevice } from "../../../../test/device";
+import { rgba } from "../../../../test/contrast";
+import { renderInRouter, renderWithDevice } from "../../../../test/device";
 import { fx, TEST_GROUP } from "../../../../test/fixtures";
 import { expectGhostHover } from "../../../../test/ghostHover";
 import { PROBE } from "../../../../test/probe";
@@ -37,7 +38,51 @@ const shown = (el: Element | null) =>
 const barOrder = () =>
   [...(bar()?.querySelectorAll("a, button") ?? [])].map((el) => el.getAttribute("aria-label"));
 
+/** The layers of an element's computed box-shadow, each colour as sRGB and alpha. */
+const shadows = (el: Element) => {
+  const value = getComputedStyle(el).boxShadow;
+  if (value === "none") return [];
+  // Commas outside a colour's parentheses separate the layers.
+  return value.split(/,(?![^(]*\))/).map((layer) => {
+    const color = layer.match(/[a-z]+\([^)]*\)/)![0];
+    return { geometry: layer.replace(color, "").trim(), color: rgba(color) };
+  });
+};
+
 describe("the Jot circle", () => {
+  test.each([
+    ["light", 420],
+    ["dark", 420],
+    ["light", 640],
+    ["dark", 640],
+  ] as const)(
+    "in %s at %i the Jot button's only shadow is its grey rim, and a Button beside it has none",
+    async (theme, width) => {
+      await open({ theme, width });
+      await expect.element(circle()).toBeVisible();
+      const painted = shadows(circle().element()).filter((s) => s.color[3] > 0);
+      expect(painted.map((s) => s.geometry)).toEqual(["0px 0px 0px 1.5px"]);
+      const [r, g, b] = painted[0]!.color;
+      expect([g, b], "no hue in the rim").toEqual([r, r]);
+
+      await renderInRouter(
+        <>
+          <Button>Plain</Button>
+          <Button variant="primary">Primary</Button>
+        </>,
+        { theme },
+      );
+      for (const name of ["Plain", "Primary"]) {
+        const button = page.getByRole("button", { name });
+        await expect.element(button).toBeVisible();
+        expect(
+          shadows(button.element()).filter((s) => s.color[3] > 0),
+          `${name}, ${theme}`,
+        ).toEqual([]);
+      }
+    },
+  );
+
   test.each(["light", "dark"] as const)(
     "in %s the bar's computed background is at least 85% opaque, so list text does not read through it",
     async (theme) => {
