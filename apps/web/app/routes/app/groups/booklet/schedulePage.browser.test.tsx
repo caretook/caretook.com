@@ -1,7 +1,7 @@
 import type { ScheduleSlot } from "@caretook/data/schema";
 import type { Fixtures, GroupRole } from "../../../../../test/fixtures";
 
-import { clockText } from "@caretook/data/domain";
+import { clockText, zonedInstant } from "@caretook/data/domain";
 import { REMOVED_PASS } from "@caretook/data/schema";
 import { describe, expect, test } from "vitest";
 import * as booklet from "./route";
@@ -9,20 +9,31 @@ import { page as schedulePage } from "./pages/schedule";
 import { applyLanguage } from "~/lib/i18n/language";
 import { activeWords } from "~/lib/i18n/useWords";
 import { renderWithDevice } from "../../../../../test/device";
-import { at, fx, medicationPass, pgJson, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
+import {
+  at,
+  fx,
+  medicationPass,
+  pgJson,
+  TEST_GROUP,
+  TEST_TIME_ZONE,
+  TEST_USER,
+} from "../../../../../test/fixtures";
 
 // The booklet's schedule sheet: the Med times in time order with their
 // current medications and amounts, times of their own, then every few hours
 // and as needed in words; then the next 14 days' Events by day, all-day
 // first, with time, place and providers; cancelled and later ones left out.
-// The test clock is Wednesday, Jun 9, 2027, 12:00 in Los Angeles (the
-// recipient's zone and the browser's).
+// The test clock is Wednesday, Jun 9, 2027, 12:00 in Los Angeles, the
+// recipient's zone, in which the sheet lists days and times whatever the
+// device's zone (New York in the second-zone run).
 
 const URL = `/app/groups/${TEST_GROUP.id}/booklet?pages=schedule`;
 const ROUTE = { path: "/app/groups/:groupId/booklet", module: booklet };
 
-/** Local wall-clock time on June `day`, 2027. */
-const june = (day: number, hour = 0, minute = 0) => at(new Date(2027, 5, day, hour, minute));
+const pad = (n: number) => String(n).padStart(2, "0");
+/** `hour`:`minute` on June `day`, 2027, in the recipient's zone (an all-day Event's midnight there). */
+const june = (day: number, hour = 0, minute = 0) =>
+  at(zonedInstant(`2027-06-${pad(day)}`, `${pad(hour)}:${pad(minute)}`, TEST_TIME_ZONE));
 
 // Evening is made first: the sheet orders by time, not by insertion.
 const EVENING = medicationPass({ name: "Evening", time: "20:00", sortOrder: 1 });
