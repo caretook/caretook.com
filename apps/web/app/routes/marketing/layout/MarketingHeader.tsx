@@ -48,6 +48,9 @@ const ROW: Record<Language, { nav: string; demo: string; menu: string; link: str
 /** A link in the header's row: never on two lines. */
 const ROW_LINK = "rounded-2xl py-2 font-medium whitespace-nowrap hover:bg-base-200";
 
+/** A link in the phone menu: one inset for all, lined up with the wordmark. */
+const MENU_LINK = "block rounded-2xl px-2 py-3 font-medium hover:bg-base-200";
+
 /** The wordmark, linking home. */
 function HomeLink() {
   const language = useSiteLanguage();
@@ -184,30 +187,20 @@ function SiteHeader({ waitlist }: { waitlist: boolean }) {
                 <NavLink
                   to={pagePath(page.id, language)}
                   onClick={close}
-                  className={({ isActive }) =>
-                    `block rounded-2xl px-2 py-3 font-medium hover:bg-base-200 ${current(isActive)}`
-                  }
+                  className={({ isActive }) => `${MENU_LINK} ${current(isActive)}`}
                 >
                   {pages[page.id]}
                 </NavLink>
               </li>
             ))}
             <li>
-              <Link
-                to={MARKETING_LINKS.signIn}
-                onClick={close}
-                className="block rounded-2xl px-3 py-3 font-medium hover:bg-base-200"
-              >
+              <Link to={MARKETING_LINKS.signIn} onClick={close} className={MENU_LINK}>
                 {words.signIn}
               </Link>
             </li>
             {waitlist && (
               <li>
-                <a
-                  href={MARKETING_LINKS.demo}
-                  onClick={close}
-                  className="block rounded-2xl px-3 py-3 font-medium hover:bg-base-200"
-                >
+                <a href={MARKETING_LINKS.demo} onClick={close} className={MENU_LINK}>
                   {words.demo}
                 </a>
               </li>
