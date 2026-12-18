@@ -102,7 +102,7 @@ export function PlannerHeader({
         add={canWrite && { label: t("add.label"), items: add }}
         {...section}
       />
-      <TabNav label={t("tabs.label")} tabs={tabs} accent={section?.accent} />
+      <TabNav label={t("tabs.label")} tabs={tabs} />
       {bar && <SearchFilterBar {...bar} />}
     </div>
   );
