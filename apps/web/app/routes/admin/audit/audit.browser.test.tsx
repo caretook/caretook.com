@@ -21,6 +21,7 @@ const STAFF_NAV = [
   "New group",
   "Waitlist",
   "Audit",
+  "Usage",
   "Settings",
   "Suppressions",
   "Apps",

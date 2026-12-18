@@ -66,6 +66,13 @@ export const ADMIN_SECTIONS: readonly AdminSection[] = [
     built: true,
   },
   {
+    id: "usage",
+    label: "Usage",
+    path: () => adminUrls.usage(),
+    capability: "usage.read",
+    built: true,
+  },
+  {
     id: "settings",
     label: "Settings",
     path: () => adminUrls.settings(),

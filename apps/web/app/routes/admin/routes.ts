@@ -9,6 +9,7 @@ export const adminRoutes: RouteConfigEntry[] = [
     route("admin/new-group", "routes/admin/new-group/route.tsx"),
     route("admin/waitlist", "routes/admin/waitlist/route.tsx"),
     route("admin/audit", "routes/admin/audit/route.tsx"),
+    route("admin/usage", "routes/admin/usage/route.tsx"),
     route("admin/users", "routes/admin/users/route.tsx"),
     route("admin/users/:userId", "routes/admin/user/route.tsx"),
     route("admin/reports", "routes/admin/reports/route.tsx"),
