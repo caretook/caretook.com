@@ -4,6 +4,7 @@ import { APP_API_SCOPE } from "@caretook/auth";
 import { isError, newError, userService } from "@caretook/data";
 import { z } from "zod";
 import { GROUP_ENDPOINTS } from "./groups";
+import { INVITE_ENDPOINTS } from "./invites";
 import { APP_API_IP_LIMIT, APP_API_RATE_LIMIT, perMinute } from "./limits";
 import { APP_API_BASE, callerOf, defineEndpoint } from "./table";
 
@@ -70,6 +71,7 @@ export const APP_ENDPOINTS: readonly AppEndpoint[] = [
     },
   }),
   ...GROUP_ENDPOINTS,
+  ...INVITE_ENDPOINTS,
 ];
 
 // ---------------------------------------------------------------------------

@@ -85,6 +85,8 @@ export type AppInviteEmail = {
   token: string;
   app: PublicRegisteredApp;
   senderName: string | null;
+  /** To a care group: its name as its members see it; else null. */
+  groupName: string | null;
 };
 
 /**
@@ -183,7 +185,9 @@ const mailInvite = async (
   if (!mail) return null;
   const senderName = await nameOf(invite.sentBy, tx);
   if (isError(senderName)) return senderName;
-  const queued = await mail({ invite, token, app, senderName }, tx);
+  const groupName = invite.groupId ? await groupDisplayName(invite.groupId, tx) : null;
+  if (isError(groupName)) return groupName;
+  const queued = await mail({ invite, token, app, senderName, groupName }, tx);
   if (isError(queued)) return queued;
   return queued.id;
 };

@@ -30,9 +30,9 @@ const hashed = (value: string) => createHash("sha256").update(value).digest("bas
 
 /**
  * Queues `appInvite` in the service's transaction, in the invitee's saved
- * language, else English. The idempotency key is `appInvite:<invite id>:<token hash>`.
+ * language, else English; an invite to a care group names it. The idempotency key is `appInvite:<invite id>:<token hash>`.
  */
-export const appInviteMailer: AppInviteMailer = ({ invite, token: raw, app, senderName }, tx) =>
+export const appInviteMailer: AppInviteMailer = ({ invite, token: raw, app, senderName, groupName }, tx) =>
   notify("appInvite", {
     to: invite.email,
     ...(invite.sentBy ? { actor: { id: invite.sentBy } } : {}),
@@ -41,6 +41,7 @@ export const appInviteMailer: AppInviteMailer = ({ invite, token: raw, app, send
       appSlug: app.slug,
       hasLogo: app.hasLogo,
       ...(senderName ? { inviterName: senderName } : {}),
+      ...(groupName ? { groupName } : {}),
       token: raw,
     },
     idempotencyKey: `appInvite:${invite.id}:${hashed(raw)}`,
