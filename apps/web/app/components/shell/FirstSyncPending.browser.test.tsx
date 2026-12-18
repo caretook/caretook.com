@@ -1,9 +1,12 @@
-import { afterEach, describe, expect, test } from "vitest";
-import { page } from "vitest/browser";
+import { afterEach, describe, expect, test, vi } from "vitest";
+import { page, userEvent } from "vitest/browser";
 
 import { renderInRouter, renderWithDevice } from "../../../test/device";
 import { TEST_GROUP } from "../../../test/fixtures";
 import { advanceStartup, resetStartup, STARTUP_BAR_LABEL, STARTUP_WORDS } from "~/lib/sync/startup";
+import { AppLoading } from "~/components/brand";
+import { PAGE_LOADING_SLOW_AFTER } from "~/components/ui";
+import { FIRST_SYNC_RECONNECT_AFTER_MS, FIRST_SYNC_RELOAD_AFTER_MS } from "~/lib/sync/firstSyncRecovery";
 import { FirstSyncPending } from "./index";
 
 // A new device's slow first sync (lib/sync/firstSync.ts) shows the frame's
@@ -11,7 +14,13 @@ import { FirstSyncPending } from "./index";
 // (B-957), keeping the hook the first-sync browser check watches; once the
 // first sync is done it reruns the loaders.
 
-afterEach(resetStartup);
+afterEach(() => {
+  vi.useRealTimers();
+  resetStartup();
+});
+
+const actions = () => ({ connected: () => true, reconnect: vi.fn(), mayReload: () => true, reload: vi.fn() });
+const mark = () => document.querySelector("main svg")!.getBoundingClientRect();
 
 const syncing = () => page.getByRole("status", { name: STARTUP_WORDS.sync });
 
@@ -51,5 +60,64 @@ describe("FirstSyncPending", () => {
       firstSyncDone: true,
     });
     await expect.poll(() => loads).toBeGreaterThanOrEqual(2);
+  });
+
+  // B-2845: the change from the start-up screen flashed.
+  test("it carries the start-up screen on: shown at once, the mark in the same place, the frame hidden until it's slow", async () => {
+    const start = await renderInRouter(<AppLoading />, { url: "/app" });
+    await expect.poll(() => document.querySelector("main svg")).not.toBeNull();
+    advanceStartup("sync", 1);
+    await expect.poll(() => document.querySelector("[data-loading-detail]")?.textContent).toBe("100%");
+    const before = mark();
+    await start.screen.unmount();
+
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    await renderInRouter(
+      <>
+        <header>The frame</header>
+        <FirstSyncPending actions={actions()} />
+      </>,
+      { url: "/app" },
+    );
+    const main = () => document.querySelector("main[data-first-sync-pending]")!;
+    await expect.poll(main).not.toBeNull();
+    expect(getComputedStyle(main()).animationName).toBe("none");
+    expect(getComputedStyle(main()).visibility).toBe("visible");
+    const frame = () => getComputedStyle(document.querySelector("header")!).visibility;
+    expect(frame()).toBe("hidden");
+    expect({ x: mark().x, y: mark().y }).toEqual({ x: before.x, y: before.y });
+
+    await vi.advanceTimersByTimeAsync(PAGE_LOADING_SLOW_AFTER);
+    await expect.poll(frame).toBe("visible");
+    expect({ x: mark().x, y: mark().y }).toEqual({ x: before.x, y: before.y });
+  });
+
+  test("stuck at 100%, it reconnects, then reloads; a download that moves starts the wait again", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const a = actions();
+    await renderInRouter(<FirstSyncPending actions={a} />, { url: "/app" });
+    await expect.element(syncing()).toBeInTheDocument();
+    await vi.advanceTimersByTimeAsync(FIRST_SYNC_RECONNECT_AFTER_MS - 1);
+    advanceStartup("sync", 1);
+    await expect.poll(() => document.querySelector("[data-loading-detail]")?.textContent).toBe("100%");
+    await vi.advanceTimersByTimeAsync(FIRST_SYNC_RECONNECT_AFTER_MS - 1);
+    expect(a.reconnect).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(a.reconnect).toHaveBeenCalledTimes(1);
+    expect(a.reload).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(FIRST_SYNC_RELOAD_AFTER_MS);
+    expect(a.reload).toHaveBeenCalledTimes(1);
+  });
+
+  test("once slow it offers Try again, which reloads", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const a = actions();
+    await renderInRouter(<FirstSyncPending actions={a} />, { url: "/app" });
+    await expect.element(syncing()).toBeInTheDocument();
+    const again = page.getByRole("button", { name: "Try again" });
+    await expect.element(again).not.toBeInTheDocument();
+    await vi.advanceTimersByTimeAsync(PAGE_LOADING_SLOW_AFTER);
+    await userEvent.click(again);
+    expect(a.reload).toHaveBeenCalledTimes(1);
   });
 });

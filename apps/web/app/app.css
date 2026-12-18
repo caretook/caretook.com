@@ -390,6 +390,23 @@ fieldset:disabled :is(.input, .select, .textarea) {
   }
 }
 
+/* The page loader standing in for the start-up screen (a first sync that
+   outlasts it, B-2845): that screen was already up, so this one shows at once
+   and hides the frame around it, and nobody sees the change (it flashed). Once
+   slow, the frame shows too, with its menus and the offline banner. */
+[data-page-loading-startup] {
+  animation: none;
+}
+[data-page-loading-startup="steady"] {
+  background-color: var(--color-base-200);
+}
+body:has([data-page-loading-startup="steady"]) {
+  visibility: hidden;
+  [data-page-loading-startup="steady"] {
+    visibility: visible;
+  }
+}
+
 /* The toast region (`ui/Toast`): bottom, centred. A small gap above the
    bottom edge and its safe area; on phones while the tab bar shows (group
    routes, no keyboard), that gap above the Jot circle, which rises

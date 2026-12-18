@@ -123,6 +123,11 @@ export type SyncDb = {
   userId: string;
   powersync: AbstractPowerSyncDatabase;
   drizzle: ReturnType<typeof wrapPowerSyncWithDrizzle<typeof drizzleSchema>>;
+  /**
+   * Drop the sync's connection and make it again, clearing nothing (the rows
+   * and the unsent changes stay). None on a copy that doesn't sync.
+   */
+  reconnect?: () => Promise<void>;
 };
 
 const writeOwner = (userId: string | null) => {
@@ -192,10 +197,14 @@ export const open = async (userId: string): Promise<SyncDb> => {
   await inTurn(() => takeFile(powersync, userId), FILE_TURN);
   const syncs = !testDatabase && powersyncUrl();
   if (!testDatabase && !syncs) console.warn("VITE_POWERSYNC_URL is not set: the timeline won't sync.");
+  const connect = () => powersync.connect(connectorFor(userId));
   holdCopy(powersync, userId, async () => {
-    if (syncs) await powersync.connect(connectorFor(userId));
+    if (syncs) await connect();
   });
-  return syncDb(userId, powersync);
+  const db = syncDb(userId, powersync);
+  // `connect` ends the connection there is first. Not for a tab whose file is someone else's by now.
+  if (syncs) db.reconnect = async () => void (isOthersCopy(userId) || (await connect()));
+  return db;
 };
 
 const syncDb = (userId: string, powersync: AbstractPowerSyncDatabase): SyncDb => ({

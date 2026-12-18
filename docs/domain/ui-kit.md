@@ -39,10 +39,10 @@ Rules, tests: [components](components.md).
 - `FormTabs` (`{ label, tabs: [{ id, label, panel, hasContent?, error?, icon?, count? }], defaultTab? }`): hidden panels stay mounted; Essentials first, Save outside it. Tabs show filled (`hasContent`) or errored (`error`, a native `invalid` or `aria-invalid` field on its panel); `revealField(form, field?)` shows a field's tab, focuses it (no field: the first `aria-invalid`); from a `useEffect` wrap it in `requestAnimationFrame` (its `flushSync` is ignored there). Long forms only.
 - `Message` (`{ tone, children }`): `error` `role="alert"`, else `status`; stays mounted empty.
 - `Notice` (`{ tone, icon?, action? }`): a soft alert, words in the tone's ink, its icon (or `icon`) and role (`role` overrides; `"none"` in a live region); `action`: `to` or `onAction`. `ref`: `useLostFocus(gone)`.
-- `EmptyState`: optional action; `icon`, `accent`: soft circle.
+- `EmptyState`: optional action; `icon`, `accent`: circle.
 - `toast({ message, action?, secondAction?, undo?, timeout?, nudge? })` → id, `dismissToast(id)`: newest 3 (1 `nudge`, small, alone); actions run once; 10 s, Undo 20 s (`null` stays), hover holds; `secondAction` ghost. Phones: room at the end (`--toast-height`).
 - `Loading` (`{ label, lines? }`): a spinner, or with `lines` a `Skeleton` (`aria-hidden`, `data-skeleton`).
-- `PageLoading` (`{ message, back? }`): `LoadingMark`, Go back, slow note at 10 s.
+- `PageLoading` (`{ message, back?, onRetry?, startup? }`): `LoadingMark`, slow at 10 s.
 - `Badge` (`{ tone, icon? }`): one size, soft (`badgeClass`; `neutral`: `--color-neutral-pill`); `neutral`, `primary`, `success`, `warning`, `danger`, `info`. **Status tones** (`STATUS_TONE`): current, now `primary`; past, stopped `neutral`; overdue `danger`; due soon `warning`; done `success`.
 - `SearchFilterBar`: search (`?q=`, `textFilter.ts`), Filter (the sheet), chips. It refills only when `?q=` changes; search-string changes go over `useLatestSearch()` (pending first). `Highlight` (`MARK_CLASS`).
 
