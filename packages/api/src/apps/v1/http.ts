@@ -45,6 +45,10 @@ export const APP_API_CODES = {
   notFound: { status: 404, message: "Not found" },
   methodNotAllowed: { status: 405, message: "Method not allowed" },
   managedInCaretook: { status: 409, message: "Owners' and admins' roles are changed in Caretook" },
+  groupLimitReached: {
+    status: 409,
+    message: "The person has started as many care groups as their plan allows",
+  },
   tooManyRequests: { status: 429, message: "Too many requests: wait and try again" },
   internal: { status: 500, message: "Something went wrong" },
 } as const;
@@ -60,6 +64,7 @@ export const APP_API_ERRORS: Partial<Record<ErrorCode, AppApiCode>> = {
   "appGroupService:notFound": "notFound",
   "appGroupService:managersOnly": "managersOnly",
   "appGroupService:managedInCaretook": "managedInCaretook",
+  "groupLimitService:atLimit": "groupLimitReached",
   "twoFactor:required": "twoFactorRequired",
 };
 
