@@ -183,8 +183,9 @@ export default function EditEntrySheet({ loaderData, params }: Route.ComponentPr
         </div>
       )}
       {!gone && (
-        <div className="border-base-300 mt-4 border-t pt-4" data-entry-edit-tags="">
+        <div className="mt-4" data-entry-edit-tags="">
           <QuickTags
+            look="row"
             target="entry"
             recordId={entry.id}
             label={entryLabel(entry)}

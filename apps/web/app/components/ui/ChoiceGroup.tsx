@@ -72,6 +72,8 @@ type Props<T extends string> = {
    * at least 44px high, six to a row (four on a very narrow phone).
    */
   layout?: "row" | "grid" | "scale";
+  /** A `scale`'s: shown in the grid's empty last cell, after the group (not one of its options). */
+  trailing?: ReactNode;
   /**
    * `lg`: easy mode's big buttons in large type; a `grid` of them is one
    * column when a label would wrap past two lines in half the width.
@@ -113,6 +115,7 @@ export function ChoiceGroup<T extends string>(props: Props<T>) {
     className = "",
     layout = "row",
     size = "md",
+    trailing,
     value,
     onChange,
     defaultValue,
@@ -128,6 +131,46 @@ export function ChoiceGroup<T extends string>(props: Props<T>) {
     layout === "grid" && size === "lg",
     JSON.stringify(options.map((option) => option.label)),
   );
+  const boxes = (
+    <div
+      ref={group}
+      role="radiogroup"
+      aria-labelledby={labelledBy ?? (label ? labelId : undefined)}
+      aria-invalid={control["aria-invalid"]}
+      aria-required={control["aria-required"]}
+      aria-describedby={control["aria-describedby"]}
+      tabIndex={error ? -1 : undefined}
+      className={GROUP[layout][size]}
+      data-layout={layout}
+    >
+      {options.map((option) => {
+        const radio = (
+          <input
+            key={option.value}
+            type="radio"
+            name={name}
+            value={option.value}
+            aria-label={option.label}
+            disabled={disabled}
+            {...(onChange
+              ? { checked: value === option.value, onChange: () => onChange(option.value) }
+              : { defaultChecked: defaultValue === option.value })}
+            className={boxed ? "absolute inset-0 cursor-pointer appearance-none opacity-0" : OPTION.row[size]}
+          />
+        );
+        return boxed ? (
+          <label key={option.value} className={OPTION[layout][size]}>
+            {radio}
+            <span aria-hidden="true" data-choice-text="" className="min-w-0">
+              {option.label}
+            </span>
+          </label>
+        ) : (
+          radio
+        );
+      })}
+    </div>
+  );
   return (
     <div className={`fieldset ${className}`}>
       {label && (
@@ -140,46 +183,19 @@ export function ChoiceGroup<T extends string>(props: Props<T>) {
           {help}
         </p>
       )}
-      <div
-        ref={group}
-        role="radiogroup"
-        aria-labelledby={labelledBy ?? (label ? labelId : undefined)}
-        aria-invalid={control["aria-invalid"]}
-        aria-required={control["aria-required"]}
-        aria-describedby={control["aria-describedby"]}
-        tabIndex={error ? -1 : undefined}
-        className={GROUP[layout][size]}
-        data-layout={layout}
-      >
-        {options.map((option) => {
-          const radio = (
-            <input
-              key={option.value}
-              type="radio"
-              name={name}
-              value={option.value}
-              aria-label={option.label}
-              disabled={disabled}
-              {...(onChange
-                ? { checked: value === option.value, onChange: () => onChange(option.value) }
-                : { defaultChecked: defaultValue === option.value })}
-              className={
-                boxed ? "absolute inset-0 cursor-pointer appearance-none opacity-0" : OPTION.row[size]
-              }
-            />
-          );
-          return boxed ? (
-            <label key={option.value} className={OPTION[layout][size]}>
-              {radio}
-              <span aria-hidden="true" data-choice-text="" className="min-w-0">
-                {option.label}
-              </span>
-            </label>
-          ) : (
-            radio
-          );
-        })}
-      </div>
+      {layout === "scale" && trailing ? (
+        <div className="relative">
+          {boxes}
+          {/* The same columns as the numbers, so the cell lines up with them; taps pass through the rest. */}
+          <div className={`${SCALE} pointer-events-none absolute inset-x-0 bottom-0`}>
+            <div className="pointer-events-auto col-start-[-2] flex min-h-11 items-center justify-center text-center">
+              {trailing}
+            </div>
+          </div>
+        </div>
+      ) : (
+        boxes
+      )}
       {error && (
         <p id={`${id}-error`} className={FIELD_ERROR}>
           {said(error)}

@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { SymptomDetails } from "@caretook/data/schema";
 
 import { useId, useRef, useState } from "react";
@@ -9,7 +10,7 @@ import { useText } from "~/lib/i18n/useText";
 import { useSymptomTypes } from "~/lib/timeline/symptomTypes.sync";
 
 /**
- * A symptom's own fields: what it is (required) and how bad, 0 to 10. The
+ * A symptom's own fields: what it is (required), `when`, and how bad, 0 to 10. The
  * name suggests the group's catalog as you type (a native `datalist`, from
  * the local copy), its active names only (an archived one still saves by
  * its exact name); any other name can still be typed.
@@ -18,11 +19,14 @@ export function SymptomFields({
   stored,
   nameError,
   resetKey,
+  when,
 }: {
   stored?: SymptomDetails;
   nameError?: string;
   /** Changes after each save that adds: the rating starts over (the form's own reset empties the name). */
   resetKey: number;
+  /** The form's When field. */
+  when: ReactNode;
 }) {
   const { id: groupId } = useGroup();
   const t = useText(timelineForms);
@@ -48,6 +52,7 @@ export function SymptomFields({
           <option key={type.id} value={type.name} />
         ))}
       </datalist>
+      {when}
       <Severity key={resetKey} stored={stored?.severity} />
     </div>
   );
@@ -81,16 +86,22 @@ function Severity({ stored }: { stored?: number | null }) {
         options={RATINGS}
         value={rating}
         onChange={setRating}
+        trailing={
+          rating === null ? (
+            <span className="text-muted text-xs leading-tight">{t("fields.notRated")}</span>
+          ) : (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="px-1"
+              aria-label={t("fields.clearRating")}
+              onClick={clear}
+            >
+              {t("fields.clear")}
+            </Button>
+          )
+        }
       />
-      <div className="flex min-h-8 flex-wrap items-center justify-end">
-        {rating === null ? (
-          <span className="text-muted text-sm">{t("fields.notRated")}</span>
-        ) : (
-          <Button variant="ghost" size="sm" className="-me-3 ms-auto" onClick={clear}>
-            {t("fields.clearRating")}
-          </Button>
-        )}
-      </div>
     </div>
   );
 }
