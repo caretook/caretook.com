@@ -588,7 +588,7 @@ describe("connectorGrantService.verify's queries", () => {
       redirectHost: "harbor.example.com",
       scope: "readWrite",
       consentVersion: CONNECTOR_CONSENT_VERSION,
-      consentedAt: new Date().toISOString(),
+      consentedAt: "2026-01-01T00:00:00.000Z",
       createdBy: system.authUser.id,
       updatedBy: system.authUser.id,
     });
