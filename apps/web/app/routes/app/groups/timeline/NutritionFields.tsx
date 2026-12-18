@@ -11,6 +11,9 @@ import { useWords } from "~/lib/i18n/useWords";
 import { amountInputValue, storedAmountName } from "./entryFormData";
 import { amountIssue, issueForIn } from "./formIssues";
 
+/** What each portion's box draws; its full words (`nutritionText`) name it. */
+const PORTION_SHORT: Partial<Record<Portion, string>> = { quarter: "¼", half: "½", threeQuarters: "¾" };
+
 type Item = NutritionDetails["item"];
 const ITEMS: readonly Item[] = ["food", "drink"];
 
@@ -61,8 +64,12 @@ export function NutritionFields({
           name="portion"
           label={t("fields.portion")}
           required
-          layout="grid"
-          options={PORTIONS.map((value) => ({ value, label: said(`portion.${value}`) }))}
+          layout="five"
+          options={PORTIONS.map((value) => ({
+            value,
+            label: said(`portion.${value}`),
+            short: value === "none" || value === "all" ? t(`portionBox.${value}`) : PORTION_SHORT[value],
+          }))}
           value={portion}
           onChange={setPortion}
           error={issueForIn(words, issues, "details.portion")}
