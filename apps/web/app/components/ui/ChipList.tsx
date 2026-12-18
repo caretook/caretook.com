@@ -23,8 +23,9 @@ export type ListChip = {
   onRemove?: () => void;
 };
 
+// A card's fill in light; in dark the neutral pill, lighter than any card (app.css).
 const CHIP =
-  "border-base-300 bg-base-100 inline-flex min-h-8 max-w-full items-center rounded-full border text-sm";
+  "border-base-300 bg-list-chip inline-flex min-h-8 max-w-full items-center rounded-full border text-sm";
 
 /**
  * A wrapping list of chips, named `label` (a `ul`). Unlike `ChipGroup`
