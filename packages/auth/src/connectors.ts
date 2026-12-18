@@ -34,7 +34,7 @@ import {
 //     token signed HS256 with the client's secret, and userinfo.
 //   - No session-backed client admin over HTTP: registration is the only way
 //     in for assistants, and a session on it is refused. Server side, staff
-//     who may manage registered apps create, update and rotate those apps'
+//     who may manage registered apps create, update, rotate and delete those apps'
 //     clients (registeredApps.ts, inside `asStaffClientCall`).
 
 /** Our consent page, which is also where the plugin sends a signed-out member. */
@@ -147,8 +147,11 @@ export const appIdentityClaims = ({ user }: ClaimsInfo) => ({
 /** The one owner of every registered app's client, so any staff member who may manage apps manages each. */
 export const APP_CLIENT_REFERENCE = "registered-apps";
 
-/** The client actions staff may take, server side only (the paths stay off over HTTP). */
-const STAFF_CLIENT_ACTIONS: readonly string[] = ["create", "update", "rotate"];
+/**
+ * The client actions staff may take, server side only (the paths stay off over
+ * HTTP). `delete` only takes back a client whose issue failed part way.
+ */
+const STAFF_CLIENT_ACTIONS: readonly string[] = ["create", "update", "rotate", "delete"];
 
 /**
  * Set only around registeredApps.ts's own calls into the plugin, so a staff
@@ -157,7 +160,7 @@ const STAFF_CLIENT_ACTIONS: readonly string[] = ["create", "update", "rotate"];
  */
 const staffClientCall = new AsyncLocalStorage<true>();
 
-/** Run `call` as a server-side staff client action (create, update, rotate, and linking a client to the API). */
+/** Run `call` as a server-side staff client action (create, update, rotate, delete, and linking a client to the API). */
 export const asStaffClientCall = <T>(call: () => Promise<T>) => staffClientCall.run(true, call);
 
 /** Whether the account behind live session `sessionId`, read through the user model, may manage registered apps. */

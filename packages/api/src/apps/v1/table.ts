@@ -14,12 +14,23 @@ export const APP_API_BASE = "/api/v1";
  */
 export type AppEndpointAccess = "public" | "token" | typeof APP_API_SCOPE;
 
-/** What a handler gets: the caller (null only for `public` rows), the path's ids, the table served, our origin. */
+/** A row's `userLimit` used up: the handler returns it, and the call is a 429 with `retry-after`. */
+export class UserLimitReached {
+  constructor(readonly retryAfter: number) {}
+}
+
+/**
+ * What a handler gets: the caller (null only for `public` rows), the path's
+ * ids, the table served, our origin, and `countUserLimit`, which counts the
+ * call against its row's `userLimit` (null while within it; nothing to count
+ * for a row without one).
+ */
 export type AppCallContext = {
   caller: AppCaller | null;
   params: Readonly<Record<string, string>>;
   endpoints: readonly AppEndpoint[];
   origin: string;
+  countUserLimit: () => Promise<UserLimitReached | null>;
 };
 
 /** One row of the table. Path ids are written `{name}` and are always UUIDs. */
@@ -39,11 +50,16 @@ export type AppEndpoint<I extends z.ZodType = z.ZodType, O extends z.ZodType = z
   /**
    * A per-person count (rateLimit.ts's USER_LIMITS) the call also counts
    * against, shared with Caretook's own calls of its kind; past it, a 429.
+   * The handler counts it (`ctx.countUserLimit()`) once the call has passed
+   * its checks, just before it acts, so a refused call uses none of it.
    */
   userLimit?: Exclude<UserLimitName, "default">;
   /** `Cache-Control` on a success; else `no-store`. */
   cacheControl?: string;
-  handler: (input: z.output<I>, ctx: AppCallContext) => Promise<z.input<O> | AppError | null>;
+  handler: (
+    input: z.output<I>,
+    ctx: AppCallContext,
+  ) => Promise<z.input<O> | AppError | UserLimitReached | null>;
 };
 
 /** Keeps a row's input and output types through to its handler. */
