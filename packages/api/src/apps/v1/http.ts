@@ -1,9 +1,9 @@
-import type { AppError, ValidateToken } from "@caretook/data";
+import type { ERRORS, ValidateToken } from "@caretook/data";
 import type { RateLimiter } from "../../rateLimit";
 import type { AppEndpoint } from "./endpoints";
 
 import { APP_API_SCOPE, clientIpKey } from "@caretook/auth";
-import { appCallerService, ERRORS, isError, logError } from "@caretook/data";
+import { appCallerService, isError, logError } from "@caretook/data";
 import { createRateLimiter, defaultStore } from "../../rateLimit";
 import { APP_API_BASE, APP_ENDPOINTS, pathParams } from "./endpoints";
 
@@ -213,8 +213,8 @@ export const createAppApiHandler = ({
       return failure("internal");
     }
     if (isError(result)) {
-      const appError = result as AppError;
-      const code = APP_API_ERRORS[appError.code as ErrorCode];
+      const appError = result;
+      const code = APP_API_ERRORS[appError.code];
       if (!code || code === "internal") {
         logError("api: unmapped error", appError, fields);
         return failure("internal");
