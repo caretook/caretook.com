@@ -12,3 +12,4 @@ export * from "./demoAccount";
 export * from "./limits";
 export * from "./staffEmails";
 export * from "./host";
+export * from "./terms";
