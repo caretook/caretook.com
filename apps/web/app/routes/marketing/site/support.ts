@@ -2,10 +2,22 @@ import type { Language } from "@caretook/data/language";
 
 import { useRouteLoaderData } from "react-router";
 
-/** `SUPPORT_PAYMENT_LINK` as the site uses it: trimmed, `null` when there is none or it isn't an https URL. */
+// Loaders read the link on every request: a malformed value is reported once per process.
+let warnedMalformed = false;
+
+/**
+ * `SUPPORT_PAYMENT_LINK` as the site uses it: trimmed, `null` when there is none or it isn't an https URL.
+ * A set value that isn't one warns once (never the value itself), so a local `.env` typo isn't silent.
+ */
 export const readSupportLink = (value: string | undefined): string | null => {
   const link = value?.trim();
-  return link && URL.canParse(link) && new URL(link).protocol === "https:" ? link : null;
+  if (!link) return null;
+  if (URL.canParse(link) && new URL(link).protocol === "https:") return link;
+  if (!warnedMalformed) {
+    warnedMalformed = true;
+    console.warn("SUPPORT_PAYMENT_LINK is set but isn't an https URL; the Support link is hidden.");
+  }
+  return null;
 };
 
 /** The `marketing` layout's support link; `null` when unset or outside the site's frame. */
