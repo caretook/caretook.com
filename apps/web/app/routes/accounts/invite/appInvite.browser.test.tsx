@@ -2,6 +2,7 @@ import type { DeviceRoute } from "../../../../test/device";
 import type { SessionUser } from "~/lib/auth/session";
 
 import { auth } from "@caretook/data/i18n";
+import { INVITE_TTL_DAYS } from "@caretook/data/schema";
 import { describe, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { apiCalls, refusal } from "../../../../test/api";
@@ -223,6 +224,10 @@ test("an expired, cancelled or used link says so and names nobody", async () => 
     expect(document.querySelector("[data-invite-form]")).toBeNull();
     expect(document.querySelector("[data-app-brand]")).toBeNull();
     expect(document.querySelector("main")?.textContent).not.toMatch(/Harbor|Sam Okafor|example\.com/);
+    expect(document.querySelector("main")?.textContent).not.toContain("{{");
+    // An expired one says how long invites work for: the lifetime it expired by.
+    if (state === "expired")
+      expect(document.querySelector("main")?.textContent).toContain(String(INVITE_TTL_DAYS));
     await device.screen.unmount();
   }
 });

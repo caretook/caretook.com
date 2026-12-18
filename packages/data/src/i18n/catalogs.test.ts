@@ -3,6 +3,7 @@ import type { Review, Text } from "./namespace";
 import { describe, expect, it } from "vitest";
 import { MAX_FILE_SIZE_TEXT } from "../domain/documents/fileLimit";
 import { LANGUAGES } from "../db/schema/app-shell/language";
+import { INVITE_TTL_DAYS } from "../db/schema/care-groups/inviteRules";
 import { ENGLISH, serverText, TRANSLATIONS } from "./server";
 
 /** Every entry by its dotted key. */
@@ -104,6 +105,37 @@ describe("an instance", () => {
     ).toThrow("no.such.key");
     // @ts-expect-error -- not a key: the catalogs' types refuse it
     expect(serverText("en").t("no.such.key", { ns: "auth" })).toBe("no.such.key");
+  });
+});
+
+describe("the invite lifetime in the invite wording", () => {
+  // Each says how long an invite works for: the number comes from the caller, never the catalog.
+  const KEYS = [
+    ["auth", "appInvite.closed.expired.message"],
+    ["auth", "appInvites.intro"],
+    ["emails", "groupInvite.footer"],
+    ["emails", "appInvite.footer"],
+    ["emails", "ownerInvite.footer"],
+    ["joining", "invite.closed.expired.message"],
+    ["members", "invite.intro"],
+  ] as const;
+
+  it.each([["en", ENGLISH] as const, ...Object.entries(TRANSLATIONS)])(
+    "takes {{days}} in %s",
+    (_, namespaces) => {
+      for (const [ns, key] of KEYS) {
+        const text = flat(namespaces.find((n) => n.ns === ns)?.text ?? {})[key];
+        expect(text, `${ns}:${key}`).toContain("{{days}}");
+        expect(text, `${ns}:${key}`).not.toMatch(/\d/);
+      }
+    },
+  );
+
+  it.each(LANGUAGES)("says the invite lifetime in %s", (language) => {
+    const text = serverText(language, { throwOnMissing: true });
+    expect(text.t("invite.intro", { ns: "members", days: INVITE_TTL_DAYS })).toContain(
+      String(INVITE_TTL_DAYS),
+    );
   });
 });
 

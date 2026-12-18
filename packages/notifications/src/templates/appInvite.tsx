@@ -1,4 +1,5 @@
 import { emails } from "@caretook/data/i18n/server";
+import { INVITE_TTL_DAYS } from "@caretook/data/schema";
 import { z } from "zod";
 import { defineNotification } from "../define";
 import { greeting, tokenZ } from "./appPath";
@@ -39,7 +40,7 @@ export const appInvite = defineNotification({
             {inviter ? t("appInvite.body", { ...names, inviter }) : t("appInvite.bodyNoInviter", names)}
           </Paragraph>
           <ButtonLink href={href}>{t("appInvite.button")}</ButtonLink>
-          <Muted>{t("appInvite.footer", names)}</Muted>
+          <Muted>{t("appInvite.footer", { ...names, days: INVITE_TTL_DAYS })}</Muted>
         </EmailLayout>
       ),
     };

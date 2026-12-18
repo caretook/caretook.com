@@ -62,7 +62,7 @@ export const members = defineNamespace("members", {
     unavailable: "Email invites aren't available right now.",
     sent: "Invitation sent to {{email}}.",
     title: "Invite by email",
-    intro: "We'll email them a link that works for 7 days, with that address only.",
+    intro: "We'll email them a link that works for {{days}} days, with that address only.",
     email: "Email",
     language: "Their language",
     languageHelp:
