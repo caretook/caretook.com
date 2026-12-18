@@ -113,7 +113,7 @@ function HomePage() {
           <h2 id={`${words.price.id}-heading`} className={HEADING}>
             {words.price.heading}
           </h2>
-          <p className="my-4 leading-[1.6]">{words.price.body}</p>
+          <p className="my-4 leading-[1.6] text-pretty">{words.price.body}</p>
         </div>
         <CtaPair
           primary={words.hero.primary}
