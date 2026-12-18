@@ -288,6 +288,23 @@ describe("the header's current page and the footer's groups", () => {
     expect(listLinks(legal.element()).at(-1)).toEqual(["Accessibility", "/accessibility"]);
   });
 
+  test.each([
+    ["/", layoutContent, "/support"],
+    ["/es", layoutContentEs, "/es/support"],
+  ])("%s lists the support page in the footer only with a support link", async (path, content, href) => {
+    const site = async (supportLink: string | null) => {
+      const device = await openMarketing(path, { supportLink });
+      const nav = device.screen.getByRole("navigation", { name: content.footer.siteNavLabel });
+      await expect.element(nav).toBeVisible();
+      const links = listLinks(nav.element());
+      await device.screen.unmount();
+      return links;
+    };
+    const entry = [content.pages.support, href];
+    expect(await site("https://buy.stripe.com/test_fictional")).toContainEqual(entry);
+    expect((await site(null)).map(([, to]) => to)).not.toContain(href);
+  });
+
   test("the header is blurred and see-through, and opaque with no blur under reduced transparency", async () => {
     const { screen } = await openMarketing("/");
     const header = screen.getByRole("banner").element();
