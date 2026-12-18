@@ -4,6 +4,7 @@ import { FullLogo } from "~/components/brand";
 import { BAND_ALT, CONTAINER } from "../sections/look";
 import { useSiteLanguage } from "../site/language";
 import { MARKETING_LINKS, MARKETING_PAGES, pagePath } from "../site/pages";
+import { useSupportLink } from "../site/support";
 import { DemoLogos } from "./DemoLogos";
 import { FRAME_WORDS } from "./frameWords";
 
@@ -51,9 +52,14 @@ function DemoFooter() {
   );
 }
 
-/** The footer, in the page's language; a page not written in it is linked at its English address. */
+/**
+ * The footer, in the page's language; a page not written in it is linked at its English address.
+ * The support page is listed only when the site has a support link.
+ */
 function SiteFooter() {
   const language = useSiteLanguage();
+  const supportLink = useSupportLink();
+  const sitePages = supportLink ? SITE_PAGES : SITE_PAGES.filter((p) => p.id !== "support");
   const { footer: words, pages } = FRAME_WORDS[language];
   return (
     <footer className={`border-t border-base-300 ${BAND_ALT}`}>
@@ -65,7 +71,7 @@ function SiteFooter() {
         <nav aria-label={words.siteNavLabel}>
           <h2 className="font-semibold text-primary-ink">{words.siteHeading}</h2>
           <ul className="mt-2 space-y-1 text-base leading-[1.8]">
-            {SITE_PAGES.map((page) => (
+            {sitePages.map((page) => (
               <li key={page.id}>
                 <Link to={pagePath(page.id, language)} className={linkClass}>
                   {pages[page.id]}
