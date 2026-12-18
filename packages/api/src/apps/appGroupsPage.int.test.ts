@@ -1,16 +1,15 @@
-import type { AppClientIssuer, AuthUser } from "@caretook/data";
+import type { AuthUser } from "@caretook/data";
 
 import {
   appGroupService,
   appSettingSchema,
   appSettingService,
   getDb,
-  oauthClientSchema,
   registeredAppService,
 } from "@caretook/data";
 import { randomUUID } from "node:crypto";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
-import { createGroup, createUser, createWorld, ok } from "../../../data/test/fixtures";
+import { createGroup, createUser, createWorld, fakeAppIssuer, ok } from "../../../data/test/fixtures";
 import { TEST_ORIGIN } from "../connectors/testing";
 import { appGroupsPath, loadAppGroups, submitAppGroups } from "./appGroupsPage";
 
@@ -21,18 +20,7 @@ import { appGroupsPath, loadAppGroups, submitAppGroups } from "./appGroupsPage";
 
 const HOME = "https://harbor.example.com";
 
-const issuer: AppClientIssuer = {
-  issue: async ({ name, redirectUris }) => {
-    const clientId = `app-${randomUUID()}`;
-    await getDb()
-      .insert(oauthClientSchema)
-      .values({ clientId, name, redirectUris, scopes: ["openid", "profile", "email"] });
-    return { clientId, clientSecret: `secret-${randomUUID()}` };
-  },
-  rotate: () => Promise.resolve({ clientSecret: "unused" }),
-  setDisabled: () => Promise.resolve(null),
-  update: () => Promise.resolve(null),
-};
+const { issuer } = fakeAppIssuer();
 
 let staff: Awaited<ReturnType<typeof createUser>>;
 

@@ -1,13 +1,12 @@
-import type { AppClientIssuer } from "./registeredAppService";
 import type { AppInviteEmail, AppInviteMailer } from "./appInviteService";
 
 import { randomUUID } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
-import { createUser, ok, system } from "../../test/fixtures";
+import { createUser, ok, system, fakeAppIssuer } from "../../test/fixtures";
 import { racing } from "../../test/racing";
 import { getDb, withTransaction } from "../db";
-import { appInviteDaySchema, appInviteSchema, appSettingSchema, oauthClientSchema } from "../db/schema";
+import { appInviteDaySchema, appInviteSchema, appSettingSchema } from "../db/schema";
 import { isError, newError } from "../errors";
 import * as accountDeletionService from "./accountDeletionService";
 import * as appInviteService from "./appInviteService";
@@ -18,18 +17,7 @@ import * as userService from "./userService";
 // Invites by email to a Caretook account in an app's name: what the record
 // keeps, who may send, the daily limit, the switch and the one accept step.
 
-const issuer: AppClientIssuer = {
-  issue: async ({ name, redirectUris }) => {
-    const clientId = `app-${randomUUID()}`;
-    await getDb()
-      .insert(oauthClientSchema)
-      .values({ clientId, name, redirectUris, scopes: ["openid", "profile", "email"] });
-    return { clientId, clientSecret: `secret-${randomUUID()}` };
-  },
-  rotate: () => Promise.resolve({ clientSecret: "unused" }),
-  setDisabled: () => Promise.resolve(null),
-  update: () => Promise.resolve(null),
-};
+const { issuer } = fakeAppIssuer();
 
 const codeOf = (res: unknown) => (isError(res) ? res.code : null);
 

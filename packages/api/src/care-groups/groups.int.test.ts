@@ -1,4 +1,3 @@
-import type { AppClientIssuer } from "@caretook/data";
 import type { AuthUserLookup } from "../procedures";
 
 import {
@@ -23,7 +22,7 @@ import {
 import { setBackgroundRunner, sharedMemorySender } from "@caretook/notifications";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
-import { createGroup, createUser, ok } from "../../../data/test/fixtures";
+import { acceptAppTerms, createGroup, createUser, fakeAppIssuer, ok } from "../../../data/test/fixtures";
 import { createRpcHandler } from "../handler";
 import { clientFor, codesOf } from "../testing";
 import { LEGAL_VERSIONS } from "@caretook/data/domain";
@@ -113,20 +112,7 @@ describe("careGroup.create for someone who owes Caretook's terms", () => {
   /** Plain SQL on the test database. */
   const sql = (text: string, values: unknown[]) => getDb().$client.query(text, values);
 
-  const issuer: AppClientIssuer = {
-    issue: async ({ name, redirectUris }) => {
-      const clientId = `app-${randomUUID()}`;
-      await sql("INSERT INTO oauth_client (client_id, name, redirect_uris) VALUES ($1, $2, $3)", [
-        clientId,
-        name,
-        redirectUris,
-      ]);
-      return { clientId, clientSecret: `secret-${randomUUID()}` };
-    },
-    rotate: () => Promise.resolve({ clientSecret: "unused" }),
-    setDisabled: () => Promise.resolve(null),
-    update: () => Promise.resolve(null),
-  };
+  const { issuer } = fakeAppIssuer();
 
   /** A person with one acceptance of a fictional app's terms: made at sign-up, or by signing in to it. */
   const withAppAcceptance = async (label: string, atSignUp: boolean) => {
@@ -147,10 +133,7 @@ describe("careGroup.create for someone who owes Caretook's terms", () => {
       ),
     );
     const person = await createUser(label);
-    await sql(
-      "INSERT INTO registered_app_acceptance (user_id, app_id, terms_version, at_sign_up) VALUES ($1, $2, 1, $3)",
-      [person.user.id, app.id, atSignUp],
-    );
+    await acceptAppTerms(person.user.id, app.id, atSignUp);
     return { ...person, api: clientFor(person.ctx.authUser) };
   };
 

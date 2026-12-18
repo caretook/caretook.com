@@ -3,7 +3,7 @@ import type { AppClientIssuer } from "./registeredAppService";
 import { randomUUID } from "node:crypto";
 import { eq, inArray, sql } from "drizzle-orm";
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { createUser, ok } from "../../test/fixtures";
+import { createUser, fakeAppIssuer, ok } from "../../test/fixtures";
 import { getDb } from "../db";
 import { adminAuditLogSchema, oauthClientSchema, oauthConsentSchema } from "../db/schema";
 import { isError, newError } from "../errors";
@@ -27,48 +27,7 @@ const CREATED = new Date("2026-01-15T12:00:00Z");
 
 const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
 
-const fakeIssuer = () => {
-  const calls = {
-    issue: 0,
-    rotate: 0,
-    setDisabled: [] as boolean[],
-    update: [] as Parameters<AppClientIssuer["update"]>[1][],
-  };
-  const issuer: AppClientIssuer = {
-    issue: async ({ name, homeUrl, redirectUris }) => {
-      calls.issue++;
-      const clientId = `app-${randomUUID()}`;
-      await getDb()
-        .insert(oauthClientSchema)
-        .values({
-          clientId,
-          name,
-          uri: homeUrl,
-          redirectUris,
-          scopes: ["openid", "profile", "email"],
-          createdAt: CREATED,
-        });
-      return { clientId, clientSecret: `secret-${randomUUID()}` };
-    },
-    rotate: () => {
-      calls.rotate++;
-      return Promise.resolve({ clientSecret: `secret-${randomUUID()}` });
-    },
-    setDisabled: (_clientId, disabled) => {
-      calls.setDisabled.push(disabled);
-      return Promise.resolve(null);
-    },
-    update: async (clientId, change) => {
-      calls.update.push(change);
-      await getDb()
-        .update(oauthClientSchema)
-        .set({ name: change.name, uri: change.homeUrl, redirectUris: change.redirectUris })
-        .where(eq(oauthClientSchema.clientId, clientId));
-      return null;
-    },
-  };
-  return { issuer, calls };
-};
+const fakeIssuer = () => fakeAppIssuer({ createdAt: CREATED });
 
 /** As `fakeIssuer`, but every change writes the client row on its own connection, as the sign-in server does. */
 const clientIssuer = () => {
