@@ -136,7 +136,7 @@ export function createRecorder({
 }
 
 /** A refusal worth sending again: rate-limited, signed out, or the server failing. */
-const retries = (e: ORPCError<string, unknown>) => e.status === 429 || e.status === 401 || e.status >= 500;
+const retries = (status: number) => status === 429 || status === 401 || status >= 500;
 
 /** One batch through `usage.record`, as the signed-in `userId`. */
 export const sendUsage =
@@ -152,7 +152,7 @@ export const sendUsage =
       return outcome;
     } catch (e) {
       if (isNetworkError(e)) return "retry";
-      if (e instanceof ORPCError) return retries(e) ? "retry" : "drop";
+      if (e instanceof ORPCError) return retries(e.status) ? "retry" : "drop";
       return "retry";
     }
   };
