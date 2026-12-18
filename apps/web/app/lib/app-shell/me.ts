@@ -223,6 +223,12 @@ const publish = (userId: string): MySettings => {
 const answered = new Set<string>();
 
 /**
+ * Whether the terms are owed, as the server last answered on this page, for
+ * storage that can't keep the cache (B-2664): `termsOwed` counts it then.
+ */
+const termsHeard = new Map<string, boolean>();
+
+/**
  * Whether this device knows the user's settings: the server has answered
  * here, now or on an earlier visit, and its copy is in the cache. Until then
  * `cachedSettings` is defaults with this device's pending changes on top. An
@@ -488,7 +494,9 @@ const refresh = async (request: Request, userId: string, sends: boolean) => {
       ...("hasContactDetails" in me && { hasContactDetails: me.hasContactDetails }),
       ...("termsDue" in me && { termsDue: me.termsDue }),
     };
-    cacheSettings(userId, merge(copy, read.landed));
+    const kept = merge(copy, read.landed);
+    if (kept.termsDue !== undefined) termsHeard.set(userId, kept.termsDue);
+    cacheSettings(userId, kept);
     markKnown(userId);
     return "refreshed";
   } catch (e) {
@@ -520,6 +528,7 @@ const sharedRefresh = (request: Request, userId: string, sends: boolean) => {
  * device that doesn't know their settings yet, it waits for the refresh in
  * flight (`startSettings`, a loader's), at most `NETWORK_ANSWER_MS` from
  * when it began. False with no answer, or from a server that doesn't say.
+ * When storage can't keep the answer, the one this page heard counts.
  */
 export const termsOwed = async (userId: string): Promise<boolean> => {
   const inflight = settingsKnown(userId) ? undefined : refreshing.get(userId);
@@ -531,7 +540,8 @@ export const termsOwed = async (userId: string): Promise<boolean> => {
       () => undefined,
     );
   }
-  return settingsKnown(userId) && readCache(userId)?.termsDue === true;
+  if (settingsKnown(userId)) return readCache(userId)?.termsDue === true;
+  return termsHeard.get(userId) === true;
 };
 
 /**
@@ -542,6 +552,7 @@ export const termsOwed = async (userId: string): Promise<boolean> => {
 export const termsAgreed = (userId: string) => {
   const read = reading.get(userId);
   if (read) read.landed = { ...read.landed, termsDue: false };
+  if (termsHeard.has(userId)) termsHeard.set(userId, false);
   if (readCache(userId)?.termsDue) cacheSettings(userId, { termsDue: false });
 };
 
@@ -639,6 +650,7 @@ export const forgetSettings = () => {
   reading.clear();
   earlyAt.clear();
   answered.clear();
+  termsHeard.clear();
   published.clear();
   snapshots.clear();
   installTipDismissed.clear();

@@ -64,12 +64,34 @@ describe("flagOn", () => {
     expect(flagsTestable("production")).toBe(false);
     expect(flagsTestable(" demo ")).toBe(false);
   });
+
+  it("counts an unset APP_ENV as production in a native release build only", () => {
+    vi.stubEnv("BUILD_TARGET", "native");
+    vi.stubEnv("DEV", false);
+    expect(flagsTestable(undefined)).toBe(false);
+    expect(flagOn(REGISTRY, "newThing", undefined, { newThing: true })).toBe(false);
+    vi.stubEnv("DEV", true);
+    expect(flagsTestable(undefined)).toBe(true);
+    vi.stubEnv("BUILD_TARGET", "web");
+    vi.stubEnv("DEV", false);
+    expect(flagsTestable(undefined)).toBe(true);
+  });
 });
 
 describe("overrides in storage", () => {
   it.each(["{nope", "[true]", "null"])("reads malformed or non-object %s as none, with a trace", (value) => {
     expect(parseOverrides(value)).toEqual({});
     expect(warn).toHaveBeenCalledWith(expect.stringContaining(FLAGS_KEY), expect.anything());
+  });
+
+  it("warns once per malformed stored value, again for a new one", () => {
+    store.set(FLAGS_KEY, "{once");
+    expect(readOverrides()).toEqual({});
+    expect(readOverrides()).toEqual({});
+    expect(warn).toHaveBeenCalledTimes(1);
+    store.set(FLAGS_KEY, "{again");
+    expect(readOverrides()).toEqual({});
+    expect(warn).toHaveBeenCalledTimes(2);
   });
 
   it("reads nothing stored as none, quietly, and keeps only boolean entries", () => {

@@ -1205,6 +1205,38 @@ describe("read tools", { timeout: 60_000 }, () => {
     }
   });
 
+  it("event places: a member's shared address picked as a place goes out as their name, in the timeline and upcoming (B-2592)", async () => {
+    const handler = handlerAt();
+    const w = await world();
+    ok(await userContactService.update(w.caretaker.ctx, { address: "22 Maple Ave\nEugene, OR 97401" }));
+    ok(await memberSharingService.update(w.caretaker.ctx, w.group.id, { sharedFields: ["address"] }));
+    const places = {
+      // As the place picker saves a member's address: "Name, address" on one line.
+      "Lunch at Cara's": "caretaker, 22 Maple Ave, Eugene, OR 97401",
+      Checkup: "Oak Clinic, 12 Birch Lane",
+    };
+    let hours = 10;
+    for (const [title, place] of Object.entries(places))
+      ok(
+        await addEntry(w.owner.ctx, w.group.id, {
+          kind: "event",
+          title,
+          occurredAt: hoursAhead((hours += 10)),
+          place,
+        }),
+      );
+    const expected = { "Lunch at Cara's": "caretaker", Checkup: "Oak Clinic, 12 Birch Lane" };
+
+    const token = await w.connect(w.viewer);
+    const timeline = await callTool(handler, token, "list_timeline");
+    const upcoming = await callTool(handler, token, "upcoming");
+    const placeOf = (items: { title: string | null; place: string | null }[]) =>
+      Object.fromEntries(items.map((i) => [i.title ?? "", i.place] as const));
+    for (const result of [timeline, upcoming]) expect(JSON.stringify(result)).not.toContain("Maple");
+    expect(placeOf(timeline.structuredContent.entries as never)).toEqual(expected);
+    expect(placeOf(upcoming.structuredContent.items as never)).toEqual(expected);
+  });
+
   it("withoutHomeAddress: a group with no recipient row gives places unchanged to a member, not-found to a non-member (B-2595)", async () => {
     const w = await world();
     const outsider = await createUser("outsider");
