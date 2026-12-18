@@ -4,7 +4,7 @@ import type { ServiceContext } from "./types";
 
 import { isWriterRole, SYSTEM_USER } from "../constants";
 import { isUniqueRefusal, withTransaction } from "../db";
-import { isError, newError } from "../errors";
+import { atIndex, isError, newError } from "../errors";
 import { careGroupMemberModel, connectorImportKeyModel } from "../models";
 import { rejectError } from "../permissions";
 
@@ -51,11 +51,6 @@ export type ImportOptions<T extends ImportItem> = {
 
 const keyOf = (kind: ConnectorImportKind, externalId: string) => `${kind}\u0000${externalId}`;
 
-const at = (error: AppError, index: number | null): AppError => {
-  error.meta = { ...error.meta, index };
-  return error;
-};
-
 /**
  * Import `items` into `groupId` as the member in `ctx`, in one transaction.
  * Refused as a whole (`meta.index` null) unless the member may write there.
@@ -71,15 +66,15 @@ export const importEach = <T extends ImportItem>(
   { write, isLive }: ImportOptions<T>,
 ): Promise<ImportAnswer[] | AppError> =>
   withTransaction(async (tx) => {
-    if (!ctx.authUser) return at(rejectError(ctx.authUser), null);
+    if (!ctx.authUser) return atIndex(rejectError(ctx.authUser), null);
     const role = await careGroupMemberModel.getRole(groupId, ctx.authUser.id, { tx });
     if (isError(role)) return role;
-    if (!isWriterRole(role)) return at(rejectError(ctx.authUser), null);
+    if (!isWriterRole(role)) return atIndex(rejectError(ctx.authUser), null);
 
     const txCtx = { authUser: ctx.authUser, tx };
     const answers: ImportAnswer[] = items.map(({ kind, externalId, error }, index) =>
       error
-        ? { index, kind, externalId, outcome: "refused", error: at(error, index) }
+        ? { index, kind, externalId, outcome: "refused", error: atIndex(error, index) }
         : { index, kind, externalId, outcome: "added" },
     );
     const open = answers.filter((a) => a.outcome !== "refused");
@@ -161,7 +156,7 @@ export const importEach = <T extends ImportItem>(
       }
       if (refusal) {
         a.outcome = "refused";
-        a.error = at(refusal, a.index);
+        a.error = atIndex(refusal, a.index);
         continue;
       }
       if (!isUniqueRefusal(written, [connectorImportKeyModel.UNIQUE_KEY])) return written;

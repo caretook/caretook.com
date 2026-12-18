@@ -52,7 +52,8 @@ type Warn = (kind: string, message: string, error?: unknown) => void;
 /**
  * A console trace for a failure recording swallows: once per kind for the
  * warner's life (a page load's recorder or sender), so a failing send every
- * `USAGE_FLUSH_MS` doesn't fill the console. Never field values or typed text.
+ * `USAGE_FLUSH_MS` doesn't fill the console; a kind that must show each time
+ * carries a count. Never field values or typed text.
  * `info` for what's expected (no connection), so it isn't a warning (B-2775).
  */
 const warner = (level: "warn" | "info" = "warn"): Warn => {
@@ -116,6 +117,8 @@ export function createRecorder({
   // The wait after the last retry (0: none in a row), from when that send began.
   let retryGap = 0;
   let retryFrom = 0;
+  // Each drop is its own trace (a refused batch leaves the queue, so they can't repeat forever).
+  let drops = 0;
 
   // Other tabs for the user share the key: a write keeps their stored, unsent
   // events (oldest first) along with this one's, so closing a tab loses none.
@@ -176,7 +179,10 @@ export function createRecorder({
         return;
       }
       retryGap = 0;
-      if (outcome === "drop") warn("drop", `dropped ${batch.length} event(s) the server refused`);
+      if (outcome === "drop") {
+        drops += 1;
+        warn(`drop:${drops}`, `dropped ${batch.length} event(s) the server refused (drop ${drops})`);
+      }
       for (const event of batch) done.add(event.id);
       queue = queue.filter((event) => !done.has(event.id));
       save();
@@ -194,8 +200,9 @@ export function createRecorder({
     queue = [];
     try {
       storage?.removeItem(key);
-    } catch {
-      // Storage unavailable: nothing was kept there.
+    } catch (error) {
+      // Storage refusing: the stored queue may stay.
+      warn("forget", `couldn't remove ${key}`, error);
     }
   };
 
@@ -229,7 +236,11 @@ export const sendUsage = (userId: string): UsageSend => {
         .record({ events }, { signal: abort.signal, context: { forUser: userId } })
         .then(() => "sent" as const);
       const outcome = await withTimeout(answer, SEND_ANSWER_MS, () => "retry" as const);
-      if (outcome === "retry") abort.abort();
+      if (outcome === "retry") {
+        abort.abort();
+        // An unanswered send reads as a slow or missing connection: an info line.
+        note("timeout", `the send went unanswered for ${SEND_ANSWER_MS / 1000} s; retrying later`);
+      }
       return outcome;
     } catch (e) {
       // `isNetworkError` reads any TypeError as no connection; the trace names it, so another shows.
@@ -253,7 +264,7 @@ export const sendUsage = (userId: string): UsageSend => {
   };
 };
 
-const browserStorage = (): UsageStorage | undefined => {
+const browserStorage = (): Storage | undefined => {
   try {
     return typeof localStorage === "undefined" ? undefined : localStorage;
   } catch {
@@ -302,9 +313,13 @@ export const track: Recorder["track"] = (name, fields, groupId) => started?.trac
 /** Forgets every user's queue on this device, and the started recorder's. */
 export function forgetUsageQueue() {
   started?.forget();
+  // No storage (a server render): nothing was kept there.
+  const storage = browserStorage();
+  if (storage === undefined) return;
   try {
-    for (const key of Object.keys(localStorage)) if (key.startsWith(KEY_PREFIX)) localStorage.removeItem(key);
-  } catch {
-    // Storage unavailable: nothing was kept there.
+    for (const key of Object.keys(storage)) if (key.startsWith(KEY_PREFIX)) storage.removeItem(key);
+  } catch (error) {
+    // Storage refusing: the stored queues may stay.
+    warner()("forget", "couldn't remove the stored usage queues", error);
   }
 }
