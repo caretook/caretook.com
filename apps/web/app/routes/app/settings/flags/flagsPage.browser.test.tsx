@@ -24,7 +24,14 @@ describe("the Flags settings page", () => {
   test("the route is not found in production and the demo, and loads otherwise", () => {
     for (const env of ["production", "demo"]) {
       vi.stubEnv("APP_ENV", env);
-      expect(() => flagsRoute.clientLoader()).toThrow();
+      let thrown: unknown;
+      try {
+        flagsRoute.clientLoader();
+      } catch (error) {
+        thrown = error;
+      }
+      // The loader throws `data()`, which only becomes an error response once the router handles it.
+      expect(thrown).toMatchObject({ init: { status: 404 } });
     }
     vi.stubEnv("APP_ENV", "");
     expect(flagsRoute.clientLoader()).toBeNull();
