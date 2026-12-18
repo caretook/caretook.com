@@ -137,6 +137,12 @@ export default {
         wrongEmail: "Esta invitación es para otra dirección de correo",
         unusable: "Esta invitación ya no se puede usar",
       },
+      appGroupService: {
+        invalid: "Revisa el formulario y vuelve a intentarlo",
+        notFound: "No encontramos ese grupo de cuidado",
+        managersOnly: "Solo los propietarios y administradores del grupo pueden hacer esto",
+        managedInCaretook: "Los propietarios y administradores se cambian en Caretook",
+      },
       groupLimitService: {
         atLimit:
           "Ya creaste todos los grupos de cuidado que permite el plan gratuito. Escríbenos si necesitas más.",
