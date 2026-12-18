@@ -9,7 +9,10 @@ import type { Tool, ToolContext } from "../registry";
 import {
   connectorImportService,
   isError,
+  medicationModel,
   newError,
+  providerModel,
+  recipientAllergyModel,
   recipientConditionModel,
   timelineEntryModel,
   todoModel,
@@ -18,6 +21,9 @@ import { CONNECTOR_IMPORT_EXTERNAL_ID_MAX } from "@caretook/data/schema";
 import { z } from "zod";
 import { issuesOf, isRefusal } from "../protocol";
 import { defineTool, WRITE_ANNOTATIONS } from "../registry";
+import { addMedication } from "./addMedication";
+import { addProvider } from "./addProvider";
+import { addAllergy } from "./profileWrites";
 import { asMember, eq } from "./shared";
 import { addCondition, addEvent, addNote, addTodo } from "./writes";
 
@@ -37,6 +43,8 @@ type ImportKind = {
   tool: Tool;
   /** The added record's id in the tool's structured answer. */
   idOf: (structured: Record<string, unknown>) => unknown;
+  /** Whether the added record is shown as "via" the client. */
+  via: boolean;
   /** Of `ids`, those whose records are still live (in the member's scope and the group). */
   live: (ctx: ToolContext, ids: string[]) => Promise<string[] | AppError>;
 };
@@ -53,17 +61,37 @@ const firstEntryId = (structured: Record<string, unknown>) =>
   Array.isArray(structured.entryIds) ? (structured.entryIds[0] as unknown) : undefined;
 
 const KINDS = {
-  note: { tool: addNote, idOf: firstEntryId, live: liveEntries },
-  event: { tool: addEvent, idOf: firstEntryId, live: liveEntries },
+  note: { tool: addNote, idOf: firstEntryId, via: true, live: liveEntries },
+  event: { tool: addEvent, idOf: firstEntryId, via: true, live: liveEntries },
   todo: {
     tool: addTodo,
     idOf: (s) => s.todoId,
+    via: true,
     live: async (ctx, ids) => idsOf(await todoModel.list(byIds(ctx, ids))),
   },
   condition: {
     tool: addCondition,
     idOf: (s) => s.conditionId,
+    via: true,
     live: async (ctx, ids) => idsOf(await recipientConditionModel.list(byIds(ctx, ids))),
+  },
+  provider: {
+    tool: addProvider,
+    idOf: (s) => s.providerId,
+    via: false,
+    live: async (ctx, ids) => idsOf(await providerModel.list(byIds(ctx, ids))),
+  },
+  allergy: {
+    tool: addAllergy,
+    idOf: (s) => s.allergyId,
+    via: false,
+    live: async (ctx, ids) => idsOf(await recipientAllergyModel.list(byIds(ctx, ids))),
+  },
+  medication: {
+    tool: addMedication,
+    idOf: (s) => s.medicationId,
+    via: true,
+    live: async (ctx, ids) => idsOf(await medicationModel.list(byIds(ctx, ids))),
   },
 } satisfies Partial<Record<ConnectorImportKind, ImportKind>>;
 
@@ -161,7 +189,8 @@ export const importRecords = defineTool({
         }
         const id = kind.idOf(out.structured);
         if (typeof id !== "string") throw new Error(`${kind.tool.name} answered without the record's id`);
-        return { id };
+        // add_provider and add_medication answer their duplicate instead of adding.
+        return { id, alreadyThere: out.structured.alreadyThere === true };
       },
       isLive: (txCtx, kind, ids) =>
         isImportKind(kind) ? KINDS[kind].live({ ...ctx, tx: txCtx.tx }, ids) : Promise.resolve([]),
@@ -175,7 +204,9 @@ export const importRecords = defineTool({
       text: [
         `${answers.length} records: ${totals.added} added, ${totals.alreadyThere} already there, ${totals.refused} refused.`,
         ...answers.map(answerLine),
-        ...(totals.added ? [`What was added shows as "via ${ctx.clientName}".`] : []),
+        ...(answers.some((a) => a.outcome === "added" && isImportKind(a.kind) && KINDS[a.kind].via)
+          ? [`What was added shows as "via ${ctx.clientName}", except providers and allergies.`]
+          : []),
       ].join("\n"),
       structured: {
         ...totals,
