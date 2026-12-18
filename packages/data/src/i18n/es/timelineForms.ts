@@ -21,6 +21,7 @@ export default {
       notRated: "Sin calificar",
       severityHelp: "0 indica ausencia · 10 es lo peor",
       clearRating: "Quitar calificación",
+      clear: "Quitar",
       whatsWrong: "¿Qué pasa?",
       whatsWrongHint: "p. ej., dolor en la rodilla",
       item: "Comida o bebida",

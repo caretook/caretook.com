@@ -18,6 +18,7 @@ export const timelineForms = defineNamespace("timelineForms", {
     notRated: "Not rated",
     severityHelp: "0 means none · 10 means the worst",
     clearRating: "Clear rating",
+    clear: "Clear",
     whatsWrong: "What's wrong?",
     whatsWrongHint: "e.g. Sore knee",
     item: "Food or drink",
