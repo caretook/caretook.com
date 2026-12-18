@@ -26,6 +26,8 @@ const SYNC_PLUMBING = [
   "deviceRow.test.ts",
   "deviceRow.ts",
   "firstSync.ts",
+  "firstSyncRecovery.test.ts",
+  "firstSyncRecovery.ts",
   "index.test.ts",
   "index.ts",
   "networkError.test.ts",
