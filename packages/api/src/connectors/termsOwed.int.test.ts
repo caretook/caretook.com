@@ -107,7 +107,7 @@ describe("Caretook's terms owed", () => {
 
     const search = await assistantRequest(person);
     expect(ok(await loadConnectPage(person.authUser, search))).toEqual({ state: "terms" });
-    expect(ok(await connect(person, search))).toHaveProperty("error");
+    expect(ok(await connect(person, search))).toEqual({ refused: "termsOwed" });
     expect(await grantsOf(person.user.id)).toEqual([]);
 
     expect(ok(await legalAcceptanceService.acceptOwed(person.user.id))).toBe(true);
