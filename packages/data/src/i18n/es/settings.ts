@@ -31,6 +31,10 @@ export default {
         description: "Activa o desactiva funciones sin terminar en este dispositivo, para probar",
       },
     },
+    helpSite: {
+      label: "Ayuda (en inglés)",
+      description: "Guías para usar Caretook, en nuestro sitio de ayuda",
+    },
     flags: {
       help: "Aquí las funciones sin terminar vienen activadas. Desactiva una para ver la app sin ella. Solo se guarda en este dispositivo.",
       changed: "Cambiado en este dispositivo",

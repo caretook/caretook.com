@@ -26,6 +26,8 @@ export const frame = defineNamespace("frame", {
     menuFor: "Account menu for {{name}}",
     menu: "Account",
     settings: "Settings",
+    /** Opens the help site, which is in English. */
+    help: "Help",
     report: "Report a problem",
     groups: "Your care groups",
     fullApp: "Full app",
@@ -98,6 +100,8 @@ export const frame = defineNamespace("frame", {
     tryAgain: "Try again in a moment.",
     back: "Back to Caretook",
   },
+  /** Help pressed with no connection. */
+  helpOffline: "Help needs a connection. Try again when you're back online.",
   undoFailed: "Couldn't undo that. Try again.",
   /** An edit's Undo toast, for every kind of record. */
   saved: "Saved: {{name}}",

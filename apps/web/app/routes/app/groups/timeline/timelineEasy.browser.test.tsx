@@ -214,7 +214,7 @@ describe("the easy view", () => {
     expect(page.getByRole("button", { name: /switch care group$/ }).elements()).toHaveLength(0);
     expect(document.querySelector('nav[data-tab-bar][aria-label="Group sections"]')).toBeNull();
     await userEvent.click(userButton());
-    await expect.poll(menuItems).toEqual(["Settings", "Report a problem", "Full app", "Sign out"]);
+    await expect.poll(menuItems).toEqual(["Settings", "Help", "Report a problem", "Full app", "Sign out"]);
     await userEvent.keyboard("{Escape}");
   });
 
@@ -408,7 +408,7 @@ describe("who gets it", () => {
       await waitUntil(isEasy, "the easy view");
       expect(page.getByRole("button", { name: "Full app" }).elements()).toHaveLength(0);
       await userEvent.click(userButton());
-      await expect.poll(menuItems).toEqual(["Settings", "Report a problem", "Sign out"]);
+      await expect.poll(menuItems).toEqual(["Settings", "Help", "Report a problem", "Sign out"]);
       await userEvent.keyboard("{Escape}");
     });
 });
