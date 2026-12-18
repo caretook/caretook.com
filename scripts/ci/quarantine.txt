@@ -20,23 +20,3 @@ apps/web/app/routes/app/groups/entry/entryPickersLost.browser.test.tsx	the Peopl
 apps/web/app/components/ui/Toast.browser.test.tsx	the room a toast takes at the page's end a page about as tall as the screen (800px) clears it too	B-2539
 apps/web/app/routes/app/groups/timeline/timelineSheetUrls.browser.test.tsx	the add sheet + → Symptom goes to new/symptom with the filters; Back, Cancel, Escape and a save each close it onto the same scroll, pages and filters, leaving no sheet behind	B-2621
 apps/web/app/routes/app/groups/entry/entryDraftNavigation.browser.test.tsx	a change made while the draft's first save is held the save fails: the change is on the page, and written by the next	B-2687
-packages/api/src/admin/deletionAdmin.int.test.ts	who may refuses input that isn't an account's id, and a missing reason	B-2703
-packages/api/src/admin/deletionAdmin.int.test.ts	admin.users.delete deletes an account and leaves its records	B-2704
-packages/api/src/admin/deletionAdmin.int.test.ts	admin.users.delete deletes its records too when asked, answering how many	B-2705
-packages/api/src/admin/deletionAdmin.int.test.ts	admin.users.delete refuses a shared group's last owner, naming the groups, and changes nothing	B-2706
-packages/api/src/admin/deletionAdmin.int.test.ts	admin.users.delete refuses yourself, a staff account, a wrong email and an account that's gone	B-2707
-packages/api/src/admin/deletionAdmin.int.test.ts	admin.users.deleteRecords deletes a deleted account's records, and can be run again	B-2708
-packages/api/src/admin/deletionAdmin.int.test.ts	admin.users.deletedAt answers when a deleted account was deleted, and null for any other id	B-2709
-packages/api/src/admin/appsAdmin.int.test.ts	admin.app returns the secret from create and a second admin's rotate only, never from get or list	B-2712
-packages/api/src/admin/appsAdmin.int.test.ts	admin.app creates an app at the terms version given, else 1	B-2713
-packages/api/src/admin/appsAdmin.int.test.ts	admin.app stores an uploaded logo file's bytes under its type	B-2714
-packages/api/src/admin/appsAdmin.int.test.ts	admin.app lets support list and open apps but refuses it a change	B-2715
-packages/api/src/admin/appsAdmin.int.test.ts	admin.app refuses a member every procedure	B-2716
-packages/api/src/admin/problemReportsAdmin.int.test.ts	admin.problemReports lists a report with its sender and picture flag but not its words	B-2717
-packages/api/src/admin/problemReportsAdmin.int.test.ts	admin.problemReports opens a report with its words and its picture on request, and an unknown id is not found	B-2718
-packages/api/src/admin/problemReportsAdmin.int.test.ts	admin.problemReports moves a report to done and back, the closing date following	B-2719
-packages/api/src/app-shell/twoFactor.int.test.ts	me.twoFactor goes from none to grace to required for owner	B-2720
-packages/api/src/care-groups/easyMode.int.test.ts	careGroup.update easyTiles stores the tiles choice for owners and admins, keeping the name	B-2721
-packages/api/src/care-groups/easyMode.int.test.ts	careGroup.update easyTiles stores a new-file audience for admins, refuses a caretaker and an unknown level	B-2722
-packages/api/src/care-groups/easyMode.int.test.ts	careGroup.update easyTiles refuses custom tiles that aren't four, and caretakers	B-2723
-packages/api/src/admin/twoFactorRequired.int.test.ts	a staff call passes admin until the date, then needs two-factor	B-2724
