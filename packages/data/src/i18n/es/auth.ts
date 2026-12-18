@@ -113,6 +113,22 @@ export default {
       newer: "Más recientes",
       older: "Más antiguas",
     },
+    appGroups: {
+      title: "Grupos",
+      heading: "Tus grupos en {{app}}",
+      shows:
+        "Activar {{app}} para un grupo le deja ver el nombre del grupo, el nombre de la persona cuidada y las personas del grupo. Nada más del grupo le llega.",
+      none: "Todavía no eres propietario ni administras ningún grupo de cuidado.",
+      done: "Listo",
+      refused: {
+        twoFactor:
+          "Primero activa la verificación en dos pasos en la <settings>configuración de tu cuenta</settings>.",
+        notFound: "No eres propietario ni administras este grupo.",
+        otherUser:
+          "Ahora has iniciado sesión con otra cuenta, así que no cambió nada. Vuelve a cargar la página.",
+        invalid: "No funcionó. Vuelve a cargar la página e inténtalo de nuevo.",
+      },
+    },
     agree: {
       title: "Términos de Caretook · Caretook",
       heading: "Términos de Caretook",
