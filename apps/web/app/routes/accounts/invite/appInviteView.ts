@@ -1,5 +1,6 @@
 import type { rpc } from "~/lib/core/rpc";
 
+import { isManagerRole } from "@caretook/data/permissions";
 import { emailMatches } from "@caretook/data/schema";
 
 // The pure part of `/accounts/<slug>/invite/<token>`: which view the page shows
@@ -19,10 +20,11 @@ export type UsableAppInvite = {
 };
 
 /**
- * Whether accepting opens the group in Caretook (an `admin` invite), so the
+ * Whether accepting opens the group in Caretook (an `admin` invite: owners
+ * and admins are members there), so the
  * person agrees to what it shares (CONSENT_TEXT) first.
  */
-export const needsConsent = (invite: UsableAppInvite) => invite.group?.role === "admin";
+export const needsConsent = (invite: UsableAppInvite) => isManagerRole(invite.group?.role);
 
 /** The states a closed invite has words for; any other reads as not valid. */
 export const CLOSED_STATES = ["notFound", "expired", "revoked", "accepted", "unavailable"] as const;
