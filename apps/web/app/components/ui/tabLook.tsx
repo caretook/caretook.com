@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import type { MouseEvent, RefObject } from "react";
+import type { FocusEvent, MouseEvent, RefObject } from "react";
 
 import { CircleAlert } from "lucide-react";
 import { useEffect, useLayoutEffect } from "react";
@@ -25,11 +25,11 @@ export const TAB_BAR =
  * from `sm` as wide as its label and 4px each side. Weight 550.
  * The others are base-content at 75% and darken on hover; the current one is
  * primary's ink on every page (a section's accent stays on its title chip).
- * The focus ring, keyboard focus only (`pressWithoutFocus`), is drawn inside
- * the tab, where the bar's clip can't hide it, with the field radius.
+ * The focus ring, keyboard focus only (`pressWithoutFocus`, `pressedTab`), is
+ * drawn inside the tab, where the bar's clip can't hide it, with the field radius.
  */
 export function tabClass(current: boolean) {
-  return `relative flex min-h-11 shrink-0 grow basis-0 items-center justify-center gap-1.5 rounded-field px-1 text-[0.95rem] font-[550] whitespace-nowrap motion-safe:transition-colors motion-safe:duration-(--motion-fast) motion-safe:ease-(--motion-ease) focus-visible:-outline-offset-2! sm:grow-0 sm:basis-auto ${
+  return `relative flex min-h-11 shrink-0 grow basis-0 items-center justify-center gap-1.5 rounded-field px-1 text-[0.95rem] font-[550] whitespace-nowrap data-pressed:focus-visible:outline-none! motion-safe:transition-colors motion-safe:duration-(--motion-fast) motion-safe:ease-(--motion-ease) focus-visible:-outline-offset-2! sm:grow-0 sm:basis-auto ${
     current ? "text-primary-ink" : "text-base-content/75 hover:text-base-content"
   }`;
 }
@@ -43,6 +43,22 @@ export function tabClass(current: boolean) {
 export function pressWithoutFocus(event: MouseEvent) {
   if (event.button === 0) event.preventDefault();
 }
+
+/**
+ * A form tab's handlers: a tap still focuses the tab, but it draws no ring
+ * until the tab loses focus (`data-pressed`, read by `tabClass`). Form tabs
+ * can't use `pressWithoutFocus`: the field focused on the old panel must
+ * blur (committing its change) and focus must stay in the form (a sheet's
+ * Escape reaches it), not drop to the page as the panel hides.
+ */
+export const pressedTab = {
+  onMouseDown(event: MouseEvent<HTMLElement>) {
+    if (event.button === 0) event.currentTarget.dataset.pressed = "";
+  },
+  onBlur(event: FocusEvent<HTMLElement>) {
+    delete event.currentTarget.dataset.pressed;
+  },
+};
 
 /**
  * The underline's shape, without its colour or its place on the foot: 3px,
