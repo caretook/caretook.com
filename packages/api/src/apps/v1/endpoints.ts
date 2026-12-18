@@ -1,8 +1,10 @@
-import type { AppCaller, AppError } from "@caretook/data";
+import type { AppEndpoint } from "./table";
 
 import { APP_API_SCOPE } from "@caretook/auth";
 import { isError, newError, userService } from "@caretook/data";
 import { z } from "zod";
+import { GROUP_ENDPOINTS } from "./groups";
+import { APP_API_BASE, callerOf, defineEndpoint } from "./table";
 
 // The apps' API (v1), as one table: each row's method, path, the access it
 // needs, its input and output as Zod schemas, its success status and its
@@ -10,52 +12,8 @@ import { z } from "zod";
 // `openApiDocument` describes it, so the two can't drift. Within v1 a
 // change only adds (a field, a call); a breaking one is v2, beside it.
 
-/** The API's version prefix, under our origin. */
-export const APP_API_BASE = "/api/v1";
-
-/**
- * What a call needs: `public`, nothing (the description); `token`, any valid
- * app token for the API; `app_groups`, a token holding that scope.
- */
-export type AppEndpointAccess = "public" | "token" | typeof APP_API_SCOPE;
-
-/** What a handler gets: the caller (null only for `public` rows), the path's ids, the table served, our origin. */
-export type AppCallContext = {
-  caller: AppCaller | null;
-  params: Readonly<Record<string, string>>;
-  endpoints: readonly AppEndpoint[];
-  origin: string;
-};
-
-/** One row of the table. Path ids are written `{name}` and are always UUIDs. */
-export type AppEndpoint<I extends z.ZodType = z.ZodType, O extends z.ZodType = z.ZodType> = {
-  /** A stable name: the OpenAPI `operationId`, and the endpoint in logs. */
-  id: string;
-  method: "GET" | "POST" | "PUT" | "DELETE";
-  path: string;
-  summary: string;
-  description?: string;
-  access: AppEndpointAccess;
-  /** The JSON body's schema; none: the body is ignored. */
-  input?: I;
-  /** The answer's schema (unknown fields are dropped); null with a 204. */
-  output: O | null;
-  status: 200 | 201 | 204;
-  /** `Cache-Control` on a success; else `no-store`. */
-  cacheControl?: string;
-  handler: (input: z.output<I>, ctx: AppCallContext) => Promise<z.input<O> | AppError | null>;
-};
-
-/** Keeps a row's input and output types through to its handler. */
-export const defineEndpoint = <I extends z.ZodType = z.ZodUndefined, O extends z.ZodType = z.ZodType>(
-  endpoint: AppEndpoint<I, O>,
-) => endpoint as unknown as AppEndpoint;
-
-/** The caller of a row that needs a token (the handler never runs one without it). */
-export const callerOf = (ctx: AppCallContext) => {
-  if (!ctx.caller) throw new Error("app API: a token row ran without a caller");
-  return ctx.caller;
-};
+export { APP_API_BASE, callerOf, defineEndpoint } from "./table";
+export type { AppCallContext, AppEndpoint, AppEndpointAccess } from "./table";
 
 // ---------------------------------------------------------------------------
 // Schemas
@@ -110,6 +68,7 @@ export const APP_ENDPOINTS: readonly AppEndpoint[] = [
       return { id: user.id, name: user.name, email: user.email, picture: user.image || null };
     },
   }),
+  ...GROUP_ENDPOINTS,
 ];
 
 // ---------------------------------------------------------------------------
