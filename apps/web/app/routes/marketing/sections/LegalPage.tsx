@@ -5,7 +5,8 @@ import { Notice } from "~/components/ui/plain";
 
 import { FRAME_WORDS } from "../layout/frameWords";
 import { ENGLISH, MARKETING_PAGES, pagePath, type MarketingPageId } from "../site/pages";
-import { CONTAINER, H1, H2, SECTION } from "./look";
+import { Horizon } from "./Horizon";
+import { CONTAINER, OPENING, H1, H2, SECTION } from "./look";
 import { fillWords, formatLegalDate, inlineParts, TOC_MIN_SECTIONS } from "./legal";
 import type { LegalBlock, LegalPageContent } from "./legal";
 
@@ -94,96 +95,107 @@ export function LegalPage({
   const governed = language !== ENGLISH && MARKETING_PAGES.some((p) => p.id === id && p.area === "legal");
   return (
     // The site's container, with the text kept to a reading width inside it.
-    <article aria-labelledby="page-heading" className={`${CONTAINER} ${SECTION}`}>
-      <div
-        className={`mx-auto max-w-3xl ${toc ? "min-[1100px]:grid min-[1100px]:max-w-none min-[1100px]:grid-cols-[minmax(0,1fr)_300px] min-[1100px]:gap-x-12" : ""}`}
-      >
-        <div className="min-w-0">
-          {governed && (
-            <div role="note" data-governing className="mb-8">
-              <Notice tone="info">
-                <Inline text={fillWords(words.governing, { path: pagePath(id) })} />
-              </Notice>
+    <article aria-labelledby="page-heading">
+      <header className={OPENING}>
+        <div className={`${CONTAINER} pt-8 pb-3 sm:pt-12`}>
+          <div
+            className={`mx-auto max-w-3xl ${toc ? "min-[1100px]:ms-0 min-[1100px]:max-w-[calc(100%-300px-3rem)]" : ""}`}
+          >
+            {governed && (
+              <div role="note" data-governing className="mb-8">
+                <Notice tone="info">
+                  <Inline text={fillWords(words.governing, { path: pagePath(id) })} />
+                </Notice>
+              </div>
+            )}
+            {content.draft && (
+              <div role="note" data-draft className="mb-8">
+                <Notice tone="warning">
+                  <strong>{words.draftTitle}</strong> {words.draftBody}
+                </Notice>
+              </div>
+            )}
+            <h1 id="page-heading" className={H1}>
+              {content.heading}
+            </h1>
+            <p className="mt-3 text-base text-base-content/70" data-last-updated>
+              {words.lastUpdated}{" "}
+              <time dateTime={content.lastUpdated}>{formatLegalDate(content.lastUpdated, language)}</time>
+            </p>
+          </div>
+        </div>
+        <Horizon />
+      </header>
+      <div className={`${CONTAINER} ${SECTION}`}>
+        <div
+          className={`mx-auto max-w-3xl ${toc ? "min-[1100px]:grid min-[1100px]:max-w-none min-[1100px]:grid-cols-[minmax(0,1fr)_300px] min-[1100px]:gap-x-12" : ""}`}
+        >
+          <div className="min-w-0">
+            <div className="space-y-4 leading-relaxed">
+              {content.intro.map((p) => (
+                <p key={p}>
+                  <Inline text={p} />
+                </p>
+              ))}
             </div>
-          )}
-          {content.draft && (
-            <div role="note" data-draft className="mb-8">
-              <Notice tone="warning">
-                <strong>{words.draftTitle}</strong> {words.draftBody}
-              </Notice>
-            </div>
-          )}
-          <h1 id="page-heading" className={H1}>
-            {content.heading}
-          </h1>
-          <p className="mt-3 text-base text-base-content/70" data-last-updated>
-            {words.lastUpdated}{" "}
-            <time dateTime={content.lastUpdated}>{formatLegalDate(content.lastUpdated, language)}</time>
-          </p>
-          <div className="mt-6 space-y-4 leading-relaxed">
-            {content.intro.map((p) => (
-              <p key={p}>
-                <Inline text={p} />
-              </p>
-            ))}
+
+            {toc && (
+              <details className={`group/toc mt-10 min-[1100px]:hidden ${TOC_CARD}`}>
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-3 font-semibold text-primary-ink marker:hidden [&::-webkit-details-marker]:hidden after:text-[1.4rem] after:leading-none after:content-['+'] group-open/toc:after:content-['\2212']">
+                  {onThisPage}
+                </summary>
+                <TocList content={content} />
+              </details>
+            )}
           </div>
 
+          {/* Between the introduction and the sections, so the keyboard meets it there, as it does the disclosure. */}
           {toc && (
-            <details className={`group/toc mt-10 min-[1100px]:hidden ${TOC_CARD}`}>
-              <summary className="flex cursor-pointer list-none items-center justify-between gap-3 font-semibold text-primary-ink marker:hidden [&::-webkit-details-marker]:hidden after:text-[1.4rem] after:leading-none after:content-['+'] group-open/toc:after:content-['\2212']">
-                {onThisPage}
-              </summary>
-              <TocList content={content} />
-            </details>
-          )}
-        </div>
-
-        {/* Between the introduction and the sections, so the keyboard meets it there, as it does the disclosure. */}
-        {toc && (
-          <nav
-            aria-labelledby="toc-heading"
-            className={`sticky top-24 hidden max-h-[80vh] self-start overflow-y-auto min-[1100px]:col-start-2 min-[1100px]:row-span-2 min-[1100px]:row-start-1 min-[1100px]:block ${TOC_CARD}`}
-          >
-            <h2 id="toc-heading" className="font-semibold text-primary-ink">
-              {onThisPage}
-            </h2>
-            <TocList content={content} />
-          </nav>
-        )}
-
-        <div className="min-w-0 min-[1100px]:col-start-1">
-          {content.sections.map((s) => (
-            <section
-              key={s.id}
-              aria-labelledby={s.id}
-              className={`mt-12 ${s.callout ? "rounded-2xl bg-(--cream) p-6" : ""}`}
+            <nav
+              aria-labelledby="toc-heading"
+              className={`sticky top-24 hidden max-h-[80vh] self-start overflow-y-auto min-[1100px]:col-start-2 min-[1100px]:row-span-2 min-[1100px]:row-start-1 min-[1100px]:block ${TOC_CARD}`}
             >
-              <h2 id={s.id} className={`scroll-mt-20 ${H2}`}>
-                {s.heading}
-                <Link
-                  to={`#${s.id}`}
-                  className="ml-2 rounded-field font-normal text-base-content/65 no-underline hover:text-primary-ink focus-visible:text-primary-ink"
-                  aria-label={fillWords(words.sectionLink, { heading: s.heading })}
-                  data-anchor
-                >
-                  #
-                </Link>
+              <h2 id="toc-heading" className="font-semibold text-primary-ink">
+                {onThisPage}
               </h2>
-              <div className="mt-4 rounded-r-2xl border-l-4 border-primary bg-primary/5 p-4 sm:p-5">
-                <p className="text-sm font-semibold tracking-wide text-primary-ink uppercase">
-                  {words.inPlainWords}
-                </p>
-                <p className="mt-1 leading-relaxed">
-                  <Inline text={s.summary} />
-                </p>
-              </div>
-              <div className="mt-5 space-y-4 text-base leading-relaxed text-base-content/85">
-                {s.formal.map((block, i) => (
-                  <Block key={i} block={block} />
-                ))}
-              </div>
-            </section>
-          ))}
+              <TocList content={content} />
+            </nav>
+          )}
+
+          <div className="min-w-0 min-[1100px]:col-start-1">
+            {content.sections.map((s) => (
+              <section
+                key={s.id}
+                aria-labelledby={s.id}
+                className={`mt-12 ${s.callout ? "rounded-2xl bg-(--cream) p-6" : ""}`}
+              >
+                <h2 id={s.id} className={`scroll-mt-20 ${H2}`}>
+                  {s.heading}
+                  <Link
+                    to={`#${s.id}`}
+                    className="ml-2 rounded-field font-normal text-base-content/65 no-underline hover:text-primary-ink focus-visible:text-primary-ink"
+                    aria-label={fillWords(words.sectionLink, { heading: s.heading })}
+                    data-anchor
+                  >
+                    #
+                  </Link>
+                </h2>
+                <div className="mt-4 rounded-r-2xl border-l-4 border-primary bg-primary/5 p-4 sm:p-5">
+                  <p className="text-sm font-semibold tracking-wide text-primary-ink uppercase">
+                    {words.inPlainWords}
+                  </p>
+                  <p className="mt-1 leading-relaxed">
+                    <Inline text={s.summary} />
+                  </p>
+                </div>
+                <div className="mt-5 space-y-4 text-base leading-relaxed text-base-content/85">
+                  {s.formal.map((block, i) => (
+                    <Block key={i} block={block} />
+                  ))}
+                </div>
+              </section>
+            ))}
+          </div>
         </div>
       </div>
     </article>

@@ -7,7 +7,8 @@ import type { Route } from "./+types/route";
 import type { FaqGroup, FaqItem } from "../sections/types";
 import { FaqList } from "../sections/PageSections";
 import { inlineParts } from "../sections/legal";
-import { CONTAINER } from "../sections/look";
+import { Horizon } from "../sections/Horizon";
+import { CONTAINER, OPENING } from "../sections/look";
 import { pagePath } from "../site/pages";
 import { metaLanguage, useSiteLanguage } from "../site/language";
 import { faqPageJsonLd, marketingMeta, pageMeta, siteUrlFrom } from "../site/meta";
@@ -94,12 +95,9 @@ export default function Faq() {
   }
   return (
     <>
-      <section
-        aria-labelledby="page-heading"
-        className="border-b border-[var(--line)] bg-linear-[115deg] from-[var(--wash)] via-base-100 via-60% to-[var(--cream)]"
-      >
+      <section aria-labelledby="page-heading" className={OPENING}>
         <div
-          className={`${CONTAINER} grid items-center gap-[1.1rem] py-7 min-[901px]:gap-8 min-[901px]:grid-cols-[1.15fr_1fr] min-[901px]:py-13`}
+          className={`${CONTAINER} grid items-center gap-[1.1rem] pt-7 pb-4 min-[901px]:gap-8 min-[901px]:grid-cols-[1.15fr_1fr] min-[901px]:pt-12`}
         >
           <div>
             <h1
@@ -145,6 +143,7 @@ export default function Faq() {
             )}
           </div>
         </div>
+        <Horizon />
       </section>
       <div role="status" className={CONTAINER}>
         {searching && (
