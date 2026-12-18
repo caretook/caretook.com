@@ -2,6 +2,7 @@ import { expect, test } from "vitest";
 import { userEvent } from "vitest/browser";
 import { inlineParts } from "../sections/legal";
 import { openMarketing, SITE_URL } from "../marketingWorld";
+import { pagePath } from "../site/pages";
 import { content, faqItems } from "./content";
 import { contentEs, faqItemsEs } from "./content.es";
 import * as faq from "./route";
@@ -141,8 +142,8 @@ test("the Spanish FAQ finds a word ignoring accents and case, says when nothing 
 const LINK = "https://buy.stripe.com/test_madeup";
 
 test.each([
-  { url: "/faq", id: "marketing/faq", items: faqItems, href: "/support" },
-  { url: "/es/faq", id: "es/faq", items: faqItemsEs, href: "/es/support" },
+  { url: "/faq", id: "marketing/faq", items: faqItems, href: pagePath("support") },
+  { url: "/es/faq", id: "es/faq", items: faqItemsEs, href: pagePath("support", "es") },
 ])(
   "with a support link, $url's cost answer gains a line linking $href, in its data and search too",
   async (page) => {
