@@ -6,7 +6,7 @@ import { sessionContext } from "~/lib/auth/session";
 vi.mock("~/lib/app-shell/me", () => ({
   settingsKnown: () => true,
   startSettings: () => undefined,
-  termsOwed: async () => true,
+  termsOwed: () => Promise.resolve(true),
 }));
 const { termsGate } = await import("./termsGate");
 
@@ -29,7 +29,7 @@ const open = async () => {
   context.set(sessionContext, { user: { id: "u1" } } as never);
   const request = new Request("http://localhost/app/groups/g/planner");
   try {
-    return await termsGate({ request, context } as never, (async () => "page") as never);
+    return await termsGate({ request, context } as never, (() => Promise.resolve("page")) as never);
   } catch (thrown) {
     return (thrown as Response).headers.get("Location");
   }
