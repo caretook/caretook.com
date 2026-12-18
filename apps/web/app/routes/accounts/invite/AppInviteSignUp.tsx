@@ -1,6 +1,6 @@
 import type { UsableAppInvite } from "./appInviteView";
 
-import { auth, joining } from "@caretook/data/i18n";
+import { auth, consents, joining } from "@caretook/data/i18n";
 import { Form, Link, useNavigation } from "react-router";
 import { Button, CheckField, Field, LINK } from "~/components/ui/plain";
 import { MIN_PASSWORD_LENGTH } from "~/lib/auth/authMessages";
@@ -9,10 +9,12 @@ import { RichText } from "~/lib/i18n/RichText";
 import { useText } from "~/lib/i18n/useText";
 import { ErrorMessage } from "../../account/AuthCard";
 import { AppTermsLinks } from "../continue/AppContinueTerms";
+import { needsConsent } from "./appInviteView";
 
 /**
  * The sign-up form: the invite's address (read only), a name, the password
- * twice, and the app's terms and privacy links with one checkbox; then
+ * twice, the app's terms and privacy links with one checkbox, and for an
+ * `admin` invite the consent to what the group shares; then
  * "Sign in" (`signIn`, back to this page) for an address with an account.
  */
 export function AppInviteSignUp({
@@ -80,6 +82,7 @@ export function AppInviteSignUp({
             nativeRequired
             label={t("appContinue.accept", { app: app.name })}
           />
+          {needsConsent(invite) && <ConsentBox />}
         </div>
         {error && <ErrorMessage>{error}</ErrorMessage>}
         <Button
@@ -102,4 +105,10 @@ export function AppInviteSignUp({
       </p>
     </>
   );
+}
+
+/** The person's consent to what a care group shares, in Caretook's own words, as its invite page asks it. */
+export function ConsentBox() {
+  const tc = useText(consents);
+  return <CheckField className="text-sm" name="consent" required nativeRequired label={tc("join")} />;
 }

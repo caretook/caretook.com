@@ -2,6 +2,7 @@ import type { DeviceRoute } from "../../../../test/device";
 import type { SessionUser } from "~/lib/auth/session";
 
 import { auth } from "@caretook/data/i18n";
+import { CONSENT_TEXT } from "@caretook/data/schema";
 import { describe, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { apiCalls, refusal } from "../../../../test/api";
@@ -15,8 +16,9 @@ import * as invite from "./route";
 // /accounts/<slug>/invite/<token> on the test device, oRPC and the auth
 // client answered by the test: the sign-up form in the app's name, signing up
 // through to the app's home address, an address with an account, Continue,
-// another account, a closed invite, and the two ways a stale tab or a failed
-// sign-in must never act. The server's side (the account, its acceptances,
+// another account, a closed invite, the two ways a stale tab or a failed
+// sign-in must never act, and an invite to a care group: its name, and for an
+// admin the consent to what it shares, asked and sent at both steps. The server's side (the account, its acceptances,
 // the invite accepted, refusals under a session) is
 // packages/api/src/apps/appInvites.int.test.ts's.
 
@@ -82,6 +84,19 @@ const fillSignUp = async () => {
   await userEvent.click(termsBox());
 };
 const signedInAs = (world: World, user: SessionUser) => (world.session = sessionOf(user));
+
+const GROUP = "Edie Fictional's care";
+const toGroup = (role: string) => ({ ...usable, group: { name: GROUP, role } });
+const consentBox = () => page.getByLabelText(labelled(CONSENT_TEXT));
+const opensCaretook = () => document.querySelector("[data-opens-caretook]");
+
+/** Signing in after Create account works, as the invite's person. */
+const signsIn: Api = {
+  "/api/auth/sign-in/email": (_, world) => {
+    signedInAs(world, INVITED);
+    return { user: { email: usable.email } };
+  },
+};
 
 describe("signed out", () => {
   test("the form is in the app's name: its logo, terms and privacy, a Caretook account, the address locked", async () => {
@@ -225,4 +240,52 @@ test("an expired, cancelled or used link says so and names nobody", async () => 
     expect(document.querySelector("main")?.textContent).not.toMatch(/Harbor|Sam Okafor|example\.com/);
     await device.screen.unmount();
   }
+});
+
+describe("an invite to a care group", () => {
+  test("to an app role: names the group and who sent it, asks no consent, and sends none", async () => {
+    const { calls, went } = await open(
+      { "app.invite.signUp": () => ({ email: usable.email, verified: true }), ...signsIn },
+      { preview: toGroup("reader") },
+    );
+    await expect.element(page.getByText(GROUP, { exact: false })).toBeVisible();
+    await expect.element(page.getByText(usable.senderName, { exact: false })).toBeVisible();
+    expect(opensCaretook()).toBeNull();
+    expect(document.querySelector('input[name="consent"]')).toBeNull();
+    await fillSignUp();
+    await create();
+    await expect.poll(() => went).toEqual([APP.homeUrl]);
+    expect(calls.of("app.invite.signUp")[0]).not.toHaveProperty("consent");
+  });
+
+  test("as an admin, signed out: says it opens Caretook, and creates the account only with the consent, sent", async () => {
+    const { calls, went } = await open(
+      { "app.invite.signUp": () => ({ email: usable.email, verified: true }), ...signsIn },
+      { preview: toGroup("admin") },
+    );
+    await fillSignUp();
+    expect(opensCaretook()).not.toBeNull();
+    await expect.element(consentBox()).not.toBeChecked();
+    await create();
+    expect(calls.of("app.invite.signUp")).toEqual([]);
+    await userEvent.click(consentBox());
+    await create();
+    await expect.poll(() => went).toEqual([APP.homeUrl]);
+    expect(calls.of("app.invite.signUp")).toMatchObject([{ token: TOKEN, appTerms: true, consent: true }]);
+  });
+
+  test("as an admin, signed in: Continue goes on only with the consent, and sends it", async () => {
+    const { calls, went } = await open(
+      { "app.invite.accept": () => ({ appId: APP.id }) },
+      { preview: toGroup("admin"), session: sessionOf(INVITED) },
+    );
+    await found(() => form("continue"));
+    expect(opensCaretook()).not.toBeNull();
+    await userEvent.click(page.getByRole("button", { name: "Continue" }));
+    expect(calls.of("app.invite.accept")).toEqual([]);
+    await userEvent.click(consentBox());
+    await userEvent.click(page.getByRole("button", { name: "Continue" }));
+    await expect.poll(() => went).toEqual([APP.homeUrl]);
+    expect(calls.of("app.invite.accept")).toEqual([{ token: TOKEN, consent: true }]);
+  });
 });

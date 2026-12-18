@@ -43,6 +43,10 @@ export default {
       heading: "Crea tu cuenta para {{app}}",
       invitedBy: "{{sender}} te invitó a {{app}}.",
       invited: "Te invitaron a {{app}}.",
+      invitedToGroupBy: "{{sender}} te invitó al grupo de cuidado {{group}} en {{app}}.",
+      invitedToGroup: "Te invitaron al grupo de cuidado {{group}} en {{app}}.",
+      opensCaretook:
+        "Te invitaron como administrador, así que esto también abre el grupo en Caretook, donde verás la información de salud de la persona a su cuidado y podrás administrar el grupo.",
       addressHelp:
         "La invitación se envió a esta dirección. Estás creando una cuenta de Caretook: con ella inicias sesión en {{app}}.",
       createAccount: "Crear cuenta",

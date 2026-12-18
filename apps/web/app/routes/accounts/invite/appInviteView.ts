@@ -9,7 +9,20 @@ import { emailMatches } from "@caretook/data/schema";
 export type AppInvitePreview = Awaited<ReturnType<typeof rpc.app.invite.preview>>;
 /** The app as its invite shows it: name, logo, terms, privacy and home address. */
 export type InviteApp = NonNullable<AppInvitePreview["app"]>;
-export type UsableAppInvite = { email: string; senderName: string | null; app: InviteApp };
+/** A care group's invite: the group's name as its members see it, and the role it gives. */
+export type InviteGroup = { name: string; role: string };
+export type UsableAppInvite = {
+  email: string;
+  senderName: string | null;
+  app: InviteApp;
+  group: InviteGroup | null;
+};
+
+/**
+ * Whether accepting opens the group in Caretook (an `admin` invite), so the
+ * person agrees to what it shares (CONSENT_TEXT) first.
+ */
+export const needsConsent = (invite: UsableAppInvite) => invite.group?.role === "admin";
 
 /** The states a closed invite has words for; any other reads as not valid. */
 export const CLOSED_STATES = ["notFound", "expired", "revoked", "accepted", "unavailable"] as const;
@@ -56,7 +69,12 @@ export const appInviteView = ({
     return { view: "closed", state: closedState(preview.state) };
   // Another app's address: the link was changed by hand.
   if (preview.app.slug !== slug) return { view: "closed", state: "notFound" };
-  const invite = { email: preview.email, senderName: preview.senderName ?? null, app: preview.app };
+  const invite = {
+    email: preview.email,
+    senderName: preview.senderName ?? null,
+    app: preview.app,
+    group: preview.group ?? null,
+  };
   // Never the signed-out form for someone who may be signed in.
   if (user === "unknown") return { view: "unreached" };
   if (!user) return { view: "signUp", invite };
