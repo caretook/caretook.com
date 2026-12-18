@@ -45,7 +45,10 @@ export type UsageReport = {
 
 const isoDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 
-const field = (name: string) => sql<string>`${usage.fields}->>${name}`;
+type FieldName = "screen" | "mode" | "seconds" | "kindChanged" | "noteFallback";
+
+/** A field of the event as text. The key is written into the query, not bound, so a GROUP BY matches its SELECT. */
+const field = (name: FieldName) => sql<string>`${usage.fields}->>${sql.raw(`'${name}'`)}`;
 
 /**
  * The report for the `days` UTC days ending with `now`'s day, today
