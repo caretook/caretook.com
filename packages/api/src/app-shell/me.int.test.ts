@@ -1,9 +1,9 @@
-import type { AppClientIssuer, UserPreferences } from "@caretook/data";
+import type { UserPreferences } from "@caretook/data";
 
 import { getDb, legalAcceptanceService, registeredAppService, userService } from "@caretook/data";
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { createGroup, createUser, ok } from "../../../data/test/fixtures";
+import { acceptAppTerms, createGroup, createUser, fakeAppIssuer, ok } from "../../../data/test/fixtures";
 import { clientFor } from "../testing";
 
 const GROUP_A = "0b6f3c1e-5d1a-4c2e-9a77-3f1d2b8d0a01";
@@ -261,20 +261,7 @@ describe("Caretook's terms owed by an account made through an app", () => {
   /** Plain SQL on the test database (this package doesn't depend on drizzle-orm). */
   const sql = (text: string, values: unknown[]) => getDb().$client.query(text, values);
 
-  const issuer: AppClientIssuer = {
-    issue: async ({ name, redirectUris }) => {
-      const clientId = `app-${randomUUID()}`;
-      await sql("INSERT INTO oauth_client (client_id, name, redirect_uris) VALUES ($1, $2, $3)", [
-        clientId,
-        name,
-        redirectUris,
-      ]);
-      return { clientId, clientSecret: `secret-${randomUUID()}` };
-    },
-    rotate: () => Promise.resolve({ clientSecret: "unused" }),
-    setDisabled: () => Promise.resolve(null),
-    update: () => Promise.resolve(null),
-  };
+  const { issuer } = fakeAppIssuer();
 
   const newApp = async () => {
     const staff = await createUser("terms-staff", "admin");
@@ -295,13 +282,6 @@ describe("Caretook's terms owed by an account made through an app", () => {
     ).app;
   };
 
-  /** An app acceptance: made as the account was made (`atSignUp`), or by signing in to the app. */
-  const appAcceptance = (userId: string, appId: string, atSignUp: boolean) =>
-    sql(
-      "INSERT INTO registered_app_acceptance (user_id, app_id, terms_version, at_sign_up) VALUES ($1, $2, 1, $3)",
-      [userId, appId, atSignUp],
-    );
-
   const caretookRows = async (userId: string) =>
     (await sql("SELECT source, terms_version FROM legal_acceptance WHERE user_id = $1", [userId])).rows as {
       source: string;
@@ -311,7 +291,7 @@ describe("Caretook's terms owed by an account made through an app", () => {
   it("is due for an app-made account until it agrees, then agreeing again adds nothing", async () => {
     const app = await newApp();
     const person = await createUser("terms-app-made");
-    await appAcceptance(person.user.id, app.id, true);
+    await acceptAppTerms(person.user.id, app.id, true);
     const api = clientFor(person.ctx.authUser);
 
     expect((await api.me.get()).termsDue).toBe(true);
@@ -326,7 +306,7 @@ describe("Caretook's terms owed by an account made through an app", () => {
   it("records one row when agreed to twice at once", async () => {
     const app = await newApp();
     const person = await createUser("terms-twice");
-    await appAcceptance(person.user.id, app.id, true);
+    await acceptAppTerms(person.user.id, app.id, true);
     const api = clientFor(person.ctx.authUser);
     await Promise.all([api.me.acceptTerms({ legal: true }), api.me.acceptTerms({ legal: true })]);
     expect(await caretookRows(person.user.id)).toHaveLength(1);
@@ -341,10 +321,10 @@ describe("Caretook's terms owed by an account made through an app", () => {
        VALUES ($1, 'old', 'old', 'old', 'old', 'invite_accept', $1, $1)`,
       [olderVersion.user.id],
     );
-    await appAcceptance(olderVersion.user.id, app.id, true);
+    await acceptAppTerms(olderVersion.user.id, app.id, true);
     const neither = await createUser("terms-neither");
     const signedInToApp = await createUser("terms-app-sign-in");
-    await appAcceptance(signedInToApp.user.id, app.id, false);
+    await acceptAppTerms(signedInToApp.user.id, app.id, false);
 
     for (const person of [olderVersion, neither, signedInToApp]) {
       const api = clientFor(person.ctx.authUser);
@@ -360,7 +340,7 @@ describe("Caretook's terms owed by an account made through an app", () => {
     const owner = await createUser("terms-owner");
     const { group } = await createGroup(owner);
     const person = await createUser("terms-invited");
-    await appAcceptance(person.user.id, app.id, true);
+    await acceptAppTerms(person.user.id, app.id, true);
     const { token } = await clientFor(owner.ctx.authUser).invite.createLink({
       groupId: group.id,
       role: "viewer",
