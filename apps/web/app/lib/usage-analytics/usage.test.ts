@@ -2,12 +2,13 @@ import type { UsageEvent } from "@caretook/data/domain";
 import type { SendOutcome } from "./usage";
 
 import { ORPCError } from "@orpc/client";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 const api = vi.hoisted(() => ({ record: vi.fn() }));
 vi.mock("../core/rpc", () => ({ rpc: { usage: api } }));
 
 const { createRecorder, sendUsage, usageQueueKey, USAGE_QUEUE_MAX } = await import("./usage");
+const { USAGE_BATCH_MAX } = await import("@caretook/data/domain");
 
 const USER = "00000000-0000-4000-8000-0000000000aa";
 const KEY = usageQueueKey(USER);
@@ -62,6 +63,16 @@ const stored = (storage: ReturnType<typeof fakeStorage>) =>
 const SCREENS = ["groups/timeline", "groups/todos", "settings"] as const;
 const open = (n: number) => ({ screen: SCREENS[n % SCREENS.length]! });
 
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+/** The sizes `n` queued events go out in. */
+const batchSizes = (n: number) =>
+  Array.from({ length: Math.ceil(n / USAGE_BATCH_MAX) }, (_, i) =>
+    Math.min(USAGE_BATCH_MAX, n - i * USAGE_BATCH_MAX),
+  );
+
 describe("the recorder", () => {
   it("records nothing while disabled", () => {
     const { r, storage } = recorder({ enabled: false });
@@ -86,13 +97,14 @@ describe("the recorder", () => {
     expect(kept.every((event) => event.name === "jot.command" && event.fields.command === "day")).toBe(true);
   });
 
-  it("sends in batches of at most 50 until the queue is empty", async () => {
+  it("sends in batches of at most USAGE_BATCH_MAX until the queue is empty", async () => {
     const { send, batches } = fakeSend();
     const { r, storage } = recorder({ send });
-    for (let i = 0; i < 120; i++) r.track("page.opened", open(i));
+    const n = USAGE_BATCH_MAX * 2 + 20;
+    for (let i = 0; i < n; i++) r.track("page.opened", open(i));
     await r.flush();
-    expect(batches.map((b) => b.length)).toEqual([50, 50, 20]);
-    expect(new Set(batches.flat().map((e) => e.id)).size).toBe(120);
+    expect(batches.map((b) => b.length)).toEqual(batchSizes(n));
+    expect(new Set(batches.flat().map((e) => e.id)).size).toBe(n);
     expect(storage.store.has(KEY)).toBe(false);
   });
 
@@ -109,13 +121,16 @@ describe("the recorder", () => {
     expect(r.size()).toBe(0);
   });
 
-  it("drops a refused batch and goes on", async () => {
+  it("drops a refused batch with a trace and goes on", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const { send, batches } = fakeSend("drop");
     const { r } = recorder({ send });
-    for (let i = 0; i < 60; i++) r.track("page.opened", open(i));
+    const n = USAGE_BATCH_MAX + 10;
+    for (let i = 0; i < n; i++) r.track("page.opened", open(i));
     await r.flush();
-    expect(batches.map((b) => b.length)).toEqual([50, 10]);
+    expect(batches.map((b) => b.length)).toEqual(batchSizes(n));
     expect(r.size()).toBe(0);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining(`dropped ${USAGE_BATCH_MAX} event`));
   });
 
   it("keeps an event tracked during a send", async () => {
@@ -149,11 +164,13 @@ describe("the recorder", () => {
     expect(batches.flat()).toHaveLength(1);
   });
 
-  it("reads a malformed stored queue as empty", () => {
+  it("reads a malformed stored queue as empty, with a trace", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const storage = fakeStorage();
     storage.store.set(KEY, "{not json");
     const { r } = recorder({ storage });
     expect(r.size()).toBe(0);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining(KEY), expect.any(SyntaxError));
     r.track("page.opened", open(1));
     expect(stored(storage)).toHaveLength(1);
   });
