@@ -7,3 +7,4 @@ export * from "./staffRules";
 export * from "./jobRun";
 export * from "./serverErrorCount";
 export * from "./problemReport";
+export * from "./usageEvent";
