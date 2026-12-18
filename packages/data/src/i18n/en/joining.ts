@@ -61,7 +61,8 @@ export const joining = defineNamespace("joining", {
       },
       expired: {
         title: "This invitation has expired",
-        message: "Invitations work for 7 days. Ask the person who invited you to send a new one.",
+        message: "Invitations work for {{days}} days. Ask the person who invited you to send a new one.",
+        linkMessage: "This link has expired. Ask the person who shared it for a new one.",
       },
       revoked: {
         title: "This invitation was withdrawn",

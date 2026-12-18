@@ -12,6 +12,7 @@ import {
   getDb,
   JWKS_GRACE_SECONDS,
   jwksSchema,
+  newError,
   rateLimitSchema,
   sessionSchema,
   SYSTEM_USER,
@@ -27,7 +28,9 @@ import {
   CONNECTOR_DISABLED_PATHS,
   connectorAuthSchema,
   connectorOAuthProvider,
+  connectorRegistrationBody,
   connectorTokens,
+  LOCAL_AUTH_ORIGIN,
 } from "./connectors";
 import { firstDemoSignIn } from "./demoFirstSignIn";
 import { isDisabledEmail, isDisabledUser, noSession, wrongCode, wrongPassword } from "./disabled";
@@ -44,8 +47,16 @@ import { addressKey, AUTH_LIMITS, CONNECTOR_IP_LIMIT, createAuthLimits, sessionK
 import { readsLiveSession } from "./liveSession";
 import { refuseOtherUser } from "./namedUser";
 import { disconnectAssistants, endAssistantsAfter } from "./sessionsEnded";
+import { owesCaretookTerms } from "./terms";
 import { twoFactorGate } from "./twoFactorGate";
 import { twoFactorNotice } from "./twoFactorNotice";
+
+/** The answer to a sync token asked for while Caretook's terms are owed: `legal:required`, a 403. */
+const termsRequired = () =>
+  APIError.from("FORBIDDEN", {
+    code: "legal:required",
+    message: newError({ code: "legal:required" }).message,
+  });
 
 // The email-OTP plugin's endpoints we don't use: a code only signs in.
 // Resets go through the emailed link, and verification through its own link.
@@ -203,7 +214,8 @@ const refuseTrustedDevice = (path: string, body: unknown) =>
  * known from a breach is refused (breachedPassword.ts). A password
  * change ends the other sessions, and a second factor never trusts the device
  * (above). An address change's link whose new address was taken meanwhile is
- * an expired one (emailChange.ts). Sign-in counts toward our limits
+ * an expired one (emailChange.ts). An assistant's registration drops the
+ * identity scopes it asked for (connectors.ts). Sign-in counts toward our limits
  * and refuses a disabled account (above).
  */
 const beforeHooks = (limits: AuthLimits, liveUser: LiveUser, breachCheck: BreachCheck) =>
@@ -219,6 +231,8 @@ const beforeHooks = (limits: AuthLimits, liveUser: LiveUser, breachCheck: Breach
     const expired = await refuseTakenAddress(ctx);
     if (expired) return { context: { query: expired } };
     await limitRegistration(limits, ctx.path, ctx.headers);
+    const registration = connectorRegistrationBody(ctx.path, ctx.body);
+    if (registration) return { context: { body: registration } };
     const answer = await limitSignIn(limits, ctx.path, ctx.body);
     if (answer) return ctx.json(answer);
     await refuseDisabledSignIn(ctx.path, ctx.body, (password) => ctx.context.password.hash(password));
@@ -441,15 +455,19 @@ export const createAuth = ({
           expirationTime: "15m",
           // No token for a disabled account (its sessions are gone too; this
           // covers a request already under way): the answer is "no session".
+          // None either while Caretook's terms are owed: a 403, not a 401
+          // (which the device takes for a lost session), so PowerSync asks
+          // again and sync starts by itself once they're agreed to.
           definePayload: async ({ user }) => {
             if (await isDisabledUser(user.id)) throw noSession();
+            if (await owesCaretookTerms(user.id)) throw termsRequired();
             return { sub: user.id, role: (user as { role?: string }).role };
           },
         },
       }),
       // Members' own AI assistants: OAuth 2.1 for /mcp.
-      connectorOAuthProvider(baseURL ?? "http://localhost:5173"),
-      connectorTokens(baseURL ?? "http://localhost:5173"),
+      connectorOAuthProvider(baseURL ?? LOCAL_AUTH_ORIGIN),
+      connectorTokens(baseURL ?? LOCAL_AUTH_ORIGIN),
     ],
   });
   createSignInCode = (email) => instance.api.createVerificationOTP({ body: { email, type: "sign-in" } });

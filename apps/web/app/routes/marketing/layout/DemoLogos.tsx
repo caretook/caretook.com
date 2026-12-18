@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Link } from "react-router";
 
 import { BackLogo, FullLogo } from "~/components/brand";
@@ -6,27 +7,24 @@ import { MARKETING_LINKS, pagePath } from "../site/pages";
 import { FRAME_WORDS } from "./frameWords";
 
 /**
- * The demo build's two logos, in its header and footer: the demo's own, linking home (named by its
- * text, which says it's the demo), and its mirror, the way back to the real site. The header has the
- * demo's at the left, the footer (`backFirst`) at the right. Both keep the header logo's sizes at every
- * width: where they don't fit side by side (large text on a phone), the second wraps below, at the right.
+ * The demo build's two logos, in its header and footer: the demo's own at the left, linking home (named
+ * by its text, which says it's the demo), and its mirror at the right, the way back to the real site. The
+ * footer's (`size="footer"`) are a few steps smaller than the header's; each link stays 44px tall to tap.
+ * Where they don't fit side by side (large text on a phone), the second wraps below, at the right.
+ * `middle` (the footer's links) sits centered between them.
  */
-export function DemoLogos({ backFirst = false }: { backFirst?: boolean }) {
+export function DemoLogos({ size = "header", middle }: { size?: "header" | "footer"; middle?: ReactNode }) {
   const language = useSiteLanguage();
-  const own = (
-    <Link to={pagePath("home", language)} className="rounded-field py-1">
-      <FullLogo />
-    </Link>
-  );
-  const back = (
-    <a href={MARKETING_LINKS.mainSite} className="rounded-field py-1">
-      <BackLogo lead={FRAME_WORDS[language].header.backTo} />
-    </a>
-  );
+  const link = "flex min-h-11 items-center rounded-field py-1";
   return (
     <div className="flex w-full flex-wrap items-center gap-x-2 *:last:ml-auto">
-      {backFirst ? back : own}
-      {backFirst ? own : back}
+      <Link to={pagePath("home", language)} className={link}>
+        <FullLogo size={size} />
+      </Link>
+      {middle && <div className="flex-1">{middle}</div>}
+      <a href={MARKETING_LINKS.mainSite} className={link}>
+        <BackLogo lead={FRAME_WORDS[language].header.backTo} size={size} />
+      </a>
     </div>
   );
 }

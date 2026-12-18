@@ -701,6 +701,48 @@
       "when": 1797492329503,
       "tag": "0099_public_profile_publication",
       "breakpoints": true
+    },
+    {
+      "idx": 100,
+      "version": "7",
+      "when": 1797493763379,
+      "tag": "0100_registered_apps",
+      "breakpoints": true
+    },
+    {
+      "idx": 101,
+      "version": "7",
+      "when": 1797531601594,
+      "tag": "0101_app_invites",
+      "breakpoints": true
+    },
+    {
+      "idx": 102,
+      "version": "7",
+      "when": 1797536271737,
+      "tag": "0102_waitlist_invited",
+      "breakpoints": true
+    },
+    {
+      "idx": 103,
+      "version": "7",
+      "when": 1797539229728,
+      "tag": "0103_legal_first_opening",
+      "breakpoints": true
+    },
+    {
+      "idx": 104,
+      "version": "7",
+      "when": 1797563577901,
+      "tag": "0104_waitlist_language",
+      "breakpoints": true
+    },
+    {
+      "idx": 105,
+      "version": "7",
+      "when": 1797569428346,
+      "tag": "0105_app_groups",
+      "breakpoints": true
     }
   ]
 }

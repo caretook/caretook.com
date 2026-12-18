@@ -12,8 +12,10 @@ import * as features from "./features/route";
 import * as healthDataPrivacy from "./health-data-privacy/route";
 import * as home from "./home/route";
 import * as layout from "./layout/route";
+import { ErrorBoundary } from "../../root";
 import * as privacy from "./privacy/route";
 import { MARKETING_LINKS } from "./site/pages";
+import * as support from "./support/route";
 import * as terms from "./terms/route";
 
 // The marketing site on the test device: the real layout (skip link, header,
@@ -31,6 +33,7 @@ const PAGES: [string, RouteModule][] = [
   ["/privacy", privacy],
   ["/terms", terms],
   ["/health-data-privacy", healthDataPrivacy],
+  ["/support", support],
 ];
 
 /** The translated pages, each its own module again at its Spanish address, under an id naming the language (routes.ts). */
@@ -44,6 +47,7 @@ const SPANISH: [string, string, RouteModule][] = [
   ["privacy", "/es/privacy", privacy],
   ["terms", "/es/terms", terms],
   ["health-data-privacy", "/es/health-data-privacy", healthDataPrivacy],
+  ["support", "/es/support", support],
 ];
 
 /** Where the site's links leave it (sign-in, access codes): a stand-in page each, so `location()` follows. */
@@ -70,9 +74,10 @@ export const goTo = (address: string) => navigate?.(address);
 /** Where the site is: the path, the query and the hash. */
 export const address = () => currentAddress;
 
-/** The layout, with the address in reach of a test. */
+/** The layout, with the address in reach of a test, and root.tsx's error page, which catches its pages' errors there. */
 const probedLayout: RouteModule = {
   ...layout,
+  ErrorBoundary,
   default: () => (
     <>
       <AddressProbe />
@@ -84,6 +89,7 @@ const probedLayout: RouteModule = {
 /** The layout with root.tsx's `ScrollRestoration` after it, as there: it does the scroll to a hash. */
 const scrollingLayout: RouteModule = {
   ...layout,
+  ErrorBoundary,
   default: () => (
     <>
       <AddressProbe />
@@ -93,10 +99,25 @@ const scrollingLayout: RouteModule = {
   ),
 };
 
-/** Open a marketing page at `url` (a path, with any search). The device is offline unless `api` answers; `scrolls` adds the site's scrolling between pages and to hashes. */
+/** A page's server loader, as it answers for the site's support link: Support's is a 404 without one. */
+const pageData = (module: RouteModule, supportLink: string | null) =>
+  module === support ? () => support.supportPage(supportLink) : undefined;
+
+/**
+ * Open a marketing page at `url` (a path, with any search). The device is offline unless `api` answers;
+ * `scrolls` adds the site's scrolling between pages and to hashes; `supportLink` is the site's
+ * `SUPPORT_PAYMENT_LINK` (none by default).
+ */
 export const openMarketing = (
   url: string,
-  { scrolls, ...options }: Omit<DeviceOptions, "route" | "url" | "element"> & { scrolls?: boolean } = {},
+  {
+    scrolls,
+    supportLink = null,
+    ...options
+  }: Omit<DeviceOptions, "route" | "url" | "element"> & {
+    scrolls?: boolean;
+    supportLink?: string | null;
+  } = {},
 ) =>
   renderWithDevice({
     ...options,
@@ -105,10 +126,15 @@ export const openMarketing = (
         id: "marketing",
         path: "/",
         module: scrolls ? scrollingLayout : probedLayout,
-        loaderData: { siteUrl: SITE_URL },
+        loaderData: { siteUrl: SITE_URL, supportLink },
         children: [
-          ...PAGES.map(([path, module]) => ({ path, module })),
-          ...SPANISH.map(([id, path, module]) => ({ id: `es/${id}`, path, module })),
+          ...PAGES.map(([path, module]) => ({ path, module, loaderData: pageData(module, supportLink) })),
+          ...SPANISH.map(([id, path, module]) => ({
+            id: `es/${id}`,
+            path,
+            module,
+            loaderData: pageData(module, supportLink),
+          })),
         ],
       },
       ...OUTSIDE.map(([path, module]) => ({ path, module })),

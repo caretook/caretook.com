@@ -1,5 +1,5 @@
 # Deploy (hosting slice 5): a push to `staging` deploys staging, a push to
-# `main` deploys production, a manual run from `staging` deploys the demo. Vercel's own Git deploys are off
+# `main` deploys production, a manual run from `main` deploys the demo. Vercel's own Git deploys are off
 # (apps/web/vercel.json), so this is the only way the app's code goes live. A
 # push that changes only apps/docs skips it: Vercel publishes the help site by
 # itself (apps/docs/vercel.json). In order:
@@ -26,7 +26,8 @@
 #   VERCEL_TOKEN, POWERSYNC_ADMIN_TOKEN (CI only)
 # Variables (GitHub environment variables, not secret):
 #   VERCEL_ORG_ID, VERCEL_PROJECT_ID (each environment's own Vercel project),
-#   POWERSYNC_INSTANCE_ID
+#   POWERSYNC_INSTANCE_ID, SUPPORT_PAYMENT_LINK (optional: the Stripe Payment
+#   Link the marketing site points at)
 name: Deploy
 
 on:
@@ -36,11 +37,11 @@ on:
       - main
     paths-ignore:
       - apps/docs/**
-  # A manual run deploys the demo, which runs staging's code: only from staging.
+  # A manual run deploys the demo, which runs production's code: only from main.
   workflow_dispatch:
     inputs:
       environment:
-        description: The environment to deploy (the demo runs staging's code)
+        description: The environment to deploy (the demo runs main's code)
         type: choice
         required: true
         options:
@@ -69,13 +70,13 @@ jobs:
       VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
     steps:
       - id: guard
-        name: Only from staging
+        name: Only from main
         if: github.event_name == 'workflow_dispatch'
         env:
           REF_NAME: ${{ github.ref_name }}
         run: |
-          if [ "$REF_NAME" != "staging" ]; then
-            echo "::error::The demo deploys only from the staging branch (this run is on $REF_NAME)."
+          if [ "$REF_NAME" != "main" ]; then
+            echo "::error::The demo deploys only from the main branch (this run is on $REF_NAME)."
             exit 1
           fi
 
@@ -125,6 +126,7 @@ jobs:
           BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
           FILES_KMS_KEY_ARN: ${{ secrets.FILES_KMS_KEY_ARN }}
           FILES_AWS_ROLE_ARN: ${{ secrets.FILES_AWS_ROLE_ARN }}
+          SUPPORT_PAYMENT_LINK: ${{ vars.SUPPORT_PAYMENT_LINK }}
         run: pnpm deploy:env "$DEPLOY_TARGET"
 
       # Each environment is its own Vercel project, so both deploy --prod.
@@ -138,6 +140,8 @@ jobs:
         name: Vercel build
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          # The prerendered marketing pages read it; this is its one copy.
+          SUPPORT_PAYMENT_LINK: ${{ vars.SUPPORT_PAYMENT_LINK }}
         run: vercel build --prod --token="$VERCEL_TOKEN"
 
       - id: migrate

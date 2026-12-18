@@ -1,7 +1,12 @@
 import type { CaringFor, WaitlistSource } from "@caretook/data/domain";
 import { CARING_FOR_LABELS } from "@caretook/data/domain";
+import { Form } from "react-router";
+import { Button } from "~/components/ui";
+import { adminDay } from "../accountDisplay";
 
-// The waitlist's rows: what each visitor typed, and when they joined.
+// The waitlist's rows: what each visitor typed, and when they joined. With
+// `canInvite`, each row also has Send invite (posting to the page's action),
+// and once invited the date with Send again.
 
 type Entry = {
   id: string;
@@ -11,6 +16,7 @@ type Entry = {
   heardFrom: string | null;
   source: WaitlistSource | null;
   createdAt: string;
+  invitedAt: string | null;
 };
 
 const joined = (iso: string) =>
@@ -25,7 +31,33 @@ const sourceText = (source: WaitlistSource | null) =>
         .join(" · ")
     : "";
 
-export function WaitlistTable({ entries }: { entries: readonly Entry[] }) {
+/** Send invite, or once invited the date and Send again. */
+function InviteCell({ entry, busy }: { entry: Entry; busy: boolean }) {
+  return (
+    <Form method="post" className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
+      <input type="hidden" name="id" value={entry.id} />
+      {entry.invitedAt && (
+        <span className="text-muted text-xs whitespace-nowrap" data-invited={entry.invitedAt}>
+          Invited {adminDay(entry.invitedAt)}
+        </span>
+      )}
+      <Button type="submit" size="sm" disabled={busy}>
+        {entry.invitedAt ? "Send again" : "Send invite"}
+        <span className="sr-only"> to {entry.email}</span>
+      </Button>
+    </Form>
+  );
+}
+
+export function WaitlistTable({
+  entries,
+  canInvite = false,
+  busy = false,
+}: {
+  entries: readonly Entry[];
+  canInvite?: boolean;
+  busy?: boolean;
+}) {
   return (
     <div className="overflow-x-auto">
       <table className="table" data-waitlist="">
@@ -37,6 +69,11 @@ export function WaitlistTable({ entries }: { entries: readonly Entry[] }) {
             <th>Cares for</th>
             <th>How they heard</th>
             <th>Source</th>
+            {canInvite && (
+              <th>
+                <span className="sr-only">Invite</span>
+              </th>
+            )}
           </tr>
         </thead>
         <tbody>
@@ -48,6 +85,11 @@ export function WaitlistTable({ entries }: { entries: readonly Entry[] }) {
               <td>{e.caringFor ? CARING_FOR_LABELS[e.caringFor] : ""}</td>
               <td className="whitespace-pre-line">{e.heardFrom}</td>
               <td>{sourceText(e.source)}</td>
+              {canInvite && (
+                <td>
+                  <InviteCell entry={e} busy={busy} />
+                </td>
+              )}
             </tr>
           ))}
         </tbody>

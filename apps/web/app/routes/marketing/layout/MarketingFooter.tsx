@@ -4,6 +4,7 @@ import { FullLogo } from "~/components/brand";
 import { BAND_ALT, CONTAINER } from "../sections/look";
 import { useSiteLanguage } from "../site/language";
 import { MARKETING_LINKS, MARKETING_PAGES, pagePath } from "../site/pages";
+import { useSupportLink } from "../site/support";
 import { DemoLogos } from "./DemoLogos";
 import { FRAME_WORDS } from "./frameWords";
 
@@ -18,7 +19,7 @@ const linkClass = "link link-hover text-base-content/80";
 /** What the demo's start page must link: its form takes an email address. */
 const DEMO_PAGES = ["privacy", "terms"] as const;
 
-/** The site's footer; on the demo build only its two logos (the header's, swapped), Privacy and Terms. */
+/** The site's footer; on the demo build one short band: its two logos (the header's, smaller) with Privacy and Terms between. */
 export function MarketingFooter() {
   // `DEMO_BUILD` is a literal at build: each build holds only its own footer.
   return import.meta.env.DEMO_BUILD ? <DemoFooter /> : <SiteFooter />;
@@ -29,27 +30,36 @@ function DemoFooter() {
   const { footer: words, pages } = FRAME_WORDS[language];
   return (
     <footer className={`border-t border-base-300 ${BAND_ALT}`}>
-      <div className={`${CONTAINER} py-6`}>
-        <DemoLogos backFirst />
-        <nav aria-label={words.siteNavLabel} className="mt-4">
-          <ul className="flex flex-wrap justify-center gap-x-6 gap-y-2 text-base">
-            {DEMO_PAGES.map((id) => (
-              <li key={id}>
-                <Link to={pagePath(id, language)} className={linkClass}>
-                  {pages[id]}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </nav>
+      <div className={`${CONTAINER} py-2`}>
+        <DemoLogos
+          size="footer"
+          middle={
+            <nav aria-label={words.siteNavLabel}>
+              <ul className="flex flex-col items-center gap-x-6 gap-y-1 text-center text-sm max-[360px]:text-xs sm:flex-row sm:justify-center sm:text-base">
+                {DEMO_PAGES.map((id) => (
+                  <li key={id}>
+                    <Link to={pagePath(id, language)} className={linkClass}>
+                      {pages[id]}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </nav>
+          }
+        />
       </div>
     </footer>
   );
 }
 
-/** The footer, in the page's language; a page not written in it is linked at its English address. */
+/**
+ * The footer, in the page's language; a page not written in it is linked at its English address.
+ * The support page is listed only when the site has a support link.
+ */
 function SiteFooter() {
   const language = useSiteLanguage();
+  const supportLink = useSupportLink();
+  const sitePages = supportLink ? SITE_PAGES : SITE_PAGES.filter((p) => p.id !== "support");
   const { footer: words, pages } = FRAME_WORDS[language];
   return (
     <footer className={`border-t border-base-300 ${BAND_ALT}`}>
@@ -61,7 +71,7 @@ function SiteFooter() {
         <nav aria-label={words.siteNavLabel}>
           <h2 className="font-semibold text-primary-ink">{words.siteHeading}</h2>
           <ul className="mt-2 space-y-1 text-base leading-[1.8]">
-            {SITE_PAGES.map((page) => (
+            {sitePages.map((page) => (
               <li key={page.id}>
                 <Link to={pagePath(page.id, language)} className={linkClass}>
                   {pages[page.id]}

@@ -6,21 +6,24 @@ import type { IpLimits, UserLimits } from "./rateLimit";
 import type { CrudOp } from "./sync";
 
 import { createRouterClient, ORPCError } from "@orpc/server";
+import { requestHeadersOnlyWhereRead } from "./procedures";
 import { router } from "./router";
 
 /**
  * The router as `authUser` (null: signed out), in process. `clientIp` for
  * the per-IP limits; `userLimits` turns the per-user limits on (they're off
  * outside production), and `ipLimits` gives /rpc's per-IP ones, which never
- * count an in-process call.
+ * count an in-process call. `requestHeaders` are the caller's session's, for
+ * procedures that act through the sign-in server as them.
  */
 export const clientFor = (
   authUser: AuthUser | null,
   clientIp?: string,
-  opts: { userLimits?: UserLimits; ipLimits?: IpLimits } = {},
+  opts: { userLimits?: UserLimits; ipLimits?: IpLimits; requestHeaders?: Headers } = {},
 ) =>
   createRouterClient(router, {
     context: { authUser, ...(clientIp ? { clientIp } : {}), ...opts },
+    interceptors: [requestHeadersOnlyWhereRead],
   });
 export type Api = ReturnType<typeof clientFor>;
 

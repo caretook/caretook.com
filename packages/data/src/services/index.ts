@@ -50,7 +50,7 @@ export type { MedicationCreateOptions, MedicationWriteOptions } from "./medicati
 
 import * as waitlistService from "./waitlistService";
 export { waitlistService };
-export type { JoinResult } from "./waitlistService";
+export type { JoinResult, WaitlistInviteEmail, WaitlistInviteMailer } from "./waitlistService";
 
 import * as contactMessageService from "./contactMessageService";
 export { contactMessageService };
@@ -140,6 +140,10 @@ export type {
   VerifiedConnection,
   VerifiedGroup,
 } from "./connectorGrantService";
+
+import * as appCallerService from "./appCallerService";
+export { appCallerService };
+export type { AppCaller } from "./appCallerService";
 
 import * as assistantRequestService from "./assistantRequestService";
 export { assistantRequestService };
@@ -256,3 +260,18 @@ export type { ProblemReportMailer } from "./problemReportService";
 // Not in `services`: the same reports, as staff reach them.
 import * as problemReportStaffService from "./problemReportStaffService";
 export { problemReportStaffService };
+
+// Not in `services`: no model behind it (apps that sign people in with Caretook, the system's only).
+import * as registeredAppService from "./registeredAppService";
+export { registeredAppService };
+export type { AppClientIssuer, PublicRegisteredApp, RegisteredAppSummary } from "./registeredAppService";
+
+// Not in `services`: invites to make an account in an app's name (the system's only).
+import * as appInviteService from "./appInviteService";
+export { appInviteService };
+export type { AppInviteEmail, AppInviteMailer } from "./appInviteService";
+
+// Not in `services`: care groups as a registered app sees them, and roles there (the system's only).
+import * as appGroupService from "./appGroupService";
+export { appGroupService };
+export type { AppGroupPerson, AppGroupView, AppRole } from "./appGroupService";

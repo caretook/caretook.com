@@ -38,11 +38,12 @@ export const contentEs = {
         {
           question: "¿Cuánto cuesta Caretook?",
           answer: [PRICE_PROMISE_ES],
+          support: `Si quieres ayudar a cubrir lo que cuesta mantener Caretook, puedes [apoyar a Caretook](${pagePath("support", "es")}).`,
         },
         {
           question: "¿Cómo entro?",
           answer: [
-            "Caretook es solo por invitación mientras lo construimos con las primeras familias. Únete a la lista de espera y te avisaremos cuando haya lugar para la tuya. Si alguien te dio un código de acceso, o un familiar te invitó, puedes empezar de inmediato.",
+            "Caretook es solo por invitación mientras lo construimos con las primeras familias. Únete a la beta: revisamos cada solicitud y te escribimos cuando tu familia pueda empezar. Si alguien te dio un código de acceso, o un familiar te invitó, puedes empezar de inmediato.",
           ],
         },
         {

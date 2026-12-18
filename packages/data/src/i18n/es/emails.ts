@@ -38,7 +38,24 @@ export default {
         "Alguien te invitó a unirte al grupo de cuidado de {{group}} en Caretook con el rol de {{role}}. Caretook ayuda a la familia y a quienes ayudan a compartir lo que pasa con el cuidado de alguien.",
       button: "Ver la invitación",
       footer:
-        "La invitación funciona durante 7 días y solo con esta dirección de correo. Si no la esperabas, puedes ignorar este correo.",
+        "La invitación funciona durante {{days}} días y solo con esta dirección de correo. Si no la esperabas, puedes ignorar este correo.",
+    },
+    appInvite: {
+      subject: "{{inviter}} te invitó a {{app}}",
+      subjectNoInviter: "Te invitaron a {{app}}",
+      preview: "Crea tu cuenta para {{app}}.",
+      body: "{{inviter}} te invitó a {{app}}. Caretook gestiona las cuentas de {{app}}, así que crearás una cuenta de Caretook para usarla.",
+      bodyNoInviter:
+        "Te invitaron a {{app}}. Caretook gestiona las cuentas de {{app}}, así que crearás una cuenta de Caretook para usarla.",
+      groupSubject: "{{inviter}} te invitó al grupo de cuidado {{group}} en {{app}}",
+      groupSubjectNoInviter: "Te invitaron al grupo de cuidado {{group}} en {{app}}",
+      groupBody:
+        "{{inviter}} te invitó al grupo de cuidado {{group}} en {{app}}. Caretook gestiona las cuentas de {{app}}, así que crearás una cuenta de Caretook para usarla.",
+      groupBodyNoInviter:
+        "Te invitaron al grupo de cuidado {{group}} en {{app}}. Caretook gestiona las cuentas de {{app}}, así que crearás una cuenta de Caretook para usarla.",
+      button: "Aceptar la invitación",
+      footer:
+        "Caretook gestiona las cuentas de {{app}}. La invitación funciona durante {{days}} días y solo con esta dirección de correo. Si no la esperabas, puedes ignorar este correo.",
     },
     joinRequested: {
       subject: "{{who}} pidió unirse al grupo de cuidado de {{group}}",
@@ -66,7 +83,7 @@ export default {
       body: "El equipo de Caretook creó un grupo de cuidado para {{group}} y te puso a cargo como propietario. Caretook ayuda a la familia y a quienes ayudan a compartir lo que pasa con el cuidado de alguien. Cuando te unas, podrás invitar a las demás personas que ayudan.",
       button: "Configurar tu grupo de cuidado",
       footer:
-        "La invitación funciona durante 7 días y solo con esta dirección de correo. Si no la esperabas, puedes ignorar este correo.",
+        "La invitación funciona durante {{days}} días y solo con esta dirección de correo. Si no la esperabas, puedes ignorar este correo.",
     },
     accessCodeExistingAccount: {
       subject: "Crear un grupo de cuidado en Caretook",
@@ -184,6 +201,15 @@ export default {
       button: "Abrir la configuración de la cuenta",
       footer:
         "Si no fuiste tú, o no lo esperabas, cambia tu contraseña y escribe a {{support}} para que lo revisemos.",
+    },
+    waitlistInvite: {
+      subject: "Tu invitación a Caretook",
+      preview: "Tu lugar en Caretook está listo.",
+      body: "Gracias por unirte a la lista de espera de Caretook: tu lugar está listo. Caretook ayuda a la familia y a quienes ayudan a compartir lo que pasa con el cuidado de alguien.",
+      codeIntro: "Usa este código de acceso para crear tu cuenta y empezar tu grupo de cuidado:",
+      button: "Empezar tu grupo de cuidado",
+      footer:
+        "El código funciona una vez, durante {{days}} días. Si no te uniste a la lista de espera, puedes ignorar este correo.",
     },
   },
 } satisfies Translation<typeof emails>;

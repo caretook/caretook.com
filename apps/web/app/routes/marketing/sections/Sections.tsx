@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { ButtonVariant } from "~/components/ui/plain";
 
 import { Link } from "react-router";
@@ -7,7 +8,8 @@ import { buttonClass } from "~/components/ui/buttonClass";
 import { useWaitlistLink } from "../layout/waitlistLink";
 import { useSiteLanguage } from "../site/language";
 import { foundersPath, MARKETING_LINKS } from "../site/pages";
-import { BAND_ACCENT, BAND_ALT, CONTAINER, H1, H2, LEAD, SECTION } from "./look";
+import { Horizon } from "./Horizon";
+import { BAND_ACCENT, BAND_ALT, CONTAINER, OPENING, H1, H2, LEAD, SECTION } from "./look";
 import type { Cta, CtaBandContent, HeroContent } from "./types";
 
 /**
@@ -101,83 +103,72 @@ function Descriptor({ text, link }: { text: string; link: readonly [string, stri
   );
 }
 
-/** The hero's ground: a soft primary glow low on the left over a slant from the page tone to the wash and the cream. */
-const HERO =
-  "relative isolate overflow-clip bg-[image:radial-gradient(ellipse_at_16%_95%,color-mix(in_oklab,var(--color-primary)_11%,transparent),transparent_56%),linear-gradient(112deg,var(--color-base-100),var(--wash)_62%,var(--cream))]";
+/** The hero's ground: the shared opening with the tall horizon at its foot, around a page's opening (Home, Support). */
+export function HeroGround({ labelledBy, children }: { labelledBy: string; children: ReactNode }) {
+  return (
+    <section aria-labelledby={labelledBy} className={OPENING}>
+      <div className={`${CONTAINER} pt-8 sm:pt-16`}>{children}</div>
+      <Horizon home />
+    </section>
+  );
+}
 
-/** The lines drawn behind the hero: seven curves, kept at the foot of the section on a phone. */
-const HERO_LINES = Array.from(
-  { length: 7 },
-  (_, i) =>
-    `M -30 ${302 + i * 17} C 360 ${615 - i * 12} 620 ${185 + i * 52} 1040 ${379 + i * 10} S 1470 ${188 - i * 31} 1520 ${153 - i * 34}`,
-);
+/** The hero's two columns from 980 px, and its second column, ruled off from the first. */
+export const HERO_COLUMNS =
+  "text-start min-[980px]:grid min-[980px]:grid-cols-2 min-[980px]:items-center min-[980px]:gap-16 min-[980px]:pt-6";
+export const HERO_SECOND =
+  "min-[980px]:border-s min-[980px]:border-primary/22 min-[980px]:ps-[clamp(1.75rem,3vw,3rem)]";
+/** The hero's lead and the one bold line closing it. */
+export const HERO_LEAD = `mt-5 max-w-2xl text-pretty ${LEAD} min-[980px]:mt-0 min-[980px]:leading-[1.65]`;
+export const HERO_NOTE = "mt-4 max-w-2xl text-lg leading-relaxed font-semibold text-pretty sm:text-xl";
 
 /**
  * The page's opening, left aligned: the lockup (or a heading) on the left and the lead with its buttons
- * on the right from 980 px, one column below. The line art is decorative.
+ * on the right from 980 px, one column below.
  */
 export function Hero({ content }: { content: HeroContent }) {
   return (
-    <section aria-labelledby="hero-heading" className={HERO}>
-      <div className={`${CONTAINER} pt-8 pb-14 sm:pt-16 min-[901px]:pb-16`}>
-        <svg
-          className="pointer-events-none absolute inset-0 -z-10 size-full text-primary opacity-[0.13] max-[901px]:top-auto max-[901px]:h-[45%]"
-          aria-hidden="true"
-          viewBox="0 0 1440 420"
-          preserveAspectRatio="none"
-          fill="none"
-          stroke="currentColor"
-        >
-          {HERO_LINES.map((d) => (
-            <path key={d} d={d} />
-          ))}
-        </svg>
-        <div className="text-start min-[980px]:grid min-[980px]:grid-cols-2 min-[980px]:items-center min-[980px]:gap-16 min-[980px]:pt-10 min-[980px]:pb-14">
-          <div className="min-w-0">
-            {content.lockup ? (
-              <>
-                <h1 id="hero-heading" data-lockup>
-                  <FullLogo size="hero" />
-                </h1>
-                <p
-                  className="mt-6 max-w-2xl text-[clamp(1.35rem,2.2vw,1.85rem)] leading-[1.4] font-semibold sm:leading-[1.333] tracking-[-0.03em] text-balance"
-                  data-lockup-part="descriptor"
-                >
-                  <Descriptor text={content.lockup.descriptor} link={content.lockup.link} />
-                </p>
-              </>
-            ) : (
-              <h1 id="hero-heading" className={`max-w-3xl ${H1}`}>
-                {content.heading}
+    <HeroGround labelledBy="hero-heading">
+      <div className={HERO_COLUMNS}>
+        <div className="min-w-0">
+          {content.lockup ? (
+            <>
+              <h1 id="hero-heading" data-lockup>
+                <FullLogo size="hero" />
               </h1>
-            )}
-          </div>
-          <div className="min-[980px]:border-s min-[980px]:border-primary/22 min-[980px]:ps-[clamp(1.75rem,3vw,3rem)]">
-            <p className={`mt-5 max-w-2xl text-pretty ${LEAD} min-[980px]:mt-0 min-[980px]:leading-[1.65]`}>
-              {content.lead}
-            </p>
-            {content.note && (
               <p
-                className="mt-4 max-w-2xl text-lg leading-relaxed font-semibold text-pretty sm:text-xl"
-                data-note
+                className="mt-6 max-w-2xl text-[clamp(1.35rem,2.2vw,1.85rem)] leading-[1.4] font-semibold sm:leading-[1.333] tracking-[-0.03em] text-balance"
+                data-lockup-part="descriptor"
               >
-                {content.note}
+                <Descriptor text={content.lockup.descriptor} link={content.lockup.link} />
               </p>
-            )}
-            <CtaPair
-              primary={content.primary}
-              secondary={content.secondary}
-              className="mt-8 min-[980px]:mt-6"
-            />
-            {content.tertiary && (
-              <a href={content.tertiary.href} className={HERO_LINK}>
-                {content.tertiary.label}
-              </a>
-            )}
-          </div>
+            </>
+          ) : (
+            <h1 id="hero-heading" className={`max-w-3xl ${H1}`}>
+              {content.heading}
+            </h1>
+          )}
+        </div>
+        <div className={HERO_SECOND}>
+          <p className={HERO_LEAD}>{content.lead}</p>
+          {content.note && (
+            <p className={HERO_NOTE} data-note>
+              {content.note}
+            </p>
+          )}
+          <CtaPair
+            primary={content.primary}
+            secondary={content.secondary}
+            className="mt-8 min-[980px]:mt-6"
+          />
+          {content.tertiary && (
+            <a href={content.tertiary.href} className={HERO_LINK}>
+              {content.tertiary.label}
+            </a>
+          )}
         </div>
       </div>
-    </section>
+    </HeroGround>
   );
 }
 

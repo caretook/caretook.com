@@ -1,6 +1,6 @@
 {
   "name": "caretook",
-  "risaVersion": "0.25.2",
+  "risaVersion": "0.27.0",
   "pin": {
     "package": "risa"
   },
@@ -85,7 +85,8 @@
     "prdsHeading": "## PRDs",
     "idPrefix": "B",
     "zoneOverflowItem": "B-750",
-    "ciFailureTopic": "fixes-bug"
+    "ciFailureTopic": "fixes-bug",
+    "flakeTopic": "fixes-tooling-later"
   },
   "commands": {
     "install": "pnpm install --frozen-lockfile",

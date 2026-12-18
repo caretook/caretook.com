@@ -92,10 +92,10 @@ export const content = {
   cta: {
     id: "talk-to-us",
     heading: "We'd like to hear from you",
-    body: "Questions, ideas, or a story about caring for someone that we should hear? Write to us, or join the waitlist to try Caretook.",
+    body: "Questions, ideas, or a story about caring for someone that we should hear? Write to us, or join the beta to try Caretook.",
     actions: [
       { label: "Contact us", href: pagePath("contact") },
-      { label: "Join the waitlist", href: MARKETING_LINKS.waitlist },
+      { label: "Join the beta", href: MARKETING_LINKS.waitlist },
       { label: layoutContent.header.demo, href: MARKETING_LINKS.demo },
     ],
   } satisfies CtaBandContent,

@@ -4,6 +4,7 @@ import { FRAME_WORDS } from "../layout/frameWords";
 import { useSiteLanguage } from "../site/language";
 import { screenshotFrame, screenshotSize, screenshotSources, type ScreenshotRef } from "../site/screenshots";
 import { Inline } from "./LegalPage";
+import { Horizon } from "./Horizon";
 import { CONTAINER, H2, OPENING } from "./look";
 import type { FaqGroup, PageIntroContent } from "./types";
 
@@ -17,7 +18,7 @@ import type { FaqGroup, PageIntroContent } from "./types";
 export function PageIntro({ content }: { content: PageIntroContent }) {
   return (
     <section aria-labelledby="page-heading" className={OPENING}>
-      <div className={`${CONTAINER} py-7 min-[901px]:py-10`}>
+      <div className={`${CONTAINER} pt-7 pb-3 min-[901px]:pt-10`}>
         <h1
           id="page-heading"
           className="max-w-[26ch] text-[clamp(2rem,3.5vw,3.25rem)] leading-[1.1] font-bold tracking-tight text-balance"
@@ -28,6 +29,7 @@ export function PageIntro({ content }: { content: PageIntroContent }) {
           {content.lead}
         </p>
       </div>
+      <Horizon />
     </section>
   );
 }

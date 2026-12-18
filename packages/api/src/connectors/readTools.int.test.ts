@@ -2,6 +2,7 @@ import type { AuthUser } from "@caretook/data";
 
 import {
   careGroupInviteService,
+  careGroupMemberService,
   careGroupService,
   careRecipientDetailsService,
   careRecipientHomeService,
@@ -1203,6 +1204,103 @@ describe("read tools", { timeout: 60_000 }, () => {
         "Therapy visit",
       ]);
     }
+  });
+
+  it("event places: a member's shared address picked as a place goes out as their name, in the timeline and upcoming (B-2592)", async () => {
+    const handler = handlerAt();
+    const w = await world();
+    ok(await userContactService.update(w.caretaker.ctx, { address: "22 Maple Ave\nEugene, OR 97401" }));
+    ok(await memberSharingService.update(w.caretaker.ctx, w.group.id, { sharedFields: ["address"] }));
+    const places = {
+      // As the place picker saves a member's address: "Name, address" on one line.
+      "Lunch at Cara's": "caretaker, 22 Maple Ave, Eugene, OR 97401",
+      Checkup: "Oak Clinic, 12 Birch Lane",
+    };
+    let hours = 10;
+    for (const [title, place] of Object.entries(places))
+      ok(
+        await addEntry(w.owner.ctx, w.group.id, {
+          kind: "event",
+          title,
+          occurredAt: hoursAhead((hours += 10)),
+          place,
+        }),
+      );
+    const expected = { "Lunch at Cara's": "caretaker", Checkup: "Oak Clinic, 12 Birch Lane" };
+
+    const token = await w.connect(w.viewer);
+    const timeline = await callTool(handler, token, "list_timeline");
+    const upcoming = await callTool(handler, token, "upcoming");
+    const placeOf = (items: { title: string | null; place: string | null }[]) =>
+      Object.fromEntries(items.map((i) => [i.title ?? "", i.place] as const));
+    for (const result of [timeline, upcoming]) expect(JSON.stringify(result)).not.toContain("Maple");
+    expect(placeOf(timeline.structuredContent.entries as never)).toEqual(expected);
+    expect(placeOf(upcoming.structuredContent.items as never)).toEqual(expected);
+  });
+
+  it("event places: a member's street line alone, or their address picked before they stopped sharing, goes out as their name (B-2689)", async () => {
+    const handler = handlerAt();
+    const w = await world();
+    for (const [member, address] of [
+      [w.caretaker, "7 Pine Rd, Salem, OR 97301"],
+      [w.owner, "3 Elm St, Salem, OR 97301"],
+    ] as const) {
+      ok(await userContactService.update(member.ctx, { address }));
+      ok(await memberSharingService.update(member.ctx, w.group.id, { sharedFields: ["address"] }));
+    }
+    const places = {
+      "Street only": "7 Pine Rd",
+      "Picked, then unshared": "owner, 3 Elm St, Salem, OR 97301",
+      "City only": "Salem, OR 97301",
+    };
+    let hours = 10;
+    for (const [title, place] of Object.entries(places))
+      ok(
+        await addEntry(w.owner.ctx, w.group.id, {
+          kind: "event",
+          title,
+          occurredAt: hoursAhead((hours += 10)),
+          place,
+        }),
+      );
+    ok(await memberSharingService.update(w.owner.ctx, w.group.id, { sharedFields: [] }));
+
+    const token = await w.connect(w.viewer);
+    const timeline = await callTool(handler, token, "list_timeline");
+    for (const street of ["Pine", "Elm"]) expect(JSON.stringify(timeline)).not.toContain(street);
+    expect(
+      Object.fromEntries(
+        (timeline.structuredContent.entries as { title: string | null; place: string | null }[]).map(
+          (i) => [i.title ?? "", i.place] as const,
+        ),
+      ),
+    ).toEqual({
+      "Street only": "caretaker",
+      "Picked, then unshared": "owner",
+      "City only": "Salem, OR 97301",
+    });
+  });
+
+  it("withoutHomeAddress: every member of a group over 100 members goes out as their name (B-2700)", async () => {
+    const w = await world();
+    const names = Array.from({ length: 120 }, (_, i) => `Member ${i + 1}`);
+    for (const name of names) {
+      const member = await createUser(name);
+      ok(
+        await careGroupMemberService.create(
+          { authUser: SYSTEM_USER },
+          {
+            groupId: w.group.id,
+            userId: member.user.id,
+            role: "viewer",
+          },
+        ),
+      );
+    }
+    const places = names.map((name) => `${name}, 5 Cedar Ct, Bend, OR 97701`);
+    expect(ok(await careRecipientHomeService.withoutHomeAddress(w.viewer.ctx, w.group.id, places))).toEqual(
+      names,
+    );
   });
 
   it("withoutHomeAddress: a group with no recipient row gives places unchanged to a member, not-found to a non-member (B-2595)", async () => {

@@ -1,5 +1,5 @@
 import { consents } from "@caretook/data/i18n";
-import { LINK } from "~/components/ui/plain";
+import { CheckField, LINK } from "~/components/ui/plain";
 import { legalHref } from "~/lib/auth/legalLinks";
 import { RichText } from "~/lib/i18n/RichText";
 
@@ -22,6 +22,24 @@ export function LegalAgreement() {
       of={consents}
       k="legal.agree"
       parts={{ terms: link("terms"), privacy: link("privacy"), healthDataPrivacy: link("healthDataPrivacy") }}
+    />
+  );
+}
+
+/**
+ * The checkbox every page asking for Caretook's terms shows (`legal`, required): the invite's sign-up and
+ * consent, and the terms page. `error` is the server's refusal of an unticked box.
+ */
+export function LegalBox({ error }: { error?: string }) {
+  return (
+    <CheckField
+      className="mt-3 text-sm"
+      name="legal"
+      required
+      nativeRequired
+      error={error}
+      data-legal-box=""
+      label={<LegalAgreement />}
     />
   );
 }

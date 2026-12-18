@@ -187,6 +187,45 @@ describe("marketingMeta", () => {
   });
 });
 
+describe("home's link card", () => {
+  /** Every run of three words, lowercased, punctuation dropped. */
+  const phrases = (text: string) => {
+    const words = text.toLowerCase().match(/[\p{L}\p{N}'’]+/gu) ?? [];
+    return new Set(words.slice(2).map((_, i) => words.slice(i, i + 3).join(" ")));
+  };
+  const shared = (a: string, b: string) => [...phrases(a)].filter((p) => phrases(b).has(p));
+  const lockups = { en: homeContent.hero.lockup, es: homeContentEs.hero.lockup };
+
+  for (const language of ["en", "es"] as const) {
+    const words = language === "en" ? homeContent : homeContentEs;
+    const tags = marketingMeta({
+      ...words.meta,
+      ...pageMeta("home", language),
+      siteUrl: DEFAULT_SITE_URL,
+    }) as Tag[];
+    const ogTitle = String(content(tags, "property", "og:title"));
+    const ogDescription = String(content(tags, "property", "og:description"));
+
+    it(`(${language}) has its own title and description, apart from the search result's`, () => {
+      expect(ogTitle).not.toBe(pageTitle(words.meta.title));
+      expect(ogDescription).not.toBe(words.meta.description);
+      expect(ogTitle).not.toBe("undefined");
+      expect(ogDescription).not.toBe("undefined");
+      expect(content(tags, "name", "twitter:title")).toBe(ogTitle);
+      expect(content(tags, "name", "twitter:description")).toBe(ogDescription);
+    });
+
+    it(`(${language}) says nothing twice: not between its title and description, nor the share image's words`, () => {
+      expect(shared(ogTitle, ogDescription)).toEqual([]);
+      const image = [DEFAULT_OG_IMAGE.alt, BRAND.tagline, lockups[language].descriptor].join(" ");
+      for (const text of [ogTitle, ogDescription]) {
+        expect(text).not.toContain(BRAND.tagline);
+        expect(shared(text, image)).toEqual([]);
+      }
+    });
+  }
+});
+
 describe("a page's languages in its head", () => {
   const siteUrl = "https://caretook.com";
   const head = (page: Parameters<typeof pageMeta>[0], language: "en" | "es") =>

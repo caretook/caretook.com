@@ -13,7 +13,9 @@ import {
   isEasyRole,
   isOwnerRole,
   isError,
+  legalAcceptanceService,
   readOnlyByOwner,
+  registeredAppService,
   scopesForRole,
   SYSTEM_USER,
   userModel,
@@ -57,6 +59,8 @@ export type OffGroup = {
 
 export type ConnectPage =
   | { state: "invalid" }
+  /** The member owes Caretook's terms: they agree first, then come back with the same request. */
+  | { state: "terms" }
   | {
       state: "consent";
       /** Whom the page was loaded for; its form and its calls name them. */
@@ -75,7 +79,27 @@ export type ConnectedTo = { groupName: string; clientName: string };
  * access denied), or what to fix. A connection also says what was connected,
  * so the page shows the success step before it returns.
  */
-export type ConnectOutcome = { redirect: string; connected?: ConnectedTo } | { error: string };
+/**
+ * Why Connect connected nothing, as a key under `connectPage.refused` the page
+ * words in its own language; `name` is who is signed in now, for `otherUser`.
+ */
+export type ConnectRefusal =
+  | { refused: "otherUser"; name: string }
+  | {
+      refused:
+        | "expired"
+        | "termsOwed"
+        | "otherUserUnnamed"
+        | "chooseGroup"
+        | "chooseScope"
+        | "tickConsent"
+        | "noRead"
+        | "invalid";
+    };
+
+/** Connect's answer: the client's redirect, a refusal by key, or a service's own message (`error`). */
+export type ConnectOutcome =
+  { redirect: string; connected?: ConnectedTo } | ConnectRefusal | { error: string };
 
 const hostOf = (uri: string) => {
   try {
@@ -180,7 +204,7 @@ const offGroups = async (authUser: AuthUser, groups: MemberGroup[]) => {
 const CONNECT_ROUTE = "/connect";
 
 /**
- * The signed-in member for a /connect request: counted on the per-IP
+ * The signed-in member for a /connect request (or another signed-in web route's, by `route`): counted on the per-IP
  * signed-in ceiling before the session is read, and on the member's
  * per-user default once it is. Resolves to the member, null when signed
  * out, the session reader's error, or the Response to answer with (a 429
@@ -194,29 +218,83 @@ export const connectMember = async (
     getAuthUser,
     ipLimits,
     userLimits,
+    route = CONNECT_ROUTE,
   }: {
     getAuthUser: (headers: Headers) => Promise<AuthUser | null | AppError>;
     ipLimits?: IpLimits;
     userLimits?: UserLimits;
+    /** The route the requests are counted on (its `CALL_LIMITS` key); /connect unless given. */
+    route?: string;
   },
 ): Promise<AuthUser | null | AppError | Response> => {
   const limits = { ipLimits, userLimits };
-  const ipRefused = await limitSignedInRoute(request, CONNECT_ROUTE, limits);
+  const ipRefused = await limitSignedInRoute(request, route, limits);
   if (ipRefused) return ipRefused;
   const authUser = await getAuthUser(request.headers);
   if (!authUser || isError(authUser)) return authUser;
-  const userRefused = await limitSignedInRoute(request, CONNECT_ROUTE, { ...limits, authUser });
+  const userRefused = await limitSignedInRoute(request, route, { ...limits, authUser });
   return userRefused ?? authUser;
 };
 
-/** The consent page for a signed-in member; `invalid` for a query the plugin didn't sign, or an expired one. */
+/** Where /connect sends a person instead of showing its page. */
+export type ConnectRedirect = { state: "redirect"; to: string };
+
+/** A registered app's continue page for `slug`, with the signed query (without "?"). */
+export const appContinuePath = (slug: string, search: string) =>
+  `/accounts/${encodeURIComponent(slug)}/continue?${search}`;
+
+/** Sign-in, then back to `continuePath`: the sign-in page carries the app's name and logo from it. */
+export const appSignInPath = (continuePath: string) =>
+  `/sign-in?${new URLSearchParams({ redirectTo: continuePath }).toString()}`;
+
+/**
+ * A registered app's request, which never shows the consent page: its
+ * continue page with the same signed query, or `invalid` when the app is
+ * turned off. Null for anything else (an assistant's request).
+ */
+const appRequestRoute = async (
+  signed: ConnectRequest,
+): Promise<ConnectRedirect | { state: "invalid" } | null | AppError> => {
+  const app = await registeredAppService.byClientId(signed.clientId);
+  if (isError(app) || !app) return app;
+  if (!app.enabled) return { state: "invalid" };
+  return { state: "redirect", to: appContinuePath(app.slug, signed.search) };
+};
+
+/**
+ * Where /connect sends someone signed out when the request is a registered
+ * app's: sign-in, then the app's continue page with the same signed query.
+ * Null for any other request (the web app's own sign-in, back to /connect),
+ * an unsigned or expired one, or a turned-off app's (refused once signed in).
+ */
+export const appSignInUrl = async (search: string, auth: () => Auth = getAuth) => {
+  const signed = await signedConnectRequest(search, auth);
+  if (!signed) return null;
+  const route = await appRequestRoute(signed);
+  if (isError(route)) return route;
+  if (route?.state !== "redirect") return null;
+  return appSignInPath(route.to);
+};
+
+/**
+ * The consent page for a signed-in member; `invalid` for a query the plugin
+ * didn't sign, an expired one, or a turned-off app's; `terms` while the
+ * member owes Caretook's terms. A registered app's request goes to the app's
+ * continue page instead, owed or not (that page asks for the app's terms).
+ */
 export const loadConnectPage = async (
   authUser: AuthUser,
   search: string,
   auth: () => Auth = getAuth,
-): Promise<ConnectPage | AppError> => {
+): Promise<ConnectPage | ConnectRedirect | AppError> => {
   const signed = await signedConnectRequest(search, auth);
   if (!signed) return { state: "invalid" };
+  const route = await appRequestRoute(signed);
+  if (isError(route)) return route;
+  if (route) return route;
+  const owes = await legalAcceptanceService.owesTerms(authUser.id);
+  if (isError(owes)) return owes;
+  if (owes) return { state: "terms" };
   const client = await connectorGrantService.client(signed.clientId);
   if (isError(client)) return client;
   const host = hostOf(signed.redirectUri);
@@ -262,7 +340,8 @@ const tickedGroups = (form: FormData) => {
  * Connect, or cancel. Connecting records a grant for each ticked group (its
  * scope, the consent version), then the plugin's consent for the union of
  * their OAuth scopes, which answers with the client's redirect and a code.
- * Cancelling answers with access denied and connects nothing. The form's
+ * Cancelling answers with access denied and connects nothing; while the
+ * member owes Caretook's terms, Connect is refused. The form's
  * `forUser` is whom the page was shown to: under anyone else's session
  * Connect is refused before any grant or code, and the page loads again for
  * them with the same request. It only refuses, never grants; a form without
@@ -278,37 +357,39 @@ export const submitConnectPage = async (
   auth: () => Auth = getAuth,
 ): Promise<ConnectOutcome | AppError> => {
   const signed = await signedConnectRequest(search, auth);
-  if (!signed) return { error: "This request has expired. Start connecting again from your assistant." };
+  if (!signed) return { refused: "expired" };
   const consent = (body: { accept: boolean; scope?: string }) =>
     auth().api.oauth2Consent({ body: { ...body, oauth_query: signed.search }, headers });
 
   if (field(form, "intent") === "cancel") return { redirect: (await consent({ accept: false })).url };
+
+  // Nothing is connected before Caretook's terms are agreed to.
+  const owes = await legalAcceptanceService.owesTerms(authUser.id);
+  if (isError(owes)) return owes;
+  if (owes) return { refused: "termsOwed" };
 
   // A page shown to someone else: they ticked and agreed, not whoever is signed in now.
   const forUser = form.get("forUser");
   if (forUser !== null && forUser !== authUser.id) {
     const me = await userModel.getWholeById(authUser.id, { authUser: SYSTEM_USER });
     if (isError(me)) return me;
-    return {
-      error: `You’re signed in as ${me?.name ?? "someone else"} now, so nothing was connected. Choose from your own care groups, or cancel.`,
-    };
+    return me?.name ? { refused: "otherUser", name: me.name } : { refused: "otherUserUnnamed" };
   }
 
   const asked = tickedGroups(form);
-  if (!asked.length) return { error: "Choose a care group." };
+  if (!asked.length) return { refused: "chooseGroup" };
   const picked: { groupId: string; scope: ConnectorScope }[] = [];
   for (const { groupId, scope } of asked) {
-    if (!isConnectorScope(scope)) return { error: "Choose what the assistant may do." };
+    if (!isConnectorScope(scope)) return { refused: "chooseScope" };
     picked.push({ groupId, scope });
   }
-  if (field(form, "consent") !== "on") return { error: "Tick the box to agree first." };
+  if (field(form, "consent") !== "on") return { refused: "tickConsent" };
 
   const accepted = acceptedOAuthScopes(
     picked.some((g) => g.scope === "readWrite") ? "readWrite" : "read",
     signed.scopes,
   );
-  if (!accepted.includes(CONNECTOR_OAUTH_SCOPES.read))
-    return { error: "This assistant didn't ask to read a care group." };
+  if (!accepted.includes(CONNECTOR_OAUTH_SCOPES.read)) return { refused: "noRead" };
   const mayWrite = accepted.includes(CONNECTOR_OAUTH_SCOPES.write);
   const granted = await connectorGrantService.grantGroups(
     { authUser },
@@ -322,8 +403,7 @@ export const submitConnectPage = async (
     },
   );
   if (isError(granted)) {
-    if (granted.code === "connectorGrantService:invalid")
-      return { error: "This assistant's request isn't valid." };
+    if (granted.code === "connectorGrantService:invalid") return { refused: "invalid" };
     if (String(granted.code).startsWith("connectorGrantService:")) return { error: granted.message };
     return granted;
   }

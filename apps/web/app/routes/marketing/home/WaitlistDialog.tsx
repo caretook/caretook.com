@@ -98,6 +98,7 @@ export function WaitlistDialog({
         caringFor: formString(data, "caringFor") as (typeof CARING_FOR)[number] | "",
         heardFrom: formString(data, "heardFrom"),
         source: waitlistSource(location.pathname, location.search),
+        language,
         ...guard,
       }),
     language,

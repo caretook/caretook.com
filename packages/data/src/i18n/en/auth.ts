@@ -16,6 +16,135 @@ export const auth = defineNamespace("auth", {
     code: "Code",
     resend: "Send a new link and code",
   },
+  appBrand: {
+    account: "This is a Caretook account. It works in Caretook too.",
+  },
+  // An app's terms, asked once per version before signing in to it with a Caretook account.
+  appContinue: {
+    title: "Continue",
+    heading: "Continue to {{app}}",
+    intro: "Before you sign in, read and accept {{app}}’s terms.",
+    terms: "Terms of use",
+    privacy: "Privacy policy",
+    accept: "I accept {{app}}’s terms of use and privacy policy.",
+    continue: "Continue",
+    continuing: "Continuing…",
+    notTicked: "Tick the box to accept first.",
+    otherUser:
+      "You’re signed in with another account now, so nothing was accepted. Check the terms and try again.",
+    invalidTitle: "This sign-in can’t continue",
+    invalid: "The link has expired, or the app isn’t available. Start signing in again from the app.",
+  },
+  // The page an app's email invite opens: make a Caretook account in the app's name, or go on with one.
+  appInvite: {
+    title: "Invitation",
+    heading: "Make your account for {{app}}",
+    invitedBy: "{{sender}} invited you to {{app}}.",
+    invited: "You’re invited to {{app}}.",
+    // An invite to a care group, which the group's owner or admin sent from the app.
+    invitedToGroupBy: "{{sender}} invited you to the care group {{group}} in {{app}}.",
+    invitedToGroup: "You’re invited to the care group {{group}} in {{app}}.",
+    // An admin invite: the person agrees to what the group shares (consents.join) before joining.
+    opensCaretook:
+      "You’re invited as an admin, so this also opens the group in Caretook, where you’ll see the care recipient’s health information and can manage the group.",
+    // An admin invite to someone already in the group in Caretook at a lower role: refused.
+    alreadyInGroup:
+      "You’re already in this care group in Caretook. Your role there is changed in Caretook: ask one of its owners.",
+    addressHelp:
+      "The invite was sent to this address. You’re making a Caretook account: it signs you in to {{app}}.",
+    createAccount: "Create account",
+    creatingAccount: "Creating account…",
+    accountExists:
+      "This address already has a Caretook account. Sign in to it, then continue to {{app}} from here.",
+    accountReadyHeading: "Your account is ready",
+    accountReady: "Sign in to go on to {{app}}.",
+    signedInAs: "You’re signed in as {{email}}.",
+    going: "Going to {{app}}…",
+    goToApp: "Go to {{app}}",
+    wrongAccountHeading: "This invite is for another email address",
+    wrongAccount:
+      "You’re signed in as <strong>{{email}}</strong>, but the invite was sent to a different address. Sign out, then sign in or make an account with the address it was sent to.",
+    closed: {
+      notFound: {
+        title: "This invite isn’t valid",
+        message:
+          "The link may be incomplete, or a newer invite replaced it. Ask whoever invited you to send it again.",
+      },
+      expired: {
+        title: "This invite has expired",
+        message: "Invites work for {{days}} days. Ask whoever invited you to send a new one.",
+      },
+      revoked: {
+        title: "This invite was cancelled",
+        message: "Whoever sent it cancelled it. Ask them if you think that’s a mistake.",
+      },
+      accepted: {
+        title: "This invite has been used",
+        message: "An account was already made with it. Open the app and sign in.",
+      },
+      unavailable: {
+        title: "This invite can’t be used right now",
+        message: "Making an account this way isn’t available at the moment. Try again later.",
+      },
+    },
+  },
+  // The page an app's admins invite people from, in the app's name, with the app's invites.
+  appInvites: {
+    title: "Invites",
+    heading: "Invite people to {{app}}",
+    intro: "They get an email to make a Caretook account for {{app}}. The link works for {{days}} days.",
+    send: "Send invite",
+    sending: "Sending…",
+    sent: "Invite sent to {{email}}.",
+    listTitle: "Invites sent",
+    empty: "No invites yet.",
+    sentBy: "Sent {{date}} by {{name}}",
+    sentOn: "Sent {{date}}",
+    state: {
+      usable: "Waiting, expires {{date}}",
+      expired: "Expired {{date}}",
+      accepted: "Accepted {{date}}",
+      revoked: "Cancelled {{date}}",
+      declined: "Declined {{date}}",
+    },
+    resend: "Resend",
+    resendLabel: "Resend the invite to {{email}}",
+    resent: "Sent again with a new link.",
+    cancel: "Cancel",
+    cancelLabel: "Cancel the invite to {{email}}",
+    cancelling: "Cancelling…",
+    cancelConfirm: "Cancel the invite to {{email}}?",
+    cancelConfirmMessage: "Its link stops working at once.",
+    cancelInvite: "Cancel invite",
+    keep: "Keep it",
+    newer: "Newer",
+    older: "Older",
+  },
+  // The page that turns an app on or off for the care groups a person owns or administers.
+  appGroups: {
+    title: "Groups",
+    heading: "Your groups in {{app}}",
+    shows:
+      "Turning {{app}} on for a group lets it see the group’s name, the name of the person cared for, and the group’s people. Nothing else from the group reaches it.",
+    none: "You don’t own or manage a care group yet.",
+    done: "Done",
+    refused: {
+      twoFactor: "Turn on two-factor sign-in in your <settings>account settings</settings> first.",
+      notFound: "This group isn’t one you own or manage.",
+      otherUser: "You’re signed in with another account now, so nothing changed. Reload the page.",
+      invalid: "That didn’t work. Reload the page and try again.",
+    },
+  },
+  // Caretook's terms, asked once of an account made through an app, before anything else in Caretook.
+  agree: {
+    title: "Caretook’s terms · Caretook",
+    heading: "Caretook’s terms",
+    intro: "Your account was made through another app. Before you use Caretook, read and agree to its terms.",
+    continue: "Continue",
+    continuing: "Continuing…",
+    signOut: "Sign out",
+    signingOut: "Signing out…",
+  },
   twoFactor: {
     ask: "Your account asks for a second step. Type the 6-digit code from your authenticator app.",
     askBackup: "Type one of the backup codes you saved when you turned on two-factor sign-in.",

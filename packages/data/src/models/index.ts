@@ -204,3 +204,10 @@ export type * from "./careRecipientHome/types";
 import * as careRecipientHomeAddressModel from "./careRecipientHomeAddress";
 export { careRecipientHomeAddressModel };
 export type * from "./careRecipientHomeAddress/types";
+
+import * as appInviteModel from "./appInvite";
+export { appInviteModel };
+export type * from "./appInvite/types";
+
+import * as registeredAppGroupModel from "./registeredAppGroup";
+export { registeredAppGroupModel };

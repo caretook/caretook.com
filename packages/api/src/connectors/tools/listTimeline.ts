@@ -209,7 +209,7 @@ export const listTimeline = defineTool({
     const byRecord = await tagsByRecord(ctx);
     if (isError(byRecord)) return byRecord;
 
-    // The places without the recipient's home address, which assistants never get.
+    // The places without the recipient's home address or members' addresses, which assistants never get.
     const places = await careRecipientHomeService.withoutHomeAddress(
       asMember(ctx),
       ctx.groupId,

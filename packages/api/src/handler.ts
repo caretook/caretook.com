@@ -4,7 +4,7 @@ import type { IpLimits, UserLimits } from "./rateLimit";
 import { RPCHandler } from "@orpc/server/fetch";
 import { CORSPlugin, ResponseHeadersPlugin, SimpleCsrfProtectionHandlerPlugin } from "@orpc/server/plugins";
 import { isError } from "@caretook/data";
-import { lazyAuthUser } from "./procedures";
+import { lazyAuthUser, requestHeadersOnlyWhereRead } from "./procedures";
 import { router } from "./router";
 
 export type RpcHandlerOptions = {
@@ -67,6 +67,8 @@ export const createRpcHandler = ({
       // A 429's `retry-after` (procedures.ts's per-user and per-IP limits).
       new ResponseHeadersPlugin(),
     ],
+    // `requestHeaders` reach only the procedures that read them.
+    clientInterceptors: [requestHeadersOnlyWhereRead],
   });
 
   /** `clientIp` is the caller's address as the mount point trusts it (only for rate limits; never stored). */
@@ -80,6 +82,7 @@ export const createRpcHandler = ({
       context: {
         getAuthUser: lazyAuthUser(lookupNamed(request.headers.get(USER_HEADER), lookup)),
         clientIp,
+        requestHeaders: request.headers,
         ...(userLimits ? { userLimits } : {}),
         ...(ipLimits ? { ipLimits } : {}),
       },

@@ -62,7 +62,7 @@ export const contentEs = {
             "Los documentos y las fotos que agregas, como una identificación, una tarjeta del seguro, una directiva médica o una foto en un registro.",
             "Si conectas Google Calendar (próximamente): la clave que Google nos da para tu calendario de Caretook, que guardamos cifrada; el identificador y el nombre del calendario; qué evento suyo corresponde a qué registro; y cuándo se sincronizó por última vez, con cualquier error. En un plazo de 7 días después de desconectarlo, todo esto desaparece salvo las fechas y el último error, que quedan hasta que se borre tu cuenta o el grupo de cuidado.",
             "Lo que aceptaste: qué versión de nuestros documentos legales y de cada consentimiento, y cuándo.",
-            "Si te unes a nuestra lista de espera o nos escribes: tu correo electrónico, tu nombre, a quién cuidas y cómo te enteraste de nosotros (todo opcional salvo el correo), con la página y el enlace por los que llegaste; o tu nombre, tu correo, el tema y tu mensaje.",
+            "Si te unes a nuestra lista de la beta o nos escribes: tu correo electrónico, tu nombre, a quién cuidas y cómo te enteraste de nosotros (todo opcional salvo el correo), con la página y el enlace por los que llegaste; o tu nombre, tu correo, el tema y tu mensaje.",
             "Si nos informas de un problema: lo que escribes, y detalles técnicos sobre la app y tu dispositivo, que te mostramos antes de enviar. También puedes agregar una imagen. Una imagen puede mostrar información de salud de la persona a la que se cuida. También puedes marcar una casilla para decir que podemos escribirte por correo sobre el problema; queda sin marcar si no la marcas.",
           ],
         },
@@ -90,18 +90,18 @@ export const contentEs = {
             "prestar el Servicio, lo que incluye mostrar los registros de cuidado a los miembros del grupo de cuidado al que pertenecen y sincronizarlos entre dispositivos;",
             "crear y proteger cuentas, prevenir abusos e investigar incidentes de seguridad;",
             "responder a tus mensajes y solicitudes, y enviarte mensajes del servicio (como los correos de inicio de sesión y de invitación, y los recordatorios si los activas);",
-            "administrar la lista de espera y avisarte cuando puedas empezar a usar Caretook, si nos lo pediste;",
+            "administrar la lista de la beta y avisarte cuando puedas empezar a usar Caretook, si nos lo pediste;",
             "cumplir la ley y hacer cumplir nuestros [Términos](/es/terms).",
           ],
         },
-        "No usamos la información de salud para publicidad, para hacerte marketing en nombre de otros ni para crear perfiles para nadie más. Para que el Servicio funcione, nuestro personal puede ver los datos de las cuentas: tu nombre y tu correo electrónico, cómo inicias sesión y tus sesiones, tus grupos de cuidado y sus miembros, el nombre de la persona a la que se cuida, y qué correos te enviamos hace poco y si se entregaron, pero no lo que decían. De un grupo de cuidado también puede ver cuántos registros, medicamentos y profesionales de salud tiene y cuándo tuvo actividad por última vez. Puede ver la lista de espera, los mensajes que nos envían y las direcciones a las que dejamos de escribir después de un correo rechazado o una denuncia de spam. Nuestro personal puede ver los informes de problemas que nos envían, con la imagen si la hay. Ve la dirección de correo completa de quien lo envía solo si marcó que podemos escribirle sobre el informe; si no, la mayor parte queda oculta. También puede cambiar el rol de un miembro o quitar a un miembro, y cuando lo hace enviamos un correo a los propietarios del grupo. Sin ese correo, puede invitar a un propietario a un grupo que no tiene ninguno, y borrar una cuenta, junto con los registros y las tareas que esa persona agregó a grupos compartidos, por ejemplo cuando esa persona nos lo pide. El personal de Caretook no navega por los registros de cuidado. Solo los vemos cuando alguien nos pide ayuda y hace falta verlos para darla, o para investigar un problema de seguridad o un error que pueda haber expuesto o dañado información. Nuestras reglas nos exigen registrar ese acceso y avisar después a los propietarios del grupo de cuidado. Los informes de problemas son distintos: cuando alguien nos envía uno, lo abrimos, y puede mostrar información de cuidado. Registramos cada vez que abrimos uno, pero no avisamos a los propietarios del grupo. Las divulgaciones que exige la ley se describen en [Quién puede ver tu información](#sharing).",
+        "No usamos la información de salud para publicidad, para hacerte marketing en nombre de otros ni para crear perfiles para nadie más. Para que el Servicio funcione, nuestro personal puede ver los datos de las cuentas: tu nombre y tu correo electrónico, cómo inicias sesión y tus sesiones, tus grupos de cuidado y sus miembros, el nombre de la persona a la que se cuida, y qué correos te enviamos hace poco y si se entregaron, pero no lo que decían. De un grupo de cuidado también puede ver cuántos registros, medicamentos y profesionales de salud tiene y cuándo tuvo actividad por última vez. Puede ver la lista de la beta, los mensajes que nos envían y las direcciones a las que dejamos de escribir después de un correo rechazado o una denuncia de spam. Nuestro personal puede ver los informes de problemas que nos envían, con la imagen si la hay. Ve la dirección de correo completa de quien lo envía solo si marcó que podemos escribirle sobre el informe; si no, la mayor parte queda oculta. También puede cambiar el rol de un miembro o quitar a un miembro, y cuando lo hace enviamos un correo a los propietarios del grupo. Sin ese correo, puede invitar a un propietario a un grupo que no tiene ninguno, y borrar una cuenta, junto con los registros y las tareas que esa persona agregó a grupos compartidos, por ejemplo cuando esa persona nos lo pide. El personal de Caretook no navega por los registros de cuidado. Solo los vemos cuando alguien nos pide ayuda y hace falta verlos para darla, o para investigar un problema de seguridad o un error que pueda haber expuesto o dañado información. Nuestras reglas nos exigen registrar ese acceso y avisar después a los propietarios del grupo de cuidado. Los informes de problemas son distintos: cuando alguien nos envía uno, lo abrimos, y puede mostrar información de cuidado. Registramos cada vez que abrimos uno, pero no avisamos a los propietarios del grupo. Las divulgaciones que exige la ley se describen en [Quién puede ver tu información](#sharing).",
       ],
     },
     {
       id: "sharing",
       heading: "Quién puede ver tu información",
       summary:
-        "Las personas de tu grupo de cuidado, los proveedores de servicios que hacen funcionar Caretook por nosotros, y los calendarios o asistentes de IA que los miembros decidan conectar. Nadie más, salvo que la ley lo exija. Nunca vendemos tu información.",
+        "Las personas de tu grupo de cuidado, los proveedores de servicios que hacen funcionar Caretook por nosotros, y los calendarios o asistentes de IA que los miembros decidan conectar. Si haces un aporte desde nuestra página de apoyo, Stripe procesa el pago (consulta [Apoyar a Caretook](#supporting)). Nadie más, salvo que la ley lo exija. Nunca vendemos tu información.",
       formal: [
         { subheading: "Tu grupo de cuidado" },
         "Los registros de cuidado se comparten con los miembros del grupo de cuidado al que pertenecen, según el rol de cada miembro (propietario, administrador, cuidador, observador, o una versión más fácil de los dos últimos). Solo los propietarios, administradores y cuidadores ven los datos de contacto, el seguro y los contactos de emergencia de fuera del grupo de la persona a la que se cuida, y los documentos de identificación y del seguro. Los demás miembros pueden ver tu nombre, tu imagen y los datos de contacto que compartes con el grupo; los propietarios y administradores también pueden ver si confirmaste tu correo electrónico y cuándo iniciaste sesión por última vez. Si te invitan por correo electrónico, o pides unirte mediante un enlace, los propietarios y administradores del grupo pueden ver tu correo electrónico; cuando pides unirte, también se lo enviamos por correo. Los grupos de cuidado son solo por invitación, y una invitación es la manera en que la información de un grupo se comparte con una persona nueva. Antes de que alguien acepte nada, la invitación le muestra el nombre de la persona a la que se cuida. Consulta [Consentimiento antes de compartir](#consent).",
@@ -139,6 +139,15 @@ export const contentEs = {
             "Nunca permitimos que herramientas de publicidad o de analítica accedan a la información de salud.",
           ],
         },
+      ],
+    },
+    {
+      id: "supporting",
+      heading: "Apoyar a Caretook",
+      summary:
+        "Si haces un aporte desde nuestra página [Apoyar a Caretook](/es/support), Stripe recibe el pago en su propia página. Nunca vinculamos un aporte con tu cuenta de Caretook ni con nada de lo que registras, y guardamos sus registros el tiempo que exige la ley tributaria.",
+      formal: [
+        "Si decides hacer un aporte desde nuestra página [Apoyar a Caretook](/es/support), pagas en la página de Stripe, no en la nuestra. Stripe recopila los datos de tu tarjeta, tu nombre, tu correo electrónico, y el código postal y el país de facturación, según su propia política de privacidad, y nos comparte tu nombre, tu correo electrónico, el código postal y el país de facturación, y la marca y los últimos cuatro dígitos de tu tarjeta para que podamos llevar los registros que exige la ley tributaria, responder preguntas sobre recibos y reembolsos, y prevenir el fraude. Nunca vinculamos un aporte con una cuenta de Caretook ni con nada de lo registrado en Caretook, y nunca lo usamos para marketing. Guardamos estos registros el tiempo que exige la ley tributaria, así que una solicitud de eliminación no puede borrarlos.",
       ],
     },
     {
@@ -214,7 +223,7 @@ export const contentEs = {
       formal: [
         { subheading: "Tu cuenta" },
         "Puedes borrar tu cuenta directamente en la app (Configuración, Cuenta) mientras tengas conexión. Esto no se puede deshacer. También puedes pedirnos que borremos tu cuenta y tu información personal escribiendo a privacy@caretook.com o usando la [página de contacto](/es/contact). En los dos casos, si eres el único propietario de un grupo de cuidado que tiene otros miembros, primero debes hacer propietario a otro miembro o borrar el grupo. Si nos escribes, verificaremos tu solicitud, responderemos en un plazo de 45 días (consulta el [Aviso sobre datos de salud del consumidor](/es/health-data-privacy) para ver los detalles) y te confirmaremos cuando el borrado esté hecho.",
-        "Al borrar tu cuenta se borran tu acceso, tus datos de contacto, las invitaciones que recibiste, el calendario que creamos en tu cuenta de Google si sigue conectada (Google Calendar estará disponible próximamente), los grupos de cuidado en los que solo estás tú, y cualquier entrada de la lista de espera y mensajes de contacto con la dirección de correo exacta de la cuenta. También se borran los informes de problemas que enviaste, con la imagen si la hay.",
+        "Al borrar tu cuenta se borran tu acceso, tus datos de contacto, las invitaciones que recibiste, el calendario que creamos en tu cuenta de Google si sigue conectada (Google Calendar estará disponible próximamente), los grupos de cuidado en los que solo estás tú, y cualquier entrada de la lista de la beta y mensajes de contacto con la dirección de correo exacta de la cuenta. También se borran los informes de problemas que enviaste, con la imagen si la hay.",
         "Lo que queda después de borrar tu cuenta:",
         {
           list: [
@@ -253,7 +262,7 @@ export const contentEs = {
             "La dirección IP y el navegador de una sesión: hasta que la sesión termina o se borra la cuenta. Una dirección IP que se conserva para limitar los abusos: alrededor de una hora.",
             "Los correos que enviamos: 30 días, y hasta una semana más en las copias de seguridad de nuestro proveedor de correo.",
             "Los mensajes de contacto: hasta que nos pidas borrarlos o borres tu cuenta. La copia enviada a nuestro buzón de ayuda se queda hasta que la borremos allí.",
-            "Las entradas de la lista de espera: hasta que nos pidas borrarlas o borres tu cuenta.",
+            "Las entradas de la lista de la beta: hasta que nos pidas borrarlas o borres tu cuenta.",
             "Los documentos y las fotos que se quitaron, o cuyo registro se borró: 30 días.",
             "Los informes de problemas, con la imagen si la hay: hasta que borres tu cuenta o hasta 90 días después de que cerremos el informe, lo que ocurra primero.",
           ],
@@ -277,7 +286,7 @@ export const contentEs = {
       summary:
         "La demostración en demo.caretook.com tiene su propia página breve: [Privacidad en la demostración](https://demo.caretook.com/es/privacy).",
       formal: [
-        "Lo que escribes en la demostración lo cubren esa página y nuestro [Aviso sobre datos de salud del consumidor](/es/health-data-privacy). Si te unes a nuestra lista de espera desde la demostración, esta política cubre tu lugar en ella.",
+        "Lo que escribes en la demostración lo cubren esa página y nuestro [Aviso sobre datos de salud del consumidor](/es/health-data-privacy). Si te unes a nuestra lista de la beta desde la demostración, esta política cubre tu lugar en ella.",
       ],
     },
     {

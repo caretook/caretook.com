@@ -3,18 +3,20 @@ import type { LoaderArgs } from "../../../../test/device";
 
 import { describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { openAdmin } from "../adminWorld";
+import { openAdmin, postedForms } from "../adminWorld";
 import * as waitlist from "./route";
 import { pageCount, parseWaitlistSearch } from "./waitlistFilters";
 
 // /admin/waitlist (groups.mjs step 8, on loader data): the filters live in
 // the URL, the count says how many match, rows are as the API orders them
 // (newest first) with what each visitor typed, and Export CSV carries
-// exactly the list's filters. Which rows match, the order, paging and the
+// exactly the list's filters. Staff who make access codes get Send invite
+// on each row, then Invited with the date and Send again. Which rows match, the order, paging and the
 // export holding exactly those rows are
 // packages/api/src/waitlistAdmin.int.test.ts's; the CSV's escaping,
 // formula defusing and file name are waitlistCsv.test.ts's; the filters'
-// parsing is waitlistFilters.test.ts's.
+// parsing is waitlistFilters.test.ts's; what an invite makes and mails is
+// waitlistAdmin.int.test.ts's.
 
 type Entry = ApiOutputs["admin"]["waitlist"]["list"]["entries"][number];
 
@@ -26,6 +28,7 @@ const entry = (v: Partial<Entry> & Pick<Entry, "email">): Entry => ({
   heardFrom: null,
   source: { page: "/", utmSource: "flyer" },
   createdAt: "2026-10-01T12:00:00.000Z",
+  invitedAt: null,
   ...v,
 });
 
@@ -40,10 +43,13 @@ const ENTRIES = [
   entry({ email: "wl1.someone@example.com", heardFrom: 'A friend, "Jo"\nat church' }),
 ];
 
+/** This test's rows: ENTRIES, which an invite marks. */
+let rows: Entry[] = [];
+
 /** The API's answer for the URL's filters: by who they care for and the date range. */
-const waitlistData = ({ url }: LoaderArgs) => {
+const waitlistData = ({ url }: LoaderArgs, canInvite: boolean) => {
   const { filter, page: at } = parseWaitlistSearch(url.search);
-  const found = ENTRIES.filter(
+  const found = rows.filter(
     (e) =>
       (!filter.caringFor || e.caringFor === filter.caringFor) &&
       (!filter.from || e.createdAt.slice(0, 10) >= filter.from) &&
@@ -56,11 +62,36 @@ const waitlistData = ({ url }: LoaderArgs) => {
     pageSize: 50,
     filter,
     pages: pageCount(found.length, 50),
+    canInvite,
   };
 };
 
-const open = (url = "/admin/waitlist") =>
-  openAdmin({ routes: { path: "/admin/waitlist", module: waitlist, loaderData: waitlistData }, url });
+const INVITED_AT = "2026-12-17T10:00:00.000Z";
+
+/** The action as the API answers it: the posted entry is now invited. */
+const invited = () =>
+  postedForms((form) => {
+    const id = form.get("id");
+    rows = rows.map((e) => (e.id === id ? { ...e, invitedAt: INVITED_AT } : e));
+    const sent = rows.find((e) => e.id === id);
+    return { ok: true, message: `Sent an invite to ${sent?.email}.` };
+  });
+
+const open = (
+  url = "/admin/waitlist",
+  { canInvite = false, actionResult }: { canInvite?: boolean; actionResult?: unknown } = {},
+) => {
+  rows = ENTRIES.map((e) => ({ ...e }));
+  return openAdmin({
+    routes: {
+      path: "/admin/waitlist",
+      module: waitlist,
+      loaderData: (args: LoaderArgs) => waitlistData(args, canInvite),
+      actionResult,
+    },
+    url,
+  });
+};
 
 const shown = () =>
   [...document.querySelectorAll<HTMLElement>("[data-waitlist] tbody tr")].map((tr) => tr.dataset.entry);
@@ -112,5 +143,29 @@ describe("/admin/waitlist", () => {
     link.addEventListener("pointerdown", pressed);
     await userEvent.click(link, { force: true });
     expect(pressed).not.toHaveBeenCalled();
+  });
+});
+
+describe("/admin/waitlist invites", () => {
+  test("a writer sends an invite; the row then shows Invited with the date and Send again", async () => {
+    const { posts, actionResult } = invited();
+    await open("/admin/waitlist", { canInvite: true, actionResult });
+    const email = "wl2.example@example.com";
+    const row = page.getByRole("row").filter({ hasText: email });
+    await expect.element(row.getByRole("button", { name: `Send again to ${email}` })).not.toBeInTheDocument();
+    await userEvent.click(row.getByRole("button", { name: `Send invite to ${email}` }));
+
+    await expect.element(row.getByRole("button", { name: `Send again to ${email}` })).toBeVisible();
+    expect(row.element().querySelector("[data-invited]")?.getAttribute("data-invited")).toBe(INVITED_AT);
+    await expect.element(row.getByText("Dec 17, 2026", { exact: false })).toBeVisible();
+    expect(posts).toEqual([{ id: rows.find((e) => e.email === email)?.id }]);
+    // Only that row changed.
+    await expect.element(page.getByRole("button", { name: "Send invite to wl3@example.com" })).toBeVisible();
+  });
+
+  test("a reader sees no invite control", async () => {
+    await open("/admin/waitlist", { canInvite: false });
+    await expect.element(page.getByRole("status")).toHaveTextContent("3 people on the waitlist.");
+    expect(page.getByRole("button", { name: /Send (invite|again)/ }).elements()).toEqual([]);
   });
 });

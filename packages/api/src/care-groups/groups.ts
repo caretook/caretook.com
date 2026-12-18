@@ -1,6 +1,5 @@
 import type { InviteMailer } from "@caretook/data";
 
-import { createHash } from "node:crypto";
 import { signUpWithTicket } from "@caretook/auth";
 import {
   accessCodeCreateZSchema,
@@ -19,8 +18,10 @@ import { ORPCError } from "@orpc/server";
 import { z } from "zod";
 import { iso } from "../dto";
 import { unwrap } from "../errors";
+import { hashed } from "../inviteTokens";
 import {
   authedProcedure,
+  ensureTerms,
   ensureTwoFactor,
   optionalAuthUser,
   publicProcedure,
@@ -37,17 +38,18 @@ const id = z.uuid();
 /** What someone types or scans; normalized by the service. */
 const codeInput = z.string().trim().min(1).max(40);
 
-const hashed = (value: string) => createHash("sha256").update(value).digest("base64url");
-
 /**
  * Start a care group: the group, its care recipient and the creator as its
  * owner, in one transaction. The group name defaults to "<name>'s care".
- * Waits for two-factor sign-in as a manager's actions do; signing up with an
- * access code or an owner's invite makes its group elsewhere, and doesn't.
+ * Waits for two-factor sign-in as a manager's actions do, and refuses
+ * someone who owes Caretook's terms (`legal:required`). Both are this
+ * procedure's: `careGroupService.create` asks neither, and signing up with an
+ * access code or an owner's invite makes its group elsewhere.
  */
 export const createCareGroup = authedProcedure
   .input(newCareGroupZSchema)
   .handler(async ({ context, input }) => {
+    await ensureTerms(context.authUser);
     await ensureTwoFactor(context.authUser, { asManager: true });
     const { name, recipient } = resolveNewCareGroup(input);
     const created = unwrap(await careGroupService.create(context, { name, recipient }));

@@ -98,6 +98,8 @@ export const DEPLOY_ENV_VARIABLES: readonly string[] = [
   "DEMO_WAITLIST_SECRET",
   "NATIVE_APP_ORIGINS",
   "BETTER_AUTH_SECRETS",
+  // Optional: the Stripe Payment Link the marketing site points at (read at build).
+  "SUPPORT_PAYMENT_LINK",
   ...STORAGE_VARIABLES,
 ];
 
@@ -168,6 +170,19 @@ export function checkDeployEnv(
     !sameUrl(value(env, "BETTER_AUTH_URL"), value(env, "APP_URL"))
   )
     problem("BETTER_AUTH_URL", "must equal APP_URL");
+
+  // The support page's link: only the deploy checks it, so a bad one never 503s the site.
+  if (scope === "deploy" && has("SUPPORT_PAYMENT_LINK")) {
+    const url = parseUrl(value(env, "SUPPORT_PAYMENT_LINK"));
+    if (!url) problem("SUPPORT_PAYMENT_LINK", "is not a URL");
+    else {
+      if (url.protocol !== "https:") problem("SUPPORT_PAYMENT_LINK", "must be https");
+      if (url.host !== "buy.stripe.com")
+        problem("SUPPORT_PAYMENT_LINK", "must be a Stripe Payment Link (buy.stripe.com)");
+      else if (target === "production" && url.pathname.startsWith("/test_"))
+        problem("SUPPORT_PAYMENT_LINK", "must be a live link in production");
+    }
+  }
 
   // PowerSync: the server's JWT audience and the browser's endpoint are one URL.
   if (has("POWERSYNC_URL")) {

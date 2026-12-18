@@ -8,7 +8,7 @@ export const layoutContentEs = {
   header: {
     homeLabel: "Inicio de Caretook",
     signIn: "Iniciar sesión",
-    waitlist: "Únete a la lista de espera",
+    waitlist: "Únete a la beta",
     demo: "Prueba una demostración",
     menu: "Menú",
     navLabel: "Principal",
@@ -49,5 +49,6 @@ export const layoutContentEs = {
     terms: "Términos",
     "health-data-privacy": "Aviso sobre datos de salud del consumidor",
     accessibility: "Accesibilidad",
+    support: "Apoyar a Caretook",
   },
 } satisfies LayoutContent;

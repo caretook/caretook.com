@@ -36,7 +36,24 @@ export const emails = defineNamespace("emails", {
       "Someone invited you to join {{group}}'s care group on Caretook as {{role}}. Caretook helps family and helpers share what's going on with someone's care.",
     button: "See the invitation",
     footer:
-      "The invitation works for 7 days, with this email address only. If you weren't expecting it, you can ignore this email.",
+      "The invitation works for {{days}} days, with this email address only. If you weren't expecting it, you can ignore this email.",
+  },
+  appInvite: {
+    subject: "{{inviter}} invited you to {{app}}",
+    subjectNoInviter: "You're invited to {{app}}",
+    preview: "Make your account for {{app}}.",
+    body: "{{inviter}} invited you to {{app}}. Caretook runs the accounts for {{app}}, so you'll make a Caretook account to use it.",
+    bodyNoInviter:
+      "You're invited to {{app}}. Caretook runs the accounts for {{app}}, so you'll make a Caretook account to use it.",
+    groupSubject: "{{inviter}} invited you to the care group {{group}} on {{app}}",
+    groupSubjectNoInviter: "You're invited to the care group {{group}} on {{app}}",
+    groupBody:
+      "{{inviter}} invited you to the care group {{group}} on {{app}}. Caretook runs the accounts for {{app}}, so you'll make a Caretook account to use it.",
+    groupBodyNoInviter:
+      "You're invited to the care group {{group}} on {{app}}. Caretook runs the accounts for {{app}}, so you'll make a Caretook account to use it.",
+    button: "Accept the invitation",
+    footer:
+      "Caretook runs the accounts for {{app}}. The invitation works for {{days}} days, with this email address only. If you weren't expecting it, you can ignore this email.",
   },
   joinRequested: {
     subject: "{{who}} asked to join {{group}}'s care group",
@@ -64,7 +81,7 @@ export const emails = defineNamespace("emails", {
     body: "The Caretook team set up a care group for {{group}}, with you as its owner. Caretook helps family and helpers share what's going on with someone's care. Once you've joined, you can invite the others who help.",
     button: "Set up your care group",
     footer:
-      "The invitation works for 7 days, with this email address only. If you weren't expecting it, you can ignore this email.",
+      "The invitation works for {{days}} days, with this email address only. If you weren't expecting it, you can ignore this email.",
   },
   accessCodeExistingAccount: {
     subject: "Starting a care group on Caretook",
@@ -179,5 +196,14 @@ export const emails = defineNamespace("emails", {
     button: "Open account settings",
     footer:
       "If this wasn't you, or you didn't expect it, change your password and write to {{support}} so we can look into it.",
+  },
+  waitlistInvite: {
+    subject: "Your invitation to Caretook",
+    preview: "Your spot on Caretook is ready.",
+    body: "Thanks for joining the Caretook waitlist: your spot is ready. Caretook helps family and helpers share what's going on with someone's care.",
+    codeIntro: "Use this access code to make your account and start your care group:",
+    button: "Start your care group",
+    footer:
+      "The code works once, for {{days}} days. If you didn't join the waitlist, you can ignore this email.",
   },
 });

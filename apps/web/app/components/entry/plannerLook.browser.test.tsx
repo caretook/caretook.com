@@ -3,6 +3,7 @@ import type { Locator } from "vitest/browser";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 import { fixClock } from "../../../test/found";
+import { fromLocalTimestamp } from "../../lib/timeline/timestamps.sync";
 import { entryNeed, fx, recordTag, series, tag } from "../../../test/fixtures";
 import {
   CARDIOLOGY,
@@ -17,6 +18,7 @@ import {
   openPlanner,
   rowActions,
 } from "../../routes/app/groups/planner/plannerWorld";
+import { deviceTime } from "../../../test/zone";
 
 // The entry display's Planner look (`UpcomingEntryCard`),
 // on the Planner's own world: a card's time range, place, Call and
@@ -43,6 +45,8 @@ const openMenu = async (button: Locator) => {
   await expect.poll(() => menuItems().length).toBeGreaterThan(0);
   return menuItems();
 };
+/** A fixture's timestamp as the card shows it, in the device's zone. */
+const shown = (timestamp: unknown) => deviceTime(fromLocalTimestamp(timestamp as string));
 const chips = (root: Element | null | undefined) =>
   [...(root?.querySelectorAll("[data-tag-chip]") ?? [])].map((c) => c.textContent?.trim());
 
@@ -55,7 +59,10 @@ describe("a writer's card", () => {
   test("shows its time range, place, Call and Directions and tags, and no author avatar", async () => {
     await openPlanner({ extra });
     const card = itemEl(CARDIOLOGY.id);
-    expect(card?.querySelector("[data-when]")?.textContent).toMatch(/^10:30\sAM–11:15\sAM$/);
+    // 10:30–11:15 AM in Los Angeles, shown in the viewer's zone (1:30–2:15 PM in New York).
+    expect(card?.querySelector("[data-when]")?.textContent).toBe(
+      `${shown(CARDIOLOGY.row.occurred_at)}–${shown(CARDIOLOGY.row.ends_at)}`,
+    );
     const place = card?.querySelector("[data-place]")?.textContent;
     expect(place).toContain("48 Harbor Way, Suite 2, Port Alder");
     expect(place).toContain("from Dr. Ana Tran");

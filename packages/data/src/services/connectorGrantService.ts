@@ -18,6 +18,7 @@ import { isError, newError } from "../errors";
 import { careGroupMemberModel, careGroupModel, connectorGrantModel, userModel } from "../models";
 import { isSystemUser } from "../permissions";
 import { demoLocked } from "./demoLock";
+import * as registeredAppService from "./registeredAppService";
 
 // A member's own AI assistant connected to their care groups.
 // The OAuth plugin (packages/auth) issues the tokens; a connection (a member
@@ -236,7 +237,9 @@ export type VerifiedConnection = {
  * belongs to it and its switch is on, narrowing each grant's scope to the
  * member's current role, the group's read-only setting and the token's own
  * scopes. A group that fails is left out; none left, or any other refusal,
- * is `invalidToken`: the assistant has to reconnect. It doesn't stamp
+ * is `invalidToken`: the assistant has to reconnect. A registered app's
+ * token is always `invalidToken`, whatever its scopes: apps never reach a
+ * care group. It doesn't stamp
  * `last_used_at`: `touchGrant` does, for the grant a call used.
  */
 export const verify = async (accessToken: string, validate: ValidateToken) => {
@@ -244,6 +247,9 @@ export const verify = async (accessToken: string, validate: ValidateToken) => {
   const token = await validate(accessToken);
   if (!token) return refused();
   if (!token.scopes.includes(CONNECTOR_OAUTH_SCOPES.read)) return refused();
+  const app = await registeredAppService.byClientId(token.clientId);
+  if (isError(app)) return app;
+  if (app) return refused();
 
   const found = await connectorGrantModel.listLive(token.userId, token.clientId);
   if (isError(found)) return found;
@@ -389,8 +395,10 @@ export const revokeForGroup = async (tx: Tx, groupId: string) => {
 /**
  * The account's sessions ended everywhere (a password reset, "sign out
  * everywhere", staff's sign-out-all or disable): every live grant of the
- * account ends, in every group and client, with their tokens and consent. Runs as the system, inside `tx` when given (staff's
- * transactions), else its own. Returns how many grants ended.
+ * account ends, in every group and client, with their tokens and consent,
+ * and so do the account's tokens for every registered app (the app asks
+ * them to sign in again). Runs as the system, inside `tx` when given
+ * (staff's transactions), else its own. Returns how many grants ended.
  */
 export const revokeAllForUser = (userId: string, tx?: Tx) =>
   withTransaction(
@@ -398,7 +406,14 @@ export const revokeAllForUser = (userId: string, tx?: Tx) =>
       const revoked = await connectorGrantModel.revokeForUser(userId, SYSTEM_USER.id, inner);
       if (isError(revoked)) return revoked;
       const ended = await endGrants(revoked, inner);
-      return ended ?? { count: revoked.length };
+      if (ended) return ended;
+      const apps = await registeredAppService.clientIds(inner);
+      if (isError(apps)) return apps;
+      for (const clientId of apps) {
+        const appTokens = await connectorGrantModel.revokeTokens(userId, clientId, inner);
+        if (appTokens) return appTokens;
+      }
+      return { count: revoked.length };
     },
     tx ? { tx } : {},
   );

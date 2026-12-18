@@ -10,7 +10,10 @@ import { router } from "./router";
 // procedures below may answer anything but UNAUTHORIZED: adding one to this
 // list is a deliberate, reviewed decision that it's open to anyone.
 
-/** The public procedures: sign-up, invites and access codes by token or code, the marketing forms, the banner. */
+/**
+ * The public procedures: sign-up, invites (a care group's and an app's) and
+ * access codes by token or code, the marketing forms, the banner, an app's public view.
+ */
 const PUBLIC_PROCEDURES = [
   "invite.preview",
   "invite.signUp",
@@ -22,6 +25,9 @@ const PUBLIC_PROCEDURES = [
   "public.waitlist.join",
   "public.contact.send",
   "public.announcement",
+  "app.bySlug",
+  "app.invite.preview",
+  "app.invite.signUp",
 ];
 
 type Tree = { readonly [key: string]: unknown };

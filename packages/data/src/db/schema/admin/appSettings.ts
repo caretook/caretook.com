@@ -155,6 +155,14 @@ export const APP_SETTINGS = {
     help: "When staff, owners and admins need two-factor sign-in to manage things. Empty never requires it.",
     defaultText: "Not required",
   }),
+  "signup.appInvites": define({
+    schema: SWITCH,
+    default: true,
+    public: false,
+    label: "App invites",
+    help: "Registered apps' admins inviting someone by email to a Caretook account, and those invites being used.",
+    defaultText: "On",
+  }),
 } as const;
 
 export type AppSettingKey = keyof typeof APP_SETTINGS;
@@ -171,6 +179,7 @@ export const SIGNUP_SWITCHES = {
   accessCodes: "signup.accessCodes",
   linkInvites: "signup.linkInvites",
   emailInvites: "signup.emailInvites",
+  appInvites: "signup.appInvites",
 } as const satisfies Record<string, AppSettingKey>;
 export type SignupPath = keyof typeof SIGNUP_SWITCHES;
 

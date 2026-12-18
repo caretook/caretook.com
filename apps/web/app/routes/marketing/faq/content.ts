@@ -38,11 +38,12 @@ export const content = {
           question: "What does Caretook cost?",
           // The FAQ's own sentence (site/price.ts).
           answer: [PRICE_PROMISE],
+          support: `If you'd like to help cover what Caretook costs to run, you can [support Caretook](${pagePath("support")}).`,
         },
         {
           question: "How do I get in?",
           answer: [
-            "Caretook is invitation-only while we build it with the first families. Join the waitlist and we'll let you know when there's room for yours. If someone gave you an access code, or a family member invited you, you can start right away.",
+            "Caretook is invitation-only while we build it with the first families. Join the beta: we review each request and email you when your family can start. If someone gave you an access code, or a family member invited you, you can start right away.",
           ],
         },
         {

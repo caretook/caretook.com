@@ -1,6 +1,7 @@
 import { type RouteConfig, index, layout, prefix, route } from "@react-router/dev/routes";
 
 import { isNative } from "../build-target";
+import { accountRoutes } from "./routes/accounts/routes";
 import { adminRoutes } from "./routes/admin/routes";
 import { bookletRoutes } from "./routes/app/groups/booklet/routes";
 import { entryRoutes } from "./routes/app/groups/entry/routes";
@@ -68,6 +69,8 @@ const appRoutes = [
   route("join/:code", "routes/account/join/route.tsx"),
   // The page that asks for the code and opens it.
   route("join", "routes/account/join/code/route.tsx"),
+  // Caretook's terms, before anything else, for an account made through an app that owes them.
+  route("agree", "routes/account/agree/route.tsx"),
 ];
 
 // Web-only: marketing, auth callbacks, anything needing server loaders.
@@ -75,8 +78,10 @@ const webRoutes = [
   ...marketingRoutes,
   route("api/auth/*", "routes/api/auth.ts"),
   route("rpc/*", "routes/rpc.ts"),
+  route("api/v1/*", "routes/apps/v1/route.ts"),
   ...notificationRoutes,
   ...adminRoutes,
+  ...accountRoutes,
   ...connectorRoutes,
   ...googleCalendarRoutes,
   ...devUiRoutes,
