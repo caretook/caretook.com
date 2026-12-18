@@ -94,7 +94,7 @@ describe("usage counts on the frame", () => {
 
   test("another user on the same screen records their page open", async () => {
     function Switching() {
-      const [userId, setUserId] = useState(TEST_USER.id);
+      const [userId, setUserId] = useState<string>(TEST_USER.id);
       return (
         <>
           <button type="button" onClick={() => setUserId(OTHER_USER_ID)}>
