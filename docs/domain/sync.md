@@ -25,21 +25,22 @@
   - `uploader.ts` (`uploadQueued`) sends whole writes (`write`: the entry's `transactionId`): ≤ 100 ops, or one write ≤ the limit; one over goes 100 at a time, no `write`. A refused write's ops go in `unsaved_change` (a multi-op write shares `line_key` `write:<id>`; `:taken` also toasts: `takenNotice.ts`). A `failed` write: acked up to it, tries on its first entry (`uploadTries.ts`); 5 over ≥ 2 min sets it aside whole. A whole-request 400 resends write by write. "Changes not saved": a line per `line_key` (first op's label, the refusing op's reason); Try again resends it whole (`retryUnsaved`); a failure stops it and restamps the line in order.
   - Uploads: while open. `client.ts`: database, connector, **lazy**.
     - One user's data per device (owner: localStorage); another's wipes it.
-    - Wipe (`wipeTables`): `disconnectAndClear`, `uploadTries` keys, `VACUUM`, **keeps the IndexedDB file** (a blocked delete blocks sign-ins); OPFS goes. `closeKept` closes without clearing (`caretook:sync-kept`, never another's).
+    - Wipe (`wipeTables`): `disconnectAndClear`, `uploadTries` keys, `VACUUM`, **keeps the IndexedDB file** (a blocked delete blocks opens); OPFS goes. `closeKept` closes without clearing (`caretook:sync-kept`, never another's).
     - `fetchCredentials` calls `/api/auth/token` (live session: auth.md). A 401 (it or an upload) asks about the session (`askAfterRefusal`): only signed out rechecks.
   - Tile cache: `useRememberedQuery` (memory; `closeSync` clears).
-  - `pageCache.ts`: cached pages hold PowerSync's locks: freed on `pagehide`, reload `pageshow`.
-  - `resumeCheck.ts`: shown again, a read failing twice or over 8 s reloads (1/5 min); busy or refused: `stuckDatabase`.
-  - `index.ts`: `getSync`, `closeSync`, `countWaiting` (`ps_crud`), `openSync`, `useLiveQuery` (loader rows stay live; a watch per SQL+params), `latestLiveRows` (a watch's, as `initial`), `useSyncState(select?)` (shared store).
-  - **First sync:** `waitForFirstSync(db)` waits ≤ 1 s for `isFirstSyncDone(db)` (`useFirstSyncDone()`).
-    - A loader whose group isn't on the device throws `notOnDevice(db)`: a 404 after the first sync, else a 503 shown as `FirstSyncPending` (rerun when it lands).
+  - `pageCache.ts`: cached pages free PowerSync's locks on `pagehide`, reload on `pageshow`.
+  - `resumeCheck.ts`: shown again, a read failing twice or over 8 s reloads (1/5 min), else `stuckDatabase`.
+  - `index.ts`: `getSync`, `closeSync`, `countWaiting` (`ps_crud`), `openSync`, `useLiveQuery` (a watch per SQL+params), `latestLiveRows` (a watch's, as `initial`), `useSyncState(select?)`.
+  - **First sync:** `waitForFirstSync` waits ≤ 1 s for `isFirstSyncDone` (`useFirstSyncDone()`).
+    - A loader missing its group throws `notOnDevice(db)`: 404 after the first sync, else a 503 shown as `FirstSyncPending` (reruns after).
+    - Stuck: `firstSyncRecovery.ts` reconnects at 10 s, reloads at 30 s (1/5 min), no wipe.
   - **Session:** `lib/auth/session.ts` `requireSession(request)`: session check, DB open. A confirmed online check records `caretook:session-confirmed:<userId>`. `sessionOutcome` (`sessionRules.ts`):
     - None, 401 or 403 is **signed out**: `endSession()`, then sign-in.
     - **Unsent changes are never wiped unasked** (`localCopyFate`): a session ending with changes waiting keeps the copy for its owner (`closeSync({ keep: true })`; another's open or 30 days wipes it). With none, pending settings stay (`keptChanges.ts`, same terms). Sign-out asks first if any wait. Offline, it wipes, then leaves `caretook:sign-out-pending`, finished before a session check or sign-in: `finishPendingSignOut` ends only the confirmed `session`, else drops the marker.
     - Another person's session, or the owner becoming them (as a frame mounts too), replaces a framed page (`leavePage`: uncleared, never kept once theirs, `/app` loaded); `open`'s owner rule decides the wipe. A stale check asks again. Uploads, tokens are only its user's (`ownCopy.ts`); a stale tab leaves it, writes nothing (`copyHold.ts`). A wipe stops the sync first, the owner `leaving:<previous>`; `clear` only closes another's file. Its last check and clear, and `open`'s owner step, hold `caretook:file` (the inner lock).
     - A 429: one retry after `X-Retry-After` (≤ 2 s); then, none cached, `/sign-in?reason=rate-limited`.
     - Else (offline, 5xx, a 429 with a cached user) unknown: the cached user carries on within 3 days of the last confirmed check (`offlineAllowed`), else `/sign-in?reason=offline` **without** wiping.
-    - **The device answers first:** confirmed within 15 min returns at once (rechecked after 1 min); a load's first waits ≤ 3 s.
+    - **The device answers first:** confirmed within 15 min: at once (rechecked after 1 min); a load's first waits ≤ 3 s.
     - /app's `clientMiddleware` runs it per navigation (`sessionContext`).
   - **Settings cache** (`lib/app-shell/me.ts`, per user, not synced): **change with `saveSettings`** (caches, queues `caretook:settings-pending:<userId>`, calls `updatePreferences`: `"saved"`, offline `"pending"`, else dropped). `loadSettings`: cache first (`settingsPlan`), else waits ≤ 3 s. **The avatar queues apart** (`myAvatar.ts`, `caretook:avatar-pending:<userId>`, `null` clears; retried on mount, `online`, tab shown; not `updatePreferences`); only a 4xx drops it.
 - ✅ **Production** (settings in `powersync/service.production.example.yaml`, setup in [`ops/runbook.md`](../../ops/runbook.md)): PowerSync Cloud (US) on Neon's direct URL with `sslmode: verify-full`, as `caretook_replication` (REPLICATION). Client auth: JWKS `<APP_URL>/api/auth/jwks`, audience `POWERSYNC_URL`; no admin token. Deploys push `sync-config.yaml`.

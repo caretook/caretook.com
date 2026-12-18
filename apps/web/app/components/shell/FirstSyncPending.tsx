@@ -2,22 +2,29 @@ import { useEffect } from "react";
 import { useRevalidator } from "react-router";
 import { PageLoading } from "~/components/ui";
 import { useLanguage } from "~/lib/i18n/useText";
-import { useFirstSyncDone } from "~/lib/sync";
+import { firstSyncActions, useFirstSyncDone } from "~/lib/sync";
+import { recoverFirstSync, retryFirstSync } from "~/lib/sync/firstSyncRecovery";
 import { startupDisplay, useStartup } from "~/lib/sync/startup";
 
 /**
  * A new device's first sync is taking a while: say so instead of showing an
  * empty (or "not found") screen, and rerun the loaders once it's done.
- * The frame's full-page loader (`PageLoading`, B-908) at the startup's sync
- * step (`lib/sync/startup`, B-957): "Syncing your care groups… 40%" and the
- * bar, moving with the download.
+ * The start-up screen carried on (`PageLoading`'s `startup`) at its sync step
+ * (`lib/sync/startup`, B-957): "Syncing your care groups… 40%" and the bar,
+ * moving with the download. A download that stands still is recovered
+ * (`lib/sync/firstSyncRecovery`), and once slow it offers Try again (B-2845).
  */
-export function FirstSyncPending() {
+export function FirstSyncPending({ actions = firstSyncActions }: { actions?: typeof firstSyncActions }) {
   const done = useFirstSyncDone();
   const { revalidate } = useRevalidator();
-  const display = startupDisplay(useStartup("sync"), useLanguage());
+  const startup = useStartup("sync");
+  const display = startupDisplay(startup, useLanguage());
   useEffect(() => {
     if (done) void revalidate();
   }, [done, revalidate]);
-  return <PageLoading {...display} data-first-sync-pending="" />;
+  // From the start again each time the download moves.
+  useEffect(() => (done ? undefined : recoverFirstSync(actions)), [done, startup.download, actions]);
+  return (
+    <PageLoading {...display} startup onRetry={() => retryFirstSync(actions)} data-first-sync-pending="" />
+  );
 }
