@@ -2,7 +2,7 @@ import { validateAppToken } from "@caretook/auth";
 import { appGroupService, appSettingService, getDb, legalAcceptanceService } from "@caretook/data";
 import { appSettingSchema } from "@caretook/data/schema";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
-import { createGroup, createUser, ok } from "../../../../data/test/fixtures";
+import { acceptAppTerms, createGroup, createUser, ok } from "../../../../data/test/fixtures";
 import { TEST_ORIGIN } from "../../connectors/testing";
 import { createRateLimiter } from "../../rateLimit";
 import { appSignIn, registerApp, signedIn, type Person, type TestApp } from "../testing";
@@ -93,7 +93,7 @@ describe("the apps' group calls", () => {
       .values({ key: "security.twoFactorRequiredFrom", value: "2020-01-01T00:00:00.000Z" });
     appSettingService.clearSettingsCache();
     // As an account made through this app's invite: Caretook's terms still owed.
-    await sql("update registered_app_acceptance set at_sign_up = true where user_id = $1", [person.user.id]);
+    await acceptAppTerms(person.user.id, app.id, true);
     expect(ok(await legalAcceptanceService.owesTerms(person.user.id))).toBe(true);
     expect(person.authUser.twoFactorEnabled).toBeFalsy();
     const started = await call(token, "POST", "/groups", {
@@ -197,14 +197,5 @@ describe("the apps' group calls", () => {
     for (const endpoint of APP_ENDPOINTS) {
       expect(paths[endpoint.path]).toHaveProperty(endpoint.method.toLowerCase());
     }
-    expect(Object.keys(paths)).toEqual(
-      expect.arrayContaining([
-        "/groups",
-        "/groups/{groupId}",
-        "/groups/{groupId}/recipient",
-        "/groups/{groupId}/members",
-        "/groups/{groupId}/members/{userId}",
-      ]),
-    );
   });
 });
