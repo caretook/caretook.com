@@ -41,7 +41,8 @@ export type Ticket =
   | { kind: "invite"; token: string; legal: true }
   | { kind: "accessCode"; code: string; group: NewCareGroupInput; legal: true }
   // `appTerms`: the person accepted the app's terms, recorded with the account; Caretook's are owed.
-  | { kind: "appInvite"; token: string; appTerms: true };
+  // `consent`: they agreed to what a care group shares (CONSENT_TEXT), which an `admin` invite needs.
+  | { kind: "appInvite"; token: string; appTerms: true; consent?: true };
 
 export type SignUpWithTicketInput = {
   ticket: Ticket;
@@ -352,7 +353,8 @@ const signUpWithAccessCode = async (
  * account starts verified (the link proved the address). In one transaction:
  * the account, the app's current terms accepted at sign-up and the invite
  * accepted by it. No acceptance of Caretook's own is recorded: the account
- * owes Caretook's terms until it opens Caretook. Any refusal or failed write
+ * owes Caretook's terms until it opens Caretook. An `admin` invite to a group
+ * needs the ticket's `consent` (`appInviteService:noConsent`). Any refusal or failed write
  * leaves nothing behind. An address with an account answers
  * `ticket:accountExists` (the person signs in from the same link instead).
  */
@@ -391,7 +393,11 @@ const signUpWithAppInvite = async (
     if (isError(user)) return user;
     const terms = await registeredAppService.acceptTerms(user.id, invite.appId, tx, { atSignUp: true });
     if (isError(terms)) return terms;
-    const accepted = await appInviteService.accept(tx, { token: ticket.token, userId: user.id });
+    const accepted = await appInviteService.accept(tx, {
+      token: ticket.token,
+      userId: user.id,
+      consent: ticket.consent === true,
+    });
     if (isError(accepted)) return accepted;
     return user;
   });

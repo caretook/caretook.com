@@ -96,13 +96,20 @@ export const appInvite = {
 
   /**
    * What the link's holder sees: a usable invite gives its address, its
-   * sender's name and the app's public view; anything else only its state.
+   * sender's name, the app's public view and, to a care group, the group's
+   * name and the role; anything else only its state.
    */
   preview: publicProcedure.input(z.object({ token })).handler(async ({ input }) => {
     const found = unwrap(await appInviteService.preview(input.token));
     if (!found) return { state: "notFound" as const };
     if (found.state !== "usable" || !found.app) return { state: found.state };
-    return { state: "usable" as const, email: found.email, senderName: found.senderName, app: found.app };
+    return {
+      state: "usable" as const,
+      email: found.email,
+      senderName: found.senderName,
+      app: found.app,
+      group: found.group,
+    };
   }),
 
   /**
@@ -110,6 +117,8 @@ export const appInvite = {
    * app's terms accepted (`appTerms`) and the invite accepted; Caretook's
    * terms are asked when it first opens Caretook. The client then signs in
    * with the password. An address with an account: `ticket:accountExists`.
+   * `consent`: the person agreed to what a care group shares, which an
+   * `admin` invite needs (`appInviteService:noConsent` without it).
    * `forNobody`: the page was shown to nobody signed in, so any session
    * refuses it before anything is looked at or made.
    */
@@ -121,6 +130,7 @@ export const appInvite = {
         email: z.email().max(254),
         password: z.string().min(1).max(256),
         appTerms: z.literal(true),
+        consent: z.literal(true).optional(),
         forNobody: z.literal(true).optional(),
       }),
     )
@@ -129,7 +139,12 @@ export const appInvite = {
       const user = unwrap(
         await signUpWithTicket(
           {
-            ticket: { kind: "appInvite", token: input.token, appTerms: input.appTerms },
+            ticket: {
+              kind: "appInvite",
+              token: input.token,
+              appTerms: input.appTerms,
+              ...(input.consent ? { consent: true as const } : {}),
+            },
             name: input.name,
             email: input.email,
             password: input.password,
@@ -143,13 +158,17 @@ export const appInvite = {
 
   /**
    * Accept the invite as the signed-in account, whose address must be the
-   * invite's (Continue, for someone who already had an account). Twice is fine.
+   * invite's (Continue, for someone who already had an account). Twice is
+   * fine. `consent` as for `signUp`.
    */
-  accept: authedProcedure.input(z.object({ token })).handler(async ({ context, input }) => {
-    const userId = context.authUser.id;
-    const accepted = unwrap(
-      await withTransaction((tx) => appInviteService.accept(tx, { token: input.token, userId })),
-    );
-    return { appId: accepted.appId };
-  }),
+  accept: authedProcedure
+    .input(z.object({ token, consent: z.literal(true).optional() }))
+    .handler(async ({ context, input }) => {
+      const userId = context.authUser.id;
+      const consent = input.consent === true;
+      const accepted = unwrap(
+        await withTransaction((tx) => appInviteService.accept(tx, { token: input.token, userId, consent })),
+      );
+      return { appId: accepted.appId };
+    }),
 };
