@@ -111,6 +111,21 @@ export const auth = defineNamespace("auth", {
     newer: "Newer",
     older: "Older",
   },
+  // The page that turns an app on or off for the care groups a person owns or administers.
+  appGroups: {
+    title: "Groups",
+    heading: "Your groups in {{app}}",
+    shows:
+      "Turning {{app}} on for a group lets it see the group’s name, the name of the person cared for, and the group’s people. Nothing else from the group reaches it.",
+    none: "You don’t own or manage a care group yet.",
+    done: "Done",
+    refused: {
+      twoFactor: "Turn on two-factor sign-in in your <settings>account settings</settings> first.",
+      notFound: "This group isn’t one you own or manage.",
+      otherUser: "You’re signed in with another account now, so nothing changed. Reload the page.",
+      invalid: "That didn’t work. Reload the page and try again.",
+    },
+  },
   // Caretook's terms, asked once of an account made through an app, before anything else in Caretook.
   agree: {
     title: "Caretook’s terms · Caretook",
