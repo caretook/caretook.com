@@ -1,6 +1,6 @@
 import type { PartialPermissions } from "./types";
 
-import { MANAGERS, SYSTEM_ONLY_ENTRY, groupEntry } from "./blocks";
+import { MANAGERS, SYSTEM_ONLY_ENTRY, SYSTEM_ONLY_SCHEMA, groupEntry } from "./blocks";
 
 export const CONNECTORS_PERMISSIONS = {
   // A member's assistant connected to one group. The member reads and
@@ -29,4 +29,8 @@ export const CONNECTORS_PERMISSIONS = {
     update: SYSTEM_ONLY_ENTRY,
     delete: SYSTEM_ONLY_ENTRY,
   },
+
+  // The id map of an assistant's import: written and read only by the
+  // system, while it imports. No member reads it; no screen shows it.
+  connectorImportKeySchema: SYSTEM_ONLY_SCHEMA,
 } as const satisfies PartialPermissions;
