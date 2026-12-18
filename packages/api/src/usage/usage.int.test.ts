@@ -12,10 +12,13 @@ import { clientFor, codeOf, rejection } from "../testing";
 
 type Batch = Parameters<Api["usage"]["record"]>[0];
 
+// Ahead of any clock: the service stores it at now, so it never ages out.
+const AT = "2999-01-01T00:00:00.000Z";
+
 const opened = () => ({
   id: randomUUID(),
   name: "page.opened" as const,
-  at: new Date().toISOString(),
+  at: AT,
   release: "abc1234",
   fields: { screen: "groups/timeline" },
 });
