@@ -3,6 +3,7 @@ import type { AppCaller, AppError } from "@caretook/data";
 import { APP_API_SCOPE } from "@caretook/auth";
 import { isError, newError, userService } from "@caretook/data";
 import { z } from "zod";
+import { APP_API_IP_LIMIT, APP_API_RATE_LIMIT, perMinute } from "./limits";
 
 // The apps' API (v1), as one table: each row's method, path, the access it
 // needs, its input and output as Zod schemas, its success status and its
@@ -143,7 +144,7 @@ const DESCRIPTION = [
   "",
   "Within v1 changes only add: new fields and calls. Ignore what you don't know.",
   "",
-  "Limits: 120 calls a minute per person and app, 6,000 a minute per address. Past one, a 429 with `Retry-After`.",
+  `Limits: ${perMinute(APP_API_RATE_LIMIT)} per person and app, ${perMinute(APP_API_IP_LIMIT)} per address. Past one, a 429 with \`Retry-After\`.`,
 ].join("\n");
 
 /** The OpenAPI 3.1 description of `endpoints`, served from `origin`. */

@@ -6,6 +6,7 @@ import { APP_API_SCOPE, clientIpKey } from "@caretook/auth";
 import { appCallerService, isError, logError } from "@caretook/data";
 import { createRateLimiter, defaultStore } from "../../rateLimit";
 import { APP_API_BASE, APP_ENDPOINTS, pathParams } from "./endpoints";
+import { APP_API_IP_LIMIT, APP_API_RATE_LIMIT } from "./limits";
 
 // The apps' API over HTTP (/api/v1): server to server, a person's bearer
 // token, JSON both ways, no cookies and no CORS. Each request, in order:
@@ -32,13 +33,7 @@ import { APP_API_BASE, APP_ENDPOINTS, pathParams } from "./endpoints";
 // stable. Logs hold codes, the endpoint (`procedure`) and the actor, never
 // bodies or values.
 
-const MINUTE_MS = 60_000;
-
-/** Calls a person may make through one app in a minute. */
-export const APP_API_RATE_LIMIT = { limit: 120, windowMs: MINUTE_MS } as const;
-
-/** Calls from one address in a minute (an app's server is one address, for all its people). */
-export const APP_API_IP_LIMIT = { limit: 6_000, windowMs: MINUTE_MS } as const;
+export { APP_API_IP_LIMIT, APP_API_RATE_LIMIT } from "./limits";
 
 /** The API's error codes, with their status and message. */
 export const APP_API_CODES = {
