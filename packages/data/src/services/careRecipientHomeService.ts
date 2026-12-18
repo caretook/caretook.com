@@ -183,31 +183,34 @@ const homeNames = () => [
   ...new Set(LANGUAGES.map((language) => serverWords(language).of(entrySections)("place.home"))),
 ];
 
-/** The group's members who share an address with it, with their names; read as the system. */
-const addressSharers = async (groupId: string, tx: Tx) => {
+/**
+ * The group's members, with their names and the address each shares with it
+ * (null when none); read as the system. A member who stopped sharing has no
+ * address kept, so only their name matches (`placeWithoutMembers`).
+ */
+const groupMembers = async (groupId: string, tx: Tx) => {
   const system = { authUser: SYSTEM_USER, tx };
-  const shares = await memberContactShareModel.list({
-    ...system,
-    filter: { groupId: { type: "eq", value: groupId } },
-  });
+  const filter = { groupId: { type: "eq" as const, value: groupId } };
+  const memberships = await careGroupMemberModel.list({ ...system, filter });
+  if (isError(memberships)) return memberships;
+  if (!memberships.data.length) return [];
+  const shares = await memberContactShareModel.list({ ...system, filter });
   if (isError(shares)) return shares;
-  const sharers = shares.data.flatMap((s) => (s.address?.trim() ? [{ ...s, address: s.address }] : []));
-  if (!sharers.length) return [];
   const users = await userModel.listWhole({
     ...system,
-    filter: { id: { type: "inArray", value: sharers.map((s) => s.userId) } },
-    paginate: { page: 1, limit: sharers.length },
+    filter: { id: { type: "inArray", value: memberships.data.map((m) => m.userId) } },
+    paginate: { page: 1, limit: memberships.data.length },
   });
   if (isError(users)) return users;
-  return sharers.map((s) => ({
-    name: users.data.find((u) => u.id === s.userId)?.name ?? null,
-    address: s.address,
+  return memberships.data.map((m) => ({
+    name: users.data.find((u) => u.id === m.userId)?.name ?? null,
+    address: shares.data.find((s) => s.userId === m.userId)?.address?.trim() || null,
   }));
 };
 
 /**
  * `places` in order, each with the recipient's home address taken out
- * (`placeWithoutHome`) and then members' shared addresses
+ * (`placeWithoutHome`) and then members' addresses
  * (`placeWithoutMembers`), for what leaves the app. The caller must see the
  * group (a non-member gets not-found; a member of a group with no recipient
  * row has no home to take out); the street and the members' addresses are
@@ -233,7 +236,7 @@ export const withoutHomeAddress = (
       if (isError(role)) return role;
       if (!role) return newError({ code: "careRecipientService:notFound" });
     }
-    const members = await addressSharers(groupId, tx);
+    const members = await groupMembers(groupId, tx);
     if (isError(members)) return members;
     if (!recipient) return places.map((place) => placeWithoutMembers(place, members));
 

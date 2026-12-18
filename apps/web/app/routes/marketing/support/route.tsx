@@ -2,7 +2,7 @@ import type { Language } from "@caretook/data/language";
 import type { Route } from "./+types/route";
 
 import { EyeOff, HeartHandshake, Server, Users } from "lucide-react";
-import { Link } from "react-router";
+import { data, Link } from "react-router";
 import { Button } from "~/components/ui/plain";
 import { BAND_ACCENT, CONTAINER, H1, H2, H3, SECTION, SERIF } from "../sections/look";
 import {
@@ -16,12 +16,20 @@ import {
 import { metaLanguage, useSiteLanguage } from "../site/language";
 import { foundersPath } from "../site/pages";
 import { marketingMeta, pageMeta, siteUrlFrom } from "../site/meta";
-import { supportLinkFor, useSupportLink } from "../site/support";
+import { readSupportLink, supportLinkFor, useSupportLink } from "../site/support";
 import { content } from "./content";
 import { contentEs } from "./content.es";
 
 /** The page in each language; the route (`/support` or `/es/support`) says which. */
 const CONTENT: Record<Language, typeof contentEs> = { en: content, es: contentEs };
+
+/** The page is there only with a support link; without one it is the site's 404. */
+export const supportPage = (link: string | null) => {
+  if (!link) throw data("Not found", { status: 404 });
+  return null;
+};
+
+export const loader = () => supportPage(readSupportLink(process.env.SUPPORT_PAYMENT_LINK));
 
 export function meta({ matches }: Route.MetaArgs) {
   const language = metaLanguage(matches);
@@ -69,7 +77,7 @@ function GiveButton({
  * The opening is Home's hero (its ground, lines and two columns) with the ask; then a note
  * from the founders on paper, signed, beside what a gift does; and last the accent band with the
  * ask, Stripe's note and the gift's terms in one small line under its button. The button also
- * closes the opening. With no support link there is no button and no band, so no word of Stripe.
+ * closes the opening. With no support link the page is a 404 (`supportPage`).
  */
 export default function Page() {
   const language = useSiteLanguage();

@@ -1,4 +1,4 @@
-import type { BetterAuthPlugin } from "better-auth";
+import type { BetterAuthPlugin, GenericEndpointContext } from "better-auth";
 import type { ValidatedToken } from "@caretook/data";
 
 import { AsyncLocalStorage } from "node:async_hooks";
@@ -40,8 +40,14 @@ import {
 /** Our consent page, which is also where the plugin sends a signed-out member. */
 export const CONNECT_PAGE = "/connect";
 
-/** The MCP endpoint, the one protected resource tokens are issued for. */
+/** BETTER_AUTH_URL when it's unset (local development). */
+export const LOCAL_AUTH_ORIGIN = "http://localhost:5173";
+
+/** The MCP endpoint, the protected resource assistants' tokens are issued for. */
 export const mcpResourceUrl = (origin: string) => `${origin.replace(/\/$/, "")}/mcp`;
+
+/** The apps' API, the protected resource registered apps' tokens are issued for. */
+export const apiResourceUrl = (origin: string) => `${origin.replace(/\/$/, "")}/api/v1`;
 
 // The plugin's endpoints we don't use (client and consent admin, OIDC's
 // logout): 404 over HTTP, and discovery leaves the logout endpoint out
@@ -86,11 +92,21 @@ export const servedDiscovery = async (response: Response) => {
 };
 
 /** The identity scopes a registered app's client holds (OpenID Connect). */
-export const APP_CLIENT_SCOPES = ["openid", "profile", "email"] as const;
+export const APP_IDENTITY_SCOPES = ["openid", "profile", "email"] as const;
+
+/** The scope for the apps' API: the person's groups as the app sees them. */
+export const APP_API_SCOPE = "app_groups";
+
+/** Every scope a registered app's client holds: identity, the API's, and refresh tokens. */
+export const APP_CLIENT_SCOPES = [...APP_IDENTITY_SCOPES, APP_API_SCOPE, "offline_access"] as const;
+
+/** The scopes only registered apps' clients hold, which an open registration never gets. */
+const APP_ONLY_SCOPES: readonly string[] = [...APP_IDENTITY_SCOPES, APP_API_SCOPE];
 
 /**
- * An open registration's body with the identity scopes dropped from its
- * `scope` (none left: the connector scopes), or null when it names none: an
+ * An open registration's body with the apps' scopes (identity and the
+ * API's) dropped from its `scope` (none left: the connector scopes), or null
+ * when it names none: an
  * assistant asking for every advertised scope still registers, with the
  * connector scopes only. The plugin would refuse the whole registration.
  */
@@ -99,7 +115,7 @@ export const connectorRegistrationBody = (path: string, body: unknown) => {
   const scope = (body as Record<string, unknown>).scope;
   if (typeof scope !== "string") return null;
   const asked = scope.split(" ").filter(Boolean);
-  const kept = asked.filter((s) => !(APP_CLIENT_SCOPES as readonly string[]).includes(s));
+  const kept = asked.filter((s) => !APP_ONLY_SCOPES.includes(s));
   if (kept.length === asked.length) return null;
   return { ...body, scope: (kept.length ? kept : OAUTH_SCOPES).join(" ") };
 };
@@ -141,7 +157,7 @@ const STAFF_CLIENT_ACTIONS: readonly string[] = ["create", "update", "rotate"];
  */
 const staffClientCall = new AsyncLocalStorage<true>();
 
-/** Run `call` as a server-side staff client action (create, update, rotate). */
+/** Run `call` as a server-side staff client action (create, update, rotate, and linking a client to the API). */
 export const asStaffClientCall = <T>(call: () => Promise<T>) => staffClientCall.run(true, call);
 
 /** Whether the account behind live session `sessionId`, read through the user model, may manage registered apps. */
@@ -150,9 +166,10 @@ const mayManageApps = async (userId: string, sessionId: string) => {
   return Boolean(facts && !isError(facts) && !facts.disabledAt && staffCan(facts.roleNames, "apps.manage"));
 };
 
-/** The OAuth provider plugin, configured for connectors. `origin` is BETTER_AUTH_URL. */
+/** The OAuth provider plugin, configured for connectors and registered apps. `origin` is BETTER_AUTH_URL. */
 export const connectorOAuthProvider = (origin: string) => {
   const resource = mcpResourceUrl(origin);
+  const api = apiResourceUrl(origin);
   const plugin = oauthProvider({
     // The identity scopes are only for registered apps' clients, which staff
     // make server side: assistants register with the connector scopes alone
@@ -162,7 +179,7 @@ export const connectorOAuthProvider = (origin: string) => {
     // opaque access tokens), and advertises only the connector scopes: an
     // assistant may copy them into its authorize, and would get
     // `invalid_scope` for an identity one. Apps are told their scopes.
-    scopes: [...OAUTH_SCOPES, ...APP_CLIENT_SCOPES],
+    scopes: [...OAUTH_SCOPES, ...APP_ONLY_SCOPES],
     advertisedMetadata: { scopes_supported: [...OAUTH_SCOPES] },
     clientRegistrationDefaultScopes: [...OAUTH_SCOPES],
     clientRegistrationAllowedScopes: [...OAUTH_SCOPES],
@@ -179,7 +196,14 @@ export const connectorOAuthProvider = (origin: string) => {
     accessTokenExpiresIn: 60 * 60,
     refreshTokenExpiresIn: 30 * 24 * 60 * 60,
     disableJwtPlugin: true,
-    resources: [{ identifier: resource, name: "Caretook" }],
+    // Two protected resources: /mcp for assistants, /api/v1 for registered
+    // apps. A client reaches only the resources it's linked to: open
+    // registration links /mcp alone; staff's server-side calls link an app's
+    // client to /api/v1 (`resourcePrivileges`).
+    resources: [
+      { identifier: resource, name: "Caretook" },
+      { identifier: api, name: "Caretook API", allowedScopes: [...APP_CLIENT_SCOPES] },
+    ],
     clientRegistrationDefaultResources: [resource],
     clientPrivileges: async ({ action, user, session }) =>
       staffClientCall.getStore() === true &&
@@ -188,7 +212,15 @@ export const connectorOAuthProvider = (origin: string) => {
       STAFF_CLIENT_ACTIONS.includes(action) &&
       (await mayManageApps(user.id, session.id)),
     clientReference: () => APP_CLIENT_REFERENCE,
-    resourcePrivileges: () => false,
+    // One resource action, linking a client to the API, inside a staff
+    // client call by a session that may manage apps; nothing else.
+    resourcePrivileges: async ({ action, resourceId, user, session }) =>
+      staffClientCall.getStore() === true &&
+      action === "link" &&
+      resourceId === api &&
+      !!user &&
+      !!session &&
+      (await mayManageApps(user.id, session.id)),
   });
   // The plugin answers its discovery paths under the issuer itself, before
   // any endpoint or response hook runs: its answer is trimmed here.
@@ -223,9 +255,39 @@ const stringBody = <K extends string>(key: K) => ({
 });
 
 /**
- * Two server-only endpoints over the plugin (never served over HTTP):
- * validating a connector's access token for /mcp, and checking the signed
- * query the plugin sent to /connect before the page shows it.
+ * `token` as the plugin validated it, when it's active and `audienceOk`
+ * accepts its audience (the resources it names; none: an empty list).
+ */
+const activeToken = async (
+  ctx: GenericEndpointContext,
+  token: string,
+  audienceOk: (audience: readonly string[]) => boolean,
+): Promise<{ active: false } | ({ active: true } & ValidatedToken)> => {
+  const plugin = ctx.context.getPlugin("oauth-provider");
+  if (!token || !plugin) return { active: false };
+  let payload: Awaited<ReturnType<ReturnType<typeof getOAuthProviderApi>["requireActiveAccessToken"]>>;
+  try {
+    payload = await getOAuthProviderApi(ctx, plugin.options).requireActiveAccessToken(token);
+  } catch (error) {
+    // An unknown, expired or revoked token is the plugin's APIError.
+    if (error && typeof error === "object" && "status" in error) return { active: false };
+    throw error;
+  }
+  const audience = payload.aud === undefined ? [] : [payload.aud].flat().map(String);
+  if (!audienceOk(audience)) return { active: false };
+  const userId = typeof payload.sub === "string" ? payload.sub : "";
+  const clientId = typeof payload.client_id === "string" ? payload.client_id : "";
+  if (!userId || !clientId) return { active: false };
+  const scopes = typeof payload.scope === "string" ? payload.scope.split(" ").filter(Boolean) : [];
+  return { active: true, userId, clientId, scopes };
+};
+
+/**
+ * Three server-only endpoints over the plugin (never served over HTTP):
+ * validating a connector's access token for /mcp (one naming no resource
+ * counts as /mcp's), a registered app's for the API (it must name
+ * /api/v1), and checking the signed query the plugin sent to /connect
+ * before the page shows it.
  */
 export const connectorTokens = (origin: string) =>
   ({
@@ -234,28 +296,18 @@ export const connectorTokens = (origin: string) =>
       verifyConnectorToken: createAuthEndpoint(
         "/connector/verify-token",
         { method: "POST", body: stringBody("token"), metadata: { SERVER_ONLY: true } },
-        async (ctx): Promise<{ active: false } | ({ active: true } & ValidatedToken)> => {
-          const token = bodyString(ctx.body, "token");
-          const plugin = ctx.context.getPlugin("oauth-provider");
-          if (!token || !plugin) return { active: false };
-          let payload: Awaited<
-            ReturnType<ReturnType<typeof getOAuthProviderApi>["requireActiveAccessToken"]>
-          >;
-          try {
-            payload = await getOAuthProviderApi(ctx, plugin.options).requireActiveAccessToken(token);
-          } catch (error) {
-            // An unknown, expired or revoked token is the plugin's APIError.
-            if (error && typeof error === "object" && "status" in error) return { active: false };
-            throw error;
-          }
-          const audience = payload.aud === undefined ? [] : [payload.aud].flat();
-          if (audience.length && !audience.includes(mcpResourceUrl(origin))) return { active: false };
-          const userId = typeof payload.sub === "string" ? payload.sub : "";
-          const clientId = typeof payload.client_id === "string" ? payload.client_id : "";
-          if (!userId || !clientId) return { active: false };
-          const scopes = typeof payload.scope === "string" ? payload.scope.split(" ").filter(Boolean) : [];
-          return { active: true, userId, clientId, scopes };
-        },
+        async (ctx): Promise<{ active: false } | ({ active: true } & ValidatedToken)> =>
+          activeToken(ctx, bodyString(ctx.body, "token"), (audience) =>
+            audience.length === 0 ? true : audience.includes(mcpResourceUrl(origin)),
+          ),
+      ),
+      verifyAppToken: createAuthEndpoint(
+        "/app/verify-token",
+        { method: "POST", body: stringBody("token"), metadata: { SERVER_ONLY: true } },
+        async (ctx): Promise<{ active: false } | ({ active: true } & ValidatedToken)> =>
+          activeToken(ctx, bodyString(ctx.body, "token"), (audience) =>
+            audience.includes(apiResourceUrl(origin)),
+          ),
       ),
       checkConnectorQuery: createAuthEndpoint(
         "/connector/check-query",

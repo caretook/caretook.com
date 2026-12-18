@@ -21,11 +21,19 @@ test.for([
   expect(document.getElementById(words.give.id)?.textContent).toContain(words.give.note);
 });
 
-test("with no link the page has no button and no word of Stripe, only the story and what a gift does", async () => {
-  const { screen } = await openMarketing("/support");
+test("the page has one heading, a signed note and what a gift does", async () => {
+  const { screen } = await openMarketing("/support", { supportLink: LINK });
   await expect.element(screen.getByRole("heading", { level: 1 })).toBeVisible();
   expect(document.querySelectorAll("h1")).toHaveLength(1);
-  expect(document.getElementById(content.give.id)).toBeNull();
-  expect(document.querySelector("main")?.textContent).not.toContain("Stripe");
+  expect(document.querySelector("[data-signature]")).not.toBeNull();
   expect(document.querySelectorAll("[data-does] h3")).toHaveLength(content.does.items.length);
+});
+
+test.for([
+  ["/support", content],
+  ["/es/support", contentEs],
+] as const)("with no link %s is the site's missing page", async ([path, words]) => {
+  const { screen } = await openMarketing(path);
+  await expect.element(screen.getByRole("heading", { name: "404" })).toBeVisible();
+  expect(screen.getByRole("heading", { name: words.hero.heading }).query()).toBeNull();
 });

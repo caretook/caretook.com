@@ -1237,6 +1237,49 @@ describe("read tools", { timeout: 60_000 }, () => {
     expect(placeOf(upcoming.structuredContent.items as never)).toEqual(expected);
   });
 
+  it("event places: a member's street line alone, or their address picked before they stopped sharing, goes out as their name (B-2689)", async () => {
+    const handler = handlerAt();
+    const w = await world();
+    for (const [member, address] of [
+      [w.caretaker, "7 Pine Rd, Salem, OR 97301"],
+      [w.owner, "3 Elm St, Salem, OR 97301"],
+    ] as const) {
+      ok(await userContactService.update(member.ctx, { address }));
+      ok(await memberSharingService.update(member.ctx, w.group.id, { sharedFields: ["address"] }));
+    }
+    const places = {
+      "Street only": "7 Pine Rd",
+      "Picked, then unshared": "owner, 3 Elm St, Salem, OR 97301",
+      "City only": "Salem, OR 97301",
+    };
+    let hours = 10;
+    for (const [title, place] of Object.entries(places))
+      ok(
+        await addEntry(w.owner.ctx, w.group.id, {
+          kind: "event",
+          title,
+          occurredAt: hoursAhead((hours += 10)),
+          place,
+        }),
+      );
+    ok(await memberSharingService.update(w.owner.ctx, w.group.id, { sharedFields: [] }));
+
+    const token = await w.connect(w.viewer);
+    const timeline = await callTool(handler, token, "list_timeline");
+    for (const street of ["Pine", "Elm"]) expect(JSON.stringify(timeline)).not.toContain(street);
+    expect(
+      Object.fromEntries(
+        (timeline.structuredContent.entries as { title: string | null; place: string | null }[]).map(
+          (i) => [i.title ?? "", i.place] as const,
+        ),
+      ),
+    ).toEqual({
+      "Street only": "caretaker",
+      "Picked, then unshared": "owner",
+      "City only": "Salem, OR 97301",
+    });
+  });
+
   it("withoutHomeAddress: a group with no recipient row gives places unchanged to a member, not-found to a non-member (B-2595)", async () => {
     const w = await world();
     const outsider = await createUser("outsider");

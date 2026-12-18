@@ -336,6 +336,7 @@ describe("appInviteService", () => {
       email: null,
       senderName: null,
       app: null,
+      group: null,
     });
   });
 
