@@ -8,15 +8,15 @@ import type { Tool, ToolContext } from "../registry";
 
 import {
   connectorImportService,
-  ERRORS,
   isError,
   newError,
   recipientConditionModel,
   timelineEntryModel,
   todoModel,
 } from "@caretook/data";
+import { CONNECTOR_IMPORT_EXTERNAL_ID_MAX } from "@caretook/data/schema";
 import { z } from "zod";
-import { issuesOf } from "../protocol";
+import { issuesOf, isRefusal } from "../protocol";
 import { defineTool, WRITE_ANNOTATIONS } from "../registry";
 import { asMember, eq } from "./shared";
 import { addCondition, addEvent, addNote, addTodo } from "./writes";
@@ -31,8 +31,6 @@ import { addCondition, addEvent, addNote, addTodo } from "./writes";
 
 /** The most records one call takes. */
 export const IMPORT_RECORDS_MAX = 100;
-/** An external id's length, as the id map stores it. */
-const EXTERNAL_ID_MAX = 200;
 
 type ImportKind = {
   /** Today's tool for the kind: its input checks a record, its handler adds it. */
@@ -82,7 +80,7 @@ const objectInput = (tool: Tool) => {
 const externalIdInput = z
   .string()
   .min(1)
-  .max(EXTERNAL_ID_MAX)
+  .max(CONNECTOR_IMPORT_EXTERNAL_ID_MAX)
   .describe(
     "Your own id for this record, unique per kind in what you import (such as its number in your list). Running the import again with the same id adds nothing and answers with the record already there.",
   );
@@ -100,12 +98,6 @@ const listedRecord = z.discriminatedUnion(
 );
 
 type Item = ConnectorImportItem & { kind: Kind; input?: unknown };
-
-/** Whether `error` is a refusal the model can act on (a 4xx), not a server fault. */
-const isRefusal = (error: AppError) => {
-  const status = (ERRORS[error.code] as { statusCode?: number }).statusCode;
-  return !!status && status < 500;
-};
 
 /** One record's check: its external id and its kind's tool input, the issues of both. */
 const itemOf = ({ kind, externalId, ...rest }: { kind: Kind; externalId: string }): Item => {
