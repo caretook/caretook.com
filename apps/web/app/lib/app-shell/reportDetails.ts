@@ -20,7 +20,7 @@ export const pageVersion = () => {
 };
 
 /** The kind of screen a route's id names (`groups/timeline/new`): never an address, so no id from one. */
-const screenOf = (routeId: string | undefined) => {
+export const screenOf = (routeId: string | undefined) => {
   const name = routeId?.replace(/^routes\/app\//, "").replace(/\/route$/, "");
   const screen = problemReportDetailsZSchema.shape.screen.safeParse(name);
   return screen.success ? screen.data : "unknown";
