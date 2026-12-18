@@ -3,8 +3,9 @@ import {
   recipientConditionService,
   timelineEntryService,
   todoService,
+  userModel,
 } from "@caretook/data";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { createGroup, createUser, ok } from "../../../data/test/fixtures";
 import { callTool, connectAssistant, enablePasswordSignIn, mcpHandler, textOf } from "./testing";
 
@@ -46,6 +47,7 @@ const world = async () => {
   const token = writer.tokens.access_token;
   return {
     owner,
+    caretaker,
     group,
     importRecords: (records: Record<string, unknown>[]) =>
       callTool(handler, token, "import_records", { records }),
@@ -171,5 +173,20 @@ describe("import_records", () => {
       ok(await w.setReadOnly(false));
     }
     expect((await w.todos()).length).toBe(before);
+  });
+
+  it("reads the member's units in the import's transaction, not on a second connection (B-2774)", async () => {
+    const reads = vi.spyOn(userModel, "getWholeById");
+    try {
+      const res = await w.importRecords([
+        { kind: "note", externalId: "units-1", text: "Walked to the mailbox.", occurredAt: hoursAgo(3) },
+        { kind: "note", externalId: "units-2", text: "Ate all of lunch.", occurredAt: hoursAgo(2) },
+      ]);
+      expect(recordsOf(res).map((a) => a.outcome)).toEqual(["added", "added"]);
+      const inTx = reads.mock.calls.filter(([id, args]) => id === w.caretaker.user.id && args.tx);
+      expect(inTx).toHaveLength(2);
+    } finally {
+      reads.mockRestore();
+    }
   });
 });
