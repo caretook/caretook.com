@@ -33,15 +33,15 @@ A member connects their own assistant to **the care groups they tick**: it reads
 
 ## Import keys (`connector_import_key`)
 
-- (group, kind, external id) → record, unique; `system` writes, unsynced; group data. `importEach`: a savepoint per new key, in key order; writers return errors (a throw fails all).
-- **`import_records`** (≤ 100): `{ kind, externalId, …its tool's input }`, each by its tool in `tx`; `isRefusal` refuses one record.
+- (group, kind, external id) → record, unique; `system` writes, unsynced. `importEach`: a savepoint per new key, in key order; writers return errors (a throw fails all).
+- **`import_records`** (≤ 100): `{ kind, externalId, …its tool's input }`, each by its tool in `tx` (a kind is a `KINDS` entry); `isRefusal` refuses one; a tool's `alreadyThere` keeps its id.
 
 ## `/mcp` (`packages/api/src/connectors/`)
 
-- `protocol.ts` (`handleMcp`, pure): stateless JSON-RPC POST. Each tool gains an optional `group` (`withGroupArgument`); `resolveGroup` takes an id or name (case folded), else `mcp:groupRequired`/`groupNotConnected` naming the groups. Lists by the union of scopes; replies carry `usedGrantId`. `initialize`, notifications (202), `ping`, `tools/*`, `prompts/*`. **Tool failures are `isError: true` results** (code, message, issues); a server fault 500.
-- `http.ts` (`createMcpHandler`): GET 405; foreign `Origin` refused; 600/min per client IP (`CONNECTOR_IP_LIMIT`; none in production: 400) before the token; no or bad token 401 (`WWW-Authenticate`); a write on a read grant 403 `insufficient_scope`; 60/min per connection (`connectionKey`); past either, 429 (`Retry-After: 60`).
-- `registry.ts`: `defineTool`, inputs `z.toJSONSchema` (`listedInput` in its place); reads `readOnlyHint`, writes `WRITE_ANNOTATIONS` (all false); `ToolContext.tx`.
-- `prompts.ts`: four; `log_what_happened` write only.
+- `protocol.ts` (`handleMcp`, pure): stateless JSON-RPC POST. Each tool gains an optional `group` (`withGroupArgument`); `resolveGroup` takes an id or name (any case), else `mcp:groupRequired`/`groupNotConnected` naming the groups. Lists by the union of scopes; replies carry `usedGrantId`. `initialize`, notifications (202), `ping`, `tools/*`, `prompts/*`. **Tool failures are `isError: true` results** (code, message, issues); a server fault 500.
+- `http.ts` (`createMcpHandler`): GET 405; foreign `Origin` refused; 600/min per client IP (`CONNECTOR_IP_LIMIT`; none in production: 400) before the token; no or bad token 401 (`WWW-Authenticate`); a write on a read grant 403 `insufficient_scope`; 60/min per connection; past either, 429 (`Retry-After: 60`).
+- `registry.ts`: `defineTool`, inputs `z.toJSONSchema` (`listedInput` in its place); reads `readOnlyHint`, writes `WRITE_ANNOTATIONS` (all false).
+- `prompts.ts`: four; `log_what_happened` writes.
 
 ## Tools
 
