@@ -62,7 +62,8 @@ export default {
         },
         expired: {
           title: "Esta invitación venció",
-          message: "Las invitaciones sirven durante 7 días. Pide a quien te invitó que te envíe una nueva.",
+          message:
+            "Las invitaciones sirven durante {{days}} días. Pide a quien te invitó que te envíe una nueva.",
         },
         revoked: {
           title: "Esta invitación se retiró",

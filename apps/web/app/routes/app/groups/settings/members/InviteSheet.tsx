@@ -2,6 +2,7 @@ import type { Language } from "@caretook/data/language";
 import type { InviteActionResult } from "./inviteApi";
 
 import { consents, members } from "@caretook/data/i18n";
+import { INVITE_TTL_DAYS } from "@caretook/data/schema";
 import { UserPlus } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { useFetcher, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
@@ -160,7 +161,7 @@ export function InviteButton({
           <fetcher.Form method="post" className="space-y-2" data-invite-sheet="" onSubmit={submitOnce()}>
             <input type="hidden" name="intent" value="invite" />
             <input type="hidden" name={FOR_USER_FIELD} value={userId} />
-            <p className="text-muted text-sm">{t("invite.intro")}</p>
+            <p className="text-muted text-sm">{t("invite.intro", { days: INVITE_TTL_DAYS })}</p>
             <Field kind="input" label={t("invite.email")} error={issue("email")}>
               {(control) => <input {...control} type="email" name="email" autoComplete="off" required />}
             </Field>

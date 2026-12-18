@@ -1,4 +1,5 @@
 import { calendar, emails } from "@caretook/data/i18n/server";
+import { INVITE_TTL_DAYS } from "@caretook/data/schema";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DEV_SUPPORT_EMAIL, getMailConfig, getSupportEmail, isCheckBuild, parseAllowlist } from "./config";
 import { contactSubject, PRIVACY_SUBJECT_FLAG } from "./templates/contactMessage";
@@ -498,6 +499,20 @@ describe("groupInvite", () => {
     if ("code" in out) throw new Error(String(out.code));
     expect(out.subject.startsWith("Someone invited you")).toBe(true);
   });
+});
+
+describe("the invite emails", () => {
+  it.each(["groupInvite", "appInvite", "ownerInvite"] as const)(
+    "%s says the lifetime its invite expires by",
+    async (name) => {
+      for (const language of ["en", "es"] as const) {
+        const out = await renderNotification(name, SAMPLES[name], { ...ctx, language });
+        if ("code" in out) throw new Error(String(out.code));
+        expect(out.text).toContain(`${INVITE_TTL_DAYS} d`);
+        expect(out.text).not.toContain("{{");
+      }
+    },
+  );
 });
 
 describe("appInvite", () => {

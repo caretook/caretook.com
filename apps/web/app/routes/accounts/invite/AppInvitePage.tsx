@@ -1,6 +1,7 @@
 import type { AppInviteView, InviteApp } from "./appInviteView";
 
 import { auth, joining } from "@caretook/data/i18n";
+import { INVITE_TTL_DAYS } from "@caretook/data/schema";
 import { Form, useNavigation } from "react-router";
 import { Button } from "~/components/ui/plain";
 import { accountUrls } from "~/lib/auth/accountUrls";
@@ -47,7 +48,7 @@ export function AppInvitePage({
     return (
       <AuthCard title={t(`appInvite.closed.${view.state}.title`)}>
         <p data-invite-state={view.state} className="text-sm">
-          {t(`appInvite.closed.${view.state}.message`)}
+          {t(`appInvite.closed.${view.state}.message`, { days: INVITE_TTL_DAYS })}
         </p>
       </AuthCard>
     );

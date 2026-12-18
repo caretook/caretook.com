@@ -69,6 +69,19 @@ describe("the Flags switches", () => {
     await expect.element(reset()).not.toBeInTheDocument();
   });
 
+  test("an override equal to the default shows no Reset and no mark; one away from it shows both", async () => {
+    localStorage.setItem(FLAGS_KEY, JSON.stringify({ "test-alpha": true }));
+    await renderInRouter(<FlagSwitches registry={REGISTRY} />);
+    await expect.element(box("test-alpha")).toBeChecked();
+    expect(marks()).toEqual([]);
+    await expect.element(reset()).not.toBeInTheDocument();
+
+    await userEvent.click(box("test-beta"));
+    await expect.element(box("test-beta")).not.toBeChecked();
+    expect(marks()).toEqual(["test-beta"]);
+    await expect.element(reset()).toBeVisible();
+  });
+
   test("an empty registry shows the empty state", async () => {
     await renderInRouter(<FlagSwitches registry={{}} />);
     await expect.element(page.getByText(textOf(settings)("flags.none"), { exact: true })).toBeVisible();

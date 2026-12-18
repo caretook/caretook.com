@@ -1,4 +1,5 @@
 import { emailSuppressionService, getDb, isError, waitlistEntryModel, waitlistService } from "@caretook/data";
+import { MIN_FORM_MS } from "@caretook/data/domain";
 import { randomUUID } from "node:crypto";
 import { beforeAll, describe, expect, it } from "vitest";
 import { createGroup, createUser } from "../../../data/test/fixtures";
@@ -187,6 +188,45 @@ describe("admin.waitlist.invite", () => {
     expect((await stored(id))?.invite_code_id).toBe(second?.id);
     expect(await mailsTo(email)).toHaveLength(2);
     expect(await invitesOf(email)).toHaveLength(2);
+  });
+
+  it("writes the invite in the language of the page they joined from, English with none", async () => {
+    const address = () => `lang-${randomUUID().slice(0, 8)}@example.com`;
+    const languageOf = async (email: string) => {
+      const [row] = await query<{ id: string; language: string | null }>(
+        "SELECT id, language FROM waitlist_entry WHERE email = $1",
+        [email],
+      );
+      if (!row) throw new Error("not joined");
+      return row;
+    };
+    const inviteLanguage = async (id: string, email: string) => {
+      await staff.admin.waitlist.invite({ id });
+      const [mail] = await query<{ html: string }>(
+        "SELECT html FROM notification_outbox WHERE recipient = $1",
+        [email],
+      );
+      return /<html[^>]*\slang="([\w-]+)"/.exec(mail?.html ?? "")?.[1];
+    };
+
+    // The Spanish home page's form, and the demo's join from a Spanish page.
+    const fromForm = address();
+    await clientFor(null, "203.0.113.77").public.waitlist.join({
+      email: fromForm,
+      language: "es",
+      elapsedMs: MIN_FORM_MS + 1000,
+    });
+    const fromDemo = address();
+    if (isError(await waitlistService.joinFromDemo(fromDemo, "es"))) throw new Error("demo join");
+    for (const email of [fromForm, fromDemo]) {
+      const row = await languageOf(email);
+      expect(row.language).toBe("es");
+      expect(await inviteLanguage(row.id, email)).toBe("es");
+    }
+
+    const { id, email } = await person();
+    expect((await languageOf(email)).language).toBeNull();
+    expect(await inviteLanguage(id, email)).toBe("en");
   });
 
   it("sends nothing to a suppressed address, and says so", async () => {

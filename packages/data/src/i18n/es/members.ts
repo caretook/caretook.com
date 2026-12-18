@@ -62,7 +62,7 @@ export default {
       unavailable: "Las invitaciones por correo no están disponibles en este momento.",
       sent: "Invitación enviada a {{email}}.",
       title: "Invitar por correo",
-      intro: "Le enviaremos por correo un enlace que funciona durante 7 días, solo con esa dirección.",
+      intro: "Le enviaremos por correo un enlace que funciona durante {{days}} días, solo con esa dirección.",
       email: "Correo electrónico",
       language: "Su idioma",
       languageHelp:
