@@ -17,6 +17,8 @@ import {
   DELETE_COPY,
   DELETE_RECORDS_LABEL,
   LAST_OWNER_MESSAGE,
+  RECORDS_FAILED,
+  recordsToDeleteText,
   RESET_TWO_FACTOR_COPY,
 } from "./accountActions";
 import { helpDoneMessage } from "./helpActions";
@@ -56,6 +58,8 @@ type Options = {
   isSelf?: boolean;
   staff?: "admin" | "support";
   answer?: (form: FormData) => unknown;
+  /** What each group would lose (`admin.users.recordsToDelete`); without it, the call fails. */
+  losses?: (input: unknown) => unknown;
 };
 
 /** The account page, as admin by default; posts are recorded and answered by `answer` (ok by default). */
@@ -69,6 +73,7 @@ const openUser = async ({
   canSetLimit = true,
   isSelf = false,
   answer = () => ({ ok: true, message: "Done." }),
+  losses,
 }: Options = {}) => {
   let current = adminFx.userPage({
     account: { id: ID },
@@ -121,6 +126,7 @@ const openUser = async ({
       },
     ],
     url: USER_URL,
+    api: losses ? { "admin.users.recordsToDelete": losses } : {},
   });
   return { device, posts: posted.posts };
 };
@@ -493,6 +499,56 @@ describe("Delete account", () => {
     expect(posts).toEqual([
       { records: "true", intent: "delete", reason: "Asked for everything to go", confirmEmail: EMAIL },
     ]);
+  });
+
+  test("ticking the box counts what each group would lose, with its other members and owners to contact", async () => {
+    const shared = adminFx.groupLoss({ id: group.groupId, otherMembers: 2 });
+    const left = adminFx.groupLoss({ displayName: "Uncle Theo", isMember: false, entries: 1, todos: 0 });
+    const alone = adminFx.groupLoss({
+      displayName: "Aunt Vera",
+      goesWhole: true,
+      otherMembers: 0,
+      owners: [],
+    });
+    const asked: unknown[] = [];
+    let answer: (value: unknown) => void = () => undefined;
+    await openUser({
+      losses: (input) => {
+        asked.push(input);
+        return new Promise((resolve) => (answer = resolve));
+      },
+    });
+    await open();
+    expect(asked).toEqual([]);
+    await userEvent.click(box());
+    await expect.element(getByCss(`dialog[open] [data-records-to-delete] [role="status"]`)).toBeVisible();
+    await expect.poll(() => asked).toEqual([{ userId: ID }]);
+    answer([shared, left, alone]);
+
+    const row = (id: string) =>
+      found(() => document.querySelector(`dialog[open] [data-records-to-delete] [data-group="${id}"]`));
+    for (const loss of [shared, left, alone]) {
+      const el = await row(loss.id);
+      expect(el.querySelector("a")?.getAttribute("href")).toBe(adminUrls.group(loss.id));
+      expect(el.querySelector("[data-loses]")?.textContent).toBe(recordsToDeleteText(loss));
+      expect(!!el.querySelector("[data-left]")).toBe(!loss.isMember);
+      expect(!!el.querySelector("[data-goes-whole]")).toBe(loss.goesWhole);
+    }
+    const contacts = (await row(shared.id)).querySelector("[data-contacts]")?.textContent;
+    expect(contacts).toContain("2 other members");
+    expect(contacts).toContain("Maya Lindqvist (maya.lindqvist@example.com)");
+  });
+
+  test("counts that fail to load say so, and staff can still confirm", async () => {
+    const { posts } = await openUser({ losses: () => new Response(null, { status: 500 }) });
+    await open();
+    await userEvent.click(box());
+    await expect.element(dialog().getByText(RECORDS_FAILED)).toBeVisible();
+    await userEvent.fill(reason(), "Wrote in");
+    await userEvent.fill(email(), EMAIL);
+    await userEvent.click(confirm());
+    await expect.poll(() => posts).toHaveLength(1);
+    expect(posts[0]).toMatchObject({ records: "true", intent: "delete" });
   });
 
   test("Escape and Cancel while it runs leave it open, and the last-owner refusal that arrives keeps what was typed and links each group to its page", async () => {

@@ -228,4 +228,25 @@ export const usersAdmin = {
     .handler(async ({ context, input }) =>
       optionalIso(unwrap(await staffDeletionService.deletedAt(context, input))),
     ),
+
+  /**
+   * What deleting someone's records would take from each group they're in, or
+   * have left with records there: entries and, at most, todos, as counts, the
+   * other members' count and the other owners. Works for a deleted account.
+   */
+  recordsToDelete: staffProcedure("users.delete")
+    .input(z.object({ userId: z.uuid() }))
+    .handler(async ({ context, input }) =>
+      unwrap(await staffDeletionService.recordsToDelete(context, input)).map((group) => ({
+        id: group.id,
+        displayName: group.recipientPreferredName || group.recipientName || group.name,
+        groupName: group.name,
+        isMember: group.isMember,
+        goesWhole: group.goesWhole,
+        entries: group.entries,
+        todos: group.todos,
+        otherMembers: group.otherMembers,
+        owners: group.owners.map(({ id, name, email }) => ({ id, name, email })),
+      })),
+    ),
 };
