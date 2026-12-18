@@ -132,6 +132,7 @@ export function EditSheetLink({
     return (
       <div className="flex shrink-0 flex-col items-end gap-1 text-right">
         <Button
+          variant="outlined"
           size="sm"
           icon={Pencil}
           disabled
@@ -152,6 +153,7 @@ export function EditSheetLink({
       state={PROFILE_SHEET_STATE}
       prefetch="render"
       preventScrollReset
+      variant="outlined"
       size="sm"
       icon={Pencil}
       className="shrink-0"
