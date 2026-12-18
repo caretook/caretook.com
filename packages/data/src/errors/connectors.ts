@@ -51,6 +51,9 @@ export const CONNECTORS_ERRORS = {
     statusCode: 409,
   },
   "assistantRequestModel:lockMembership": { message: "Failed to look up the membership" },
+  "connectorImportKeyModel:findKeys": { message: "Failed to look up the import keys" },
+  "connectorImportKeyModel:findKey": { message: "Failed to look up the import key" },
+  "connectorImportService:keyLost": { message: "The import key was removed while importing" },
   "careGroupService:connectorsOwnerOnly": {
     message: "Only an owner can change this care group's Assistants settings",
     statusCode: 403,
