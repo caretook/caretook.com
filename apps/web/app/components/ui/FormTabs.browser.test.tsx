@@ -153,4 +153,21 @@ describe("FormTabs", () => {
     await expect.element(tab("Refills")).toHaveAccessibleName("Refills");
     expect(tab("Refills").element().querySelector('[data-tab-marker="error"]')).toBeNull();
   });
+
+  test("a tap takes focus off the old panel's field onto the tab, with no ring even after a key press; keyboard focus draws one", async () => {
+    await renderInRouter(<MedicationTabs />, { url: "/m/new" });
+    const name = page.getByRole("textbox", { name: "Name" }).element() as HTMLInputElement;
+    let changed = false;
+    name.addEventListener("change", () => (changed = true));
+    await userEvent.fill(page.getByRole("textbox", { name: "Name" }), "Naproxen");
+    await userEvent.click(tab("Refills"));
+    // The field blurred (its change committed) and focus stayed in the form.
+    expect(changed).toBe(true);
+    expect(document.activeElement).toBe(tab("Refills").element());
+    await userEvent.keyboard("{Shift}");
+    expect(getComputedStyle(tab("Refills").element()).outlineStyle).toBe("none");
+    await userEvent.keyboard("{ArrowLeft}");
+    await expect.element(tab("Details")).toHaveAttribute("aria-selected", "true");
+    expect(getComputedStyle(tab("Details").element()).outlineStyle).toBe("solid");
+  });
 });

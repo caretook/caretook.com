@@ -3,7 +3,7 @@ import type { TabParts } from "./tabLook";
 
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { TAB_BAR, TabContent, pressWithoutFocus, tabClass, tabName, useTabBar } from "./tabLook";
+import { TAB_BAR, TabContent, pressedTab, tabClass, tabName, useTabBar } from "./tabLook";
 
 export type FormTab = TabParts & {
   /** Stable and unique among the tabs (it keys the tab and its panel). */
@@ -64,8 +64,8 @@ const same = (a: Set<string>, b: Set<string>) => a.size === b.size && [...a].eve
  * while its panel holds a field that failed native validation (until each is
  * fixed) or one marked `aria-invalid="true"`, or when its `error` says so; its
  * content marker when `hasContent` says so (a caller's own rule, such as "a
- * saved value is on this tab"). A tap selects a tab without focusing it, so no
- * ring is left on it. `className` is for the outer element only.
+ * saved value is on this tab"). A tap focuses the tab (the old panel's field
+ * blurs) but leaves no ring on it (`pressedTab`). `className` is for the outer element only.
  */
 export function FormTabs({
   label,
@@ -196,7 +196,7 @@ export function FormTabs({
               tabIndex={isCurrent ? 0 : -1}
               aria-label={tabName(parts)}
               className={tabClass(isCurrent)}
-              onMouseDown={pressWithoutFocus}
+              {...pressedTab}
               onClick={() => setSelectedId(tab.id)}
               onKeyDown={onKeyDown}
             >
