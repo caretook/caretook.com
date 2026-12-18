@@ -22,3 +22,4 @@ apps/web/app/routes/app/groups/timeline/timelineSheetUrls.browser.test.tsx	the a
 apps/web/app/routes/app/groups/entry/entryDraftNavigation.browser.test.tsx	a change made while the draft's first save is held the save fails: the change is on the page, and written by the next	B-2687
 apps/web/app/components/ui/TabNav.browser.test.tsx	TabNav TabNav's underline scrolls with its tab, which is kept in view	B-2746
 apps/web/app/components/ui/TabNav.browser.test.tsx	TabNav FormTabs's underline scrolls with its tab, which is kept in view	B-2749
+apps/web/app/components/ui/searchFilterBar.browser.test.tsx	SearchFilterBar's sheet a chip's x and Clear all show Undo, and Undo puts the choice back, the text and extra chip kept	B-2771
