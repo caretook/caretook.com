@@ -1,7 +1,7 @@
 import type { ButtonVariant } from "./buttonClass";
 
 import { describe, expect, it } from "vitest";
-import { buttonClass, GHOST_FILL } from "./buttonClass";
+import { buttonClass, GHOST_FILL, OUTLINED } from "./buttonClass";
 
 const FILL = GHOST_FILL.split(" ");
 const classes = (look: Parameters<typeof buttonClass>[0]) => buttonClass(look).split(" ");
