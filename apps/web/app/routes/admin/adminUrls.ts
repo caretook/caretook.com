@@ -18,6 +18,8 @@ export const adminUrls = {
   /** `search` is a query string from `auditSearch` ("?…" or ""). */
   audit: (search = "") => `/admin/audit${search}`,
   settings: () => "/admin/settings",
+  /** `search` is a query string ("?…" or ""). */
+  usage: (search = "") => `/admin/usage${search}`,
   /** `search` is a query string from `suppressionSearch` ("?…" or ""). */
   suppressions: (search = "") => `/admin/suppressions${search}`,
   /** `search` is a query string from `reportsSearch` ("?…" or ""). */
