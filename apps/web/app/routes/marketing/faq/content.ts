@@ -38,6 +38,8 @@ export const content = {
           question: "What does Caretook cost?",
           // The FAQ's own sentence (site/price.ts).
           answer: [PRICE_PROMISE],
+          support:
+            "If you'd like to help cover what Caretook costs to run, you can [support Caretook](/support).",
         },
         {
           question: "How do I get in?",

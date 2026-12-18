@@ -11,6 +11,7 @@ import { CONTAINER } from "../sections/look";
 import { pagePath } from "../site/pages";
 import { metaLanguage, useSiteLanguage } from "../site/language";
 import { faqPageJsonLd, marketingMeta, pageMeta, siteUrlFrom } from "../site/meta";
+import { supportLinkFrom, useSupportLink } from "../site/support";
 import { content, faqItems } from "./content";
 import { contentEs, faqItemsEs } from "./content.es";
 
@@ -20,13 +21,18 @@ const CONTENT: Record<Language, { page: typeof contentEs; items: FaqItem[] }> = 
   es: { page: contentEs, items: faqItemsEs },
 };
 
+/** A question as the site shows it: with a support link, its `support` paragraph follows the answer. */
+const withSupport = (item: FaqItem, link: string | null): FaqItem =>
+  link && item.support ? { ...item, answer: [...item.answer, item.support] } : item;
+
 export function meta({ matches }: Route.MetaArgs) {
   const language = metaLanguage(matches);
+  const link = supportLinkFrom(matches);
   return marketingMeta({
     ...CONTENT[language].page.meta,
     ...pageMeta("faq", language),
     siteUrl: siteUrlFrom(matches),
-    jsonLd: [faqPageJsonLd(CONTENT[language].items)],
+    jsonLd: [faqPageJsonLd(CONTENT[language].items.map((item) => withSupport(item, link)))],
   });
 }
 
@@ -64,7 +70,12 @@ export default function Faq() {
   const { page } = CONTENT[language];
   const [query, setQuery] = useState("");
   const input = useRef<HTMLInputElement>(null);
-  const groups = matchFaq(page.groups, query);
+  const link = useSupportLink();
+  const shownGroups = page.groups.map((group) => ({
+    ...group,
+    items: group.items.map((item) => withSupport(item, link)),
+  }));
+  const groups = matchFaq(shownGroups, query);
   const searching = searchTerms(query).length > 0;
   const count = groups.reduce((n, group) => n + group.items.length, 0);
   const tools = page.tools;

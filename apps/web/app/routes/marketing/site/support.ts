@@ -8,6 +8,17 @@ export const readSupportLink = (value: string | undefined): string | null => {
   return link && URL.canParse(link) && new URL(link).protocol === "https:" ? link : null;
 };
 
+/** The layout's support link, found from any child's meta `matches`; `null` when there is none. */
+export const supportLinkFrom = (
+  matches: readonly ({ loaderData?: unknown } | undefined)[],
+): string | null => {
+  for (const match of matches) {
+    const data = match?.loaderData as { supportLink?: unknown } | undefined;
+    if (typeof data?.supportLink === "string") return data.supportLink;
+  }
+  return null;
+};
+
 /** The `marketing` layout's support link; `null` when unset or outside the site's frame. */
 export const useSupportLink = (): string | null =>
   useRouteLoaderData<{ supportLink: string | null }>("marketing")?.supportLink ?? null;

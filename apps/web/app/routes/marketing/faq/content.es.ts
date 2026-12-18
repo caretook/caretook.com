@@ -38,6 +38,8 @@ export const contentEs = {
         {
           question: "¿Cuánto cuesta Caretook?",
           answer: [PRICE_PROMISE_ES],
+          support:
+            "Si quieres ayudar a cubrir lo que cuesta mantener Caretook, puedes [apoyar a Caretook](/es/support).",
         },
         {
           question: "¿Cómo entro?",
