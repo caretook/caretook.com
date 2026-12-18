@@ -446,9 +446,19 @@ export function useQuickEntry({
     }
   };
 
-  /** The card's editor is opening: what's typed is handed on there, not left. */
+  /**
+   * The card is going to its editor: the line is handed on there, not left, when it was the line's last
+   * card. Another card still typed stays left, so a close may abandon it. Returns what it was before.
+   */
+  const handOn = (card: QuickEntryCard) => {
+    const before = typing.current.handedOn;
+    if (cards.every((c) => c.key === card.key)) typing.current.handedOn = true;
+    return before;
+  };
+
+  /** The card's editor is opening. */
   const editOpened = (card: QuickEntryCard) => {
-    typing.current.handedOn = true;
+    handOn(card);
     track("jot.editOpened", { kind: card.reading.kind }, groupId);
   };
 
@@ -467,11 +477,16 @@ export function useQuickEntry({
       // A note or event is written on its page: save this card and open it there.
       if (card.blocking.length) return;
       beginLanding(field.current);
+      // Handed on before the write, as Save's line is: a close during it is no abandon. A refusal undoes it.
+      const handedOn = handOn(card);
       let id: string | undefined;
       try {
         id = (await write([card]))?.ids[0];
       } finally {
-        if (!id) releaseLanding(field.current);
+        if (!id) {
+          releaseLanding(field.current);
+          typing.current.handedOn = handedOn;
+        }
       }
       if (!id) return;
       editOpened(card);

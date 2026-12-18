@@ -206,6 +206,26 @@ describe("Jot's usage events", () => {
     expect(tracked().map(([name]) => name)).toEqual(["jot.saved"]);
   });
 
+  test("Jot closed while Edit's write for a note runs tracks only jot.editOpened once the write finishes", async () => {
+    const device = await open();
+    const { drizzle } = device.db;
+    const real = drizzle.transaction.bind(drizzle);
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const write = vi.spyOn(drizzle, "transaction").mockImplementationOnce(async (run, config) => {
+      await held;
+      return real(run, config);
+    });
+    await type("the garden looked lovely", ["note"]);
+    await userEvent.click(sheet().getByRole("button", { name: 'Edit "the garden looked lovely"' }));
+    await waitUntil(() => write.mock.calls.length === 1, "the note's write");
+    closeQuickEntry();
+    await waitUntil(() => !sheetOpen(), "the sheet to close");
+    release();
+    await expect.poll(() => named("jot.editOpened")).toHaveLength(1);
+    expect(tracked().map(([name]) => name)).toEqual(["jot.editOpened"]);
+  });
+
   test("closing the sheet empty tracks nothing", async () => {
     await open();
     await escape();
@@ -227,6 +247,17 @@ describe("Jot's usage events", () => {
     await userEvent.click(sheet().getByRole("button", { name: 'Edit "bp 120/80"' }));
     await waitUntil(() => !sheetOpen(), "the sheet to close");
     expect(tracked()).toEqual([["jot.editOpened", { kind: "vital" }, TEST_GROUP.id]]);
+  });
+
+  test("Edit on one of two parts, then Jot closed with the other still typed, is one jot.abandoned", async () => {
+    await open();
+    await type("bp 120/80, t: call the pharmacy", ["vital", "todo"]);
+    await userEvent.click(sheet().getByRole("button", { name: 'Edit "bp 120/80"' }));
+    await waitUntil(() => !sheetOpen(), "the sheet to close");
+    await expect.poll(tracked).toEqual([
+      ["jot.editOpened", { kind: "vital" }, TEST_GROUP.id],
+      ["jot.abandoned", { mode: "parsed", seconds: expect.any(String) as string }, TEST_GROUP.id],
+    ]);
   });
 
   test("the timeline's box left with a line typed tracks one jot.abandoned", async () => {
