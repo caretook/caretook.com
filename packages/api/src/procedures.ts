@@ -107,7 +107,8 @@ const resolveAuthUser = async (context: ApiContext, live: boolean) =>
  */
 export const optionalAuthUser = (context: ApiContext) => resolveAuthUser(context, false);
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** A UUID, any case: what a path or input id must look like before a lookup. */
+export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** The input's `groupId`, when it's an id (input isn't validated yet here). */
 const groupIdOf = (input: unknown) => {

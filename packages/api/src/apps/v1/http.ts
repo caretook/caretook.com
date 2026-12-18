@@ -4,6 +4,7 @@ import type { AppEndpoint } from "./endpoints";
 
 import { APP_API_SCOPE, clientIpKey } from "@caretook/auth";
 import { appCallerService, isError, logError } from "@caretook/data";
+import { UUID } from "../../procedures";
 import { createRateLimiter, defaultStore, processUserLimitsOf } from "../../rateLimit";
 import { APP_API_BASE, APP_ENDPOINTS, pathParams } from "./endpoints";
 import { APP_API_IP_LIMIT, APP_API_RATE_LIMIT } from "./limits";
@@ -101,8 +102,6 @@ export type AppApiHandlerOptions = {
   /** The per-person counts a row's `userLimit` names (Caretook's own, by default). */
   userLimits?: UserLimits;
 };
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const json = (body: unknown, status: number, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), {
