@@ -11,6 +11,7 @@ import { forgetUsageQueue, startUsage, usageQueueKey } from "~/lib/usage-analyti
 import { renderWithDevice } from "../../../test/device";
 import { found, waitUntil } from "../../../test/found";
 import { TEST_GROUP, TEST_USER } from "../../../test/fixtures";
+import { getByCss } from "../../../test/locators";
 import { PROBE } from "../../../test/probe";
 import * as timeline from "../../routes/app/groups/timeline/timelineWithBox";
 
@@ -32,6 +33,8 @@ const sheet = () => page.getByRole("dialog", { name: "Jot" });
 const sheetOpen = () => !!document.querySelector("[role=dialog]");
 const BOX = () => document.querySelector<HTMLTextAreaElement>("[data-quick-entry] textarea");
 const CARDS = () => [...document.querySelectorAll<HTMLElement>("[data-quick-card]")];
+const FIELD = () => getByCss("[data-quick-entry] textarea");
+const SUBMIT_BUTTON = () => getByCss("[data-quick-entry] button[type=submit]");
 const SUBMIT = () => document.querySelector<HTMLButtonElement>("[data-quick-entry] button[type=submit]");
 
 /** Every Jot event queued, as [name, fields, groupId]. */
@@ -58,7 +61,7 @@ const open = async ({ inline = false } = {}) => {
 
 /** `line` typed, its cards reading as `kinds` (none for a plain box or a command). */
 const type = async (line: string, kinds: readonly string[]) => {
-  await userEvent.fill(BOX()!, line);
+  await userEvent.fill(FIELD(), line);
   await waitUntil(
     () =>
       CARDS()
@@ -70,11 +73,11 @@ const type = async (line: string, kinds: readonly string[]) => {
 
 const submit = async () => {
   await waitUntil(() => SUBMIT() && !SUBMIT()!.disabled, "Save");
-  await userEvent.click(SUBMIT()!);
+  await userEvent.click(SUBMIT_BUTTON());
 };
 
 const escape = async () => {
-  await userEvent.click(BOX()!);
+  await userEvent.click(FIELD());
   await userEvent.keyboard("{Escape}");
   await waitUntil(() => !sheetOpen(), "the sheet to close");
 };
