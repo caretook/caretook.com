@@ -11,7 +11,6 @@ export const contentEs = {
       "Caretook es gratis para las familias. Un aporte único ayuda a cubrir lo que cuesta mantenerlo, para que siga así.",
   },
   hero: {
-    eyebrow: "Apoyar a Caretook",
     heading: "Caretook es gratis para las familias. Ayúdanos a que siga así.",
     lead: "Cuidar a alguien ya le cuesta suficiente a una familia. No queríamos que Caretook fuera una cuenta más por pagar, así que no la hay.",
     note: ABOUT_PRICE_PROMISE_ES,
@@ -34,15 +33,15 @@ export const contentEs = {
     heading: "Qué hace tu aporte",
     items: [
       {
-        heading: "Lo mantiene funcionando",
+        heading: "Ayuda a mantenerlo funcionando",
         body: "Paga la base de datos que guarda el diario de cada familia y la sincronización que mantiene al día el teléfono de cada persona.",
       },
       {
-        heading: "Lo mantiene gratis",
+        heading: "Ayuda a mantenerlo gratis",
         body: "Las familias que pueden aportar algo sostienen Caretook para las que no pueden.",
       },
       {
-        heading: "Lo mantiene privado",
+        heading: "Ayuda a mantenerlo privado",
         body: "Sin anuncios y sin vender los datos de nadie. Preferimos pagar las cuentas con aportes.",
       },
     ],
