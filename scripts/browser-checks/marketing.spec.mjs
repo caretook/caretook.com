@@ -30,6 +30,11 @@ const tagged = (who) => `${who}+${RUN}@example.com`;
 const MIN_FORM_MS = 3000;
 // Every page in each language it's written in (`/es/about` too), from the site's own page list.
 const PAGES = SITE_ADDRESSES.map((a) => a.path);
+// What the sitemap lists, as site/seo.ts's sitemapPaths (its module reads Vite's
+// env, so it can't load here): every page, Support only with a support link.
+const SUPPORT_PAGES = SITE_ADDRESSES.filter((a) => a.id === "support").map((a) => a.path);
+const sitemapPages = (hasSupportLink) =>
+  hasSupportLink ? PAGES : PAGES.filter((path) => !SUPPORT_PAGES.includes(path));
 // Modules that only the app needs: none may load on a marketing page.
 const APP_CHUNK =
   /\/app\/routes\/app\/|\/app\/lib\/sync\/|\/app\/lib\/session|powersync|wa-sqlite|yjs|tiptap|prosemirror/i;
@@ -220,14 +225,17 @@ test("every marketing page loads with one h1 and no /app or sync chunk; its pict
   expect(missing, "every picture serves as WebP from the pictures' host").toEqual([]);
 });
 
-// What each lists is site/seo.test.ts's: here, that the build serves them.
+// What each lists is site/seo.test.ts's: here, that the build serves them, with
+// Support listed only when the build has a support link (then /support answers
+// 200; without one it's a 404, and CI builds without one).
 test("sitemap.xml lists the marketing pages and robots.txt points at it, both served as files", async () => {
+  const hasSupportLink = (await fetch(`${BASE}/support`)).status === 200;
   const sitemap = await fetch(`${BASE}/sitemap.xml`);
   expect(sitemap.headers.get("content-type")).toMatch(/xml/);
   const locs = [...(await sitemap.text()).matchAll(/<loc>([^<]+)<\/loc>/g)].map(
     (m) => new URL(m[1]).pathname,
   );
-  expect(locs.toSorted()).toEqual(PAGES.toSorted());
+  expect(locs.toSorted()).toEqual(sitemapPages(hasSupportLink).toSorted());
   const robots = await fetch(`${BASE}/robots.txt`);
   expect(robots.headers.get("content-type")).toMatch(/text\/plain/);
   const txt = await robots.text();
