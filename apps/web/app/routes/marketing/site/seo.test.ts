@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { isNoindex, robotsMeta, ROBOTS_NOINDEX } from "../../../lib/marketing/noindex";
 import { MARKETING_PAGES, pageLanguages, pagePath, PRERENDER_PATHS } from "./pages";
-import { isDisallowed, robotsTxt, ROBOTS_DISALLOW, sitemapPaths, sitemapXml } from "./seo";
+import { isDisallowed, prerenderPaths, robotsTxt, ROBOTS_DISALLOW, sitemapPaths, sitemapXml } from "./seo";
 
 /** The pages written in Spanish, by `pages.ts`'s own list: what every list of Spanish addresses must equal. */
 const SPANISH = MARKETING_PAGES.filter((p) => pageLanguages(p.id).includes("es")).map((p) =>
@@ -88,6 +88,13 @@ describe("PRERENDER_PATHS", () => {
     expect(sorted(PRERENDER_PATHS)).toEqual(sorted([...SITE, "/sitemap.xml", "/robots.txt"]));
     expect(new Set(PRERENDER_PATHS).size).toBe(PRERENDER_PATHS.length);
   });
+
+  it("is what the build prerenders with a support link; without one, all but the Support addresses", () => {
+    expect(prerenderPaths(true)).toEqual(PRERENDER_PATHS);
+    expect(sorted(prerenderPaths(false))).toEqual(
+      sorted(PRERENDER_PATHS.filter((path) => !["/support", "/es/support"].includes(path))),
+    );
+  });
 });
 
 // Staging is public but never indexed: APP_ENV=staging,
@@ -118,6 +125,13 @@ describe("noindex on staging", () => {
         sitemapXml("https://caretook.com"),
       );
     }
+  });
+
+  it("leaves both Support addresses out without a support link, and only them", () => {
+    const support = pageLanguages("support").map((language) => pagePath("support", language));
+    expect(support).toEqual(["/support", "/es/support"]);
+    expect(sorted(sitemapPaths(undefined, false))).toEqual(sorted(SITE.filter((p) => !support.includes(p))));
+    expect(sitemapPaths(undefined, true)).toEqual(sitemapPaths(undefined));
   });
 
   it("gives every page a robots meta tag on staging only", () => {

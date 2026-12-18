@@ -1,8 +1,9 @@
 import type { UserPreferences } from "@caretook/data";
 
-import { getDb, userService } from "@caretook/data";
+import { getDb, legalAcceptanceService, registeredAppService, userService } from "@caretook/data";
+import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { createGroup, createUser, ok } from "../../../data/test/fixtures";
+import { acceptAppTerms, createGroup, createUser, fakeAppIssuer, ok } from "../../../data/test/fixtures";
 import { clientFor } from "../testing";
 
 const GROUP_A = "0b6f3c1e-5d1a-4c2e-9a77-3f1d2b8d0a01";
@@ -253,5 +254,101 @@ describe("me.updatePreferences at the same moment", () => {
     const { preferences } = await api.me.get();
     expectAllKept(preferences);
     expect(preferences.units?.glucose).toBe("mmol/L");
+  });
+});
+
+describe("Caretook's terms owed by an account made through an app", () => {
+  /** Plain SQL on the test database (this package doesn't depend on drizzle-orm). */
+  const sql = (text: string, values: unknown[]) => getDb().$client.query(text, values);
+
+  const { issuer } = fakeAppIssuer();
+
+  const newApp = async () => {
+    const staff = await createUser("terms-staff", "admin");
+    return ok(
+      await registeredAppService.create(
+        staff.ctx,
+        {
+          slug: `harbor-notes-${randomUUID().slice(0, 8)}`,
+          name: "Harbor Notes",
+          homeUrl: "https://harbor.example.com",
+          termsUrl: "https://harbor.example.com/terms",
+          privacyUrl: "https://harbor.example.com/privacy",
+          redirectUris: ["https://harbor.example.com/auth/callback"],
+          reason: "Test app",
+        },
+        issuer,
+      ),
+    ).app;
+  };
+
+  const caretookRows = async (userId: string) =>
+    (await sql("SELECT source, terms_version FROM legal_acceptance WHERE user_id = $1", [userId])).rows as {
+      source: string;
+      terms_version: string;
+    }[];
+
+  it("is due for an app-made account until it agrees, then agreeing again adds nothing", async () => {
+    const app = await newApp();
+    const person = await createUser("terms-app-made");
+    await acceptAppTerms(person.user.id, app.id, true);
+    const api = clientFor(person.ctx.authUser);
+
+    expect((await api.me.get()).termsDue).toBe(true);
+    expect(await api.me.acceptTerms({ legal: true })).toEqual({ termsDue: false });
+    expect((await api.me.get()).termsDue).toBe(false);
+    expect((await caretookRows(person.user.id)).map((r) => r.source)).toEqual(["first_opening"]);
+
+    await api.me.acceptTerms({ legal: true });
+    expect(await caretookRows(person.user.id)).toHaveLength(1);
+  });
+
+  it("records one row when agreed to twice at once", async () => {
+    const app = await newApp();
+    const person = await createUser("terms-twice");
+    await acceptAppTerms(person.user.id, app.id, true);
+    const api = clientFor(person.ctx.authUser);
+    await Promise.all([api.me.acceptTerms({ legal: true }), api.me.acceptTerms({ legal: true })]);
+    expect(await caretookRows(person.user.id)).toHaveLength(1);
+  });
+
+  it("isn't due for older accounts, and agreeing then records nothing", async () => {
+    const app = await newApp();
+    const olderVersion = await createUser("terms-older-version");
+    await sql(
+      `INSERT INTO legal_acceptance (user_id, terms_version, privacy_version, health_data_privacy_version,
+         wording_version, source, created_by, updated_by)
+       VALUES ($1, 'old', 'old', 'old', 'old', 'invite_accept', $1, $1)`,
+      [olderVersion.user.id],
+    );
+    await acceptAppTerms(olderVersion.user.id, app.id, true);
+    const neither = await createUser("terms-neither");
+    const signedInToApp = await createUser("terms-app-sign-in");
+    await acceptAppTerms(signedInToApp.user.id, app.id, false);
+
+    for (const person of [olderVersion, neither, signedInToApp]) {
+      const api = clientFor(person.ctx.authUser);
+      expect((await api.me.get()).termsDue).toBe(false);
+      const before = await caretookRows(person.user.id);
+      await api.me.acceptTerms({ legal: true });
+      expect(await caretookRows(person.user.id)).toEqual(before);
+    }
+  });
+
+  it("ends when a group invite is accepted with the legal box", async () => {
+    const app = await newApp();
+    const owner = await createUser("terms-owner");
+    const { group } = await createGroup(owner);
+    const person = await createUser("terms-invited");
+    await acceptAppTerms(person.user.id, app.id, true);
+    const { token } = await clientFor(owner.ctx.authUser).invite.createLink({
+      groupId: group.id,
+      role: "viewer",
+    });
+
+    const api = clientFor(person.ctx.authUser);
+    await api.invite.accept({ token, consent: true, legal: true });
+    expect((await api.me.get()).termsDue).toBe(false);
+    expect(ok(await legalAcceptanceService.owesTerms(person.user.id))).toBe(false);
   });
 });

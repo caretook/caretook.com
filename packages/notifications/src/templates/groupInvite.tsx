@@ -2,6 +2,7 @@ import { labelWords } from "@caretook/data/i18n";
 import { emails } from "@caretook/data/i18n/server";
 import { roleInProse } from "@caretook/data/labels/roles";
 import { GROUP_ROLE_NAMES } from "@caretook/data/permissions";
+import { INVITE_TTL_DAYS } from "@caretook/data/schema";
 import { z } from "zod";
 import { defineNotification } from "../define";
 import { greeting, tokenZ } from "./appPath";
@@ -38,7 +39,7 @@ export const groupInvite = defineNotification({
             {inviter ? t("groupInvite.body", { ...names, inviter }) : t("groupInvite.bodyNoInviter", names)}
           </Paragraph>
           <ButtonLink href={href}>{t("groupInvite.button")}</ButtonLink>
-          <Muted>{t("groupInvite.footer")}</Muted>
+          <Muted>{t("groupInvite.footer", { days: INVITE_TTL_DAYS })}</Muted>
         </EmailLayout>
       ),
     };

@@ -2,7 +2,7 @@ import type { Tx, WaitlistEntry, WaitlistEntryInsert } from "../../db";
 import type { WaitlistFilter } from "../../db/schema";
 import type { Paginate, QueryCommonArgs } from "../base/queryHelpers";
 
-import { and, count, desc, gte, isNull, lt, sql } from "drizzle-orm";
+import { and, count, desc, eq, gte, isNull, lt, sql } from "drizzle-orm";
 import { SYSTEM_USER } from "../../constants";
 import { dbMayFail, txOrDb } from "../../db";
 import { waitlistEntrySchema } from "../../db/schema";
@@ -41,6 +41,7 @@ export const upsertByEmail = async (data: WaitlistEntryInsert, opts: { tx?: Tx }
             caringFor: sql`coalesce(excluded.caring_for, ${t.caringFor})`,
             heardFrom: sql`coalesce(excluded.heard_from, ${t.heardFrom})`,
             source: sql`coalesce(excluded.source, ${t.source})`,
+            language: sql`coalesce(excluded.language, ${t.language})`,
             updatedBy: SYSTEM_USER.id,
             updatedAt: sql`now()`,
           },
@@ -51,6 +52,41 @@ export const upsertByEmail = async (data: WaitlistEntryInsert, opts: { tx?: Tx }
   if (isError(res)) return res;
   const [row] = res;
   return row ? dbToModel(row) : newError({ code: "baseModel:create:nothingCreated" });
+};
+
+/**
+ * The entry `id`, locked `FOR UPDATE` in `tx` (null when there's none), so two
+ * invites to one person run one after the other. Unscoped: the caller checks
+ * the staff capability first (waitlistService.invite).
+ */
+export const lockById = async (id: string, tx: Tx) => {
+  const rows = await dbMayFail(
+    () => tx.select().from(t).where(eq(t.id, id)).for("update"),
+    "waitlistEntryModel:invite",
+  );
+  if (isError(rows)) return rows;
+  const [row] = rows;
+  return row ? dbToModel(row) : null;
+};
+
+/** As the system: record that `id` was invited at `invitedAt` with the access code `inviteCodeId`. */
+export const markInvited = async (
+  id: string,
+  { invitedAt, inviteCodeId }: { invitedAt: string; inviteCodeId: string },
+  tx: Tx,
+) => {
+  const rows = await dbMayFail(
+    () =>
+      tx
+        .update(t)
+        .set({ invitedAt, inviteCodeId, updatedBy: SYSTEM_USER.id, updatedAt: sql`now()` })
+        .where(eq(t.id, id))
+        .returning(),
+    "waitlistEntryModel:invite",
+  );
+  if (isError(rows)) return rows;
+  const [row] = rows;
+  return row ? dbToModel(row) : newError({ code: "waitlistService:notFound" });
 };
 
 /** `value` as a literal ILIKE pattern: its `%`, `_` and backslash match only themselves. */

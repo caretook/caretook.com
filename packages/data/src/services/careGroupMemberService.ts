@@ -12,7 +12,12 @@ import {
 } from "../constants";
 import { withTransaction } from "../db";
 import { isError, newError } from "../errors";
-import { careGroupInviteModel, careGroupMemberModel } from "../models";
+import {
+  appInviteModel,
+  careGroupInviteModel,
+  careGroupMemberModel,
+  registeredAppGroupModel,
+} from "../models";
 import { isSystemUser } from "../permissions";
 import { getService } from "./baseService";
 import { removeForMember as removeCalendarSettings } from "./calendarSettingService";
@@ -32,6 +37,8 @@ export const schemaName = careGroupMemberModel.schemaName;
 //   - a member who goes loses their calendar settings, feed and reminder overrides there
 //   - a member who goes, or drops below manager, loses their waiting invites and
 //     links; an owner who stops being one loses their owner invites
+//   - an owner or admin who goes, or drops below admin, loses their roles in
+//     the group's apps (a lower role's app roles stay)
 export const { get, getById, list } = getService(careGroupMemberModel);
 
 /** Whether the actor may touch owner memberships in `groupId`. */
@@ -67,7 +74,8 @@ const getTarget = async (ctx: ServiceContext, id: string, tx: Tx) => {
  * their owner invites with `ownersOnly`), in `tx`: a manager's invites end
  * with the role that let them make them. Declined ones that haven't run out
  * go too, so a decline can't be undone into a waiting invite later. Staff and
- * system invites (made by the system) are never theirs.
+ * system invites (made by the system) are never theirs. Their waiting invites
+ * to the group from an app go too (not with `ownersOnly`: none makes an owner).
  */
 const revokeInvitesOf = async (
   groupId: string,
@@ -90,7 +98,21 @@ const revokeInvitesOf = async (
     });
     return isError(revoked) && revoked.code !== "baseModel:update:nothingUpdated" ? revoked : null;
   };
-  return (await revokeWhen("pending")) ?? revokeWhen("declined");
+  const revokeAppInvites = async () => {
+    if (ownersOnly) return null;
+    const revoked = await appInviteModel.update({
+      authUser: SYSTEM_USER,
+      tx,
+      filter: {
+        groupId: { type: "eq", value: groupId },
+        sentBy: { type: "eq", value: userId },
+        status: { type: "eq", value: "pending" },
+      },
+      data: { status: "revoked", respondedAt: new Date().toISOString() },
+    });
+    return isError(revoked) && revoked.code !== "baseModel:update:nothingUpdated" ? revoked : null;
+  };
+  return (await revokeWhen("pending")) ?? (await revokeWhen("declined")) ?? revokeAppInvites();
 };
 
 /**
@@ -134,6 +156,12 @@ export const updateRole = (ctx: ServiceContext, { id, role }: { id: string; role
     if (isError(updated)) return updated;
     const [changed] = updated;
     if (!changed) return newError({ code: "careGroupMemberService:notFound" });
+
+    // Their app roles end with a manager's role; a lower role's stay.
+    if (isManagerRole(target.role) && !isManagerRole(role)) {
+      const ended = await registeredAppGroupModel.endRolesOf(tx, target);
+      if (ended) return ended;
+    }
 
     // Their invites end with the role that let them make them.
     if (!isManagerRole(role)) {
@@ -207,6 +235,10 @@ export const remove = (ctx: ServiceContext, id: string) =>
       filter: { id: { type: "eq", value: id } },
     });
     if (isError(removed)) return removed;
+    if (isManagerRole(target.role)) {
+      const ended = await registeredAppGroupModel.endRolesOf(tx, target);
+      if (ended) return ended;
+    }
     const left = await leaveSteps(tx, { groupId: target.groupId, userId: target.userId, keepName: true });
     if (left) return left;
     return removed;

@@ -47,6 +47,7 @@ export default {
       twoFactor: {
         required: "Activa la verificación en dos pasos en la configuración de tu cuenta para hacer esto",
       },
+      legal: { required: "Acepta los términos de Caretook para hacer esto" },
       calendarSettingService: {
         notMember: "No encontramos el grupo de cuidado",
         invalid: "Esta configuración del calendario no se puede guardar así",
@@ -127,6 +128,26 @@ export default {
         staffAccount: "Una cuenta del personal de Caretook no se puede eliminar aquí",
         lastOwner:
           "Primero nombra a otra persona como propietaria de cada grupo de cuidado que compartes, o elimina el grupo",
+      },
+      appInviteService: {
+        invalid: "Revisa la dirección de correo y vuelve a intentarlo",
+        notFound: "No encontramos esa invitación",
+        alreadyInvited: "Esa dirección ya tiene una invitación pendiente",
+        dailyLimit: "Esta aplicación ya envió todas las invitaciones que puede hoy. Inténtalo mañana.",
+        wrongEmail: "Esta invitación es para otra dirección de correo",
+        unusable: "Esta invitación ya no se puede usar",
+        notAttested: "Primero confirma que la persona a tu cuidado aceptó compartir con esta persona",
+        noConsent: "Antes de unirte, acepta lo que comparte el grupo de cuidado",
+        hasRole: "Esa persona ya tiene este rol o uno mayor",
+        inCaretook: "Esa persona ya está en el grupo en Caretook: cambia su rol allí",
+        alreadyInGroup:
+          "Ya estás en este grupo de cuidado en Caretook. Pídele a un propietario que cambie tu rol allí.",
+      },
+      appGroupService: {
+        invalid: "Revisa el formulario y vuelve a intentarlo",
+        notFound: "No encontramos ese grupo de cuidado",
+        managersOnly: "Solo los propietarios y administradores del grupo pueden hacer esto",
+        managedInCaretook: "Los propietarios y administradores se cambian en Caretook",
       },
       groupLimitService: {
         atLimit:

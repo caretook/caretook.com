@@ -1,6 +1,6 @@
 import type { AllergyState } from "~/lib/medications/allergies";
 
-import { ShieldAlert } from "lucide-react";
+import { ShieldAlert, SlidersHorizontal } from "lucide-react";
 import { medications } from "@caretook/data/i18n";
 import { allergyText } from "~/lib/medications/allergies";
 import { Button, Section } from "~/components/ui";
@@ -71,8 +71,9 @@ export function AllergiesRegion({
           // Loaded ahead, so the profile and its sheet open offline too.
           prefetch="render"
           preventScrollReset
-          variant="ghost"
-          size="xs"
+          variant={band ? "outlined" : "ghost"}
+          size={band ? "sm" : "xs"}
+          icon={band ? SlidersHorizontal : undefined}
           className="shrink-0"
           data-manage-allergies=""
         >

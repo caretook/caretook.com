@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { BRAND } from "~/components/brand";
+import { textContrast } from "../../../../test/contrast";
 import { found } from "../../../../test/found";
 import { STORY_OPENING } from "../about/story";
 import { openMarketing, scrollsSideways } from "../marketingWorld";
@@ -16,6 +17,22 @@ const hrefOf = (a: Element | null | undefined) => {
   return url.pathname + url.hash;
 };
 const heroSection = () => document.querySelector("#hero-heading")?.closest("section");
+
+test.each(["light", "dark"] as const)(
+  "the Spanish hero clears the landscape and reads at 4.5:1 in %s",
+  async (theme) => {
+    const { screen } = await openMarketing("/es", { width: 360, theme });
+    await expect.element(screen.getByRole("heading", { level: 1 })).toBeVisible();
+    const hero = await found(heroSection);
+    expect(getComputedStyle(hero).backgroundImage).toBe("none");
+    const horizon = await found(() => hero.querySelector(":scope > [aria-hidden=true]"));
+    expect(horizon.getBoundingClientRect().height).toBeGreaterThan(0);
+    for (const el of hero.querySelectorAll("p, a, [data-logo-part]")) {
+      expect(textContrast(el), el.textContent).toBeGreaterThanOrEqual(4.5);
+      expect(el.getBoundingClientRect().bottom).toBeLessThanOrEqual(horizon.getBoundingClientRect().top);
+    }
+  },
+);
 
 // Between 901 and 1023 px the promise and price sections keep the page's side gutters, so they start at the hero's left edge.
 test("at 960 the promise and price sections start at the hero's left edge", async () => {
@@ -55,7 +72,7 @@ test.each([360, 1280])(
     expect(new Set(tops).size, "each part on its own line").toBe(tops.length);
     expect(scrollsSideways(), "no horizontal scroll").toBe(false);
 
-    // Left aligned, and nothing in the hero but words, buttons and the decorative lines.
+    // Left aligned, and nothing in the hero but words, buttons and the decorative landscape.
     const section = heroSection();
     expect(getComputedStyle(descriptor as Element).textAlign).toMatch(/^(start|left)$/);
     expect(box(descriptor)?.left).toBe(box(hero)?.left);

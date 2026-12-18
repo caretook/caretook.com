@@ -6,6 +6,7 @@ import { addProvider } from "./addProvider";
 import { cancelEvent } from "./cancelEvent";
 import { removeCondition, setConditionProviders } from "./conditionWrites";
 import { groupOverview } from "./groupOverview";
+import { importRecords } from "./importRecords";
 import { listGroups } from "./listGroups";
 import { latestVitals } from "./latestVitals";
 import { listMedications } from "./listMedications";
@@ -117,4 +118,5 @@ export const CONNECTOR_TOOLS: readonly Tool[] = [
   setEmergencyContacts,
   removeMedTime,
   restoreMedTime,
+  importRecords,
 ];

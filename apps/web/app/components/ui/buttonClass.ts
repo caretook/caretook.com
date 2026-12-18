@@ -60,12 +60,13 @@ export const GHOST_BG = ["hover:bg-base-300", "focus-visible:bg-base-300", "acti
 
 /**
  * The outlined rest look (a toggle off, an unselected chip, the list tools'
- * circle): a card fill and edge, filled with `base-300` on hover and press.
+ * circle): a card fill and edge in light, the quiet button fill and a visible
+ * edge in dark, filled with `base-300` on hover and press.
  * Its plain `bg-` and `border-` utilities beat daisyUI's layered `.btn:hover`,
  * so the hover and press fills are named here too (B-617); `.btn`'s own
  * transition fades them (`--motion-fast`, none under reduced motion).
  */
-export const OUTLINED = "border-base-300 bg-base-100 hover:bg-base-300 active:bg-base-300";
+export const OUTLINED = "border-quiet-border bg-quiet-outlined hover:bg-base-300 active:bg-base-300";
 
 const VARIANT: Record<ButtonVariant, string> = {
   primary: "btn-primary",

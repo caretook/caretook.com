@@ -50,6 +50,14 @@ export const AUDIT_ACTIONS = [
   "problemReport.view",
   "problemReport.viewPicture",
   "problemReport.setStatus",
+  "app.create",
+  "app.update",
+  "app.setLogo",
+  "app.rotateSecret",
+  "app.disable",
+  "app.enable",
+  "app.setAdmins",
+  "waitlist.invite",
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
@@ -87,6 +95,14 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   "problemReport.view": "Opened a problem report",
   "problemReport.viewPicture": "Opened a problem report's picture",
   "problemReport.setStatus": "Changed a problem report's status",
+  "app.create": "Registered an app",
+  "app.update": "Changed an app",
+  "app.setLogo": "Changed an app's logo",
+  "app.rotateSecret": "Rotated an app's secret",
+  "app.disable": "Turned an app off",
+  "app.enable": "Turned an app back on",
+  "app.setAdmins": "Changed an app's admins",
+  "waitlist.invite": "Emailed a waitlist invite",
 };
 
 /** A JSON value as `changes` stores it. */

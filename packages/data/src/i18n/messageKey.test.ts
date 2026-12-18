@@ -41,9 +41,9 @@ describe("the errors catalog", () => {
     expect(key(z.number().min(2), 1)).toEqual({ key: "validation.numberSmall", values: { min: "2" } });
   });
 
-  /** Codes that show the server's own message: staff's, the assistant's, and what no screen can cause. */
+  /** Codes that show the server's own message: staff's (apps' too), the assistant's, and what no screen can cause. */
   const FALLS_BACK =
-    /^(baseModel|timelineEntryModel|userModel|userService|careGroupJoinRequestModel|staffGroupService|staffDeletionService|adminAuditService|staff|adminGrant|accountAdmin|dbAccess|assistantActionService|publicForms|emailSuppression|problemReportStaffService|permissions|notify):|:immutable$|^groupAdminService:(?!staffMember$)|^settings:(unknownKey|invalid|noReason)$|^searchService:badCursor$|^sync:(readOnlyTable|unknownColumn)$|^timelineEntryService:systemWrittenKind$|^connectorGrantService:(invalid|invalidToken)$|^connectorTool:invalid$/;
+    /^(baseModel|timelineEntryModel|userModel|userService|careGroupJoinRequestModel|staffGroupService|staffDeletionService|adminAuditService|staff|adminGrant|accountAdmin|dbAccess|assistantActionService|publicForms|emailSuppression|problemReportStaffService|registeredAppService|waitlistService|permissions|notify):|:immutable$|^groupAdminService:(?!staffMember$)|^settings:(unknownKey|invalid|noReason)$|^searchService:badCursor$|^sync:(readOnlyTable|unknownColumn)$|^timelineEntryService:systemWrittenKind$|^connectorGrantService:(invalid|invalidToken)$|^appCallerService:invalidToken$|^connectorTool:invalid$/;
   const seen = Object.entries(ERRORS).filter(
     ([code, { ...error }]) =>
       ((error as { statusCode?: number }).statusCode ?? 500) < 500 && !FALLS_BACK.test(code),

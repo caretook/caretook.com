@@ -1,4 +1,5 @@
 import { calendar, emails } from "@caretook/data/i18n/server";
+import { INVITE_TTL_DAYS } from "@caretook/data/schema";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DEV_SUPPORT_EMAIL, getMailConfig, getSupportEmail, isCheckBuild, parseAllowlist } from "./config";
 import { contactSubject, PRIVACY_SUBJECT_FLAG } from "./templates/contactMessage";
@@ -23,6 +24,13 @@ const SAMPLES: { [N in keyof typeof NOTIFICATIONS]: Parameters<typeof renderNoti
     inviterName: "Avery",
     role: "caretaker",
     token: "inviteTok_123-x",
+  },
+  appInvite: {
+    appName: "Harbor Notes",
+    appSlug: "harbor-notes",
+    hasLogo: true,
+    inviterName: "Avery",
+    token: "appInviteTok_1-x",
   },
   joinRequested: {
     groupId: "0b6f3c1e-5d1a-4c2e-9a77-3f1d2b8c0001",
@@ -80,6 +88,7 @@ const SAMPLES: { [N in keyof typeof NOTIFICATIONS]: Parameters<typeof renderNoti
   demoFirstLink: { token: "eyJhbGci.demo-x.sig_3" },
   demoBackLink: { token: "magicTokenDEMO" },
   firstAccountCode: { code: "CARE-7K3M-Q9TD" },
+  waitlistInvite: { code: "CARE-7K3M-Q9TD", firstName: "Robin" },
 };
 
 // Notifications whose email carries no link.
@@ -489,6 +498,57 @@ describe("groupInvite", () => {
     const out = await renderNotification("groupInvite", data, ctx);
     if ("code" in out) throw new Error(String(out.code));
     expect(out.subject.startsWith("Someone invited you")).toBe(true);
+  });
+});
+
+describe("the invite emails", () => {
+  it.each(["groupInvite", "appInvite", "ownerInvite"] as const)(
+    "%s says the lifetime its invite expires by",
+    async (name) => {
+      for (const language of ["en", "es"] as const) {
+        const out = await renderNotification(name, SAMPLES[name], { ...ctx, language });
+        if ("code" in out) throw new Error(String(out.code));
+        expect(out.text).toContain(`${INVITE_TTL_DAYS} d`);
+        expect(out.text).not.toContain("{{");
+      }
+    },
+  );
+});
+
+describe("appInvite", () => {
+  it("shows the app's name and logo, and links to its invite", async () => {
+    const out = await renderNotification("appInvite", SAMPLES.appInvite, ctx);
+    if ("code" in out) throw new Error(String(out.code));
+    expect(out.subject).toContain("Harbor Notes");
+    expect(out.subject).toContain("Avery");
+    expect(out.html).toContain("Harbor Notes");
+    expect(out.html).toContain(`src="${APP_URL}/accounts/harbor-notes/logo"`);
+    expect(out.html).toContain('alt="Harbor Notes"');
+    expect(out.text).toContain("Caretook runs the accounts");
+    expect(extractLinks(out.html)).toEqual([`${APP_URL}/accounts/harbor-notes/invite/appInviteTok_1-x`]);
+  });
+
+  it("has no image without a logo, and reads well without a sender's name", async () => {
+    const { inviterName: _omit, ...rest } = SAMPLES.appInvite;
+    const out = await renderNotification("appInvite", { ...rest, hasLogo: false }, ctx);
+    if ("code" in out) throw new Error(String(out.code));
+    expect(out.html).not.toContain("<img");
+    expect(out.subject).toContain("Harbor Notes");
+    expect(out.subject).not.toContain("Avery");
+  });
+
+  it("renders in Spanish, and a group invite still says Caretook", async () => {
+    const es = await renderNotification("appInvite", SAMPLES.appInvite, { ...ctx, language: "es" });
+    if ("code" in es) throw new Error(String(es.code));
+    expect(es.subject).toContain("Harbor Notes");
+    const en = await renderNotification("appInvite", SAMPLES.appInvite, ctx);
+    if ("code" in en) throw new Error(String(en.code));
+    expect(es.subject).not.toBe(en.subject);
+    const group = await renderNotification("groupInvite", SAMPLES.groupInvite, ctx);
+    if ("code" in group) throw new Error(String(group.code));
+    expect(group.html).not.toContain("Harbor Notes");
+    expect(group.html).toContain("Caretook");
+    expect(group.html).not.toContain("<img");
   });
 });
 

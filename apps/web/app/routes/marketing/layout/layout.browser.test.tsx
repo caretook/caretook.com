@@ -112,6 +112,22 @@ describe("the marketing frame", () => {
     await expect.element(button).toHaveFocus();
   });
 
+  test("the phone menu's links all start their text at the same x (B-2796)", async () => {
+    const { screen } = await openMarketing("/");
+    const button = screen.getByRole("button", { name: "Menu" });
+    await userEvent.click(button);
+    await expect.element(button).toHaveAttribute("aria-expanded", "true");
+    finish();
+    const anchors = [...(menuPanel()?.querySelectorAll("a") ?? [])];
+    expect(anchors.map((a) => a.textContent?.trim())).toEqual(
+      expect.arrayContaining(["Features", "Sign in"]),
+    );
+    const starts = anchors.map((a) =>
+      Math.round(a.getBoundingClientRect().left + parseFloat(getComputedStyle(a).paddingLeft)),
+    );
+    expect(new Set(starts).size).toBe(1);
+  });
+
   test("choosing a link in the phone menu goes there and closes the menu", async () => {
     const device = await openMarketing("/");
     const button = device.screen.getByRole("button", { name: "Menu" });
@@ -124,11 +140,11 @@ describe("the marketing frame", () => {
     expect(menuShown()).toBe(false);
   });
 
-  test("Join the waitlist links to the dialog's address; Sign in (the header link at 1280) reaches /sign-in", async () => {
+  test("Join the beta links to the dialog's address; Sign in (the header link at 1280) reaches /sign-in", async () => {
     const device = await openMarketing("/features", { width: 1280 });
     const banner = device.screen.getByRole("banner");
     await expect
-      .element(banner.getByRole("link", { name: "Join the waitlist" }))
+      .element(banner.getByRole("link", { name: "Join the beta" }))
       .toHaveAttribute("href", MARKETING_LINKS.waitlist);
     await expect
       .element(banner.getByRole("link", { name: layoutContent.header.demo }))
@@ -141,7 +157,7 @@ describe("the marketing frame", () => {
     const { screen } = await renderInRouter(<MarketingHeader waitlist={false} />, { width: 1280 });
     const banner = screen.getByRole("banner");
     await expect.element(banner.getByRole("link", { name: "Sign in" }).first()).toBeVisible();
-    await expect.element(banner.getByRole("link", { name: "Join the waitlist" })).not.toBeInTheDocument();
+    await expect.element(banner.getByRole("link", { name: "Join the beta" })).not.toBeInTheDocument();
     await expect
       .element(banner.getByRole("link", { name: layoutContent.header.demo }))
       .not.toBeInTheDocument();
@@ -288,6 +304,23 @@ describe("the header's current page and the footer's groups", () => {
     expect(listLinks(legal.element()).at(-1)).toEqual(["Accessibility", "/accessibility"]);
   });
 
+  test.each([
+    ["/", layoutContent, "/support"],
+    ["/es", layoutContentEs, "/es/support"],
+  ])("%s lists the support page in the footer only with a support link", async (path, content, href) => {
+    const site = async (supportLink: string | null) => {
+      const device = await openMarketing(path, { supportLink });
+      const nav = device.screen.getByRole("navigation", { name: content.footer.siteNavLabel });
+      await expect.element(nav).toBeVisible();
+      const links = listLinks(nav.element());
+      await device.screen.unmount();
+      return links;
+    };
+    const entry = [content.pages.support, href];
+    expect(await site("https://buy.stripe.com/test_fictional")).toContainEqual(entry);
+    expect((await site(null)).map(([, to]) => to)).not.toContain(href);
+  });
+
   test("the header is blurred and see-through, and opaque with no blur under reduced transparency", async () => {
     const { screen } = await openMarketing("/");
     const header = screen.getByRole("banner").element();
@@ -367,8 +400,9 @@ describe("the demo build's frame", () => {
       const { screen } = await openMarketing(path, { width });
       await expect.element(screen.getByRole("main").getByRole("textbox")).toBeVisible();
       expect(links(screen.getByRole("banner"))).toEqual([path, MARKETING_LINKS.mainSite]);
-      // The footer has them swapped.
-      expect(links(screen.getByRole("contentinfo"))).toEqual([MARKETING_LINKS.mainSite, path, ...legal]);
+      // The footer has them on the header's sides.
+      expect(links(screen.getByRole("contentinfo"))).toEqual([path, ...legal, MARKETING_LINKS.mainSite]);
+      const marks: Record<string, number> = {};
       for (const landmark of ["banner", "contentinfo"] as const) {
         const own = screen.getByRole(landmark).getByRole("link", { name: `${BRAND.name} Demo`, exact: true });
         const real = screen.getByRole(landmark).getByRole("link", { name: back, exact: true });
@@ -383,11 +417,14 @@ describe("the demo build's frame", () => {
         expect(realMark.right).toBeCloseTo(box.right, 0);
         expect(real.element().querySelector("[data-demo-ribbon]")).toBeNull();
         expect(box.height).toBeGreaterThanOrEqual(44);
-        // Beside the demo's logo, on the narrowest phone too: at its right in the header, its left in the footer.
+        // Beside the demo's logo, at its right, on the narrowest phone too.
         const ownBox = own.element().getBoundingClientRect();
         expect(box.top).toBe(ownBox.top);
-        expect(box.left > ownBox.left).toBe(landmark === "banner");
+        expect(box.left).toBeGreaterThan(ownBox.left);
+        marks[landmark] = realMark.width;
       }
+      // The footer's logos are smaller than the header's.
+      expect(marks.contentinfo).toBeLessThan(marks.banner!);
       expect(document.querySelector("header button")).toBeNull();
       expect(scrollsSideways()).toBe(false);
     },
@@ -440,7 +477,7 @@ describe("the refreshed look", () => {
   test("at 360 nothing scrolls sideways and the header's button fits", async () => {
     const { screen } = await openMarketing("/", { width: 360 });
     expect(scrollsSideways()).toBe(false);
-    const box = screen.getByRole("banner").getByRole("link", { name: "Join the waitlist" }).element();
+    const box = screen.getByRole("banner").getByRole("link", { name: "Join the beta" }).element();
     const rect = box.getBoundingClientRect();
     expect(rect.left).toBeGreaterThanOrEqual(0);
     expect(rect.right).toBeLessThanOrEqual(window.innerWidth);

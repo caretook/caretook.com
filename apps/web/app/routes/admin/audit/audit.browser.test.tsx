@@ -21,8 +21,10 @@ const STAFF_NAV = [
   "New group",
   "Waitlist",
   "Audit",
+  "Usage",
   "Settings",
   "Suppressions",
+  "Apps",
 ];
 
 const CODE = "CARE-7K2P-4XQM";

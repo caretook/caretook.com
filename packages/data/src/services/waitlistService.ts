@@ -1,11 +1,25 @@
+import type { Tx } from "../db";
 import type { WaitlistFilter, WaitlistJoinInput } from "../db/schema";
+import type { AppError } from "../errors";
 import type { WaitlistEntryModel } from "../models";
 import type { ServiceContext, ServiceSelectArgs } from "./types";
+import type { Language } from "../db/schema/app-shell/language";
 
 import { DEFAULT_PAGE_SIZE } from "../constants";
-import { publicEmailZ, waitlistJoinZSchema } from "../db/schema";
+import { withTransaction } from "../db";
+import {
+  auditChanges,
+  codeState,
+  publicEmailZ,
+  WAITLIST_INVITE_DAYS,
+  waitlistJoinZSchema,
+} from "../db/schema";
 import { isError, newError } from "../errors";
-import { waitlistEntryModel } from "../models";
+import { accessCodeModel, waitlistEntryModel } from "../models";
+import * as accessCodeService from "./accessCodeService";
+import * as adminAuditService from "./adminAuditService";
+import { isSuppressed } from "./emailSuppressionService";
+import { auditActorId, staffRefusal } from "./staffAccess";
 import type { SpamVerdict } from "../domain/marketing/publicFormRules";
 import { spamVerdict } from "../domain/marketing/publicFormRules";
 
@@ -45,6 +59,7 @@ export const join = async (input: WaitlistJoinInput) => {
     caringFor: fields.caringFor ?? null,
     heardFrom: fields.heardFrom ?? null,
     source,
+    language: fields.language ?? null,
   });
   if (isError(entry)) return entry;
   return { stored: true, entry } satisfies JoinResult;
@@ -56,8 +71,9 @@ export const join = async (input: WaitlistJoinInput) => {
  * shared secret, never a public form, so the spam rules (the honeypot, the
  * form time) don't apply. A known address keeps its name, caring-for and
  * heard-from; its source becomes `demo`, as the latest join's source wins.
+ * `language`: the demo page's they joined from; left out, a known address keeps its own.
  */
-export const joinFromDemo = async (email: string) => {
+export const joinFromDemo = async (email: string, language?: Language) => {
   const parsed = publicEmailZ.safeParse(email);
   if (!parsed.success) {
     return newError({
@@ -71,6 +87,7 @@ export const joinFromDemo = async (email: string) => {
     caringFor: null,
     heardFrom: null,
     source: { page: "demo" },
+    language: language ?? null,
   });
   if (isError(entry)) return entry;
   return { stored: true, entry } satisfies JoinResult;
@@ -106,3 +123,95 @@ export const exportAll = async (ctx: ServiceContext, filter: Partial<WaitlistFil
   const res = await waitlistEntryModel.search({ ...ctx, filter });
   return isError(res) ? res : res.data;
 };
+
+/**
+ * What a waitlist invite's email needs: the address, their first name, the
+ * language of the page they joined from (null: English) and the one-use code.
+ */
+export type WaitlistInviteEmail = {
+  to: string;
+  firstName: string | null;
+  language: Language | null;
+  codeId: string;
+  code: string;
+  expiresAt: string;
+};
+
+/** Queues the invite's email in the service's transaction (the API's `waitlistInvite`). */
+export type WaitlistInviteMailer = (email: WaitlistInviteEmail, tx: Tx) => Promise<{ id: string } | AppError>;
+
+/** The label of a waitlist invite's access code, in /admin/access-codes. */
+export const inviteCodeLabel = (email: string) => `Waitlist invite: ${email}`;
+
+/**
+ * Staff (`accessCodes.write`): email the entry `id` a one-use access code
+ * for /join, in one transaction with the entry locked: the code (and its
+ * `accessCode.create` entry), the queued email, the invited-at and a
+ * `waitlist.invite` entry. Sending again first revokes the earlier code if
+ * nobody used it. A suppressed address gets nothing (`waitlistService:suppressed`).
+ * Returns the queued email's id, for the caller to deliver after commit.
+ */
+export const invite = (
+  ctx: ServiceContext,
+  input: { id: string },
+  { mail }: { mail: WaitlistInviteMailer },
+) =>
+  withTransaction(async (tx) => {
+    const refused = staffRefusal(ctx, "accessCodes.write");
+    if (refused) return refused;
+    const entry = await waitlistEntryModel.lockById(input.id, tx);
+    if (isError(entry)) return entry;
+    if (!entry) return newError({ code: "waitlistService:notFound" });
+    const suppressed = await isSuppressed(entry.email);
+    if (isError(suppressed)) return suppressed;
+    if (suppressed) return newError({ code: "waitlistService:suppressed" });
+
+    const staff = { ...ctx, tx };
+    let revoked: string | null = null;
+    if (entry.inviteCodeId) {
+      const earlier = await accessCodeModel.getById(entry.inviteCodeId, staff);
+      if (isError(earlier)) return earlier;
+      if (earlier && codeState({ code: earlier }) === "usable") {
+        const done = await accessCodeService.revoke(staff, earlier.id);
+        if (isError(done)) return done;
+        revoked = earlier.code;
+      }
+    }
+
+    const code = await accessCodeService.create(staff, {
+      label: inviteCodeLabel(entry.email),
+      expiresInDays: WAITLIST_INVITE_DAYS,
+      maxUses: 1,
+    });
+    if (isError(code)) return code;
+    const queued = await mail(
+      {
+        to: entry.email,
+        firstName: entry.firstName,
+        language: entry.language,
+        codeId: code.id,
+        code: code.code,
+        expiresAt: code.expiresAt,
+      },
+      tx,
+    );
+    if (isError(queued)) return queued;
+
+    const invited = await waitlistEntryModel.markInvited(
+      entry.id,
+      { invitedAt: new Date().toISOString(), inviteCodeId: code.id },
+      tx,
+    );
+    if (isError(invited)) return invited;
+    const recorded = await adminAuditService.record(tx, {
+      actorId: auditActorId(ctx),
+      action: "waitlist.invite",
+      changes: auditChanges(
+        { email: null, invitedAt: entry.invitedAt, code: revoked },
+        { email: entry.email, invitedAt: invited.invitedAt, code: code.code },
+        ["email", "invitedAt", "code"],
+      ),
+    });
+    if (isError(recorded)) return recorded;
+    return { entry: invited, queued: queued.id, revoked: revoked !== null };
+  }, ctx);

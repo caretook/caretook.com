@@ -30,6 +30,7 @@ import {
   exceptionProblems,
   matrixSymptomName,
   medicationConditionId,
+  NOT_AN_ALIAS,
   streamColumns,
   symptomTypeId,
   writtenRow,
@@ -188,6 +189,11 @@ describe("the matrix's column comparison", () => {
     expect([...streams.keys()].sort()).toEqual(full.map((t) => t.table).sort());
     for (const { table, columns } of full)
       expect([...(streams.get(table) ?? [])].sort()).toEqual([...columns].sort());
+  });
+
+  it("knows the same words that can't be a FROM alias as packages/data's reader", async () => {
+    const { CLAUSE_WORDS } = await import("../../packages/data/src/db/roles/syncConfig.ts");
+    expect([...NOT_AN_ALIAS].sort()).toEqual([...CLAUSE_WORDS].filter((w) => w !== "FROM").sort());
   });
 
   it("names a table read under an alias as the device does, and the grants by the table's own name", async () => {

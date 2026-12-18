@@ -18,6 +18,7 @@ import {
   timelineEntrySchema,
   userSchema,
 } from "../db/schema";
+import { DAY_MS } from "../domain/core/time";
 import { isError } from "../errors";
 import { appSettingModel } from "../models";
 import type { CalendarEntryInput, CalendarTodoInput } from "../domain/calendars/calendarItems";
@@ -73,8 +74,6 @@ export const setLastRun = async (tx: Tx, now: Date) => {
   const put = await appSettingModel.put(tx, LAST_RUN_KEY, now.toISOString(), null);
   return isError(put) ? put : null;
 };
-
-const DAY_MS = 86_400_000;
 
 /**
  * Every group with a member who has reminders on, and what its reminders

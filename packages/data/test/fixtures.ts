@@ -1,9 +1,13 @@
 import type { GroupRoleName } from "../src/constants";
 import type { AuthUser } from "../src/permissions";
+import type { AppClientIssuer } from "../src/services";
 
 import { randomUUID } from "node:crypto";
+import { eq } from "drizzle-orm";
 import * as Y from "yjs";
 import { SYSTEM_USER } from "../src/constants";
+import { getDb } from "../src/db";
+import { oauthClientSchema, registeredAppAcceptanceSchema } from "../src/db/schema";
 import { isError } from "../src/errors";
 import { careGroupMemberService, careGroupService, userService } from "../src/services";
 import { NOTE_FRAGMENT, toBase64 } from "../src/domain/live-notes/noteYjs";
@@ -137,3 +141,55 @@ export const typeParagraph = (doc: Y.Doc, text: string) => {
 
 /** A fresh Yjs document, for `typeParagraph`. */
 export const newYDoc = () => new Y.Doc();
+
+/**
+ * A stand-in for the sign-in server's app client issuer: `issue` writes the
+ * client row an app's foreign key needs (dated `createdAt` when given),
+ * `update` changes it, and every call is kept in `calls`.
+ */
+export const fakeAppIssuer = ({ createdAt }: { createdAt?: Date } = {}) => {
+  const calls = {
+    issue: 0,
+    rotate: 0,
+    setDisabled: [] as boolean[],
+    update: [] as Parameters<AppClientIssuer["update"]>[1][],
+  };
+  const issuer: AppClientIssuer = {
+    issue: async ({ name, homeUrl, redirectUris }) => {
+      calls.issue++;
+      const clientId = `app-${randomUUID()}`;
+      await getDb()
+        .insert(oauthClientSchema)
+        .values({
+          clientId,
+          name,
+          uri: homeUrl,
+          redirectUris,
+          scopes: ["openid", "profile", "email"],
+          createdAt,
+        });
+      return { clientId, clientSecret: `secret-${randomUUID()}` };
+    },
+    rotate: () => {
+      calls.rotate++;
+      return Promise.resolve({ clientSecret: `secret-${randomUUID()}` });
+    },
+    setDisabled: (_clientId, disabled) => {
+      calls.setDisabled.push(disabled);
+      return Promise.resolve(null);
+    },
+    update: async (clientId, change) => {
+      calls.update.push(change);
+      await getDb()
+        .update(oauthClientSchema)
+        .set({ name: change.name, uri: change.homeUrl, redirectUris: change.redirectUris })
+        .where(eq(oauthClientSchema.clientId, clientId));
+      return null;
+    },
+  };
+  return { issuer, calls };
+};
+
+/** An acceptance of an app's terms (version 1): made as the account was made (`atSignUp`), or by signing in to the app. */
+export const acceptAppTerms = (userId: string, appId: string, atSignUp: boolean) =>
+  getDb().insert(registeredAppAcceptanceSchema).values({ userId, appId, termsVersion: 1, atSignUp });

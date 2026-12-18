@@ -12,7 +12,8 @@ export const MARK_HEART =
 /**
  * The draft Caretook mark (a heart with a check, in a rounded square) and
  * wordmark, drawn inline so it follows the theme's primary color. The same
- * drawing is in `public/favicon.svg` and the PNG icons, and in the help site's
+ * drawing is in `public/favicon.svg` and the PNG icons, in `public/logo.svg`
+ * (`FullLogo` at `header` size, light colors; `Logo.test.ts`), and in the help site's
  * (`apps/docs/`) `public/favicon.svg`, `src/assets/mark-light.svg` and
  * `src/assets/mark-dark.svg`; replace all of them together when the brand changes.
  */
@@ -47,6 +48,14 @@ export function LogoMark({ className }: { className?: string }) {
 
 const SIZES = {
   header: { gap: "gap-2", mark: "size-9", name: "text-xl", tagline: "text-xs leading-none", tuck: "-mt-px" },
+  /** The demo footer's logos: a few steps below `header`, so they don't compete with it. */
+  footer: {
+    gap: "gap-1.5",
+    mark: "size-7",
+    name: "text-base",
+    tagline: "text-[0.625rem] leading-none",
+    tuck: "-mt-px",
+  },
   hero: {
     gap: "gap-4 sm:gap-5",
     mark: "size-16 sm:size-24",
@@ -63,10 +72,10 @@ const TAGLINE = "font-normal text-primary-ink";
 /**
  * The header logo mirrored, for the demo's link back to the real site: `lead`
  * in the tagline's look above the name, then the plain mark, never with the
- * `DemoRibbon`. The text reads as one phrase ("Go back to Caretook").
+ * `DemoRibbon`. The text reads as one phrase ("Go back to Caretook"). `footer` is the demo footer's smaller size.
  */
-export function BackLogo({ lead }: { lead: string }) {
-  const s = SIZES.header;
+export function BackLogo({ lead, size = "header" }: { lead: string; size?: "header" | "footer" }) {
+  const s = SIZES[size];
   return (
     <span className={`flex items-center ${s.gap}`}>
       {/* Tuned by eye: the short letters ("aretoo") as far below the line above as the logo's ("are, taken"). */}
@@ -81,9 +90,9 @@ export function BackLogo({ lead }: { lead: string }) {
 
 /**
  * The full logo: the mark, "Caretook" in bold, and the tagline tucked just
- * under it, smaller, at the body's weight. `header` fits the 64px bars;
+ * under it, smaller, at the body's weight. `header` fits the 64px bars, `footer` the demo footer;
  * `hero` is home's h1 (the caller wraps it; the mark is hidden, so the
- * heading's name is "Caretook Care, taken."). In `header` the tagline is
+ * heading's name is "Caretook Care, taken."). In `header` and `footer` the tagline is
  * hidden from screen readers, so the link around it is named "Caretook". With `wordHiddenBelow`, the
  * words are screen-reader text below that breakpoint (the mark stays), so a
  * link around it keeps its name on narrow screens. On the demo build the mark
@@ -112,7 +121,7 @@ export function FullLogo({
         </span>{" "}
         <span
           className={`${s.tagline} ${s.tuck} ${TAGLINE}`}
-          aria-hidden={size === "header" ? true : undefined}
+          aria-hidden={size === "hero" ? undefined : true}
           data-logo-part="tagline"
         >
           {BRAND.tagline}

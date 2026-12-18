@@ -540,6 +540,27 @@ describe("the invitee", () => {
     expect(await anonymous.invite.preview({ token })).toEqual({ state: "revoked" });
     expect(isError(await careGroupInviteService.ticketFor(token))).toBe(true);
   });
+
+  it("previews an expired invite with its kind (the page words a link apart) and nothing more", async () => {
+    const s = await setup();
+    const email = newAddress("ran-out");
+    const sent = await s.owner.api.invite.createEmail({
+      groupId: s.groupId,
+      email,
+      role: "viewer",
+      attested: true,
+    });
+    const { token: emailToken } = await tokenFrom(email);
+    const link = await s.owner.api.invite.createLink({ groupId: s.groupId, role: "viewer" });
+    await sql("update care_group_invite set expires_at = now() - interval '1 second' where id = any($1)", [
+      [sent.id, link.invite.id],
+    ]);
+    expect(await anonymous.invite.preview({ token: emailToken })).toEqual({
+      state: "expired",
+      kind: "email",
+    });
+    expect(await anonymous.invite.preview({ token: link.token })).toEqual({ state: "expired", kind: "link" });
+  });
 });
 
 describe("legal acceptance at an invite", () => {

@@ -1,4 +1,5 @@
 import { account } from "./app-shell/account";
+import { app } from "./apps/apps";
 import { admin } from "./admin/admin";
 import { announcement } from "./admin/announcement";
 import { calendars } from "./calendars/calendars";
@@ -15,10 +16,12 @@ import { publicForms } from "./marketing/publicForms";
 import { search } from "./search/search";
 import { sync } from "./sync";
 import { timeline } from "./timeline/timeline";
+import { usage } from "./usage/usage";
 
 export const router = {
   me,
   account,
+  app,
   careGroup,
   timeline,
   sync,
@@ -33,5 +36,6 @@ export const router = {
   calendars,
   documents,
   problemReports,
+  usage,
 };
 export type Router = typeof router;

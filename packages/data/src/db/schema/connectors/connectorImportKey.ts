@@ -1,0 +1,61 @@
+import type { InferInsertModel, InferSelectModel } from "drizzle-orm";
+import type { ProtectedField } from "../core/columns";
+
+import { sql } from "drizzle-orm";
+import { check, pgTable, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { careGroupSchema } from "../care-groups/careGroup";
+import { audits, enumCheck, id, timestamps } from "../core/columns";
+
+/** The kinds of record a member's assistant may import, each by today's tool for it. */
+export const CONNECTOR_IMPORT_KINDS = [
+  "note",
+  "event",
+  "todo",
+  "condition",
+  "provider",
+  "allergy",
+  "medication",
+] as const;
+export type ConnectorImportKind = (typeof CONNECTOR_IMPORT_KINDS)[number];
+
+/** The longest external id the id map stores (the column's check). */
+export const CONNECTOR_IMPORT_EXTERNAL_ID_MAX = 200;
+
+// The id map of a connector import: the id an assistant gave a record
+// (kept as written), per care group and kind, and the record it added or
+// found. A re-run that names a known id adds nothing and answers with the
+// record. A key belongs to the group, whoever imported it: a member's
+// account deletion leaves it (its audits name the system, which writes
+// every key), and only the group's deletion removes it.
+//
+// Written only by the system, in the same savepoint as its record. Not
+// synced, and no member reads it.
+export const connectorImportKeySchema = pgTable(
+  "connector_import_key",
+  {
+    id: id(),
+    groupId: uuid("group_id")
+      .notNull()
+      .references(() => careGroupSchema.id, { onDelete: "cascade" }),
+    kind: text("kind", { enum: CONNECTOR_IMPORT_KINDS }).notNull(),
+    externalId: text("external_id").notNull(),
+    // The record's own id; not a foreign key, since it names a row of the kind's table.
+    recordId: uuid("record_id").notNull(),
+    ...timestamps,
+    ...audits,
+  },
+  (t) => [
+    // One key per group, kind and id: the index decides two racing runs.
+    uniqueIndex("connector_import_key_unique").on(t.groupId, t.kind, t.externalId),
+    enumCheck("connector_import_key_kind_check", t.kind, CONNECTOR_IMPORT_KINDS),
+    check(
+      "connector_import_key_external_id_check",
+      sql`char_length(${t.externalId}) BETWEEN 1 AND ${sql.raw(String(CONNECTOR_IMPORT_EXTERNAL_ID_MAX))}`,
+    ),
+  ],
+);
+
+export type ConnectorImportKeySchema = typeof connectorImportKeySchema;
+export type ConnectorImportKeySelect = InferSelectModel<ConnectorImportKeySchema>;
+export type ConnectorImportKeyInsert = Omit<InferInsertModel<ConnectorImportKeySchema>, ProtectedField>;
+export type ConnectorImportKey = ConnectorImportKeySelect;

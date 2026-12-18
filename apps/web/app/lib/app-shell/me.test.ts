@@ -14,6 +14,8 @@ const {
   settingsKnown,
   startSettings,
   subscribeSettings,
+  termsAgreed,
+  termsOwed,
 } = await import("./me");
 const { forgetUserData } = await import("../auth/forgetUserData");
 
@@ -399,6 +401,59 @@ describe("settingsKnown", () => {
     api.get.mockRejectedValue(offline());
     await loadSettings(request, USER);
     expect(settingsKnown(USER)).toBe(true);
+  });
+});
+
+describe("termsOwed", () => {
+  const owing = { ...serverSettings("rows"), termsDue: true };
+
+  it("is true once the server says the terms are owed", async () => {
+    api.get.mockResolvedValue(owing);
+    await loadSettings(request, USER);
+    expect(await termsOwed(USER)).toBe(true);
+  });
+
+  it("counts the server's answer for this page when storage refuses writes (B-2664)", async () => {
+    vi.spyOn(stubStorage, "setItem").mockImplementation(() => {
+      throw new DOMException("quota", "QuotaExceededError");
+    });
+    try {
+      api.get.mockResolvedValue(owing);
+      await loadSettings(request, USER);
+      expect(settingsKnown(USER)).toBe(false);
+      expect(await termsOwed(USER)).toBe(true);
+      termsAgreed(USER);
+      expect(await termsOwed(USER)).toBe(false);
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+
+  it("is false with no answer, whatever storage does", async () => {
+    vi.spyOn(stubStorage, "setItem").mockImplementation(() => {
+      throw new DOMException("quota", "QuotaExceededError");
+    });
+    try {
+      api.get.mockRejectedValue(offline());
+      await loadSettings(request, USER);
+      expect(await termsOwed(USER)).toBe(false);
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+
+  it("forgets this page's answer at sign-out", async () => {
+    vi.spyOn(stubStorage, "setItem").mockImplementation(() => {
+      throw new DOMException("quota", "QuotaExceededError");
+    });
+    try {
+      api.get.mockResolvedValue(owing);
+      await loadSettings(request, USER);
+      forgetSettings();
+      expect(await termsOwed(USER)).toBe(false);
+    } finally {
+      vi.restoreAllMocks();
+    }
   });
 });
 

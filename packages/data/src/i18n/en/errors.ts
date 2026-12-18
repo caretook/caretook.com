@@ -46,6 +46,7 @@ export const errors = defineNamespace("errors", {
       locked: "The demo doesn't do this: it's a sample to look around in",
     },
     twoFactor: { required: "Turn on two-factor sign-in in your account settings to do this" },
+    legal: { required: "Agree to Caretook's terms to do this" },
     calendarSettingService: {
       notMember: "Care group not found",
       invalid: "These calendar settings can't be saved as they are",
@@ -113,6 +114,26 @@ export const errors = defineNamespace("errors", {
       wrongEmail: "Type your account's email to delete it",
       staffAccount: "A Caretook staff account can't be deleted here",
       lastOwner: "Make someone else an owner of each care group you share, or delete the group, first",
+    },
+    appInviteService: {
+      invalid: "Check the email address and try again",
+      notFound: "No such invite",
+      alreadyInvited: "That address already has an invite waiting",
+      dailyLimit: "This app has sent as many invites as it can today. Try again tomorrow.",
+      wrongEmail: "This invite is for a different email address",
+      unusable: "This invite can no longer be used",
+      notAttested: "Confirm the care recipient agreed to share with this person first",
+      noConsent: "Agree to what the care group shares before joining",
+      hasRole: "That person already has this role or a higher one",
+      inCaretook: "That person is already in the group in Caretook: change their role there",
+      alreadyInGroup:
+        "You’re already in this care group in Caretook. Ask an owner to change your role there.",
+    },
+    appGroupService: {
+      invalid: "Check the form and try again",
+      notFound: "No such care group",
+      managersOnly: "Only the group's owners and admins can do this",
+      managedInCaretook: "Owners and admins are changed in Caretook",
     },
     groupLimitService: {
       atLimit: "You've started as many care groups as the free plan allows. Contact us if you need more.",

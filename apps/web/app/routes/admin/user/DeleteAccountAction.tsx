@@ -29,7 +29,7 @@ export function DeleteAccountAction({ email }: { email: string }) {
       <div className="mb-3 space-y-3">
         <CheckField
           label={DELETE_RECORDS_LABEL}
-          help="Only when the person asked for it."
+          help="Only when the person asked for it. Their records belong to the group."
           checked={records}
           onChange={(e) => setRecords(e.target.checked)}
         />

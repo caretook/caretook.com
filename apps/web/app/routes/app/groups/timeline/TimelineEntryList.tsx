@@ -181,7 +181,7 @@ export function TimelineEntryList({
   easy?: boolean;
   /** The day summaries' setting: off (the default) or on (`highlights`). */
   summaryMode?: DaySummaryMode;
-  /** Whether the rows show their authors' avatars (the full timeline's `useAuthorAvatars`); pass logs keep theirs. */
+  /** Whether the rows show their authors' avatars (the full timeline's `useAuthorAvatars`), pass logs too. */
   authorAvatars?: boolean;
   /** The empty Today's "Add an entry" (the full view brings the quick-entry field up). */
   onAddEntry?: () => void;
@@ -470,7 +470,7 @@ export function TimelineEntryList({
                       occurredAt={it.occurredAt}
                       authorName={data.nameOf(it.entries[0]!.createdBy)}
                       authorImage={data.imageOf(it.entries[0]!.createdBy)}
-                      authorHidden={easy}
+                      authorHidden={easy || !authorAvatars}
                       sheetTo={
                         it.entries.every((e) => mayChange(e.createdBy))
                           ? appUrls.passSheet(groupId, it.id, { search })

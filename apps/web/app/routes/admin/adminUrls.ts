@@ -9,6 +9,8 @@ export const adminUrls = {
   group: (id: string) => `/admin/groups/${encodeURIComponent(id)}`,
   accessCodes: () => "/admin/access-codes",
   printAccessCode: (id: string) => `/admin/access-codes/${encodeURIComponent(id)}/print`,
+  apps: () => "/admin/apps",
+  app: (id: string) => `/admin/apps/${encodeURIComponent(id)}`,
   newGroup: () => "/admin/new-group",
   /** `search` is a query string from `waitlistSearch` ("?…" or ""). */
   waitlist: (search = "") => `/admin/waitlist${search}`,
@@ -16,6 +18,8 @@ export const adminUrls = {
   /** `search` is a query string from `auditSearch` ("?…" or ""). */
   audit: (search = "") => `/admin/audit${search}`,
   settings: () => "/admin/settings",
+  /** `search` is a query string ("?…" or ""). */
+  usage: (search = "") => `/admin/usage${search}`,
   /** `search` is a query string from `suppressionSearch` ("?…" or ""). */
   suppressions: (search = "") => `/admin/suppressions${search}`,
   /** `search` is a query string from `reportsSearch` ("?…" or ""). */

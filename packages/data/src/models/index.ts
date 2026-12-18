@@ -148,6 +148,10 @@ import * as assistantRequestModel from "./assistantRequest";
 export { assistantRequestModel };
 export type * from "./assistantRequest/types";
 
+import * as connectorImportKeyModel from "./connectorImportKey";
+export { connectorImportKeyModel };
+export type * from "./connectorImportKey/types";
+
 import * as symptomTypeModel from "./symptomType";
 export { symptomTypeModel };
 export type * from "./symptomType/types";
@@ -204,3 +208,10 @@ export type * from "./careRecipientHome/types";
 import * as careRecipientHomeAddressModel from "./careRecipientHomeAddress";
 export { careRecipientHomeAddressModel };
 export type * from "./careRecipientHomeAddress/types";
+
+import * as appInviteModel from "./appInvite";
+export { appInviteModel };
+export type * from "./appInvite/types";
+
+import * as registeredAppGroupModel from "./registeredAppGroup";
+export { registeredAppGroupModel };

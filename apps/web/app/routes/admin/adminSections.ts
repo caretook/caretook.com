@@ -66,6 +66,13 @@ export const ADMIN_SECTIONS: readonly AdminSection[] = [
     built: true,
   },
   {
+    id: "usage",
+    label: "Usage",
+    path: () => adminUrls.usage(),
+    capability: "usage.read",
+    built: true,
+  },
+  {
     id: "settings",
     label: "Settings",
     path: () => adminUrls.settings(),
@@ -77,6 +84,13 @@ export const ADMIN_SECTIONS: readonly AdminSection[] = [
     label: "Suppressions",
     path: () => adminUrls.suppressions(),
     capability: "users.read",
+    built: true,
+  },
+  {
+    id: "apps",
+    label: "Apps",
+    path: () => adminUrls.apps(),
+    capability: "apps.read",
     built: true,
   },
 ];

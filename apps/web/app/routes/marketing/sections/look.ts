@@ -53,9 +53,8 @@ export const HEADER_SURFACE =
 export const FORM_SURFACE =
   "rounded-3xl border border-base-300 bg-base-100 p-5 text-base-content shadow-md sm:p-8";
 
-/** The page's opening: a soft primary glow from the top, fading into the page. */
-export const OPENING =
-  "bg-base-100 bg-radial-[ellipse_at_50%_0%] from-primary/15 via-primary/5 to-transparent to-70%";
+/** Flat sky behind the opening copy and the illustrated horizon. */
+export const OPENING = "bg-(--wash) print:bg-transparent";
 
 /** Heading sizes. */
 export const H1 = "text-4xl leading-tight font-bold tracking-tight text-balance sm:text-5xl lg:text-6xl";

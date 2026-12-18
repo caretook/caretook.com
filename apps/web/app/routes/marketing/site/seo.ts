@@ -1,6 +1,6 @@
 import { isNoindex } from "../../../lib/marketing/noindex";
 import { absoluteUrl } from "./meta";
-import { SITE_ADDRESSES } from "./pages";
+import { PRERENDER_PATHS, SITE_ADDRESSES } from "./pages";
 
 /**
  * Paths crawlers stay out of: the app, staff pages, invites and access codes,
@@ -41,8 +41,27 @@ function escapeXml(text: string): string {
 /** Every marketing page's address in each language it's written in. */
 const SITE_PATHS = SITE_ADDRESSES.map((a) => a.path);
 
-/** The pages the sitemap lists: every marketing page in each of its languages, or none on staging. */
-export const sitemapPaths = (appEnv?: string): readonly string[] => (isNoindex(appEnv) ? [] : SITE_PATHS);
+/** The Support page's addresses: without a support link it isn't served, listed or prerendered. */
+const SUPPORT_PATHS = SITE_ADDRESSES.filter((a) => a.id === "support").map((a) => a.path);
+const withoutSupport = (paths: readonly string[]) => paths.filter((path) => !SUPPORT_PATHS.includes(path));
+const SITE_PATHS_WITHOUT_SUPPORT = withoutSupport(SITE_PATHS);
+
+/**
+ * The pages the sitemap lists: every marketing page in each of its languages
+ * (Support only with a support link), or none on staging.
+ */
+export const sitemapPaths = (appEnv?: string, hasSupportLink = true): readonly string[] => {
+  if (isNoindex(appEnv)) return [];
+  return hasSupportLink ? SITE_PATHS : SITE_PATHS_WITHOUT_SUPPORT;
+};
+
+/**
+ * What the web build prerenders: `PRERENDER_PATHS`, less the Support page's
+ * addresses without a support link (a prerender must answer 200, and Support
+ * answers 404 then, from the server).
+ */
+export const prerenderPaths = (hasSupportLink: boolean): string[] =>
+  hasSupportLink ? PRERENDER_PATHS : withoutSupport(PRERENDER_PATHS);
 
 /** Every marketing page's URL in each of its languages (or the paths given). */
 export function sitemapXml(siteUrl: string, paths: readonly string[] = SITE_PATHS) {

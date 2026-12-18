@@ -4,7 +4,12 @@ import type { ProtectedField } from "../core/columns";
 import { index, pgTable, text, uuid } from "drizzle-orm/pg-core";
 import { audits, enumCheck, id, timestamps } from "../core/columns";
 
-export const LEGAL_ACCEPTANCE_SOURCES = ["access_code", "invite_signup", "invite_accept"] as const;
+export const LEGAL_ACCEPTANCE_SOURCES = [
+  "access_code",
+  "invite_signup",
+  "invite_accept",
+  "first_opening",
+] as const;
 export type LegalAcceptanceSource = (typeof LEGAL_ACCEPTANCE_SOURCES)[number];
 
 // A record that someone confirmed they're 18 or older and agreed to the

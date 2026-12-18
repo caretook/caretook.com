@@ -10,9 +10,11 @@ import {
   oauthConsentSchema,
   oauthRefreshTokenSchema,
   problemReportSchema,
+  registeredAppSchema,
   sessionSchema,
 } from "../db/schema";
 import { PROBLEM_REPORT_KEEP_DAYS } from "../domain/admin/problemReportRules";
+import { DAY_MS } from "../domain/core/time";
 
 // Retention for Better Auth's own tables (what nobody can use any more) and
 // for closed problem reports: deleted by the outbox cron's sweep, in batches
@@ -21,8 +23,6 @@ import { PROBLEM_REPORT_KEEP_DAYS } from "../domain/admin/problemReportRules";
 
 /** A registered OAuth client nobody connected is deleted this many days after it registered. */
 export const UNUSED_CLIENT_DAYS = 30;
-
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 export type RetentionPurged = {
   sessions: number;
@@ -37,7 +37,8 @@ export type RetentionPurged = {
  * `expires_at`, refresh tokens past `expires_at` and past their
  * rotation-replay window when they have one, and OAuth clients registered
  * over UNUSED_CLIENT_DAYS ago with no access token, refresh token, consent
- * or connector grant (a client with no `created_at` stays). Deleting a
+ * or connector grant (a client with no `created_at`, or one a registered app
+ * names, stays). Deleting a
  * client cascades to its connector grants, so one with any grant never
  * qualifies. Problem reports (words and picture) go once staff closed them
  * over PROBLEM_REPORT_KEEP_DAYS ago; an open one stays, however old. Each
@@ -97,6 +98,13 @@ export const purge = async ({ now = Date.now(), ...limits }: { now?: number } & 
               .select({ one: sql`1` })
               .from(connectorGrantSchema)
               .where(sql`${connectorGrantSchema.oauthClientId} = ${client.clientId}`),
+          ),
+          // A registered app's client stays however long nobody signs in to it.
+          notExists(
+            db
+              .select({ one: sql`1` })
+              .from(registeredAppSchema)
+              .where(sql`${registeredAppSchema.clientId} = ${client.clientId}`),
           ),
         )!,
         oldest: client.createdAt,

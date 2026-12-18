@@ -1,0 +1,2 @@
+ALTER TABLE "legal_acceptance" DROP CONSTRAINT "legal_acceptance_source_check";--> statement-breakpoint
+ALTER TABLE "legal_acceptance" ADD CONSTRAINT "legal_acceptance_source_check" CHECK ("legal_acceptance"."source" IN ('access_code', 'invite_signup', 'invite_accept', 'first_opening'));

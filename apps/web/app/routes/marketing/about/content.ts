@@ -37,7 +37,7 @@ export const content = {
       heading: "What we believe",
       paragraphs: [
         "The person being cared for comes first. It's their life and their information, so they should have a say in who sees it.",
-        "Health information is private, and it belongs to you. We don't show ads, we don't sell your data, and no advertising or analytics tools can see it. You can delete your account or download your data yourself, any time, without asking us.",
+        "Health information is private, and it belongs to your family. We don't show ads, we don't sell your data, and no advertising or analytics tools can see it. You can delete your account or download your data yourself, any time, without asking us.",
         `Caregiving costs enough time, energy, and money. Caretook should be quick, calm, and free, and it should work in a waiting room with one bar of signal. ${ABOUT_PRICE_PROMISE}`,
       ],
     },
@@ -92,10 +92,10 @@ export const content = {
   cta: {
     id: "talk-to-us",
     heading: "We'd like to hear from you",
-    body: "Questions, ideas, or a story about caring for someone that we should hear? Write to us, or join the waitlist to try Caretook.",
+    body: "Questions, ideas, or a story about caring for someone that we should hear? Write to us, or join the beta to try Caretook.",
     actions: [
       { label: "Contact us", href: pagePath("contact") },
-      { label: "Join the waitlist", href: MARKETING_LINKS.waitlist },
+      { label: "Join the beta", href: MARKETING_LINKS.waitlist },
       { label: layoutContent.header.demo, href: MARKETING_LINKS.demo },
     ],
   } satisfies CtaBandContent,

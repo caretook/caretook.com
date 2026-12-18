@@ -7,6 +7,7 @@
 // the shared column helpers.
 export * from "./admin";
 export * from "./app-shell";
+export * from "./apps";
 export * from "./appointments";
 export * from "./assistant";
 export * from "./auth";

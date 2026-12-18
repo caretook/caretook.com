@@ -318,7 +318,7 @@ export const content = {
     body: "We’re opening Caretook a few families at a time.",
     note: PRICE_LINE,
     actions: [
-      { label: "Join the waitlist", href: MARKETING_LINKS.waitlist },
+      { label: "Join the beta", href: MARKETING_LINKS.waitlist },
       { label: layoutContent.header.demo, href: MARKETING_LINKS.demo },
       { label: "Have an access code?", href: MARKETING_LINKS.join },
     ],

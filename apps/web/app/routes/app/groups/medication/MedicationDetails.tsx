@@ -1,13 +1,14 @@
 import type { ReactNode } from "react";
 import type { LocalMedication } from "~/lib/medications/medications.sync";
 
-import { Link } from "react-router";
 import { labelWords, medicationPrint } from "@caretook/data/i18n";
 import { medicationType } from "@caretook/data/labels/medicationTypes";
-import { EmptyState, LINK, Section } from "~/components/ui";
+import { RecordLink } from "~/components/links";
+import { EmptyState, Section } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
+import { KIND_META } from "~/lib/timeline/entryDisplay";
 import { PROFILE_SHEET_STATE } from "~/lib/profiles/profileSheetLink";
 import { useZoneNote } from "~/lib/profiles/useZoneNote";
 import type { SchedulePass } from "@caretook/data/schema";
@@ -90,14 +91,15 @@ export function MedicationDetails({
             {conditions.map((c, i) => (
               <span key={c.id}>
                 {i > 0 && ", "}
-                <Link
+                <RecordLink
                   to={appUrls.condition(groupId, c.id)}
                   state={PROFILE_SHEET_STATE}
-                  className={LINK}
+                  icon={KIND_META.conditionChange.Icon}
+                  accent={KIND_META.conditionChange.accent}
                   data-medication-condition={c.id}
                 >
                   {c.name}
-                </Link>
+                </RecordLink>
               </span>
             ))}
           </Row>

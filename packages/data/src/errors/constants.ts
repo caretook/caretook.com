@@ -1,5 +1,6 @@
 import { ADMIN_ERRORS } from "./admin";
 import { APPOINTMENTS_ERRORS } from "./appointments";
+import { APPS_ERRORS } from "./apps";
 import { AUTH_ERRORS } from "./auth";
 import { CALENDARS_ERRORS } from "./calendars";
 import { CARE_GROUPS_ERRORS } from "./care-groups";
@@ -167,6 +168,9 @@ export const MODEL_ERRORS = {
   "careGroupMemberModel:holdMember": {
     message: "Failed to lock the member's membership",
   },
+  "careGroupMemberModel:holdRole": {
+    message: "Failed to hold the member's role",
+  },
   "careGroupMemberModel:accountStatuses": {
     message: "Failed to read members' account status",
   },
@@ -273,6 +277,18 @@ export const MODEL_ERRORS = {
   "waitlistEntryModel:search": {
     message: "Failed to search the waitlist",
   },
+  "waitlistEntryModel:invite": {
+    message: "Failed to record the waitlist invite",
+  },
+  "waitlistService:notFound": {
+    message: "That person isn't on the waitlist",
+    statusCode: 404,
+  },
+  // 409, not 403: the page shows the message as it is.
+  "waitlistService:suppressed": {
+    message: "We don't email that address: it bounced or marked our mail as spam. Nothing was sent.",
+    statusCode: 409,
+  },
   "carePeriodModel:remove": {
     message: "Failed to delete the care period",
   },
@@ -343,6 +359,7 @@ export const MODEL_ERRORS = {
 export const SERVICE_ERRORS = {
   ...ADMIN_ERRORS,
   ...APPOINTMENTS_ERRORS,
+  ...APPS_ERRORS,
   ...AUTH_ERRORS,
   ...CALENDARS_ERRORS,
   ...CARE_GROUPS_ERRORS,

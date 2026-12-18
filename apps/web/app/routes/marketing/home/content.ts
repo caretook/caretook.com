@@ -14,6 +14,13 @@ export const homeContent = {
     title: `${BRAND.name}: ${BRAND.tagline} A family caregiver journal`,
     description:
       "Care, taken. A free, shared journal for a loved one's care: daily notes, symptoms, vitals, medications and appointments. On any phone, even offline.",
+    // A shared link's card: the share image already shows the name, tagline and
+    // descriptor, so these say something else.
+    share: {
+      title: "Write it down once. Everyone helping can see it.",
+      description:
+        "A free, shared place for a loved one's daily notes, symptoms, vitals, medications and appointments. On any phone, even offline.",
+    },
   } satisfies PageMeta,
 
   hero: {
@@ -26,7 +33,7 @@ export const homeContent = {
     },
     lead: "How they slept, what the doctor said, which medication changed: write it down once and everyone helping can see it. Nobody has to retell the story. Nothing gets lost in the group chat.",
     note: PRICE_LINE,
-    primary: { label: "Join the waitlist", href: MARKETING_LINKS.waitlist },
+    primary: { label: "Join the beta", href: MARKETING_LINKS.waitlist },
     secondary: { label: layoutContent.header.demo, href: MARKETING_LINKS.demo },
     tertiary: { label: "Have an access code?", href: MARKETING_LINKS.join },
   } satisfies HeroContent,
@@ -115,7 +122,7 @@ export const homeContent = {
     email: "Email",
     /** The privacy page quotes its first words. */
     joinWaitlist:
-      "Join the waitlist for news when Caretook opens. Otherwise, you'll ONLY get your demo link.",
+      "Join the beta: we review each request and email you when your family can start. Otherwise, you'll ONLY get your demo link.",
     submit: "Email me a link",
     sending: "Sending…",
     sentHeading: "Check your inbox",
@@ -128,7 +135,7 @@ export const homeContent = {
   waitlist: {
     id: "waitlist",
     heading: "Help shape Caretook",
-    body: "Try Caretook with your family and tell us what could work better. We'll tell you when there's room for your family. We won't send you anything else.",
+    body: "Try Caretook with your family and tell us what could work better. We review each request and email you when your family can start. We won't send you anything else.",
     close: "Close",
     form: {
       email: { label: "Email" },
@@ -136,11 +143,11 @@ export const homeContent = {
       firstName: { label: "First name" },
       caringFor: { label: "Who do you care for?", none: "Choose one" },
       heardFrom: { label: "How did you hear about Caretook?" },
-      submit: "Join the waitlist",
+      submit: "Join the beta",
       sending: "Joining…",
       thanks: {
-        heading: "Thanks, you're on the list.",
-        body: "We'll email you when there's room for your family. If you signed up before, we've updated your details.",
+        heading: "Thanks, we have your request.",
+        body: "We review each request and will email you when your family can start. If you signed up before, we've updated your details.",
       },
     },
   } satisfies WaitlistDialogContent,

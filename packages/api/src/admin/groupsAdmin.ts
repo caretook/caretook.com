@@ -1,12 +1,12 @@
 import type { InviteMailer, StaffGroupMailer } from "@caretook/data";
 
-import { createHash } from "node:crypto";
 import { groupAdminService, inviteEmailZ, isError, staffReasonZSchema } from "@caretook/data";
 import { deliverSoon, getSupportEmail, notify } from "@caretook/notifications";
 import { ORPCError } from "@orpc/server";
 import { z } from "zod";
 import { iso } from "../dto";
 import { unwrap } from "../errors";
+import { hashed } from "../inviteTokens";
 import { staffProcedure } from "../procedures";
 import { GROUP_ADMIN_PAGE_SIZE, STAFF_SETTABLE_GROUP_ROLES } from "@caretook/data/domain";
 
@@ -21,8 +21,6 @@ import { GROUP_ADMIN_PAGE_SIZE, STAFF_SETTABLE_GROUP_ROLES } from "@caretook/dat
 
 const id = z.uuid();
 const reason = staffReasonZSchema;
-
-const hashed = (value: string) => createHash("sha256").update(value).digest("base64url");
 
 /** Queues `ownerInvite` in the service's transaction (the same email a staff-made group's owner gets). */
 const ownerInviteMailer =

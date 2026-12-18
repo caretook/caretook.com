@@ -19,6 +19,132 @@ export default {
       code: "Código",
       resend: "Enviar un enlace y un código nuevos",
     },
+    appBrand: {
+      account: "Esta es una cuenta de Caretook. También sirve en Caretook.",
+    },
+    appContinue: {
+      title: "Continuar",
+      heading: "Continuar a {{app}}",
+      intro: "Antes de iniciar sesión, lee y acepta los términos de {{app}}.",
+      terms: "Términos de uso",
+      privacy: "Política de privacidad",
+      accept: "Acepto los términos de uso y la política de privacidad de {{app}}.",
+      continue: "Continuar",
+      continuing: "Continuando…",
+      notTicked: "Primero marca la casilla para aceptar.",
+      otherUser:
+        "Ahora iniciaste sesión con otra cuenta, así que no se aceptó nada. Revisa los términos e inténtalo de nuevo.",
+      invalidTitle: "Este inicio de sesión no puede continuar",
+      invalid:
+        "El enlace venció o la aplicación no está disponible. Vuelve a iniciar sesión desde la aplicación.",
+    },
+    appInvite: {
+      title: "Invitación",
+      heading: "Crea tu cuenta para {{app}}",
+      invitedBy: "{{sender}} te invitó a {{app}}.",
+      invited: "Te invitaron a {{app}}.",
+      invitedToGroupBy: "{{sender}} te invitó al grupo de cuidado {{group}} en {{app}}.",
+      invitedToGroup: "Te invitaron al grupo de cuidado {{group}} en {{app}}.",
+      opensCaretook:
+        "Te invitaron como administrador, así que esto también abre el grupo en Caretook, donde verás la información de salud de la persona a su cuidado y podrás administrar el grupo.",
+      alreadyInGroup:
+        "Ya estás en este grupo de cuidado en Caretook. Tu rol allí se cambia en Caretook: pídeselo a uno de sus propietarios.",
+      addressHelp:
+        "La invitación se envió a esta dirección. Estás creando una cuenta de Caretook: con ella inicias sesión en {{app}}.",
+      createAccount: "Crear cuenta",
+      creatingAccount: "Creando cuenta…",
+      accountExists:
+        "Esta dirección ya tiene una cuenta de Caretook. Inicia sesión con ella y luego continúa a {{app}} desde aquí.",
+      accountReadyHeading: "Tu cuenta está lista",
+      accountReady: "Inicia sesión para continuar a {{app}}.",
+      signedInAs: "Iniciaste sesión como {{email}}.",
+      going: "Yendo a {{app}}…",
+      goToApp: "Ir a {{app}}",
+      wrongAccountHeading: "Esta invitación es para otra dirección de correo",
+      wrongAccount:
+        "Iniciaste sesión como <strong>{{email}}</strong>, pero la invitación se envió a otra dirección. Cierra sesión y luego inicia sesión o crea una cuenta con la dirección a la que se envió.",
+      closed: {
+        notFound: {
+          title: "Esta invitación no es válida",
+          message:
+            "Puede que el enlace esté incompleto o que una invitación más reciente lo haya reemplazado. Pide a quien te invitó que la envíe de nuevo.",
+        },
+        expired: {
+          title: "Esta invitación venció",
+          message:
+            "Las invitaciones sirven durante {{days}} días. Pide a quien te invitó que envíe una nueva.",
+        },
+        revoked: {
+          title: "Esta invitación se canceló",
+          message: "Quien la envió la canceló. Pregúntale si crees que es un error.",
+        },
+        accepted: {
+          title: "Esta invitación ya se usó",
+          message: "Ya se creó una cuenta con ella. Abre la aplicación e inicia sesión.",
+        },
+        unavailable: {
+          title: "Esta invitación no se puede usar ahora",
+          message: "Crear una cuenta de esta forma no está disponible en este momento. Inténtalo más tarde.",
+        },
+      },
+    },
+    appInvites: {
+      title: "Invitaciones",
+      heading: "Invita a personas a {{app}}",
+      intro:
+        "Reciben un correo para crear una cuenta de Caretook para {{app}}. El enlace sirve durante {{days}} días.",
+      send: "Enviar invitación",
+      sending: "Enviando…",
+      sent: "Invitación enviada a {{email}}.",
+      listTitle: "Invitaciones enviadas",
+      empty: "Todavía no hay invitaciones.",
+      sentBy: "Enviada {{date}} por {{name}}",
+      sentOn: "Enviada {{date}}",
+      state: {
+        usable: "Pendiente, vence {{date}}",
+        expired: "Venció {{date}}",
+        accepted: "Aceptada {{date}}",
+        revoked: "Cancelada {{date}}",
+        declined: "Rechazada {{date}}",
+      },
+      resend: "Reenviar",
+      resendLabel: "Reenviar la invitación a {{email}}",
+      resent: "Se envió de nuevo con un enlace nuevo.",
+      cancel: "Cancelar",
+      cancelLabel: "Cancelar la invitación a {{email}}",
+      cancelling: "Cancelando…",
+      cancelConfirm: "¿Cancelar la invitación a {{email}}?",
+      cancelConfirmMessage: "Su enlace deja de funcionar de inmediato.",
+      cancelInvite: "Cancelar invitación",
+      keep: "Conservarla",
+      newer: "Más recientes",
+      older: "Más antiguas",
+    },
+    appGroups: {
+      title: "Grupos",
+      heading: "Tus grupos en {{app}}",
+      shows:
+        "Activar {{app}} para un grupo le deja ver el nombre del grupo, el nombre de la persona cuidada y las personas del grupo. Nada más del grupo le llega.",
+      none: "Todavía no eres propietario ni administras ningún grupo de cuidado.",
+      done: "Listo",
+      refused: {
+        twoFactor:
+          "Primero activa la verificación en dos pasos en la <settings>configuración de tu cuenta</settings>.",
+        notFound: "No eres propietario ni administras este grupo.",
+        otherUser:
+          "Ahora has iniciado sesión con otra cuenta, así que no cambió nada. Vuelve a cargar la página.",
+        invalid: "No funcionó. Vuelve a cargar la página e inténtalo de nuevo.",
+      },
+    },
+    agree: {
+      title: "Términos de Caretook · Caretook",
+      heading: "Términos de Caretook",
+      intro: "Tu cuenta se creó desde otra aplicación. Antes de usar Caretook, lee y acepta sus términos.",
+      continue: "Continuar",
+      continuing: "Continuando…",
+      signOut: "Cerrar sesión",
+      signingOut: "Cerrando sesión…",
+    },
     twoFactor: {
       ask: "Tu cuenta pide un segundo paso. Escribe el código de 6 dígitos de tu aplicación de autenticación.",
       askBackup:

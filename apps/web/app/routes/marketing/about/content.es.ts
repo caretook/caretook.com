@@ -38,7 +38,7 @@ export const contentEs = {
       heading: "Lo que creemos",
       paragraphs: [
         "La persona a tu cuidado va primero. Es su vida y su información, así que debe poder opinar sobre quién la ve.",
-        "La información de salud es privada y te pertenece. No mostramos anuncios, no vendemos tus datos y ninguna herramienta de publicidad ni de analítica puede verlos. Puedes eliminar tu cuenta o descargar tus datos cuando quieras, sin pedírnoslo.",
+        "La información de salud es privada y le pertenece a tu familia. No mostramos anuncios, no vendemos tus datos y ninguna herramienta de publicidad ni de analítica puede verlos. Puedes eliminar tu cuenta o descargar tus datos cuando quieras, sin pedírnoslo.",
         `Cuidar ya cuesta bastante tiempo, energía y dinero. Caretook debe ser rápido, tranquilo y gratuito, y debe funcionar en una sala de espera con una sola barra de señal. ${ABOUT_PRICE_PROMISE_ES}`,
       ],
     },
@@ -93,10 +93,10 @@ export const contentEs = {
   cta: {
     id: "talk-to-us",
     heading: "Nos gustaría saber de ti",
-    body: "¿Tienes preguntas, ideas o una historia sobre cuidar a alguien que deberíamos escuchar? Escríbenos o únete a la lista de espera para probar Caretook.",
+    body: "¿Tienes preguntas, ideas o una historia sobre cuidar a alguien que deberíamos escuchar? Escríbenos o únete a la beta para probar Caretook.",
     actions: [
       { label: "Escríbenos", href: pagePath("contact", "es") },
-      { label: "Únete a la lista de espera", href: waitlistPath("es") },
+      { label: "Únete a la beta", href: waitlistPath("es") },
       { label: layoutContentEs.header.demo, href: MARKETING_LINKS.demo },
     ],
   },

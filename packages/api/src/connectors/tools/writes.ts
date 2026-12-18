@@ -45,7 +45,7 @@ import { z } from "zod";
 import { entryPath, linkTo, passLogPath, profilePath, todoPath } from "../links";
 import { defineTool, WRITE_ANNOTATIONS } from "../registry";
 import { asNeededRoundNotices, doseWarningNotices } from "./doseWarnings";
-import { loadGroup, loadMembers } from "./shared";
+import { asMember, loadGroup, loadMembers } from "./shared";
 import type { Weekday } from "@caretook/data/domain";
 import {
   addDays,
@@ -79,9 +79,16 @@ const shapeOf = <S extends z.ZodRawShape & { type: unknown }>(schema: { shape: S
   return rest;
 };
 
-/** The member's units, for the preview's wording (the readings themselves are canonical). */
+/**
+ * The member's units, for the preview's wording (the readings themselves are
+ * canonical). Read in the caller's transaction when it has one (an import's),
+ * so a record doesn't take a second connection.
+ */
 const unitsOf = async (ctx: ToolContext) => {
-  const me = await userModel.getWholeById(ctx.authUser.id, { authUser: SYSTEM_USER });
+  const me = await userModel.getWholeById(ctx.authUser.id, {
+    authUser: SYSTEM_USER,
+    ...(ctx.tx ? { tx: ctx.tx } : {}),
+  });
   return isError(me) ? me : resolveUnits(me?.preferences);
 };
 
@@ -124,7 +131,7 @@ const carryOut = async (
   const loaded = await loadGroup(ctx);
   if (isError(loaded)) return loaded;
   const res = withNoteRefusal(
-    await assistantActionService.run({ authUser: ctx.authUser }, ctx.groupId, [action], {
+    await assistantActionService.run(asMember(ctx), ctx.groupId, [action], {
       via: ctx.clientName,
       now: ctx.now,
     }),
@@ -153,7 +160,7 @@ const carryOut = async (
       made.push({ kind: "todo", id });
       continue;
     }
-    const entry = await timelineEntryService.getById({ authUser: ctx.authUser }, id);
+    const entry = await timelineEntryService.getById(asMember(ctx), id);
     if (isError(entry)) return entry;
     made.push({
       kind: "entry",
@@ -209,7 +216,7 @@ const carryOut = async (
 const providerNames = async (ctx: ToolContext, ids: readonly string[]) => {
   const providers = new Map<string, { name: string }>();
   for (const id of ids) {
-    const provider = await providerService.getById({ authUser: ctx.authUser }, id);
+    const provider = await providerService.getById(asMember(ctx), id);
     if (isError(provider)) return provider;
     if (provider) providers.set(id, { name: provider.name });
   }
@@ -256,7 +263,7 @@ export const logSymptom = defineTool({
 });
 
 const medicationNames = (ctx: ToolContext, medicationId: string) => async () => {
-  const medication = await medicationService.getById({ authUser: ctx.authUser }, medicationId, {
+  const medication = await medicationService.getById(asMember(ctx), medicationId, {
     includeDeleted: true,
   });
   if (isError(medication)) return medication;
@@ -317,7 +324,7 @@ export const givePass = defineTool({
       ctx,
       { type: "givePass", ...input, occurredAt },
       async (ids) => {
-        const pass = await medicationPassService.getById({ authUser: ctx.authUser }, input.passId);
+        const pass = await medicationPassService.getById(asMember(ctx), input.passId);
         if (isError(pass)) return pass;
         return { passes: new Map(pass ? [[pass.id, { name: pass.name, open: ids.length }]] : []) };
       },
@@ -542,7 +549,7 @@ const carryOutEdit = async (
 ): Promise<ToolOutput | AppError> => {
   const loaded = await loadGroup(ctx);
   if (isError(loaded)) return loaded;
-  const before = await timelineEntryService.getById({ authUser: ctx.authUser }, action.entryId);
+  const before = await timelineEntryService.getById(asMember(ctx), action.entryId);
   // An entry already dated ahead (a note stored before notes became past-only) takes no more text.
   if (
     action.type === "appendToEntry" &&
@@ -552,14 +559,14 @@ const carryOutEdit = async (
   )
     return futureNoteRefusal(before.kind);
   const res = withNoteRefusal(
-    await assistantActionService.run({ authUser: ctx.authUser }, ctx.groupId, [action], {
+    await assistantActionService.run(asMember(ctx), ctx.groupId, [action], {
       via: ctx.clientName,
       now: ctx.now,
     }),
     isError(before) ? undefined : before?.kind,
   );
   if (isError(res)) return res;
-  const after = await timelineEntryService.getById({ authUser: ctx.authUser }, action.entryId);
+  const after = await timelineEntryService.getById(asMember(ctx), action.entryId);
   if (isError(after)) return after;
   if (!after) return newError({ code: "assistantActionService:entryNotFound" });
 
@@ -634,7 +641,7 @@ const conditionIdInput = z.uuid().describe("The condition's id, from recipient_p
 const conditionPreview = async (ctx: ToolContext, c: RecipientCondition): Promise<ActionPreview> => {
   let diagnosedBy: string | null = null;
   if (c.diagnosedById) {
-    const provider = await providerService.getById({ authUser: ctx.authUser }, c.diagnosedById);
+    const provider = await providerService.getById(asMember(ctx), c.diagnosedById);
     if (!isError(provider)) diagnosedBy = provider?.name ?? null;
   }
   const bits = [
@@ -653,13 +660,13 @@ const carryOutCondition = async (
   action: ConditionAction,
   what: string,
 ): Promise<ToolOutput | AppError> => {
-  const res = await assistantActionService.run({ authUser: ctx.authUser }, ctx.groupId, [action], {
+  const res = await assistantActionService.run(asMember(ctx), ctx.groupId, [action], {
     via: ctx.clientName,
     now: ctx.now,
   });
   if (isError(res)) return res;
   const id = res.byAction[0]?.[0];
-  const condition = id ? await recipientConditionService.getById({ authUser: ctx.authUser }, id) : null;
+  const condition = id ? await recipientConditionService.getById(asMember(ctx), id) : null;
   if (isError(condition)) return condition;
   if (!condition) return newError({ code: "assistantActionService:conditionNotFound" });
 

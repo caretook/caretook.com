@@ -55,7 +55,7 @@ import {
   timelineEntryContentZSchema,
 } from "../db/schema";
 import { SYSTEM_USER, isWriterRole } from "../constants";
-import { isError, newError } from "../errors";
+import { atIndex, isError, newError } from "../errors";
 import {
   careGroupMemberModel,
   careRecipientModel,
@@ -123,12 +123,6 @@ export type RunResult = {
   byAction: string[][];
   /** Of `ids`, the doses a repeat `logDose` (same slot, answer, amount and note) found and left alone. */
   alreadyLogged: string[];
-};
-
-/** `error`, naming the action it refused (null: the whole batch). */
-const at = (error: AppError, index: number | null): AppError => {
-  error.meta = { ...error.meta, index };
-  return error;
 };
 
 type EntryPlan = {
@@ -886,17 +880,17 @@ const openBatch = async (
   groupId: string,
   now: Date,
 ): Promise<Setting | AppError> => {
-  if (!ctx.authUser) return at(rejectError(ctx.authUser), null);
+  if (!ctx.authUser) return atIndex(rejectError(ctx.authUser), null);
   const role = await careGroupMemberModel.getRole(groupId, ctx.authUser.id, { tx });
   if (isError(role)) return role;
-  if (!isWriterRole(role)) return at(rejectError(ctx.authUser), null);
+  if (!isWriterRole(role)) return atIndex(rejectError(ctx.authUser), null);
   const recipient = await careRecipientModel.get({
     ...ctx,
     tx,
     filter: { groupId: { type: "eq", value: groupId } },
   });
   if (isError(recipient)) return recipient;
-  if (!recipient) return at(newError({ code: "timelineEntryService:noRecipient" }), null);
+  if (!recipient) return atIndex(newError({ code: "timelineEntryService:noRecipient" }), null);
   return {
     groupId,
     recipientId: recipient.id,
@@ -929,7 +923,7 @@ export const run = (
     const plans: Plan[] = [];
     for (const [index, input] of actions.entries()) {
       const planned = await planAction(inTx, tx, setting, input);
-      if (isError(planned)) return at(planned, index);
+      if (isError(planned)) return atIndex(planned, index);
       plans.push(
         Array.isArray(planned)
           ? { index, rows: planned }
@@ -946,24 +940,24 @@ export const run = (
     for (const plan of plans) {
       if ("edit" in plan) {
         const id = await writeEdit(inTx, setting, plan.edit);
-        if (isError(id)) return at(id, plan.index);
+        if (isError(id)) return atIndex(id, plan.index);
         byAction.push([id]);
         continue;
       }
       if ("condition" in plan) {
         const id = await writeCondition(inTx, plan.condition, via);
-        if (isError(id)) return at(id, plan.index);
+        if (isError(id)) return atIndex(id, plan.index);
         byAction.push([id]);
         continue;
       }
       if ("todo" in plan) {
         const todo = await todoService.create(inTx, plan.todo.input, { via });
-        if (isError(todo)) return at(todo, plan.index);
-        if (!todo) return at(rejectError(ctx.authUser), plan.index);
+        if (isError(todo)) return atIndex(todo, plan.index);
+        if (!todo) return atIndex(rejectError(ctx.authUser), plan.index);
         if (plan.todo.entryId) {
           const link = { groupId, entryId: plan.todo.entryId, todoId: todo.id };
           const linked = await entryTodoService.linkIn(inTx, tx, link);
-          if (isError(linked)) return at(linked, plan.index);
+          if (isError(linked)) return atIndex(linked, plan.index);
         }
         byAction.push([todo.id]);
         continue;
@@ -978,8 +972,8 @@ export const run = (
           plain.map((row) => (row as EntryPlan).input),
           { via },
         );
-        if (isError(created)) return at(created, plan.index);
-        if (created.length !== plain.length) return at(rejectError(ctx.authUser), plan.index);
+        if (isError(created)) return atIndex(created, plan.index);
+        if (created.length !== plain.length) return atIndex(rejectError(ctx.authUser), plan.index);
         byAction.push(created.map((entry) => entry.id));
         continue;
       }
@@ -991,7 +985,7 @@ export const run = (
           continue;
         }
         const id = await writeEntry(inTx, row, via);
-        if (isError(id)) return at(id, plan.index);
+        if (isError(id)) return atIndex(id, plan.index);
         ids.push(id);
       }
       byAction.push(ids);
@@ -1048,7 +1042,7 @@ export const logPastDoses = (
     const setting = await openBatch(ctx, tx, groupId, now);
     if (isError(setting)) return setting;
     const parsed = sheetMarksZSchema.safeParse(marks);
-    if (!parsed.success) return at(invalid("assistantActionService:invalid", parsed.error), null);
+    if (!parsed.success) return atIndex(invalid("assistantActionService:invalid", parsed.error), null);
     const sheet = parsed.data;
     const { timeZone, recipientId } = setting;
     const today = dayInZone(now, timeZone);
@@ -1238,7 +1232,7 @@ export const logPastDoses = (
         },
         via,
       );
-      if (isError(written)) return at(written, i);
+      if (isError(written)) return atIndex(written, i);
       results.push({ outcome: "add", entryId: written, passId: slot.passId });
     }
     return { results };

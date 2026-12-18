@@ -9,6 +9,12 @@ export type PageMeta = {
   title: string;
   /** About 70–160 characters: what search results and link previews show. */
   description: string;
+  /**
+   * A shared link's card (Open Graph, Twitter) when it should say something
+   * else than the search result: its own words, which neither repeat the share
+   * image's nor each other's. Without it, the card shows the title and description.
+   */
+  share?: { title: string; description: string };
 };
 
 export type Cta = { label: string; href: string };
@@ -102,6 +108,8 @@ export type FaqItem = {
   question: string;
   /** One or more paragraphs; a paragraph may hold `[text](/path)` links. */
   answer: string[];
+  /** One more paragraph, shown after the answer only when the site has a support link. */
+  support?: string;
   /** True while the answer isn't final: the page marks it as a draft. */
   draft?: boolean;
 };
