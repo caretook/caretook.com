@@ -57,6 +57,8 @@ export const STAFF_CAPABILITIES = {
   "apps.read": BOTH,
   /** Register and change an app, its logo and admins; rotate its secret; turn it off and on. */
   "apps.manage": ADMIN,
+  /** Read the usage report: counts only, never one person's activity. */
+  "usage.read": BOTH,
 } as const satisfies Record<string, readonly StaffRoleName[]>;
 
 export type StaffCapability = keyof typeof STAFF_CAPABILITIES;

@@ -5,6 +5,7 @@ import { groupsAdmin } from "./groupsAdmin";
 import { problemReportsAdmin } from "./problemReportsAdmin";
 import { settingsAdmin } from "./settingsAdmin";
 import { suppressionsAdmin } from "./suppressionsAdmin";
+import { usageAdmin } from "./usageAdmin";
 import { usersAdmin } from "./usersAdmin";
 import { waitlistAdmin } from "./waitlistAdmin";
 
@@ -19,4 +20,5 @@ export const admin = {
   suppressions: suppressionsAdmin,
   problemReports: problemReportsAdmin,
   app: appsAdmin,
+  usage: usageAdmin,
 };
