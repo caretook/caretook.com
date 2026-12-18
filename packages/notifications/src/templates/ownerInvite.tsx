@@ -1,4 +1,5 @@
 import { emails } from "@caretook/data/i18n/server";
+import { INVITE_TTL_DAYS } from "@caretook/data/schema";
 import { z } from "zod";
 import { defineNotification } from "../define";
 import { greeting, tokenZ } from "./appPath";
@@ -27,7 +28,7 @@ export const ownerInvite = defineNotification({
           <Paragraph>{greeting(undefined, words)}</Paragraph>
           <Paragraph>{t("ownerInvite.body", names)}</Paragraph>
           <ButtonLink href={href}>{t("ownerInvite.button")}</ButtonLink>
-          <Muted>{t("ownerInvite.footer")}</Muted>
+          <Muted>{t("ownerInvite.footer", { days: INVITE_TTL_DAYS })}</Muted>
         </EmailLayout>
       ),
     };

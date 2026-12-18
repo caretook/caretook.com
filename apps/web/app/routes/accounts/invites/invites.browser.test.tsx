@@ -2,6 +2,7 @@ import type { DeviceRoute } from "../../../../test/device";
 import type { AppInviteItem } from "./AppInviteRow";
 
 import { ERRORS } from "@caretook/data/errors";
+import { INVITE_TTL_DAYS } from "@caretook/data/schema";
 import { isRouteErrorResponse, useRouteError } from "react-router";
 import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
@@ -95,6 +96,8 @@ test("an admin sends, the invite joins the list and the field clears", async () 
   await found(() => row("00000000-0000-4000-8000-0000000c9001"));
   expect(calls.of("app.invite.send")).toEqual([{ slug: "harbor-notes", email: "avery.new@example.com" }]);
   await expect.element(emailField()).toHaveValue("");
+  // The intro says how long the link works for: the lifetime app invites expire by.
+  expect(document.querySelector("main")?.textContent).toContain(`${INVITE_TTL_DAYS} days`);
 });
 
 test("every admin's invites show, each with its sender; an answered one has no controls", async () => {

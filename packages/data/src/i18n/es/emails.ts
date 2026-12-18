@@ -38,7 +38,7 @@ export default {
         "Alguien te invitó a unirte al grupo de cuidado de {{group}} en Caretook con el rol de {{role}}. Caretook ayuda a la familia y a quienes ayudan a compartir lo que pasa con el cuidado de alguien.",
       button: "Ver la invitación",
       footer:
-        "La invitación funciona durante 7 días y solo con esta dirección de correo. Si no la esperabas, puedes ignorar este correo.",
+        "La invitación funciona durante {{days}} días y solo con esta dirección de correo. Si no la esperabas, puedes ignorar este correo.",
     },
     appInvite: {
       subject: "{{inviter}} te invitó a {{app}}",
@@ -49,7 +49,7 @@ export default {
         "Te invitaron a {{app}}. Caretook gestiona las cuentas de {{app}}, así que crearás una cuenta de Caretook para usarla.",
       button: "Aceptar la invitación",
       footer:
-        "Caretook gestiona las cuentas de {{app}}. La invitación funciona durante 7 días y solo con esta dirección de correo. Si no la esperabas, puedes ignorar este correo.",
+        "Caretook gestiona las cuentas de {{app}}. La invitación funciona durante {{days}} días y solo con esta dirección de correo. Si no la esperabas, puedes ignorar este correo.",
     },
     joinRequested: {
       subject: "{{who}} pidió unirse al grupo de cuidado de {{group}}",
@@ -77,7 +77,7 @@ export default {
       body: "El equipo de Caretook creó un grupo de cuidado para {{group}} y te puso a cargo como propietario. Caretook ayuda a la familia y a quienes ayudan a compartir lo que pasa con el cuidado de alguien. Cuando te unas, podrás invitar a las demás personas que ayudan.",
       button: "Configurar tu grupo de cuidado",
       footer:
-        "La invitación funciona durante 7 días y solo con esta dirección de correo. Si no la esperabas, puedes ignorar este correo.",
+        "La invitación funciona durante {{days}} días y solo con esta dirección de correo. Si no la esperabas, puedes ignorar este correo.",
     },
     accessCodeExistingAccount: {
       subject: "Crear un grupo de cuidado en Caretook",
