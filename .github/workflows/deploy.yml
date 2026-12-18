@@ -26,7 +26,8 @@
 #   VERCEL_TOKEN, POWERSYNC_ADMIN_TOKEN (CI only)
 # Variables (GitHub environment variables, not secret):
 #   VERCEL_ORG_ID, VERCEL_PROJECT_ID (each environment's own Vercel project),
-#   POWERSYNC_INSTANCE_ID
+#   POWERSYNC_INSTANCE_ID, SUPPORT_PAYMENT_LINK (optional: the Stripe Payment
+#   Link the marketing site points at)
 name: Deploy
 
 on:
@@ -125,6 +126,7 @@ jobs:
           BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
           FILES_KMS_KEY_ARN: ${{ secrets.FILES_KMS_KEY_ARN }}
           FILES_AWS_ROLE_ARN: ${{ secrets.FILES_AWS_ROLE_ARN }}
+          SUPPORT_PAYMENT_LINK: ${{ vars.SUPPORT_PAYMENT_LINK }}
         run: pnpm deploy:env "$DEPLOY_TARGET"
 
       # Each environment is its own Vercel project, so both deploy --prod.
@@ -138,6 +140,8 @@ jobs:
         name: Vercel build
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          # The prerendered marketing pages read it; this is its one copy.
+          SUPPORT_PAYMENT_LINK: ${{ vars.SUPPORT_PAYMENT_LINK }}
         run: vercel build --prod --token="$VERCEL_TOKEN"
 
       - id: migrate
