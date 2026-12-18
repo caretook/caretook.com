@@ -56,6 +56,7 @@ export const BUILD_UNSET = {
   APP_VERSION: "vite.config.ts defines it, from the commit",
   SUPPORT_PAYMENT_LINK: "optional: only a deployed site has a Stripe Payment Link",
   DEMO_BUILD: "vite.config.ts defines it, from APP_ENV",
+  BUILD_SUPPORT_LINK: "vite.config.ts defines it, from SUPPORT_PAYMENT_LINK",
   BUILD_TARGET: "set by `build:native` itself",
   GITHUB_SHA: "GitHub sets it itself",
   VERCEL_GIT_COMMIT_SHA: "Vercel sets it itself, on the deploy",
