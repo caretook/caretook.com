@@ -294,6 +294,42 @@ describe("checkDeployEnv", () => {
     });
   });
 
+  describe("SUPPORT_PAYMENT_LINK", () => {
+    const LIVE = "https://buy.stripe.com/fictional0001";
+    const TEST = "https://buy.stripe.com/test_fictional0001";
+
+    it("takes a live link everywhere, a test link only off production, and none at all", () => {
+      for (const target of DEPLOY_TARGETS) {
+        expect(variables(target, { SUPPORT_PAYMENT_LINK: LIVE })).toEqual([]);
+        expect(variables(target, { SUPPORT_PAYMENT_LINK: undefined })).toEqual([]);
+        expect(variables(target, { SUPPORT_PAYMENT_LINK: " " })).toEqual([]);
+      }
+      expect(variables("staging", { SUPPORT_PAYMENT_LINK: TEST })).toEqual([]);
+      expect(problemsFor("production", { SUPPORT_PAYMENT_LINK: TEST })).toEqual([
+        { variable: "SUPPORT_PAYMENT_LINK", problem: "must be a live link in production" },
+      ]);
+    });
+
+    it.each(TARGETS)("refuses what isn't an https Stripe Payment Link (%s)", (target) => {
+      for (const [link, problem] of [
+        ["buy.stripe.com/fictional0001", "is not a URL"],
+        ["http://buy.stripe.com/fictional0001", "must be https"],
+        [
+          "https://buy.stripe.com.example.com/fictional0001",
+          "must be a Stripe Payment Link (buy.stripe.com)",
+        ],
+      ]) {
+        expect(problemsFor(target, { SUPPORT_PAYMENT_LINK: link }), link).toEqual([
+          { variable: "SUPPORT_PAYMENT_LINK", problem },
+        ]);
+      }
+    });
+
+    it("never stops the running server", () => {
+      expect(serverDeployEnvProblems({ ...valid.production, SUPPORT_PAYMENT_LINK: "not a url" })).toEqual([]);
+    });
+  });
+
   describe("SEED_USER_PASSWORD", () => {
     it("is the seed's dev default here too", () => {
       expect(DEV_SEED_PASSWORD).toBe(SEED_DEFAULT);
