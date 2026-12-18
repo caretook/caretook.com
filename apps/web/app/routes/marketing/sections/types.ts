@@ -108,6 +108,8 @@ export type FaqItem = {
   question: string;
   /** One or more paragraphs; a paragraph may hold `[text](/path)` links. */
   answer: string[];
+  /** One more paragraph, shown after the answer only when the site has a support link. */
+  support?: string;
   /** True while the answer isn't final: the page marks it as a draft. */
   draft?: boolean;
 };

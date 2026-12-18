@@ -40,6 +40,7 @@ export const MARKETING_PAGES = [
     translations: ["es"],
   },
   { id: "accessibility", path: "/accessibility", label: "Accessibility", area: "site", translations: ["es"] },
+  { id: "support", path: "/support", label: "Support Caretook", area: "site", translations: ["es"] },
 ] as const satisfies readonly MarketingPage[];
 
 export type MarketingPageId = (typeof MARKETING_PAGES)[number]["id"];

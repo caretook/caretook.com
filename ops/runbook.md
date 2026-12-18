@@ -92,6 +92,9 @@ Staging only:
 | `VERCEL_ORG_ID`         | the Vercel team id (`.vercel/project.json` after `vercel link`, or Settings) |
 | `VERCEL_PROJECT_ID`     | this environment's Vercel project id                                         |
 | `POWERSYNC_INSTANCE_ID` | this environment's PowerSync instance id (its dashboard URL)                 |
+| `SUPPORT_PAYMENT_LINK`  | optional: the Stripe Payment Link ([below](#support-payments-stripe))        |
+
+`SUPPORT_PAYMENT_LINK` lives only here, never in Vercel: the deploy Action passes it to the env check and to `vercel build`, and the pages read it at build.
 
 ### Vercel only
 
@@ -340,6 +343,26 @@ The public site's app pictures live on one public Vercel Blob store, shared by s
 4. **Sample files** (the made-up documents and pictures the seed attaches to "All the bells and whistles"; none enters the repo): `node scripts/project/sample-files.mjs` draws six into `caretook-sample-files` in the OS temp folder, then `node scripts/project/screenshots-upload.mjs --samples <that folder>` (the user runs it) uploads each as `samples/<name>-<hash>.<ext>` and rewrites `packages/data/src/db/seeds/sampleFiles.ts`. Commit that manifest.
 
 5. **Old uploads stay:** the tooling never deletes one, since an older release may still point at it. The store stays a few megabytes.
+
+## Support payments (Stripe)
+
+The Support Caretook page (`/support`, `/es/support`) links out to a Stripe Payment Link: Stripe's own page takes the payment and sends the receipt, and Caretook holds no Stripe key. With no link set, the footer link, the FAQ line and the page's button are absent.
+
+1. **Make the Payment Link**, in Stripe's test mode first, then again in live mode (each mode has its own links):
+   - a one-time payment, **Customers choose what to pay**, product "Support Caretook";
+   - collect no address and no phone number;
+   - after payment, show Stripe's confirmation page (no redirect to us).
+2. **Receipts** (Stripe's settings):
+   - turn on email receipts for successful payments;
+   - in the public business details, give the Google Voice number as the support phone and support@caretook.com as the support email, **never a home address or phone**;
+   - set the statement descriptor, so the giver knows the charge on their card statement.
+3. **Set it per site:** the test-mode link on staging, the live link on production, none on the demo.
+   - Set `SUPPORT_PAYMENT_LINK` as a variable (not a secret) of that GitHub environment, and nowhere else: no Vercel copy.
+   - `pnpm deploy:env <target>` checks it, as the deploy's first step (run by hand, it reads only your shell's environment). It refuses a link that isn't a URL, isn't https or isn't on `buy.stripe.com`, and production refuses a test-mode link (a path starting `/test_`). Unset or blank passes.
+   - Redeploy: the pages read the link at build, so a changed or removed link shows only after a new deploy.
+4. **Check it end to end.**
+   - **Staging:** the footer and the FAQ's cost answer link to the page; its button opens Stripe's test page, and from `/es/support` the page is in Spanish. Make a gift with a Stripe test card (`4242 4242 4242 4242`, any future date and code). Check the receipt shows the right name and contact details (test mode doesn't email it by itself: send it from the payment in the dashboard), then refund the payment there.
+   - **Production:** the button opens the live page. Make no test gift there.
 
 ## The docs site
 
