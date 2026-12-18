@@ -26,13 +26,19 @@ export const enterPseudoLanguage = (): (() => void) => {
   };
 };
 
-/** Every string a set of fixtures holds, JSON columns' too: the user's own data, which no catalog translates. */
+/**
+ * Every string a set of fixtures holds, JSON columns' too, and a stored zone's city: the user's own data, which no
+ * catalog translates.
+ */
 export const userData = (fixtures: Fixtures): string[] => {
   const out: string[] = [TEST_USER.name, TEST_USER.email, TEST_GROUP.name, TEST_RECIPIENT.name];
   out.push(TEST_RECIPIENT.preferredName);
+  const zones = new Set(Intl.supportedValuesOf("timeZone"));
   const collect = (value: unknown) => {
     if (typeof value === "string") {
       out.push(value);
+      // A stored zone's city as the screens name a place no one set ("America/Los_Angeles": "Los Angeles").
+      if (zones.has(value)) out.push(value.split("/").at(-1)!.replaceAll("_", " "));
       if (/^[[{]/.test(value))
         try {
           collect(JSON.parse(value));
