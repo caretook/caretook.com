@@ -15,8 +15,8 @@ import {
 
 export const eq = (value: string) => ({ type: "eq" as const, value });
 
-/** The service context for a call: the member only (the rest of ToolContext isn't the services'). */
-export const asMember = (ctx: ToolContext) => ({ authUser: ctx.authUser });
+/** The service context for a call: the member, and the caller's transaction when it has one. */
+export const asMember = (ctx: ToolContext) => ({ authUser: ctx.authUser, ...(ctx.tx ? { tx: ctx.tx } : {}) });
 
 /** The group and its care recipient (the recipient's zone is every answer's zone). */
 export const loadGroup = async (ctx: ToolContext) => {
