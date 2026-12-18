@@ -7,6 +7,7 @@ import { appCallerService, isError, logError } from "@caretook/data";
 import { createRateLimiter, defaultStore, processUserLimitsOf } from "../../rateLimit";
 import { APP_API_BASE, APP_ENDPOINTS, pathParams } from "./endpoints";
 import { APP_API_IP_LIMIT, APP_API_RATE_LIMIT } from "./limits";
+import { UserLimitReached } from "./table";
 
 // The apps' API over HTTP (/api/v1): server to server, a person's bearer
 // token, JSON both ways, no cookies and no CORS. Each request, in order:
@@ -21,12 +22,14 @@ import { APP_API_IP_LIMIT, APP_API_RATE_LIMIT } from "./limits";
 //   4. the person-and-app limit (APP_API_RATE_LIMIT); past either limit a
 //      429 with Retry-After;
 //   5. the scope: a row that needs `app_groups` on a token without it is a
-//      403 `insufficientScope`; then the row's own per-person count
-//      (`userLimit`, shared with Caretook's own calls), past it a 429;
+//      403 `insufficientScope`;
 //   6. the input: path ids must be UUIDs (else 404), the body JSON (else
 //      400) matching the row's schema (else 400 naming the field);
 //   7. the handler; its error through APP_API_ERRORS (an unmapped one is a
-//      logged 500 that tells nothing);
+//      logged 500 that tells nothing). A row's own per-person count
+//      (`userLimit`, shared with Caretook's own calls) is counted by its
+//      handler once the call passes its checks; past it a 429 with
+//      Retry-After;
 //   8. the output, through the row's schema (unknown fields dropped; a
 //      mismatch is a logged 500).
 //
@@ -207,13 +210,6 @@ export const createAppApiHandler = ({
           "www-authenticate": `Bearer realm="Caretook API", error="insufficient_scope", scope="${APP_API_SCOPE}"`,
         });
       }
-      if (endpoint.userLimit) {
-        const wait = await (userLimits ?? processUserLimitsOf()).hit(
-          endpoint.userLimit,
-          verified.authUser.id,
-        );
-        if (wait !== null) return failure("tooManyRequests", { "retry-after": String(wait) });
-      }
     }
     const fields = { procedure, actorId: caller?.authUser.id ?? null };
 
@@ -232,12 +228,21 @@ export const createAppApiHandler = ({
       input = parsed.data;
     }
 
+    const countUserLimit = async () => {
+      if (!endpoint.userLimit || !caller) return null;
+      const wait = await (userLimits ?? processUserLimitsOf()).hit(endpoint.userLimit, caller.authUser.id);
+      return wait === null ? null : new UserLimitReached(wait);
+    };
+
     let result: unknown;
     try {
-      result = await endpoint.handler(input, { caller, params, endpoints, origin });
+      result = await endpoint.handler(input, { caller, params, endpoints, origin, countUserLimit });
     } catch (error) {
       logError("api: endpoint failed", error, fields);
       return failure("internal");
+    }
+    if (result instanceof UserLimitReached) {
+      return failure("tooManyRequests", { "retry-after": String(result.retryAfter) });
     }
     if (isError(result)) {
       const appError = result;

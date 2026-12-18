@@ -26,7 +26,9 @@ const HOUR_MS = 60 * MINUTE_MS;
  *     request (up to 100 calls at once), so 600 leaves room for several of
  *     those a minute on top of normal uploads (up to 100 ops each).
  *   - `inviteEmail`: `invite.createEmail` and `invite.resend` together, each
- *     an email to someone else: 30 an hour.
+ *     an email to someone else, and the apps' API's group invites
+ *     (`inviteToGroup`, apps/v1/invites.ts; counted once the invite passes
+ *     its checks): 30 an hour.
  *   - `joinAsk`: `invite.accept` (with a link it emails the group's owners
  *     and admins): 30 an hour.
  *   - `export`: `account.export` and `careGroup.export` together, which read
