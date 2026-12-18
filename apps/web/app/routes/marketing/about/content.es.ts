@@ -3,6 +3,7 @@ import type { Translated } from "../sections/types";
 import type { AboutContent } from "./content";
 
 import { MARKETING_LINKS, pagePath, waitlistPath } from "../site/pages";
+import { ABOUT_PRICE_PROMISE_ES } from "../site/price";
 import { STORY_OPENING } from "./story";
 
 /**
@@ -38,7 +39,7 @@ export const contentEs = {
       paragraphs: [
         "La persona a tu cuidado va primero. Es su vida y su información, así que debe poder opinar sobre quién la ve.",
         "La información de salud es privada y te pertenece. No mostramos anuncios, no vendemos tus datos y ninguna herramienta de publicidad ni de analítica puede verlos. Puedes eliminar tu cuenta o descargar tus datos cuando quieras, sin pedírnoslo.",
-        "Cuidar ya es bastante difícil. Caretook debe ser tranquilo, rápido y claro, y debe funcionar en una sala de espera con una sola barra de señal.",
+        `Cuidar ya cuesta bastante tiempo, energía y dinero. Caretook debe ser rápido, tranquilo y gratuito, y debe funcionar en una sala de espera con una sola barra de señal. ${ABOUT_PRICE_PROMISE_ES}`,
       ],
     },
     {
