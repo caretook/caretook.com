@@ -280,6 +280,7 @@ export const CALL_LIMITS: Record<string, CallEntry> = {
   "admin.problemReports.open": staff,
   "admin.problemReports.picture": staff,
   "admin.problemReports.setStatus": staff,
+  "admin.usage.summary": staff,
   "public.waitlist.join": publicRpc("form.waitlist"),
   "public.contact.send": publicRpc("form.contact"),
   "public.announcement": publicRpc(),
