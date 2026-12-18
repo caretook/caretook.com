@@ -6,7 +6,7 @@ import { page, userEvent } from "vitest/browser";
 
 import { over, ratio, rgba, surfaceOf, textContrast } from "../../../test/contrast";
 import { renderInRouter } from "../../../test/device";
-import { Badge, ComboBox, Field, LINK, Message, Notice } from "./index";
+import { Badge, Button, ComboBox, Field, LINK, Message, Notice } from "./index";
 
 // The secondary-text tokens (app.css) keep WCAG AA (4.5:1) on both surfaces in
 // both themes, measured from the computed colours, the translucent text
@@ -181,5 +181,51 @@ describe("the kit's coloured text (ui-kit-3)", () => {
     console.info(theme, JSON.stringify({ plain: round(plain), highlighted: round(highlighted) }));
     expect.soft(plain, `plain, ${theme}`).toBeGreaterThanOrEqual(4.5);
     expect.soft(highlighted, `highlighted, ${theme}`).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
+// Dark's quiet buttons rest a step lighter than a card; light keeps its fills.
+describe("quiet buttons", () => {
+  const onCard = async (theme: "light" | "dark") => {
+    await renderInRouter(
+      <>
+        <div className="bg-base-100 p-2" data-surface="card">
+          <Button>Log</Button>
+          <Button variant="outlined">Edit</Button>
+          <Field kind="input" label="Name">
+            {(control) => <input {...control} />}
+          </Field>
+        </div>
+        <div className="bg-base-200" data-surface="page" />
+      </>,
+      { theme },
+    );
+    const bg = (el: Element) => rgba(getComputedStyle(el).backgroundColor);
+    return {
+      bg,
+      card: box('[data-surface="card"]'),
+      page: box('[data-surface="page"]'),
+      secondary: page.getByRole("button", { name: "Log" }).element(),
+      outlined: page.getByRole("button", { name: "Edit" }).element(),
+      input: page.getByRole("textbox", { name: "Name" }).element(),
+    };
+  };
+  // How light a colour looks: its contrast against black.
+  const lightness = (colour: ReturnType<typeof rgba>) => ratio(colour, rgba("rgb(0, 0, 0)"));
+
+  test("in dark they sit a step lighter than the card, with an edge that shows", async () => {
+    const { bg, card, page: under, secondary, outlined, input } = await onCard("dark");
+    for (const button of [secondary, outlined])
+      expect(lightness(bg(button)), button.textContent).toBeGreaterThan(lightness(bg(card)));
+    const edge = over(rgba(getComputedStyle(outlined).borderTopColor), bg(card));
+    expect(ratio(edge, bg(card))).toBeGreaterThanOrEqual(1.5);
+    // The text box stays the dark well, darker than the page.
+    expect(lightness(bg(input))).toBeLessThan(lightness(bg(under)));
+  });
+
+  test("in light each look keeps its own fill", async () => {
+    const { bg, card, page: under, secondary, outlined } = await onCard("light");
+    expect(bg(secondary)).toEqual(bg(under));
+    expect(bg(outlined)).toEqual(bg(card));
   });
 });
