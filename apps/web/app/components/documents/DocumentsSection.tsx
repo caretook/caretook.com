@@ -5,7 +5,7 @@ import type { PreviewState } from "./blobUrl";
 
 import { ENTRY_FILE_KIND, documentVisibleTo } from "@caretook/data/domain";
 import { profilePages } from "@caretook/data/i18n";
-import { ChevronRight, Smartphone } from "lucide-react";
+import { ChevronRight, Plus, Smartphone } from "lucide-react";
 import { useCallback } from "react";
 import { Link } from "react-router";
 import { Button, EmptyState, ICON, List, Section } from "~/components/ui";
@@ -103,8 +103,9 @@ function AddDocument({ groupId }: { groupId: string }) {
       to={appUrls.newDocument(groupId)}
       state={PROFILE_SHEET_STATE}
       preventScrollReset
-      variant="ghost"
+      variant="outlined"
       size="sm"
+      icon={Plus}
       data-add-document=""
     >
       <RichText of={profilePages} k="documents.add" parts={{ hidden: <span className="sr-only" /> }} />
