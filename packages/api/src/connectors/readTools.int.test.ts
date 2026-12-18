@@ -2,6 +2,7 @@ import type { AuthUser } from "@caretook/data";
 
 import {
   careGroupInviteService,
+  careGroupMemberService,
   careGroupService,
   careRecipientDetailsService,
   careRecipientHomeService,
@@ -1278,6 +1279,28 @@ describe("read tools", { timeout: 60_000 }, () => {
       "Picked, then unshared": "owner",
       "City only": "Salem, OR 97301",
     });
+  });
+
+  it("withoutHomeAddress: every member of a group over 100 members goes out as their name (B-2700)", async () => {
+    const w = await world();
+    const names = Array.from({ length: 120 }, (_, i) => `Member ${i + 1}`);
+    for (const name of names) {
+      const member = await createUser(name);
+      ok(
+        await careGroupMemberService.create(
+          { authUser: SYSTEM_USER },
+          {
+            groupId: w.group.id,
+            userId: member.user.id,
+            role: "viewer",
+          },
+        ),
+      );
+    }
+    const places = names.map((name) => `${name}, 5 Cedar Ct, Bend, OR 97701`);
+    expect(ok(await careRecipientHomeService.withoutHomeAddress(w.viewer.ctx, w.group.id, places))).toEqual(
+      names,
+    );
   });
 
   it("withoutHomeAddress: a group with no recipient row gives places unchanged to a member, not-found to a non-member (B-2595)", async () => {
