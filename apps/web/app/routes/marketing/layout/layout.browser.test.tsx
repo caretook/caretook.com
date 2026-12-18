@@ -112,6 +112,22 @@ describe("the marketing frame", () => {
     await expect.element(button).toHaveFocus();
   });
 
+  test("the phone menu's links all start their text at the same x (B-2796)", async () => {
+    const { screen } = await openMarketing("/");
+    const button = screen.getByRole("button", { name: "Menu" });
+    await userEvent.click(button);
+    await expect.element(button).toHaveAttribute("aria-expanded", "true");
+    finish();
+    const anchors = [...(menuPanel()?.querySelectorAll("a") ?? [])];
+    expect(anchors.map((a) => a.textContent?.trim())).toEqual(
+      expect.arrayContaining(["Features", "Sign in"]),
+    );
+    const starts = anchors.map((a) =>
+      Math.round(a.getBoundingClientRect().left + parseFloat(getComputedStyle(a).paddingLeft)),
+    );
+    expect(new Set(starts).size).toBe(1);
+  });
+
   test("choosing a link in the phone menu goes there and closes the menu", async () => {
     const device = await openMarketing("/");
     const button = device.screen.getByRole("button", { name: "Menu" });
