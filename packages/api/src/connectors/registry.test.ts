@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { describeTool } from "./registry";
+import { z } from "zod";
+import { defineTool, describeTool, READ_ANNOTATIONS } from "./registry";
 import { zonedIso } from "./time";
 import { CONNECTOR_TOOLS } from "./tools";
 
@@ -56,6 +57,22 @@ describe("the connector tools", () => {
           openWorldHint: false,
         });
     }
+  });
+
+  it("describe a tool by its listedInput when it has one, else by its input", () => {
+    const plain = defineTool({
+      name: "plain_tool",
+      title: "Plain",
+      description: "A tool for this test.",
+      scope: "read",
+      input: z.object({ checked: z.string() }),
+      annotations: READ_ANNOTATIONS,
+      handler: () => Promise.resolve({ text: "", structured: {} }),
+    });
+    const listed = { ...plain, listedInput: z.object({ shown: z.number() }) };
+    expect(describeTool(plain).inputSchema).toMatchObject({ properties: { checked: { type: "string" } } });
+    expect(describeTool(listed).inputSchema).toMatchObject({ properties: { shown: { type: "number" } } });
+    expect(describeTool(listed).inputSchema).not.toHaveProperty("properties.checked");
   });
 
   it("emit group_overview and list_timeline's inputs", () => {
