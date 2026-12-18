@@ -1,6 +1,7 @@
 import type { AppCallContext, AppEndpoint } from "./table";
 
 import { appGroupService, appInviteService, inviteEmailZ, isError, newError } from "@caretook/data";
+import { isManagerRole } from "@caretook/data/permissions";
 import { appRoleZSchema, ATTESTATION_TEXT } from "@caretook/data/schema";
 import { deliverSoon } from "@caretook/notifications";
 import { z } from "zod";
@@ -34,7 +35,7 @@ const inviteInput = z
       .describe("Required, and `true`, for `admin`: the person inviting confirmed the attestation."),
   })
   .superRefine((input, issues) => {
-    if (input.role === ADMIN_ROLE && input.attested !== true) {
+    if (isManagerRole(input.role) && input.attested !== true) {
       issues.addIssue({
         code: "custom",
         path: ["attested"],
@@ -78,11 +79,11 @@ export const INVITE_ENDPOINTS: readonly AppEndpoint[] = [
     status: 201,
     handler: async ({ email, role, attested }, ctx) => {
       const { actor, appId, groupId } = scopeOf(ctx);
-      if (role === ADMIN_ROLE && (await needsTwoFactor(actor.authUser, { asManager: true }))) {
+      if (isManagerRole(role) && (await needsTwoFactor(actor.authUser, { asManager: true }))) {
         // A group out of reach stays a 404, and another role a 403, before two-factor is named.
         const group = await appGroupService.get(actor, { appId, groupId });
         if (isError(group)) return group;
-        if (group.role !== "owner" && group.role !== ADMIN_ROLE) {
+        if (!isManagerRole(group.role)) {
           return newError({ code: "appGroupService:managersOnly" });
         }
         return newError({ code: "twoFactor:required" });
