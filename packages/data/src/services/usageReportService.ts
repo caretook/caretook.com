@@ -1,4 +1,4 @@
-import type { UsageReportDays } from "../domain/admin/usageEvents";
+import type { UsageEventName, UsageFields, UsageReportDays } from "../domain/admin/usageEvents";
 import type { AppError } from "../errors";
 import type { ServiceContext } from "./types";
 
@@ -44,7 +44,14 @@ export type UsageReport = {
 
 const isoDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 
-type FieldName = "screen" | "mode" | "seconds" | "kindChanged" | "noteFallback";
+/** The fields the report reads, from the catalog, so a renamed field fails to compile here. */
+type FieldName = keyof UsageFields<"page.opened"> | keyof UsageFields<"jot.saved">;
+
+/** Rows of one event, by its catalog name. */
+const named = (name: UsageEventName) => eq(usage.name, name);
+
+/** Jot's save without its parsing, as the catalog names that mode. */
+const PLAIN: UsageFields<"jot.saved">["mode"] = "plain";
 
 /** A field of the event as text. The key is written into the query, not bound, so a GROUP BY matches its SELECT. */
 const field = (name: FieldName) => sql<string>`${usage.fields}->>${sql.raw(`'${name}'`)}`;
@@ -90,14 +97,16 @@ export const summary = async (
         db
           .select({ screen: field("screen"), count: count(), people: countDistinct(usage.userId) })
           .from(usage)
-          .where(and(inPeriod, eq(usage.name, "page.opened")))
+          .where(and(inPeriod, named("page.opened")))
           .groupBy(field("screen"))
           .orderBy(desc(count()), field("screen")),
         db
           .select({
             seconds: field("seconds"),
             saved: count(),
-            plain: sql<number>`count(*) filter (where ${field("mode")} = 'plain')`.mapWith(Number),
+            plain: sql<number>`count(*) filter (where ${field("mode")} = ${sql.raw(`'${PLAIN}'`)})`.mapWith(
+              Number,
+            ),
             kindChanged: sql<number>`count(*) filter (where ${field("kindChanged")} = 'true')`.mapWith(
               Number,
             ),
@@ -106,7 +115,7 @@ export const summary = async (
             ),
           })
           .from(usage)
-          .where(and(inPeriod, eq(usage.name, "jot.saved")))
+          .where(and(inPeriod, named("jot.saved")))
           .groupBy(field("seconds")),
       ]),
     "usageReportService:query",
@@ -121,7 +130,7 @@ export const summary = async (
     return { day: key, people: row?.people ?? 0, groups: row?.groups ?? 0 };
   });
 
-  const countOf = (name: string) => events.find((e) => e.name === name)?.count ?? 0;
+  const countOf = (name: UsageEventName) => events.find((e) => e.name === name)?.count ?? 0;
   const sum = (pick: (row: (typeof saves)[number]) => number) => saves.reduce((n, row) => n + pick(row), 0);
   const seconds = Object.fromEntries(
     USAGE_SECONDS.map((bucket) => [bucket, saves.find((row) => row.seconds === bucket)?.saved ?? 0]),
