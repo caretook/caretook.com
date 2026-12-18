@@ -5,13 +5,13 @@ A member connects their own assistant to **the care groups they tick**: it reads
 ## OAuth (`packages/auth/src/connectors.ts`)
 
 - `@better-auth/oauth-provider`: PKCE S256, open dynamic registration of public clients (600/min per IP), scopes `group:read`, `group:write`, `offline_access`; 1 h access, 30-day rotating refresh. A replayed refresh or code revokes the family.
-- **Opaque tokens** (`disableJwtPlugin: true`); the resource is `${BETTER_AUTH_URL}/mcp`.
-- `CONNECTOR_DISABLED_PATHS` turns off client and consent admin, end-session; `resourcePrivileges` refuses all, `clientPrivileges` all but staff's app clients.
+- **Opaque tokens** (`disableJwtPlugin: true`); two resources: `${BETTER_AUTH_URL}/mcp` (assistants'; no audience counts) and `/api/v1` (apps', `verifyAppToken`).
+- `CONNECTOR_DISABLED_PATHS` turns off client and consent admin, end-session; `clientPrivileges` and `resourcePrivileges` refuse all but staff's app clients.
 - **[Registered apps](apps.md)** share it (OIDC), scopes and tokens apart. The `caretook-connectors` plugin's `SERVER_ONLY` endpoints 404.
 
 ## Consent (`/connect`)
 
-- Authorize sends to `/connect?…&sig=…` (signed, 10 min); signed out: `/sign-in`. `connectMember` (`connect.ts`) rate-limits it.
+- Authorize sends to `/connect?…&sig=…` (signed, 10 min); signed out: `/sign-in`.
 - `ConnectConsent.tsx`: client and redirect host, a tick per group with the switch on (a lone one is), its scope by role, the consent checkbox (`CONNECTOR_CONSENT_TEXT`, `_VERSION`; new words, new version, hash-pinned), Connect (a tick and the box), Cancel. None on: the off groups, the ask button (non-owners) or Assistants' link (owners).
 - **Server side** (`submitConnectPage`): `forUser` must be the session's. A repeated `groupId`, a `scope:<groupId>` each; one `grantGroups` call; OAuth scopes: the union (write if any group may and the client asked); a refusal revokes every new grant. **Limit:** a live connection gains a group only after one is disconnected (the plugin skips `/connect` while consent stands).
 - **Needs JS:** `form-action 'self'` blocks a cross-origin 302.
@@ -21,7 +21,7 @@ A member connects their own assistant to **the care groups they tick**: it reads
 - One grant per group (`scope` `read|readWrite`, `consent_version`, `revoked_at`); a connection (member and client) has one live grant per group. `grantGroups` checks each, refuses all on the first failure, replaces the live set; `grant` is the one-group form.
 - `PERMISSIONS.connector_grant`: read, delete: the member, owners, admins; create, update: `system`.
 - **`verify(token)` is the only way into `/mcp`.** Each call rechecks account, membership, role (`scopesForRole`: viewers read, easy none), the switch, read only; token scopes narrow it (`effectiveScope`). It returns a `VerifiedConnection` (the member, `clientName`, `connectionKey`, `groups`; a failing group drops out, none: `invalidToken`). `touchGrant` stamps the grant a tool call used.
-- **Ending** (`endGrants`): each drops its `oauth_consent` row; tokens end with the last grant. `revoke` ends one. `revokeForMember` runs in `careGroupMemberService.remove`/`leave`. `revokeAllForUser` ends every grant: after session revokes, password changes, `onPasswordReset`, staff sign-out-all, disable. `/revoke-session` ends none.
+- **Ending** (`endGrants`): each drops its `oauth_consent` row; tokens end with the last grant. `revoke` ends one. `revokeForMember` runs in `careGroupMemberService.remove`/`leave`. `revokeAllForUser` ends every grant and app token: after session revokes, password changes, `onPasswordReset`, staff sign-out-all, disable. `/revoke-session` ends none.
 - **The switch** `care_group.connectors_enabled` (off; All the bells and whistles: on): owners only (`careGroupService.update`); off revokes all grants.
 - **Read only** `connectors_read_only` (synced): owners only, survives the switch, revokes nothing; `verify` narrows each call. A blocked write is `mcp:groupReadOnly`, not a 403; only `readOnlyByOwner` names the owner.
 
@@ -59,7 +59,7 @@ A member connects their own assistant to **the care groups they tick**: it reads
 
 ## Managing connections
 
-- oRPC (`connectors/connector.ts`): `connector.listMine`, `listForGroup` (owners and admins; 404 non-members), `revoke`; `careGroup.update` takes `connectorsEnabled`. No token is returned.
+- oRPC (`connectors/connector.ts`): `connector.listMine`, `listForGroup` (owners and admins; 404 non-members), `revoke`. No token is returned.
 - **Group settings → Assistants**: owners the switch; owners and admins Disconnect; others the status. **Settings → Devices:** "Connected assistants"; Disconnect asks.
 - **`ConnectGuide`**: the `/mcp` URL (Copy), vendor steps.
 

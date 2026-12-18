@@ -13,7 +13,7 @@
   - CORS for `allowedOrigins()` only (`packages/auth/src/host.ts`, shared with Better Auth): `AUTH_TRUSTED_ORIGINS`, plus Capacitor's origins only with `NATIVE_APP_ORIGINS=1`.
   - `clientIp` is `host.ts` `clientIpOf(headers)`: the configured `CLIENT_IP_HEADER`'s first entry (`x-vercel-forwarded-for` on Vercel; a spoofed `x-forwarded-for` ignored), else `x-forwarded-for`'s first, then `x-real-ip`. Better Auth uses it too (`ipAddressHeaders`).
   - GET is refused.
-- **Mounting:** apps/web mounts it at `/rpc/*` through `app/.server/api.ts`. The client (`app/lib/core/rpc.ts`) imports only the router's type.
+- **Mounting:** apps/web, `/rpc/*`, via `app/.server/api.ts`. The client (`app/lib/core/rpc.ts`) imports only the router's type.
 - **Procedures** live in `packages/api/src/<area>/`; `router.ts` composes the area routers:
   - `me.get`, `updatePreferences`, `setName`, `twoFactor`; `account.export`, `deleteBlockers`, `delete` (the caller's own);
   - `careGroup.listMine`, `members` and `export` (one group; any member);
@@ -21,16 +21,16 @@
   - `invite.listForGroup`, `invite.createEmail`, `invite.resend`, `invite.revoke` (managers), the public `invite.preview`, `invite.signUp`, `invite.decline`, `undoDecline`; `invite.accept` (`care-groups/invites.ts`);
   - `invite.listLinks`, `invite.createLink` (its token), `invite.copyLink`; `joinRequest.list`, `mine`, `approve`, `decline`, `withdraw` (`care-groups/joinRequests.ts`; requesters' name and email: managers only);
   - `careGroup.create` (signed in: the group, its recipient and the creator as owner, one transaction); the public `accessCode.preview` and `accessCode.signUp`; `admin.accessCode.list|get|create|revoke` and `admin.careGroup.createWithOwnerInvite` behind `staffProcedure(capability)`; `admin.audit`, `admin.users`, `admin.groups`, `admin.settings` and the public `public.announcement` (see [admin](admin.md); `care-groups/groups.ts`);
-  - `careGroup.changeRole` and `careGroup.removeMember` (removing yourself is leaving), thin over `careGroupMemberService`, returning public profiles only. `removed()` maps `baseModel:remove:nothingRemoved` to a 403;
+  - `careGroup.changeRole` and `careGroup.removeMember` (removing yourself is leaving) over `careGroupMemberService`, public profiles only. `removed()` maps `baseModel:remove:nothingRemoved` to a 403;
   - `timeline.list`, `create`, `update`, `remove` and `latestVitals`;
-  - `calendars.settings.get|update`, `group.setDetailsAllowed`, `feed.create|rotate|revoke`, `google.status|disconnect` and `overrides.get|set` (`calendars/`, over the calendar services; no token or feed secret beyond `feed`'s one-time URL; [calendars](calendars.md)); web-only routes `GET /api/calendar/:token.ics`, `/api/google/connect` and `/api/google/callback` (`feed.ts`, `googleRoutes.ts`; behind `.server/` doors) and `/api/reminders/unsubscribe/:token`;
+  - `calendars.settings.get|update`, `group.setDetailsAllowed`, `feed.create|rotate|revoke`, `google.status|disconnect` and `overrides.get|set` (`calendars/`; no token or feed secret beyond `feed`'s one-time URL; [calendars](calendars.md)); web-only routes `GET /api/calendar/:token.ics`, `/api/google/connect` and `/api/google/callback` (`feed.ts`, `googleRoutes.ts`; behind `.server/` doors) and `/api/reminders/unsubscribe/:token`;
   - `search.query` (`search/search.ts`, over `searchService`; see _Search_);
   - `sync.upload` (per op `applied`, `rejected` or `failed`: [sync](sync.md));
   - `admin.suppressions.list` (`users.read`) and `admin.suppressions.clear` (`users.help`; see [admin](admin.md)).
 
 - **Notes' and events' text:** `timelineEntryService.getById`/`list` (and so `timeline.list` and `timeline.update`) fill a note's or event's `body` from its document's **compacted** `text` (`withDocumentText`, one query in the actor's scope). No document or empty text → the stored body (null). Deleted entries never get their text. Pending updates are only in `noteDocumentService.currentText`.
 - **Deploy environment:**
-  - `APP_ENV` (`staging` | `production`; unset in dev, tests and check builds) names the deploy target, since both run with `NODE_ENV=production`. Builds bake it in (`vite.config.ts` `envPrefix`), so prerendered pages read it at build time.
+  - `APP_ENV` (`staging` | `production`; unset in dev, tests and check builds) names the deploy target, since both run with `NODE_ENV=production`. Builds bake it in (`vite.config.ts` `envPrefix`) for prerendered pages.
   - `checkDeployEnv(target, env, { scope })` (`apps/web/app/.server/deployEnv.ts`, pure, no imports) returns `{ variable, problem }[]`: required variables per target, `APP_URL` https on the target's host (`TARGET_HOSTS`), `BETTER_AUTH_URL === APP_URL`, `POWERSYNC_URL === VITE_POWERSYNC_URL`, Resend with a `mail.` sender, secret lengths, a pooled `DATABASE_URL` that isn't the migrations role, `CLIENT_IP_HEADER` (one header name, both targets), `NATIVE_APP_ORIGINS` unset or `1`, the allowlist set on staging and empty in production, and staging's `SEED_USER_PASSWORD` (`scope: "server"` skips it: only the Action holds it). `DEPLOY_ENV_VARIABLES` lists every name; `pnpm deploy:env <target>` prints names only and exits 1.
   - **The server refuses until it's right:** with `APP_ENV` set, or unset on Vercel (`VERCEL`), `deployEnvRefusal(request)` (entry.server's handlers, the `web` layout middleware) answers a generic 503 and logs the names once, never values. Prerenders are exempt (`IS_RR_BUILD_REQUEST` plus the `X-React-Router-Prerender` header); if an upgrade renames that, staging builds fail at prerender.
   - `pnpm deploy:smoke <target>` (`scripts/deploy/smoke-checks.mjs`, a pure `smoke()` over an injected fetch): `home` (200 with HSTS, CSP, X-Frame-Options), `jwks`, `rpc-unauthenticated` (401), `cron-locked` (401, both crons), `powersync` (`/probes/liveness`), `noindex` on staging. The deploy Action is in [`ops/runbook.md`](../../ops/runbook.md).
@@ -50,6 +50,6 @@ From `CALL_LIMITS` (`callLimits.ts`). Tests fail on a call missing, unlimited or
 - `two-factor/*` (`send-otp`, `verify-otp` off): · BA 3/10 s
 - `oauth2/register`: · 600/min, BA 5/min; `authorize` `token` `introspect` `revoke`: · BA 30, 20, 100, 30/min
 - other `/api/auth/*`: · BA 100/10 s (`verify-email`: · 5/h an address); any request with a session: · · 300/min a session
-- `/mcp`: · 600/min · 60/min a grant; `/api/calendar/:file`: · 60/min · 30/min a token; `/api/google/connect` `callback`, `/connect`, `/accounts/*/continue`: 300/min · 6,000/min; `/admin/*`: its procedures' 300/min
+- `/mcp`: · 600/min · 60/min a grant; `/api/v1/*`: · 6,000/min · 120/min a person and app (`v1/limits.ts`); `/api/calendar/:file`: · 60/min · 30/min a token; `/api/google/connect` `callback`, `/connect`, `/accounts/*/continue` `groups`: 300/min · 6,000/min; `/admin/*`: its procedures' 300/min
 - `/api/cron/*`: `CRON_SECRET`; `/api/waitlist/demo`: `DEMO_WAITLIST_SECRET`; `/api/webhooks/resend`: Svix's signature
 - None: `/api/reminders/unsubscribe/:token` (signed token), `/.well-known/*` (static), `/accounts/:slug/logo` (cached a day), `/dev/*` (404)
