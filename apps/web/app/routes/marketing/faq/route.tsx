@@ -11,7 +11,7 @@ import { CONTAINER } from "../sections/look";
 import { pagePath } from "../site/pages";
 import { metaLanguage, useSiteLanguage } from "../site/language";
 import { faqPageJsonLd, marketingMeta, pageMeta, siteUrlFrom } from "../site/meta";
-import { supportLinkFrom, useSupportLink } from "../site/support";
+import { useSupportLink } from "../site/support";
 import { content, faqItems } from "./content";
 import { contentEs, faqItemsEs } from "./content.es";
 
@@ -20,6 +20,15 @@ const CONTENT: Record<Language, { page: typeof contentEs; items: FaqItem[] }> = 
   en: { page: content, items: faqItems },
   es: { page: contentEs, items: faqItemsEs },
 };
+
+/** The layout's support link, from `meta`'s `matches` as `siteUrlFrom` reads the site URL; `null` when there is none. */
+function supportLinkFrom(matches: readonly ({ loaderData?: unknown } | undefined)[]): string | null {
+  for (const match of matches) {
+    const data = match?.loaderData as { supportLink?: unknown } | undefined;
+    if (typeof data?.supportLink === "string") return data.supportLink;
+  }
+  return null;
+}
 
 /** A question as the site shows it: with a support link, its `support` paragraph follows the answer. */
 const withSupport = (item: FaqItem, link: string | null): FaqItem =>
