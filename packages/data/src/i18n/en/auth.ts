@@ -47,6 +47,9 @@ export const auth = defineNamespace("auth", {
     // An admin invite: the person agrees to what the group shares (consents.join) before joining.
     opensCaretook:
       "You’re invited as an admin, so this also opens the group in Caretook, where you’ll see the care recipient’s health information and can manage the group.",
+    // An admin invite to someone already in the group in Caretook at a lower role: refused.
+    alreadyInGroup:
+      "You’re already in this care group in Caretook. Your role there is changed in Caretook: ask one of its owners.",
     addressHelp:
       "The invite was sent to this address. You’re making a Caretook account: it signs you in to {{app}}.",
     createAccount: "Create account",
