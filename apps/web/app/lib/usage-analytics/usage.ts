@@ -4,6 +4,7 @@ import { USAGE_BATCH_MAX, usageEventZSchema } from "@caretook/data/domain";
 import { ORPCError } from "@orpc/client";
 import { isFlagOn } from "../app-shell/flags";
 import { pageVersion } from "../app-shell/reportDetails";
+import { sessionEpoch } from "../auth/sessionEpoch";
 import { withTimeout } from "../auth/sessionRules";
 import { rpc } from "../core/rpc";
 import { isNetworkError } from "~/lib/sync/networkError";
@@ -19,6 +20,8 @@ import { isNetworkError } from "~/lib/sync/networkError";
 export const USAGE_QUEUE_MAX = 200;
 /** How often a non-empty queue is sent while online. */
 export const USAGE_FLUSH_MS = 30_000;
+/** The longest wait between sends while each one comes back to retry. */
+export const USAGE_RETRY_MAX_MS = 5 * 60_000;
 /** How long a send may go unanswered before it counts as a retry. */
 const SEND_ANSWER_MS = 15_000;
 
@@ -36,6 +39,12 @@ export type Recorder = {
   forget: () => void;
   /** How many events wait to be sent. */
   size: () => number;
+  /**
+   * Whether a timed send should go now: something waits and the wait after a
+   * retry is over. It doubles from `USAGE_FLUSH_MS` with each retry in a row,
+   * up to `USAGE_RETRY_MAX_MS`, and a send that gets through ends it.
+   */
+  due: () => boolean;
 };
 
 type Warn = (kind: string, message: string, error?: unknown) => void;
@@ -103,6 +112,9 @@ export function createRecorder({
   let sending: Promise<void> | null = null;
   // Ids this recorder sent or dropped, so a write doesn't take them back from storage.
   const done = new Set<string>();
+  // The wait after the last retry (0: none in a row), from when that send began.
+  let retryGap = 0;
+  let retryFrom = 0;
 
   // Other tabs for the user share the key: a write keeps their stored, unsent
   // events (oldest first) along with this one's, so closing a tab loses none.
@@ -147,6 +159,7 @@ export function createRecorder({
   };
 
   const sendAll = async () => {
+    const began = now().getTime();
     while (queue.length > 0) {
       const batch = queue.slice(0, USAGE_BATCH_MAX);
       let outcome: SendOutcome;
@@ -156,7 +169,12 @@ export function createRecorder({
         warn("send-threw", "the send failed; the batch stays for the next one", error);
         outcome = "retry";
       }
-      if (outcome === "retry") return;
+      if (outcome === "retry") {
+        retryGap = Math.min(retryGap === 0 ? USAGE_FLUSH_MS : retryGap * 2, USAGE_RETRY_MAX_MS);
+        retryFrom = began;
+        return;
+      }
+      retryGap = 0;
       if (outcome === "drop") warn("drop", `dropped ${batch.length} event(s) the server refused`);
       for (const event of batch) done.add(event.id);
       queue = queue.filter((event) => !done.has(event.id));
@@ -180,16 +198,29 @@ export function createRecorder({
     }
   };
 
-  return { track, flush, forget, size: () => queue.length };
+  const due = () => queue.length > 0 && now().getTime() >= retryFrom + retryGap;
+
+  return { track, flush, forget, size: () => queue.length, due };
 }
 
 /** A refusal worth sending again: rate-limited, signed out, or the server failing. */
 const retries = (status: number) => status === 429 || status === 401 || status >= 500;
 
-/** One batch through `usage.record`, as the signed-in `userId`. */
+/**
+ * One batch through `usage.record`, as the signed-in `userId`. Each 401 for
+ * `userId` tells the session check to ask the server again (`sessionChanged`,
+ * in `lib/core/rpc.ts`), so after one the sender waits, answering retry
+ * without asking, until someone signs in on this page (the session epoch moves).
+ */
 export const sendUsage = (userId: string): UsageSend => {
   const warn = warner();
+  // The session epoch a 401 left, while sends wait for it to move.
+  let refusedAt: number | null = null;
   return async (events) => {
+    if (refusedAt !== null) {
+      if (sessionEpoch() === refusedAt) return "retry";
+      refusedAt = null;
+    }
     const abort = new AbortController();
     try {
       const answer = rpc.usage
@@ -212,6 +243,7 @@ export const sendUsage = (userId: string): UsageSend => {
         );
         return "drop";
       }
+      if (e instanceof ORPCError && e.status === 401) refusedAt = sessionEpoch();
       warn(`retry:${describeFailure(e)}`, `the send failed (${describeFailure(e)}); retrying later`, e);
       return "retry";
     }
@@ -230,8 +262,9 @@ let started: Recorder | null = null;
 
 /**
  * Starts recording for `userId`: sends what waits now, every `USAGE_FLUSH_MS`
- * while there is something and the device is online, when it comes online and
- * when the page is hidden. Returns the stop.
+ * while there is something and the device is online (less often while sends
+ * keep coming back to retry: `Recorder.due`), when it comes online and when
+ * the page is hidden. Returns the stop.
  */
 export function startUsage(userId: string): () => void {
   const recorder = createRecorder({
@@ -243,7 +276,7 @@ export function startUsage(userId: string): () => void {
   started = recorder;
   const flush = () => void recorder.flush();
   const tick = () => {
-    if (recorder.size() > 0 && navigator.onLine) flush();
+    if (recorder.due() && navigator.onLine) flush();
   };
   const onVisibility = () => {
     if (document.visibilityState === "hidden") flush();

@@ -7,7 +7,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 const api = vi.hoisted(() => ({ record: vi.fn() }));
 vi.mock("../core/rpc", () => ({ rpc: { usage: api } }));
 
-const { createRecorder, sendUsage, usageQueueKey, USAGE_QUEUE_MAX } = await import("./usage");
+const { createRecorder, sendUsage, usageQueueKey, USAGE_FLUSH_MS, USAGE_QUEUE_MAX, USAGE_RETRY_MAX_MS } =
+  await import("./usage");
+const { sessionChanged, sessionEpoch } = await import("../auth/sessionEpoch");
 const { USAGE_BATCH_MAX } = await import("@caretook/data/domain");
 
 const USER = "00000000-0000-4000-8000-0000000000aa";
@@ -121,6 +123,45 @@ describe("the recorder", () => {
     expect(r.size()).toBe(0);
   });
 
+  it("waits longer after each retry in a row, up to a cap, until a send gets through", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    let clock = Date.parse("2026-03-01T10:00:00.000Z");
+    const sentAt: number[] = [];
+    let answer: SendOutcome = "retry";
+    const r = createRecorder({
+      userId: USER,
+      send: () => {
+        sentAt.push(clock);
+        return Promise.resolve(answer);
+      },
+      storage: fakeStorage(),
+      now: () => new Date(clock),
+      enabled: () => true,
+      release: () => "dev",
+    });
+    r.track("page.opened", open(1));
+    // The timer: a send each USAGE_FLUSH_MS when one is due.
+    const tickFor = async (ms: number) => {
+      for (const end = clock + ms; clock < end;) {
+        clock += USAGE_FLUSH_MS;
+        if (r.due()) await r.flush();
+      }
+    };
+    await tickFor(30 * 60_000);
+    const gaps = sentAt.slice(1).map((at, i) => at - sentAt[i]!);
+    expect(gaps.slice(0, 4)).toEqual([1, 2, 4, 8].map((n) => n * USAGE_FLUSH_MS));
+    expect(gaps.slice(4).every((gap) => gap === USAGE_RETRY_MAX_MS)).toBe(true);
+    expect(r.size()).toBe(1);
+
+    answer = "sent";
+    await tickFor(USAGE_RETRY_MAX_MS);
+    expect(r.size()).toBe(0);
+    r.track("page.opened", open(2));
+    const before = sentAt.length;
+    await tickFor(USAGE_FLUSH_MS);
+    expect(sentAt).toHaveLength(before + 1);
+  });
+
   it("drops a refused batch with a trace and goes on", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const { send, batches } = fakeSend("drop");
@@ -214,6 +255,23 @@ describe("sendUsage", () => {
     await expect(outcome(new ORPCError("TOO_MANY_REQUESTS", { status: 429 }))).resolves.toBe("retry");
     await expect(outcome(new ORPCError("UNAUTHORIZED", { status: 401 }))).resolves.toBe("retry");
     await expect(outcome(new ORPCError("BAD_REQUEST", { status: 400 }))).resolves.toBe("drop");
+  });
+
+  it("after a 401, asks again (and tells the session check again) only once someone signs in", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    // The client tells the session check on each 401 for a user (lib/core/rpc.ts).
+    api.record.mockImplementation(() => {
+      sessionChanged();
+      return Promise.reject(new ORPCError("UNAUTHORIZED", { status: 401 }));
+    });
+    const send = sendUsage(USER);
+    const epoch = sessionEpoch();
+    for (let i = 0; i < 4; i++) await expect(send([event()])).resolves.toBe("retry");
+    expect(sessionEpoch()).toBe(epoch + 1);
+
+    sessionChanged();
+    api.record.mockReset().mockResolvedValue({ stored: 1 });
+    await expect(send([event()])).resolves.toBe("sent");
   });
 
   it("sends as the user and maps success to sent", async () => {
