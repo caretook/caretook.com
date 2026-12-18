@@ -11,10 +11,12 @@
    bases within 4% lightness, borders darker than the cards they edge).
    The app's convention: base-200 is the page (`body`), base-100 a card on
    it, base-300 a card's border and divider and a quiet fill. Only the bases
-   change, and dark's `primary-content`; every other token stays daisyUI's. */
+   change, dark's `primary-content`, and `--depth` (flat buttons, below); every
+   other token stays daisyUI's. */
 @plugin "daisyui/theme" {
   name: "light";
   default: true;
+  --depth: 0;
   --color-base-100: oklch(100% 0 0);
   --color-base-200: oklch(96.5% 0.007 255);
   --color-base-300: oklch(89.5% 0.012 255);
@@ -28,6 +30,7 @@
 @plugin "daisyui/theme" {
   name: "dark";
   prefersdark: true;
+  --depth: 0;
   --color-base-100: oklch(30% 0.022 270);
   --color-base-200: oklch(23% 0.02 270);
   --color-base-300: oklch(40% 0.025 270);
@@ -242,9 +245,12 @@ fieldset:disabled :is(.input, .select, .textarea) {
    Jot's mark (`JotIcon`, on `JotButton` in the bar and in the corner from
    `sm`): a `primary` disc (--jot-disc), a pale `primary` squiggle
    (--jot-squiggle), a `primary-content` pen (--jot-pen); `jot-glow` gives the
-   button a 1.5px white rim (--jot-rim: 90% in light, 30% in dark) and a
-   `primary` glow (--jot-glow). In the bar (`jot-ring`) the disc shrinks to
-   85% on hover, focus and press, so the button's ghost fill shows around it.
+   button a 1.5px white rim (--jot-rim: 90% in light, 30% in dark) and no
+   coloured shadow. In the bar (`jot-ring`) the disc shrinks to 85% on hover,
+   focus and press, so the button's ghost fill shows around it.
+
+   Buttons are flat: both themes set daisyUI's `--depth` to 0, so no button
+   has a lift, shading or coloured shadow.
 
    Every `ui/Sheet`'s overlay (--sheet-scrim) dims the page with a dark tint
    of `primary` (35% of it mixed into black, at 45%) over a light blur
@@ -286,16 +292,10 @@ fieldset:disabled :is(.input, .select, .textarea) {
   );
   --jot-pen: var(--color-primary-content);
   --jot-rim: light-dark(rgb(255 255 255 / 0.9), rgb(255 255 255 / 0.3));
-  --jot-glow: light-dark(
-    color-mix(in oklab, var(--color-primary) 40%, transparent),
-    color-mix(in oklab, var(--color-primary) 55%, transparent)
-  );
   --sheet-scrim: color-mix(in oklab, color-mix(in oklab, var(--color-primary) 35%, black) 45%, transparent);
 }
 @utility jot-glow {
-  box-shadow:
-    0 0 0 1.5px var(--jot-rim),
-    0 6px 18px var(--jot-glow);
+  box-shadow: 0 0 0 1.5px var(--jot-rim);
 }
 @utility jot-ring {
   & > svg {
