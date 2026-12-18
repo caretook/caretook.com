@@ -146,3 +146,5 @@ export { readListChoices, writeListChoices } from "./filterModel";
 export type { ListChoiceSpec } from "./filterModel";
 export { SheetFilterBar } from "./SheetFilterBar";
 export type { ListExtraChip, ListFilterSheet } from "./SheetFilterBar";
+// A form's row under Save: title, content, control.
+export { FormRow } from "./FormRow";
