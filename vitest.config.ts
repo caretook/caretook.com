@@ -186,6 +186,7 @@ const COMPONENT_FILES = ["app/**/*.browser.test.tsx", "test/**/*.browser.test.ts
 // those imports the same). The release tier's zone-components jobs run every
 // component file in the second zone (B-772).
 const NY_INCLUDE = [
+  "app/components/entry/plannerLook.browser.test.tsx",
   "app/routes/app/groups/medications/today.browser.test.tsx",
   "app/routes/app/groups/planner/plannerEvents.browser.test.tsx",
   "app/routes/app/groups/planner/plannerSeries.browser.test.tsx",
