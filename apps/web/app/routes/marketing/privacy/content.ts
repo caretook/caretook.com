@@ -228,7 +228,7 @@ export const content = {
         "What stays after your account is deleted:",
         {
           list: [
-            "Entries and other records you added to care groups you shared. Care records belong to a care group, and other members rely on them. They stay with the group and show as added by “Former member”.",
+            "Entries and other records you added to care groups you shared. Care records belong to the care group, which its owners look after for the family, and other members rely on them. They stay with the group and show as added by “Former member”.",
             "Your name, as text, on todos still assigned to you when you left a care group or were removed from it (not ones you took on yourself). If you are still in the group when you delete your account, its todos no longer show your name as the person assigned.",
             "Your name where someone typed it or mentioned you with an @, such as in a note.",
             "If email to your address bounced, or was reported to us as spam, a record of the address that stops us from writing to it again.",
@@ -237,7 +237,7 @@ export const content = {
             "The copy of any message you sent us that is in our support inbox, until we delete it there.",
           ],
         },
-        "If you ask us, we will also delete the entries and todos you added to care groups you shared. The group's shared lists, such as medications, providers and conditions, stay, and so do repeating events and the later dates of a repeating todo. Our staff can also delete an account, and those entries and todos, without being asked.",
+        "Those records belong to the group, but you can ask us to delete the entries and todos you added to care groups you shared. Before we do, we make sure you know what the other members would lose, and we may let the group's owners know. If you still want them deleted, we delete them, within the time limit for your request. The group's shared lists, such as medications, providers and conditions, stay, and so do repeating events and the later dates of a repeating todo. Our staff can also delete an account, and those entries and todos, without being asked.",
         { subheading: "Entries and other records" },
         "In the app, members whose role allows it can delete entries, and any member can leave a care group. When an entry is deleted, its words are cleared from our database at once. Some facts stay, hidden from the group, until the group is deleted: facts such as the entry's type, time and author, a symptom's name, which medication a dose was for and its status, what kind of change the entry recorded, and its links to tags, providers and todos.",
         "Deleting another record, such as a medication, a provider, a todo, a care period or a repeating event, also clears its words and leaves facts such as its dates, status and repeat rules. Doses already logged stay whole, and an earlier entry can keep the name of a deleted provider or medication time.",
