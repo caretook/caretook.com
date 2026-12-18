@@ -2,26 +2,25 @@ import type { DeviceRoute } from "../../../../test/device";
 
 import { useState } from "react";
 import { Link } from "react-router";
-import { beforeEach, describe, expect, test, vi } from "vitest";
+import { beforeEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import { track, usageQueueKey } from "~/lib/usage-analytics/usage";
 import { renderWithDevice } from "../../../../test/device";
 import { TEST_GROUP, TEST_USER } from "../../../../test/fixtures";
 import { UsageRecorder } from "./UsageRecorder";
 
 // The page opens the /app frame records for usage counts: which screen and
-// group, once per screen, and the recorder's start and stop.
+// group, once per screen, and the recorder's start and stop. Read from the
+// signed-in user's queue on the device (offline, so nothing leaves it).
 
-const usage = vi.hoisted(() => {
-  const stop = vi.fn();
-  return { stop, startUsage: vi.fn<(userId: string) => () => void>(() => stop), track: vi.fn() };
-});
-vi.mock("~/lib/usage-analytics/usage", async (importOriginal) => ({
-  ...(await importOriginal<object>()),
-  startUsage: usage.startUsage,
-  track: usage.track,
-}));
+type Queued = { name: string; groupId?: string; fields: { screen: string } };
 
-beforeEach(() => vi.clearAllMocks());
+const queued = () =>
+  (JSON.parse(localStorage.getItem(usageQueueKey(TEST_USER.id)) ?? "[]") as Queued[]).map(
+    ({ name, fields, groupId }) => [name, fields.screen, groupId],
+  );
+
+beforeEach(() => localStorage.removeItem(usageQueueKey(TEST_USER.id)));
 
 const TIMELINE = `/app/groups/${TEST_GROUP.id}/timeline`;
 const PROVIDERS = `/app/groups/${TEST_GROUP.id}/providers`;
@@ -46,26 +45,25 @@ const ROUTES = [
   screen("/app/settings", "routes/app/settings/route"),
 ];
 
-const opened = (name: string, groupId: string | undefined) => ["page.opened", { screen: name }, groupId];
+const opened = (name: string, groupId?: string) => ["page.opened", name, groupId];
 
 describe("usage counts on the frame", () => {
   test("each screen is tracked once, with its group; a search param change isn't", async () => {
     const device = await renderWithDevice({ route: ROUTES, url: TIMELINE, frame: true });
-    await expect.poll(() => usage.track.mock.calls).toEqual([opened("groups/timeline", TEST_GROUP.id)]);
-    expect(usage.startUsage.mock.calls).toEqual([[TEST_USER.id]]);
+    const timeline = opened("groups/timeline", TEST_GROUP.id);
+    await expect.poll(queued).toEqual([timeline]);
 
     await userEvent.click(page.getByRole("link", { name: "Fictional filter link" }));
     await expect.poll(() => device.location()).toBe(`${TIMELINE}?fictional=1`);
     await device.settle();
-    expect(usage.track).toHaveBeenCalledTimes(1);
+    expect(queued()).toEqual([timeline]);
 
     await userEvent.click(page.getByRole("link", { name: "Fictional providers link" }));
-    await expect.poll(() => usage.track.mock.calls.length).toBe(2);
-    expect(usage.track.mock.lastCall).toEqual(opened("groups/providers", TEST_GROUP.id));
+    const providers = opened("groups/providers", TEST_GROUP.id);
+    await expect.poll(queued).toEqual([timeline, providers]);
 
     await userEvent.click(page.getByRole("link", { name: "Fictional settings link" }));
-    await expect.poll(() => usage.track.mock.calls.length).toBe(3);
-    expect(usage.track.mock.lastCall).toEqual(opened("settings", undefined));
+    await expect.poll(queued).toEqual([timeline, providers, opened("settings")]);
   });
 
   test("leaving stops the recorder", async () => {
@@ -81,9 +79,9 @@ describe("usage counts on the frame", () => {
       );
     }
     await renderWithDevice({ element: <Signed />, url: "/app" });
-    await expect.poll(() => usage.startUsage.mock.calls).toEqual([[TEST_USER.id]]);
-    expect(usage.stop).not.toHaveBeenCalled();
+    await expect.poll(() => queued().length).toBe(1);
     await userEvent.click(page.getByRole("button", { name: "Fictional leave" }));
-    await expect.poll(() => usage.stop.mock.calls.length).toBe(1);
+    track("page.opened", { screen: "settings" });
+    expect(queued()).toHaveLength(1);
   });
 });
