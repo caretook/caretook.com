@@ -193,10 +193,15 @@ export const withGroupArgument = (described: ReturnType<typeof describeTool>) =>
   };
 };
 
+/** Whether `error` is a refusal the model can act on (a 4xx), not a server fault. */
+export const isRefusal = (error: AppError) => {
+  const status = (ERRORS[error.code] as { statusCode?: number }).statusCode;
+  return !!status && status < 500;
+};
+
 /** An AppError as a tool failure. Server faults (no 4xx status) say only that something went wrong. */
 const appErrorResult = (error: AppError) => {
-  const status = (ERRORS[error.code] as { statusCode?: number }).statusCode;
-  if (!status || status >= 500) return null;
+  if (!isRefusal(error)) return null;
   return toolError(
     error.code,
     error.message,
