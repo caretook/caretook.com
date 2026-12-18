@@ -1,6 +1,5 @@
 import type { AppInviteEmail, AppInviteMailer } from "@caretook/data";
 
-import { createHash } from "node:crypto";
 import { signUpWithTicket } from "@caretook/auth";
 import { appInviteService, inviteEmailZ, inviteState, withTransaction } from "@caretook/data";
 import { deliverSoon, notify } from "@caretook/notifications";
@@ -8,6 +7,7 @@ import { ORPCError } from "@orpc/server";
 import { z } from "zod";
 import { iso } from "../dto";
 import { unwrap } from "../errors";
+import { hashed, inviteToken as token } from "../inviteTokens";
 import { authedProcedure, limitedProcedure, optionalAuthUser, publicProcedure } from "../procedures";
 
 // `app.invite.*`: email invites to make a Caretook account in an app's name.
@@ -19,14 +19,6 @@ import { authedProcedure, limitedProcedure, optionalAuthUser, publicProcedure } 
 
 const id = z.uuid();
 const slug = z.string().min(1).max(200);
-/** Invite tokens are 32 random bytes, base64url. */
-const token = z
-  .string()
-  .min(20)
-  .max(200)
-  .regex(/^[A-Za-z0-9_-]+$/);
-
-const hashed = (value: string) => createHash("sha256").update(value).digest("base64url");
 
 /**
  * Queues `appInvite` in the service's transaction, in the invitee's saved
