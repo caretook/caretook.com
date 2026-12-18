@@ -10,7 +10,8 @@ import { useSyncExternalStore } from "react";
  * `caretook:flags`, a name-to-boolean map). Production and the demo are fixed:
  * each flag's own `production` value, overrides never read. Storage can be
  * missing or throw: every access is wrapped, and the fallback is no overrides,
- * with a `console.warn` naming the key so a tester can see why.
+ * with a `console.warn` naming the key so a tester can see why: once per stored
+ * value (screens read storage on every render), again when it changes.
  *
  * To add a flag, put an entry in `FLAGS` with `production: false`, check it
  * with `useFlag` in screens and `isFlagOn` elsewhere, and remove the entry and
@@ -29,8 +30,16 @@ export function flagsTestable(appEnv: string | undefined): boolean {
   return appEnv?.trim() !== "production" && !isDemoEnv(appEnv);
 }
 
-/** The trace every storage fallback leaves: the choice still falls back, but a tester can see why. */
-function warnStorage(what: string, error: unknown) {
+const UNREADABLE = Symbol("unreadable");
+let lastWarned: string | typeof UNREADABLE | undefined;
+
+/**
+ * The trace every storage fallback leaves: the choice still falls back, but a tester can see why.
+ * `stored` is the value it fell back from (`UNREADABLE` when storage threw); the same one warns once.
+ */
+function warnStorage(stored: string | typeof UNREADABLE, what: string, error: unknown) {
+  if (stored === lastWarned) return;
+  lastWarned = stored;
   console.warn(`Feature flags (flags.ts): ${what} ${FLAGS_KEY}; using no overrides`, error);
 }
 
@@ -41,11 +50,11 @@ export function parseOverrides(value: unknown): Record<string, boolean> {
   try {
     parsed = JSON.parse(value);
   } catch (error) {
-    warnStorage("couldn't parse", error);
+    warnStorage(value, "couldn't parse", error);
     return {};
   }
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-    warnStorage("found no name-to-boolean map in", value);
+    warnStorage(value, "found no name-to-boolean map in", value);
     return {};
   }
   const overrides: Record<string, boolean> = {};
@@ -57,7 +66,7 @@ export function readOverrides(): Record<string, boolean> {
   try {
     return parseOverrides(localStorage.getItem(FLAGS_KEY));
   } catch (error) {
-    warnStorage("couldn't read", error);
+    warnStorage(UNREADABLE, "couldn't read", error);
     return {};
   }
 }

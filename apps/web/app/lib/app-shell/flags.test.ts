@@ -72,6 +72,16 @@ describe("overrides in storage", () => {
     expect(warn).toHaveBeenCalledWith(expect.stringContaining(FLAGS_KEY), expect.anything());
   });
 
+  it("warns once per malformed stored value, again for a new one", () => {
+    store.set(FLAGS_KEY, "{once");
+    expect(readOverrides()).toEqual({});
+    expect(readOverrides()).toEqual({});
+    expect(warn).toHaveBeenCalledTimes(1);
+    store.set(FLAGS_KEY, "{again");
+    expect(readOverrides()).toEqual({});
+    expect(warn).toHaveBeenCalledTimes(2);
+  });
+
   it("reads nothing stored as none, quietly, and keeps only boolean entries", () => {
     expect(parseOverrides(null)).toEqual({});
     expect(parseOverrides('{"a":true,"b":"yes","c":1,"d":false}')).toEqual({ a: true, d: false });
