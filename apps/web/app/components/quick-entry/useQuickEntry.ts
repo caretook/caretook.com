@@ -395,11 +395,15 @@ export function useQuickEntry({
       const { draft, rest } = draftCardOf(cards);
       const startedAt = typing.current.startedAt;
       // A line being saved is handed on, not left: a close during the write is no abandon. A refusal
-      // leaves it typed, so the next close may abandon it.
+      // leaves it typed, so the next close may abandon it; so does a write that throws.
       const handedOn = typing.current.handedOn;
       typing.current.handedOn = true;
-      const saved = rest.length ? await write(rest) : { ids: [], todos: 0, typed: [] };
-      if (!saved) typing.current.handedOn = handedOn;
+      let saved: Awaited<ReturnType<typeof write>> = null;
+      try {
+        saved = rest.length ? await write(rest) : { ids: [], todos: 0, typed: [] };
+      } finally {
+        if (!saved) typing.current.handedOn = handedOn;
+      }
       if (saved) {
         // A lone draft wrote nothing: it is saved, if at all, on its own page.
         if (rest.length) {
