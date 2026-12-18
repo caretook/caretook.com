@@ -4,7 +4,7 @@ import { appClientIssuer, getAuth, getAuthConfig, getAuthUser } from "@caretook/
 import { careGroupService, getDb, legalAcceptanceService, registeredAppService } from "@caretook/data";
 import { randomUUID } from "node:crypto";
 import { beforeAll, describe, expect, it } from "vitest";
-import { createGroup, createUser, ok } from "../../../data/test/fixtures";
+import { acceptAppTerms, createGroup, createUser, ok } from "../../../data/test/fixtures";
 import { appContinuePath, loadConnectPage, submitConnectPage } from "./connect";
 import {
   authorize,
@@ -49,10 +49,7 @@ type Person = Awaited<ReturnType<typeof signedIn>>;
 
 /** An acceptance of the app's terms: made as the account was made (`atSignUp`), or by signing in to it. */
 const acceptApp = (person: Person, appId: string, atSignUp: boolean) =>
-  sql(
-    "INSERT INTO registered_app_acceptance (user_id, app_id, terms_version, at_sign_up) VALUES ($1, $2, 1, $3)",
-    [person.user.id, appId, atSignUp],
-  );
+  acceptAppTerms(person.user.id, appId, atSignUp);
 
 /** An assistant's authorize request for `person`, at /connect: its signed query (without "?"). */
 const assistantRequest = async (person: Person) => {
