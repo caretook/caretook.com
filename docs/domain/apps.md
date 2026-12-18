@@ -1,21 +1,21 @@
 # Registered apps (sign in with a Caretook account)
 
-Our other first-party apps sign people in with their Caretook account over **OpenID Connect** and, through **the API** (`/api/v1`), reach the care groups a manager turns them on for. Never a grant or care records: of the recipient only the name, preferred name and time zone; of people no email but the caller's. Staff manage apps in `/admin` ([admin](admin.md)). `/accounts/` and `/api/v1` are web only.
+Our other first-party apps sign people in with their Caretook account over **OpenID Connect** and, through **the API** (`/api/v1`), reach the care groups a manager turns them on for. No grant or care records: of the recipient only name, preferred name and time zone; no email but the caller's. Staff manage apps in `/admin` ([admin](admin.md)). `/accounts/` and `/api/v1` are web only.
 
 ## The record (`db/schema/apps/registeredApp.ts`, `registeredAppService`)
 
 - ✅ `registered_app`: `slug` (one DNS label, `APP_SLUG_PATTERN`, ≤ 63, unique, never changes), `name` (≤ 80), `home_url`, `terms_url`, `privacy_url`, `terms_version` (≥ 1, only rises), `disabled_at`, and `logo` (bytea, PNG/JPEG/WebP ≤ 256 KB; the bytes must match the type; never SVG).
-- ✅ `client_id` is the app's **one confidential OAuth client** (unique FK, cascade). The client holds the redirect addresses (1–10, no fragment), the secret and the on/off state. Every app client has `reference_id` `registered-apps` (`APP_CLIENT_REFERENCE`), so any staff member with `apps.manage` manages each one.
+- ✅ `client_id` is the app's **one confidential OAuth client** (unique FK, cascade). The client holds the redirect addresses (1–10, no fragment), the secret and the on/off state. Every app client has `reference_id` `registered-apps` (`APP_CLIENT_REFERENCE`), so any `apps.manage` staff member manages each.
 - ✅ `registered_app_admin`: the app's admins, named by staff by account email. `registered_app_acceptance`: append-only, one row per acceptance of an app's terms at a version.
 - ✅ All app tables are `SYSTEM_ONLY_SCHEMA` (`permissions/apps.ts`), reached only through their service's named-column queries, never synced (group ones never exported or demo-copied). Readers never get the logo bytes or the secret (`publicBySlug`/`byClientId`).
 
 ## Staff (`admin.app.*`, `/admin/apps[/:appId]`)
 
 - ✅ `apps.read` (support and admin): `list`, `get`. `apps.manage` (admin): `create`, `update`, `setLogo`, `rotateSecret`, `disable`, `enable`, `setAdmins`. Each needs a reason and writes one `app.*` audit entry in its transaction.
-- ✅ The client is changed through the plugin's server-side endpoints as the staff member (`appClientIssuer`, `packages/auth/src/registeredApps.ts`, the request's headers). `clientPrivileges` allows `create`, `update` and `rotate`, and `resourcePrivileges` linking to `/api/v1`, only inside `asStaffClientCall` and for a live, enabled account with `apps.manage`. Over HTTP those paths stay off (`CONNECTOR_DISABLED_PATHS`, `SERVER_ONLY`).
+- ✅ Staff change the client through the plugin's server-side endpoints (`appClientIssuer`, `registeredApps.ts`, the request's headers). `clientPrivileges` allows `create`, `update`, `rotate` and `delete` (`issue`'s rollback), and `resourcePrivileges` linking to `/api/v1`, only inside `asStaffClientCall` and for a live, enabled account with `apps.manage`. Over HTTP those paths stay off (`CONNECTOR_DISABLED_PATHS`, `SERVER_ONLY`).
 - ✅ The client: `client_secret_basic`, `authorization_code` with PKCE and rotating refresh tokens, `APP_CLIENT_SCOPES` (identity, `app_groups`, `offline_access`), `skip_consent: false`, linked once to the `/api/v1` resource. Each change writes the whole definition, so **an existing client gains new scopes only when staff save its app's name, home address or redirects**. **Redirects are https only** (`insecureRedirect`; Zod alone allows http).
-- ✅ **The secret is shown once** (`SecretPanel`); only `create` and `rotateSecret` return it. A rotation ends the old one at once.
-- ✅ `issue` runs before the app's transaction (a failed one leaves an unused client retention deletes). `update`, `setDisabled` and `rotate` write on their own connection, last, after the audit.
+- ✅ **The secret is shown once** (`SecretPanel`); only `create` and `rotateSecret` return it. Rotating ends the old one.
+- ✅ `issue` runs before the app's transaction (a failed link deletes its new client). `update`, `setDisabled` and `rotate` write on their own connection, last, after the audit.
 - ✅ Raising `terms_version` deletes the client's `oauth_consent` rows in the same transaction. `disable` turns the client off and revokes its tokens; they stay dead after `enable`.
 
 ## OIDC (`packages/auth/src/connectors.ts`)
@@ -46,7 +46,7 @@ Our other first-party apps sign people in with their Caretook account over **Ope
 - ✅ Tokens: a code exchange naming `/api/v1` gives an access and a refresh token. **`appCallerService.verify` is the only way in:** `verifyAppToken` (must name `/api/v1`), the app on, the account enabled; the person acts as a plain member. Signing out of Caretook ends the access token; `revokeAllForUser` ends both.
 - ✅ `http.ts` (`createAppApiHandler`): JSON, server to server, no cookies or CORS. In order: IP limit, route (404; 405 with `Allow`), token (401, `WWW-Authenticate`), person-and-app limit (429, `Retry-After`), scope (403 `insufficientScope`), input (a non-UUID id 404; 400 naming the field), handler, output through its schema. **Our codes never leave:** `APP_API_ERRORS` maps them to `APP_API_CODES`; a code in neither is a logged 500.
 - ✅ `endpoints.ts`: one table (method, path, access `public`/`token`/`app_groups`, schemas, status, handler) that the handler routes by and `/openapi.json` (3.1, public) describes, limits from `limits.ts`. **v1 only adds**; a breaking change is v2. `GET /me`: `id` (= `sub`), `name`, `email`, `picture`.
-- ✅ `POST /groups/{groupId}/invites`: `userLimit` `inviteEmail` (429); `admin` needs `attested` and two-factor; switch off: 403 `invitesUnavailable`. `DELETE …/invites/{inviteId}`: 204.
+- ✅ `POST /groups/{groupId}/invites`: `userLimit` `inviteEmail` (429), counted (`countUserLimit`) after input, group and two-factor; `admin` needs `attested` and two-factor; switch off: 403 `invitesUnavailable`. `DELETE …/invites/{inviteId}`: 204.
 
 ## Invites (`db/schema/apps/appInvite.ts`, `appInviteService`)
 
