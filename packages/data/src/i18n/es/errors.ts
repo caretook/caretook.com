@@ -140,6 +140,8 @@ export default {
         noConsent: "Antes de unirte, acepta lo que comparte el grupo de cuidado",
         hasRole: "Esa persona ya tiene este rol o uno mayor",
         inCaretook: "Esa persona ya está en el grupo en Caretook: cambia su rol allí",
+        alreadyInGroup:
+          "Ya estás en este grupo de cuidado en Caretook. Pídele a un propietario que cambie tu rol allí.",
       },
       appGroupService: {
         invalid: "Revisa el formulario y vuelve a intentarlo",
