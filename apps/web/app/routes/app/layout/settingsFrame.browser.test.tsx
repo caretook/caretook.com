@@ -226,7 +226,7 @@ describe("an easy role", () => {
       expect(headerLinks()).toEqual([]);
       expect(bar()).toBeNull();
       await userEvent.click(userButton());
-      await expect.poll(menuItems).toEqual(["Settings", "Report a problem", "Sign out"]);
+      await expect.poll(menuItems).toEqual(["Settings", "Help", "Report a problem", "Sign out"]);
     },
   );
 

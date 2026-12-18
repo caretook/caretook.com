@@ -1,15 +1,19 @@
 import { jotHelp } from "@caretook/data/i18n";
+import { ExternalLink } from "lucide-react";
 import { JOT } from "~/components/quick-entry/quickEntryCopy";
-import { BackLink, PageHeader, TabNav } from "~/components/ui";
+import { BackLink, ICON_SM, LINK, PageHeader, TabNav } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useGroup } from "~/lib/app-shell/group";
+import { helpLink } from "~/lib/app-shell/helpLink";
 import { jotMode } from "~/lib/assistant/jotMode";
 import { useLanguage, useText } from "~/lib/i18n/useText";
 
 /**
  * The header of the cheat sheet and the words, the same on both: Back to the
- * timeline, the heading, then the tabs (links, so each page keeps its URL).
- * Where Jot is a plain box there is one page's worth, so no tabs.
+ * timeline, the heading, then the tabs (links, so each page keeps its URL)
+ * and a link to the help site's Jot pages.
+ * Where Jot is a plain box there is one page's worth, so no tabs, and no link:
+ * the help site describes the full Jot.
  */
 export function JotHelpHeader() {
   const t = useText(jotHelp);
@@ -29,7 +33,19 @@ export function JotHelpHeader() {
     <>
       <BackLink to={appUrls.timeline(groupId)} label={t("back")} />
       <PageHeader title={t("title", { jot: JOT })} />
-      {!plain && <TabNav label={t("tabsLabel", { jot: JOT })} tabs={tabs} />}
+      {!plain && (
+        <>
+          <TabNav label={t("tabsLabel", { jot: JOT })} tabs={tabs} />
+          <a
+            {...helpLink("/jot/start/")}
+            data-jot-help-site=""
+            className={`${LINK} inline-flex min-h-11 items-center gap-1 text-sm`}
+          >
+            {t("helpSite", { jot: JOT })}
+            <ExternalLink aria-hidden="true" className={`${ICON_SM} shrink-0`} />
+          </a>
+        </>
+      )}
     </>
   );
 }

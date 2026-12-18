@@ -31,5 +31,7 @@ describe("Jot's help pages in Spanish", () => {
     expect((await about).textContent).toBe(textOf(jotHelp)("plain.about", { jot: "Jot" }));
     expect(document.querySelector("[data-jot-example], [data-jot-line], [data-jot-word]")).toBeNull();
     expect(document.querySelector("main nav")).toBeNull();
+    // The help site describes the full Jot, which this reader doesn't have.
+    expect(document.querySelector("[data-jot-help-site]")).toBeNull();
   });
 });

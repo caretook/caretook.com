@@ -1,9 +1,10 @@
 import type { DeviceRoute } from "../../../../test/device";
 
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { cdp, commands, page, userEvent } from "vitest/browser";
 import { frame } from "@caretook/data/i18n";
 import { toast } from "~/components/ui";
+import { HELP_SITE } from "~/lib/app-shell/helpSite";
 import { THEME_KEY } from "~/lib/app-shell/theme";
 import { textOf } from "~/lib/i18n/text";
 import * as groupSettingsIndex from "~/routes/app/groups/settings/index/route";
@@ -83,6 +84,7 @@ const shown = (el: Element | null) =>
 const devtools = () => cdp() as unknown as { send: (method: string, params: object) => Promise<unknown> };
 
 afterEach(async () => {
+  vi.restoreAllMocks();
   await commands.colorScheme(null);
 });
 
@@ -126,11 +128,11 @@ describe("the user menu", () => {
     await expect.element(page.getByText(TEST_USER.email)).toBeVisible();
     await expect.poll(() => active()?.textContent?.trim()).toBe("Settings");
     await userEvent.keyboard("{ArrowDown}");
-    await expect.poll(() => active()?.textContent?.trim()).toBe("Report a problem");
+    await expect.poll(() => active()?.textContent?.trim()).toBe("Help");
     const items = [...menu.element().querySelectorAll('[role^="menuitem"]')].map((el) =>
       el.textContent?.trim(),
     );
-    expect(items).toEqual(["Settings", "Report a problem", "System", "Light", "Dark", "Sign out"]);
+    expect(items).toEqual(["Settings", "Help", "Report a problem", "System", "Light", "Dark", "Sign out"]);
     expect(items.some((t) => t?.includes(TEST_USER.email))).toBe(false);
     await userEvent.keyboard("{Escape}");
     await expect.element(menu).not.toBeInTheDocument();
@@ -144,6 +146,34 @@ describe("the user menu", () => {
     await expect.element(userButton()).toBeVisible();
     await expect.element(groupButton()).toHaveTextContent("Grandma June");
   });
+
+  test.each([
+    ["full", "caretaker"],
+    ["easy", "easy_helper"],
+  ] as const)(
+    "Help, in the %s menu, opens the help site outside the app; offline it says it needs a connection and opens nothing",
+    async (_mode, role) => {
+      const opened = vi.spyOn(window, "open").mockReturnValue(null);
+      const online = vi.spyOn(Navigator.prototype, "onLine", "get").mockReturnValue(false);
+      const device = await open({ role });
+      const pressHelp = async () => {
+        await userEvent.click(userButton());
+        await userEvent.click(page.getByRole("menuitem", { name: textOf(frame)("account.help") }));
+      };
+      await pressHelp();
+      await expect.element(page.getByText(textOf(frame)("helpOffline"))).toBeVisible();
+      expect(opened).not.toHaveBeenCalled();
+
+      online.mockReturnValue(true);
+      await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
+      await pressHelp();
+      await expect.poll(() => opened.mock.calls.length).toBe(1);
+      const [url, target] = opened.mock.calls[0]!;
+      expect(new URL(String(url)).origin).toBe(HELP_SITE);
+      expect(target).toBe("_blank");
+      expect(device.location()).toBe(timelineUrl());
+    },
+  );
 });
 
 describe("the theme", () => {

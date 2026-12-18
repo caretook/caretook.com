@@ -1,10 +1,33 @@
+import type { AnchorHTMLAttributes, ReactNode } from "react";
 import type { SettingsItem } from "~/lib/app-shell/settingsNav";
 
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, ExternalLink } from "lucide-react";
 import { useEffect } from "react";
 import { Link, Outlet, useLocation, useNavigate, useNavigation } from "react-router";
 import { BackLink, Page, TITLE_PAGE } from "~/components/ui";
 import { isSettingsList, SETTINGS_WIDE_QUERY, settingsCurrent } from "~/lib/app-shell/settingsNav";
+
+/** A row after the subpages that leaves the app: never a subpage, so never current. */
+export type SettingsOutsideLink = Omit<SettingsItem, "path"> & {
+  link: Pick<AnchorHTMLAttributes<HTMLAnchorElement>, "href" | "target" | "rel" | "onClick">;
+};
+
+const ROW = "flex items-center gap-3 px-4 py-3 md:rounded-field md:px-3 md:py-2";
+
+/** A row's icon, label and phone-only description, then its `end` mark. */
+function RowContent({ item, end }: { item: Omit<SettingsItem, "path">; end: ReactNode }) {
+  const Icon = item.icon;
+  return (
+    <>
+      <Icon aria-hidden="true" className="text-base-content/70 size-5 shrink-0 md:size-4" />
+      <span className="min-w-0 flex-1">
+        <span className="block">{item.label}</span>
+        <span className="text-base-content/70 block text-sm font-normal md:hidden">{item.description}</span>
+      </span>
+      {end}
+    </>
+  );
+}
 
 /**
  * A settings area: its list of subpages and the open subpage (the `Outlet`).
@@ -15,6 +38,9 @@ import { isSettingsList, SETTINGS_WIDE_QUERY, settingsCurrent } from "~/lib/app-
  *   the open subpage, and the list's own page opens the first subpage
  *   (`isWideSettings` in the index's loader, and `useWideSettingsRedirect`
  *   here when the window widens on the list).
+ *
+ * `outside` adds rows after the subpages that leave the app (an outside-link
+ * mark in place of the chevron); they are never current or opened first.
  *
  * The current item has `aria-current="page"`. One nav serves both widths, so
  * screen readers meet it once. A tap responds at once, before the subpage's
@@ -27,10 +53,12 @@ export function SettingsFrame({
   title,
   listPath,
   items,
+  outside = [],
 }: {
   title: string;
   listPath: string;
   items: readonly SettingsItem[];
+  outside?: readonly SettingsOutsideLink[];
 }) {
   const { pathname } = useLocation();
   const navigation = useNavigation();
@@ -53,7 +81,6 @@ export function SettingsFrame({
           {items.map((item) => {
             const current = settingsCurrent(item, target);
             const pending = target !== pathname && current === "page";
-            const Icon = item.icon;
             return (
               <li key={item.id}>
                 <Link
@@ -62,29 +89,35 @@ export function SettingsFrame({
                   aria-busy={pending || undefined}
                   data-settings-item={item.id}
                   data-pending={pending || undefined}
-                  className={`flex items-center gap-3 px-4 py-3 md:rounded-field md:px-3 md:py-2 ${
-                    current ? "md:bg-base-200 font-semibold" : "md:hover:bg-base-200"
-                  }`}
+                  className={`${ROW} ${current ? "md:bg-base-200 font-semibold" : "md:hover:bg-base-200"}`}
                 >
-                  <Icon aria-hidden="true" className="text-base-content/70 size-5 shrink-0 md:size-4" />
-                  <span className="min-w-0 flex-1">
-                    <span className="block">{item.label}</span>
-                    <span className="text-base-content/70 block text-sm font-normal md:hidden">
-                      {item.description}
-                    </span>
-                  </span>
-                  {pending ? (
-                    <span
-                      aria-hidden="true"
-                      className="loading loading-spinner loading-xs text-base-content/60"
-                    />
-                  ) : (
-                    <ChevronRight aria-hidden="true" className="text-base-content/50 size-4 md:hidden" />
-                  )}
+                  <RowContent
+                    item={item}
+                    end={
+                      pending ? (
+                        <span
+                          aria-hidden="true"
+                          className="loading loading-spinner loading-xs text-base-content/60"
+                        />
+                      ) : (
+                        <ChevronRight aria-hidden="true" className="text-base-content/50 size-4 md:hidden" />
+                      )
+                    }
+                  />
                 </Link>
               </li>
             );
           })}
+          {outside.map((item) => (
+            <li key={item.id}>
+              <a {...item.link} data-settings-outside={item.id} className={`${ROW} md:hover:bg-base-200`}>
+                <RowContent
+                  item={item}
+                  end={<ExternalLink aria-hidden="true" className="text-base-content/50 size-4 shrink-0" />}
+                />
+              </a>
+            </li>
+          ))}
         </ul>
       </nav>
       {!atList && (

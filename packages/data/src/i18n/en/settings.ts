@@ -20,6 +20,8 @@ export const settings = defineNamespace("settings", {
     },
     flags: { label: "Flags", description: "Turn unfinished features on or off on this device, for testing" },
   },
+  // The list's last row: the help site (in English), outside the app.
+  helpSite: { label: "Help", description: "Guides to using Caretook, on our help site" },
   // The Flags page: each unfinished feature's switch for this device.
   flags: {
     help: "Unfinished features are on by default here. Switch one off to see the app without it. This is kept on this device only.",
