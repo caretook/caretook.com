@@ -24,7 +24,7 @@
 - **A main page's add control is the header's `+`** (`PageHeader` `add`, writers); others left of it.
 - **Motion:** `--motion-fast` (120 ms), `--motion` (240 ms), one ease-out, under `prefers-reduced-motion: no-preference`; buttons fade and press to 0.97. Overlays fade on `--motion` (popovers `motion-overlay`); tooltips don't. Tests: reduced motion per file (`cdp()`), else a tenth (`setup.ts`; real: `realMotion()`).
 - 🟡 **A row that opens on tap has no link in its text** (a viewer's name may stay one); anything else tappable in it looks like a control.
-- **Forms:** 🟡 logging sheets: compact, required fields first; set-up forms: commonest first, record links on the first screen. 🟡 One Tags row everywhere, held until an add's first save.
+- **Forms:** logging sheets: compact, required fields first; set-up forms: commonest first, record links on the first screen. 🟡 One Tags row everywhere, held until an add's first save.
 - **Size:** route ~100 lines, component 150.
 - **Settings pages:** `SettingsPage` (`offlineNotice`), `SettingsCard`, `SettingsFrame`, `SaveRow`.
 - **Light pages** (sign-in, account forms, `/connect`, marketing) import `~/components/ui/plain`, not `~/components/ui` ([ui-kit](ui-kit.md)).

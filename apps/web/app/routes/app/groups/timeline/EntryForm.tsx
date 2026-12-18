@@ -117,11 +117,23 @@ export function EntryForm({
     filled ? storedReadings.map((r) => r.type) : initialVitalType ? [initialVitalType] : [],
   );
 
+  // Symptom's and nutrition's own fields place it among themselves; the rest take it after theirs.
+  const when = (
+    <DateTimeField
+      name="occurredAt"
+      label={t("fields.when")}
+      required
+      defaultValue={filled?.occurredAt ?? initialAt ?? undefined}
+      max={latest}
+      error={issueFor("occurredAt")}
+    />
+  );
+
   return (
     <Form
       method="post"
       ref={formRef}
-      className="space-y-4 pt-2"
+      className="space-y-2 pt-2"
       noValidate
       onSubmit={submitOnce(kind === "symptom" ? symptomGate.onSubmit : undefined)}
       onInput={symptomGate.onInput}
@@ -150,6 +162,7 @@ export function EntryForm({
           storedTitle={filled?.title}
           units={units}
           issues={issues}
+          when={when}
         />
       )}
 
@@ -167,6 +180,7 @@ export function EntryForm({
           resetKey={resetKey}
           stored={isSymptomDetails(filled?.details) ? filled.details : undefined}
           nameError={issueFor("details.name", "details")}
+          when={when}
         />
       )}
 
@@ -179,37 +193,28 @@ export function EntryForm({
         />
       )}
 
-      <div className="border-base-300 space-y-2 border-t pt-2">
-        <DateTimeField
-          name="occurredAt"
-          label={t("fields.when")}
-          required
-          defaultValue={filled?.occurredAt ?? initialAt ?? undefined}
-          max={latest}
-          error={issueFor("occurredAt")}
-        />
+      {(kind === "vital" || (kind === "symptom" && easy)) && when}
 
-        {!easy && (
-          <Field label={t("fields.notes")} kind="textarea" error={issueFor("body")}>
-            {(control) => (
-              <textarea
-                {...control}
-                name="body"
-                rows={2}
-                maxLength={TIMELINE_LIMITS.body}
-                defaultValue={filled?.body ?? ""}
-              />
-            )}
-          </Field>
-        )}
+      {!easy && (
+        <Field label={t("fields.notes")} kind="textarea" error={issueFor("body")}>
+          {(control) => (
+            <textarea
+              {...control}
+              name="body"
+              rows={2}
+              maxLength={TIMELINE_LIMITS.body}
+              defaultValue={filled?.body ?? ""}
+            />
+          )}
+        </Field>
+      )}
 
-        {!entry && kind === "symptom" && !onDemo() && <NewEntryFiles key={resetKey} busy={busy} />}
-      </div>
+      {!entry && kind === "symptom" && !onDemo() && <NewEntryFiles key={resetKey} busy={busy} />}
 
       {result && !result.ok && !issues.length && <Message tone="error">{result.error}</Message>}
 
       <FormFooter
-        className="border-base-300 border-t"
+        className="border-base-300 mt-2 border-t"
         submitLabel={
           entry
             ? t("actions.saveChanges")
