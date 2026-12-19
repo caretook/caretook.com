@@ -5,10 +5,10 @@ import type { PlanField } from "./detailsFormData";
 import { labelWords, profilePages, type Words } from "@caretook/data/i18n";
 import { insuranceRank } from "@caretook/data/labels/profiles";
 import { DETAILS_LIMITS, INSURANCE_RANKS, PROVIDER_LIMITS } from "@caretook/data/schema";
-import { Plus, X } from "lucide-react";
+import { X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useFetcher } from "react-router";
-import { Button, ChoiceGroup, Field, IconButton } from "~/components/ui";
+import { ADD_ROW_LOOK, AddRow, Button, ChoiceGroup, Field, IconButton } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { plansByRank } from "~/lib/profiles/recipientDetails";
@@ -79,23 +79,23 @@ export function InsuranceForm({
           />
         ))}
       </ul>
-      <div className="flex items-center gap-2">
-        <Button
-          variant="ghost"
-          size="sm"
-          icon={Plus}
-          disabled={full}
-          onClick={() => setRows((all) => [...all, planRow(null, nextRank(all.map((r) => r.rank)))])}
-          data-add-plan=""
-        >
-          {t("insurance.add")}
-        </Button>
-        {full && (
-          <span className="text-muted text-sm">
-            {t("insurance.most", { limit: DETAILS_LIMITS.insurance })}
-          </span>
-        )}
-      </div>
+      <AddRow ruled={rows.length > 0}>
+        <div className="flex items-center gap-2">
+          <Button
+            {...ADD_ROW_LOOK}
+            disabled={full}
+            onClick={() => setRows((all) => [...all, planRow(null, nextRank(all.map((r) => r.rank)))])}
+            data-add-plan=""
+          >
+            {t("insurance.add")}
+          </Button>
+          {full && (
+            <span className="text-muted text-sm">
+              {t("insurance.most", { limit: DETAILS_LIMITS.insurance })}
+            </span>
+          )}
+        </div>
+      </AddRow>
       {listError && (
         <p className="text-error-ink text-sm" data-plans-error="">
           {listError}

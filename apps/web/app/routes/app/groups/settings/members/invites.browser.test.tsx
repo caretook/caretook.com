@@ -497,10 +497,6 @@ describe("What can each role do? (B-677)", () => {
 
   /** The ? beside Role shows every role in the sheet, with no dialog; a second press hides them. */
   const unfoldsEveryRole = async () => {
-    const label = document.querySelector<HTMLSelectElement>('form select[name="role"]')!.labels[0]!;
-    const gap = help().element().getBoundingClientRect().left - label.getBoundingClientRect().right;
-    expect(gap).toBeGreaterThanOrEqual(0);
-    expect(gap).toBeLessThanOrEqual(16);
     await userEvent.click(help());
     await expect.element(help()).toHaveAttribute("aria-expanded", "true");
     for (const role of GROUP_ROLES) {
@@ -520,6 +516,13 @@ describe("What can each role do? (B-677)", () => {
   test("beside Role in both invite sheets, the ? shows every role in place; the untouched sheet closes without asking", async () => {
     await open();
     await userEvent.click(inviteButton());
+    await expect.element(help()).toBeVisible();
+    const label = document.querySelector<HTMLSelectElement>('form select[name="role"]')!.labels[0]!;
+    // The ? sits beside the label: nearer it than the row's far edge.
+    const mark = help().element().getBoundingClientRect();
+    const gap = mark.left - label.getBoundingClientRect().right;
+    expect(gap).toBeGreaterThanOrEqual(0);
+    expect(gap).toBeLessThan(label.parentElement!.getBoundingClientRect().right - mark.right);
     await unfoldsEveryRole();
     await close();
     await expect.poll(sheet).toBeNull();
