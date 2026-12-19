@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import { beforeAll, describe, expect, it } from "vitest";
 import { createWorld, ok, system } from "../../test/fixtures";
 import { racing } from "../../test/racing";
+import { SYSTEM_USER } from "../constants";
 import { getDb } from "../db";
 import {
   careGroupMemberSchema,
@@ -321,6 +322,60 @@ describe("a role renamed while a device was offline", () => {
     expect(await w.rowsOf(other.id)).toEqual([kept]);
     // A replay of the removal.
     expect(ok(await entryMemberService.unlink(w.u.caretaker.ctx, id)).ids).toEqual([]);
+  });
+});
+
+describe("an Undo of a fill others made too", () => {
+  /** An event whose driver the owner, the admin and the caretaker each filled, in that order. */
+  const filledByThree = async () => {
+    const w = await setup();
+    const entry = await w.add("event");
+    const fill = { entryId: entry.id, role: "driver" as const, userId: w.u.viewer.user.id };
+    const id = entryMemberId(entry.id, "driver", fill.userId);
+    for (const who of [w.u.owner, w.u.admin, w.u.caretaker]) ok(await w.link(who, fill));
+    const undo = async (who: { ctx: typeof w.u.owner.ctx }) =>
+      ok(await entryMemberService.undoFill(who.ctx, id));
+    return { w, entry, fill, id, undo };
+  };
+
+  it("leaves the member on while a third filler's fill stands", async () => {
+    const { w, entry, id, undo } = await filledByThree();
+    await undo(w.u.owner);
+    expect(await w.rowsOf(entry.id)).toMatchObject([
+      { id, createdBy: SYSTEM_USER.id, updatedBy: SYSTEM_USER.id },
+    ]);
+    await undo(w.u.caretaker);
+    expect(await w.rowsOf(entry.id)).toMatchObject([{ id }]);
+    // Taking them out, not an Undo, takes out every fill.
+    ok(await entryMemberService.unlink(w.u.admin.ctx, id));
+    expect(await w.rowsOf(entry.id)).toEqual([]);
+  });
+
+  it("leaves the first filler's when the second's upload is replayed and the other two undo", async () => {
+    const { w, entry, fill, id, undo } = await filledByThree();
+    ok(await w.link(w.u.admin, fill));
+    await undo(w.u.admin);
+    await undo(w.u.caretaker);
+    expect(await w.rowsOf(entry.id)).toMatchObject([
+      { id, createdBy: w.u.owner.user.id, updatedBy: SYSTEM_USER.id },
+    ]);
+  });
+
+  it("checks the others' fills when the role was renamed while the Undo's device was offline", async () => {
+    const w = await setup();
+    const { groupId } = w;
+    const role = ok(await groupRoleService.add(w.u.owner.ctx, { groupId, name: "Chauffeur" }))!;
+    ok(await groupRoleService.rename(w.u.owner.ctx, { id: role.id, groupId, name: "Ride" }));
+    const offline = customRole(groupRoleId(groupId, "Ride"));
+    const entry = await w.add("event");
+    const userId = w.u.viewer.user.id;
+    const stored = ok(await w.link(w.u.owner, { entryId: entry.id, role: customRole(role.id), userId }))!;
+    // The caretaker's device filled them too, offline, under the id the new name derives.
+    const id = entryMemberId(entry.id, offline, userId);
+    ok(await w.link(w.u.caretaker, { id, entryId: entry.id, role: offline, userId }));
+    ok(await entryMemberService.undoFill(w.u.caretaker.ctx, id));
+    const owners = w.u.owner.user.id;
+    expect(await w.rowsOf(entry.id)).toMatchObject([{ id: stored.id, createdBy: owners, updatedBy: owners }]);
   });
 });
 

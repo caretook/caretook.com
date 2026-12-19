@@ -2,6 +2,7 @@ import { common, frame, tags as tagText } from "@caretook/data/i18n";
 import { afterEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { clearRecentActions, recentActions } from "~/lib/app-shell/recentActions";
+import { reactivateCondition } from "~/lib/profiles/conditions.sync";
 import * as tagSettings from "~/routes/app/groups/settings/tags/route";
 import { renderWithDevice } from "../../../../../../../test/device";
 import { allergy, condition, TEST_GROUP, tag } from "../../../../../../../test/fixtures";
@@ -106,6 +107,80 @@ describe("a condition's edit", () => {
     await expect.poll(SHEET).toBeNull();
     await device.settle();
     expect(labels()).toEqual([]);
+  });
+
+  describe("of a past one's end", () => {
+    const PNEUMONIA = condition({
+      name: "Pneumonia",
+      status: "resolved",
+      sinceYear: 2018,
+      endYear: 2020,
+      endMonth: 5,
+      note: "Two weeks in bed",
+    });
+    const field = (name: string) => FORM()?.querySelector<HTMLInputElement>(`[name="${name}"]`);
+    const content = async (device: Device) =>
+      (
+        await device.query("SELECT status, end_year, end_month, note FROM recipient_condition WHERE id = ?", [
+          PNEUMONIA.id,
+        ])
+      )[0];
+    const saveEdit = async (fields: Record<string, string>) => {
+      const device = await openProfile({
+        url: `${PROFILE_URL}/conditions/${PNEUMONIA.id}/edit`,
+        fixtures: [PNEUMONIA],
+      });
+      for (const [name, value] of Object.entries(fields))
+        await userEvent.fill(await found(() => field(name)), value);
+      await userEvent.click(page.getByRole("button", { name: "Save" }));
+      await expect.poll(SHEET).toBeNull();
+      await expect.element(undo(savedAs("Pneumonia"))).toBeVisible();
+      return device;
+    };
+    const pressUndo = async () => {
+      await userEvent.click(undo(savedAs("Pneumonia")));
+      await expect.poll(labels).toEqual([]);
+      await expect.element(toast(savedAs("Pneumonia"))).not.toBeInTheDocument();
+      expect(toast(frame.text.undoFailed).query()).toBeNull();
+    };
+
+    test("while it's still past, Undo puts the old end back", async () => {
+      const device = await saveEdit({ endYear: "2021", note: "Back at home" });
+      expect(await content(device)).toEqual({
+        status: "resolved",
+        end_year: 2021,
+        end_month: 5,
+        note: "Back at home",
+      });
+      await pressUndo();
+      expect(await content(device)).toEqual({
+        status: "resolved",
+        end_year: 2020,
+        end_month: 5,
+        note: "Two weeks in bed",
+      });
+    });
+
+    test("once it's active again, Undo puts the rest back and leaves it active with no end", async () => {
+      const device = await saveEdit({ endYear: "2021", note: "Back at home" });
+      expect(await reactivateCondition(device.db, PNEUMONIA.id)).toMatchObject({ ok: true });
+      await pressUndo();
+      expect(await content(device)).toEqual({
+        status: "active",
+        end_year: null,
+        end_month: null,
+        note: "Two weeks in bed",
+      });
+    });
+
+    test("once it's active again, Undo of the end alone writes nothing and doesn't fail", async () => {
+      const device = await saveEdit({ endYear: "2021" });
+      expect(await reactivateCondition(device.db, PNEUMONIA.id)).toMatchObject({ ok: true });
+      const queued = (await device.queued()).length;
+      await pressUndo();
+      expect(await device.queued()).toHaveLength(queued);
+      expect(await content(device)).toMatchObject({ status: "active", end_year: null, end_month: null });
+    });
   });
 });
 
