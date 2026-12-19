@@ -1,3 +1,5 @@
+import type { Tx } from "../../db";
+
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
@@ -31,8 +33,8 @@ const addKeys = async (groupId: string, externalIds: string[]) => {
 const todoKeys = (...externalIds: string[]) =>
   externalIds.map((externalId) => ({ kind: "todo" as const, externalId }));
 
-const idsOf = async (importId: string) =>
-  ok(await connectorImportKeyModel.keysOfImport(importId, getDb())).map((k) => k.externalId);
+const idsOf = async (importId: string, tx: Tx) =>
+  ok(await connectorImportKeyModel.keysOfImport(importId, tx)).map((k) => k.externalId);
 
 describe("connector imports", () => {
   it("list the keys tied to an import for it alone, in its own group, until removed", async () => {
@@ -50,20 +52,22 @@ describe("connector imports", () => {
       }),
     );
 
-    ok(await connectorImportKeyModel.setImport(first.id, todoKeys("a", "b"), getDb()));
-    ok(await connectorImportKeyModel.setImport(second.id, todoKeys("c"), getDb()));
-    ok(await connectorImportKeyModel.setImport(second.id, [], getDb()));
+    await withTransaction(async (tx) => {
+      ok(await connectorImportKeyModel.setImport(first.id, todoKeys("a", "b"), tx));
+      ok(await connectorImportKeyModel.setImport(second.id, todoKeys("c"), tx));
+      ok(await connectorImportKeyModel.setImport(second.id, [], tx));
 
-    const keys = ok(await connectorImportKeyModel.keysOfImport(first.id, getDb()));
-    expect(keys.map((k) => [k.kind, k.externalId])).toEqual([
-      ["todo", "a"],
-      ["todo", "b"],
-    ]);
-    expect(await idsOf(second.id)).toEqual(["c"]);
+      const keys = ok(await connectorImportKeyModel.keysOfImport(first.id, tx));
+      expect(keys.map((k) => [k.kind, k.externalId])).toEqual([
+        ["todo", "a"],
+        ["todo", "b"],
+      ]);
+      expect(await idsOf(second.id, tx)).toEqual(["c"]);
 
-    ok(await connectorImportKeyModel.removeKeys([keys[0]!.id], getDb()));
-    expect(await idsOf(first.id)).toEqual(["b"]);
-    expect(ok(await connectorImportKeyModel.findKeys(other.groupId, ["a"], getDb()))).toHaveLength(1);
+      ok(await connectorImportKeyModel.removeKeys([keys[0]!.id], tx));
+      expect(await idsOf(first.id, tx)).toEqual(["b"]);
+      expect(ok(await connectorImportKeyModel.findKeys(other.groupId, ["a"], tx))).toHaveLength(1);
+    });
   });
 
   it("lock an import only for its own group", async () => {
@@ -85,7 +89,7 @@ describe("connector imports", () => {
     const { groupId, group, u } = await createWorld({ members: [] });
     const { id } = await addImport(groupId, u.owner.user.id);
     await addKeys(groupId, ["a", "untied"]);
-    ok(await connectorImportKeyModel.setImport(id, todoKeys("a"), getDb()));
+    ok(await withTransaction((tx) => connectorImportKeyModel.setImport(id, todoKeys("a"), tx)));
 
     ok(await careGroupService.remove(u.owner.ctx, { groupId, confirmName: group.name }));
 
