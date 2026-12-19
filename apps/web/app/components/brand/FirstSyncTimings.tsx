@@ -37,7 +37,11 @@ const watchTimings = (show: (line: string | null) => void) => {
   };
   const askWorker = async () => {
     if (!("serviceWorker" in navigator)) return void (worker = "none");
-    worker = workerState(await navigator.serviceWorker.getRegistration());
+    try {
+      worker = workerState(await navigator.serviceWorker.getRegistration());
+    } catch {
+      worker = "failed";
+    }
   };
 
   const refresh = () => {
@@ -56,7 +60,7 @@ const watchTimings = (show: (line: string | null) => void) => {
       }),
     );
     if (db && database.state !== "asked") void askDatabase();
-    askWorker().catch(() => undefined);
+    void askWorker();
   };
   refresh();
   const timer = setInterval(refresh, REFRESH_MS);
