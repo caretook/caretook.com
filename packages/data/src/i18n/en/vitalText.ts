@@ -7,6 +7,16 @@ export const vitalText = defineNamespace("vitalText", {
     bristol: "{{vital}} type {{type}}",
     notMeasured: "{{vital}} (not measured)",
   },
+  lab: {
+    low: "Low",
+    high: "High",
+    abnormal: "Abnormal",
+    range: "Normal range {{low}} to {{high}}",
+    rangeFrom: "Normal range {{low}} or more",
+    rangeUpTo: "Normal range up to {{high}}",
+    rangeWords: "Normal range {{range}}",
+    more: "+{{count}} more",
+  },
   when: {
     now: "Now",
     allDay: "{{day}} · All day",

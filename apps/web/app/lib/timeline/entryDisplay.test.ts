@@ -1,7 +1,9 @@
+import { wordsOf } from "@caretook/data/i18n";
+import { serverText } from "@caretook/data/i18n/server";
 import { describe, expect, test } from "vitest";
 
 import { ACCENTS } from "../../components/ui/accents";
-import { conditionChangeRow, KIND_META, removedChangeText, TODO_CHIP } from "./entryDisplay";
+import { conditionChangeRow, entrySummary, KIND_META, removedChangeText, TODO_CHIP } from "./entryDisplay";
 
 describe("KIND_META's colours", () => {
   test("every kind has an accent or neutral, and a look", () => {
@@ -50,5 +52,32 @@ describe("removed names", () => {
     expect(conditionChangeRow({ conditionId: C, change: "edited" } as never).heading).toBe(
       "Removed condition changed",
     );
+  });
+});
+
+describe("a lab report's row", () => {
+  const units = {} as never;
+  const report = (results: object[] | null) =>
+    ({ kind: "labResults", details: results && { results }, title: null, body: null }) as never;
+  const named = (...names: string[]) => names.map((name, i) => ({ name, value: i + 1 }));
+
+  test("shows flagged values first, four in all, and counts the rest", () => {
+    const results: object[] = named("A", "B", "C", "D", "E", "F");
+    // Flagged by its range alone, as most are.
+    results[4] = { name: "E", value: 5, high: 4 };
+    const { readings } = entrySummary(report(results), units);
+    expect(readings.map((line) => line.split(" ")[0])).toEqual(["E", "A", "B", "C", "+2"]);
+  });
+
+  test("four values need no more line, and none give no lines", () => {
+    expect(entrySummary(report(named("A", "B", "C", "D")), units).readings).toHaveLength(4);
+    expect(entrySummary(report(null), units).readings).toEqual([]);
+  });
+
+  test("Spanish writes its own decimals and flag words", () => {
+    // A device whose Spanish writes a decimal comma; the default locale writes a point.
+    const words = wordsOf(serverText("es", { throwOnMissing: true }), "es", "es-ES");
+    const results = [{ name: "Potasio", value: 4.1, low: 5 }];
+    expect(entrySummary(report(results), units, words).readings).toEqual(["Potasio 4,1, Bajo"]);
   });
 });
