@@ -47,7 +47,7 @@ describe("a typed number", () => {
 });
 
 describe("the report's values", () => {
-  const MESSAGES = { thousands: "thousands", notNumber: "not a number" };
+  const MESSAGES = { thousands: "thousands", notNumber: "not a number", generic: "generic" };
   const read = (stored: LabResult[], edit: Partial<ReturnType<typeof resultBlock>["draft"]>, marks = EN) =>
     readResults(
       stored.map((result, key) => {
@@ -82,5 +82,19 @@ describe("the report's values", () => {
       low: "not a number",
       high: "thousands",
     });
+  });
+
+  it("refuses the list, on no field, for a stored field it doesn't know, in an edited value or another", () => {
+    const newer = { name: "Potassium", value: 4.1, method: "ISE" } as LabResult;
+    const sodium: LabResult = { name: "Sodium", value: 140 };
+    for (const stored of [
+      [sodium, newer],
+      [newer, sodium],
+    ])
+      expect(read(stored, { unit: "mmol/L" })).toEqual({
+        ok: false,
+        errors: new Map(),
+        listError: "generic",
+      });
   });
 });
