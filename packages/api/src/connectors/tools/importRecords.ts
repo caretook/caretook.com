@@ -402,6 +402,10 @@ export const importRecords = defineTool({
     // What log_dose warned of as it added each dose.
     const warned = new Map<Item, string[]>();
     const answers = await connectorImportService.importEach(asMember(ctx), ctx.groupId, items, {
+      onStart: () => {
+        repeats.clear();
+        warned.clear();
+      },
       write: async (txCtx, item, idOf) => {
         const kind = KINDS[item.kind];
         const input = linkedInput(item, idOf);

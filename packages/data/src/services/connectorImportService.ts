@@ -3,7 +3,7 @@ import type { AppError } from "../errors";
 import type { ServiceContext } from "./types";
 
 import { isWriterRole, SYSTEM_USER } from "../constants";
-import { isUniqueRefusal, withTransaction } from "../db";
+import { isClash, isUniqueRefusal, withTransaction } from "../db";
 import { atIndex, isError, newError } from "../errors";
 import { careGroupMemberModel, connectorImportKeyModel } from "../models";
 import { rejectError } from "../permissions";
@@ -48,6 +48,11 @@ export type ImportAnswer = {
 
 export type ImportOptions<T extends ImportItem> = {
   /**
+   * Called as each try starts, the first one too: an import that clashed with
+   * another runs again, and what `write` noted in the undone try no longer holds.
+   */
+  onStart?: () => void;
+  /**
    * Add one record in `txCtx` (a savepoint of the import); an error refuses it alone.
    * `idOf` is the record a key names, of those stored before and so far in this
    * import (live or not), or undefined: among the item's `links`, or the import's own.
@@ -82,21 +87,15 @@ const rankOf = (kind: ConnectorImportKind) => {
 
 const compareText = (x: string, y: string) => (x < y ? -1 : x > y ? 1 : 0);
 
-/**
- * Import `items` into `groupId` as the member in `ctx`, in one transaction.
- * Refused as a whole (`meta.index` null) unless the member may write there.
- * Returns one answer per item, in order: `added` (written, key stored),
- * `alreadyThere` (a known key, or the writer's own duplicate, or a key a
- * racing run stored first; `deleted` when its record is gone) or `refused`
- * (the writer's error, `meta.index` the item's index; nothing kept).
- */
-export const importEach = <T extends ImportItem>(
+/** One try of `importEach`: its whole transaction, keeping nothing outside it. */
+const tryImport = <T extends ImportItem>(
   ctx: ServiceContext,
   groupId: string,
   items: readonly T[],
-  { write, isLive }: ImportOptions<T>,
+  { onStart, write, isLive }: ImportOptions<T>,
 ): Promise<ImportAnswer[] | AppError> =>
   withTransaction(async (tx) => {
+    onStart?.();
     if (!ctx.authUser) return atIndex(rejectError(ctx.authUser), null);
     const role = await careGroupMemberModel.getRole(groupId, ctx.authUser.id, { tx });
     if (isError(role)) return role;
@@ -206,3 +205,26 @@ export const importEach = <T extends ImportItem>(
     }
     return answers;
   }, ctx);
+
+/**
+ * Import `items` into `groupId` as the member in `ctx`, in one transaction.
+ * Refused as a whole (`meta.index` null) unless the member may write there.
+ * Returns one answer per item, in order: `added` (written, key stored),
+ * `alreadyThere` (a known key, or the writer's own duplicate, or a key a
+ * racing run stored first; `deleted` when its record is gone) or `refused`
+ * (the writer's error, `meta.index` the item's index; nothing kept).
+ *
+ * Overlapping imports can still take each other's keys in opposite orders (one
+ * names a record by key, the other by id, which moves the records naming it):
+ * the one Postgres stops is run once more, from the start. Not in a caller's
+ * transaction, whose own locks may be what clashed.
+ */
+export const importEach = async <T extends ImportItem>(
+  ctx: ServiceContext,
+  groupId: string,
+  items: readonly T[],
+  options: ImportOptions<T>,
+): Promise<ImportAnswer[] | AppError> => {
+  const res = await tryImport(ctx, groupId, items, options);
+  return !ctx.tx && isClash(res) ? tryImport(ctx, groupId, items, options) : res;
+};
