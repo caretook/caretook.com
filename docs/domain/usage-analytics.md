@@ -10,6 +10,14 @@ First-party counts of what people do in the app (pages opened, Jot's funnel), re
 - **Tests** don't `vi.mock` `lib/usage-analytics/usage` (the test setup already imports it): start the real recorder and read its `localStorage` queue, filtered to the events under test.
 - **The report** (`admin.usage.summary`, staff with `usage.read`; `usageReportService.summary`): for 7, 30 or 90 days, active people and groups, by day, by event, by screen, and Jot's funnel. The page is `/admin/usage` ([admin](admin.md)).
 
+## Website counts
+
+Daily totals of the public pages' views, on for production builds whatever the flag says. They hold nothing about a visitor: no address, browser, id, cookie, device storage or full referrer is stored or logged.
+
+- **The table** (`page_view_count`, `db/schema/admin/pageViewCount.ts`): views per UTC day, page, language and source. A source is `none` (not an arrival), `unknown`, `other` or a host name.
+- **The service** (`pageCountService`): `record` counts one view (a day keeps at most `PAGE_COUNT_HOSTS_MAX` host names, the rest are `other`); `summary` is the report, staff with `usage.read`.
+- **The report** (`admin.usage.website`, the same periods as `summary`): views and arrivals, by day, by page and language, and the sources that sent the most. The Usage page shows it above the app's tables, also when the app has no usage.
+
 ## Adding an event
 
 1. Add it and its fields to `USAGE_EVENT_FIELDS` (kinds, enums, buckets; nothing typed by a person).

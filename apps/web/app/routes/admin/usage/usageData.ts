@@ -8,10 +8,12 @@ import { USAGE_REPORT_DAYS } from "@caretook/data/domain";
 // stub). No server imports, so the tests can run it.
 
 export type UsageSummary = ApiOutputs["admin"]["usage"]["summary"];
+export type WebsiteCounts = ApiOutputs["admin"]["usage"]["website"];
 
 /** The slice of `admin.usage` the page uses. */
 export type UsageApi = {
   summary: (input: { days: UsageReportDays }) => Promise<UsageSummary>;
+  website: (input: { days: UsageReportDays }) => Promise<WebsiteCounts>;
 };
 
 /** The period `?days=` asks for; 30 when it names none of the report's periods. */
@@ -22,7 +24,8 @@ export const parseUsageDays = (search: string): UsageReportDays => {
 
 export const loadUsage = async (url: URL, api: UsageApi) => {
   const days = parseUsageDays(url.search);
-  return { days, summary: await api.summary({ days }) };
+  const [summary, website] = await Promise.all([api.summary({ days }), api.website({ days })]);
+  return { days, summary, website };
 };
 
 export type UsageData = Awaited<ReturnType<typeof loadUsage>>;
