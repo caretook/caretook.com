@@ -6,6 +6,7 @@ import { cdp, page, userEvent } from "vitest/browser";
 import { renderInRouter } from "../../../test/device";
 import { found } from "../../../test/found";
 import { pickTime } from "../../../test/timeSelect";
+import { DateTimeField } from "./date";
 import { ChoiceDialog, ConfirmDialog, Sheet, TimeSelect } from "./index";
 import { OWN_CHANGE_MS } from "./useSheetChanges";
 
@@ -175,6 +176,90 @@ describe("what counts as a change", () => {
       .toBe("From another device");
     await userEvent.keyboard("{Escape}");
     await expect.poll(location).toBe("/");
+  });
+});
+
+describe("a date field that remounts (B-3010)", () => {
+  const START = "2027-06-09T17:00:00.000Z";
+  const LATER = "2027-06-10T18:30:00.000Z";
+
+  /** Two date fields; a press remounts the first, at a later value or at its start. */
+  function Dates({ named }: { named: boolean }) {
+    const { pathname } = useLocation();
+    const navigate = useNavigate();
+    const [first, setFirst] = useState({ at: START, version: 0 });
+    const remountAt = (at: string) => setFirst(({ version }) => ({ at, version: version + 1 }));
+    return (
+      <>
+        <Link to="/sheet">Open the sheet</Link>
+        {pathname === "/sheet" && (
+          <Sheet guardChanges isOpen onOpenChange={(open) => !open && void navigate("/")} title="Edit">
+            <DateTimeField
+              key={first.version}
+              label="Starts"
+              name={named ? "starts" : undefined}
+              defaultValue={first.at}
+            />
+            <DateTimeField label="Ends" name={named ? "ends" : undefined} defaultValue={START} />
+            <button type="button" onClick={() => remountAt(LATER)}>
+              Later
+            </button>
+            <button type="button" onClick={() => remountAt(START)}>
+              As it was
+            </button>
+          </Sheet>
+        )}
+      </>
+    );
+  }
+
+  const part = (field: number, type: string) =>
+    found(() => panel()?.querySelectorAll<HTMLElement>(`[data-type="${type}"]`)[field]);
+  const press = (name: string) => userEvent.click(page.getByRole("button", { name }));
+
+  const openDates = async (named: boolean) => {
+    const view = await renderInRouter(<Dates named={named} />, { width: 800 });
+    await userEvent.click(view.screen.getByRole("link", { name: "Open the sheet" }));
+    await part(1, "minute");
+    return view;
+  };
+
+  test.each([
+    { named: true, fields: "named" },
+    { named: false, fields: "unnamed" },
+  ])("$fields: at a different value it asks; back at its start it closes", async ({ named }) => {
+    const { location } = await openDates(named);
+    const before = await part(0, "day");
+    await press("Later");
+    await expect.poll(async () => (await part(0, "day")).textContent).not.toBe(before.textContent);
+    expect(before.isConnected).toBe(false);
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(asked).toBe(true);
+    await keep();
+    await expect.poll(asked).toBe(false);
+
+    await press("As it was");
+    await expect.poll(async () => (await part(0, "day")).textContent).toBe(before.textContent);
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(location).toBe("/");
+    expect(asked()).toBe(false);
+  });
+
+  test.each([
+    { how: "typed over in the first", field: 0, keys: "45" },
+    { how: "cleared in the first", field: 0, keys: "{Backspace}{Backspace}" },
+    { how: "typed over in the second alone", field: 1, keys: "45" },
+  ])("a part $how asks, after a remount too", async ({ field, keys }) => {
+    const { location } = await openDates(false);
+    await press("As it was");
+    const minute = await part(field, "minute");
+    const before = minute.textContent;
+    minute.focus();
+    await userEvent.keyboard(keys);
+    await expect.poll(() => minute.textContent).not.toBe(before);
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(asked).toBe(true);
+    expect(location()).toBe("/sheet");
   });
 });
 
