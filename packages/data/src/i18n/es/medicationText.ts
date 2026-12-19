@@ -17,6 +17,7 @@ export default {
         "Según se necesite, hasta {{max}} al día, con al menos {{count}} de horas entre dosis",
       asNeededMaxGap_other:
         "Según se necesite, hasta {{max}} al día, con al menos {{count}} horas entre dosis",
+      unknown: "Horario desconocido",
       withAmount: "{{schedule}} ({{amount}})",
       inPass: "{{pass}}, {{timing}}",
       zone: "Las horas son las de {{place}}",

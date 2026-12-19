@@ -1,13 +1,13 @@
 # Timeline entries
 
 - **Table:** one `timeline_entry` table with a `kind` column.
-  - `group_id` and `recipient_id` are on the row (streams filter on them); the composite FK to `care_recipient` is `NO ACTION` (a recipient with entries can't go; a group's delete cascades).
+  - `group_id` and `recipient_id` are on the row (streams filter on them); the composite FK to `care_recipient` is `NO ACTION` (recipients with entries stay; group deletes cascade).
   - `occurred_at`, the device's IANA `time_zone`; optional `title`, `body`, `details` jsonb (a Zod union per kind).
 - **Rules:**
   - **Soft delete** (`deleted_at`, delete permission; [data-layer](data-layer.md#scrub)) scrubs the row. **Schedule history** is the carve-out: a deleted dose keeps slot and time, a deleted change line its schedule, while its medication is live; deleting the medication clears both. Reads hide deleted rows unless `includeDeleted`.
-  - Keyset pages on `(occurred_at, id)`.
-  - `create` defaults `recipientId`, checks the group first. `update` validates the **merged** row.
-  - `occurredAt` reads back as text.
+  - Keyset pages: `(occurred_at, id)`.
+  - `create` defaults `recipientId`, checks group first. `update` validates the **merged** row.
+  - `occurredAt` reads as text.
 - **Kinds**:
   - **Note:** **its text is its live document** (`body` null, title optional), at `/entries/:id`.
   - **Symptom:** what the recipient **feels or reports**: free-text `name`, `severity` 0-10 (none: not rated). **Pain is a symptom.**
@@ -16,15 +16,15 @@
   - **Lab results** (`labResults`): a note's text, files, With and providers; timed or all day, never ahead or repeating.
   - **Dose:** a medication of the group **given, skipped or refused** (`details`: `medicationId`, `status`).
   - **Medication or condition change** ([profiles](profiles.md)): system-written (`SYSTEM_WRITTEN_KINDS`); writers may delete one.
-  - **Event:** something that happened; text as a note's. Untitled: `"Event"` (`DEFAULT_EVENT_TITLE`, `isUnnamedEvent`). A future event: an appointment.
+  - **Event:** something that happened; text as a note's. Untitled: `"Event"` (`DEFAULT_EVENT_TITLE`, `isUnnamedEvent`). Future: an appointment.
 - **Symptom catalog** (`symptom_type`; `symptomCatalog.ts`): `symptomKey` folds case and spaces; id `symptomTypeId(group, key)`. 23 defaults a group (`backfill`). Any role reads; `LOGGERS` add. **Archived** (`archived_at`) or a **tombstone** (`replaced_by_id`, a deleted name): server-set, not uploaded; `WRITERS` archive online (Symptoms settings). **`symptom_type_id`** (same-group FK): server-derived per write (`serverSet`); devices write it with a new name. A deleted name saves as its replacement (`resolveSymptom`), server and device. **Delete** (owners, online; `DeleteSymptomDialog` picks another): `symptomTypes.replace`, one transaction under the `symptom_catalog` lock, moves all entries and older tombstones. **New name**: an exact `similarSymptoms` match (archived too) wins, a similar active one asks (quick entry: the closest); empty Easy form: "Feeling". Summaries, filters: key.
 - **People** (`timeline_entry_member`, `entryMemberService`): member (derived id) or typed name per role (`rolesFor`); writers (un)link; old ids find it (`storedUnder`). No row: Gave, Measured are the logger's. No `user_id` FK (`former`). Delete blanks typed, here-only role names (`ENTRY_CHILD_SCRUBS`); rows stay to a re-log (`removeForRelog`). Only Undo patches `name`. A second filler is `updated_by`; `undoFill` hands the row on. Replays skip role, member checks; devices blank names but `ENTRY_DEFAULT_ROLES`. Rows: `peopleLine`, rounds' `passPeopleLine`; Gave, Measured: `SoleRole`. An event's With is Going, a note's every role With (`readRole`). **Roles:** `EntryRole`: built-in or `custom-<uuid>`, a `group_role` row (`groupRoleId`; writers add; owners/admins rename, hide); `builtin` rows hide built-ins; `entry_id` rows: here-only (`hereOnlyRoleId`; no rename, hide; Undo: `restoreName`); `KeptName.table` blanks, restores. Events only (`fitsEntry`). `offeredRoles` skips hidden unless held, needed; `NewRole` saves with a person, at once for a need; keep box (`keepable`) off: here-only unless `groupRoleFor` finds it. Dose, vital: `EntryPeople`; page (`EntryPeopleSections`; `EntrySection`s fold to `PeopleStack`; open while one needs someone; writers' `FillNeed`, `fillWithUndo`, Undo if `created`; Caretakers: `strayRoles`; ⋯ Manage caretakers: `PeopleSheet`), Planner: `PeopleSummary`; a round: one Gave (`RoundGave`, `replaceMembers`: all or none, given only).
 - **Needs** (`timeline_entry_need`): an event's needed roles (derived id); writers mark (`RolesNeeded`: upcoming events). **Open is never stored**: `openRoles` (pass the members). **Claims** (`claim`): open role, `FOR NO KEY UPDATE`, then member held (`link`: before); `taken` names the holder. Non-writers remove their own. `ClaimControl`; device: `entryClaims.sync.ts`.
-- **Vitals** (`db/schema/timeline/vitals.ts`, the single spec):
+- **Vitals** (`db/schema/timeline/vitals.ts`, the spec):
   - `details = { readings: [...] }`, at most one per type (`VITAL_TYPES`; diastolic < systolic).
-  - **A new type is spec-only:** `VITAL_TYPES`, `VITALS`, a `reading(...)`.
-  - Stored canonical, shown in user units (`fromDisplay`/`toDisplay`). Hard limits reject, odd warns.
-- **User preferences:** `user.preferences` jsonb (`userPreferencesZSchema`, optional): `units`, `timelineView` (`rows | cards`), `daySummary` (`off | highlights`; off by default), `authorAvatars` (`show | hide`).
+  - **New types are spec-only:** `VITAL_TYPES`, `VITALS`, `reading(...)`.
+  - Stored canonical, shown in user units (`fromDisplay`/`toDisplay`). Hard limits reject, odd warns. Urine amount is optional (went, unmeasured).
+- **User preferences:** `user.preferences` jsonb (`userPreferencesZSchema`): `units`, `timelineView` (`rows | cards`), `daySummary` (`off | highlights`; off by default), `authorAvatars` (`show | hide`).
 - **Timeline screen** (`routes/app/groups/timeline/`):
   - Condensed, Full: `TimelineEntryRow`'s `look`. `KIND_META`: icon, accent (doses: the medication's). `DayHeader` (sticky): `dayLabel`; below `sm`, `shortDayLabel`. Condition: its since (`entrySince`). Copy link (`useCopyLink`): its page, else its day. `underLead`: the recipient's time, place if zones vary (`formatTimeInZone`). `EntryAside` (pass logs too; `ENTRY_GRID`): ⋯ (44px `hitArea`) top right, avatar bottom right (`RowEnd`; `showAuthorAvatars`). Pass logs: `EntryMenu` (Undo re-logs).
   - **Filters live in the URL** (`timelineFilterSet.ts`): repeated `?kind=`, `?vital=`, `?symptom=`, `?tag=`, `?author=` are any of; `?with=` (Involved: id or name), `?when=` (`7d`, `30d`, `3m`; `custom` with `?from=`/`?to=`) or `?period=`. Count (history only), Today card end at the cutoff. **Involved**: any role row; no row, the logger. Filter opens `ui/filters` (`timelineFilterSections.ts`, `filteredCountQuery`), hiding empty choices (`keepAvailable`). On: `ui/ActiveFilters`. Kind icon, author: show only.

@@ -636,6 +636,72 @@ describe("the todo sheets", () => {
     expect(outside).toEqual({ assignee_name: "Aunt May", assignee_id: null, due_time: "17:30" });
   });
 
+  test("a half-typed due date is asked about, not saved as none: the date says so, takes focus, and keeps the typed part and the repeat; finishing it saves", async () => {
+    const REPEAT = "FREQ=DAILY;INTERVAL=1";
+    const id = "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f7d03";
+    const device = await open("owner", `${LIST}/${id}/edit?who=everyone`, [
+      todo({
+        id,
+        title: "Water the plants",
+        dueOn: "2027-06-20",
+        repeatRule: REPEAT,
+        repeatStartsOn: "2027-06-20",
+        repeatId: id,
+      }),
+    ]);
+    const saved = async () =>
+      (
+        await device.query<{ due_on: string | null; repeat_rule: string | null }>(
+          "SELECT due_on, repeat_rule FROM todo WHERE id = ?",
+          [id],
+        )
+      )[0];
+    const due = () => document.querySelector<HTMLInputElement>('[data-todo-form] input[name="dueOn"]');
+    const unfinished = page.getByText(textOf(common)("kit.dayUnfinished"));
+    const save = page.getByRole("button", { name: "Save" });
+    /** The due date's month deleted, then Save: refused. */
+    const refused = async () => {
+      (await found(due)).focus();
+      await userEvent.keyboard("{Backspace}");
+      await userEvent.click(save);
+      await expect.element(unfinished).toBeVisible();
+      await expect.poll(() => document.activeElement).toBe(due());
+      expect(due()?.validity.badInput).toBe(true);
+      await device.settle();
+      expect(await device.queued()).toEqual([]);
+    };
+
+    await refused();
+    await userEvent.keyboard("07");
+    await expect.element(unfinished).not.toBeInTheDocument();
+    await userEvent.click(save);
+    await expect.poll(() => device.location()).toBe(`${LIST}?who=everyone`);
+    await expect.poll(saved).toEqual({ due_on: "2027-07-20", repeat_rule: REPEAT });
+  });
+
+  test("a due date emptied key by key saves as none, and turns the repeat off", async () => {
+    const id = "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f7d04";
+    const device = await open("owner", `${LIST}/${id}/edit?who=everyone`, [
+      todo({
+        id,
+        title: "Water the plants",
+        dueOn: "2027-06-20",
+        repeatRule: "FREQ=DAILY;INTERVAL=1",
+        repeatStartsOn: "2027-06-20",
+        repeatId: id,
+      }),
+    ]);
+    (
+      await found(() => document.querySelector<HTMLInputElement>('[data-todo-form] input[name="dueOn"]'))
+    ).focus();
+    await userEvent.keyboard("{Backspace}{ArrowRight}{Backspace}{ArrowRight}{Backspace}");
+    await userEvent.click(page.getByRole("button", { name: "Save" }));
+    await expect.poll(() => device.location()).toBe(`${LIST}?who=everyone`);
+    await expect
+      .poll(() => device.query("SELECT due_on, repeat_rule FROM todo WHERE id = ?", [id]))
+      .toEqual([{ due_on: null, repeat_rule: null }]);
+  });
+
   test("a todo added on the list filtered to Done comes back to a list that shows it, keeping the other filters", async () => {
     const device = await open("owner", `${LIST}?who=everyone&status=done`);
     await expect.poll(() => titles("done")).toEqual(["Book the eye exam"]);

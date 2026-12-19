@@ -80,6 +80,14 @@ const VARIANT: Record<ButtonVariant, string> = {
 
 const SIZE: Record<ButtonSize, string> = { lg: "btn-lg", md: "", sm: "btn-sm", xs: "btn-xs" };
 
+/** The size of a leading icon beside a button's words. */
+export const TEXT_ICON: Record<ButtonSize, string> = {
+  lg: "size-5",
+  md: "size-4",
+  sm: "size-4",
+  xs: "size-3.5",
+};
+
 const SHAPE: Record<ButtonShape, string> = {
   rounded: "",
   pill: "rounded-full",

@@ -418,6 +418,8 @@ export const errors = defineNamespace("errors", {
     chooseMonth: "Choose a month",
     enterCondition: "Enter the condition",
     yearToo: "Enter the year too",
+    onlyPastEnds: "Only a past condition has an end",
+    endBeforeStart: "It can't end before it started",
     listedTwice: "Listed twice",
     enterInsurer: "Enter the insurer",
     enterMemberId: "Enter the member ID",

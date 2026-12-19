@@ -45,6 +45,8 @@ import { PageLoadingSection } from "./sections/PageLoadingSection";
 import { FormTabsSection } from "./sections/FormTabsSection";
 import { SwatchSection } from "./sections/SwatchSection";
 import { ScrollFadeSection } from "./sections/ScrollFadeSection";
+import { HelpSection } from "./sections/HelpSection";
+import { DayFieldSection } from "./sections/DayFieldSection";
 
 /** One gallery section: a primitive's variants, with fictional data. */
 export type GallerySection = { id: string; title: string; Section: ComponentType };
@@ -107,4 +109,8 @@ export const GALLERY: readonly GallerySection[] = [
   { id: "scroll-fade", title: "ScrollFade", Section: ScrollFadeSection },
   // A form's rows under Save.
   { id: "form-row", title: "FormRow", Section: FormRowSection },
+  // The one help control.
+  { id: "help", title: "Help", Section: HelpSection },
+  // A form's calendar day.
+  { id: "day-field", title: "DayField", Section: DayFieldSection },
 ];

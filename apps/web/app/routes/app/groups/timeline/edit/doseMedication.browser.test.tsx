@@ -5,6 +5,7 @@ import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { fx, hoursAgo } from "../../../../../../test/fixtures";
 import { found } from "../../../../../../test/found";
+import { plain } from "../../medications/medicationWorld";
 import { openTimeline, TIMELINE_ROUTES, TIMELINE_URL } from "../timelineWorld";
 
 // The medication named at the top of a dose's edit sheet. Every name is made up.
@@ -52,7 +53,7 @@ describe("a dose's sheet names its medication", () => {
 
   test("as text for an Easy helper, who can't open its page", async () => {
     await open("easy_helper");
-    expect((await found(NAME)).textContent).toBe(LABEL);
+    expect(plain(await found(NAME))).toBe(LABEL);
     expect(NAME()?.closest("a")).toBeNull();
   });
 

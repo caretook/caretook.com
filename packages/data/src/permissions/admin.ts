@@ -49,4 +49,8 @@ export const ADMIN_PERMISSIONS = {
   // Usage events: only usageEventService writes them and only the usage
   // report reads them, directly, after their own checks.
   usageEventSchema: SYSTEM_ONLY_SCHEMA,
+
+  // Daily totals of public page views: only pageCountService writes and reads
+  // them, directly; its report checks the reader first.
+  pageViewCountSchema: SYSTEM_ONLY_SCHEMA,
 } as const satisfies PartialPermissions;

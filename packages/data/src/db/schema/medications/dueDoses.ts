@@ -163,6 +163,12 @@ export type DueDosesInput = {
    * schedule it had (`scheduleHistory`). Left out: the schedule as it is now.
    */
   changes?: readonly ScheduleChange[];
+  /**
+   * Completed and discontinued medications have slots too, up to their stop,
+   * as `doseSlotsBetween` reads them: for an old dose of one, `now` being its
+   * moment. Left out: only current ones have any.
+   */
+  withStopped?: boolean;
 };
 
 const MINUTE = 60_000;
@@ -735,7 +741,7 @@ const clockAnswers = (working: readonly Working[]) =>
  * answering one of them can't land on a day shown. Unanswered, a slot is
  * `upcoming` before its time, `due` from it, `overdue` `overdueAfterMinutes`
  * after it, and `missed` once its day has ended. Only current, not deleted,
- * scheduled medications have slots. With `changes`, each day has the slots of
+ * scheduled medications have slots (stopped ones too `withStopped`). With `changes`, each day has the slots of
  * its own schedule (`scheduleHistory`), so a slot whose time passed before the
  * medication or the slot was added isn't there.
  */
@@ -749,19 +755,21 @@ export function dueDoses({
   overdueAfterMinutes = OVERDUE_AFTER_MINUTES,
   windowMinutes = 120,
   changes = [],
+  withStopped = false,
 }: DueDosesInput): DueDoses {
   const day = dayInZone(now, timeZone);
   const yesterdayDay = addDays(day, -1);
   // Stopped ones too: their doses answered the rounds of an interval pass they were in.
   const live = storedSchedules(medications, passes).filter((m) => !m.deletedAt);
   const active = live.filter(isActive).sort(byName);
+  const slotted = withStopped ? [...live].sort(byName) : active;
   const reach = [addDays(day, -2), yesterdayDay, day, addDays(day, 1)];
   const history = historiesOf(live, { passes, changes, timeZone, windowMinutes });
   // Every medication: a day before a switch to an interval keeps its clock slots.
-  const working = expandSlots(active, reach, timeZone, history.slotsOn, history.doseAt);
+  const working = expandSlots(slotted, reach, timeZone, history.slotsOn, history.doseAt);
   // Over all four days, before `settle`: a dose near midnight keeps its own slot.
   answerSlots(working, doses, windowMinutes, timeZone, history.nameOf);
-  const interval = intervalDoseSlots(active, {
+  const interval = intervalDoseSlots(slotted, {
     doses,
     lastAnswers,
     from: startOfDay(yesterdayDay, timeZone),
@@ -838,7 +846,7 @@ export function dueDoses({
   };
 }
 
-export type DoseSlotsBetweenInput = Omit<DueDosesInput, "now" | "changes" | "lastAnswers"> & {
+export type DoseSlotsBetweenInput = Omit<DueDosesInput, "now" | "changes" | "lastAnswers" | "withStopped"> & {
   /** ISO 8601 or a Date: the range's start; slots from its day on. */
   from: string | Date;
   /** ISO 8601 or a Date: the range's end (usually now); slots up to it. */
@@ -872,8 +880,9 @@ export type DoseSlotsBetweenInput = Omit<DueDosesInput, "now" | "changes" | "las
  * (`scheduleHistory`, from `changes`), so a schedule edit, a moved pass or a
  * pause doesn't rewrite earlier days; with no entries, the schedule as it is
  * now. Medications that are completed or discontinued count up to the day
- * they stopped; deleted ones not at all. `doses` should cover the range (a
- * little either side is fine).
+ * they stopped, or, with no stop date, up to their "stopped" entry in
+ * `changes` (with neither, not at all); deleted ones not at all. `doses`
+ * should cover the range (a little either side is fine).
  */
 export function doseSlotsBetween({
   medications,
@@ -895,8 +904,9 @@ export function doseSlotsBetween({
   const days: string[] = [];
   const pastEnd = addDays(lastDay, 1);
   for (let d = addDays(dayInZone(start, timeZone), -1); d <= pastEnd; d = addDays(d, 1)) days.push(d);
+  // Stopped ones too: their history says which days they were taken (none, with no stop date or entry).
   const taken = storedSchedules(medications, passes)
-    .filter((m) => !m.deletedAt && (m.status === "current" || !!m.stoppedOn))
+    .filter((m) => !m.deletedAt)
     .sort(byName);
   const history = historiesOf(taken, { passes, changes, timeZone, windowMinutes });
   const working = expandSlots(taken, days, timeZone, history.slotsOn, history.doseAt);

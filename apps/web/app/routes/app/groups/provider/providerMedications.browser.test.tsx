@@ -11,6 +11,7 @@ import {
   MEDICATION_ROUTES,
   medicationUrl,
   OKAFOR,
+  plain,
   world,
 } from "../medications/medicationWorld";
 import * as provider from "./route";
@@ -30,7 +31,7 @@ const open = (id: string) => renderWithDevice({ route: ROUTES, url: providerUrl(
 const region = () =>
   [...document.querySelectorAll<HTMLElement>("main [data-provider-medications] [data-medication-id]")].map(
     (row) => [
-      row.querySelector("[data-medication-name]")?.textContent?.trim(),
+      plain(row.querySelector("[data-medication-name]")),
       row.querySelector("[data-medication-role]")?.textContent?.trim(),
     ],
   );

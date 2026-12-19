@@ -1,0 +1,7 @@
+# The production watch on Linux, started by the timer beside it. README.md here fills in __NODE__.
+[Unit]
+Description=Caretook production watch
+
+[Service]
+Type=oneshot
+ExecStart="__NODE__" %h/.caretook-watch/production-watch.mjs

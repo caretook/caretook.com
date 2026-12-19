@@ -120,6 +120,93 @@ describe("recipientConditionService", () => {
     ).toBe("recipientConditionService:invalid");
   });
 
+  it("keeps a resolved condition's end, and refuses one that can't be, on its field", async () => {
+    const { u, group } = await setup();
+    const add = (input: Record<string, unknown>) =>
+      recipientConditionService.create(u.owner.ctx, {
+        groupId: group.id,
+        name: "Pneumonia",
+        status: "resolved",
+        ...input,
+      });
+    const refusal = (res: unknown) => isError(res) && res.meta;
+    const onEnd = (message: string) => ({ issues: [{ path: "endYear", message }] });
+
+    const condition = ok(await add({ sinceYear: 2019, sinceMonth: 3, endYear: 2023 }))!;
+    expect(condition).toMatchObject({ endYear: 2023, endMonth: null });
+    const edit = (patch: Parameters<typeof recipientConditionService.update>[2]) =>
+      recipientConditionService.update(u.caretaker.ctx, condition.id, patch);
+    expect(ok(await edit({ endMonth: 6 }))).toMatchObject({ endYear: 2023, endMonth: 6 });
+    // The start's own year and month is fine, and so is its year alone.
+    ok(await add({ sinceYear: 2019, sinceMonth: 3, endYear: 2019, endMonth: 3 }));
+    ok(await add({ sinceYear: 2019, sinceMonth: 3, endYear: 2019 }));
+
+    expect(refusal(await add({ endMonth: 6 }))).toEqual(onEnd("Enter the year too"));
+    expect(refusal(await add({ status: "active", endYear: 2023 }))).toEqual(
+      onEnd("Only a past condition has an end"),
+    );
+    for (const end of [{ endYear: 2018 }, { endYear: 2019, endMonth: 2 }])
+      expect(refusal(await add({ sinceYear: 2019, sinceMonth: 3, ...end }))).toEqual(
+        onEnd("It can't end before it started"),
+      );
+    // On the merged row too: a later start than the stored end.
+    expect(refusal(await edit({ sinceYear: 2024 }))).toEqual(onEnd("It can't end before it started"));
+  });
+
+  it("clears the end when the condition is made active, and refuses one named with it", async () => {
+    const { u, group } = await setup();
+    const { id } = ok(
+      await recipientConditionService.create(u.owner.ctx, {
+        groupId: group.id,
+        name: "Pneumonia",
+        status: "resolved",
+        endYear: 2023,
+        endMonth: 6,
+      }),
+    )!;
+
+    for (const end of [{ endYear: 2024 }, { endMonth: 7 }]) {
+      const named = await recipientConditionService.update(u.owner.ctx, id, { status: "active", ...end });
+      expect(isError(named) && named.meta).toEqual({
+        issues: [{ path: "endYear", message: "Only a past condition has an end" }],
+      });
+    }
+    expect(ok(await recipientConditionService.getById(u.owner.ctx, id))).toMatchObject({
+      status: "resolved",
+      endYear: 2023,
+      endMonth: 6,
+    });
+
+    const cleared = { endYear: null, endMonth: null };
+    expect(ok(await recipientConditionService.reactivate(u.owner.ctx, id))).toMatchObject({
+      status: "active",
+      ...cleared,
+    });
+    expect(ok(await recipientConditionService.resolve(u.owner.ctx, id))).toMatchObject(cleared);
+  });
+
+  it("clears the end with a delete, and the member's own Undo brings it back", async () => {
+    const { u, group } = await setup();
+    const content = { name: "Pneumonia", sinceYear: 2019, endYear: 2023, endMonth: 6 };
+    const { id } = ok(
+      await recipientConditionService.create(u.caretaker.ctx, {
+        groupId: group.id,
+        status: "resolved",
+        ...content,
+      }),
+    )!;
+    ok(await recipientConditionService.remove(u.caretaker.ctx, id));
+    expect(
+      ok(await recipientConditionService.getById(u.caretaker.ctx, id, { includeDeleted: true })),
+    ).toMatchObject({ endYear: null, endMonth: null });
+
+    expect(ok(await recipientConditionService.restoreOwn(u.caretaker.ctx, id, content))).toMatchObject({
+      deletedAt: null,
+      status: "resolved",
+      ...content,
+    });
+  });
+
   it("refuses viewers, outsiders and staff, and another group's recipient", async () => {
     const { u, group, names } = await setup();
     const condition = ok(

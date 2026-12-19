@@ -17,6 +17,8 @@ import { useMessageText } from "~/lib/i18n/errorText";
  * `className` the caller sets after spreading the props replaces them. `labelHidden` keeps
  * the label for screen readers only (a title field whose look says what it is);
  * the lines under the control keep clear of it either way.
+ * `labelAside` is a control right after the label, outside the `<label>`, so it
+ * isn't part of the field's name (a hidden label has no aside).
  * `required` puts a `*` after the label and `aria-required` on the control
  * (never the native attribute: our inline error, not the browser's popup).
  */
@@ -26,6 +28,7 @@ export function Field({
   error,
   warning,
   labelHidden,
+  labelAside,
   required,
   kind,
   className = "",
@@ -38,6 +41,8 @@ export function Field({
   /** A softer message, shown (and described) only while there's no error. */
   warning?: string;
   labelHidden?: boolean;
+  /** A control beside the label (a `HelpButton`). */
+  labelAside?: ReactNode;
   /** The field must be filled: a `*` after the label, `aria-required` on the control. */
   required?: boolean;
   /** The control's kind, so the field styles it; without it the caller does. */
@@ -83,11 +88,21 @@ export function Field({
         {lines}
       </div>
     );
+  const named = (
+    <label htmlFor={id} className={labelAside ? `${FIELD_LABEL} me-0` : FIELD_LABEL}>
+      <RequiredLabel required={required}>{label}</RequiredLabel>
+    </label>
+  );
   return (
     <fieldset className={`fieldset ${className}`}>
-      <label htmlFor={id} className={FIELD_LABEL}>
-        <RequiredLabel required={required}>{label}</RequiredLabel>
-      </label>
+      {labelAside ? (
+        <div className="flex items-center gap-2">
+          {named}
+          {labelAside}
+        </div>
+      ) : (
+        named
+      )}
       {children(control)}
       {lines}
     </fieldset>

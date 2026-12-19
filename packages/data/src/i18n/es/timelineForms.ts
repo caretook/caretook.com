@@ -83,8 +83,9 @@ export default {
     vital: {
       unusual: "Eso es poco habitual. Revísalo antes de guardar.",
       notNoted: "Sin anotar",
-      choose: "Elige…",
       bristol: "Tipo {{n}}: {{text}}",
+      aboutBristol: "Acerca de la escala de Bristol",
+      clearBristol: "Borrar el tipo de Bristol",
       remove: "Quitar",
       removeVital: "Quitar {{vital}}",
       addReading: "Agregar otra medición",

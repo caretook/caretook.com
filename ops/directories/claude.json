@@ -10,7 +10,7 @@
   "serverUrl": "https://caretook.com/mcp",
   "documentationUrl": "https://help.caretook.com/assistants/claude/",
   "privacyUrl": "https://caretook.com/privacy",
-  "supportUrl": "https://caretook.com/support",
+  "supportUrl": "https://caretook.com/contact",
   "termsUrl": "https://caretook.com/terms",
   "iconUrl": "https://caretook.com/icons/icon-512.png",
   "beforeConnecting": "You need a Caretook account, and an owner of your care group must turn assistants on.",

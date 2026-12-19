@@ -19,12 +19,14 @@ import {
   Button,
   ChoiceGroup,
   ConfirmDialog,
+  DayField,
   Field,
   Menu,
   Message,
   Notice,
   SEPARATOR,
   TITLE_SECTION,
+  unfinishedDay,
 } from "~/components/ui";
 import { useManageTags } from "~/components/tags";
 import { useText } from "~/lib/i18n/useText";
@@ -33,6 +35,8 @@ import { STATUS_FIELD } from "~/lib/medications/medicationStatusForm";
 import { dayInZone } from "@caretook/data/domain";
 
 type Dialog = Exclude<StatusIntent, "restart">;
+/** The dialogs that ask for the day it stopped. */
+type Stop = Exclude<Dialog, "remove">;
 
 const deviceZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
@@ -43,7 +47,7 @@ const deviceZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
  * wording for everyone, and its Undo is this device's only, until a reload);
  * Discontinue asks why (required), with an optional note
  * and the day it stopped (both stops: today in the recipient's zone unless
- * changed, or cleared when nobody knows it);
+ * changed, or cleared when nobody knows it; a half-typed one is asked for);
  * Restart goes ahead. Each posts to the route it's on (its clientAction
  * makes the device write, `statusRequestFromForm`), `onSubmit` hears of
  * each one as it's sent, `onDone` of each write that went through and
@@ -87,6 +91,10 @@ export function MedicationStatusActions({
   const [reason, setReason] = useState<MedicationStopReason | "">("");
   const [note, setNote] = useState("");
   const [stoppedOn, setStoppedOn] = useState("");
+  // Counts the openings: each starts the stop day over.
+  const [opened, setOpened] = useState(0);
+  // Each stop dialog's day: both are mounted, open or not.
+  const stopDays = useRef<Partial<Record<Stop, HTMLDivElement | null>>>({});
   const sent = useRef<StatusIntent | null>(null);
   const handled = useRef<ActionResult | undefined>(undefined);
   const title = medicationTitle(medication);
@@ -96,6 +104,7 @@ export function MedicationStatusActions({
     setReason("");
     setNote("");
     setStoppedOn(dayInZone(new Date(), recipientTimeZone ?? deviceZone()));
+    setOpened((n) => n + 1);
     // A message from an earlier try doesn't carry over.
     fetcher.reset();
     setDialog(next);
@@ -110,6 +119,11 @@ export function MedicationStatusActions({
     sent.current = intent;
     onSubmit?.(intent);
     void fetcher.submit({ [STATUS_FIELD.intent]: intent, ...fields }, { method: "post" });
+  };
+
+  const submitStop = (intent: Stop, fields: Record<string, string> = {}) => {
+    if (unfinishedDay(stopDays.current[intent] ?? null)) return;
+    submit(intent, { ...fields, [STATUS_FIELD.stoppedOn]: stoppedOn });
   };
 
   // Each answer is reported once; a refusal also stays in its dialog, with its message.
@@ -161,18 +175,21 @@ export function MedicationStatusActions({
     { id: "remove", label: t("status.delete"), icon: Trash2, tone: "danger", onAction: () => open("remove") },
   ];
 
-  const stopDay = (label: string) => (
-    <Field label={label} kind="input" help={t("status.stopDayHint")}>
-      {(control) => (
-        <input
-          {...control}
-          type="date"
-          name={STATUS_FIELD.stoppedOn}
-          value={stoppedOn}
-          onChange={(e) => setStoppedOn(e.target.value)}
-        />
-      )}
-    </Field>
+  const stopDay = (intent: Stop, label: string) => (
+    <div
+      ref={(el) => {
+        stopDays.current[intent] = el;
+      }}
+    >
+      <DayField
+        key={opened}
+        label={label}
+        name={STATUS_FIELD.stoppedOn}
+        defaultValue={stoppedOn}
+        help={t("status.stopDayHint")}
+        onChange={setStoppedOn}
+      />
+    </div>
   );
 
   return (
@@ -234,10 +251,10 @@ export function MedicationStatusActions({
         message={t("status.completeMessage")}
         confirmLabel={t("status.complete")}
         confirmDisabled={busy}
-        onConfirm={() => submit("complete", { [STATUS_FIELD.stoppedOn]: stoppedOn })}
+        onConfirm={() => submitStop("complete")}
         onClose={() => setDialog(null)}
       >
-        {stopDay(t("status.completedOn"))}
+        {stopDay("complete", t("status.completedOn"))}
         {otherError && <Message tone="error">{otherError}</Message>}
       </ConfirmDialog>
 
@@ -248,10 +265,9 @@ export function MedicationStatusActions({
         confirmLabel={t("status.discontinue")}
         confirmDisabled={busy}
         onConfirm={() =>
-          submit("discontinue", {
+          submitStop("discontinue", {
             [STATUS_FIELD.stopReason]: reason,
             [STATUS_FIELD.stopNote]: note,
-            [STATUS_FIELD.stoppedOn]: stoppedOn,
           })
         }
         onClose={() => setDialog(null)}
@@ -281,7 +297,7 @@ export function MedicationStatusActions({
               />
             )}
           </Field>
-          {stopDay(t("status.stoppedOn"))}
+          {stopDay("discontinue", t("status.stoppedOn"))}
           {otherError && <Message tone="error">{otherError}</Message>}
         </div>
       </ConfirmDialog>

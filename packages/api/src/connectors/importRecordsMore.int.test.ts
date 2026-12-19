@@ -2,13 +2,15 @@ import {
   careGroupService,
   carePeriodService,
   careRecipientDetailsService,
+  connectorImportKeyModel,
   medicationPassService,
   medicationService,
   timelineEntryService,
 } from "@caretook/data";
 import { timeInZone } from "@caretook/data/domain";
-import { describe, expect, it } from "vitest";
-import { createGroup, createUser, ok } from "../../../data/test/fixtures";
+import { doseWarningText } from "@caretook/data/schema";
+import { describe, expect, it, vi } from "vitest";
+import { createGroup, createUser, ok, system } from "../../../data/test/fixtures";
 import { callTool, connectAssistant, enablePasswordSignIn, mcpHandler, textOf } from "./testing";
 
 // import_records' vitals, symptoms, doses, outside contacts, care periods and
@@ -18,7 +20,13 @@ import { callTool, connectAssistant, enablePasswordSignIn, mcpHandler, textOf } 
 
 const handler = mcpHandler();
 
-type Answer = { outcome: string; id: string | null; deleted?: boolean; error?: { code: string } };
+type Answer = {
+  outcome: string;
+  id: string | null;
+  deleted?: boolean;
+  error?: { code: string };
+  warnings?: string[];
+};
 
 // eslint-disable-next-line caretook/no-wall-clock -- the connector's own clock is real
 const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
@@ -51,6 +59,7 @@ const world = async (role: "owner" | "caretaker") => {
       return {
         answers: result.structuredContent.records as Answer[],
         undated: result.structuredContent.undated as number[],
+        repeatedDoses: result.structuredContent.repeatedDoses as number[],
         lines: textOf(result).split("\n"),
       };
     },
@@ -201,6 +210,167 @@ describe(
       const old = doses.find((e) => e.id === first.answers[0]!.id)!;
       expect(old.via).toBe("Test Importer");
       expect(new Date(old.occurredAt).toISOString()).toBe(oldAt);
+    });
+
+    it("points out a dose taken for one already logged, and its advice logs the separate dose", async () => {
+      const w = await world("owner");
+      const [firstAt, secondAt] = [daysAgo(1), daysAgo(1 + 10 / 1440)];
+      const medication = ok(
+        await medicationService.create(
+          w.owner.ctx,
+          {
+            groupId: w.group.id,
+            name: "Lisinopril",
+            schedule: {
+              type: "scheduled",
+              slots: [{ time: timeInZone(new Date(firstAt), "America/Los_Angeles") }],
+            },
+          },
+          { changedAt: daysAgo(5) },
+        ),
+      )!;
+      const dose = { kind: "dose", medicationId: medication.id, status: "given" };
+      const records = [
+        { ...dose, externalId: "1", occurredAt: firstAt },
+        { ...dose, externalId: "2", occurredAt: secondAt },
+      ];
+      const first = await w.importRecords(records);
+      const firstId = first.answers[0]!.id;
+      expect(first.answers.map((a) => [a.outcome, a.id])).toEqual([
+        ["added", firstId],
+        ["alreadyThere", firstId],
+      ]);
+      expect(first.repeatedDoses).toEqual([1]);
+      const line = first.lines.filter((l) => l.includes("check with the member"));
+      expect(line).toHaveLength(1);
+      expect(line[0]).toContain('records[1] dose "2"');
+      expect(line[0]).not.toContain('records[0] dose "1"');
+
+      // A rerun answers by the records' own ids: nothing to check.
+      const again = await w.importRecords(records);
+      expect(again.answers.map((a) => a.outcome)).toEqual(["alreadyThere", "alreadyThere"]);
+      expect(again.repeatedDoses).toEqual([]);
+      expect(again.lines.some((l) => l.includes("check with the member"))).toBe(false);
+
+      // Its own id is the first dose's now, so a note alone adds nothing; nor does a new id alone.
+      const note = "A second dose, 10 minutes before the other.";
+      const halves = await w.importRecords([
+        { ...records[1], note },
+        { ...records[1], externalId: "2b" },
+      ]);
+      expect(halves.answers.map((a) => [a.outcome, a.id])).toEqual([
+        ["alreadyThere", firstId],
+        ["alreadyThere", firstId],
+      ]);
+      expect(halves.repeatedDoses).toEqual([1]);
+
+      // As advised: a new id and a note of its own.
+      const separate = await w.importRecords([{ ...records[1], externalId: "2c", note }]);
+      expect(separate.answers.map((a) => a.outcome)).toEqual(["added"]);
+      expect(separate.repeatedDoses).toEqual([]);
+      const doses = (await w.entries()).filter((e) => e.kind === "dose");
+      expect(doses.map((e) => [e.id, new Date(e.occurredAt).toISOString()]).sort()).toEqual(
+        [
+          [firstId, firstAt],
+          [separate.answers[0]!.id, secondAt],
+        ].sort(),
+      );
+    });
+
+    it("forgets the doses a try that clashed with another import took for ones already logged", async () => {
+      const w = await world("owner");
+      const at = daysAgo(1);
+      const medication = ok(
+        await medicationService.create(
+          w.owner.ctx,
+          {
+            groupId: w.group.id,
+            name: "Lisinopril",
+            schedule: {
+              type: "scheduled",
+              slots: [{ time: timeInZone(new Date(at), "America/Los_Angeles") }],
+            },
+          },
+          { changedAt: daysAgo(5) },
+        ),
+      )!;
+      const dose = { medicationId: medication.id, status: "given", occurredAt: at };
+      const loggedId = await w.logDose(dose);
+      // As the first try stores the dose's key, another import has it, committed, and Postgres stops this one.
+      const real = connectorImportKeyModel.create;
+      const creates = vi.spyOn(connectorImportKeyModel, "create").mockImplementationOnce(async (args) => {
+        ok(await real({ ...system, data: args.data }));
+        throw Object.assign(new Error("deadlock detected"), { code: "40P01" });
+      });
+      try {
+        const res = await w.importRecords([{ kind: "dose", externalId: "1", ...dose }]);
+        expect(creates).toHaveBeenCalledTimes(1);
+        expect(res.answers).toMatchObject([{ outcome: "alreadyThere", id: loggedId }]);
+        // The second try knew the key: nothing to check with the member.
+        expect(res.repeatedDoses).toEqual([]);
+      } finally {
+        creates.mockRestore();
+      }
+    });
+
+    it("passes on the warnings log_dose gave each added dose, and none on a rerun, a repeat or a refusal", async () => {
+      const w = await world("owner");
+      const [at, hourBefore, dayBefore] = [daysAgo(0), daysAgo(1 / 24), daysAgo(1)];
+      const medication = async (name: string, schedule: Record<string, unknown>) =>
+        ok(
+          await medicationService.create(w.owner.ctx, { groupId: w.group.id, name, schedule } as never, {
+            changedAt: daysAgo(5),
+          }),
+        )!.id;
+      const capped = await medication("Acetaminophen", { type: "asNeeded", maxPerDay: 1 });
+      const spaced = await medication("Ibuprofen", { type: "asNeeded", minMinutes: 240 });
+      const slotted = await medication("Lisinopril", {
+        type: "scheduled",
+        slots: [{ time: timeInZone(new Date(dayBefore), "America/Los_Angeles") }],
+      });
+      await w.logDose({ medicationId: capped, status: "given", occurredAt: at });
+      await w.logDose({ medicationId: slotted, status: "given", occurredAt: dayBefore });
+
+      const dose = { kind: "dose", status: "given" };
+      const records = [
+        { ...dose, externalId: "1", medicationId: capped, occurredAt: at },
+        { ...dose, externalId: "2", medicationId: spaced, occurredAt: hourBefore },
+        // Too soon only after the one before it in this import.
+        { ...dose, externalId: "3", medicationId: spaced, occurredAt: at },
+        { ...dose, externalId: "4", medicationId: slotted, occurredAt: dayBefore },
+        { ...dose, externalId: "5", medicationId: crypto.randomUUID(), occurredAt: at },
+      ];
+      const first = await w.importRecords(records);
+      expect(first.answers.map((a) => a.outcome)).toEqual([
+        "added",
+        "added",
+        "added",
+        "alreadyThere",
+        "refused",
+      ]);
+      const overMax = doseWarningText({ type: "overMax", count: 1, max: 1 }, "America/Los_Angeles");
+      const tooSoon = doseWarningText(
+        { type: "tooSoon", givenAt: hourBefore, minMinutes: 240 },
+        "America/Los_Angeles",
+      );
+      expect(first.answers.map((a) => a.warnings)).toEqual([
+        [overMax],
+        undefined,
+        [tooSoon],
+        undefined,
+        undefined,
+      ]);
+      const start = first.lines.findIndex((l) => l.includes("tell the member"));
+      expect(first.lines.slice(start + 1, start + 3)).toEqual([
+        `  - records[0] dose "1": ${overMax}`,
+        `  - records[2] dose "3": ${tooSoon}`,
+      ]);
+      const logged = (await w.entries()).map((e) => e.id);
+      expect(logged).toEqual(expect.arrayContaining([first.answers[0]!.id, first.answers[2]!.id]));
+
+      const again = await w.importRecords(records);
+      expect(again.answers.map((a) => a.warnings)).toEqual(Array(5).fill(undefined));
+      expect(again.lines.some((l) => l.includes("tell the member"))).toBe(false);
     });
   },
 );

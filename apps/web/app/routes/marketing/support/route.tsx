@@ -29,7 +29,8 @@ export const supportPage = (link: string | null) => {
   return null;
 };
 
-export const loader = () => supportPage(readSupportLink(process.env.SUPPORT_PAYMENT_LINK));
+// The link the build saw, as the layout's loader reads it: at runtime on Vercel SUPPORT_PAYMENT_LINK is unset.
+export const loader = () => supportPage(readSupportLink(import.meta.env.BUILD_SUPPORT_LINK));
 
 export function meta({ matches }: Route.MetaArgs) {
   const language = metaLanguage(matches);

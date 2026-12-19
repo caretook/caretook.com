@@ -107,6 +107,32 @@ describe("sync.upload: recipient_condition", () => {
     ]);
   });
 
+  it("stores the end of an add and an edit, and clears it for an older app's reactivate", async () => {
+    const { owner, viewer, group, recipient } = await setup();
+    const id = randomUUID();
+    const end = async () => {
+      const row = ok(await recipientConditionService.getById(viewer.ctx, id));
+      return [row?.status, row?.endYear, row?.endMonth];
+    };
+    const data = conditionRow(group.id, recipient.id, { status: "resolved", end_year: 2020, end_month: 5 });
+
+    expect(await outcomes(owner.api, [{ op: "PUT", table: "recipient_condition", id, data }])).toEqual([
+      "applied",
+    ]);
+    expect(await end()).toEqual(["resolved", 2020, 5]);
+    expect(
+      await outcomes(owner.api, [
+        patchOp("recipient_condition", id, { end_year: 2021, end_month: null, updated_at: LATER }),
+      ]),
+    ).toEqual(["applied"]);
+    expect(await end()).toEqual(["resolved", 2021, null]);
+    // An app that doesn't know the end sends the status alone.
+    expect(await outcomes(owner.api, [patchOp("recipient_condition", id, { status: "active" })])).toEqual([
+      "applied",
+    ]);
+    expect(await end()).toEqual(["active", null, null]);
+  });
+
   it("refuses a viewer and a changed group", async () => {
     const { owner, viewer, group, recipient } = await setup();
     const id = randomUUID();

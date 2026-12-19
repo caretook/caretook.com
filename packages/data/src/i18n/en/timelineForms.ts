@@ -82,8 +82,9 @@ export const timelineForms = defineNamespace("timelineForms", {
   vital: {
     unusual: "That's unusual. Double-check it before saving.",
     notNoted: "Not noted",
-    choose: "Choose…",
     bristol: "Type {{n}}: {{text}}",
+    aboutBristol: "About the Bristol scale",
+    clearBristol: "Clear Bristol type",
     remove: "Remove",
     removeVital: "Remove {{vital}}",
     addReading: "Add another reading",

@@ -10,6 +10,7 @@ import { MedicationStatusActions } from "~/components/medications";
 import { Sheet } from "~/components/ui";
 import { getGroup } from "~/lib/app-shell/group";
 import { recordEdit } from "~/lib/app-shell/editUndo";
+import { keepUnits } from "~/lib/core/keepUnits";
 import { editMedicationGuard, sheetTab } from "~/lib/medications/medicationSheets";
 import { deleteMedication } from "~/lib/medications/deleteMedication";
 import { statusRequestFromForm } from "~/lib/medications/medicationStatusForm";
@@ -174,7 +175,7 @@ export default function EditMedicationSheet({ loaderData, params }: Route.Compon
       guardChanges={!gone}
       isOpen
       onOpenChange={(open) => !open && close()}
-      title={t("edit", { medication: medicationTitle(loaderData.medication) })}
+      title={t("edit", { medication: keepUnits(medicationTitle(loaderData.medication)) })}
     >
       <MedicationForm
         key={loaderData.medication.id}

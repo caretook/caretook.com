@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { dueFeedWindow } from "@caretook/data/domain";
 import { dueFeedWorld } from "../../../../../packages/data/test/dueFeedWorld";
 import { toLocalTimestamp } from "../timeline/timeline.sync";
-import { lastAnswersQuery } from "./doseFeed.sync";
+import { lastAnswersQuery, scheduleChangesQuery } from "./doseFeed.sync";
 import { dosesSinceQuery, dueMedicationsQuery, duePassesQuery, toDueDoses } from "./dueDoses.sync";
 
 // The due-dose reads over SQLite, then through `dueDoses`: which medications
@@ -51,6 +51,7 @@ const emptyDevice = () => {
     medication: db.prepare("INSERT INTO medication VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"),
     pass: db.prepare("INSERT INTO medication_pass VALUES (?, ?, ?, ?, ?, ?)"),
     dose: db.prepare("INSERT INTO timeline_entry VALUES (?, ?, 'dose', ?, 'UTC', ?, ?, NULL)"),
+    change: db.prepare("INSERT INTO timeline_entry VALUES (?, ?, 'medicationChange', ?, 'UTC', ?, ?, ?)"),
   };
   const read = <T>({ sql, params }: LocalQuery) =>
     db.prepare(sql).all(...(params as string[])) as unknown as (T & { id: string })[];
@@ -345,6 +346,122 @@ describe("the shared due feed world (dueFeedWorld)", () => {
         .filter((s) => s.passId === W.pass.id && !s.dose && s.state !== "missed")
         .map((s) => `${nameOf.get(s.medication.id)} ${s.at} ${s.state}`),
     ).toEqual([`Acetaminophen ${at} overdue`, `Lorazepam ${at} overdue`]);
+  });
+});
+
+describe("scheduleChangesQuery", () => {
+  const FROM = new Date("2026-11-11T00:00:00Z");
+  const schedule = inPass(PASS);
+  const stopped = { schedule, status: "completed" };
+  type Change = [
+    medicationId: string,
+    change: string,
+    day: string,
+    over?: { group?: string; deleted?: true },
+  ];
+  /** The device's read of these medications and changes, each change "medication change day". */
+  const changesOn = (meds: Med[], changes: Change[]) => {
+    const { insert, read } = emptyDevice();
+    for (const m of meds)
+      insert.medication.run(
+        m.id,
+        GROUP,
+        m.id,
+        JSON.stringify(m.schedule),
+        m.status ?? "current",
+        m.stoppedOn ?? null,
+        OLD,
+        OLD,
+        m.deletedAt ?? null,
+      );
+    for (const [medicationId, change, day, over] of changes) {
+      const at = `2026-11-${day}T09:00:00.000000Z`;
+      insert.change.run(
+        `${medicationId} ${change} ${day}`,
+        over?.group ?? GROUP,
+        at,
+        JSON.stringify({ medicationId, change }),
+        at,
+        over?.deleted ? at : null,
+      );
+    }
+    return { insert, read };
+  };
+
+  it("reads the last stop from before the changes only for a medication stopped with no date", () => {
+    const { read } = changesOn(
+      [
+        { id: "undated", ...stopped },
+        { id: "lateStop", ...stopped },
+        { id: "noEntry", ...stopped },
+        { id: "dated", ...stopped, stoppedOn: "2026-11-04" },
+        { id: "resumed", schedule },
+        { id: "current", schedule },
+        { id: "removed", ...stopped, deletedAt: OLD },
+      ],
+      [
+        ["undated", "started", "01"],
+        ["undated", "stopped", "02"],
+        ["undated", "stopped", "04", { deleted: true }],
+        ["undated", "changed", "05"],
+        ["undated", "stopped", "06", { group: "g2" }],
+        ["lateStop", "stopped", "02"],
+        ["lateStop", "stopped", "13"],
+        ["noEntry", "started", "01"],
+        ["dated", "stopped", "04"],
+        ["resumed", "stopped", "02"],
+        ["resumed", "resumed", "04"],
+        ["current", "started", "01"],
+        ["current", "changed", "12"],
+        ["removed", "stopped", "04"],
+      ],
+    );
+    expect(read(scheduleChangesQuery(GROUP, FROM)).map((r) => r.id)).toEqual([
+      "undated stopped 04",
+      "current changed 12",
+      "lateStop stopped 13",
+    ]);
+    const all = read(scheduleChangesQuery(GROUP, new Date("2026-11-03T00:00:00Z"))).map((r) => r.id);
+    expect(all.filter((id) => id === "undated stopped 04")).toHaveLength(1);
+  });
+
+  it("keeps a medication stopped with no date anchoring its Med time, its stop older than the changes", () => {
+    const NOW = new Date("2026-11-19T01:00:00Z");
+    const { insert, read } = changesOn(
+      [
+        { id: A, schedule },
+        { id: B, ...stopped },
+      ],
+      [[B, "stopped", "04"]],
+    );
+    insert.pass.run(PASS, GROUP, "Pain relief", "08:00", JSON.stringify(TIMING), null);
+    for (const [medicationId, at] of [
+      [A, "2026-11-03T13:00:00.000000Z"],
+      [B, "2026-11-03T13:00:00.000000Z"],
+      [B, "2026-11-03T16:30:00.000000Z"],
+    ] as const)
+      insert.dose.run(
+        `${medicationId} ${at}`,
+        GROUP,
+        at,
+        JSON.stringify({ medicationId, status: "given" }),
+        at,
+      );
+    const nextFrom = (changesFrom: Date) =>
+      toDueDoses(
+        {
+          medications: read(dueMedicationsQuery(GROUP)),
+          passes: read(duePassesQuery(GROUP)),
+          doses: read(dosesSinceQuery(GROUP, BEFORE)),
+          lastAnswers: read(lastAnswersQuery(GROUP, BEFORE, DOSES_FROM)),
+          changes: read(scheduleChangesQuery(GROUP, changesFrom)),
+          recipient: [],
+        },
+        NOW,
+      ).slots.map((s) => [s.medication.id, s.at]);
+    // B's 16:30 and 4 hours, as every change ever made reads it.
+    expect(nextFrom(FROM)).toEqual([[A, "2026-11-03T20:30:00.000Z"]]);
+    expect(nextFrom(FROM)).toEqual(nextFrom(new Date(0)));
   });
 });
 

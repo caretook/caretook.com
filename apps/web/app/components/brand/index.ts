@@ -5,3 +5,5 @@ export { BackLogo, FullLogo, LogoMark } from "./Logo";
 export { BRAND } from "./name";
 // The loading look AppLoading shares with ui/PageLoading.
 export { LoadingMark } from "./LoadingMark";
+// A slow first sync's timings on both loading screens, on staging only.
+export { StagingTimings } from "./StagingTimings";

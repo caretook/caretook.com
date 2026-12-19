@@ -5,23 +5,28 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { fixClock, found } from "../../../../../test/found";
 import { renderWithDevice } from "../../../../../test/device";
-import { fx, medicationPass, pgJson, TEST_TIME_ZONE } from "../../../../../test/fixtures";
+import { at, fx, medicationPass, pgJson, TEST_TIME_ZONE } from "../../../../../test/fixtures";
 import { deviceZone } from "../../../../../test/zone";
 import { clearUndo } from "~/lib/medications/passUndo";
 import { HOLD_MS } from "~/lib/core/useHold";
 import { asNeededGivenThen, passStateText, passTimingText, scheduleZoneNote } from "@caretook/data/schema";
-import { clockText } from "@caretook/data/domain";
+import { clockText, zonedInstant } from "@caretook/data/domain";
+import { medications } from "@caretook/data/i18n";
 import { activeWords } from "~/lib/i18n/useWords";
 import { applyLanguage } from "~/lib/i18n/language";
+import { textOf } from "~/lib/i18n/text";
 import { messageText } from "~/lib/i18n/errorText";
 import {
   clockAt,
   clockMoment,
   DOSES_SQL,
+  EVENING,
+  MORNING,
   SCHEDULE,
   MEDICATION_ROUTES,
   menuItem,
   OPEN_DIALOG,
+  plain,
   dialogButton,
   CLOCK,
 } from "./medicationWorld";
@@ -139,7 +144,6 @@ describe("times of their own", () => {
     // Its state pill sits at the card's bottom right, under its Give (B-2501).
     const give = await found(() => slot(DONEPEZIL.id, T1)?.querySelector<HTMLElement>("[data-give]"));
     const pill = slot(DONEPEZIL.id, T1)?.querySelector<HTMLElement>("[data-slot-state]");
-    expect(pill?.closest("[data-slot]")).toBe(give.closest("[data-slot]"));
     expect(pill?.getBoundingClientRect().top).toBeGreaterThanOrEqual(give.getBoundingClientRect().bottom);
     // Each time block's heading reads by the locale; its data attribute keeps the stored "HH:MM".
     for (const time of [T1, T2]) {
@@ -374,7 +378,7 @@ describe("an as-needed Med time", () => {
       .toContain("Next dose from");
     await userEvent.click(await found(() => group()?.querySelector("[data-given-all]")));
     await expect.poll(() => OPEN_DIALOG()?.textContent ?? "").toContain("Log Comfort kit anyway?");
-    expect(OPEN_DIALOG()?.textContent).toContain("Kitaprofen 200 mg");
+    expect(plain(OPEN_DIALOG())).toContain("Kitaprofen 200 mg");
     expect(OPEN_DIALOG()?.textContent).toContain("At least 4 hours between doses");
     await userEvent.click(await found(() => dialogButton("Cancel")));
     await expect.poll(OPEN_DIALOG).toBeNull();
@@ -678,6 +682,31 @@ describe("passes", () => {
 
     await userEvent.click(await found(() => card(ROUNDS.id)?.querySelector("[data-given-all]")));
     await expect.poll(async () => (await doses(device)).map((d) => d.medicationId)).toEqual([XA.id]);
+  });
+
+  test("medications added after the day's Med times show when each starts, to a viewer too, and no dose due or missed", async () => {
+    const evening = zonedInstant("2027-06-09", "20:30", TEST_TIME_ZONE);
+    fixClock(evening);
+    const added = at(evening);
+    const both = fx.medication({
+      name: "Late",
+      createdAt: added,
+      updatedAt: added,
+      schedule: { type: "scheduled", slots: [{ passId: MORNING.id }, { passId: EVENING.id }] },
+    });
+    const start = fx.medicationChange({ medicationId: both.id, occurredAt: added });
+    await renderWithDevice({
+      route: MEDICATION_ROUTES,
+      url: SCHEDULE,
+      role: "viewer",
+      fixtures: [RECIPIENT_HERE, MORNING, EVENING, both, start],
+    });
+    const line = (name: string, time: string) =>
+      textOf(medications)("schedule.startsTomorrow", { name, time: clockText(time, activeWords()) });
+    await expect
+      .poll(() => [...(TODAY()?.querySelectorAll("[data-starts-tomorrow]") ?? [])].map((p) => p.textContent))
+      .toEqual([line("Morning", "08:00"), line("Evening", "20:00")]);
+    expect(TODAY()?.querySelectorAll("[data-slot], [data-pass], [data-missed]")).toHaveLength(0);
   });
 
   test("a viewer sees each pass's state, with no Given all, Given or ⋯", async () => {

@@ -6,6 +6,7 @@ import { page, userEvent } from "vitest/browser";
 import { found, waitUntil } from "../../../../../../test/found";
 import { renderWithDevice } from "../../../../../../test/device";
 import { at, entryMember, fx, medicationPass, newId, recordTag, tag } from "../../../../../../test/fixtures";
+import { plain } from "../../medications/medicationWorld";
 import * as timeline from "../route";
 import { TIMELINE_URL } from "../timelineWorld";
 import * as passSheet from "./route";
@@ -99,7 +100,7 @@ describe("a pass log", () => {
     await expect
       .poll(() => row()?.querySelector("[data-pass-log-doses]")?.hasAttribute("data-open"))
       .toBe(true);
-    const lines = [...row()!.querySelectorAll("[data-pass-log-doses] li")].map((li) => li.textContent);
+    const lines = [...row()!.querySelectorAll("[data-pass-log-doses] li")].map(plain);
     expect(lines).toHaveLength(3);
     expect(lines).toEqual(expect.arrayContaining(["Qc 5 mg: Refused", "Qa 5 mg: Given 1 tablet"]));
     const list = row()!.querySelector("[data-pass-log-doses]")!;

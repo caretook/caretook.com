@@ -5,6 +5,7 @@ import { Link } from "react-router";
 import { medications } from "@caretook/data/i18n";
 import { ListRow } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
+import { keepUnits } from "~/lib/core/keepUnits";
 import { useText } from "~/lib/i18n/useText";
 import { useMedicationLinkState } from "~/lib/medications/medicationOrigin";
 import { medicationTitle } from "@caretook/data/schema";
@@ -83,7 +84,7 @@ export function MedicationCard({
   /** Whether the type's sub-pill shows: it overhangs the icon, so the text gets more room. */
   const pill = !!shownType && !removed;
   const opens = !removed && open !== null;
-  const name = title ?? medicationTitle(medication);
+  const name = title ?? keepUnits(medicationTitle(medication));
   const nameClass = `${opens ? STRETCHED : "min-w-0 font-medium wrap-break-word"} ${removed ? "text-faint" : muted ? "text-muted" : ""}`;
   return (
     <ListRow

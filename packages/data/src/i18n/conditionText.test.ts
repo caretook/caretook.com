@@ -51,13 +51,17 @@ describe("a condition's change, in English and Spanish", () => {
       added({
         status: "resolved",
         sinceYear: 2015,
+        endYear: 2023,
+        endMonth: 6,
         note: "Inhaler",
         diagnosedBy: "Dr. Lee",
         managedBy: ["Dr. Lee"],
       }),
     ).toEqual([
-      ["Resolved · Since 2015 · Inhaler · Diagnosed by Dr. Lee · Managed by Dr. Lee"],
-      ["Resuelta · Desde 2015 · Inhaler · Diagnóstico de Dr. Lee · A cargo de Dr. Lee"],
+      ["Resolved · Since 2015 · Ended June 2023 · Inhaler · Diagnosed by Dr. Lee · Managed by Dr. Lee"],
+      [
+        "Resuelta · Desde 2015 · Terminó: junio de 2023 · Inhaler · Diagnóstico de Dr. Lee · A cargo de Dr. Lee",
+      ],
     ]);
   });
 
@@ -77,6 +81,7 @@ describe("a condition's change, in English and Spanish", () => {
           name: "COPD",
           sinceYear: 2021,
           sinceMonth: 3,
+          endYear: 2023,
           note: "Inhaler",
           diagnosedBy: "Dr. Lee",
           managedBy: ["Ann", "Bo"],
@@ -86,6 +91,7 @@ describe("a condition's change, in English and Spanish", () => {
       [
         "Name: none → COPD",
         "Since: none → March 2021",
+        "Ended: none → 2023",
         "Note: none → Inhaler",
         "Diagnosed by: none → Dr. Lee",
         "Managed by: none → Ann, Bo",
@@ -93,6 +99,7 @@ describe("a condition's change, in English and Spanish", () => {
       [
         "Nombre: ninguno → COPD",
         "Desde: sin fecha → marzo de 2021",
+        "Terminó: sin fecha → 2023",
         "Nota: ninguna → Inhaler",
         "Diagnóstico de: nadie → Dr. Lee",
         "A cargo de: nadie → Ann, Bo",

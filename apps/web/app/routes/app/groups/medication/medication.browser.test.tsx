@@ -151,6 +151,17 @@ describe("the page", () => {
     );
   });
 
+  test("the Reason and the refill quantity keep a number with its unit (B-2928)", async () => {
+    const reason = "Keep glucose under 180 mg/dL";
+    await open(medicationUrl(LATANOPROST.id), {
+      fixtures: [world(), { ...LATANOPROST, row: { ...LATANOPROST.row, reason } }],
+    });
+    await waitUntil(onPage, "the page");
+    const shown = (id: string) => document.querySelector(`main [data-detail="${id}"] dd`)?.textContent;
+    expect(shown("reason")).toBe("Keep glucose under 180\u00a0mg/dL");
+    expect(shown("quantity")).toBe("1 bottle (2.5\u00a0mL)");
+  });
+
   test("refills show on the page, the refill wrote no change entry, and only the pharmacy is listed", async () => {
     await open(medicationUrl(LATANOPROST.id));
     await waitUntil(
