@@ -212,4 +212,67 @@ describe("connectorImportService.importEach", () => {
     expect(await todosTitled(w.groupId, "Loser")).toEqual([]);
     expect(await todosTitled(w.groupId, "Bystander")).toHaveLength(1);
   });
+
+  it("runs the import a deadlock undid once more, so two taking the same keys in opposite orders both succeed", async () => {
+    const w = await createWorld();
+    // `after` puts a record last, whatever its key: each run holds its first key when it wants the other's.
+    const p = item("p", "Practice P");
+    const q = item("q", "Practice Q");
+    const orders = [
+      [p, { ...q, after: true }],
+      [q, { ...p, after: true }],
+    ];
+    const bothHoldOne = Promise.withResolvers<void>();
+    const oneIsDone = Promise.withResolvers<void>();
+    let holding = 0;
+    const runs = orders.map(async (items) => {
+      const f = fakes(w.groupId);
+      let writes = 0;
+      const write: typeof f.write = vi.fn(async (txCtx, it, idOf) => {
+        writes += 1;
+        if (writes === 2) {
+          holding += 1;
+          if (holding === 2) bothHoldOne.resolve();
+          await bothHoldOne.promise;
+        }
+        // Only a second try gets here: it lets the other run finish first.
+        if (writes > 2) await oneIsDone.promise;
+        return f.write(txCtx, it, idOf);
+      });
+      const res = await connectorImportService.importEach(w.u.owner.ctx, w.groupId, items, {
+        write,
+        isLive: f.isLive,
+      });
+      oneIsDone.resolve();
+      return res;
+    });
+    const answers = (await Promise.all(runs)).map((res) => ok(res));
+
+    expect(answers.map((as) => as.map((a) => a.outcome)).sort()).toEqual([
+      ["added", "added"],
+      ["alreadyThere", "alreadyThere"],
+    ]);
+    // Both name the records that stand, not those of the try that was undone.
+    const stored = new Map((await keysOf(w.groupId)).map((k) => [k.externalId, k.recordId]));
+    expect(stored.size).toBe(2);
+    for (const a of answers.flat()) expect(a.id).toBe(stored.get(a.externalId));
+    for (const { title, externalId } of [p, q])
+      expect(await todosTitled(w.groupId, title)).toEqual([{ id: stored.get(externalId) }]);
+  });
+
+  it.each([
+    ["a serialization failure", "40001", 2],
+    ["any other failure", "23514", 1],
+  ])("answers with %s that stays, after the tries it gets", async (_, code, tries) => {
+    const w = await createWorld();
+    const write = vi.fn<ConnectorImportOptions<Item>["write"]>(() =>
+      Promise.reject(Object.assign(new Error("failed"), { code })),
+    );
+    const res = await connectorImportService.importEach(w.u.owner.ctx, w.groupId, [item("k", "Never kept")], {
+      write,
+      isLive: fakes(w.groupId).isLive,
+    });
+    expect(isError(res) && res.code).toBe("db:transaction");
+    expect(write).toHaveBeenCalledTimes(tries);
+  });
 });
