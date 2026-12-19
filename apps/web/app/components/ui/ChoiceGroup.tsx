@@ -29,7 +29,13 @@ const OPTION = {
     md: `${buttonClass()} min-h-11 px-1 ${BOX_OPTION}`,
     lg: `${buttonClass({ size: "lg" })} min-h-14 px-1 ${BOX_OPTION}`,
   },
+  five: {
+    md: `${buttonClass()} min-h-11 px-0 text-center ${BOX_OPTION}`,
+    lg: `${buttonClass({ size: "lg" })} min-h-14 px-0 text-center ${BOX_OPTION}`,
+  },
 };
+
+const FIVE = "grid grid-cols-5 gap-2";
 
 /** Six columns, four on a screen under 360px. */
 const SCALE = "grid grid-cols-4 gap-2 min-[360px]:grid-cols-6";
@@ -42,6 +48,7 @@ const GROUP = {
     lg: "grid grid-cols-2 gap-2 data-[columns='1']:grid-cols-1 data-[columns='1']:wrap-anywhere",
   },
   scale: { md: SCALE, lg: SCALE },
+  five: { md: FIVE, lg: FIVE },
 };
 
 type Props<T extends string> = {
@@ -69,9 +76,10 @@ type Props<T extends string> = {
    * `row` (the default): joined buttons in a wrapping row, for a few short
    * options. `grid`: two equal columns of plain text boxes, for a longer list
    * (the care period types). `scale`: a run of numbers, each a tappable box
-   * at least 44px high, six to a row (four on a very narrow phone).
+   * at least 44px high, six to a row (four on a very narrow phone). `five`:
+   * one row of five equal boxes, their text centred, at least 44px high.
    */
-  layout?: "row" | "grid" | "scale";
+  layout?: "row" | "grid" | "scale" | "five";
   /** A `scale`'s: shown in the grid's empty last cell, after the group (not one of its options). */
   trailing?: ReactNode;
   /**
@@ -94,7 +102,8 @@ type Props<T extends string> = {
 
 /**
  * A row of joined buttons that pick one of a few options (or, with `layout`
- * `grid`, two equal columns of them, or `scale`, rows of numbers): native radios
+ * `grid`, two equal columns of them, `scale`, rows of numbers, or `five`, one
+ * row of five boxes): native radios
  * (`name`, one per option, named by its label) in a `radiogroup`, so the
  * choice posts with its form and arrow keys move it. A `help` line under the
  * label describes the group. With an `error` the group
@@ -162,7 +171,7 @@ export function ChoiceGroup<T extends string>(props: Props<T>) {
           <label key={option.value} className={OPTION[layout][size]}>
             {radio}
             <span aria-hidden="true" data-choice-text="" className="min-w-0">
-              {option.label}
+              {option.short ?? option.label}
             </span>
           </label>
         ) : (

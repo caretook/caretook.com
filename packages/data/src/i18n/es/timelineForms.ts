@@ -31,6 +31,8 @@ export default {
       portion: "Cuánto se comió",
       energy: "Calorías",
     },
+    // A portion's box; the row and the box's name say it in full (`nutritionText`).
+    portionBox: { none: "Nada", all: "Todo" },
     actions: {
       saveChanges: "Guardar cambios",
       addToTimeline: "Agregar a la cronología",
