@@ -23,6 +23,7 @@ import {
   conditionChangeId,
   conditionEntryZone,
   conditionManagerId,
+  mergeCondition,
   recipientConditionContentZSchema,
   recipientConditionUpdateZSchema,
 } from "@caretook/data/schema";
@@ -99,6 +100,8 @@ export const toCondition = (row: ConditionRow): LocalCondition | null => {
     status: isStatus(row.status) ? row.status : "active",
     sinceYear: intOrNull(row.since_year),
     sinceMonth: intOrNull(row.since_month),
+    endYear: intOrNull(row.end_year),
+    endMonth: intOrNull(row.end_month),
     note: row.note || null,
     diagnosedById: row.diagnosed_by_id || null,
   };
@@ -523,12 +526,15 @@ export type ConditionPatch = {
   status?: ConditionStatus;
   sinceYear?: number | null;
   sinceMonth?: number | null;
+  endYear?: number | null;
+  endMonth?: number | null;
   note?: string | null;
   diagnosedById?: string | null;
 };
 
 /**
- * Change a condition (writers): what's left out keeps its value; the merged
+ * Change a condition (writers): what's left out keeps its value, but making
+ * it active clears its end (`mergeCondition`, as the server); the merged
  * condition must be valid. Only the columns that changed are written, so an
  * edit that changes nothing queues nothing. Who manages it changes only
  * when `chosen` says. What changed is recorded on the timeline in the same
@@ -546,7 +552,7 @@ export const updateCondition = async (
   const checked = recipientConditionUpdateZSchema.safeParse(patch);
   if (!checked.success) return invalid(CONDITION_INVALID, checked.error);
   const defined = Object.fromEntries(Object.entries(checked.data).filter(([, v]) => v !== undefined));
-  const merged = recipientConditionContentZSchema.safeParse({ ...existing, ...defined });
+  const merged = recipientConditionContentZSchema.safeParse(mergeCondition(existing, defined));
   if (!merged.success) return invalid(CONDITION_INVALID, merged.error);
 
   const plan = await planProviders(
@@ -587,7 +593,7 @@ export const updateCondition = async (
 /** Mark a condition resolved: it moves to Past (writers). */
 export const resolveCondition = (db: SyncDb, id: string) => updateCondition(db, id, { status: "resolved" });
 
-/** Mark a resolved condition active again (writers). */
+/** Mark a resolved condition active again, which clears its end (writers). */
 export const reactivateCondition = (db: SyncDb, id: string) => updateCondition(db, id, { status: "active" });
 
 /** The columns a delete clears (`SCRUB_SPECS.recipient_condition`), as the server's trigger leaves them. */

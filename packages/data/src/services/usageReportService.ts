@@ -6,7 +6,7 @@ import { and, count, countDistinct, desc, eq, gte, lt, sql } from "drizzle-orm";
 import { dbMayFail, txOrDb } from "../db";
 import { usageEventSchema as usage } from "../db/schema";
 import { USAGE_SECONDS } from "../domain/admin/usageEvents";
-import { DAY_MS } from "../domain/core/time";
+import { DAY_MS, utcDay } from "../domain/core/time";
 import { isError } from "../errors";
 import { staffRefusal } from "./staffAccess";
 
@@ -41,8 +41,6 @@ export type UsageReport = {
     seconds: Record<Seconds, number>;
   };
 };
-
-const isoDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 
 /** The fields the report reads, from the catalog, so a renamed field fails to compile here. */
 type FieldName = keyof UsageFields<"page.opened"> | keyof UsageFields<"jot.saved">;
@@ -125,7 +123,7 @@ export const summary = async (
 
   const perDay = new Map(dayRows.map((row) => [row.day, row]));
   const byDay = Array.from({ length: days }, (_, i) => {
-    const key = isoDay(start + i * DAY_MS);
+    const key = utcDay(start + i * DAY_MS);
     const row = perDay.get(key);
     return { day: key, people: row?.people ?? 0, groups: row?.groups ?? 0 };
   });

@@ -115,13 +115,14 @@ const optionalText = (max: number) =>
     .nullish()
     .transform((v) => (v ? v : null));
 
-const sinceYear = z
+/** A since's or an end's year and month (1-12); none is null. */
+const year = z
   .int({ error: "Enter a year, such as 2015" })
   .min(CONDITION_SINCE_YEARS.min, { error: `Enter a year from ${CONDITION_SINCE_YEARS.min}` })
   .max(CONDITION_SINCE_YEARS.max, { error: `Enter a year up to ${CONDITION_SINCE_YEARS.max}` })
   .nullish()
   .transform((v) => v ?? null);
-const sinceMonth = z
+const month = z
   .int({ error: "Choose a month" })
   .min(1, { error: "Choose a month" })
   .max(12, { error: "Choose a month" })
@@ -131,8 +132,10 @@ const sinceMonth = z
 const conditionFields = {
   name: z.string().trim().min(1, { error: "Enter the condition" }).max(CONDITION_LIMITS.name),
   status: z.enum(CONDITION_STATUSES).default("active"),
-  sinceYear,
-  sinceMonth,
+  sinceYear: year,
+  sinceMonth: month,
+  endYear: year,
+  endMonth: month,
   note: optionalText(CONDITION_LIMITS.note),
   // Who diagnosed it: a live provider in the group (the service checks it
   // when it's set or changed; one deleted later stays, greyed).
@@ -142,14 +145,35 @@ const conditionFields = {
     .transform((v) => v ?? null),
 };
 
-/** A month needs a year ("March" alone isn't a since). */
-const sinceNeedsYear = (v: { sinceYear: number | null; sinceMonth: number | null }, ctx: z.RefinementCtx) => {
+type ConditionDates = {
+  status: ConditionStatus;
+  sinceYear: number | null;
+  sinceMonth: number | null;
+  endYear: number | null;
+  endMonth: number | null;
+};
+
+/** Whether the end is before the start, as far as both say: by year, and by month when both have one. */
+const endsBeforeStart = ({ sinceYear, sinceMonth, endYear, endMonth }: ConditionDates) => {
+  if (sinceYear === null || endYear === null) return false;
+  if (endYear !== sinceYear) return endYear < sinceYear;
+  return sinceMonth !== null && endMonth !== null && endMonth < sinceMonth;
+};
+
+/** A month needs a year ("March" alone isn't a since or an end); only a resolved condition has an end, never before its start. */
+const checkDates = (v: ConditionDates, ctx: z.RefinementCtx) => {
   if (v.sinceMonth !== null && v.sinceYear === null)
     ctx.addIssue({ code: "custom", path: ["sinceYear"], message: "Enter the year too" });
+  if (v.status === "active" && (v.endYear !== null || v.endMonth !== null))
+    ctx.addIssue({ code: "custom", path: ["endYear"], message: "Only a past condition has an end" });
+  else if (v.endMonth !== null && v.endYear === null)
+    ctx.addIssue({ code: "custom", path: ["endYear"], message: "Enter the year too" });
+  else if (endsBeforeStart(v))
+    ctx.addIssue({ code: "custom", path: ["endYear"], message: "It can't end before it started" });
 };
 
 /** A condition's content: on create, and on update against the merged row. */
-export const recipientConditionContentZSchema = z.object(conditionFields).superRefine(sinceNeedsYear);
+export const recipientConditionContentZSchema = z.object(conditionFields).superRefine(checkDates);
 export type RecipientConditionContent = z.output<typeof recipientConditionContentZSchema>;
 export type RecipientConditionContentInput = z.input<typeof recipientConditionContentZSchema>;
 
@@ -161,13 +185,13 @@ const createFields = {
 };
 
 /** Create input. `id` may come from an offline device; `recipientId` defaults to the group's recipient. */
-export const recipientConditionCreateZSchema = z.object(createFields).superRefine(sinceNeedsYear);
+export const recipientConditionCreateZSchema = z.object(createFields).superRefine(checkDates);
 export type RecipientConditionCreateInput = z.input<typeof recipientConditionCreateZSchema>;
 
 /** Upsert input (PowerSync's upload queue): a create whose `id` is required. */
 export const recipientConditionUpsertZSchema = z
   .object({ ...createFields, id: z.uuid() })
-  .superRefine(sinceNeedsYear);
+  .superRefine(checkDates);
 export type RecipientConditionUpsertInput = z.input<typeof recipientConditionUpsertZSchema>;
 
 /**
@@ -180,7 +204,24 @@ export const recipientConditionUpdateZSchema = z.strictObject({
   status: z.enum(CONDITION_STATUSES).optional(),
   sinceYear: z.int().nullish(),
   sinceMonth: z.int().nullish(),
+  endYear: z.int().nullish(),
+  endMonth: z.int().nullish(),
   note: z.string().nullish(),
   diagnosedById: z.uuid({ error: "Choose a provider in this care group" }).nullish(),
 });
 export type RecipientConditionUpdateInput = z.input<typeof recipientConditionUpdateZSchema>;
+
+/**
+ * A condition with an edit merged in (the one merge, on the server and the
+ * device), to check with the content schema. An active condition has no end,
+ * so making one active clears it, also for an app that doesn't send the end;
+ * an end the edit itself names stays, for the schema to refuse.
+ */
+export const mergeCondition = <C extends Pick<RecipientConditionUpdateInput, "status">>(
+  before: C,
+  patch: RecipientConditionUpdateInput,
+) => {
+  const merged = { ...before, ...patch };
+  const namesEnd = patch.endYear != null || patch.endMonth != null;
+  return merged.status === "active" && !namesEnd ? { ...merged, endYear: null, endMonth: null } : merged;
+};

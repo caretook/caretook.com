@@ -158,6 +158,7 @@ export { connectorImportService };
 export type {
   ImportAnswer as ConnectorImportAnswer,
   ImportItem as ConnectorImportItem,
+  ImportLink as ConnectorImportLink,
   ImportOptions as ConnectorImportOptions,
   ImportWritten as ConnectorImportWritten,
 } from "./connectorImportService";

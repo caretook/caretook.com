@@ -3,6 +3,7 @@ import type {
   ConnectorImportAnswer,
   ConnectorImportItem,
   ConnectorImportKind,
+  ConnectorImportLink,
 } from "@caretook/data";
 import type { Tool, ToolContext } from "../registry";
 
@@ -42,9 +43,14 @@ import { addCondition, addEvent, addNote, addTodo, logDose, logSymptom, logVital
 // the same checks, duplicate rules, refusals and "via" tag as a single
 // call. A known external id adds nothing and answers with its record. One
 // record's refusal leaves the rest; a server fault fails the whole call.
+// Where a tool takes another record's id, a record may name that one by its
+// external id instead (KINDS' `links`), resolved as the record is written.
 
 /** The most records one call takes. */
 export const IMPORT_RECORDS_MAX = 100;
+
+/** A field of a kind's tool that takes other records' ids, and the kind of record they are. */
+type LinkField = { field: string; names: "provider" | "medication" | "event"; list?: boolean };
 
 type ImportKind = {
   /** Today's tool for the kind: its input checks a record, its handler adds it. */
@@ -55,6 +61,8 @@ type ImportKind = {
   via: boolean;
   /** Whether the tool takes an optional `occurredAt`, without which its record is dated now. */
   dated?: boolean;
+  /** The tool's fields that take another record's id. */
+  links?: readonly LinkField[];
   /** Of `ids`, those whose records are still live (in the member's scope and the group). */
   live: (ctx: ToolContext, ids: string[]) => Promise<string[] | AppError>;
 };
@@ -73,25 +81,42 @@ const firstEntryId = (structured: Record<string, unknown>) =>
 const idIn = (field: string) => (structured: Record<string, unknown>) =>
   (structured[field] as { id?: unknown } | undefined)?.id;
 
+/** The providers an entry is with. */
+const PROVIDER_LINKS: readonly LinkField[] = [{ field: "providerIds", names: "provider", list: true }];
+
 const KINDS = {
-  note: { tool: addNote, idOf: firstEntryId, via: true, dated: true, live: liveEntries },
-  event: { tool: addEvent, idOf: firstEntryId, via: true, live: liveEntries },
+  note: {
+    tool: addNote,
+    idOf: firstEntryId,
+    via: true,
+    dated: true,
+    links: PROVIDER_LINKS,
+    live: liveEntries,
+  },
+  event: { tool: addEvent, idOf: firstEntryId, via: true, links: PROVIDER_LINKS, live: liveEntries },
   todo: {
     tool: addTodo,
     idOf: (s) => s.todoId,
     via: true,
+    links: [
+      { field: "providerId", names: "provider" },
+      { field: "medicationId", names: "medication" },
+      { field: "eventId", names: "event" },
+    ],
     live: async (ctx, ids) => idsOf(await todoModel.list(byIds(ctx, ids))),
   },
   condition: {
     tool: addCondition,
     idOf: (s) => s.conditionId,
     via: true,
+    links: [{ field: "diagnosedById", names: "provider" }],
     live: async (ctx, ids) => idsOf(await recipientConditionModel.list(byIds(ctx, ids))),
   },
   provider: {
     tool: addProvider,
     idOf: (s) => s.providerId,
     via: false,
+    links: [{ field: "practiceId", names: "provider" }],
     live: async (ctx, ids) => idsOf(await providerModel.list(byIds(ctx, ids))),
   },
   allergy: {
@@ -104,16 +129,35 @@ const KINDS = {
     tool: addMedication,
     idOf: (s) => s.medicationId,
     via: true,
+    links: [
+      { field: "prescriberId", names: "provider" },
+      { field: "pharmacyId", names: "provider" },
+    ],
     live: async (ctx, ids) => idsOf(await medicationModel.list(byIds(ctx, ids))),
   },
   vitals: { tool: logVitals, idOf: firstEntryId, via: true, dated: true, live: liveEntries },
   symptom: { tool: logSymptom, idOf: firstEntryId, via: true, dated: true, live: liveEntries },
-  labResults: { tool: addLabResults, idOf: firstEntryId, via: true, dated: true, live: liveEntries },
-  dose: { tool: logDose, idOf: firstEntryId, via: true, dated: true, live: liveEntries },
+  labResults: {
+    tool: addLabResults,
+    idOf: firstEntryId,
+    via: true,
+    dated: true,
+    links: PROVIDER_LINKS,
+    live: liveEntries,
+  },
+  dose: {
+    tool: logDose,
+    idOf: firstEntryId,
+    via: true,
+    dated: true,
+    links: [{ field: "medicationId", names: "medication" }],
+    live: liveEntries,
+  },
   carePeriod: {
     tool: addCarePeriod,
     idOf: idIn("period"),
     via: false,
+    links: [{ field: "placeProviderId", names: "provider" }],
     live: async (ctx, ids) => idsOf(await carePeriodModel.list(byIds(ctx, ids))),
   },
   medTime: {
@@ -140,6 +184,7 @@ const KINDS = {
 type Kind = keyof typeof KINDS;
 const IMPORT_KINDS = Object.keys(KINDS) as [Kind, ...Kind[]];
 const kindOf = (kind: Kind): ImportKind => KINDS[kind];
+const linksOf = (kind: Kind) => kindOf(kind).links ?? [];
 const isImportKind = (kind: string): kind is Kind => kind in KINDS;
 
 /** A kind's tool input as an object, to list beside `kind` and `externalId`. */
@@ -156,6 +201,32 @@ const externalIdInput = z
     "Your own id for this record, unique per kind in what you import (such as its number in your list). Running the import again with the same id adds nothing and answers with the record already there.",
   );
 
+/** An external id naming another record: the limits of a record's own. */
+const linkIdInput = z.string().min(1).max(CONNECTOR_IMPORT_EXTERNAL_ID_MAX);
+
+/** The field that takes external ids in place of a tool's field of ids: `providerExternalIds` for `providerIds`. */
+const externalFieldOf = ({ field }: LinkField) => field.replace(/Id(s?)$/, "ExternalId$1");
+
+/** A kind's link fields as listed: the tool's own, now optional, each with its external one beside it. */
+const listedLinks = (kind: Kind) => {
+  const { shape } = objectInput(KINDS[kind].tool) as { shape: Record<string, z.ZodType> };
+  return Object.fromEntries(
+    linksOf(kind).flatMap((link) => {
+      const { field, names, list } = link;
+      const own = shape[field];
+      if (!own) throw new Error(`${KINDS[kind].tool.name} takes no ${field}`);
+      const what = list
+        ? `Your own externalIds of the ${names}s, in place of ${field}.`
+        : `Your own externalId of the ${names}, in place of ${field}.`;
+      const external = list ? z.array(linkIdInput) : linkIdInput;
+      return [
+        [field, own.optional()],
+        [externalFieldOf(link), external.optional().describe(what)],
+      ];
+    }),
+  );
+};
+
 /** What tools/list shows a record as: its kind, its external id and that kind's tool's arguments. */
 const listedRecord = z.discriminatedUnion(
   "kind",
@@ -164,19 +235,62 @@ const listedRecord = z.discriminatedUnion(
       kind: z.literal(kind).describe(`Added as ${KINDS[kind].tool.name} adds it, with its arguments.`),
       externalId: externalIdInput,
       ...objectInput(KINDS[kind].tool).shape,
+      ...listedLinks(kind),
     }),
   ) as unknown as [z.ZodObject<{ kind: z.ZodLiteral<Kind> }>],
 );
 
-type Item = ConnectorImportItem & { kind: Kind; input?: unknown };
+/** A link a record gives by external id: the tool's field, the field it came in, and the ids. */
+type GivenLink = { link: LinkField; external: string; externalIds: string[] };
 
-/** One record's check: its external id and its kind's tool input, the issues of both. */
+type Item = ConnectorImportItem & { kind: Kind; input?: unknown; given?: GivenLink[] };
+
+/** Stands for a named record's id while the record's shape is checked. */
+const PLACEHOLDER_ID = "00000000-0000-4000-8000-000000000000";
+
+/**
+ * A record's links by external id, checked and taken out of its arguments,
+ * with a placeholder in the tool's field for each, so the tool's input checks
+ * the rest (a list's length too).
+ */
+const takeLinks = (kind: Kind, args: Record<string, unknown>) => {
+  const input = { ...args };
+  const given: GivenLink[] = [];
+  const issues: { path: PropertyKey[]; message: string }[] = [];
+  for (const link of linksOf(kind)) {
+    const { field, list } = link;
+    const external = externalFieldOf(link);
+    const value = input[external];
+    delete input[external];
+    if (value === undefined) continue;
+    if (input[field] !== undefined && input[field] !== null)
+      issues.push({ path: [external], message: `Give either ${field} or ${external}, not both` });
+    const parsed = list ? z.array(linkIdInput).safeParse(value) : linkIdInput.safeParse(value);
+    if (!parsed.success)
+      issues.push(...parsed.error.issues.map((i) => ({ ...i, path: [external, ...i.path] })));
+    const externalIds = parsed.success ? [parsed.data].flat() : [];
+    input[field] = list ? externalIds.map(() => PLACEHOLDER_ID) : PLACEHOLDER_ID;
+    given.push({ link, external, externalIds });
+  }
+  return { input, given, issues };
+};
+
+/** One record's check: its external id, its links and its kind's tool input, the issues of all. */
 const itemOf = ({ kind, externalId, ...rest }: { kind: Kind; externalId: string }): Item => {
   const ownId = externalIdInput.safeParse(externalId);
-  const parsed = KINDS[kind].tool.input.safeParse(rest);
+  const { input, given, issues: linkIssues } = takeLinks(kind, rest);
+  const parsed = KINDS[kind].tool.input.safeParse(input);
+  // An issue with a placeholder's field is one with the field it was given in.
+  const externalOf = new Map<PropertyKey | undefined, string>(given.map((g) => [g.link.field, g.external]));
   const issues = [
     ...(ownId.success ? [] : ownId.error.issues.map((i) => ({ ...i, path: ["externalId", ...i.path] }))),
-    ...(parsed.success ? [] : parsed.error.issues),
+    ...linkIssues,
+    ...(parsed.success
+      ? []
+      : parsed.error.issues.map((i) => {
+          const external = externalOf.get(i.path[0]);
+          return external ? { ...i, path: [external, ...i.path.slice(1)] } : i;
+        })),
   ];
   if (issues.length)
     return {
@@ -184,7 +298,41 @@ const itemOf = ({ kind, externalId, ...rest }: { kind: Kind; externalId: string 
       externalId,
       error: newError({ code: "connectorTool:invalid", meta: { issues: issuesOf(issues) } }),
     };
-  return { kind, externalId, input: parsed.data };
+  return {
+    kind,
+    externalId,
+    input: parsed.data,
+    given,
+    links: given.flatMap(({ link, externalIds }) =>
+      externalIds.map((id): ConnectorImportLink => ({ kind: link.names, externalId: id })),
+    ),
+    // A provider with a practice: the practice is written first.
+    after: given.some(({ link }) => link.names === kind),
+  };
+};
+
+/** The tool's input with the named records' ids in place of the placeholders, or a refusal at each field naming none. */
+const linkedInput = (
+  item: Item,
+  idOf: (kind: ConnectorImportKind, externalId: string) => string | undefined,
+): unknown => {
+  if (!item.given?.length) return item.input;
+  const issues: { path: string; message: string }[] = [];
+  const linked: Record<string, unknown> = {};
+  for (const { link, external, externalIds } of item.given) {
+    const ids = externalIds.flatMap((externalId) => {
+      const id = idOf(link.names, externalId);
+      if (id !== undefined) return [id];
+      issues.push({
+        path: external,
+        message: `No ${link.names} with the externalId ${JSON.stringify(externalId)} here: add it in this call or an earlier one`,
+      });
+      return [];
+    });
+    linked[link.field] = link.list ? ids : ids[0];
+  }
+  if (issues.length) return newError({ code: "connectorTool:invalid", meta: { issues } });
+  return { ...(item.input as Record<string, unknown>), ...linked };
 };
 
 const OUTCOME_WORDS = { added: "added", alreadyThere: "already there", refused: "refused" } as const;
@@ -231,7 +379,7 @@ const undatedOf = (answers: ConnectorImportAnswer[], items: Item[]) =>
 export const importRecords = defineTool({
   name: "import_records",
   title: "Import records",
-  description: `Add up to ${IMPORT_RECORDS_MAX} records in one call, of mixed kinds: ${IMPORT_KINDS.map((k) => `${k} (as ${KINDS[k].tool.name})`).join(", ")}. Use it to move a care document or a list into Caretook. Import in this order, since records link by the ids earlier calls answer with: providers (practices first), med times, conditions, medications, then everything else. Give the date the source has. If it has none, leave it out and never guess: a timeline entry is then dated today and listed in the answer, so the member can check it, and a stopped medication's stop date stays unknown. An event needs a date. Each record has its kind, your own externalId for it and that tool's arguments, checked and added exactly as that tool would. A record whose externalId (of its kind) this care group already has is not added again: it answers "already there" with the record's id, so running the same import again, after a stop or to be sure, adds nothing twice. Each record gets its own answer, one line each, in order: added (with its id), already there (with its id), or refused with the reasons; a refused one doesn't stop the rest, so fix and send only those. A dose taken for one already logged is listed at the end, to check with the member. A dose added with a warning is listed with it: tell the member. Ask the member before calling.`,
+  description: `Add up to ${IMPORT_RECORDS_MAX} records in one call, of mixed kinds: ${IMPORT_KINDS.map((k) => `${k} (as ${KINDS[k].tool.name})`).join(", ")}. Use it to move a care document or a list into Caretook. Records in one call can name each other, in any order. Where a field takes a Caretook id, the same field ending in ExternalId takes your own externalId instead, from this call or an earlier one: prescriberExternalId for prescriberId, providerExternalIds for providerIds. A med time goes by its name. A record naming one that isn't there is refused. Over several calls, send what others name first: providers (practices first), med times, conditions, medications, events, then everything else. Give the date the source has. If it has none, leave it out and never guess: a timeline entry is then dated today and listed in the answer, so the member can check it, and a stopped medication's stop date stays unknown. An event needs a date. Each record has its kind, your own externalId for it and that tool's arguments, checked and added exactly as that tool would. A record whose externalId (of its kind) this care group already has is not added again: it answers "already there" with the record's id, so running the same import again, after a stop or to be sure, adds nothing twice. Each record gets its own answer, one line each, in order: added (with its id), already there (with its id), or refused with the reasons; a refused one doesn't stop the rest, so fix and send only those. A dose taken for one already logged is listed at the end, to check with the member. A dose added with a warning is listed with it: tell the member. Ask the member before calling.`,
   scope: "readWrite",
   input: z.object({
     records: z
@@ -254,9 +402,15 @@ export const importRecords = defineTool({
     // What log_dose warned of as it added each dose.
     const warned = new Map<Item, string[]>();
     const answers = await connectorImportService.importEach(asMember(ctx), ctx.groupId, items, {
-      write: async (txCtx, item) => {
+      onStart: () => {
+        repeats.clear();
+        warned.clear();
+      },
+      write: async (txCtx, item, idOf) => {
         const kind = KINDS[item.kind];
-        const out = await kind.tool.handler(item.input, { ...ctx, tx: txCtx.tx });
+        const input = linkedInput(item, idOf);
+        if (isError(input)) return input;
+        const out = await kind.tool.handler(input, { ...ctx, tx: txCtx.tx });
         if (isError(out)) {
           // A server fault fails the whole import, as it would fail the one tool call.
           if (!isRefusal(out)) throw out;

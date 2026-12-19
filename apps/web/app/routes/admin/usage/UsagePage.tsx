@@ -1,4 +1,3 @@
-import type { ReactNode } from "react";
 import type { UsageData, UsageSummary } from "./usageData";
 
 import { USAGE_REPORT_DAYS, USAGE_SECONDS } from "@caretook/data/domain";
@@ -6,9 +5,12 @@ import { ChipGroup, EmptyState, List, ListRow } from "~/components/ui";
 import { adminDay } from "../accountDisplay";
 import { AdminCard } from "../AdminCard";
 import { adminUrls } from "../adminUrls";
+import { CountTable, number } from "./CountTable";
+import { WebsiteReport } from "./WebsiteReport";
 
-// /admin/usage: active people and groups, then by day, by event, by page and
-// Jot's funnel. A period with no events says so instead.
+// /admin/usage: active people and groups, the public website's counts, then the
+// app by day, by event, by page and Jot's funnel. A period with no events says
+// so instead of showing the app's tables.
 
 const SECONDS_LABELS: Record<(typeof USAGE_SECONDS)[number], string> = {
   under5: "Under 5 seconds",
@@ -16,48 +18,6 @@ const SECONDS_LABELS: Record<(typeof USAGE_SECONDS)[number], string> = {
   under60: "15 to 60 seconds",
   over60: "Over a minute",
 };
-
-const number = (n: number) => n.toLocaleString("en-US");
-
-/** A table whose first column heads its row; the other columns are counts. */
-function CountTable({
-  id,
-  columns,
-  rows,
-}: {
-  /** The heading that names the table. */
-  id: string;
-  columns: readonly string[];
-  rows: readonly { key: string; label: ReactNode; counts: readonly number[] }[];
-}) {
-  return (
-    <div className="overflow-x-auto">
-      <table className="table" aria-labelledby={id}>
-        <thead>
-          <tr>
-            {columns.map((column) => (
-              <th key={column} scope="col">
-                {column}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => (
-            <tr key={row.key} data-row={row.key}>
-              <th scope="row" className="font-normal break-all">
-                {row.label}
-              </th>
-              {row.counts.map((n, i) => (
-                <td key={columns[i + 1]}>{number(n)}</td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
 
 function Jot({ jot }: { jot: UsageSummary["jot"] }) {
   const lines: { key: string; label: string; count: number }[] = [
@@ -87,7 +47,7 @@ function Jot({ jot }: { jot: UsageSummary["jot"] }) {
 }
 
 export function UsagePage({ data }: { data: UsageData }) {
-  const { days, summary } = data;
+  const { days, summary, website } = data;
   return (
     <div className="flex flex-col gap-4">
       <AdminCard id="usage" level={1} title="Usage">
@@ -110,8 +70,9 @@ export function UsagePage({ data }: { data: UsageData }) {
             <dd className="text-2xl font-semibold">{number(summary.activeGroups)}</dd>
           </div>
         </dl>
-        {summary.events.length === 0 && <EmptyState>No usage in the last {days} days.</EmptyState>}
+        {summary.events.length === 0 && <EmptyState>No app usage in the last {days} days.</EmptyState>}
       </AdminCard>
+      <WebsiteReport days={days} website={website} />
       {summary.events.length > 0 && (
         <>
           <AdminCard id="usage-days" title="By day">

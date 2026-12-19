@@ -176,6 +176,66 @@ describe("conditionChangeText", () => {
   });
 });
 
+describe("conditionChange: the end", () => {
+  const ENDED = { ...DIABETES, status: "resolved" as const, endYear: 2023, endMonth: 6 };
+  const entry = (
+    before: Parameters<typeof conditionChange>[0],
+    after: Parameters<typeof conditionChange>[1],
+  ) => conditionChangeDetailsZSchema.parse({ conditionId: ID, ...conditionChange(before, after) });
+
+  it("resolving with an end records it", () => {
+    const details = entry(DIABETES, ENDED);
+    expect(details).toMatchObject({
+      change: "resolved",
+      fields: ["end"],
+      before: { endYear: null, endMonth: null },
+      after: { endYear: 2023, endMonth: 6 },
+    });
+    expect(conditionChangeText(details).lines).toEqual(["Ended: none → June 2023"]);
+  });
+
+  it("changing only the end, its month alone too, is a change", () => {
+    expect(entry(ENDED, { ...ENDED, endYear: 2022 })).toMatchObject({ change: "changed", fields: ["end"] });
+    expect(conditionChangeText(entry(ENDED, { ...ENDED, endMonth: null })).lines).toEqual([
+      "Ended: June 2023 → 2023",
+    ]);
+  });
+
+  it("reactivating one records its end cleared, also from a writer that leaves the end out", () => {
+    for (const active of [{ ...DIABETES, endYear: null, endMonth: null }, DIABETES]) {
+      const details = entry(ENDED, active);
+      expect(details).toMatchObject({ change: "reactivated", fields: ["end"] });
+      expect(conditionChangeText(details).lines).toEqual(["Ended: June 2023 → none"]);
+    }
+  });
+
+  it("an unchanged end records nothing, nor does none beside one left out", () => {
+    expect(conditionChange(ENDED, { ...ENDED })).toBeNull();
+    expect(conditionChange(DIABETES, { ...DIABETES, endYear: null, endMonth: null })).toBeNull();
+  });
+
+  it("an add says the end after its since", () => {
+    const details = entry(null, { ...ENDED, endMonth: null });
+    expect(conditionChangeText(details).lines).toEqual([
+      "Resolved · Since 2015 · Ended 2023 · Diet-controlled",
+    ]);
+  });
+
+  it("an entry stored without an end still parses and reads the same", () => {
+    const stored = {
+      conditionId: ID,
+      conditionName: "Hip fracture",
+      change: "resolved",
+      fields: ["since"],
+      before: { sinceYear: null, sinceMonth: null },
+      after: { sinceYear: 2019, sinceMonth: 3 },
+    };
+    expect(conditionChangeText(conditionChangeDetailsZSchema.parse(stored)).lines).toEqual([
+      "Since: none → March 2019",
+    ]);
+  });
+});
+
 describe("conditionSinceWords", () => {
   it("is a year, a month and year, or nothing", () => {
     expect(conditionSinceWords(2015)).toBe("2015");

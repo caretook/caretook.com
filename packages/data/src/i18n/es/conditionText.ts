@@ -14,11 +14,19 @@ export default {
     set: {
       resolved: "Resuelta",
       since: "Desde {{date}}",
+      end: "Terminó: {{date}}",
       diagnosedBy: "Diagnóstico de {{name}}",
       managedBy: "A cargo de {{names}}",
     },
     edit: "{{field}}: {{before}} → {{after}}",
-    none: { name: "ninguno", since: "sin fecha", note: "ninguna", diagnosedBy: "nadie", managedBy: "nadie" },
+    none: {
+      name: "ninguno",
+      since: "sin fecha",
+      end: "sin fecha",
+      note: "ninguna",
+      diagnosedBy: "nadie",
+      managedBy: "nadie",
+    },
     monthOfYear: "{{month}} de {{year}}",
   },
 } satisfies Translation<typeof conditionText>;

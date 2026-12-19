@@ -442,6 +442,8 @@ export default {
       chooseMonth: "Elige un mes",
       enterCondition: "Escribe la afección",
       yearToo: "Escribe también el año",
+      onlyPastEnds: "Solo una afección pasada tiene un final",
+      endBeforeStart: "No puede terminar antes de empezar",
       listedTwice: "Aparece dos veces",
       enterInsurer: "Escribe la aseguradora",
       enterMemberId: "Escribe el número de afiliado",
