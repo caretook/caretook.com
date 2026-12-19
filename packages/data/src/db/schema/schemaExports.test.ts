@@ -392,6 +392,7 @@ const SCHEMA_EXPORTS = [
   "fieldRange",
   "fieldStep",
   "fieldUnitLabel",
+  "firstDosesTomorrow",
   "foodDetailsZSchema",
   "formatAccessCode",
   "formatDate",
