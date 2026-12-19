@@ -5,6 +5,7 @@ import { page, userEvent } from "vitest/browser";
 import { clearUndo } from "~/lib/medications/passUndo";
 import * as settingsIndex from "~/routes/app/settings/index/route";
 import * as settingsLayout from "~/routes/app/settings/layout/route";
+import { rgba } from "../../../test/contrast";
 import { renderWithDevice } from "../../../test/device";
 import { waitUntil } from "../../../test/found";
 import { fx, TEST_GROUP } from "../../../test/fixtures";
@@ -70,7 +71,8 @@ const openSheet = async () => {
   await expect.element(sheet()).toBeVisible();
 };
 
-afterEach(() => {
+afterEach(async () => {
+  await page.viewport(420, 900);
   clearUndo();
   closeQuickEntry();
 });
@@ -134,6 +136,37 @@ describe("the quick entry sheet", () => {
     expect(cards()).toEqual([]);
     expect(saveButton().query()).toBeNull();
     expect(await vitals(device)).toEqual([]);
+  });
+
+  test("a card keeps 16px from the sheet's sides on a phone, 44px from sm; its icon is round and Edit is bordered beside the Make it chips", async () => {
+    await open();
+    await openSheet();
+    await type("call the pharmacy tomorrow", ["todo"]);
+    const sides = () => {
+      const panel = document.querySelector('[data-sheet="panel"]')!.getBoundingClientRect();
+      const card = cards()[0]!.getBoundingClientRect();
+      return [card.left - panel.left, panel.right - card.right].map(Math.round);
+    };
+    await expect.poll(sides).toEqual([16, 16]);
+    await page.viewport(800, 900);
+    await expect.poll(sides).toEqual([44, 44]);
+
+    const chip = cards()[0]!.querySelector('[data-quick-save-card] [aria-hidden="true"]')!;
+    expect(parseFloat(getComputedStyle(chip).borderTopLeftRadius)).toBeGreaterThanOrEqual(
+      chip.getBoundingClientRect().width / 2,
+    );
+
+    const edit = sheet()
+      .getByRole("button", { name: /^Edit / })
+      .element();
+    expect(parseFloat(getComputedStyle(edit).borderTopWidth)).toBeGreaterThan(0);
+    expect(rgba(getComputedStyle(edit).borderTopColor)[3]).toBeGreaterThan(0);
+    const other = sheet()
+      .getByRole("button", { name: /^Make it / })
+      .elements()[0]!;
+    const middle = (el: Element) => el.getBoundingClientRect().top + el.getBoundingClientRect().height / 2;
+    expect(Math.abs(middle(edit) - middle(other))).toBeLessThanOrEqual(2);
+    expect(edit.getBoundingClientRect().left).toBeGreaterThan(other.getBoundingClientRect().right);
   });
 
   test("the easy frame has no button", async () => {
