@@ -86,7 +86,7 @@ export function IntervalFields({
             min={INTERVAL_LIMITS.minMinutes / HOUR}
             max={INTERVAL_LIMITS.maxMinutes / HOUR}
             step={1}
-            className="input no-stepper w-32"
+            className={`${control.className ?? ""} no-stepper max-w-32`}
             value={hours}
             onChange={(e) => setHours(e.target.value)}
           />
