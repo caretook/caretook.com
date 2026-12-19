@@ -35,7 +35,7 @@ const inPass = (...passIds: string[]) => ({
   slots: passIds.map((passId) => ({ passId })),
 });
 
-type Med = { id: string; schedule: unknown; status?: string; deletedAt?: string };
+type Med = { id: string; schedule: unknown; status?: string; stoppedOn?: string; deletedAt?: string };
 type Dose = [id: string, medicationId: string, at: string];
 
 /** A device with these medications, two Med times (`PASS` every 4 hours, `CLOCK` at 08:00) and doses (`[id, medication, time]`). */
@@ -70,7 +70,7 @@ const device = (
       m.id,
       JSON.stringify(m.schedule),
       m.status ?? "current",
-      null,
+      m.stoppedOn ?? null,
       OLD,
       OLD,
       m.deletedAt ?? null,
@@ -233,7 +233,7 @@ describe("what's due in an interval Med time on this device", () => {
       ["b", B, "2026-11-17T21:00"],
     ];
     const fromB = [[A, "2026-11-18T01:00:00.000Z", PASS]];
-    const stopped = { id: B, schedule: inPass(PASS), status: "discontinued" };
+    const stopped = { id: B, schedule: inPass(PASS), status: "discontinued", stoppedOn: "2026-11-18" };
     expect(dueOf([{ id: A, schedule: inPass(PASS) }, stopped], doses)).toEqual(fromB);
     const deleted = { ...stopped, deletedAt: OLD };
     expect(dueOf([{ id: A, schedule: inPass(PASS) }, deleted], doses)).not.toEqual(fromB);
