@@ -64,7 +64,7 @@ describe("connector imports", () => {
       ]);
       expect(await idsOf(second.id, tx)).toEqual(["c"]);
 
-      ok(await connectorImportKeyModel.removeKeys([keys[0]!.id], tx));
+      ok(await connectorImportKeyModel.removeKeysOf(groupId, [keys[0]!.recordId], tx));
       expect(await idsOf(first.id, tx)).toEqual(["b"]);
       expect(ok(await connectorImportKeyModel.findKeys(other.groupId, ["a"], tx))).toHaveLength(1);
     });

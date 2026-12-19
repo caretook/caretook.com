@@ -250,7 +250,7 @@ const JSON_NAMES: Partial<Record<ImportedTable, (asked: Asked) => SQL>> = {
 
 const CODE = "connectorImportUseModel:useOf";
 
-/** Of med times `ids`, those a live medication's schedule has a slot in. */
+/** Of med times `ids`, those a live medication's schedule has a slot in: all of them while one can't be read. */
 const scheduledPasses = async (groupId: string, ids: readonly string[], tx: Tx) => {
   const m = medicationSchema;
   const rows = await dbMayFail(
@@ -262,9 +262,9 @@ const scheduledPasses = async (groupId: string, ids: readonly string[], tx: Tx) 
     CODE,
   );
   if (isError(rows)) return rows;
-  // Read in any stored shape; one that can't be read names no med time.
-  const schedules = rows.flatMap((row) => normalizeSchedule(row.schedule) ?? []);
-  return ids.filter((id) => schedules.some((schedule) => scheduleHasPass(schedule, id)));
+  // Read in any stored shape; one that can't be read may name any med time.
+  const schedules = rows.map((row) => normalizeSchedule(row.schedule));
+  return ids.filter((id) => schedules.some((schedule) => !schedule || scheduleHasPass(schedule, id)));
 };
 
 /**
@@ -360,5 +360,40 @@ export const useOf = async (
       id,
       !lives.has(id) ? "gone" : changed.has(id) ? "changed" : needed.has(id) ? "neededBy" : "free",
     ]),
+  );
+};
+
+/** The timeline's entries of a kind's own changes ("started", "added"), and the detail naming the record. */
+const CHANGE_ENTRIES = {
+  medication: { entryKind: "medicationChange", detail: "medicationId" },
+  condition: { entryKind: "conditionChange", detail: "conditionId" },
+} as const;
+
+/** The live change entries of the records in `recordIds` that the import whose calls ran at `importTimes` wrote. */
+export const changeEntriesOf = (
+  groupId: string,
+  kind: keyof typeof CHANGE_ENTRIES,
+  recordIds: readonly string[],
+  importTimes: readonly string[],
+  tx: Tx,
+) => {
+  const t = timelineEntrySchema;
+  const { entryKind, detail } = CHANGE_ENTRIES[kind];
+  return dbMayFail(
+    () =>
+      tx
+        .select({ id: t.id })
+        .from(t)
+        .where(
+          and(
+            eq(t.groupId, groupId),
+            eq(t.kind, entryKind),
+            isNull(t.deletedAt),
+            sql`${t.createdAt} = ANY(${sql.param([...importTimes])}::timestamptz[])`,
+            sql`lower(${t.details}->>${detail}::text) = ANY(${sql.param([...recordIds])}::text[])`,
+          ),
+        )
+        .orderBy(asc(t.id)),
+    "connectorImportUseModel:changeEntriesOf",
   );
 };
