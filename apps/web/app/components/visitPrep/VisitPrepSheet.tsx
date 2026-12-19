@@ -3,7 +3,7 @@ import type { VisitPrepTarget } from "./useVisitPrep";
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { visitPrepSheet } from "@caretook/data/i18n";
-import { Button, Loading, Message, Sheet } from "~/components/ui";
+import { Button, Loading, Message, Sheet, unfinishedDay } from "~/components/ui";
 import { DateTimeField } from "~/components/ui/date";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { dateText } from "~/lib/care-periods/periodDisplay";
@@ -59,7 +59,7 @@ export function VisitPrepSheet({
         data-visit-prep-sheet=""
         onSubmit={(e) => {
           e.preventDefault();
-          void insert();
+          if (!unfinishedDay(e.currentTarget)) void insert();
         }}
       >
         {found && timeZone ? (

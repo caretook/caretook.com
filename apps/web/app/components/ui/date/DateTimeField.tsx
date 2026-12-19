@@ -2,7 +2,16 @@ import type { ZonedDateTime } from "@internationalized/date";
 import type { ComponentProps, Dispatch, KeyboardEvent, ReactNode, SetStateAction } from "react";
 
 import { now, parseAbsolute } from "@internationalized/date";
-import { createContext, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useEffectEvent,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Calendar as CalendarIcon, ChevronLeft, ChevronRight } from "lucide-react";
 import {
   Button,
@@ -25,6 +34,7 @@ import {
 import { localTimeZone } from "~/lib/core/format";
 import { steppedMinute } from "~/lib/core/timeOfDay";
 import { buttonClass } from "../buttonClass";
+import { BLANK_PART, UNFINISHED, unfinishedDay } from "../DayField";
 import { PopoverPanel } from "../Popover";
 import { RequiredLabel } from "../Required";
 import { FIELD_ERROR, FIELD_LABEL } from "../styles";
@@ -52,10 +62,24 @@ const DIRECTION_MARKS = /[\u061c\u200e\u200f\u2066-\u2069]/g;
 /**
  * One segment. The literal between the date and the time, found by its place
  * (its words differ by language), draws as a gap. The "/" and ":" literals
- * get some air; blank ones keep their spaces.
+ * get some air; blank ones keep their spaces. `onComplete` is called once no
+ * part of the field is blank: the field's value can't tell, as React Aria
+ * keeps the last complete one while a part is, and stays silent when the same
+ * one is typed again.
  */
-function Segment({ segment }: { segment: ComponentProps<typeof DateSegment>["segment"] }) {
+function Segment({
+  segment,
+  onComplete,
+}: {
+  segment: ComponentProps<typeof DateSegment>["segment"];
+  onComplete: () => void;
+}) {
   const segments = useContext(DateFieldStateContext)?.segments ?? [];
+  const complete = !segments.some((s) => s.isPlaceholder);
+  const completed = useEffectEvent(onComplete);
+  useEffect(() => {
+    if (complete) completed();
+  }, [complete]);
   const at = segments.indexOf(segment);
   const literal = segment.type === "literal";
   const text = literal ? segment.text.replace(DIRECTION_MARKS, "") : segment.text;
@@ -110,6 +134,9 @@ const InlineCalendarsContext = createContext<{
  * The hour segment's arrow keys move through the day's 24 hours (11 AM up is
  * 12 PM) and never change the date (11 PM up is 12 AM that day); PageUp and
  * PageDown do the same, two hours at a time (10 AM up is 12 PM).
+ * While a part is blank, `onChange` is silent and the value stays the last
+ * complete one, so a form calls `unfinishedDay` before it saves: the field
+ * then asks for the rest (before any `error`) until every part is filled.
  * `required` puts a `*` after the label and marks the segments
  * `aria-required` (React Aria keeps the browser's popup away).
  */
@@ -154,6 +181,8 @@ export function DateTimeField({
   const [value, setValue] = useState<ZonedDateTime>(() =>
     defaultValue ? parseAbsolute(defaultValue, zone) : now(zone).set({ second: 0, millisecond: 0 }),
   );
+  // Every part blank: the field shows no value, and `value` is what it fills in from.
+  const [cleared, setCleared] = useState(false);
   const [timeSet, setTimeSet] = useState(!dayPickTime);
   // Inline (inside InlineCalendars), the group holds which field's calendar is open.
   const inline = useContext(InlineCalendarsContext);
@@ -176,6 +205,25 @@ export function DateTimeField({
   }, [calendarOpen, setOpenId, id]);
   const t = useText(common);
   const said = useMessageText();
+  const root = useRef<HTMLDivElement>(null);
+  const [unfinished, setUnfinished] = useState(false);
+  useEffect(() => {
+    const field = root.current;
+    const ask = () => setUnfinished(true);
+    // The browser's own check can refuse the form before its submit is heard: a blank part gets the same answer.
+    const onInvalid = (e: Event) => {
+      if (!field?.querySelector(BLANK_PART)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      unfinishedDay((e.target as HTMLInputElement).form ?? field);
+    };
+    field?.addEventListener(UNFINISHED, ask);
+    field?.addEventListener("invalid", onInvalid, true);
+    return () => {
+      field?.removeEventListener(UNFINISHED, ask);
+      field?.removeEventListener("invalid", onInvalid, true);
+    };
+  }, []);
   const { locale } = useFormat();
   // An inline calendar that closes with focus in it (a day picked, Escape)
   // hands focus back to its button, as the popover does.
@@ -195,6 +243,8 @@ export function DateTimeField({
     const field = (e.target as HTMLElement).dataset.type;
     const step = SEGMENT_STEPS[e.key];
     if (!step || e.altKey || e.ctrlKey || e.metaKey) return;
+    // With a part blank, `value` isn't what shows: a step from it would put the old parts back.
+    if (e.currentTarget.querySelector(BLANK_PART)) return;
     if (field === "minute" && minuteStep) {
       e.preventDefault();
       e.stopPropagation();
@@ -204,12 +254,11 @@ export function DateTimeField({
     // React Aria's 12-hour segment wraps inside AM or PM (11 AM up is 12 AM).
     // Take only the steps across that edge, a page (2 hours) as well as one, so
     // they move through the day's 24 hours on the same date (B-585, B-605);
-    // every other step, and its typing buffer, stays React Aria's. A cleared
-    // segment has no hour to step from.
+    // every other step, and its typing buffer, stays React Aria's.
     if (field === "hour") {
       const amount = step.sign * (step.page ? 2 : 1);
       const inHalfDay = (value.hour % 12) + amount;
-      if ((inHalfDay >= 0 && inHalfDay < 12) || (e.target as HTMLElement).dataset.placeholder) return;
+      if (inHalfDay >= 0 && inHalfDay < 12) return;
       e.preventDefault();
       e.stopPropagation();
       change(value.cycle("hour", amount));
@@ -225,6 +274,7 @@ export function DateTimeField({
   };
 
   const change = (next: ZonedDateTime | null) => {
+    setCleared(!next);
     if (!next) return;
     let picked = next;
     if (!timeSet && next.toString().slice(0, 10) !== value.toString().slice(0, 10)) {
@@ -238,8 +288,11 @@ export function DateTimeField({
   return (
     <I18nProvider locale={locale}>
       <DatePicker
+        ref={root}
         name={name}
-        value={value}
+        value={cleared ? null : value}
+        // Keeps the zone (and the time, for a day picked) while every part is blank.
+        placeholderValue={value}
         isOpen={open}
         onOpenChange={setOpen}
         granularity={granularity}
@@ -247,7 +300,7 @@ export function DateTimeField({
         hideTimeZone={zone === localTimeZone()}
         maxValue={max ? parseAbsolute(max, zone) : undefined}
         isRequired={required}
-        isInvalid={error ? true : undefined}
+        isInvalid={unfinished || error ? true : undefined}
         onChange={change}
         className="fieldset"
       >
@@ -261,7 +314,7 @@ export function DateTimeField({
           {/* Captures the step keys before the segment's own handler (stepClamped). */}
           <div className="contents" onKeyDownCapture={stepClamped}>
             <DateInput className="flex min-w-0 flex-1 flex-wrap items-center">
-              {(segment) => <Segment segment={segment} />}
+              {(segment) => <Segment segment={segment} onComplete={() => setUnfinished(false)} />}
             </DateInput>
           </div>
           {/* 32 px to look at, at least 44 px to tap (the after: box, kept inside the field on the right). */}
@@ -275,7 +328,11 @@ export function DateTimeField({
             <CalendarIcon className="size-4" aria-hidden="true" />
           </Button>
         </Group>
-        <FieldError className={FIELD_ERROR}>{said(error)}</FieldError>
+        <FieldError className={FIELD_ERROR}>
+          {unfinished
+            ? t(granularity === "day" ? "kit.dateUnfinished" : "kit.dateTimeUnfinished")
+            : said(error)}
+        </FieldError>
         {inline ? (
           open && <MonthCalendar inline onPick={onCalendarPick} />
         ) : (

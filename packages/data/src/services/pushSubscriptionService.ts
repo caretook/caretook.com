@@ -3,7 +3,7 @@ import type { StaffDevice, StaffPushKind } from "../domain/admin/staffPushRules"
 import type { AppError } from "../errors";
 import type { ServiceContext } from "./types";
 
-import { and, asc, desc, eq, gte, inArray, isNull, lt, lte } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, inArray, isNull, lt, lte } from "drizzle-orm";
 import { SYSTEM_USER } from "../constants";
 import { STAFF_ROLE_NAMES } from "../constants/roles";
 import { dbMayFail, getDb, txOrDb } from "../db";
@@ -105,15 +105,14 @@ export const find = async (
   return isError(rows) ? rows : (rows[0] ?? null);
 };
 
-/** The most devices one check tells. */
-const MAX_DEVICES = 100;
-
 /**
- * The system: the devices that may be told of anything, with their account's
- * role: only an enabled account's that is staff now, whatever it was when the
- * device was turned on. For the server only: they hold addresses and keys.
+ * The system: the next `limit` devices that may be told of anything, with
+ * their account's role: only an enabled account's that is staff now, whatever
+ * it was when the device was turned on. In order of id, which telling a device
+ * never changes; `after` is the last id of the page before, null for the first
+ * page. For the server only: they hold addresses and keys.
  */
-export const devicesToTell = () =>
+export const devicesToTell = ({ after, limit }: { after: string | null; limit: number }) =>
   dbMayFail(
     () =>
       getDb()
@@ -127,9 +126,15 @@ export const devicesToTell = () =>
         })
         .from(device)
         .innerJoin(userSchema, eq(userSchema.id, device.userId))
-        .where(and(isNull(userSchema.disabledAt), inArray(userSchema.role, STAFF_ROLE_NAMES)))
-        .orderBy(asc(device.createdAt), asc(device.id))
-        .limit(MAX_DEVICES),
+        .where(
+          and(
+            isNull(userSchema.disabledAt),
+            inArray(userSchema.role, STAFF_ROLE_NAMES),
+            after === null ? undefined : gt(device.id, after),
+          ),
+        )
+        .orderBy(asc(device.id))
+        .limit(limit),
     "pushSubscriptionService:query",
   );
 

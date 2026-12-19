@@ -9,7 +9,7 @@ import { medicationChangeId } from "@caretook/data/schema";
 import { clearAddedNotice } from "~/lib/medications/addedNotice";
 import { allergyWarning } from "~/lib/medications/allergies";
 import { clockText } from "@caretook/data/domain";
-import { medications, timelineForms } from "@caretook/data/i18n";
+import { common, medications, timelineForms } from "@caretook/data/i18n";
 import { textOf } from "~/lib/i18n/text";
 import { activeWords } from "~/lib/i18n/useWords";
 import { clearUndo } from "~/lib/medications/passUndo";
@@ -460,6 +460,20 @@ describe("the Dose sheet", () => {
     await userEvent.click(SUBMIT());
     await expect.poll(SHEET).toBeNull();
     await expect.poll(() => dayOf(LABEL)).toBe("Yesterday");
+  });
+
+  test("a dose whose hour was cleared isn't saved", async () => {
+    const device = await open({ query: "?kind=dose", fixtures: withIbuprofen() });
+    const before = (await doses(device)).length;
+    await openDoseSheet();
+    const hour = () => SHEET()!.querySelector<HTMLElement>('[data-type="hour"]')!;
+    hour().focus();
+    await userEvent.keyboard("{Backspace}{Backspace}");
+    await expect.poll(() => hour().dataset.placeholder).toBeTruthy();
+    await userEvent.click(SUBMIT());
+    await expect.element(page.getByText(textOf(common)("kit.dateTimeUnfinished"))).toBeVisible();
+    await expect.poll(() => document.activeElement).toBe(hour());
+    expect(await doses(device)).toHaveLength(before);
   });
 });
 
