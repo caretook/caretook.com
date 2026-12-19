@@ -1062,13 +1062,22 @@ const openBatch = async (
   };
 };
 
+/** Whether an action, not parsed yet, writes doses. */
+const writesDoses = (action: unknown) =>
+  typeof action === "object" &&
+  action !== null &&
+  "type" in action &&
+  (action.type === "logDose" || action.type === "givePass");
+
 /**
  * Carry out `actions` in the group as the member in `ctx`, in order, in one
  * transaction, each entry and todo carrying `via`. Returns the ids written,
  * or the first refusal (an AppError whose `meta.index` is the action
  * refused, null for the whole batch: a viewer, a non-member, a group with no
  * recipient) with nothing written. Entries are dated in the recipient's
- * zone; an event carries its own.
+ * zone; an event carries its own. With a dose among them, the group's dose
+ * lock (`lockForDoses`) is held before anything is read, so a medication being
+ * deleted is gone by the time a dose chooses it.
  */
 export const run = (
   ctx: ServiceContext,
@@ -1081,6 +1090,10 @@ export const run = (
     const setting = await openBatch(ctx, tx, groupId, now);
     if (isError(setting)) return setting;
     if (!actions.length) return { ids: [], byAction: [], alreadyLogged: [] };
+    if (actions.some(writesDoses)) {
+      const locked = await medicationModel.lockForDoses(groupId, "shared", tx);
+      if (isError(locked)) return locked;
+    }
     const plans: Plan[] = [];
     for (const [index, input] of actions.entries()) {
       const planned = await planAction(inTx, tx, setting, input);
@@ -1189,7 +1202,9 @@ const daysFrom = (a: string, b: string) =>
  * not yet, too old, repeated, can't be placed). The slots come from the dose record (`doseRecord`, the
  * due-dose core), the same `past_doses` reads. Each slot (any answer), then
  * its id (`doseSlotIdFor`, as `log_dose` gives it), is locked in sorted order
- * before the doses are read, so two simultaneous sheets add each slot once. A
+ * before the doses are read, so two simultaneous sheets add each slot once.
+ * The group's dose lock (`lockForDoses`) comes before all of it, so a
+ * medication being deleted has no slot. A
  * malformed batch, a viewer or a group without a recipient writes nothing.
  */
 export const logPastDoses = (
@@ -1240,6 +1255,8 @@ export const logPastDoses = (
     let passTimeOf = (_passId: string | null): string | undefined => undefined;
 
     if (from && last) {
+      const locked = await medicationModel.lockForDoses(groupId, "shared", tx);
+      if (isError(locked)) return locked;
       const filter = { groupId: { type: "eq" as const, value: groupId } };
       const [medications, passes] = await Promise.all([
         // Every row: a page stops at 100 (B-986).
