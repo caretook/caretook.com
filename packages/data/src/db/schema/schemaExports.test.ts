@@ -239,6 +239,7 @@ const SCHEMA_EXPORTS = [
   "activeTag",
   "addConditionActionZSchema",
   "addEventActionZSchema",
+  "addLabResultsActionZSchema",
   "addNoteActionZSchema",
   "addTodoActionZSchema",
   "adminAuditLogSchema",

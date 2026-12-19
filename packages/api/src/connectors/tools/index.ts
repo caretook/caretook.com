@@ -8,6 +8,7 @@ import { removeCondition, setConditionProviders } from "./conditionWrites";
 import { groupOverview } from "./groupOverview";
 import { importRecords } from "./importRecords";
 import { listGroups } from "./listGroups";
+import { addLabResults } from "./labResults";
 import { latestVitals } from "./latestVitals";
 import { listMedications } from "./listMedications";
 import { listProviders } from "./listProviders";
@@ -85,6 +86,7 @@ export const CONNECTOR_TOOLS: readonly Tool[] = [
   givePass,
   logPastDoses,
   addNote,
+  addLabResults,
   addEvent,
   addTodo,
   appendToEntry,

@@ -27,6 +27,7 @@ import { defineTool, WRITE_ANNOTATIONS } from "../registry";
 import { addMedication } from "./addMedication";
 import { addProvider } from "./addProvider";
 import { addCarePeriod } from "./carePeriods";
+import { addLabResults } from "./labResults";
 import { addMedTime } from "./medTimes";
 import { addOutsideContact } from "./outsideContacts";
 import { addAllergy } from "./profileWrites";
@@ -106,6 +107,7 @@ const KINDS = {
   },
   vitals: { tool: logVitals, idOf: firstEntryId, via: true, dated: true, live: liveEntries },
   symptom: { tool: logSymptom, idOf: firstEntryId, via: true, dated: true, live: liveEntries },
+  labResults: { tool: addLabResults, idOf: firstEntryId, via: true, dated: true, live: liveEntries },
   carePeriod: {
     tool: addCarePeriod,
     idOf: idIn("period"),
