@@ -178,7 +178,8 @@ describe("a pass log", () => {
     expect(first.querySelector("h3 a")?.getAttribute("href")).toContain(`/medications/${QA.id}`);
     expect(second.querySelector("textarea")?.value).toBe("Took it with food");
     expect(first.querySelector("textarea")).toBeNull();
-    expect(SHEET()!.querySelector("[data-pass-log-delete]")).toBeNull();
+    const sheet = SHEET()!;
+    expect(sheet.querySelector("[data-pass-log-delete]")).toBeNull();
 
     await userEvent.click(
       await found(() => FORM()?.querySelector<HTMLButtonElement>('button[type="submit"]')),
