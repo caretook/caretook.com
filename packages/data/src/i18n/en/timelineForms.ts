@@ -28,6 +28,8 @@ export const timelineForms = defineNamespace("timelineForms", {
     portion: "How much was eaten",
     energy: "Calories",
   },
+  // A portion's box; the row and the box's name say it in full (`nutritionText`).
+  portionBox: { none: "None", all: "All" },
   actions: {
     saveChanges: "Save changes",
     addToTimeline: "Add to timeline",
