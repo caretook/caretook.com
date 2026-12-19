@@ -218,7 +218,7 @@ describe("adding a provider", () => {
     expect(add.disabled).toBe(true);
     expect(add.querySelector("svg")).not.toBeNull();
     expect(parseFloat(getComputedStyle(add).borderTopWidth)).toBeGreaterThan(0);
-    expect(add.parentElement!.textContent).toContain("6");
+    expect(add.parentElement?.textContent).toContain("6");
 
     // A seventh row, as an old or tampered form would send it.
     const li = document.createElement("li");
