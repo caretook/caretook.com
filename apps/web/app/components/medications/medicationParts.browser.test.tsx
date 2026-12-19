@@ -445,8 +445,8 @@ describe("as needed limits", () => {
         fixtures: world(),
         role: "caretaker",
       });
-      const most = await found(() => field("maxPerDay"));
-      const least = await found(() => field("minHours"));
+      const most = (await found(() => field("maxPerDay"))) as HTMLInputElement;
+      const least = (await found(() => field("minHours"))) as HTMLInputElement;
       const box = (input: HTMLInputElement) => input.getBoundingClientRect();
       await expect.poll(() => box(most).width).toBeGreaterThan(0);
       expect(box(least).top).toBe(box(most).top);
@@ -463,7 +463,7 @@ describe("as needed limits", () => {
       await userEvent.click(submit());
       await expect.poll(() => errorOf("maxPerDay")).toBeTruthy();
       expect(errorOf("minHours")).toBeNull();
-      expect(described(field("maxPerDay")!)).toContain(help);
+      expect(described(most)).toContain(help);
     });
   });
 });
