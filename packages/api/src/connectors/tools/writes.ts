@@ -84,7 +84,7 @@ const shapeOf = <S extends z.ZodRawShape & { type: unknown }>(schema: { shape: S
  * canonical). Read in the caller's transaction when it has one (an import's),
  * so a record doesn't take a second connection.
  */
-const unitsOf = async (ctx: ToolContext) => {
+export const unitsOf = async (ctx: ToolContext) => {
   const me = await userModel.getWholeById(ctx.authUser.id, {
     authUser: SYSTEM_USER,
     ...(ctx.tx ? { tx: ctx.tx } : {}),
