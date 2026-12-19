@@ -1,6 +1,9 @@
-import { beforeEach, describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import { at, fx, TEST_USER } from "../../../../../test/fixtures";
 import { found, stopsMoving, waitUntil } from "../../../../../test/found";
+import { cacheSettings } from "~/lib/app-shell/me";
+import { applyLanguage } from "~/lib/i18n/language";
 import {
   chooseAuthorAvatars,
   authorOf,
@@ -225,6 +228,71 @@ describe("the wide layout", () => {
     const h = day.querySelector("[data-day-header]")!.getBoundingClientRect();
     expect(Math.abs(h.top)).toBeLessThan(1);
     expect(h.top - day.getBoundingClientRect().top).toBeGreaterThan(20);
+  });
+});
+
+describe("a narrow phone", () => {
+  afterEach(() => applyLanguage("en"));
+
+  test("320: long readings stay whole, clear of the time and the ⋯, in both looks and in Spanish; 375: the time is beside them", async () => {
+    cacheSettings(TEST_USER.id, {
+      authorAvatars: "show",
+      units: { temperature: "f", weight: "lb", glucose: "mmol/L", volume: "fl oz", energy: "kJ" },
+    });
+    const ago = (m: number) => at(new Date(Date.now() - m * 60_000));
+    const pressure = { type: "bloodPressure", systolic: 188, diastolic: 112 } as const;
+    const glucose = { type: "bloodGlucose", value: 412 } as const;
+    const pulse = { type: "heartRate", value: 128 } as const;
+    await openTimeline({
+      width: 320,
+      fixtures: [
+        fx.vital({ occurredAt: ago(1), readings: [pressure, pulse] }),
+        fx.vital({ occurredAt: ago(2), readings: [glucose] }),
+        fx.vital({ occurredAt: ago(3), readings: [pulse, pressure, glucose] }),
+        fx.vital({ occurredAt: ago(4), readings: [{ type: "urineOutput", value: null }] }),
+        fx.nutrition({ occurredAt: ago(5), food: { item: "food", portion: "half", energy: 900 } }),
+      ],
+    });
+    await waitUntil(() => rows().length === 5, "the rows");
+
+    const box = (el: Element) => el.getBoundingClientRect();
+    const meet = (a: DOMRect, b: DOMRect) =>
+      a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+    /** Each reading that breaks, meets the time or runs under the ⋯, by its row's text. */
+    const faults = () =>
+      rows().flatMap((li) => {
+        const [time, menu] = [
+          box(li.querySelector("time")!),
+          box(li.querySelector("[data-entry-aside] button")!),
+        ];
+        return [...li.querySelectorAll("ul > li")].flatMap((reading) => {
+          const text = document.createRange();
+          text.selectNodeContents(reading);
+          const value = text.getBoundingClientRect();
+          const lines = new Set([...text.getClientRects()].map((r) => Math.round(r.top))).size;
+          const fine = lines === 1 && !meet(value, time) && value.right <= menu.left;
+          return fine ? [] : [`${reading.textContent}: ${lines} line(s), ${li.textContent}`];
+        });
+      });
+    const readings = () => document.querySelectorAll("ol > li ul > li").length;
+    const check = async (where: string) => {
+      await width(320);
+      expect(readings(), where).toBe(8);
+      expect(faults(), where).toEqual([]);
+      expect(noHorizontalScroll(), where).toBe(true);
+      await width(375);
+      expect(faults(), `${where}, 375`).toEqual([]);
+      for (const li of rows().filter((row) => row.querySelector("div.flex ul"))) {
+        const first = box(li.querySelector("ul > li")!);
+        expect(Math.abs(first.bottom - box(li.querySelector("time")!).bottom), where).toBeLessThan(12);
+      }
+    };
+    await check("Condensed");
+    await setView("Full");
+    await check("Full");
+    await applyLanguage("es");
+    await waitUntil(() => !!document.querySelector("ol")?.textContent?.includes("PA 188/112"), "Spanish");
+    await check("Spanish");
   });
 });
 
