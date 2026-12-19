@@ -1,7 +1,20 @@
 import type { Language } from "@caretook/data/language";
 import type { ReactNode } from "react";
 
-import { Body, Button, Column, Container, Head, Html, Img, Preview, Row, Section, Text } from "react-email";
+import {
+  Body,
+  Button,
+  Column,
+  Container,
+  Head,
+  Html,
+  Img,
+  Link,
+  Preview,
+  Row,
+  Section,
+  Text,
+} from "react-email";
 
 // The building blocks every email template uses, on React Email's components
 // (table-based markup and inline styles that mail clients understand),
@@ -11,6 +24,9 @@ import { Body, Button, Column, Container, Head, Html, Img, Preview, Row, Section
 
 /** The product's name, the same in every language. */
 const PRODUCT_NAME = "Caretook";
+
+/** The button's fill and a text link's ink. */
+const ACCENT = "#432dd7";
 
 const FONT = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
 
@@ -63,7 +79,7 @@ export const ButtonLink = ({ href, children }: { href: string; children: ReactNo
     <Button
       href={href}
       style={{
-        backgroundColor: "#432dd7",
+        backgroundColor: ACCENT,
         color: "#ffffff",
         padding: "12px 20px",
         borderRadius: 6,
@@ -75,6 +91,15 @@ export const ButtonLink = ({ href, children }: { href: string; children: ReactNo
       {children}
     </Button>
   </Section>
+);
+
+/** A paragraph holding one link, for a page to read rather than a thing to do (which is a `ButtonLink`). */
+export const TextLink = ({ href, children }: { href: string; children: ReactNode }) => (
+  <Paragraph>
+    <Link href={href} style={{ color: ACCENT, textDecoration: "underline" }}>
+      {children}
+    </Link>
+  </Paragraph>
 );
 
 /** The app's warning `Notice` (light theme), as fixed colors: 7:1 text on its tint. */

@@ -37,6 +37,7 @@ export default {
       bodyNoInviter:
         "Alguien te invitó a unirte al grupo de cuidado de {{group}} en Caretook con el rol de {{role}}. Caretook ayuda a la familia y a quienes ayudan a compartir lo que pasa con el cuidado de alguien.",
       button: "Ver la invitación",
+      help: "¿Es tu primera vez en Caretook? Lee qué pasa después (en inglés).",
       footer:
         "La invitación funciona durante {{days}} días y solo con esta dirección de correo. Si no la esperabas, puedes ignorar este correo.",
     },
@@ -208,6 +209,7 @@ export default {
       body: "Gracias por pedir unirte a Caretook: tu lugar está listo. Caretook ayuda a la familia y a quienes ayudan a compartir lo que pasa con el cuidado de alguien.",
       codeIntro: "Usa este código de acceso para crear tu cuenta y empezar tu grupo de cuidado:",
       button: "Empezar tu grupo de cuidado",
+      help: "¿Es tu primera vez en Caretook? Lee cómo configurar tu grupo de cuidado, paso a paso (en inglés).",
       footer:
         "El código funciona una vez, durante {{days}} días. Si no pediste unirte, puedes ignorar este correo.",
     },

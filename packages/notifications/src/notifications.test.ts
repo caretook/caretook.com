@@ -94,6 +94,13 @@ const SAMPLES: { [N in keyof typeof NOTIFICATIONS]: Parameters<typeof renderNoti
 // Notifications whose email carries no link.
 const LINKLESS = new Set<keyof typeof NOTIFICATIONS>(["contactMessage"]);
 
+// The one help page an email may also link to, off APP_URL. Written out: an
+// email already sent keeps the address.
+const HELP_LINKS: Partial<Record<keyof typeof NOTIFICATIONS, string>> = {
+  waitlistInvite: "https://help.caretook.com/start/setup/",
+  groupInvite: "https://help.caretook.com/start/invited/",
+};
+
 // Mail to the team, which stays English.
 const TEAM_MAIL = new Set<keyof typeof NOTIFICATIONS>([
   "contactMessage",
@@ -142,7 +149,8 @@ describe("the registry", () => {
       if ("code" in out) throw new Error(String(out.code));
       const links = extractLinks(out.html);
       if (!LINKLESS.has(name)) expect(links.length).toBeGreaterThan(0);
-      for (const link of links) expect(link.startsWith(`${APP_URL}/`)).toBe(true);
+      const help = HELP_LINKS[name];
+      expect(links.filter((link) => !link.startsWith(`${APP_URL}/`))).toEqual(help ? [help] : []);
       // The plain text carries the same links.
       for (const link of links) expect(out.text).toContain(link);
     },
@@ -162,6 +170,19 @@ describe("the registry", () => {
       }
     },
   );
+
+  it.each([
+    ["waitlistInvite", `${APP_URL}/join/CARE-7K3M-Q9TD`],
+    ["groupInvite", `${APP_URL}/invite/inviteTok_123-x`],
+  ] as const)("%s carries its app link, then its help page, in each language", async (name, appLink) => {
+    const help = HELP_LINKS[name]!;
+    for (const language of ["en", "es"] as const) {
+      const out = await renderNotification(name, SAMPLES[name], { ...ctx, language });
+      if ("code" in out) throw new Error(String(out.code));
+      expect(extractLinks(out.html)).toEqual([appLink, help]);
+      expect(out.text.match(/https?:\/\/[^\s\]]+/g)).toEqual([appLink, help]);
+    }
+  });
 
   it("keeps mail to the team in English, whatever the language asked for", async () => {
     const out = await renderNotification("contactMessage", SAMPLES.contactMessage, {
@@ -470,12 +491,11 @@ describe("retryDelayMs", () => {
 });
 
 describe("groupInvite", () => {
-  it("names the group and the inviter, and links to the invite on APP_URL", async () => {
+  it("names the group and the inviter, and says the role", async () => {
     const out = await renderNotification("groupInvite", SAMPLES.groupInvite, ctx);
     if ("code" in out) throw new Error(String(out.code));
     expect(out.subject).toBe("Avery invited you to Grandma Example's care group on Caretook");
     expect(out.text).toContain("as a caretaker");
-    expect(extractLinks(out.html)).toEqual([`${APP_URL}/invite/inviteTok_123-x`]);
   });
 
   it("never carries health details, even when handed some", async () => {
