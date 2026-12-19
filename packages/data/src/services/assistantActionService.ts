@@ -8,6 +8,7 @@ import type {
   DueDose,
   DueMedication,
   HistoryPass,
+  IntervalRule,
   EntryEditAction,
   BatchDose,
   SheetDosePlanned,
@@ -32,6 +33,7 @@ import {
   doseSlotIdFor,
   dueDoses,
   intervalSlotFor,
+  intervalWindowMinutes,
   isIntervalPassSlot,
   slotIdReach,
   FALLBACK_TIME_ZONE,
@@ -470,6 +472,43 @@ const saysTheSame = (
   recorded: Pick<DoseDetails, "amount" | "note">,
 ) => (!amount || amount === recorded.amount) && (!note || note === recorded.note);
 
+/** A dose as `dosesSince` reads it. */
+type RecordedDose = DueDose & { details: DoseDetails };
+
+/** An id no stored dose has (not a UUID), for the dose being planned. */
+const PLANNED_DOSE_ID = "planned";
+
+/**
+ * The recorded dose a `logDose` at `when` repeats, on an interval counted from
+ * when given, or undefined. Its rounds hang on the doses already there, so
+ * sharing a round says nothing: a dose hours later answers the same open one.
+ * A repeat is of a dose saying the same (`saysTheSame`) less than the
+ * interval's window away, either side: two so near never each answer a round
+ * of one medication's own chain. In a Med time's shared rounds they can: when
+ * each does (`answersOwnRound`), they are two doses, unless at the very same
+ * moment. The nearest wins, then the one saying exactly the same.
+ */
+const repeatedGivenDose = (
+  candidates: readonly RecordedDose[],
+  action: Extract<AssistantAction, { type: "logDose" }>,
+  when: Date,
+  windowMinutes: number,
+  answersOwnRound: (dose: RecordedDose) => boolean,
+) => {
+  const off = (d: RecordedDose) => Math.abs(new Date(d.occurredAt).getTime() - when.getTime());
+  const differs = ({ details }: RecordedDose) =>
+    Number((action.amount || null) !== (details.amount || null)) +
+    Number((action.note || null) !== (details.note || null));
+  return candidates
+    .filter(
+      (d) =>
+        saysTheSame(action, d.details) &&
+        off(d) < windowMinutes * 60_000 &&
+        (off(d) === 0 || !answersOwnRound(d)),
+    )
+    .sort((a, b) => off(a) - off(b) || differs(a) - differs(b))[0];
+};
+
 /**
  * The scheduled slot a `logDose` is for, as a named dose finds its own: the
  * medication's nearest slot within the window, answered or not; for an
@@ -486,10 +525,10 @@ const saysTheSame = (
  * Null for no slot (as needed, unknown, or off schedule): the dose stays as it came.
  * A stopped medication's is the slot it had on the dose's day
  * (`scheduleHistory`); none on a day it wasn't taken, from its stop day on, so
- * a dose then is never read as a repeat of the last one before it. Nor has it
- * one on an interval counted from when given: its rounds hang on the doses
- * already there, so an older dose logged after a newer one would be read as a
- * repeat of it and lost.
+ * a dose then is never read as a repeat of the last one before it.
+ * On an interval counted from when given, a repeat is told by its time, not by
+ * its slot (`repeatedGivenDose`), so doses logged in any order are all kept;
+ * one too early for any round has no slot, but is still checked for a repeat.
  * The id's lock is taken before the doses are read and held to the end of the
  * transaction, so two simultaneous calls make one dose.
  */
@@ -529,14 +568,13 @@ const scheduledDose = async (
   );
   if (isError(changes)) return changes;
   const stopped = medication.status !== "current";
-  if (stopped) {
-    const history = scheduleHistory({ medication, passes: passes.data, changes, timeZone });
-    // The days `dueDoses` reads.
-    const to = startOfDay(addDays(today, 2), timeZone);
-    const rules = history.intervalsBetween(feed.answersBefore.getTime(), to.getTime()).map((s) => s.rule);
-    const fromGiven = [schedule, ...rules].some((s) => s.type === "interval" && s.from === "given");
-    if (fromGiven || !history.takenOn(today)) return null;
-  }
+  const history = scheduleHistory({ medication, passes: passes.data, changes, timeZone });
+  if (stopped && !history.takenOn(today)) return null;
+  const [spanThen] = history.intervalsBetween(when.getTime(), when.getTime() + 1);
+  // The interval rule at the dose's moment, else (on none then) the one `intervalSlotFor` reads it by.
+  const ruleThen = spanThen?.rule ?? schedule;
+  const givenRule = ruleThen.type === "interval" && ruleThen.from === "given" ? ruleThen : null;
+  const givenThen = !!spanThen && !!givenRule;
   const lastAnswers = await lastAnswersOf(ctx, tx, groupId, dueMedications, passes.data, feed);
   if (isError(lastAnswers)) return lastAnswers;
   const slotsWith = (doses: readonly DueDose[]) => {
@@ -569,7 +607,42 @@ const scheduledDose = async (
       .filter((s) => !isIntervalPassSlot(s) && off(s.at) <= due.windowMinutes * 60_000)
       .reduce<DoseSlot | null>((best, s) => (!best || off(s.at) < off(best.at) ? s : best), null);
   }
-  if (!slot) return null;
+  const repeatOf = (
+    rule: IntervalRule,
+    doses: readonly RecordedDose[],
+    candidates: readonly RecordedDose[],
+  ) => {
+    const planned: DueDose = {
+      id: PLANNED_DOSE_ID,
+      occurredAt: when.toISOString(),
+      details: {
+        medicationId: medication.id,
+        status: action.status,
+        scheduledFor: null,
+        passId: schedule.type === "interval" ? (schedule.passId ?? null) : null,
+      },
+    };
+    const answering = new Set(slotsWith([...doses, planned]).matched.map((s) => s.dose?.id));
+    return repeatedGivenDose(
+      candidates,
+      action,
+      when,
+      intervalWindowMinutes(rule.everyMinutes),
+      (d) => answering.has(PLANNED_DOSE_ID) && answering.has(d.id),
+    );
+  };
+  const sameStatus = (doses: readonly RecordedDose[]) =>
+    doses.filter((d) => d.details.medicationId === medication.id && d.details.status === action.status);
+  if (!slot) {
+    if (!givenRule || !givenThen) return null;
+    // No slot id to lock: its day's, as a sheet's interval marks do (`logPastDoses`).
+    const locked = await timelineEntryModel.lockDoseSlot(`${medication.id}:${today}:interval`, tx);
+    if (isError(locked)) return locked;
+    const doses = await readDoses();
+    if (isError(doses)) return doses;
+    const repeated = repeatOf(givenRule, doses, sameStatus(doses));
+    return repeated ? { logged: repeated.id } : null;
+  }
 
   const named: SlotName = { passId: slot.passId, scheduledFor: slot.time };
   const passTime = passes.data.find((p) => p.id === slot.passId && !p.deletedAt)?.time;
@@ -597,7 +670,9 @@ const scheduledDose = async (
       doseSlotIdFor({ ...d.details, occurredAt: d.occurredAt }, reach) === slotId,
   );
   sameAnswer.sort((a, b) => Number(b.id === answer?.id) - Number(a.id === answer?.id));
-  const repeated = sameAnswer.find((d) => saysTheSame(action, d.details));
+  const repeated = givenRule
+    ? repeatOf(givenRule, doses, givenThen ? sameStatus(doses) : sameAnswer)
+    : sameAnswer.find((d) => saysTheSame(action, d.details));
   if (repeated) return { logged: repeated.id };
   if (sameAnswer.length) return { id: crypto.randomUUID(), named };
   const taken = await timelineEntryModel.getById(slotId, {

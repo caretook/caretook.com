@@ -2,14 +2,15 @@ import {
   careGroupService,
   carePeriodService,
   careRecipientDetailsService,
+  connectorImportKeyModel,
   medicationPassService,
   medicationService,
   timelineEntryService,
 } from "@caretook/data";
 import { timeInZone } from "@caretook/data/domain";
 import { doseWarningText } from "@caretook/data/schema";
-import { describe, expect, it } from "vitest";
-import { createGroup, createUser, ok } from "../../../data/test/fixtures";
+import { describe, expect, it, vi } from "vitest";
+import { createGroup, createUser, ok, system } from "../../../data/test/fixtures";
 import { callTool, connectAssistant, enablePasswordSignIn, mcpHandler, textOf } from "./testing";
 
 // import_records' vitals, symptoms, doses, outside contacts, care periods and
@@ -274,6 +275,42 @@ describe(
           [separate.answers[0]!.id, secondAt],
         ].sort(),
       );
+    });
+
+    it("forgets the doses a try that clashed with another import took for ones already logged", async () => {
+      const w = await world("owner");
+      const at = daysAgo(1);
+      const medication = ok(
+        await medicationService.create(
+          w.owner.ctx,
+          {
+            groupId: w.group.id,
+            name: "Lisinopril",
+            schedule: {
+              type: "scheduled",
+              slots: [{ time: timeInZone(new Date(at), "America/Los_Angeles") }],
+            },
+          },
+          { changedAt: daysAgo(5) },
+        ),
+      )!;
+      const dose = { medicationId: medication.id, status: "given", occurredAt: at };
+      const loggedId = await w.logDose(dose);
+      // As the first try stores the dose's key, another import has it, committed, and Postgres stops this one.
+      const real = connectorImportKeyModel.create;
+      const creates = vi.spyOn(connectorImportKeyModel, "create").mockImplementationOnce(async (args) => {
+        ok(await real({ ...system, data: args.data }));
+        throw Object.assign(new Error("deadlock detected"), { code: "40P01" });
+      });
+      try {
+        const res = await w.importRecords([{ kind: "dose", externalId: "1", ...dose }]);
+        expect(creates).toHaveBeenCalledTimes(1);
+        expect(res.answers).toMatchObject([{ outcome: "alreadyThere", id: loggedId }]);
+        // The second try knew the key: nothing to check with the member.
+        expect(res.repeatedDoses).toEqual([]);
+      } finally {
+        creates.mockRestore();
+      }
     });
 
     it("passes on the warnings log_dose gave each added dose, and none on a rerun, a repeat or a refusal", async () => {
