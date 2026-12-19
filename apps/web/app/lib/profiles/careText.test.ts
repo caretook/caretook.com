@@ -13,7 +13,6 @@ import {
   initialDraft,
   membersWithoutPhone,
   movedText,
-  withoutPhoneText,
 } from "./emergencyList";
 import { memberContactLines, sharedSummary, sharingOptions } from "./memberContact";
 
@@ -37,22 +36,6 @@ const member = (over: Partial<EmergencyMemberRow> = {}): EmergencyMemberRow => (
 });
 
 describe("the emergency list, in English and Spanish", () => {
-  it("names the members who share no phone: none, one, two and many", () => {
-    expect(both((w) => withoutPhoneText([], w))).toEqual([null, null]);
-    expect(both((w) => withoutPhoneText(["Cy"], w))).toEqual([
-      "Cy doesn't share a phone number with the group, so they can't be added.",
-      "Cy no comparte un número de teléfono con el grupo, así que no se le puede agregar.",
-    ]);
-    expect(both((w) => withoutPhoneText(["Cy", "Di"], w))).toEqual([
-      "Cy and Di don't share a phone number with the group, so they can't be added.",
-      "Cy y Di no comparten un número de teléfono con el grupo, así que no se les puede agregar.",
-    ]);
-    expect(both((w) => withoutPhoneText(["Cy", "Di", "Ed", "Flo"], w))).toEqual([
-      "Cy, Di, Ed and Flo don't share a phone number with the group, so they can't be added.",
-      "Cy, Di, Ed y Flo no comparten un número de teléfono con el grupo, así que no se les puede agregar.",
-    ]);
-  });
-
   it("notes each member who fell off: none, one, two and many", () => {
     const dropped = (names: (string | null)[]) =>
       both((w) =>
@@ -90,7 +73,10 @@ describe("the emergency list, in English and Spanish", () => {
     expect(both((w) => addableMembers([member()], { entries: [], primaryUserId: null }, w)[0]?.name)).toEqual(
       named,
     );
-    expect(both((w) => membersWithoutPhone([member({ share_phones: null })], w)[0])).toEqual(named);
+    const none = { entries: [], primaryUserId: null };
+    expect(both((w) => membersWithoutPhone([member({ share_phones: null })], none, w)[0]?.name)).toEqual(
+      named,
+    );
     const contact = { id: "r", name: " ", relationship: "", phone: "" };
     expect(both((w) => draftName({ kind: "outside", key: "outside:r", contact }, w))).toEqual([
       "New contact",

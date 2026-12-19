@@ -13,12 +13,6 @@ export default {
       dropped:
         "{{name}} dejó de compartir un número de teléfono con el grupo, así que ya no está en la lista.",
       moved: "{{name}} pasó al lugar {{position}} de {{total}}.",
-      withoutPhone_one:
-        "{{names}} no comparte un número de teléfono con el grupo, así que no se le puede agregar.",
-      withoutPhone_many:
-        "{{names}} no comparten un número de teléfono con el grupo, así que no se les puede agregar.",
-      withoutPhone_other:
-        "{{names}} no comparten un número de teléfono con el grupo, así que no se les puede agregar.",
     },
     contact: {
       email: "Enviar un correo a {{name}}",

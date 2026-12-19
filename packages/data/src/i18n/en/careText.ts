@@ -9,8 +9,6 @@ export const careText = defineNamespace("careText", {
     listedBadge: "Emergency contact",
     dropped: "{{name}} stopped sharing a phone number with the group, so they're no longer on the list.",
     moved: "{{name}} moved to {{position}} of {{total}}.",
-    withoutPhone_one: "{{names}} doesn't share a phone number with the group, so they can't be added.",
-    withoutPhone_other: "{{names}} don't share a phone number with the group, so they can't be added.",
   },
   contact: {
     email: "Email {{name}}",
