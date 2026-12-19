@@ -73,7 +73,7 @@ function TextField({
 }
 
 /** The issue paths shown on the Details and Refills tabs (the rest are on Essentials). */
-const DETAILS_PATHS: readonly string[] = [FIELD.form, FIELD.directions, FIELD.reason, CONDITION_IDS_PATH];
+const DETAILS_PATHS: readonly string[] = [FIELD.form, FIELD.directions, FIELD.reason, FIELD.startedOn];
 const REFILLS_PATHS: readonly string[] = [
   FIELD.refillsLeft,
   FIELD.rxNumber,
@@ -120,7 +120,7 @@ export function MedicationForm({
   zoneNote: string | null;
   /** Editing: what Every few hours' Next dose at starts from (its loader's `loadIntervalAnchors`). */
   intervalAnchors?: IntervalAnchors | null;
-  /** Only the name, type, strength, dose and schedule: no tabs, prescriber, pharmacy, details or refills (the setup pages). */
+  /** Only the first screen, through For: no tabs, so no Details or Refills (the setup pages). */
   essentials?: boolean;
   /** After a save; adding one passes the new medication's id. The form itself never navigates. */
   onDone: (id?: string) => void;
@@ -181,8 +181,7 @@ export function MedicationForm({
   const detailsSaved =
     !!(medication?.form ?? draft?.form) ||
     !!(medication?.directions ?? draft?.directions) ||
-    !!medication?.reason ||
-    conditionIds.length > 0;
+    !!medication?.reason;
   const refillsSaved =
     !!medication &&
     (medication.refillsLeft !== null ||
@@ -242,29 +241,23 @@ export function MedicationForm({
         intervalAnchors={intervalAnchors}
       />
 
-      {!essentials && (
-        <>
-          <ProviderPickerField
-            kind="prescriber"
-            providers={providers}
-            initialId={medication?.prescriberId ?? null}
-            error={issueFor(issues, "prescriberId")}
-          />
-          <ProviderPickerField
-            kind="pharmacy"
-            providers={providers}
-            initialId={medication?.pharmacyId ?? null}
-            error={issueFor(issues, "pharmacyId")}
-          />
-          {/* Dates its "started" entry on the timeline; editing it later moves the entry. */}
-          <DayField
-            label={t("form.startedOn")}
-            name={FIELD.startedOn}
-            defaultValue={medication ? medication.startedOn : today}
-            error={issueFor(issues, FIELD.startedOn)}
-          />
-        </>
-      )}
+      <ProviderPickerField
+        kind="prescriber"
+        providers={providers}
+        initialId={medication?.prescriberId ?? null}
+        error={issueFor(issues, "prescriberId")}
+      />
+      <ProviderPickerField
+        kind="pharmacy"
+        providers={providers}
+        initialId={medication?.pharmacyId ?? null}
+        error={issueFor(issues, "pharmacyId")}
+      />
+      <ConditionsField
+        conditions={conditions}
+        initialIds={conditionIds}
+        error={issueFor(issues, CONDITION_IDS_PATH)}
+      />
     </div>
   );
 
@@ -296,12 +289,6 @@ export function MedicationForm({
         )}
       </Field>
 
-      <ConditionsField
-        conditions={conditions}
-        initialIds={conditionIds}
-        error={issueFor(issues, CONDITION_IDS_PATH)}
-      />
-
       <TextField
         label={t("form.reason")}
         name={FIELD.reason}
@@ -309,6 +296,14 @@ export function MedicationForm({
         max={MEDICATION_LIMITS.reason}
         issues={issues}
         placeholder={t("form.reasonHint")}
+      />
+
+      {/* Dates its "started" entry on the timeline; editing it later moves the entry. */}
+      <DayField
+        label={t("form.startedOn")}
+        name={FIELD.startedOn}
+        defaultValue={medication ? medication.startedOn : today}
+        error={issueFor(issues, FIELD.startedOn)}
       />
     </div>
   );
@@ -322,6 +317,7 @@ export function MedicationForm({
               {...control}
               type="number"
               inputMode="numeric"
+              className={`${control.className ?? ""} no-stepper`}
               name={FIELD.refillsLeft}
               min={0}
               max={MEDICATION_LIMITS.refillsMax}
