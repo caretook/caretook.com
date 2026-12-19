@@ -34,8 +34,8 @@ import {
   submit,
   track,
   TRACK_SQL,
-  typeRadio,
 } from "./periodWorld";
+import { chooseType, chosenType, TYPE_TRIGGER } from "./periodType";
 import { dayInZone, FUTURE_DATE_MESSAGE, startOfDay } from "@caretook/data/domain";
 import { OTHER_NEEDS_LABEL_ISSUE } from "@caretook/data/schema";
 import { textContrast } from "../../../../../test/contrast";
@@ -162,11 +162,11 @@ describe("adding a period", () => {
     await expect.element(formButton("Cancel")).toBeVisible();
 
     // Other with no label: the field says so.
-    await userEvent.click(await found(() => typeRadio("Other")));
+    await chooseType("Other");
     await userEvent.click(submit());
     await expect.poll(() => errorOf("label")).toBe(OTHER_NEEDS_LABEL_ISSUE.message);
 
-    await userEvent.click(await found(() => typeRadio("Hospital")));
+    await chooseType("Hospital");
     await userEvent.fill(await found(() => field("label")), "Ward 7");
     await pickPlace("Lakeview Medical", 'Add "Lakeview Medical" as a new place');
     await expect.poll(pickerChip).toBe(placeChipLabel("Lakeview Medical", { isNew: true }));
@@ -243,7 +243,7 @@ describe("adding a period", () => {
       url: `${PERIODS_URL}/new?type=rehab&startedAt=${encodeURIComponent(prefill.toISOString())}&dateOnly=1`,
     });
     await waitUntil(() => !!FORM(), "the add sheet");
-    expect(typeRadio("Rehab or skilled nursing")?.checked).toBe(true);
+    expect(chosenType()).toBe("rehab");
     expect(field("dateOnly")?.checked).toBe(true);
     await userEvent.fill(await found(() => field("label")), "Short stay");
     await userEvent.click(submit());
@@ -294,7 +294,7 @@ describe("adding a period", () => {
       createdAt: at(new Date(Date.now() + 60_000)),
     });
     const device = await open({
-      url: `${PERIODS_URL}/new?type=home&startedAt=${encodeURIComponent(daysAgo(1).toISOString())}&dateOnly=1`,
+      url: `${PERIODS_URL}/new?type=hospital&startedAt=${encodeURIComponent(daysAgo(1).toISOString())}&dateOnly=1`,
     });
     await waitUntil(() => !!FORM(), "the add sheet");
     await userEvent.fill(await found(() => field("label")), "Tie A");
@@ -307,108 +307,118 @@ describe("adding a period", () => {
     const shown = listRows()
       .filter((r) => r.title?.includes("Tie"))
       .map((r) => r.title);
-    expect(shown).toEqual(["Emergency room · Tie B", "Home · Tie A"]);
+    expect(shown).toEqual(["Emergency room · Tie B", "Hospital · Tie A"]);
     const local = await device.query<{ label: string }>(TRACK_SQL, [GROUP]);
     expect(local.map((r) => r.label).filter((l) => l?.startsWith("Tie"))).toEqual(["Tie A", "Tie B"]);
     // The earlier-created one has zero length and still shows.
-    expect(listRows().find((r) => r.title === "Home · Tie A")?.dates).toMatch(/Less than a day$/);
+    expect(listRows().find((r) => r.title === "Hospital · Tie A")?.dates).toMatch(/Less than a day$/);
   });
 });
 
-// B-685: the ten types in two equal columns of five, plain text that wraps
-// rather than truncates, with one clear selected state.
+// The kind is a dropdown of the ten types, each with its icon, one ticked.
 describe("the type choice", () => {
-  const options = () =>
-    [...(FORM()?.querySelectorAll<HTMLInputElement>('input[name="type"]') ?? [])].map((radio) => ({
-      radio,
-      box: radio.closest("label")!,
-    }));
-  const distinct = (values: number[]) => [...new Set(values.map(Math.round))];
-
-  test("at 360: two equal columns of five, none truncated, one selected", async () => {
+  test("at 360: a trigger with the chosen kind's name; the list is as wide as it, ten kinds with icons, one ticked", async () => {
     await open({ url: `${PERIODS_URL}/new`, width: 360 });
-    await waitUntil(() => options().length === 10, "the ten types");
-    const all = options();
-    const group = FORM()!.querySelector<HTMLElement>('[role="radiogroup"]')!;
-    expect(page.getByRole("radiogroup", { name: /^Where is care now\?/ }).element()).toBe(group);
+    const trigger = await found(TYPE_TRIGGER);
+    expect(page.getByRole("button", { name: "Where is care now?: Choose one" }).element()).toBe(trigger);
+    expect(chosenType()).toBe("");
+    await userEvent.click(trigger);
+    const items = page.getByRole("menuitemradio");
+    await expect.poll(() => items.elements()).toHaveLength(10);
+    const rows = items.elements();
+    for (const row of rows) expect(row.querySelector("svg"), row.textContent ?? "").not.toBeNull();
+    const menu = rows[0]!.closest<HTMLElement>('[role="menu"]')!;
+    expect(Math.round(menu.getBoundingClientRect().width)).toBe(
+      Math.round(trigger.getBoundingClientRect().width),
+    );
+    expect(menu.getBoundingClientRect().right).toBeLessThanOrEqual(window.innerWidth);
+    expect(rows.filter((r) => r.getAttribute("aria-checked") === "true")).toHaveLength(0);
 
-    const rects = all.map((o) => o.box.getBoundingClientRect());
-    const lefts = distinct(rects.map((r) => r.left));
-    expect(lefts).toHaveLength(2);
-    expect(distinct(rects.map((r) => r.width))).toHaveLength(1);
-    // Five rows, each holding one option from each column, in the types' order.
-    const tops = distinct(rects.map((r) => r.top));
-    expect(tops).toHaveLength(5);
-    rects.forEach((r, i) => {
-      expect(Math.round(r.left)).toBe(lefts[i % 2]);
-      expect(Math.round(r.top)).toBe(tops[Math.floor(i / 2)]);
-    });
-    // The group fits the form: no option runs past its right edge.
-    const form = FORM()!.getBoundingClientRect();
-    expect(Math.max(...rects.map((r) => r.right))).toBeLessThanOrEqual(form.right + 0.5);
-
-    for (const { box, radio } of all) {
-      const text = box.querySelector("span")!;
-      expect(text.textContent).toBe(radio.getAttribute("aria-label"));
-      expect(getComputedStyle(text).textOverflow).not.toBe("ellipsis");
-      expect(box.scrollWidth, radio.value).toBeLessThanOrEqual(box.clientWidth);
-      expect(box.scrollHeight, radio.value).toBeLessThanOrEqual(box.clientHeight);
-      const t = text.getBoundingClientRect();
-      const b = box.getBoundingClientRect();
-      expect(t.right, radio.value).toBeLessThanOrEqual(b.right);
-      expect(t.left, radio.value).toBeGreaterThanOrEqual(b.left);
-    }
-
-    // One clear selected state: the chosen box alone changes its fill.
-    const fill = (el: HTMLElement) => getComputedStyle(el).backgroundColor;
-    const hospital = all.find((o) => o.radio.value === "hospital");
-    if (!hospital) throw new Error("no Hospital option");
-    const before = fill(hospital.box);
-    await userEvent.click(hospital.radio);
-    await expect.poll(() => hospital.radio.checked).toBe(true);
-    await expect.poll(() => fill(hospital.box)).not.toBe(before);
-    expect(all.filter((o) => fill(o.box) === fill(hospital.box))).toHaveLength(1);
+    await userEvent.click(page.getByRole("menuitemradio", { name: "Hospital", exact: true }));
+    await expect.poll(chosenType).toBe("hospital");
+    expect(trigger.textContent).toContain("Hospital");
+    await expect.poll(() => document.activeElement).toBe(trigger);
+    await userEvent.click(trigger);
+    await expect.element(page.getByRole("menuitemradio", { name: "Hospital", exact: true })).toBeChecked();
   });
 
   test("the edit sheet chooses the period's type and keeps its footer names: Cancel and Save changes", async () => {
     await open({ url: `${PERIODS_URL}/${REHAB.id}/edit` });
-    await waitUntil(() => options().length === 10, "the ten types");
+    await found(TYPE_TRIGGER);
     await expect.element(formButton("Save changes")).toHaveAttribute("type", "submit");
     await expect.element(formButton("Cancel")).toBeVisible();
-    expect(
-      options()
-        .filter((o) => o.radio.checked)
-        .map((o) => o.radio.value),
-    ).toEqual(["rehab"]);
+    expect(chosenType()).toBe("rehab");
+  });
+});
+
+// The place, unit and room fold away for Home (or no pick yet) unless the period has them.
+describe("the place fields", () => {
+  const place = () => document.querySelector<HTMLElement>("[data-period-form] [data-period-place]");
+
+  test("hidden for Home on add and before a pick, shown for another kind; shown when editing a period that has a place", async () => {
+    await open({ url: `${PERIODS_URL}/new?type=home` });
+    await found(place);
+    expect(place()?.inert).toBe(true);
+    await chooseType("Hospital");
+    await expect.poll(() => place()?.inert).toBe(false);
+    await chooseType("Home");
+    await expect.poll(() => place()?.inert).toBe(true);
+  });
+
+  test("an unpicked kind hides them too", async () => {
+    await open({ url: `${PERIODS_URL}/new` });
+    await found(place);
+    expect(place()?.inert).toBe(true);
+  });
+
+  test("editing the hospital stay, which has a unit and room, shows them; a Home with none hides them", async () => {
+    await open({ url: `${PERIODS_URL}/${HOSPITAL.id}/edit` });
+    await found(place);
+    expect(place()?.inert).toBe(false);
+    expect(field("label")?.value).toBe("Cardiac unit (4 West)");
+    expect(field("placeDetail")?.value).toBe("Room 412, bed B");
+  });
+
+  test("editing a Home with no place keeps them folded", async () => {
+    await open({ url: `${PERIODS_URL}/${HOME_NOW.id}/edit` });
+    await found(place);
+    expect(place()?.inert).toBe(true);
   });
 });
 
 describe("required fields (B-801)", () => {
-  test("the add sheet marks the type and the start, and the label only for Other; no label says optional; arrow keys move the choice", async () => {
+  test("the add sheet marks the type and the start, and the unit or name only for Other; no label says optional; arrow keys move the choice", async () => {
     await open({ url: `${PERIODS_URL}/new` });
-    await waitUntil(() => !!FORM()?.querySelector('input[name="type"]'), "the form");
+    await found(TYPE_TRIGGER);
     expect(requiredLabels(FORM())).toEqual(["Where is care now?", "Started"]);
     expect(saysOptional(FORM())).toBe(false);
     await expect.poll(() => field("label")?.hasAttribute("aria-required")).toBe(false);
 
-    await userEvent.click(
-      await found(() => FORM()?.querySelector<HTMLInputElement>('input[name="type"][value="other"]')),
-    );
-    await expect.poll(() => requiredLabels(FORM())).toEqual(["Where is care now?", "Label", "Started"]);
+    await chooseType("Other");
+    await expect
+      .poll(() => requiredLabels(FORM()))
+      .toEqual(["Where is care now?", "Unit or name", "Started"]);
     await expect.poll(() => field("label")?.getAttribute("aria-required")).toBe("true");
 
-    await userEvent.click(
-      await found(() => FORM()?.querySelector<HTMLInputElement>('input[name="type"][value="hospital"]')),
-    );
+    await chooseType("Hospital");
     await expect.poll(() => requiredLabels(FORM())).toEqual(["Where is care now?", "Started"]);
     expect(saysOptional(FORM())).toBe(false);
 
-    await userEvent.click(await found(() => typeRadio("Hospice facility")));
-    await userEvent.keyboard("{ArrowRight}");
-    await expect.poll(() => typeRadio("Other")?.checked).toBe(true);
-    expect(document.activeElement).toBe(typeRadio("Other"));
-    await expect.poll(() => requiredLabels(FORM())).toEqual(["Where is care now?", "Label", "Started"]);
-    await expect.element(page.getByRole("radio", { name: "Other" })).toBeChecked();
+    await chooseType("Hospice facility");
+    // ArrowUp opens the list on its last kind, Other; Enter picks it.
+    const focusedItem = () =>
+      document.activeElement?.getAttribute("role") === "menuitemradio"
+        ? document.activeElement.textContent
+        : null;
+    await expect.poll(() => document.activeElement).toBe(TYPE_TRIGGER());
+    await userEvent.keyboard("{ArrowUp}");
+    await expect.poll(focusedItem).toBe("Other");
+    await userEvent.keyboard("{Enter}");
+    await expect.poll(chosenType).toBe("other");
+    await expect.poll(() => document.activeElement).toBe(TYPE_TRIGGER());
+    await expect
+      .poll(() => requiredLabels(FORM()))
+      .toEqual(["Where is care now?", "Unit or name", "Started"]);
   });
 });
 

@@ -16,8 +16,8 @@ import {
   SHEET,
   submit,
   track,
-  typeRadio,
 } from "../periods/periodWorld";
+import { chosenType } from "../periods/periodType";
 import { suggestionText } from "../../../../lib/care-periods/periodSuggestionText";
 import * as entryRoute from "./route";
 
@@ -75,7 +75,7 @@ describe("the period suggestion", () => {
     await userEvent.click(await found(chip));
     await waitUntil(() => !!FORM(), "the prefilled sheet");
     expect(device.location()).toMatch(/\/periods\/new\?/);
-    expect(typeRadio("Hospital")?.checked).toBe(true);
+    expect(chosenType()).toBe("hospital");
     expect(field("dateOnly")?.checked).toBe(false);
     expect(Date.parse(field("startedAt")?.value.replace(/\[.*\]$/, "") ?? "")).toBe(T.getTime());
     expect(pickerChip()).toBe("Riverside General Hospital");
@@ -126,7 +126,7 @@ describe("the period suggestion", () => {
 
     await userEvent.click(await found(chip));
     await waitUntil(() => !!FORM(), "the sheet");
-    expect(typeRadio("Hospice at home")?.checked).toBe(true);
+    expect(chosenType()).toBe("hospiceHome");
     await userEvent.click(formButton("Cancel"));
     await waitUntil(() => !SHEET() && onEntry() && !!chip(), "back on the entry with its chip");
     expect(device.location()).toBe(entryUrl(REHAB.id));
