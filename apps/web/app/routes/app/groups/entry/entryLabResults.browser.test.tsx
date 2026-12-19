@@ -46,10 +46,10 @@ describe("a report's values", () => {
   );
 
   test.each([
-    ["text-only lab results", fx.labResults({ text: "All normal" })],
-    ["a note", fx.note({ text: "All normal" })],
-  ])("%s show no Results", async (_, entry) => {
-    const device = await renderWithDevice({ route: ROUTE, url: path(entry.id), fixtures: [entry] });
+    ["text-only lab results show a viewer", "viewer", fx.labResults({ text: "All normal" })],
+    ["a note shows a caretaker", "caretaker", fx.note({ text: "All normal" })],
+  ] as const)("%s no Results", async (_, role, entry) => {
+    const device = await renderWithDevice({ route: ROUTE, url: path(entry.id), fixtures: [entry], role });
     await waitUntil(() => !!document.querySelector("[data-print-entry]"), "the entry");
     await device.settle();
     expect([SECTION(), PRINT()]).toEqual([null, null]);

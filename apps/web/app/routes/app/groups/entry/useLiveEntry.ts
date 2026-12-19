@@ -1,5 +1,5 @@
 import type * as Y from "yjs";
-import type { TimelineEntryDetails, TimelineEntryKind } from "@caretook/data/schema";
+import type { LabResult, TimelineEntryDetails, TimelineEntryKind } from "@caretook/data/schema";
 import type { SeriesEditChange, SeriesScope } from "@caretook/data/series";
 import type { ActionResult } from "~/lib/core/api";
 import type { Schedule } from "~/lib/appointments/entrySchedule";
@@ -115,6 +115,11 @@ export type LiveEntry = {
    * or answered This and later (the fields then follow the store), it doesn't.
    */
   commitPlace: (place: string | null) => Promise<boolean>;
+  /**
+   * A report's values, the whole list (none clears them): a draft is saved first. Resolves to
+   * whether they were saved.
+   */
+  commitResults: (results: LabResult[]) => Promise<boolean>;
   /** Cancels a stored event, with an optional reason (it stays, marked Cancelled). */
   cancel: (reason: string) => void;
   /** Undoes a cancel. */
@@ -582,6 +587,7 @@ export function useLiveEntry(data: EntryPageData, groupId: string, text = ""): L
         allDay: !!was.allDay,
         endsAt: was.endsAt ?? null,
         place: was.place ?? null,
+        details: was.details,
       },
       after: patch,
       // Only this visit, as the save was: a visit stays detached.
@@ -708,6 +714,13 @@ export function useLiveEntry(data: EntryPageData, groupId: string, text = ""): L
     return scoped({ action: "edit", place: next }, { place: next });
   };
 
+  const commitResults = async (results: LabResult[]) => {
+    // A draft's first save has no values in it: they're written to its entry once it's stored.
+    if (isNew && !(await save())) return false;
+    const details = results.length ? { results } : null;
+    return scoped({ action: "edit" }, { details });
+  };
+
   const cancel = (reason: string) => void cancelEvent(getSync(), draft.id, reason).then(reportWrite);
   const uncancel = () => void uncancelEvent(getSync(), draft.id).then(reportWrite);
 
@@ -816,6 +829,7 @@ export function useLiveEntry(data: EntryPageData, groupId: string, text = ""): L
     commitTitle,
     changeSchedule,
     commitPlace,
+    commitResults,
     cancel,
     uncancel,
     back: backTo(!!live || !isNew, new Date()),
