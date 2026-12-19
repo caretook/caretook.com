@@ -22,7 +22,7 @@ describe("initialSlots", () => {
     });
     expect(initialSlots(null, [])).toEqual({
       passes: {},
-      times: [{ key: 0, value: "08:00", amount: "" }],
+      times: [{ key: 0, value: "08:00", amount: "", name: "" }],
       unknown: [],
     });
   });
@@ -44,8 +44,8 @@ describe("initialSlots", () => {
     ).toEqual({
       passes: { [MORNING]: { amount: "1000 mg" }, [EVENING]: { amount: "" } },
       times: [
-        { key: 0, value: "14:00", amount: "2 tablets" },
-        { key: 1, value: "21:00", amount: "" },
+        { key: 0, value: "14:00", amount: "2 tablets", name: "" },
+        { key: 1, value: "21:00", amount: "", name: "" },
       ],
       unknown: [],
     });
@@ -57,6 +57,10 @@ describe("initialSlots", () => {
         { type: "scheduled", slots: [{ passId: NIGHT, amount: "5 mg" }, { passId: ELSEWHERE }] },
         passes,
       ),
-    ).toEqual({ passes: {}, times: [{ key: 0, value: "22:00", amount: "5 mg" }], unknown: [ELSEWHERE] });
+    ).toEqual({
+      passes: {},
+      times: [{ key: 0, value: "22:00", amount: "5 mg", name: "" }],
+      unknown: [ELSEWHERE],
+    });
   });
 });
