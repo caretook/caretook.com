@@ -148,6 +148,10 @@ import * as assistantRequestModel from "./assistantRequest";
 export { assistantRequestModel };
 export type * from "./assistantRequest/types";
 
+import * as connectorImportModel from "./connectorImport";
+export { connectorImportModel };
+export type * from "./connectorImport/types";
+
 import * as connectorImportKeyModel from "./connectorImportKey";
 export { connectorImportKeyModel };
 export type * from "./connectorImportKey/types";

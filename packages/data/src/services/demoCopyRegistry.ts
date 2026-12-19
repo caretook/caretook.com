@@ -426,6 +426,7 @@ export const DEMO_COPY_REGISTRY: Readonly<Record<string, CopyRule>> = {
   care_group_invite: skip("invites (none in the demo)"),
   care_group_join_request: skip("join requests (none in the demo)"),
   connector_grant: skip("a member's AI connector (none in the demo)"),
+  connector_import: skip("an assistant's imports (no assistant in the demo)"),
   connector_import_key: skip("an assistant's import ids (no assistant in the demo)"),
   google_calendar_connection: skip("Google Calendar (none in the demo)"),
   google_oauth_state: skip("a Google sign-in in progress (none in the demo)"),

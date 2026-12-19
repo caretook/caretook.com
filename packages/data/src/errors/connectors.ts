@@ -53,6 +53,10 @@ export const CONNECTORS_ERRORS = {
   "assistantRequestModel:lockMembership": { message: "Failed to look up the membership" },
   "connectorImportKeyModel:findKeys": { message: "Failed to look up the import keys" },
   "connectorImportKeyModel:findKey": { message: "Failed to look up the import key" },
+  "connectorImportKeyModel:keysOfImport": { message: "Failed to load the import's keys" },
+  "connectorImportKeyModel:setImport": { message: "Failed to record what the import added" },
+  "connectorImportKeyModel:removeKeys": { message: "Failed to remove the import keys" },
+  "connectorImportModel:lockForGroup": { message: "Failed to look up the import" },
   "connectorImportService:keyLost": { message: "The import key was removed while importing" },
   "careGroupService:connectorsOwnerOnly": {
     message: "Only an owner can change this care group's Assistants settings",

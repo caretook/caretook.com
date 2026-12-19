@@ -1,0 +1,100 @@
+import { randomUUID } from "node:crypto";
+import { eq } from "drizzle-orm";
+import { describe, expect, it } from "vitest";
+import { connectorImportKeyModel, connectorImportModel } from "..";
+import { createWorld, ok, system } from "../../../test/fixtures";
+import { getDb, withTransaction } from "../../db";
+import { connectorImportKeySchema, connectorImportSchema } from "../../db/schema";
+import { careGroupService } from "../../services";
+
+// Imports and the keys of what they added. All data is fictional.
+
+const addImport = async (groupId: string, importedBy: string) =>
+  ok(
+    await connectorImportModel.create({
+      ...system,
+      data: { groupId, importedBy, clientName: "Test Assistant" },
+    }),
+  )!;
+
+const addKeys = async (groupId: string, externalIds: string[]) => {
+  for (const externalId of externalIds) {
+    ok(
+      await connectorImportKeyModel.create({
+        ...system,
+        data: { groupId, kind: "todo", externalId, recordId: randomUUID() },
+      }),
+    );
+  }
+};
+
+const todoKeys = (...externalIds: string[]) =>
+  externalIds.map((externalId) => ({ kind: "todo" as const, externalId }));
+
+const idsOf = async (importId: string) =>
+  ok(await connectorImportKeyModel.keysOfImport(importId, getDb())).map((k) => k.externalId);
+
+describe("connector imports", () => {
+  it("list the keys tied to an import for it alone, in its own group, until removed", async () => {
+    const { groupId, u } = await createWorld({ members: [] });
+    const other = await createWorld({ members: [] });
+    const first = await addImport(groupId, u.owner.user.id);
+    const second = await addImport(groupId, u.owner.user.id);
+    await addKeys(groupId, ["a", "b", "c", "untied"]);
+    // The same ids in another group, and as another kind, are other records.
+    await addKeys(other.groupId, ["a", "b"]);
+    ok(
+      await connectorImportKeyModel.create({
+        ...system,
+        data: { groupId, kind: "note", externalId: "a", recordId: randomUUID() },
+      }),
+    );
+
+    ok(await connectorImportKeyModel.setImport(first.id, todoKeys("a", "b"), getDb()));
+    ok(await connectorImportKeyModel.setImport(second.id, todoKeys("c"), getDb()));
+    ok(await connectorImportKeyModel.setImport(second.id, [], getDb()));
+
+    const keys = ok(await connectorImportKeyModel.keysOfImport(first.id, getDb()));
+    expect(keys.map((k) => [k.kind, k.externalId])).toEqual([
+      ["todo", "a"],
+      ["todo", "b"],
+    ]);
+    expect(await idsOf(second.id)).toEqual(["c"]);
+
+    ok(await connectorImportKeyModel.removeKeys([keys[0]!.id], getDb()));
+    expect(await idsOf(first.id)).toEqual(["b"]);
+    expect(ok(await connectorImportKeyModel.findKeys(other.groupId, ["a"], getDb()))).toHaveLength(1);
+  });
+
+  it("lock an import only for its own group", async () => {
+    const { groupId, u } = await createWorld({ members: [] });
+    const other = await createWorld({ members: [] });
+    const { id } = await addImport(groupId, u.owner.user.id);
+
+    await withTransaction(async (tx) => {
+      expect(ok(await connectorImportModel.lockForGroup(groupId, id, tx))).toMatchObject({
+        id,
+        importedBy: u.owner.user.id,
+        clientName: "Test Assistant",
+      });
+      expect(ok(await connectorImportModel.lockForGroup(other.groupId, id, tx))).toBeNull();
+    });
+  });
+
+  it("go with their group, keys and all", async () => {
+    const { groupId, group, u } = await createWorld({ members: [] });
+    const { id } = await addImport(groupId, u.owner.user.id);
+    await addKeys(groupId, ["a", "untied"]);
+    ok(await connectorImportKeyModel.setImport(id, todoKeys("a"), getDb()));
+
+    ok(await careGroupService.remove(u.owner.ctx, { groupId, confirmName: group.name }));
+
+    const db = getDb();
+    expect(
+      await db.select().from(connectorImportSchema).where(eq(connectorImportSchema.groupId, groupId)),
+    ).toEqual([]);
+    expect(
+      await db.select().from(connectorImportKeySchema).where(eq(connectorImportKeySchema.groupId, groupId)),
+    ).toEqual([]);
+  });
+});

@@ -1,8 +1,9 @@
 import type { ConnectorImportKey, ConnectorImportKind, Tx } from "../../db";
 
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, or } from "drizzle-orm";
+import { SYSTEM_USER } from "../../constants";
 import { dbMayFail } from "../../db";
-import { connectorImportKeySchema } from "../../db/schema";
+import { connectorImportKeySchema, connectorImportSchema } from "../../db/schema";
 import { isError } from "../../errors";
 import * as baseModel from "../base";
 
@@ -61,4 +62,75 @@ export const findKey = async (groupId: string, kind: ConnectorImportKind, extern
   );
   if (isError(rows)) return rows;
   return rows[0]?.recordId ?? null;
+};
+
+/** The keys of the records the import `importId` added, oldest first (unscoped, as `findKeys`). */
+export const keysOfImport = (importId: string, tx: Tx) =>
+  dbMayFail(
+    () =>
+      tx
+        .select({
+          id: connectorImportKeySchema.id,
+          kind: connectorImportKeySchema.kind,
+          externalId: connectorImportKeySchema.externalId,
+          recordId: connectorImportKeySchema.recordId,
+          createdAt: connectorImportKeySchema.createdAt,
+        })
+        .from(connectorImportKeySchema)
+        .where(eq(connectorImportKeySchema.importId, importId))
+        .orderBy(
+          connectorImportKeySchema.createdAt,
+          connectorImportKeySchema.kind,
+          connectorImportKeySchema.externalId,
+        ),
+    "connectorImportKeyModel:keysOfImport",
+  );
+
+/**
+ * Tie the keys `recordKeys` names to the import `importId`, as records it
+ * added. Only keys of the import's own group are touched.
+ */
+export const setImport = async (
+  importId: string,
+  recordKeys: readonly Pick<ConnectorImportKey, "kind" | "externalId">[],
+  tx: Tx,
+) => {
+  if (!recordKeys.length) return;
+  const res = await dbMayFail(
+    () =>
+      tx
+        .update(connectorImportKeySchema)
+        .set({ importId, updatedBy: SYSTEM_USER.id })
+        .where(
+          and(
+            inArray(
+              connectorImportKeySchema.groupId,
+              tx
+                .select({ groupId: connectorImportSchema.groupId })
+                .from(connectorImportSchema)
+                .where(eq(connectorImportSchema.id, importId)),
+            ),
+            or(
+              ...recordKeys.map((k) =>
+                and(
+                  eq(connectorImportKeySchema.kind, k.kind),
+                  eq(connectorImportKeySchema.externalId, k.externalId),
+                ),
+              ),
+            ),
+          ),
+        ),
+    "connectorImportKeyModel:setImport",
+  );
+  if (isError(res)) return res;
+};
+
+/** Forget keys by their own ids, so their external ids can be imported again. */
+export const removeKeys = async (ids: readonly string[], tx: Tx) => {
+  if (!ids.length) return;
+  const res = await dbMayFail(
+    () => tx.delete(connectorImportKeySchema).where(inArray(connectorImportKeySchema.id, [...ids])),
+    "connectorImportKeyModel:removeKeys",
+  );
+  if (isError(res)) return res;
 };
