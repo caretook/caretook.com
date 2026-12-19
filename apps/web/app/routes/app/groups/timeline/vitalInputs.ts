@@ -7,20 +7,21 @@ import { BRISTOL_TYPES, fromDisplay, isUnusual, toDisplay } from "@caretook/data
 
 // How one vital field's input behaves: what it shows, what it offers, when it warns.
 
-/** The Bristol type is a choice from a scale, not a measurement: its options, worded in `words`. */
+/**
+ * The Bristol type is a choice from a scale, not a measurement: its options,
+ * worded in `words`. `short` is the number its box shows, `text` what the type
+ * looks like, `label` both in full.
+ */
 export const bristolChoices = (words: Words = ENGLISH) =>
-  Object.keys(BRISTOL_TYPES).map((n) => ({
-    value: n,
-    label: words.of(timelineForms)("vital.bristol", {
-      n,
-      text: labelWords({ bristol }, n as keyof typeof bristol, words),
-    }),
-  }));
+  Object.keys(BRISTOL_TYPES).map((n) => {
+    const text = labelWords({ bristol }, n as keyof typeof bristol, words);
+    return { value: n, short: n, text, label: words.of(timelineForms)("vital.bristol", { n, text }) };
+  });
 
 /** The Bristol scale's options in English. */
 export const bristolOptions = bristolChoices();
 
-/** Is this field a choice from a scale (a select) rather than a number? */
+/** Is this field a choice from a scale rather than a number? */
 export const isChoiceField = (field: VitalFieldSpec) => field.key === "bristol";
 
 /** A stored (canonical) value as the input shows it, in the user's units; "" for none. */

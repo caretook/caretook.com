@@ -135,6 +135,61 @@ describe("portion boxes", () => {
   });
 });
 
+describe("Bristol boxes", () => {
+  // The vitals sheet's Bristol type: seven number boxes in one row, the picked one's words under them.
+
+  const WORDS = "4 · Smooth, soft sausage";
+  const radio = (name: RegExp | string) => page.getByRole("radio", { name });
+  const boxes = () =>
+    [...document.querySelectorAll('[data-layout="seven"] label')].map((el) => el.getBoundingClientRect());
+  const open = (width?: number) =>
+    openTimeline({ url: `${T}/new/vital?type=bowelMovement`, role: "caretaker", fixtures: [], width });
+
+  test.each([
+    { clear: false, saved: 4 },
+    { clear: true, saved: null },
+  ])("a picked type shows its words and saves $saved (Clear: $clear)", async ({ clear, saved }) => {
+    const device = await open();
+    const sheet = page.getByRole("dialog", { name: "Add vitals" });
+    await userEvent.click(radio("Type 4: Smooth, soft sausage"));
+    await expect.element(sheet.getByText(WORDS).first()).toBeVisible();
+    if (clear) {
+      await userEvent.click(sheet.getByRole("button", { name: "Clear Bristol type" }));
+      await expect.element(sheet.getByText("Not noted")).toBeVisible();
+      await expect.element(radio(/^Type 1:/)).toHaveFocus();
+    }
+    await userEvent.click(sheet.getByRole("button", { name: "Add vitals" }));
+    await expect.poll(() => document.querySelector("[data-sheet=panel]")).toBeNull();
+    expect(
+      await device.query(
+        "SELECT json_extract(details, '$.readings[0].bristol') AS bristol FROM timeline_entry",
+      ),
+    ).toEqual([{ bristol: saved }]);
+  });
+
+  test.each([420, 320])("at %ipx one row of seven, and the ? unfolds the scale in place", async (width) => {
+    await open(width);
+    await expect.element(radio(/^Type 7:/)).toBeInTheDocument();
+    const panel = document.querySelector<HTMLElement>("[data-sheet=panel]")!;
+    const rects = boxes();
+    expect(rects).toHaveLength(7);
+    expect(new Set(rects.map((r) => r.top)).size).toBe(1);
+    expect(Math.min(...rects.map((r) => r.height))).toBeGreaterThanOrEqual(44);
+    expect(panel.scrollWidth).toBeLessThanOrEqual(panel.clientWidth);
+
+    const help = page.getByRole("button", { name: "About the Bristol scale" });
+    /** Where the boxes sit under the ?, whatever the sheet itself does. */
+    const offset = () => boxes()[0]!.top - help.element().getBoundingClientRect().top;
+    const before = offset();
+    const dialogs = document.querySelectorAll("dialog[open]").length;
+    await userEvent.click(help);
+    await expect.element(help).toHaveAttribute("aria-expanded", "true");
+    await expect.element(page.getByRole("group", { name: "About the Bristol scale" })).toBeVisible();
+    expect(document.querySelectorAll("dialog[open]")).toHaveLength(dialogs);
+    expect(offset()).toBe(before);
+  });
+});
+
 describe("timeline forms", () => {
   // The symptom and vitals add sheets are each their own (no kind picker), and the add
   // sheets read in Spanish: their title, fields, buttons and the plain refusals.
