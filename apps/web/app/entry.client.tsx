@@ -1,6 +1,7 @@
 // React Router's default client entry, plus the service worker (B-144):
 // registered on production web builds only, after the page has loaded, so it
-// never competes with the first paint. The dev server would fight Vite's hot
+// never competes with the first paint, and on a first launch into the app after
+// the first sync (lib/app-shell/serviceWorkerTurn.ts). The dev server would fight Vite's hot
 // reload, and the native app ships its files: both conditions are constants
 // at build, so dev and native builds drop the registration altogether.
 // A failed chunk after a deploy reloads to where the person was going, once
@@ -12,6 +13,7 @@ import { HydratedRouter } from "react-router/dom";
 
 import { watchInstall } from "./lib/app-shell/installWatch";
 import { registerServiceWorker, tellWorkerLanguage } from "./lib/app-shell/serviceWorkerRegister";
+import { installTurn } from "./lib/app-shell/serviceWorkerTurn";
 import { watchStaleChunks } from "./lib/app-shell/staleChunk";
 import { startLanguage } from "./lib/i18n/language";
 import { deviceText } from "./lib/i18n/text";
@@ -53,7 +55,13 @@ if (elsewhere) {
 
 if (import.meta.env.PROD && import.meta.env.BUILD_TARGET === "web" && "serviceWorker" in navigator) {
   const register = () =>
-    registerServiceWorker(navigator.serviceWorker)
+    installTurn({
+      controlled: !!navigator.serviceWorker.controller,
+      path: () => window.location.pathname,
+      // Loaded on demand, so the sync's code stays out of the entry chunk.
+      synced: async () => (await import("./lib/sync")).firstSyncFinished(),
+    })
+      .then(() => registerServiceWorker(navigator.serviceWorker))
       // The worker keeps the language's text for offline, now and after a switch.
       .then(() => tellWorkerLanguage(navigator.serviceWorker, deviceText))
       .catch((error: unknown) => {

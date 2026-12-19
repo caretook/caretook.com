@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { useRevalidator } from "react-router";
+import { StagingTimings } from "~/components/brand";
 import { PageLoading } from "~/components/ui";
 import { useLanguage } from "~/lib/i18n/useText";
 import { firstSyncActions, useFirstSyncDone } from "~/lib/sync";
@@ -25,6 +26,9 @@ export function FirstSyncPending({ actions = firstSyncActions }: { actions?: typ
   // From the start again each time the download moves.
   useEffect(() => (done ? undefined : recoverFirstSync(actions)), [done, startup.download, actions]);
   return (
-    <PageLoading {...display} startup onRetry={() => retryFirstSync(actions)} data-first-sync-pending="" />
+    <>
+      <PageLoading {...display} startup onRetry={() => retryFirstSync(actions)} data-first-sync-pending="" />
+      <StagingTimings />
+    </>
   );
 }
