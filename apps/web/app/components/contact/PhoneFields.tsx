@@ -2,9 +2,9 @@ import type { FieldIssue } from "~/lib/core/api";
 
 import { providerParts, providerShell } from "@caretook/data/i18n";
 import { PROVIDER_LIMITS } from "@caretook/data/schema";
-import { Plus, X } from "lucide-react";
+import { X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
-import { Button, Field, IconButton } from "~/components/ui";
+import { ADD_ROW_LOOK, AddRow, Button, Field, IconButton } from "~/components/ui";
 import { PHONE_FIELD } from "~/lib/core/contactForm";
 import { useMessageText } from "~/lib/i18n/errorText";
 import { useText } from "~/lib/i18n/useText";
@@ -193,20 +193,20 @@ export function PhoneFields({
           );
         })}
       </ul>
-      <div className="flex items-center gap-2 pt-1">
-        <Button
-          variant="ghost"
-          size="sm"
-          icon={Plus}
-          disabled={full}
-          onClick={() => setPhones((rows) => [...rows, phoneRow()])}
-        >
-          {t("phones.add")}
-        </Button>
-        {full && (
-          <span className="text-muted text-sm">{t("phones.full", { number: PROVIDER_LIMITS.phones })}</span>
-        )}
-      </div>
+      <AddRow ruled={phones.length > 0}>
+        <div className="flex items-center gap-2">
+          <Button
+            {...ADD_ROW_LOOK}
+            disabled={full}
+            onClick={() => setPhones((rows) => [...rows, phoneRow()])}
+          >
+            {t("phones.add")}
+          </Button>
+          {full && (
+            <span className="text-muted text-sm">{t("phones.full", { number: PROVIDER_LIMITS.phones })}</span>
+          )}
+        </div>
+      </AddRow>
       {countError && (
         <p id={countErrorId} className="text-error-ink text-sm">
           {said(countError)}
