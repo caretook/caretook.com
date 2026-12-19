@@ -65,6 +65,6 @@ describe("day headings", () => {
     // Muted ink is the page's ink, let through less.
     const [, , , timeAlpha] = rgba(style(time).color);
     const [, , , todayAlpha] = rgba(style(today).color);
-    expect(timeAlpha).toBeLessThan(todayAlpha!);
+    expect(timeAlpha).toBeLessThan(todayAlpha);
   });
 });
