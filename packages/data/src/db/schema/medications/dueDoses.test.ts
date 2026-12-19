@@ -320,6 +320,16 @@ describe("dueDoses", () => {
     expect(p?.givenAt).toEqual([plus(AM, -60).toISOString(), plus(AM, 60).toISOString()]);
     expect(q?.extra).toEqual([]);
   });
+
+  it("an unknown schedule adds nothing due, missed or as needed, and has no slots", () => {
+    const others = [med({ id: "a" }), med({ id: "p", schedule: { type: "asNeeded" } })];
+    const unknown = med({ id: "u", schedule: { type: "unknown" } });
+    const doses = [dose("a", AM), dose("u", AM)];
+    const now = plus(AM, 120);
+    expect(run([...others, unknown], doses, now)).toEqual(run(others, doses, now));
+    const range = { passes: [], doses, from: "2026-11-16T08:00:00Z", to: PM, timeZone: LA };
+    expect(doseSlotsBetween({ ...range, medications: [unknown] })).toEqual([]);
+  });
 });
 
 describe("dueDoses with passes", () => {

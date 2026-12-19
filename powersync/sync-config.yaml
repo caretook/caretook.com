@@ -139,8 +139,8 @@ streams:
         FROM todo WHERE group_id IN my_groups
       # The recipient's conditions, soft-deleted ones included (so deletes reach devices).
       - >-
-        SELECT id, group_id, recipient_id, name, status, since_year, since_month, note, diagnosed_by_id,
-        deleted_at, created_at, updated_at, created_by, updated_by
+        SELECT id, group_id, recipient_id, name, status, since_year, since_month, end_year, end_month, note,
+        diagnosed_by_id, deleted_at, created_at, updated_at, created_by, updated_by
         FROM recipient_condition WHERE group_id IN my_groups
       # What each medication is for: medication ↔ condition links (hard deletes).
       - >-

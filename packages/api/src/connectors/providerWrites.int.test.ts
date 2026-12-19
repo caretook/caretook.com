@@ -49,6 +49,59 @@ const world = async () => {
 const listed = async (token: string) =>
   (await callTool(handler, token, "list_providers")).structuredContent.providers as Listed[];
 
+describe("a past provider", () => {
+  const statusOf = async (token: string, id: unknown) => {
+    const all = (await callTool(handler, token, "list_providers", { includePast: true })).structuredContent
+      .providers as { id: string; status: string; primary: boolean }[];
+    return all.find((p) => p.id === id);
+  };
+
+  it("is added as past, else current, and an add never changes one already there", async () => {
+    const w = await world();
+    const token = await w.connect();
+    const past = await callTool(handler, token, "add_provider", { name: "Dr. Gone Sample", status: "past" });
+    expect(textOf(past)).toContain("past provider");
+    expect((await statusOf(token, past.structuredContent.providerId))?.status).toBe("past");
+    expect((await listed(token)).map((p) => p.id)).not.toContain(past.structuredContent.providerId);
+
+    const plain = await callTool(handler, token, "add_provider", { name: "Dr. Here Sample" });
+    expect((await statusOf(token, plain.structuredContent.providerId))?.status).toBe("current");
+
+    const again = await callTool(handler, token, "add_provider", {
+      name: "Dr. Example Fern",
+      status: "past",
+    });
+    expect(again.structuredContent).toMatchObject({ providerId: w.clinician.id, alreadyThere: true });
+    expect((await statusOf(token, w.clinician.id))?.status).toBe("current");
+  });
+
+  it("is marked past, losing primary, and current again", async () => {
+    const w = await world();
+    ok(await providerService.update(w.owner.ctx, w.clinician.id, { isPrimary: true }));
+    const token = await w.connect();
+    for (const status of ["past", "current"] as const) {
+      const updated = await callTool(handler, token, "update_provider", {
+        providerId: w.clinician.id,
+        status,
+      });
+      expect(updated.structuredContent).toMatchObject({ changed: ["status"] });
+      expect(await statusOf(token, w.clinician.id)).toMatchObject({ status, primary: false });
+    }
+  });
+
+  it("comes in through an import", async () => {
+    const w = await world();
+    const token = await w.connect();
+    const imported = await callTool(handler, token, "import_records", {
+      records: [{ kind: "provider", externalId: "log-1", name: "Dr. Imported Sample", status: "past" }],
+    });
+    expect(imported.isError).toBeFalsy();
+    const all = (await callTool(handler, token, "list_providers", { includePast: true })).structuredContent
+      .providers as { name: string; status: string }[];
+    expect(all.find((p) => p.name === "Dr. Imported Sample")?.status).toBe("past");
+  });
+});
+
 describe("update_provider and remove_provider", () => {
   it("updates a clinician's name and phone, and list_providers reads them back", async () => {
     const w = await world();

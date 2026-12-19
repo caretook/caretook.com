@@ -968,8 +968,8 @@ describe("the production watch workflow", () => {
   const doc = parseYaml(text);
   const step = doc.jobs.watch.steps[0];
 
-  it("runs every 15 minutes and by hand, in the production-watch environment", () => {
-    expect(doc.on.schedule).toEqual([{ cron: "*/15 * * * *" }]);
+  it("runs every 6 hours (the fallback) and by hand, in the production-watch environment", () => {
+    expect(doc.on.schedule).toEqual([{ cron: "23 */6 * * *" }]);
     expect(Object.keys(doc.on).sort()).toEqual(["schedule", "workflow_dispatch"]);
     expect(doc.jobs.watch.environment).toBe("production-watch");
     expect(doc.jobs.watch["timeout-minutes"]).toBe("5");

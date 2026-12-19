@@ -13,6 +13,7 @@ plans/                    fixes-rules.md and security-review.md; the inbox, trac
 scripts/browser-checks/   Playwright Test specs (<check>.spec.mjs), run by risa browser
 scripts/build/            build budget, check build and service worker scripts
 scripts/deploy/           deploy env check and smoke checks (pnpm deploy:env, deploy:smoke)
+                          watch/: the production watch, run by a timer on a machine of ours (its README)
 ops/                      runbook.md (deploys, secrets), break-glass.md, data-copies.md
 scripts/project/          risa's hooks (stack, serve, test-db, check body, landing, doc budget), check-areas.d/<area> (+ check-areas.mjs): which browser checks a changed file needs
 scripts/loops/            three tests of the repo's own config (workspace, lint heap, fixes plans)

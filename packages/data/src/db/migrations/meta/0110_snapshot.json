@@ -1,5 +1,5 @@
 {
-  "id": "997cb3e7-fafa-4681-980c-eb2cfaa3d113",
+  "id": "1569a013-66b3-46be-bc03-6edadbc893a5",
   "prevId": "8e65d020-1b66-4a34-8fcf-d723270f30ef",
   "version": "7",
   "dialect": "postgresql",
@@ -446,59 +446,6 @@
           "value": "(\"problem_report\".\"status\" = 'done') = (\"problem_report\".\"closed_at\" IS NOT NULL)"
         }
       },
-      "isRLSEnabled": false
-    },
-    "public.page_view_count": {
-      "name": "page_view_count",
-      "schema": "",
-      "columns": {
-        "day": {
-          "name": "day",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "page": {
-          "name": "page",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "language": {
-          "name": "language",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "source": {
-          "name": "source",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "views": {
-          "name": "views",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {
-        "page_view_count_day_page_language_source_pk": {
-          "name": "page_view_count_day_page_language_source_pk",
-          "columns": [
-            "day",
-            "page",
-            "language",
-            "source"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.usage_event": {
@@ -9752,6 +9699,18 @@
           "primaryKey": false,
           "notNull": false
         },
+        "end_year": {
+          "name": "end_year",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "end_month": {
+          "name": "end_month",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
         "note": {
           "name": "note",
           "type": "text",
@@ -9883,6 +9842,14 @@
         "recipient_condition_since_month_check": {
           "name": "recipient_condition_since_month_check",
           "value": "\"recipient_condition\".\"since_month\" IS NULL OR (\"recipient_condition\".\"since_year\" IS NOT NULL AND \"recipient_condition\".\"since_month\" BETWEEN 1 AND 12)"
+        },
+        "recipient_condition_end_year_check": {
+          "name": "recipient_condition_end_year_check",
+          "value": "\"recipient_condition\".\"end_year\" IS NULL OR (\"recipient_condition\".\"status\" = 'resolved' AND \"recipient_condition\".\"end_year\" BETWEEN 1900 AND 2100)"
+        },
+        "recipient_condition_end_month_check": {
+          "name": "recipient_condition_end_month_check",
+          "value": "\"recipient_condition\".\"end_month\" IS NULL OR (\"recipient_condition\".\"end_year\" IS NOT NULL AND \"recipient_condition\".\"end_month\" BETWEEN 1 AND 12)"
         }
       },
       "isRLSEnabled": false
