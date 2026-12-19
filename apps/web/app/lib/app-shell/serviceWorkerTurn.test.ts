@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { INSTALL_TURN_EVERY_MS, INSTALL_TURN_LIMIT_MS, installTurn } from "./serviceWorkerTurn";
 
@@ -90,10 +90,13 @@ describe("installTurn", () => {
     expect(clock.running()).toBe(false);
   });
 
-  it("takes a failed question as not yet, and asks again", async () => {
+  it("takes a failed question as not yet, warns once, and asks again", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    onTestFinished(() => warn.mockRestore());
+    const failure = new Error("no database");
     const answers = [
       () => {
-        throw new Error("no database");
+        throw failure;
       },
       () => Promise.reject(new Error("no chunk")),
       () => true,
@@ -102,6 +105,7 @@ describe("installTurn", () => {
     await clock.look();
     await clock.look();
     expect(turn.come).toBe(false);
+    expect(warn).toHaveBeenCalledExactlyOnceWith(expect.any(String), failure);
     await clock.look();
     expect(turn.come).toBe(true);
   });
