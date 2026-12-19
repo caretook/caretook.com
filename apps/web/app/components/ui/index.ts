@@ -77,7 +77,7 @@ export { Page } from "./Page";
 export { HIT_AREA, ICON, ICON_LG, ICON_SM, LINK, TITLE_PAGE, TITLE_SECTION, TITLE_SUB } from "./styles";
 export type { FieldKind } from "./fieldIds";
 export { Card } from "./Card";
-export { List, ListRow } from "./List";
+export { LIST_BOX, List, ListRow } from "./List";
 export { CheckField } from "./CheckField";
 export type { CheckFieldProps } from "./CheckField";
 export { ToggleField } from "./ToggleField";

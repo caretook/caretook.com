@@ -3,7 +3,7 @@ import type { TodoSection } from "~/lib/todos/todoList";
 
 import { useRef } from "react";
 
-import { EmptyState, TITLE_SUB } from "~/components/ui";
+import { EmptyState, LIST_BOX, TITLE_SUB } from "~/components/ui";
 import { TodoTree, useFoldFrom } from "~/components/todos";
 
 type TreeProps = Omit<
@@ -46,7 +46,13 @@ export function TodoSections({
           >
             {section.label}
           </h2>
-          <TodoTree trees={section.trees} adding ticksLeave className="divide-base-300 divide-y" {...row} />
+          <TodoTree
+            trees={section.trees}
+            adding
+            ticksLeave
+            className={`${LIST_BOX} mt-1 [&>li]:px-3`}
+            {...row}
+          />
         </section>
       ))}
     </div>

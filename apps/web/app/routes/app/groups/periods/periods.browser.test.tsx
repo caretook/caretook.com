@@ -112,6 +112,12 @@ describe("the periods page", () => {
     expect(first.id).toBe(HOME_FIRST.id);
     expect(first.dates).toMatch(/^\w{3} \d+(, \d{4})? – until/);
     expect(first.dates.split("–")[0]).not.toMatch(/\d:\d/);
+    // The list is one bordered box, each period marked by an icon chip.
+    const box = getComputedStyle(document.querySelector<HTMLElement>("main [data-period-list]")!);
+    expect(box.borderTopWidth).toBe("1px");
+    expect(box.borderTopLeftRadius).not.toBe("0px");
+    for (const row of rows)
+      expect(document.querySelector(`[data-period="${row.id}"] [data-icon-chip]`)).not.toBeNull();
     // Each row opens its period.
     const link = document.querySelector(`[data-period="${HOSPITAL.id}"] a`)!;
     expect(link.getAttribute("href")).toBe(`${PERIODS_URL}/${HOSPITAL.id}`);
