@@ -268,25 +268,30 @@ const scheduledPasses = async (groupId: string, ids: readonly string[], tx: Tx) 
 };
 
 /**
- * Outside contacts have no table or time of their own: they live in the
- * recipient's details, so any later change to those counts. The members are
- * locked first, as every save of the contacts does.
+ * The use of each outside contact since the call that added it, at `addedAt`
+ * (its key's `created_at`). Contacts have no table or time of their own: they
+ * live in the recipient's details, so one is `free` only while the details
+ * were last saved by its own call. Any later save counts as a change to it,
+ * the import's own next call too: that call's save would otherwise hide an
+ * edit made between the two. So an untouched contact of an earlier call reads
+ * `changed` as well. The members are locked first, as every save of the
+ * contacts does.
  */
-const contactUses = async (
+export const contactUsesOf = async (
   groupId: string,
-  ids: readonly string[],
-  importTimes: readonly string[],
+  contacts: readonly { id: string; addedAt: string }[],
   tx: Tx,
 ): Promise<Map<string, ConnectorImportUse> | AppError> => {
+  if (!contacts.length) return new Map();
   const members = await careGroupMemberModel.lockGroupMembers(groupId, tx);
   if (isError(members)) return members;
   const details = await careRecipientDetailsModel.lockForGroup(groupId, tx);
   if (isError(details)) return details;
-  const times = new Set<number | null>(importTimes.map(parseEditTime));
   const stored = new Set(details?.outsideContacts.map((c) => c.id));
   const savedAt = parseEditTime(details?.updatedAt);
-  const use = savedAt !== null && times.has(savedAt) ? "free" : "changed";
-  return new Map(ids.map((id) => [id, stored.has(id) ? use : "gone"]));
+  const useSince = (addedAt: string) =>
+    savedAt !== null && parseEditTime(addedAt) === savedAt ? "free" : "changed";
+  return new Map(contacts.map(({ id, addedAt }) => [id, stored.has(id) ? useSince(addedAt) : "gone"]));
 };
 
 /**
@@ -295,17 +300,17 @@ const contactUses = async (
  * the records until `tx` ends. A new row with a foreign key to one waits for
  * the lock; a dose or a schedule, which names its record inside its JSON, does
  * not. A live record counts as naming one even when it is itself to be deleted:
- * delete what names a record before asking about it.
+ * delete what names a record before asking about it. Outside contacts are
+ * asked about with `contactUsesOf`.
  */
 export const useOf = async (
   groupId: string,
-  kind: ConnectorImportKind,
+  kind: Exclude<ConnectorImportKind, "outsideContact">,
   recordIds: readonly string[],
   importTimes: readonly string[],
   tx: Tx,
 ): Promise<Map<string, ConnectorImportUse> | AppError> => {
   if (!recordIds.length) return new Map();
-  if (kind === "outsideContact") return contactUses(groupId, recordIds, importTimes, tx);
 
   const tableName = TABLE_OF[kind];
   // One type for every table: only the columns they share are read.
