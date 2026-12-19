@@ -382,6 +382,10 @@ export const ownTimes = (schedule: MedicationSchedule) =>
     ? schedule.slots.flatMap((slot) => (isPassSlot(slot) ? [] : [slot.time])).sort()
     : [];
 
+/** Whether a schedule has no slot at all: as needed, or unknown. A dose of one names no slot. */
+export const hasNoSlot = ({ type }: Pick<MedicationSchedule, "type">) =>
+  type === "asNeeded" || type === "unknown";
+
 /** The passes a schedule's slots are in. */
 export const schedulePassIds = (schedule: MedicationSchedule) =>
   schedule.type === "scheduled"

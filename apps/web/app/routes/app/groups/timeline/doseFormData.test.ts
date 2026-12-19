@@ -572,6 +572,36 @@ describe("an as-needed Med time on the Dose sheet", () => {
     expect(doseSheetWarnings(due, asNeeded, alone, at("08:10"))).toEqual(soon);
   });
 
+  it("says nothing of yesterday's given slot once the schedule is unknown", () => {
+    const now = at("10:00");
+    const occurredAt = "2026-11-17T08:30:00.000Z";
+    const before: MedicationSchedule = { type: "scheduled", slots: [{ time: "08:00" }] };
+    const warnings = (schedule: MedicationSchedule) => {
+      const due = dueDoses({
+        medications: [med(A, "Fictional A", schedule)],
+        doses: [{ ...given(A, "08:05"), occurredAt: "2026-11-17T08:05:00.000Z" }],
+        changes: [
+          {
+            id: "changed",
+            occurredAt: at("09:00").toISOString(),
+            details: {
+              medicationId: A,
+              change: "changed",
+              before: { schedule: before },
+              after: { schedule },
+            },
+          },
+        ],
+        lastAnswers: [],
+        now,
+        timeZone: "UTC",
+      });
+      return doseSheetWarnings(due, [], { medicationId: A, status: "given", occurredAt }, now);
+    };
+    expect(warnings(before)).toHaveLength(1);
+    expect(warnings({ type: "unknown" })).toEqual([]);
+  });
+
   it("leaves the rounds as they were with no as-needed Med time", () => {
     const due = dueAt(at("08:10"), [], [MEDS[2]!], [morning]);
     const rounds = doseSheetRounds(due, [morning], null);
