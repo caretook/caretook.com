@@ -12,7 +12,7 @@ import {
 import { currentPeriod, dayStart, periodSpans } from "@caretook/data/domain";
 import { z } from "zod";
 import { linkTo, periodPath, periodsPath } from "../links";
-import { defineTool, READ_ANNOTATIONS, WRITE_ANNOTATIONS } from "../registry";
+import { defineTool, OVERWRITE_ANNOTATIONS, READ_ANNOTATIONS, WRITE_ANNOTATIONS } from "../registry";
 import { zonedIso } from "../time";
 import { asMember, loadGroup } from "./shared";
 
@@ -235,7 +235,7 @@ export const updateCarePeriod = defineTool({
     "Correct a care period: its type, label, place, place detail or start. Send only what changes. Moving the start moves the end of the period before it. Ask the member before calling.",
   scope: "readWrite",
   input: updateInput,
-  annotations: WRITE_ANNOTATIONS,
+  annotations: OVERWRITE_ANNOTATIONS,
   handler: async (args, ctx) => {
     const issue = (path: string, message: string) =>
       newError({ code: "connectorTool:invalid", meta: { issues: [{ path, message }] } });
@@ -281,7 +281,7 @@ export const removeCarePeriod = defineTool({
     "Delete a care period recorded by mistake (the app keeps its history); the period before it runs on in its place. Always ask the member first, naming the period, and call only once they say yes.",
   scope: "readWrite",
   input: z.object({ periodId: z.uuid().describe("The care period's id from list_care_periods.") }),
-  annotations: { ...WRITE_ANNOTATIONS, destructiveHint: true },
+  annotations: OVERWRITE_ANNOTATIONS,
   handler: async (args, ctx) => {
     const existing = await periodHere(ctx, args.periodId);
     if (isError(existing)) return existing;

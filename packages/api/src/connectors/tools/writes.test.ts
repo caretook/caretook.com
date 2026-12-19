@@ -47,7 +47,7 @@ describe("the write tools", () => {
   it("need a read-and-write grant and are marked as writes", () => {
     for (const tool of WRITES) {
       expect(tool.scope).toBe("readWrite");
-      expect(describeTool(tool).annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false });
+      expect(describeTool(tool).annotations).toMatchObject({ readOnlyHint: false });
     }
   });
 
