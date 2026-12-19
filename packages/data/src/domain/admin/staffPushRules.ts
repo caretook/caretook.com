@@ -109,7 +109,7 @@ const isPushEndpoint = (endpoint: string) => {
 
 /** A device as its browser gives it (`PushSubscription.toJSON()`): its push address and the two keys a message is sealed with. */
 export const staffDeviceZSchema = z.object({
-  endpoint: z.string().max(2048).refine(isPushEndpoint, "Not a push service's address"),
+  endpoint: z.string().max(2048).refine(isPushEndpoint),
   keys: z.object({
     // Base64url of a P-256 public key (65 bytes) and of a 16-byte secret.
     p256dh: z.string().regex(/^[A-Za-z0-9_-]{87}=?$/),
