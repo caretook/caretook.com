@@ -19,7 +19,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const web = join(here, "../../apps/web");
 const workerDir = join(web, "app/lib/app-shell");
 /** The worker's modules: the entry, and what it imports. */
-const WORKER_SOURCES = ["serviceWorker.ts", "serviceWorkerCaches.ts", "serviceWorkerRoutes.ts"];
+const WORKER_SOURCES = ["serviceWorker.ts", "serviceWorkerCaches.ts", "serviceWorkerPush.ts", "serviceWorkerRoutes.ts"];
 
 /**
  * The build version: a hash of the precache list (its files are content-hashed)

@@ -55,6 +55,8 @@ export const PERSONAL_ACCESS_EXCLUDED = [
   // Problem reports: people's own words and pictures, which can show health information.
   // Staff open one in /admin, where each opening is recorded.
   "problem_report",
+  // Staff's own devices: each one's push address and the keys to send to it.
+  "push_subscription",
 ] as const;
 
 /** A table or column name that looks like it holds a secret. */

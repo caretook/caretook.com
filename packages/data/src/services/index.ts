@@ -297,3 +297,6 @@ export type { UsageReport } from "./usageReportService";
 import * as pageCountService from "./pageCountService";
 export { pageCountService };
 export type { PageCountReport } from "./pageCountService";
+// Not in `services`: no model behind it (the devices staff turned notifications on for, the system's only).
+import * as pushSubscriptionService from "./pushSubscriptionService";
+export { pushSubscriptionService };
