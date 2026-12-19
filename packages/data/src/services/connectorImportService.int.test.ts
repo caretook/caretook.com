@@ -1,19 +1,29 @@
 import type { ConnectorImportKind } from "../db";
-import type { ConnectorImportItem, ConnectorImportOptions } from ".";
+import type { AppError } from "../errors";
+import type { ConnectorImportItem, ConnectorImportOptions, ConnectorImportResult } from ".";
 
-import { and, eq } from "drizzle-orm";
+import { randomUUID } from "node:crypto";
+import { and, eq, sql } from "drizzle-orm";
 import { describe, expect, it, vi } from "vitest";
 import { createWorld, ok, system } from "../../test/fixtures";
 import { getDb } from "../db";
-import { connectorImportKeySchema, todoSchema } from "../db/schema";
+import {
+  CONNECTOR_IMPORT_RECORDS_MAX,
+  connectorImportKeySchema,
+  connectorImportSchema,
+  todoSchema,
+} from "../db/schema";
 import { isError, newError } from "../errors";
 import { connectorImportKeyModel } from "../models";
-import { connectorImportService, todoService } from ".";
+import { careGroupMemberService, connectorImportService, todoService } from ".";
 
 // The import's id map: each record runs through the caller's writer in its
 // own savepoint with its key; known keys answer without writing; a refusal
-// keeps nothing of its record; only writers may import. The writers here
+// keeps nothing of its record; only writers may import. What calls add is
+// tied to one import, which only the member who began it can join. The writers here
 // add todos, so what a rollback leaves can be counted. All data is fictional.
+
+const CLIENT = "Test Assistant";
 
 type Item = ConnectorImportItem & { title: string; refuse?: boolean };
 
@@ -51,8 +61,10 @@ const fakes = (groupId: string, gone: Set<string> = new Set()) => {
   const isLive = vi.fn<ConnectorImportOptions<Item>["isLive"]>((_txCtx, _kind, ids) =>
     Promise.resolve(ids.filter((id) => !gone.has(id))),
   );
-  return { write, isLive };
+  return { clientName: CLIENT, write, isLive };
 };
+
+const answersOf = (res: ConnectorImportResult | AppError) => ok(res).answers;
 
 /** A promise to wait on, and what opens it. */
 const gate = () => {
@@ -66,14 +78,16 @@ describe("connectorImportService.importEach", () => {
     const w = await createWorld();
     const items = [item("1", "Buy gauze"), item("2", "Call the pharmacy")];
     const first = fakes(w.groupId);
-    const added = ok(await connectorImportService.importEach(w.u.caretaker.ctx, w.groupId, items, first));
+    const added = answersOf(
+      await connectorImportService.importEach(w.u.caretaker.ctx, w.groupId, items, first),
+    );
     expect(added.map((a) => a.outcome)).toEqual(["added", "added"]);
     expect(await keysOf(w.groupId)).toEqual(
       expect.arrayContaining(added.map((a) => ({ kind: "todo", externalId: a.externalId, recordId: a.id }))),
     );
 
     const again = fakes(w.groupId);
-    const rerun = ok(await connectorImportService.importEach(w.u.admin.ctx, w.groupId, items, again));
+    const rerun = answersOf(await connectorImportService.importEach(w.u.admin.ctx, w.groupId, items, again));
     expect(rerun.map((a) => [a.outcome, a.id, a.deleted])).toEqual(
       added.map((a) => ["alreadyThere", a.id, undefined]),
     );
@@ -91,7 +105,7 @@ describe("connectorImportService.importEach", () => {
       item("d", "Book a ride"),
     ];
     const f = fakes(w.groupId);
-    const res = ok(await connectorImportService.importEach(w.u.owner.ctx, w.groupId, items, f));
+    const res = answersOf(await connectorImportService.importEach(w.u.owner.ctx, w.groupId, items, f));
     expect(res.map((a) => [a.index, a.externalId, a.outcome])).toEqual([
       [0, "a", "added"],
       [1, "b", "refused"],
@@ -110,7 +124,7 @@ describe("connectorImportService.importEach", () => {
     const w = await createWorld();
     const items = [item("b", "Second b"), item("z", "Note z", "note"), item("a", "First a")];
     const f = fakes(w.groupId);
-    const res = ok(await connectorImportService.importEach(w.u.owner.ctx, w.groupId, items, f));
+    const res = answersOf(await connectorImportService.importEach(w.u.owner.ctx, w.groupId, items, f));
     expect(f.write.mock.calls.map(([, it]) => `${it.kind}:${it.externalId}`)).toEqual([
       "note:z",
       "todo:a",
@@ -121,7 +135,7 @@ describe("connectorImportService.importEach", () => {
 
   it("marks a known key whose record is gone as deleted, and writes nothing for it", async () => {
     const w = await createWorld();
-    const [added] = ok(
+    const [added] = answersOf(
       await connectorImportService.importEach(
         w.u.owner.ctx,
         w.groupId,
@@ -130,7 +144,7 @@ describe("connectorImportService.importEach", () => {
       ),
     );
     const f = fakes(w.groupId, new Set([added!.id!]));
-    const [again] = ok(
+    const [again] = answersOf(
       await connectorImportService.importEach(w.u.owner.ctx, w.groupId, [item("x", "Old todo")], f),
     );
     expect(again).toMatchObject({ outcome: "alreadyThere", id: added!.id, deleted: true });
@@ -140,7 +154,7 @@ describe("connectorImportService.importEach", () => {
 
   it("refuses a non-member and a viewer before reading or writing any key", async () => {
     const w = await createWorld({ extras: ["outsider"] });
-    ok(
+    answersOf(
       await connectorImportService.importEach(
         w.u.owner.ctx,
         w.groupId,
@@ -163,10 +177,10 @@ describe("connectorImportService.importEach", () => {
     const w = await createWorld();
     const other = await createWorld();
     const items = [item("7", "Todo seven"), item("7", "Note seven", "note")];
-    const here = ok(
+    const here = answersOf(
       await connectorImportService.importEach(w.u.owner.ctx, w.groupId, items, fakes(w.groupId)),
     );
-    const there = ok(
+    const there = answersOf(
       await connectorImportService.importEach(other.u.owner.ctx, other.groupId, [item("7", "Todo seven")], {
         ...fakes(other.groupId),
       }),
@@ -181,13 +195,13 @@ describe("connectorImportService.importEach", () => {
     const write = vi.fn<ConnectorImportOptions<Item>["write"]>(() =>
       Promise.resolve({ id: existing.id, alreadyThere: true }),
     );
-    const opts = { write, isLive: fakes(w.groupId).isLive };
-    const [first] = ok(
+    const opts = { clientName: CLIENT, write, isLive: fakes(w.groupId).isLive };
+    const [first] = answersOf(
       await connectorImportService.importEach(w.u.owner.ctx, w.groupId, [item("e", "x")], opts),
     );
     expect(first).toMatchObject({ outcome: "alreadyThere", id: existing.id });
     expect(first!.deleted).toBeUndefined();
-    const [again] = ok(
+    const [again] = answersOf(
       await connectorImportService.importEach(w.u.owner.ctx, w.groupId, [item("e", "x")], opts),
     );
     expect(again).toMatchObject({ outcome: "alreadyThere", id: existing.id });
@@ -211,8 +225,8 @@ describe("connectorImportService.importEach", () => {
       return res;
     });
     const items = [item("r", "Loser"), item("s", "Bystander")];
-    const res = ok(
-      await connectorImportService.importEach(w.u.owner.ctx, w.groupId, items, { write, isLive: f.isLive }),
+    const res = answersOf(
+      await connectorImportService.importEach(w.u.owner.ctx, w.groupId, items, { ...f, write }),
     );
     expect(res[0]).toMatchObject({ outcome: "alreadyThere", id: winner.id });
     expect(res[1]).toMatchObject({ outcome: "added" });
@@ -247,13 +261,13 @@ describe("connectorImportService.importEach", () => {
         return f.write(txCtx, it, idOf);
       });
       const res = await connectorImportService.importEach(w.u.owner.ctx, w.groupId, items, {
+        ...f,
         write,
-        isLive: f.isLive,
       });
       oneIsDone.resolve();
       return res;
     });
-    const answers = (await Promise.all(runs)).map((res) => ok(res));
+    const answers = (await Promise.all(runs)).map((res) => answersOf(res));
 
     expect(answers.map((as) => as.map((a) => a.outcome)).sort()).toEqual([
       ["added", "added"],
@@ -276,10 +290,129 @@ describe("connectorImportService.importEach", () => {
       Promise.reject(Object.assign(new Error("failed"), { code })),
     );
     const res = await connectorImportService.importEach(w.u.owner.ctx, w.groupId, [item("k", "Never kept")], {
+      ...fakes(w.groupId),
       write,
-      isLive: fakes(w.groupId).isLive,
     });
     expect(isError(res) && res.code).toBe("db:transaction");
     expect(write).toHaveBeenCalledTimes(tries);
+  });
+});
+
+describe("connectorImportService.importEach: one import over several calls", () => {
+  type World = Awaited<ReturnType<typeof createWorld>>;
+  const importsOf = (groupId: string) =>
+    getDb().select().from(connectorImportSchema).where(eq(connectorImportSchema.groupId, groupId));
+  const tiedTo = async (importId: string) =>
+    (
+      await getDb()
+        .select({ externalId: connectorImportKeySchema.externalId })
+        .from(connectorImportKeySchema)
+        .where(eq(connectorImportKeySchema.importId, importId))
+    )
+      .map((k) => k.externalId)
+      .sort();
+  const run = (
+    w: World,
+    items: Item[],
+    options: Partial<ConnectorImportOptions<Item>> = {},
+    ctx = w.u.caretaker.ctx,
+  ) => connectorImportService.importEach(ctx, w.groupId, items, { ...fakes(w.groupId), ...options });
+  const codeOf = (res: unknown) => (isError(res) ? res.code : undefined);
+
+  it("ties what each call added to the import, and neither a known key nor a record the writer found", async () => {
+    const w = await createWorld();
+    const existing = ok(await todoService.create(w.u.owner.ctx, { groupId: w.groupId, title: "Existing" }))!;
+    ok(await run(w, [item("known", "From another import")]));
+
+    const first = ok(await run(w, [item("a", "One"), item("known", "From another import")]));
+    const importId = first.importId!;
+    const f = fakes(w.groupId);
+    const second = ok(
+      await run(w, [item("b", "Two"), item("found", "Existing"), item("a", "One")], {
+        importId,
+        write: (txCtx, it, idOf) =>
+          it.externalId === "found"
+            ? Promise.resolve({ id: existing.id, alreadyThere: true })
+            : f.write(txCtx, it, idOf),
+      }),
+    );
+    expect(second.importId).toBe(importId);
+    expect(second.answers.map((a) => a.outcome)).toEqual(["added", "alreadyThere", "alreadyThere"]);
+    expect(await tiedTo(importId)).toEqual(["a", "b"]);
+    expect((await importsOf(w.groupId)).find((i) => i.id === importId)).toMatchObject({
+      importedBy: w.u.caretaker.user.id,
+      clientName: CLIENT,
+    });
+    expect(await importsOf(w.groupId)).toHaveLength(2);
+  });
+
+  it("makes no import for a call that adds nothing, nor for a trial", async () => {
+    const w = await createWorld();
+    const refused = ok(await run(w, [{ ...item("r", "Refused"), refuse: true }]));
+    const trial = ok(await run(w, [item("t", "Tried")], { dryRun: true }));
+    expect([refused.importId, trial.importId]).toEqual([null, null]);
+    expect(trial.answers.map((a) => a.outcome)).toEqual(["added"]);
+    expect(await importsOf(w.groupId)).toEqual([]);
+  });
+
+  it("refuses another group's import, another member's and one 31 days old, writing nothing", async () => {
+    const w = await createWorld();
+    const other = await createWorld();
+    const begin = async (world: World, ctx = w.u.caretaker.ctx) =>
+      ok(await run(world, [item(randomUUID(), "Begins an import")], {}, ctx)).importId!;
+    ok(
+      await careGroupMemberService.create(system, {
+        groupId: other.groupId,
+        userId: w.u.caretaker.user.id,
+        role: "caretaker",
+      }),
+    );
+    const elsewhere = await begin(other);
+    const owners = await begin(w, w.u.owner.ctx);
+    const old = await begin(w);
+    await getDb()
+      .update(connectorImportSchema)
+      .set({ createdAt: sql`now() - interval '31 days'` })
+      .where(eq(connectorImportSchema.id, old));
+    const keys = await keysOf(w.groupId);
+
+    for (const [importId, code] of [
+      [elsewhere, "connectorImportService:importNotFound"],
+      [owners, "connectorImportService:importNotFound"],
+      [old, "connectorImportService:importTooOld"],
+    ] as const) {
+      const f = fakes(w.groupId);
+      expect(codeOf(await run(w, [item("n", "Never added")], { ...f, importId }))).toBe(code);
+      expect(f.write).not.toHaveBeenCalled();
+    }
+    expect(await keysOf(w.groupId)).toHaveLength(keys.length);
+  });
+
+  it("fills an import to its limit and no further, two calls at once too, and answers its last call again", async () => {
+    const w = await createWorld();
+    const importId = ok(await run(w, [item("first", "First")])).importId!;
+    await getDb()
+      .insert(connectorImportKeySchema)
+      .values(
+        Array.from({ length: CONNECTOR_IMPORT_RECORDS_MAX - 3 }, (_, i) => ({
+          groupId: w.groupId,
+          kind: "todo" as const,
+          externalId: `filler-${i}`,
+          recordId: randomUUID(),
+          importId,
+          createdBy: system.authUser.id,
+          updatedBy: system.authUser.id,
+        })),
+      );
+    // Room for two: each call alone fits, both together don't.
+    const calls = ["x", "y"].map((name) => [item(`${name}1`, name), item(`${name}2`, name)]);
+    const results = await Promise.all(calls.map((items) => run(w, items, { importId })));
+    expect(results.map(codeOf).filter(Boolean)).toEqual(["connectorImportService:importFull"]);
+    expect(await tiedTo(importId)).toHaveLength(CONNECTOR_IMPORT_RECORDS_MAX);
+
+    const last = calls[results.findIndex((res) => !isError(res))]!;
+    const again = ok(await run(w, last, { importId }));
+    expect(again.importId).toBe(importId);
+    expect(again.answers.map((a) => a.outcome)).toEqual(["alreadyThere", "alreadyThere"]);
   });
 });

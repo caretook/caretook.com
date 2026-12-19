@@ -22,7 +22,11 @@ import {
   timelineEntryModel,
   todoModel,
 } from "@caretook/data";
-import { CONNECTOR_IMPORT_EXTERNAL_ID_MAX } from "@caretook/data/schema";
+import {
+  CONNECTOR_IMPORT_EXTERNAL_ID_MAX,
+  CONNECTOR_IMPORT_RECORDS_MAX,
+  CONNECTOR_IMPORT_UNDO_DAYS,
+} from "@caretook/data/schema";
 import { z } from "zod";
 import { issuesOf, isRefusal } from "../protocol";
 import { defineTool, WRITE_ANNOTATIONS } from "../registry";
@@ -472,16 +476,38 @@ const dryRunInput = z
   .optional()
   .describe("true for a trial: answers what the import would do, record by record, and adds nothing.");
 
+const importIdInput = z
+  .uuid()
+  .optional()
+  .describe(
+    "The importId an earlier call of this same import answered with, so that both calls count as one import. Leave it out of an import's first call.",
+  );
+
+/** What to do about an `importId` the import can't join, by the refusal. */
+const IMPORT_ID_REFUSALS: Partial<Record<AppError["code"], string>> = {
+  "connectorImportService:importNotFound":
+    "Use the importId import_records answered with, from an import this member began in this care group",
+  "connectorImportService:importTooOld": `An import takes more records for ${CONNECTOR_IMPORT_UNDO_DAYS} days from its first call. Leave importId out to begin a new one`,
+  "connectorImportService:importFull": `One import adds at most ${CONNECTOR_IMPORT_RECORDS_MAX} records. Leave importId out to begin a new one, or send fewer new records`,
+};
+
+/** A refusal of the import's id as an issue on the tool's `importId`; any other error as it is. */
+const onImportId = (error: AppError): AppError => {
+  const message = IMPORT_ID_REFUSALS[error.code];
+  return message ? newError({ code: error.code, meta: { issues: [{ path: "importId", message }] } }) : error;
+};
+
 export const importRecords = defineTool({
   name: "import_records",
   title: "Import records",
-  description: `Add up to ${IMPORT_RECORDS_MAX} records in one call, of mixed kinds: ${IMPORT_KINDS.map((k) => `${k} (as ${KINDS[k].tool.name})`).join(", ")}. Use it to move a care document or a list into Caretook. Records in one call can name each other, in any order. Where a field takes a Caretook id, the same field ending in ExternalId takes your own externalId instead, from this call or an earlier one: prescriberExternalId for prescriberId, providerExternalIds for providerIds. A med time goes by its name. A record naming one that isn't there is refused. Over several calls, send what others name first: providers (practices first), med times, conditions, medications, events, then everything else. Give the date the source has. If it has none, leave it out and never guess: a timeline entry is then dated today and listed in the answer, so the member can check it, and a stopped medication's stop date stays unknown. An event needs a date. Each record has its kind, your own externalId for it and that tool's arguments, checked and added exactly as that tool would. A record whose externalId (of its kind) this care group already has is not added again: it answers "already there" with the record's id, so running the same import again, after a stop or to be sure, adds nothing twice. Each record gets its own answer, one line each, in order: added (with its id), already there (with its id), or refused with the reasons; a refused one doesn't stop the rest, so fix and send only those. A dose taken for one already logged is listed at the end, to check with the member. A dose added with a warning is listed with it: tell the member. With dryRun true the call is a trial: it checks everything the same way and answers for each record whether it would be added, is already there or would be refused, and adds nothing. A trial keeps nothing for the next call, so a record naming one from an earlier trial answers "names a record not imported yet", which is no refusal: it can be added once that one is. Before a large import, offer the member a trial and go over its answers with them. Ask the member before calling.`,
+  description: `Add up to ${IMPORT_RECORDS_MAX} records in one call, of mixed kinds: ${IMPORT_KINDS.map((k) => `${k} (as ${KINDS[k].tool.name})`).join(", ")}. Use it to move a care document or a list into Caretook. Records in one call can name each other, in any order. Where a field takes a Caretook id, the same field ending in ExternalId takes your own externalId instead, from this call or an earlier one: prescriberExternalId for prescriberId, providerExternalIds for providerIds. A med time goes by its name. A record naming one that isn't there is refused. Over several calls, send what others name first: providers (practices first), med times, conditions, medications, events, then everything else. The first call that adds something answers with an importId: send it in every later call of the same import, so they count as one, of at most ${CONNECTOR_IMPORT_RECORDS_MAX} added records. Give the date the source has. If it has none, leave it out and never guess: a timeline entry is then dated today and listed in the answer, so the member can check it, and a stopped medication's stop date stays unknown. An event needs a date. Each record has its kind, your own externalId for it and that tool's arguments, checked and added exactly as that tool would. A record whose externalId (of its kind) this care group already has is not added again: it answers "already there" with the record's id, so running the same import again, after a stop or to be sure, adds nothing twice. Each record gets its own answer, one line each, in order: added (with its id), already there (with its id), or refused with the reasons; a refused one doesn't stop the rest, so fix and send only those. A dose taken for one already logged is listed at the end, to check with the member. A dose added with a warning is listed with it: tell the member. With dryRun true the call is a trial: it checks everything the same way and answers for each record whether it would be added, is already there or would be refused, and adds nothing. A trial keeps nothing for the next call, so a record naming one from an earlier trial answers "names a record not imported yet", which is no refusal: it can be added once that one is. Before a large import, offer the member a trial and go over its answers with them. Ask the member before calling.`,
   scope: "readWrite",
   input: z.object({
     records: z
       .array(z.looseObject({ kind: z.enum(IMPORT_KINDS), externalId: z.string() }))
       .min(1)
       .max(IMPORT_RECORDS_MAX),
+    importId: importIdInput,
     dryRun: dryRunInput,
   }),
   listedInput: z.object({
@@ -490,10 +516,11 @@ export const importRecords = defineTool({
       .min(1)
       .max(IMPORT_RECORDS_MAX)
       .describe(`The records, at most ${IMPORT_RECORDS_MAX} a call.`),
+    importId: importIdInput,
     dryRun: dryRunInput,
   }),
   annotations: WRITE_ANNOTATIONS,
-  handler: async ({ records, dryRun = false }, ctx) => {
+  handler: async ({ records, importId, dryRun = false }, ctx) => {
     const items = records.map(itemOf);
     const inCall = new Set(items.map((i) => keyOf(i.kind, i.externalId)));
     // The records of a trial that name one not imported yet: naming one of these is the same.
@@ -513,7 +540,9 @@ export const importRecords = defineTool({
     const repeats = new Set<Item>();
     // What log_dose warned of as it added each dose.
     const warned = new Map<Item, string[]>();
-    const answers = await connectorImportService.importEach(asMember(ctx), ctx.groupId, items, {
+    const imported = await connectorImportService.importEach(asMember(ctx), ctx.groupId, items, {
+      clientName: ctx.clientName,
+      importId,
       dryRun,
       onStart: () => {
         notYet.clear();
@@ -548,7 +577,8 @@ export const importRecords = defineTool({
       isLive: (txCtx, kind, ids) =>
         isImportKind(kind) ? KINDS[kind].live({ ...ctx, tx: txCtx.tx }, ids) : Promise.resolve([]),
     });
-    if (isError(answers)) return answers;
+    if (isError(imported)) return onImportId(imported);
+    const { answers } = imported;
 
     const shown: readonly Outcome[] = dryRun
       ? ["wouldAdd", "alreadyThere", "refused", "notImportedYet"]
@@ -580,9 +610,13 @@ export const importRecords = defineTool({
           ? [`${dryRun ? "Would be added" : "Added"} with a warning (tell the member):`, ...warningLines]
           : []),
         ...(dryRun ? [] : viaLine(answers, ctx.clientName)),
+        ...(imported.importId
+          ? [`importId ${imported.importId}: send it in the next call of this same import, if there is one.`]
+          : []),
       ].join("\n"),
       structured: {
         ...(dryRun ? { dryRun } : {}),
+        importId: imported.importId,
         ...Object.fromEntries(totals),
         records: answers.map((a) => ({
           index: a.index,
