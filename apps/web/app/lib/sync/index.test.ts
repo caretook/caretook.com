@@ -416,15 +416,16 @@ describe("a query cut off as its database closes (B-2985)", () => {
     const unsubscribe = createSyncStore(source).subscribe(() => undefined);
     await source;
     await vi.waitFor(() => expect(watch).toHaveBeenCalledOnce());
-    const read = Promise.withResolvers<unknown[]>();
-    getAll.mockReturnValueOnce(read.promise);
+    let reject: (error: Error) => void = () => undefined;
+    const read = new Promise<unknown[]>((_, no) => (reject = no));
+    getAll.mockReturnValueOnce(read);
     registerListener.mock.calls[0]![0].statusChanged(currentStatus);
     expect(getAll).toHaveBeenCalledOnce();
     const fail = async () => {
       failWatch();
-      read.reject(failure);
+      reject(failure);
       // The store's handler was attached first, so it has run by the time this one has.
-      await read.promise.catch(() => undefined);
+      await read.catch(() => undefined);
     };
     return { unsubscribe, fail };
   };
