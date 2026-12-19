@@ -5,8 +5,8 @@ Rules, tests: [components](components.md).
 ## What's in it
 
 - **Primitives** import no feature folder; **only `ui/` imports React Aria** (lint).
-- `ui/tooltip/`, `ui/date/`: own indexes. `DateTimeField`: a gap, no comma; the zone only when not the device's; hours cross AM/PM; `InlineCalendars`: one open; `onCalendarPick`: picks only.
-- **`ui/plain`**, the light entry (no React Aria): sign-in, account, `/connect` and marketing import it, never `ui`.
+- `ui/tooltip`, `ui/date`, `ui/combobox`: own indexes. `DateTimeField`: a gap, no comma; the zone only when not the device's; hours cross AM/PM; `InlineCalendars`: one open; `onCalendarPick`: picks only.
+- **`ui/plain`**, the light entry (no React Aria): sign-in, account, `/connect`, marketing; never `ui`.
 - **Append-only:** both indexes, `ui/styles.ts`, the gallery registry.
 - **The gallery** `/dev/ui` (web only): each primitive, both themes, a `sections/` file in `registry.ts`; a new primitive (**only a repeated pattern**) adds one.
 

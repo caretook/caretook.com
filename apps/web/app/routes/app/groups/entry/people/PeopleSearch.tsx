@@ -4,7 +4,7 @@ import type { Someone } from "./peopleList";
 import { entryMembers as entryMembersText, groupPages } from "@caretook/data/i18n";
 import { ENTRY_MEMBER_LIMITS } from "@caretook/data/schema";
 import { useMemo, useState } from "react";
-import { ComboBox } from "~/components/ui";
+import { ComboBox } from "~/components/ui/combobox";
 import { assigneeOptions, canAssignName, UNASSIGNED_OPTION } from "~/lib/care-groups/memberOptions";
 import { useText } from "~/lib/i18n/useText";
 

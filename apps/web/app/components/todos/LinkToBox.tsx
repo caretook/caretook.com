@@ -5,7 +5,7 @@ import { todos as todoText } from "@caretook/data/i18n";
 import { useMemo, useState } from "react";
 import { MEDICATION_GLYPH } from "~/components/medications";
 import { PROVIDER_TYPE_ICONS } from "~/components/providers";
-import { ComboBox } from "~/components/ui";
+import { ComboBox } from "~/components/ui/combobox";
 import { useText } from "~/lib/i18n/useText";
 import { KIND_META } from "~/lib/timeline/entryDisplay";
 import { linkTypeWord } from "~/lib/todos/linkOptions";

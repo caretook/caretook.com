@@ -42,6 +42,12 @@ describe("in English", () => {
     expect(f.formatAgo(at(-25), undefined, "en")).toBe("25m ago");
     expect(f.formatAgo(at(0), undefined, "en")).toBe("just now");
   });
+  it("writes an age without its ago, then the same date", () => {
+    const ages = [0, -25, -3 * 60, -24 * 60, -6 * 24 * 60].map((m) => f.formatAge(at(m), undefined, "en"));
+    expect(ages).toEqual(["just now", "25m", "3h", "1d", "6d"]);
+    const old = at(-8 * 24 * 60);
+    expect(f.formatAge(old, undefined, "en")).toBe(f.formatAgo(old, undefined, "en"));
+  });
   it("writes lists and a decimal number", () => {
     expect(f.formatList([], "en")).toBe("");
     expect(f.formatList(["Ann"], "en")).toBe("Ann");
@@ -66,6 +72,8 @@ describe("in Spanish", () => {
   it("writes how long ago", () => {
     expect(plain(f.formatAgo(at(-25), undefined, "es"))).toBe("hace 25 min");
     expect(f.formatAgo(at(0), undefined, "es")).toBe("hace un momento");
+    const ages = [-25, -3 * 60, -6 * 24 * 60].map((m) => plain(f.formatAge(at(m), undefined, "es")));
+    expect(ages).toEqual(["25 min", "3 h", "6 d"]);
   });
   it('writes lists, "e" before an i, and a decimal number', () => {
     expect(f.formatList(["Ana"], "es")).toBe("Ana");

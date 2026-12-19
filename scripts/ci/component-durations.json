@@ -316,7 +316,7 @@
     "app/components/ui/Chevron.browser.test.tsx": 0,
     "app/components/ui/ChoiceDialog.browser.test.tsx": 0.5,
     "app/components/ui/Collapse.browser.test.tsx": 0.2,
-    "app/components/ui/ComboBox.browser.test.tsx": 4.4,
+    "app/components/ui/combobox/ComboBox.browser.test.tsx": 4.4,
     "app/components/ui/confirmDialog.browser.test.tsx": 1.9,
     "app/components/ui/date/dateTimeField.browser.test.tsx": 0.6,
     "app/components/ui/DetailHeader.browser.test.tsx": 0,

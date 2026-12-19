@@ -108,16 +108,38 @@ const relative = (language: Language) => {
   return format;
 };
 
+/** How old a moment is in its largest whole unit, up to 6 days: null under a minute, "date" past that. */
+const ageOf = (iso: string, now: number) => {
+  const minutes = Math.round((now - new Date(iso).getTime()) / 60_000);
+  if (minutes < 1) return null;
+  if (minutes < 60) return { count: minutes, unit: "minute" } as const;
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return { count: hours, unit: "hour" } as const;
+  const days = Math.round(hours / 24);
+  return days < 7 ? ({ count: days, unit: "day" } as const) : "date";
+};
+
 /** "just now", "25m ago", "3h ago", "yesterday", "4d ago", then a date. */
 export const formatAgo = (iso: string, now = Date.now(), language = activeLanguage()) => {
-  const minutes = Math.round((now - new Date(iso).getTime()) / 60_000);
-  if (minutes < 1) return words(language)("justNow");
-  if (minutes < 60) return relative(language).format(-minutes, "minute");
-  const hours = Math.round(minutes / 60);
-  if (hours < 24) return relative(language).format(-hours, "hour");
-  const days = Math.round(hours / 24);
-  if (days < 7) return relative(language).format(-days, "day");
-  return shortDayFormat(language).format(new Date(iso));
+  const age = ageOf(iso, now);
+  if (!age) return words(language)("justNow");
+  if (age === "date") return shortDayFormat(language).format(new Date(iso));
+  return relative(language).format(-age.count, age.unit);
+};
+
+/**
+ * `formatAgo` without its "ago", for a tight spot: "just now", "25m", "3h", "1d", then a date. Spanish is "25 min",
+ * "3 h", "6 d" in every region: plain `es`, since Latin America's `Intl` days read "6 dd.". Give screen readers
+ * `formatAgo`'s.
+ */
+export const formatAge = (iso: string, now = Date.now(), language = activeLanguage()) => {
+  const age = ageOf(iso, now);
+  if (!age || age === "date") return formatAgo(iso, now, language);
+  return new Intl.NumberFormat(language === "en" ? localeFor(language) : language, {
+    style: "unit",
+    unit: age.unit,
+    unitDisplay: language === "en" ? "narrow" : "short",
+  }).format(age.count);
 };
 
 /** "a", "a and b", "a, b and c" (no comma before the last, which `Intl` would add in American English). */

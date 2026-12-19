@@ -171,6 +171,8 @@ describe("the Today card's rows", () => {
 
     // The words: the latest readings with their time, the next appointment (+N more), the med time, the todo.
     expect(row("vitals")?.textContent).toMatch(/^Needs attention: Latest vitals: BP 130\/85 mmHg 2d ago/);
+    // On screen the age drops its "ago" (B-2914).
+    expect(row("vitals")?.querySelector("time [aria-hidden]")?.textContent).toBe("2d");
     const next = row("appointment")!.querySelector<HTMLAnchorElement>("a[data-next]")!;
     // In the viewer's zone: 11:00 AM in Los Angeles, 2:00 PM in New York.
     expect(next.textContent).toBe(
