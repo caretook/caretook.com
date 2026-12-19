@@ -9,7 +9,7 @@ import { common, todoPages, todos } from "@caretook/data/i18n";
 import { TODO_LIMITS } from "@caretook/data/schema";
 import { useEffect, useRef, useState } from "react";
 import { useFetcher } from "react-router";
-import { Field, FormFooter, Message, TimeSelect } from "~/components/ui";
+import { DayField, Field, FormFooter, Message, TimeSelect, unfinishedDay } from "~/components/ui";
 import { useSaveOnce } from "~/lib/core/useSaveOnce";
 import { useText } from "~/lib/i18n/useText";
 import { AssigneeField } from "./AssigneeField";
@@ -141,7 +141,9 @@ export function TodoForm({
       ref={formRef}
       className="space-y-1"
       noValidate
-      onSubmit={submitOnce()}
+      onSubmit={submitOnce((e) => {
+        if (unfinishedDay(e.currentTarget)) e.preventDefault();
+      })}
       data-todo-form
     >
       <Field label={t("form.todo")} kind="input" required error={issueFor(issues, FIELD.title)}>
@@ -172,21 +174,17 @@ export function TodoForm({
       />
 
       <div className="grid gap-x-3 sm:grid-cols-2">
-        <Field label={t("form.due")} kind="input" error={issueFor(issues, FIELD.dueOn)}>
-          {(control) => (
-            <input
-              {...control}
-              type="date"
-              name={FIELD.dueOn}
-              value={day}
-              onChange={(e) => {
-                const next = e.currentTarget.value;
-                setDay(next);
-                setRepeat((r) => repeatOnDay(r, next));
-              }}
-            />
-          )}
-        </Field>
+        {/* Half typed, the day stays as it was, so the repeat does too. */}
+        <DayField
+          label={t("form.due")}
+          name={FIELD.dueOn}
+          defaultValue={day}
+          error={issueFor(issues, FIELD.dueOn)}
+          onChange={(next) => {
+            setDay(next);
+            setRepeat((r) => repeatOnDay(r, next));
+          }}
+        />
         <TimeSelect
           label={t("form.time")}
           name={FIELD.dueTime}

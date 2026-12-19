@@ -19,12 +19,14 @@ import {
   Button,
   ChoiceGroup,
   ConfirmDialog,
+  DayField,
   Field,
   Menu,
   Message,
   Notice,
   SEPARATOR,
   TITLE_SECTION,
+  unfinishedDay,
 } from "~/components/ui";
 import { useManageTags } from "~/components/tags";
 import { useText } from "~/lib/i18n/useText";
@@ -89,9 +91,10 @@ export function MedicationStatusActions({
   const [reason, setReason] = useState<MedicationStopReason | "">("");
   const [note, setNote] = useState("");
   const [stoppedOn, setStoppedOn] = useState("");
-  const [dayUnfinished, setDayUnfinished] = useState(false);
-  // Each stop dialog's date input: both are mounted, open or not.
-  const dayInputs = useRef<Partial<Record<Stop, HTMLInputElement | null>>>({});
+  // Counts the openings: each starts the stop day over.
+  const [opened, setOpened] = useState(0);
+  // Each stop dialog's day: both are mounted, open or not.
+  const stopDays = useRef<Partial<Record<Stop, HTMLDivElement | null>>>({});
   const sent = useRef<StatusIntent | null>(null);
   const handled = useRef<ActionResult | undefined>(undefined);
   const title = medicationTitle(medication);
@@ -101,7 +104,7 @@ export function MedicationStatusActions({
     setReason("");
     setNote("");
     setStoppedOn(dayInZone(new Date(), recipientTimeZone ?? deviceZone()));
-    setDayUnfinished(false);
+    setOpened((n) => n + 1);
     // A message from an earlier try doesn't carry over.
     fetcher.reset();
     setDialog(next);
@@ -118,14 +121,8 @@ export function MedicationStatusActions({
     void fetcher.submit({ [STATUS_FIELD.intent]: intent, ...fields }, { method: "post" });
   };
 
-  // A half-typed date's value is "", as an empty one's is: only `badInput` tells them apart.
   const submitStop = (intent: Stop, fields: Record<string, string> = {}) => {
-    const input = dayInputs.current[intent];
-    if (input?.validity.badInput) {
-      setDayUnfinished(true);
-      input.focus();
-      return;
-    }
+    if (unfinishedDay(stopDays.current[intent] ?? null)) return;
     submit(intent, { ...fields, [STATUS_FIELD.stoppedOn]: stoppedOn });
   };
 
@@ -178,36 +175,21 @@ export function MedicationStatusActions({
     { id: "remove", label: t("status.delete"), icon: Trash2, tone: "danger", onAction: () => open("remove") },
   ];
 
-  // Emptying a half-typed date sends no input event (its value was "" already), so keys and leaving recheck it.
-  const recheckDay = (input: HTMLInputElement) => {
-    if (!input.validity.badInput) setDayUnfinished(false);
-  };
-
   const stopDay = (intent: Stop, label: string) => (
-    <Field
-      label={label}
-      kind="input"
-      help={t("status.stopDayHint")}
-      error={dayUnfinished ? t("status.stopDayUnfinished") : undefined}
+    <div
+      ref={(el) => {
+        stopDays.current[intent] = el;
+      }}
     >
-      {(control) => (
-        <input
-          {...control}
-          ref={(input) => {
-            dayInputs.current[intent] = input;
-          }}
-          type="date"
-          name={STATUS_FIELD.stoppedOn}
-          value={stoppedOn}
-          onChange={(e) => {
-            setStoppedOn(e.target.value);
-            recheckDay(e.target);
-          }}
-          onKeyUp={(e) => recheckDay(e.currentTarget)}
-          onBlur={(e) => recheckDay(e.currentTarget)}
-        />
-      )}
-    </Field>
+      <DayField
+        key={opened}
+        label={label}
+        name={STATUS_FIELD.stoppedOn}
+        defaultValue={stoppedOn}
+        help={t("status.stopDayHint")}
+        onChange={setStoppedOn}
+      />
+    </div>
   );
 
   return (

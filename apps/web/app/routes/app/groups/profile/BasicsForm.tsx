@@ -7,7 +7,7 @@ import { useFetcher } from "react-router";
 import { labelWords, profile as profileWords, profilePages } from "@caretook/data/i18n";
 import { codeStatus } from "@caretook/data/labels/profiles";
 import { BLOOD_TYPES, CODE_STATUSES, RECIPIENT_LIMITS } from "@caretook/data/schema";
-import { ChoiceGroup, Field } from "~/components/ui";
+import { ChoiceGroup, DayField, Field, unfinishedDay } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { bloodTypeLabel, ROUTINE_FIELD_IDS, routineFields } from "~/lib/profiles/recipientDisplay";
@@ -53,7 +53,16 @@ export function BasicsForm({
     result && !result.ok ? result.issues.find((issue) => issue.path === field)?.message : undefined;
 
   return (
-    <fetcher.Form method="post" noValidate className="space-y-1" ref={formRef} data-basics-form="">
+    <fetcher.Form
+      method="post"
+      noValidate
+      className="space-y-1"
+      ref={formRef}
+      onSubmit={(e) => {
+        if (unfinishedDay(e.currentTarget)) e.preventDefault();
+      }}
+      data-basics-form=""
+    >
       <TextInput
         label={t("basicsForm.name")}
         name="name"
@@ -69,11 +78,12 @@ export function BasicsForm({
         max={RECIPIENT_LIMITS.preferredName}
         help={t("basicsForm.preferredNameHelp")}
       />
-      <Field kind="input" label={t("basicsForm.birthday")} error={error("dateOfBirth")}>
-        {(control) => (
-          <input {...control} name="dateOfBirth" type="date" defaultValue={profile.dateOfBirth ?? ""} />
-        )}
-      </Field>
+      <DayField
+        label={t("basicsForm.birthday")}
+        name="dateOfBirth"
+        defaultValue={profile.dateOfBirth}
+        error={error("dateOfBirth")}
+      />
       <ChoiceGroup
         label={words.of(profileWords)("basics.codeStatus")}
         name="codeStatus"
