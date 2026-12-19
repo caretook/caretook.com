@@ -135,7 +135,8 @@ const BlankRows = ({
         Array.from({ length: m.lines }, (_, line) => (
           <tr
             key={`${m.medicationId}:${line}`}
-            {...{ [kind === "asNeeded" ? "data-week-as-needed" : "data-week-unknown"]: m.medicationId }}
+            data-week-as-needed={kind === "asNeeded" ? m.medicationId : undefined}
+            data-week-unknown={kind === "unknown" ? m.medicationId : undefined}
           >
             {line === 0 && (
               <th scope="row" rowSpan={m.lines} className={`${CELL} font-semibold`}>
