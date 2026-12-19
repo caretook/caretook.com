@@ -86,8 +86,8 @@ describe("add_lab_results", { timeout: 30_000 }, () => {
     const entry = await w.entry(id!);
     expect(entry).toMatchObject({ title: "Blood panel", via: CLIENT, allDay: false });
     expect(new Date(entry.occurredAt).toISOString()).toBe("2026-03-02T01:30:00.000Z");
-    const links = ok(await entryProviderService.list(w.owner.ctx, { groupId: w.group.id })).data;
-    expect(links.filter((l) => l.entryId === id).map((l) => l.providerId)).toEqual([w.provider.id]);
+    const links = ok(await entryProviderService.listForEntry(w.owner.ctx, id!)).data;
+    expect(links.map((l) => l.providerId)).toEqual([w.provider.id]);
 
     const more = await w.tool("append_to_entry", { entryId: id, lines: [{ text: "Repeat in June" }] });
     expect(more.isError, textOf(more)).toBeFalsy();
