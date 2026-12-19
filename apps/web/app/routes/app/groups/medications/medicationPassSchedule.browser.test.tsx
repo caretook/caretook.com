@@ -235,6 +235,25 @@ describe("a refused slot (B-694)", () => {
     expect(errorOf(`passAmount:${MORNING.id}`)).toBeTruthy();
     expect(await device.query("SELECT id FROM medication WHERE name = 'Propranolol'")).toEqual([]);
   });
+
+  test("one time listed twice, saved from another tab, opens the first tab at the first time's hour", async () => {
+    const device = await open(LIST);
+    await openAddMedication();
+    await userEvent.fill(await found(() => field("name")), "Propranolol");
+    await userEvent.click(await scheduleType("scheduled"));
+    for (const index of [0, 1]) {
+      await userEvent.click(await found(() => FORM()?.querySelector("[data-add-time]")));
+      await expect.poll(() => times().length).toBe(index + 1);
+      await pickTime(() => times()[index], "14:00");
+    }
+
+    await showFormTab("Details");
+    await userEvent.click(submit());
+    await expect.poll(() => openFormTab()).toBe("Essentials");
+    const hour = await found(() => FORM()?.querySelector("[data-time-slot] select"));
+    await expect.poll(() => document.activeElement).toBe(hour);
+    expect(await device.query("SELECT id FROM medication WHERE name = 'Propranolol'")).toEqual([]);
+  });
 });
 
 describe("an interval Med time", () => {

@@ -152,7 +152,7 @@ export function MedicationForm({
     const invalid = form?.querySelector<HTMLElement>('[aria-invalid="true"]');
     const target =
       invalid instanceof HTMLFieldSetElement
-        ? invalid.querySelector<HTMLElement>("input, button")
+        ? invalid.querySelector<HTMLElement>('input:not([type="hidden"]), select, button')
         : (invalid ??
           form?.querySelector<HTMLElement>(
             '[data-provider-picker]:has([data-picker-error]) input:not([type="hidden"]), [data-conditions-picker]:has([data-picker-error]) input:not([type="hidden"])',
