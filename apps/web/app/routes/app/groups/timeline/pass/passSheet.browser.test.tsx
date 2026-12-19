@@ -81,7 +81,7 @@ const open = async (role: "caretaker" | "viewer" = "caretaker", url = DOSE_URL) 
   if (url === DOSE_URL) await expect.poll(rowText).toBe("Log: 2 given, 1 refused");
   return device;
 };
-/** Tap the row's text (the expanded list's medication links sit above the open target), and wait for the sheet. */
+/** Tap the row's text (the open target lies over it), and wait for the sheet. */
 const openSheet = async (device: Awaited<ReturnType<typeof open>>) => {
   await userEvent.click(await found(() => row()?.querySelector("[data-pass-log-text]")), { force: true });
   await expect.poll(() => device.location()).toBe(`${SHEET_URL}?kind=dose`);
@@ -102,6 +102,7 @@ describe("a pass log", () => {
     const lines = [...row()!.querySelectorAll("[data-pass-log-doses] li")].map((li) => li.textContent);
     expect(lines).toHaveLength(3);
     expect(lines).toEqual(expect.arrayContaining(["Qc 5 mg: Refused", "Qa 5 mg: Given 1 tablet"]));
+    expect(row()!.querySelector("[data-pass-log-doses] a")).toBeNull();
   });
 
   test("the pass sheet saves a status and an amount together, and the row says so", async () => {
@@ -167,11 +168,11 @@ describe("a pass log", () => {
       url: DOSE_URL,
       fixtures: [LOG_PASS, QA, QB, QC, QD, DA, noted, DC],
     });
-    const notes = () =>
-      device.query<{ id: string; note: string | null }>(
-        "SELECT id, json_extract(details, '$.note') AS note FROM timeline_entry WHERE kind = 'dose' ORDER BY id",
+    const stored = () =>
+      device.query<{ id: string; details: string }>(
+        "SELECT id, details FROM timeline_entry WHERE kind = 'dose' ORDER BY id",
       );
-    const before = await notes();
+    const before = await stored();
     await openSheet(device);
     const dose = (id: string) => FORM()!.querySelector<HTMLElement>(`[data-pass-dose="${id}"]`)!;
     const [first, second] = [dose(DA.id), dose(DB.id)];
@@ -179,13 +180,17 @@ describe("a pass log", () => {
     expect(second.querySelector("textarea")?.value).toBe("Took it with food");
     expect(first.querySelector("textarea")).toBeNull();
     const sheet = SHEET()!;
-    expect(sheet.querySelector("[data-pass-log-delete]")).toBeNull();
+    expect(
+      [...sheet.querySelectorAll("button")].filter((b) =>
+        /delete/i.test(`${b.textContent} ${b.getAttribute("aria-label") ?? ""}`),
+      ),
+    ).toEqual([]);
 
     await userEvent.click(
       await found(() => FORM()?.querySelector<HTMLButtonElement>('button[type="submit"]')),
     );
     await expect.poll(() => device.location()).toBe(DOSE_URL);
-    expect(await notes()).toEqual(before);
+    expect(await stored()).toEqual(before);
 
     await openSheet(device);
     await userEvent.click(await found(() => dose(DA.id).querySelector<HTMLElement>("[data-pass-add-note]")));
@@ -216,6 +221,10 @@ describe("a pass log", () => {
   test("a viewer sees the row but no sheet link; the sheet's URL is the timeline, filters kept", async () => {
     const device = await open("viewer");
     await expect.poll(() => row()?.querySelector('a[aria-label^="Edit"]')).toBeNull();
+    await userEvent.click(await found(() => row()?.querySelector("[data-pass-log-toggle]")));
+    await expect
+      .poll(() => row()?.querySelectorAll("[data-pass-log-doses] a[data-medication]").length)
+      .toBe(3);
     await device.screen.unmount();
     const sheet = await open("viewer", `${SHEET_URL}?kind=dose`);
     await expect.poll(() => sheet.location()).toBe(DOSE_URL);
