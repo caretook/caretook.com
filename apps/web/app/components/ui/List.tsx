@@ -5,6 +5,9 @@ import { Link } from "react-router";
 
 /** The row's one padding. */
 const ROW = "px-3 py-3";
+/** The box's look: border, rounding, dividers, the card's fill. For a list that is boxed like a `List` but writes its own rows. */
+export const LIST_BOX =
+  "rounded-box border-base-300 divide-base-300 bg-base-100 divide-y overflow-hidden border";
 /** A link row: a quiet fill on hover, a little deeper while its link is pressed (not a trailing control), faded in with the kit's motion. */
 const LINK_ROW = "motion-colors hover:bg-base-200 has-[>a:active]:bg-base-300/60 relative";
 /** A link stretched over its row (the screens' pattern), with its focus ring on the row. */
@@ -30,11 +33,7 @@ export function List({
   children: ReactNode;
 } & DataHooks) {
   return (
-    <ul
-      {...data}
-      aria-label={label}
-      className={`rounded-box border-base-300 divide-base-300 bg-base-100 divide-y overflow-hidden border ${className}`.trim()}
-    >
+    <ul {...data} aria-label={label} className={`${LIST_BOX} ${className}`.trim()}>
       {children}
     </ul>
   );

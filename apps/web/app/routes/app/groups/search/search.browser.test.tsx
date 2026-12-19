@@ -382,7 +382,11 @@ describe("within a care period", () => {
     expect(filterButton()).toBeNull();
     await userEvent.type(box, "ankle");
     await showing("ankle");
-    await found(filterButton);
+    const button = (await found(filterButton)).getBoundingClientRect();
+    // The field is as tall as the button, and level with it, its text not shrunk.
+    const outer = box.closest(".input")!.getBoundingClientRect();
+    expect([outer.height, outer.top]).toEqual([button.height, button.top]);
+    expect(getComputedStyle(box).fontSize).toBe("14px");
     expect(field()).toBe(box);
     expect(document.activeElement).toBe(box);
     expect(box.value).toBe("ankle");
