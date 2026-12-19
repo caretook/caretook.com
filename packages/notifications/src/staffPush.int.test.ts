@@ -2,6 +2,7 @@ import type { PushDevice, PushMessage, PushResult } from "./webPush";
 
 import {
   getDb,
+  newError,
   problemReportSchema,
   pushSubscriptionSchema,
   pushSubscriptionService,
@@ -189,6 +190,64 @@ describe("sweepStaffPush", () => {
       .select({ endpoint: pushSubscriptionSchema.endpoint })
       .from(pushSubscriptionSchema);
     expect(left).toEqual([{ endpoint: kept }]);
+  });
+
+  it("tells every device once when there are more than a page holds, a page at a time", async () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    const newestOf = vi.spyOn(pushSubscriptionService, "newestOf");
+    for (let made = 0; made < 5; made++) await turnOn(admin);
+    const devices = ok(await pushSubscriptionService.devicesToTell({ after: null, limit: 10 }));
+    const endpoints = devices.map(({ endpoint }) => endpoint);
+    // One removed from the first page must not shift the next past a device.
+    const [gone, failing] = [endpoints[0]!, endpoints[1]!];
+    answers = { [gone]: { result: "gone" }, [failing]: { result: "failed", status: 403 } };
+    await report(START);
+
+    let out = 0;
+    let mostOut = 0;
+    const slowSend = async (device: PushDevice, message: PushMessage) => {
+      mostOut = Math.max(mostOut, ++out);
+      await new Promise((resolve) => setImmediate(resolve));
+      out--;
+      return send(device, message);
+    };
+    const run = (at: number) =>
+      sweepStaffPush({
+        now: new Date(at),
+        env: { ...KEYS, APP_ENV: "production" },
+        send: slowSend,
+        pageSize: 2,
+      });
+
+    expect(await run(START + MINUTE)).toEqual({ sent: 3, gone: 1, failed: 1 });
+    expect(sent.map(({ endpoint }) => endpoint).sort()).toEqual([...endpoints].sort());
+    expect(mostOut).toBe(2);
+    expect(newestOf.mock.calls.map(([kind]) => kind).sort()).toEqual(["inviteRequest", "problemReport"]);
+    expect(errors).toHaveBeenCalledTimes(1);
+    expect(String(errors.mock.calls[0]?.[0])).toContain("1 of 5 sends failed");
+
+    // Only the failed one is tried again, and then no one is left to tell.
+    answers = {};
+    sent.length = 0;
+    expect(await run(START + 2 * MINUTE)).toEqual({ sent: 1, gone: 0, failed: 0 });
+    expect(sent.map(({ endpoint }) => endpoint)).toEqual([failing]);
+    expect(await run(START + 3 * MINUTE)).toEqual({ sent: 0, gone: 0, failed: 0 });
+  });
+
+  it("returns a database error on a later page, still logging the failed sends before it", async () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    const endpoint = await turnOn(admin);
+    answers = { [endpoint]: { result: "failed", status: 403 } };
+    await report(START);
+    const broken = newError({ code: "pushSubscriptionService:query" });
+    const read = pushSubscriptionService.devicesToTell;
+    vi.spyOn(pushSubscriptionService, "devicesToTell").mockImplementation((page) =>
+      page.after === null ? read(page) : Promise.resolve(broken),
+    );
+    const env = { ...KEYS, APP_ENV: "production" };
+    expect(await sweepStaffPush({ now: new Date(START + MINUTE), env, send, pageSize: 1 })).toBe(broken);
+    expect(errors).toHaveBeenCalledTimes(1);
+    expect(String(errors.mock.calls[0]?.[0])).toContain("1 of 1 sends failed");
   });
 
   it("tries a failed send again on the next run until the report is a day old, logging no address", async () => {
