@@ -705,7 +705,13 @@ const planCondition = async (
   }
   const condition = await editableCondition(tx, groupId, action.conditionId);
   if (isError(condition)) return condition;
-  if (action.type === "resolveCondition") return { type: "resolveCondition", id: condition.id };
+  if (action.type === "resolveCondition") {
+    const { endYear, endMonth } = action;
+    if (endYear === null && endMonth === null) return { type: "resolveCondition", id: condition.id };
+    // A year alone is the whole end (no month left from an earlier one); a month alone goes with the year on file.
+    const end = endYear === null ? { endMonth } : { endYear, endMonth };
+    return { type: "updateCondition", id: condition.id, patch: { status: "resolved", ...end } };
+  }
   const { type: _type, conditionId: _id, ...patch } = action;
   return { type: "updateCondition", id: condition.id, patch };
 };

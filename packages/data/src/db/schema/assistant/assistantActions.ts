@@ -284,18 +284,20 @@ export type EntryEditAction = z.output<typeof entryEditActionZSchema>;
 
 const conditionContent = recipientConditionContentZSchema.shape;
 
-/** A new condition: a name, active unless resolved, optionally since when, a note and who diagnosed it. */
+/** A new condition: a name, active unless resolved, optionally since when, a resolved one's end, a note and who diagnosed it. */
 export const addConditionActionZSchema = z.strictObject({
   type: z.literal("addCondition"),
   name: conditionContent.name,
   status: conditionContent.status,
   sinceYear: conditionContent.sinceYear,
   sinceMonth: conditionContent.sinceMonth,
+  endYear: conditionContent.endYear,
+  endMonth: conditionContent.endMonth,
   note: conditionContent.note,
   diagnosedById: conditionContent.diagnosedById,
 });
 
-/** A condition's new name, status, since, note or diagnosing provider (at least one; null clears an optional one). */
+/** A condition's new name, status, since, end, note or diagnosing provider (at least one; null clears an optional one). */
 export const updateConditionActionZSchema = z
   .strictObject({
     type: z.literal("updateCondition"),
@@ -309,10 +311,12 @@ export const updateConditionActionZSchema = z
     },
   );
 
-/** A condition no longer active: it moves to Past. */
+/** A condition no longer active: it moves to Past, optionally with when it ended (none keeps an end it has). */
 export const resolveConditionActionZSchema = z.strictObject({
   type: z.literal("resolveCondition"),
   conditionId: z.uuid(),
+  endYear: conditionContent.endYear,
+  endMonth: conditionContent.endMonth,
 });
 
 /** Every condition action. */
