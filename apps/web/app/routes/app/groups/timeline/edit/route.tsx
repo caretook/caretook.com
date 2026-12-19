@@ -61,9 +61,11 @@ export async function clientLoader({ request, params, context }: Route.ClientLoa
   if ("redirect" in decision) throw redirect(decision.redirect);
   // A dose names its medication ("Removed medication" once it's deleted: the delete took its name).
   const medicationId = medicationIdOf(decision.sheet.entry);
-  const [row] = medicationId ? await readRows<MedicationRow>(db, medicationQuery(medicationId)) : [];
+  const [medicationRow] = medicationId
+    ? await readRows<MedicationRow>(db, medicationQuery(medicationId))
+    : [];
   // Read only by the Dose sheet.
-  return { ...decision.sheet, medication: namedMedication(row) };
+  return { ...decision.sheet, medication: namedMedication(medicationRow) };
 }
 
 /** A dose's medication as its sheet names it; `row` is missing when it isn't on the device. */

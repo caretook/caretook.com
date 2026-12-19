@@ -3,7 +3,7 @@ import type { Fixture, GroupRole } from "../../../../../../test/fixtures";
 import { medications } from "@caretook/data/i18n";
 import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { at, fx, hoursAgo } from "../../../../../../test/fixtures";
+import { fx, hoursAgo } from "../../../../../../test/fixtures";
 import { found } from "../../../../../../test/found";
 import { openTimeline, TIMELINE_URL } from "../timelineWorld";
 
@@ -47,7 +47,7 @@ describe("a dose's sheet names its medication", () => {
 
   test("as grey text with a plain icon once it's removed", async () => {
     // The delete took its name and strength.
-    const gone = { id: MED.id, name: "", strength: null, type: "otc", deletedAt: at(new Date()) } as const;
+    const gone = { id: MED.id, name: "", strength: null, type: "otc", deletedAt: hoursAgo(2) } as const;
     await open("caretaker", [fx.medication(gone)]);
     expect((await found(NAME)).textContent).toBe(medications.text.card.removed);
     expect(NAME()?.closest("a")).toBeNull();
