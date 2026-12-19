@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
+import { serverText } from "../../../i18n/server";
+import { wordsOf } from "../../../i18n/words";
 import {
   LAB_VALUE_LIMITS,
   TIMELINE_ENTRY_KINDS,
   labFlag,
+  labRange,
   labResultsDetailsZSchema,
   timelineEntryContentZSchema,
   timelineEntryUpdateZSchema,
@@ -80,6 +83,24 @@ describe("labFlag", () => {
   it("is none for words, with a range or not", () => {
     const words = { name: "Troponin", text: "<5", low: 10, high: 14 };
     expect(labFlag(words)).toBeNull();
+  });
+});
+
+describe("labRange", () => {
+  const SPANISH = wordsOf(serverText("es", { throwOnMissing: true }), "es");
+
+  it("reads with only a low, only a high, and in words, in each language", () => {
+    const ranges = [{ low: 135 }, { high: 5.5 }, { rangeText: "Negative" }];
+    expect(ranges.map((range) => labRange(range))).toEqual([
+      "Normal range 135 or more",
+      "Normal range up to 5.5",
+      "Normal range Negative",
+    ]);
+    expect(ranges.map((range) => labRange(range, SPANISH))).toEqual([
+      "Rango normal: 135 o más",
+      "Rango normal: hasta 5.5",
+      "Rango normal: Negative",
+    ]);
   });
 });
 

@@ -67,7 +67,8 @@ import { entryKind } from "@caretook/data/labels/timeline";
 // assignee by name, are filled in here). Each answers with quick entry's
 // preview wording and a link to what it made. Nothing deletes or completes:
 // people do that in the app. The edits only add to a note's
-// or event's text, or change its title or time, and don't set `via`.
+// or event's text, change its title or time, or give a lab results entry its
+// first values, and don't set `via`.
 
 export const when = z.iso
   .datetime({ offset: true })
@@ -105,6 +106,16 @@ const futureNoteRefusal = (kind: string) =>
       ],
     },
   });
+
+/** How an assistant gives a report's values: the end of a description whose tool takes `results`. */
+export const LAB_RESULTS_TEXT =
+  "Give each test on the report as a result: its name, its value as a number, or as text when it isn't one, and the unit, range and flag the report prints. Never work out, convert or guess one. Use the same name for a test each time, so its values line up. Ask the member before calling.";
+
+/** The `results` input. */
+export const LAB_RESULTS_INPUT_TEXT =
+  "One item per test, each test once. Its value is a number in `value` or words in `text`, never both; its range is numbers in `low` and `high` (or just one of them) or words in `rangeText`. Leave out what the report doesn't print.";
+
+export const valuesAdded = (count: number) => `${count} ${count === 1 ? "value" : "values"} added`;
 
 /** A service's "Can't be in the future" (never an event's) in the connector's words. */
 export const withNoteRefusal = <T>(res: T | AppError, kind = "note"): T | AppError => {
@@ -606,9 +617,8 @@ export const appendToEntry = defineTool({
 
 export const updateEntry = defineTool({
   name: "update_entry",
-  title: "Change a note's, event's or lab results' title or time",
-  description:
-    "Change an existing note's, event's or lab results entry's title, its time, or both (an event's end moves with its start; a note's or lab results entry's time can't be moved into the future, since they're for what has happened). Its text is left alone: use append_to_entry to add to it. Ask the member before calling.",
+  title: "Change a note's, event's or lab results' title or time, or add lab values",
+  description: `Change an existing note's, event's or lab results entry's title, its time, or both (an event's end moves with its start; a note's or lab results entry's time can't be moved into the future, since they're for what has happened). Its text is left alone: use append_to_entry to add to it. A lab results entry that has no values yet can be given them (results); ones already there are never changed. ${LAB_RESULTS_TEXT}`,
   scope: "readWrite",
   input: z.object({
     entryId: entryIdInput,
@@ -616,12 +626,15 @@ export const updateEntry = defineTool({
     occurredAt: updateEntryActionZSchema.shape.occurredAt.describe(
       "The new time (ISO 8601 with an offset, best in the recipient's time zone). All day: the start of that day.",
     ),
+    results: updateEntryActionZSchema.shape.results.describe(LAB_RESULTS_INPUT_TEXT),
   }),
   annotations: OVERWRITE_ANNOTATIONS,
   handler: (input, ctx) =>
     carryOutEdit(ctx, { type: "updateEntry", ...input }, "Updated", (before, after, loaded) => {
-      if (!before) return null;
+      const added = input.results ? valuesAdded(input.results.length) : null;
+      if (!before) return added;
       const changes = [
+        added,
         before.title !== after.title ? `renamed from ${entryName(before)}` : null,
         new Date(before.occurredAt).getTime() !== new Date(after.occurredAt).getTime()
           ? `moved from ${entryWhen(before, ctx, loaded)}`

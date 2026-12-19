@@ -58,7 +58,7 @@ const UNSEEN: Record<string, string> = {
   "It has no title: its medication names it": "no form sends a title",
   "It has no body: a dose's note is in its details": "no form sends a body",
   "At most ${} characters at a time": "the connector's",
-  "Give a new title, a new time or both": "the connector's",
+  "Give a new title, a new time or results": "the connector's",
   "Give at least one thing to change": "the connector's",
   "Give results, a text or both": "the connector's",
   "${} stopped on ${}. Doses can be logged up to that day.": "the connector's",

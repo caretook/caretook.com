@@ -6,6 +6,7 @@ import { adminRoutes } from "./routes/admin/routes";
 import { bookletRoutes } from "./routes/app/groups/booklet/routes";
 import { entryRoutes } from "./routes/app/groups/entry/routes";
 import { jotRoutes } from "./routes/app/groups/jot/routes";
+import { labResultRoutes } from "./routes/app/groups/lab-results/routes";
 import { medicationRoutes } from "./routes/app/groups/medications/routes";
 import { newGroupRoutes } from "./routes/app/groups/new/routes";
 import { periodRoutes } from "./routes/app/groups/periods/routes";
@@ -54,6 +55,7 @@ const appRoutes = [
         ...bookletRoutes,
         ...jotRoutes,
         ...welcomeRoutes,
+        ...labResultRoutes,
       ]),
       ...newGroupRoutes,
     ]),
