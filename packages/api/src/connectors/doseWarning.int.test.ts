@@ -262,6 +262,42 @@ describe("log_dose: the Dose sheet's warnings", () => {
     expect(warningsOf(later)).toEqual([]);
   });
 
+  it("a dose for yesterday's given slot, its Med time since made as needed, warns it was given", async () => {
+    const yesterday = addDays(dayInZone(new Date(NOW), LA), -1);
+    const at = (clock: string) => zonedInstant(yesterday, clock, LA).toISOString();
+    const pass = ok(
+      await medicationPassService.create(owner.ctx, {
+        groupId,
+        name: "Sunrise",
+        time: "08:00",
+        timing: null,
+      }),
+    )!;
+    const med = await medication("Quinapril", { type: "scheduled", slots: [{ passId: pass.id }] });
+    await logDose({ medicationId: med.id, status: "given", occurredAt: at("08:00") });
+    ok(
+      await medicationPassService.update(
+        owner.ctx,
+        pass.id,
+        { timing: { type: "asNeeded" } },
+        { changedAt: new Date(NOW).toISOString() },
+      ),
+    );
+
+    const again = await logDose({
+      medicationId: med.id,
+      status: "given",
+      amount: "2 tablets",
+      occurredAt: at("08:10"),
+    });
+    expect(again.isError).toBeUndefined();
+    const warning = doseWarningText({ type: "alreadyGiven", time: "08:00", givenAt: at("08:00") }, LA);
+    expect(warningsOf(again)).toEqual([warning]);
+    // Saved against the slot it warns of.
+    const saved = ok(await timelineEntryService.getById(owner.ctx, entryIdsOf(again)[0]!))!;
+    expect(saved.details).toMatchObject({ passId: pass.id, scheduledFor: "08:00" });
+  });
+
   it("a dose before yesterday isn't checked", async () => {
     const [givenAt] = slotMoments(3 * 24 * 60);
     const med = await medication("Sertraline", { type: "scheduled", slots: [{ time: clockOf(givenAt) }] });

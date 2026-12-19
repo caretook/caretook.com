@@ -56,16 +56,21 @@ export const listForEntry = (ctx: ServiceContext, entryId: string) =>
  * offline; this upload came second): the row, now naming the actor as having
  * filled it too (`updatedBy`), so an Undo of the first fill leaves it
  * (`undoFill`). A replay of the first, or anyone else's, changes nothing.
+ *
+ * The row names one other filler at most. A third makes `updatedBy` the system
+ * user, "several others filled them too", and the row stays so from then on: no
+ * Undo takes it off, even when every filler undoes theirs. One kept too many is
+ * seen and taken off in a tap; one lost isn't seen.
  */
 const fillAgain = async (ctx: ServiceContext, tx: Tx, row: TimelineEntryMember) => {
   const actor = ctx.authUser?.id.toLowerCase();
-  if (!actor || row.createdBy === actor || row.updatedBy === actor) return row;
+  if (!actor || [actor, SYSTEM_USER.id].includes(row.updatedBy) || row.createdBy === actor) return row;
   const role = await careGroupMemberModel.getRole(row.groupId, actor, { tx });
   if (isError(role)) return role;
   if (!isWriterRole(role)) return row;
   const set = await timelineEntryMemberModel.setFillers(
     row.id,
-    { createdBy: row.createdBy, updatedBy: actor },
+    { createdBy: row.createdBy, updatedBy: row.updatedBy === row.createdBy ? actor : SYSTEM_USER.id },
     tx,
   );
   return isError(set) ? set : (set ?? row);
@@ -303,13 +308,24 @@ export const unlink = (ctx: ServiceContext, id: string) =>
  * `ENTRY_MEMBER_UNDO_FILL_METADATA`): takes back only the actor's own fill.
  * A row another writer filled too (`fillAgain`) stays, as theirs; one another
  * filled first stays as it is, the actor no longer named as filling it too.
- * Any other row (theirs alone, a typed name's, none) is `unlink`'s.
+ * One several others filled too (`updatedBy` the system user) is never taken
+ * off here, though all of them undo: the creator's Undo makes `createdBy` the
+ * system user as well, anyone else's changes nothing.
+ * Any other row (theirs alone, a typed name's, none) is `unlink`'s. An id no
+ * row has may be a device's from its role's rename: the row stored for it
+ * (`storedUnder`) is held to the same rule.
  */
 export const undoFill = (ctx: ServiceContext, id: string) =>
   withTransaction(async (tx) => {
     const actor = ctx.authUser?.id.toLowerCase();
-    const row = await timelineEntryMemberModel.lockRow(id, tx);
+    let row = await timelineEntryMemberModel.lockRow(id, tx);
     if (isError(row)) return row;
+    if (!row) {
+      const stored = await storedUnder(ctx, tx, id);
+      if (isError(stored)) return stored;
+      row = stored ? await timelineEntryMemberModel.lockRow(stored, tx) : null;
+      if (isError(row)) return row;
+    }
     if (!actor || !row?.userId || (row.createdBy === actor && row.updatedBy === actor))
       return unlinkIn(ctx, tx, id);
     const role = await careGroupMemberModel.getRole(row.groupId, actor, { tx });
@@ -317,7 +333,11 @@ export const undoFill = (ctx: ServiceContext, id: string) =>
     if (!isWriterRole(role)) return unlinkIn(ctx, tx, id);
     const other = row.createdBy === actor ? row.updatedBy : row.createdBy;
     if (row.createdBy === actor || row.updatedBy === actor) {
-      const set = await timelineEntryMemberModel.setFillers(id, { createdBy: other, updatedBy: other }, tx);
+      const set = await timelineEntryMemberModel.setFillers(
+        row.id,
+        { createdBy: other, updatedBy: other },
+        tx,
+      );
       if (isError(set)) return set;
     }
     return { ids: [] as string[] };

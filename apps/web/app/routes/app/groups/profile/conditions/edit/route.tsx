@@ -36,7 +36,7 @@ import { ConditionForm } from "../ConditionForm";
 import { ConditionGone } from "../ConditionGone";
 
 // Shared by web + native. `…/profile/conditions/:conditionId/edit`: writers
-// change a condition's name, since, note, who diagnosed it and who manages
+// change a condition's name, since, a past one's end, note, who diagnosed it and who manages
 // it (its status is the view's
 // Resolve and Reactivate). A local write, so it works offline; a save offers
 // Undo (`recordEdit`), which writes the old values back. A viewer lands
@@ -67,14 +67,9 @@ export async function clientAction({
   const action = conditionActionFromForm(await request.formData());
   if (action?.intent !== "update" || action.conditionId !== params.conditionId)
     return { ok: false, error: textOf(profilePages)("errors.nothingToDo"), issues: [] };
-  const { conditionId, name, sinceYear, sinceMonth, note, diagnosedById, providers } = action;
+  const { intent: _, conditionId, providers, ...content } = action;
   const before = await editable(db, group.id, conditionId);
-  const result = await updateCondition(
-    db,
-    conditionId,
-    { name, sinceYear, sinceMonth, note, diagnosedById },
-    providers,
-  );
+  const result = await updateCondition(db, conditionId, content, providers);
   if (!result.ok || !before) return result;
   // Undo writes the changed fields back through the same save (its own change entry, as any edit).
   const saved = (await editable(db, group.id, conditionId)) ?? before;
@@ -87,13 +82,19 @@ export async function clientAction({
       name: saved.name,
       sinceYear: saved.sinceYear,
       sinceMonth: saved.sinceMonth,
+      endYear: saved.endYear,
+      endMonth: saved.endMonth,
       note: saved.note,
       diagnosedById: saved.diagnosedById,
       // Who manages it only when the form had the picker.
       managerIds: providers.managerIds && saved.managerIds,
     },
-    write: ({ managerIds, ...prior }) =>
-      updateCondition(db, conditionId, prior, managerIds ? { managerIds } : {}),
+    write: async ({ managerIds, endYear, endMonth, ...prior }) => {
+      // Made active since, it has no end to put back: naming one would refuse the whole Undo.
+      const now = await editable(db, group.id, conditionId);
+      const end = now?.status === "active" ? {} : { endYear, endMonth };
+      return updateCondition(db, conditionId, { ...prior, ...end }, managerIds ? { managerIds } : {});
+    },
   });
   return result;
 }

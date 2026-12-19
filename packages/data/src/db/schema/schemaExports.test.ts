@@ -416,6 +416,7 @@ const SCHEMA_EXPORTS = [
   "groupRoleSchema",
   "groupRoleSetHiddenZSchema",
   "hasDetailsConsent",
+  "hasNoSlot",
   "hereOnlyRoleId",
   "id",
   "insurancePlanZSchema",

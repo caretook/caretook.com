@@ -6,7 +6,7 @@ import { conditionSinceWords } from "@caretook/data/schema";
 import { activeWords } from "../i18n/useWords";
 
 // The recipient's conditions, in words: their order (active first), the
-// "since" text, a condition's one-line summary and the card's states. Pure:
+// span it covers, a condition's one-line summary and the card's states. Pure:
 // web:unit tests it; the profile's card and sheets use it (and later the
 // printed sheets and the assistant).
 
@@ -44,18 +44,33 @@ export const sinceText = (
 };
 
 /**
+ * "March 2019 to June 2023", "until June 2023" with no since, and with no
+ * end the since text (or null).
+ */
+export const spanText = (
+  condition: Pick<ConditionLike, "sinceYear" | "sinceMonth" | "endYear" | "endMonth">,
+  words: Words = activeWords(),
+) => {
+  const end = conditionSinceWords(condition.endYear, condition.endMonth, words);
+  if (!end) return sinceText(condition, words);
+  const start = sinceDate(condition, words);
+  const t = words.of(profile);
+  return start ? t("conditions.span", { start, end }) : t("conditions.until", { date: end });
+};
+
+/**
  * One line for print and the assistant: "Type 2 diabetes (since 2015;
- * diet-controlled)", "Hip fracture (resolved; since March 2019)",
+ * diet-controlled)", "Hip fracture (resolved; March 2019 to June 2023)",
  * "Asthma".
  */
 export const conditionText = (
-  { name, status, sinceYear, sinceMonth, note }: Omit<ConditionLike, "id">,
+  { name, status, note, ...dates }: Omit<ConditionLike, "id">,
   words: Words = activeWords(),
 ) => {
   const t = words.of(profile);
   const details = [
     status === "resolved" ? t("conditions.resolved") : null,
-    sinceText({ sinceYear, sinceMonth }, words),
+    spanText(dates, words),
     note?.trim() || null,
   ].filter(Boolean);
   return details.length ? t("conditions.summary", { name, details: details.join("; ") }) : name;

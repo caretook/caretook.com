@@ -38,6 +38,7 @@ import {
   slotIdReach,
   FALLBACK_TIME_ZONE,
   givenInBatch,
+  hasNoSlot,
   isDoseDetails,
   isSymptomDetails,
   medicationsInPass,
@@ -540,7 +541,7 @@ const scheduledDose = async (
 ): Promise<{ logged: string } | { id: string; named: SlotName } | null | AppError> => {
   const { groupId, timeZone, usedDoseIds } = setting;
   // Checked here, not by finding no slot: a day before the change to either still has the old schedule's.
-  if (medication.schedule.type === "asNeeded" || medication.schedule.type === "unknown") return null;
+  if (hasNoSlot(medication.schedule)) return null;
   const when = new Date(action.occurredAt);
   const filter = { groupId: { type: "eq" as const, value: groupId } };
   // Every row: a page stops at 100, deleted passes counted (B-987).
@@ -780,7 +781,13 @@ const planCondition = async (
   }
   const condition = await editableCondition(tx, groupId, action.conditionId);
   if (isError(condition)) return condition;
-  if (action.type === "resolveCondition") return { type: "resolveCondition", id: condition.id };
+  if (action.type === "resolveCondition") {
+    const { endYear, endMonth } = action;
+    if (endYear === null && endMonth === null) return { type: "resolveCondition", id: condition.id };
+    // A year alone is the whole end (no month left from an earlier one); a month alone goes with the year on file.
+    const end = endYear === null ? { endMonth } : { endYear, endMonth };
+    return { type: "updateCondition", id: condition.id, patch: { status: "resolved", ...end } };
+  }
   const { type: _type, conditionId: _id, ...patch } = action;
   return { type: "updateCondition", id: condition.id, patch };
 };
