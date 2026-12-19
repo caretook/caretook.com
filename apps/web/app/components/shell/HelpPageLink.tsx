@@ -29,6 +29,7 @@ export function HelpPageLink({
   return (
     <a
       {...link}
+      href={link.href}
       onClick={(event) => {
         onPress?.();
         link.onClick(event);
