@@ -212,7 +212,9 @@ describe("the comma between a pass's medications", () => {
   test("two short names share a line with a comma and a space between them, and the last has none", async () => {
     await open({ role: "viewer", extra: [NOON, inPass("Iron", NOON.row.id), inPass("Zinc", NOON.row.id)] });
     await expect.poll(() => medsIn("Noon")).toEqual(["Iron 5 mg", "Zinc 5 mg"]);
-    const [first, last] = [...list("Noon").querySelectorAll("a")] as [HTMLElement, HTMLElement];
+    const links = [...list("Noon").querySelectorAll("a")];
+    const first = links[0]!;
+    const last = links[1]!;
     expect(last.getBoundingClientRect().top).toBeCloseTo(first.getBoundingClientRect().top, 0);
     const comma = first.querySelector("[data-comma]")!;
     expect(getComputedStyle(comma, "::after").content).toBe('","');
