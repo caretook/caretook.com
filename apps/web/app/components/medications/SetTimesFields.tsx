@@ -13,10 +13,8 @@ import { currentHourTime } from "~/lib/core/timeOfDay";
 import { useMessageText } from "~/lib/i18n/errorText";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
-import { FIELD, passAmountField } from "~/lib/medications/medicationFormData";
+import { FIELD, issueFor, passAmountField } from "~/lib/medications/medicationFormData";
 import { TimeSlotRow } from "./TimeSlotRow";
-
-const issueFor = (issues: FieldIssue[], path: string) => issues.find((i) => i.path === path)?.message;
 
 /** Ticked passes by id, each with its amount ("" for the usual dose). */
 export type TickedPasses = Record<string, { amount: string }>;
@@ -160,7 +158,11 @@ export function SetTimesFields({
                 if (change.name !== undefined) setNaming(time.key);
                 setTime(time.key, change);
               }}
-              onRemove={() => setTimes((all) => all.filter((t) => t.key !== time.key))}
+              onRemove={() => {
+                // The next row added can take this key.
+                if (naming === time.key) setNaming(null);
+                setTimes((all) => all.filter((t) => t.key !== time.key));
+              }}
             />
           ))}
         </ul>
