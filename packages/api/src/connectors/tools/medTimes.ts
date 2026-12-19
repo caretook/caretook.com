@@ -23,7 +23,7 @@ import {
 import { timeInZone } from "@caretook/data/domain";
 import { z } from "zod";
 import { linkTo, medTimesPath } from "../links";
-import { defineTool, READ_ANNOTATIONS, WRITE_ANNOTATIONS } from "../registry";
+import { defineTool, OVERWRITE_ANNOTATIONS, READ_ANNOTATIONS, WRITE_ANNOTATIONS } from "../registry";
 import { checkedRhythm, storedRhythm } from "./scheduleInput";
 import { asMember, loadGroup } from "./shared";
 import { idSuffix } from "./textIds";
@@ -236,7 +236,7 @@ export const updateMedTime = defineTool({
     time: timeField.optional(),
     timing: timingInput.nullable().optional().describe(`${timingDescription} null: back to its clock time.`),
   }),
-  annotations: WRITE_ANNOTATIONS,
+  annotations: OVERWRITE_ANNOTATIONS,
   handler: async (args, ctx) => {
     if (args.name === undefined && args.time === undefined && args.timing === undefined)
       return refusal("connectorTool:invalid", "medTimeId", "Name at least one of name, time or timing.");
@@ -290,7 +290,7 @@ export const removeMedTime = defineTool({
     "Delete a Med time. Every medication in it, stopped ones too, keeps its dose at the Med time's own time instead, as in the app. The answer's undo (the name and the kept schedules) is what restore_med_time takes to bring the Med time back, so keep it for the member's next turn. Always ask the member first, naming the Med time, and call only once they say yes.",
   scope: "readWrite",
   input: z.object({ medTimeId: z.uuid().describe("The Med time's id from list_med_times.") }),
-  annotations: { ...WRITE_ANNOTATIONS, destructiveHint: true },
+  annotations: OVERWRITE_ANNOTATIONS,
   handler: async (args, ctx) => {
     const existing = await medTimeHere(ctx, args.medTimeId);
     if (isError(existing)) return existing;

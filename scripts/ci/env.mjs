@@ -66,6 +66,7 @@ export const BUILD_UNSET = {
   VITEST: "set only by Vitest",
   WEB_BUILD_DIR: "set by `build:budget` itself, for its own build",
   WEB_PORT: "the dev server's",
+  OPENAI_APPS_CHALLENGE: "read at run time only: production's code for OpenAI's domain check",
   VITE_CACHE_DIR: "a second dev server's own pre-bundle cache; builds don't pre-bundle",
 };
 

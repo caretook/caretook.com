@@ -35,8 +35,6 @@ export default {
     },
     row: {
       seeAll: "Ver todo",
-      showAll: "Mostrar todo",
-      showLess: "Mostrar menos",
       status: { error: "Urgente", warning: "Requiere atención", info: "Pronto" },
     },
     summary: {

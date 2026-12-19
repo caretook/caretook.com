@@ -21,23 +21,49 @@ export const vitalNumber = (
 export const withUnit = (text: string, unit: string) =>
   unit === "" ? text : unit === "%" || unit.startsWith("/") ? `${text}${unit}` : `${text} ${unit}`;
 
-/** One reading as short text: "BP 128/82 mmHg", "Temp 98.6 °F", "BM type 4". */
-export const formatReading = (reading: VitalReading, units: UnitChoices, words: Words = ENGLISH): string => {
+/**
+ * A reading's short text with its unit apart, for a place that shows the unit
+ * smaller: "BP 128/82 " and "mmHg", "SpO₂ 97" and "%". Read in order the parts
+ * are `formatReading`'s text, spaces included; `after` is what a language puts
+ * past the unit ("" in ours). No unit ("BM type 4"): it's all in `before`.
+ */
+export type ReadingParts = { before: string; unit: string; after: string };
+
+/** Stands in for the unit while the language's own sentence is built around it (a private-use character). */
+const UNIT_MARK = "\uE000";
+
+export const readingParts = (
+  reading: VitalReading,
+  units: UnitChoices,
+  words: Words = ENGLISH,
+): ReadingParts => {
   const t = words.of(vitalText);
   const field = VITALS[reading.type].fields[0]!;
-  const unit = fieldUnitLabel(field, units);
   const vital = labelWords({ vitalShort }, reading.type, words);
-  const measured = (value: string) => t("reading.measured", { vital, value: withUnit(value, unit) });
+  const whole = (before: string): ReadingParts => ({ before, unit: "", after: "" });
+  const measured = (number: string): ReadingParts => {
+    const unit = fieldUnitLabel(field, units);
+    if (unit === "") return whole(t("reading.measured", { vital, value: number }));
+    const value = withUnit(number, unit).slice(0, -unit.length) + UNIT_MARK;
+    const [before = "", after = ""] = t("reading.measured", { vital, value }).split(UNIT_MARK);
+    return { before, unit, after };
+  };
   switch (reading.type) {
     case "bloodPressure":
       return measured(`${reading.systolic}/${reading.diastolic}`);
     case "bowelMovement":
-      return reading.bristol == null ? vital : t("reading.bristol", { vital, type: reading.bristol });
+      return whole(reading.bristol == null ? vital : t("reading.bristol", { vital, type: reading.bristol }));
     case "urineOutput":
       return reading.value == null
-        ? t("reading.notMeasured", { vital })
+        ? whole(t("reading.notMeasured", { vital }))
         : measured(vitalNumber(field, reading.value, units, words));
     default:
       return measured(vitalNumber(field, reading.value, units, words));
   }
+};
+
+/** One reading as short text: "BP 128/82 mmHg", "Temp 98.6 °F", "BM type 4". */
+export const formatReading = (reading: VitalReading, units: UnitChoices, words: Words = ENGLISH): string => {
+  const { before, unit, after } = readingParts(reading, units, words);
+  return before + unit + after;
 };
