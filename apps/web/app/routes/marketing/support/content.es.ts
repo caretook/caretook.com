@@ -8,10 +8,10 @@ export const contentEs = {
   meta: {
     title: "Apoyar a Caretook",
     description:
-      "Caretook es gratis para las familias. Un aporte único ayuda a cubrir lo que cuesta mantenerlo, para que siga así.",
+      "Caretook es gratis para las familias. Lo pagamos nosotros, y un aporte único nos ayuda a dejar entrar a más familias.",
   },
   hero: {
-    heading: "Caretook es gratis para las familias. Ayúdanos a que siga así.",
+    heading: "Caretook es gratis para las familias. Ayúdanos a abrirlo a más de ellas.",
     lead: "Cuidar a alguien ya le cuesta suficiente a una familia. No queríamos que Caretook fuera una cuenta más por pagar, así que no la hay.",
     note: ABOUT_PRICE_PROMISE_ES,
   },
@@ -21,10 +21,9 @@ export const contentEs = {
     paragraphs: [
       "Creamos Caretook después de cuidar a nuestros padres, y sabemos lo que eso le exige a una familia. Por eso es gratis.",
       "La mayoría de las aplicaciones gratuitas se pagan con anuncios o vendiendo lo que saben de ti. No haremos ninguna de las dos cosas con la información de salud de una familia.",
-      "Pero una aplicación gratuita también tiene cuentas, y el diario de cada familia vive en servidores que pagamos cada mes. Por eso preferimos pedir.",
+      "Una aplicación gratuita también tiene cuentas, y por ahora las pagamos los dos. Cada familia que dejamos entrar las aumenta. Así que, si puedes aportar algo, nos ayuda a decirles que sí a más familias.",
     ],
-    closing:
-      "Si Caretook ha ayudado a tu familia, un aporte nos ayuda a mantenerlo gratis para la siguiente.",
+    closing: "Si Caretook ha ayudado a tu familia, un aporte nos ayuda a hacerle lugar a la siguiente.",
     signature: "Bo y Tedder",
     more: "Lee nuestra historia",
   },
@@ -37,12 +36,12 @@ export const contentEs = {
         body: "Paga la base de datos que guarda el diario de cada familia y la sincronización que mantiene al día el teléfono de cada persona.",
       },
       {
-        heading: "Ayuda a mantenerlo gratis",
-        body: "Las familias que pueden aportar algo sostienen Caretook para las que no pueden.",
+        heading: "Ayuda a que entren más familias",
+        body: "Dejamos entrar a las familias solo tan rápido como podemos pagar su atención. Un aporte nos permite decir que sí antes.",
       },
       {
         heading: "Ayuda a mantenerlo privado",
-        body: "Sin anuncios y sin vender los datos de nadie. Preferimos pagar las cuentas con aportes.",
+        body: "Sin anuncios y sin vender los datos de nadie. Un aporte es una ayuda que podemos aceptar sin ninguna de las dos cosas.",
       },
     ],
   },

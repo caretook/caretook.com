@@ -91,7 +91,7 @@ export const FrameHeader = memo(function FrameHeader({
             <IconButton to={appUrls.search(groupId)} icon={Search} label={t("group.search")} hitArea />
           </div>
         )}
-        {/* The demo's Join the beta (`DEMO_BUILD` is a literal at build: no other build holds it). */}
+        {/* The demo's Ask to join (`DEMO_BUILD` is a literal at build: no other build holds it). */}
         {import.meta.env.DEMO_BUILD && (
           <div data-region="waitlist" className="flex shrink-0 items-center">
             <DemoWaitlist userId={user.id} email={user.email} />

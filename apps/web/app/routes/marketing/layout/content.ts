@@ -12,7 +12,7 @@ export const layoutContent = {
   header: {
     homeLabel: "Caretook home",
     signIn: "Sign in",
-    waitlist: "Join the beta",
+    waitlist: "Ask to join",
     demo: "Try a demo",
     menu: "Menu",
     navLabel: "Main",

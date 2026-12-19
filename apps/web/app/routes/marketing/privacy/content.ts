@@ -63,7 +63,7 @@ export const content = {
             "Documents and photos you add, such as an ID, an insurance card, a medical directive or a photo on an entry.",
             "If you connect Google Calendar (coming soon): the key Google gives us to your Caretook calendar, stored encrypted; the calendar's id and name; which of its events match which records; and when it last synced, with any error. Within 7 days of a disconnect, all of this is gone except the dates and the last error, which stay until your account or the care group is deleted.",
             "What you agreed to: which version of our legal documents and of each consent, and when.",
-            "If you join our beta list or write to us: your email address, first name, who you care for and how you heard about us (all optional except email), with the page and link that brought you; or your name, email, topic and message.",
+            "If you ask to join Caretook or write to us: your email address, first name, who you care for and how you heard about us (all optional except email), with the page and link that brought you; or your name, email, topic and message.",
             "If you report a problem: what you write, and technical details about the app and your device, which we show you before you send. You can also add a picture. A picture may show health information about the person being cared for. You can also tick a box to say we may email you about the problem; it's unticked unless you tick it.",
           ],
         },
@@ -91,11 +91,11 @@ export const content = {
             "provide the Service, including showing care records to the members of the care group they belong to and syncing them between devices;",
             "create and secure accounts, prevent abuse and investigate security incidents;",
             "respond to your messages and requests, and send you service messages (such as sign-in and invitation emails, and reminders if you turn them on);",
-            "manage the beta list and tell you when you can start using Caretook, if you asked us to;",
+            "manage requests to join and tell you when you can start using Caretook, if you asked us to;",
             "comply with law and enforce our [Terms](/terms).",
           ],
         },
-        "We do not use health information for advertising, marketing to you on behalf of others, or building profiles for anyone else. To run the Service, our staff can see account details: your name and email address, how you sign in and your sign-in sessions, your care groups and their members, the name of the person being cared for, and which emails we recently sent you and whether they were delivered, but not what they said. For a care group, they can also see how many entries, medications and providers it has and when it was last active. They can see the beta list, the messages people send us, and the addresses we stopped writing to after a bounce or a spam report. Our staff can see the problem reports people send us, with any picture. They see the sender's email address in full only if the sender ticked that we may email them about it; otherwise most of it is hidden from them. They can also change a member's role or remove a member, and we email the group's owners when they do. Without that email, they can invite an owner to a group that has none, and delete an account, along with the entries and todos that person added to shared groups, for example when that person asks us. Caretook staff do not browse care records. We look at them only when someone asks us for help that needs it, or to investigate a security problem or a bug that may have exposed or damaged information. Our rules require us to record that access and to tell the care group's owners afterwards. Problem reports are different: when someone sends us one, we open it, and it may show care information. We record each time we open one, but we don't tell the group's owners. Disclosures the law requires are described under [Who can see your information](#sharing).",
+        "We do not use health information for advertising, marketing to you on behalf of others, or building profiles for anyone else. To run the Service, our staff can see account details: your name and email address, how you sign in and your sign-in sessions, your care groups and their members, the name of the person being cared for, and which emails we recently sent you and whether they were delivered, but not what they said. For a care group, they can also see how many entries, medications and providers it has and when it was last active. They can see requests to join, the messages people send us, and the addresses we stopped writing to after a bounce or a spam report. Our staff can see the problem reports people send us, with any picture. They see the sender's email address in full only if the sender ticked that we may email them about it; otherwise most of it is hidden from them. They can also change a member's role or remove a member, and we email the group's owners when they do. Without that email, they can invite an owner to a group that has none, and delete an account, along with the entries and todos that person added to shared groups, for example when that person asks us. Caretook staff do not browse care records. We look at them only when someone asks us for help that needs it, or to investigate a security problem or a bug that may have exposed or damaged information. Our rules require us to record that access and to tell the care group's owners afterwards. Problem reports are different: when someone sends us one, we open it, and it may show care information. We record each time we open one, but we don't tell the group's owners. Disclosures the law requires are described under [Who can see your information](#sharing).",
       ],
     },
     {
@@ -224,7 +224,7 @@ export const content = {
       formal: [
         { subheading: "Your account" },
         "You can delete your account yourself in the app (Settings, Account) while you are online. This cannot be undone. You may also ask us to delete your account and personal information by writing to privacy@caretook.com or using the [contact page](/contact). Either way, if you are the only owner of a care group that has other members, you must first make another member an owner or delete the group. If you write to us, we will verify your request, respond within 45 days (see the [Consumer health data notice](/health-data-privacy) for details), and confirm when the deletion is done.",
-        "Deleting your account deletes your sign-in, your contact details, invitations sent to you, the calendar we made in your Google account if it is still connected (Google Calendar is coming soon), the care groups only you belong to, and any beta list entry and contact messages under the account's exact email address. Problem reports you sent are deleted too, with any picture.",
+        "Deleting your account deletes your sign-in, your contact details, invitations sent to you, the calendar we made in your Google account if it is still connected (Google Calendar is coming soon), the care groups only you belong to, and any request to join and contact messages under the account's exact email address. Problem reports you sent are deleted too, with any picture.",
         "What stays after your account is deleted:",
         {
           list: [
@@ -263,7 +263,7 @@ export const content = {
             "The IP address and browser of a sign-in session: until the session ends or the account is deleted. An IP address kept to limit abuse: about an hour.",
             "Email we sent: 30 days, and up to a week longer in our email provider's own backups.",
             "Contact messages: until you ask us to delete them or delete your account. The copy emailed to our support inbox stays until we delete it there.",
-            "Beta list entries: until you ask us to delete them or delete your account.",
+            "Requests to join: until you ask us to delete them or delete your account.",
             "Documents and photos that were removed, or whose entry was deleted: 30 days.",
             "Problem reports, with any picture: until you delete your account, or 90 days after we close the report, whichever comes first.",
           ],
@@ -287,7 +287,7 @@ export const content = {
       summary:
         "The demo at demo.caretook.com has its own short page: [Privacy on the demo](https://demo.caretook.com/privacy).",
       formal: [
-        "What you enter in the demo is covered by that page and our [Consumer health data notice](/health-data-privacy). If you join our beta list from the demo, this policy covers your place on it.",
+        "What you enter in the demo is covered by that page and our [Consumer health data notice](/health-data-privacy). If you ask to join Caretook from the demo, this policy covers your request.",
       ],
     },
     {

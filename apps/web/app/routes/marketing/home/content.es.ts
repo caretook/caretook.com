@@ -31,7 +31,7 @@ export const homeContentEs = {
     },
     lead: "Cómo durmió, qué dijo el médico, qué medicamento cambió: anótalo una vez y todas las personas que ayudan pueden verlo. Nadie tiene que volver a contar la historia. Nada se pierde en el chat del grupo.",
     note: PRICE_LINE_ES,
-    primary: { label: "Únete a la beta", href: waitlistPath("es") },
+    primary: { label: "Pide unirte", href: waitlistPath("es") },
     secondary: { label: layoutContentEs.header.demo, href: MARKETING_LINKS.demo },
     tertiary: { label: "¿Tienes un código de acceso?", href: MARKETING_LINKS.join },
   },
@@ -114,7 +114,7 @@ export const homeContentEs = {
       "Por favor, no escribas información de salud real: cuenta con que todo aquí se borre cada pocos días.",
     email: "Correo electrónico",
     joinWaitlist:
-      "Unirme a la beta: revisamos cada solicitud y te escribimos cuando tu familia pueda empezar. Si no, SOLO recibirás el enlace a la demostración.",
+      "Pedir unirme a Caretook: revisamos cada solicitud y te escribimos cuando tu familia pueda empezar. Si no, SOLO recibirás el enlace a la demostración.",
     submit: "Envíame un enlace",
     sending: "Enviando…",
     sentHeading: "Revisa tu bandeja de entrada",
@@ -134,7 +134,7 @@ export const homeContentEs = {
       firstName: { label: "Nombre" },
       caringFor: { label: "¿A quién cuidas?", none: "Elige una opción" },
       heardFrom: { label: "¿Cómo conociste Caretook?" },
-      submit: "Únete a la beta",
+      submit: "Pide unirte",
       sending: "Enviando…",
       thanks: {
         heading: "Gracias, recibimos tu solicitud.",
