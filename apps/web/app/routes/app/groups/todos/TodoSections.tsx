@@ -3,7 +3,7 @@ import type { TodoSection } from "~/lib/todos/todoList";
 
 import { useRef } from "react";
 
-import { EmptyState, LIST_BOX, TITLE_SUB } from "~/components/ui";
+import { EmptyState, LIST_BOX, TITLE_DAY } from "~/components/ui";
 import { TodoTree, useFoldFrom } from "~/components/todos";
 
 type TreeProps = Omit<
@@ -42,7 +42,7 @@ export function TodoSections({
         >
           <h2
             id={`todos-${section.key}`}
-            className={`${TITLE_SUB} ${section.key === "overdue" ? "text-error-ink" : "text-muted"}`}
+            className={`${TITLE_DAY} ${section.key === "overdue" ? "text-error-ink" : "text-base-content"}`}
           >
             {section.label}
           </h2>
