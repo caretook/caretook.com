@@ -91,6 +91,7 @@ export default {
         nameExample: "p. ej., presión arterial alta",
         noSuggestions: "Sin sugerencias: sigue escribiendo para usar tus propias palabras",
         sinceYear: "Desde: año",
+        endYear: "Terminó: año",
         yearExample: "p. ej., 2015",
         month: "Mes",
         noMonth: "Sin mes",
