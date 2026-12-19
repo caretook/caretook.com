@@ -1,11 +1,11 @@
-import type { UnitChoices } from "@caretook/data/schema";
+import type { UnitChoices, VitalReading } from "@caretook/data/schema";
 import type { LatestVital } from "~/lib/core/rpc";
 import type { TodaySummary } from "./todayStatus";
 import type { TimelineData } from "./useTimelineData";
 
 import { labelWords, timelineToday } from "@caretook/data/i18n";
 import { vital as vitalLabels } from "@caretook/data/labels/vitals";
-import { formatReading, VITAL_TYPES } from "@caretook/data/schema";
+import { readingParts, VITAL_TYPES } from "@caretook/data/schema";
 import { CalendarClock, ListTodo } from "lucide-react";
 import { Link } from "react-router";
 import { RepeatMark } from "~/components/entry";
@@ -51,6 +51,21 @@ function SummaryLine({ summary: { overdue, soon, rest } }: { summary: TodaySumma
         </span>
       ))}
     </span>
+  );
+}
+
+/**
+ * A reading with its unit much smaller, so it and its age fit one line of half a phone (B-2914). Only here: every
+ * other place shows `formatReading`'s text, the same words in the same order. In rem, so it grows with large text.
+ */
+function Reading({ reading, units }: { reading: VitalReading; units: UnitChoices }) {
+  const { before, unit, after } = readingParts(reading, units, useWords());
+  return (
+    <>
+      {before}
+      {unit && <span className="text-muted text-[0.625rem] font-normal">{unit}</span>}
+      {after}
+    </>
   );
 }
 
@@ -132,7 +147,7 @@ export function TodayCard({
                     data-vital={reading.type}
                   >
                     <span className="font-semibold whitespace-nowrap tabular-nums">
-                      {formatReading(reading, units, words)}
+                      <Reading reading={reading} units={units} />
                     </span>{" "}
                     <time dateTime={occurredAt} className="text-faint inline-block text-xs">
                       {format.ago(occurredAt)}

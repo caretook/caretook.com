@@ -595,6 +595,7 @@ const SCHEMA_EXPORTS = [
   "readAvatarIcon",
   "readNewItem",
   "readOnlyByOwner",
+  "readingParts",
   "recipientAllergyContentZSchema",
   "recipientAllergyCreateZSchema",
   "recipientAllergySchema",
