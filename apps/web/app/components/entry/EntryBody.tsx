@@ -62,6 +62,7 @@ export function EntryBody({
   aside,
   underLead,
   footer,
+  rowOpens,
   search,
   className = "",
 }: {
@@ -77,6 +78,8 @@ export function EntryBody({
   /** The line directly under the first one, before the rest. */
   underLead?: ReactNode;
   footer?: ReactNode;
+  /** The row opens on tap, so nothing in its text is a link. */
+  rowOpens?: boolean;
   /** The search to mark (the timeline's or the search page's `q`, parsed). */
   search?: ParsedSearch;
   className?: string;
@@ -100,6 +103,7 @@ export function EntryBody({
         what={medication.what}
         standalone={medication.standalone}
         removed={medication.removed}
+        rowOpens={rowOpens}
         search={search}
         className={TEXT_CAP}
       />

@@ -95,7 +95,12 @@ export function PassLogItem({
           const parts = medicationEntryText(dose, words);
           return (
             <li key={dose.id} data-dose={dose.id}>
-              <MedicationHeading entry={dose} what={parts?.what ?? ""} className="text-sm" />
+              <MedicationHeading
+                entry={dose}
+                what={parts?.what ?? ""}
+                rowOpens={!!sheetTo}
+                className="text-sm"
+              />
               {parts?.note && <p className="text-muted text-sm break-words">{parts.note}</p>}
             </li>
           );
