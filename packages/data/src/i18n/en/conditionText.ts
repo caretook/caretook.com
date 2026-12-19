@@ -11,10 +11,11 @@ export const conditionText = defineNamespace("conditionText", {
   set: {
     resolved: "Resolved",
     since: "Since {{date}}",
+    end: "Ended {{date}}",
     diagnosedBy: "Diagnosed by {{name}}",
     managedBy: "Managed by {{names}}",
   },
   edit: "{{field}}: {{before}} → {{after}}",
-  none: { name: "none", since: "none", note: "none", diagnosedBy: "none", managedBy: "none" },
+  none: { name: "none", since: "none", end: "none", note: "none", diagnosedBy: "none", managedBy: "none" },
   monthOfYear: "{{month}} {{year}}",
 });

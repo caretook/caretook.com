@@ -213,6 +213,7 @@ export default {
     conditionField: {
       name: "Nombre",
       since: "Desde",
+      end: "Terminó",
       note: "Nota",
       diagnosedBy: "Diagnóstico de",
       managedBy: "A cargo de",

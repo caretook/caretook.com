@@ -9,17 +9,25 @@ import { careGroupMemberModel, connectorImportKeyModel } from "../models";
 import { rejectError } from "../permissions";
 
 // An assistant's import of records into one care group, each under the id
-// it gave the record (its key, per group and kind). It knows nothing of
-// kinds: the caller gives it the writer for each record. A known key adds
+// it gave the record (its key, per group and kind). Of kinds it knows only
+// which are written first, so that records can name each other by key in any
+// order: the caller gives it the writer for each record. A known key adds
 // nothing and answers with its record; an unknown one runs the writer and
 // stores the key in one savepoint, so a refused record leaves neither and a
 // re-run picks up exactly what's missing. Keys are the system's: the actor's
 // right to write in the group is checked before any key is read.
 
+/** The key of a record another one names: its kind and the assistant's id for it. */
+export type ImportLink = { kind: ConnectorImportKind; externalId: string };
+
 /** A record to import: its kind and the assistant's id for it, plus whatever the writer needs. */
 export type ImportItem = {
   kind: ConnectorImportKind;
   externalId: string;
+  /** The records it names by key: the writer asks `idOf` for their ids. */
+  links?: readonly ImportLink[];
+  /** Written after the others of its kind, since it names one of them. */
+  after?: boolean;
   /** Set when the caller already refused the item (its shape): answered as is, nothing written. */
   error?: AppError;
 };
@@ -39,8 +47,16 @@ export type ImportAnswer = {
 };
 
 export type ImportOptions<T extends ImportItem> = {
-  /** Add one record in `txCtx` (a savepoint of the import); an error refuses it alone. */
-  write: (txCtx: ServiceContext & { tx: Tx }, item: T) => Promise<ImportWritten | AppError>;
+  /**
+   * Add one record in `txCtx` (a savepoint of the import); an error refuses it alone.
+   * `idOf` is the record a key names, of those stored before and so far in this
+   * import (live or not), or undefined: among the item's `links`, or the import's own.
+   */
+  write: (
+    txCtx: ServiceContext & { tx: Tx },
+    item: T,
+    idOf: (kind: ConnectorImportKind, externalId: string) => string | undefined,
+  ) => Promise<ImportWritten | AppError>;
   /** Of `ids` of one kind, those whose records are still live. */
   isLive: (
     txCtx: ServiceContext & { tx: Tx },
@@ -50,6 +66,21 @@ export type ImportOptions<T extends ImportItem> = {
 };
 
 const keyOf = (kind: ConnectorImportKind, externalId: string) => `${kind}\u0000${externalId}`;
+
+/** The kinds others name, in the order they're written; every other kind comes after, all alike. */
+const WRITTEN_FIRST: readonly ConnectorImportKind[] = [
+  "provider",
+  "medTime",
+  "condition",
+  "medication",
+  "event",
+];
+const rankOf = (kind: ConnectorImportKind) => {
+  const rank = WRITTEN_FIRST.indexOf(kind);
+  return rank === -1 ? WRITTEN_FIRST.length : rank;
+};
+
+const compareText = (x: string, y: string) => (x < y ? -1 : x > y ? 1 : 0);
 
 /**
  * Import `items` into `groupId` as the member in `ctx`, in one transaction.
@@ -80,10 +111,14 @@ export const importEach = <T extends ImportItem>(
     const open = answers.filter((a) => a.outcome !== "refused");
     if (!open.length) return answers;
 
-    // Every key at once; then which known records are still live, per kind.
+    // Every key at once, the named records' too; then which known records are still live, per kind.
     const found = await connectorImportKeyModel.findKeys(
       groupId,
-      [...new Set(open.map((a) => a.externalId))],
+      [
+        ...new Set(
+          open.flatMap((a) => [a.externalId, ...(items[a.index]!.links ?? []).map((l) => l.externalId)]),
+        ),
+      ],
       tx,
     );
     if (isError(found)) return found;
@@ -107,20 +142,22 @@ export const importEach = <T extends ImportItem>(
       if (before.has(keyOf(a.kind, a.externalId)) && !live.has(keyOf(a.kind, id))) a.deleted = true;
     };
 
-    // Written in key order, whatever the items' order: two runs storing the
-    // same keys then wait on each other in one order and never deadlock.
-    const inKeyOrder = [...open].sort((x, y) =>
-      x.kind !== y.kind
-        ? x.kind < y.kind
-          ? -1
-          : 1
-        : x.externalId !== y.externalId
-          ? x.externalId < y.externalId
-            ? -1
-            : 1
-          : x.index - y.index,
+    const idOf = (kind: ConnectorImportKind, externalId: string) => known.get(keyOf(kind, externalId));
+
+    // Written in one order, whatever the items' order: what others name
+    // first, then by key. A record's place comes from the record alone (its
+    // kind, whether it names one of its own kind, its key), never from where
+    // it was sent or what is stored, so two runs of the same records wait on
+    // each other's keys in one order and don't deadlock.
+    const inWriteOrder = [...open].sort(
+      (x, y) =>
+        rankOf(x.kind) - rankOf(y.kind) ||
+        Number(!!items[x.index]!.after) - Number(!!items[y.index]!.after) ||
+        compareText(x.kind, y.kind) ||
+        compareText(x.externalId, y.externalId) ||
+        x.index - y.index,
     );
-    for (const a of inKeyOrder) {
+    for (const a of inWriteOrder) {
       const key = keyOf(a.kind, a.externalId);
       const knownId = known.get(key);
       if (knownId !== undefined) {
@@ -132,7 +169,7 @@ export const importEach = <T extends ImportItem>(
       let refusal: AppError | undefined;
       const written = await withTransaction(
         async (sp) => {
-          const res = await write({ authUser: ctx.authUser, tx: sp }, items[a.index]!);
+          const res = await write({ authUser: ctx.authUser, tx: sp }, items[a.index]!, idOf);
           if (isError(res)) {
             refusal = res;
             return res;

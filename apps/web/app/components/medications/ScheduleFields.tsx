@@ -20,7 +20,7 @@ import { SetTimesFields } from "./SetTimesFields";
 
 type ScheduleType = MedicationSchedule["type"];
 
-const TYPES = ["scheduled", "interval", "asNeeded"] as const satisfies readonly ScheduleType[];
+const TYPES = ["scheduled", "interval", "asNeeded", "unknown"] as const satisfies readonly ScheduleType[];
 
 const issueFor = (issues: FieldIssue[], path: string) => issues.find((i) => i.path === path)?.message;
 /** An issue shown inside the set times overlay. */
@@ -44,8 +44,8 @@ export function revealInSchedule(field: Element) {
 /**
  * The schedule: a new medication starts as needed (an existing one keeps its
  * own); at set times every day (in the recipient's time zone), every few
- * hours (`IntervalFields`, inline) or as needed (with an optional
- * most-in-a-day and least hours between doses). Choosing At set times opens an
+ * hours (`IntervalFields`, inline), as needed (with an optional
+ * most-in-a-day and least hours between doses) or unknown (no fields). Choosing At set times opens an
  * overlay (a native modal `<dialog>` inside the form, so its fields stay
  * mounted: they submit, and the discard prompt counts them) with the group's
  * passes to tick and times of their own (`SetTimesFields`); closing it leaves
@@ -210,13 +210,13 @@ export function ScheduleFields({
           zoneNote={zoneNote}
           issues={issues}
         />
-      ) : (
+      ) : type === "asNeeded" ? (
         <AsNeededFields
           initial={initial?.type === "asNeeded" ? initial : null}
           issuePath="schedule"
           issues={issues}
         />
-      )}
+      ) : null}
     </div>
   );
 }

@@ -5,7 +5,7 @@ import {
   medicationService,
   timelineEntryService,
 } from "@caretook/data";
-import { dayInZone, startOfDay, timeInZone, zonedInstant } from "@caretook/data/domain";
+import { addDays, dayInZone, startOfDay, timeInZone, zonedInstant } from "@caretook/data/domain";
 import { doseWarningText } from "@caretook/data/schema";
 import { beforeAll, describe, expect, it } from "vitest";
 import { createGroup, createUser, ok } from "../../../data/test/fixtures";
@@ -236,6 +236,30 @@ describe("log_dose: the Dose sheet's warnings", () => {
     expect(late.isError).toBeUndefined();
     expect(warningsOf(late)).toEqual([]);
     expect(textOf(late).split("\n")).toHaveLength(3);
+  });
+
+  it.each([
+    ["unknown", { type: "unknown" }],
+    ["as needed", { type: "asNeeded" }],
+  ])("a dose for yesterday's given slot, the schedule since %s, has no slot to warn about", async (_, to) => {
+    const yesterday = addDays(dayInZone(new Date(NOW), LA), -1);
+    const at = (clock: string) => zonedInstant(yesterday, clock, LA).toISOString();
+    const med = await medication("Ramipril", { type: "scheduled", slots: [{ time: "08:00" }] });
+    await logDose({ medicationId: med.id, status: "given", occurredAt: at("08:00") });
+    const changed = await callTool(handler, token, "update_medication", {
+      medicationId: med.id,
+      schedule: to,
+    });
+    expect(changed.isError).toBeFalsy();
+
+    const later = await logDose({
+      medicationId: med.id,
+      status: "given",
+      amount: "2 tablets",
+      occurredAt: at("08:10"),
+    });
+    expect(later.isError).toBeUndefined();
+    expect(warningsOf(later)).toEqual([]);
   });
 
   it("a dose before yesterday isn't checked", async () => {

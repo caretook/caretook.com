@@ -122,7 +122,8 @@ const isType = (value: string): value is MedicationType =>
  * ticked passes (each with its amount, if typed), then the time rows with a
  * time (each with its amount); blank time rows are dropped. An as-needed
  * one's maximum and least gap, or an interval's hours, anchor and next dose (`startsAt`,
- * already a moment), is read instead, by the chosen schedule type. A new
+ * already a moment), is read instead, by the chosen schedule type; an unknown
+ * schedule has nothing to read. A new
  * prescriber's or pharmacy's name replaces a chosen one. The form has no
  * field for an interval's own amount, so an edit passes the stored schedule
  * (`current`) and an interval keeps the amount it had. Validation is the
@@ -158,17 +159,19 @@ export const medicationFromForm = (form: FormData, current?: MedicationSchedule)
           // A fraction of an hour is the schema's to refuse.
           ...(minHours !== null && { minMinutes: minHours * 60 }),
         }
-      : scheduleType === "interval"
-        ? {
-            type: "interval",
-            // None typed is NaN, so the schema asks for the hours.
-            everyMinutes: everyHours === null ? Number.NaN : everyHours * 60,
-            // Anything but due or given is the schema's to refuse.
-            from: formString(form, FIELD.intervalFrom) as IntervalAnchor,
-            startsAt: formString(form, FIELD.startsAt),
-            ...(current?.type === "interval" && current.amount && { amount: current.amount }),
-          }
-        : { type: "scheduled", slots };
+      : scheduleType === "unknown"
+        ? { type: "unknown" }
+        : scheduleType === "interval"
+          ? {
+              type: "interval",
+              // None typed is NaN, so the schema asks for the hours.
+              everyMinutes: everyHours === null ? Number.NaN : everyHours * 60,
+              // Anything but due or given is the schema's to refuse.
+              from: formString(form, FIELD.intervalFrom) as IntervalAnchor,
+              startsAt: formString(form, FIELD.startsAt),
+              ...(current?.type === "interval" && current.amount && { amount: current.amount }),
+            }
+          : { type: "scheduled", slots };
 
   const newPrescriber = formString(form, FIELD.newPrescriber).trim();
   const newPharmacy = formString(form, FIELD.newPharmacy).trim();

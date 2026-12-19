@@ -511,6 +511,7 @@ const SCHEMA_EXPORTS = [
   "memberCalendarSettingSchema",
   "memberContactShareSchema",
   "memberSharingZSchema",
+  "mergeCondition",
   "mergeGroupSetup",
   "mergeSetupDismissed",
   "missedDoseCounts",

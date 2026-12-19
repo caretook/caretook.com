@@ -18,7 +18,7 @@ import { CONDITION_STATUSES } from "./recipientCondition";
  * (resolved, reactivated). Who diagnosed it and who manages it are
  * recorded by name.
  */
-export const CONDITION_TRACKED_FIELDS = ["name", "since", "note", "diagnosedBy", "managedBy"] as const;
+export const CONDITION_TRACKED_FIELDS = ["name", "since", "end", "note", "diagnosedBy", "managedBy"] as const;
 export type ConditionTrackedField = (typeof CONDITION_TRACKED_FIELDS)[number];
 
 export const CONDITION_CHANGES = ["added", "changed", "resolved", "reactivated"] as const;
@@ -30,6 +30,8 @@ const conditionSummaryZSchema = z.strictObject({
   status: z.enum(CONDITION_STATUSES).optional(),
   sinceYear: z.int().nullable().optional(),
   sinceMonth: z.int().nullable().optional(),
+  endYear: z.int().nullable().optional(),
+  endMonth: z.int().nullable().optional(),
   note: z.string().nullable().optional(),
   // Providers by name: who diagnosed it, and who manages it (by name).
   diagnosedBy: z.string().nullable().optional(),
@@ -62,12 +64,14 @@ export type ConditionProviderRef = { id: string; name: string };
 /**
  * A condition at one moment, as a writer knows it. `diagnosedBy` and
  * `managedBy` are left out when the save doesn't know them: a field is only
- * compared when both sides have it.
+ * compared when both sides have it. An end left out counts as none.
  */
 export type ConditionChangeSource = Pick<
   RecipientConditionContent,
   "name" | "status" | "sinceYear" | "sinceMonth" | "note"
 > & {
+  endYear?: number | null;
+  endMonth?: number | null;
   diagnosedBy?: ConditionProviderRef | null;
   managedBy?: readonly ConditionProviderRef[];
 };
@@ -90,6 +94,8 @@ const sameField = (field: ConditionTrackedField, a: ChangeSource, b: ChangeSourc
       return (
         (a.sinceYear ?? null) === (b.sinceYear ?? null) && (a.sinceMonth ?? null) === (b.sinceMonth ?? null)
       );
+    case "end":
+      return (a.endYear ?? null) === (b.endYear ?? null) && (a.endMonth ?? null) === (b.endMonth ?? null);
     case "diagnosedBy":
       if (a.diagnosedBy === undefined || b.diagnosedBy === undefined) return true;
       return (a.diagnosedBy?.id.toLowerCase() ?? null) === (b.diagnosedBy?.id.toLowerCase() ?? null);
@@ -105,6 +111,8 @@ const fieldSummary = (source: ChangeSource, field: ConditionTrackedField): Condi
   switch (field) {
     case "since":
       return { sinceYear: source.sinceYear ?? null, sinceMonth: source.sinceMonth ?? null };
+    case "end":
+      return { endYear: source.endYear ?? null, endMonth: source.endMonth ?? null };
     case "diagnosedBy":
       return { diagnosedBy: source.diagnosedBy?.name ?? null };
     case "managedBy":
@@ -119,6 +127,8 @@ const isSet = (source: ChangeSource, field: ConditionTrackedField) => {
   switch (field) {
     case "since":
       return source.sinceYear != null;
+    case "end":
+      return source.endYear != null;
     case "diagnosedBy":
       return !!source.diagnosedBy;
     case "managedBy":
