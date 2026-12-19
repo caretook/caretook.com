@@ -100,6 +100,11 @@ export const frame = defineNamespace("frame", {
     tryAgain: "Try again in a moment.",
     back: "Back to Caretook",
   },
+  /** The links from a screen to its page of the help site. */
+  helpPages: {
+    invite: "More about inviting and roles on our help site",
+    setup: "More about setting up on our help site",
+  },
   /** Help pressed with no connection. */
   helpOffline: "Help needs a connection. Try again when you're back online.",
   undoFailed: "Couldn't undo that. Try again.",

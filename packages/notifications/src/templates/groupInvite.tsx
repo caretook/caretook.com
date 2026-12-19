@@ -1,3 +1,4 @@
+import { HELP_PAGES, HELP_SITE } from "@caretook/data/domain";
 import { labelWords } from "@caretook/data/i18n";
 import { emails } from "@caretook/data/i18n/server";
 import { roleInProse } from "@caretook/data/labels/roles";
@@ -6,7 +7,7 @@ import { INVITE_TTL_DAYS } from "@caretook/data/schema";
 import { z } from "zod";
 import { defineNotification } from "../define";
 import { greeting, tokenZ } from "./appPath";
-import { ButtonLink, EmailLayout, Muted, Paragraph } from "./layout";
+import { ButtonLink, EmailLayout, Muted, Paragraph, TextLink } from "./layout";
 
 // An email invite to a care group (careGroupInviteService.createEmail and
 // resend). It names the group and who sent it, and nothing else: no health
@@ -39,6 +40,7 @@ export const groupInvite = defineNotification({
             {inviter ? t("groupInvite.body", { ...names, inviter }) : t("groupInvite.bodyNoInviter", names)}
           </Paragraph>
           <ButtonLink href={href}>{t("groupInvite.button")}</ButtonLink>
+          <TextLink href={`${HELP_SITE}${HELP_PAGES.invited}`}>{t("groupInvite.help")}</TextLink>
           <Muted>{t("groupInvite.footer", { days: INVITE_TTL_DAYS })}</Muted>
         </EmailLayout>
       ),
