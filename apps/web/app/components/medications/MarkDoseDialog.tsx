@@ -5,6 +5,7 @@ import { MEDICATION_LIMITS, medicationTitle } from "@caretook/data/schema";
 import { clockText } from "@caretook/data/domain";
 import { medications } from "@caretook/data/i18n";
 import { ConfirmDialog, Field } from "~/components/ui";
+import { keepUnits } from "~/lib/core/keepUnits";
 import { useMessageText } from "~/lib/i18n/errorText";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
@@ -41,7 +42,7 @@ export function MarkDoseDialog({
       title={
         marking
           ? t(`mark.title.${status}`, {
-              medication: medicationTitle(marking.slot.medication),
+              medication: keepUnits(medicationTitle(marking.slot.medication)),
               time: clockText(marking.slot.time, words),
             })
           : ""

@@ -6,6 +6,7 @@ import { titledWarning } from "@caretook/data/domain";
 import { medicationPages, medications } from "@caretook/data/i18n";
 import { usePassLog } from "~/components/medications";
 import { Button, ConfirmDialog, List, Message, TITLE_SECTION } from "~/components/ui";
+import { keepUnits } from "~/lib/core/keepUnits";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { AsNeededRow } from "./AsNeededRow";
@@ -46,7 +47,7 @@ export function AsNeededPassGroup({
   const count = asNeededCountText({ count: round.count, max: round.timing.maxPerDay ?? null }, words);
   const titleOf = (medicationId: string) => {
     const item = round.medications.find((a) => a.medication.id === medicationId);
-    return item ? medicationTitle(item.medication) : "";
+    return item ? keepUnits(medicationTitle(item.medication)) : "";
   };
 
   const tap = () => {
