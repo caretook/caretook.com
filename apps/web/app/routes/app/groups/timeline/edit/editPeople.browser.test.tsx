@@ -18,10 +18,11 @@ const MED = fx.medication();
 const DOSE = fx.dose({ medicationId: MED.id, occurredAt: hoursAgo(1) });
 const VITAL = fx.vital({ occurredAt: hoursAgo(2) });
 const SYMPTOM = fx.symptom({ occurredAt: hoursAgo(3) });
+const FOOD = fx.nutrition({ occurredAt: hoursAgo(4) });
 const doseAs = (status: "given" | "refused") =>
   fx.dose({ id: DOSE.id, medicationId: MED.id, occurredAt: hoursAgo(1), status });
 
-const { roles, person, add, remove } = words.text;
+const { roles, person, add, remove, people } = words.text;
 const fill = (text: string, values: Record<string, string>) =>
   text.replace(/\{\{(\w+)\}\}/g, (_, key: string) => values[key] ?? "");
 const you = fill(person.you, { name: TEST_USER.name });
@@ -38,6 +39,7 @@ const open = (
       MED,
       VITAL,
       SYMPTOM,
+      FOOD,
       ...(fixtures.some((f) => f.id === DOSE.id) ? [] : [DOSE]),
       ...fixtures,
     ],
@@ -170,6 +172,44 @@ test("Change at the sheet's bottom edge shows every choice, though its field scr
   await focused();
   await expect.element(page.getByRole("option", { name: "Sam Okafor", exact: true })).toBeVisible();
   expect(SHEET()?.scrollTop).toBeGreaterThan(before);
+});
+
+/** The block's titled rows, by name, and the one that holds "Add a person". */
+const rows = () =>
+  [...(BLOCK()?.querySelectorAll<HTMLElement>('[role="group"][aria-labelledby]') ?? [])].map((row) => {
+    const title = document.getElementById(row.getAttribute("aria-labelledby") ?? "")?.textContent;
+    return row.querySelector("[data-add-person]") ? `${title} +` : title;
+  });
+
+describe("rows", () => {
+  test.each([
+    ["a dose", DOSE, [], [`${roles.gave} +`]],
+    ["a vital", VITAL, [], [`${roles.measured} +`]],
+    ["a nutrition entry", FOOD, [], [`${people.title} +`]],
+    ["a refused dose", DOSE, [doseAs("refused")], [`${people.title} +`]],
+  ])("%s: titled rows, and Add a person says so", async (_, entry, fixtures, want) => {
+    await open(entry, { fixtures });
+    await expect.poll(rows).toEqual(want);
+    expect(ADD()?.textContent).toBe(add.label);
+  });
+
+  test("with no Gave, the People row says None until someone is on, and Escape goes back to Add", async () => {
+    await open(DOSE, { fixtures: [doseAs("refused")] });
+    await found(ADD);
+    expect(BLOCK()?.textContent).toContain(people.none);
+    await addPerson("with", "Aunt May", typed("Aunt May"));
+    await expect.poll(rows).toEqual([roles.with, `${people.title} +`]);
+    expect(BLOCK()?.textContent).not.toContain(people.none);
+    await userEvent.click(await found(ADD));
+    await userEvent.click(
+      page.getByRole("list", { name: add.roles, exact: true }).getByRole("button", { name: roles.with }),
+    );
+    await focused();
+    await userEvent.keyboard("{Escape}");
+    if (PICKER()) await userEvent.keyboard("{Escape}");
+    await expect.poll(PICKER).toBeNull();
+    await expect.poll(() => document.activeElement === ADD()).toBe(true);
+  });
 });
 
 describe("the sheet's own changes", () => {
