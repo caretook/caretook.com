@@ -46,15 +46,6 @@ afterEach(async () => {
 });
 
 describe("the marketing frame", () => {
-  test("one h1 and the header, main and footer landmarks", async () => {
-    const { screen } = await openMarketing("/");
-    await expect.element(screen.getByRole("heading", { level: 1 })).toBeVisible();
-    expect(document.querySelectorAll("h1")).toHaveLength(1);
-    await expect.element(screen.getByRole("banner")).toBeVisible();
-    await expect.element(screen.getByRole("main")).toBeInTheDocument();
-    await expect.element(screen.getByRole("contentinfo")).toBeVisible();
-  });
-
   test("the skip link is first, visible on focus, and moves focus to main", async () => {
     const { screen } = await openMarketing("/features");
     const skip = screen.getByRole("link", { name: "Skip to content" });
@@ -69,22 +60,17 @@ describe("the marketing frame", () => {
     await expect.element(screen.getByRole("main")).toHaveFocus();
   });
 
-  test("at 420 the pages are behind a menu button, not in the header", async () => {
-    const { screen } = await openMarketing("/", { width: 420 });
-    await expect.element(screen.getByRole("button", { name: "Menu" })).toBeVisible();
+  test("one h1 and the landmarks; at 420 the pages are behind a menu button; the phone menu opens with Enter, traps nothing, and Escape closes it, returning focus; its links all start their text at the same x (B-2796); choosing a link goes there and closes the menu", async () => {
+    const device = await openMarketing("/", { width: 420 });
+    const { screen } = device;
+    await expect.element(screen.getByRole("heading", { level: 1 })).toBeVisible();
+    expect(document.querySelectorAll("h1")).toHaveLength(1);
+    await expect.element(screen.getByRole("banner")).toBeVisible();
+    await expect.element(screen.getByRole("main")).toBeInTheDocument();
+    await expect.element(screen.getByRole("contentinfo")).toBeVisible();
     expect(shown(headerNav())).toBe(false);
-  });
-
-  test("at 1280 the header shows its links and no menu button", async () => {
-    const { screen } = await openMarketing("/", { width: 1280 });
-    await expect.element(screen.getByRole("banner").getByRole("link", { name: "FAQ" })).toBeVisible();
-    expect(shown(headerNav())).toBe(true);
-    expect(shown(document.querySelector('header button[aria-label="Menu"]'))).toBe(false);
-  });
-
-  test("the phone menu opens with Enter, traps nothing, and Escape closes it, returning focus", async () => {
-    const { screen } = await openMarketing("/");
     const button = screen.getByRole("button", { name: "Menu" });
+    await expect.element(button).toBeVisible();
     await expect.element(button).toHaveAttribute("aria-expanded", "false");
     expect(menuShown()).toBe(false);
     await expect.element(button).toHaveAttribute("aria-controls", menuPanel()?.id ?? "");
@@ -111,11 +97,7 @@ describe("the marketing frame", () => {
     await expect.element(button).toHaveAttribute("aria-expanded", "false");
     await expect.poll(menuShown).toBe(false);
     await expect.element(button).toHaveFocus();
-  });
 
-  test("the phone menu's links all start their text at the same x (B-2796)", async () => {
-    const { screen } = await openMarketing("/");
-    const button = screen.getByRole("button", { name: "Menu" });
     await userEvent.click(button);
     await expect.element(button).toHaveAttribute("aria-expanded", "true");
     finish();
@@ -127,23 +109,20 @@ describe("the marketing frame", () => {
       Math.round(a.getBoundingClientRect().left + parseFloat(getComputedStyle(a).paddingLeft)),
     );
     expect(new Set(starts).size).toBe(1);
-  });
 
-  test("choosing a link in the phone menu goes there and closes the menu", async () => {
-    const device = await openMarketing("/");
-    const button = device.screen.getByRole("button", { name: "Menu" });
-    await userEvent.click(button);
-    await expect.element(button).toHaveAttribute("aria-expanded", "true");
     // At 420 the header's own links are hidden, so the banner's FAQ is the menu's.
-    await userEvent.click(device.screen.getByRole("banner").getByRole("link", { name: "FAQ" }));
+    await userEvent.click(screen.getByRole("banner").getByRole("link", { name: "FAQ" }));
     await expect.poll(() => device.location()).toBe("/faq");
     await expect.element(button).toHaveAttribute("aria-expanded", "false");
     expect(menuShown()).toBe(false);
   });
 
-  test("Ask to join links to the dialog's address; Sign in (the header link at 1280) reaches /sign-in", async () => {
+  test("at 1280 the header shows its links and no menu button; Ask to join links to the dialog's address; Sign in (the header link at 1280) reaches /sign-in", async () => {
     const device = await openMarketing("/features", { width: 1280 });
     const banner = device.screen.getByRole("banner");
+    await expect.element(banner.getByRole("link", { name: "FAQ" })).toBeVisible();
+    expect(shown(headerNav())).toBe(true);
+    expect(shown(document.querySelector('header button[aria-label="Menu"]'))).toBe(false);
     await expect
       .element(banner.getByRole("link", { name: "Ask to join" }))
       .toHaveAttribute("href", MARKETING_LINKS.waitlist);
@@ -279,16 +258,12 @@ describe("the phone menu's motion", () => {
 });
 
 describe("the header's current page and the footer's groups", () => {
-  test("at 1280 the current page's header link has aria-current, and no other does", async () => {
+  test("at 1280 the current page's header link has aria-current, and no other does; the footer has a labelled site list and a labelled legal list, Accessibility last in it; the header is blurred and see-through, and opaque with no blur under reduced transparency", async () => {
     const { screen } = await openMarketing("/faq", { width: 1280 });
     const banner = screen.getByRole("banner");
     await expect.element(banner.getByRole("link", { name: "FAQ" })).toHaveAttribute("aria-current", "page");
     const current = [...(headerNav()?.querySelectorAll('[aria-current="page"]') ?? [])];
     expect(current.map((a) => a.getAttribute("href"))).toEqual(["/faq"]);
-  });
-
-  test("the footer has a labelled site list and a labelled legal list, Accessibility last in it", async () => {
-    const { screen } = await openMarketing("/");
     const footer = screen.getByRole("contentinfo");
     const site = footer.getByRole("navigation", { name: "Site" });
     const legal = footer.getByRole("navigation", { name: "Legal" });
@@ -303,6 +278,22 @@ describe("the header's current page and the footer's groups", () => {
       ]),
     );
     expect(listLinks(legal.element()).at(-1)).toEqual(["Accessibility", "/accessibility"]);
+
+    const header = screen.getByRole("banner").element();
+    const alpha = () => {
+      const probe = document.createElement("canvas").getContext("2d");
+      if (!probe) throw new Error("no canvas");
+      probe.fillStyle = getComputedStyle(header).backgroundColor;
+      probe.fillRect(0, 0, 1, 1);
+      return probe.getImageData(0, 0, 1, 1).data[3];
+    };
+    expect(alpha()).toBeLessThan(255);
+    expect(getComputedStyle(header).backdropFilter).toContain("blur");
+    await devtools().send("Emulation.setEmulatedMedia", {
+      features: [{ name: "prefers-reduced-transparency", value: "reduce" }],
+    });
+    await expect.poll(alpha).toBe(255);
+    expect(getComputedStyle(header).backdropFilter).not.toContain("blur");
   });
 
   test.each([
@@ -334,25 +325,6 @@ describe("the header's current page and the footer's groups", () => {
       [words.signIn, MARKETING_LINKS.signIn],
     ]);
     expect(scrollsSideways()).toBe(false);
-  });
-
-  test("the header is blurred and see-through, and opaque with no blur under reduced transparency", async () => {
-    const { screen } = await openMarketing("/");
-    const header = screen.getByRole("banner").element();
-    const alpha = () => {
-      const probe = document.createElement("canvas").getContext("2d");
-      if (!probe) throw new Error("no canvas");
-      probe.fillStyle = getComputedStyle(header).backgroundColor;
-      probe.fillRect(0, 0, 1, 1);
-      return probe.getImageData(0, 0, 1, 1).data[3];
-    };
-    expect(alpha()).toBeLessThan(255);
-    expect(getComputedStyle(header).backdropFilter).toContain("blur");
-    await devtools().send("Emulation.setEmulatedMedia", {
-      features: [{ name: "prefers-reduced-transparency", value: "reduce" }],
-    });
-    await expect.poll(alpha).toBe(255);
-    expect(getComputedStyle(header).backdropFilter).not.toContain("blur");
   });
 });
 

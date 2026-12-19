@@ -32,9 +32,9 @@ import { expectGhostHover } from "../../../../../test/ghostHover";
 // medications/today.browser.test.tsx's and passUndo.test.ts's). The card starts
 // collapsed to one line on every load (overdue and due-soon counts first,
 // whose sums are todayStatus.test.ts's); a tap opens it for the page view (collapsed
-// again when mounted again: timelineRemembered.browser.test.tsx). What the strips' old tests checked moved here;
+// again when mounted again: timelineReturn.browser.test.tsx). What the strips' old tests checked moved here;
 // remembering across a remount (dimmed, then fresh) is
-// timelineRemembered.browser.test.tsx's.
+// timelineReturn.browser.test.tsx's.
 
 const G = TEST_GROUP.id;
 

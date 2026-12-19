@@ -55,6 +55,7 @@ const BANNER = () => document.querySelector<HTMLElement>("main [data-cancelled-b
 const SHEET = () => document.querySelector<HTMLFormElement>("[data-reschedule-sheet]");
 const KEEP = () => SHEET()?.querySelector<HTMLInputElement>("[data-keep-old]") ?? null;
 const EDITOR = () => document.querySelector<HTMLElement>(".ProseMirror");
+const TOAST = (id: string) => document.querySelector<HTMLElement>(`[data-entry-removed="${id}"]`);
 
 /** A timeline row (or card), by its entry's open link. */
 const timelineRow = (id: string) =>
@@ -129,7 +130,7 @@ afterEach(() => {
 });
 
 describe("cancel and undo", () => {
-  test("from Upcoming's ⋯ with a reason: struck through and labelled at once, stored with the reason, one PATCH queued", async () => {
+  test("from Upcoming's ⋯ with a reason: struck through and labelled at once, stored with the reason, one PATCH queued; deleting the new event leaves the old one cancelled, with no link (no dialog, the event leaves at once, and the toast's Undo brings it back with its title)", async () => {
     const device = await openPlanner({ role: "caretaker" });
     const items = await openMenu(rowActions(CARDIOLOGY.id));
     expect(items).toEqual([
@@ -153,11 +154,40 @@ describe("cancel and undo", () => {
       expect.objectContaining({ op: "PATCH", type: "timeline_entry", id: CARDIOLOGY.id }),
     ]);
     expect(queued[0]?.data).toMatchObject({ cancel_reason: "Office called, doctor out sick" });
+
+    await openMenu(rowActions(EYES_NEW.id));
+    await userEvent.click(menuItem("Delete"));
+    await expect.poll(() => itemEl(EYES_NEW.id)).toBeNull();
+    expect(document.querySelector("dialog[open]")).toBeNull();
+    const toast = await found(() => TOAST(EYES_NEW.id));
+    expect(toast.textContent).toContain(entryDeletedLabel("event"));
+    expect(rowOf(EYES_OLD.id)).toMatchObject({ cancelled: true, struck: true });
+    await expect.element(item(EYES_OLD.id).getByCss("[data-rescheduled-to]")).not.toBeInTheDocument();
+    await device.settle();
+    const old = await stored(device.db, EYES_OLD.id);
+    expect(old.cancelled_at).not.toBeNull();
+    expect(old.rescheduled_to).toBeNull();
+    expect((await stored(device.db, EYES_NEW.id)).deleted_at).not.toBeNull();
+
+    await userEvent.click(
+      await found(() =>
+        [...(TOAST(EYES_NEW.id)?.querySelectorAll("button") ?? [])].find(
+          (b) => b.textContent?.trim() === "Undo",
+        ),
+      ),
+    );
+    await expect.poll(() => rowOf(EYES_NEW.id)?.text).toContain("Eye doctor");
+    expect((await stored(device.db, EYES_NEW.id)).deleted_at).toBeNull();
   });
 
-  test("a past event from a timeline row's ⋯, without a reason: struck through and labelled", async () => {
+  test("a past event from a timeline row's ⋯: its Reschedule sheet starts with Keep off; cancelled without a reason, it is struck through and labelled; Undo cancel from a row's ⋯: the label and the line go", async () => {
     const device = await openPlanner({ url: TIMELINE_URL });
     await expect.poll(() => !!timelineRow(BLOOD_DRAW.id)).toBe(true);
+    await openMenu(timelineActions(BLOOD_DRAW.id));
+    await openSheet();
+    await expect.poll(() => KEEP()?.checked).toBe(false);
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(SHEET).toBeNull();
     await openMenu(timelineActions(BLOOD_DRAW.id));
     await confirmCancel();
     await device.settle();
@@ -165,10 +195,7 @@ describe("cancel and undo", () => {
     const row = await stored(device.db, BLOOD_DRAW.id);
     expect(row.cancelled_at).not.toBeNull();
     expect(row.cancel_reason).toBeNull();
-  });
 
-  test("Undo cancel from a row's ⋯: the label and the line go", async () => {
-    const device = await openPlanner({ url: TIMELINE_URL });
     await expect.poll(() => cancelledState(timelineRow(HEARING.id))).toEqual(CANCELLED);
     await openMenu(timelineActions(HEARING.id));
     await userEvent.click(menuItem("Undo cancel"));
@@ -200,7 +227,7 @@ describe("cancel and undo", () => {
       cancelReason: "Office called, doctor out sick",
     });
 
-    test("the reason, who and when, for everyone; Undo for the writer, not the viewer", async () => {
+    test("the reason, who and when, for everyone; Undo for the writer, not the viewer, restoring it: the banner goes, stored and queued", async () => {
       const viewer = await openPlanner({
         url: entryUrl(CALLED_OFF.id),
         extra: [CALLED_OFF],
@@ -215,12 +242,13 @@ describe("cancel and undo", () => {
       expect(page.getByRole("button", { name: "Undo cancel" }).query()).toBeNull();
       await viewer.screen.unmount();
 
-      await openPlanner({ url: entryUrl(CALLED_OFF.id), extra: [CALLED_OFF], role: "caretaker" });
+      const device = await openPlanner({
+        url: entryUrl(CALLED_OFF.id),
+        extra: [CALLED_OFF],
+        role: "caretaker",
+      });
       await expect.element(page.getByRole("button", { name: "Undo cancel" })).toBeVisible();
-    });
-
-    test("Undo cancel restores it: the banner goes, stored and queued", async () => {
-      const device = await openPlanner({ url: entryUrl(CALLED_OFF.id), extra: [CALLED_OFF] });
+      // Undo cancel restores it: the banner goes, stored and queued.
       await userEvent.click(page.getByRole("button", { name: "Undo cancel" }));
       await device.settle();
       await expect.poll(BANNER).toBeNull();
@@ -228,30 +256,6 @@ describe("cancel and undo", () => {
       expect([row.cancelled_at, row.cancel_reason]).toEqual([null, null]);
       expect(await device.queued()).toEqual([
         expect.objectContaining({ op: "PATCH", type: "timeline_entry", id: CALLED_OFF.id }),
-      ]);
-    });
-
-    test("Cancel from the page's ⋯ (offline): the banner at once, queued for upload", async () => {
-      const device = await openPlanner({ url: entryUrl(CARDIOLOGY.id) });
-      await expect.poll(() => !!document.querySelector(ENTRY_MENU)).toBe(true);
-      const items = await openMenu(getByCss(ENTRY_MENU));
-      // Manage tags first (no Edit on this page); the chips are plain.
-      expect(items).toEqual([
-        "Manage tags",
-        "Manage providers",
-        "Manage caretakers",
-        "Prepare for this visit",
-        "Reschedule",
-        "Cancel event",
-        "Remind me",
-        "Print",
-        "Delete",
-      ]);
-      await confirmCancel();
-      await device.settle();
-      await expect.poll(BANNER).not.toBeNull();
-      expect(await device.queued()).toEqual([
-        expect.objectContaining({ op: "PATCH", type: "timeline_entry", id: CARDIOLOGY.id }),
       ]);
     });
   });
@@ -329,21 +333,7 @@ describe("reschedule", () => {
     await userEvent.keyboard("{Escape}");
   });
 
-  test("deleting the new event leaves the old one cancelled, with no link", async () => {
-    const device = await openPlanner();
-    await openMenu(rowActions(EYES_NEW.id));
-    await userEvent.click(menuItem("Delete"));
-    await device.settle();
-    await expect.poll(() => itemEl(EYES_NEW.id)).toBeNull();
-    expect(rowOf(EYES_OLD.id)).toMatchObject({ cancelled: true, struck: true });
-    await expect.element(item(EYES_OLD.id).getByCss("[data-rescheduled-to]")).not.toBeInTheDocument();
-    const old = await stored(device.db, EYES_OLD.id);
-    expect(old.cancelled_at).not.toBeNull();
-    expect(old.rescheduled_to).toBeNull();
-    expect((await stored(device.db, EYES_NEW.id)).deleted_at).not.toBeNull();
-  });
-
-  test("just move, from the entry page: the same event a day later, its link kept, not cancelled, no new event; the sheet closes there", async () => {
+  test("just move, from the entry page: the same event a day later, its link kept, not cancelled, no new event; the sheet closes there; then Cancel from the page's ⋯ (offline): the banner at once, queued for upload", async () => {
     const device = await openPlanner({ url: entryUrl(CARDIOLOGY.id) });
     const before = await device.query<{ n: number }>("SELECT count(*) AS n FROM timeline_entry");
     await expect.poll(() => !!document.querySelector(ENTRY_MENU)).toBe(true);
@@ -361,16 +351,27 @@ describe("reschedule", () => {
         CARDIOLOGY.id,
       ]),
     ).toEqual([{ provider_id: TRAN.id }]);
-  });
 
-  test("a past event's sheet, from a timeline row, starts with Keep off", async () => {
-    await openPlanner({ url: TIMELINE_URL });
-    await expect.poll(() => !!timelineRow(BLOOD_DRAW.id)).toBe(true);
-    await openMenu(timelineActions(BLOOD_DRAW.id));
-    await openSheet();
-    await expect.poll(() => KEEP()?.checked).toBe(false);
-    await userEvent.keyboard("{Escape}");
-    await expect.poll(SHEET).toBeNull();
+    const queuedBefore = (await device.queued()).length;
+    const items = await openMenu(getByCss(ENTRY_MENU));
+    // Manage tags first (no Edit on this page); the chips are plain.
+    expect(items).toEqual([
+      "Manage tags",
+      "Manage providers",
+      "Manage caretakers",
+      "Prepare for this visit",
+      "Reschedule",
+      "Cancel event",
+      "Remind me",
+      "Print",
+      "Delete",
+    ]);
+    await confirmCancel();
+    await device.settle();
+    await expect.poll(BANNER).not.toBeNull();
+    expect((await device.queued()).slice(queuedBefore)).toEqual([
+      expect.objectContaining({ op: "PATCH", type: "timeline_entry", id: CARDIOLOGY.id }),
+    ]);
   });
 
   test("a viewer's device refuses a reschedule", async () => {
@@ -426,34 +427,6 @@ describe("reschedule", () => {
     expect(await count()).toEqual(before);
     const old = await stored(db, NEURO.id);
     expect([old.cancelled_at, old.rescheduled_to]).toEqual([null, null]);
-  });
-});
-
-describe("delete", () => {
-  const TOAST = (id: string) => document.querySelector<HTMLElement>(`[data-entry-removed="${id}"]`);
-
-  test("from Upcoming's ⋯: no dialog, the event leaves at once, and the toast's Undo brings it back with its title", async () => {
-    const device = await openPlanner({ role: "caretaker" });
-    await openMenu(rowActions(CARDIOLOGY.id));
-    await userEvent.click(menuItem("Delete"));
-    await expect.poll(() => itemEl(CARDIOLOGY.id)).toBeNull();
-    expect(document.querySelector("dialog[open]")).toBeNull();
-    const toast = await found(() => TOAST(CARDIOLOGY.id));
-    expect(toast.textContent).toContain(entryDeletedLabel("event"));
-    expect((await stored(device.db, CARDIOLOGY.id)).deleted_at).not.toBeNull();
-
-    await userEvent.click(
-      await found(() =>
-        [...(TOAST(CARDIOLOGY.id)?.querySelectorAll("button") ?? [])].find(
-          (b) => b.textContent?.trim() === "Undo",
-        ),
-      ),
-    );
-    await expect.poll(() => rowOf(CARDIOLOGY.id)?.text).toContain("Cardiology follow-up");
-    expect(await stored(device.db, CARDIOLOGY.id)).toMatchObject({
-      title: "Cardiology follow-up",
-      deleted_at: null,
-    });
   });
 });
 

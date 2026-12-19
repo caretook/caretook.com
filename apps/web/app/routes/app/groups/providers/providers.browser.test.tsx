@@ -165,7 +165,7 @@ describe("the directory", () => {
     await expect.poll(() => SEARCH()?.value).toBe("westside");
   });
 
-  test("choosing a type in the filter sheet shows a chip in the URL; x on the chip turns it off", async () => {
+  test("choosing a type in the filter sheet shows a chip in the URL; x on the chip turns it off; two types show both: the URL repeats ?type=, the chips follow the sheet's order, the badge counts one section", async () => {
     const device = await open();
     await expect.element(filterButton()).toHaveAccessibleName("Filter");
 
@@ -179,15 +179,29 @@ describe("the directory", () => {
     await expect.poll(filterChips).toEqual([]);
     await expect.element(filterButton()).toHaveAccessibleName("Filter");
     await expect.poll(() => listNames("Current providers")).toEqual(CURRENT_NAMES);
+
+    // Two types show both: the URL repeats ?type=, the chips follow the sheet's order, the badge counts one section.
+    await chooseFilter("Pharmacies", "Practices");
+    await expect.poll(() => all(device, "type")).toEqual(["pharmacy", "practice"]);
+    await expect
+      .poll(() => listNames("Current providers"))
+      .toEqual(["Cornerstone Pharmacy", "Westside Family Medicine", "Mercy General Hospital"]);
+    expect(listNames("Past providers")).toEqual([]);
+    expect(filterChips()).toEqual(["Practices", "Pharmacies"]);
+    await expect.element(filterButton()).toHaveAccessibleName("Filter, 1 on");
   });
 
-  test("the sheet opens as a card with Type and Tag, each type and tag a choice, no All", async () => {
-    await open({ fixtures: tagged() });
+  test("the sheet opens as a card with Type and Tag, each type and tag a choice, no All; a tag on no provider isn't offered, a tag only on a past provider is", async () => {
+    const unused = tag("Unused");
+    const retired = tag("Retired");
+    await open({
+      fixtures: [...tagged(), unused, retired, recordTag(retired.id, WHITFORD.id, "providerId")],
+    });
     await openFilterSheet();
     expect(document.querySelector('[data-sheet="overlay"]')?.getAttribute("data-placement")).toBe("center");
     expect(sheetSections()).toEqual([
       ["Type", ["Clinicians", "Practices", "Pharmacies", "Other"]],
-      ["Tag", ["Care home move", "Heart"]],
+      ["Tag", ["Care home move", "Heart", "Retired"]],
     ]);
     expect(filterSheet().getByRole("button", { name: /^All/ }).query()).toBeNull();
   });
@@ -205,21 +219,11 @@ describe("the directory", () => {
     ]);
   });
 
-  test("a tag on no provider isn't offered; a tag only on a past provider is", async () => {
-    const unused = tag("Unused");
-    const retired = tag("Retired");
-    await open({
-      fixtures: [...tagged(), unused, retired, recordTag(retired.id, WHITFORD.id, "providerId")],
-    });
-    await openFilterSheet();
-    expect(sheetSections()).toEqual([
-      ["Type", ["Clinicians", "Practices", "Pharmacies", "Other"]],
-      ["Tag", ["Care home move", "Heart", "Retired"]],
-    ]);
-  });
-
-  test("a search that matches nothing, with no filter on, offers no type or tag, and the footer button closes the sheet", async () => {
-    await open({ url: `${PROVIDERS_URL}?q=zzzz`, fixtures: tagged() });
+  test("a search that matches nothing says so, naming the search; with no filter on, it offers no type or tag, and the footer button closes the sheet", async () => {
+    await open({ url: `${PROVIDERS_URL}?q=dentist`, fixtures: tagged() });
+    await expect
+      .poll(() => document.querySelector<HTMLElement>("main [data-empty]")?.textContent)
+      .toContain("dentist");
     await openFilterSheet();
     expect(sheetSections()).toEqual([]);
     await userEvent.click(
@@ -228,19 +232,7 @@ describe("the directory", () => {
     await expect.element(filterSheet()).not.toBeInTheDocument();
   });
 
-  test("two types show both: the URL repeats ?type=, the chips follow the sheet's order, the badge counts one section", async () => {
-    const device = await open();
-    await chooseFilter("Pharmacies", "Practices");
-    await expect.poll(() => all(device, "type")).toEqual(["pharmacy", "practice"]);
-    await expect
-      .poll(() => listNames("Current providers"))
-      .toEqual(["Cornerstone Pharmacy", "Westside Family Medicine", "Mercy General Hospital"]);
-    expect(listNames("Past providers")).toEqual([]);
-    expect(filterChips()).toEqual(["Practices", "Pharmacies"]);
-    await expect.element(filterButton()).toHaveAccessibleName("Filter, 1 on");
-  });
-
-  test("a type and a tag show only the providers with both; a second tag adds its own", async () => {
+  test("a type and a tag show only the providers with both; a second tag adds its own; the result line counts the providers shown, past ones too", async () => {
     const device = await open({ fixtures: tagged() });
     await chooseFilter("Clinicians", "Care home move");
     // Care home move: Patel and Cornerstone, and Cornerstone is a pharmacy.
@@ -254,6 +246,10 @@ describe("the directory", () => {
     expect(listNames("Current providers")).toEqual(["Dr. Samuel Patel"]);
     expect(all(device, "tag")).toEqual([MOVE.id, HEART.id]);
     expect(filterChips()).toEqual(["Clinicians", "Care home move", "Heart"]);
+    // The result line counts the providers shown, past ones too.
+    await expect
+      .element(getByCss("main [data-filter-result]"))
+      .toHaveTextContent(textOf(common)("kit.activeFilters.result.providers", { count: 2 }));
   });
 
   test("an old one-value link lists as before; unknown values drop", async () => {
@@ -265,25 +261,6 @@ describe("the directory", () => {
     await expect.poll(() => listNames("Current providers")).toEqual(["Dr. Samuel Patel"]);
     expect(listNames("Past providers")).toEqual(["Dr. Alan Whitford"]);
     expect(filterChips()).toEqual(["Heart"]);
-  });
-
-  test("the result line counts the providers shown, past ones too", async () => {
-    await open();
-    await chooseFilter("Clinicians");
-    await expect
-      .poll(() => listNames("Current providers"))
-      .toEqual(["Dr. Elena Alvarez", "Dr. Samuel Patel"]);
-    expect(listNames("Past providers")).toEqual(["Dr. Alan Whitford"]);
-    await expect
-      .element(getByCss("main [data-filter-result]"))
-      .toHaveTextContent(textOf(common)("kit.activeFilters.result.providers", { count: 3 }));
-  });
-
-  test("a search that matches nothing says so, naming the search", async () => {
-    await open({ url: `${PROVIDERS_URL}?q=dentist` });
-    await expect
-      .poll(() => document.querySelector<HTMLElement>("main [data-empty]")?.textContent)
-      .toContain("dentist");
   });
 });
 

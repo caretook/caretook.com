@@ -184,15 +184,6 @@ describe("Change", () => {
     await holds(device, [A, ROSA.id], [B, ROSA.id]);
     expect((await writes(device)).transactions).toBe(1);
   });
-
-  test("a former member's hidden Gave isn't asked about", async () => {
-    const left = newId();
-    const device = await open([gave(C, { userId: left })]);
-    await pick("rosa", "Rosa Delgado");
-    await shows("Rosa Delgado");
-    expect(DIALOG()).toBeNull();
-    await holds(device, [A, ROSA.id], [B, ROSA.id], [C, left]);
-  });
 });
 
 describe("Reset", () => {
@@ -239,22 +230,23 @@ describe("Reset", () => {
 });
 
 describe("what isn't shown", () => {
-  test("a skipped dose's Gave survives Change, Reset and Undo, and shows again once it's given", async () => {
-    const hidden = gave(C, { userId: IVO.id });
-    const device = await open([hidden]);
+  test("a skipped dose's Gave survives Change, Reset and Undo, and shows again once it's given; a former member's hidden Gave isn't asked about", async () => {
+    const left = newId();
+    const device = await open([gave(C, { userId: IVO.id }), gave(C, { userId: left })]);
     await shows(YOU);
     await pick("rosa", "Rosa Delgado");
     await shows("Rosa Delgado");
-    await holds(device, [A, ROSA.id], [B, ROSA.id], [C, IVO.id]);
+    expect(DIALOG()).toBeNull();
+    await holds(device, [A, ROSA.id], [B, ROSA.id], [C, IVO.id], [C, left]);
     await reset();
     await shows(YOU);
-    await holds(device, [C, IVO.id]);
+    await holds(device, [C, IVO.id], [C, left]);
     await undo("Rosa Delgado");
     await shows("Rosa Delgado");
-    await holds(device, [A, ROSA.id], [B, ROSA.id], [C, IVO.id]);
+    await holds(device, [A, ROSA.id], [B, ROSA.id], [C, IVO.id], [C, left]);
     const marked = await updateDoses(device.db, [{ id: C.dose.id, patch: { status: "given" } as never }]);
     expect(marked).toMatchObject({ ok: true });
-    await shows("Rosa Delgado", "Ivo Marsh");
+    await shows("Rosa Delgado", "Ivo Marsh", person.former);
   });
 
   test("a round with no given dose has no control", async () => {
@@ -273,8 +265,13 @@ describe("who may", () => {
 });
 
 describe("the sheet", () => {
-  test("a change here alone closes without the discard prompt, and keeps what's typed above", async () => {
+  test("a change here alone closes without the discard prompt, and keeps what's typed above; Escape closes the picker, not the sheet", async () => {
     const device = await open();
+    await openPicker();
+    await userEvent.keyboard("{Escape}");
+    if (PICKER()) await userEvent.keyboard("{Escape}");
+    await expect.poll(PICKER).toBeNull();
+    expect(SHEET()).not.toBeNull();
     await pick("rosa", "Rosa Delgado");
     await shows("Rosa Delgado");
     await userEvent.keyboard("{Escape}");
@@ -291,15 +288,6 @@ describe("the sheet", () => {
     expect(amount.value).toBe("3 tablets");
     await userEvent.keyboard("{Escape}");
     await expect.poll(() => !!document.querySelector("dialog[open]")).toBe(true);
-  });
-
-  test("Escape closes the picker, not the sheet", async () => {
-    await open();
-    await openPicker();
-    await userEvent.keyboard("{Escape}");
-    if (PICKER()) await userEvent.keyboard("{Escape}");
-    await expect.poll(PICKER).toBeNull();
-    expect(SHEET()).not.toBeNull();
   });
 });
 

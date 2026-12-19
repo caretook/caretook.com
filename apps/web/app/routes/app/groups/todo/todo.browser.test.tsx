@@ -280,7 +280,7 @@ describe("tags on the todo page and its edit sheet", () => {
     await userEvent.click(page.getByRole("checkbox", { name }));
   };
 
-  test("a writer's page shows plain chips and tags through the ⋯'s Manage tags (no Add subtask there)", async () => {
+  test("a writer's page shows plain chips and tags through the ⋯'s Manage tags (no Add subtask there); the edit sheet tags and untags at once, never through Save", async () => {
     const device = await open(pageOf(SAMS.id), "caretaker", tagged());
     await expect.poll(() => chips("[data-todo-tags]")).toBe("Urgent");
     expect(document.querySelectorAll("[data-todo-tags] button")).toHaveLength(0);
@@ -321,15 +321,15 @@ describe("tags on the todo page and its edit sheet", () => {
           (await device.query("SELECT id FROM note_update WHERE document_id = ?", [SAMS.id])).length,
       )
       .toBeGreaterThan(0);
-  });
 
-  test("the edit sheet tags and untags at once, never through Save", async () => {
-    const device = await open(`${pageOf(SAMS.id)}/edit`, "caretaker", tagged());
+    // Then the edit sheet, opened from the ⋯, tags and untags at once, never through Save.
+    await userEvent.click(page.getByRole("button", { name: "Actions for Fax the form" }));
+    await userEvent.click(page.getByRole("menuitem", { name: "Edit" }));
     const sheet = "[data-todo-edit-tags]";
     await found(() => document.querySelector(sheet));
-    await expect.poll(() => chips(sheet)).toBe("Urgent");
+    await expect.poll(() => chips(sheet)).toBe("Pharmacy");
 
-    await pick("Pharmacy", "[role=dialog]");
+    await pick("Urgent", "[role=dialog]");
     await device.settle();
     await expect.poll(() => chips(sheet)).toBe("Pharmacy,Urgent");
     await userEvent.click(page.getByRole("button", { name: "Done", exact: true }));
