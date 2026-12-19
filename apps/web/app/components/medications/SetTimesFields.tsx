@@ -168,7 +168,7 @@ export function SetTimesFields({
         </ul>
       )}
       {times.some(canName) && (
-        <p id={`${id}-name-help`} className={FIELD_HELP}>
+        <p id={`${id}-name-help`} className={`${FIELD_HELP} text-xs`}>
           {t("schedule.nameHelp")}
         </p>
       )}
