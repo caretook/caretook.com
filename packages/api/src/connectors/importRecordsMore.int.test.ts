@@ -51,6 +51,7 @@ const world = async (role: "owner" | "caretaker") => {
       return {
         answers: result.structuredContent.records as Answer[],
         undated: result.structuredContent.undated as number[],
+        repeatedDoses: result.structuredContent.repeatedDoses as number[],
         lines: textOf(result).split("\n"),
       };
     },
@@ -201,6 +202,71 @@ describe(
       const old = doses.find((e) => e.id === first.answers[0]!.id)!;
       expect(old.via).toBe("Test Importer");
       expect(new Date(old.occurredAt).toISOString()).toBe(oldAt);
+    });
+
+    it("points out a dose taken for one already logged, and its advice logs the separate dose", async () => {
+      const w = await world("owner");
+      const [firstAt, secondAt] = [daysAgo(1), daysAgo(1 + 10 / 1440)];
+      const medication = ok(
+        await medicationService.create(
+          w.owner.ctx,
+          {
+            groupId: w.group.id,
+            name: "Lisinopril",
+            schedule: {
+              type: "scheduled",
+              slots: [{ time: timeInZone(new Date(firstAt), "America/Los_Angeles") }],
+            },
+          },
+          { changedAt: daysAgo(5) },
+        ),
+      )!;
+      const dose = { kind: "dose", medicationId: medication.id, status: "given" };
+      const records = [
+        { ...dose, externalId: "1", occurredAt: firstAt },
+        { ...dose, externalId: "2", occurredAt: secondAt },
+      ];
+      const first = await w.importRecords(records);
+      const firstId = first.answers[0]!.id;
+      expect(first.answers.map((a) => [a.outcome, a.id])).toEqual([
+        ["added", firstId],
+        ["alreadyThere", firstId],
+      ]);
+      expect(first.repeatedDoses).toEqual([1]);
+      const line = first.lines.filter((l) => l.includes("check with the member"));
+      expect(line).toHaveLength(1);
+      expect(line[0]).toContain('records[1] dose "2"');
+      expect(line[0]).not.toContain('records[0] dose "1"');
+
+      // A rerun answers by the records' own ids: nothing to check.
+      const again = await w.importRecords(records);
+      expect(again.answers.map((a) => a.outcome)).toEqual(["alreadyThere", "alreadyThere"]);
+      expect(again.repeatedDoses).toEqual([]);
+      expect(again.lines.some((l) => l.includes("check with the member"))).toBe(false);
+
+      // Its own id is the first dose's now, so a note alone adds nothing; nor does a new id alone.
+      const note = "A second dose, 10 minutes before the other.";
+      const halves = await w.importRecords([
+        { ...records[1], note },
+        { ...records[1], externalId: "2b" },
+      ]);
+      expect(halves.answers.map((a) => [a.outcome, a.id])).toEqual([
+        ["alreadyThere", firstId],
+        ["alreadyThere", firstId],
+      ]);
+      expect(halves.repeatedDoses).toEqual([1]);
+
+      // As advised: a new id and a note of its own.
+      const separate = await w.importRecords([{ ...records[1], externalId: "2c", note }]);
+      expect(separate.answers.map((a) => a.outcome)).toEqual(["added"]);
+      expect(separate.repeatedDoses).toEqual([]);
+      const doses = (await w.entries()).filter((e) => e.kind === "dose");
+      expect(doses.map((e) => [e.id, new Date(e.occurredAt).toISOString()]).sort()).toEqual(
+        [
+          [firstId, firstAt],
+          [separate.answers[0]!.id, secondAt],
+        ].sort(),
+      );
     });
   },
 );
