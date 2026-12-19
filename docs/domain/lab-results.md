@@ -11,3 +11,4 @@ A report's values as data, on a Lab results [timeline](timeline.md) entry (`labR
 - **How a result reads** (`labValueText.ts`, beside the shape): `labValue`, `labRange`, `labFlagWord` and `labResultLine` ("Sodium 131 mmol/L, Low"), in the words' locale. The default Spanish locale (`es-419`) writes "4.1"; `es-ES` writes "4,1": take number marks from the locale, never the language.
 - **The Timeline row** (`entrySummary`) shows at most `LAB_ROW_VALUES` (4) results, flagged first, then "+2 more".
 - **[Search](search.md)** finds an entry by its tests' names, on the device and the server; an untitled one shows them as its title there.
+- **An assistant writes them** ([connectors](connectors.md)): `add_lab_results`, and `import_records` through it, take `results`, a text or both. With no text the entry's live document is made empty.
