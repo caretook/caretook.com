@@ -10,7 +10,12 @@ import {
 } from "../db/schema/connectors/connectorImportKey";
 import { DAY_MS } from "../domain/core/time";
 import { atIndex, isError, newError } from "../errors";
-import { careGroupMemberModel, connectorImportKeyModel, connectorImportModel } from "../models";
+import {
+  careGroupMemberModel,
+  connectorImportKeyModel,
+  connectorImportModel,
+  medicationModel,
+} from "../models";
 import { rejectError } from "../permissions";
 
 // An assistant's import of records into one care group, each under the id
@@ -167,6 +172,13 @@ const tryImport = async <T extends ImportItem>(
     );
     const open = answers.filter((a) => a.outcome !== "refused");
     if (!open.length) return { importId: dryRun ? null : (joined?.id ?? null), answers };
+
+    // A dose's write takes this too, but by then the import holds other records' locks, which an
+    // undo or a delete holding this one could want. Before the keys, so those an undo forgot are gone.
+    if (open.some((a) => a.kind === "dose")) {
+      const locked = await medicationModel.lockForDoses(groupId, "shared", tx);
+      if (isError(locked)) return locked;
+    }
 
     // Every key at once, the named records' too; then which known records are still live, per kind.
     const found = await connectorImportKeyModel.findKeys(

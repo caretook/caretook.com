@@ -447,9 +447,16 @@ export const upsert = (
 /**
  * Soft delete (a medication added by mistake). It leaves the list but syncs
  * as deleted; its doses and changes stay on the timeline. No change entry.
+ * A dose being written goes first (`lockForDoses`).
  */
 export const remove = (ctx: ServiceContext, id: string) =>
   withTransaction(async (tx) => {
+    // Seen before the lock, so someone who can't see a medication never holds its group's.
+    const seen = await medicationModel.getById(id, { ...ctx, tx });
+    if (isError(seen)) return seen;
+    if (!seen) return notFound();
+    const locked = await medicationModel.lockForDoses(seen.groupId, "exclusive", tx);
+    if (isError(locked)) return locked;
     const res = await medicationModel.remove({ ...ctx, tx, filter: { id: { type: "eq", value: id } } });
     if (!isError(res) || res.code !== "baseModel:remove:nothingRemoved") return res;
     // Visible but not removable: a viewer. Otherwise gone, or never theirs.
