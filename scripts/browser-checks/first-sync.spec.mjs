@@ -16,7 +16,8 @@
 // 6. A first launch already signed in (a home-screen app taking Safari's session): a
 //    second device gets only the first one's cookies, so no localStorage, service
 //    worker or local database, and opens /app as an iPhone: never sign-in, and
-//    synced by the time its timeline shows. It guards that order of things only.
+//    synced by the time its timeline shows, with the service worker registered only
+//    after that sync. It guards that order of things only.
 //
 // Times are from pressing "Sign in", and in 6 from the page starting to load. Each
 // slow run is a new device (a new context: its own PowerSync database and shared worker).
@@ -235,9 +236,10 @@ test("a first launch already signed in", async ({ device }) => {
   });
   await page.goto("/app");
   const m = await waitForFirstRow(page);
-  // The service worker may come after the first row: wait for it, so its time is logged.
+  // The service worker may come after the first row: wait for it.
   await expect.poll(async () => (await milestones(page)).worker ?? null, { timeout: 30_000 }).not.toBeNull();
-  console.log("signed-in first launch:", JSON.stringify({ ...m, worker: (await milestones(page)).worker }));
+  const { worker } = await milestones(page);
+  console.log("signed-in first launch:", JSON.stringify({ ...m, worker }));
 
   await test.step("it never shows sign-in and ends on the timeline", () => {
     expect(paths).not.toContain("/sign-in");
@@ -246,6 +248,9 @@ test("a first launch already signed in", async ({ device }) => {
   await test.step("it has synced by the time the timeline shows", () => {
     expect(m.hasSynced, "hasSynced").toBeDefined();
     expect(m.hasSynced).toBeLessThanOrEqual(m.firstRow);
+  });
+  await test.step("the service worker registers only once the first sync is done", () => {
+    expect(worker).toBeGreaterThanOrEqual(m.hasSynced);
   });
   await test.step("it never says 'not in a care group' or 'Not found'", () => {
     expect(m.seenNoGroup).toBe(false);
