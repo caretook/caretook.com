@@ -126,9 +126,9 @@ test("the Spanish FAQ finds a word ignoring accents and case, says when nothing 
   expect(withWord.length).toBeGreaterThan(0);
   expect(items().length).toBeGreaterThanOrEqual(withWord.length);
   // An accented word typed without its accent.
-  await userEvent.fill(box, "que implica probar la version beta");
+  await userEvent.fill(box, "que les piden a las familias que se unen");
   expect(items().map((d) => d.querySelector("h3")?.textContent)).toEqual([
-    "¿Qué implica probar la versión beta?",
+    "¿Qué les piden a las familias que se unen?",
   ]);
 
   await userEvent.fill(box, "zzzqqq");

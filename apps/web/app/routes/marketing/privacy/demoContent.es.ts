@@ -24,7 +24,7 @@ export const demoContentEs: DemoPrivacyContent = {
       heading: "Quién lo ve",
       body: [
         "Nuestro equipo y las empresas que alojan la demostración, la sincronizan, envían su correo y hacen funcionar las herramientas de IA que nuestro equipo puede usar con los informes de problemas. No lo vendemos ni lo usamos para publicidad.",
-        "Agregamos tu dirección de correo a nuestra lista de la beta solo si pides unirte. En ese caso se queda en la lista hasta que nos pidas quitarla, aunque se borre la demostración.",
+        "Guardamos tu dirección de correo como solicitud para unirte a Caretook solo si pides unirte. En ese caso se queda hasta que nos pidas quitarla, aunque se borre la demostración.",
       ],
     },
     {

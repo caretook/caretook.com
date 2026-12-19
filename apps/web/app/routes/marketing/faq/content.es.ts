@@ -43,15 +43,22 @@ export const contentEs = {
           support: `Si quieres ayudar a cubrir lo que cuesta mantener Caretook, puedes [apoyar a Caretook](${pagePath("support", "es")}).`,
         },
         {
-          question: "¿Cómo entro?",
+          question: "¿Por qué Caretook es gratis?",
           answer: [
-            "Caretook es solo por invitación mientras lo construimos con las primeras familias. Únete a la beta: revisamos cada solicitud y te escribimos cuando tu familia pueda empezar. Si alguien te dio un código de acceso, o un familiar te invitó, puedes empezar de inmediato.",
+            "Los dos hemos cuidado a un familiar, y sabemos cuánto cuesta ya, en tantos sentidos. Hacemos Caretook nosotros mismos y ponemos nuestro tiempo: Bo lleva 20 años creando software, y Tedder es trabajadora social clínica. Por ahora, los dos pagamos lo que cuesta mantenerlo. No mostramos anuncios ni vendemos tu información.",
+            "Todavía no sabemos cuánto costaría atender a miles de familias. Por eso dejamos entrar a pocas familias a la vez, mientras aprendemos si Caretook de verdad ayuda. Si es así, planeamos solicitar subvenciones para que más familias puedan usarlo.",
           ],
         },
         {
-          question: "¿Qué implica probar la versión beta?",
+          question: "¿Cómo entro?",
           answer: [
-            "Buscamos personas que cuiden a un familiar, prueben Caretook en su día a día y nos cuenten qué les sirvió, qué les costó y qué faltó.",
+            "Caretook es solo por invitación por ahora. Dejamos entrar a las familias solo tan rápido como los dos podemos atenderlas. Pide unirte: revisamos cada solicitud y te enviamos una invitación por correo cuando tu familia pueda empezar. Si alguien te dio un código de acceso, o un familiar te invitó, puedes empezar de inmediato.",
+          ],
+        },
+        {
+          question: "¿Qué les piden a las familias que se unen?",
+          answer: [
+            "Les pedimos a quienes cuidan a un familiar que prueben Caretook en su día a día y nos cuenten qué les sirvió, qué les costó y qué faltó.",
           ],
         },
         {
@@ -75,7 +82,7 @@ export const contentEs = {
         {
           question: "¿Tengo que instalar una app?",
           answer: [
-            "No. Caretook funciona en el navegador de tu teléfono, y puedes agregarlo a la pantalla de inicio para que se abra como una app. Planeamos llevarlo a las tiendas de apps después de la primera beta.",
+            "No. Caretook funciona en el navegador de tu teléfono, y puedes agregarlo a la pantalla de inicio para que se abra como una app. Planeamos llevarlo a las tiendas de apps más adelante.",
           ],
         },
         {
@@ -182,6 +189,12 @@ export const contentEs = {
           question: "¿Podemos sacar nuestros registros?",
           answer: [
             "Sí. Puedes exportar los registros de un grupo de cuidado como un archivo, para guardarlo o llevarlo a otro lugar, cuando quieras. Las fotos y los documentos aparecen en una lista en el archivo, pero no se incluyen.",
+          ],
+        },
+        {
+          question: "¿Qué pasa con nuestros registros si Caretook cierra?",
+          answer: [
+            "Puedes descargar los registros de tu grupo de cuidado cuando quieras, así que nunca dependes de nosotros para tener una copia. Si alguna vez tuviéramos que cerrar, te avisaríamos con toda la anticipación posible y te daríamos antes una forma de obtener una copia. Las fotos y los documentos aparecen en una lista en la descarga, pero no se incluyen, así que guarda tus propias copias.",
           ],
         },
         {

@@ -141,11 +141,11 @@ describe("the marketing frame", () => {
     expect(menuShown()).toBe(false);
   });
 
-  test("Join the beta links to the dialog's address; Sign in (the header link at 1280) reaches /sign-in", async () => {
+  test("Ask to join links to the dialog's address; Sign in (the header link at 1280) reaches /sign-in", async () => {
     const device = await openMarketing("/features", { width: 1280 });
     const banner = device.screen.getByRole("banner");
     await expect
-      .element(banner.getByRole("link", { name: "Join the beta" }))
+      .element(banner.getByRole("link", { name: "Ask to join" }))
       .toHaveAttribute("href", MARKETING_LINKS.waitlist);
     await expect
       .element(banner.getByRole("link", { name: layoutContent.header.demo }))
@@ -158,7 +158,7 @@ describe("the marketing frame", () => {
     const { screen } = await renderInRouter(<MarketingHeader waitlist={false} />, { width: 1280 });
     const banner = screen.getByRole("banner");
     await expect.element(banner.getByRole("link", { name: "Sign in" }).first()).toBeVisible();
-    await expect.element(banner.getByRole("link", { name: "Join the beta" })).not.toBeInTheDocument();
+    await expect.element(banner.getByRole("link", { name: "Ask to join" })).not.toBeInTheDocument();
     await expect
       .element(banner.getByRole("link", { name: layoutContent.header.demo }))
       .not.toBeInTheDocument();
@@ -492,7 +492,7 @@ describe("the refreshed look", () => {
   test("at 360 nothing scrolls sideways and the header's button fits", async () => {
     const { screen } = await openMarketing("/", { width: 360 });
     expect(scrollsSideways()).toBe(false);
-    const box = screen.getByRole("banner").getByRole("link", { name: "Join the beta" }).element();
+    const box = screen.getByRole("banner").getByRole("link", { name: "Ask to join" }).element();
     const rect = box.getBoundingClientRect();
     expect(rect.left).toBeGreaterThanOrEqual(0);
     expect(rect.right).toBeLessThanOrEqual(window.innerWidth);

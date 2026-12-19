@@ -8,7 +8,7 @@ import { PROBE } from "../../../../test/probe";
 import { switchSession } from "../settings/account/sessionWorld";
 import { DEMO_WAITLIST_TEXT } from "./demoWaitlistText";
 
-// The demo app's header button, Join the beta: its dialog names the
+// The demo app's header button, Ask to join: its dialog names the
 // visitor's own address and says plainly whether joining worked; and on a
 // phone and a desktop, in Spanish at large text (125%) with the sync badge
 // showing, the header still fits on one line.
@@ -35,7 +35,7 @@ afterEach(async () => {
   await applyLanguage("en");
 });
 
-describe("the demo's Join the beta", () => {
+describe("the demo's Ask to join", () => {
   test("names the address; joining says so and the button says it's done", async () => {
     const calls = apiCalls();
     await open(calls.record({ "demo.joinWaitlist": () => ({ joined: true }) }));

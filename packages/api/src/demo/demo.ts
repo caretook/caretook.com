@@ -19,7 +19,7 @@ import { sendToWaitlist } from "./demoWaitlist";
 // The address reads as the waitlist's does (`publicEmailZ`: trimmed, lowercased).
 // `language`: the start page's (`/es` is Spanish), for the emailed link and the waitlist.
 //
-// `demo.joinWaitlist`: the app header's "Join the beta" on the demo. Signed
+// `demo.joinWaitlist`: the app header's "Ask to join" on the demo. Signed
 // in, under its own per-user limit, and not found outside the demo. It takes no
 // address: it sends the account's own, and waits for the waitlist's answer.
 // `language`: the app's as the visitor sees it, else the account's saved one.

@@ -1,6 +1,6 @@
 import type { Language } from "@caretook/data/language";
 
-// The demo app's beta signup button, dialog and nudge, in each language. Kept here, not in
+// The demo app's Ask to join button, dialog and nudge, in each language. Kept here, not in
 // a catalog, so no other build holds these words: a catalog's English ships with
 // the app frame and its Spanish in the app's text chunk, on every build. `email`
 // is the visitor's own address, shown as it is.
@@ -22,40 +22,36 @@ export type DemoWaitlistText = {
 
 const en: DemoWaitlistText = {
   /** The header button. */
-  join: "Join the beta",
+  join: "Ask to join",
   /** The button once joined. */
-  joined: "On the beta list",
-  title: "Join the Caretook beta",
+  joined: "Asked to join",
+  title: "Ask to join Caretook",
   ask: (email: string) => [
-    "We'll add ",
+    "We'll send a request to join for ",
     email,
-    " to the beta list. We review each request and email you when your family can start. It isn't shared, and resetting the demo doesn't remove it.",
+    ". We review each request and email you when your family can start. It isn't shared, and resetting the demo doesn't remove it.",
   ],
-  confirm: "Join",
+  confirm: "Send request",
   joining: "Joining…",
-  done: (email: string) => ["You're on the beta list. We'll email ", email, " when your family can start."],
-  failed: "That didn't work: you're not on the beta list yet. Try again in a moment.",
+  done: (email: string) => ["We have your request. We'll email ", email, " when your family can start."],
+  failed: "That didn't work: we don't have your request yet. Try again in a moment.",
   /** The toast after ten minutes of use; its button is `join`. */
   nudge: "Want to try Caretook with your family?",
 };
 
 const es: DemoWaitlistText = {
-  join: "Unirme a la beta",
-  joined: "En la lista de la beta",
-  title: "Únete a la beta de Caretook",
+  join: "Pedir unirme",
+  joined: "Solicitud enviada",
+  title: "Pide unirte a Caretook",
   ask: (email) => [
-    "Agregaremos ",
+    "Enviaremos una solicitud para unirte con ",
     email,
-    " a la lista de la beta. Revisamos cada solicitud y te escribimos cuando tu familia pueda empezar. No se comparte, y restablecer la demostración no la quita.",
+    ". Revisamos cada solicitud y te escribimos cuando tu familia pueda empezar. No se comparte, y restablecer la demostración no la quita.",
   ],
-  confirm: "Unirme",
+  confirm: "Enviar solicitud",
   joining: "Uniéndote…",
-  done: (email) => [
-    "Ya estás en la lista de la beta. Te escribiremos a ",
-    email,
-    " cuando tu familia pueda empezar.",
-  ],
-  failed: "No funcionó: todavía no estás en la lista de la beta. Vuelve a intentarlo en un momento.",
+  done: (email) => ["Recibimos tu solicitud. Te escribiremos a ", email, " cuando tu familia pueda empezar."],
+  failed: "No funcionó: todavía no tenemos tu solicitud. Vuelve a intentarlo en un momento.",
   nudge: "¿Quieres probar Caretook con tu familia?",
 };
 
