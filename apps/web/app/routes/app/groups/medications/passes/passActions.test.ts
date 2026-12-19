@@ -64,7 +64,6 @@ describe("passActionFromForm", () => {
 });
 
 describe("changedForm", () => {
-  const ZONE = "America/Los_Angeles";
   const clock = { intent: "update", passId: "p", name: "Noon", timing: "clock", time: "12:00" };
   const interval = {
     ...clock,
@@ -73,16 +72,20 @@ describe("changedForm", () => {
     everyHours: "4",
     intervalFrom: "given",
     startsAt: "2027-06-09T11:00:00.000Z",
-    nextDoseAt: "2027-06-09T12:10",
+    nextDoseAt: "2027-06-09T12:10:00-07:00[America/Los_Angeles]",
   };
-  const asked = (opened: Record<string, string>, now: Record<string, string>, zone = ZONE) =>
-    passActionFromForm(changedForm(form({ ...opened, ...now }), shownInForm(form(opened), ZONE), zone));
+  const asked = (opened: Record<string, string>, now: Record<string, string>) =>
+    passActionFromForm(changedForm(form({ ...opened, ...now }), shownInForm(form(opened))));
   const nothing = { intent: "update", passId: "p" };
 
   it.each([
     ["nothing typed", clock, {}],
     ["the name with spaces", clock, { name: " Noon " }],
-    ["fields the other choice hides", clock, { everyHours: "6", nextDoseAt: "2027-06-09T14:00" }],
+    [
+      "fields the other choice hides",
+      clock,
+      { everyHours: "6", nextDoseAt: "2027-06-09T14:00:00-07:00[America/Los_Angeles]" },
+    ],
     ["an interval's hidden time", interval, { time: "12:15" }],
     ["the same hours written otherwise", interval, { everyHours: "04" }],
     ["the shown next dose typed again", interval, { startsAt: "2027-06-09T19:10:00.000Z" }],
@@ -101,9 +104,9 @@ describe("changedForm", () => {
     expect(asked(clock, { timing: "asNeeded" })).toHaveProperty("timing", { type: "asNeeded" });
   });
 
-  it("reads the next dose as a moment, whatever the zone", () => {
-    expect(asked(interval, { nextDoseAt: "2027-06-10T04:10" }, "Asia/Tokyo")).toEqual(nothing);
-    expect(asked(interval, {}, "Asia/Tokyo")).toHaveProperty("timing.type", "interval");
+  it("reads the next dose as a moment, whatever zone it's posted in", () => {
+    const tokyo = "2027-06-10T04:10:00+09:00[Asia/Tokyo]";
+    expect(asked(interval, { nextDoseAt: tokyo })).toEqual(nothing);
   });
 
   it("sends only what changed: the name, or the time and timing together", () => {
@@ -117,8 +120,7 @@ describe("changedForm", () => {
     ["hours", { everyHours: "3" }],
     ["no hours", { everyHours: "" }],
     ["anchor", { intervalFrom: "due" }],
-    ["next dose", { nextDoseAt: "2027-06-09T12:15" }],
-    ["no next dose", { nextDoseAt: "" }],
+    ["next dose", { nextDoseAt: "2027-06-09T12:15:00-07:00[America/Los_Angeles]" }],
   ])("sends the whole timing when an interval's field changed: %s", (_, now) => {
     const action = asked(interval, now);
     expect(action).toHaveProperty("timing.startsAt", interval.startsAt);

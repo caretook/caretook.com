@@ -5,7 +5,6 @@ import type { TimeRow } from "~/lib/medications/scheduleSlots";
 
 import { X } from "lucide-react";
 import { useId } from "react";
-import { Link } from "react-router";
 import { clockText } from "@caretook/data/domain";
 import { medications } from "@caretook/data/i18n";
 import { MEDICATION_LIMITS, passLabel, passTimingText } from "@caretook/data/schema";
@@ -17,7 +16,6 @@ import {
   EmptyState,
   Field,
   IconButton,
-  LINK,
   TimeSelect,
 } from "~/components/ui";
 import { currentHourTime } from "~/lib/core/timeOfDay";
@@ -32,10 +30,10 @@ const issueFor = (issues: FieldIssue[], path: string) => issues.find((i) => i.pa
 export type TickedPasses = Record<string, { amount: string }>;
 
 /**
- * At set times' slots (inside `ScheduleFields`' overlay): the group's live
+ * At set times' slots (in `ScheduleFields`): the group's live
  * passes to tick, each with an amount when it differs from the usual dose,
  * then times of their own ("Add another time"), each with its own amount. Up
- * to 8 in all. The state is the caller's, so its summary reads it.
+ * to 8 in all. The state is the caller's, so it outlasts these fields.
  */
 export function SetTimesFields({
   live,
@@ -44,7 +42,6 @@ export function SetTimesFields({
   times,
   setTimes,
   placeholder,
-  passesHref,
   zone,
   issues,
 }: {
@@ -56,7 +53,6 @@ export function SetTimesFields({
   setTimes: Dispatch<SetStateAction<TimeRow[]>>;
   /** The amounts' placeholder: the usual dose as typed. */
   placeholder: string;
-  passesHref: string;
   /** The recipient's zone: a new time starts at their current hour. */
   zone: string;
   issues: FieldIssue[];
@@ -81,14 +77,9 @@ export function SetTimesFields({
         aria-invalid={passesError ? true : undefined}
         data-schedule-passes
       >
-        <div className="flex items-baseline justify-between gap-2">
-          <span id={`${id}-passes`} className="fieldset-legend">
-            {t("schedule.passes")}
-          </span>
-          <Link to={passesHref} className={`${LINK} text-sm`} data-manage-passes>
-            {t("schedule.managePasses")}
-          </Link>
-        </div>
+        <span id={`${id}-passes`} className="fieldset-legend">
+          {t("schedule.passes")}
+        </span>
         {live.length === 0 ? (
           <EmptyState>{t("schedule.noPasses")}</EmptyState>
         ) : (
@@ -97,13 +88,9 @@ export function SetTimesFields({
               const slot = ticked[pass.id];
               const amountError = issueFor(issues, `schedule.passes.${pass.id}.amount`);
               return (
-                <li
-                  key={pass.id}
-                  className="flex flex-wrap items-start gap-x-3 gap-y-1"
-                  data-pass-slot={pass.id}
-                >
+                <li key={pass.id} className="flex items-start gap-x-3" data-pass-slot={pass.id}>
                   <CheckField
-                    className="min-h-10 min-w-40 content-center"
+                    className="min-h-10 min-w-0 grow content-center"
                     label={
                       <>
                         <span className="font-medium">{passLabel(pass, words)}</span>{" "}
@@ -129,7 +116,7 @@ export function SetTimesFields({
                     <Field
                       label={t("schedule.passAmount", { pass: passLabel(pass, words) })}
                       labelHidden
-                      className="w-44"
+                      className="w-36 shrink-0"
                       error={amountError}
                       kind="input"
                     >
@@ -173,7 +160,7 @@ export function SetTimesFields({
         {times.length > 0 && (
           <ul className="space-y-1.5">
             {times.map((time, index) => (
-              <li key={time.key} className="flex flex-wrap items-start gap-x-1 gap-y-1" data-time-slot>
+              <li key={time.key} className="flex items-start gap-x-2" data-time-slot>
                 <TimeSelect
                   label={t("schedule.time", { number: index + 1 })}
                   labelHidden
@@ -187,7 +174,7 @@ export function SetTimesFields({
                 <Field
                   label={t("schedule.timeAmount", { number: index + 1 })}
                   labelHidden
-                  className="w-44"
+                  className="min-w-0 grow"
                   error={issueFor(issues, `schedule.times.${index}.amount`)}
                   kind="input"
                 >

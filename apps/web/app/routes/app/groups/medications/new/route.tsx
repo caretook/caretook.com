@@ -58,10 +58,10 @@ export async function clientLoader({ request, context }: Route.ClientLoaderArgs)
 export async function clientAction({ request, context }: Route.ClientActionArgs): Promise<CreateResult> {
   const group = getGroup(context);
   const { db } = context.get(sessionContext);
-  const { input, newProviders, slotRows, conditionIds } = medicationFromForm(await request.formData());
+  const { input, added, slotRows, conditionIds } = medicationFromForm(await request.formData());
   const badConditions = await checkMedicationConditions(db, group.id, conditionIds);
   if (badConditions) return badConditions;
-  const result = await createMedication(db, group.id, input, newProviders, { requireType: true });
+  const result = await createMedication(db, group.id, input, added, { requireType: true });
   if (!result.ok) return { ...result, issues: issuesForSlotRows(result.issues, slotRows) };
   if (conditionIds.length) await setMedicationConditions(db, result.id, conditionIds);
   return { ok: true, id: result.id };

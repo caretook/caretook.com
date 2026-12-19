@@ -1,7 +1,7 @@
 import type { DoseRow } from "../medicationWorld";
 import type { PassTimingChoice } from "./passActions";
 
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { fixClock, found } from "../../../../../../test/found";
 import { renderWithDevice } from "../../../../../../test/device";
@@ -9,7 +9,7 @@ import { fx, medicationPass, recipientHome, TEST_TIME_ZONE } from "../../../../.
 import { pickTime } from "../../../../../../test/timeSelect";
 import { requiredLabels } from "../../../../../../test/required";
 import { currentHourTime } from "~/lib/core/timeOfDay";
-import { FIELD, zonedInputValue } from "~/lib/medications/medicationFormData";
+import { FIELD } from "~/lib/medications/medicationFormData";
 import { clearUndo } from "~/lib/medications/passUndo";
 import {
   CLOCK,
@@ -21,16 +21,20 @@ import {
   MEDICATION_ROUTES,
   menuItem,
   MORNING,
+  nextDose,
+  nextDosePart,
   OPEN_DIALOG,
   PASSES,
   plain,
+  typeNextDose,
 } from "../medicationWorld";
 import { refuse } from "~/lib/core/api";
 import * as newPassSheet from "./new/route";
 import { PASS_FIELD } from "./passActions";
-import { zonedInstant } from "@caretook/data/domain";
+import { dayInZone, timeInZone, zonedInstant } from "@caretook/data/domain";
 import { clockText } from "@caretook/data/domain";
 import { activeWords } from "~/lib/i18n/useWords";
+import { applyLanguage } from "~/lib/i18n/language";
 import { PASS_REWRITE_METADATA, passOtherSlotsIssue, passTimingText } from "@caretook/data/schema";
 import { textContrast } from "../../../../../../test/contrast";
 
@@ -478,7 +482,7 @@ describe("every few hours", () => {
 
     await userEvent.fill(input(FIELD.everyHours), "4");
     await userEvent.click(await found(() => radio(FIELD.intervalFrom, "given")));
-    await userEvent.fill(input(FIELD.nextDoseAt), "2027-06-09T14:00");
+    await typeNextDose("2027-06-09T14:00");
     await submit();
     await expect
       .poll(() => row("Comfort")?.querySelector("[data-pass-timing]")?.textContent)
@@ -845,8 +849,10 @@ describe("editing when a pass is given", () => {
   };
   const chosen = () =>
     FORM()?.querySelector<HTMLInputElement>(`input[name="${PASS_FIELD.timing}"]:checked`)?.value;
-  const nextDose = () => input(FIELD.nextDoseAt).value;
-  const shownAt = (minutes: number) => zonedInputValue(clockMoment(minutes), TEST_TIME_ZONE);
+  const shownAt = (minutes: number) => {
+    const at = new Date(clockMoment(minutes));
+    return `${dayInZone(at, TEST_TIME_ZONE)}T${timeInZone(at, TEST_TIME_ZONE)}`;
+  };
   const storedTiming = async (device: Awaited<ReturnType<typeof open>>, name: string) => {
     const [pass] = await passRows(device, name);
     return { time: pass?.time, timing: JSON.parse(pass?.timing ?? "null") as unknown };
@@ -892,6 +898,72 @@ describe("editing when a pass is given", () => {
       beforeTiming: { everyMinutes: 240 },
       afterTiming: { everyMinutes: 180 },
       medicationIds: [PA.id, QB.id].sort(),
+    });
+  });
+
+  test("Next dose at follows the hours and the anchor until a segment is changed, then keeps it, focus staying in the segment; changing it alone asks before Escape discards", async () => {
+    const NINE = medicationPass({ name: "Nine", time: clockAt(-60), sortOrder: 3 });
+    const device = await openWith(NINE, timed(NINE.id, "Rb"));
+    await edit("Nine");
+    await choose("interval");
+    await userEvent.fill(input(FIELD.everyHours), "4");
+    await expect.poll(nextDose).toBe(shownAt(180));
+    await userEvent.fill(input(FIELD.everyHours), "3");
+    await expect.poll(nextDose).toBe(shownAt(120));
+    // From given there's no answer to count from: now.
+    await userEvent.click(await found(() => radio(FIELD.intervalFrom, "given")));
+    await expect.poll(nextDose).toBe(shownAt(0));
+    await userEvent.click(await found(() => radio(FIELD.intervalFrom, "due")));
+    await expect.poll(nextDose).toBe(shownAt(120));
+
+    await userEvent.click(await found(() => nextDosePart("minute")));
+    await userEvent.keyboard("{ArrowUp}");
+    await expect.poll(nextDose).toBe(shownAt(121));
+    expect(document.activeElement).toBe(nextDosePart("minute"));
+    await userEvent.fill(input(FIELD.everyHours), "5");
+    await userEvent.click(await found(() => radio(FIELD.intervalFrom, "given")));
+    expect(nextDose()).toBe(shownAt(121));
+    await submit();
+    await expect.poll(FORM).toBeNull();
+    expect((await storedTiming(device, "Nine")).timing).toMatchObject({
+      startsAt: new Date(clockMoment(121)).toISOString(),
+    });
+
+    await edit("Nine");
+    await userEvent.click(await found(() => nextDosePart("minute")));
+    await userEvent.keyboard("{ArrowUp}");
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(() => OPEN_DIALOG()?.textContent).toContain("Discard changes?");
+  });
+
+  test("in Spanish its day comes before its month; for a recipient in another zone the zone shows after the time, and the moment typed there is saved", async () => {
+    await applyLanguage("es");
+    onTestFinished(async () => {
+      await applyLanguage("en");
+    });
+    const device = await open({ url: NEW_PASS, extra: [fx.recipient({ timeZone: "Asia/Tokyo" })] });
+    await choose("interval");
+    await userEvent.fill(input("name"), "Comfort");
+    await userEvent.fill(input(FIELD.everyHours), "4");
+    const parts = () =>
+      [...(nextDosePart("day")?.parentElement?.querySelectorAll<HTMLElement>("[data-type]") ?? [])]
+        .map((el) => el.dataset.type)
+        .filter((type) => type !== "literal");
+    await expect.poll(parts).toEqual(expect.arrayContaining(["day", "month", "year", "timeZoneName"]));
+    expect(parts().slice(0, 3)).toEqual(["day", "month", "year"]);
+    expect(parts().at(-1)).toBe("timeZoneName");
+    for (const [type, text] of Object.entries({ day: "10", month: "06", year: "2027" })) {
+      await userEvent.click(await found(() => nextDosePart(type)));
+      await userEvent.keyboard(text);
+    }
+    const hour = () => nextDosePart("hour");
+    await userEvent.click(await found(hour));
+    await userEvent.keyboard("09");
+    await userEvent.keyboard("00");
+    await submit();
+    await expect.poll(FORM).toBeNull();
+    expect((await storedTiming(device, "Comfort")).timing).toMatchObject({
+      startsAt: zonedInstant("2027-06-10", "09:00", "Asia/Tokyo").toISOString(),
     });
   });
 
@@ -1045,7 +1117,7 @@ describe("editing when a pass is given", () => {
       await choose("interval");
       await userEvent.fill(input(FIELD.everyHours), "4");
       await userEvent.click(await found(() => radio(FIELD.intervalFrom, "given")));
-      await userEvent.fill(input(FIELD.nextDoseAt), shownAt(60));
+      await typeNextDose(shownAt(60));
       await submit();
       await expect.poll(FORM).toBeNull();
       expect((await storedTiming(device, "Comfort")).timing).toEqual({
@@ -1118,8 +1190,8 @@ describe("editing when a pass is given", () => {
       await choose("interval");
       await userEvent.fill(input(FIELD.everyHours), "6");
       await userEvent.fill(input(FIELD.everyHours), "4");
-      await userEvent.fill(input(FIELD.nextDoseAt), shownAt(200));
-      await userEvent.fill(input(FIELD.nextDoseAt), shownAt(130));
+      await typeNextDose(shownAt(200));
+      await typeNextDose(shownAt(130));
       await fillForm({ name: "Ease" });
       await keeps(device, "Ease", { time: clockAt(-360), timing: every3 });
     });

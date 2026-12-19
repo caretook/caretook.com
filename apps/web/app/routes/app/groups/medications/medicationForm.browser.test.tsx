@@ -13,7 +13,6 @@ import { at, condition, fx, recipientHome, TEST_GROUP, TEST_TIME_ZONE } from "..
 import {
   CHANGES_SQL,
   CLOCK,
-  closeSchedule,
   daysAgo,
   dialogButton,
   DOSES_SQL,
@@ -28,7 +27,6 @@ import {
   LARK,
   LISINOPRIL,
   LIST,
-  MEDS,
   listNames,
   MEDICATION_ROUTES,
   MEDICATION_SQL,
@@ -45,6 +43,8 @@ import {
   times,
   world,
   openAddMedication,
+  nextDose,
+  typeNextDose,
 } from "./medicationWorld";
 import { pickTime } from "../../../../../test/timeSelect";
 import { requiredLabels, saysOptional } from "../../../../../test/required";
@@ -209,11 +209,7 @@ describe("adding", () => {
       .poll(() => FORM()?.querySelectorAll('[data-pass-slot] input[type="checkbox"]:checked'))
       .toHaveLength(0);
     expect(times()).toHaveLength(0);
-    await expect
-      .poll(() => FORM()?.querySelector("[data-manage-passes]")?.getAttribute("href"))
-      .toBe(`${MEDS}/passes`);
 
-    await closeSchedule();
     await showFormTab("Refills");
     await userEvent.fill(await found(() => field("quantity")), "30 tablets");
     await showFormTab("Essentials");
@@ -294,7 +290,6 @@ describe("adding", () => {
     await waitUntil(() => times().length === 2, "two times");
     await pickTime(() => times()[0], "08:00");
     await pickTime(() => times()[1], "08:00");
-    await closeSchedule();
     await userEvent.click(submit());
     await expect.poll(() => errorOf("name")).toBeTruthy();
     expect(TIMES_ERROR()).toBeTruthy();
@@ -338,7 +333,6 @@ describe("adding", () => {
     await waitUntil(() => times().length === 2, "two times");
     await pickTime(() => times()[0], "20:00");
     await pickTime(() => times()[1], "08:00");
-    await closeSchedule();
     await userEvent.fill(await found(() => field("strength")), "25 mg");
     await userEvent.fill(await found(() => field("dose")), "1 tablet");
     await showFormTab("Details");
@@ -1130,16 +1124,14 @@ describe("every few hours", () => {
     await userEvent.fill(await found(() => field("name")), "Lorazepam");
     await userEvent.click(await found(() => scheduleType("interval")));
     await waitUntil(() => !!field("everyHours"), "the hours");
-    expect(FORM()?.querySelector("dialog[data-schedule-overlay]")).toBeNull();
+    expect(FORM()?.querySelector("[data-schedule-passes]")).toBeNull();
     expect(fromChoice("due").checked).toBe(true);
     // Nothing to count from yet: the next dose is now, in her zone.
-    expect(field("nextDoseAt")?.value).toBe("2027-06-09T10:00");
+    expect(nextDose()).toBe("2027-06-09T10:00");
 
     // The fields show the shared schema's messages.
-    await userEvent.clear(await found(() => field("nextDoseAt")));
     await userEvent.click(submit());
     await expect.poll(() => errorOf("everyHours")).toBeTruthy();
-    expect(errorOf("nextDoseAt")).toBeTruthy();
     const missing = errorOf("everyHours");
     await expect.poll(() => document.activeElement).toBe(field("everyHours"));
     await userEvent.fill(await found(() => field("everyHours")), "30");
@@ -1152,7 +1144,7 @@ describe("every few hours", () => {
       })
       .toBe(true);
 
-    await userEvent.fill(await found(() => field("nextDoseAt")), "2027-06-09T10:00");
+    await typeNextDose("2027-06-09T10:00");
     await userEvent.fill(await found(() => field("everyHours")), "4");
     await userEvent.click(fromChoice("given"));
     await userEvent.click(submit());
@@ -1185,13 +1177,13 @@ describe("every few hours", () => {
     expect(scheduleType("interval").checked).toBe(true);
     expect(field("everyHours")?.value).toBe("6");
     // On its own rule it shows its next open dose: 08:00's is given.
-    expect(field("nextDoseAt")?.value).toBe("2027-06-09T14:00");
+    expect(nextDose()).toBe("2027-06-09T14:00");
     await userEvent.fill(await found(() => field("everyHours")), "4");
     // 08:00, the last due time, plus 4 hours.
-    await expect.poll(() => field("nextDoseAt")?.value).toBe("2027-06-09T12:00");
+    await expect.poll(nextDose).toBe("2027-06-09T12:00");
     // From given it counts from the answer instead (08:05 plus 4 hours); back on due for the save.
     await userEvent.click(fromChoice("given"));
-    await expect.poll(() => field("nextDoseAt")?.value).toBe("2027-06-09T12:05");
+    await expect.poll(nextDose).toBe("2027-06-09T12:05");
     await userEvent.click(fromChoice("due"));
     await userEvent.click(submit());
     await expect.poll(() => !!SHEET()).toBe(false);
@@ -1248,7 +1240,7 @@ describe("an unknown schedule", () => {
     expect(
       ["maxPerDay", "minHours", "everyHours", "time"].filter((n) => form.querySelector(`[name="${n}"]`)),
     ).toEqual([]);
-    expect(form.querySelector("[data-schedule-summary]")).toBeNull();
+    expect(form.querySelector("[data-schedule-passes]")).toBeNull();
     await userEvent.click(submit());
     const id = await savedOpens(device, "Melatonin");
     expect(await schedule(device, id)).toEqual({ type: "unknown" });

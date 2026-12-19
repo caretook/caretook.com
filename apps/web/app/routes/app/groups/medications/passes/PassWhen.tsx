@@ -86,7 +86,6 @@ export function PassWhen({
           issuePath="timing"
           anchors={anchors}
           zone={timeZone ?? localTimeZone()}
-          zoneNote={zoneNote}
           issues={issues}
         />
       </div>
