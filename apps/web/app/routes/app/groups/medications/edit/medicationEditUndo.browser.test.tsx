@@ -9,8 +9,6 @@ import { found, waitUntil } from "../../../../../../test/found";
 import { pickTime } from "../../../../../../test/timeSelect";
 import {
   CHANGES_SQL,
-  closeSchedule,
-  editSchedule,
   EVENING,
   field,
   FORM,
@@ -76,13 +74,11 @@ describe("a medication's edit Undo", () => {
     const original = await medication(device);
     const history = await changes(device);
     await userEvent.fill(await found(() => field("strength")), "20 mg");
-    await editSchedule();
     await userEvent.click(
       await found(() =>
         FORM()?.querySelector<HTMLInputElement>(`[data-pass-slot="${EVENING.id}"] input[type="checkbox"]`),
       ),
     );
-    await closeSchedule();
     await userEvent.click(submit());
     await expect.poll(SHEET).toBeNull();
 
