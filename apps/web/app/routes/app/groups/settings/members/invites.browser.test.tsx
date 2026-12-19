@@ -498,8 +498,8 @@ describe("What can each role do? (B-677)", () => {
       expect(entry.element().textContent).toContain(`Sees: ${role.sees}`);
       expect(entry.element().textContent).toContain(`Changes: ${role.changes}`);
     }
-    // The sheet is the only dialog.
-    expect(document.querySelectorAll("dialog[open]")).toHaveLength(1);
+    // Nothing opened over the sheet.
+    expect(document.querySelector("dialog[open]")).toBeNull();
     await userEvent.click(help());
     await expect.element(help()).toHaveAttribute("aria-expanded", "false");
     await expect.poll(() => panel()?.checkVisibility({ visibilityProperty: true })).toBe(false);
