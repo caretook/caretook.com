@@ -57,7 +57,6 @@ export function ScheduleFields({
   const [times, setTimes] = useState(start.times);
   // Schedule times are the recipient's, so a new one starts at their current hour.
   const zone = useGroup().recipient?.timeZone ?? localTimeZone();
-  const live = passes.filter((p) => !p.deletedAt);
   // A ticked pass deleted since the form opened stays while it's ticked. One with a clock time is a slot like a
   // live one's, listed so it can be unticked, and the save makes it a time of its own. One every
   // few hours or as needed can't be beside another slot: it's sent as it was (hidden inputs), and the save gives

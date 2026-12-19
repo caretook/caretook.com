@@ -114,7 +114,7 @@ const addByPasses = async (device: Awaited<ReturnType<typeof open>>) => {
   // On a phone a ticked pass and its amount share a line, and so do a time, its amount and its remove.
   await page.viewport(390, 844);
   await expect.poll(() => oneLine(FORM()!.querySelector(`[data-pass-slot="${MORNING.id}"]`)!)).toBe(true);
-  expect(oneLine(FORM()!.querySelector("[data-time-slot]")!)).toBe(true);
+  await expect.poll(() => oneLine(FORM()!.querySelector("[data-time-slot]")!)).toBe(true);
   // Another schedule and back: what was chosen is still there.
   await userEvent.click(await scheduleType("asNeeded"));
   await expect.poll(() => passBox(MORNING.id)).toBeNull();

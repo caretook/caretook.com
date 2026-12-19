@@ -27,7 +27,6 @@ import {
   LARK,
   LISINOPRIL,
   LIST,
-  MEDS,
   listNames,
   MEDICATION_ROUTES,
   MEDICATION_SQL,
