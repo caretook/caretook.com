@@ -19,7 +19,12 @@ const bristol = VITALS.bowelMovement.fields[0]!;
 describe("bristolOptions", () => {
   it("offers types 1 to 7 with their descriptions", () => {
     expect(bristolOptions.map((o) => o.value)).toEqual(["1", "2", "3", "4", "5", "6", "7"]);
-    expect(bristolOptions[3]).toEqual({ value: "4", label: "Type 4: Smooth, soft sausage" });
+    expect(bristolOptions[3]).toEqual({
+      value: "4",
+      short: "4",
+      text: "Smooth, soft sausage",
+      label: "Type 4: Smooth, soft sausage",
+    });
   });
 });
 

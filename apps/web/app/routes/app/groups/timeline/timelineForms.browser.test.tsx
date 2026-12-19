@@ -135,6 +135,73 @@ describe("portion boxes", () => {
   });
 });
 
+describe("Bristol boxes", () => {
+  // The vitals sheet's Bristol type: seven number boxes in one row, the picked one's words under them.
+
+  const WORDS = "4 · Smooth, soft sausage";
+  const radio = (name: RegExp | string) => page.getByRole("radio", { name });
+  const boxes = () =>
+    [...document.querySelectorAll('[data-layout="seven"] label')].map((el) => el.getBoundingClientRect());
+  const open = (width?: number) =>
+    openTimeline({ url: `${T}/new/vital?type=bowelMovement`, role: "caretaker", fixtures: [], width });
+
+  test.each([
+    { clear: false, saved: 4 },
+    { clear: true, saved: null },
+  ])("a picked type shows its words and saves $saved (Clear: $clear)", async ({ clear, saved }) => {
+    const device = await open();
+    const sheet = page.getByRole("dialog", { name: "Add vitals" });
+    await userEvent.click(radio("Type 4: Smooth, soft sausage"));
+    await expect.element(sheet.getByText(WORDS).first()).toBeVisible();
+    if (clear) {
+      await userEvent.click(sheet.getByRole("button", { name: "Clear Bristol type" }));
+      await expect.element(sheet.getByText("Not noted")).toBeVisible();
+      await expect.element(radio(/^Type 1:/)).toHaveFocus();
+    }
+    await userEvent.click(sheet.getByRole("button", { name: "Add vitals" }));
+    await expect.poll(() => document.querySelector("[data-sheet=panel]")).toBeNull();
+    expect(
+      await device.query(
+        "SELECT json_extract(details, '$.readings[0].bristol') AS bristol FROM timeline_entry",
+      ),
+    ).toEqual([{ bristol: saved }]);
+  });
+
+  test("the ? sits beside its label, nearer it than the row's far edge", async () => {
+    await open();
+    const help = page.getByRole("button", { name: "About the Bristol scale" });
+    await expect.element(help).toBeVisible();
+    const named = document.querySelector('[data-layout="seven"]')!.getAttribute("aria-labelledby")!;
+    const label = document.getElementById(named)!;
+    const mark = help.element().getBoundingClientRect();
+    const gap = mark.left - label.getBoundingClientRect().right;
+    expect(gap).toBeGreaterThanOrEqual(0);
+    expect(gap).toBeLessThan(label.parentElement!.getBoundingClientRect().right - mark.right);
+  });
+
+  test.each([420, 320])("at %ipx one row of seven, and the ? unfolds the scale in place", async (width) => {
+    await open(width);
+    await expect.element(radio(/^Type 7:/)).toBeInTheDocument();
+    const panel = document.querySelector<HTMLElement>("[data-sheet=panel]")!;
+    const rects = boxes();
+    expect(rects).toHaveLength(7);
+    expect(new Set(rects.map((r) => r.top)).size).toBe(1);
+    expect(Math.min(...rects.map((r) => r.height))).toBeGreaterThanOrEqual(44);
+    expect(panel.scrollWidth).toBeLessThanOrEqual(panel.clientWidth);
+
+    const help = page.getByRole("button", { name: "About the Bristol scale" });
+    /** Where the boxes sit under the ?, whatever the sheet itself does. */
+    const offset = () => boxes()[0]!.top - help.element().getBoundingClientRect().top;
+    const before = offset();
+    const dialogs = document.querySelectorAll("dialog[open]").length;
+    await userEvent.click(help);
+    await expect.element(help).toHaveAttribute("aria-expanded", "true");
+    await expect.element(page.getByRole("group", { name: "About the Bristol scale" })).toBeVisible();
+    expect(document.querySelectorAll("dialog[open]")).toHaveLength(dialogs);
+    expect(offset()).toBe(before);
+  });
+});
+
 describe("timeline forms", () => {
   // The symptom and vitals add sheets are each their own (no kind picker), and the add
   // sheets read in Spanish: their title, fields, buttons and the plain refusals.
@@ -166,6 +233,38 @@ describe("timeline forms", () => {
       await expect.element(item("Temperature")).toBeVisible();
       expect(item("Heart rate").elements()).toHaveLength(0);
       expect(item("Blood pressure").elements()).toHaveLength(0);
+    });
+
+    test("vitals: a one-number reading says its name once, and Remove takes only its own off", async () => {
+      await openTimeline({ url: `${T}/new/vital?type=heartRate`, role: "caretaker" });
+      const sheet = page.getByRole("dialog", { name: "Add vitals" });
+      await userEvent.click(sheet.getByRole("button", { name: "Add another reading" }));
+      await userEvent.click(page.getByRole("menuitem", { name: "Urine output", exact: true }));
+      const heartRate = sheet.getByRole("spinbutton", { name: /Heart rate/ });
+      const urine = sheet.getByRole("spinbutton", { name: /Urine output/ });
+      await expect.element(urine).toBeVisible();
+
+      // Times the name is on screen; a label kept for screen readers is a pixel wide.
+      const shown = (name: string) =>
+        [...SHEET()!.querySelectorAll<HTMLElement>("*")].filter(
+          (el) =>
+            el.getBoundingClientRect().width > 1 &&
+            [...el.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.textContent === name),
+        ).length;
+      expect([shown("Heart rate"), shown("Urine output")]).toEqual([1, 1]);
+      const words = SHEET()!.textContent;
+      expect(words).not.toContain("Amount");
+
+      const starred = (input: typeof urine) =>
+        input.element().closest("fieldset")!.querySelector("legend [data-required-mark]") !== null;
+      expect([starred(heartRate), starred(urine)]).toEqual([true, false]);
+      await expect.element(heartRate).toHaveAttribute("aria-required", "true");
+      await expect.element(urine).not.toHaveAttribute("aria-required");
+
+      await userEvent.fill(urine, "300");
+      await userEvent.click(sheet.getByRole("button", { name: "Remove heart rate" }));
+      await expect.poll(() => heartRate.elements()).toHaveLength(0);
+      await expect.element(urine).toHaveValue(300);
     });
 
     test("vitals with no type yet: the menu offers a first reading", async () => {

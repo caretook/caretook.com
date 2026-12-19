@@ -156,3 +156,12 @@ export { SheetFilterBar } from "./SheetFilterBar";
 export type { ListExtraChip, ListFilterSheet } from "./SheetFilterBar";
 // A form's row under Save: title, content, control.
 export { FormRow } from "./FormRow";
+// A required field's star, for a heading that labels its field.
+export { RequiredLabel } from "./Required";
+// The one help control: the ? and what it opens.
+export { HelpButton, HelpPanel, useHelp } from "./Help";
+export type { Help } from "./Help";
+// A form's add-a-row button: its place and its look.
+export { ADD_ROW_LOOK, AddRow } from "./AddRow";
+// A form's calendar day, and the check for a half-typed one before a save.
+export { DayField, unfinishedDay } from "./DayField";

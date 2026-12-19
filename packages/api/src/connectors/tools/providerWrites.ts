@@ -5,6 +5,7 @@ import {
   isError,
   newError,
   PROVIDER_LIMITS,
+  PROVIDER_STATUSES,
   PROVIDER_TYPES,
   providerPhoneZSchema,
   providerService,
@@ -90,15 +91,19 @@ const updateInput = z.object({
     ),
   address: clearable(PROVIDER_LIMITS.address, "A street address."),
   website: clearable(PROVIDER_LIMITS.website, 'A web address, like "clinic.example".'),
+  status: z
+    .enum(PROVIDER_STATUSES)
+    .optional()
+    .describe("current, or past: no longer seen; it goes under past."),
 });
 
-const FIELDS = ["type", "name", "specialty", "practiceId", "phones", "address", "website"] as const;
+const FIELDS = ["type", "name", "specialty", "practiceId", "phones", "address", "website", "status"] as const;
 
 export const updateProvider = defineTool({
   name: "update_provider",
   title: "Update a provider",
   description:
-    "Change a provider in the care group's directory: type (clinician, practice, pharmacy, lab (a lab that does tests) or other), name, specialty, practice, phone numbers, address or website. Send only what changes; phone numbers are the whole new list. A practice is a practice's or pharmacy's id from list_providers. A lab's phone numbers and address are included in answers, as a practice's are. Ask the member before calling.",
+    "Change a provider in the care group's directory: type (clinician, practice, pharmacy, lab (a lab that does tests) or other), name, specialty, practice, phone numbers, address, website or current or past. Send only what changes; phone numbers are the whole new list. A practice is a practice's or pharmacy's id from list_providers. A lab's phone numbers and address are included in answers, as a practice's are. Ask the member before calling.",
   scope: "readWrite",
   input: updateInput,
   annotations: OVERWRITE_ANNOTATIONS,
@@ -121,6 +126,9 @@ export const updateProvider = defineTool({
       phones: args.phones,
       address: args.address,
       website: args.website,
+      status: args.status,
+      // A past provider is never primary, as in the app's form.
+      isPrimary: args.status === "past" ? false : undefined,
     });
     if (isError(updated)) return updated;
     if (!updated) return notFound();

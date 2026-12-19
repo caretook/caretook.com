@@ -5,6 +5,7 @@ import { KindIcon } from "~/components/entry";
 import { EmptyState, Section } from "~/components/ui";
 import { labelWords, medicationPrint } from "@caretook/data/i18n";
 import { entryKind } from "@caretook/data/labels/timeline";
+import { keepUnits } from "~/lib/core/keepUnits";
 import { useFormat } from "~/lib/i18n/useFormat";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
@@ -78,9 +79,9 @@ export function MedicationHistory({
                 <div className="min-w-0 flex-1">
                   <p className="wrap-break-word">
                     <span className="sr-only">{labelWords({ entryKind }, entry.kind, words)}: </span>
-                    <span data-entry-text>{text}</span>
+                    <span data-entry-text>{keepUnits(text)}</span>
                   </p>
-                  {extra && <p className="text-muted text-sm wrap-break-word">{extra}</p>}
+                  {extra && <p className="text-muted text-sm wrap-break-word">{keepUnits(extra)}</p>}
                   <p className="text-muted text-sm">
                     {nameOf(entry.createdBy)} ·{" "}
                     <time dateTime={entry.occurredAt}>

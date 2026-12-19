@@ -386,4 +386,28 @@ describe("an interval medication", () => {
     await expect.element(page.getByRole("dialog", { name: "Log a dose" })).toBeVisible();
     expect(device.location()).toBe(appUrls.medicationListDose(GROUP, MORPHINE.id));
   });
+
+  test("in a narrow row, its summary never wraps between an amount's number and unit", async () => {
+    await open({ fixtures: [...world(), MORPHINE] });
+    const row = await found(() =>
+      document.querySelector<HTMLElement>(`main li[data-medication-id="${MORPHINE.id}"]`),
+    );
+    const summary = await found(() => row.querySelector("[data-medication-summary]"));
+    const text = summary.firstChild!;
+    const top = (word: string) => {
+      const range = document.createRange();
+      const start = text.textContent!.indexOf(word);
+      range.setStart(text, start);
+      range.setEnd(text, start + word.length);
+      return range.getBoundingClientRect().top;
+    };
+    // Every width, so one of them breaks between the number and its unit if anything can.
+    let wrapped = false;
+    for (let width = 320; width >= 140; width -= 2) {
+      row.style.width = `${width}px`;
+      expect(top("mL"), `at ${width}px`).toBe(top("2.5"));
+      wrapped ||= top("2.5") > top(FORM_LABELS.liquid);
+    }
+    expect(wrapped).toBe(true);
+  });
 });

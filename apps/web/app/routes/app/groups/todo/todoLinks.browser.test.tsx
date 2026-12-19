@@ -66,7 +66,9 @@ const open = (
 const row = (kind: string) => document.querySelector<HTMLElement>(`[data-todo-link="${kind}"]`);
 /** What a link row shows as its name: a provider's or medication's, an entry's heading or first line. */
 const shownName = (el: Element | null | undefined) =>
-  el?.querySelector("[data-provider-name], [data-medication-name], [data-removed-link-name]")?.textContent ??
+  el
+    ?.querySelector("[data-provider-name], [data-medication-name], [data-removed-link-name]")
+    ?.textContent?.replaceAll("\u00a0", " ") ??
   // The body's first line (the time sits beside it, B-1015).
   el?.querySelector("div.flex-1 p:not(time p)")?.textContent?.split("\n")[0];
 const nameIn = (kind: string) => shownName(row(kind));

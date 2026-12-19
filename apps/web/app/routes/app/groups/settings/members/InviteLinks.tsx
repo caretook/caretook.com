@@ -18,6 +18,7 @@ import {
   Message,
   Notice,
   Sheet,
+  useHelp,
 } from "~/components/ui";
 import { accountUrls } from "~/lib/auth/accountUrls";
 import { checkSessionNow } from "~/lib/auth/session";
@@ -38,7 +39,7 @@ import {
   linkStatusLine,
   shareLinkText,
 } from "./linkRules";
-import { RoleHelp } from "./RoleHelp";
+import { RoleHelpButton, RoleHelpPanel } from "./RoleHelp";
 import { RoleOptions } from "./RoleOptions";
 import { roleAbout, roleName } from "./roleText";
 
@@ -66,6 +67,7 @@ export function CreateLinkButton({
   const limits = options.link;
   const roles = linkRoles(myRole);
   const [open, setOpen] = useState(false);
+  const roleHelp = useHelp();
   const [role, setRole] = useState("viewer");
   const fetcher = useFetcher<LinkActionResult>();
   const busy = fetcher.state !== "idle";
@@ -78,6 +80,7 @@ export function CreateLinkButton({
   if (created && result !== handled) {
     setHandled(result);
     setOpen(false);
+    roleHelp.close();
   }
 
   if (!roles.length) return null;
@@ -107,6 +110,7 @@ export function CreateLinkButton({
           isOpen
           onOpenChange={(next) => {
             setOpen(next);
+            if (!next) roleHelp.close();
             // A discarded role doesn't come back with the next open.
             if (!next) setRole("viewer");
           }}
@@ -116,22 +120,25 @@ export function CreateLinkButton({
             <input type="hidden" name="intent" value="createLink" />
             <input type="hidden" name={FOR_USER_FIELD} value={userId} />
             <p className="text-muted text-sm">{t("link.intro")}</p>
-            <div className="relative">
-              {/* Beside the label: the label is short, so the link fits on its line. */}
-              <RoleHelp className="absolute end-0 top-1.5" />
-              <Field kind="select" label={t("roleField")} help={roleAbout(role, words)} error={issue("role")}>
-                {(control) => (
-                  <select
-                    {...control}
-                    name="role"
-                    value={role}
-                    onChange={(event) => setRole(event.target.value)}
-                  >
-                    <RoleOptions roles={roles} />
-                  </select>
-                )}
-              </Field>
-            </div>
+            <Field
+              kind="select"
+              label={t("roleField")}
+              labelAside={<RoleHelpButton help={roleHelp} />}
+              help={roleAbout(role, words)}
+              error={issue("role")}
+            >
+              {(control) => (
+                <select
+                  {...control}
+                  name="role"
+                  value={role}
+                  onChange={(event) => setRole(event.target.value)}
+                >
+                  <RoleOptions roles={roles} />
+                </select>
+              )}
+            </Field>
+            <RoleHelpPanel help={roleHelp} />
             <Field
               kind="input"
               label={t("link.days")}

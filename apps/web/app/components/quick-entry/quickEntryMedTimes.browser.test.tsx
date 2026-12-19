@@ -10,6 +10,7 @@ import { addDays, dayInZone, zonedInstant } from "@caretook/data/domain";
 import { nothingAtThatTime, nothingLeftToday, passRoundId } from "@caretook/data/schema";
 import { runActions } from "~/lib/assistant/quickEntry.sync";
 import { clearUndo } from "~/lib/medications/passUndo";
+import { plain } from "~/routes/app/groups/medications/medicationWorld";
 import * as timeline from "~/routes/app/groups/timeline/timelineWithBox";
 import { TIMELINE_URL } from "~/routes/app/groups/timeline/timelineWorld";
 import { passRepeatText } from "./quickEntryCards";
@@ -84,7 +85,7 @@ describe("a med time's card counts what Save writes", () => {
   const DUE_BUTTON = "Suggestions, a med time is due";
   const typeUntil = async (line: string, text: string) => {
     await userEvent.fill(box(), line);
-    await waitUntil(() => cards().some((c) => c.textContent?.includes(text)), `a card with "${text}"`);
+    await waitUntil(() => cards().some((c) => plain(c)?.includes(text)), `a card with "${text}"`);
   };
   const member = (name: string, passId: string) =>
     fx.medication({ name, schedule: { type: "scheduled", slots: [{ passId }] } });

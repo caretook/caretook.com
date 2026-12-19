@@ -30,7 +30,7 @@ export type ConditionStatus = (typeof CONDITION_STATUSES)[number];
 
 export const CONDITION_LIMITS = { name: 200, note: 300 } as const;
 
-/** The years a "since" may name (the database checks the same range). */
+/** The years a "since" or an end may name (the database checks the same range). */
 export const CONDITION_SINCE_YEARS = { min: 1900, max: 2100 } as const;
 
 const timestampColumn = (name: string) =>
@@ -50,6 +50,9 @@ export const recipientConditionSchema = pgTable(
     // Roughly since when: a year, or a month (1-12) and a year.
     sinceYear: integer("since_year"),
     sinceMonth: integer("since_month"),
+    // Roughly when it ended, the same way: only on a resolved one.
+    endYear: integer("end_year"),
+    endMonth: integer("end_month"),
     // "Diet-controlled".
     note: text("note"),
     // Who diagnosed it: a provider in the same group (NO ACTION, like
@@ -81,6 +84,14 @@ export const recipientConditionSchema = pgTable(
     check(
       "recipient_condition_since_month_check",
       sql`${t.sinceMonth} IS NULL OR (${t.sinceYear} IS NOT NULL AND ${t.sinceMonth} BETWEEN 1 AND 12)`,
+    ),
+    check(
+      "recipient_condition_end_year_check",
+      sql`${t.endYear} IS NULL OR (${t.status} = 'resolved' AND ${t.endYear} BETWEEN ${sql.raw(String(CONDITION_SINCE_YEARS.min))} AND ${sql.raw(String(CONDITION_SINCE_YEARS.max))})`,
+    ),
+    check(
+      "recipient_condition_end_month_check",
+      sql`${t.endMonth} IS NULL OR (${t.endYear} IS NOT NULL AND ${t.endMonth} BETWEEN 1 AND 12)`,
     ),
   ],
 );

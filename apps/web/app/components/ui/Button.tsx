@@ -4,7 +4,7 @@ import type { LinkProps } from "react-router";
 import type { ButtonLook, ButtonSize } from "./buttonClass";
 
 import { Link } from "react-router";
-import { buttonClass } from "./buttonClass";
+import { buttonClass, TEXT_ICON } from "./buttonClass";
 import { COUNT_BADGE } from "./styles";
 
 type Look = Pick<ButtonLook, "variant" | "size" | "shape" | "block"> & {
@@ -87,7 +87,6 @@ type AsAnchor = Look &
 
 export type ButtonProps = AsButton | AsLink | AsAnchor;
 
-const TEXT_ICON: Record<ButtonSize, string> = { lg: "size-5", md: "size-4", sm: "size-4", xs: "size-3.5" };
 const ONLY_ICON: Record<ButtonSize, string> = { lg: "size-6", md: "size-6", sm: "size-4", xs: "size-3.5" };
 
 /**

@@ -105,11 +105,30 @@ export const lastAnswersQuery = (groupId: string, before: Date, dosesFrom: Date)
 /**
  * The group's medication change entries from `from` on, deleted ones too:
  * deleting the timeline line doesn't undo the change. No end: schedule history
- * undoes every change later than the day it reads.
+ * undoes every change later than the day it reads. And from before `from`, the
+ * last stop of each medication (not deleted) stopped with no stop date: only
+ * that entry says it was ever taken. The same rows as the server's
+ * `timelineEntryService.scheduleChanges`.
  */
 export const scheduleChangesQuery = (groupId: string, from: string | Date): LocalQuery => ({
-  sql: `SELECT * FROM timeline_entry
-        WHERE group_id = ? AND kind = 'medicationChange' AND occurred_at >= ?
+  sql: `SELECT e.* FROM timeline_entry e
+        WHERE e.group_id = ? AND e.kind = 'medicationChange' AND e.occurred_at >= ?
+        UNION ALL
+        SELECT e.* FROM timeline_entry e
+        WHERE e.id IN (
+          SELECT id FROM (
+            SELECT s.id, s.occurred_at, ROW_NUMBER() OVER (
+                PARTITION BY json_extract(s.details, '$.medicationId') ORDER BY s.occurred_at DESC, s.id DESC
+              ) AS nth
+            FROM timeline_entry s
+            WHERE s.group_id = ? AND s.kind = 'medicationChange'
+              AND json_extract(s.details, '$.change') = 'stopped'
+              AND json_extract(s.details, '$.medicationId') IN (
+                SELECT m.id FROM medication m
+                WHERE m.group_id = ? AND m.deleted_at IS NULL
+                  AND m.status <> 'current' AND m.stopped_on IS NULL)
+          )
+          WHERE nth = 1 AND occurred_at < ?)
         ORDER BY occurred_at, id`,
-  params: [groupId, toLocalTimestamp(from)],
+  params: [groupId, toLocalTimestamp(from), groupId, groupId, toLocalTimestamp(from)],
 });

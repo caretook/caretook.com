@@ -35,6 +35,7 @@ import {
   pageAction,
   pickerChip,
   pickProvider,
+  plain,
   SEEDED_CURRENT,
   SHEET,
   showFormTab,
@@ -56,7 +57,7 @@ import { addDays, clockText, dayInZone, zonedInstant } from "@caretook/data/doma
 import { textOf } from "~/lib/i18n/text";
 import { activeWords } from "~/lib/i18n/useWords";
 import { medicationStatus as STATUS_LABELS } from "@caretook/data/labels/medications";
-import { medications } from "@caretook/data/i18n";
+import { common, medications } from "@caretook/data/i18n";
 import { changeText, STARTED_MOVE_METADATA, stoppedText } from "@caretook/data/schema";
 
 // Adding, editing, stopping, restarting and deleting a medication
@@ -277,8 +278,15 @@ describe("adding", () => {
       () => FORM()?.textContent?.includes("Times are in Springfield, IL time") ?? false,
       "the zone note",
     );
-    await userEvent.click(await found(() => FORM()?.querySelector("[data-add-time]")));
+    // The add button is bordered with a +, and gets a rule above it once there is a row to divide from.
+    const add = await found(() => FORM()?.querySelector<HTMLElement>("[data-add-time]"));
+    const ruleAbove = () => getComputedStyle(add.parentElement as HTMLElement).borderTopWidth;
+    expect(add.querySelector("svg")).not.toBeNull();
+    expect(getComputedStyle(add).borderTopColor).not.toBe("rgba(0, 0, 0, 0)");
+    expect(ruleAbove()).toBe("0px");
+    await userEvent.click(add);
     await waitUntil(() => times().length === 1, "the new row");
+    expect(ruleAbove()).not.toBe("0px");
     expect(times()[0]?.value).toBe(currentHourTime("Asia/Tokyo"));
     await userEvent.click(await found(() => FORM()?.querySelector("[data-add-time]")));
     await waitUntil(() => times().length === 2, "two times");
@@ -342,7 +350,7 @@ describe("adding", () => {
     await userEvent.dblClick(submit());
 
     const id = await savedOpens(device, "Sertraline");
-    await expect.poll(() => document.querySelector("main h1")?.textContent).toBe("Sertraline 25 mg");
+    await expect.poll(() => plain(document.querySelector("main h1"))).toBe("Sertraline 25 mg");
     expect(pageBack()).toEqual({ label: "Medications", href: LIST });
     const [made] = await device.query<{ id: string; schedule: string; prescriber: string; type: string }>(
       "SELECT m.id, m.schedule, p.name AS prescriber, p.type FROM medication m JOIN provider p ON p.id = m.prescriber_id WHERE m.name = 'Sertraline'",
@@ -375,6 +383,9 @@ describe("editing", () => {
   test("Edit on the page opens the sheet filled in, with the status; a refill edit goes back to the page and writes no change entry; a dose change writes one Changed entry, newest first; Started on is editable (B-2503): an earlier day moves the Started entry to its start, flagged so the server's own move stands; clearing it puts the entry back at the add", async () => {
     const device = await open(medicationUrl(LOSARTAN.id));
     await openEdit(device);
+    // The title keeps the number with its unit (B-2928); the field has what's stored.
+    expect(SHEET()?.querySelector("h2")?.textContent).toBe("Edit Losartan 25\u00a0mg");
+    expect(field("strength")?.value).toBe("25 mg");
     expect(field("name")?.value).toBe("Losartan");
     expect(field("dose")?.value).toBe("1 tablet");
     expect(scheduleType("scheduled").checked).toBe(true);
@@ -429,6 +440,56 @@ describe("editing", () => {
     await device.settle();
     expect(await startedOn(device, LOSARTAN.id)).toBeNull();
     expect(await startedAt(device, LOSARTAN.id)).toBe(at(daysAgo(3, 9)));
+  });
+
+  test("a half-typed Started on or Last filled (on a hidden tab, which opens) saves nothing: the date says so, takes focus and keeps the typed part; clearing one and finishing the other saves", async () => {
+    const dates = async () =>
+      (
+        await device.query<{ started_on: string | null; last_filled_on: string | null }>(
+          "SELECT started_on, last_filled_on FROM medication WHERE id = ?",
+          [LOSARTAN.id],
+        )
+      )[0];
+    const stored = { started_on: "2027-05-20", last_filled_on: "2027-06-01" };
+    const device = await open(medicationUrl(LOSARTAN.id), {
+      fixtures: [world(), { ...LOSARTAN, row: { ...LOSARTAN.row, ...stored } }, LOSARTAN_STARTED],
+    });
+    expect(await dates()).toEqual(stored);
+    const refused = async (name: string) => {
+      await userEvent.click(submit());
+      await expect.poll(() => errorOf(name)).toBe(textOf(common)("kit.dayUnfinished"));
+      await expect.poll(() => document.activeElement).toBe(field(name));
+      expect(field(name)?.validity.badInput).toBe(true);
+      await device.settle();
+      expect(SHEET()).not.toBeNull();
+      expect(await dates()).toEqual(stored);
+      expect(await device.queued()).toEqual([]);
+    };
+    await openEdit(device);
+
+    // Last filled's month deleted, then saved from another tab.
+    await showFormTab("Refills");
+    (await found(() => field("lastFilledOn"))).focus();
+    await userEvent.keyboard("{Backspace}");
+    await showFormTab("Essentials");
+    await refused("lastFilledOn");
+    expect(openFormTab()).toBe("Refills");
+    expect(formTabMarker("Refills")).toBe("error");
+    // The rest deleted too: the browser sends no input event for it.
+    await userEvent.keyboard("{ArrowRight}{Backspace}{ArrowRight}{Backspace}");
+    await expect.poll(() => errorOf("lastFilledOn")).toBeNull();
+    await expect.poll(() => formTabMarker("Refills")).not.toBe("error");
+
+    await showFormTab("Essentials");
+    (await found(() => field("startedOn"))).focus();
+    await userEvent.keyboard("{Backspace}");
+    await refused("startedOn");
+    await userEvent.keyboard("04");
+    await expect.poll(() => errorOf("startedOn")).toBeNull();
+    await userEvent.click(submit());
+    await expect.poll(() => !SHEET() && device.location()).toBe(medicationUrl(LOSARTAN.id));
+    await device.settle();
+    expect(await dates()).toEqual({ started_on: "2027-04-20", last_filled_on: null });
   });
 });
 
@@ -567,6 +628,12 @@ const stopDay = () => {
   const help = document.getElementById(input?.getAttribute("aria-describedby") ?? "");
   return { value: input?.value, help: help?.textContent === textOf(medications)("status.stopDayHint") };
 };
+/** The open stop dialog's date field's error, if it has one. */
+const stopDayError = () => {
+  const ids = OPEN_DIALOG()?.querySelector('input[name="stoppedOn"]')?.getAttribute("aria-describedby");
+  const id = ids?.split(" ").find((x) => x.endsWith("-error"));
+  return id ? (document.getElementById(id)?.textContent?.trim() ?? null) : null;
+};
 
 describe("the status actions", () => {
   test("Discontinue marks only the reason required (B-801), with today filled in, and needs a reason; with one and a note the page says so, its entry tops the history, and the list moves it down", async () => {
@@ -668,6 +735,53 @@ describe("the status actions", () => {
       .poll(() => document.querySelector("[data-medication-stopped]")?.textContent)
       .toBe(stoppedText({ status: "completed", stoppedOn: null, stopReason: null }));
     expect(await medication(device, LOSARTAN.id)).toMatchObject({ status: "completed", stopped_on: null });
+  });
+
+  test("a half-typed stop date is asked for, not stored as unknown, in both stop dialogs: the date says so, takes focus and keeps the typed part; clearing or finishing it clears the error", async () => {
+    const device = await open(medicationUrl(LOSARTAN.id));
+    const input = () =>
+      found(() => OPEN_DIALOG()?.querySelector<HTMLInputElement>('input[name="stoppedOn"]'));
+    const refused = async (action: string) => {
+      await userEvent.click(await found(() => dialogButton(action)));
+      await expect.poll(() => stopDayError()).toBe(textOf(common)("kit.dayUnfinished"));
+      const date = await input();
+      expect(document.activeElement).toBe(date);
+      expect(date.validity.badInput).toBe(true);
+      await device.settle();
+      expect(await medication(device, LOSARTAN.id)).toMatchObject({ status: "current" });
+    };
+
+    // Today with its month deleted.
+    await pageAction(TITLE, "Discontinue…");
+    await waitUntil(() => !!OPEN_DIALOG()?.querySelector("[data-discontinue-form]"), "the dialog");
+    await userEvent.click(
+      await found(() =>
+        OPEN_DIALOG()?.querySelector<HTMLInputElement>('input[name="stopReason"][value="sideEffects"]'),
+      ),
+    );
+    (await input()).focus();
+    await userEvent.keyboard("{Backspace}");
+    await refused("Discontinue");
+    // The rest deleted too: the browser sends no input event for it.
+    await userEvent.keyboard("{ArrowRight}{Backspace}{ArrowRight}{Backspace}");
+    await expect.poll(() => stopDayError()).toBe(null);
+    await userEvent.click(await found(() => dialogButton("Cancel")));
+    await waitUntil(() => !OPEN_DIALOG(), "the dialog to close");
+
+    // Only a month typed, then the day and year.
+    await pageAction(TITLE, "Mark completed");
+    await userEvent.clear(await input());
+    (await input()).focus();
+    await userEvent.keyboard("06");
+    await refused("Mark completed");
+    await userEvent.keyboard("{ArrowRight}082027");
+    await expect.poll(() => stopDayError()).toBe(null);
+    await userEvent.click(await found(() => dialogButton("Mark completed")));
+    await expect.poll(badge).toBe(STATUS_LABELS.completed);
+    expect(await medication(device, LOSARTAN.id)).toMatchObject({
+      status: "completed",
+      stopped_on: "2027-06-08",
+    });
   });
 });
 

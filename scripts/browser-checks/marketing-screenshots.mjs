@@ -639,7 +639,7 @@ const STAGES = {
       allergy(),
     ],
     ready: async (page) => {
-      await page.locator("main h1", { hasText: /^Metformin 500 mg$/ }).waitFor({ timeout: 45_000 });
+      await page.locator("main h1", { hasText: /^Metformin 500\smg$/ }).waitFor({ timeout: 45_000 });
       await page.locator("main", { hasText: "Penicillin" }).waitFor({ timeout: 30_000 });
     },
   },

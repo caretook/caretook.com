@@ -291,12 +291,17 @@ The demo moves from `staging` to `main` with B-2549, which missed the launch. Th
 
 ## Production watch
 
-`.github/workflows/watch.yml` runs every 15 minutes: it fetches the front page and `/api/cron/health` and fails the run when either is not 200. It is `exit 0` with "watch not set up" until its environment has `APP_URL`.
+Two watches fetch the front page and `/api/cron/health`, and alert when either is not 200:
 
-1. **Environment:** in GitHub, make `production-watch` (Settings → Environments): deployment branch `main` only, **no** required reviewer (the `production` reviewer would hold every run).
-2. **Secrets** in it: `APP_URL` (production's value) and `HEALTH_SECRET` (`openssl rand -base64 32`). Set the same `HEALTH_SECRET` in Vercel's Production environment, and redeploy. Without it the endpoint answers 503.
-3. **Alerts:** GitHub emails a failed run, only to the account that last changed the schedule. Runs can start several minutes late.
-4. **Reading a failure:** the log prints the status and, on a 503, only the failing check names: `job:<name>:stale` (the job has not succeeded lately: outbox and calendar 10 minutes, files 26 hours), `job:<name>:failed` (its last run failed), `server-errors` (10 or more in 15 minutes), `failed-mail` (mail failed for good in 30 minutes), `slot:missing`, `slot:inactive`, `slot:lag` (the `powersync` replication slot is absent, idle or 256 MB behind). A 401 means a wrong secret; a 503 with no names means Vercel has no `HEALTH_SECRET`.
+- **The watch:** `scripts/deploy/watch/production-watch.mjs`, every 15 minutes by a timer on a machine of ours, off GitHub. A failure is tried again after a minute, then emailed through Resend: one email when it starts, a reminder every 4 hours while it lasts, one when it recovers. An unsent email goes with the next run. It says nothing when the machine itself has no network.
+- **The fallback:** `.github/workflows/watch.yml`, about every 6 hours, for when that machine is offline or Resend is down. GitHub delays and drops scheduled runs, so count on no exact time. The health check looks back only 15 minutes for server errors and 30 for failed mail, so the fallback misses most of those.
+
+1. **Secret:** `HEALTH_SECRET` (`openssl rand -base64 32`), the same value in Vercel's Production environment (then redeploy; without it the endpoint answers 503), in the fallback's environment and in the watch's settings file. A new value goes in all three.
+2. **The watch:** set up the machine by [its README](../scripts/deploy/watch/README.md): one settings file only its account can read, with a Resend key of its own that can only send, then the launchd or systemd timer.
+3. **The fallback:** in GitHub, make the environment `production-watch` (Settings → Environments): deployment branch `main` only, **no** required reviewer (the `production` reviewer would hold every run), with the secrets `APP_URL` (production's value) and `HEALTH_SECRET`. Until it has `APP_URL` the run is `exit 0` with "watch not set up". GitHub emails a failed run only to the account that last changed the schedule.
+4. **Test one failure and its recovery:** on the machine, just after a run, `node ~/.caretook-watch/production-watch.mjs --test-failure`. It sends production nothing: one `[Test]` email says it is failing, and the next run, within 15 minutes, sends one `[Test]` recovery. Never test by breaking production or its secret.
+5. **Is it running?** On macOS `tail ~/.caretook-watch/watch.log`, on Linux `journalctl --user -u caretook-production-watch`: a line every 15 minutes, `healthy` or what failed. Nothing alerts when the machine stops; only the fallback still watches then.
+6. **Reading a failure:** the email, or the fallback's log, gives the status and, on a 503, only the failing check names: `job:<name>:stale` (the job has not succeeded lately: outbox and calendar 10 minutes, files 26 hours), `job:<name>:failed` (its last run failed), `server-errors` (10 or more in 15 minutes), `failed-mail` (mail failed for good in 30 minutes), `slot:missing`, `slot:inactive`, `slot:lag` (the `powersync` replication slot is absent, idle or 256 MB behind). A 401 means a wrong secret; a 503 with no names means Vercel has no `HEALTH_SECRET`.
 
 ## Documents storage
 

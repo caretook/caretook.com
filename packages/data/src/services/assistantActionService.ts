@@ -482,7 +482,13 @@ const saysTheSame = (
  * dose already there (`logged`). The same answer saying something different is
  * a real extra dose: it still names the slot, so its own retry is a repeat, on
  * a random id, as is a new dose after an Undo left the id on a deleted row.
- * Null for no slot (as needed, or off schedule): the dose stays as it came.
+ * Null for no slot (as needed, unknown, or off schedule): the dose stays as it came.
+ * A stopped medication's is the slot it had on the dose's day
+ * (`scheduleHistory`); none on a day it wasn't taken, from its stop day on, so
+ * a dose then is never read as a repeat of the last one before it. Nor has it
+ * one on an interval counted from when given: its rounds hang on the doses
+ * already there, so an older dose logged after a newer one would be read as a
+ * repeat of it and lost.
  * The id's lock is taken before the doses are read and held to the end of the
  * transaction, so two simultaneous calls make one dose.
  */
@@ -494,7 +500,8 @@ const scheduledDose = async (
   action: Extract<AssistantAction, { type: "logDose" }>,
 ): Promise<{ logged: string } | { id: string; named: SlotName } | null | AppError> => {
   const { groupId, timeZone, usedDoseIds } = setting;
-  if (medication.schedule.type === "asNeeded") return null;
+  // Checked here, not by finding no slot: a day before the change to either still has the old schedule's.
+  if (medication.schedule.type === "asNeeded" || medication.schedule.type === "unknown") return null;
   const when = new Date(action.occurredAt);
   const filter = { groupId: { type: "eq" as const, value: groupId } };
   // Every row: a page stops at 100, deleted passes counted (B-987).
@@ -520,6 +527,15 @@ const scheduledDose = async (
     { groupId, from: feed.changesFrom.toISOString() },
   );
   if (isError(changes)) return changes;
+  const stopped = medication.status !== "current";
+  if (stopped) {
+    const history = scheduleHistory({ medication, passes: passes.data, changes, timeZone });
+    // The days `dueDoses` reads.
+    const to = startOfDay(addDays(today, 2), timeZone);
+    const rules = history.intervalsBetween(feed.answersBefore.getTime(), to.getTime()).map((s) => s.rule);
+    const fromGiven = [schedule, ...rules].some((s) => s.type === "interval" && s.from === "given");
+    if (fromGiven || !history.takenOn(today)) return null;
+  }
   const lastAnswers = await lastAnswersOf(ctx, tx, groupId, dueMedications, passes.data, feed);
   if (isError(lastAnswers)) return lastAnswers;
   const slotsWith = (doses: readonly DueDose[]) => {
@@ -531,6 +547,7 @@ const scheduledDose = async (
       changes,
       now: when,
       timeZone,
+      withStopped: stopped,
     });
     return { ...due, matched: due.matched.filter((s) => s.medication.id === medication.id) };
   };

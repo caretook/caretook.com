@@ -18,6 +18,7 @@ const STAYS = {
     "medications/doseSchedule.ts",
     "medications/dueDoses.ts",
     "medications/duePasses.ts",
+    "medications/firstDoses.ts",
     "medications/intervalSlots.ts",
     "medications/medicationDisplay.ts",
     "medications/scheduleHistory.ts",

@@ -268,18 +268,22 @@ export const MEDICATION_ROUTES: DeviceRoute[] = [
 
 // --- DOM helpers (medications.mjs's selectors) -------------------------------
 
+/** An element's text, a number's no-break space before its unit read as a space. */
+export const plain = (el: Element | null | undefined) => el?.textContent?.replaceAll("\u00a0", " ").trim();
+
 /** The names in one of the list's lists. */
 export const listNames = (label: string) =>
   [...document.querySelectorAll<HTMLElement>(`main ul[aria-label="${label}"] [data-medication-name]`)].map(
-    (n) => n.textContent?.trim(),
+    plain,
   );
 
 /** One field of a list row (`summary`, `reason`, `stopped`), by the start of its name. */
 export const rowText = (name: string, field: string) =>
-  [...document.querySelectorAll<HTMLElement>("main li[data-medication-id]")]
-    .find((li) => li.querySelector("[data-medication-name]")?.textContent?.trim().startsWith(name))
-    ?.querySelector(`[data-medication-${field}]`)
-    ?.textContent?.trim() ?? null;
+  plain(
+    [...document.querySelectorAll<HTMLElement>("main li[data-medication-id]")]
+      .find((li) => plain(li.querySelector("[data-medication-name]"))?.startsWith(name))
+      ?.querySelector(`[data-medication-${field}]`),
+  ) ?? null;
 
 export const NOTES = () => document.querySelector<HTMLElement>("main .ProseMirror");
 
@@ -289,11 +293,11 @@ const headerDetails = () => {
   if (!details) return null;
   const copy = details.cloneNode(true) as HTMLElement;
   copy.querySelectorAll("[data-quick-tags], [data-tag-chips]").forEach((t) => t.remove());
-  return copy.textContent.trim();
+  return plain(copy);
 };
 /** A medication's page as the DOM has it. */
 export const medPage = () => ({
-  h1: document.querySelector<HTMLElement>("main h1")?.textContent?.trim(),
+  h1: plain(document.querySelector("main h1")),
   badge:
     document.querySelector<HTMLElement>('main header [data-region="title"] .badge')?.textContent?.trim() ??
     null,
@@ -302,7 +306,7 @@ export const medPage = () => ({
   rows: Object.fromEntries(
     [...document.querySelectorAll<HTMLElement>("main [data-detail]")].map((r) => [
       r.dataset.detail ?? "",
-      r.querySelector("dd")?.textContent?.trim(),
+      plain(r.querySelector("dd")),
     ]),
   ) as Record<string, string | undefined>,
   providers: [...document.querySelectorAll<HTMLElement>("main li[data-medication-provider]")].map((li) => [
@@ -316,7 +320,7 @@ export const medPage = () => ({
   ].map((li) => ({
     id: li.dataset.entryId,
     kind: li.dataset.kind,
-    text: li.querySelector("[data-entry-text]")?.textContent?.trim(),
+    text: plain(li.querySelector("[data-entry-text]")),
   })),
   notes: NOTES()?.textContent ?? null,
   editable: NOTES()?.getAttribute("contenteditable") ?? null,
@@ -328,7 +332,7 @@ export const historyTexts = () =>
     ...document.querySelectorAll<HTMLElement>(
       "main [data-medication-history] li[data-entry-id] [data-entry-text]",
     ),
-  ].map((t) => t.textContent?.trim());
+  ].map(plain);
 
 export const SHEET = () => document.querySelector<HTMLElement>("[role=dialog]");
 export const FORM = () => document.querySelector<HTMLFormElement>("[role=dialog] [data-medication-form]");

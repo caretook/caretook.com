@@ -11,6 +11,7 @@ import { GO_TO_AHEAD } from "~/components/quick-entry/quickEntryCopy";
 import { clearUndo } from "~/lib/medications/passUndo";
 import { runActions } from "~/lib/assistant/quickEntry.sync";
 import * as entryRoute from "../entry/route";
+import { plain } from "../medications/medicationWorld";
 import { chips as withChips } from "../providers/providerWorld";
 import * as editSheet from "./edit/route";
 import * as newDose from "./new-dose/route";
@@ -67,7 +68,7 @@ const open = (options: Parameters<typeof renderWithDevice>[0] = {}) =>
 const box = () => page.getByRole("textbox", { name: "What happened?" });
 const cards = () => [...document.querySelectorAll<HTMLElement>("[data-quick-card]")];
 const cardKinds = () => cards().map((c) => c.dataset.quickCard);
-const cardWith = (text: string) => cards().find((c) => c.textContent?.includes(text))!;
+const cardWith = (text: string) => cards().find((c) => plain(c)?.includes(text))!;
 const saveButton = () => document.querySelector<HTMLButtonElement>("[data-quick-entry] button[type=submit]");
 /** What the box says: "Saved 3 entries" (on its Undo line) or a refusal. */
 const status = () =>
@@ -213,8 +214,8 @@ describe("the box and its cards", () => {
     const device = await open();
     await expect.element(box()).toBeVisible();
     await type("bp 130/85 hr 72, gave metformin, pain 4 left knee", ["vital", "dose", "symptom"]);
-    expect(cardWith("BP 130/85").textContent).toContain("HR 72 bpm");
-    expect(cardWith("Metformin 500 mg").textContent).toContain("Given 1 tablet");
+    expect(plain(cardWith("BP 130/85"))).toContain("HR 72 bpm");
+    expect(plain(cardWith("Metformin 500 mg"))).toContain("Given 1 tablet");
     expect(cardWith("Pain 4").textContent).toContain("left knee");
     expect(saveButton()?.textContent).toBe("Save all 3");
 
@@ -303,9 +304,9 @@ describe("the box and its cards", () => {
     );
     const device = await open();
     await type("temp 37.5");
-    expect(cards()[0]?.querySelector("[data-quick-title]")?.textContent).toBe("Temp 37.5 °C");
+    expect(plain(cards()[0]?.querySelector("[data-quick-title]"))).toBe("Temp 37.5 °C");
     await userEvent.fill(box(), "temp 99.5f");
-    await waitUntil(() => cards()[0]?.querySelector("[data-quick-title]")?.textContent === "Temp 37.5 °C");
+    await waitUntil(() => plain(cards()[0]?.querySelector("[data-quick-title]")) === "Temp 37.5 °C");
     await userEvent.click(await found(saveButton));
     await expect.poll(status).toBe("Saved 1 entry");
     const [row] = await device.query<{ details: string }>(

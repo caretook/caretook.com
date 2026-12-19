@@ -4,6 +4,7 @@ import { Link } from "react-router";
 import { Highlight } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useGroup } from "~/lib/app-shell/group";
+import { keepUnits } from "~/lib/core/keepUnits";
 import { useMedicationLinkState } from "~/lib/medications/medicationOrigin";
 import { entryMedication, medicationLabel } from "~/lib/medications/medicationEntries";
 import type { ParsedSearch } from "@caretook/data/domain";
@@ -51,12 +52,14 @@ export function MedicationHeading({
   if (standalone)
     return (
       <p className={`font-semibold break-words ${className}`} data-medication-entry data-pass-moved>
-        <Highlight text={what} ranges={search ? highlightRanges(what, search) : undefined} />
+        <Highlight text={keepUnits(what)} ranges={search ? highlightRanges(what, search) : undefined} />
       </p>
     );
   const medication = entryMedication(entry);
   const label = medicationLabel(medication);
-  const shown = <Highlight text={label} ranges={search ? highlightRanges(label, search) : undefined} />;
+  const shown = (
+    <Highlight text={keepUnits(label)} ranges={search ? highlightRanges(label, search) : undefined} />
+  );
   return (
     <p className={`font-semibold break-words ${className}`} data-medication-entry>
       {medication && !medication.deletedAt && !easyRole && !rowOpens ? (
@@ -71,7 +74,7 @@ export function MedicationHeading({
       ) : (
         <span className={medication?.deletedAt ? "text-faint" : undefined}>{shown}</span>
       )}
-      <span className="font-normal">: {what}</span>
+      <span className="font-normal">: {keepUnits(what)}</span>
     </p>
   );
 }
