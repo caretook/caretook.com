@@ -12,8 +12,7 @@ import { readRows } from "~/lib/timeline/timeline.sync";
 import { getSync } from "~/lib/sync";
 
 /**
- * Deleting a whole round, the same from the timeline's ⋯ menu and the pass
- * sheet: no confirm, every live dose of the round read from the local
+ * Deleting a whole round, from its row's ⋯ menu: no confirm, every live dose of the round read from the local
  * database (`passLogDosesQuery`, so a tag or search filter hiding some of
  * them changes nothing) and soft-deleted at once (`removeDoses`, a local
  * write), then the action recorded ("Morning log deleted") with Undo, which
