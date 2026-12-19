@@ -4,7 +4,7 @@ import type { ToolContext } from "../registry";
 import { isError, newError, providerService, recipientConditionService } from "@caretook/data";
 import { z } from "zod";
 import { linkTo, profilePath } from "../links";
-import { defineTool, WRITE_ANNOTATIONS } from "../registry";
+import { defineTool, OVERWRITE_ANNOTATIONS } from "../registry";
 import { asMember } from "./shared";
 
 // remove_condition and set_condition_providers: a member's assistant deletes
@@ -45,7 +45,7 @@ export const removeCondition = defineTool({
     "Delete a condition entered by mistake: it leaves the care recipient's profile (its history stays). For one that is over, use resolve_condition instead. Use a condition's id from recipient_profile. Always ask the member first and call only after they say yes.",
   scope: "readWrite",
   input: z.object({ conditionId: conditionIdInput }),
-  annotations: { ...WRITE_ANNOTATIONS, destructiveHint: true },
+  annotations: OVERWRITE_ANNOTATIONS,
   handler: async ({ conditionId }, ctx) => {
     const condition = await conditionInGroup(ctx, conditionId);
     if (isError(condition)) return condition;
@@ -71,7 +71,7 @@ export const setConditionProviders = defineTool({
       .max(PROVIDERS_MAX)
       .describe("Every provider who manages it, by id from list_providers; [] for none."),
   }),
-  annotations: WRITE_ANNOTATIONS,
+  annotations: OVERWRITE_ANNOTATIONS,
   handler: async ({ conditionId, providerIds }, ctx) => {
     const condition = await conditionInGroup(ctx, conditionId);
     if (isError(condition)) return condition;

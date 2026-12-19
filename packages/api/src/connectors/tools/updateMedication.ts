@@ -21,7 +21,7 @@ import {
 } from "@caretook/data";
 import { z } from "zod";
 import { linkTo, medicationPath } from "../links";
-import { defineTool, WRITE_ANNOTATIONS } from "../registry";
+import { defineTool, OVERWRITE_ANNOTATIONS } from "../registry";
 import { scheduleInput, toStoredSchedule } from "./scheduleInput";
 import { asMember } from "./shared";
 
@@ -126,7 +126,7 @@ export const updateMedication = defineTool({
     "Change a medication's details (name, strength, form, dose, directions, what it's for, type, start day, prescriber, pharmacy) or its status: stop it (completed or discontinued, with the day it stopped and, for discontinued, why) or restart it (current). Use a medication's id from list_medications (includePast for stopped ones). What you leave out stays; null clears an optional one; give at least one change. prescriberId and pharmacyId are ids from list_providers. A new schedule (schedule: as needed, scheduled by med time or clock time, or every few hours, as add_medication takes it) may change here, from now on; refills and Rx number change only in the app. Ask the member before calling.",
   scope: "readWrite",
   input,
-  annotations: WRITE_ANNOTATIONS,
+  annotations: OVERWRITE_ANNOTATIONS,
   handler: async (args, ctx) => {
     const patch: MedicationUpdateInput = {};
     for (const field of FIELDS) if (args[field] !== undefined) Object.assign(patch, { [field]: args[field] });

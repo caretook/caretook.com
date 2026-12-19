@@ -12,7 +12,7 @@ import {
 } from "@caretook/data";
 import { z } from "zod";
 import { linkTo, profilePath } from "../links";
-import { defineTool, WRITE_ANNOTATIONS } from "../registry";
+import { defineTool, OVERWRITE_ANNOTATIONS, WRITE_ANNOTATIONS } from "../registry";
 import { allergyWords } from "./recipientProfile";
 import { asMember, loadGroup } from "./shared";
 import { idSuffix } from "./textIds";
@@ -59,7 +59,7 @@ export const updateRecipientProfile = defineTool({
       .optional()
       .describe("fullCode (full code), dnr or dnrPolst (DNR with a POLST form). Empty clears it."),
   }),
-  annotations: WRITE_ANNOTATIONS,
+  annotations: OVERWRITE_ANNOTATIONS,
   handler: async (args, ctx) => {
     if (args.preferredName === undefined && args.codeStatus === undefined)
       return nothingToChange("preferredName, codeStatus");
@@ -121,7 +121,7 @@ export const updateAllergy = defineTool({
     reaction: reactionInput.optional().describe("What happens. Empty clears it."),
     severity: severityInput.optional(),
   }),
-  annotations: WRITE_ANNOTATIONS,
+  annotations: OVERWRITE_ANNOTATIONS,
   handler: async ({ allergyId, ...patch }, ctx) => {
     if (Object.values(patch).every((v) => v === undefined))
       return nothingToChange("substance, reaction, severity");
@@ -145,7 +145,7 @@ export const removeAllergy = defineTool({
     "Remove an allergy from the care recipient's profile. Use an allergy's id from recipient_profile. It leaves the profile (the app keeps its history). Always ask the member first, naming the allergy.",
   scope: "readWrite",
   input: z.object({ allergyId: allergyIdInput }),
-  annotations: { ...WRITE_ANNOTATIONS, destructiveHint: true },
+  annotations: OVERWRITE_ANNOTATIONS,
   handler: async ({ allergyId }, ctx) => {
     const allergy = await allergyInGroup(ctx, allergyId);
     if (isError(allergy)) return allergy;
