@@ -91,8 +91,8 @@ import type { NoteMention, NoteSectionLine } from "../domain/live-notes/noteYjs"
 // the device's `runActions` (lib/assistant/quickEntry.sync.ts), for a
 // member's own AI assistant through /mcp. The whole batch is checked first
 // (the action schemas, no future time on a past-only kind against the
-// server's clock, the writer role, live and current medications, live
-// providers, a pass's doses planned with `givenInBatch`),
+// server's clock, the writer role, live medications not stopped by the
+// dose's day, live providers, a pass's doses planned with `givenInBatch`),
 // then written in ONE transaction through the services, which check
 // everything again. A refusal anywhere writes nothing and names the action
 // (`meta.index`; null when it's the whole batch). Entries and todos are the
@@ -269,18 +269,33 @@ const dueMedicationsOf = (medications: readonly DueMedication[]): DueMedication[
     .filter(isDueFeedMedication)
     .map((m) => ({ ...m, createdAt: m.createdAt ? toIso(m.createdAt) : null }));
 
-/** A medication the member can see in the group, live and current, or why not. */
-const currentMedication = async (ctx: ServiceContext, tx: Tx, groupId: string, id: string) => {
+/**
+ * The medication a dose at `occurredAt` is of: one the member can see in the
+ * group, live, and current or not yet stopped on the dose's day in the
+ * recipient's zone; or why not. A stopped one takes doses up to and including
+ * the day it stopped, or, when that isn't known, on any day before today.
+ */
+const doseMedication = async (
+  ctx: ServiceContext,
+  tx: Tx,
+  { groupId, timeZone, now }: Setting,
+  id: string,
+  occurredAt: string,
+) => {
   const medication = await medicationModel.getById(id, { ...ctx, tx });
   if (isError(medication)) return medication;
   if (!medication || medication.groupId !== groupId)
     return newError({ code: "assistantActionService:medicationGone" });
-  if (medication.status !== "current")
-    return newError({
-      code: "assistantActionService:medicationStopped",
-      message: `${medication.name} isn't current. Restart it in the app to log doses of it.`,
-    });
-  return medication;
+  if (medication.status === "current") return medication;
+  const { name, stoppedOn } = medication;
+  const day = dayInZone(new Date(occurredAt), timeZone);
+  if (stoppedOn ? day <= stoppedOn : day < dayInZone(now, timeZone)) return medication;
+  return newError({
+    code: "assistantActionService:medicationStopped",
+    message: stoppedOn
+      ? `${name} stopped on ${stoppedOn}. Doses can be logged up to that day.`
+      : `${name} has stopped. Only doses from before today can be logged.`,
+  });
 };
 
 /**
@@ -805,7 +820,7 @@ const planAction = async (
   }
 
   if (action.type === "logDose") {
-    const medication = await currentMedication(ctx, tx, groupId, action.medicationId);
+    const medication = await doseMedication(ctx, tx, setting, action.medicationId, content.data.occurredAt);
     if (isError(medication)) return medication;
     if (content.data.kind !== "dose")
       return invalid("assistantActionService:invalid", [{ path: ["type"], message: "Not a dose." }]);

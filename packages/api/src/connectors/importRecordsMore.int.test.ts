@@ -3,14 +3,16 @@ import {
   carePeriodService,
   careRecipientDetailsService,
   medicationPassService,
+  medicationService,
   timelineEntryService,
 } from "@caretook/data";
+import { timeInZone } from "@caretook/data/domain";
 import { describe, expect, it } from "vitest";
 import { createGroup, createUser, ok } from "../../../data/test/fixtures";
 import { callTool, connectAssistant, enablePasswordSignIn, mcpHandler, textOf } from "./testing";
 
-// import_records' vitals, symptoms, outside contacts, care periods and Med
-// times through /mcp: each is added by its own tool, a contact (which has no
+// import_records' vitals, symptoms, doses, outside contacts, care periods and
+// Med times through /mcp: each is added by its own tool, a contact (which has no
 // table) is known by its key like the rest, and the records that came without
 // a date are listed. All data is fictional.
 
@@ -38,6 +40,11 @@ const world = async (role: "owner" | "caretaker") => {
   return {
     owner,
     group,
+    logDose: async (args: Record<string, unknown>) => {
+      const result = await callTool(handler, writer.tokens.access_token, "log_dose", args);
+      expect(result.isError, textOf(result)).toBeFalsy();
+      return (result.structuredContent.entryIds as string[])[0]!;
+    },
     importRecords: async (records: Record<string, unknown>[]) => {
       const result = await callTool(handler, writer.tokens.access_token, "import_records", { records });
       expect(result.isError, textOf(result)).toBeFalsy();
@@ -57,7 +64,7 @@ const contact = { kind: "outsideContact", externalId: "1", name: "Rosa Example",
 
 // Each test runs a whole OAuth dance (scrypt hashes): past the 5 s default under load.
 describe(
-  "import_records: vitals, symptoms, contacts, care periods and Med times",
+  "import_records: vitals, symptoms, doses, contacts, care periods and Med times",
   { timeout: 30_000 },
   () => {
     it("adds each by its own tool, and a re-run answers with the same ids, a deleted one marked", async () => {
@@ -147,6 +154,53 @@ describe(
       expect(res.lines).toContain(
         'Dated today, since they had no date (check with the member): records[2] note "7", records[5] symptom "s"',
       );
+    });
+
+    it("adds a stopped medication's old dose once, and finds a dose log_dose already logged", async () => {
+      const w = await world("owner");
+      const [oldAt, recentAt] = [daysAgo(365), daysAgo(1)];
+      const stopped = ok(
+        await medicationService.create(w.owner.ctx, {
+          groupId: w.group.id,
+          name: "Atenolol",
+          schedule: { type: "asNeeded" },
+          status: "completed",
+        }),
+      )!;
+      // A slot at the dose's own minute, so it's on that day's schedule at any hour the tests run.
+      const current = ok(
+        await medicationService.create(
+          w.owner.ctx,
+          {
+            groupId: w.group.id,
+            name: "Lisinopril",
+            schedule: {
+              type: "scheduled",
+              slots: [{ time: timeInZone(new Date(recentAt), "America/Los_Angeles") }],
+            },
+          },
+          { changedAt: daysAgo(5) },
+        ),
+      )!;
+      const loggedId = await w.logDose({ medicationId: current.id, status: "given", occurredAt: recentAt });
+
+      const records = [
+        { kind: "dose", externalId: "1", medicationId: stopped.id, status: "given", occurredAt: oldAt },
+        { kind: "dose", externalId: "2", medicationId: current.id, status: "given", occurredAt: recentAt },
+      ];
+      const first = await w.importRecords(records);
+      expect(first.answers.map((a) => a.outcome)).toEqual(["added", "alreadyThere"]);
+      expect(first.answers[1]!.id).toBe(loggedId);
+      const again = await w.importRecords(records);
+      expect(again.answers.map((a) => [a.outcome, a.id])).toEqual(
+        first.answers.map((a) => ["alreadyThere", a.id]),
+      );
+
+      const doses = (await w.entries()).filter((e) => e.kind === "dose");
+      expect(doses.map((e) => e.id).sort()).toEqual([first.answers[0]!.id, loggedId].sort());
+      const old = doses.find((e) => e.id === first.answers[0]!.id)!;
+      expect(old.via).toBe("Test Importer");
+      expect(new Date(old.occurredAt).toISOString()).toBe(oldAt);
     });
   },
 );

@@ -206,6 +206,7 @@ const carryOut = async (
             }),
           }
         : { entryIds: ids }),
+      ...(res.alreadyLogged.length ? { alreadyThere: true } : {}),
       url,
       via: ctx.clientName,
     },
@@ -273,7 +274,7 @@ const medicationNames = (ctx: ToolContext, medicationId: string) => async () => 
 export const logDose = defineTool({
   name: "log_dose",
   title: "Log a medication dose",
-  description: `Record one dose of a current medication as ${DOSE_STATUSES.join(", ")}, with an optional amount ("1 tablet") and note. Use a medication's id from the medication list. A dose near a scheduled time counts for that slot: repeating the same status, amount and note adds nothing, while a different amount or note records a separate dose. A given dose is still logged when its slot was already given, its as-needed maximum for the day is reached or its least gap hasn't passed; the answer says so on the line after the first (and in warnings): tell the member. To mark a whole med time given, use give_pass instead. Ask the member before calling.`,
+  description: `Record one dose of a current medication, or an old dose of a stopped one, as ${DOSE_STATUSES.join(", ")}, with an optional amount ("1 tablet") and note. Use a medication's id from the medication list. A stopped medication takes doses up to the day it stopped, or any past day when that isn't known. A dose near a scheduled time counts for that slot: repeating the same status, amount and note adds nothing, while a different amount or note records a separate dose. A given dose is still logged when its slot was already given, its as-needed maximum for the day is reached or its least gap hasn't passed; the answer says so on the line after the first (and in warnings): tell the member. To mark a whole med time given, use give_pass instead. Ask the member before calling.`,
   scope: "readWrite",
   input: z.object({
     ...shapeOf(logDoseActionZSchema),
