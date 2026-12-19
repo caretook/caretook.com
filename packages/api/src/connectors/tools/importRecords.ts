@@ -361,6 +361,38 @@ const linkedInput = (
 
 type MedicationArgs = Parameters<typeof withStandInTimes>[0];
 
+type IdOf = (kind: ConnectorImportKind, externalId: string) => string | undefined;
+
+/** Whether a kind's tool takes the link's field or leaves it out. */
+const isOptional = (kind: Kind, { field }: LinkField) =>
+  (objectInput(KINDS[kind].tool).shape as Record<string, z.ZodType>)[field]!.safeParse(undefined).success;
+
+/** A record's input with only the links whose records are there. */
+const withFoundLinks = (item: Item, idOf: IdOf) => ({
+  ...(item.input as Record<string, unknown>),
+  ...Object.fromEntries(
+    (item.given ?? []).map(({ link, externalIds }) => {
+      const ids = externalIds.flatMap((externalId) => idOf(link.names, externalId) ?? []);
+      return [link.field, link.list ? ids : ids[0]];
+    }),
+  ),
+});
+
+/**
+ * A trial's try of a record whose missing links (`unlinked`, its refusal) may
+ * all still come: its tool runs without them, where it can, and a fault of
+ * the record's own refuses it. With none it is not imported yet. What the
+ * tool wrote goes with the error's savepoint.
+ */
+const tryUnlinked = async (item: Item, unlinked: AppError, idOf: IdOf, ctx: ToolContext) => {
+  const missing = (item.given ?? []).filter(({ link, externalIds }) =>
+    externalIds.some((externalId) => idOf(link.names, externalId) === undefined),
+  );
+  if (!missing.every(({ link }) => isOptional(item.kind, link))) return unlinked;
+  const out = await KINDS[item.kind].tool.handler(withFoundLinks(item, idOf), ctx);
+  return isError(out) ? out : unlinked;
+};
+
 /**
  * A trial's try of a medication. It names its med times by name, which only its
  * tool looks up, so a missing one is found by running the tool. When every
@@ -373,19 +405,12 @@ const tryMedication = async (
   item: Item,
   input: unknown,
   unlinked: AppError | undefined,
-  idOf: (kind: ConnectorImportKind, externalId: string) => string | undefined,
+  idOf: IdOf,
   medTimeInCall: (name: string) => boolean,
   ctx: ToolContext,
 ) => {
-  let args = input as MedicationArgs;
-  if (unlinked) {
-    // Its links are single and optional: only those found.
-    const found = (item.given ?? []).map(({ link, externalIds }) => [
-      link.field,
-      idOf(link.names, externalIds[0]!),
-    ]);
-    args = { ...(item.input as MedicationArgs), ...(Object.fromEntries(found) as object) };
-  }
+  // Its links are all optional.
+  const args = (unlinked ? withFoundLinks(item, idOf) : input) as MedicationArgs;
   let out = await addMedication.handler(args, ctx);
   const missing = isError(out) ? missingMedTimesOf(out) : [];
   const unnamed = isError(out) && missing.length ? out : undefined;
@@ -500,7 +525,7 @@ const onImportId = (error: AppError): AppError => {
 export const importRecords = defineTool({
   name: "import_records",
   title: "Import records",
-  description: `Add up to ${IMPORT_RECORDS_MAX} records in one call, of mixed kinds: ${IMPORT_KINDS.map((k) => `${k} (as ${KINDS[k].tool.name})`).join(", ")}. Use it to move a care document or a list into Caretook. Records in one call can name each other, in any order. Where a field takes a Caretook id, the same field ending in ExternalId takes your own externalId instead, from this call or an earlier one: prescriberExternalId for prescriberId, providerExternalIds for providerIds. A med time goes by its name. A record naming one that isn't there is refused. Over several calls, send what others name first: providers (practices first), med times, conditions, medications, events, then everything else. The first call that adds something answers with an importId: send it in every later call of the same import, so they count as one, of at most ${CONNECTOR_IMPORT_RECORDS_MAX} added records. Give the date the source has. If it has none, leave it out and never guess: a timeline entry is then dated today and listed in the answer, so the member can check it, and a stopped medication's stop date stays unknown. An event needs a date. Each record has its kind, your own externalId for it and that tool's arguments, checked and added exactly as that tool would. A record whose externalId (of its kind) this care group already has is not added again: it answers "already there" with the record's id, so running the same import again, after a stop or to be sure, adds nothing twice. Each record gets its own answer, one line each, in order: added (with its id), already there (with its id), or refused with the reasons; a refused one doesn't stop the rest, so fix and send only those. A dose taken for one already logged is listed at the end, to check with the member. A dose added with a warning is listed with it: tell the member. With dryRun true the call is a trial: it checks everything the same way and answers for each record whether it would be added, is already there or would be refused, and adds nothing. A trial keeps nothing for the next call, so a record naming one from an earlier trial answers "names a record not imported yet", which is no refusal: it can be added once that one is. Before a large import, offer the member a trial and go over its answers with them. Ask the member before calling.`,
+  description: `Add up to ${IMPORT_RECORDS_MAX} records in one call, of mixed kinds: ${IMPORT_KINDS.map((k) => `${k} (as ${KINDS[k].tool.name})`).join(", ")}. Use it to move a care document or a list into Caretook. Records in one call can name each other, in any order. Where a field takes a Caretook id, the same field ending in ExternalId takes your own externalId instead, from this call or an earlier one: prescriberExternalId for prescriberId, providerExternalIds for providerIds. A med time goes by its name. A record naming one that isn't there is refused. Over several calls, send what others name first: providers (practices first), med times, conditions, medications, events, then everything else. The first call that adds something answers with an importId: send it in every later call of the same import, so they count as one, of at most ${CONNECTOR_IMPORT_RECORDS_MAX} added records. undo_import takes back what an import added, for ${CONNECTOR_IMPORT_UNDO_DAYS} days from its first call. Give the date the source has. If it has none, leave it out and never guess: a timeline entry is then dated today and listed in the answer, so the member can check it, and a stopped medication's stop date stays unknown. An event needs a date. Each record has its kind, your own externalId for it and that tool's arguments, checked and added exactly as that tool would. A record whose externalId (of its kind) this care group already has is not added again: it answers "already there" with the record's id, so running the same import again, after a stop or to be sure, adds nothing twice. Each record gets its own answer, one line each, in order: added (with its id), already there (with its id), or refused with the reasons; a refused one doesn't stop the rest, so fix and send only those. A dose taken for one already logged is listed at the end, to check with the member. A dose added with a warning is listed with it: tell the member. With dryRun true the call is a trial: it checks everything the same way and answers for each record whether it would be added, is already there or would be refused, and adds nothing. A trial keeps nothing for the next call, so a record naming one from an earlier trial answers "names a record not imported yet", which is no refusal: it can be added once that one is. Before a large import, offer the member a trial and go over its answers with them. Ask the member before calling.`,
   scope: "readWrite",
   input: z.object({
     records: z
@@ -558,7 +583,9 @@ export const importRecords = defineTool({
         const out =
           dryRun && item.kind === "medication"
             ? await tryMedication(item, input, unlinked, idOf, medTimeInCall, inTx)
-            : (unlinked ?? (await kind.tool.handler(input, inTx)));
+            : unlinked
+              ? await tryUnlinked(item, unlinked, idOf, inTx)
+              : await kind.tool.handler(input, inTx);
         if (isError(out)) {
           if (out.code === "connectorTool:notImportedYet") notYet.add(keyOf(item.kind, item.externalId));
           // A server fault fails the whole import, as it would fail the one tool call.
@@ -611,7 +638,9 @@ export const importRecords = defineTool({
           : []),
         ...(dryRun ? [] : viaLine(answers, ctx.clientName)),
         ...(imported.importId
-          ? [`importId ${imported.importId}: send it in the next call of this same import, if there is one.`]
+          ? [
+              `importId ${imported.importId}: send it in the next call of this same import, if there is one. undo_import takes the whole import back, for ${CONNECTOR_IMPORT_UNDO_DAYS} days from its first call.`,
+            ]
           : []),
       ].join("\n"),
       structured: {
