@@ -4,6 +4,7 @@ import type {
   MedicationChangeEntryDetails,
   SchedulePass,
   TimelineEntryModel,
+  UnitChoices,
 } from "@caretook/data";
 import type { ToolContext } from "../registry";
 
@@ -12,10 +13,17 @@ import {
   changeText,
   conditionChangeText,
   doseText,
+  formatReading,
   isError,
+  isKnownReading,
+  isNutritionDetails,
+  isSymptomDetails,
+  isVitalDetails,
   medicationPassService,
   medicationService,
   medicationTitle,
+  nutritionLine,
+  nutritionTitle,
   passMovedText,
   TIMELINE_ENTRY_KINDS,
   timelineEntryService,
@@ -26,6 +34,7 @@ import { zonedIso, zonedIsoOrNull } from "../time";
 import { asMember, loadGroup, loadMembers } from "./shared";
 import { tagsByRecord, tagsOf, tagsSuffix } from "./tagSupport";
 import { idSuffix, moreLines, namedIdSuffix, peopleLines } from "./textIds";
+import { unitsOf } from "./writes";
 
 /** At most this many entries a page. */
 export const TIMELINE_PAGE_MAX = 50;
@@ -126,6 +135,22 @@ const doseLine = (details: DoseDetails, medications: Map<string, string>) => {
   return `${name ? `${name}: ` : ""}${doseText(details)}${note}`;
 };
 
+/** A vital's readings, a symptom's name and severity, or what was eaten or drunk, in the member's units. */
+const measureLine = (entry: ReturnType<typeof toEntry>, units: UnitChoices | null) => {
+  const { details } = entry;
+  if (entry.kind === "symptom" && isSymptomDetails(details))
+    return details.severity == null ? details.name : `${details.name}, severity ${details.severity}/10`;
+  // The rest read in the member's units, loaded when the page has one of these.
+  if (!units) return null;
+  if (entry.kind === "vital" && isVitalDetails(details))
+    return details.readings
+      .filter(isKnownReading)
+      .map((reading) => formatReading(reading, units))
+      .join(", ");
+  if (entry.kind === "nutrition" && isNutritionDetails(details)) return nutritionLine(details, units);
+  return null;
+};
+
 /**
  * The ids of what an entry's line is about: a dose's or change's medication,
  * a changed condition, a moved med time, and each med time a schedule change
@@ -154,7 +179,12 @@ const relatedIds = (entry: ReturnType<typeof toEntry>, change: string | null, pa
   ].join("");
 };
 
-const line = (entry: ReturnType<typeof toEntry>, medications: Map<string, string>, passes: Passes) => {
+const line = (
+  entry: ReturnType<typeof toEntry>,
+  medications: Map<string, string>,
+  passes: Passes,
+  units: UnitChoices | null,
+) => {
   const change =
     entry.kind === "medicationChange" && entry.details
       ? changeLine(entry.details as MedicationChangeEntryDetails, medications, passes)
@@ -165,7 +195,11 @@ const line = (entry: ReturnType<typeof toEntry>, medications: Map<string, string
       : null;
   const dose =
     entry.kind === "dose" && entry.details ? doseLine(entry.details as DoseDetails, medications) : null;
-  const what = [entry.title, change ?? dose ?? condition, entry.text].filter(Boolean).join(": ");
+  const measure = measureLine(entry, units);
+  // A food's or drink's title, or "Food" or "Drink" when it has none.
+  const title =
+    entry.kind === "nutrition" && isNutritionDetails(entry.details) ? nutritionTitle(entry) : entry.title;
+  const what = [title, change ?? dose ?? condition ?? measure, entry.text].filter(Boolean).join(": ");
   const by = entry.author.name ? ` (${entry.author.name})` : "";
   return `- ${entry.occurredAt} ${entry.kind}${what ? ` ${what}` : ""}${by}${idSuffix(entry.id)}${relatedIds(entry, change, passes)}${tagsSuffix(entry.tags)}`;
 };
@@ -178,13 +212,14 @@ const authorsOf = async (ctx: ToolContext) => {
 
 /**
  * The group's timeline, newest first, paged (at most 50): notes, events,
- * lab results, symptoms, vitals, doses, medication changes and condition changes, with the text
- * of notes, events and lab results. Defaults to the last 90 days.
+ * lab results, symptoms, vitals, nutrition, doses, medication changes and condition changes, with
+ * the text of notes, events and lab results, and in `text` the readings, symptoms and what was
+ * eaten or drunk. Defaults to the last 90 days.
  */
 export const listTimeline = defineTool({
   name: "list_timeline",
   title: "List timeline entries",
-  description: `The care group's timeline, newest first: notes, events (appointments), lab results, symptoms, vitals, doses, medication changes and condition changes, with the text of notes, events and lab results, who wrote each and its tags. Filter by time range, kinds or author. At most ${TIMELINE_PAGE_MAX} a page; pass nextCursor back for more. Without from, the last ${TIMELINE_DEFAULT_DAYS} days.`,
+  description: `The care group's timeline, newest first: notes, events (appointments), lab results, symptoms, vitals, doses, medication changes and condition changes, with the text of notes, events and lab results, who wrote each and its tags. The text also has vitals' readings, symptoms' severity and what was eaten and drunk, in the member's units. Filter by time range, kinds or author. At most ${TIMELINE_PAGE_MAX} a page; pass nextCursor back for more. Without from, the last ${TIMELINE_DEFAULT_DAYS} days.`,
   scope: "read",
   input,
   annotations: READ_ANNOTATIONS,
@@ -236,10 +271,16 @@ export const listTimeline = defineTool({
       if (isError(found)) return found;
       passes = found.data;
     }
+    let units: UnitChoices | null = null;
+    if (entries.some((e) => e.kind === "vital" || e.kind === "nutrition")) {
+      const found = await unitsOf(ctx);
+      if (isError(found)) return found;
+      units = found;
+    }
     const text = entries.length
       ? [
           `${entries.length} entr${entries.length === 1 ? "y" : "ies"}, newest first (${loaded.timeZone}):`,
-          ...entries.map((e) => line(e, medications, passes)),
+          ...entries.map((e) => line(e, medications, passes, units)),
           ...peopleLines(
             "Written by (authorId)",
             entries.map((e) => e.author),
