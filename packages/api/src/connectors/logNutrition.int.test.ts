@@ -94,4 +94,39 @@ describe("log_nutrition", { timeout: 30_000 }, () => {
     expect(again.records.map((a) => a.outcome)).toEqual(["alreadyThere", "alreadyThere", "refused"]);
     expect((await w.entries()).map((e) => e.title).sort()).toEqual(["Toast", "Water"]);
   });
+
+  it("refuses a field of the other kind on that field, in a call whole and in an import alone", async () => {
+    const w = await world();
+    const mismatches = [
+      { field: "calories", kind: "food", item: { ...water, calories: 120 } },
+      { field: "portion", kind: "food", item: { ...water, portion: "half" } },
+      { field: "volume", kind: "drink", item: { ...soup, volume: 300 } },
+    ];
+    for (const { field, kind, item } of mismatches) {
+      const result = await w.call("log_nutrition", { items: [toast, item] });
+      expect(result.isError, field).toBe(true);
+      expect(issuesIn(result)).toEqual([`items.1.${field}`]);
+      expect(textOf(result)).toContain(kind);
+    }
+    expect(await w.entries()).toEqual([]);
+
+    const records = [toast, ...mismatches.map((m) => m.item), water].map((item, i) => ({
+      kind: "nutrition",
+      externalId: String(i),
+      ...item,
+    }));
+    const imported = await w.call("import_records", { records });
+    const answers = imported.structuredContent.records as unknown as {
+      outcome: string;
+      error?: { issues: { path: string }[] };
+    }[];
+    expect(answers.map((a) => [a.outcome, a.error?.issues.map((i) => i.path)])).toEqual([
+      ["added", undefined],
+      ["refused", ["calories"]],
+      ["refused", ["portion"]],
+      ["refused", ["volume"]],
+      ["added", undefined],
+    ]);
+    expect((await w.entries()).map((e) => e.title).sort()).toEqual(["Toast", "Water"]);
+  });
 });
