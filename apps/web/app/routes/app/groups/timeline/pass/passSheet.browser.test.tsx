@@ -14,7 +14,7 @@ import * as passSheet from "./route";
 // steps): one row on the dose filter that expands to each medication; the
 // sheet opens from the row's text with each dose, saves a status and an
 // amount together, adds a forgotten medication in the same round, and
-// deletes the whole log; viewers and a deleted log's URL land on the
+// heads each dose by its medication; viewers and a deleted log's URL land on the
 // timeline. The device never connects, so every write here is the offline
 // one too. The sheet's form rules are passSheet.test.ts's; the fold is
 // passLogs.test.ts's; the row's look is timelineStrips.browser.test.tsx's.
@@ -130,7 +130,7 @@ describe("a pass log", () => {
     );
   });
 
-  test("Add a medication logs it in the same round at once; Delete this log removes every dose in it with no confirm, and its URL is then the timeline", async () => {
+  test("Add a medication logs it in the same round at once, a double click too; a deleted log's sheet URL is the timeline", async () => {
     const device = await open();
     await openSheet(device);
     const select = SHEET()!.querySelector<HTMLSelectElement>("[data-pass-log-add] select")!;
@@ -144,13 +144,6 @@ describe("a pass log", () => {
       expect.arrayContaining([{ medicationId: QD.id, status: "given", amount: "1 tablet", live: 1 }]),
     );
 
-    await userEvent.click(await found(() => SHEET()?.querySelector<HTMLElement>("[data-pass-log-delete]")));
-    await expect.poll(() => device.location()).toBe(DOSE_URL);
-    await expect.poll(row).toBeNull();
-    const gone = await logRows(device);
-    expect(gone).toHaveLength(4);
-    expect(gone.every((d) => d.live === 0)).toBe(true);
-    expect(document.querySelector("dialog[open]")).toBeNull();
     await device.screen.unmount();
 
     // A log whose doses are all deleted: its sheet's URL is the timeline.
@@ -164,38 +157,37 @@ describe("a pass log", () => {
     expect(SHEET()).toBeNull();
   });
 
-  test("Delete this log closes the sheet; its toast's Undo brings every dose back with its details", async () => {
-    const device = await open();
-    const details = () =>
-      device.query<{ id: string; details: string; live: number }>(
-        "SELECT id, details, deleted_at IS NULL AS live FROM timeline_entry WHERE kind = 'dose' AND json_extract(details, '$.passLogId') = ? ORDER BY id",
-        [LOG],
+  test("each dose is headed by its medication's link; a note shows open, else folds, and saving it folded changes nothing", async () => {
+    const noted = {
+      ...DB,
+      row: { ...DB.row, details: String(DB.row.details).replace("{", '{"note":"Took it with food",') },
+    };
+    const device = await renderWithDevice({
+      route: ROUTES,
+      url: DOSE_URL,
+      fixtures: [LOG_PASS, QA, QB, QC, QD, DA, noted, DC],
+    });
+    const notes = () =>
+      device.query<{ id: string; note: string | null }>(
+        "SELECT id, json_extract(details, '$.note') AS note FROM timeline_entry WHERE kind = 'dose' ORDER BY id",
       );
-    const before = await details();
-    expect(before).toHaveLength(3);
+    const before = await notes();
     await openSheet(device);
-    await userEvent.click(await found(() => SHEET()?.querySelector<HTMLElement>("[data-pass-log-delete]")));
-    const toast = await found(REMOVED_TOAST);
-    expect(document.querySelector("dialog[open]")).toBeNull();
-    expect(toast.textContent).toContain("Log log deleted");
-    await expect.poll(() => device.location()).toBe(DOSE_URL);
-    await expect.poll(row).toBeNull();
-    await expect.poll(SHEET).toBeNull();
-    const gone = await details();
-    expect(gone.map((d) => d.id)).toEqual(before.map((d) => d.id));
-    expect(gone.every((d) => d.live === 0)).toBe(true);
+    const dose = (id: string) => FORM()!.querySelector<HTMLElement>(`[data-pass-dose="${id}"]`)!;
+    expect(dose(DA.id).querySelector("h3 a")?.getAttribute("href")).toContain(`/medications/${QA.id}`);
+    expect(dose(DB.id).querySelector("textarea")?.value).toBe("Took it with food");
+    expect(dose(DA.id).querySelector("textarea")).toBeNull();
+    expect(SHEET()!.querySelector("[data-pass-log-delete]")).toBeNull();
 
     await userEvent.click(
-      await found(() =>
-        [...(REMOVED_TOAST()?.querySelectorAll("button") ?? [])].find(
-          (b) => b.textContent?.trim() === "Undo",
-        ),
-      ),
+      await found(() => FORM()?.querySelector<HTMLButtonElement>('button[type="submit"]')),
     );
-    await expect.poll(rowText).toBe("Log: 2 given, 1 refused");
-    const parsed = (rows: typeof before) =>
-      rows.map((r) => ({ ...r, details: JSON.parse(r.details) as unknown }));
-    expect(parsed(await details())).toEqual(parsed(before));
+    await expect.poll(() => device.location()).toBe(DOSE_URL);
+    expect(await notes()).toEqual(before);
+
+    await openSheet(device);
+    await userEvent.click(await found(() => dose(DA.id).querySelector<HTMLElement>("[data-pass-add-note]")));
+    await expect.poll(() => document.activeElement).toBe(dose(DA.id).querySelector("textarea"));
   });
 
   test("a deleted medication in the round reads Removed medication, in the row and on the sheet", async () => {
@@ -212,11 +204,11 @@ describe("a pass log", () => {
       .poll(() => [...row()!.querySelectorAll("[data-pass-log-doses] li")].map((li) => li.textContent))
       .toContain("Removed medication: Refused");
     await openSheet(device);
-    const legends = [...FORM()!.querySelectorAll("fieldset[data-pass-dose] legend")].map(
-      (l) => l.textContent,
-    );
-    expect(legends).toContain("Removed medication");
-    expect(legends.some((l) => l?.includes("(removed)"))).toBe(false);
+    const headings = [...FORM()!.querySelectorAll("fieldset[data-pass-dose] h3")];
+    const removed = headings.find((h) => h.textContent === "Removed medication");
+    expect(removed).toBeDefined();
+    expect(removed?.querySelector("a")).toBeNull();
+    expect(headings.some((h) => h.textContent?.includes("(removed)"))).toBe(false);
   });
 
   test("a viewer sees the row but no sheet link; the sheet's URL is the timeline, filters kept", async () => {

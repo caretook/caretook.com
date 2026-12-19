@@ -3,7 +3,7 @@ import type { PassLogDose } from "~/routes/app/groups/timeline/pass/PassLogForm"
 
 import { useEffect, useLayoutEffect } from "react";
 import { createRoutesStub, useLoaderData, useLocation, useNavigate } from "react-router";
-import { beforeEach, describe, expect, test } from "vitest";
+import { beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 
@@ -12,10 +12,16 @@ import { PassLogForm } from "~/routes/app/groups/timeline/pass/PassLogForm";
 import { found } from "../../../test/found";
 import { Sheet } from "./index";
 
+// The stub has no group route; a dose's medication heading asks only for these.
+vi.mock("~/lib/app-shell/group", async (original) => ({
+  ...(await original()),
+  useGroup: () => ({ id: "group", easyRole: false }),
+}));
+
 // A refused action that isn't the submitted form's own (B-631): the pass log's
-// Add a medication shows its error outside its small form, and a delete runs
-// from a confirm. Back must still ask before losing the edits; what succeeded
-// still leaves without asking. The real form, over a stub action.
+// Add a medication shows its error outside its small form. Back must still ask
+// before losing the edits; what succeeded still leaves without asking. The
+// real form, over a stub action.
 
 const FIRST = "00000000-0000-4000-8000-000000000001";
 const SECOND = "00000000-0000-4000-8000-000000000002";
@@ -24,7 +30,7 @@ const REFUSAL = "Fictional refusal.";
 const dose = (id: string, medicationId: string, medicationName: string): PassLogDose => ({
   id,
   occurredAt: "2026-03-02T09:00:00.000Z",
-  medicationName,
+  medication: { id: medicationId, name: medicationName, type: null, stopped: false, removed: false },
   details: { medicationId, status: "given", amount: "1 tablet" },
 });
 const CHOICES = [
@@ -56,7 +62,6 @@ async function stubAction({ request }: { request: Request }) {
     const added = dose(SECOND, "med-b", "Fictional B");
     doses = addsFirst ? [added, ...doses] : [...doses, added];
   }
-  if (intent === "delete") doses = [];
   return { ok: true };
 }
 
@@ -114,9 +119,6 @@ const edit = async () => {
 const asked = () => document.querySelector("dialog[open]") !== null;
 const pressBack = () => document.querySelector<HTMLElement>("[data-back]")?.click();
 const add = () => userEvent.click(page.getByRole("button", { name: "Add", exact: true }));
-const deleteLog = async () => {
-  await userEvent.click(page.getByRole("button", { name: "Delete this log" }));
-};
 const refusalShown = () => expect.element(page.getByRole("alert").getByText(REFUSAL)).toBeVisible();
 
 async function backAsksAndKeeps() {
@@ -153,15 +155,6 @@ describe("a refused action outside the submitted form", () => {
     // A second refusal in the same words is a new alert.
     expect(document.querySelector('[role="alert"]')).not.toBe(first);
     expect(first?.isConnected).toBe(false);
-    await backAsksAndKeeps();
-  });
-
-  test("Back after a delete refused from its confirm asks and keeps the edits", async () => {
-    refused = new Set(["delete"]);
-    await openSheet();
-    await edit();
-    await deleteLog();
-    await refusalShown();
     await backAsksAndKeeps();
   });
 });
@@ -211,15 +204,6 @@ describe("what succeeded leaves without asking", () => {
     await openSheet();
     await edit();
     await userEvent.click(page.getByRole("button", { name: "Save changes" }));
-    await expect.poll(() => where).toBe("/");
-    await expect.poll(() => document.querySelector('[data-sheet="overlay"]')).toBeNull();
-    expect(asked()).toBe(false);
-  });
-
-  test("a successful delete", async () => {
-    await openSheet();
-    await edit();
-    await deleteLog();
     await expect.poll(() => where).toBe("/");
     await expect.poll(() => document.querySelector('[data-sheet="overlay"]')).toBeNull();
     expect(asked()).toBe(false);

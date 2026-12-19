@@ -6,7 +6,7 @@ import type { EntryRow } from "~/lib/timeline/timeline.sync";
 
 import { useEffect, useMemo } from "react";
 import { redirect, useLocation } from "react-router";
-import { MEDICATION_TYPES } from "@caretook/data/domain";
+import { namedMedication } from "~/components/medications";
 import { EntryPeople } from "~/components/members/people";
 import { QuickTags } from "~/components/tags";
 import { timelineForms } from "@caretook/data/i18n";
@@ -17,7 +17,7 @@ import { appUrls } from "~/lib/app-shell/appUrls";
 import { EntryFiles } from "../../entry/EntryFiles";
 import { changedPrior, recordEdit } from "~/lib/app-shell/editUndo";
 import { sessionContext } from "~/lib/auth/session";
-import { medicationIdOf, medicationLabel } from "~/lib/medications/medicationEntries";
+import { medicationIdOf } from "~/lib/medications/medicationEntries";
 import { useLiveQuery } from "~/lib/sync";
 import { medicationQuery, updateDose } from "~/lib/medications/medications.sync";
 import {
@@ -66,22 +66,6 @@ export async function clientLoader({ request, params, context }: Route.ClientLoa
     : [];
   // Read only by the Dose sheet.
   return { ...decision.sheet, medication: namedMedication(medicationRow) };
-}
-
-/** A dose's medication as its sheet names it; `row` is missing when it isn't on the device. */
-function namedMedication(row: MedicationRow | undefined): NamedMedication {
-  const removed = !!row?.deleted_at;
-  return {
-    id: row?.id ?? null,
-    name: medicationLabel(
-      row?.name || removed
-        ? { name: row?.name ?? "", strength: row?.strength ?? null, deletedAt: row?.deleted_at }
-        : null,
-    ),
-    type: MEDICATION_TYPES.find((type) => type === row?.type) ?? null,
-    stopped: row?.status === "completed" || row?.status === "discontinued",
-    removed,
-  };
 }
 
 /** The same local write as before sheets had URLs; live queries show it, and PowerSync uploads it. */
