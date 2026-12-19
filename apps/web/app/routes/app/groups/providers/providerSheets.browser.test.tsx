@@ -214,7 +214,11 @@ describe("adding a provider", () => {
     await showTab("Essentials");
     for (let i = 0; i < 5; i++) await addPhone();
     await expect.poll(() => FORM()?.querySelectorAll('[name="phoneNumber"]').length).toBe(6);
-    expect(formButton("Add a phone number")?.disabled).toBe(true);
+    const add = formButton("Add a phone number")!;
+    expect(add.disabled).toBe(true);
+    expect(add.querySelector("svg")).not.toBeNull();
+    expect(parseFloat(getComputedStyle(add).borderTopWidth)).toBeGreaterThan(0);
+    expect(add.parentElement!.textContent).toContain("6");
 
     // A seventh row, as an old or tampered form would send it.
     const li = document.createElement("li");

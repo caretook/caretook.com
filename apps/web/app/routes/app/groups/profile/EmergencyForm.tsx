@@ -9,10 +9,10 @@ import type {
 
 import { careText, profilePages } from "@caretook/data/i18n";
 import { CONTACT_LIMITS, DETAILS_LIMITS, PROVIDER_LIMITS } from "@caretook/data/schema";
-import { ArrowDown, ArrowUp, ListPlus, Plus, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ListPlus, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useFetcher } from "react-router";
-import { Button, ChoiceGroup, EmptyState, Field, IconButton } from "~/components/ui";
+import { ADD_ROW_LOOK, AddRow, Button, ChoiceGroup, EmptyState, Field, IconButton } from "~/components/ui";
 import {
   addableMembers,
   draftName,
@@ -252,24 +252,24 @@ export function EmergencyForm({
             {withoutPhone}
           </p>
         )}
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            variant="ghost"
-            size="sm"
-            icon={Plus}
-            disabled={outsideFull}
-            onClick={addOutside}
-            data-focus="add"
-            data-add-outside=""
-          >
-            {t("emergency.addOutside")}
-          </Button>
-          {outsideFull && (
-            <span className="text-muted text-sm">
-              {t("emergency.outsideMost", { limit: DETAILS_LIMITS.outsideContacts })}
-            </span>
-          )}
-        </div>
+        <AddRow ruled={draft.entries.length > 0}>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              {...ADD_ROW_LOOK}
+              disabled={outsideFull}
+              onClick={addOutside}
+              data-focus="add"
+              data-add-outside=""
+            >
+              {t("emergency.addOutside")}
+            </Button>
+            {outsideFull && (
+              <span className="text-muted text-sm">
+                {t("emergency.outsideMost", { limit: DETAILS_LIMITS.outsideContacts })}
+              </span>
+            )}
+          </div>
+        </AddRow>
       </div>
 
       {primaryOptions.length > 1 && (
