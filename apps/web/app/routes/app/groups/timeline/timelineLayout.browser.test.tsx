@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { at, fx, TEST_USER } from "../../../../../test/fixtures";
-import { found, stopsMoving, waitUntil } from "../../../../../test/found";
+import { found, stopsMoving, TEST_NOW, waitUntil } from "../../../../../test/found";
 import { cacheSettings } from "~/lib/app-shell/me";
 import { applyLanguage } from "~/lib/i18n/language";
 import {
@@ -239,7 +239,7 @@ describe("a narrow phone", () => {
       authorAvatars: "show",
       units: { temperature: "f", weight: "lb", glucose: "mmol/L", volume: "fl oz", energy: "kJ" },
     });
-    const ago = (m: number) => at(new Date(Date.now() - m * 60_000));
+    const ago = (m: number) => at(new Date(TEST_NOW - m * 60_000));
     const pressure = { type: "bloodPressure", systolic: 188, diastolic: 112 } as const;
     const glucose = { type: "bloodGlucose", value: 412 } as const;
     const pulse = { type: "heartRate", value: 128 } as const;
@@ -291,8 +291,8 @@ describe("a narrow phone", () => {
       await width(375);
       expect(faults(), `${where}, 375`).toEqual([]);
       for (const li of rows().filter((row) => row.querySelector("div.flex ul"))) {
-        const first = box(li.querySelector("ul > li")!);
-        expect(Math.abs(first.bottom - box(li.querySelector("time")!).bottom), where).toBeLessThan(12);
+        const [first, time] = [box(li.querySelector("ul > li")!), box(li.querySelector("time")!)];
+        expect(Math.abs(first.bottom - time.bottom), where).toBeLessThan(12);
       }
     };
     await check("Condensed");
