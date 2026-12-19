@@ -52,6 +52,9 @@ export default {
         none: "No hay tareas pendientes para vincular",
       },
     },
+    labResults: {
+      title: "Resultados",
+    },
     share: {
       label: "Compartir",
       copied: "Enlace copiado",

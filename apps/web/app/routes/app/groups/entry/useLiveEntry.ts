@@ -1,5 +1,5 @@
 import type * as Y from "yjs";
-import type { TimelineEntryKind } from "@caretook/data/schema";
+import type { TimelineEntryDetails, TimelineEntryKind } from "@caretook/data/schema";
 import type { SeriesEditChange, SeriesScope } from "@caretook/data/series";
 import type { ActionResult } from "~/lib/core/api";
 import type { Schedule } from "~/lib/appointments/entrySchedule";
@@ -55,6 +55,8 @@ export type LiveEntry = {
     endsAt: string | null;
     allDay: boolean;
     place: string | null;
+    /** A vital's readings, a report's values; null while it's a draft. */
+    details: TimelineEntryDetails | null;
     /** An event's cancel: when, by whom (the server's record) and why. */
     cancelledAt: string | null;
     cancelledBy: string | null;
@@ -755,6 +757,7 @@ export function useLiveEntry(data: EntryPageData, groupId: string, text = ""): L
     endsAt: live ? (live.endsAt ?? null) : draftSchedule.endsAt,
     allDay: live ? !!live.allDay : draftSchedule.allDay,
     place: live ? (live.place ?? null) : draftPlace,
+    details: live?.details ?? null,
     cancelledAt: live?.cancelledAt ?? null,
     cancelledBy: live?.cancelledBy ?? null,
     cancelReason: live?.cancelReason ?? null,
