@@ -1,6 +1,6 @@
 import type { AppError } from "@caretook/data";
 import type { StaffPushKind } from "@caretook/data/domain";
-import type { PushResult } from "./webPush";
+import type { PushFailure, PushResult } from "./webPush";
 
 import { isError, logError, newError, pushSubscriptionService } from "@caretook/data";
 import { isDemoEnv } from "@caretook/data/deployedEnvs";
@@ -12,7 +12,7 @@ import {
   staffPushWindow,
 } from "@caretook/data/domain";
 import { staffCan } from "@caretook/data/schema";
-import { pushKeys, sendPush } from "./webPush";
+import { pushFailureCause, pushKeys, sendPush } from "./webPush";
 
 // Tells staff devices of new problem reports and invite requests, a step of
 // the calendar cron. It looks for what is new instead of being told by the
@@ -21,14 +21,14 @@ import { pushKeys, sendPush } from "./webPush";
 
 export type StaffPushSweepResult = { sent: number; gone: number; failed: number };
 
-/** "403 x2, no answer x1": what the failed sends were answered. Status codes only. */
-const answersOf = (failures: readonly { status?: number }[]) => {
+/** "403 x2, timeout x1": why the sends failed, by status or reason. */
+const causesOf = (failures: readonly PushFailure[]) => {
   const counts = new Map<string, number>();
-  for (const { status } of failures) {
-    const answer = status === undefined ? "no answer" : String(status);
-    counts.set(answer, (counts.get(answer) ?? 0) + 1);
+  for (const failure of failures) {
+    const cause = pushFailureCause(failure);
+    counts.set(cause, (counts.get(cause) ?? 0) + 1);
   }
-  return [...counts].map(([answer, count]) => `${answer} x${count}`).join(", ");
+  return [...counts].map(([cause, count]) => `${cause} x${count}`).join(", ");
 };
 
 /**
@@ -81,7 +81,7 @@ export const sweepStaffPush = async ({
   const failures = done.flatMap(({ answer }) => (answer.result === "failed" ? [answer] : []));
   if (failures.length > 0) {
     logError(
-      `staff push: ${failures.length} of ${done.length} sends failed (${answersOf(failures)})`,
+      `staff push: ${failures.length} of ${done.length} sends failed (${causesOf(failures)})`,
       newError({ code: "notify:send" }),
     );
   }

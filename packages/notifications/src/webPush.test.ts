@@ -1,9 +1,28 @@
+import { createECDH, randomBytes } from "node:crypto";
+import { once } from "node:events";
+import { createServer, type AddressInfo, type Socket } from "node:net";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { generateVAPIDKeys } from "web-push";
 import { pushKeys, sendPush } from "./webPush";
 
 const keys = { publicKey: "test-public", privateKey: "test-private" };
 const device = { endpoint: "https://push.example.com/device-1", p256dh: "test-p256dh", auth: "test-auth" };
 const message = { title: "Caretook", body: "A test", path: "/admin", tag: "test" };
+
+/** A made-up device on this machine, with keys web-push accepts. */
+const localDevice = (port: number) => ({
+  endpoint: `https://127.0.0.1:${port}/device-1`,
+  p256dh: createECDH("prime256v1").generateKeys("base64url"),
+  auth: randomBytes(16).toString("base64url"),
+});
+
+/** A server that takes connections and never says a word. */
+const silentServer = async () => {
+  const server = createServer();
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  return { server, port: (server.address() as AddressInfo).port };
+};
 
 const sends = () => vi.fn(() => Promise.resolve({ statusCode: 201 }));
 const failsWith = (error: Error) => vi.fn(() => Promise.reject(error));
@@ -40,7 +59,7 @@ describe("sendPush", () => {
         TTL: 86400,
         urgency: "high",
         topic: "test",
-        timeout: 10000,
+        agent: expect.anything() as unknown,
         vapidDetails: { subject: "https://app.example.com", ...keys },
       },
     );
@@ -63,7 +82,10 @@ describe("sendPush", () => {
     vi.stubEnv("MAIL_SENDER", "carrier-pigeon");
     const send = sends();
 
-    await expect(sendPush(device, message, { keys, send })).resolves.toEqual({ result: "failed" });
+    await expect(sendPush(device, message, { keys, send })).resolves.toEqual({
+      result: "failed",
+      reason: "config",
+    });
     expect(send).not.toHaveBeenCalled();
   });
 
@@ -82,10 +104,45 @@ describe("sendPush", () => {
     });
   });
 
-  it("fails on a network error, which has no status", async () => {
-    const send = failsWith(new Error("Socket timeout"));
+  it("calls a malformed push key config", async () => {
+    const { server, port } = await silentServer();
+    const connected = vi.fn();
+    server.on("connection", connected);
 
-    await expect(sendPush(device, message, { keys, send })).resolves.toStrictEqual({ result: "failed" });
+    await expect(sendPush(localDevice(port), message, { keys })).resolves.toStrictEqual({
+      result: "failed",
+      reason: "config",
+    });
+    expect(connected).not.toHaveBeenCalled();
+    server.close();
+  });
+
+  it("calls a refused connection network", async () => {
+    const { server, port } = await silentServer();
+    server.close();
+    await once(server, "close");
+
+    await expect(sendPush(localDevice(port), message, { keys: generateVAPIDKeys() })).resolves.toStrictEqual({
+      result: "failed",
+      reason: "network",
+    });
+  });
+
+  it("closes the connection of a send past the deadline, and calls it timeout", async () => {
+    const { server, port } = await silentServer();
+    const connection = once(server, "connection") as Promise<[Socket]>;
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const sending = sendPush(localDevice(port), message, { keys: generateVAPIDKeys() });
+    const [socket] = await connection;
+    socket.on("error", () => {});
+    socket.resume();
+    const closed = once(socket, "close");
+
+    await vi.advanceTimersByTimeAsync(10_000);
+
+    await expect(sending).resolves.toStrictEqual({ result: "failed", reason: "timeout" });
+    await closed;
+    server.close();
   });
 
   it("fails at ten seconds when the send never settles", async () => {
@@ -96,6 +153,6 @@ describe("sendPush", () => {
     await vi.advanceTimersByTimeAsync(9_999);
     expect(settled).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1);
-    expect(settled).toHaveBeenCalledWith({ result: "failed" });
+    expect(settled).toHaveBeenCalledWith({ result: "failed", reason: "timeout" });
   });
 });

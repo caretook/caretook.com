@@ -1,8 +1,8 @@
 // What the service worker shows for a push and where a tap on it goes, pure so
-// it's unit-tested without a browser. It imports nothing, so the worker stays small.
+// it's unit-tested without a browser. It imports only a constant, so the worker stays small.
 // Pushes are for staff only, so a tap only ever opens a page under /admin.
 
-const ADMIN_PATH = "/admin";
+import { ADMIN_PATH } from "../admin/adminPath";
 
 /** Shown when a push can't be read: a browser may withdraw permission from a site that shows nothing. */
 const PLAIN_TITLE = "Caretook";

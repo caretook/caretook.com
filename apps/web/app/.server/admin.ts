@@ -9,7 +9,7 @@ import { getAuthUser } from "@caretook/auth";
 import { isError, isStaff, logError, staffCan, staffCapabilities } from "@caretook/data";
 import { getMailConfig, linkBuilder } from "@caretook/notifications";
 import { createRouterClient } from "@orpc/server";
-import { redirect } from "react-router";
+import { redirect, redirectDocument } from "react-router";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { signInUrl } from "~/lib/core/redirect";
 
@@ -40,7 +40,9 @@ export const requireStaff = async (request: Request, capability?: StaffCapabilit
   if (!authUser) throw redirect(signInUrl(request));
   if (!isStaff(authUser.roleNames) || (capability && !staffCan(authUser.roleNames, capability)))
     throw new Response("Not found", { status: 404 });
-  if (await needsTwoFactor(authUser)) throw redirect(appUrls.settings("account"));
+  // A full page load: a tapped notification reuses a window by the address it was loaded at, so one
+  // loaded at /admin must not come to show the app.
+  if (await needsTwoFactor(authUser)) throw redirectDocument(appUrls.settings("account"));
   return {
     authUser,
     api: apiFor(authUser, request.headers),

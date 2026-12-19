@@ -92,8 +92,12 @@ async function openAdmin(path: string) {
   try {
     // Focus first: a browser allows it only shortly after the tap, and the page may load slowly.
     return await (await open.focus()).navigate(path);
-  } catch {
-    // The window closed meanwhile, or the browser refused.
+  } catch (error) {
+    // The window closed meanwhile, or the browser refused. The name only: a message may hold an address.
+    console.warn(
+      "A tapped notification couldn't reuse the open window",
+      error instanceof Error ? error.name : "unknown",
+    );
     return worker.clients.openWindow(path);
   }
 }
