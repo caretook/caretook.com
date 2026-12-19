@@ -6,6 +6,7 @@ import { useId, useState } from "react";
 import { clockText } from "@caretook/data/domain";
 import { listWords, medications } from "@caretook/data/i18n";
 import { Badge, Button, Chevron, Collapse, Message, STATUS_TONE, TITLE_SECTION } from "~/components/ui";
+import { keepUnits } from "~/lib/core/keepUnits";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { ActionsColumn } from "./ActionsColumn";
@@ -93,7 +94,7 @@ export function PassCard({
           <p className="text-muted text-sm" data-pass-summary>
             {logged ??
               listWords(
-                pass.slots.map((s) => medicationTitle(s.medication)),
+                pass.slots.map((s) => keepUnits(medicationTitle(s.medication))),
                 words,
               )}
           </p>

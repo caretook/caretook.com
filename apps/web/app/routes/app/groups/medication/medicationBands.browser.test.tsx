@@ -91,12 +91,15 @@ describe("the medication page's bands", () => {
       }
     }
     for (const [left, right] of [
+      ["type", "dose"],
       ["last-filled", "quantity"],
       ["refills-left", "rx-number"],
     ] as const) {
       expect(box(right).top).toBeCloseTo(box(left).top, 0);
       expect(box(right).left - box(left).right).toBeCloseTo(12, 0);
     }
+    // The short facts first, so none sits alone beside a wide one's gap.
+    expect(box("started").top).toBeLessThan(box("schedule").top);
     const directions = fact("directions")?.querySelector("dd");
     const full = fact("directions")?.parentElement?.getBoundingClientRect().width ?? 0;
     expect(box("directions").width).toBeCloseTo(full, 0);

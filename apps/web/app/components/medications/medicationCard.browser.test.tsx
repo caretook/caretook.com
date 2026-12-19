@@ -14,6 +14,7 @@ import {
   MEDICATION_ROUTES,
   medicationUrl,
   OXYBUTYNIN,
+  plain,
   world,
 } from "~/routes/app/groups/medications/medicationWorld";
 import * as provider from "~/routes/app/groups/provider/route";
@@ -44,7 +45,7 @@ const nameOf = (row: HTMLElement) => row.querySelector<HTMLElement>("[data-medic
 
 /** What the card shows, wherever it is. */
 const shown = (row: HTMLElement) => ({
-  name: nameOf(row)?.textContent?.trim(),
+  name: plain(nameOf(row)),
   link: nameOf(row)?.getAttribute("href"),
   summary: row.querySelector("[data-medication-summary]")?.textContent?.trim(),
   chips: [...row.querySelectorAll("[data-tag-chip]")].map((c) => c.textContent?.trim()),
@@ -144,10 +145,10 @@ describe("the one medication card", () => {
     expect(removed.hasAttribute("data-removed")).toBe(true);
     expect(removed.querySelector("a, button")).toBeNull();
 
-    const plain = card("", "plain")!;
-    expect(nameOf(plain)?.tagName).toBe("SPAN");
-    expect(nameOf(plain)?.textContent).toBe("Lisinopril 10 mg");
-    expect(plain.querySelector("a, button")).toBeNull();
+    const bare = card("", "plain")!;
+    expect(nameOf(bare)?.tagName).toBe("SPAN");
+    expect(plain(nameOf(bare))).toBe("Lisinopril 10 mg");
+    expect(bare.querySelector("a, button")).toBeNull();
   });
 
   test("its quiet lines run the row's width under + Log, a dose's pill at their bottom right, with room by the type pill", async () => {
@@ -218,5 +219,40 @@ describe("the one medication card", () => {
     expect(line.right).toBeGreaterThan(
       row.querySelector<HTMLElement>("[data-card-actions]")!.getBoundingClientRect().left,
     );
+  });
+
+  test("in a narrow card a wrap never parts the number from its unit", async () => {
+    await renderWithDevice({
+      url: `/app/groups/${GROUP}/medications`,
+      element: (
+        <div data-narrow="">
+          <List>
+            <MedicationCard
+              medication={{ ...SHOWN, name: "Ibuprofen", strength: "600 mg" }}
+              groupId={GROUP}
+              data-medication-id="narrow"
+            />
+          </List>
+        </div>
+      ),
+    });
+    const narrow = document.querySelector<HTMLElement>("[data-narrow]")!;
+    const name = nameOf(card("", "narrow")!)!;
+    const text = name.firstChild!;
+    const top = (word: string) => {
+      const range = document.createRange();
+      const start = text.textContent!.indexOf(word);
+      range.setStart(text, start);
+      range.setEnd(text, start + word.length);
+      return range.getBoundingClientRect().top;
+    };
+    // Every width, so one of them breaks between the number and its unit if anything can.
+    let wrapped = false;
+    for (let width = 260; width >= 120; width -= 2) {
+      narrow.style.width = `${width}px`;
+      expect(top("mg"), `at ${width}px`).toBe(top("600"));
+      wrapped ||= top("600") > top("Ibuprofen");
+    }
+    expect(wrapped).toBe(true);
   });
 });

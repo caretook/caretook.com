@@ -1,6 +1,7 @@
 import { TriangleAlert } from "lucide-react";
 import { medications } from "@caretook/data/i18n";
 import { Badge } from "~/components/ui";
+import { keepUnits } from "~/lib/core/keepUnits";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import type { DuePass } from "@caretook/data/schema";
@@ -48,7 +49,7 @@ export function PassExtraDoseWarnings({
     return text ? (
       <ExtraDoseWarning
         key={slot.medication.id}
-        text={t("dose.doubleOf", { medication: medicationTitle(slot.medication), text })}
+        text={t("dose.doubleOf", { medication: keepUnits(medicationTitle(slot.medication)), text })}
         className={className}
       />
     ) : null;

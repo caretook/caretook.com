@@ -3,16 +3,17 @@ import type { LocalMedication } from "~/lib/medications/medications.sync";
 import type { SchedulePass } from "@caretook/data/schema";
 
 import { MedicationCard } from "~/components/medications";
-import { Badge, STATUS_TONE } from "~/components/ui";
+import { Badge, Highlight, STATUS_TONE } from "~/components/ui";
 import type { ParsedSearch } from "@caretook/data/domain";
-import { notesSnippet } from "@caretook/data/domain";
+import { highlightRanges, notesSnippet } from "@caretook/data/domain";
 import { labelWords } from "@caretook/data/i18n";
 import { medicationStatus } from "@caretook/data/labels/medications";
 import { medicationSummaryLine, medicationTitle } from "@caretook/data/schema";
+import { keepUnits } from "~/lib/core/keepUnits";
 import { useWords } from "~/lib/i18n/useWords";
 import { QuickTags } from "~/components/tags";
 import { ROW_CHIPS } from "~/lib/tags/tagPicker";
-import { Marked, NotesSnippet } from "./resultParts";
+import { NotesSnippet } from "./resultParts";
 
 /**
  * A medication as a result, as its `MedicationCard`: name and strength
@@ -44,12 +45,16 @@ export function MedicationResultItem({
   const title = medicationTitle(medication);
   const summary = medicationSummaryLine(medication, passes, words);
   const snippet = notesSnippet([title, summary], notes, search);
+  /** Marked from the plain text (a typed space matches), drawn with units kept (the same length). */
+  const marked = (text: string) => (
+    <Highlight text={keepUnits(text)} ranges={highlightRanges(text, search)} />
+  );
   return (
     <MedicationCard
       medication={medication}
       groupId={medication.groupId}
       stopped={stopped}
-      title={<Marked text={title} search={search} />}
+      title={marked(title)}
       open={onOpen}
       badge={
         stopped && (
@@ -64,7 +69,7 @@ export function MedicationResultItem({
       data-stopped={stopped ? "" : undefined}
     >
       <p className="text-muted text-sm" data-medication-summary>
-        <Marked text={summary} search={search} />
+        {marked(summary)}
       </p>
       <NotesSnippet snippet={snippet} />
       <QuickTags

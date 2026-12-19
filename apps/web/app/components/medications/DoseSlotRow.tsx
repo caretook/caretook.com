@@ -5,6 +5,7 @@ import { Ban, Check, Ellipsis, SkipForward } from "lucide-react";
 import { clockText } from "@caretook/data/domain";
 import { medications } from "@caretook/data/i18n";
 import { Badge, Button, Menu, Message, STATUS_TONE } from "~/components/ui";
+import { keepUnits } from "~/lib/core/keepUnits";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { ExtraDoseWarning } from "./ExtraDoseWarning";
@@ -124,7 +125,7 @@ export function DoseSlotRow({
         )
       }
     >
-      {slot.amount && <p className="text-muted text-sm">{slot.amount}</p>}
+      {slot.amount && <p className="text-muted text-sm">{keepUnits(slot.amount)}</p>}
       {loggedBy && slot.dose && (
         <p className="text-muted text-sm" data-logged-by>
           {t("dose.by", { name: loggedBy })}

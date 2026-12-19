@@ -7,6 +7,7 @@ import { common, jot, labelWords } from "@caretook/data/i18n";
 import { quickEntryKind } from "@caretook/data/labels/assistant";
 import { ListTodo, Pencil, PillBottle, Stethoscope, X } from "lucide-react";
 import { Badge, Button, ChipGroup, IconButton, IconChip } from "~/components/ui";
+import { keepUnits } from "~/lib/core/keepUnits";
 import { useMessageText } from "~/lib/i18n/errorText";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
@@ -98,11 +99,11 @@ export function QuickEntryCard({
               {preview.when && <span className="text-muted"> · {preview.when}</span>}
             </span>
             <span className="block font-medium break-words" data-quick-title>
-              {preview.title}
+              {keepUnits(preview.title)}
             </span>
             {preview.detail && (
               <span className="text-muted block text-sm break-words" data-quick-detail>
-                {preview.detail}
+                {keepUnits(preview.detail)}
               </span>
             )}
             {draftLine && (
