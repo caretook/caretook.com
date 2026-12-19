@@ -1,6 +1,7 @@
 export * from "./timelineEntry";
 export * from "./vitals";
 export * from "./nutrition";
+export * from "./labValues";
 export * from "./vitalText";
 export * from "./nutritionText";
 export * from "./doseDuplicateUpload";
