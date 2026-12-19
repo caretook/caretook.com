@@ -116,17 +116,19 @@ describe("the mic tip", () => {
       await waitUntil(isEasy, "the easy view");
       await expect.element(page.getByText(jotText.text.box.dictationHint)).toBeVisible();
       expect(document.querySelectorAll("[data-dictation-hint]")).toHaveLength(1);
-      // The ? first, then the tip, on one line in the help row.
+      // The ? at the end of the field's row, level with it; the tip alone on a line below.
       const help = await found(() =>
-        document.querySelector<HTMLElement>('[data-quick-help-row] button[aria-label="Quick tips"]'),
+        document.querySelector<HTMLElement>('[data-quick-entry] button[aria-label="Quick tips"]'),
       );
-      const tip = await found(() =>
-        document.querySelector<HTMLElement>("[data-quick-help-row] [data-dictation-hint]"),
-      );
-      expect(help.compareDocumentPosition(tip)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-      const middle = (el: HTMLElement) =>
-        el.getBoundingClientRect().top + el.getBoundingClientRect().height / 2;
-      expect(Math.abs(middle(help) - middle(tip))).toBeLessThan(12);
+      const field = page.getByRole("textbox", { name: "What happened?" }).element().getBoundingClientRect();
+      const mark = help.getBoundingClientRect();
+      expect(mark.left).toBeGreaterThanOrEqual(field.right);
+      expect(Math.abs(mark.top + mark.height / 2 - (field.top + field.height / 2))).toBeLessThanOrEqual(1);
+      const tip = (
+        await found(() => document.querySelector<HTMLElement>("[data-dictation-hint]"))
+      ).getBoundingClientRect();
+      expect(tip.top).toBeGreaterThanOrEqual(field.bottom);
+      expect(tip.left).toBeLessThanOrEqual(field.left + 1);
     } finally {
       matchSpy.mockRestore();
       uaSpy.mockRestore();
@@ -146,7 +148,7 @@ describe("the mic tip", () => {
       await open({ easyMode: true });
       await waitUntil(isEasy, "the easy view");
       await expect.element(page.getByText(spanishJot.text.box.dictationHint)).toBeVisible();
-      expect(document.querySelectorAll("[data-quick-help-row] button")).toHaveLength(0);
+      expect(document.querySelectorAll('[data-quick-entry] button[aria-label="Quick tips"]')).toHaveLength(0);
     } finally {
       matchSpy.mockRestore();
       uaSpy.mockRestore();

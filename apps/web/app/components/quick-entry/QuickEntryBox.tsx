@@ -13,7 +13,7 @@ import { useWords } from "~/lib/i18n/useWords";
 import { QuickEntryCard } from "./QuickEntryCard";
 import { QuickEntryCommandCard } from "./QuickEntryCommandCard";
 import { QuickEntryCompletions, useCompletionsOverlay } from "./QuickEntryCompletions";
-import { QuickEntryHelpRow } from "./QuickEntryHelpRow";
+import { QuickEntryHelpButton, QuickEntryHelpRow } from "./QuickEntryHelpRow";
 import { QuickEntrySuggestButton, SUGGEST_ROOM } from "./QuickEntrySuggestButton";
 import { QuickEntryTips, useQuickEntryAsk, useQuickEntryTips } from "./QuickEntryTips";
 import { QUICK_ENTRY_UNDO, useQuickEntry } from "./useQuickEntry";
@@ -34,8 +34,8 @@ const TEXTAREA_CLASS: Record<QuickEntrySize, string> = {
  * a line, see a card per part, fix any with its chips, Edit or Remove, then
  * Save writes them all at once, on this device (offline too), and offers
  * Undo for the whole line for about 20 s (with `onSaved`, as a toast). An empty box offers suggestions
- * behind the Sparkles button inside it, and a ? under it (in the quick entry
- * sheet, in its header) opens the tips at any time; while typing, matching names float
+ * behind the Sparkles button inside it, and a ? at the end of its row (in the quick
+ * entry sheet, in its header) opens the tips at any time; while typing, matching names float
  * above the field (Tab completes a lone one). Nothing is saved before Save,
  * except a due pass's chip, which is Given all in one tap (with the same
  * Undo). On a user's first few
@@ -67,11 +67,11 @@ type QuickEntryBoxProps = {
   fieldRef?: RefObject<HTMLTextAreaElement | null>;
   /** Called once Save has written the line (the sheet closes); its Undo is then a toast, not the box's line. */
   onSaved?: () => void;
-  /** The sheet's: its title is the ? button (`QuickEntryTitleButton`), so the box has no help row. */
+  /** The sheet's: its title is the ? button (`QuickEntryTitleButton`), so the box has no ? of its own. */
   ask?: QuickEntryAsk;
   /** The caller shows the dictation hint (`box.dictationHint`) by the box, so the tips don't. */
   hintShown?: boolean;
-  /** The dictation hint as the help row's line, after the ? (easy mode's box, where it can dictate), so the tips don't. */
+  /** The dictation hint as a line under the field (easy mode's box, where it can dictate), so the tips don't. */
   dictationLine?: boolean;
 };
 
@@ -194,72 +194,75 @@ function QuickEntryForm({
           className={size === "lg" ? "[&>label]:text-xl [&>label]:font-semibold [&>p]:text-base" : ""}
         >
           {(control) => (
-            <div
-              className="relative"
-              onFocus={names.area.onFocus}
-              onBlur={(e) => {
-                names.area.onBlur(e);
-                tips.area.onBlur(e);
-              }}
-            >
-              <textarea
-                {...control}
-                aria-describedby={[control["aria-describedby"], rulesId].filter(Boolean).join(" ")}
-                ref={field}
-                {...tips.field}
-                name="quickEntry"
-                rows={1}
-                className={`${control.className ?? ""} field-sizing-content max-h-48 resize-none ${TEXTAREA_CLASS[size]} ${suggest ? SUGGEST_ROOM[size] : ""}`}
-                placeholder={plain ? t("plainBox.placeholder") : t("box.placeholder")}
-                autoComplete="off"
-                enterKeyHint="done"
-                value={q.text}
-                onChange={(e) => q.setText(e.target.value)}
-                onKeyDown={(e) => {
-                  names.onKeyDown(e);
-                  if (showNames) names.onFieldKeyDown(e, completions, fill);
-                  // Enter saves; Shift+Enter is a new line.
-                  if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-                    e.preventDefault();
-                    void q.save();
-                  }
+            <div className="flex items-center gap-2">
+              <div
+                className="relative min-w-0 flex-1"
+                onFocus={names.area.onFocus}
+                onBlur={(e) => {
+                  names.area.onBlur(e);
+                  tips.area.onBlur(e);
                 }}
-              />
-              {suggest && (
-                <QuickEntrySuggestButton
-                  size={size}
-                  usual={usual}
-                  recent={recent}
-                  duePasses={due}
-                  onFill={fill}
-                  onGivePass={passChips ? q.givePass : undefined}
-                  passBusy={q.passBusy}
+              >
+                <textarea
+                  {...control}
+                  aria-describedby={[control["aria-describedby"], rulesId].filter(Boolean).join(" ")}
+                  ref={field}
+                  {...tips.field}
+                  name="quickEntry"
+                  rows={1}
+                  className={`${control.className ?? ""} field-sizing-content max-h-48 resize-none ${TEXTAREA_CLASS[size]} ${suggest ? SUGGEST_ROOM[size] : ""}`}
+                  placeholder={plain ? t("plainBox.placeholder") : t("box.placeholder")}
+                  autoComplete="off"
+                  enterKeyHint="done"
+                  value={q.text}
+                  onChange={(e) => q.setText(e.target.value)}
+                  onKeyDown={(e) => {
+                    names.onKeyDown(e);
+                    if (showNames) names.onFieldKeyDown(e, completions, fill);
+                    // Enter saves; Shift+Enter is a new line.
+                    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                      e.preventDefault();
+                      void q.save();
+                    }
+                  }}
                 />
-              )}
-              {showNames && (
-                <QuickEntryCompletions
-                  completions={completions}
-                  onFill={fill}
-                  onKeyDown={names.onKeyDown}
-                  overlayRef={names.overlayRef}
-                />
-              )}
-              {tips.visible && !inSheet && (
-                <QuickEntryTips examples={examples} hint={hint} onPick={pickExample} onClose={tips.dismiss} />
-              )}
+                {suggest && (
+                  <QuickEntrySuggestButton
+                    size={size}
+                    usual={usual}
+                    recent={recent}
+                    duePasses={due}
+                    onFill={fill}
+                    onGivePass={passChips ? q.givePass : undefined}
+                    passBusy={q.passBusy}
+                  />
+                )}
+                {showNames && (
+                  <QuickEntryCompletions
+                    completions={completions}
+                    onFill={fill}
+                    onKeyDown={names.onKeyDown}
+                    overlayRef={names.overlayRef}
+                  />
+                )}
+                {tips.visible && !inSheet && (
+                  <QuickEntryTips
+                    examples={examples}
+                    hint={hint}
+                    onPick={pickExample}
+                    onClose={tips.dismiss}
+                  />
+                )}
+              </div>
+              {/* The plain box (a language Jot doesn't read) has no tips, so no ?. */}
+              {!inSheet && !plain && <QuickEntryHelpButton ask={ask} />}
             </div>
           )}
         </Field>
         <p id={rulesId} className="sr-only">
           {[plain ? undefined : quickEntryRules(examples, words), hint].filter(Boolean).join(" ")}
         </p>
-        {/* The plain box (a language Jot doesn't read) has no tips, so no ?: the dictation line alone. */}
-        {!inSheet && (
-          <QuickEntryHelpRow
-            ask={plain ? undefined : ask}
-            line={dictationLine && canDictate ? dictation : undefined}
-          />
-        )}
+        {!inSheet && <QuickEntryHelpRow line={dictationLine && canDictate ? dictation : undefined} />}
         {!toSave && flowTips}
         {q.command && <QuickEntryCommandCard command={q.command} />}
         {count > 0 && !plain && (

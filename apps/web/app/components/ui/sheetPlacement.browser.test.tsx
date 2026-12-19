@@ -187,16 +187,16 @@ test.each(["center", "full"] as const)(
 // A card's title and Close sit in its top padding, so content that is one box
 // is as far from the top edge as from the sides and bottom.
 describe("a sheet holding just one box", () => {
-  function OneBox({ placement }: { placement?: "full" | "center" }) {
+  function OneBox({ placement, inset }: { placement?: "full" | "center"; inset?: "narrow" }) {
     return (
-      <Sheet isOpen onOpenChange={() => undefined} title="Jot" placement={placement}>
+      <Sheet isOpen onOpenChange={() => undefined} title="Jot" placement={placement} inset={inset}>
         <div data-testid="box" className="h-24" />
       </Sheet>
     );
   }
 
-  async function gaps(placement: "full" | "center" | undefined, width: number) {
-    await renderInRouter(<OneBox placement={placement} />, { width, height: FULL });
+  async function gaps(placement: "full" | "center" | undefined, width: number, inset?: "narrow") {
+    await renderInRouter(<OneBox placement={placement} inset={inset} />, { width, height: FULL });
     await expect.element(page.getByRole("dialog", { name: "Jot" })).toBeVisible();
     const edge = await box();
     const inner = (
@@ -252,6 +252,14 @@ describe("a sheet holding just one box", () => {
 
   test('placement="center": the box is evenly spaced, the title row in the top padding', async () => {
     expectEven(await gaps("center", WIDTH));
+  });
+
+  test('inset="narrow": at phone width 16px at the sides and bottom, the title row in the top 44px', async () => {
+    const g = await gaps("center", WIDTH, "narrow");
+    for (const side of [g.left, g.right, g.bottom]) expect(Math.round(side)).toBe(16);
+    expect(Math.round(g.top)).toBe(44);
+    expect(g.heading.bottom).toBeLessThanOrEqual(g.inner.top);
+    expect(g.hit.bottom).toBeLessThanOrEqual(g.inner.top + 0.5);
   });
 
   test("the default placement does the same from sm, where it is a card", async () => {
