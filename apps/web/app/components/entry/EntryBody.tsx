@@ -11,6 +11,7 @@ import { useEffect, useRef, useState } from "react";
 import { Highlight } from "~/components/ui";
 import { conditionChangeRow, entrySummary } from "~/lib/timeline/entryDisplay";
 import { RichText } from "~/lib/i18n/RichText";
+import { keepUnits } from "~/lib/core/keepUnits";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { isLiveEntryKind } from "~/lib/live-notes/liveEntry";
@@ -158,6 +159,9 @@ export function EntryBody({
       </p>
     ),
   ].filter(Boolean);
+  // A reading stays on one line, so where the widest has no room beside `aside`, `aside` takes a line of its
+  // own below. Other text wraps beside it.
+  const readingsLead = readings.length > 0 && !heading;
 
   return (
     <div className={`min-w-0 flex-1 ${className}`}>
@@ -165,9 +169,11 @@ export function EntryBody({
         {t("row.kind", { kind: labelWords({ entryKind }, entry.kind, words) })}{" "}
       </span>
       {aside ? (
-        <div className="flex items-baseline justify-between gap-2">
-          <div className="min-w-0 break-words">{lead}</div>
-          <span className="flex shrink-0 items-center gap-2">{aside}</span>
+        <div className={`flex items-baseline justify-between gap-x-2 ${readingsLead ? "flex-wrap" : ""}`}>
+          <div className={`min-w-0 break-words ${readingsLead ? "grow basis-[min-content]" : ""}`}>
+            {lead}
+          </div>
+          <span className="ms-auto flex shrink-0 items-center gap-2">{aside}</span>
         </div>
       ) : (
         lead
@@ -179,15 +185,18 @@ export function EntryBody({
   );
 }
 
-/** Vital readings as a wrapping list: each reading stays on one line. */
 type Marks = (text: string) => HighlightRange[] | undefined;
 
+/**
+ * Vital readings (or a nutrition entry's line) as a wrapping list: each stays on one line, and one wider than
+ * the whole list wraps, its number kept with its unit.
+ */
 function Readings({ readings, marks }: { readings: string[]; marks: Marks }) {
   return (
     <ul className="flex flex-wrap gap-x-3 font-semibold tabular-nums">
       {readings.map((r) => (
-        <li key={r} className="whitespace-nowrap">
-          <Highlight text={r} ranges={marks(r)} />
+        <li key={r} className="w-max max-w-full">
+          <Highlight text={keepUnits(r)} ranges={marks(r)} />
         </li>
       ))}
     </ul>
