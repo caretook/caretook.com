@@ -15,15 +15,12 @@ Shared by the five fix topics (`fixes-ui`, `fixes-tooling`, `fixes-perf`, `fixes
 - An end-to-end step only for a flow across the server and sync (sign-in and the session, first sync, sign-out, two devices, offline then reconnect, uploads refused, invites and email, the CSP), in the lean check that owns it. A fix in an unmoved area (`e2e no`: providers, medications, search, …) updates that area's check only if it already asserts the changed behaviour.
 - Acceptance criteria name the tests ("component test: …"), not "`<check>` passes".
 
-### The scratch trial (fixes-bug only)
+### Scratch tests (optional)
 
-For fixes-bug's next 10 slices, counted from the first slice that runs after this rule lands. Spend about a fifth of the slice's work on it, no more.
+fixes-bug tried them as a required step in December 2026 (slices 250 to 260, B-1515). The two bugs they are on record as finding were both in Jot's parsing; two others, in the Emergency sheet, got past them to Codex. So they are a tool, not a step: use them where many inputs meet one rule (a parser, dose times), not by default.
 
-- **Write scratch tests first**, aimed at the bug's kind (a former member, a late offline replay, interval-dose edges, role checks): `*.scratch.test.ts` (Node), `*.scratch.int.test.ts` (Node on the test database, like an integration test; under `packages/*/src/`) or `*.scratch.browser.test.tsx` (the component device), beside the code. They are git-ignored and run only by `VITEST_SCRATCH=1 pnpm exec vitest run --project 'scratch*' <file>`.
-- **Keep one:** the test that answers "what real bug makes this fail that no other test catches?", renamed to a normal test file; break the behaviour and see it fail.
-- **Count, then delete** every scratch file before any check (git-ignored files still reach typecheck and lint).
-- **Hand-off:** "wrote N, kept M, found K" (K: bugs the scratch tests found) and what scratch covered; what it couldn't settle goes to `to-test/TO-TRY.md`.
-- **The end:** after fixes-bug's 10th trial slice, its orchestrator files one item to judge the trial against `scripts/ci/suite-baseline.json`.
+- `*.scratch.test.ts`, `*.scratch.int.test.ts` (under `packages/*/src/`) or `*.scratch.browser.test.tsx`, beside the code: git-ignored, run only by `VITEST_SCRATCH=1 pnpm exec vitest run --project 'scratch*' <file>`.
+- Keep one only if it catches a real bug no other test does, renamed to a normal test file. Delete the rest before any check (git-ignored files still reach typecheck and lint).
 
 ## Checks
 

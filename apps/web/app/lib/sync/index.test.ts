@@ -1,15 +1,26 @@
 import type * as SearchModule from "../search/search.sync";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { closeSync, latestLiveRows, openSync, sameRows, syncUserId, watchLiveQuery } from "./index";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  closeSync,
+  createSyncStore,
+  latestLiveRows,
+  openSync,
+  sameRows,
+  syncUserId,
+  watchLiveQuery,
+} from "./index";
 import { recall, remember } from "./remembered";
 
-// The database is faked: watchLiveQuery only needs `powersync.watch`.
+// The database is faked: watchLiveQuery only needs `powersync.watch`, and the sync store the rest.
 const watch = vi.fn();
+const getAll = vi.fn<(sql: string) => Promise<unknown[]>>();
+const registerListener = vi.fn<(listener: { statusChanged: (status: unknown) => void }) => () => void>();
+const currentStatus = { connected: true, hasSynced: true, dataFlowStatus: {} };
 const opened = vi.fn();
 vi.mock("./client", () => ({
   open: (userId: string) => {
     opened(userId);
-    return Promise.resolve({ userId, powersync: { watch } });
+    return Promise.resolve({ userId, powersync: { watch, getAll, registerListener, currentStatus } });
   },
   clear: () => cleared(),
   closeHandle: (db: { userId: string } | null) => closedHandle(db?.userId),
@@ -358,6 +369,90 @@ describe("identical answers (B-956)", () => {
     runFrame();
     expect(first).toHaveBeenCalledOnce();
     expect(late).toHaveBeenCalledOnce();
+  });
+});
+
+describe("a query cut off as its database closes (B-2985)", () => {
+  const failure = new Error("The query failed");
+  const logged = vi.spyOn(console, "error");
+  beforeEach(() => {
+    vi.stubGlobal("window", {});
+    for (const mock of [watch, getAll, registerListener]) mock.mockReset();
+    registerListener.mockReturnValue(() => undefined);
+    logged.mockReset().mockImplementation(() => undefined);
+  });
+  afterEach(async () => {
+    await closeSync();
+    logged.mockReset();
+    vi.unstubAllGlobals();
+  });
+  afterAll(() => logged.mockRestore());
+
+  /** Fails the `n`th watch's query. */
+  const failWatch = (n = 0) =>
+    (watchCall(n)[2] as unknown as { onError: (error: Error) => void }).onError(failure);
+
+  it("logs a shared watch's failure while it runs, and not once its last subscriber left", async () => {
+    await openSync("u1");
+    const stop = watchLiveQuery(KEY, vi.fn());
+    failWatch();
+    expect(logged).toHaveBeenCalledExactlyOnceWith("Local query failed", failure);
+    stop();
+    failWatch();
+    expect(logged).toHaveBeenCalledOnce();
+  });
+
+  it("logs no shared watch's failure after sign-out", async () => {
+    await openSync("u1");
+    watchLiveQuery(KEY, vi.fn());
+    await closeSync();
+    failWatch();
+    expect(logged).not.toHaveBeenCalled();
+  });
+
+  /** A subscribed sync store on the open database, with a counts read under way that `fail` ends. */
+  const storeReading = async () => {
+    const source = openSync("u1");
+    const unsubscribe = createSyncStore(source).subscribe(() => undefined);
+    await source;
+    await vi.waitFor(() => expect(watch).toHaveBeenCalledOnce());
+    let reject: (error: Error) => void = () => undefined;
+    const read = new Promise<unknown[]>((_, no) => (reject = no));
+    getAll.mockReturnValueOnce(read);
+    registerListener.mock.calls[0]![0].statusChanged(currentStatus);
+    expect(getAll).toHaveBeenCalledOnce();
+    const fail = async () => {
+      failWatch();
+      reject(failure);
+      // The store's handler was attached first, so it has run by the time this one has.
+      await read.catch(() => undefined);
+    };
+    return { unsubscribe, fail };
+  };
+
+  it("logs the sync store's failures, its watch's and its read's, while the database is open", async () => {
+    const { unsubscribe, fail } = await storeReading();
+    await fail();
+    expect(logged.mock.calls).toEqual([
+      ["Local query failed", failure],
+      ["Local query failed", failure],
+    ]);
+    unsubscribe();
+  });
+
+  it("logs none of them after the store's last subscriber left", async () => {
+    const { unsubscribe, fail } = await storeReading();
+    unsubscribe();
+    await fail();
+    expect(logged).not.toHaveBeenCalled();
+  });
+
+  it("logs none of them after sign-out, though a screen still shows the sync state", async () => {
+    const { unsubscribe, fail } = await storeReading();
+    await closeSync();
+    await fail();
+    expect(logged).not.toHaveBeenCalled();
+    unsubscribe();
   });
 });
 
