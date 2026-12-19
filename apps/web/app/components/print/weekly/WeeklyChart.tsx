@@ -2,8 +2,8 @@ import type { WeeklyDay, WeeklySheet } from "./weeklySheet";
 import type { ReactNode } from "react";
 
 import { labelWords, medicationPrint } from "@caretook/data/i18n";
-import { scheduleText } from "@caretook/data/schema";
 import { doseStatus } from "@caretook/data/labels/medications";
+import { scheduleText } from "@caretook/data/schema";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { DOSE_MARKS } from "./weeklySheet";
@@ -13,9 +13,10 @@ import { DOSE_MARKS } from "./weeklySheet";
 // medication with G, S and R boxes (given, skipped, refused) and room for
 // initials under each day, a line per expected dose for medications every few
 // hours (its time printed, or room to write it), and blank rows with room for
-// the time for as-needed medications and those whose schedule is unknown. A day a dose wasn't on the schedule
-// (a change mid-week) has an empty cell. Fixed column widths, so it fits the page at any width;
-// rows never split across printed pages (app.css).
+// the time for as-needed medications and those whose schedule is unknown. A day
+// a dose wasn't on the schedule (a change mid-week) has an empty cell. Fixed
+// column widths, so it fits the page at any width; rows never split across
+// printed pages (app.css).
 
 const TABLE = "w-full table-fixed border-collapse text-left text-xs";
 const CELL = "border-base-content/40 border px-1 py-1 align-top wrap-break-word sm:px-1.5";
@@ -90,7 +91,7 @@ const Legend = () => {
   );
 };
 
-/** Room to write the time and initials of an as-needed dose. */
+/** Room to write the time and initials of a dose with no set time. */
 const AsNeededCell = () => (
   <td className={CELL} data-week-cell>
     <TimeLine />

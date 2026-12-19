@@ -36,9 +36,9 @@ import { BookletPageHeader } from "../BookletPageHeader";
 // time (each with its current medications and amounts), then medications at
 // times of their own by clock time, then every-few-hours and as-needed ones
 // in the medications' own schedule words, then those whose schedule is
-// unknown; then the Events of the next 14
-// days by day in the recipient's zone, cancelled ones left out, each with
-// its time, place and providers. Every member reads it. Live.
+// unknown; then the Events of the next 14 days by day in the recipient's
+// zone, cancelled ones left out, each with its time, place and providers.
+// Every member reads it. Live.
 
 /** How far ahead the Events reach, from the moment the booklet opened. */
 export const SCHEDULE_DAYS = 14;
@@ -102,8 +102,9 @@ const knownZone = (zone: string | null | undefined) => {
  * The sheet: current, live medications on the live Med times (in the day's
  * order; a Med time with none is left out), at their own times (a deleted
  * Med time's slots too, at its last time), every few hours (an interval Med
- * time's, deleted or not), as needed and of unknown schedule, each by name; and the non-cancelled Events from `now` (in progress too)
- * to `SCHEDULE_DAYS` ahead, by day in `timeZone`, all-day first in a day.
+ * time's, deleted or not), as needed and of unknown schedule, each by name;
+ * and the non-cancelled Events from `now` (in progress too) to
+ * `SCHEDULE_DAYS` ahead, by day in `timeZone`, all-day first in a day.
  */
 export const scheduleSheet = ({
   medications,

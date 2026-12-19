@@ -966,7 +966,9 @@ describe("schedule page", () => {
       await open({ world: [[melatonin]] });
       await expect
         .poll(slots)
-        .toEqual([{ kind: "unknown", heading: "Schedule unknown", medications: ["Melatonin · 1 tablet"] }]);
+        .toEqual([
+          { kind: "unknown", heading: "Schedule unknown", medications: ["Melatonin 10 mg · 1 tablet"] },
+        ]);
       expect(sheet()?.querySelector("[data-schedule-empty=medications]")).toBeNull();
     });
 
