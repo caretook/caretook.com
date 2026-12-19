@@ -182,14 +182,6 @@ const tryImport = async <T extends ImportItem>(
     const known = new Map(found.map((k) => [keyOf(k.kind, k.externalId), k.recordId]));
     // Keys stored before this call: only their records may since have gone.
     const before = new Set(known.keys());
-    if (joined) {
-      // Only records with no key yet count, so a call can always be sent again.
-      const fresh = new Set(open.map((a) => keyOf(a.kind, a.externalId)).filter((key) => !before.has(key)));
-      const tied = await connectorImportKeyModel.keysOfImport(joined.id, tx);
-      if (isError(tied)) return tied;
-      if (fresh.size && tied.length + fresh.size > CONNECTOR_IMPORT_RECORDS_MAX)
-        return atIndex(newError({ code: "connectorImportService:importFull" }), null);
-    }
     const knownByKind = new Map<ConnectorImportKind, string[]>();
     for (const a of open) {
       const id = known.get(keyOf(a.kind, a.externalId));
@@ -269,11 +261,18 @@ const tryImport = async <T extends ImportItem>(
       known.set(key, winner);
       thereAs(a, winner);
     }
+    const added = answers.filter((a) => a.outcome === "added");
+    if (joined && added.length) {
+      // Counted once written: only what this call added takes room, so one can always be sent again.
+      const tied = await connectorImportKeyModel.keysOfImport(joined.id, tx);
+      if (isError(tied)) return tied;
+      if (tied.length + added.length > CONNECTOR_IMPORT_RECORDS_MAX)
+        return atIndex(newError({ code: "connectorImportService:importFull" }), null);
+    }
     if (dryRun) {
       tried = trialAnswers(answers);
       return undone;
     }
-    const added = answers.filter((a) => a.outcome === "added");
     if (!added.length) return { importId: joined?.id ?? null, answers };
     const into =
       joined ??

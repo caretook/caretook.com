@@ -28,32 +28,32 @@ A member connects their assistant to **the care groups they tick**: it reads wha
 ## Asking owners (`assistant_request`, `assistantRequestService`)
 
 - Unsynced; read: member, owners, admins; `system` writes.
-- `request`: not owners or while on; within 7 days of the last ask `created: false`; else a row and `assistantsRequested`.
+- `request`: not owners or while on; within 7 days of the last ask `created: false`; else a row and `assistantsRequested`. oRPC: `requestEnable`, `myRequest`.
 
 ## Import keys (`connector_import_key`)
 
 - (group, kind, external id) → record, unique; `system` writes, unsynced. `importEach`: a savepoint per new key, in `WRITTEN_FIRST` order, then by key. Writers return errors (a throw fails all); a deadlock reruns it once.
 - **`import_records`** (≤ 100): `{ kind, externalId, …its tool's input }`, each by its tool in `tx` (`KINDS`; its `links` also by `…ExternalId(s)`, through `idOf`); `isRefusal` refuses one; a tool's `alreadyThere` keeps its id. Listed: `undated` (dated now), `repeatedDoses`, `warnings`.
 - **A trial** (`dryRun`): the same transaction, undone by its own error (`trialRun`). Answers `wouldAdd`, `alreadyThere` (no id on a `repeatInCall`), `refused`, `notImportedYet` (each missing link or med time may come in a later call).
-- `connector_import`: one per import, the group's; a key's `import_id` only on a record it added.
+- **`connector_import`:** one per import, made by the first call that adds; a key's `import_id` only on a record it added. `importId` joins it (row locked first): its importer's only, for `CONNECTOR_IMPORT_UNDO_DAYS` (30), up to `_RECORDS_MAX` (1,000; keyed ones don't count). A trial gives none.
+- **`useOf`** (`connectorImportUse`): each record `gone`, `changed` since the import's times, `neededBy` a live one, or `free`. A new foreign key to an imported table gets its line in `FOREIGN_KEY_USES`.
 
 ## `/mcp` (`packages/api/src/connectors/`)
 
 - `protocol.ts` (`handleMcp`, pure): stateless JSON-RPC POST. Each tool gains an optional `group` (`withGroupArgument`); `resolveGroup` takes an id or name (any case), else `mcp:groupRequired`/`groupNotConnected` naming the groups. Lists by the union of scopes; replies carry `usedGrantId`. **Tool failures are `isError: true` results** (code, message, issues); a server fault 500.
 - `http.ts` (`createMcpHandler`): GET 405; foreign `Origin` refused; 600/min per client IP (`CONNECTOR_IP_LIMIT`; none in production: 400) before the token; no or bad token 401 (`WWW-Authenticate`); a write on a read grant 403 `insufficient_scope`; 60/min per connection; past either, 429 (`Retry-After: 60`).
 - `registry.ts`: `defineTool`, inputs `z.toJSONSchema` (`listedInput` in its place); reads `readOnlyHint`, writes that only add `WRITE_ANNOTATIONS` (all false), others `OVERWRITE_ANNOTATIONS` (destructive).
-- `prompts.ts`: four; `log_what_happened` writes.
 
 ## Tools
 
-- **Reads:** `list_groups` (`acrossGroups`: no `group`, stamps no grant), `group_overview`, `list_timeline` (90d), `latest_vitals`, `list_lab_results` (≤ 200, `more`), `search` (≤ 25, no todos), `list_medications` (`includePast`; `type`), `todays_doses` (as Today; `passId`, `nextAllowedAt`), `dose_schedule` and `past_doses` (7d, max 14; 90 back), `upcoming` (30d, 90 max), `list_todos` (done 90d; `mine`), `list_providers` and other lists, `recipient_profile`. Pages of 50; the recipient's offset. **Text ends with each record id, the cursor** (`textIds.ts`).
+- **Reads:** `list_groups` (`acrossGroups`: no `group`, stamps no grant), `list_timeline` (90d), `list_lab_results` (≤ 200, `more`), `search` (≤ 25, no todos), `list_medications` (`includePast`; `type`), `todays_doses` (as Today; `passId`, `nextAllowedAt`), `dose_schedule` and `past_doses` (7d, max 14; 90 back), `upcoming` (30d, 90 max), `list_todos` (done 90d; `mine`), plain lists. Pages of 50; the recipient's offset. **Text ends with each id, the cursor** (`textIds.ts`).
   - **`upcoming`**: events plus open dated todos, overdue first, then by day, time; subtasks by `upcomingListsSubtask`.
 - **Tags** (`tagSupport.ts`): `list_tags` (counts by kind), `tagged_items` (`tag` a name or id, `kinds`; unknown or another group's: `tagFound: false`); `tag_record`, `untag_record` (`tagWrites.ts`: `canTagRecord` on a live record first; names fold (`tagKey`)). Lists' records carry `tags`.
 - **Never returned:** members', the recipient's and emergency contacts' emails, phones, addresses (City, State: `livesIn`, if `consentCoversHome`; places, `withoutHomeAddress`: the home "Home", a member's name-prefixed place or (street of) shared address their name; `search`: no place); invite and access-code data; birth date (age only); `rxNumber`, quantity; a provider's email; `other` providers' contacts (`sharesContactDetails`, Jot's place too).
-- **Writes** (`tools/writes.ts`): `log_vitals`/`_symptom`/`_nutrition` (≤ 20 items, an entry each), `log_dose`, `give_pass` (`givenByName`), `add_note`, `add_lab_results` (`results`, text or both; `allDay`), `add_event`, `add_todo`, `append_to_`/`update_entry`, `add_`/`update_`/`resolve_condition`, `add_provider` (no repeat; `update_` too: `status`, past clears primary), `add_medication` (`everyHours`, `from`, `nextDoseAt`; `minHoursBetween`), as member; quick entry's by **`assistantActionService.run`** (one transaction), rest by services. `add_todo`: assignee's name, `repeat` (`todoRepeatInput`). `log_dose`: a stopped one's to its stop day (else before today; `doseMedication`); a slot's id; a repeat: `alreadyThere` (interval from given: same details in its window); a given dose: slot warnings (`doseWarnings.ts`); `give_pass` as needed, its round's `warnings(at)`.
-  - **Medications:** `add_medication`: any Med time, a timed one alone (`intervalPassMixIssue`), or unknown (never "already given"); a past `status` (an entry at `startedOn`, else `stoppedOn`).
-  - **Care periods, contacts, Med times** `add_`/`update_`/`remove_` `care_period`, `outside_contact`, `med_time`; `set_emergency_contacts`; `restore_med_time` takes `remove_med_time`'s `undo`. `cancel_event` takes `scope` `only|later` (else `onlyEvents`); a series visit by `seriesEditService.applySeriesEdit`.
-  - **Profile and directory** (`*Writes.ts`): `update_recipient_profile`, `add_`/`update_`/`remove_allergy`, `mark_no_known_allergies`, `update_`/`remove_provider`, `remove_condition`, `set_condition_providers`. **Check the record's group against the grant** (services scope to every group the member writes in). `remove_*`: soft, ask first.
+- **Writes** (in `tools/index.ts`; answers: `actionPreview` words, a link): `log_vitals`/`_symptom`/`_nutrition` (≤ 20 items, an entry each), `give_pass` (`givenByName`), `add_lab_results` (`results`, text or both; `allDay`), `add_provider` (no repeat; `update_` too: `status`, past clears primary), `add_medication` (`everyHours`, `from`, `nextDoseAt`; `minHoursBetween`), as member; quick entry's by **`assistantActionService.run`** (one transaction), rest by services. `add_todo`: assignee's name, `repeat` (`todoRepeatInput`). `log_dose`: a stopped one's to its stop day (else before today; `doseMedication`); a slot's id; a repeat: `alreadyThere` (interval from given: same details in its window); a given dose: slot warnings (`doseWarnings.ts`); `give_pass` as needed, its round's `warnings(at)`.
+  - **Medications:** `add_medication`: any Med time, a timed one alone (`intervalPassMixIssue`), or unknown (never "already given"); a past `status` (an entry at `startedOn`, else `stoppedOn`). `update_medication`: details, stop, `schedule`.
+  - **Care periods, contacts, Med times:** `restore_med_time` takes `remove_med_time`'s `undo`. `cancel_event`: `scope` `only|later` (else `onlyEvents`); a series visit by `seriesEditService.applySeriesEdit`.
+  - **Profile and directory** (`*Writes.ts`): **check the record's group against the grant** (services scope to every group the member writes in). `remove_*`: soft, ask first.
   - **`log_past_doses`** (≤ `SHEET_DOSE_MARKS_MAX` marks) runs `assistantActionService.logPastDoses`: ids from `doseSlotIdFor`, 14 days; each slot locked whatever its answer (`lockDoseSlot`; an interval medication's day too); rounds by `passKeyOf`. Outcomes and times by `sheetDosePlan` (`cantPlace`: none). A repeated time: the earlier, or `at`. Never changes a dose.
   - **Notes are past only:** `add_note`, `update_entry`, `append_to_entry` refuse one ahead (use `add_todo`); `append_to_entry` a stored one too.
 - **Edits and conditions** are server-only (`runnableActionZSchema`). `append_to_entry`: a live entry with text. `update_entry`: title, time (a series visit detaches), [lab results](lab-results.md)' first values. `resolve_condition`: no end keeps its own; a year replaces. Refused: deleted (`entryDeleted`, `conditionDeleted`), symptoms, vitals, doses (`notEditable`), another group's (`…NotFound`).
@@ -69,4 +69,4 @@ A member connects their assistant to **the care groups they tick**: it reads wha
 
 ## Tests
 
-- `testing.ts`; browser checks: `mintToken.ts`. By hand: [ops](../../ops/runbook.md).
+- `testing.ts`; browser: `mintToken.ts`; by hand: [ops](../../ops/runbook.md).

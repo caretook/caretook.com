@@ -320,6 +320,22 @@ describe("connectorImportService.importEach: one import over several calls", () 
   ) => connectorImportService.importEach(ctx, w.groupId, items, { ...fakes(w.groupId), ...options });
   const codeOf = (res: unknown) => (isError(res) ? res.code : undefined);
 
+  /** Give an import `length` more records, by their keys alone. */
+  const fill = (groupId: string, importId: string, length: number) =>
+    getDb()
+      .insert(connectorImportKeySchema)
+      .values(
+        Array.from({ length }, (_, i) => ({
+          groupId,
+          kind: "todo" as const,
+          externalId: `filler-${i}`,
+          recordId: randomUUID(),
+          importId,
+          createdBy: system.authUser.id,
+          updatedBy: system.authUser.id,
+        })),
+      );
+
   it("ties what each call added to the import, and neither a known key nor a record the writer found", async () => {
     const w = await createWorld();
     const existing = ok(await todoService.create(w.u.owner.ctx, { groupId: w.groupId, title: "Existing" }))!;
@@ -392,19 +408,7 @@ describe("connectorImportService.importEach: one import over several calls", () 
   it("fills an import to its limit and no further, two calls at once too, and answers its last call again", async () => {
     const w = await createWorld();
     const importId = ok(await run(w, [item("first", "First")])).importId!;
-    await getDb()
-      .insert(connectorImportKeySchema)
-      .values(
-        Array.from({ length: CONNECTOR_IMPORT_RECORDS_MAX - 3 }, (_, i) => ({
-          groupId: w.groupId,
-          kind: "todo" as const,
-          externalId: `filler-${i}`,
-          recordId: randomUUID(),
-          importId,
-          createdBy: system.authUser.id,
-          updatedBy: system.authUser.id,
-        })),
-      );
+    await fill(w.groupId, importId, CONNECTOR_IMPORT_RECORDS_MAX - 3);
     // Room for two: each call alone fits, both together don't.
     const calls = ["x", "y"].map((name) => [item(`${name}1`, name), item(`${name}2`, name)]);
     const results = await Promise.all(calls.map((items) => run(w, items, { importId })));
@@ -415,5 +419,31 @@ describe("connectorImportService.importEach: one import over several calls", () 
     const again = ok(await run(w, last, { importId }));
     expect(again.importId).toBe(importId);
     expect(again.answers.map((a) => a.outcome)).toEqual(["alreadyThere", "alreadyThere"]);
+  });
+
+  it("counts against the limit only what a call adds, and keeps nothing of a call that adds too much", async () => {
+    const w = await createWorld();
+    const existing = ok(await todoService.create(w.u.owner.ctx, { groupId: w.groupId, title: "Existing" }))!;
+    const importId = ok(await run(w, [item("first", "First")])).importId!;
+    await fill(w.groupId, importId, CONNECTOR_IMPORT_RECORDS_MAX - 2);
+    const f = fakes(w.groupId);
+    const write: typeof f.write = vi.fn((txCtx, it, idOf) =>
+      it.externalId === "found"
+        ? Promise.resolve({ id: existing.id, alreadyThere: true })
+        : f.write(txCtx, it, idOf),
+    );
+    const tooMany = [item("found", "Existing"), item("o1", "Over"), item("o2", "Over")];
+    const keys = await keysOf(w.groupId);
+    for (const dryRun of [true, false])
+      expect(codeOf(await run(w, tooMany, { importId, write, dryRun }))).toBe(
+        "connectorImportService:importFull",
+      );
+    expect(await todosTitled(w.groupId, "Over")).toEqual([]);
+    expect(await keysOf(w.groupId)).toHaveLength(keys.length);
+
+    const fits = [item("found", "Existing"), { ...item("r", "Refused"), refuse: true }, item("last", "Last")];
+    const res = ok(await run(w, fits, { importId, write }));
+    expect(res.answers.map((a) => a.outcome)).toEqual(["alreadyThere", "refused", "added"]);
+    expect(await tiedTo(importId)).toHaveLength(CONNECTOR_IMPORT_RECORDS_MAX);
   });
 });
