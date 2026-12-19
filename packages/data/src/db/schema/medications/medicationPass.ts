@@ -242,8 +242,11 @@ export const scheduleHasPass = (schedule: MedicationSchedule, passId: string) =>
 
 type ScheduledSchedule = Extract<MedicationSchedule, { type: "scheduled" }>;
 
+/** What a timed pass can make a schedule read as: its interval, or as needed. */
+type TimedPassSchedule = Extract<MedicationSchedule, { type: "interval" | "asNeeded" }>;
+
 /** A pass's timing as the schedule it gives a medication: its interval, or as needed with its limits. */
-const timingSchedule = (timing: NonNullable<PassTiming>): Exclude<MedicationSchedule, ScheduledSchedule> => {
+const timingSchedule = (timing: NonNullable<PassTiming>): TimedPassSchedule => {
   if (isIntervalTiming(timing)) {
     const { everyMinutes, from, startsAt } = timing;
     return { type: "interval", everyMinutes, from, startsAt };
@@ -261,7 +264,7 @@ const asPassSchedule = (
   schedule: ScheduledSchedule,
   passId: string,
   timing: NonNullable<PassTiming>,
-): Exclude<MedicationSchedule, ScheduledSchedule> => {
+): TimedPassSchedule => {
   const slot = schedule.slots.find((s) => isPassSlot(s) && s.passId === passId);
   const rule = timingSchedule(timing);
   return slot?.amount ? { ...rule, amount: slot.amount, passId } : { ...rule, passId };
