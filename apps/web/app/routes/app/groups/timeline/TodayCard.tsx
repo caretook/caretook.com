@@ -122,7 +122,9 @@ export function TodayCard({
           {vitals.length > 0 && (
             <TodayRow row="vitals" status={status.vitals} Icon={VitalsIcon} iconClass="text-secondary">
               <span className="sr-only">{t("card.latestVitals")} </span>
-              <div className="grid grid-cols-2 gap-x-3 gap-y-1">
+              {/* Values don't break, so a screen too narrow for two of them side by side gets one column, and a
+                  long value takes room from its neighbour's column instead of running into it. */}
+              <div className="grid gap-x-3 gap-y-1 min-[360px]:grid-cols-[repeat(2,minmax(min-content,1fr))]">
                 {vitals.map(({ reading, occurredAt }) => (
                   <div
                     key={reading.type}
@@ -132,7 +134,7 @@ export function TodayCard({
                     <span className="font-semibold whitespace-nowrap tabular-nums">
                       {formatReading(reading, units, words)}
                     </span>{" "}
-                    <time dateTime={occurredAt} className="text-faint text-xs">
+                    <time dateTime={occurredAt} className="text-faint inline-block text-xs">
                       {format.ago(occurredAt)}
                     </time>
                   </div>

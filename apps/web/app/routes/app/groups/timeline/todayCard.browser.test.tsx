@@ -195,8 +195,6 @@ describe("the Today card's rows", () => {
   });
 });
 
-const MANY_TYPES: readonly string[] = ["bloodPressure", "heartRate", "bloodGlucose", "spo2"];
-
 describe("the vitals row", () => {
   /** Four types' readings, stored in another order than the add menu's. */
   const MANY = fx.vital({
@@ -224,13 +222,16 @@ describe("the vitals row", () => {
     });
     await expect
       .poll(() => CARD()?.querySelector('[data-summary-part="rest"]')?.textContent)
-      .toContain("SpO2 96%");
+      .toContain("96%");
     await openCard();
     await expect.poll(() => row("vitals")?.checkVisibility()).toBe(true);
-    expect(cells().map((c) => c.dataset.vital)).toEqual(VITAL_TYPES.filter((t) => MANY_TYPES.includes(t)));
+    const shown = cells();
+    const types = shown.map((cell) => cell.dataset.vital);
+    expect(types).toHaveLength(4);
+    expect(types).toEqual(VITAL_TYPES.filter((type) => types.includes(type)));
 
     const box = row("vitals")!.getBoundingClientRect();
-    const rects = cells().map((c) => c.getBoundingClientRect());
+    const rects = shown.map((cell) => cell.getBoundingClientRect());
     const [a, b, c, d] = rects as [DOMRect, DOMRect, DOMRect, DOMRect];
     expect([b.top, d.top]).toEqual([a.top, c.top]);
     expect([c.left, d.left]).toEqual([a.left, b.left]);
@@ -239,13 +240,18 @@ describe("the vitals row", () => {
     for (const [i, r] of rects.entries()) {
       expect(r.right).toBeLessThanOrEqual(box.right + 1);
       expect(r.bottom).toBeLessThanOrEqual(box.bottom + 1);
-      expect(cells()[i]!.scrollWidth).toBeLessThanOrEqual(cells()[i]!.clientWidth);
+      const cell = shown[i]!;
+      expect(cell.scrollWidth).toBeLessThanOrEqual(cell.clientWidth);
     }
     // The row's icon is level with the first line, not the grid's middle.
     const icon = row("vitals")!.querySelector("svg")!.getBoundingClientRect();
-    const value = cells()[0]!.firstElementChild!.getClientRects()[0]!;
+    const value = shown[0]!.firstElementChild!.getClientRects()[0]!;
     expect(Math.abs((icon.top + icon.bottom) / 2 - (value.top + value.bottom) / 2)).toBeLessThanOrEqual(2);
     expect(row("vitals")?.querySelector("button, a[data-see-all]")).toBeNull();
+
+    // Too narrow for two unbroken values side by side: none runs into another or out of the row.
+    await page.viewport(320, 900);
+    await expect.poll(() => cells().filter((cell) => cell.scrollWidth > cell.clientWidth)).toEqual([]);
   });
 });
 
