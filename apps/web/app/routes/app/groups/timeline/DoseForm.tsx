@@ -8,6 +8,7 @@ import type { DoseOption } from "./doseFormData";
 import { useEffect, useState } from "react";
 import { common, timelineForms } from "@caretook/data/i18n";
 import { isDoseDetails, MEDICATION_LIMITS } from "@caretook/data/schema";
+import { MedicationNameLine, type NamedMedication } from "~/components/medications";
 import { ChoiceGroup, Field, FormFooter, Message, Notice } from "~/components/ui";
 import { DateTimeField } from "~/components/ui/date";
 import { formString } from "~/lib/core/form";
@@ -43,13 +44,12 @@ type Props = {
       /** When it starts at (an ISO time, a past day's +), unless the draft has a time; now when left out. */
       initialAt?: string | null;
       entry?: never;
-      medicationName?: never;
+      medication?: never;
     }
   | {
       /** Editing this dose: its medication is fixed. */
       entry: TimelineEntry;
-      /** Its medication's label ("Lisinopril 10 mg"). */
-      medicationName: string;
+      medication: NamedMedication;
       options?: never;
       easy?: never;
       names?: never;
@@ -193,7 +193,7 @@ export function DoseForm(props: Props) {
         error={issueFor("occurredAt")}
       />
 
-      <Field label={t("fields.note")} kind="textarea" error={issueFor("details.note")}>
+      <Field label={t("fields.notes")} kind="textarea" error={issueFor("details.note")}>
         {(control) => (
           <textarea
             {...control}
@@ -218,9 +218,7 @@ export function DoseForm(props: Props) {
       onKeyDown={ignoreHeldEnter}
     >
       {entry ? (
-        <p className="font-semibold" data-dose-medication>
-          {props.medicationName}
-        </p>
+        <MedicationNameLine medication={props.medication} data-dose-medication="" />
       ) : (
         <>
           {options.length === 1 && adding ? (

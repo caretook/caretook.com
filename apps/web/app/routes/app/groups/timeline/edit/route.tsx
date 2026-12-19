@@ -1,10 +1,12 @@
 import type { Route } from "./+types/route";
+import type { NamedMedication } from "~/components/medications";
 import type { ActionResult } from "~/lib/core/api";
 import type { MedicationRow } from "~/lib/medications/medications.sync";
 import type { EntryRow } from "~/lib/timeline/timeline.sync";
 
 import { useEffect, useMemo } from "react";
 import { redirect, useLocation } from "react-router";
+import { MEDICATION_TYPES } from "@caretook/data/domain";
 import { EntryPeople } from "~/components/members/people";
 import { QuickTags } from "~/components/tags";
 import { timelineForms } from "@caretook/data/i18n";
@@ -59,16 +61,26 @@ export async function clientLoader({ request, params, context }: Route.ClientLoa
   if ("redirect" in decision) throw redirect(decision.redirect);
   // A dose names its medication ("Removed medication" once it's deleted: the delete took its name).
   const medicationId = medicationIdOf(decision.sheet.entry);
-  const [medication] = medicationId ? await readRows<MedicationRow>(db, medicationQuery(medicationId)) : [];
+  const [medicationRow] = medicationId
+    ? await readRows<MedicationRow>(db, medicationQuery(medicationId))
+    : [];
+  // Read only by the Dose sheet.
+  return { ...decision.sheet, medication: namedMedication(medicationRow) };
+}
+
+/** A dose's medication as its sheet names it; `row` is missing when it isn't on the device. */
+function namedMedication(row: MedicationRow | undefined): NamedMedication {
+  const removed = !!row?.deleted_at;
   return {
-    ...decision.sheet,
-    medicationName: medicationId
-      ? medicationLabel(
-          medication?.name || medication?.deleted_at
-            ? { name: medication.name ?? "", strength: medication.strength, deletedAt: medication.deleted_at }
-            : null,
-        )
-      : null,
+    id: row?.id ?? null,
+    name: medicationLabel(
+      row?.name || removed
+        ? { name: row?.name ?? "", strength: row?.strength ?? null, deletedAt: row?.deleted_at }
+        : null,
+    ),
+    type: MEDICATION_TYPES.find((type) => type === row?.type) ?? null,
+    stopped: row?.status === "completed" || row?.status === "discontinued",
+    removed,
   };
 }
 
@@ -113,7 +125,7 @@ export async function clientAction({
 }
 
 export default function EditEntrySheet({ loaderData, params }: Route.ComponentProps) {
-  const { entry, medicationName } = loaderData;
+  const { entry, medication } = loaderData;
   const { units } = useTimelineOutlet();
   const t = useText(timelineForms);
   const close = useCloseSheet();
@@ -149,13 +161,7 @@ export default function EditEntrySheet({ loaderData, params }: Route.ComponentPr
     >
       {/* The entry as it was when the sheet opened; a new entry is a new form. */}
       {entry.kind === "dose" ? (
-        <DoseForm
-          key={entry.id}
-          entry={entry}
-          medicationName={medicationName ?? ""}
-          onDone={close}
-          onCancel={close}
-        />
+        <DoseForm key={entry.id} entry={entry} medication={medication} onDone={close} onCancel={close} />
       ) : (
         <EntryForm key={entry.id} entry={entry} units={units} onDone={close} onCancel={close} />
       )}

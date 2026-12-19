@@ -395,7 +395,7 @@ describe("Edit", () => {
       .element(dialog.getByRole("textbox", { name: "Amount", exact: true }))
       .toHaveValue("1 tablet");
     await expect
-      .element(dialog.getByRole("textbox", { name: "Note", exact: true }))
+      .element(dialog.getByRole("textbox", { name: "Notes", exact: true }))
       .toHaveValue("spat it out");
   });
 });
