@@ -33,6 +33,8 @@ import * as newPassSheet from "./new/route";
 import { PASS_FIELD } from "./passActions";
 import { dayInZone, timeInZone, zonedInstant } from "@caretook/data/domain";
 import { clockText } from "@caretook/data/domain";
+import { common } from "@caretook/data/i18n";
+import { textOf } from "~/lib/i18n/text";
 import { activeWords } from "~/lib/i18n/useWords";
 import { applyLanguage } from "~/lib/i18n/language";
 import { PASS_REWRITE_METADATA, passOtherSlotsIssue, passTimingText } from "@caretook/data/schema";
@@ -934,6 +936,54 @@ describe("editing when a pass is given", () => {
     await userEvent.keyboard("{ArrowUp}");
     await userEvent.keyboard("{Escape}");
     await expect.poll(() => OPEN_DIALOG()?.textContent).toContain("Discard changes?");
+  });
+
+  const clearHour = async () => {
+    await userEvent.click(await found(() => nextDosePart("hour")));
+    await userEvent.keyboard("{Backspace}{Backspace}");
+    await expect.poll(() => nextDosePart("hour")?.hasAttribute("data-placeholder")).toBe(true);
+  };
+  const unfinished = () => page.getByText(textOf(common)("kit.dateTimeUnfinished"));
+
+  test("with Next dose at's hour cleared, an edit is refused: the field says so and takes focus on it, and the sheet stays; the hour typed again saves the new time", async () => {
+    const device = await openComfort();
+    await edit("Comfort");
+    await clearHour();
+    await submit();
+    await expect.element(unfinished()).toBeVisible();
+    await expect.poll(() => document.activeElement).toBe(nextDosePart("hour"));
+    expect(await storedTiming(device, "Comfort")).toEqual({ time: clockAt(-360), timing: every4 });
+    await userEvent.keyboard("02");
+    await expect.poll(nextDose).toBe(shownAt(250));
+    await submit();
+    await expect.poll(FORM).toBeNull();
+    expect((await storedTiming(device, "Comfort")).timing).toEqual({
+      ...every4,
+      startsAt: new Date(clockMoment(250)).toISOString(),
+    });
+  });
+
+  test("adding with Next dose at's hour cleared is refused under Every few hours only: at a time and as needed, where it's hidden, save", async () => {
+    const device = await openWith();
+    for (const [name, choice, type] of [
+      ["Clock", "clock", undefined],
+      ["Comfort", "asNeeded", "asNeeded"],
+    ] as const) {
+      await addPass();
+      await choose("interval");
+      await userEvent.fill(input("name"), name);
+      await userEvent.fill(input(FIELD.everyHours), "4");
+      await clearHour();
+      await submit();
+      await expect.element(unfinished()).toBeVisible();
+      expect(await passRows(device, name)).toEqual([]);
+      await choose(choice);
+      await submit();
+      await expect.poll(FORM).toBeNull();
+      const { timing } = await storedTiming(device, name);
+      expect((timing as { type: string } | null)?.type).toBe(type);
+      expect(await passRows(device, name)).toHaveLength(1);
+    }
   });
 
   test("in Spanish its day comes before its month; for a recipient in another zone the zone shows after the time, and the moment typed there is saved", async () => {

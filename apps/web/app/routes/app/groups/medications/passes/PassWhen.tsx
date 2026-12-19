@@ -20,6 +20,9 @@ const AS_NEEDED_PATHS = ["timing.maxPerDay", "timing.minMinutes"];
 /** The issues `PassWhen` shows on a field of its own. */
 export const WHEN_PATHS = ["time", ...INTERVAL_PATHS, ...AS_NEEDED_PATHS];
 
+/** The fields of the choice on show. */
+export const SHOWN_WHEN = "[data-when-fields]:not([hidden])";
+
 /**
  * When a pass is given: at a time, every few hours or as needed (with its
  * most in a day and least hours apart; its time stays the one in At a time).
@@ -34,11 +37,14 @@ export function PassWhen({
   anchors,
   zoneNote,
   issues,
+  saved,
 }: {
   pass?: LocalPass;
   anchors: IntervalAnchors | null;
   zoneNote: string | null;
   issues: FieldIssue[];
+  /** The save went through: the sheet is about to close. */
+  saved: boolean;
 }) {
   const t = useText(medicationPages);
   const meds = useText(medications);
@@ -67,7 +73,7 @@ export function PassWhen({
           {t("passes.changes", { pass: pass.name })}
         </p>
       )}
-      <div hidden={choice !== "clock"}>
+      <div data-when-fields hidden={choice !== "clock"}>
         <TimeSelect
           label={t("passes.time")}
           name={PASS_FIELD.time}
@@ -80,16 +86,19 @@ export function PassWhen({
           required
         />
       </div>
-      <div hidden={choice !== "interval"}>
-        <IntervalFields
-          initial={rule}
-          issuePath="timing"
-          anchors={anchors}
-          zone={timeZone ?? localTimeZone()}
-          issues={issues}
-        />
+      <div data-when-fields hidden={choice !== "interval"}>
+        {/* Gone once saved: an "unfinished" mark left on them hidden would read to the sheet as a refusal. */}
+        {(choice === "interval" || !saved) && (
+          <IntervalFields
+            initial={rule}
+            issuePath="timing"
+            anchors={anchors}
+            zone={timeZone ?? localTimeZone()}
+            issues={issues}
+          />
+        )}
       </div>
-      <div hidden={choice !== "asNeeded"}>
+      <div data-when-fields hidden={choice !== "asNeeded"}>
         <AsNeededFields
           initial={timing?.type === "asNeeded" ? timing : null}
           issuePath="timing"
