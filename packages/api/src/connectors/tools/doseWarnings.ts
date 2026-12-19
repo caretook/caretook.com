@@ -108,15 +108,13 @@ const loadDue = async (ctx: ToolContext, timeZone: string) => {
  * schedule, an interval med time's too, the instance the dose answers
  * (`intervalSlotFor`, read from what's due at `at`); else the medication's
  * nearest clock slot within the window, answered or not, a round of an
- * interval med time aside. Null for none (off schedule), and for a medication
- * as needed or unknown now, on a day before that change too.
+ * interval med time aside. Null for none (as needed, or off schedule).
  */
 const slotWrittenFor = (
-  { due, input, slotless }: { due: DueDoses; input: DueDosesInput; slotless: ReadonlySet<string> },
+  { due, input }: { due: DueDoses; input: DueDosesInput },
   dose: Pick<PlannedDose, "medicationId" | "status">,
   at: Date,
 ): DoseSlot | null => {
-  if (slotless.has(dose.medicationId)) return null;
   const rule = input.medications.find((m) => m.id === dose.medicationId)?.schedule;
   if (rule?.type === "interval") {
     const slotsWith = (doses: readonly DueDose[]) => {
@@ -144,7 +142,9 @@ const slotWrittenFor = (
  * days the due doses cover) is checked; read before the dose is saved. A
  * dose that names no slot is checked as the slot it will be written against,
  * so one between a given slot and an open one warns when it's recorded
- * against the given one.
+ * against the given one. A medication as needed or unknown now is written
+ * with no slot, so none of its slots was "already given", on a day before
+ * that change too.
  */
 export const doseWarningNotices = async (
   ctx: ToolContext,
@@ -158,7 +158,10 @@ export const doseWarningNotices = async (
   if (isError(loaded)) return loaded;
   const slot = planned.passId || planned.scheduledFor ? null : slotWrittenFor(loaded, planned, at);
   const named = slot ? { ...planned, passId: slot.passId, scheduledFor: slot.time } : planned;
-  return doseWarnings(loaded.due, named, ctx.now).map((w) => doseWarningText(w, timeZone));
+  const noSlot = loaded.slotless.has(planned.medicationId);
+  return doseWarnings(loaded.due, named, ctx.now)
+    .filter((w) => !(noSlot && w.type === "alreadyGiven"))
+    .map((w) => doseWarningText(w, timeZone));
 };
 
 /**
