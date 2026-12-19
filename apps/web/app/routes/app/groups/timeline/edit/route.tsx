@@ -1,5 +1,4 @@
 import type { Route } from "./+types/route";
-import type { NamedMedication } from "~/components/medications";
 import type { ActionResult } from "~/lib/core/api";
 import type { MedicationRow } from "~/lib/medications/medications.sync";
 import type { EntryRow } from "~/lib/timeline/timeline.sync";

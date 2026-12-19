@@ -1,7 +1,8 @@
 import type { NamedMedication } from "./MedicationNameLine";
 import type { MedicationRow } from "~/lib/medications/medications.sync";
 
-import { MEDICATION_STATUSES, MEDICATION_TYPES } from "@caretook/data/domain";
+import { MEDICATION_TYPES } from "@caretook/data/domain";
+import { MEDICATION_STATUSES } from "@caretook/data/schema";
 import { medicationLabel } from "~/lib/medications/medicationEntries";
 
 /** A medication's row as a sheet names it; `row` is missing when it isn't on the device. */

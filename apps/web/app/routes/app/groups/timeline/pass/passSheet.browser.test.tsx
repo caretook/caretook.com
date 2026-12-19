@@ -174,9 +174,10 @@ describe("a pass log", () => {
     const before = await notes();
     await openSheet(device);
     const dose = (id: string) => FORM()!.querySelector<HTMLElement>(`[data-pass-dose="${id}"]`)!;
-    expect(dose(DA.id).querySelector("h3 a")?.getAttribute("href")).toContain(`/medications/${QA.id}`);
-    expect(dose(DB.id).querySelector("textarea")?.value).toBe("Took it with food");
-    expect(dose(DA.id).querySelector("textarea")).toBeNull();
+    const [first, second] = [dose(DA.id), dose(DB.id)];
+    expect(first.querySelector("h3 a")?.getAttribute("href")).toContain(`/medications/${QA.id}`);
+    expect(second.querySelector("textarea")?.value).toBe("Took it with food");
+    expect(first.querySelector("textarea")).toBeNull();
     expect(SHEET()!.querySelector("[data-pass-log-delete]")).toBeNull();
 
     await userEvent.click(
