@@ -165,3 +165,5 @@ export type { Help } from "./Help";
 export { ADD_ROW_LOOK, AddRow } from "./AddRow";
 // A form's calendar day, and the check for a half-typed one before a save.
 export { DayField, unfinishedDay } from "./DayField";
+export { IconSelect } from "./IconSelect";
+export type { IconOption } from "./IconSelect";

@@ -2,6 +2,7 @@ import type { LucideIcon } from "lucide-react";
 import type { KeyboardEvent, MouseEvent, ReactNode } from "react";
 import type { NavigateOptions } from "react-router";
 import type { ButtonLook } from "./buttonClass";
+import type { FieldControl } from "./fieldIds";
 import type { MenuEntry, MenuItem, NormalizedGroup, NormalizedSection } from "./menuModel";
 
 import { Check } from "lucide-react";
@@ -30,7 +31,8 @@ declare module "react-aria-components" {
   }
 }
 
-const WIDTH = { sm: "w-44", md: "w-56", lg: "w-64" } as const;
+// `trigger`: as wide as the button (React Aria sets `--trigger-width` on the popover).
+const WIDTH = { sm: "w-44", md: "w-56", lg: "w-64", trigger: "w-(--trigger-width)" } as const;
 // daisyUI's `menu` wraps its column (`flex-flow: column wrap`), which sizes each item to its own text and
 // lets a long one run past the box: one column keeps items the menu's width. The cap narrows a menu
 // wider than a small screen, keeping React Aria's 12px edge padding on each side.
@@ -58,6 +60,9 @@ const ITEM =
  * outer classes. `hitArea` gives the trigger a 44px tap target around a
  * smaller look (`HIT_AREA`): only the /app header uses it, where its menus
  * can't grow.
+ *
+ * `control` (a `Field`'s props, for `IconSelect`): the trigger takes the form
+ * fields' look (its `className`, id and ARIA) and not a button's.
  *
  * The menu is named by the button (its `label`, else its text) unless
  * `menuLabel` is given. Link items navigate through React Router, with their
@@ -88,6 +93,7 @@ export function Menu({
   title,
   hitArea,
   pressed,
+  control,
   ...data
 }: {
   /** The button's accessible name, when its content is only an icon or needs more words. */
@@ -116,13 +122,19 @@ export function Menu({
   hitArea?: boolean;
   /** The `MenuStub` press that mounted it: it opens at once. */
   pressed?: MenuPress;
+  /** A form field's control props: the trigger looks like the field's other controls, not a button. */
+  control?: Pick<FieldControl, "id" | "aria-invalid" | "aria-describedby" | "className">;
   /** `data-*` attributes for the button (hooks for tests and checks). */
   [data: `data-${string}`]: string | boolean | undefined;
 }) {
   const navigate = useNavigate();
   // A sheet opened from an item finds this button to return focus to (the item is gone by then).
   const triggerKey = useId();
-  const triggerClass = triggerClassOf({ variant, size, shape, hitArea, className });
+  // A field's error marks its trigger (`IconSelect`'s focus lands on it); spread, as the form's fields' do.
+  const invalid = control?.["aria-invalid"] ? { "aria-invalid": true as const } : undefined;
+  const triggerClass = control?.className
+    ? [control.className, className ?? ""].filter(Boolean).join(" ")
+    : triggerClassOf({ variant, size, shape, hitArea, className });
   // A pressed menu is controlled: open, and its first open's focus ("first", "last").
   const [open, setOpen] = useState(false);
   const [firstFocus, setFirstFocus] = useState(pressed?.focus);
@@ -163,11 +175,17 @@ export function Menu({
         <Button
           ref={triggerRef}
           aria-label={label}
+          id={control?.id}
+          aria-describedby={control?.["aria-describedby"]}
           data-menu-trigger={triggerKey}
           className={triggerClass}
           isDisabled={isDisabled}
-          // React Aria drops `title` (it keeps `data-*`): add it to the element it renders.
-          render={title ? (props) => <button {...props} title={title} /> : undefined}
+          // React Aria drops `title` and `aria-invalid` (it keeps `data-*`): add them to the element it renders.
+          render={
+            title || control?.["aria-invalid"]
+              ? (props) => <button {...props} title={title} {...invalid} />
+              : undefined
+          }
           {...data}
         >
           {Icon && <Icon aria-hidden="true" className={TEXT_ICON[size ?? "md"]} />}
