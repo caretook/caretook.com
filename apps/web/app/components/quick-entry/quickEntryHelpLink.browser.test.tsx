@@ -58,11 +58,12 @@ describe("the link to the cheat sheet", () => {
     await expect.element(link()).toHaveAttribute("href", HELP_URL);
     await expect.element(link()).toHaveAccessibleName(QUICK_ENTRY_HELP);
     expect(links()).toBe(1);
-    // No wider than the box: there's no sheet's padding to span.
+    // The field's row, its ? included: there's no sheet's padding to span.
     const tips = (await found(panel)).getBoundingClientRect();
     const field = box().element().getBoundingClientRect();
     expect(Math.abs(tips.left - field.left)).toBeLessThanOrEqual(1);
-    expect(Math.abs(tips.right - field.right)).toBeLessThanOrEqual(1);
+    const help = ask().element().getBoundingClientRect();
+    expect(Math.abs(tips.right - help.right)).toBeLessThanOrEqual(1);
   });
 
   test.each([

@@ -11,3 +11,5 @@ apps/web/app/.server/devUi.ts            -
 apps/web/app/components/members/         -
 # The linked record name (RecordLink): its component test covers it.
 apps/web/app/components/links/           -
+# The label-above-value facts: the medication page's and profile's component tests cover them.
+apps/web/app/components/facts/           -

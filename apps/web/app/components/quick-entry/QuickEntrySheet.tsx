@@ -103,6 +103,7 @@ function ReadySheet({ shown, field }: { shown: boolean; field: RefObject<HTMLTex
       title={JOT}
       titleButton={group.canLog && tips && <QuickEntryTitleButton ask={ask} />}
       placement="center"
+      inset="narrow"
     >
       <QuickEntryBox
         groupId={group.id}

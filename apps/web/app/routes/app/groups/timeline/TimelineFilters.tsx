@@ -187,7 +187,7 @@ export function FilterChips({
       ) : (
         <div className="flex items-center gap-1.5">
           <form role="search" className="min-w-0 flex-1" onSubmit={(e) => e.preventDefault()}>
-            <label className="input w-full">
+            <label className="input h-8 w-full">
               <Search className="size-4 shrink-0 opacity-60" aria-hidden="true" />
               {/* The ellipsis is `SearchFilterBar`'s: a placeholder too long for the box, never typed text. */}
               <input

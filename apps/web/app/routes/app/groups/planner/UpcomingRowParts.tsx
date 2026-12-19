@@ -1,7 +1,7 @@
 import type { ContactAction } from "~/lib/providers/contactActions";
 
 import { planner } from "@caretook/data/i18n";
-import { ACTION_ICONS, actionLinkProps } from "~/components/providers";
+import { actionLinkProps, BUTTON_ICONS } from "~/components/providers";
 import { Button } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
 
@@ -20,7 +20,7 @@ export function UpcomingRowActions({ actions }: { actions: ContactAction[] }) {
             href={action.href}
             variant="ghost"
             size="sm"
-            icon={ACTION_ICONS[action.kind]}
+            icon={BUTTON_ICONS[action.kind]}
             aria-label={action.label}
             data-action={action.kind}
             className="gap-1.5 px-2"
