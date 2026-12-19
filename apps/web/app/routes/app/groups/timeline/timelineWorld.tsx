@@ -180,7 +180,9 @@ export const rows = () =>
 /** The first row of a kind, by its sr-only "Note: " prefix. */
 export const rowOf = (label: string) =>
   rows().find((li) => li.querySelector(".sr-only")?.textContent === `${label}: `);
-export const rowWith = (text: string) => rows().find((li) => li.textContent?.includes(text));
+/** A row by its text, a number's no-break space before its unit read as a space. */
+export const rowWith = (text: string) =>
+  rows().find((li) => li.textContent?.replaceAll("\u00a0", " ").includes(text));
 export const rowKinds = () =>
   [...new Set(rows().map((li) => li.querySelector(".sr-only")?.textContent))].join(",");
 /** A section's chips in the Filter sheet (`openFilters()` first), by the section's or sub-section's title. */

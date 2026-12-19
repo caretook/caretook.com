@@ -872,8 +872,9 @@ export type DoseSlotsBetweenInput = Omit<DueDosesInput, "now" | "changes" | "las
  * (`scheduleHistory`, from `changes`), so a schedule edit, a moved pass or a
  * pause doesn't rewrite earlier days; with no entries, the schedule as it is
  * now. Medications that are completed or discontinued count up to the day
- * they stopped; deleted ones not at all. `doses` should cover the range (a
- * little either side is fine).
+ * they stopped, or, with no stop date, up to their "stopped" entry in
+ * `changes` (with neither, not at all); deleted ones not at all. `doses`
+ * should cover the range (a little either side is fine).
  */
 export function doseSlotsBetween({
   medications,
@@ -895,8 +896,9 @@ export function doseSlotsBetween({
   const days: string[] = [];
   const pastEnd = addDays(lastDay, 1);
   for (let d = addDays(dayInZone(start, timeZone), -1); d <= pastEnd; d = addDays(d, 1)) days.push(d);
+  // Stopped ones too: their history says which days they were taken (none, with no stop date or entry).
   const taken = storedSchedules(medications, passes)
-    .filter((m) => !m.deletedAt && (m.status === "current" || !!m.stoppedOn))
+    .filter((m) => !m.deletedAt)
     .sort(byName);
   const history = historiesOf(taken, { passes, changes, timeZone, windowMinutes });
   const working = expandSlots(taken, days, timeZone, history.slotsOn, history.doseAt);

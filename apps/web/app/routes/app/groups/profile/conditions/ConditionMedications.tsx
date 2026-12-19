@@ -4,6 +4,7 @@ import { setup } from "@caretook/data/i18n";
 import { Link } from "react-router";
 import { LINK, TITLE_SUB } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
+import { keepUnits } from "~/lib/core/keepUnits";
 import { useText } from "~/lib/i18n/useText";
 import { useMedicationLinkState } from "~/lib/medications/medicationOrigin";
 import { medicationTitle } from "@caretook/data/schema";
@@ -37,7 +38,7 @@ export function ConditionMedications({
               className={`${LINK} font-medium`}
               data-condition-medication={m.id}
             >
-              {medicationTitle(m)}
+              {keepUnits(medicationTitle(m))}
             </Link>
           </li>
         ))}

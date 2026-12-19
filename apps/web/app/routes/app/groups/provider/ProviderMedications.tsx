@@ -6,6 +6,7 @@ import { useMemo } from "react";
 import { MedicationCard } from "~/components/medications";
 import { QuickTags, useGroupRecordTags } from "~/components/tags";
 import { List, Section } from "~/components/ui";
+import { keepUnits } from "~/lib/core/keepUnits";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { useLiveQuery } from "~/lib/sync";
@@ -56,7 +57,7 @@ export function ProviderMedications({ groupId, providerId }: { groupId: string; 
               data-medication-id={m.id}
             >
               <p className="text-muted text-sm" data-medication-summary>
-                {medicationSummaryLine(m, passes, words)}
+                {keepUnits(medicationSummaryLine(m, passes, words))}
               </p>
               <QuickTags
                 target="medication"

@@ -6,6 +6,7 @@ import { Fact, Facts } from "~/components/facts";
 import { RecordLink } from "~/components/links";
 import { EmptyState, Section } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
+import { keepUnits } from "~/lib/core/keepUnits";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { KIND_META } from "~/lib/timeline/entryDisplay";
@@ -17,8 +18,9 @@ import { formatDate, scheduleText, stoppedText } from "@caretook/data/schema";
 /**
  * What the medication is (its type, or "not set") and how it's taken
  * (schedule, dose, directions, the conditions it's for, reason, dates), and
- * how and why it stopped. Only what's set is shown, but for the type. Each condition opens its sheet over the profile, and
- * closing it comes back here.
+ * how and why it stopped. The short facts come first, two to a row. Only
+ * what's set is shown, but for the type. Each condition opens its sheet over
+ * the profile, and closing it comes back here.
  */
 export function MedicationDetails({
   groupId,
@@ -61,18 +63,23 @@ export function MedicationDetails({
             ? labelWords({ medicationType }, medication.type, words)
             : t("page.details.typeNotSet")}
         </Fact>
-        <Fact data-detail="schedule" label={t("page.details.schedule")} wide>
-          {scheduleText(medication.schedule, passes, medication.dose, words)}
-          {zoneNote && <span className="text-muted block text-sm">{zoneNote}</span>}
-        </Fact>
         {medication.dose && (
           <Fact data-detail="dose" label={t("page.details.dose")}>
-            {medication.dose}
+            {keepUnits(medication.dose)}
           </Fact>
         )}
+        {medication.startedOn && (
+          <Fact data-detail="started" label={t("page.details.started")}>
+            {formatDate(medication.startedOn, words.locale)}
+          </Fact>
+        )}
+        <Fact data-detail="schedule" label={t("page.details.schedule")} wide>
+          {keepUnits(scheduleText(medication.schedule, passes, medication.dose, words))}
+          {zoneNote && <span className="text-muted block text-sm">{zoneNote}</span>}
+        </Fact>
         {medication.directions && (
           <Fact data-detail="directions" label={t("page.details.directions")} wide>
-            {medication.directions}
+            {keepUnits(medication.directions)}
           </Fact>
         )}
         {conditions.length > 0 && (
@@ -96,11 +103,6 @@ export function MedicationDetails({
         {medication.reason && (
           <Fact data-detail="reason" label={t("page.details.reason")} wide>
             {medication.reason}
-          </Fact>
-        )}
-        {medication.startedOn && (
-          <Fact data-detail="started" label={t("page.details.started")}>
-            {formatDate(medication.startedOn, words.locale)}
           </Fact>
         )}
       </Facts>

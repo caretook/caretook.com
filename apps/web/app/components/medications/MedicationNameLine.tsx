@@ -3,6 +3,7 @@ import type { MedicationType } from "@caretook/data/schema";
 import { Link } from "react-router";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useGroup } from "~/lib/app-shell/group";
+import { keepUnits } from "~/lib/core/keepUnits";
 import { useMedicationLinkState } from "~/lib/medications/medicationOrigin";
 import { MedicationTypeIcon } from "./MedicationTypePill";
 
@@ -48,11 +49,11 @@ export function MedicationNameLine({
           className={`link link-hover ${nameClass}`}
           {...data}
         >
-          {name}
+          {keepUnits(name)}
         </Link>
       ) : (
         <span className={`${nameClass} ${removed ? "text-faint" : ""}`} {...data}>
-          {name}
+          {keepUnits(name)}
         </span>
       )}
     </Line>

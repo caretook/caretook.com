@@ -6,6 +6,7 @@ import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
 import { renderInRouter } from "../../../test/device";
+import { plainInputFontSize } from "../../../test/inputProbe";
 import { sheetFits } from "../../../test/sheet";
 import { readListChoices, SearchFilterBar, ToastRegion } from "./index";
 import { common } from "@caretook/data/i18n";
@@ -122,7 +123,7 @@ test("on a phone the field is as tall as the Filter button beside it, level with
   const button = filterButton().element().getBoundingClientRect();
   expect(field.height).toBe(button.height);
   expect(field.top).toBe(button.top);
-  expect(getComputedStyle(box).fontSize).toBe("14px");
+  expect(getComputedStyle(box).fontSize).toBe(plainInputFontSize());
 });
 
 describe("SearchFilterBar's sheet", () => {
