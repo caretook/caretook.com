@@ -125,12 +125,23 @@ export const setImport = async (
   if (isError(res)) return res;
 };
 
-/** Forget keys by their own ids, so their external ids can be imported again. */
-export const removeKeys = async (ids: readonly string[], tx: Tx) => {
-  if (!ids.length) return;
+/**
+ * Forget every key of `groupId` that names one of the records, whichever
+ * import it came with: each of their external ids can be imported again.
+ */
+export const removeKeysOf = async (groupId: string, recordIds: readonly string[], tx: Tx) => {
+  if (!recordIds.length) return;
   const res = await dbMayFail(
-    () => tx.delete(connectorImportKeySchema).where(inArray(connectorImportKeySchema.id, [...ids])),
-    "connectorImportKeyModel:removeKeys",
+    () =>
+      tx
+        .delete(connectorImportKeySchema)
+        .where(
+          and(
+            eq(connectorImportKeySchema.groupId, groupId),
+            inArray(connectorImportKeySchema.recordId, [...recordIds]),
+          ),
+        ),
+    "connectorImportKeyModel:removeKeysOf",
   );
   if (isError(res)) return res;
 };

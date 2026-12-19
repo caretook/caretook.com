@@ -6,8 +6,11 @@ import { useText } from "~/lib/i18n/useText";
 import { Field } from "./Field";
 import { revealField } from "./FormTabs";
 
-/** The event `unfinishedDay` sends to a half-typed date; its `DayField` answers by saying so. */
-const UNFINISHED = "caretook:unfinished-day";
+/** The event `unfinishedDay` sends to an unfinished date or date and time; its field answers by saying so. */
+export const UNFINISHED = "caretook:unfinished-day";
+
+/** A blank part of a `DateTimeField`. */
+export const BLANK_PART = '[role="spinbutton"][data-placeholder]';
 
 /**
  * A calendar day in a form ("YYYY-MM-DD", or "" for none): a `Field` around the
@@ -74,14 +77,15 @@ export function DayField({
 }
 
 /**
- * Whether a `DayField` in `scope` (the form) is half typed: if so, don't save.
- * Each one says so, and the first takes focus, its `FormTabs` tab opening.
+ * Whether a date in `scope` (the form) is unfinished, a `DayField` half typed
+ * or a `DateTimeField` with a blank part: if so, don't save. Each one says so,
+ * and the first takes focus (on its blank part), its `FormTabs` tab opening.
  */
 export function unfinishedDay(scope: ParentNode | null): boolean {
-  const days = [...(scope?.querySelectorAll<HTMLInputElement>('input[type="date"]') ?? [])].filter(
-    (input) => input.validity.badInput,
+  const parts = [...(scope?.querySelectorAll<HTMLElement>(`input[type="date"], ${BLANK_PART}`) ?? [])].filter(
+    (el) => !(el instanceof HTMLInputElement) || el.validity.badInput,
   );
-  for (const input of days) input.dispatchEvent(new Event(UNFINISHED));
-  if (days[0]) revealField(scope, days[0]);
-  return days.length > 0;
+  for (const part of parts) part.dispatchEvent(new Event(UNFINISHED, { bubbles: true }));
+  if (parts[0]) revealField(scope, parts[0]);
+  return parts.length > 0;
 }

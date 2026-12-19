@@ -250,7 +250,7 @@ const JSON_NAMES: Partial<Record<ImportedTable, (asked: Asked) => SQL>> = {
 
 const CODE = "connectorImportUseModel:useOf";
 
-/** Of med times `ids`, those a live medication's schedule has a slot in. */
+/** Of med times `ids`, those a live medication's schedule has a slot in: all of them while one can't be read. */
 const scheduledPasses = async (groupId: string, ids: readonly string[], tx: Tx) => {
   const m = medicationSchema;
   const rows = await dbMayFail(
@@ -262,31 +262,36 @@ const scheduledPasses = async (groupId: string, ids: readonly string[], tx: Tx) 
     CODE,
   );
   if (isError(rows)) return rows;
-  // Read in any stored shape; one that can't be read names no med time.
-  const schedules = rows.flatMap((row) => normalizeSchedule(row.schedule) ?? []);
-  return ids.filter((id) => schedules.some((schedule) => scheduleHasPass(schedule, id)));
+  // Read in any stored shape; one that can't be read may name any med time.
+  const schedules = rows.map((row) => normalizeSchedule(row.schedule));
+  return ids.filter((id) => schedules.some((schedule) => !schedule || scheduleHasPass(schedule, id)));
 };
 
 /**
- * Outside contacts have no table or time of their own: they live in the
- * recipient's details, so any later change to those counts. The members are
- * locked first, as every save of the contacts does.
+ * The use of each outside contact since the call that added it, at `addedAt`
+ * (its key's `created_at`). Contacts have no table or time of their own: they
+ * live in the recipient's details, so one is `free` only while the details
+ * were last saved by its own call. Any later save counts as a change to it,
+ * the import's own next call too: that call's save would otherwise hide an
+ * edit made between the two. So an untouched contact of an earlier call reads
+ * `changed` as well. The members are locked first, as every save of the
+ * contacts does.
  */
-const contactUses = async (
+export const contactUsesOf = async (
   groupId: string,
-  ids: readonly string[],
-  importTimes: readonly string[],
+  contacts: readonly { id: string; addedAt: string }[],
   tx: Tx,
 ): Promise<Map<string, ConnectorImportUse> | AppError> => {
+  if (!contacts.length) return new Map();
   const members = await careGroupMemberModel.lockGroupMembers(groupId, tx);
   if (isError(members)) return members;
   const details = await careRecipientDetailsModel.lockForGroup(groupId, tx);
   if (isError(details)) return details;
-  const times = new Set<number | null>(importTimes.map(parseEditTime));
   const stored = new Set(details?.outsideContacts.map((c) => c.id));
   const savedAt = parseEditTime(details?.updatedAt);
-  const use = savedAt !== null && times.has(savedAt) ? "free" : "changed";
-  return new Map(ids.map((id) => [id, stored.has(id) ? use : "gone"]));
+  const useSince = (addedAt: string) =>
+    savedAt !== null && parseEditTime(addedAt) === savedAt ? "free" : "changed";
+  return new Map(contacts.map(({ id, addedAt }) => [id, stored.has(id) ? useSince(addedAt) : "gone"]));
 };
 
 /**
@@ -295,17 +300,17 @@ const contactUses = async (
  * the records until `tx` ends. A new row with a foreign key to one waits for
  * the lock; a dose or a schedule, which names its record inside its JSON, does
  * not. A live record counts as naming one even when it is itself to be deleted:
- * delete what names a record before asking about it.
+ * delete what names a record before asking about it. Outside contacts are
+ * asked about with `contactUsesOf`.
  */
 export const useOf = async (
   groupId: string,
-  kind: ConnectorImportKind,
+  kind: Exclude<ConnectorImportKind, "outsideContact">,
   recordIds: readonly string[],
   importTimes: readonly string[],
   tx: Tx,
 ): Promise<Map<string, ConnectorImportUse> | AppError> => {
   if (!recordIds.length) return new Map();
-  if (kind === "outsideContact") return contactUses(groupId, recordIds, importTimes, tx);
 
   const tableName = TABLE_OF[kind];
   // One type for every table: only the columns they share are read.
@@ -360,5 +365,40 @@ export const useOf = async (
       id,
       !lives.has(id) ? "gone" : changed.has(id) ? "changed" : needed.has(id) ? "neededBy" : "free",
     ]),
+  );
+};
+
+/** The timeline's entries of a kind's own changes ("started", "added"), and the detail naming the record. */
+const CHANGE_ENTRIES = {
+  medication: { entryKind: "medicationChange", detail: "medicationId" },
+  condition: { entryKind: "conditionChange", detail: "conditionId" },
+} as const;
+
+/** The live change entries of the records in `recordIds` that the import whose calls ran at `importTimes` wrote. */
+export const changeEntriesOf = (
+  groupId: string,
+  kind: keyof typeof CHANGE_ENTRIES,
+  recordIds: readonly string[],
+  importTimes: readonly string[],
+  tx: Tx,
+) => {
+  const t = timelineEntrySchema;
+  const { entryKind, detail } = CHANGE_ENTRIES[kind];
+  return dbMayFail(
+    () =>
+      tx
+        .select({ id: t.id })
+        .from(t)
+        .where(
+          and(
+            eq(t.groupId, groupId),
+            eq(t.kind, entryKind),
+            isNull(t.deletedAt),
+            sql`${t.createdAt} = ANY(${sql.param([...importTimes])}::timestamptz[])`,
+            sql`lower(${t.details}->>${detail}::text) = ANY(${sql.param([...recordIds])}::text[])`,
+          ),
+        )
+        .orderBy(asc(t.id)),
+    "connectorImportUseModel:changeEntriesOf",
   );
 };

@@ -9,7 +9,7 @@ import { useEffect, useState } from "react";
 import { common, timelineForms } from "@caretook/data/i18n";
 import { isDoseDetails, MEDICATION_LIMITS } from "@caretook/data/schema";
 import { MedicationNameLine, type NamedMedication } from "~/components/medications";
-import { ChoiceGroup, Field, FormFooter, Message, Notice } from "~/components/ui";
+import { ChoiceGroup, Field, FormFooter, Message, Notice, unfinishedDay } from "~/components/ui";
 import { DateTimeField } from "~/components/ui/date";
 import { formString } from "~/lib/core/form";
 import { useText } from "~/lib/i18n/useText";
@@ -140,6 +140,7 @@ export function DoseForm(props: Props) {
       setMissed((n) => n + 1);
       return;
     }
+    if (unfinishedDay(event.currentTarget)) return event.preventDefault();
     // A new medication has no doses to warn about.
     if (!props.warningsFor || adding) return;
     const occurredAt = parseOccurredAt(formString(new FormData(event.currentTarget), "occurredAt"));

@@ -5,7 +5,7 @@ Rules, tests: [components](components.md).
 ## What's in it
 
 - **Primitives** import no feature folder; **only `ui/` imports React Aria** (lint).
-- `ui/tooltip`, `ui/date`, `ui/combobox`: own indexes. `DateTimeField`: a gap, no comma; the zone only when not the device's; hours cross AM/PM; `InlineCalendars`: one open; `onCalendarPick`: picks only. **A form's day is a `DayField`**, its submit asking `unfinishedDay(form)` first (half typed reads as empty).
+- `ui/tooltip`, `ui/date`, `ui/combobox`: own indexes. `DateTimeField`: no comma; the zone only when not the device's; hours cross AM/PM; `InlineCalendars`: one open; `onCalendarPick`: picks only. **A form's day is a `DayField`.** With either, submit asks `unfinishedDay(form)` first (a blank keeps the old time).
 - **`ui/plain`**, the light entry (no React Aria): sign-in, account, `/connect`, marketing; never `ui`.
 - **Append-only:** both indexes, `ui/styles.ts`, the gallery registry.
 - **The gallery** `/dev/ui` (web): each primitive, both themes, a `sections/` file in `registry.ts`; a new one (**only a repeated pattern**) adds one.
@@ -37,7 +37,7 @@ Rules, tests: [components](components.md).
 - `ChipGroup`: links a `nav` (`aria-current`), buttons a `ul` (`aria-pressed`; `wrap`).
 - `ComboBox`: `options`, controlled `inputValue`, `onSelect`, `onCreate?` (last), `sections`; caller filters. `opensOn` `focus` (default; a pick closes) or `typing`; `reopenOn` reopens. `focusOnMount`. `control`: in a `Field`; `multiline`: textarea.
 - `TabNav` (`tabLook.tsx`, with `FormTabs`) (`{ label, tabs: [{ label, to, match?, current?, icon?, count?, replace? }] }`): a `nav` of links. A tab claims its path and below (`match` replaces, `current` overrides); the first claimant gets `aria-current="page"`, pending too. `count`: a badge in the name. 44px; current: a sliding underline (`useTabBar`; `label` unique per screen).
-- `FormTabs` (`{ label, tabs: [{ id, label, panel, hasContent?, error?, icon?, count? }], defaultTab? }`): hidden panels stay mounted; Essentials first, Save outside it. Tabs show filled (`hasContent`) or errored (`error`, a native `invalid` or `aria-invalid` field on its panel); `revealField(form, field?)` shows a field's tab, focuses it (no field: the first `aria-invalid`); from a `useEffect` wrap it in `requestAnimationFrame`.
+- `FormTabs` (`{ label, tabs: [{ id, label, panel, hasContent?, error?, icon?, count? }], defaultTab? }`): hidden panels stay mounted; Essentials first, Save outside it. Tabs show filled (`hasContent`) or errored (`error`, a native `invalid` or `aria-invalid` field on its panel); `revealField(form, field?)` shows a field's tab (a fold opens on `REVEAL`), focuses it (or the first `aria-invalid`); in an effect, via `requestAnimationFrame`.
 - `Message` (`{ tone, children }`): `error` `role="alert"`, else `status`; stays mounted empty.
 - `Notice` (`{ tone, icon?, action? }`): a soft alert, its icon (or `icon`) and role (`role` overrides; `"none"` in a live region); `action`: `to` or `onAction`. `ref`: `useLostFocus(gone)`.
 - `EmptyState`: optional action; `icon`, `accent`: circle.

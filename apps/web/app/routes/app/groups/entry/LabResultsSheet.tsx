@@ -83,6 +83,7 @@ export function LabResultsSheet({
     const read = readResults(blocks, stored, marks, {
       thousands: t("labResults.thousands"),
       notNumber: t("labResults.notNumber"),
+      generic: kit("errors.generic"),
     });
     setRefused(false);
     setProblems(read.ok ? null : read);

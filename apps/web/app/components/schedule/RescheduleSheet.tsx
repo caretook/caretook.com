@@ -3,7 +3,7 @@ import type { RescheduleTarget } from "~/components/entry";
 import { events } from "@caretook/data/i18n";
 import { useState } from "react";
 import { useNavigate } from "react-router";
-import { Button, CheckField, Message, Sheet } from "~/components/ui";
+import { Button, CheckField, Message, Sheet, unfinishedDay } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { endError, sameSchedule } from "~/lib/appointments/entrySchedule";
 import { keepOldByDefault, scheduleOf, withMovedStart } from "~/lib/appointments/eventReschedule";
@@ -69,7 +69,7 @@ export function RescheduleSheet({
         data-reschedule-sheet=""
         onSubmit={(e) => {
           e.preventDefault();
-          void save();
+          if (!unfinishedDay(e.currentTarget)) void save();
         }}
       >
         <ScheduleFields

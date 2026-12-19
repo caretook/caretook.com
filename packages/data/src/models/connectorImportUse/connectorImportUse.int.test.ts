@@ -1,5 +1,5 @@
 import type { ConnectorImportUse } from "..";
-import type { ConnectorImportKind, Tx } from "../../db";
+import type { Tx } from "../../db";
 
 import { randomUUID } from "node:crypto";
 import { eq, is, sql } from "drizzle-orm";
@@ -29,6 +29,9 @@ import {
 import { FOREIGN_KEY_USES, IMPORTED_TABLES } from "./connectorImportUseModel";
 
 // What an undo may delete of an import. All data is fictional.
+
+/** The kinds with a table of their own: every one but outside contacts. */
+type Kind = Parameters<typeof connectorImportUseModel.useOf>[1];
 
 const LA = "America/Los_Angeles";
 const at = "2026-03-02T17:00:00.000Z";
@@ -94,7 +97,7 @@ const importAll = async () => {
   });
   const { ids, importedAt } = ok(made);
 
-  const uses = async (kind: ConnectorImportKind, recordIds: string[], tx?: Tx) =>
+  const uses = async (kind: Kind, recordIds: string[], tx?: Tx) =>
     Object.fromEntries(
       ok(
         await withTransaction(
@@ -104,8 +107,7 @@ const importAll = async () => {
       ),
     );
   /** One record's use. */
-  const useOf = async (kind: ConnectorImportKind, id: string): Promise<ConnectorImportUse> =>
-    (await uses(kind, [id]))[id]!;
+  const useOf = async (kind: Kind, id: string): Promise<ConnectorImportUse> => (await uses(kind, [id]))[id]!;
   return { groupId, ctx, u, recipient, ids, uses, useOf };
 };
 
@@ -148,7 +150,7 @@ describe("the use of imported records", () => {
     ok(await noteDocumentService.compact(ids.note));
 
     // As an undo goes: what names a record is deleted before it.
-    const steps: [ConnectorImportKind, string[], (id: string) => Promise<unknown>][] = [
+    const steps: [Kind, string[], (id: string) => Promise<unknown>][] = [
       ["note", [ids.note], (id) => timelineEntryService.remove(ctx, id)],
       ["allergy", [ids.allergy], (id) => recipientAllergyService.remove(ctx, id)],
       ["todo", [ids.todo], (id) => todoService.remove(ctx, id)],
@@ -278,6 +280,22 @@ describe("the use of imported records", () => {
     expect(await useOf("medTime", ids.medTime)).toBe("free");
   });
 
+  it("keeps every med time while a live medication's stored schedule can't be read", async () => {
+    const { groupId, ctx, ids, useOf } = await importAll();
+    ok(await medicationService.remove(ctx, ids.medication));
+    expect(await useOf("medTime", ids.medTime)).toBe("free");
+    const unread = ok(
+      await medicationService.create(ctx, { groupId, name: "Vitamin D", schedule: { type: "unknown" } }),
+    )!.id;
+    await getDb()
+      .update(medicationSchema)
+      .set({ schedule: sql`'{"type":"lunar"}'::jsonb` })
+      .where(eq(medicationSchema.id, unread));
+    expect(await useOf("medTime", ids.medTime)).toBe("neededBy");
+    ok(await medicationService.remove(ctx, unread));
+    expect(await useOf("medTime", ids.medTime)).toBe("free");
+  });
+
   it("of an outside contact follows the recipient's details", async () => {
     const { groupId, u } = await createWorld({ members: [] });
     const id = randomUUID();
@@ -291,7 +309,11 @@ describe("the use of imported records", () => {
       Object.fromEntries(
         ok(
           await withTransaction((tx) =>
-            connectorImportUseModel.useOf(groupId, "outsideContact", [id, missing], [updatedAt], tx),
+            connectorImportUseModel.contactUsesOf(
+              groupId,
+              [id, missing].map((id) => ({ id, addedAt: updatedAt })),
+              tx,
+            ),
           ),
         ),
       );

@@ -164,6 +164,15 @@ export type {
   ImportWritten as ConnectorImportWritten,
 } from "./connectorImportService";
 
+// Not in `services`: it deletes records of many kinds through their own services.
+import * as connectorImportUndoService from "./connectorImportUndoService";
+export { connectorImportUndoService };
+export type {
+  UndoAnswer as ConnectorImportUndoAnswer,
+  UndoKeptReason as ConnectorImportUndoKeptReason,
+  UndoResult as ConnectorImportUndoResult,
+} from "./connectorImportUndoService";
+
 // Not in `services`: no model of its own (assistant actions through connectors).
 import * as assistantActionService from "./assistantActionService";
 export { assistantActionService };

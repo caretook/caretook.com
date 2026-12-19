@@ -11,7 +11,7 @@ import {
   isVitalDetails,
   TIMELINE_LIMITS,
 } from "@caretook/data/schema";
-import { Field, FormFooter, Message, revealField } from "~/components/ui";
+import { Field, FormFooter, Message, revealField, unfinishedDay } from "~/components/ui";
 import { DateTimeField } from "~/components/ui/date";
 import { useGroup } from "~/lib/app-shell/group";
 import { onDemo } from "~/lib/marketing/noindex";
@@ -135,7 +135,10 @@ export function EntryForm({
       ref={formRef}
       className="space-y-2 pt-2"
       noValidate
-      onSubmit={submitOnce(kind === "symptom" ? symptomGate.onSubmit : undefined)}
+      onSubmit={submitOnce((event) => {
+        if (unfinishedDay(event.currentTarget)) event.preventDefault();
+        else if (kind === "symptom") symptomGate.onSubmit(event);
+      })}
       onInput={symptomGate.onInput}
     >
       <input type="hidden" name="intent" value={entry ? "update" : "create"} />
