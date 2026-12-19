@@ -51,7 +51,7 @@ apps/web/app/lib/timeline/rolesPage.sync.ts -
 # (groups/entry/entryMemberMentions.browser.test.tsx); no browser check reads it.
 apps/web/app/lib/timeline/mentionMembers.sync.ts -
 apps/web/app/routes/app/groups/settings/symptoms/  -
-# The Roles page's screen: groups/settings/roleSettings.browser.test.tsx.
+# The Roles page's screen: groups/settings/roleControls.browser.test.tsx.
 apps/web/app/routes/app/groups/settings/roles/  -
 # Directory defaults: a new file here needs no rule.
 apps/web/app/lib/timeline/               -

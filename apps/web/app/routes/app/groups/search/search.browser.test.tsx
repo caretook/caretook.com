@@ -2,9 +2,10 @@ import type { DeviceOptions, DeviceRoute } from "../../../../../test/device";
 import type { Fixture } from "../../../../../test/fixtures";
 
 import { useNavigate, useParams } from "react-router";
-import { describe, expect, test } from "vitest";
+import { beforeEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { found } from "../../../../../test/found";
+import { shortHold } from "../../../../../test/holdTimers";
 import { getByCss } from "../../../../../test/locators";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { countText, resultCountText } from "~/lib/search/searchResults";
@@ -150,6 +151,9 @@ const searchFor = async (text: string) => {
 };
 
 // --- The page ----------------------------------------------------------------
+
+// The typing pause (SearchField's DEBOUNCE_MS), shortened: these tests wait it out and say nothing of its length.
+beforeEach(() => shortHold(200));
 
 describe("the header's magnifier", () => {
   test("it opens the search page with the field focused", async () => {
@@ -376,8 +380,8 @@ describe("within a care period", () => {
   };
   const sorted = (ids: (string | undefined)[]) => [...ids].sort().join(",");
 
-  test("the Filter button is there once there's text, and typing keeps the field", async () => {
-    await open("", { fixtures: [world(), periods] });
+  test("the Filter button is there once there's text, and typing keeps the field; the filter sheet has the periods newest first; one narrows to the matches within its dates, kept in the URL and through a reload; the current one's run up to now", async () => {
+    const device = await open("", { fixtures: [world(), periods] });
     const box = await found(() => field());
     expect(filterButton()).toBeNull();
     await userEvent.type(box, "ankle");
@@ -390,11 +394,6 @@ describe("within a care period", () => {
     expect(field()).toBe(box);
     expect(document.activeElement).toBe(box);
     expect(box.value).toBe("ankle");
-  });
-
-  test("the filter sheet has the periods newest first; one narrows to the matches within its dates, kept in the URL and through a reload; the current one's run up to now", async () => {
-    const device = await open("?q=ankle", { fixtures: [world(), periods] });
-    await showing("ankle");
     expect(resultIds("entry").length).toBe(5);
     await openSheet();
     const options = [...sheet().element().querySelectorAll<HTMLElement>("[data-filter-option]")];

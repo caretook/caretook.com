@@ -1,4 +1,5 @@
 import type {
+  AddLabResultsAction,
   AssistantAction,
   ConditionAction,
   DoseDetails,
@@ -21,6 +22,7 @@ import { z } from "zod";
 import { withTransaction } from "../db";
 import {
   actionDocument,
+  addLabResultsActionZSchema,
   assistantActionZSchema,
   BAD_TODO_LINK_ISSUES,
   conditionActionZSchema,
@@ -89,8 +91,8 @@ import type { NoteMention, NoteSectionLine } from "../domain/live-notes/noteYjs"
 // the device's `runActions` (lib/assistant/quickEntry.sync.ts), for a
 // member's own AI assistant through /mcp. The whole batch is checked first
 // (the action schemas, no future time on a past-only kind against the
-// server's clock, the writer role, live and current medications, live
-// providers, a pass's doses planned with `givenInBatch`),
+// server's clock, the writer role, live medications not stopped by the
+// dose's day, live providers, a pass's doses planned with `givenInBatch`),
 // then written in ONE transaction through the services, which check
 // everything again. A refusal anywhere writes nothing and names the action
 // (`meta.index`; null when it's the whole batch). Entries and todos are the
@@ -128,7 +130,7 @@ export type RunResult = {
 type EntryPlan = {
   type: "entry";
   input: TimelineEntryCreateInput;
-  /** A note's or event's live document: a note's text, with its providers mentioned. */
+  /** A note's, event's or lab results' live document: its text, with its providers mentioned. */
   document?: { text: string | null; mentions: NoteMention[] };
   providerIds: string[];
 };
@@ -155,9 +157,10 @@ const isConditionPlan = (plan: TodoPlan | EditPlan | ConditionPlan): plan is Con
   "type" in plan &&
   (plan.type === "addCondition" || plan.type === "updateCondition" || plan.type === "resolveCondition");
 
-/** What `run` carries out: quick entry's actions, and the edits only the server makes. */
+/** What `run` carries out: quick entry's actions, and the lab results, edits and conditions only the server makes. */
 const runnableActionZSchema = z.discriminatedUnion("type", [
   ...assistantActionZSchema.options,
+  addLabResultsActionZSchema,
   ...entryEditActionZSchema.options,
   ...conditionActionZSchema.options,
 ]);
@@ -174,7 +177,10 @@ type Setting = {
 };
 
 /** The content an action writes (a pass's doses and a todo are planned apart). */
-const contentOf = (action: Exclude<AssistantAction, { type: "givePass" | "addTodo" }>, timeZone: string) => {
+const contentOf = (
+  action: Exclude<AssistantAction, { type: "givePass" | "addTodo" }> | AddLabResultsAction,
+  timeZone: string,
+) => {
   switch (action.type) {
     case "logVital":
       return {
@@ -221,6 +227,15 @@ const contentOf = (action: Exclude<AssistantAction, { type: "givePass" | "addTod
         timeZone,
         details: null,
       };
+    case "addLabResults":
+      return {
+        kind: "labResults",
+        title: action.title ?? null,
+        occurredAt: action.occurredAt,
+        timeZone,
+        details: null,
+        ...(action.allDay && { allDay: true }),
+      };
     case "addEvent":
       return {
         kind: "event",
@@ -254,18 +269,33 @@ const dueMedicationsOf = (medications: readonly DueMedication[]): DueMedication[
     .filter(isDueFeedMedication)
     .map((m) => ({ ...m, createdAt: m.createdAt ? toIso(m.createdAt) : null }));
 
-/** A medication the member can see in the group, live and current, or why not. */
-const currentMedication = async (ctx: ServiceContext, tx: Tx, groupId: string, id: string) => {
+/**
+ * The medication a dose at `occurredAt` is of: one the member can see in the
+ * group, live, and current or not yet stopped on the dose's day in the
+ * recipient's zone; or why not. A stopped one takes doses up to and including
+ * the day it stopped, or, when that isn't known, on any day before today.
+ */
+const doseMedication = async (
+  ctx: ServiceContext,
+  tx: Tx,
+  { groupId, timeZone, now }: Setting,
+  id: string,
+  occurredAt: string,
+) => {
   const medication = await medicationModel.getById(id, { ...ctx, tx });
   if (isError(medication)) return medication;
   if (!medication || medication.groupId !== groupId)
     return newError({ code: "assistantActionService:medicationGone" });
-  if (medication.status !== "current")
-    return newError({
-      code: "assistantActionService:medicationStopped",
-      message: `${medication.name} isn't current. Restart it in the app to log doses of it.`,
-    });
-  return medication;
+  if (medication.status === "current") return medication;
+  const { name, stoppedOn } = medication;
+  const day = dayInZone(new Date(occurredAt), timeZone);
+  if (stoppedOn ? day <= stoppedOn : day < dayInZone(now, timeZone)) return medication;
+  return newError({
+    code: "assistantActionService:medicationStopped",
+    message: stoppedOn
+      ? `${name} stopped on ${stoppedOn}. Doses can be logged up to that day.`
+      : `${name} has stopped. Only doses from before today can be logged.`,
+  });
 };
 
 /**
@@ -790,7 +820,7 @@ const planAction = async (
   }
 
   if (action.type === "logDose") {
-    const medication = await currentMedication(ctx, tx, groupId, action.medicationId);
+    const medication = await doseMedication(ctx, tx, setting, action.medicationId, content.data.occurredAt);
     if (isError(medication)) return medication;
     if (content.data.kind !== "dose")
       return invalid("assistantActionService:invalid", [{ path: ["type"], message: "Not a dose." }]);
@@ -814,8 +844,11 @@ const planAction = async (
         },
       ];
   }
-  const providerIds =
-    action.type === "addEvent" || action.type === "addNote" ? [...new Set(action.providerIds)] : [];
+  const documented =
+    action.type === "addNote" || action.type === "addEvent" || action.type === "addLabResults"
+      ? action
+      : null;
+  const providerIds = [...new Set(documented?.providerIds)];
   const mentions: NoteMention[] = [];
   for (const providerId of providerIds) {
     const provider = await providerModel.getById(providerId, { ...ctx, tx });
@@ -828,11 +861,9 @@ const planAction = async (
     {
       type: "entry",
       input: { groupId, recipientId, ...content.data },
-      // A note's or event's text is its live document, written with it.
-      // Both link their providers, mentioned in the text or not.
-      ...((action.type === "addNote" || action.type === "addEvent") && {
-        document: actionDocument(action, mentions),
-      }),
+      // A note's, event's or lab results' text is its live document, written with it.
+      // Each links its providers, mentioned in the text or not.
+      ...(documented && { document: actionDocument(documented, mentions) }),
       providerIds,
     },
   ];

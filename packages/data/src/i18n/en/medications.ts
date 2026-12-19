@@ -165,6 +165,7 @@ export const medications = defineNamespace("medications", {
     // Mark completed's day: it ran its course, nobody stopped it early.
     completedOn: "Stopped on",
     stoppedOn: "Stopped on",
+    stopDayHint: "Leave empty if you don't know the date.",
     restart: "Restart",
     delete: "Delete",
     deleteLong: "Delete medication",

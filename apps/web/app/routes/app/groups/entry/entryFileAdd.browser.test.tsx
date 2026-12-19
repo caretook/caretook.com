@@ -189,13 +189,9 @@ describe("adding a file to an entry", () => {
     expect(device.store.documents).toMatchObject([{ kind: "entry", entryId: EVENT.id, state: "ready" }]);
   });
 
-  test("an Easy helper has Add on their own note", async () => {
-    await open(MY_NOTE, { role: "easy_helper" });
-    await found(addButton);
-  });
-
-  test("an Easy helper adds a file to their own note", async () => {
+  test("an Easy helper has Add on their own note, and adds a file to it", async () => {
     const device = await open(MY_NOTE, { role: "easy_helper" });
+    await found(addButton);
     await pick(new File([await drawnJpeg(640, 400)], "arm.jpg", { type: "image/jpeg" }));
     await found(() => band()?.querySelector("[data-document]"));
     expect(device.store.documents).toMatchObject([{ kind: "entry", entryId: MY_NOTE.id, state: "ready" }]);
@@ -234,11 +230,6 @@ describe("adding a file to an entry", () => {
     expect(input()).toBeNull();
   });
 
-  test("the event a visit moved to offers Add", async () => {
-    await open(MOVED_TO);
-    await found(addButton);
-  });
-
   test("a writer opens a rescheduled event's file and sees it, with no Rename or Remove", async () => {
     await open(MOVED, {
       seeds: [MOVED_FILE],
@@ -247,6 +238,11 @@ describe("adding a file to an entry", () => {
     await found(() => sheet()?.querySelector("img[data-document-image]"));
     expect(removeButton()).toBeNull();
     expect(sheet()?.querySelector("[data-rename-document]")).toBeNull();
+  });
+
+  test("the event a visit moved to offers Add", async () => {
+    await open(MOVED_TO);
+    await found(addButton);
   });
 
   test("on the event a visit moved to, a writer's opened file offers Remove", async () => {

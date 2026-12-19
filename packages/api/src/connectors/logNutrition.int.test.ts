@@ -1,0 +1,97 @@
+import { careGroupService, timelineEntryService } from "@caretook/data";
+import { describe, expect, it } from "vitest";
+import { createGroup, createUser, ok } from "../../../data/test/fixtures";
+import { callTool, connectAssistant, enablePasswordSignIn, mcpHandler, textOf } from "./testing";
+
+// log_nutrition and import_records' nutrition records through /mcp: one entry
+// for each food or drink, all or none. All data is fictional.
+
+const handler = mcpHandler();
+
+// eslint-disable-next-line caretook/no-wall-clock -- the connector's own clock is real
+const minutesFromNow = (minutes: number) => new Date(Date.now() + minutes * 60_000).toISOString();
+
+const world = async () => {
+  const owner = await createUser("owner");
+  await enablePasswordSignIn(owner.user.id);
+  const { group } = await createGroup(owner, []);
+  const byId = { id: { type: "eq" as const, value: group.id } };
+  ok(await careGroupService.update(owner.ctx, { filter: byId, data: { connectorsEnabled: true } }));
+  const writer = await connectAssistant({
+    email: owner.user.email,
+    groupId: group.id,
+    clientName: "Test Claude",
+  });
+  return {
+    call: (name: string, args: Record<string, unknown>) =>
+      callTool(handler, writer.tokens.access_token, name, args),
+    entries: async () =>
+      ok(await timelineEntryService.list(owner.ctx, { groupId: group.id, limit: 200 })).data.filter(
+        (e) => e.kind === "nutrition",
+      ),
+  };
+};
+
+const toast = { item: "food", name: "Toast", portion: "half", calories: 90 };
+const soup = { item: "food", name: "Lentil soup", portion: "all" };
+const water = { item: "drink", name: "Water", volume: 250 };
+
+const issuesIn = (result: { structuredContent: Record<string, unknown> }) =>
+  (result.structuredContent.error as { issues: { path: string }[] }).issues.map((i) => i.path);
+
+// Each test runs a whole OAuth dance (scrypt hashes): past the 5 s default under load.
+describe("log_nutrition", { timeout: 30_000 }, () => {
+  it("makes one entry for each food and drink, at the same time, via the client", async () => {
+    const w = await world();
+    const at = minutesFromNow(-30);
+    const result = await w.call("log_nutrition", { items: [toast, soup, water], occurredAt: at });
+    expect(result.isError, textOf(result)).toBeFalsy();
+    const ids = result.structuredContent.entryIds!;
+    const entries = await w.entries();
+    const byId = ids.map((id) => entries.find((e) => e.id === id)!);
+    expect(byId.map((e) => [e.title, e.details, e.via, new Date(e.occurredAt).toISOString()])).toEqual([
+      ["Toast", { item: "food", portion: "half", energy: 90 }, "Test Claude", at],
+      ["Lentil soup", { item: "food", portion: "all", energy: null }, "Test Claude", at],
+      ["Water", { item: "drink", volume: 250 }, "Test Claude", at],
+    ]);
+    expect(textOf(result)).toContain("Logged: Water");
+  });
+
+  it("refuses a missing portion or volume by item, and a future time once, writing nothing", async () => {
+    const w = await world();
+    const noPortion = await w.call("log_nutrition", { items: [water, { item: "food", name: "Rice" }] });
+    expect(noPortion.isError).toBe(true);
+    expect(issuesIn(noPortion)).toEqual(["items.1.portion"]);
+    const noVolume = await w.call("log_nutrition", { items: [toast, { item: "drink", name: "Tea" }] });
+    expect(issuesIn(noVolume)).toEqual(["items.1.volume"]);
+    const ahead = await w.call("log_nutrition", {
+      items: [toast, water],
+      occurredAt: minutesFromNow(24 * 60),
+    });
+    expect(ahead.isError).toBe(true);
+    expect(issuesIn(ahead)).toEqual(["occurredAt"]);
+    expect(await w.entries()).toEqual([]);
+  });
+
+  it("is imported one record at a time, added once, a bad one refused on its own", async () => {
+    const w = await world();
+    const records = [
+      { kind: "nutrition", externalId: "1", ...toast, occurredAt: minutesFromNow(-60) },
+      { kind: "nutrition", externalId: "2", ...water },
+      { kind: "nutrition", externalId: "3", item: "drink", name: "Juice" },
+    ];
+    type Answer = { outcome: string; id: string | null; error?: { issues: { path: string }[] } };
+    const run = async () => {
+      const result = await w.call("import_records", { records });
+      expect(result.isError, textOf(result)).toBeFalsy();
+      return result.structuredContent as unknown as { records: Answer[]; undated: number[] };
+    };
+    const first = await run();
+    expect(first.records.map((a) => a.outcome)).toEqual(["added", "added", "refused"]);
+    expect(first.records[2]!.error!.issues.map((i) => i.path)).toEqual(["volume"]);
+    expect(first.undated).toEqual([1]);
+    const again = await run();
+    expect(again.records.map((a) => a.outcome)).toEqual(["alreadyThere", "alreadyThere", "refused"]);
+    expect((await w.entries()).map((e) => e.title).sort()).toEqual(["Toast", "Water"]);
+  });
+});
