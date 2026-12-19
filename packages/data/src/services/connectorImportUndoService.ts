@@ -91,16 +91,15 @@ const notFound = () => newError({ code: "connectorImportUndoService:notFound" })
 
 type Outcome = ConnectorImportUse | "managersOnly";
 
-/** Of outside contacts `ids`, what becomes of each: the free ones leave the recipient's list, an owner's or admin's act. */
+/** Of the outside `contacts`, what becomes of each: the free ones leave the recipient's list, an owner's or admin's act. */
 const removeContacts = async (
   ctx: TxContext,
   groupId: string,
-  ids: readonly string[],
-  times: readonly string[],
+  contacts: readonly { id: string; addedAt: string }[],
   isManager: boolean,
 ): Promise<Map<string, Outcome> | AppError> => {
   // Read once: removing one changes the details, which is all that dates the others.
-  const uses = await connectorImportUseModel.useOf(groupId, "outsideContact", ids, times, ctx.tx);
+  const uses = await connectorImportUseModel.contactUsesOf(groupId, contacts, ctx.tx);
   if (isError(uses)) return uses;
   if (!isManager) return new Map([...uses].map(([id, use]) => [id, use === "gone" ? use : "managersOnly"]));
   const free = new Set([...uses].filter(([, use]) => use === "free").map(([id]) => id));
@@ -119,13 +118,13 @@ const removeContacts = async (
 const tryUndo = (ctx: ServiceContext, groupId: string, importId: string): Promise<UndoResult | AppError> =>
   withTransaction(async (tx) => {
     if (!ctx.authUser) return notFound();
-    const role = await careGroupMemberModel.getRole(groupId, ctx.authUser.id, { tx });
-    if (isError(role)) return role;
-    if (!isWriterRole(role)) return notFound();
-
     // Locked first of all, as a joining call does: the two run one after the other.
     const found = await connectorImportModel.lockForGroup(groupId, importId, tx);
     if (isError(found)) return found;
+    // Read after the wait for that lock, during which the role can change.
+    const role = await careGroupMemberModel.getRole(groupId, ctx.authUser.id, { tx });
+    if (isError(role)) return role;
+    if (!isWriterRole(role)) return notFound();
     if (!found || (found.importedBy !== ctx.authUser.id && !isManagerRole(role))) return notFound();
     if (Date.parse(found.createdAt) < Date.now() - CONNECTOR_IMPORT_UNDO_DAYS * DAY_MS)
       return newError({ code: "connectorImportUndoService:tooOld" });
@@ -139,11 +138,13 @@ const tryUndo = (ctx: ServiceContext, groupId: string, importId: string): Promis
     const outcomes = new Map<string, Outcome>();
 
     // Before any record: their list is under the members' locks, which other writes take first.
-    const contactIds = idsOf("outsideContact");
-    if (contactIds.length) {
-      const contacts = await removeContacts(txCtx, groupId, contactIds, times, isManagerRole(role));
-      if (isError(contacts)) return contacts;
-      for (const [id, outcome] of contacts) outcomes.set(id, outcome);
+    const contacts = keys
+      .filter((k) => k.kind === "outsideContact")
+      .map((k) => ({ id: k.recordId, addedAt: k.createdAt }));
+    if (contacts.length) {
+      const uses = await removeContacts(txCtx, groupId, contacts, isManagerRole(role));
+      if (isError(uses)) return uses;
+      for (const [id, outcome] of uses) outcomes.set(id, outcome);
     }
 
     /** Ask about records of one kind, now that what named them is gone, and remove the free ones. */

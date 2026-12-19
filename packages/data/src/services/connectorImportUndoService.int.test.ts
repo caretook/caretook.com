@@ -58,16 +58,17 @@ const setup = async () => {
     externalId,
     write,
   });
-  const contact = item("outsideContact", "contact", async (c) => {
-    const id = randomUUID();
-    ok(
-      await careRecipientDetailsService.changeOutsideContacts(c, groupId, (stored) => [
-        ...stored.map(({ id, name, relationship, phone }) => ({ id, name, relationship, phone })),
-        { ...CONTACT, id },
-      ]),
-    );
-    return id;
-  });
+  const contact = (externalId: string) =>
+    item("outsideContact", externalId, async (c) => {
+      const id = randomUUID();
+      ok(
+        await careRecipientDetailsService.changeOutsideContacts(c, groupId, (stored) => [
+          ...stored.map(({ id, name, relationship, phone }) => ({ id, name, relationship, phone })),
+          { ...CONTACT, id },
+        ]),
+      );
+      return id;
+    });
   const todo = (externalId: string, title: string, eventId?: string) => ({
     ...item("todo", externalId, async (c, idOf) => {
       const { id } = ok(await todoService.create(c, { groupId, title }))!;
@@ -146,7 +147,7 @@ const setup = async () => {
     nutrition: item("nutrition", "nutrition", (c) =>
       entry(c, { kind: "nutrition", title: "Lunch", details: { item: "food", portion: "half" } }),
     ),
-    outsideContact: contact,
+    outsideContact: contact("contact"),
     symptom: item("symptom", "symptom", (c) =>
       entry(c, { kind: "symptom", details: { name: "Knee pain", severity: 3 } }),
     ),
@@ -194,12 +195,25 @@ const setup = async () => {
       contacts: sorted(ok(await careRecipientDetailsService.get(ctx, groupId)).outsideContacts),
     };
   };
-  return { ...world, items, todo, importItems, undo, lists };
+  return { ...world, items, todo, contact, importItems, undo, lists };
 };
 
 /** Each record's outcome, a kept one's reason in its place, by external id. */
 const outcomes = (records: ConnectorImportUndoAnswer[]) =>
   Object.fromEntries(records.map((r) => [r.externalId, r.outcome === "kept" ? r.reason : r.outcome]));
+
+/** Wait until one other connection waits for a lock the connection `pid` holds. */
+const oneWaitsFor = (pid: number) =>
+  vi.waitFor(
+    async () => {
+      const { rowCount } = await getDb().$client.query(
+        "SELECT 1 FROM pg_stat_activity WHERE $1::int = ANY(pg_blocking_pids(pid))",
+        [pid],
+      );
+      expect(rowCount).toBe(1);
+    },
+    { timeout: 10_000, interval: 10 },
+  );
 
 describe("connectorImportUndoService.undo", () => {
   it("removes an import of every kind and its change entries, leaves what was there, and lets it run again", async () => {
@@ -322,6 +336,40 @@ describe("connectorImportUndoService.undo", () => {
     expect((await lists()).contacts).toEqual([]);
   });
 
+  it("keeps an outside contact edited between two calls of the import, though the later one saved the list", async () => {
+    const { groupId, u, contact, importItems, undo } = await setup();
+    const { ctx } = u.admin;
+    const { importId, ids } = await importItems(ctx, [contact("a")]);
+    const edited = { id: ids.a!, name: CONTACT.name, phone: "+12065550199" };
+    ok(await careRecipientDetailsService.updateOutsideContacts(ctx, groupId, [edited]));
+    await importItems(ctx, [contact("b")], importId);
+
+    expect(outcomes(ok(await undo(ctx, importId)).records)).toEqual({ a: "changed", b: "removed" });
+    const { outsideContacts } = ok(await careRecipientDetailsService.get(ctx, groupId));
+    expect(outsideContacts).toEqual([expect.objectContaining(edited)]);
+  });
+
+  it("goes by the role the member has once its wait for the import is over", async () => {
+    const { u, membershipOf, items, importItems, undo, lists } = await setup();
+    const { importId, ids } = await importItems(u.caretaker.ctx, [items.vitals]);
+    const { id } = await membershipOf(u.admin);
+    const held = await getDb().$client.connect();
+    try {
+      await held.query("BEGIN");
+      const [me] = (await held.query<{ pid: number }>("SELECT pg_backend_pid() AS pid")).rows;
+      await held.query("SELECT 1 FROM connector_import WHERE id = $1 FOR UPDATE", [importId]);
+      const undone = undo(u.admin.ctx, importId);
+      await oneWaitsFor(me!.pid);
+      ok(await careGroupMemberService.updateRole(system, { id, role: "caretaker" }));
+      await held.query("ROLLBACK");
+      expect(codeOf(await undone)).toBe("connectorImportUndoService:notFound");
+      expect((await lists()).entries).toEqual([ids.vitals]);
+    } finally {
+      await held.query("ROLLBACK").catch(() => undefined);
+      held.release();
+    }
+  });
+
   it("removes on a second try what is free by then, though the call that linked it left no key", async () => {
     const { groupId, u, items, todo, importItems, undo, lists } = await setup();
     const { ctx } = u.caretaker;
@@ -364,16 +412,7 @@ describe("connectorImportUndoService.undo", () => {
       const lock = (id: string) => held.query("SELECT 1 FROM todo WHERE id = $1 FOR UPDATE", [id]);
       await lock(high);
       const undone = undo(ctx, importId);
-      await vi.waitFor(
-        async () => {
-          const { rowCount } = await getDb().$client.query(
-            "SELECT 1 FROM pg_stat_activity WHERE $1::int = ANY(pg_blocking_pids(pid))",
-            [me!.pid],
-          );
-          expect(rowCount).toBe(1);
-        },
-        { timeout: 10_000, interval: 10 },
-      );
+      await oneWaitsFor(me!.pid);
       await lock(low);
       await held.query("ROLLBACK");
       expect(outcomes(ok(await undone).records)).toEqual({ a: "removed", b: "removed" });
