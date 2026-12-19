@@ -20,16 +20,26 @@ describe("sourceOf", () => {
     expect(from(referrer, host)).toBe("none");
   });
 
+  it("drops a host's trailing dot", () => {
+    expect(from("https://example.org./")).toBe("example.org");
+    expect(from("https://example.com./", "example.com")).toBe("none");
+  });
+
   it("doesn't take a lookalike host for our own", () => {
     expect(from("https://badexample.com/", "example.com")).toBe("badexample.com");
   });
 
-  it.each(["", "not a url", "http://intranet/", "http://192.0.2.7/", "http://[2001:db8::1]/"])(
-    "says unknown for %j",
-    (referrer) => {
-      expect(from(referrer)).toBe("unknown");
-    },
-  );
+  it.each([
+    "",
+    "not a url",
+    "http://intranet/",
+    "http://192.0.2.7/",
+    "http://[2001:db8::1]/",
+    "android-app://com.example.reader/",
+    "https://bad_name.example.org/",
+  ])("says unknown for %j", (referrer) => {
+    expect(from(referrer)).toBe("unknown");
+  });
 
   it.each(["reload", "back_forward"])("isn't an arrival on %s", (loaded) => {
     expect(from("https://example.org/", "example.com", loaded)).toBe("none");
@@ -48,6 +58,13 @@ describe("the arrival in the address", () => {
   it("replaces an arrival already there", () => {
     expect(withArrival("?arrived=example.net&a=1", "unknown")).toBe("?a=1&arrived=unknown");
   });
+
+  it.each(["Foo", "other", "192.0.2.7", "bad_name.example.org"])(
+    "says unknown for %j, which the call refuses",
+    (value) => {
+      expect(takeArrival(`?arrived=${value}&a=1`)).toEqual({ source: "unknown", search: "?a=1" });
+    },
+  );
 
   it("leaves a query without one as it is", () => {
     expect(takeArrival("?arrivedAt=1")).toEqual({ source: null, search: "?arrivedAt=1" });
