@@ -99,7 +99,7 @@ describe("connectorImportService.importEach", () => {
     expect((await keysOf(w.groupId)).map((k) => k.externalId).sort()).toEqual(["a", "d"]);
   });
 
-  it("writes in key order (kind, then id), so overlapping runs lock keys in one order, and answers in item order", async () => {
+  it("writes in one order (kind, then id), so overlapping runs lock keys in one order, and answers in item order", async () => {
     const w = await createWorld();
     const items = [item("b", "Second b"), item("z", "Note z", "note"), item("a", "First a")];
     const f = fakes(w.groupId);
@@ -192,8 +192,8 @@ describe("connectorImportService.importEach", () => {
     const winner = ok(await todoService.create(w.u.owner.ctx, { groupId: w.groupId, title: "Winner" }))!;
     const f = fakes(w.groupId);
     // Another run stores the key, committed, between this run's lookup and its insert.
-    const write = vi.fn<ConnectorImportOptions<Item>["write"]>(async (txCtx, it) => {
-      const res = await f.write(txCtx, it);
+    const write = vi.fn<ConnectorImportOptions<Item>["write"]>(async (txCtx, it, idOf) => {
+      const res = await f.write(txCtx, it, idOf);
       if (it.externalId === "r")
         ok(
           await connectorImportKeyModel.create({
