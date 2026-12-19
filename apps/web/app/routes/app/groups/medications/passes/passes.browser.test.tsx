@@ -192,11 +192,12 @@ describe("the comma between a pass's medications", () => {
     const name = comma.previousElementSibling!;
     const nameLines = [...name.getClientRects()];
     expect(nameLines.length).toBeGreaterThan(1);
-    const [mark, ...more] = comma.getClientRects();
-    expect(more).toHaveLength(0);
-    expect(mark!.width).toBeGreaterThan(0);
-    expect(mark!.top).toBeCloseTo(nameLines.at(-1)!.top, 0);
-    expect(mark!.left).toBeCloseTo(nameLines.at(-1)!.right, 0);
+    const lastLine = nameLines.at(-1)!;
+    expect(comma.getClientRects()).toHaveLength(1);
+    const mark = comma.getBoundingClientRect();
+    expect(mark.width).toBeGreaterThan(0);
+    expect(mark.top).toBeCloseTo(lastLine.top, 0);
+    expect(mark.left).toBeCloseTo(lastLine.right, 0);
 
     await expect
       .element(page.getByRole("link", { name: link.textContent, exact: true }))
@@ -211,12 +212,12 @@ describe("the comma between a pass's medications", () => {
   test("two short names share a line with a comma and a space between them, and the last has none", async () => {
     await open({ role: "viewer", extra: [NOON, inPass("Iron", NOON.row.id), inPass("Zinc", NOON.row.id)] });
     await expect.poll(() => medsIn("Noon")).toEqual(["Iron 5 mg", "Zinc 5 mg"]);
-    const [first, last] = [...list("Noon").querySelectorAll("a")];
-    expect(last!.getBoundingClientRect().top).toBeCloseTo(first!.getBoundingClientRect().top, 0);
-    const comma = first!.querySelector("[data-comma]")!;
+    const [first, last] = [...list("Noon").querySelectorAll("a")] as [HTMLElement, HTMLElement];
+    expect(last.getBoundingClientRect().top).toBeCloseTo(first.getBoundingClientRect().top, 0);
+    const comma = first.querySelector("[data-comma]")!;
     expect(getComputedStyle(comma, "::after").content).toBe('","');
-    expect(last!.getBoundingClientRect().left).toBeGreaterThan(comma.getBoundingClientRect().right + 1);
-    expect(last!.querySelector("[data-comma]")).toBeNull();
+    expect(last.getBoundingClientRect().left).toBeGreaterThan(comma.getBoundingClientRect().right + 1);
+    expect(last.querySelector("[data-comma]")).toBeNull();
   });
 });
 
