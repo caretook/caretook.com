@@ -81,7 +81,7 @@ describe("/api/cron/calendar", () => {
     expect(String(errors.mock.calls[0]?.[0])).toContain("cron: run record failed");
   });
 
-  it("runs the reminders first, then Google push, pull and cleanup, and the series top-up last by default", async () => {
+  it("runs the reminders first, then Google push, pull and cleanup, staff notifications, and the series top-up last by default", async () => {
     // A clock before every fixture's dates. The steps read the whole worker
     // database, which keeps earlier files' rows: on the real clock the top-up
     // extends every series a fixed-clock file left behind (more of them each
@@ -96,6 +96,7 @@ describe("/api/cron/calendar", () => {
       "googlePush",
       "googlePull",
       "googleCleanup",
+      "staffPush",
       "seriesTopUp",
     ]);
     expect(body.steps[0]).toMatchObject({ name: "reminders", ok: true });
