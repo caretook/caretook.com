@@ -1,8 +1,8 @@
 import { describe, expect, test } from "vitest";
 import { renderWithDevice } from "../../../test/device";
 import { fixClock } from "../../../test/found";
-import { fx, TEST_GROUP, TEST_TIME_ZONE } from "../../../test/fixtures";
-import { dayInZone, zonedInstant } from "@caretook/data/domain";
+import { fx, pgJson, TEST_GROUP, TEST_TIME_ZONE } from "../../../test/fixtures";
+import { addDays, dayInZone, zonedInstant } from "@caretook/data/domain";
 import { removeEntries, runActions } from "~/lib/assistant/quickEntry.sync";
 import { plannedSlotId } from "~/lib/medications/medications.sync";
 import { fromLocalTimestamp } from "~/lib/timeline/timeline.sync";
@@ -72,6 +72,44 @@ describe("a quick entry dose on the device", () => {
     const w = await open();
     expect(await w.log(w.tylenol.id, "08:30")).toEqual([null, null]);
     expect(await w.log(w.metformin.id, "05:30")).toEqual([null, null]);
+  });
+
+  test("names none once the schedule is unknown, even for a day it still had a slot", async () => {
+    fixClock(new Date(at("11:00")));
+    const schedule = { type: "scheduled" as const, slots: [{ time: "08:00" }] };
+    const medication = fx.medication({ name: "Metformin", schedule: { type: "unknown" } });
+    const changed = fx.medicationChange({
+      medicationId: medication.id,
+      occurredAt: at("09:00"),
+      details: pgJson({
+        medicationId: medication.id,
+        change: "changed",
+        fields: ["schedule"],
+        before: { schedule },
+        after: { schedule: { type: "unknown" } },
+      }),
+    });
+    const device = await renderWithDevice({ element: <p>Quick entry</p>, fixtures: [medication, changed] });
+    const occurredAt = zonedInstant(addDays(DAY, -1), "08:00", TEST_TIME_ZONE).toISOString();
+
+    const result = await runActions(device.db, TEST_GROUP.id, [
+      { type: "logDose", medicationId: medication.id, status: "given", occurredAt },
+    ]);
+
+    if (!result.ok) throw new Error(result.error);
+    const [row] = await device.query<{ details: string }>("SELECT details FROM timeline_entry WHERE id = ?", [
+      result.ids[0],
+    ]);
+    const details = JSON.parse(row!.details) as { passId?: string | null; scheduledFor?: string | null };
+    expect([details.passId ?? null, details.scheduledFor ?? null]).toEqual([null, null]);
+    const slotId = plannedSlotId(
+      {
+        occurredAt,
+        details: { medicationId: medication.id, status: "given", passId: null, scheduledFor: "08:00" },
+      },
+      { timeZone: TEST_TIME_ZONE, passes: [], schedule },
+    );
+    expect(result.ids).not.toEqual([slotId]);
   });
 });
 

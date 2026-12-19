@@ -469,7 +469,7 @@ const carePeriod = softDelete({
 // malformed is ignored, and the condition still comes back).
 const CONDITION_CONTENT: ColumnMap = {
   ...each("name status note diagnosed_by_id", text),
-  ...each("since_year since_month", int),
+  ...each("since_year since_month end_year end_month", int),
 };
 
 const recipientCondition = softDelete({
