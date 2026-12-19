@@ -14,8 +14,9 @@ import type { KeptSummary } from "@caretook/data/domain";
 import type { ActionResult, Refusal } from "../core/api";
 import type { SyncDb } from "../sync/index";
 import type { Filled } from "../sync/deviceRow";
-import type { careRecipients, DeviceRow, medicationPasses } from "../sync/schema";
+import type { careRecipients, DeviceRow } from "../sync/schema";
 import type { EntryRow, LocalQuery } from "../timeline/timeline.sync";
+import type { NewPassRow, PassRow } from "./passRows.sync";
 
 import {
   BAD_PHARMACY_ISSUE,
@@ -55,9 +56,17 @@ import {
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { changedColumns } from "../core/changedColumns";
 import { newProviderRow } from "../providers/providers.sync";
-import { medications, noteDocuments, noteUpdates, providers, timelineEntries } from "../sync/schema";
+import {
+  medicationPasses,
+  medications,
+  noteDocuments,
+  noteUpdates,
+  providers,
+  timelineEntries,
+} from "../sync/schema";
 import { refuse, invalid } from "../core/api";
 import { blankNames } from "../timeline/entryMemberNames.sync";
+import { newPassRow, passesQuery, toPasses } from "./passRows.sync";
 import { toPassTiming } from "./passTiming";
 import { loadDueDoses, toDueDosesInput } from "./dueDoses.sync";
 import { namedSlotId } from "../assistant/doseSlotWritten";
@@ -333,6 +342,8 @@ const recipientOf = async (db: SyncDb, groupId: string) => {
   return row ?? null;
 };
 
+const noRecipient = refuse("This care group has no care recipient yet");
+
 /** A live provider of an allowed type in the group (see `medicationService`'s `checkProviders`). */
 const providerOk = async (db: SyncDb, groupId: string, id: string, allowed: (type: string) => boolean) => {
   const [row] = await readRows<DeviceRow<typeof providers, "group_id" | "type" | "deleted_at">>(db, {
@@ -374,19 +385,21 @@ const badPass = refuse("Choose med times in this care group", [
  * own (an interval one's, the medication's own rule), as the pass's deletion
  * made every other medication's. A live interval one can't be beside another
  * slot, unless it already was in `stored`, the schedule being replaced.
- * `pending` stands for a pass as a write in the same transaction leaves it.
+ * `pending` stands for passes as writes in the same transaction leave them:
+ * ones added with the medication, or one being edited.
  */
 const checkPasses = async (
   db: SyncDb,
   groupId: string,
   schedule: MedicationSchedule,
   stored: MedicationSchedule | null = null,
-  pending?: PendingPass,
+  pending: readonly PendingPass[] = [],
 ): Promise<MedicationSchedule | Refusal> => {
   const passes: Omit<PassLike, "sortOrder">[] = [];
   for (const passId of schedulePassIds(schedule)) {
-    if (passId === pending?.id) {
-      passes.push({ ...pending, deletedAt: null });
+    const written = pending.find((p) => p.id === passId);
+    if (written) {
+      passes.push({ ...written, deletedAt: null });
       continue;
     }
     const [row] = await readRows<
@@ -441,6 +454,75 @@ const newProviderRows = async (db: SyncDb, groupId: string, names: NewMedication
     ids[field] = row.id;
   }
   return { rows, ids, added: new Set(rows.map((r) => r.id)) };
+};
+
+/**
+ * A clock med time to add with the medication, for the whole group. Its id is
+ * made by the caller, so the medication's schedule can name it (`{ passId }`).
+ */
+export type NewMedicationPass = { id: string; name: string; time: string };
+
+/** What a medication's save adds beside it: new providers, and new med times. */
+export type NewWithMedication = NewMedicationProviders & { passes?: readonly NewMedicationPass[] };
+
+/**
+ * The new med times' rows, each checked against the group's live ones and the
+ * new ones before it (`newPassRow`); or the refusal, with every one's issues
+ * at `passes.<id>.name` or `passes.<id>.time` (a full group's on the name).
+ */
+const newPassRows = async (db: SyncDb, groupId: string, wanted: readonly NewMedicationPass[]) => {
+  const rows: NewPassRow[] = [];
+  if (!wanted.length) return rows;
+  const recipient = await recipientOf(db, groupId);
+  if (!recipient) return noRecipient;
+  const live = toPasses(await readRows<PassRow>(db, passesQuery(groupId)));
+  const now = nowTimestamp();
+  const refusals: Refusal[] = [];
+  for (const { id, name, time } of wanted) {
+    const row = newPassRow(
+      // Clock ones all, so their timing stays null.
+      [...live, ...rows.map((r) => ({ ...r, timing: null }))],
+      { name, time },
+      { id, now, groupId, recipientId: recipient.id, userId: db.userId },
+    );
+    if (!("ok" in row)) {
+      rows.push(row);
+      continue;
+    }
+    const issues = row.issues.length ? row.issues : [{ path: "name", message: row.error }];
+    refusals.push(
+      refuse(
+        row.error,
+        issues.map((i) => ({ ...i, path: `passes.${id}.${i.path}` })),
+      ),
+    );
+  }
+  const [first] = refusals;
+  return first
+    ? refuse(
+        first.error,
+        refusals.flatMap((r) => r.issues),
+      )
+    : rows;
+};
+
+/** Everything a medication's save adds beside it, validated, with the ids and passes the medication is checked against. */
+const newRowsBeside = async (db: SyncDb, groupId: string, { passes = [], ...names }: NewWithMedication) => {
+  const added = await newProviderRows(db, groupId, names);
+  if ("ok" in added) return added;
+  const passRows = await newPassRows(db, groupId, passes);
+  if ("ok" in passRows) return passRows;
+  return {
+    ids: added.ids,
+    providerIds: added.added,
+    passes: passRows.map(({ id, name, time }): PendingPass => ({ id, name, time, timing: null })),
+    any: added.rows.length + passRows.length > 0,
+    /** Before the medication, so they upload before the row that names them. */
+    write: async (tx: SyncTx) => {
+      for (const provider of added.rows) await tx.insert(providers).values(provider);
+      for (const pass of passRows) await tx.insert(medicationPasses).values(pass);
+    },
+  };
 };
 
 const contentColumns = (content: MedicationContent) => ({
@@ -544,17 +626,17 @@ export const newMedicationRows = async (
   db: SyncDb,
   groupId: string,
   input: MedicationContentInput,
-  added: ReadonlySet<string> = new Set(),
+  added: { providerIds?: ReadonlySet<string>; passes?: readonly PendingPass[] } = {},
   opts: MedicationWriteOptions = {},
 ) => {
   if (!(await canWrite(db, groupId))) return forbidden as Refusal;
   const recipient = await recipientOf(db, groupId);
-  if (!recipient) return refuse("This care group has no care recipient yet");
+  if (!recipient) return noRecipient;
   const parsed = contentSchema(opts).safeParse(input);
   if (!parsed.success) return invalid("The medication is invalid", parsed.error);
-  const badProviders = await checkProviders(db, groupId, parsed.data, added);
+  const badProviders = await checkProviders(db, groupId, parsed.data, added.providerIds);
   if (badProviders) return badProviders;
-  const schedule = await checkPasses(db, groupId, parsed.data.schedule);
+  const schedule = await checkPasses(db, groupId, parsed.data.schedule, null, added.passes);
   if ("ok" in schedule) return schedule;
   const content = { ...parsed.data, schedule };
   return medicationRows(content, {
@@ -569,23 +651,23 @@ export const newMedicationRows = async (
 /**
  * Add a medication on this device, with its "started" entry on the timeline
  * in the same transaction (the medication first, so it uploads first), and
- * any prescriber or pharmacy added with it before both. It syncs when the
- * device is online.
+ * any prescriber, pharmacy or med times added with it before both. It syncs
+ * when the device is online.
  */
 export const createMedication = async (
   db: SyncDb,
   groupId: string,
   input: MedicationContentInput,
-  newProviders: NewMedicationProviders = {},
+  newWith: NewWithMedication = {},
   opts: MedicationWriteOptions = {},
 ): Promise<MedicationWriteResult> => {
   if (!(await canWrite(db, groupId))) return forbidden as Refusal;
-  const added = await newProviderRows(db, groupId, newProviders);
+  const added = await newRowsBeside(db, groupId, newWith);
   if ("ok" in added) return added;
-  const rows = await newMedicationRows(db, groupId, { ...input, ...added.ids }, added.added, opts);
+  const rows = await newMedicationRows(db, groupId, { ...input, ...added.ids }, added, opts);
   if ("ok" in rows) return rows;
   await db.drizzle.transaction(async (tx) => {
-    for (const provider of added.rows) await tx.insert(providers).values(provider);
+    await added.write(tx);
     await tx.insert(medications).values(rows.medication);
     if (rows.entry) await tx.insert(timelineEntries).values(rows.entry);
   });
@@ -596,18 +678,19 @@ export const createMedication = async (
  * Edit a medication, including stopping and restarting it (`status`). The
  * group and recipient are fixed; the merged medication must be valid. A stop,
  * a restart or an edit to a tracked field writes its change entry in the
- * same transaction, and a prescriber or pharmacy added with the edit goes in
- * it first; a new start day moves the "started" entry (`startedEntryTime`). Only the columns that changed are written (the schedule compared
- * as JSON), so an edit that changes nothing queues nothing.
+ * same transaction, and a prescriber, pharmacy or med times added with the
+ * edit go in it first; a new start day moves the "started" entry
+ * (`startedEntryTime`). Only the columns that changed are written (the
+ * schedule compared as JSON), so an edit that changes nothing queues nothing.
  */
 export const updateMedication = async (
   db: SyncDb,
   id: string,
   patch: MedicationUpdateInput,
-  newProviders: NewMedicationProviders = {},
+  newWith: NewWithMedication = {},
   opts: MedicationWriteOptions = {},
 ): Promise<MedicationWriteResult> => {
-  const planned = await planMedicationUpdate(db, id, patch, newProviders, opts);
+  const planned = await planMedicationUpdate(db, id, patch, newWith, opts);
   if (!planned.ok) return planned;
   const { write } = planned;
   if (write) await db.drizzle.transaction(async (tx) => write(tx));
@@ -635,7 +718,7 @@ export const planMedicationUpdate = async (
   db: SyncDb,
   id: string,
   patch: MedicationUpdateInput,
-  newProviders: NewMedicationProviders = {},
+  newWith: NewWithMedication = {},
   opts: MedicationWriteOptions = {},
   pass?: PendingPass,
 ): Promise<PlannedWrite> => {
@@ -645,7 +728,7 @@ export const planMedicationUpdate = async (
 
   const shape = medicationUpdateZSchema.safeParse(patch);
   if (!shape.success) return invalid("The medication is invalid", shape.error);
-  const added = await newProviderRows(db, existing.groupId, newProviders);
+  const added = await newRowsBeside(db, existing.groupId, newWith);
   if ("ok" in added) return added;
   const defined = Object.fromEntries(
     Object.entries({ ...shape.data, ...added.ids }).filter(([, v]) => v !== undefined),
@@ -660,17 +743,20 @@ export const planMedicationUpdate = async (
       prescriberId: merged.data.prescriberId !== existing.prescriberId ? merged.data.prescriberId : null,
       pharmacyId: merged.data.pharmacyId !== existing.pharmacyId ? merged.data.pharmacyId : null,
     },
-    added.added,
+    added.providerIds,
   );
   if (badProviders) return badProviders;
-  const schedule = await checkPasses(db, existing.groupId, merged.data.schedule, before.schedule, pass);
+  const schedule = await checkPasses(db, existing.groupId, merged.data.schedule, before.schedule, [
+    ...added.passes,
+    ...(pass ? [pass] : []),
+  ]);
   if ("ok" in schedule) return schedule;
   const after = { ...merged.data, schedule };
 
   // Only what changed: the schedule rewritten unchanged would be re-sent and
   // overwrite a co-member's newer one on the server.
   const changed = changedColumns(contentColumns(before), contentColumns(after), ["schedule"]);
-  if (!Object.keys(changed).length && !added.rows.length) return { ok: true, id, write: null };
+  if (!Object.keys(changed).length && !added.any) return { ok: true, id, write: null };
 
   const recipient = await recipientOf(db, existing.groupId);
   const now = nowTimestamp();
@@ -682,7 +768,7 @@ export const planMedicationUpdate = async (
       ? toLocalTimestamp(startedEntryTime(after, existing.createdAt, timeZone))
       : null;
   const write = async (tx: SyncTx) => {
-    for (const provider of added.rows) await tx.insert(providers).values(provider);
+    await added.write(tx);
     await tx
       .update(medications)
       .set({ ...changed, updatedAt: now, updatedBy: db.userId })
