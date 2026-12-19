@@ -295,9 +295,14 @@ describe("closed by navigating", () => {
     return view;
   };
 
-  test("a link that leaves is held for the exit, then lands; the caller isn't called", async () => {
+  test("a search-only change isn't held, and the sheet stays open; a link that leaves is held for the exit, then lands; the caller isn't called", async () => {
     const onChange = vi.fn();
     const { location } = await openRouteSheet(onChange);
+    // A search-only change isn't held, and the sheet stays open.
+    await userEvent.click(page.getByRole("link", { name: "Vitals" }));
+    await expect.poll(location).toBe("/sheet?kind=vital");
+    expect(overlay()?.hasAttribute("data-closing")).toBe(false);
+    await expect.element(page.getByRole("dialog", { name: "Route sheet" })).toBeVisible();
     const exit = watchExit();
     await userEvent.click(page.getByRole("link", { name: "Cancel" }));
     await expect.poll(location).toBe("/");
@@ -313,14 +318,6 @@ describe("closed by navigating", () => {
     await expect.poll(location).toBe("/");
     await expect.poll(() => exit.removedAt).toBeDefined();
     expect((exit.removedAt ?? NaN) - (exit.exitAt ?? NaN)).toBeGreaterThanOrEqual(MOTION_MS - 20);
-  });
-
-  test("a search-only change isn't held, and the sheet stays open", async () => {
-    const { location } = await openRouteSheet();
-    await userEvent.click(page.getByRole("link", { name: "Vitals" }));
-    await expect.poll(location).toBe("/sheet?kind=vital");
-    expect(overlay()?.hasAttribute("data-closing")).toBe(false);
-    await expect.element(page.getByRole("dialog", { name: "Route sheet" })).toBeVisible();
   });
 
   test("Escape, then Back during the exit: Back wins, the sheet is gone, the caller isn't called", async () => {

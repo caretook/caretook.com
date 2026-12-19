@@ -176,22 +176,6 @@ describe("the timeline layout: Settings and the timeline's toggle change one pre
     for (const [k, v] of entries) localStorage.setItem(k, v);
   };
 
-  test("Full in Settings saves at once, and the timeline then shows the full layout", async () => {
-    const server = account("rows");
-    const device = await openOn(server.api);
-    await expect.poll(view).toBe("rows");
-
-    await openSettings(device);
-    expect(chosen()).toBe("Condensed");
-    await userEvent.click(layout().getByRole("radio", { name: "Full" }));
-    await expect.element(page.getByRole("status").filter({ hasText: "Saved." })).toBeVisible();
-    expect(chosen()).toBe("Full");
-    expect(server.prefs.timelineView).toBe("cards");
-
-    await openTimelineFromHeader(device);
-    await expect.poll(view).toBe("cards");
-  });
-
   test("the timeline's toggle back to Condensed, then Settings at once (the save still in flight), shows Condensed", async () => {
     const server = account("cards");
     const device = await openOn(server.api);
@@ -209,13 +193,20 @@ describe("the timeline layout: Settings and the timeline's toggle change one pre
     expect(server.prefs.timelineView).toBe("rows");
   });
 
-  test("the choice follows the account to a second browser, both ways", async () => {
+  test("Full in Settings saves at once, and the timeline then shows it; the choice follows the account to a second browser, both ways", async () => {
     const server = account("rows");
     // The first browser chooses Full in Settings.
     const first = await openOn(server.api);
+    await expect.poll(view).toBe("rows");
     await openSettings(first);
+    expect(chosen()).toBe("Condensed");
     await userEvent.click(layout().getByRole("radio", { name: "Full" }));
     await expect.element(page.getByRole("status").filter({ hasText: "Saved." })).toBeVisible();
+    expect(chosen()).toBe("Full");
+    expect(server.prefs.timelineView).toBe("cards");
+    // Saved at once: the timeline then shows the full layout.
+    await openTimelineFromHeader(first);
+    await expect.poll(view).toBe("cards");
     await first.screen.unmount();
     const firstBrowser = storage();
 

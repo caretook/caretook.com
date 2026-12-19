@@ -138,13 +138,17 @@ afterEach(() => {
 });
 
 describe("shows", () => {
-  test("for the browser's prompt, with Install and Never", async () => {
+  test("for the browser's prompt, with Install and Never; it goes once the app is installed, without counting as dismissed", async () => {
     device(ANDROID);
     offerPrompt();
     await open();
     await expect.element(tip("prompt")).toBeVisible();
     await expect.element(button("install")).toBeVisible();
     await expect.element(button("never")).toBeVisible();
+    // Once the app is installed it goes, without counting as dismissed.
+    window.dispatchEvent(new Event("appinstalled"));
+    await expect.element(tip()).not.toBeInTheDocument();
+    expect(localStorage.getItem(DISMISSED)).toBeNull();
   });
 
   test("for iOS, one line with Show me how and Never, and no Install", async () => {
@@ -269,18 +273,6 @@ describe("doesn't show", () => {
   });
 });
 
-describe("goes", () => {
-  test("once the app is installed, without counting as dismissed", async () => {
-    device(ANDROID);
-    offerPrompt();
-    await open();
-    await expect.element(tip()).toBeVisible();
-    window.dispatchEvent(new Event("appinstalled"));
-    await expect.element(tip()).not.toBeInTheDocument();
-    expect(localStorage.getItem(DISMISSED)).toBeNull();
-  });
-});
-
 describe("its buttons", () => {
   test("Install calls the prompt, isn't a dismissal, and keeps it away while the prompt is unanswered", async () => {
     device(ANDROID);
@@ -392,16 +384,7 @@ describe("its buttons", () => {
     },
   );
 
-  test("Never is pending in the settings", async () => {
-    device(IPHONE);
-    await open();
-    await userEvent.click(button("never"));
-    await expect.poll(pending).toEqual({ installTip: "never" });
-    await expect.element(tip()).not.toBeInTheDocument();
-    expect(localStorage.getItem(DISMISSED)).toBeNull();
-  });
-
-  test("the x keeps it away on a remount, until the key is cleared", async () => {
+  test("the x keeps it away on a remount, until the key is cleared; Never is pending in the settings", async () => {
     device(IPHONE);
     const first = await open();
     await pressX();
@@ -414,6 +397,11 @@ describe("its buttons", () => {
     localStorage.removeItem(DISMISSED);
     await open();
     await expect.element(tip()).toBeVisible();
+    // Never is pending in the settings.
+    await userEvent.click(button("never"));
+    await expect.poll(pending).toEqual({ installTip: "never" });
+    await expect.element(tip()).not.toBeInTheDocument();
+    expect(localStorage.getItem(DISMISSED)).toBeNull();
   });
 
   test("an x pressed just before leaving for a setup page still counts", async () => {

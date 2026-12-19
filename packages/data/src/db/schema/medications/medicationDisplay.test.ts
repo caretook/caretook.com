@@ -268,7 +268,12 @@ describe("medication wording", () => {
     expect(
       stoppedText({ status: "discontinued", stoppedOn: "2026-11-02", stopReason: "sideEffects" }, "en-US"),
     ).toBe("Discontinued Nov 2, 2026 · Side effects");
-    expect(stoppedText({ status: "discontinued", stoppedOn: null, stopReason: null })).toBe("Discontinued");
+    expect(stoppedText({ status: "completed", stoppedOn: null, stopReason: null })).toBe(
+      "Completed, date unknown",
+    );
+    expect(stoppedText({ status: "discontinued", stoppedOn: null, stopReason: "sideEffects" })).toBe(
+      "Discontinued, date unknown · Side effects",
+    );
   });
 });
 

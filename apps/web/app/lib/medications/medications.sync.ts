@@ -702,17 +702,18 @@ export const planMedicationUpdate = async (
 
 export type MedicationStatusChange =
   | { status: "current" }
-  | { status: "completed"; stoppedOn?: string; stopNote?: string | null }
+  | { status: "completed"; stoppedOn?: string | null; stopNote?: string | null }
   | {
       status: "discontinued";
       stopReason: MedicationUpdateInput["stopReason"];
-      stoppedOn?: string;
+      stoppedOn?: string | null;
       stopNote?: string | null;
     };
 
 /**
- * Mark a medication completed or discontinued, or restart it. The stop date
- * defaults to today in the recipient's time zone. Writes the "stopped" or
+ * Mark a medication completed or discontinued, or restart it. A stop
+ * date left out is today in the recipient's time zone; null is unknown, and
+ * stored as none. Writes the "stopped" or
  * "resumed" entry with it (through `updateMedication`).
  */
 export const changeMedicationStatus = async (
@@ -726,7 +727,10 @@ export const changeMedicationStatus = async (
   const recipient = await recipientOf(db, existing.groupId);
   return updateMedication(db, id, {
     ...change,
-    stoppedOn: change.stoppedOn ?? dayInZone(new Date(), recipient?.time_zone ?? "UTC"),
+    stoppedOn:
+      change.stoppedOn === undefined
+        ? dayInZone(new Date(), recipient?.time_zone ?? "UTC")
+        : change.stoppedOn,
   });
 };
 

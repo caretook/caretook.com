@@ -497,6 +497,24 @@ describe("add_medication", () => {
     ]);
   });
 
+  it("adds a completed one with no stop day, saying it's unknown, out of todays_doses", async () => {
+    const w = await world();
+    const token = await w.connect();
+    const added = await callTool(handler, token, "add_medication", {
+      name: "Amoxicillin",
+      type: "prescription",
+      status: "completed",
+      schedule: { type: "scheduled", slots: [{ medTime: "Morning" }] },
+    });
+    expect(added.isError).toBeFalsy();
+    expect(textOf(added)).toContain("Completed, date unknown");
+    const [stored] = await w.medications();
+    expect(stored).toMatchObject({ status: "completed", stoppedOn: null });
+
+    const today = await callTool(handler, token, "todays_doses");
+    expect(JSON.stringify(today.structuredContent)).not.toContain(added.structuredContent.medicationId);
+  });
+
   it("dates a current one's started entry the day it started", async () => {
     const w = await world();
     const token = await w.connect();
@@ -520,12 +538,12 @@ describe("add_medication", () => {
     );
   });
 
-  it("refuses a past one without its stop day or a discontinued one without a reason, writing nothing", async () => {
+  it("refuses a past one that stopped before it started or a discontinued one without a reason, writing nothing", async () => {
     const w = await world();
     const token = await w.connect();
     const base = { name: "Sertraline", type: "prescription", schedule: { type: "asNeeded" } };
     for (const [extra, path] of [
-      [{ status: "completed" }, "stoppedOn"],
+      [{ status: "completed", startedOn: "2025-05-02", stoppedOn: "2025-05-01" }, "stoppedOn"],
       [{ status: "discontinued", stoppedOn: "2025-05-01" }, "stopReason"],
     ] as const) {
       const refused = await callTool(handler, token, "add_medication", { ...base, ...extra });

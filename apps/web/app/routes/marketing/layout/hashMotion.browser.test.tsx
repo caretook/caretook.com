@@ -131,11 +131,18 @@ describe("a link into the page", () => {
 });
 
 describe("the waitlist's address", () => {
-  test("leaves the page where it was, opened and closed", async () => {
+  test("from another page opens over the top of home; at home it leaves the page where it was, opened and closed", async () => {
     // An open modal reserves the scrollbar's room. This browser hides its scrollbar, so the page would
     // narrow and its text wrap again, which no real one does: classic bars already take it, overlay ones never do.
     document.documentElement.style.scrollbarGutter = "auto";
-    await openMarketing("/", { width, scrolls: true });
+    // From another page it opens over the top of home, not at the last page's scroll.
+    await openMarketing("/features", { width, scrolls: true });
+    window.scrollTo(0, 900);
+    await goTo("/#waitlist");
+    await expect.poll(() => dialog()?.open).toBe(true);
+    expect(window.scrollY).toBe(0);
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(address).toBe("/");
     window.scrollTo(0, 500);
     const moves: number[] = [];
     const note = () => moves.push(window.scrollY);
@@ -151,14 +158,6 @@ describe("the waitlist's address", () => {
     window.removeEventListener("scroll", note);
     expect(window.scrollY).toBe(500);
     expect(moves.filter((y) => y !== 500)).toEqual([]);
-  });
-
-  test("from another page opens over the top of home, not at the last page's scroll", async () => {
-    await openMarketing("/features", { width, scrolls: true });
-    window.scrollTo(0, 900);
-    await goTo("/#waitlist");
-    await expect.poll(() => dialog()?.open).toBe(true);
-    expect(window.scrollY).toBe(0);
   });
 });
 

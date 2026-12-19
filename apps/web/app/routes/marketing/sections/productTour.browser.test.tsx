@@ -196,8 +196,8 @@ describe.each([420, 1280])("home's tour at %i", (width) => {
     expect(window.scrollY, "the page stays").toBe(scrollY);
     expect(scrollsSideways(), "no sideways scroll").toBe(false);
 
-    // 900 px is the last width of the phone's layout, where the two meet.
-    for (const other of [900, width === 420 ? 1280 : 420]) {
+    // 900 px is the last width of the phone's layout, where the two meet; the way across is proven once, from the phone.
+    for (const other of width === 420 ? [900, 1280] : []) {
       await page.viewport(other, 900);
       await shows(ids[2]);
       await besidePicture(tour.id);
@@ -320,7 +320,7 @@ test("a press over the seam slides on, one way, and presses from a copy or quick
 });
 
 // A real finger: its own scroll and snap slide, which an instant scroll and a pointer event don't have.
-test("a second swipe over the seam, as the first still slides on to the copy, counts", async () => {
+test("a second swipe over the seam, as the first still slides on to the copy, counts; three quick presses over the seam slide on from where the picture is, one way, and each counts", async () => {
   await openMarketing("/", { width: 420 });
   await expect.poll(() => copies(tour.id)).toHaveLength(2);
   section(tour.id).scrollIntoView({ block: "center" });
@@ -341,13 +341,8 @@ test("a second swipe over the seam, as the first still slides on to the copy, co
   expect(switches(tour.id)[first]?.ariaPressed).toBe("true");
   await swipe(el, way);
   await shows(ids[second]);
-});
 
-// Two more presses while the track has only begun to leave a view beside the last: it has no spot by the copied view yet.
-test("three quick presses over the seam slide on from where the picture is, one way, and each counts", async () => {
-  await openMarketing("/", { width: 420 });
-  await expect.poll(() => copies(tour.id)).toHaveLength(2);
-  const el = track(tour.id);
+  // Two more presses while the track has only begun to leave a view beside the last: it has no spot by the copied view yet.
   const [back, next] = steps(tour.id) as [HTMLElement, HTMLElement];
   for (const [button, from, end, way] of [
     [next, last - 1, 1, 1],

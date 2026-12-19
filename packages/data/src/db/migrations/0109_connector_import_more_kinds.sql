@@ -1,0 +1,2 @@
+ALTER TABLE "connector_import_key" DROP CONSTRAINT "connector_import_key_kind_check";--> statement-breakpoint
+ALTER TABLE "connector_import_key" ADD CONSTRAINT "connector_import_key_kind_check" CHECK ("connector_import_key"."kind" IN ('note', 'event', 'todo', 'condition', 'provider', 'allergy', 'medication', 'nutrition', 'labResults', 'vitals', 'symptom', 'dose', 'outsideContact', 'carePeriod', 'medTime'));

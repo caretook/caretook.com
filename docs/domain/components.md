@@ -39,7 +39,7 @@
 - **Settle:** `device.settle()` (after a write or sync) waits for live queries, held sync results, then a quiet frame and task; settles at mount (`settle: false`: first paint; `{ timeout }` caps the mount wait). After a saving click, poll the screen (settle sees the database), its added list or line too (it moves rows); read a faded color once `getAnimations()` is empty. `closeDevices` waits out a session check; cap idle waits (`requestIdleCallback` `timeout`).
 - **Server-loaded and auth routes:** a `DeviceRoute` with a server `loader`/`action` takes `loaderData`, `actionResult` (value or function), else throws. `~/.server/*` resolves to throwing stubs (`apps/web/test/server/`). An `api` key starting with `/` answers that path with plain JSON.
 - **Fixtures:** `fx` builders cover every synced kind. Worlds (`*World.tsx`) by routes. Helpers: `refusal(code)`, `apiCalls()`, `commands.colorScheme(...)`, `commands.media("print" | "screen" | null)`.
-- **Keep files cheap** (render ~200 ms): one screen, many checks; shared paths' matrix (`failedSaveFor`, roles) once, one case elsewhere; reduced motion unless a slide is the claim.
+- **Keep files cheap** (render ~200 ms): one screen, many checks; siblings, one file; `shortHold` timers; shared paths' matrix (`failedSaveFor`, roles) once, one case elsewhere; reduced motion unless a slide is claimed
 - **No fixed copy** (B-907): find controls by role and name, other text by the code's constant or builder, `data-*` hook or state. `toHaveTextContent(str)` is exact.
 - **Gotchas:**
   - Test Back by a `BackProbe` (`navigate(-1)`), not `history.back()`.
@@ -51,7 +51,7 @@
   - `preventScrollReset`: only `keepsScroll` (`lib/app-shell`).
   - Set a caret by `setSelectionRange`/Selection: `{Home}`/`{End}` scroll on macOS.
   - A `DeviceRoute` child on its parent's path takes an `id`.
-  - Encode with `toDataURL`, not `toBlob` (~1 s idle).
-  - The pointer stays across files: `unhover` first.
-  - Clipped sr-only text needs `relative`.
+  - Encode by `toDataURL`: `toBlob` idles ~1 s.
+  - The pointer stays: `unhover` first.
+  - Clipped sr-only: `relative`.
   - A patched `fetch` can be answered in the next test.
