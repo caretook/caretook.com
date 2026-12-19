@@ -34,7 +34,7 @@ A member connects their own assistant to **the care groups they tick**: it reads
 ## Import keys (`connector_import_key`)
 
 - (group, kind, external id) → record, unique; `system` writes, unsynced. `importEach`: a savepoint per new key, in key order; writers return errors (a throw fails all).
-- **`import_records`** (≤ 100): `{ kind, externalId, …its tool's input }`, each by its tool in `tx` (a kind is a `KINDS` entry); `isRefusal` refuses one; a tool's `alreadyThere` keeps its id. `nutrition`: one item (`nutritionRecord`). Listed too: a `dated` kind with no `occurredAt`, dated now (`undated`); a dose taken for one logged (`repeatedDoses`).
+- **`import_records`** (≤ 100): `{ kind, externalId, …its tool's input }`, each by its tool in `tx` (`KINDS`); `isRefusal` refuses one; a tool's `alreadyThere` keeps its id. `nutrition`: one (`nutritionRecord`). Listed: a `dated` kind with no `occurredAt`, dated now (`undated`); a dose taken for one logged (`repeatedDoses`); an added dose's `warnings`.
 
 ## `/mcp` (`packages/api/src/connectors/`)
 
