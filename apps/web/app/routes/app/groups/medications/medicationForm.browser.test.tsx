@@ -35,6 +35,7 @@ import {
   pageAction,
   pickerChip,
   pickProvider,
+  plain,
   SEEDED_CURRENT,
   SHEET,
   showFormTab,
@@ -342,7 +343,7 @@ describe("adding", () => {
     await userEvent.dblClick(submit());
 
     const id = await savedOpens(device, "Sertraline");
-    await expect.poll(() => document.querySelector("main h1")?.textContent).toBe("Sertraline 25 mg");
+    await expect.poll(() => plain(document.querySelector("main h1"))).toBe("Sertraline 25 mg");
     expect(pageBack()).toEqual({ label: "Medications", href: LIST });
     const [made] = await device.query<{ id: string; schedule: string; prescriber: string; type: string }>(
       "SELECT m.id, m.schedule, p.name AS prescriber, p.type FROM medication m JOIN provider p ON p.id = m.prescriber_id WHERE m.name = 'Sertraline'",

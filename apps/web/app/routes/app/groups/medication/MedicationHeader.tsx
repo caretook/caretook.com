@@ -8,6 +8,7 @@ import { MedicationTypeIcon } from "~/components/medications";
 import { QuickTags, useRecordTags } from "~/components/tags";
 import { Badge, DetailHeader, STATUS_TONE } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
+import { keepUnits } from "~/lib/core/keepUnits";
 import { useWords } from "~/lib/i18n/useWords";
 
 /**
@@ -36,17 +37,21 @@ export function MedicationHeader({
   const tags = useRecordTags("medication", medication.id);
   const mayTag = canTagRecord(role, { target: "medication", createdBy: medication.createdBy }, userId);
   const stopped = medication.status !== "current";
-  const details = [
-    medication.form ? labelWords({ medicationForm }, medication.form, words) : null,
-    medication.dose?.trim() || null,
-  ].filter(Boolean);
+  const details = keepUnits(
+    [
+      medication.form ? labelWords({ medicationForm }, medication.form, words) : null,
+      medication.dose?.trim() || null,
+    ]
+      .filter(Boolean)
+      .join(" · "),
+  );
   return (
     <DetailHeader
       media={
         // The list's icon (B-2510): its type's color and sub-pill; muted when stopped.
         <MedicationTypeIcon type={medication.type} muted={stopped} size="size-9" />
       }
-      title={medicationTitle(medication)}
+      title={keepUnits(medicationTitle(medication))}
       titleProps={{ "data-medication-name": "" }}
       badges={
         stopped && (
@@ -56,7 +61,7 @@ export function MedicationHeader({
       details={
         showTags && (mayTag || tags.length > 0) ? (
           <>
-            {details.join(" · ")}
+            {details}
             <QuickTags
               readOnly
               target="medication"
@@ -69,7 +74,7 @@ export function MedicationHeader({
             />
           </>
         ) : (
-          details.join(" · ")
+          details
         )
       }
       editors={editors}

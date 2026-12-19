@@ -51,12 +51,13 @@ describe("easy result sheet", () => {
     });
 
   const sheet = () => document.querySelector<HTMLElement>("[role=dialog] [data-easy-sheet]");
-  const dialogText = () => document.querySelector<HTMLElement>("[role=dialog]")?.textContent ?? "";
+  const plain = (text: string | null | undefined) => text?.replaceAll("\u00a0", " ") ?? "";
+  const dialogText = () => plain(document.querySelector("[role=dialog]")?.textContent);
   const openSheet = async (type: string) => {
     await userEvent.click(getByCss(`[data-result="${type}"] button[data-opens-sheet]`));
     await waitUntil(() => sheet()?.dataset.easySheet === type, `the ${type}'s sheet`);
   };
-  const fact = (line: string) => sheet()?.querySelector(`[data-easy-fact="${line}"]`)?.textContent ?? "";
+  const fact = (line: string) => plain(sheet()?.querySelector(`[data-easy-fact="${line}"]`)?.textContent);
 
   describe("an open easy sheet", () => {
     test("shows a provider's synced edit, then says it's gone when it's deleted", async () => {
