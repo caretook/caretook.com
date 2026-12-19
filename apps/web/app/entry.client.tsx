@@ -17,7 +17,9 @@ import { installTurn } from "./lib/app-shell/serviceWorkerTurn";
 import { watchStaleChunks } from "./lib/app-shell/staleChunk";
 import { startLanguage } from "./lib/i18n/language";
 import { deviceText } from "./lib/i18n/text";
+import { sourceOf, startArrival, takeArrival, withArrival } from "./lib/marketing/arrival";
 import { browserPage } from "./routes/marketing/site/browserPage";
+import { pageAt } from "./routes/marketing/site/pages";
 
 // Production only: the dev server reloads for its own reasons (a module that doesn't compile).
 const instrumentations = import.meta.env.PROD ? watchStaleChunks(import.meta.env.BUILD_TARGET, window) : [];
@@ -44,8 +46,25 @@ const elsewhere =
     ? browserPage(location.pathname, navigator.languages, navigator.userAgent)
     : null;
 
+// Where a visit to a public page came from, worked out before anything starts. Our pages send
+// no referrer, so it travels in the address to the other-language page, and comes off there.
+let query = location.search;
+if (import.meta.env.BUILD_TARGET === "web" && pageAt(location.pathname)) {
+  const arrival = takeArrival(location.search);
+  const loaded = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
+  const source =
+    arrival.source ??
+    sourceOf({ referrer: document.referrer, host: location.hostname, loaded: loaded?.type ?? "navigate" });
+  if (elsewhere) query = withArrival(arrival.search, source);
+  else {
+    if (arrival.search !== location.search)
+      history.replaceState(history.state, "", location.pathname + arrival.search + location.hash);
+    startArrival(location.pathname, source);
+  }
+}
+
 if (elsewhere) {
-  location.replace(elsewhere + location.search + location.hash);
+  location.replace(elsewhere + query + location.hash);
 } else {
   // Another language's text loads first, so the page doesn't flash English; English starts at once.
   const language = startLanguage();

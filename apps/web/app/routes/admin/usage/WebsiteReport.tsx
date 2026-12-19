@@ -1,5 +1,6 @@
 import type { WebsiteCounts } from "./usageData";
 
+import { PAGE_SOURCE } from "@caretook/data/domain";
 import { EmptyState } from "~/components/ui";
 import { MARKETING_PAGES } from "~/routes/marketing/site/pages";
 import { adminDay } from "../accountDisplay";
@@ -16,9 +17,9 @@ const pageName = (id: string, language: string) =>
   `${MARKETING_PAGES.find((p) => p.id === id)?.label ?? id}, ${LANGUAGE_IN_ENGLISH.of(language) ?? language}`;
 
 /** The source words in English; a host name shows as it is, never as a link. */
-const SOURCE_LABELS = new Map([
-  ["unknown", "Unknown"],
-  ["other", "Other sites"],
+const SOURCE_LABELS = new Map<string, string>([
+  [PAGE_SOURCE.unknown, "Unknown"],
+  [PAGE_SOURCE.other, "Other sites"],
 ]);
 
 export function WebsiteReport({ days, website }: { days: number; website: WebsiteCounts }) {

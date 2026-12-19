@@ -15,17 +15,17 @@
   - GET is refused.
 - **Mounting:** apps/web, `/rpc/*`, via `app/.server/api.ts`. The client (`lib/core/rpc.ts`) imports only the router's type.
 - **Procedures** live in `packages/api/src/<area>/`; `router.ts` composes the area routers:
-  - `me.get`, `updatePreferences`, `setName`, `twoFactor`; `account.export`, `deleteBlockers`, `delete`;
+  - `me.get`, `updatePreferences`, `setName`, `twoFactor`; `account.export`, `deleteBlockers`, `delete` (the caller's own);
   - `careGroup.listMine`, `members` and `export` (one group; any member);
-  - `careGroup.update` (the name; owners and admins), `careGroup.recipient` (the profile with the date of birth, which is also synced; any member) and `careGroup.updateRecipient` (owners, admins and caretakers; fields left out keep their value, and an empty preferred name clears it). A non-member gets a 404, a member without the role a 403 (`updated()` maps `baseModel:update:nothingUpdated`);
-  - `invite.listForGroup`, `invite.createEmail`, `invite.resend`, `invite.revoke` (managers), the public `invite.preview`, `invite.signUp`, `invite.decline`, `undoDecline`; `invite.accept` (`care-groups/invites.ts`);
-  - `invite.listLinks`, `invite.createLink` (its token), `invite.copyLink`; `joinRequest.list`, `mine`, `approve`, `decline`, `withdraw` (`care-groups/joinRequests.ts`; requesters' name and email: managers only);
+  - `careGroup.update` (the name; owners and admins), `careGroup.recipient` (the profile with the date of birth, which is also synced; any member) and `careGroup.updateRecipient` (owners, admins and caretakers; fields left out keep their value, and an empty preferred name clears it). A non-member gets a 404, a member without the role a 403 (`updated()` maps `baseModel:update:nothingUpdated`, which has no status code);
+  - `invite.listForGroup`, `createEmail`, `resend`, `revoke` (managers), the public `invite.preview`, `signUp`, `decline`, `undoDecline`; `invite.accept` (`care-groups/invites.ts`);
+  - `invite.listLinks`, `createLink` (its token), `copyLink`; `joinRequest.list`, `mine`, `approve`, `decline`, `withdraw` (`care-groups/joinRequests.ts`; requesters' name and email: managers only);
   - `careGroup.create` (signed in: the group, its recipient and the creator as owner, one transaction); the public `accessCode.preview` and `accessCode.signUp`; `admin.accessCode.list|get|create|revoke` and `admin.careGroup.createWithOwnerInvite` behind `staffProcedure(capability)`; `admin.audit`, `admin.users`, `admin.groups`, `admin.settings` and the public `public.announcement` (see [admin](admin.md); `care-groups/groups.ts`);
   - `careGroup.changeRole` and `careGroup.removeMember` (removing yourself is leaving) over `careGroupMemberService`, public profiles only. `removed()` maps `baseModel:remove:nothingRemoved` to a 403;
   - `timeline.list`, `create`, `update`, `remove` and `latestVitals`;
   - `calendars.settings.get|update`, `group.setDetailsAllowed`, `feed.create|rotate|revoke`, `google.status|disconnect` and `overrides.get|set` (`calendars/`; no token or feed secret beyond `feed`'s one-time URL; [calendars](calendars.md)); web-only routes `GET /api/calendar/:token.ics`, `/api/google/connect` and `/api/google/callback` (`feed.ts`, `googleRoutes.ts`; behind `.server/` doors) and `/api/reminders/unsubscribe/:token`;
   - `search.query` (`searchService`; _Search_);
-  - `usage.record`, `admin.usage.summary`: [usage-analytics](usage-analytics.md);
+  - `usage.record`, `admin.usage.summary|website`: [usage-analytics](usage-analytics.md);
   - `sync.upload` (per op `applied`, `rejected` or `failed`: [sync](sync.md));
   - `admin.suppressions.list` (`users.read`) and `admin.suppressions.clear` (`users.help`; see [admin](admin.md)).
 

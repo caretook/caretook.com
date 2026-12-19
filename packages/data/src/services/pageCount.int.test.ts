@@ -14,7 +14,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const NOW = Date.parse("2031-03-10T23:30:00.000Z");
 const TODAY = "2031-03-10";
 
-const { PAGE_COUNT_HOSTS_MAX } = pageCountService;
+const { PAGE_COUNT_HOSTS_MAX, REPORT_SOURCES_MAX } = pageCountService;
 
 const view = async (
   set: Partial<{ page: string; language: string; source: string }> = {},
@@ -119,15 +119,17 @@ describe("pageCountService.summary", () => {
     });
   });
 
-  it("names the 50 sources that sent the most, and still counts the rest", async () => {
+  it("names only the sources that sent the most, and still counts the rest", async () => {
     const support = await createUser("page-count-top", "support");
-    await fillHosts(60);
-    await view({ page: "home", source: "h59.example.com" });
+    const hosts = REPORT_SOURCES_MAX + 10;
+    const busiest = `h${hosts - 1}.example.com`;
+    await fillHosts(hosts);
+    await view({ page: "home", source: busiest });
 
     const report = ok(await pageCountService.summary(support.ctx, { days: 7, now: NOW }));
-    expect(report.sources).toHaveLength(50);
-    expect(report.sources[0]).toEqual({ source: "h59.example.com", arrivals: 2 });
-    expect(report.arrivals).toBe(61);
+    expect(report.sources).toHaveLength(REPORT_SOURCES_MAX);
+    expect(report.sources[0]).toEqual({ source: busiest, arrivals: 2 });
+    expect(report.arrivals).toBe(hosts + 1);
   });
 
   it("refuses someone who isn't staff", async () => {
