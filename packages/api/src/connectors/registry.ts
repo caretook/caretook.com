@@ -66,12 +66,18 @@ export const READ_ANNOTATIONS = {
   openWorldHint: false,
 } as const satisfies ToolAnnotations;
 
-/** Writes: add an entry, or add to or retitle one (never delete), so the client asks the member first. */
+/** Writes that only add, so the client asks the member first. */
 export const WRITE_ANNOTATIONS = {
   readOnlyHint: false,
   destructiveHint: false,
   idempotentHint: false,
   openWorldHint: false,
+} as const satisfies ToolAnnotations;
+
+/** Writes that overwrite, take away or cancel, even if they can be undone (OpenAI's rule). */
+export const OVERWRITE_ANNOTATIONS = {
+  ...WRITE_ANNOTATIONS,
+  destructiveHint: true,
 } as const satisfies ToolAnnotations;
 
 /** Keeps a tool's input type through to its handler. */

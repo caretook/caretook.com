@@ -2,10 +2,12 @@ import { describe, expect, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 import { apiCalls } from "../../../../test/api";
 import { fixClock } from "../../../../test/found";
-import { openMarketing } from "../marketingWorld";
+import { openMarketing, scrollsSideways } from "../marketingWorld";
 import { content } from "./content";
+import { contentEs } from "./content.es";
 import { labelled } from "../../../../test/required";
 import { renderWithDevice } from "../../../../test/device";
+import { HELP_SITE } from "~/lib/app-shell/helpSite";
 import { applyLanguage } from "~/lib/i18n/language";
 import { deviceText } from "~/lib/i18n/text";
 import spanish from "../../../../../../packages/data/src/i18n/es/publicForms";
@@ -106,4 +108,17 @@ describe("the contact form", () => {
     });
     expect(sent?.elapsedMs).toBeGreaterThanOrEqual(MIN_FORM_MS);
   });
+});
+
+// Last: the Spanish page loads Spanish onto the device, which a test above needs absent.
+test.each([
+  ["/contact", content],
+  ["/es/contact", contentEs],
+])("%s links the help site in a note and fits at 320", async (url, words) => {
+  const { screen } = await openMarketing(url, { width: 320 });
+  const name = words.notes.find((note) => note.help)!.help!.link;
+  const link = screen.getByRole("main").getByRole("link", { name, exact: false });
+  await expect.element(link).toBeVisible();
+  await expect.element(link).toHaveAttribute("href", HELP_SITE);
+  expect(scrollsSideways()).toBe(false);
 });

@@ -35,6 +35,7 @@ export const emails = defineNamespace("emails", {
     bodyNoInviter:
       "Someone invited you to join {{group}}'s care group on Caretook as {{role}}. Caretook helps family and helpers share what's going on with someone's care.",
     button: "See the invitation",
+    help: "New to Caretook? Read what happens next.",
     footer:
       "The invitation works for {{days}} days, with this email address only. If you weren't expecting it, you can ignore this email.",
   },
@@ -200,10 +201,10 @@ export const emails = defineNamespace("emails", {
   waitlistInvite: {
     subject: "Your invitation to Caretook",
     preview: "Your spot on Caretook is ready.",
-    body: "Thanks for joining the Caretook waitlist: your spot is ready. Caretook helps family and helpers share what's going on with someone's care.",
+    body: "Thanks for asking to join Caretook: your spot is ready. Caretook helps family and helpers share what's going on with someone's care.",
     codeIntro: "Use this access code to make your account and start your care group:",
     button: "Start your care group",
-    footer:
-      "The code works once, for {{days}} days. If you didn't join the waitlist, you can ignore this email.",
+    help: "New to Caretook? Read how to set up your care group, step by step.",
+    footer: "The code works once, for {{days}} days. If you didn't ask to join, you can ignore this email.",
   },
 });

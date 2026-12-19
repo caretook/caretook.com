@@ -21,7 +21,7 @@ describe("statusRequestFromForm", () => {
     });
   });
 
-  it("reads Mark completed: no reason, today unless a day is given", () => {
+  it("reads Mark completed: no reason; no date field is left out (today), an empty one unknown", () => {
     expect(statusRequestFromForm(form({ intent: "complete", stopReason: "sideEffects" }))).toEqual({
       intent: "status",
       change: { status: "completed", stoppedOn: undefined, stopNote: null },
@@ -29,6 +29,10 @@ describe("statusRequestFromForm", () => {
     expect(statusRequestFromForm(form({ intent: "complete", stoppedOn: "2026-11-10" }))).toEqual({
       intent: "status",
       change: { status: "completed", stoppedOn: "2026-11-10", stopNote: null },
+    });
+    expect(statusRequestFromForm(form({ intent: "complete", stoppedOn: "" }))).toEqual({
+      intent: "status",
+      change: { status: "completed", stoppedOn: null, stopNote: null },
     });
   });
 
@@ -39,7 +43,7 @@ describe("statusRequestFromForm", () => {
       ),
     ).toEqual({
       intent: "status",
-      change: { status: "discontinued", stopReason: "sideEffects", stoppedOn: undefined, stopNote: "dizzy" },
+      change: { status: "discontinued", stopReason: "sideEffects", stoppedOn: null, stopNote: "dizzy" },
     });
   });
 

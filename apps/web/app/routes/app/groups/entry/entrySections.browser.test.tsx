@@ -175,6 +175,17 @@ describe("the header", () => {
     );
   });
 
+  test("with none of either, Tags and Files end in buttons with the same resting fill and border", async () => {
+    await open(NOBODY.id);
+    const resting = async (selector: string) => {
+      const button = await found(() => HEADER()?.querySelector<HTMLElement>(selector));
+      const { backgroundColor, borderTopColor, borderTopWidth } = getComputedStyle(button);
+      return { backgroundColor, borderTopColor, borderTopWidth };
+    };
+    const tags = await resting("[data-quick-tag-add]");
+    expect(await resting("[data-add-document]")).toEqual(tags);
+  });
+
   test("an event with nobody on it: no Caretakers or Needs someone, even for a writer", async () => {
     const device = await open(NOBODY.id);
     await found(() => HEADER()?.querySelector("[data-entry-actions]"));

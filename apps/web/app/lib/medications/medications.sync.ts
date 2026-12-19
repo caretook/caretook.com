@@ -104,6 +104,12 @@ export type LocalMedication = MedicationContent & {
 const oneOf = <T extends string>(values: readonly T[], value: string | null): T | null =>
   (values as readonly (string | null)[]).includes(value) ? (value as T) : null;
 
+/** A local row's type and status as this build reads them: an unknown status is current. */
+export const typeAndStatus = (row: { type: string | null; status: string | null }) => ({
+  type: oneOf(MEDICATION_TYPES, row.type),
+  status: oneOf(MEDICATION_STATUSES, row.status) ?? "current",
+});
+
 /**
  * A local row as a medication, or null for one this build can't show (a
  * schedule from a newer app version, a half-synced row).
@@ -122,7 +128,6 @@ export const toMedication = (row: MedicationRow): LocalMedication | null => {
     directions: row.directions,
     reason: row.reason,
     schedule,
-    status: oneOf(MEDICATION_STATUSES, row.status) ?? "current",
     startedOn: row.started_on,
     stoppedOn: row.stopped_on,
     stopReason: oneOf(MEDICATION_STOP_REASONS, row.stop_reason),
@@ -133,7 +138,7 @@ export const toMedication = (row: MedicationRow): LocalMedication | null => {
     quantity: row.quantity,
     refillsLeft: row.refills_left,
     rxNumber: row.rx_number,
-    type: oneOf(MEDICATION_TYPES, row.type),
+    ...typeAndStatus(row),
     deletedAt: row.deleted_at ? fromLocalTimestamp(row.deleted_at) : null,
     createdAt: row.created_at ? fromLocalTimestamp(row.created_at) : "",
     updatedAt: row.updated_at ? fromLocalTimestamp(row.updated_at) : "",
@@ -697,17 +702,18 @@ export const planMedicationUpdate = async (
 
 export type MedicationStatusChange =
   | { status: "current" }
-  | { status: "completed"; stoppedOn?: string; stopNote?: string | null }
+  | { status: "completed"; stoppedOn?: string | null; stopNote?: string | null }
   | {
       status: "discontinued";
       stopReason: MedicationUpdateInput["stopReason"];
-      stoppedOn?: string;
+      stoppedOn?: string | null;
       stopNote?: string | null;
     };
 
 /**
- * Mark a medication completed or discontinued, or restart it. The stop date
- * defaults to today in the recipient's time zone. Writes the "stopped" or
+ * Mark a medication completed or discontinued, or restart it. A stop
+ * date left out is today in the recipient's time zone; null is unknown, and
+ * stored as none. Writes the "stopped" or
  * "resumed" entry with it (through `updateMedication`).
  */
 export const changeMedicationStatus = async (
@@ -721,7 +727,10 @@ export const changeMedicationStatus = async (
   const recipient = await recipientOf(db, existing.groupId);
   return updateMedication(db, id, {
     ...change,
-    stoppedOn: change.stoppedOn ?? dayInZone(new Date(), recipient?.time_zone ?? "UTC"),
+    stoppedOn:
+      change.stoppedOn === undefined
+        ? dayInZone(new Date(), recipient?.time_zone ?? "UTC")
+        : change.stoppedOn,
   });
 };
 

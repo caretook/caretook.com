@@ -15,7 +15,8 @@ import { useMessageText } from "~/lib/i18n/errorText";
  * `aria-describedby` pointing at the lines shown. With `kind` it also gets its
  * classes (`input w-full`, and `input-error` while there's an error); a
  * `className` the caller sets after spreading the props replaces them. `labelHidden` keeps
- * the label for screen readers only (a title field whose look says what it is).
+ * the label for screen readers only (a title field whose look says what it is);
+ * the lines under the control keep clear of it either way.
  * `required` puts a `*` after the label and `aria-required` on the control
  * (never the native attribute: our inline error, not the browser's popup).
  */
@@ -74,7 +75,7 @@ export function Field({
 
   if (labelHidden)
     return (
-      <div className={className}>
+      <div className={`space-y-2 ${className}`}>
         <label htmlFor={id} className="sr-only">
           {label}
         </label>

@@ -45,8 +45,29 @@ const focusedName = () =>
   "";
 
 describe("the card", () => {
-  test("an owner: the list in order, the primary contact marked, a call each, Edit, and no note", async () => {
-    await openProfile();
+  /** A member who stopped sharing their phone leaves the list; only managers get a note saying why. */
+  const stopSharing = async (
+    device: Awaited<ReturnType<typeof openProfile>>,
+    role: "owner" | "caretaker",
+  ) => {
+    // What the server's sharing change syncs down: Sam's share and place gone, the list renumbered.
+    const sam = device.server.members.find((m) => m.userId === SAM.id)!;
+    Object.assign(sam, { phone: null, rank: null, droppedAt: "2026-11-20 08:00:00" });
+    device.server.details.outsideContacts[0]!.emergencyRank = 2;
+    await device.unsync([{ table: "member_contact_share", id: sam.membershipId }]);
+    await device.sync(rowsFor(device.server, role));
+    await device.settle();
+    expect(emergencyNames()).toEqual([`${ME}*`, "Nora Example"]);
+    const notes = [...card()!.querySelectorAll("[data-emergency-dropped]")].map((n) => n.textContent?.trim());
+    expect(notes).toEqual(
+      role === "owner"
+        ? [`${SAM.name} stopped sharing a phone number with the group, so they're no longer on the list.`]
+        : [],
+    );
+  };
+
+  test("an owner: the list in order, the primary contact marked, a call each, Edit, and no note; a member who stopped sharing their phone leaves the list, with a note saying why", async () => {
+    const device = await openProfile();
     await expect.poll(emergencyNames).toEqual(SEEDED);
     const calls = [...card()!.querySelectorAll("li[data-emergency-entry]")].map(
       (li) => li.querySelector('a[data-action="call"]')?.getAttribute("href") ?? null,
@@ -59,37 +80,15 @@ describe("the card", () => {
       .poll(() => card()?.querySelector('a[data-edit-sheet="emergency"]')?.getAttribute("href"))
       .toBe(sheetUrl("emergency"));
     await expect.poll(() => card()?.querySelector("[data-emergency-dropped]")).toBeNull();
+    await stopSharing(device, "owner");
   });
 
-  test("a caretaker: the list in order, with no Edit", async () => {
-    await openProfile({ role: "caretaker" });
+  test("a caretaker: the list in order, with no Edit; a member who stopped sharing their phone leaves the list, with no note", async () => {
+    const device = await openProfile({ role: "caretaker" });
     await expect.poll(emergencyNames).toEqual(SEEDED);
     await expect.poll(() => card()?.querySelector("[data-edit-sheet]")).toBeNull();
+    await stopSharing(device, "caretaker");
   });
-
-  test.each(["owner", "caretaker"] as const)(
-    "a member who stopped sharing their phone leaves the list (%s); only managers get a note saying why",
-    async (role) => {
-      const device = await openProfile({ role });
-      await expect.poll(emergencyNames).toEqual(SEEDED);
-      // What the server's sharing change syncs down: Sam's share and place gone, the list renumbered.
-      const sam = device.server.members.find((m) => m.userId === SAM.id)!;
-      Object.assign(sam, { phone: null, rank: null, droppedAt: "2026-11-20 08:00:00" });
-      device.server.details.outsideContacts[0]!.emergencyRank = 2;
-      await device.unsync([{ table: "member_contact_share", id: sam.membershipId }]);
-      await device.sync(rowsFor(device.server, role));
-      await device.settle();
-      expect(emergencyNames()).toEqual([`${ME}*`, "Nora Example"]);
-      const notes = [...card()!.querySelectorAll("[data-emergency-dropped]")].map((n) =>
-        n.textContent?.trim(),
-      );
-      expect(notes).toEqual(
-        role === "owner"
-          ? [`${SAM.name} stopped sharing a phone number with the group, so they're no longer on the list.`]
-          : [],
-      );
-    },
-  );
 });
 
 describe("the owner's sheet", () => {

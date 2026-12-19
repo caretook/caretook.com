@@ -1,5 +1,5 @@
 import type { TFunction } from "i18next";
-import type { ComboBoxOption } from "~/components/ui";
+import type { ComboBoxOption } from "~/components/ui/combobox";
 
 import { groupPages } from "@caretook/data/i18n";
 import { textOf } from "../i18n/text";

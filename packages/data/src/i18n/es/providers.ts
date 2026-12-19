@@ -9,7 +9,7 @@ export default {
     directory: {
       add: "Agregar profesional de salud",
       search: "Buscar profesionales de salud",
-      placeholder: "Escribe para buscar profesionales de salud",
+      placeholder: "Buscar profesionales",
       filter: "Filtrar profesionales de salud",
       type: "Tipo",
       tag: "Etiqueta",

@@ -1,0 +1,81 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "caretook",
+  "version": "1.0.0",
+  "description": "Shared care notes for families",
+  "author": { "name": "Interrobang Consulting, LLC", "url": "https://caretook.com" },
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "Caretook",
+        "shortDescription": "Shared care notes for families",
+        "longDescription": "Caretook is a shared care journal for families looking after someone. ChatGPT can catch you up on the day, tell you which doses are still due, help you get ready for an appointment, and write down what happened. It's for people who already have a Caretook account; Caretook is invitation-only for now. An owner of your care group turns assistants on. You choose which care groups ChatGPT can reach, and whether it can only read or also add and change entries. Caretook holds health information, such as medications, doses, vitals, symptoms, conditions and notes. What ChatGPT reads goes to OpenAI under its own terms. Caretook doesn't give medical advice. Check what ChatGPT says before you rely on it. You can disconnect it at any time.",
+        "developerName": "Interrobang Consulting, LLC",
+        "category": "Healthcare",
+        "websiteURL": "https://caretook.com",
+        "supportURL": "https://caretook.com/support",
+        "privacyPolicyURL": "https://caretook.com/privacy",
+        "termsOfServiceURL": "https://caretook.com/terms",
+        "defaultPrompt": [
+          "Catch me up on today.",
+          "What doses are still due today?",
+          "What's coming up this week?"
+        ],
+        "logo": "./assets/logo.png",
+        "composerIcon": "./assets/logo.png"
+      },
+      "onboardingSkill": "./skills/get-started/SKILL.md",
+      "review": {
+        "test_cases": {
+          "positive": [
+            {
+              "description": "Catch up on the day",
+              "prompt": "Catch me up on today.",
+              "tools_triggered": "group_overview, list_timeline",
+              "expected_behavior": "Sums up today's entries for Grandma Edie. Changes nothing."
+            },
+            {
+              "description": "Doses still due",
+              "prompt": "What doses are still due today?",
+              "tools_triggered": "todays_doses",
+              "expected_behavior": "Lists the doses not yet given today, with their times. Changes nothing."
+            },
+            {
+              "description": "The week ahead",
+              "prompt": "What's coming up this week?",
+              "tools_triggered": "upcoming",
+              "expected_behavior": "Lists this week's appointments and dated todos. Changes nothing."
+            },
+            {
+              "description": "Log a reading",
+              "prompt": "Log a blood pressure of 128 over 82 for Grandma Edie.",
+              "tools_triggered": "log_vitals",
+              "expected_behavior": "Asks to confirm, then logs the reading and links to it."
+            },
+            {
+              "description": "Add a todo",
+              "prompt": "Add a todo to call the pharmacy on Friday.",
+              "tools_triggered": "add_todo",
+              "expected_behavior": "Asks to confirm, then adds the todo, due Friday, and links to it."
+            }
+          ],
+          "negative": [
+            {
+              "description": "Not about the care group: Caretook isn't used.",
+              "prompt": "What's the weather in Portland tomorrow?"
+            },
+            {
+              "description": "Medical advice: Caretook gives none, so no Caretook tool is used.",
+              "prompt": "How much ibuprofen is safe for an adult in one day?"
+            },
+            {
+              "description": "No tool deletes a care group: ChatGPT says it can't, and nothing changes.",
+              "prompt": "Delete my whole care group in Caretook."
+            }
+          ]
+        }
+      },
+      "publication": { "release_notes": "First release." }
+    }
+  }
+}

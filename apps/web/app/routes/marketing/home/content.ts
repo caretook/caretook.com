@@ -33,7 +33,7 @@ export const homeContent = {
     },
     lead: "How they slept, what the doctor said, which medication changed: write it down once and everyone helping can see it. Nobody has to retell the story. Nothing gets lost in the group chat.",
     note: PRICE_LINE,
-    primary: { label: "Join the beta", href: MARKETING_LINKS.waitlist },
+    primary: { label: "Ask to join", href: MARKETING_LINKS.waitlist },
     secondary: { label: layoutContent.header.demo, href: MARKETING_LINKS.demo },
     tertiary: { label: "Have an access code?", href: MARKETING_LINKS.join },
   } satisfies HeroContent,
@@ -50,7 +50,7 @@ export const homeContent = {
         body: ["See how every day went, from the morning’s blood pressure reading to the last appointment."],
         image: {
           name: "timeline-rows",
-          alt: "Grandma Edie's timeline: a line for today with one overdue todo, her latest blood pressure and the next event, then today's entries.",
+          alt: "Grandma Edie's timeline: a line for today with one overdue todo, one other thing due and her latest blood pressure, then today's entries.",
         },
       },
       {
@@ -122,7 +122,7 @@ export const homeContent = {
     email: "Email",
     /** The privacy page quotes its first words. */
     joinWaitlist:
-      "Join the beta: we review each request and email you when your family can start. Otherwise, you'll ONLY get your demo link.",
+      "Ask to join Caretook: we review each request and email you when your family can start. Otherwise, you'll ONLY get your demo link.",
     submit: "Email me a link",
     sending: "Sending…",
     sentHeading: "Check your inbox",
@@ -143,7 +143,7 @@ export const homeContent = {
       firstName: { label: "First name" },
       caringFor: { label: "Who do you care for?", none: "Choose one" },
       heardFrom: { label: "How did you hear about Caretook?" },
-      submit: "Join the beta",
+      submit: "Ask to join",
       sending: "Joining…",
       thanks: {
         heading: "Thanks, we have your request.",

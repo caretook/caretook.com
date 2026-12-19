@@ -172,7 +172,7 @@ export default function Page() {
             <div className="mt-8">
               <GiveButton link={link} label={give.button} className={CTA_ON_ACCENT} />
             </div>
-            <p className="mt-5 max-w-2xl text-base opacity-85" data-small-print>
+            <p className="mt-5 max-w-2xl text-base" data-small-print>
               {give.note} {give.terms}
             </p>
           </div>

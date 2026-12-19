@@ -46,13 +46,15 @@ describe("the connector tools", () => {
     }
   });
 
-  it("mark reads read-only and writes not read-only, destructive only for a remove", () => {
+  it("mark reads read-only and writes not read-only, destructive unless a write only adds", () => {
+    // A write named any other way counts as destructive, so a new tool is labelled safely by default.
+    const onlyAdds = /^(add|log|give|append|tag|restore|import|mark)_/;
     for (const tool of CONNECTOR_TOOLS) {
       if (tool.scope === "read") expect(tool.annotations).toMatchObject({ readOnlyHint: true });
       else
-        expect(tool.annotations).toEqual({
+        expect(tool.annotations, tool.name).toEqual({
           readOnlyHint: false,
-          destructiveHint: tool.name.startsWith("remove_"),
+          destructiveHint: !onlyAdds.test(tool.name),
           idempotentHint: false,
           openWorldHint: false,
         });

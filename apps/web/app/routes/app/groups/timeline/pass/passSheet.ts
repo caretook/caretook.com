@@ -49,8 +49,8 @@ const optional = (value: string) => value.trim() || null;
 
 /**
  * The Save's patches, one per dose the form showed: status, amount, note
- * and time. A blank amount or note clears it; an unreadable time is "" (the
- * write refuses it).
+ * and time. A blank amount or note clears it; a folded note isn't posted, so
+ * it's left alone; an unreadable time is "" (the write refuses it).
  */
 export const passLogPatchesFromForm = (form: FormData): { id: string; patch: DosePatch }[] =>
   form
@@ -61,7 +61,7 @@ export const passLogPatchesFromForm = (form: FormData): { id: string; patch: Dos
       patch: {
         status: formString(form, doseField("status", id)) as DoseStatus,
         amount: optional(formString(form, doseField("amount", id))),
-        note: optional(formString(form, doseField("note", id))),
+        note: form.has(doseField("note", id)) ? optional(formString(form, doseField("note", id))) : undefined,
         occurredAt: parseOccurredAt(formString(form, doseField("occurredAt", id))),
       },
     }));

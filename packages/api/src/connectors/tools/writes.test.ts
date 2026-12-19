@@ -47,7 +47,7 @@ describe("the write tools", () => {
   it("need a read-and-write grant and are marked as writes", () => {
     for (const tool of WRITES) {
       expect(tool.scope).toBe("readWrite");
-      expect(describeTool(tool).annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false });
+      expect(describeTool(tool).annotations).toMatchObject({ readOnlyHint: false });
     }
   });
 
@@ -89,7 +89,7 @@ describe("the write tools", () => {
     });
     // Conditions: the content fields, and an id for the two that name one.
     expect(propertiesOf(addCondition)).toEqual({
-      names: ["name", "sinceYear", "sinceMonth", "note", "diagnosedById"],
+      names: ["name", "status", "sinceYear", "sinceMonth", "note", "diagnosedById"],
       required: ["name"],
     });
     expect(propertiesOf(updateCondition)).toEqual({

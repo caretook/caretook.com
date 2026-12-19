@@ -12,7 +12,7 @@ export const layoutContent = {
   header: {
     homeLabel: "Caretook home",
     signIn: "Sign in",
-    waitlist: "Join the beta",
+    waitlist: "Ask to join",
     demo: "Try a demo",
     menu: "Menu",
     navLabel: "Main",
@@ -23,6 +23,8 @@ export const layoutContent = {
     blurb: "A shared place for a family to keep track of someone's care.",
     siteHeading: "Caretook",
     siteNavLabel: "Site",
+    /** The link to the help site, which is in English. */
+    help: "Help",
     signIn: "Sign in",
     legalHeading: "Legal",
     legalNavLabel: "Legal",

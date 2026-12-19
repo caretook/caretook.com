@@ -51,10 +51,16 @@ const saveUnchangedThenReopen = async (device: Device, link: string, sheetName: 
   await expect.element(page.getByRole("dialog", { name: sheetName })).toBeVisible();
 };
 
+/** Open another sheet from the profile page's Edit link. */
+const openSheet = async (link: string, sheetName: string) => {
+  await userEvent.click(page.getByRole("link", { name: link }));
+  await expect.element(page.getByRole("dialog", { name: sheetName })).toBeVisible();
+};
+
 afterEach(() => clearRecentActions());
 
 describe("Undo after a profile sheet's save", () => {
-  test("Basics: a save that changes nothing records nothing; a save puts back only the fields it changed", async () => {
+  test("a save that changes nothing records nothing, and Undo puts back only what the save changed: Basics' fields; Contact's old email, leaving the phones; Insurance's removed plan; Emergency contacts' order and primary contact, leaving the outside contacts", async () => {
     const device = await openProfile({ url: sheetUrl("basics") });
     await saveUnchangedThenReopen(device, "Edit profile", "Edit profile");
     await userEvent.fill(page.getByRole("textbox", { name: "Pronouns" }), "they/them");
@@ -67,66 +73,67 @@ describe("Undo after a profile sheet's save", () => {
     await expect.poll(() => device.server.recipient).toMatchObject(JUNE);
     await expect.poll(() => local(device, "SELECT pronouns FROM care_recipient")).toBe(JUNE.pronouns);
     expect(labels()).toEqual([]);
-  });
 
-  test("Contact: a save that changes nothing records nothing; Undo puts back the old email, leaving the phones", async () => {
-    const device = await openProfile({ url: sheetUrl("contact") });
-    await saveUnchangedThenReopen(device, "Edit contact", "Edit contact");
-    await userEvent.fill(field("email"), "june.m@example.com");
-    const undone = await saveAndUndo(device);
+    // Contact.
+    {
+      await openSheet("Edit contact", "Edit contact");
+      await saveUnchangedThenReopen(device, "Edit contact", "Edit contact");
+      await userEvent.fill(field("email"), "june.m@example.com");
+      const undone = await saveAndUndo(device);
 
-    await expect
-      .poll(() => undone().map((c) => c.input))
-      .toEqual([{ groupId: TEST_GROUP.id, email: DETAILS.email }]);
-    await expect.poll(() => device.server.details.email).toBe(DETAILS.email);
-    await expect.poll(() => local(device, "SELECT email FROM care_recipient_details")).toBe(DETAILS.email);
-  });
+      await expect
+        .poll(() => undone().map((c) => c.input))
+        .toEqual([{ groupId: TEST_GROUP.id, email: DETAILS.email }]);
+      await expect.poll(() => device.server.details.email).toBe(DETAILS.email);
+      await expect.poll(() => local(device, "SELECT email FROM care_recipient_details")).toBe(DETAILS.email);
+    }
+    // Insurance.
+    {
+      await openSheet("Edit insurance", "Edit insurance");
+      await saveUnchangedThenReopen(device, "Edit insurance", "Edit insurance");
+      await userEvent.click(page.getByRole("button", { name: "Remove plan 2" }));
+      const undone = await saveAndUndo(device);
 
-  test("Insurance: a save that changes nothing records nothing; Undo puts a removed plan back", async () => {
-    const device = await openProfile({ url: sheetUrl("insurance") });
-    await saveUnchangedThenReopen(device, "Edit insurance", "Edit insurance");
-    await userEvent.click(page.getByRole("button", { name: "Remove plan 2" }));
-    const undone = await saveAndUndo(device);
+      await expect.poll(() => undone().map((c) => c.path)).toEqual(["careGroup.updateRecipientDetails"]);
+      await expect.poll(() => device.server.details.insurance).toEqual(DETAILS.insurance);
+      await expect
+        .poll(() => local(device, "SELECT json_array_length(insurance) FROM care_recipient_details"))
+        .toBe(2);
+    }
+    // Emergency contacts.
+    {
+      await openSheet("Edit emergency contacts", "Emergency contacts");
+      await saveUnchangedThenReopen(device, "Edit emergency contacts", "Emergency contacts");
+      (await getByCss(`[role=dialog] button[aria-label="Move ${SAM.name} up"]`).findElement()).focus();
+      await userEvent.keyboard("{Enter}");
+      await userEvent.click(page.getByRole("radio", { name: SAM.name }));
+      const undone = await saveAndUndo(device);
 
-    await expect.poll(() => undone().map((c) => c.path)).toEqual(["careGroup.updateRecipientDetails"]);
-    await expect.poll(() => device.server.details.insurance).toEqual(DETAILS.insurance);
-    await expect
-      .poll(() => local(device, "SELECT json_array_length(insurance) FROM care_recipient_details"))
-      .toBe(2);
-  });
-
-  test("Emergency contacts: a save that changes nothing records nothing; Undo puts back the order and the primary contact, leaving the outside contacts", async () => {
-    const device = await openProfile({ url: sheetUrl("emergency") });
-    await saveUnchangedThenReopen(device, "Edit emergency contacts", "Emergency contacts");
-    (await getByCss(`[role=dialog] button[aria-label="Move ${SAM.name} up"]`).findElement()).focus();
-    await userEvent.keyboard("{Enter}");
-    await userEvent.click(page.getByRole("radio", { name: SAM.name }));
-    const undone = await saveAndUndo(device);
-
-    await expect
-      .poll(() => undone().map((c) => c.path))
-      .toEqual(["careGroup.setEmergencyContacts", "careGroup.setPrimaryContact"]);
-    expect(undone().map((c) => c.input)).toEqual([
-      {
-        groupId: TEST_GROUP.id,
-        contacts: [
-          { kind: "member", userId: TEST_USER.id },
-          { kind: "member", userId: SAM.id },
-          { kind: "outside", id: NORA_ID },
-        ],
-      },
-      { groupId: TEST_GROUP.id, userId: TEST_USER.id },
-    ]);
-    await expect
-      .poll(() => device.server.members.map((m) => [m.userId, m.rank, m.primary]))
-      .toEqual([
-        [TEST_USER.id, 1, true],
-        [SAM.id, 2, false],
-        [expect.any(String), null, false],
+      await expect
+        .poll(() => undone().map((c) => c.path))
+        .toEqual(["careGroup.setEmergencyContacts", "careGroup.setPrimaryContact"]);
+      expect(undone().map((c) => c.input)).toEqual([
+        {
+          groupId: TEST_GROUP.id,
+          contacts: [
+            { kind: "member", userId: TEST_USER.id },
+            { kind: "member", userId: SAM.id },
+            { kind: "outside", id: NORA_ID },
+          ],
+        },
+        { groupId: TEST_GROUP.id, userId: TEST_USER.id },
       ]);
-    await expect
-      .poll(() => local(device, `SELECT user_id FROM care_group_member WHERE is_primary_contact = 1`))
-      .toBe(TEST_USER.id);
+      await expect
+        .poll(() => device.server.members.map((m) => [m.userId, m.rank, m.primary]))
+        .toEqual([
+          [TEST_USER.id, 1, true],
+          [SAM.id, 2, false],
+          [expect.any(String), null, false],
+        ]);
+      await expect
+        .poll(() => local(device, `SELECT user_id FROM care_group_member WHERE is_primary_contact = 1`))
+        .toBe(TEST_USER.id);
+    }
   });
 
   test("Emergency contacts: saved as it opened, an outside contact off the list and a primary contact off the list stay as stored; Undo of a change puts them back", async () => {

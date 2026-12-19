@@ -1,7 +1,8 @@
 import type { LocalProvider } from "~/lib/providers/providers.sync";
 
 import { useId, useMemo, useState } from "react";
-import { ChipList, ComboBox, Message } from "~/components/ui";
+import { ChipList, Message } from "~/components/ui";
+import { ComboBox } from "~/components/ui/combobox";
 import { FIELD } from "~/lib/care-periods/periodFormData";
 import { useLanguage, useText } from "~/lib/i18n/useText";
 import { carePeriods } from "@caretook/data/i18n";

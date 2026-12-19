@@ -3,7 +3,8 @@ import type { ProviderFit, ProviderNoun } from "~/lib/providers/providerPicker";
 
 import { useId, useMemo, useState } from "react";
 import { providerParts } from "@caretook/data/i18n";
-import { ChipList, ComboBox, Message } from "~/components/ui";
+import { ChipList, Message } from "~/components/ui";
+import { ComboBox } from "~/components/ui/combobox";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { canAddPicked, chosenLabel, pickerOptions } from "~/lib/providers/providerPicker";

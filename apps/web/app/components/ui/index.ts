@@ -1,6 +1,6 @@
 // UI primitives: daisyUI + React Aria wrapped once. They import nothing from feature folders.
 // The date field is its own folder (`ui/date`), so its calendar code loads only where it's used;
-// the filter sheet too (`ui/filters`), so it loads only when opened.
+// the filter sheet too (`ui/filters`), so it loads only when opened, and the combo box (`ui/combobox`).
 export { AvatarStack } from "./AvatarStack";
 export { BackLink } from "./BackLink";
 export type { StackPerson } from "./AvatarStack";
@@ -47,8 +47,6 @@ export { Sheet } from "./Sheet";
 export { AvatarSpace, UserAvatar } from "./UserAvatar";
 export { ChipList } from "./ChipList";
 export type { ListChip } from "./ChipList";
-export { ComboBox } from "./ComboBox";
-export type { ComboBoxOption, ComboBoxSection } from "./ComboBox";
 export { Highlight, MARK_CLASS } from "./Highlight";
 export { ViaTag } from "./ViaTag";
 export { useLatestSearch, useLatestSearchFrom } from "./useLatestSearch";
@@ -74,10 +72,20 @@ export { Badge } from "./Badge";
 export type { BadgeTone } from "./badgeClass";
 export { STATUS_TONE } from "./badgeClass";
 export { Page } from "./Page";
-export { HIT_AREA, ICON, ICON_LG, ICON_SM, LINK, TITLE_PAGE, TITLE_SECTION, TITLE_SUB } from "./styles";
+export {
+  HIT_AREA,
+  ICON,
+  ICON_LG,
+  ICON_SM,
+  LINK,
+  TITLE_DAY,
+  TITLE_PAGE,
+  TITLE_SECTION,
+  TITLE_SUB,
+} from "./styles";
 export type { FieldKind } from "./fieldIds";
 export { Card } from "./Card";
-export { List, ListRow } from "./List";
+export { LIST_BOX, List, ListRow } from "./List";
 export { CheckField } from "./CheckField";
 export type { CheckFieldProps } from "./CheckField";
 export { ToggleField } from "./ToggleField";
@@ -146,3 +154,5 @@ export { readListChoices, writeListChoices } from "./filterModel";
 export type { ListChoiceSpec } from "./filterModel";
 export { SheetFilterBar } from "./SheetFilterBar";
 export type { ListExtraChip, ListFilterSheet } from "./SheetFilterBar";
+// A form's row under Save: title, content, control.
+export { FormRow } from "./FormRow";

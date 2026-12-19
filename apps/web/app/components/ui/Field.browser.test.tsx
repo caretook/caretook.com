@@ -2,7 +2,8 @@ import { describe, expect, test } from "vitest";
 
 import { renderInRouter } from "../../../test/device";
 import { DateTimeField } from "./date";
-import { CheckField, ChoiceGroup, ComboBox, Field } from "./index";
+import { CheckField, ChoiceGroup, Field } from "./index";
+import { ComboBox } from "./combobox";
 
 const UNITS = [
   { value: "mg", label: "mg" },

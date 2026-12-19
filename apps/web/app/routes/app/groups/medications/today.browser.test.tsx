@@ -132,14 +132,14 @@ afterEach(() => {
 });
 
 describe("times of their own", () => {
-  test("both slots due; one tap on Given logs the slot now with the medication's dose, queued", async () => {
+  test("both slots due; one tap on Given logs the slot now with the medication's dose, queued; Skipped… asks for a note, then marks the slot skipped with it", async () => {
     const device = await open([DONEPEZIL]);
     expect(slotState(DONEPEZIL.id, T1)).toBe("due");
     expect(slotState(DONEPEZIL.id, T2)).toBe("due");
     // Its state pill sits at the card's bottom right, under its Give (B-2501).
     const give = await found(() => slot(DONEPEZIL.id, T1)?.querySelector<HTMLElement>("[data-give]"));
     const pill = slot(DONEPEZIL.id, T1)?.querySelector<HTMLElement>("[data-slot-state]");
-    expect(pill?.parentElement?.contains(give)).toBe(true);
+    expect(pill?.closest("[data-slot]")).toBe(give.closest("[data-slot]"));
     expect(pill?.getBoundingClientRect().top).toBeGreaterThanOrEqual(give.getBoundingClientRect().bottom);
     // Each time block's heading reads by the locale; its data attribute keeps the stored "HH:MM".
     for (const time of [T1, T2]) {
@@ -168,6 +168,14 @@ describe("times of their own", () => {
     await expect.poll(() => slotState(DONEPEZIL.id, T1)).toBe("due");
     expect(await doses(device)).toHaveLength(0);
     await expect.poll(TOAST).toBeNull();
+
+    await mark(slot(DONEPEZIL.id, T2)!, "Skipped…", "Asleep");
+    await expect.poll(() => slotState(DONEPEZIL.id, T2)).toBe("skipped");
+    await expect.poll(() => OPEN_DIALOG()).toBeNull();
+    expect(await doses(device)).toMatchObject([
+      { medicationId: DONEPEZIL.id, status: "skipped", scheduledFor: T2, note: "Asleep", amount: null },
+    ]);
+    await expect.element(undoToast("Donepezil marked skipped")).toBeVisible();
   });
 
   test("a log the device refuses shows its error on the row, and no toast", async () => {
@@ -185,17 +193,6 @@ describe("times of their own", () => {
     expect(slotState(LONG.id, T1)).toBe("due");
     expect(await doses(device)).toHaveLength(0);
     expect(TOAST()).toBeNull();
-  });
-
-  test("Skipped… asks for a note, then marks the slot skipped with it", async () => {
-    const device = await open([DONEPEZIL]);
-    await mark(slot(DONEPEZIL.id, T2)!, "Skipped…", "Asleep");
-    await expect.poll(() => slotState(DONEPEZIL.id, T2)).toBe("skipped");
-    await expect.poll(() => OPEN_DIALOG()).toBeNull();
-    expect(await doses(device)).toMatchObject([
-      { medicationId: DONEPEZIL.id, status: "skipped", scheduledFor: T2, note: "Asleep", amount: null },
-    ]);
-    await expect.element(undoToast("Donepezil marked skipped")).toBeVisible();
   });
 
   test("with the recipient in another zone, her slots are read in her zone, and Today says whose times they are", async () => {
@@ -324,8 +321,8 @@ describe("an as-needed Med time", () => {
       details: JSON.stringify({ medicationId, status: "given", amount: "1 tablet", passId: KIT.id }),
     });
 
-  test("shows once, with its limits, today's count and both medications; the others as needed show as before", async () => {
-    await open(kitWorld);
+  test("shows once, with its limits, today's count and both medications; the others as needed show as before; Given all writes one dose of each in one round, with each one's amount; Undo removes both; a medication's own Log in it writes its amount there, not its usual dose (B-1456)", async () => {
+    const device = await open(kitWorld);
     await expect.poll(group).toBeTruthy();
     expect(TODAY()?.querySelectorAll("[data-as-needed-pass]")).toHaveLength(1);
     expect(group()?.querySelector("[data-pass-name]")?.textContent).toBe("Comfort kit");
@@ -340,10 +337,7 @@ describe("an as-needed Med time", () => {
     expect(own).toBeTruthy();
     expect(group()?.contains(own)).toBe(false);
     expect(own?.textContent).toContain("0 of 1 today");
-  });
 
-  test("Given all writes one dose of each in one round, with each one's amount; Undo removes both", async () => {
-    const device = await open(kitWorld);
     await userEvent.click(await found(() => group()?.querySelector("[data-given-all]")));
     await expect.element(undoToast("Comfort kit logged")).toBeVisible();
     expect(OPEN_DIALOG()).toBeNull();
@@ -365,6 +359,12 @@ describe("an as-needed Med time", () => {
     await expect
       .poll(() => group()?.querySelector("[data-as-needed-count]")?.textContent)
       .toBe("0 of 4 today");
+
+    await userEvent.click(await found(() => rowIn(group(), KIT_A.id)?.querySelector("[data-log-as-needed]")));
+    await expect.element(undoToast("Kitaprofen logged")).toBeVisible();
+    expect(await doses(device)).toMatchObject([
+      { medicationId: KIT_A.id, status: "given", amount: "2 tablets" },
+    ]);
   });
 
   test("inside its gap Given all asks 'Log anyway?' first; Cancel writes nothing, Log anyway writes the round", async () => {
@@ -385,15 +385,6 @@ describe("an as-needed Med time", () => {
     await userEvent.click(await found(() => dialogButton("Log anyway")));
     await expect.element(undoToast("Comfort kit logged")).toBeVisible();
     expect(await doses(device)).toHaveLength(3);
-  });
-
-  test("a medication's own Log in it writes its amount there, not its usual dose (B-1456)", async () => {
-    const device = await open(kitWorld);
-    await userEvent.click(await found(() => rowIn(group(), KIT_A.id)?.querySelector("[data-log-as-needed]")));
-    await expect.element(undoToast("Kitaprofen logged")).toBeVisible();
-    expect(await doses(device)).toMatchObject([
-      { medicationId: KIT_A.id, status: "given", amount: "2 tablets" },
-    ]);
   });
 
   test.each(["en", "es"] as const)(
@@ -436,8 +427,13 @@ describe("an as-needed Med time", () => {
 describe("passes", () => {
   const passWorld = [ROUNDS, ROUND_2, XA, YB, ZC, WD];
 
-  test("a pass's expander shows and hides its medications, and says which it is", async () => {
-    await open(passWorld);
+  test("a pass's expander shows and hides its medications, and says which it is; Today groups by pass: its name, Due and Given all for writers; a slot in it shows the pass's amount; a pass and a medication at a time of its own at the same time share one time header (B-2494)", async () => {
+    const OWN = fx.medication({
+      name: "Vb",
+      dose: "1 tablet",
+      schedule: { type: "scheduled", slots: [{ time: R1 }] },
+    });
+    await open([...passWorld, OWN]);
     const button = await found(() => card(ROUNDS.id)?.querySelector<HTMLElement>("[data-pass-expand]"));
     const row = () => slot(XA.id, R1, card(ROUNDS.id));
     const shown = () => row()?.checkVisibility({ visibilityProperty: true });
@@ -453,18 +449,15 @@ describe("passes", () => {
     await userEvent.click(button);
     await expect.poll(() => button.getAttribute("aria-expanded")).toBe("false");
     await expect.poll(shown).toBe(false);
-  });
 
-  test("Today groups by pass: its name, Due and Given all for writers; a slot in it shows the pass's amount", async () => {
-    await open(passWorld);
     expect(cardState(ROUNDS.id)).toBe("due");
-    const shown = clockText(R1, activeWords());
-    expect(shown).not.toBe(R1);
-    expect(card(ROUNDS.id)?.getAttribute("aria-label")).toContain(shown);
+    const shownTime = clockText(R1, activeWords());
+    expect(shownTime).not.toBe(R1);
+    expect(card(ROUNDS.id)?.getAttribute("aria-label")).toContain(shownTime);
     // One time display (B-2494): the time header above the card says the time, the card's title doesn't.
     const block = card(ROUNDS.id)?.closest<HTMLElement>("[data-slot-time]");
     expect(block?.dataset.slotTime).toBe(R1);
-    expect(block?.querySelector("h3")?.textContent).toBe(shown);
+    expect(block?.querySelector("h3")?.textContent).toBe(shownTime);
     expect(card(ROUNDS.id)?.querySelector("h4")?.textContent).toBe("Rounds");
     expect(card(ROUNDS.id)?.querySelector("[data-pass-name]")?.textContent).toBe("Rounds");
     expect(card(ROUNDS.id)?.querySelector("[data-pass-badge]")?.textContent).toBe(
@@ -478,41 +471,14 @@ describe("passes", () => {
     await expand(ROUNDS.id);
     expect(slot(XA.id, R1, card(ROUNDS.id))?.textContent).toContain("2 tablets");
     expect(slot(YB.id, R1, card(ROUNDS.id))?.textContent).not.toContain("2 tablets");
-  });
 
-  test("a pass and a medication at a time of its own at the same time share one time header (B-2494)", async () => {
-    const OWN = fx.medication({
-      name: "Vb",
-      dose: "1 tablet",
-      schedule: { type: "scheduled", slots: [{ time: R1 }] },
-    });
-    await open([...passWorld, OWN]);
-    await expect.poll(() => card(ROUNDS.id)).toBeTruthy();
     const blocks = [...(TODAY()?.querySelectorAll<HTMLElement>(`[data-slot-time="${R1}"]`) ?? [])];
     expect(blocks).toHaveLength(1);
-    const block = await found(() => blocks[0]);
-    expect(block.querySelectorAll("h3")).toHaveLength(1);
-    expect(block.contains(card(ROUNDS.id))).toBe(true);
-    expect(block.contains(slot(OWN.id, R1))).toBe(true);
+    expect(blocks[0]?.querySelectorAll("h3")).toHaveLength(1);
+    expect(blocks[0]?.contains(card(ROUNDS.id))).toBe(true);
+    expect(blocks[0]?.contains(slot(OWN.id, R1))).toBe(true);
     // Every pass sits under its time's header too.
     expect(card(ROUND_2.id)?.closest<HTMLElement>("[data-slot-time]")?.dataset.slotTime).toBe(clockAt(-4));
-  });
-
-  test("a pass slot's Given logs the dose with its pass and amount; once the pass moves, that dose still answers its slot", async () => {
-    const device = await open([ROUNDS, XA]);
-    await expand(ROUNDS.id);
-    await userEvent.click(await found(() => slot(XA.id, R1)?.querySelector("[data-give]")));
-    await expect.poll(() => slotState(XA.id, R1)).toBe("given");
-    expect(await doses(device)).toMatchObject([
-      { medicationId: XA.id, passId: ROUNDS.id, amount: "2 tablets", scheduledFor: R1 },
-    ]);
-    // The pass retimed (another device, or the Passes screen): the slot moves with it, still given.
-    const later = clockAt(-2);
-    await device.sync(medicationPass({ id: ROUNDS.id, name: "Rounds", time: later, sortOrder: 0 }));
-    await device.settle();
-    expect(slot(XA.id, R1)).toBeNull();
-    expect(slotState(XA.id, later)).toBe("given");
-    expect(cardState(ROUNDS.id)).toBe("done");
   });
 
   test("Given all logs every open medication in one round with each slot's amount, offers Undo; Undo removes exactly those doses", async () => {
@@ -596,20 +562,7 @@ describe("passes", () => {
     expect(queued).toHaveLength(2);
   });
 
-  test("two single Given taps in one pass share one round", async () => {
-    const device = await open([ROUNDS, XA, YB]);
-    await expand(ROUNDS.id);
-    await userEvent.click(await found(() => slot(XA.id, R1)?.querySelector("[data-give]")));
-    await expect.poll(() => slotState(XA.id, R1)).toBe("given");
-    await userEvent.click(await found(() => slot(YB.id, R1)?.querySelector("[data-give]")));
-    await expect.poll(() => slotState(YB.id, R1)).toBe("given");
-    const logged = await doses(device);
-    expect(logged).toHaveLength(2);
-    expect(logged[0]?.passLogId).toBeTruthy();
-    expect(new Set(logged.map((d) => d.passLogId)).size).toBe(1);
-  });
-
-  test("Given all, Undo, then Given on one slot shows that slot given once", async () => {
+  test("Given all, Undo, then Given on one slot shows that slot given once; two single Given taps in one pass share one round; a pass slot's Given logs the dose with its pass and amount; once the pass moves, that dose still answers its slot", async () => {
     const device = await open([ROUNDS, XA, YB]);
     await userEvent.click(await found(() => card(ROUNDS.id)?.querySelector("[data-given-all]")));
     await expect.poll(() => cardState(ROUNDS.id)).toBe("done");
@@ -620,6 +573,24 @@ describe("passes", () => {
     await expect.poll(() => slotState(XA.id, R1)).toBe("given");
     expect(slotState(YB.id, R1)).toBe("due");
     expect((await doses(device)).map((d) => d.medicationId)).toEqual([XA.id]);
+    await userEvent.click(await found(() => slot(YB.id, R1)?.querySelector("[data-give]")));
+    await expect.poll(() => slotState(YB.id, R1)).toBe("given");
+    const logged = await doses(device);
+    expect(logged).toHaveLength(2);
+    expect(logged[0]?.passLogId).toBeTruthy();
+    expect(new Set(logged.map((d) => d.passLogId)).size).toBe(1);
+    expect(logged.find((d) => d.medicationId === XA.id)).toMatchObject({
+      passId: ROUNDS.id,
+      amount: "2 tablets",
+      scheduledFor: R1,
+    });
+    // The pass retimed (another device, or the Passes screen): the slot moves with it, still given.
+    const later = clockAt(-2);
+    await device.sync(medicationPass({ id: ROUNDS.id, name: "Rounds", time: later, sortOrder: 0 }));
+    await device.settle();
+    expect(slot(XA.id, R1)).toBeNull();
+    expect(slotState(XA.id, later)).toBe("given");
+    expect(cardState(ROUNDS.id)).toBe("done");
   });
 
   test("Given all and Given log once on a double click and a press before the dose shows; Given after Undo logs again", async () => {
@@ -742,17 +713,7 @@ describe("every few hours", () => {
       state: row.querySelector<HTMLElement>("[data-slot-state]")?.dataset.slotState,
     }));
 
-  test("shows the dose due now and only its next one, not the day laid out ahead", async () => {
-    await open([MORPHINE]);
-    await expect
-      .poll(() => slotTimes(MORPHINE.id))
-      .toEqual([
-        { time: clockAt(-5), state: "due" },
-        { time: clockAt(4 * 60 - 5), state: "upcoming" },
-      ]);
-  });
-
-  test("one added an hour ago that starts in two days has no dose today, its started entry dated at the add", async () => {
+  test("shows the dose due now and only its next one, not the day laid out ahead; one added an hour ago that starts in two days has no dose today, its started entry dated at the add", async () => {
     const added = clockMoment(-60);
     const later = fx.medication({
       name: "Later",
@@ -765,7 +726,12 @@ describe("every few hours", () => {
     });
     const start = fx.medicationChange({ medicationId: later.id, occurredAt: added });
     await open([MORPHINE, later, start]);
-    await expect.poll(() => slotTimes(MORPHINE.id)).toHaveLength(2);
+    await expect
+      .poll(() => slotTimes(MORPHINE.id))
+      .toEqual([
+        { time: clockAt(-5), state: "due" },
+        { time: clockAt(4 * 60 - 5), state: "upcoming" },
+      ]);
     expect(slotTimes(later.id)).toEqual([]);
   });
 

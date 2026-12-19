@@ -25,10 +25,13 @@ import {
 
 type Refusal = Extract<ActionResult, { ok: false }>;
 
-/** A dose in a log, with its medication's name (deleted or not) for the sheet. */
+/** A dose in a log, with what the sheet shows of its medication (deleted or not). */
 export type PassLogDoseRow = EntryRow & {
+  medication_id: string | null;
   medication_name: string | null;
   medication_strength: string | null;
+  medication_type: string | null;
+  medication_status: string | null;
   medication_deleted_at: string | null;
 };
 
@@ -42,7 +45,8 @@ export const passLogDosesQuery = (
   passLogId: string,
   { includeDeleted = false }: { includeDeleted?: boolean } = {},
 ): LocalQuery => ({
-  sql: `SELECT e.*, m.name AS medication_name, m.strength AS medication_strength,
+  sql: `SELECT e.*, m.id AS medication_id, m.name AS medication_name, m.strength AS medication_strength,
+               m.type AS medication_type, m.status AS medication_status,
                m.deleted_at AS medication_deleted_at
         FROM timeline_entry e
         LEFT JOIN medication m ON m.id = json_extract(e.details, '$.medicationId')

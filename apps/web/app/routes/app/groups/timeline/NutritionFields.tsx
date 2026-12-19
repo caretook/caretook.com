@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { FieldIssue } from "~/lib/core/api";
 import type { NutritionDetails, Portion, UnitChoices } from "@caretook/data/schema";
 
@@ -10,14 +11,17 @@ import { useWords } from "~/lib/i18n/useWords";
 import { amountInputValue, storedAmountName } from "./entryFormData";
 import { amountIssue, issueForIn } from "./formIssues";
 
+/** What each portion's box draws; its full words (`nutritionText`) name it. */
+const PORTION_SHORT: Partial<Record<Portion, string>> = { quarter: "¼", half: "½", threeQuarters: "¾" };
+
 type Item = NutritionDetails["item"];
 const ITEMS: readonly Item[] = ["food", "drink"];
 
 /**
- * A nutrition entry's own fields: Food or Drink, what it was (the entry's
- * title, optional), then a food's portion eaten (required) and estimated
- * energy (optional), or a drink's amount (required). Amounts are typed in the
- * user's `units`; entryFormData converts them back to kcal and mL.
+ * A nutrition entry's own fields, the required ones first: Food or Drink, a
+ * food's portion eaten or a drink's amount, and `when`; then what it was (the
+ * entry's title) and a food's estimated energy, both optional. Amounts are
+ * typed in the user's `units`; entryFormData converts them back to kcal and mL.
  *
  * `stored` is the entry or draft being filled in; a new one starts as a food.
  * The form remounts these fields after each save that adds (`key`), so the
@@ -28,11 +32,14 @@ export function NutritionFields({
   storedTitle,
   units,
   issues,
+  when,
 }: {
   stored?: NutritionDetails;
   storedTitle?: string | null;
   units: UnitChoices;
   issues: FieldIssue[];
+  /** The form's When field. */
+  when: ReactNode;
 }) {
   const t = useText(timelineForms);
   const said = useText(nutritionText);
@@ -52,6 +59,32 @@ export function NutritionFields({
         onChange={setItem}
         error={issueForIn(words, issues, "details.item")}
       />
+      {item === "food" ? (
+        <ChoiceGroup
+          name="portion"
+          label={t("fields.portion")}
+          required
+          layout="five"
+          options={PORTIONS.map((value) => ({
+            value,
+            label: said(`portion.${value}`),
+            short: value === "none" || value === "all" ? t(`portionBox.${value}`) : PORTION_SHORT[value],
+          }))}
+          value={portion}
+          onChange={setPortion}
+          error={issueForIn(words, issues, "details.portion")}
+        />
+      ) : (
+        <AmountField
+          name="volume"
+          label={t("fields.amount")}
+          required
+          stored={drink?.volume}
+          units={units}
+          error={amountIssue(issues, "volume", units, words)}
+        />
+      )}
+      {when}
       <Field label={t("fields.what")} kind="input" error={issueForIn(words, issues, "title")}>
         {(control) => (
           <input
@@ -64,34 +97,13 @@ export function NutritionFields({
           />
         )}
       </Field>
-      {item === "food" ? (
-        <>
-          <ChoiceGroup
-            name="portion"
-            label={t("fields.portion")}
-            required
-            layout="grid"
-            options={PORTIONS.map((value) => ({ value, label: said(`portion.${value}`) }))}
-            value={portion}
-            onChange={setPortion}
-            error={issueForIn(words, issues, "details.portion")}
-          />
-          <AmountField
-            name="energy"
-            label={t("fields.energy")}
-            stored={food?.energy}
-            units={units}
-            error={amountIssue(issues, "energy", units, words)}
-          />
-        </>
-      ) : (
+      {item === "food" && (
         <AmountField
-          name="volume"
-          label={t("fields.amount")}
-          required
-          stored={drink?.volume}
+          name="energy"
+          label={t("fields.energy")}
+          stored={food?.energy}
           units={units}
-          error={amountIssue(issues, "volume", units, words)}
+          error={amountIssue(issues, "energy", units, words)}
         />
       )}
     </div>

@@ -9,7 +9,7 @@ import { textOf } from "~/lib/i18n/text";
 import { joinedInApp, tickedAtStart } from "~/lib/marketing/demoWaitlistRecord";
 import { DEMO_WAITLIST_TEXT } from "./demoWaitlistText";
 
-// The demo's one Join the beta nudge, for a visitor who sticks around: a
+// The demo's one Ask to join nudge, for a visitor who sticks around: a
 // toast once they have used the app for `NUDGE_AFTER_MS`, added up on this
 // device per account, across pages, reloads and visits. Its own timing, not the
 // setup nudges' rotation (`useSetupNudges`): that counts from a showing, by the

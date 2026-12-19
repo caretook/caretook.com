@@ -14,7 +14,8 @@ import {
   useTodoTick,
   withTicked,
 } from "~/components/todos";
-import { Button, ComboBox, IconButton, Message, TITLE_SECTION } from "~/components/ui";
+import { Button, IconButton, Message, TITLE_SECTION } from "~/components/ui";
+import { ComboBox } from "~/components/ui/combobox";
 import { useGroup } from "~/lib/app-shell/group";
 import { useText } from "~/lib/i18n/useText";
 import { getSync, useLiveQuery } from "~/lib/sync";

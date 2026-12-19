@@ -8,9 +8,11 @@ import {
   medicationChangeDetailsZSchema,
   medicationChangeId,
   medicationContentZSchema,
+  medicationCreateZSchema,
   medicationFormContentZSchema,
   medicationScheduleZSchema,
   medicationUpdateZSchema,
+  medicationUpsertZSchema,
   normalizeSchedule,
   ownTimes,
   parseMedicationSchedule,
@@ -310,12 +312,25 @@ describe("medicationContentZSchema", () => {
     expect(parsed({ refillsLeft: 0 }).refillsLeft).toBe(0);
   });
 
-  it("needs a stop date for a completed medication, and a reason too for a discontinued one", () => {
-    expect(issuePaths(medicationContentZSchema, content({ status: "completed" }))).toEqual(["stoppedOn"]);
-    expect(issuePaths(medicationContentZSchema, content({ status: "discontinued" })).sort()).toEqual([
-      "stopReason",
-      "stoppedOn",
-    ]);
+  it("takes a stopped medication with no stop date, on every write", () => {
+    const ids = { id: MEDICATION_ID, groupId: MEDICATION_ID };
+    const writes = [
+      [medicationContentZSchema, {}],
+      [medicationFormContentZSchema, { type: "otc" }],
+      [medicationCreateZSchema, { groupId: MEDICATION_ID }],
+      [medicationUpsertZSchema, ids],
+    ] as const;
+    for (const [schema, more] of writes) {
+      expect(issuePaths(schema, content({ ...more, status: "completed" }))).toEqual([]);
+      expect(
+        issuePaths(schema, content({ ...more, status: "discontinued", stopReason: "sideEffects" })),
+      ).toEqual([]);
+      expect(issuePaths(schema, content({ ...more, status: "discontinued" }))).toEqual(["stopReason"]);
+    }
+    expect(parsed({ status: "completed" }).stoppedOn).toBeNull();
+  });
+
+  it("needs a reason for a discontinued medication", () => {
     expect(
       issuePaths(medicationContentZSchema, content({ status: "discontinued", stoppedOn: "2026-11-10" })),
     ).toEqual(["stopReason"]);

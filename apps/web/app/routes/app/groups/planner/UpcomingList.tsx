@@ -25,7 +25,7 @@ import {
   useTodoTick,
   withTicked,
 } from "~/components/todos";
-import { EmptyState, Message, TITLE_SECTION } from "~/components/ui";
+import { EmptyState, Message, TITLE_DAY } from "~/components/ui";
 import { useVisitPrep } from "~/components/visitPrep";
 import { useText } from "~/lib/i18n/useText";
 import { appUrls } from "~/lib/app-shell/appUrls";
@@ -202,7 +202,7 @@ export function UpcomingList({
         >
           <h3
             id={`day-${section.key}`}
-            className={`${TITLE_SECTION} bg-base-200/95 text-base-content sticky top-(--app-header-h) z-10 -mx-1 px-1 py-2 backdrop-blur lg:text-lg`}
+            className={`${TITLE_DAY} bg-base-200/95 text-base-content sticky top-(--app-header-h) z-10 -mx-1 px-1 py-2 backdrop-blur`}
           >
             {section.label}
           </h3>

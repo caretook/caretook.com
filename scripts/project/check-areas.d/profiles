@@ -34,7 +34,7 @@ packages/data/src/db/schema/profiles/recipientCondition.ts roundtrip
 packages/data/src/db/schema/profiles/medicationCondition.ts roundtrip
 # Who diagnosed and who manages a condition (conditions slice 3): the sheets'
 # pickers and lines are component tests (profile/conditionProviders and
-# provider/providerConditions .browser.test.tsx); a link reaching a second
+# provider/providerSections .browser.test.tsx); a link reaching a second
 # device is roundtrip's sync matrix (6b).
 packages/data/src/db/schema/profiles/conditionManager.ts roundtrip
 # The writers the sync matrix calls for those rows (sync-writers.mjs): roundtrip's 6b.

@@ -29,7 +29,13 @@ const OPTION = {
     md: `${buttonClass()} min-h-11 px-1 ${BOX_OPTION}`,
     lg: `${buttonClass({ size: "lg" })} min-h-14 px-1 ${BOX_OPTION}`,
   },
+  five: {
+    md: `${buttonClass()} min-h-11 px-0 text-center ${BOX_OPTION}`,
+    lg: `${buttonClass({ size: "lg" })} min-h-14 px-0 text-center ${BOX_OPTION}`,
+  },
 };
+
+const FIVE = "grid grid-cols-5 gap-2";
 
 /** Six columns, four on a screen under 360px. */
 const SCALE = "grid grid-cols-4 gap-2 min-[360px]:grid-cols-6";
@@ -42,6 +48,7 @@ const GROUP = {
     lg: "grid grid-cols-2 gap-2 data-[columns='1']:grid-cols-1 data-[columns='1']:wrap-anywhere",
   },
   scale: { md: SCALE, lg: SCALE },
+  five: { md: FIVE, lg: FIVE },
 };
 
 type Props<T extends string> = {
@@ -69,9 +76,12 @@ type Props<T extends string> = {
    * `row` (the default): joined buttons in a wrapping row, for a few short
    * options. `grid`: two equal columns of plain text boxes, for a longer list
    * (the care period types). `scale`: a run of numbers, each a tappable box
-   * at least 44px high, six to a row (four on a very narrow phone).
+   * at least 44px high, six to a row (four on a very narrow phone). `five`:
+   * one row of five equal boxes, their text centred, at least 44px high.
    */
-  layout?: "row" | "grid" | "scale";
+  layout?: "row" | "grid" | "scale" | "five";
+  /** A `scale`'s: shown in the grid's empty last cell, after the group (not one of its options). */
+  trailing?: ReactNode;
   /**
    * `lg`: easy mode's big buttons in large type; a `grid` of them is one
    * column when a label would wrap past two lines in half the width.
@@ -92,7 +102,8 @@ type Props<T extends string> = {
 
 /**
  * A row of joined buttons that pick one of a few options (or, with `layout`
- * `grid`, two equal columns of them, or `scale`, rows of numbers): native radios
+ * `grid`, two equal columns of them, `scale`, rows of numbers, or `five`, one
+ * row of five boxes): native radios
  * (`name`, one per option, named by its label) in a `radiogroup`, so the
  * choice posts with its form and arrow keys move it. A `help` line under the
  * label describes the group. With an `error` the group
@@ -113,6 +124,7 @@ export function ChoiceGroup<T extends string>(props: Props<T>) {
     className = "",
     layout = "row",
     size = "md",
+    trailing,
     value,
     onChange,
     defaultValue,
@@ -128,6 +140,46 @@ export function ChoiceGroup<T extends string>(props: Props<T>) {
     layout === "grid" && size === "lg",
     JSON.stringify(options.map((option) => option.label)),
   );
+  const boxes = (
+    <div
+      ref={group}
+      role="radiogroup"
+      aria-labelledby={labelledBy ?? (label ? labelId : undefined)}
+      aria-invalid={control["aria-invalid"]}
+      aria-required={control["aria-required"]}
+      aria-describedby={control["aria-describedby"]}
+      tabIndex={error ? -1 : undefined}
+      className={GROUP[layout][size]}
+      data-layout={layout}
+    >
+      {options.map((option) => {
+        const radio = (
+          <input
+            key={option.value}
+            type="radio"
+            name={name}
+            value={option.value}
+            aria-label={option.label}
+            disabled={disabled}
+            {...(onChange
+              ? { checked: value === option.value, onChange: () => onChange(option.value) }
+              : { defaultChecked: defaultValue === option.value })}
+            className={boxed ? "absolute inset-0 cursor-pointer appearance-none opacity-0" : OPTION.row[size]}
+          />
+        );
+        return boxed ? (
+          <label key={option.value} className={OPTION[layout][size]}>
+            {radio}
+            <span aria-hidden="true" data-choice-text="" className="min-w-0">
+              {option.short ?? option.label}
+            </span>
+          </label>
+        ) : (
+          radio
+        );
+      })}
+    </div>
+  );
   return (
     <div className={`fieldset ${className}`}>
       {label && (
@@ -140,46 +192,19 @@ export function ChoiceGroup<T extends string>(props: Props<T>) {
           {help}
         </p>
       )}
-      <div
-        ref={group}
-        role="radiogroup"
-        aria-labelledby={labelledBy ?? (label ? labelId : undefined)}
-        aria-invalid={control["aria-invalid"]}
-        aria-required={control["aria-required"]}
-        aria-describedby={control["aria-describedby"]}
-        tabIndex={error ? -1 : undefined}
-        className={GROUP[layout][size]}
-        data-layout={layout}
-      >
-        {options.map((option) => {
-          const radio = (
-            <input
-              key={option.value}
-              type="radio"
-              name={name}
-              value={option.value}
-              aria-label={option.label}
-              disabled={disabled}
-              {...(onChange
-                ? { checked: value === option.value, onChange: () => onChange(option.value) }
-                : { defaultChecked: defaultValue === option.value })}
-              className={
-                boxed ? "absolute inset-0 cursor-pointer appearance-none opacity-0" : OPTION.row[size]
-              }
-            />
-          );
-          return boxed ? (
-            <label key={option.value} className={OPTION[layout][size]}>
-              {radio}
-              <span aria-hidden="true" data-choice-text="" className="min-w-0">
-                {option.label}
-              </span>
-            </label>
-          ) : (
-            radio
-          );
-        })}
-      </div>
+      {layout === "scale" && trailing ? (
+        <div className="relative">
+          {boxes}
+          {/* The same columns as the numbers, so the cell lines up with them; taps pass through the rest. */}
+          <div className={`${SCALE} pointer-events-none absolute inset-x-0 bottom-0`}>
+            <div className="pointer-events-auto col-start-[-2] flex min-h-11 items-center justify-center text-center">
+              {trailing}
+            </div>
+          </div>
+        </div>
+      ) : (
+        boxes
+      )}
       {error && (
         <p id={`${id}-error`} className={FIELD_ERROR}>
           {said(error)}

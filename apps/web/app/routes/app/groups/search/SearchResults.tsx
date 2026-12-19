@@ -102,7 +102,7 @@ export function SearchResults({
       </p>
       {data.sections.map((section) => (
         <section key={section.type} aria-labelledby={`results-${section.type}`} data-section={section.type}>
-          <h2 id={`results-${section.type}`} className="mb-1 flex items-baseline justify-between gap-2 px-1">
+          <h2 id={`results-${section.type}`} className="mb-1 flex items-baseline justify-between gap-2">
             <span className={TITLE_SECTION}>{labelWords({ searchKind }, section.type, words)}</span>
             <span className="text-faint text-sm">{section.total}</span>
           </h2>
@@ -252,7 +252,7 @@ function SectionLinks({
   const timeline = seeTimeline && section.type === "entry";
   if (!toggle && !timeline) return null;
   return (
-    <p className="mt-1 flex flex-wrap justify-end gap-x-4 px-1 text-sm">
+    <p className="mt-1 flex flex-wrap justify-end gap-x-4 text-sm">
       {toggle && (
         <Link
           to={toggle.to}

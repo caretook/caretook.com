@@ -25,6 +25,9 @@ export const content = {
     search: "Search questions and answers",
     help: "Can’t find your answer?",
     contact: "Contact us",
+    /** The line under it, with its link to the help site. */
+    howTo: "Want to see how something works?",
+    helpSite: "Go to the help site",
     empty: "No matching questions.",
     clear: "Clear search",
     matches: "Matches",
@@ -41,15 +44,22 @@ export const content = {
           support: `If you'd like to help cover what Caretook costs to run, you can [support Caretook](${pagePath("support")}).`,
         },
         {
-          question: "How do I get in?",
+          question: "Why is Caretook free?",
           answer: [
-            "Caretook is invitation-only while we build it with the first families. Join the beta: we review each request and email you when your family can start. If someone gave you an access code, or a family member invited you, you can start right away.",
+            "We've both cared for family, and we know how much it already costs, on so many levels. We build Caretook ourselves and give our time: Bo has spent 20 years building software, and Tedder is a clinical social worker. Right now the two of us pay what it costs to run. We don't run ads or sell your information.",
+            "We don't know yet what it would cost to support thousands of families. So we're letting families in a few at a time while we learn whether Caretook really helps. If it does, we plan to apply for grants so more families can use it.",
           ],
         },
         {
-          question: "What does beta testing involve?",
+          question: "How do I get in?",
           answer: [
-            "We’re looking for family caregivers who can try Caretook in their daily routine and tell us what helped, what got in the way, and what was missing.",
+            "Caretook is invitation-only for now. We let families in only as fast as the two of us can support them. Ask to join: we review each request and email you an invitation when your family can start. If someone gave you an access code, or a family member invited you, you can start right away.",
+          ],
+        },
+        {
+          question: "What do you ask of families who join?",
+          answer: [
+            "We ask family caregivers to try Caretook in their daily routine and tell us what helped, what got in the way, and what was missing.",
           ],
         },
         {
@@ -73,7 +83,7 @@ export const content = {
         {
           question: "Do I need to install an app?",
           answer: [
-            "No. Caretook runs in your phone's browser, and you can add it to your home screen so it opens like an app. We plan to bring it to the app stores after the first beta.",
+            "No. Caretook runs in your phone's browser, and you can add it to your home screen so it opens like an app. We plan to bring it to the app stores later.",
           ],
         },
         {
@@ -180,6 +190,12 @@ export const content = {
           question: "Can we get our records out?",
           answer: [
             "Yes. You can export a care group's records as a file to keep or take elsewhere, at any time. Photos and documents are listed in it, not included.",
+          ],
+        },
+        {
+          question: "What happens to our records if Caretook closes?",
+          answer: [
+            "You can download your care group's records any time, so you never depend on us for a copy. If we ever had to close, we'd tell you as early as we could and give you a way to get a copy first. Photos and documents are listed in the download but not included, so keep your own copies of those.",
           ],
         },
         {

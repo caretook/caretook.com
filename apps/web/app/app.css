@@ -123,20 +123,26 @@ fieldset:disabled :is(.input, .select, .textarea) {
   --color-neutral-ink: light-dark(var(--color-neutral), var(--color-base-content));
 }
 
-/* The neutral pill (a grey badge, the header's offline mark, a plain chip):
-   in light daisyUI's soft neutral badge as before; in dark the neutral soft
-   icon chip's fill (`base-content` at 10%, stored here once), a step lighter
-   than whatever it sits on, with no edge. */
+/* The neutral soft grey (`base-content` at 10%, stored here once): the neutral
+   soft icon chip's fill, and in dark the fill of a grey badge, the header's
+   offline mark and a plain chip, a step lighter than whatever they sit on. */
 @theme inline {
-  --color-neutral-pill: light-dark(
-    color-mix(in oklab, var(--color-neutral) 8%, var(--color-base-100)),
-    color-mix(in oklab, var(--color-base-content) 10%, transparent)
-  );
-  --color-list-chip: light-dark(var(--color-base-100), var(--color-neutral-pill));
-  --color-neutral-pill-edge: light-dark(
-    color-mix(in oklab, var(--color-neutral) 10%, var(--color-base-100)),
-    transparent
-  );
+  --color-neutral-soft: color-mix(in oklab, var(--color-base-content) 10%, transparent);
+  --color-list-chip: light-dark(var(--color-base-100), var(--color-neutral-soft));
+}
+
+/* A grey badge is daisyUI's soft neutral badge in light; in dark it takes the
+   neutral soft grey with no edge. Written twice: a device in dark with no
+   stored theme, and a stored dark theme. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .badge-soft.badge-neutral {
+    background-color: var(--color-neutral-soft);
+    border-color: transparent;
+  }
+}
+[data-theme="dark"] .badge-soft.badge-neutral {
+  background-color: var(--color-neutral-soft);
+  border-color: transparent;
 }
 
 /* The typeface (B-415): Atkinson Hyperlegible Next, one variable family for
@@ -387,6 +393,23 @@ fieldset:disabled :is(.input, .select, .textarea) {
     progress {
       display: none;
     }
+  }
+}
+
+/* The page loader standing in for the start-up screen (a first sync that
+   outlasts it, B-2845): that screen was already up, so this one shows at once
+   and hides the frame around it, and nobody sees the change (it flashed). Once
+   slow, the frame shows too, with its menus and the offline banner. */
+[data-page-loading-startup] {
+  animation: none;
+}
+[data-page-loading-startup="steady"] {
+  background-color: var(--color-base-200);
+}
+body:has([data-page-loading-startup="steady"]) {
+  visibility: hidden;
+  [data-page-loading-startup="steady"] {
+    visibility: visible;
   }
 }
 

@@ -210,7 +210,8 @@ export const formatDate = (day: string, locale?: string) => {
 
 /**
  * Why and when a medication stopped, or null for a current one:
- * "Completed Nov 10, 2026", "Discontinued Nov 2, 2026 · Side effects".
+ * "Completed Nov 10, 2026", "Discontinued Nov 2, 2026 · Side effects",
+ * "Completed, date unknown".
  */
 export const stoppedText = (
   {
@@ -224,7 +225,7 @@ export const stoppedText = (
   if (status === "current") return null;
   const text = stoppedOn
     ? say(words)(`stopped.${status}`, { date: formatDate(stoppedOn, locale ?? words.locale) })
-    : labelWords({ medicationStatus }, status, words);
+    : say(words)(`stopped.${status}Unknown`);
   return status === "discontinued" && stopReason
     ? say(words)("stopped.withReason", {
         stopped: text,

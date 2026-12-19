@@ -6,7 +6,7 @@ import { check, pgTable, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { careGroupSchema } from "../care-groups/careGroup";
 import { audits, enumCheck, id, timestamps } from "../core/columns";
 
-/** The kinds of record a member's assistant may import, each by today's tool for it. */
+/** The kinds of record a member's assistant may import, each by its own tool. */
 export const CONNECTOR_IMPORT_KINDS = [
   "note",
   "event",
@@ -15,6 +15,14 @@ export const CONNECTOR_IMPORT_KINDS = [
   "provider",
   "allergy",
   "medication",
+  "nutrition",
+  "labResults",
+  "vitals",
+  "symptom",
+  "dose",
+  "outsideContact",
+  "carePeriod",
+  "medTime",
 ] as const;
 export type ConnectorImportKind = (typeof CONNECTOR_IMPORT_KINDS)[number];
 

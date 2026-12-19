@@ -26,6 +26,7 @@ export default {
       gave: "Dado por {{names}}",
       measured: "Medido por {{names}}",
     },
+    people: { title: "Personas", none: "Nadie" },
     add: {
       label: "Agregar una persona",
       roles: "Agregar como",

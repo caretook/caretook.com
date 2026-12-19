@@ -4,13 +4,14 @@ import { useState } from "react";
 import { CheckField, Notice } from "~/components/ui";
 import { accountDeletionTerms, DELETE_COPY, DELETE_RECORDS_LABEL, isAccountEmail } from "./accountActions";
 import { HelpAction } from "./HelpAction";
+import { RecordsToDelete } from "./RecordsToDelete";
 
 /**
  * Delete account: a confirm that says what goes and what stays, with a box for
- * the records they added, a reason and the account's email typed. A shared
+ * the records they added (ticked, it shows what each group would lose), a reason and the account's email typed. A shared
  * group's last owner is refused there, with the groups.
  */
-export function DeleteAccountAction({ email }: { email: string }) {
+export function DeleteAccountAction({ userId, email }: { userId: string; email: string }) {
   const [records, setRecords] = useState(false);
   return (
     <HelpAction
@@ -34,6 +35,7 @@ export function DeleteAccountAction({ email }: { email: string }) {
           onChange={(e) => setRecords(e.target.checked)}
         />
         <DeletionTermsList terms={accountDeletionTerms(records)} />
+        {records && <RecordsToDelete userId={userId} withAccount />}
       </div>
     </HelpAction>
   );

@@ -24,3 +24,5 @@ apps/web/app/components/ui/TabNav.browser.test.tsx	TabNav TabNav's underline scr
 apps/web/app/components/ui/TabNav.browser.test.tsx	TabNav FormTabs's underline scrolls with its tab, which is kept in view	B-2749
 apps/web/app/components/ui/searchFilterBar.browser.test.tsx	SearchFilterBar's sheet a chip's x and Clear all show Undo, and Undo puts the choice back, the text and extra chip kept	B-2771
 apps/web/app/lib/documents/uploadOutbox.browser.test.tsx	the outbox a database closed as a drain reads whether the note a server didn't find i…: nothing said, the file kept, the next sign-in's drain runs (B-2167)	B-2804
+packages/api/src/admin/waitlistAdmin.int.test.ts	admin.waitlist.invite makes a one-use code, mails its /join link once, records invited-at and an audit entry	B-2873
+apps/web/app/components/quick-entry/quickEntryUsage.browser.test.tsx	Jot's usage events Jot closed while Edit's write for a note runs tracks only jot.editOpened once the write finishes	B-2903

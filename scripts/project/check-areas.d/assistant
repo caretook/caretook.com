@@ -7,7 +7,7 @@ apps/web/app/components/quick-entry/     -
 apps/web/app/lib/assistant/recentLines.ts session-end
 # Easy mode (slices 5 and 6): the view, the tiles, the lock and the Members
 # switch are component tests (timeline/timelineEasy*.browser.test.tsx,
-# groups/settings/easyTiles.browser.test.tsx); app-shell.spec.mjs keeps the
+# groups/settings/easyAndLocks.browser.test.tsx); app-shell.spec.mjs keeps the
 # owner's switch reaching the member's device.
 apps/web/app/lib/assistant/easyModeToggle.ts app-shell
 apps/web/app/lib/assistant/useEasyMode.ts app-shell
@@ -15,7 +15,7 @@ apps/web/app/lib/assistant/useEasyMode.ts app-shell
 # one note_update like typing): component tests
 # (components/visitPrep/visitPrep.browser.test.tsx).
 apps/web/app/components/visitPrep/       -
-# The cheat sheet page: component tests (jot/cheatSheet.browser.test.tsx).
+# The cheat sheet page: component tests (jot/jotPages.browser.test.tsx).
 apps/web/app/routes/app/groups/jot/      -
 apps/web/app/routes/app/groups/jot/routes.ts first-sync layout-offline
 # Directory defaults: a new file here needs no rule.
