@@ -224,7 +224,7 @@ const authorsOf = async (ctx: ToolContext) => {
 export const listTimeline = defineTool({
   name: "list_timeline",
   title: "List timeline entries",
-  description: `The care group's timeline, newest first: notes, events (appointments), lab results, symptoms, vitals, doses, medication changes and condition changes, with the text of notes, events and lab results, who wrote each and its tags. The text also has lab values, vitals' readings, symptoms' severity and what was eaten and drunk, in the member's units. Filter by time range, kinds or author. At most ${TIMELINE_PAGE_MAX} a page; pass nextCursor back for more. Without from, the last ${TIMELINE_DEFAULT_DAYS} days.`,
+  description: `The care group's timeline, newest first: notes, events (appointments), lab results, symptoms, vitals, doses, medication changes and condition changes, with the text of notes, events and lab results, who wrote each and its tags. The text also has lab values, in the report's own units, and vitals' readings, symptoms' severity and what was eaten and drunk, in the member's units. Filter by time range, kinds or author. At most ${TIMELINE_PAGE_MAX} a page; pass nextCursor back for more. Without from, the last ${TIMELINE_DEFAULT_DAYS} days.`,
   scope: "read",
   input,
   annotations: READ_ANNOTATIONS,
