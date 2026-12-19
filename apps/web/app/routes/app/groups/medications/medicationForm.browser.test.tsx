@@ -575,9 +575,10 @@ describe("the tabs (B-694)", () => {
       '[data-provider-picker="pharmacy"]',
       "[data-conditions-picker]",
     ].map((selector) => FORM()!.querySelector(`[data-form-tab-panel="essentials"] ${selector}`)!);
-    for (const [i, element] of firstScreen.slice(1).entries()) {
-      expect(firstScreen[i]!.compareDocumentPosition(element)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-    }
+    const inPageOrder = [...firstScreen].sort((a, b) =>
+      a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1,
+    );
+    expect(inPageOrder).toEqual(firstScreen);
     // A prefilled Started on doesn't mark Details.
     expect(formTabMarker("Details")).toBeNull();
     expect(["refillsLeft", "rxNumber", "lastFilledOn", "quantity"].map(panelOf)).toEqual(
@@ -623,7 +624,8 @@ describe("the tabs (B-694)", () => {
     await showFormTab("Refills");
     expect(field("rxNumber")?.value).toBe("RX 3301");
     // No up and down arrows.
-    expect(getComputedStyle(field("refillsLeft")!).appearance).toBe("textfield");
+    const refillsLeft = await found(() => field("refillsLeft"));
+    expect(getComputedStyle(refillsLeft).appearance).toBe("textfield");
     await userEvent.fill(await found(() => field("refillsLeft")), "-1");
     await showFormTab("Essentials");
     await userEvent.click(submit());
