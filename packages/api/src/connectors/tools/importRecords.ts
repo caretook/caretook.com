@@ -45,6 +45,9 @@ import { addCondition, addEvent, addNote, addTodo, logDose, logSymptom, logVital
 // record's refusal leaves the rest; a server fault fails the whole call.
 // Where a tool takes another record's id, a record may name that one by its
 // external id instead (KINDS' `links`), resolved as the record is written.
+// A trial (`dryRun`) is the same import, undone at its end. One call can't
+// see what an earlier trial would have added, so a record naming one that
+// is nowhere yet is told apart from a refused one.
 
 /** The most records one call takes. */
 export const IMPORT_RECORDS_MAX = 100;
@@ -311,18 +314,29 @@ const itemOf = ({ kind, externalId, ...rest }: { kind: Kind; externalId: string 
   };
 };
 
-/** The tool's input with the named records' ids in place of the placeholders, or a refusal at each field naming none. */
+/** A record's key among a call's, for a set of them. */
+const keyOf = (kind: ConnectorImportKind, externalId: string) => JSON.stringify([kind, externalId]);
+
+/**
+ * The tool's input with the named records' ids in place of the placeholders,
+ * or a refusal at each field naming none. In a trial `mayComeLater` says
+ * whether a missing record may still come in another call: when all may, the
+ * refusal is `connectorTool:notImportedYet`.
+ */
 const linkedInput = (
   item: Item,
   idOf: (kind: ConnectorImportKind, externalId: string) => string | undefined,
+  mayComeLater?: (kind: ConnectorImportKind, externalId: string) => boolean,
 ): unknown => {
   if (!item.given?.length) return item.input;
   const issues: { path: string; message: string }[] = [];
+  let allMayCome = !!mayComeLater;
   const linked: Record<string, unknown> = {};
   for (const { link, external, externalIds } of item.given) {
     const ids = externalIds.flatMap((externalId) => {
       const id = idOf(link.names, externalId);
       if (id !== undefined) return [id];
+      if (!mayComeLater?.(link.names, externalId)) allMayCome = false;
       issues.push({
         path: external,
         message: `No ${link.names} with the externalId ${JSON.stringify(externalId)} here: add it in this call or an earlier one`,
@@ -331,23 +345,57 @@ const linkedInput = (
     });
     linked[link.field] = link.list ? ids : ids[0];
   }
-  if (issues.length) return newError({ code: "connectorTool:invalid", meta: { issues } });
+  if (issues.length)
+    return newError({
+      code: allMayCome ? "connectorTool:notImportedYet" : "connectorTool:invalid",
+      meta: { issues },
+    });
   return { ...(item.input as Record<string, unknown>), ...linked };
 };
 
-const OUTCOME_WORDS = { added: "added", alreadyThere: "already there", refused: "refused" } as const;
+const OUTCOME_WORDS = {
+  added: "added",
+  wouldAdd: "would be added",
+  alreadyThere: "already there",
+  refused: "refused",
+  notImportedYet: "names a record not imported yet",
+} as const;
+type Outcome = keyof typeof OUTCOME_WORDS;
+
+/** What an answer says happened, or in a trial would. */
+const outcomeOf = (a: ConnectorImportAnswer, dryRun: boolean): Outcome => {
+  if (!dryRun) return a.outcome;
+  if (a.outcome === "added") return "wouldAdd";
+  return a.error?.code === "connectorTool:notImportedYet" ? "notImportedYet" : a.outcome;
+};
+
+/** The outcomes as the count line words them. */
+const COUNT_WORDS: Record<Outcome, string> = {
+  ...OUTCOME_WORDS,
+  notImportedYet: "naming a record not imported yet",
+};
+
+/** What the list of doses taken for one already logged opens with. */
+const REPEATED_DOSES =
+  "Taken for a dose already logged near the same scheduled time (check with the member whether each was a separate dose; if it was, send it again with a new externalId and a note of its own saying so)";
+/** The same in a trial, which stored no external id to replace. */
+const REPEATED_DOSES_TRIAL =
+  "Would be taken for a dose already logged, or another in this call, near the same scheduled time (check with the member whether each was a separate dose; if it was, give it a note of its own saying so)";
 
 /** How an answer names a record: its index, kind and external id. */
 const recordName = (a: ConnectorImportAnswer) =>
   `records[${a.index}] ${a.kind} ${JSON.stringify(a.externalId)}`;
 
-/** A record's line: its name, then what happened and its id or the reasons. */
-const answerLine = (a: ConnectorImportAnswer) => {
-  const head = `${recordName(a)}: ${OUTCOME_WORDS[a.outcome]}`;
-  if (a.outcome !== "refused") return `${head}, id ${a.id}${a.deleted ? " (since deleted in Caretook)" : ""}`;
+/** A record's line: its name, then what happened and its id (if it has one) or the reasons. */
+const answerLine = (a: ConnectorImportAnswer, dryRun: boolean) => {
+  const outcome = outcomeOf(a, dryRun);
+  const head = `${recordName(a)}: ${OUTCOME_WORDS[outcome]}`;
+  if (a.repeatInCall) return `${head}, as a repeat of another record in this call`;
+  if (a.outcome !== "refused")
+    return `${head}${a.id ? `, id ${a.id}` : ""}${a.deleted ? " (since deleted in Caretook)" : ""}`;
   const issues = issuesOf((a.error?.meta as { issues?: unknown } | undefined)?.issues) ?? [];
   return [
-    `${head}: ${a.error?.message ?? "Refused"}`,
+    outcome === "notImportedYet" ? head : `${head}: ${a.error?.message ?? "Refused"}`,
     ...issues.map((i) => `  - ${i.path || "input"}: ${i.message}`),
   ].join("\n");
 };
@@ -366,7 +414,7 @@ const viaLine = (answers: ConnectorImportAnswer[], clientName: string) => {
   return [`What was added shows as "via ${clientName}"${except}.`];
 };
 
-/** The added records that took today's date because they came without one. */
+/** The added records (in a trial, those that would be) that took today's date because they came without one. */
 const undatedOf = (answers: ConnectorImportAnswer[], items: Item[]) =>
   answers.filter(
     (a) =>
@@ -376,16 +424,22 @@ const undatedOf = (answers: ConnectorImportAnswer[], items: Item[]) =>
       !(items[a.index]?.input as { occurredAt?: string } | undefined)?.occurredAt,
   );
 
+const dryRunInput = z
+  .boolean()
+  .optional()
+  .describe("true for a trial: answers what the import would do, record by record, and adds nothing.");
+
 export const importRecords = defineTool({
   name: "import_records",
   title: "Import records",
-  description: `Add up to ${IMPORT_RECORDS_MAX} records in one call, of mixed kinds: ${IMPORT_KINDS.map((k) => `${k} (as ${KINDS[k].tool.name})`).join(", ")}. Use it to move a care document or a list into Caretook. Records in one call can name each other, in any order. Where a field takes a Caretook id, the same field ending in ExternalId takes your own externalId instead, from this call or an earlier one: prescriberExternalId for prescriberId, providerExternalIds for providerIds. A med time goes by its name. A record naming one that isn't there is refused. Over several calls, send what others name first: providers (practices first), med times, conditions, medications, events, then everything else. Give the date the source has. If it has none, leave it out and never guess: a timeline entry is then dated today and listed in the answer, so the member can check it, and a stopped medication's stop date stays unknown. An event needs a date. Each record has its kind, your own externalId for it and that tool's arguments, checked and added exactly as that tool would. A record whose externalId (of its kind) this care group already has is not added again: it answers "already there" with the record's id, so running the same import again, after a stop or to be sure, adds nothing twice. Each record gets its own answer, one line each, in order: added (with its id), already there (with its id), or refused with the reasons; a refused one doesn't stop the rest, so fix and send only those. A dose taken for one already logged is listed at the end, to check with the member. A dose added with a warning is listed with it: tell the member. Ask the member before calling.`,
+  description: `Add up to ${IMPORT_RECORDS_MAX} records in one call, of mixed kinds: ${IMPORT_KINDS.map((k) => `${k} (as ${KINDS[k].tool.name})`).join(", ")}. Use it to move a care document or a list into Caretook. Records in one call can name each other, in any order. Where a field takes a Caretook id, the same field ending in ExternalId takes your own externalId instead, from this call or an earlier one: prescriberExternalId for prescriberId, providerExternalIds for providerIds. A med time goes by its name. A record naming one that isn't there is refused. Over several calls, send what others name first: providers (practices first), med times, conditions, medications, events, then everything else. Give the date the source has. If it has none, leave it out and never guess: a timeline entry is then dated today and listed in the answer, so the member can check it, and a stopped medication's stop date stays unknown. An event needs a date. Each record has its kind, your own externalId for it and that tool's arguments, checked and added exactly as that tool would. A record whose externalId (of its kind) this care group already has is not added again: it answers "already there" with the record's id, so running the same import again, after a stop or to be sure, adds nothing twice. Each record gets its own answer, one line each, in order: added (with its id), already there (with its id), or refused with the reasons; a refused one doesn't stop the rest, so fix and send only those. A dose taken for one already logged is listed at the end, to check with the member. A dose added with a warning is listed with it: tell the member. With dryRun true the call is a trial: it checks everything the same way and answers for each record whether it would be added, is already there or would be refused, and adds nothing. A trial keeps nothing for the next call, so a record naming one from an earlier trial answers "names a record not imported yet", which is no refusal: it can be added once that one is. Before a large import, offer the member a trial and go over its answers with them. Ask the member before calling.`,
   scope: "readWrite",
   input: z.object({
     records: z
       .array(z.looseObject({ kind: z.enum(IMPORT_KINDS), externalId: z.string() }))
       .min(1)
       .max(IMPORT_RECORDS_MAX),
+    dryRun: dryRunInput,
   }),
   listedInput: z.object({
     records: z
@@ -393,23 +447,36 @@ export const importRecords = defineTool({
       .min(1)
       .max(IMPORT_RECORDS_MAX)
       .describe(`The records, at most ${IMPORT_RECORDS_MAX} a call.`),
+    dryRun: dryRunInput,
   }),
   annotations: WRITE_ANNOTATIONS,
-  handler: async ({ records }, ctx) => {
+  handler: async ({ records, dryRun = false }, ctx) => {
     const items = records.map(itemOf);
+    const inCall = new Set(items.map((i) => keyOf(i.kind, i.externalId)));
+    // The records of a trial that name one not imported yet: naming one of these is the same.
+    const notYet = new Set<string>();
+    const mayComeLater = (kind: ConnectorImportKind, externalId: string) => {
+      const key = keyOf(kind, externalId);
+      return !inCall.has(key) || notYet.has(key);
+    };
     // The doses log_dose took for one already logged. A known external id never reaches `write`, so a rerun's aren't here.
     const repeats = new Set<Item>();
     // What log_dose warned of as it added each dose.
     const warned = new Map<Item, string[]>();
     const answers = await connectorImportService.importEach(asMember(ctx), ctx.groupId, items, {
+      dryRun,
       onStart: () => {
+        notYet.clear();
         repeats.clear();
         warned.clear();
       },
       write: async (txCtx, item, idOf) => {
         const kind = KINDS[item.kind];
-        const input = linkedInput(item, idOf);
-        if (isError(input)) return input;
+        const input = linkedInput(item, idOf, dryRun ? mayComeLater : undefined);
+        if (isError(input)) {
+          if (input.code === "connectorTool:notImportedYet") notYet.add(keyOf(item.kind, item.externalId));
+          return input;
+        }
         const out = await kind.tool.handler(input, { ...ctx, tx: txCtx.tx });
         if (isError(out)) {
           // A server fault fails the whole import, as it would fail the one tool call.
@@ -430,9 +497,12 @@ export const importRecords = defineTool({
     });
     if (isError(answers)) return answers;
 
-    const count = (outcome: ConnectorImportAnswer["outcome"]) =>
-      answers.filter((a) => a.outcome === outcome).length;
-    const totals = { added: count("added"), alreadyThere: count("alreadyThere"), refused: count("refused") };
+    const shown: readonly Outcome[] = dryRun
+      ? ["wouldAdd", "alreadyThere", "refused", "notImportedYet"]
+      : ["added", "alreadyThere", "refused"];
+    const totals = shown.map(
+      (outcome) => [outcome, answers.filter((a) => outcomeOf(a, dryRun) === outcome).length] as const,
+    );
     const undated = undatedOf(answers, items);
     const repeatedDoses = answers.filter((a) => repeats.has(items[a.index]!));
     // Only an added record's: a write a racing run beat was undone, its warnings with it.
@@ -441,30 +511,33 @@ export const importRecords = defineTool({
     const warningLines = answers.flatMap((a) => warningsOf(a).map((w) => `  - ${recordName(a)}: ${w}`));
     return {
       text: [
-        `${answers.length} records: ${totals.added} added, ${totals.alreadyThere} already there, ${totals.refused} refused.`,
-        ...answers.map(answerLine),
+        ...(dryRun ? ["This was a trial: nothing was added."] : []),
+        `${answers.length} records: ${totals.map(([outcome, n]) => `${n} ${COUNT_WORDS[outcome]}`).join(", ")}.`,
+        ...answers.map((a) => answerLine(a, dryRun)),
         ...(undated.length
           ? [
-              `Dated today, since they had no date (check with the member): ${undated.map(recordName).join(", ")}`,
+              `${dryRun ? "Would be dated today, since they have no date" : "Dated today, since they had no date"} (check with the member): ${undated.map(recordName).join(", ")}`,
             ]
           : []),
         // The external id now names the dose already there, and only a different amount or note makes a dose separate.
         ...(repeatedDoses.length
-          ? [
-              `Taken for a dose already logged near the same scheduled time (check with the member whether each was a separate dose; if it was, send it again with a new externalId and a note of its own saying so): ${repeatedDoses.map(recordName).join(", ")}`,
-            ]
+          ? [`${dryRun ? REPEATED_DOSES_TRIAL : REPEATED_DOSES}: ${repeatedDoses.map(recordName).join(", ")}`]
           : []),
-        ...(warningLines.length ? ["Added with a warning (tell the member):", ...warningLines] : []),
-        ...viaLine(answers, ctx.clientName),
+        ...(warningLines.length
+          ? [`${dryRun ? "Would be added" : "Added"} with a warning (tell the member):`, ...warningLines]
+          : []),
+        ...(dryRun ? [] : viaLine(answers, ctx.clientName)),
       ].join("\n"),
       structured: {
-        ...totals,
+        ...(dryRun ? { dryRun } : {}),
+        ...Object.fromEntries(totals),
         records: answers.map((a) => ({
           index: a.index,
           kind: a.kind,
           externalId: a.externalId,
-          outcome: a.outcome,
+          outcome: outcomeOf(a, dryRun),
           id: a.id ?? null,
+          ...(a.repeatInCall ? { repeatInCall: true } : {}),
           ...(a.deleted ? { deleted: true } : {}),
           ...(warningsOf(a).length ? { warnings: warningsOf(a) } : {}),
           ...(a.error
@@ -479,7 +552,7 @@ export const importRecords = defineTool({
         })),
         undated: undated.map((a) => a.index),
         repeatedDoses: repeatedDoses.map((a) => a.index),
-        via: ctx.clientName,
+        ...(dryRun ? {} : { via: ctx.clientName }),
       },
     };
   },

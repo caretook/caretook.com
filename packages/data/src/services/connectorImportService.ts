@@ -43,10 +43,17 @@ export type ImportAnswer = {
   id?: string;
   /** A known key whose record is no longer live. */
   deleted?: boolean;
+  /** In a trial: already there only as a record this same call would add, so it has no id. */
+  repeatInCall?: boolean;
   error?: AppError;
 };
 
 export type ImportOptions<T extends ImportItem> = {
+  /**
+   * A trial: the same import, undone at its end. It answers as the import
+   * would, but with no id of a record it wrote, since none is kept.
+   */
+  dryRun?: boolean;
   /**
    * Called as each try starts, the first one too: an import that clashed with
    * another runs again, and what `write` noted in the undone try no longer holds.
@@ -87,14 +94,27 @@ const rankOf = (kind: ConnectorImportKind) => {
 
 const compareText = (x: string, y: string) => (x < y ? -1 : x > y ? 1 : 0);
 
+/** A trial's answers: the ids of records it wrote, which its rollback takes away, left out. */
+const trialAnswers = (answers: readonly ImportAnswer[]) => {
+  const wrote = new Set(answers.filter((a) => a.outcome === "added").map((a) => keyOf(a.kind, a.id!)));
+  return answers.map(({ id, ...a }): ImportAnswer => {
+    if (id === undefined) return a;
+    if (!wrote.has(keyOf(a.kind, id))) return { ...a, id };
+    return a.outcome === "alreadyThere" ? { ...a, repeatInCall: true } : a;
+  });
+};
+
 /** One try of `importEach`: its whole transaction, keeping nothing outside it. */
-const tryImport = <T extends ImportItem>(
+const tryImport = async <T extends ImportItem>(
   ctx: ServiceContext,
   groupId: string,
   items: readonly T[],
-  { onStart, write, isLive }: ImportOptions<T>,
-): Promise<ImportAnswer[] | AppError> =>
-  withTransaction(async (tx) => {
+  { dryRun, onStart, write, isLive }: ImportOptions<T>,
+): Promise<ImportAnswer[] | AppError> => {
+  // A trial's own end: returning an error is what rolls a transaction back and drops its after-commit work.
+  const undone = newError({ code: "connectorImportService:trialRun" });
+  let tried: ImportAnswer[] = [];
+  const res = await withTransaction(async (tx) => {
     onStart?.();
     if (!ctx.authUser) return atIndex(rejectError(ctx.authUser), null);
     const role = await careGroupMemberModel.getRole(groupId, ctx.authUser.id, { tx });
@@ -203,8 +223,13 @@ const tryImport = <T extends ImportItem>(
       known.set(key, winner);
       thereAs(a, winner);
     }
-    return answers;
+    if (!dryRun) return answers;
+    tried = trialAnswers(answers);
+    return undone;
   }, ctx);
+  // Only that very error stands for the answers: any other failure is one.
+  return res === undone ? tried : res;
+};
 
 /**
  * Import `items` into `groupId` as the member in `ctx`, in one transaction.
@@ -213,6 +238,7 @@ const tryImport = <T extends ImportItem>(
  * `alreadyThere` (a known key, or the writer's own duplicate, or a key a
  * racing run stored first; `deleted` when its record is gone) or `refused`
  * (the writer's error, `meta.index` the item's index; nothing kept).
+ * With `dryRun` it answers the same and keeps nothing at all (ImportOptions).
  *
  * Overlapping imports can still take each other's keys in opposite orders (one
  * names a record by key, the other by id, which moves the records naming it):
