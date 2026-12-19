@@ -438,9 +438,8 @@ type StatusFields = {
  */
 const statusRules = (value: StatusFields, ctx: z.RefinementCtx) => {
   if (value.status === "current") return;
-  if (!value.stoppedOn) {
-    ctx.addIssue({ code: "custom", path: ["stoppedOn"], message: "Enter the date it was stopped" });
-  } else if (value.startedOn && value.stoppedOn < value.startedOn) {
+  // No stop date is allowed: it means nobody knows when it stopped.
+  if (value.startedOn && value.stoppedOn && value.stoppedOn < value.startedOn) {
     ctx.addIssue({ code: "custom", path: ["stoppedOn"], message: "It can't stop before it started" });
   }
   if (value.status === "discontinued" && !value.stopReason) {

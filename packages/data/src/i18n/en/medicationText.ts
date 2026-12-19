@@ -17,6 +17,8 @@ export const medicationText = defineNamespace("medicationText", {
   stopped: {
     completed: "Completed {{date}}",
     discontinued: "Discontinued {{date}}",
+    completedUnknown: "Completed, date unknown",
+    discontinuedUnknown: "Discontinued, date unknown",
     withReason: "{{stopped}} · {{reason}}",
   },
   dose: {
