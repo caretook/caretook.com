@@ -1,6 +1,7 @@
 // The path reference carries the types into every package that imports this file.
 // eslint-disable-next-line @typescript-eslint/triple-slash-reference
 /// <reference path="./web-push.d.ts" />
+import { Agent } from "node:https";
 import { sendNotification } from "web-push";
 
 import { getMailConfig } from "./config";
@@ -14,7 +15,20 @@ export type PushDevice = { endpoint: string; p256dh: string; auth: string };
 /** What the service worker shows. `tag` also tells the push service which kind to keep the newest of. */
 export type PushMessage = { title: string; body: string; path: string; tag: string };
 
-export type PushResult = { result: "sent" } | { result: "gone" } | { result: "failed"; status?: number };
+/**
+ * Why a send got no answer: `config` is the mail config or a key refused before
+ * any request, `network` a connection that failed, `timeout` one past the deadline.
+ */
+export type PushFailReason = "config" | "network" | "timeout";
+
+/** A failure is the push service's status, or the reason there is none. */
+export type PushFailure = { result: "failed"; status: number } | { result: "failed"; reason: PushFailReason };
+
+export type PushResult = { result: "sent" } | { result: "gone" } | PushFailure;
+
+/** The status or reason, for a log line: it never holds the device's address. */
+export const pushFailureCause = (failure: PushFailure) =>
+  "status" in failure ? String(failure.status) : failure.reason;
 
 /** The push keys from env; null unless both are set, which means push is off. */
 export const pushKeys = (env: NodeJS.ProcessEnv = process.env): PushKeys | null => {
@@ -34,6 +48,16 @@ const statusOf = (error: unknown) =>
     ? error.statusCode
     : undefined;
 
+/** One send's connection. `used` tells a failed request from one refused before it began. */
+class SendAgent extends Agent {
+  used = false;
+
+  override createConnection(...args: Parameters<Agent["createConnection"]>) {
+    this.used = true;
+    return super.createConnection(...args);
+  }
+}
+
 /**
  * Send one message to one device. Never throws and never logs: a failure's
  * error holds the device's push address. `gone` means the address is dead.
@@ -44,6 +68,7 @@ export const sendPush = async (
   { keys, send = sendNotification }: { keys: PushKeys; send?: typeof sendNotification },
 ): Promise<PushResult> => {
   let deadline: ReturnType<typeof setTimeout> | undefined;
+  const agent = new SendAgent();
   try {
     const { appUrl } = getMailConfig();
     const sending = send(
@@ -53,26 +78,31 @@ export const sendPush = async (
         TTL: TTL_SECONDS,
         urgency: "high",
         topic: message.tag,
-        timeout: TIMEOUT_MS,
+        agent,
         vapidDetails: {
           subject: appUrl.startsWith("https://") ? appUrl : FALLBACK_SUBJECT,
           ...keys,
         },
       },
     );
-    // web-push's own timeout only sees an idle socket: an answer cut partway, or trickling, never settles.
+    // Not web-push's own timeout: it only sees an idle socket, and an answer cut partway never settles.
     const late = new Promise<"late">((resolve) => {
       deadline = setTimeout(() => {
         resolve("late");
       }, TIMEOUT_MS);
     });
     // The race also handles a send that rejects after the deadline.
-    return (await Promise.race([sending, late])) === "late" ? { result: "failed" } : { result: "sent" };
+    return (await Promise.race([sending, late])) === "late"
+      ? { result: "failed", reason: "timeout" }
+      : { result: "sent" };
   } catch (error) {
     const status = statusOf(error);
     if (status === 404 || status === 410) return { result: "gone" };
-    return status === undefined ? { result: "failed" } : { result: "failed", status };
+    if (status !== undefined) return { result: "failed", status };
+    return { result: "failed", reason: agent.used ? "network" : "config" };
   } finally {
     clearTimeout(deadline);
+    // Closes the connection of a send that ran out of time.
+    agent.destroy();
   }
 };
