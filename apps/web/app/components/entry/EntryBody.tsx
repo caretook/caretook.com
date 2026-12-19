@@ -205,14 +205,18 @@ function WithLine({ providers, marks }: { providers: readonly LinkedProviderName
   const { names, more } = withSummary(providers);
   const shown = names.map((p, i) => {
     const label = chipLabel(p, words);
+    // The comma is in the name's own box, so it stays on its last word's line however the name wraps.
     const name = (
-      <span data-with-name={p.id} className={p.deletedAt ? "text-faint" : undefined}>
-        <Highlight text={label} ranges={marks(label)} />
+      <span>
+        <span data-with-name={p.id} className={p.deletedAt ? "text-faint" : undefined}>
+          <Highlight text={label} ranges={marks(label)} />
+        </span>
+        {i < names.length - 1 && ","}
       </span>
     );
     return (
       <span key={p.id}>
-        {i > 0 && ", "}
+        {i > 0 && " "}
         {p.type ? (
           <span className="inline-flex items-center gap-1 align-bottom">
             <ProviderTypeIcon
