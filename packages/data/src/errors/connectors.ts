@@ -70,6 +70,7 @@ export const CONNECTORS_ERRORS = {
     message: "This call would take the import past the most records one import can add",
     statusCode: 409,
   },
+  "connectorImportUseModel:useOf": { message: "Failed to look up what uses the imported records" },
   "connectorImportService:keyLost": { message: "The import key was removed while importing" },
   // Ends a trial import's transaction, so it rolls back; `importEach` answers in its place.
   "connectorImportService:trialRun": { message: "A trial import was undone, as it always is" },
