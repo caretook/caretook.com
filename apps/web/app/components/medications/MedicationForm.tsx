@@ -23,8 +23,6 @@ import {
   revealField,
   unfinishedDay,
 } from "~/components/ui";
-import { appUrls } from "~/lib/app-shell/appUrls";
-import { useGroup } from "~/lib/app-shell/group";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { CONDITION_IDS_PATH } from "~/lib/profiles/medicationConditions.sync";
@@ -32,7 +30,7 @@ import { ConditionsField } from "./ConditionsField";
 import { useSaveOnce } from "~/lib/core/useSaveOnce";
 import { FIELD, isFieldIssue } from "~/lib/medications/medicationFormData";
 import { ProviderPickerField } from "./ProviderPickerField";
-import { revealInSchedule, ScheduleFields } from "./ScheduleFields";
+import { ScheduleFields } from "./ScheduleFields";
 import { MEDICATION_TYPES } from "@caretook/data/domain";
 
 const issueFor = (issues: FieldIssue[], path: string) => issues.find((i) => i.path === path)?.message;
@@ -135,7 +133,6 @@ export function MedicationForm({
   const result = fetcher.state === "idle" ? fetcher.data : undefined;
   const issues = result && !result.ok ? result.issues : [];
   const busy = fetcher.state !== "idle";
-  const { id: groupId } = useGroup();
   // The usual dose as typed: the schedule's amounts show it as their placeholder.
   const [dose, setDose] = useState(medication?.dose ?? "");
   // A new medication starts on Prescription; an old one with no type starts on none (required on save).
@@ -155,19 +152,14 @@ export function MedicationForm({
     const invalid = form?.querySelector<HTMLElement>('[aria-invalid="true"]');
     const target =
       invalid instanceof HTMLFieldSetElement
-        ? invalid.querySelector<HTMLElement>("input, button")
+        ? invalid.querySelector<HTMLElement>('input:not([type="hidden"]), select, button')
         : (invalid ??
           form?.querySelector<HTMLElement>(
             '[data-provider-picker]:has([data-picker-error]) input:not([type="hidden"]), [data-conditions-picker]:has([data-picker-error]) input:not([type="hidden"])',
           ));
     // On another tab, its tab opens first: on the next frame, outside this effect, where FormTabs'
-    // flushSync renders the switch before the focus (ProviderForm does the same). A slot's field
-    // is in the schedule's overlay, which opens then and takes the focus.
-    if (target)
-      requestAnimationFrame(() => {
-        revealField(form, target);
-        revealInSchedule(target);
-      });
+    // flushSync renders the switch before the focus (ProviderForm does the same).
+    if (target) requestAnimationFrame(() => revealField(form, target));
   }, [fetcher.state, fetcher.data, onDone]);
 
   const unshown = issues.filter((i) => !isFieldIssue(i.path));
@@ -235,7 +227,6 @@ export function MedicationForm({
         initial={medication?.schedule ?? null}
         passes={passes}
         dose={dose}
-        passesHref={appUrls.medicationPasses(groupId)}
         issues={issues}
         zoneNote={zoneNote}
         intervalAnchors={intervalAnchors}

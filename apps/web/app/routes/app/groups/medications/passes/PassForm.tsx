@@ -9,8 +9,6 @@ import { MEDICATION_PASS_LIMITS } from "@caretook/data/schema";
 import { useEffect, useRef } from "react";
 import { useFetcher } from "react-router";
 import { Field, FormFooter, Message } from "~/components/ui";
-import { useGroup } from "~/lib/app-shell/group";
-import { localTimeZone } from "~/lib/core/format";
 import { useSaveOnce } from "~/lib/core/useSaveOnce";
 import { useText } from "~/lib/i18n/useText";
 import { changedForm, PASS_FIELD, shownInForm } from "./passActions";
@@ -66,16 +64,15 @@ export function PassForm({
   const issues = result && !result.ok ? result.issues : [];
   const busy = fetcher.state !== "idle";
 
-  const timeZone = useGroup().recipient?.timeZone ?? localTimeZone();
   const opened = useRef<ReturnType<typeof shownInForm>>(undefined);
   useEffect(() => {
-    if (formRef.current) opened.current ??= shownInForm(new FormData(formRef.current), timeZone);
-  }, [timeZone]);
+    if (formRef.current) opened.current ??= shownInForm(new FormData(formRef.current));
+  }, []);
   const submitChanged = (event: FormEvent<HTMLFormElement>) => {
     // Adding posts the whole form, as the form itself does.
     if (!pass || !opened.current) return submitOnce()(event);
     event.preventDefault();
-    const form = changedForm(new FormData(event.currentTarget), opened.current, timeZone);
+    const form = changedForm(new FormData(event.currentTarget), opened.current);
     saveOnce(() => void fetcher.submit(form, { method: "post" }));
   };
 

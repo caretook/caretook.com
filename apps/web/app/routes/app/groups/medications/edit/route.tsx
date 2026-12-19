@@ -99,7 +99,7 @@ export async function clientAction({
   if (status) return changeMedicationStatus(db, params.medicationId, status.change);
   // The stored schedule: an interval's own amount has no field and is kept.
   const [row] = await readRows<MedicationRow>(db, medicationQuery(params.medicationId));
-  const { input, newProviders, slotRows, conditionIds } = medicationFromForm(
+  const { input, added, slotRows, conditionIds } = medicationFromForm(
     form,
     row ? toMedication(row)?.schedule : undefined,
   );
@@ -107,7 +107,7 @@ export async function clientAction({
   if (badConditions) return badConditions;
   // What it was for before the save, for Undo (by id, sorted: the order chosen doesn't matter).
   const priorConditionIds = (await loadMedicationConditions(db, params.medicationId)).map((c) => c.id).sort();
-  const result = await updateMedication(db, params.medicationId, input, newProviders, {
+  const result = await updateMedication(db, params.medicationId, input, added, {
     requireType: true,
   });
   if (!result.ok) return { ...result, issues: issuesForSlotRows(result.issues, slotRows) };

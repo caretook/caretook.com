@@ -49,10 +49,10 @@ Rules, tests: [components](components.md).
 
 ## Page, headings and tokens (`/app` only; marketing, print, `/admin` keep theirs)
 
-- `Page` is a page's one `main` (`max-w-2xl`; `width="wide"` `max-w-4xl`), passes `data-*`, `id`, `className`. All `/app` pages but print, error, first sync.
+- `Page` is a page's one `main` (`max-w-2xl`; `width="wide"` `max-w-4xl`). All `/app` pages but print, error, first sync.
 - **Section pages open with a `PageHeader`.**
 - **Heading scale** (`ui/styles.ts`): `TITLE_PAGE`, `TITLE_DAY` (days, Todos' sections), `TITLE_SECTION` (sections, cards), `TITLE_SUB`.
-- **Tokens:** `text-muted` (70%), `text-faint` (62%) in `app.css`; text on solid `primary` is white in dark. `LINK` (`link text-primary-ink`); text and icons take `text-<tone>-ink`, never `text-<tone>`. `ui/styles.ts`: `ICON_SM`/`ICON`/`ICON_LG`, `COUNT_BADGE`, `CHOICE_BUTTON`, `CHOICE_TILE`.
+- **Tokens:** `text-muted` (70%), `text-faint` (62%) in `app.css`; text on solid `primary` is white in dark. `LINK` (`link text-primary-ink`); text and icons take `text-<tone>-ink`, never `text-<tone>`. `ui/styles.ts`: `ICON_SM`/`ICON`/`ICON_LG`, `COUNT_BADGE`, `CHOICE_BUTTON`, `CHOICE_TILE`. `no-stepper`: no arrows.
 
 ## Bands
 
