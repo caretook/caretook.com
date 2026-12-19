@@ -16,6 +16,8 @@ import {
   closeSchedule,
   daysAgo,
   dialogButton,
+  DOSES_SQL,
+  type DoseRow,
   errorOf,
   field,
   FORM,
@@ -1243,14 +1245,10 @@ describe("an unknown schedule", () => {
     expect(line.textContent).toContain("Schedule unknown");
     await userEvent.click(await found(() => row()?.querySelector<HTMLElement>("[data-log-as-needed]")));
     const doses = () =>
-      device.query<{ occurred_at: string; details: string }>(
-        "SELECT occurred_at, details FROM timeline_entry WHERE kind = 'medicationDose' AND json_extract(details, '$.medicationId') = ?",
-        [MELATONIN.id],
-      );
+      device.query<DoseRow>(DOSES_SQL).then((rows) => rows.filter((d) => d.medicationId === MELATONIN.id));
     await expect.poll(async () => (await doses()).length).toBe(1);
     const [dose] = await doses();
-    expect(Math.abs(Date.parse(dose!.occurred_at) - Date.now())).toBeLessThan(60_000);
-    expect(JSON.parse(dose!.details)).toMatchObject({ status: "given" });
-    expect(JSON.parse(dose!.details)).not.toHaveProperty("scheduledFor");
+    expect(dose).toMatchObject({ status: "given", scheduledFor: null });
+    expect(Math.abs(Date.parse(dose!.occurredAt) - Date.now())).toBeLessThan(60_000);
   });
 });
