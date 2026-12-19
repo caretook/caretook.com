@@ -89,8 +89,12 @@ export async function clientAction({
       // Who manages it only when the form had the picker.
       managerIds: providers.managerIds && saved.managerIds,
     },
-    write: ({ managerIds, ...prior }) =>
-      updateCondition(db, conditionId, prior, managerIds ? { managerIds } : {}),
+    write: async ({ managerIds, endYear, endMonth, ...prior }) => {
+      // Made active since, it has no end to put back: naming one would refuse the whole Undo.
+      const now = await editable(db, group.id, conditionId);
+      const end = now?.status === "active" ? {} : { endYear, endMonth };
+      return updateCondition(db, conditionId, { ...prior, ...end }, managerIds ? { managerIds } : {});
+    },
   });
   return result;
 }

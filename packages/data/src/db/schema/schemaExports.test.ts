@@ -600,6 +600,7 @@ const SCHEMA_EXPORTS = [
   "providerUpsertZSchema",
   "publicEmailZ",
   "publicProfileSchema",
+  "pushSubscriptionSchema",
   "rateLimitHitSchema",
   "rateLimitSchema",
   "readAvatarChoice",

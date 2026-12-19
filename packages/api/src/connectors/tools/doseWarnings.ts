@@ -14,7 +14,6 @@ import {
   asNeededRounds,
   doseWarnings,
   doseWarningText,
-  hasNoSlot,
   intervalSlotFor,
   isIntervalPassSlot,
   medicationTitle,
@@ -60,7 +59,8 @@ const loadDue = async (ctx: ToolContext, timeZone: string) => {
         name: m.name,
         strength: m.strength,
         dose: m.dose,
-        schedule: scheduleWithPasses(schedule, passes.data),
+        // As stored, as the app and the save read it: a day before its Med time changed keeps its clock slot.
+        schedule,
         status: m.status,
         deletedAt: m.deletedAt,
         createdAt: m.createdAt,
@@ -77,19 +77,11 @@ const loadDue = async (ctx: ToolContext, timeZone: string) => {
   });
   const lastAnswers = await timelineEntryService.lastAnswers(asMember(ctx), {
     groupId: ctx.groupId,
-    medications,
+    medications: medications.map((m) => ({ ...m, schedule: scheduleWithPasses(m.schedule, passes.data) })),
     before: from,
     dosesFrom: feed.dosesFrom.toISOString(),
   });
   if (isError(lastAnswers)) return lastAnswers;
-
-  // By the stored schedule, not the one its med time gives it: what the write reads.
-  const slotless = new Set(
-    meds.data.flatMap((m) => {
-      const schedule = normalizeSchedule(m.schedule);
-      return schedule && hasNoSlot(schedule) ? [m.id] : [];
-    }),
-  );
 
   const input: DueDosesInput = {
     medications,
@@ -100,7 +92,7 @@ const loadDue = async (ctx: ToolContext, timeZone: string) => {
     now: ctx.now,
     timeZone,
   };
-  return { due: dueDoses(input), input, slotless };
+  return { due: dueDoses(input), input };
 };
 
 /**
@@ -116,7 +108,8 @@ const slotWrittenFor = (
   dose: Pick<PlannedDose, "medicationId" | "status">,
   at: Date,
 ): DoseSlot | null => {
-  const rule = input.medications.find((m) => m.id === dose.medicationId)?.schedule;
+  const medication = input.medications.find((m) => m.id === dose.medicationId);
+  const rule = medication && scheduleWithPasses(medication.schedule, input.passes ?? []);
   if (rule?.type === "interval") {
     const slotsWith = (doses: readonly DueDose[]) => {
       const then = dueDoses({ ...input, doses, now: at });
@@ -143,9 +136,10 @@ const slotWrittenFor = (
  * days the due doses cover) is checked; read before the dose is saved. A
  * dose that names no slot is checked as the slot it will be written against,
  * so one between a given slot and an open one warns when it's recorded
- * against the given one. A medication as needed or unknown now is written
- * with no slot, so none of its slots was "already given", on a day before
- * that change too.
+ * against the given one. A medication itself as needed or unknown now is
+ * written with no slot, so none of its slots was "already given", on a day
+ * before that change too (`DueDoses.slotless`); one whose Med time is as
+ * needed now still has its clock slots on the days before.
  */
 export const doseWarningNotices = async (
   ctx: ToolContext,
@@ -159,10 +153,7 @@ export const doseWarningNotices = async (
   if (isError(loaded)) return loaded;
   const slot = planned.passId || planned.scheduledFor ? null : slotWrittenFor(loaded, planned, at);
   const named = slot ? { ...planned, passId: slot.passId, scheduledFor: slot.time } : planned;
-  const noSlot = loaded.slotless.has(planned.medicationId);
-  return doseWarnings(loaded.due, named, ctx.now)
-    .filter((w) => !(noSlot && w.type === "alreadyGiven"))
-    .map((w) => doseWarningText(w, timeZone));
+  return doseWarnings(loaded.due, named, ctx.now).map((w) => doseWarningText(w, timeZone));
 };
 
 /**
