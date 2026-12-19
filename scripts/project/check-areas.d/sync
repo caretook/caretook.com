@@ -15,6 +15,10 @@ apps/web/app/lib/sync/deviceRow.ts       -
 apps/web/app/lib/sync/useLiveRows.ts     phase2
 # The loading screen's startup steps (B-957): unit-tested; the first sync drives them.
 apps/web/app/lib/sync/startup.ts         first-sync
+# A slow first sync's timings: shown on staging only, so no check's build has them; recordStream is unit-tested.
+apps/web/app/lib/sync/firstSyncTimings.ts first-sync
+apps/web/app/components/brand/FirstSyncTimings.tsx -
+apps/web/app/components/brand/StagingTimings.tsx -
 packages/api/src/sync.ts                 roundtrip live-notes
 packages/api/src/syncRegistry.ts         roundtrip live-notes
 # The connector's upload and its "not saved" records (sync-safety): every synced write.
