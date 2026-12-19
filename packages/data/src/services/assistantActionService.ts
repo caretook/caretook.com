@@ -12,6 +12,7 @@ import type {
   EntryEditAction,
   BatchDose,
   SheetDosePlanned,
+  TimelineEntry,
   TimelineEntryCreateInput,
   TimelineEntryUpdateInput,
   Tx,
@@ -40,6 +41,7 @@ import {
   givenInBatch,
   hasNoSlot,
   isDoseDetails,
+  isLabResultsDetails,
   isSymptomDetails,
   medicationsInPass,
   asNeededGivenThen,
@@ -68,6 +70,7 @@ import {
   medicationPassModel,
   providerModel,
   recipientConditionModel,
+  timelineEntryMemberModel,
   timelineEntryModel,
 } from "../models";
 import { rejectError } from "../permissions";
@@ -104,10 +107,11 @@ import type { NoteMention, NoteSectionLine } from "../domain/live-notes/noteYjs"
 //
 // Edits ride the same batch: `appendToEntry` adds lines at
 // the end of a live note's or event's document (one `note_update`, the
-// member its author), and `updateEntry` changes its title or time through
-// the entry service. Either works on any live note or event in the group, as
-// the member can in the app; another group's id reads as not found. Edits
-// don't set `via`: it says who created a row.
+// member its author), and `updateEntry` changes its title or time, or gives a
+// lab results entry with no values its first ones, through the entry service.
+// Either works on any live note, event or lab results in the group, as the
+// member can in the app; another group's id reads as not found. Edits don't
+// set `via`: it says who created a row.
 //
 // Conditions ride it too: `addCondition`, `updateCondition`
 // and `resolveCondition` go through `recipientConditionService` (its rules,
@@ -177,6 +181,8 @@ type Setting = {
   usedDoseIds: Set<string>;
   /** The doses this batch has planned, logged or a pass's, which a later pass is planned with (`givenInBatch`). */
   plannedDoses: BatchDose[];
+  /** The entries this batch has planned values for: theirs aren't in Postgres yet either. */
+  filledEntryIds: Set<string>;
 };
 
 /** The content an action writes (a pass's doses and a todo are planned apart). */
@@ -805,6 +811,27 @@ const writeCondition = async (ctx: ServiceContext, plan: ConditionPlan, via: str
   return written ? written.id : rejectError(ctx.authUser);
 };
 
+const refuseResults = (message: string) =>
+  invalid("assistantActionService:invalid", [{ path: ["results"], message }]);
+
+/**
+ * The entry, its row held to the end of `tx`, when it can be given values: lab
+ * results with none yet. Read again under the lock, so of two calls at once
+ * the second sees the first's values. `seen` is the entry as the member sees
+ * it: someone who can't see one never holds its lock.
+ */
+const entryForResults = async (ctx: ServiceContext, tx: Tx, setting: Setting, seen: TimelineEntry) => {
+  if (seen.kind !== "labResults") return refuseResults("Only lab results take values");
+  const live = await timelineEntryMemberModel.lockEntryForClaim(seen.id, tx);
+  if (isError(live)) return live;
+  const entry = await editableEntry(ctx, tx, setting.groupId, seen.id);
+  if (isError(entry)) return entry;
+  if (isLabResultsDetails(entry.details) || setting.filledEntryIds.has(entry.id))
+    return refuseResults("It already has values. People correct them in Caretook.");
+  setting.filledEntryIds.add(entry.id);
+  return entry;
+};
+
 /** An edit, checked; or why it's refused. */
 const planEdit = async (
   ctx: ServiceContext,
@@ -812,16 +839,19 @@ const planEdit = async (
   setting: Setting,
   action: EntryEditAction,
 ): Promise<EditPlan | AppError> => {
-  const entry = await editableEntry(ctx, tx, setting.groupId, action.entryId);
-  if (isError(entry)) return entry;
+  const seen = await editableEntry(ctx, tx, setting.groupId, action.entryId);
+  if (isError(seen)) return seen;
   if (action.type === "appendToEntry")
     return {
       type: "append",
-      entryId: entry.id,
+      entryId: seen.id,
       lines: action.lines.map(({ text, style }) => (style === "bullet" ? { text, style } : { text })),
     };
 
+  const entry = action.results ? await entryForResults(ctx, tx, setting, seen) : seen;
+  if (isError(entry)) return entry;
   const patch: TimelineEntryUpdateInput = {};
+  if (action.results) patch.details = { results: action.results };
   if (action.title !== undefined) patch.title = action.title;
   if (action.occurredAt !== undefined) {
     const refused = future(entry.kind, action.occurredAt, setting.now);
@@ -1028,6 +1058,7 @@ const openBatch = async (
     now,
     usedDoseIds: new Set(),
     plannedDoses: [],
+    filledEntryIds: new Set(),
   };
 };
 
