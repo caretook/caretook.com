@@ -6,7 +6,8 @@ import type { ServiceContext } from "./types";
 import { and, desc, eq, gte, lte, ne, notInArray, sql, sum } from "drizzle-orm";
 import { dbMayFail, txOrDb } from "../db";
 import { pageViewCountSchema as counts } from "../db/schema";
-import { DAY_MS } from "../domain/core/time";
+import { PAGE_SOURCE } from "../domain/admin/pageSources";
+import { DAY_MS, utcDay } from "../domain/core/time";
 import { isError } from "../errors";
 import { staffRefusal } from "./staffAccess";
 
@@ -19,12 +20,9 @@ import { staffRefusal } from "./staffAccess";
 export const PAGE_COUNT_HOSTS_MAX = 200;
 
 /** The report names at most this many sources, those that sent the most. */
-const REPORT_SOURCES_MAX = 50;
+export const REPORT_SOURCES_MAX = 50;
 
-/** The sources that aren't a host name. A host always has a dot, so it is never one of these. */
-const NOT_ARRIVAL = "none";
-const OTHER = "other";
-const SOURCE_WORDS = [NOT_ARRIVAL, "unknown", OTHER];
+const SOURCE_WORDS: string[] = Object.values(PAGE_SOURCE);
 
 export type PageCountReport = {
   /** Every view in the period. */
@@ -39,8 +37,6 @@ export type PageCountReport = {
   sources: { source: string; arrivals: number }[];
 };
 
-const isoDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
-
 /**
  * Counts one view of `page` on `now`'s UTC day. A host new to a day that
  * already has PAGE_COUNT_HOSTS_MAX of them counts as `other`. Two views at
@@ -51,7 +47,7 @@ export const record = async (
   { now = Date.now(), tx }: { now?: number; tx?: Tx } = {},
 ): Promise<null | AppError> => {
   const db = txOrDb(tx);
-  const day = isoDay(now);
+  const day = utcDay(now);
 
   let counted = source;
   if (!SOURCE_WORDS.includes(source)) {
@@ -65,7 +61,7 @@ export const record = async (
     );
     if (isError(hosts)) return hosts;
     if (hosts.length >= PAGE_COUNT_HOSTS_MAX && !hosts.some((host) => host.source === source)) {
-      counted = OTHER;
+      counted = PAGE_SOURCE.other;
     }
   }
 
@@ -95,8 +91,8 @@ export const summary = async (
   if (refused) return refused;
 
   const start = now - (days - 1) * DAY_MS;
-  const inPeriod = and(gte(counts.day, isoDay(start)), lte(counts.day, isoDay(now)));
-  const isArrival = ne(counts.source, NOT_ARRIVAL);
+  const inPeriod = and(gte(counts.day, utcDay(start)), lte(counts.day, utcDay(now)));
+  const isArrival = ne(counts.source, PAGE_SOURCE.none);
   const views = sum(counts.views).mapWith(Number);
   const arrivals = sql<number>`coalesce(sum(${counts.views}) filter (where ${isArrival}), 0)`.mapWith(Number);
   const db = txOrDb(ctx.tx);
@@ -126,7 +122,7 @@ export const summary = async (
 
   const perDay = new Map(dayRows.map((row) => [row.day, row]));
   const byDay = Array.from({ length: days }, (_, i) => {
-    const day = isoDay(start + i * DAY_MS);
+    const day = utcDay(start + i * DAY_MS);
     const row = perDay.get(day);
     return { day, views: row?.views ?? 0, arrivals: row?.arrivals ?? 0 };
   });

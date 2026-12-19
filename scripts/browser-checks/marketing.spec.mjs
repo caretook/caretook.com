@@ -9,7 +9,8 @@
 // legal page's in-page links landing below the sticky header. No sign-in. The
 // forms through the server: joining stores the entry with its page and UTM
 // source (checked with psql), the 11th call a minute from one address is
-// refused, and contact stores the message and mails SUPPORT_EMAIL through the
+// refused, a page's view is counted with the site that sent it (across the
+// language redirect, without a cookie), and contact stores the message and mails SUPPORT_EMAIL through the
 // dev mailbox, flagged for a privacy topic. Its rows are tagged
 // `+mkt<run>@example.com` and deleted at the end.
 //
@@ -283,6 +284,79 @@ test("a legal page's contents link and heading anchor land below the header", as
   await lands(page.locator('nav[aria-labelledby="toc-heading"] a').nth(3), "a contents link");
   await page.evaluate(() => scrollTo(0, 0));
   await lands(page.locator("[data-anchor]").nth(2), "a heading's anchor");
+});
+
+// The count of a page's views, through the built entry and the server. The
+// check's browser names itself headless, which the call leaves out, so this
+// one has an ordinary name.
+test.describe("page views", () => {
+  const SITE = "news.example.org";
+  const BROWSER =
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36";
+  const viewsOf = (page, language, source) =>
+    Number(
+      psql(`SELECT coalesce(sum(views), 0) FROM page_view_count
+        WHERE page = '${page}' AND language = '${language}'${source ? ` AND source = '${source}'` : ""}`),
+    );
+  const removeSite = () => psql(`DELETE FROM page_view_count WHERE source = '${SITE}'`);
+  /** Takes back one view of the FAQ, whose row may hold others' views too. */
+  const removeFaqView = () => {
+    const row = `page = 'faq' AND language = 'es' AND source = 'none' AND day = (SELECT max(day) FROM page_view_count WHERE page = 'faq' AND language = 'es' AND source = 'none')`;
+    psql(`DELETE FROM page_view_count WHERE ${row} AND views = 1;`);
+    psql(`UPDATE page_view_count SET views = views - 1 WHERE ${row};`);
+  };
+  let faqCounted = false;
+  test.beforeAll(removeSite);
+  test.afterAll(() => {
+    removeSite();
+    if (faqCounted) removeFaqView();
+  });
+
+  test("an arrival keeps its site across the language redirect; a later page has none", async ({
+    device,
+  }) => {
+    const d = await device("counted", {
+      userAgent: BROWSER,
+      locale: "es-ES",
+      viewport: { width: 1280, height: 900 },
+    });
+    const { page } = d;
+    await d.context.addCookies([{ name: "check", value: "1", url: BASE }]);
+    const sent = [];
+    page.on("request", (r) => {
+      if (new URL(r.url()).pathname === "/api/page-count") sent.push(r);
+    });
+    const counted = () => page.waitForResponse((r) => new URL(r.url()).pathname === "/api/page-count");
+    const before = {
+      about: viewsOf("about", "es", SITE),
+      english: viewsOf("about", "en"),
+      faq: viewsOf("faq", "es", "none"),
+    };
+
+    let answer = counted();
+    await page.goto("/about", { referer: `https://${SITE}/` });
+    expect((await answer).status()).toBe(204);
+    expect(await page.evaluate(() => location.pathname + location.search)).toBe("/es/about");
+    expect(viewsOf("about", "es", SITE)).toBe(before.about + 1);
+    expect(viewsOf("about", "en"), "no view of the English page").toBe(before.english);
+
+    await routeLoaded(page, "routes/marketing/about/route");
+    answer = counted();
+    await page.locator('header nav a[href="/es/faq"]').click();
+    expect((await answer).status()).toBe(204);
+    faqCounted = true;
+    expect(viewsOf("faq", "es", "none")).toBe(before.faq + 1);
+
+    await page.locator("header a.btn-primary").click();
+    await expect(waitlist(page)).toHaveJSProperty("open", true);
+    await page.keyboard.press("Escape");
+    await expect(waitlist(page)).toBeHidden();
+    await page.waitForLoadState("networkidle");
+    expect(sent.length, "the waitlist counts nothing").toBe(2);
+
+    for (const request of sent) expect((await request.allHeaders()).cookie, "no cookie").toBeUndefined();
+    expect(d.errors, "console errors").toEqual([]);
+  });
 });
 
 // The forms through the server. Rows are tagged with RUN and removed at the
