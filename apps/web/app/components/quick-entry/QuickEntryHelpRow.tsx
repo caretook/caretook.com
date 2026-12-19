@@ -2,7 +2,7 @@ import type { QuickEntryAsk } from "./QuickEntryTips";
 
 import { jot } from "@caretook/data/i18n";
 import { CircleQuestionMark } from "lucide-react";
-import { Button, HIT_AREA, IconButton } from "~/components/ui";
+import { Button, HelpButton, HIT_AREA } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
 import { useText } from "~/lib/i18n/useText";
 import { JOT } from "./quickEntryCopy";
@@ -21,14 +21,8 @@ export function QuickEntryHelpButton({ ask }: { ask: QuickEntryAsk }) {
   if (!canLog) return null;
   return (
     <div role="presentation" onMouseDown={(e) => e.preventDefault()}>
-      <IconButton
-        label={t("help.tips")}
-        icon={CircleQuestionMark}
-        onPress={ask.toggle}
-        expanded={ask.asked}
-        controls={ask.asked ? ask.id : undefined}
-        hitArea
-      />
+      {/* In place wherever the box is: the tips are its own panel, on the timeline page too. */}
+      <HelpButton label={t("help.tips")} help={{ open: ask.asked, toggle: ask.toggle, id: ask.id }} inPlace />
     </div>
   );
 }

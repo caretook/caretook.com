@@ -156,3 +156,6 @@ export { SheetFilterBar } from "./SheetFilterBar";
 export type { ListExtraChip, ListFilterSheet } from "./SheetFilterBar";
 // A form's row under Save: title, content, control.
 export { FormRow } from "./FormRow";
+// The one help control: the ? and what it opens.
+export { HelpButton, HelpPanel, useHelp } from "./Help";
+export type { Help } from "./Help";
