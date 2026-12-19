@@ -216,4 +216,10 @@ export const ADMIN_ERRORS = {
   "usageReportService:query": {
     message: "Failed to read the usage report",
   },
+  "pageCountService:record": {
+    message: "Failed to count the page view",
+  },
+  "pageCountService:summary": {
+    message: "Failed to read the page view counts",
+  },
 } as const;
