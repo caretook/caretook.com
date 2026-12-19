@@ -468,7 +468,8 @@ export const todos = sqliteTable(
 
 /**
  * The recipient's conditions. `status` is active or
- * resolved; `since_year` and `since_month` are integers. Deletes are soft.
+ * resolved; the since and the end (a resolved one's) are integer years and
+ * months. Deletes are soft.
  */
 export const recipientConditions = sqliteTable(
   "recipient_condition",
@@ -480,6 +481,8 @@ export const recipientConditions = sqliteTable(
     status: text("status"),
     sinceYear: integer("since_year"),
     sinceMonth: integer("since_month"),
+    endYear: integer("end_year"),
+    endMonth: integer("end_month"),
     note: text("note"),
     diagnosedById: text("diagnosed_by_id"),
     deletedAt: text("deleted_at"),
