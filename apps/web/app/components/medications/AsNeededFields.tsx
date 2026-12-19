@@ -7,9 +7,7 @@ import { useId } from "react";
 import { Field } from "~/components/ui";
 import { FIELD_HELP } from "~/components/ui/styles";
 import { useText } from "~/lib/i18n/useText";
-import { FIELD } from "~/lib/medications/medicationFormData";
-
-const issueFor = (issues: FieldIssue[], path: string) => issues.find((i) => i.path === path)?.message;
+import { FIELD, issueFor } from "~/lib/medications/medicationFormData";
 
 /**
  * As needed's limits, inline under the Schedule or When choice: the most in a
@@ -66,7 +64,7 @@ export function AsNeededFields({
           )}
         </Field>
       </div>
-      <p id={helpId} className={FIELD_HELP}>
+      <p id={helpId} className={`${FIELD_HELP} text-xs`}>
         {t("schedule.limitsHelp")}
       </p>
     </div>

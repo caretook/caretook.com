@@ -57,6 +57,7 @@ export const CONNECTORS_ERRORS = {
   "connectorImportKeyModel:setImport": { message: "Failed to record what the import added" },
   "connectorImportKeyModel:removeKeysOf": { message: "Failed to remove the import keys" },
   "connectorImportModel:lockForGroup": { message: "Failed to look up the import" },
+  "connectorImportModel:countsByKind": { message: "Failed to list the imports" },
   // Another group's import, or another member's, reads the same as one that doesn't exist.
   "connectorImportService:importNotFound": {
     message: "You have no import with this id in this care group",

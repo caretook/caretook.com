@@ -171,6 +171,7 @@ export type {
   UndoAnswer as ConnectorImportUndoAnswer,
   UndoKeptReason as ConnectorImportUndoKeptReason,
   UndoResult as ConnectorImportUndoResult,
+  UndoableImport as ConnectorUndoableImport,
 } from "./connectorImportUndoService";
 
 // Not in `services`: no model of its own (assistant actions through connectors).

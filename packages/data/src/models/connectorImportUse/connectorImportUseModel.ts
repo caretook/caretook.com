@@ -374,7 +374,11 @@ const CHANGE_ENTRIES = {
   condition: { entryKind: "conditionChange", detail: "conditionId" },
 } as const;
 
-/** The live change entries of the records in `recordIds` that the import whose calls ran at `importTimes` wrote. */
+/**
+ * The live change entries of the records in `recordIds` that the import whose
+ * calls ran at `importTimes` wrote, each with its record. Their own use is
+ * `useOf` any entry kind.
+ */
 export const changeEntriesOf = (
   groupId: string,
   kind: keyof typeof CHANGE_ENTRIES,
@@ -384,10 +388,11 @@ export const changeEntriesOf = (
 ) => {
   const t = timelineEntrySchema;
   const { entryKind, detail } = CHANGE_ENTRIES[kind];
+  const recordId = sql<string>`lower(${t.details}->>${detail}::text)`;
   return dbMayFail(
     () =>
       tx
-        .select({ id: t.id })
+        .select({ id: t.id, recordId })
         .from(t)
         .where(
           and(
@@ -395,7 +400,7 @@ export const changeEntriesOf = (
             eq(t.kind, entryKind),
             isNull(t.deletedAt),
             sql`${t.createdAt} = ANY(${sql.param([...importTimes])}::timestamptz[])`,
-            sql`lower(${t.details}->>${detail}::text) = ANY(${sql.param([...recordIds])}::text[])`,
+            sql`${recordId} = ANY(${sql.param([...recordIds])}::text[])`,
           ),
         )
         .orderBy(asc(t.id)),

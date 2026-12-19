@@ -7,6 +7,7 @@ import { cancelEvent } from "./cancelEvent";
 import { removeCondition, setConditionProviders } from "./conditionWrites";
 import { groupOverview } from "./groupOverview";
 import { importRecords } from "./importRecords";
+import { listImports, undoImport } from "./imports";
 import { listGroups } from "./listGroups";
 import { addLabResults } from "./labResults";
 import { latestVitals } from "./latestVitals";
@@ -82,6 +83,7 @@ export const CONNECTOR_TOOLS: readonly Tool[] = [
   listMedTimes,
   listCarePeriods,
   emergencyContacts,
+  listImports,
   // Writes
   logVitals,
   logSymptom,
@@ -125,4 +127,5 @@ export const CONNECTOR_TOOLS: readonly Tool[] = [
   removeMedTime,
   restoreMedTime,
   importRecords,
+  undoImport,
 ];
