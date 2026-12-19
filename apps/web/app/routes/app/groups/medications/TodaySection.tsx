@@ -12,7 +12,14 @@ import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { AsNeededPassGroup } from "./AsNeededPassGroup";
 import { AsNeededRow } from "./AsNeededRow";
-import { asNeededRounds, duePasses, isNamedPass, missedText, sortPasses } from "@caretook/data/schema";
+import {
+  asNeededRounds,
+  duePasses,
+  firstDosesTomorrow,
+  isNamedPass,
+  missedText,
+  sortPasses,
+} from "@caretook/data/schema";
 
 /**
  * Today in order, one time display (B-2494): each time once, as a header,
@@ -37,11 +44,13 @@ const blocksOf = (passes: readonly DuePass[]): Block[] => {
  * zone), one time header for each time, then what is due then: each named
  * pass as a card (its name, state, who logged what, Given all for writers
  * and an expand with each medication) and each medication at a time of its
- * own as a row with its state; under As needed, each as-needed
+ * own as a row with its state; then a line for each Med time or medication
+ * added today after its time, saying it starts tomorrow
+ * (`firstDosesTomorrow`); under As needed, each as-needed
  * Med time as one group (`AsNeededPassGroup`, in the passes' order), then the
  * as-needed medications in none, each with today's count; and yesterday's missed doses on one line. Viewers see it
- * all without logging controls. Hidden when there's nothing scheduled or as
- * needed. Every dose logged here offers Undo as a toast ("Tylenol logged ·
+ * all without logging controls. Hidden when there's nothing scheduled, as
+ * needed or starting tomorrow. Every dose logged here offers Undo as a toast ("Tylenol logged ·
  * Undo", `UndoToastProvider`), not an inline line.
  */
 export function TodaySection({
@@ -65,11 +74,12 @@ export function TodaySection({
   const nameOf = useMemberNames(groupId, userId);
   const zoneNote = useZoneNote(due.timeZone);
   const blocks = useMemo(() => blocksOf(duePasses(due, passes)), [due, passes]);
+  const starting = useMemo(() => firstDosesTomorrow(due, passes), [due, passes]);
   const rounds = useMemo(() => asNeededRounds(due, sortPasses(passes)), [due, passes]);
   const inRounds = new Set(rounds.flatMap((r) => r.medications.map((a) => a.medication.id)));
   const ownAsNeeded = due.asNeeded.filter((a) => !inRounds.has(a.medication.id));
   const missed = missedText(due.missed, words);
-  if (!due.slots.length && !due.asNeeded.length && !missed) return null;
+  if (!due.slots.length && !due.asNeeded.length && !starting.length && !missed) return null;
 
   return (
     <UndoToastProvider value={true}>
@@ -120,6 +130,16 @@ export function TodaySection({
             )}
           </section>
         ))}
+
+        {starting.length > 0 && (
+          <div className="space-y-1">
+            {starting.map(({ key, name, time }) => (
+              <p key={key} className="text-muted text-sm" data-starts-tomorrow={key}>
+                {t("schedule.startsTomorrow", { name, time: clockText(time, words) })}
+              </p>
+            ))}
+          </div>
+        )}
 
         {due.asNeeded.length > 0 && (
           <section aria-labelledby="today-as-needed" className="space-y-2">

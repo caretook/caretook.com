@@ -129,6 +129,25 @@ describe("the medication page", () => {
     );
     expect(document.querySelector<HTMLElement>("main [data-detail=for]")).toBeNull();
   });
+
+  test("a wrapped condition keeps its comma on its last word's line, and the last has none (B-2879)", async () => {
+    const long = condition({
+      name: "Chronic obstructive pulmonary disease with frequent nighttime flare-ups",
+    });
+    await open(medicationUrl(METFORMIN.id), [...FIXTURES, long, medicationCondition(METFORMIN.id, long.id)]);
+    await waitUntil(() => forRow().length === 2, "both conditions");
+    const links = [...document.querySelectorAll<HTMLElement>("main [data-detail=for] a")];
+    expect(links.map((a) => !!a.querySelector("[data-comma]"))).toEqual([true, false]);
+    // Nothing between the links but a space: no comma there to wrap alone.
+    expect(document.querySelector("main [data-detail=for] dd")?.textContent).not.toContain(",");
+    const comma = links[0]!.querySelector<HTMLElement>("[data-comma]")!;
+    const lines = [...comma.previousElementSibling!.getClientRects()];
+    expect(lines.length).toBeGreaterThan(1);
+    const mark = comma.getBoundingClientRect();
+    expect(mark.width).toBeGreaterThan(0);
+    expect(mark.top).toBeCloseTo(lines.at(-1)!.top, 0);
+    expect(mark.left).toBeCloseTo(lines.at(-1)!.right, 0);
+  });
 });
 
 describe("the For field", () => {

@@ -279,7 +279,7 @@ describe("the Filter button and its sheet", () => {
     await userEvent.click(typeChip("Blood pressure"));
     await expect.poll(() => device.location()).toBe(`${TIMELINE_URL}?kind=vital&vital=bloodPressure`);
     await expect.poll(() => rows().length).toBe(1);
-    expect(rows()[0]?.textContent).toMatch(/BP \d+\/\d+ mmHg/);
+    expect(rows()[0]?.textContent).toMatch(/BP \d+\/\d+\smmHg/);
     expect(pressed(typeChip("Blood pressure"))).toBe(true);
 
     await closeFilters();

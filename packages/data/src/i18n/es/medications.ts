@@ -118,6 +118,7 @@ export default {
       scheduled: "A horas fijas",
       interval: "Cada ciertas horas",
       asNeeded: "Según se necesite",
+      startsTomorrow: "{{name}} empieza mañana a las {{time}}",
       everyDay: "Todos los días.",
       everyDayZone: "Todos los días. {{note}}.",
       zone: "{{note}}.",
