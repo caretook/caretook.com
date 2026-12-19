@@ -56,7 +56,7 @@ const send = (device: PushDevice, message: PushMessage) => {
 /** Run the check at `at` and answer what it sent. */
 const sweep = async (at: number, appEnv = "production") => {
   sent.length = 0;
-  ok(await sweepStaffPush({ now: new Date(at), env: { ...KEYS, APP_ENV: appEnv } as never, send }));
+  ok(await sweepStaffPush({ now: new Date(at), env: { ...KEYS, APP_ENV: appEnv }, send }));
   return [...sent];
 };
 const titles = (messages: typeof sent) => messages.map(({ message }) => message.title).sort();
@@ -108,6 +108,14 @@ const inviteRequest = async (at: number) => {
   return email;
 };
 
+/** The database's clock, in ms. */
+const dbNow = async () => {
+  const { rows } = await getDb().$client.query<{ ms: number }>(
+    `SELECT floor(extract(epoch FROM now()) * 1000)::float8 AS ms`,
+  );
+  return Number(rows[0]!.ms);
+};
+
 describe("sweepStaffPush", () => {
   it("tells of a report once, and of three more within 10 minutes as one, after the 10 minutes", async () => {
     await turnOn(admin);
@@ -127,8 +135,8 @@ describe("sweepStaffPush", () => {
   });
 
   it("sends nothing when someone joins the waitlist again", async () => {
-    // On the real clock: joining again writes the database's own time.
-    const now = Date.now();
+    // On the database's clock: joining again writes its time.
+    const now = await dbNow();
     const email = await inviteRequest(now - HOUR);
     await turnOn(admin, now - 20 * MINUTE);
     ok(await waitlistService.joinFromDemo(email));
@@ -214,7 +222,7 @@ describe("sweepStaffPush", () => {
   it("does nothing without the push keys", async () => {
     await turnOn(admin);
     await report(START);
-    const env = { APP_ENV: "production" } as never;
+    const env = { APP_ENV: "production" };
     expect(await sweepStaffPush({ now: new Date(START + MINUTE), env, send })).toBeNull();
     expect(sent).toEqual([]);
   });
