@@ -65,6 +65,7 @@ export const setup = defineNamespace("setup", {
     view: {
       status: "Status",
       since: "Since",
+      ended: "Ended",
       notRecorded: "Not recorded",
       note: "Note",
       markResolved: "Mark resolved",
@@ -82,6 +83,7 @@ export const setup = defineNamespace("setup", {
       nameExample: "e.g. High blood pressure",
       noSuggestions: "No suggestions: keep typing to use your own words",
       sinceYear: "Since: year",
+      endYear: "Ended: year",
       yearExample: "e.g. 2015",
       month: "Month",
       noMonth: "No month",
