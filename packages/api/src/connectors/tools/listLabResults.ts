@@ -18,6 +18,8 @@ import { idSuffix } from "./textIds";
 
 /** At most this many results in an answer. */
 export const LAB_RESULTS_MAX = 200;
+/** At most this many test names when the one asked for isn't there. */
+const TEST_NAMES_MAX = 50;
 /** Entries read at a time. */
 const ENTRY_PAGE = 100;
 
@@ -42,6 +44,12 @@ type Found = LabResult & { takenAt: string; entryId: string };
 const line = (result: Found) => {
   const range = labRange(result);
   return `- ${result.takenAt} ${labResultLine(result)}${range ? `; ${range}` : ""}${idSuffix(result.entryId, "entry")}`;
+};
+
+/** The tests there are, the newest reports' first, and how many more beyond those named. */
+const testList = (names: string[]) => {
+  const more = names.length - TEST_NAMES_MAX;
+  return `Tests there are: ${names.slice(0, TEST_NAMES_MAX).join("; ")}${more > 0 ? `; and ${more} more` : ""}.`;
 };
 
 /** The group's lab values, newest first: every test's, or one's, to see how it has changed. */
@@ -94,7 +102,7 @@ export const listLabResults = defineTool({
     const more = found.length > LAB_RESULTS_MAX;
     const none = [
       args.test ? `No values for "${args.test}" found.` : "No lab values found.",
-      ...(names.size ? [`Tests there are: ${[...names.values()].join("; ")}.`] : []),
+      ...(names.size ? [testList([...names.values()])] : []),
     ];
     const text = results.length
       ? [
