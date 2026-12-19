@@ -93,6 +93,13 @@ export const ADMIN_SECTIONS: readonly AdminSection[] = [
     capability: "apps.read",
     built: true,
   },
+  {
+    id: "notifications",
+    label: "Notifications",
+    path: () => adminUrls.notifications(),
+    capability: "problemReports.handle",
+    built: true,
+  },
 ];
 
 /** The sections a staff member with `capabilities` sees, in nav order. */
