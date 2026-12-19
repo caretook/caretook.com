@@ -28,6 +28,7 @@ import { addMedication } from "./addMedication";
 import { addProvider } from "./addProvider";
 import { addCarePeriod } from "./carePeriods";
 import { addMedTime } from "./medTimes";
+import { nutritionRecord } from "./nutrition";
 import { addOutsideContact } from "./outsideContacts";
 import { addAllergy } from "./profileWrites";
 import { asMember, eq } from "./shared";
@@ -130,6 +131,7 @@ const KINDS = {
       return ids.filter((id) => stored.has(id));
     },
   },
+  nutrition: { tool: nutritionRecord, idOf: firstEntryId, via: true, dated: true, live: liveEntries },
 } satisfies Partial<Record<ConnectorImportKind, ImportKind>>;
 
 type Kind = keyof typeof KINDS;

@@ -69,7 +69,7 @@ import { entryKind } from "@caretook/data/labels/timeline";
 // people do that in the app. The edits only add to a note's
 // or event's text, or change its title or time, and don't set `via`.
 
-const when = z.iso
+export const when = z.iso
   .datetime({ offset: true })
   .optional()
   .describe("When it happened (ISO 8601 with an offset, best in the recipient's time zone). Default: now.");
