@@ -156,6 +156,10 @@ import * as connectorImportKeyModel from "./connectorImportKey";
 export { connectorImportKeyModel };
 export type * from "./connectorImportKey/types";
 
+import * as connectorImportUseModel from "./connectorImportUse";
+export { connectorImportUseModel };
+export type { ConnectorImportUse } from "./connectorImportUse";
+
 import * as symptomTypeModel from "./symptomType";
 export { symptomTypeModel };
 export type * from "./symptomType/types";
