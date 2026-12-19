@@ -102,7 +102,8 @@ describe("a pass log", () => {
     const lines = [...row()!.querySelectorAll("[data-pass-log-doses] li")].map((li) => li.textContent);
     expect(lines).toHaveLength(3);
     expect(lines).toEqual(expect.arrayContaining(["Qc 5 mg: Refused", "Qa 5 mg: Given 1 tablet"]));
-    expect(row()!.querySelector("[data-pass-log-doses] a")).toBeNull();
+    const list = row()!.querySelector("[data-pass-log-doses]")!;
+    expect(list.querySelector("a")).toBeNull();
   });
 
   test("the pass sheet saves a status and an amount together, and the row says so", async () => {
