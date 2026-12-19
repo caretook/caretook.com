@@ -231,7 +231,7 @@ const undatedOf = (answers: ConnectorImportAnswer[], items: Item[]) =>
 export const importRecords = defineTool({
   name: "import_records",
   title: "Import records",
-  description: `Add up to ${IMPORT_RECORDS_MAX} records in one call, of mixed kinds: ${IMPORT_KINDS.map((k) => `${k} (as ${KINDS[k].tool.name})`).join(", ")}. Use it to move a care document or a list into Caretook. Import in this order, since records link by the ids earlier calls answer with: providers (practices first), med times, conditions, medications, then everything else. Give the date the source has. If it has none, leave it out and never guess: a timeline entry is then dated today and listed in the answer, so the member can check it, and a stopped medication's stop date stays unknown. An event needs a date. Each record has its kind, your own externalId for it and that tool's arguments, checked and added exactly as that tool would. A record whose externalId (of its kind) this care group already has is not added again: it answers "already there" with the record's id, so running the same import again, after a stop or to be sure, adds nothing twice. Each record gets its own answer, one line each, in order: added (with its id), already there (with its id), or refused with the reasons; a refused one doesn't stop the rest, so fix and send only those. A dose taken for one already logged is listed at the end, to check with the member. Ask the member before calling.`,
+  description: `Add up to ${IMPORT_RECORDS_MAX} records in one call, of mixed kinds: ${IMPORT_KINDS.map((k) => `${k} (as ${KINDS[k].tool.name})`).join(", ")}. Use it to move a care document or a list into Caretook. Import in this order, since records link by the ids earlier calls answer with: providers (practices first), med times, conditions, medications, then everything else. Give the date the source has. If it has none, leave it out and never guess: a timeline entry is then dated today and listed in the answer, so the member can check it, and a stopped medication's stop date stays unknown. An event needs a date. Each record has its kind, your own externalId for it and that tool's arguments, checked and added exactly as that tool would. A record whose externalId (of its kind) this care group already has is not added again: it answers "already there" with the record's id, so running the same import again, after a stop or to be sure, adds nothing twice. Each record gets its own answer, one line each, in order: added (with its id), already there (with its id), or refused with the reasons; a refused one doesn't stop the rest, so fix and send only those. A dose taken for one already logged is listed at the end, to check with the member. A dose added with a warning is listed with it: tell the member. Ask the member before calling.`,
   scope: "readWrite",
   input: z.object({
     records: z
@@ -251,6 +251,8 @@ export const importRecords = defineTool({
     const items = records.map(itemOf);
     // The doses log_dose took for one already logged. A known external id never reaches `write`, so a rerun's aren't here.
     const repeats = new Set<Item>();
+    // What log_dose warned of as it added each dose.
+    const warned = new Map<Item, string[]>();
     const answers = await connectorImportService.importEach(asMember(ctx), ctx.groupId, items, {
       write: async (txCtx, item) => {
         const kind = KINDS[item.kind];
@@ -265,6 +267,8 @@ export const importRecords = defineTool({
         // add_provider, add_medication and log_dose answer the one already there instead of adding.
         const alreadyThere = out.structured.alreadyThere === true;
         if (alreadyThere && item.kind === "dose") repeats.add(item);
+        const warnings = out.structured.warnings as string[] | undefined;
+        if (warnings?.length) warned.set(item, warnings);
         return { id, alreadyThere };
       },
       isLive: (txCtx, kind, ids) =>
@@ -277,6 +281,10 @@ export const importRecords = defineTool({
     const totals = { added: count("added"), alreadyThere: count("alreadyThere"), refused: count("refused") };
     const undated = undatedOf(answers, items);
     const repeatedDoses = answers.filter((a) => repeats.has(items[a.index]!));
+    // Only an added record's: a write a racing run beat was undone, its warnings with it.
+    const warningsOf = (a: ConnectorImportAnswer) =>
+      (a.outcome === "added" && warned.get(items[a.index]!)) || [];
+    const warningLines = answers.flatMap((a) => warningsOf(a).map((w) => `  - ${recordName(a)}: ${w}`));
     return {
       text: [
         `${answers.length} records: ${totals.added} added, ${totals.alreadyThere} already there, ${totals.refused} refused.`,
@@ -292,6 +300,7 @@ export const importRecords = defineTool({
               `Taken for a dose already logged near the same scheduled time (check with the member whether each was a separate dose; if it was, send it again with a new externalId and a note of its own saying so): ${repeatedDoses.map(recordName).join(", ")}`,
             ]
           : []),
+        ...(warningLines.length ? ["Added with a warning (tell the member):", ...warningLines] : []),
         ...viaLine(answers, ctx.clientName),
       ].join("\n"),
       structured: {
@@ -303,6 +312,7 @@ export const importRecords = defineTool({
           outcome: a.outcome,
           id: a.id ?? null,
           ...(a.deleted ? { deleted: true } : {}),
+          ...(warningsOf(a).length ? { warnings: warningsOf(a) } : {}),
           ...(a.error
             ? {
                 error: {

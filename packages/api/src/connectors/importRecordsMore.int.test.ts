@@ -7,6 +7,7 @@ import {
   timelineEntryService,
 } from "@caretook/data";
 import { timeInZone } from "@caretook/data/domain";
+import { doseWarningText } from "@caretook/data/schema";
 import { describe, expect, it } from "vitest";
 import { createGroup, createUser, ok } from "../../../data/test/fixtures";
 import { callTool, connectAssistant, enablePasswordSignIn, mcpHandler, textOf } from "./testing";
@@ -18,7 +19,13 @@ import { callTool, connectAssistant, enablePasswordSignIn, mcpHandler, textOf } 
 
 const handler = mcpHandler();
 
-type Answer = { outcome: string; id: string | null; deleted?: boolean; error?: { code: string } };
+type Answer = {
+  outcome: string;
+  id: string | null;
+  deleted?: boolean;
+  error?: { code: string };
+  warnings?: string[];
+};
 
 // eslint-disable-next-line caretook/no-wall-clock -- the connector's own clock is real
 const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
@@ -267,6 +274,66 @@ describe(
           [separate.answers[0]!.id, secondAt],
         ].sort(),
       );
+    });
+
+    it("passes on the warnings log_dose gave each added dose, and none on a rerun, a repeat or a refusal", async () => {
+      const w = await world("owner");
+      const [at, hourBefore, dayBefore] = [daysAgo(0), daysAgo(1 / 24), daysAgo(1)];
+      const medication = async (name: string, schedule: Record<string, unknown>) =>
+        ok(
+          await medicationService.create(w.owner.ctx, { groupId: w.group.id, name, schedule } as never, {
+            changedAt: daysAgo(5),
+          }),
+        )!.id;
+      const capped = await medication("Acetaminophen", { type: "asNeeded", maxPerDay: 1 });
+      const spaced = await medication("Ibuprofen", { type: "asNeeded", minMinutes: 240 });
+      const slotted = await medication("Lisinopril", {
+        type: "scheduled",
+        slots: [{ time: timeInZone(new Date(dayBefore), "America/Los_Angeles") }],
+      });
+      await w.logDose({ medicationId: capped, status: "given", occurredAt: at });
+      await w.logDose({ medicationId: slotted, status: "given", occurredAt: dayBefore });
+
+      const dose = { kind: "dose", status: "given" };
+      const records = [
+        { ...dose, externalId: "1", medicationId: capped, occurredAt: at },
+        { ...dose, externalId: "2", medicationId: spaced, occurredAt: hourBefore },
+        // Too soon only after the one before it in this import.
+        { ...dose, externalId: "3", medicationId: spaced, occurredAt: at },
+        { ...dose, externalId: "4", medicationId: slotted, occurredAt: dayBefore },
+        { ...dose, externalId: "5", medicationId: crypto.randomUUID(), occurredAt: at },
+      ];
+      const first = await w.importRecords(records);
+      expect(first.answers.map((a) => a.outcome)).toEqual([
+        "added",
+        "added",
+        "added",
+        "alreadyThere",
+        "refused",
+      ]);
+      const overMax = doseWarningText({ type: "overMax", count: 1, max: 1 }, "America/Los_Angeles");
+      const tooSoon = doseWarningText(
+        { type: "tooSoon", givenAt: hourBefore, minMinutes: 240 },
+        "America/Los_Angeles",
+      );
+      expect(first.answers.map((a) => a.warnings)).toEqual([
+        [overMax],
+        undefined,
+        [tooSoon],
+        undefined,
+        undefined,
+      ]);
+      const start = first.lines.findIndex((l) => l.includes("tell the member"));
+      expect(first.lines.slice(start + 1, start + 3)).toEqual([
+        `  - records[0] dose "1": ${overMax}`,
+        `  - records[2] dose "3": ${tooSoon}`,
+      ]);
+      const logged = (await w.entries()).map((e) => e.id);
+      expect(logged).toEqual(expect.arrayContaining([first.answers[0]!.id, first.answers[2]!.id]));
+
+      const again = await w.importRecords(records);
+      expect(again.answers.map((a) => a.warnings)).toEqual(Array(5).fill(undefined));
+      expect(again.lines.some((l) => l.includes("tell the member"))).toBe(false);
     });
   },
 );
