@@ -113,6 +113,7 @@ export default function Providers({ loaderData, params }: Route.ComponentProps) 
             {canImport && (
               <Button
                 size="sm"
+                variant="ghost"
                 icon={Import}
                 label={importing("action")}
                 to={appUrls.importProviders(groupId, search)}
