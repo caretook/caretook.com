@@ -138,6 +138,12 @@ describe("search's rows are the shared ones", () => {
 });
 
 const box = (el: Element) => el.getBoundingClientRect();
+/** Where the element's text is drawn: its own box would include its padding. */
+const textBox = (el: Element) => {
+  const range = document.createRange();
+  range.selectNodeContents(el);
+  return range.getBoundingClientRect();
+};
 const within1px = (a: number, b: number) => expect(Math.abs(a - b)).toBeLessThanOrEqual(1);
 
 describe("search's headings line up with their boxes", () => {
@@ -166,7 +172,7 @@ describe("search's headings line up with their boxes", () => {
     await open("");
     const recent = await found(() => document.querySelector("[data-recent-searches]"));
     const list = await found(() => recent.querySelector("ul"));
-    within1px(box(recent.querySelector("h2")!).left, box(list).left);
-    within1px(box(document.querySelector("[data-search-tips]")!).left, box(list).left);
+    within1px(textBox(recent.querySelector("h2")!).left, box(list).left);
+    within1px(textBox(document.querySelector("[data-search-tips]")!).left, box(list).left);
   });
 });
