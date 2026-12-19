@@ -6,7 +6,7 @@ import { page, userEvent } from "vitest/browser";
 import { formatTime } from "~/lib/core/format";
 import { renderWithDevice } from "../../../../../test/device";
 import { found } from "../../../../../test/found";
-import { at, fx, todo, TEST_GROUP, TEST_TIME_ZONE } from "../../../../../test/fixtures";
+import { at, fx, todo, TEST_GROUP, TEST_TIME_ZONE, TEST_USER } from "../../../../../test/fixtures";
 import { TIMELINE_ROUTES } from "../timeline/timelineWorld";
 import * as todoRoute from "../todo/route";
 import * as searchRoute from "./route";
@@ -134,5 +134,45 @@ describe("search's rows are the shared ones", () => {
     expect(row(BRACE.id)?.dataset.opens).toBe("page");
     await userEvent.click(await found(() => openLink(BRACE.id)));
     await expect.poll(() => device.location()).toBe(`/app/groups/${G}/entries/${BRACE.id}`);
+  });
+});
+
+const box = (el: Element) => el.getBoundingClientRect();
+/** Where the element's text is drawn: its own box would include its padding. */
+const textBox = (el: Element) => {
+  const range = document.createRange();
+  range.selectNodeContents(el);
+  return range.getBoundingClientRect();
+};
+const within1px = (a: number, b: number) => expect(Math.abs(a - b)).toBeLessThanOrEqual(1);
+
+describe("search's headings line up with their boxes", () => {
+  test.each([
+    ["entry", "wrist"],
+    ["todo", "insurance"],
+  ])(
+    "a %s group: the heading starts at the box's left edge, its count and links end at the right",
+    async (type, q) => {
+      await open(q);
+      const section = await found(() => document.querySelector(`[data-section="${type}"]`));
+      const heading = await found(() => section.querySelector("h2"));
+      const list = await found(() => heading.nextElementSibling);
+      within1px(box(heading.firstElementChild!).left, box(list).left);
+      within1px(box(heading.lastElementChild!).right, box(list).right);
+      // Only entries offer a link here: "See all N in timeline".
+      if (type === "entry") {
+        const link = await found(() => section.querySelector("[data-see-timeline]"));
+        within1px(box(link).right, box(list).right);
+      }
+    },
+  );
+
+  test("with nothing typed: the Recent searches heading and the tip start at the list's left edge", async () => {
+    localStorage.setItem(`caretook:recentSearches:${TEST_USER.id}`, JSON.stringify(["wrist"]));
+    await open("");
+    const recent = await found(() => document.querySelector("[data-recent-searches]"));
+    const list = await found(() => recent.querySelector("ul"));
+    within1px(textBox(recent.querySelector("h2")!).left, box(list).left);
+    within1px(textBox(document.querySelector("[data-search-tips]")!).left, box(list).left);
   });
 });

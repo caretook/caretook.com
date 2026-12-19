@@ -10,7 +10,6 @@ export default {
       status: "Estado",
       amount: "Cantidad",
       when: "Cuándo",
-      note: "Nota",
       notes: "Notas",
       type: "Tipo",
       doseEach: "Dosis cada vez",
@@ -96,7 +95,7 @@ export default {
       checkDoses: "Revisa las dosis marcadas arriba.",
       addLabel: "Agregar un medicamento",
       add: "Agregar",
-      delete: "Eliminar este registro",
+      addNote: "Agregar nota",
       gone: "Ese registro ya no existe. Puede que se haya eliminado.",
     },
     issues: {

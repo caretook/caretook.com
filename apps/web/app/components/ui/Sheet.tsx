@@ -79,7 +79,9 @@ const CENTER_HEADER = "-mx-(--sheet-inset) flex min-h-11 items-center justify-be
 const FULL_HEADER = "mb-1.5 flex items-center justify-between gap-2 sm:-mx-11 sm:mb-0 sm:min-h-11 sm:pl-3.5";
 // The card's side padding is `--sheet-inset`, shared with its content: see `SHEET_BLEED`.
 const CENTER_PANEL =
-  "[--sheet-inset:2.75rem] bg-base-100 rounded-box max-h-full w-full max-w-lg overflow-y-auto overscroll-contain shadow-xl motion-safe:transition-[height] motion-safe:duration-(--motion) motion-safe:ease-(--motion-ease)";
+  "bg-base-100 rounded-box max-h-full w-full max-w-lg overflow-y-auto overscroll-contain shadow-xl motion-safe:transition-[height] motion-safe:duration-(--motion) motion-safe:ease-(--motion-ease)";
+const CENTER_INSET = "[--sheet-inset:2.75rem]";
+const NARROW_INSET = "[--sheet-inset:1rem] sm:[--sheet-inset:2.75rem]";
 
 /**
  * `placement="full"` (the default): the full screen on phones (below `sm`: the whole viewport, no gap above for
@@ -101,6 +103,8 @@ const CENTER_PANEL =
  * side padding (`SHEET_BLEED` spans past it), and `--sheet-height`, the most
  * height it can take. `titleButton` shows in the title's place, for a title
  * that is itself a button (Jot's, with its ?); the heading is then read only.
+ * Its side and bottom padding is 2.75rem; `inset="narrow"` makes it 1rem below
+ * `sm`, for a card whose content needs the width (Jot's).
  *
  * Sheets are routes, so they usually close by unmounting. React Aria then
  * returns focus only when its own bookkeeping allows; as a backstop, if focus
@@ -124,6 +128,7 @@ export function Sheet({
   titleButton,
   guardChanges = false,
   placement = "full",
+  inset,
   children,
 }: {
   isOpen: boolean;
@@ -134,6 +139,8 @@ export function Sheet({
   /** `true` watches the whole sheet; a selector watches just that form (a sheet that also lists and saves). */
   guardChanges?: boolean | string;
   placement?: "full" | "center";
+  /** A centred card only: less padding at phone width. */
+  inset?: "narrow";
   children: ReactNode;
 }) {
   const [opener] = useState(findOpener);
@@ -239,11 +246,13 @@ export function Sheet({
         ref={panelRef}
         data-sheet="panel"
         data-closing={closing || undefined}
-        className={center ? CENTER_PANEL : FULL_PANEL}
+        className={
+          center ? `${CENTER_PANEL} ${inset === "narrow" ? NARROW_INSET : CENTER_INSET}` : FULL_PANEL
+        }
         style={center && contentHeight !== null ? { height: contentHeight } : undefined}
       >
         {center ? (
-          <div ref={contentRef} className="px-(--sheet-inset) pb-11">
+          <div ref={contentRef} className="px-(--sheet-inset) pb-(--sheet-inset)">
             {body}
           </div>
         ) : (

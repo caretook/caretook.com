@@ -2,13 +2,12 @@ import type { ContactDetail } from "~/lib/providers/contactActions";
 import type { LocalProvider } from "~/lib/providers/providers.sync";
 
 import { ACTION_ICONS, actionLinkProps } from "./ContactActions";
-import { Button } from "~/components/ui";
 import { useWords } from "~/lib/i18n/useWords";
 import { rowContact } from "~/lib/providers/contactActions";
 
 /**
  * A Full row's contact line (B-940): the first number and the address as
- * readable links (to read aloud to a front desk), then an email icon button.
+ * readable links (to read aloud to a front desk), then an email icon link, its icon drawn as theirs are.
  * Each sits above the row's stretched name link (`relative z-10`), is at
  * least 44px tall, and wraps rather than truncates. Nothing when there's
  * nothing to reach.
@@ -25,14 +24,15 @@ export function ProviderRowContact({ provider, past }: { provider: LocalProvider
       {map && <DetailLink detail={map} />}
       {email && (
         <li>
-          <Button
+          <a
             href={email.href}
-            variant="ghost"
-            icon={ACTION_ICONS.email}
-            label={email.label}
-            className={`relative z-10 size-11 ${past ? "text-faint" : ""}`}
+            aria-label={email.label}
+            title={email.label}
+            className="rounded-field hover:bg-base-200 relative z-10 inline-flex size-11 items-center justify-center"
             data-action="email"
-          />
+          >
+            <ACTION_ICONS.email className="size-3.5 shrink-0 opacity-70" aria-hidden="true" />
+          </a>
         </li>
       )}
     </ul>

@@ -4,6 +4,7 @@ import type { RecipientProfile } from "~/lib/profiles/profile.sync";
 import { canEditRecipient, canReadRecipient } from "@caretook/data/domain";
 import { profile as profileText, profilePages } from "@caretook/data/i18n";
 import { ContactLines } from "~/components/contact";
+import { Fact, Facts } from "~/components/facts";
 import { EmptyState, Section } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
 import { useText } from "~/lib/i18n/useText";
@@ -26,23 +27,20 @@ export function BasicsSection({ profile }: { profile: RecipientProfile }) {
   return (
     <Section id="basics" title={t("sections.basics")}>
       {lines.length ? (
-        <dl className="grid grid-cols-2 gap-3">
+        <Facts>
           {lines.map((line) => (
-            <div key={line.id} data-basic={line.id}>
-              <dt className="text-muted text-sm">{line.label}</dt>
-              <dd className="font-medium">
-                {line.spoken ? (
-                  <>
-                    <span aria-hidden="true">{line.value}</span>
-                    <span className="sr-only">{line.spoken}</span>
-                  </>
-                ) : (
-                  line.value
-                )}
-              </dd>
-            </div>
+            <Fact key={line.id} data-basic={line.id} label={line.label}>
+              {line.spoken ? (
+                <>
+                  <span aria-hidden="true">{line.value}</span>
+                  <span className="sr-only">{line.spoken}</span>
+                </>
+              ) : (
+                line.value
+              )}
+            </Fact>
           ))}
-        </dl>
+        </Facts>
       ) : (
         <EmptyState>{t("empty.basics")}</EmptyState>
       )}
@@ -88,22 +86,18 @@ export function LocationSection({ addressRows }: { addressRows: HomeAddressRow[]
       }
     >
       {address.length || lines.length ? (
-        <dl className="grid grid-cols-2 gap-3">
+        <Facts>
           {address.length > 0 && (
-            <div className="col-span-2 min-w-0" data-location="address">
-              <dt className="text-muted text-sm">{t("location.address")}</dt>
-              <dd>
-                <ContactLines lines={address} />
-              </dd>
-            </div>
+            <Fact data-location="address" label={t("location.address")} wide>
+              <ContactLines lines={address} />
+            </Fact>
           )}
           {lines.map((line) => (
-            <div key={line.id} data-location={line.id}>
-              <dt className="text-muted text-sm">{line.label}</dt>
-              <dd className="font-medium break-words">{line.value}</dd>
-            </div>
+            <Fact key={line.id} data-location={line.id} label={line.label}>
+              {line.value}
+            </Fact>
           ))}
-        </dl>
+        </Facts>
       ) : (
         <EmptyState>{t("empty.location")}</EmptyState>
       )}

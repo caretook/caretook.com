@@ -24,10 +24,7 @@ export function QuickEntryCommandCard({ command }: { command: QuickEntryCommand 
       data-quick-goto={command.kind === "day" ? command.day : undefined}
       data-quick-new-tab={newTab ? "" : undefined}
     >
-      <IconChip
-        icon={newTab ? ExternalLink : command.kind === "day" ? CalendarDays : SquareArrowRight}
-        shape="rounded"
-      />
+      <IconChip icon={newTab ? ExternalLink : command.kind === "day" ? CalendarDays : SquareArrowRight} />
       <div className="min-w-0 flex-1">
         <p className="text-sm">
           <Badge>{t("command.goTo")}</Badge>
