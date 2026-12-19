@@ -21,6 +21,7 @@ import { ContactList } from "./ContactList";
 import { LinkedEntries } from "./LinkedEntries";
 import { loadProvider } from "./loadProvider";
 import { ProviderActions } from "./ProviderActions";
+import { ProviderColleagues } from "./ProviderColleagues";
 import { ProviderConditions } from "./ProviderConditions";
 import { ProviderHeader } from "./ProviderHeader";
 import { ProviderMedications } from "./ProviderMedications";
@@ -129,6 +130,8 @@ function ProviderPage({ loaderData, params }: Route.ComponentProps) {
       ) : (
         <>
           <ContactList provider={provider} />
+
+          <ProviderColleagues groupId={groupId} providerId={providerId} />
 
           {canWrite && (
             <ProviderVisitPrep groupId={groupId} providerId={providerId} providerName={provider.name} />

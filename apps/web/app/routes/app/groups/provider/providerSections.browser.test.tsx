@@ -69,6 +69,55 @@ describe("provider bands", () => {
   });
 });
 
+describe("a practice's providers", () => {
+  const LARKSPUR = fx.provider({
+    type: "practice",
+    name: "Larkspur Clinic",
+    phones: [{ label: "Front desk", number: "(555) 010-9100" }],
+  });
+  // By name alone the past one would come first.
+  const PAST = fx.provider({ name: "Dr. Ada Birch", practiceId: LARKSPUR.id, status: "past" });
+  const CURRENT = fx.provider({ name: "Dr. Noor Vance", practiceId: LARKSPUR.id });
+
+  const listed = () =>
+    [
+      ...document.querySelectorAll<HTMLAnchorElement>(
+        "main [data-provider-colleagues] a[data-provider-name]",
+      ),
+    ].map((a) => [a.textContent.trim(), a.getAttribute("href")]);
+  const open = (id: string) =>
+    renderWithDevice({
+      route: PROVIDER_ROUTES,
+      url: providerUrl(id),
+      fixtures: [LARKSPUR, PAST, CURRENT, MARIA],
+    });
+
+  test("lists who names it, right after Contact, current then past, each linking to its page; one added on another device appears", async () => {
+    const device = await open(LARKSPUR.id);
+    await waitUntil(() => listed().length === 2, "the practice's providers");
+    expect(listed()).toEqual([
+      ["Dr. Noor Vance", providerUrl(CURRENT.id)],
+      ["Dr. Ada Birch", providerUrl(PAST.id)],
+    ]);
+    expect(bandNames().slice(0, 3)).toEqual(["(header)", "Contact", "Providers"]);
+    expect(bandsAlternate()).toBe(true);
+
+    const added = fx.provider({ name: "Dr. Iris Moss", practiceId: LARKSPUR.id });
+    await device.sync(added);
+    await device.settle();
+    await expect
+      .poll(() => listed().map(([name]) => name))
+      .toEqual(["Dr. Iris Moss", "Dr. Noor Vance", "Dr. Ada Birch"]);
+  });
+
+  test("a provider nobody names has no section", async () => {
+    const device = await open(MARIA.id);
+    await waitUntil(() => !!document.querySelector("main [data-linked-entries]"), "the page");
+    await device.settle();
+    expect(document.querySelector("main [data-provider-colleagues]")).toBeNull();
+  });
+});
+
 describe("provider conditions", () => {
   // The provider page's Conditions region: what the
   // provider diagnosed or manages, active first, saying which; a deleted
