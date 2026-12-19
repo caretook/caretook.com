@@ -7,6 +7,7 @@ import {
   STANDALONE_QUERY,
   currentInstallWay,
   installWay,
+  onIosOutsideSafari,
   promptAsked,
   promptInstall,
   resetInstall,
@@ -121,6 +122,36 @@ describe("installWay", () => {
   ])("is null on Android in %s", (_, nav) => {
     expect(way({ nav })).toBeNull();
     expect(way({ nav, hasPrompt: true })).toBeNull();
+  });
+});
+
+describe("onIosOutsideSafari", () => {
+  const outside = (device: Partial<InstallDevice>) =>
+    onIosOutsideSafari({ nav: ANDROID, coarsePointer: true, standalone: false, target: "web", ...device });
+  const IPHONE_CHROME = touch(`${IPHONE_OS} CriOS/140.0.0.0 Mobile/15E148 Safari/604.1`);
+
+  it.each([
+    ["Chrome on an iPhone", IPHONE_CHROME],
+    ["Edge", touch(`${IPHONE_OS} Version/18.0 EdgiOS/140.0.0.0 Mobile/15E148 Safari/604.1`)],
+    ["Firefox", touch(`${IPHONE_OS} FxiOS/140.0 Mobile/15E148 Safari/605.1.15`)],
+    ["Chrome on an iPad in desktop mode", touch(`${MAC} CriOS/140 Version/11.1.1 Safari/605.1.15`)],
+  ])("is true in %s", (_, nav) => {
+    expect(outside({ nav })).toBe(true);
+  });
+
+  it.each<[string, Partial<InstallDevice>]>([
+    ["Safari on an iPhone", { nav: IPHONE }],
+    ["Safari on an iPad in desktop mode", { nav: TOUCH_MAC }],
+    [
+      "Chrome on a Mac",
+      { nav: { userAgent: `${MAC} Chrome/140.0.0.0`, maxTouchPoints: 0 }, coarsePointer: false },
+    ],
+    ["Chrome on Android", { nav: CHROME }],
+    ["the home-screen app", { nav: touch(`${IPHONE_OS} Mobile/15E148`), standalone: true }],
+    ["the home-screen app by Safari's own word", { nav: { ...IPHONE_CHROME, standalone: true } }],
+    ["the native app", { nav: touch(`${IPHONE_OS} Mobile/15E148`), target: "native" }],
+  ])("is false in %s", (_, device) => {
+    expect(outside(device)).toBe(false);
   });
 });
 

@@ -31,7 +31,7 @@ export function AsNeededFields({
   return (
     <div>
       <div className="grid grid-cols-2 gap-x-3">
-        <Field label={t("schedule.most")} error={issueFor(issues, `${issuePath}.maxPerDay`)}>
+        <Field label={t("schedule.most")} error={issueFor(issues, `${issuePath}.maxPerDay`)} kind="input">
           {(control) => (
             <input
               {...control}
@@ -42,12 +42,12 @@ export function AsNeededFields({
               min={1}
               max={MEDICATION_LIMITS.maxPerDay}
               step={1}
-              className="input no-stepper w-full"
+              className={`${control.className ?? ""} no-stepper`}
               defaultValue={initial?.maxPerDay ?? ""}
             />
           )}
         </Field>
-        <Field label={t("schedule.least")} error={issueFor(issues, `${issuePath}.minMinutes`)}>
+        <Field label={t("schedule.least")} error={issueFor(issues, `${issuePath}.minMinutes`)} kind="input">
           {(control) => (
             <input
               {...control}
@@ -58,7 +58,7 @@ export function AsNeededFields({
               min={INTERVAL_LIMITS.minMinutes / 60}
               max={INTERVAL_LIMITS.maxMinutes / 60}
               step={1}
-              className="input no-stepper w-full"
+              className={`${control.className ?? ""} no-stepper`}
               defaultValue={initial?.minMinutes ? initial.minMinutes / 60 : ""}
             />
           )}

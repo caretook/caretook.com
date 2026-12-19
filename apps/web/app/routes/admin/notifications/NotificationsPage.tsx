@@ -9,11 +9,15 @@ import { useDevicePush } from "./useDevicePush";
 // /admin/notifications: staff turn notifications on or off for the device in
 // hand, and send it a test. Only controls that can work here show.
 
-/** How Safari on an iPhone or iPad gets notifications: the home-screen app alone has them. */
-function InstallFirst() {
+/**
+ * How an iPhone or iPad gets notifications: the home-screen app alone has
+ * them. The steps are Safari's, so any other browser is sent there first.
+ */
+function InstallFirst({ outsideSafari = false }: { outsideSafari?: boolean }) {
   const t = useText(setup);
   return (
     <>
+      {outsideSafari && <p data-open-safari="">First, open this page in Safari.</p>}
       <p>
         On an iPhone or iPad, notifications work only in Caretook opened from the home screen. Add it, open it
         there, and come back to this page.
@@ -45,6 +49,7 @@ function DevicePush({ publicKey }: { publicKey: string }) {
     <div className="space-y-3" data-push-state={state}>
       {state === "checking" && <Loading label="Checking this device…" />}
       {state === "install" && <InstallFirst />}
+      {state === "openSafari" && <InstallFirst outsideSafari />}
       {state === "unsupported" && (
         <p>This browser can&apos;t show notifications. Try an up-to-date Chrome, Edge, Firefox or Safari.</p>
       )}

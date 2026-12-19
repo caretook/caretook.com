@@ -4,11 +4,11 @@ import type { PushAnswer } from "./notificationsData";
 import { useCallback, useEffect, useState } from "react";
 import { useFetcher } from "react-router";
 import { currentDevice, endPushOnDevice, startPushOnDevice } from "~/lib/admin/pushDevice";
-import { installWay, STANDALONE_QUERY } from "~/lib/app-shell/install";
+import { installWay, onIosOutsideSafari, STANDALONE_QUERY } from "~/lib/app-shell/install";
 import { hasCoarsePointer } from "~/lib/assistant/canDictate";
 
 /** What the browser alone says: it can't, or it can and holds this subscription (or none). */
-type Found = "install" | "unsupported" | "blocked" | { device: StaffDevice | null };
+type Found = "install" | "openSafari" | "unsupported" | "blocked" | { device: StaffDevice | null };
 
 /**
  * Look at the browser. `installWay` itself, not `currentInstallWay`: that
@@ -16,16 +16,15 @@ type Found = "install" | "unsupported" | "blocked" | { device: StaffDevice | nul
  * can't have notifications there either.
  */
 const lookAtBrowser = async (): Promise<Found> => {
-  const way = installWay({
+  const here = {
     nav: navigator,
     coarsePointer: hasCoarsePointer(),
     standalone: window.matchMedia(STANDALONE_QUERY).matches,
     target: import.meta.env.BUILD_TARGET,
-    hasPrompt: false,
-  });
-  if (way === "ios") return "install";
+  };
+  if (installWay({ ...here, hasPrompt: false }) === "ios") return "install";
   if (!("serviceWorker" in navigator && "PushManager" in window && "Notification" in window))
-    return "unsupported";
+    return onIosOutsideSafari(here) ? "openSafari" : "unsupported";
   if (Notification.permission === "denied") return "blocked";
   return { device: await currentDevice() };
 };
@@ -36,7 +35,8 @@ const NOT_STARTED = {
   failed: "This browser couldn't turn notifications on. Reload the page and try again.",
 };
 
-export type PushState = "checking" | "install" | "unsupported" | "blocked" | "unknown" | "off" | "on";
+export type PushState =
+  "checking" | "install" | "openSafari" | "unsupported" | "blocked" | "unknown" | "off" | "on";
 
 /**
  * Notifications on the device in hand: half the browser's (permission and a
