@@ -130,24 +130,35 @@ const stored = async (device: { query: <T>(sql: string, p?: unknown[]) => Promis
 const NOON = medicationPass({ name: "Noon", time: "12:00", sortOrder: 2 });
 
 describe("the tab", () => {
-  test("lists the group's passes, Morning 08:00 then Evening 20:00, each with its medications, under its one line; a retime from another device shows without a reload", async () => {
-    const device = await open();
+  test("lists the group's passes, Morning 08:00 then Evening 20:00, each with its medications, under its one line; the description says what med times are and, on a device elsewhere, whose time, by the recipient's place (B-2498); a retime from another device shows without a reload", async () => {
+    const device = await open({
+      extra: [fx.recipient({ timeZone: "Asia/Tokyo" }), recipientHome({ city: "Ashford", state: "Kanto" })],
+    });
     await expect.poll(passList).toEqual(["Morning 08:00", "Evening 20:00"]);
     expect(medsIn("Morning")).toEqual(["Lisinopril 10 mg", "Metformin 500 mg"]);
     expect(medsIn("Evening")).toEqual(["Metformin 500 mg"]);
-    expect(description()).toBeTruthy();
-    expect(description()).not.toContain("You can view");
+    expect(description()).toBe("When groups of medications are given. Times are in Ashford, Kanto time.");
 
     await device.sync({ ...MORNING, row: { ...MORNING.row, time: "07:30" } });
     await device.settle();
     expect(passList()).toEqual(["Morning 07:30", "Evening 20:00"]);
   });
 
-  test("passes show by time, then name, whatever their sort orders say; the menu has no Move up or Move down", async () => {
+  test("passes show by time, then name, whatever their sort orders say; the menu has no Move up or Move down; a saved 08:10 pass keeps its time through a rename", async () => {
     const late = medicationPass({ name: "Late", time: "22:00", sortOrder: 0 });
     const brunch = medicationPass({ name: "brunch", time: "08:00", sortOrder: 7 });
-    await open({ extra: [late, brunch] });
-    await expect.poll(passList).toEqual(["brunch 08:00", "Morning 08:00", "Evening 20:00", "Late 22:00"]);
+    const offGrid = medicationPass({ name: "Breakfast", time: "08:10", sortOrder: 5 });
+    const device = await open({ extra: [late, brunch, offGrid] });
+    await expect
+      .poll(passList)
+      .toEqual(["brunch 08:00", "Morning 08:00", "Breakfast 08:10", "Evening 20:00", "Late 22:00"]);
+    // A saved 08:10 pass keeps its time through a rename.
+    await action("Breakfast", "Edit");
+    await expect.poll(() => FORM()).toBeTruthy();
+    expect(input("time").value).toBe("08:10");
+    await fillForm({ name: "First thing" });
+    await expect.poll(() => row("First thing")).toBeTruthy();
+    expect((await stored(device, offGrid.row.id))?.time).toBe("08:10");
     await userEvent.click(
       await found(() => row("Morning")?.querySelector('button[aria-label="Actions for Morning"]')),
     );
@@ -157,27 +168,58 @@ describe("the tab", () => {
     );
     expect(items).toEqual(["Edit", "Delete"]);
   });
-
-  test("a saved 08:10 pass keeps its time through a rename", async () => {
-    const offGrid = medicationPass({ name: "Breakfast", time: "08:10", sortOrder: 5 });
-    const device = await open({ extra: [offGrid] });
-    await action("Breakfast", "Edit");
-    await expect.poll(() => FORM()).toBeTruthy();
-    expect(input("time").value).toBe("08:10");
-    await fillForm({ name: "First thing" });
-    await expect.poll(() => row("First thing")).toBeTruthy();
-    expect((await stored(device, offGrid.row.id))?.time).toBe("08:10");
-  });
 });
 
-describe("the tab's description", () => {
-  test("says what med times are and, on a device elsewhere, whose time, by the recipient's place (B-2498)", async () => {
-    await open({
-      extra: [fx.recipient({ timeZone: "Asia/Tokyo" }), recipientHome({ city: "Ashford", state: "Kanto" })],
-    });
+describe("the comma between a pass's medications", () => {
+  const list = (pass: string) => row(pass)!.querySelector<HTMLElement>("[data-pass-medications]")!;
+  const inPass = (name: string, passId = EVENING.id) =>
+    fx.medication({ name, strength: "5 mg", schedule: { type: "scheduled", slots: [{ passId }] } });
+
+  test("stays on the line of a wrapped name's last word, outside the link's name and underline (B-2865)", async () => {
+    const long = inPass("Acetaminophen with dextromethorphan and doxylamine nighttime liquid");
+    await open({ extra: [long, inPass("Zinc")] });
+    await expect.poll(() => medsIn("Evening")).toHaveLength(3);
+    const link = list("Evening").querySelector<HTMLElement>(`[data-pass-medication="${long.row.id}"]`)!;
+
+    // Every line an item takes holds its own link: none starts with, or is only, its comma.
+    for (const item of list("Evening").children) {
+      const own = item.querySelector("a")!.getBoundingClientRect();
+      for (const line of item.getClientRects())
+        expect(line.top < own.bottom - 1 && line.bottom > own.top + 1).toBe(true);
+    }
+
+    const comma = link.querySelector<HTMLElement>("[data-comma]")!;
+    const name = comma.previousElementSibling!;
+    const nameLines = [...name.getClientRects()];
+    expect(nameLines.length).toBeGreaterThan(1);
+    const lastLine = nameLines.at(-1)!;
+    expect(comma.getClientRects()).toHaveLength(1);
+    const mark = comma.getBoundingClientRect();
+    expect(mark.width).toBeGreaterThan(0);
+    expect(mark.top).toBeCloseTo(lastLine.top, 0);
+    expect(mark.left).toBeCloseTo(lastLine.right, 0);
+
     await expect
-      .poll(description)
-      .toBe("When groups of medications are given. Times are in Ashford, Kanto time.");
+      .element(page.getByRole("link", { name: link.textContent, exact: true }))
+      .toHaveAttribute("data-pass-medication", long.row.id);
+    await userEvent.hover(link);
+    await expect.poll(() => getComputedStyle(name).textDecorationLine).toBe("underline");
+    for (let el: HTMLElement | null = comma; el && el !== link.parentElement; el = el.parentElement)
+      expect(getComputedStyle(el).textDecorationLine).toBe("none");
+    await userEvent.unhover(link);
+  });
+
+  test("two short names share a line with a comma and a space between them, and the last has none", async () => {
+    await open({ role: "viewer", extra: [NOON, inPass("Iron", NOON.row.id), inPass("Zinc", NOON.row.id)] });
+    await expect.poll(() => medsIn("Noon")).toEqual(["Iron 5 mg", "Zinc 5 mg"]);
+    const links = [...list("Noon").querySelectorAll("a")];
+    const first = links[0]!;
+    const last = links[1]!;
+    expect(last.getBoundingClientRect().top).toBeCloseTo(first.getBoundingClientRect().top, 0);
+    const comma = first.querySelector("[data-comma]")!;
+    expect(getComputedStyle(comma, "::after").content).toBe('","');
+    expect(last.getBoundingClientRect().left).toBeGreaterThan(comma.getBoundingClientRect().right + 1);
+    expect(last.querySelector("[data-comma]")).toBeNull();
   });
 });
 
@@ -202,22 +244,6 @@ describe("the add-pass sheet's URL", () => {
     await expect.poll(() => rows().length).toBeGreaterThan(0);
     expect(document.querySelector<HTMLElement>("[role=dialog]")).toBeNull();
     then();
-  });
-
-  test("opened directly by a writer, it shows over the tab, marks its name and time (B-801), starts at the current hour in the recipient's zone, not the device's, and Cancel replaces it with the tab", async () => {
-    const device = await open({ url: NEW_PASS, extra: [fx.recipient({ timeZone: "Asia/Tokyo" })] });
-    await expect.poll(FORM).toBeTruthy();
-    expect(passList()).toEqual(["Morning 08:00", "Evening 20:00"]);
-    // Every few hours' own fields stay hidden until it's chosen; the name isn't natively required.
-    const hidden = requiredLabels(FORM()?.querySelector("[hidden]"));
-    expect(hidden).toHaveLength(3);
-    expect(requiredLabels(FORM())).toEqual(["Name", "When", "Time", ...hidden]);
-    expect(input("name").getAttribute("aria-required")).toBe("true");
-    expect(input("name").required).toBe(false);
-    expect(input("time").value).toBe(currentHourTime("Asia/Tokyo"));
-    const cancel = [...FORM()!.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Cancel");
-    await userEvent.click(await found(() => cancel));
-    await expect.poll(() => !FORM() && device.location()).toBe(PASSES);
   });
 });
 
@@ -343,9 +369,18 @@ describe("a writer", () => {
       expect(JSON.parse(String(back?.data?.schedule))).toEqual(before);
     });
 
-    test("Undo puts a medication back when the synced rewrite's keys come in another order", async () => {
-      const { device, PASS_MED } = await openNoon();
+    test("Undo puts a medication back when the synced rewrite's keys come in another order, and leaves one edited after the delete with its edit, though the kept schedule still goes up", async () => {
+      const { device, noon, PASS_MED } = await openNoon();
+      const OTHER = fx.medication({
+        name: "Other med",
+        strength: "5 mg",
+        schedule: { type: "scheduled", slots: [{ passId: noon, amount: "1 tablet" }] },
+      });
+      await device.sync(OTHER);
+      await device.settle();
+      await expect.poll(() => medsIn("Noon")).toEqual(["Other med 5 mg", "Pass med 10 mg"]);
       const before = await scheduleOf(device, PASS_MED.id);
+      const otherBefore = await scheduleOf(device, OTHER.id);
       await action("Noon", "Delete");
       await expect.poll(() => row("Noon")).toBeUndefined();
       // The server's rewrite, as its jsonb orders it.
@@ -356,32 +391,21 @@ describe("a writer", () => {
       );
       expect(local?.schedule).not.toBe(synced);
       await device.sync({ ...PASS_MED, row: { ...PASS_MED.row, schedule: synced } });
-      await device.settle();
-      await userEvent.click(undoIn("Noon"));
-      await expect.poll(() => medsIn("Noon")).toEqual(["Pass med 10 mg"]);
-      expect(await scheduleOf(device, PASS_MED.id)).toEqual(before);
-    });
-
-    test("Undo leaves a medication edited after the delete with its edit, though the kept schedule still goes up", async () => {
-      const { device, noon, PASS_MED } = await openNoon();
-      const before = await scheduleOf(device, PASS_MED.id);
-      await action("Noon", "Delete");
-      await expect.poll(() => row("Noon")).toBeUndefined();
-      const edited = { type: "scheduled", slots: [{ time: "13:00", amount: "2 tablets" }] };
-      await device.sync({ ...PASS_MED, row: { ...PASS_MED.row, schedule: JSON.stringify(edited) } });
+      const edited = { type: "scheduled", slots: [{ time: "13:00", amount: "1 tablet" }] };
+      await device.sync({ ...OTHER, row: { ...OTHER.row, schedule: JSON.stringify(edited) } });
       await device.settle();
       const queuedBefore = (await device.queued()).length;
       await userEvent.click(undoIn("Noon"));
-      await expect
-        .poll(() => row("Noon")?.querySelector("[data-pass-medications-none]")?.textContent)
-        .toBe("No medications yet");
-      expect(await scheduleOf(device, PASS_MED.id)).toEqual(edited);
+      await expect.poll(() => medsIn("Noon")).toEqual(["Pass med 10 mg"]);
+      expect(await scheduleOf(device, PASS_MED.id)).toEqual(before);
+      expect(await scheduleOf(device, OTHER.id)).toEqual(edited);
       const writes = (await device.queued()).slice(queuedBefore);
-      expect(writes.map((w) => [w.op, w.type, w.id])).toEqual([["PATCH", "medication_pass", noon]]);
-      // The server decides again with what it holds.
-      expect(JSON.parse(writes[0]?.metadata ?? "null")).toEqual({
-        schedules: [{ medicationId: PASS_MED.id, schedule: before }],
-      });
+      expect(writes.map((w) => [w.op, w.type, w.id])[0]).toEqual(["PATCH", "medication_pass", noon]);
+      // The edited one itself is never written.
+      expect(writes.filter((w) => w.id === OTHER.id)).toEqual([]);
+      // The server decides again with what it holds: the edited one's kept schedule goes up too.
+      const kept = (JSON.parse(writes[0]?.metadata ?? "null") as { schedules: unknown[] }).schedules;
+      expect(kept).toContainEqual({ medicationId: OTHER.id, schedule: otherBefore });
     });
   });
 });
@@ -406,10 +430,18 @@ describe("every few hours", () => {
   const startsAt = zonedInstant("2027-06-09", "14:00", TEST_TIME_ZONE).toISOString();
   const every4 = { type: "interval" as const, everyMinutes: 240, from: "given" as const, startsAt };
 
-  test("adds one every 4 hours from when given, its first dose at 14:00, and the tab reads so", async () => {
+  test("adds one every 4 hours from when given, its first dose at 14:00, and the tab reads so; with the hours left empty, the field says so and takes focus, and nothing is added", async () => {
     const device = await open({ url: NEW_PASS });
     await choose("interval");
     await userEvent.fill(input("name"), "Comfort");
+    await submit();
+    await expect.poll(() => input(FIELD.everyHours).getAttribute("aria-invalid")).toBe("true");
+    const describedBy = input(FIELD.everyHours).getAttribute("aria-describedby")?.split(" ").pop() ?? "";
+    expect(document.getElementById(describedBy)?.textContent).toBeTruthy();
+    await expect.poll(() => document.activeElement).toBe(input(FIELD.everyHours));
+    expect(FORM()?.querySelector("[role=alert]")).toBeNull();
+    expect(await passRows(device, "Comfort")).toEqual([]);
+
     await userEvent.fill(input(FIELD.everyHours), "4");
     await userEvent.click(await found(() => radio(FIELD.intervalFrom, "given")));
     await userEvent.fill(input(FIELD.nextDoseAt), "2027-06-09T14:00");
@@ -423,21 +455,22 @@ describe("every few hours", () => {
     expect(JSON.parse(comfort?.timing ?? "null")).toEqual(every4);
   });
 
-  test("with the hours left empty, the field says so and takes focus, and nothing is added", async () => {
-    const device = await open({ url: NEW_PASS });
-    await choose("interval");
-    await userEvent.fill(input("name"), "Comfort");
-    await submit();
-    await expect.poll(() => input(FIELD.everyHours).getAttribute("aria-invalid")).toBe("true");
-    const describedBy = input(FIELD.everyHours).getAttribute("aria-describedby")?.split(" ").pop() ?? "";
-    expect(document.getElementById(describedBy)?.textContent).toBeTruthy();
-    await expect.poll(() => document.activeElement).toBe(input(FIELD.everyHours));
-    expect(FORM()?.querySelector("[role=alert]")).toBeNull();
-    expect(await passRows(device, "Comfort")).toEqual([]);
-  });
+  test("opened directly by a writer, it shows over the tab, marks its name and time (B-801), starts at the current hour in the recipient's zone, not the device's, and Cancel replaces it with the tab; switching keeps what was typed in each, and At a time adds at the time alone", async () => {
+    const device = await open({ url: NEW_PASS, extra: [fx.recipient({ timeZone: "Asia/Tokyo" })] });
+    await expect.poll(FORM).toBeTruthy();
+    expect(passList()).toEqual(["Morning 08:00", "Evening 20:00"]);
+    // Every few hours' own fields stay hidden until it's chosen; the name isn't natively required.
+    const hidden = requiredLabels(FORM()?.querySelector("[hidden]"));
+    expect(hidden).toHaveLength(3);
+    expect(requiredLabels(FORM())).toEqual(["Name", "When", "Time", ...hidden]);
+    expect(input("name").getAttribute("aria-required")).toBe("true");
+    expect(input("name").required).toBe(false);
+    expect(input("time").value).toBe(currentHourTime("Asia/Tokyo"));
+    const cancel = [...FORM()!.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Cancel");
+    await userEvent.click(await found(() => cancel));
+    await expect.poll(() => !FORM() && device.location()).toBe(PASSES);
 
-  test("switching keeps what was typed in each, and At a time adds at the time alone", async () => {
-    const device = await open({ url: NEW_PASS });
+    await addPass();
     await expect.poll(FORM).toBeTruthy();
     const visible = (name: string) => !input(name).closest("[hidden]");
     await userEvent.fill(input("name"), "Noon");
@@ -794,7 +827,7 @@ describe("editing when a pass is given", () => {
     vi.useRealTimers();
   });
 
-  test("an interval one shows Every few hours, its hours and its next dose; saved untouched, it writes nothing", async () => {
+  test("an interval one shows Every few hours, its hours and its next dose; saved untouched, it writes nothing; 4 hours to 3 from given starts 3 hours after the latest round's earliest dose, and writes one entry", async () => {
     const device = await openComfort();
     await edit("Comfort");
     expect(chosen()).toBe("interval");
@@ -808,10 +841,7 @@ describe("editing when a pass is given", () => {
     expect(await storedTiming(device, "Comfort")).toEqual({ time: clockAt(-360), timing: every4 });
     expect(await entries(device)).toEqual([]);
     expect(await device.queued()).toEqual([]);
-  });
 
-  test("4 hours to 3 from given starts 3 hours after the latest round's earliest dose, and writes one entry", async () => {
-    const device = await openComfort();
     await edit("Comfort");
     await userEvent.fill(input(FIELD.everyHours), "3");
     await expect.poll(nextDose).toBe(shownAt(70));
@@ -905,7 +935,7 @@ describe("editing when a pass is given", () => {
     expect(await entries(device)).toHaveLength(1);
   });
 
-  test("with a medication that has another slot, the refusal names it and takes focus, and nothing changes", async () => {
+  test("with a medication that has another slot, the refusal names it (to every few hours, then to as needed) and takes focus, and nothing changes", async () => {
     const device = await openWith();
     await edit("Morning");
     await choose("interval");
@@ -923,6 +953,24 @@ describe("editing when a pass is given", () => {
     );
     expect(alert.textContent).toBe(issue?.message ?? "no issue");
     await expect.poll(() => document.activeElement).toBe(alert.parentElement);
+    expect(await storedTiming(device, "Morning")).toEqual({ time: "08:00", timing: null });
+    expect(await entries(device)).toEqual([]);
+    expect(await device.queued()).toEqual([]);
+
+    await choose("asNeeded");
+    await submit();
+    const asNeeded = passOtherSlotsIssue(
+      [
+        {
+          name: "Metformin",
+          schedule: { type: "scheduled", slots: [{ passId: MORNING.id }, { passId: EVENING.id }] },
+        },
+      ],
+      MORNING.id,
+      { type: "asNeeded" },
+    );
+    expect(asNeeded?.message).toContain("as needed");
+    await expect.poll(() => FORM()?.querySelector("[role=alert]")?.textContent).toBe(asNeeded?.message);
     expect(await storedTiming(device, "Morning")).toEqual({ time: "08:00", timing: null });
     expect(await entries(device)).toEqual([]);
     expect(await device.queued()).toEqual([]);
@@ -982,29 +1030,6 @@ describe("editing when a pass is given", () => {
       await submit();
       await expect.poll(FORM).toBeNull();
       expect(await storedTiming(device, "Kit")).toEqual({ time: "09:00", timing: kit });
-      expect(await device.queued()).toEqual([]);
-    });
-
-    test("with a medication on another slot too, the change is refused with the message, and nothing changes", async () => {
-      const device = await openWith();
-      await edit("Morning");
-      await choose("asNeeded");
-      await submit();
-      const alert = await found(() => FORM()?.querySelector("[role=alert]"));
-      const issue = passOtherSlotsIssue(
-        [
-          {
-            name: "Metformin",
-            schedule: { type: "scheduled", slots: [{ passId: MORNING.id }, { passId: EVENING.id }] },
-          },
-        ],
-        MORNING.id,
-        { type: "asNeeded" },
-      );
-      expect(issue?.message).toContain("as needed");
-      expect(alert.textContent).toBe(issue?.message);
-      expect(await storedTiming(device, "Morning")).toEqual({ time: "08:00", timing: null });
-      expect(await entries(device)).toEqual([]);
       expect(await device.queued()).toEqual([]);
     });
   });

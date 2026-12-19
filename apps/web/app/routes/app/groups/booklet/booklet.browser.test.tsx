@@ -282,17 +282,22 @@ describe("the care booklet", () => {
   });
 
   // Every role that opens the booklet (the easy roles never reach it) gets the write-in pages, ticked.
-  test.each(["owner", "admin", "caretaker", "viewer"] as const)(
+  // The owner's is the first test's (every page ticked); the viewer's is with its front page below.
+  const writeIns = () =>
+    [asNeededLogPage, medicationChangesPage, routinePage, timelinePage, visitNotesPage].every(
+      (p) => ticked()[p.id] === true,
+    );
+  test.each(["admin", "caretaker"] as const)(
     "a %s gets the write-in pages in the checklist",
     async (role) => {
       await open({ role });
-      const pages = [asNeededLogPage, medicationChangesPage, routinePage, timelinePage, visitNotesPage];
-      await expect.poll(() => pages.every((p) => ticked()[p.id] === true)).toBe(true);
+      await expect.poll(writeIns).toBe(true);
     },
   );
 
-  test("a viewer gets the front page", async () => {
+  test("a viewer gets the front page and the write-in pages in the checklist", async () => {
     await open({ role: "viewer" });
+    await expect.poll(writeIns).toBe(true);
     await expect.poll(() => ticked().front).toBe(true);
     await expect.poll(() => lines().codeStatus).toBe("DNR");
     expect(texts("[data-print-allergy]")).toHaveLength(3);

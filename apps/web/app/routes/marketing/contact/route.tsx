@@ -1,6 +1,7 @@
 import type { Language } from "@caretook/data/language";
 import type { Route } from "./+types/route";
 
+import { HELP_SITE } from "~/lib/app-shell/helpSite";
 import { Horizon } from "../sections/Horizon";
 import { CONTAINER, OPENING, H1, H3, LEAD } from "../sections/look";
 import { metaLanguage, useSiteLanguage } from "../site/language";
@@ -42,6 +43,14 @@ export default function Page() {
             <div key={note.heading} className="mt-5 rounded-2xl bg-base-100 p-4 text-base first:mt-0">
               <h2 className={H3}>{note.heading}</h2>
               <p className="mt-2 leading-relaxed text-base-content/80">{note.body}</p>
+              {note.help && (
+                <p className="mt-2 leading-relaxed text-base-content/80">
+                  {note.help.text}{" "}
+                  <a href={HELP_SITE} className="font-semibold text-primary-ink hover:underline">
+                    {note.help.link}&nbsp;→
+                  </a>
+                </p>
+              )}
             </div>
           ))}
         </div>

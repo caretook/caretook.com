@@ -122,6 +122,38 @@ describe("the waitlist dialog", () => {
   });
 });
 
+describe("the waitlist dialog's size", () => {
+  /** The screen's width less the gutter kept for a desktop scrollbar (a phone has none). */
+  const across = () => dialog()?.getBoundingClientRect().width ?? 0;
+  /** The box's place, and whether what is in it scrolls. */
+  const fit = () => {
+    const el = box();
+    if (!el) throw new Error("no waitlist dialog");
+    const { left, top, width, height } = el.getBoundingClientRect();
+    return { left, top, width, height, scrolls: el.scrollHeight > el.clientHeight };
+  };
+
+  // An iPhone 17, and the height Safari leaves there with its bars showing.
+  test.each([
+    ["/#waitlist", 874],
+    ["/#waitlist", 700],
+    ["/es#waitlist", 874],
+    ["/es#waitlist", 700],
+  ])("%s at 402x%i covers the screen and doesn't scroll", async (at, height) => {
+    await openWaitlist(at, { width: 402, height });
+    await expect.poll(fit).toEqual({ left: 0, top: 0, width: across(), height, scrolls: false });
+  });
+
+  test("on a desktop it's a centred box", async () => {
+    await openWaitlist("/#waitlist", { width: 1280, height: 900 });
+    const { left, top, width, height } = fit();
+    expect(width).toBeLessThan(640);
+    expect(height).toBeLessThan(900);
+    expect(left).toBeCloseTo((across() - width) / 2, 0);
+    expect(top).toBeCloseTo((900 - height) / 2, 0);
+  });
+});
+
 describe("the waitlist form", () => {
   test("joining sends what was typed with the page, the empty honeypot and the time on the page, then thanks politely", async () => {
     fixClock();

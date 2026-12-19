@@ -42,7 +42,8 @@ import {
  * plain chips unless `tagsReadOnly` is false; tagging is the ⋯'s Manage tags, and
  * last the assignee (`TodoAssignee`: the member's avatar, named for them) at the
  * row's bottom right, the shared row end (`RowEnd`) as on the Planner's event
- * cards, with no author avatar. A parent shows "n of m done" (its tick waits
+ * cards, with no author avatar. A claim control or "Unassigned", wider than an
+ * avatar, shares the row's last text line there, or wraps below it. A parent shows "n of m done" (its tick waits
  * on open subtasks); a listed subtask "Part of <parent>".
  * The `context` look is an ancestor shown only to place a
  * branch: dimmed, no tick, still a link to its page. A tree (`TodoTree`)
@@ -324,17 +325,51 @@ export function TodoRow({
     );
   }
 
-  const chips = tags("mt-1");
   const rowAction = action?.(todo);
   const badge = <TodoAssignee assignee={assignee} imageOf={imageOf} />;
   // A done todo nobody had: "Unassigned" says nothing there, so no line at all (B-2471).
   const showsWho = !(todo.doneAt && assignee.type === "none");
   // A lone avatar (an assignee, and no claim control: "I'll take it" or my
   // claim's chip) sits under the ⋯ beside the text, as on the timeline's rows
-  // (`ENTRY_GRID`), so it adds height only when the text is shorter. A claim
-  // control or "Unassigned" is wider: its own line under the row, as before.
+  // (`ENTRY_GRID`), so it adds height only when the text is shorter.
   const lone =
     assignee.type !== "none" && !(onTick && !context && !todo.doneAt && isOwnTodoClaim(todo, group.userId));
+  // A claim control or "Unassigned" is wider: it shares the last text line,
+  // which then runs on under the ⋯, so the title keeps its width. A step's
+  // sits under its own text instead.
+  const joins = !lone && !step && showsWho;
+  // The lines under the title, in order, each with its gap above it. The due
+  // line is always there (empty with nothing to say), so there's always a last one.
+  const lines: { key: string; gap: string; node: ReactNode }[] = [
+    {
+      key: "due",
+      gap: "mt-0.5",
+      node: (
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+          {line && (
+            <span className={state === "overdue" ? "text-error-ink" : "text-muted"} data-todo-due>
+              {line}
+            </span>
+          )}
+          <TodoRepeatMark todo={todo} className="text-muted" />
+          <TodoProgressMark progress={progress} className="text-muted" />
+          <ViaTag via={todo.via} />
+        </div>
+      ),
+    },
+  ];
+  // A step's claim, or "Unassigned", under its own text, so it reads as the step's.
+  if (step && !lone && showsWho) lines.push({ key: "who", gap: "mt-1", node: withClaim(badge, true) });
+  if (footer) lines.push({ key: "footer", gap: "", node: footer });
+  if (parent)
+    lines.push({
+      key: "partOf",
+      gap: "mt-0.5",
+      node: <TodoPartOf groupId={group.id} parent={parent} className="text-muted block text-sm" />,
+    });
+  if (tagsOf?.(todo.id)?.length || !(context || tagsReadOnly))
+    lines.push({ key: "tags", gap: "mt-1", node: tags("") });
+  const last = joins ? lines.pop() : undefined;
   return (
     <li {...data} className={guide.li}>
       <div
@@ -361,27 +396,18 @@ export function TodoRow({
                 {titleText}
               </Link>,
             )}
-            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
-              {line && (
-                <span className={state === "overdue" ? "text-error-ink" : "text-muted"} data-todo-due>
-                  {line}
-                </span>
-              )}
-              <TodoRepeatMark todo={todo} className="text-muted" />
-              <TodoProgressMark progress={progress} className="text-muted" />
-              <ViaTag via={todo.via} />
-            </div>
-            {/* A step's claim, or "Unassigned", under its own text, so it reads as the step's. */}
-            {step && !lone && showsWho && <div className="mt-1">{withClaim(badge, true)}</div>}
-            {footer}
-            <TodoPartOf groupId={group.id} parent={parent} className="text-muted mt-0.5 block text-sm" />
-            {chips}
+            {lines.map(({ key, gap, node }) => (
+              <div key={key} className={gap}>
+                {node}
+              </div>
+            ))}
           </div>
           {!context && (group.canWrite || rowAction) && (
             // `-my-1` keeps it to the title's line; `-me-2`, as the entries' ⋯
             // (`EntryAside`): its dots as far from the right edge as the tick from the left.
             <div
-              className="col-start-3 row-start-1 -my-1 -me-2 flex shrink-0 items-start justify-end gap-1"
+              // Over a claim control it keeps a lone avatar's 10px clear (6px here, 4px above that line).
+              className={`col-start-3 row-start-1 -my-1 -me-2 flex shrink-0 items-start justify-end gap-1 ${joins ? "pb-1.5" : ""}`}
               data-todo-actions=""
             >
               {rowAction}
@@ -397,9 +423,14 @@ export function TodoRow({
           )}
           {/* The row's bottom right, under the ⋯: who has it, beside the text. */}
           {lone && <RowEnd className="col-start-3 row-start-2 -me-2 self-end">{withClaim(badge)}</RowEnd>}
+          {/* The last text line and the claim, or "Unassigned": level at the bottom, the claim below when both don't fit. */}
+          {joins && (
+            <div className="col-span-2 col-start-2 row-start-2 mt-1 -me-2 flex min-w-0 flex-wrap items-end gap-x-2 gap-y-1">
+              <div className="max-w-[calc(100%-0.5rem)] min-w-0">{last?.node}</div>
+              <RowEnd className="ms-auto max-w-full">{withClaim(badge)}</RowEnd>
+            </div>
+          )}
         </div>
-        {/* The claim, or "Unassigned", on a line of its own under the row. */}
-        {!lone && !step && showsWho && <RowEnd className="mt-1 -me-2 ps-9">{withClaim(badge)}</RowEnd>}
       </div>
       {steps}
     </li>

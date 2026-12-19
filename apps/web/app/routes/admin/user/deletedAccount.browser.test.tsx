@@ -12,7 +12,14 @@ import { recordsDeletedMessage } from "../accountDeletion";
 import { adminTime } from "../accountDisplay";
 import { openAdmin, postedForms } from "../adminWorld";
 import * as audit from "../audit/route";
-import { DELETE_RECORDS_COPY, DELETE_RECORDS_TERMS, DELETE_RECORDS_WORD } from "./accountActions";
+import {
+  DELETE_RECORDS_COPY,
+  DELETE_RECORDS_TERMS,
+  DELETE_RECORDS_WORD,
+  NO_RECORDS,
+  RECORDS_FAILED,
+  recordsToDeleteText,
+} from "./accountActions";
 import { loadAccountPage } from "./accountPage";
 import * as user from "./route";
 import { runAccountAction } from "./runAccountAction";
@@ -25,7 +32,7 @@ const ID = "5a7d0c00-cccc-4000-8000-000000000009";
 const DELETED_AT = "2027-06-02T18:30:00.000Z";
 const COUNTS = { entries: 12, todos: 3, emptied: 1 };
 
-const openDeleted = async (answer: (form: FormData) => unknown) => {
+const openDeleted = async (answer: (form: FormData) => unknown, losses?: () => unknown) => {
   const posted = postedForms(answer);
   const device = await openAdmin({
     routes: {
@@ -35,6 +42,7 @@ const openDeleted = async (answer: (form: FormData) => unknown) => {
       actionResult: posted.actionResult,
     },
     url: `/admin/users/${ID}`,
+    api: losses ? { "admin.users.recordsToDelete": losses } : {},
   });
   return { screen: device.screen, posts: posted.posts };
 };
@@ -90,6 +98,33 @@ describe("a deleted account's page", () => {
     await userEvent.fill(word(), DELETE_RECORDS_WORD);
     await userEvent.click(confirm());
     await expect.poll(() => posts).toEqual([post, { ...post, reason: "Once more" }]);
+  });
+
+  test("each opening counts again what each group would lose: none left says so, and a failure leaves the confirm usable", async () => {
+    const loss = adminFx.groupLoss({ isMember: false });
+    const answers: unknown[] = [[loss], [], new Response(null, { status: 500 })];
+    const { posts } = await openDeleted(
+      () => ({ ok: true, message: "" }),
+      () => answers.shift(),
+    );
+    expect(answers).toHaveLength(3);
+    const cancel = async () => {
+      await userEvent.click(dialog().getByRole("button", { name: "Cancel" }));
+      await expect.poll(openDialog).toBeNull();
+    };
+    await open();
+    await expect.element(dialog().getByText(recordsToDeleteText(loss))).toBeVisible();
+    await expect.element(dialog().getByText(/Maya Lindqvist \(maya\.lindqvist@example\.com\)/)).toBeVisible();
+    await cancel();
+    await open();
+    await expect.element(dialog().getByText(NO_RECORDS)).toBeVisible();
+    await cancel();
+    await open();
+    await expect.element(dialog().getByText(RECORDS_FAILED)).toBeVisible();
+    await userEvent.fill(reason(), "Wrote in");
+    await userEvent.fill(word(), DELETE_RECORDS_WORD);
+    await userEvent.click(confirm());
+    await expect.poll(() => posts).toHaveLength(1);
   });
 
   test("a refusal stays in the dialog", async () => {

@@ -98,10 +98,11 @@ Staging only:
 
 ### Vercel only
 
-| Name                | Value                                                                              |
-| ------------------- | ---------------------------------------------------------------------------------- |
-| `APP_ENV`           | `staging` or `production` (GitHub derives it from the branch, Vercel needs it set) |
-| `DATABASE_MAX_POOL` | optional, e.g. `5`: each function instance has its own pool (the default is 10)    |
+| Name                    | Value                                                                                                                                                                         |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `APP_ENV`               | `staging` or `production` (GitHub derives it from the branch, Vercel needs it set)                                                                                            |
+| `DATABASE_MAX_POOL`     | optional, e.g. `5`: each function instance has its own pool (the default is 10)                                                                                               |
+| `OPENAI_APPS_CHALLENGE` | the code from OpenAI's plugin dashboard, not a secret: production only and only in Vercel, redeploy after setting it; unset, `/.well-known/openai-apps-challenge` answers 404 |
 
 - **Build-time values must not be Vercel "sensitive" variables.** `vercel pull` leaves sensitive values empty, and the build reads `APP_ENV`, `APP_URL` and `VITE_POWERSYNC_URL` (prerendered pages and the client bundle). Mark the real secrets sensitive; leave those plain.
 - Never set in Vercel: `FIRST_ACCOUNT_EMAIL` (GitHub only, set for the [first account](#7-first-deploy-staff-seed) and deleted after), `MIGRATIONS_DATABASE_URL`, `SEED_USER_PASSWORD`, `VERCEL_TOKEN`, `POWERSYNC_ADMIN_TOKEN`.
@@ -275,7 +276,7 @@ The demo (`demo.caretook.com`, `APP_ENV=demo`) runs `main`'s code with its own d
 6. **Deploying.** GitHub → Actions → **Deploy** → Run workflow → _Use workflow from_: `main` (the form starts on `staging`, the default branch, which the guard refuses) → environment `demo` → Run workflow. The other manual Actions on `demo` (steps 7, 8 and 10) run from `main` too: the branch rule refuses the rest.
 7. **First reset.** The demo database starts empty: run **Reset staging or demo** (`reset-staging.yml`) with environment `demo` and `demo` typed to confirm. It seeds the demo part (the fake users and the two groups), so the first seed of a new demo database is its first reset.
 8. **Staff.** Sign in on the demo with your address, then run **Grant staff** (`admin-grant.yml`) with environment `demo`, your email and role `admin`. Staff accounts survive every reset and aren't made owners of the template groups.
-9. **The waitlist secret (optional).** Make `DEMO_WAITLIST_SECRET` (`openssl rand -base64 32`) and set the same value where `HEALTH_SECRET`'s rows say runtime secrets go (Vercel's Production environment and the demo's project) and in GitHub's `production` and `demo` environments, then redeploy both. Unset, the demo's "Join the beta" box sends nothing.
+9. **The waitlist secret (optional).** Make `DEMO_WAITLIST_SECRET` (`openssl rand -base64 32`) and set the same value where `HEALTH_SECRET`'s rows say runtime secrets go (Vercel's Production environment and the demo's project) and in GitHub's `production` and `demo` environments, then redeploy both. Unset, the demo's "Ask to join" box sends nothing.
 10. **Resetting later.** Run **Reset staging or demo** with `demo` whenever you like. It deletes every account except staff, every group and the stored files, then seeds again. Problem reports stay (`/admin/reports`), from "Removed demo visitor"; each visitor's demo and account goes, and they get a new one by entering their address again. **Rotate JWT keys** (`rotate-jwks.yml`) offers `demo` too; **Database access** doesn't.
 
 ### The demo's branch rule

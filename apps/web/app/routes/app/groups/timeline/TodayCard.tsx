@@ -1,11 +1,11 @@
-import type { UnitChoices } from "@caretook/data/schema";
+import type { UnitChoices, VitalReading } from "@caretook/data/schema";
 import type { LatestVital } from "~/lib/core/rpc";
 import type { TodaySummary } from "./todayStatus";
 import type { TimelineData } from "./useTimelineData";
 
 import { labelWords, timelineToday } from "@caretook/data/i18n";
 import { vital as vitalLabels } from "@caretook/data/labels/vitals";
-import { formatReading } from "@caretook/data/schema";
+import { readingParts, VITAL_TYPES } from "@caretook/data/schema";
 import { CalendarClock, ListTodo } from "lucide-react";
 import { Link } from "react-router";
 import { RepeatMark } from "~/components/entry";
@@ -55,13 +55,28 @@ function SummaryLine({ summary: { overdue, soon, rest } }: { summary: TodaySumma
 }
 
 /**
+ * A reading with its unit much smaller, so it and its age fit one line of half a phone (B-2914). Only here: every
+ * other place shows `formatReading`'s text, the same words in the same order. In rem, so it grows with large text.
+ */
+function Reading({ reading, units }: { reading: VitalReading; units: UnitChoices }) {
+  const { before, unit, after } = readingParts(reading, units, useWords());
+  return (
+    <>
+      {before}
+      {unit && <span className="text-muted text-[0.625rem] font-normal">{unit}</span>}
+      {after}
+    </>
+  );
+}
+
+/**
  * The Today card (B-169), above the full timeline: one row each for the
  * latest vitals, the next appointment, your next role and the roles still
  * needed this week (`TodayRoleRows`), the medications due and the todos
  * overdue (or due today), each hidden when it has nothing, each tinted by its
  * status (`todayStatus`) and ending in "See all ›" to its full view (the
- * vitals row instead shows all its readings in place when they don't fit,
- * B-186). Its header collapses it to one line ("3 overdue · 2 due soon · BP
+ * vitals row instead shows every latest reading, two to a row, in
+ * `VITAL_TYPES` order). Its header collapses it to one line ("3 overdue · 2 due soon · BP
  * 130/85 mmHg · 1 event"): collapsed on every load, a tap opening it for the
  * page view, its rows sliding open and shut (`Collapse`, the chevron turning,
  * like a day's summary). Viewers see it too (without Given all). The whole card hides
@@ -89,6 +104,9 @@ export function TodayCard({
   const today = useTodayCard({ groupId, latestVitals, next, units });
   if (today.empty) return null;
   const { collapsed, status, todos } = today;
+  const vitals = [...today.vitals].sort(
+    (a, b) => VITAL_TYPES.indexOf(a.reading.type) - VITAL_TYPES.indexOf(b.reading.type),
+  );
   const nextTitle = (entry: Parameters<typeof nextEventTitle>[0]) => nextEventTitle(entry, now);
   const nextText = nextStripText(next, now, {}, nextTitle);
   const todo = todos.strip && { ...todoStripText(todos.strip, words), strip: todos.strip };
@@ -116,30 +134,28 @@ export function TodayCard({
       </h2>
       <Collapse open={!collapsed} id="today-card-rows">
         <ul className="divide-base-300 border-base-300 divide-y border-t">
-          {today.vitals.length > 0 && (
-            <TodayRow
-              row="vitals"
-              status={status.vitals}
-              Icon={VitalsIcon}
-              iconClass="text-secondary"
-              expandable
-            >
+          {vitals.length > 0 && (
+            <TodayRow row="vitals" status={status.vitals} Icon={VitalsIcon} iconClass="text-secondary">
               <span className="sr-only">{t("card.latestVitals")} </span>
-              {today.vitals.map(({ reading, occurredAt }, i) => (
-                <span
-                  key={reading.type}
-                  title={labelWords({ vital: vitalLabels }, reading.type, words)}
-                  data-vital={reading.type}
-                >
-                  {i > 0 && <span className="text-faint"> · </span>}
-                  <span className="font-semibold tabular-nums">
-                    {formatReading(reading, units, words)}
-                  </span>{" "}
-                  <time dateTime={occurredAt} className="text-faint text-xs">
-                    {format.ago(occurredAt)}
-                  </time>
-                </span>
-              ))}
+              {/* Values don't break, so a screen too narrow for two of them side by side gets one column, and a
+                  long value takes room from its neighbour's column instead of running into it. */}
+              <div className="grid gap-x-3 gap-y-1 min-[360px]:grid-cols-[repeat(2,minmax(min-content,1fr))]">
+                {vitals.map(({ reading, occurredAt }) => (
+                  <div
+                    key={reading.type}
+                    title={labelWords({ vital: vitalLabels }, reading.type, words)}
+                    data-vital={reading.type}
+                  >
+                    <span className="font-semibold whitespace-nowrap tabular-nums">
+                      <Reading reading={reading} units={units} />
+                    </span>{" "}
+                    <time dateTime={occurredAt} className="text-faint inline-block text-xs">
+                      <span className="sr-only">{format.ago(occurredAt)}</span>
+                      <span aria-hidden="true">{format.age(occurredAt)}</span>
+                    </time>
+                  </div>
+                ))}
+              </div>
             </TodayRow>
           )}
           {next.next && nextText && (

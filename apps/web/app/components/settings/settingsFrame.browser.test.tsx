@@ -2,8 +2,11 @@ import type { DeviceRoute } from "../../../test/device";
 
 import { useLayoutEffect } from "react";
 import { Link, useNavigate } from "react-router";
-import { describe, expect, test } from "vitest";
+import { frame as frameText } from "@caretook/data/i18n";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import { HELP_SITE } from "~/lib/app-shell/helpSite";
+import { textOf } from "~/lib/i18n/text";
 import * as account from "~/routes/app/settings/account/route";
 import * as settingsIndex from "~/routes/app/settings/index/route";
 import * as settingsLayout from "~/routes/app/settings/layout/route";
@@ -178,4 +181,54 @@ test("account settings at 1280: the index opens the first subpage beside the sid
   expect(current()).toEqual([`${second[0]}=page`]);
   expect(shown(nav())).toBe(true);
   expect(shown(backLink(index, heading))).toBe(false);
+});
+
+describe("Help, the row that leaves the app", () => {
+  afterEach(() => vi.restoreAllMocks());
+  const rows = () => [...nav().querySelectorAll<HTMLAnchorElement>("li a")];
+  const help = () => nav().querySelector<HTMLAnchorElement>('[data-settings-outside="help"]')!;
+
+  test("at 320: last in the list, at least 44px tall, nothing overflowing; it opens the help site outside the app, and offline says it needs a connection and opens nothing", async () => {
+    const device = await openFrame(FRAMES[0]!, 320);
+    await found(help);
+    expect(rows().at(-1)).toBe(help());
+    expect(help().getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(320);
+    expect(new URL(help().href).origin).toBe(HELP_SITE);
+    expect(help().target).toBe("_blank");
+    expect(help().rel).toBe("noreferrer");
+
+    // Whether each press would open, noted after the row's own handler; no tab opens in the test.
+    const opens: boolean[] = [];
+    const note = (event: MouseEvent) => {
+      opens.push(!event.defaultPrevented);
+      event.preventDefault();
+    };
+    window.addEventListener("click", note);
+    try {
+      const online = vi.spyOn(Navigator.prototype, "onLine", "get").mockReturnValue(true);
+      await userEvent.click(help());
+      expect(opens).toEqual([true]);
+      online.mockReturnValue(false);
+      await userEvent.click(help());
+      expect(opens).toEqual([true, false]);
+      await expect.element(page.getByText(textOf(frameText)("helpOffline"))).toBeVisible();
+    } finally {
+      window.removeEventListener("click", note);
+    }
+    expect(device.location()).toBe("/app/settings");
+  });
+
+  test("at 1280: last in the side nav and never current, the first subpage open", async () => {
+    const device = await openFrame(FRAMES[0]!, 1280);
+    await expect.poll(device.location).toBe(ACCOUNT_SETTINGS[0]!.path);
+    expect(rows().at(-1)).toBe(help());
+    expect(help().hasAttribute("aria-current")).toBe(false);
+  });
+
+  test("a group's settings have none", async () => {
+    await openFrame(FRAMES[1]!);
+    await found(() => rows()[0]);
+    expect(nav().querySelector("[data-settings-outside]")).toBeNull();
+  });
 });

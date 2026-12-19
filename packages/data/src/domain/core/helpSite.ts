@@ -1,0 +1,15 @@
+/** The help site (`apps/docs`): the live one from every deployment. */
+export const HELP_SITE = "https://help.caretook.com";
+
+/**
+ * The help site's pages the app and its emails link to: the only place either
+ * gets a help address from. An email already sent keeps its address, so one
+ * here never changes without a redirect.
+ */
+export const HELP_PAGES = {
+  home: "/",
+  jot: "/jot/start/",
+  setup: "/start/setup/",
+  invite: "/start/invite/",
+  invited: "/start/invited/",
+} as const;

@@ -299,6 +299,7 @@ describe("TabNav", () => {
       // A key press makes a focused tab :focus-visible; a tapped page tab isn't
       // focused, a tapped form tab is (focus stays in its form) but draws no ring.
       await userEvent.keyboard("{Shift}");
+      expect(kind === "TabNav" ? bar().querySelector(":focus-visible") : null).toBeNull();
       expect(getComputedStyle(currentIn(bar())).outlineStyle).toBe("none");
       (page.getByRole("button", { name: "Before" }).element() as HTMLElement).focus();
       await userEvent.tab();

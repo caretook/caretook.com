@@ -1,5 +1,5 @@
 // The provider directory's shared pieces (the list, the provider page, the setup pages, search and a medication's page).
-export { ACTION_ICONS, actionLinkProps, ContactActions } from "./ContactActions";
+export { ACTION_ICONS, actionLinkProps, BUTTON_ICONS, ContactActions } from "./ContactActions";
 export { ContactDetails } from "./ContactDetails";
 export { PROVIDER_TYPE_ICONS, ProviderTypeIcon } from "./ProviderTypeIcon";
 export { ProviderPickerField } from "./ProviderPickerField";

@@ -334,6 +334,9 @@ export const MODEL_ERRORS = {
   "groupDirectoryModel:owners": {
     message: "Failed to list the care groups' owners",
   },
+  "groupDirectoryModel:list": {
+    message: "Failed to look up the care groups",
+  },
   "groupDirectoryModel:get": {
     message: "Failed to look up the care group",
   },

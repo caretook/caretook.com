@@ -6,6 +6,7 @@ import { ASSIGNABLE_ROLE_NAMES } from "@caretook/data/schema";
 import { formString } from "../../../lib/core/form";
 import { accountDeletedMessage, recordsDeletedMessage } from "../accountDeletion";
 import { staffRoleLabel } from "../accountDisplay";
+import { countText } from "../groupDisplay";
 
 // The account actions beyond the help ones: disable,
 // re-enable, a two-factor reset, the staff role, deletion, and deleting a deleted
@@ -181,6 +182,21 @@ export const RECORDS_NOTES = [
   "An event series that stays goes on making visits.",
   "Medication and condition changes stay.",
 ] as const;
+
+/** What staff read when the person has no records in any group. */
+export const NO_RECORDS = "They have no entries or todos to delete in any care group.";
+
+/** What staff read when the counts didn't load: they can still delete. */
+export const RECORDS_FAILED = "The counts couldn't be loaded. You can still delete.";
+
+/**
+ * What one group would lose. The todos are the most that would go: one with
+ * another member's subtask under it stays, emptied.
+ */
+export const recordsToDeleteText = ({ entries, todos }: { entries: number; todos: number }) =>
+  !entries && !todos
+    ? "No entries or todos of theirs"
+    : `${countText(entries, "entry", "entries")}, ${todos ? "up to " : ""}${countText(todos, "todo", "todos")}`;
 
 /** What deleting a deleted account's records takes and leaves. */
 export const DELETE_RECORDS_TERMS: DeletionTerms = {

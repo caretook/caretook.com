@@ -105,7 +105,7 @@ describe("an easy role", () => {
     expect(page.getByRole("button", { name: /switch care group$/ }).elements()).toHaveLength(0);
     expect(document.querySelector('body header [data-region="search"]')).not.toBeNull();
     await userEvent.click(userButton());
-    await expect.poll(menuItems).toEqual(["Settings", "Report a problem", "Sign out"]);
+    await expect.poll(menuItems).toEqual(["Settings", "Help", "Report a problem", "Sign out"]);
     await userEvent.click(page.getByRole("menuitem", { name: "Settings" }));
     await expect.poll(device.location).toMatch(/^\/app\/settings/);
   });
@@ -135,7 +135,9 @@ describe("an easy role", () => {
     });
     await waitUntil(isEasy, "the easy view");
     await userEvent.click(userButton());
-    await expect.poll(menuItems).toEqual(["Settings", "Report a problem", "Your care groups", "Sign out"]);
+    await expect
+      .poll(menuItems)
+      .toEqual(["Settings", "Help", "Report a problem", "Your care groups", "Sign out"]);
     await userEvent.click(page.getByRole("menuitem", { name: "Your care groups" }));
     await expect.poll(device.location).toBe("/app?groups=1");
     await expect.element(page.getByRole("heading", { name: "Your care groups" })).toBeVisible();
@@ -157,23 +159,11 @@ describe("an Easy helper's timeline", () => {
   const actions = (li: Element) => li.querySelector<HTMLButtonElement>('button[aria-label^="Actions"]');
   const rowWith = (text: string) => rows().find((li) => li.textContent?.includes(text));
 
-  test("logs through the box and the tiles, with no Full app", async () => {
-    const device = await open({ fixtures: [SAM, mine, sams] });
-    await waitUntil(isEasy, "the easy view");
-    await waitUntil(() => !!document.querySelector("[data-easy-tiles]"), "the tiles");
-    expect(page.getByRole("button", { name: "Full app" }).elements()).toHaveLength(0);
-
-    await userEvent.fill(page.getByRole("textbox", { name: "What happened?" }), "Walked to the mailbox");
-    await waitUntil(() => !!document.querySelector("[data-quick-card]"), "the card");
-    await userEvent.click(page.getByRole("button", { name: "Save" }));
-    await expect
-      .poll(async () => (await device.queued()).filter((op) => op.type === "timeline_entry").length)
-      .toBe(1);
-  });
-
-  test("gets a ⋯ menu on their own row and only Copy link on another member's; Edit opens their own's sheet; Delete removes it", async () => {
+  test("gets a ⋯ menu on their own row and only Copy link on another member's; Edit opens their own's sheet; Delete removes it; logs through the box and the tiles, with no Full app", async () => {
     const device = await open({ fixtures: [SAM, mine, sams] });
     await waitUntil(() => isEasy() && rows().length === 2, "the rows");
+    await waitUntil(() => !!document.querySelector("[data-easy-tiles]"), "the tiles");
+    expect(page.getByRole("button", { name: "Full app" }).elements()).toHaveLength(0);
     expect(rowWith("Cough")?.querySelector("a[href*='/edit']")).toBeNull();
     await userEvent.click(await found(() => actions(rowWith("Cough")!)));
     await expect.poll(menuItems).toEqual(["Copy link"]);
@@ -193,6 +183,16 @@ describe("an Easy helper's timeline", () => {
     await expect
       .poll(async () => (await device.queued()).map((w) => [w.op, w.id, !!w.data?.deleted_at]))
       .toEqual([["PATCH", mine.id, true]]);
+
+    await userEvent.fill(page.getByRole("textbox", { name: "What happened?" }), "Walked to the mailbox");
+    await waitUntil(() => !!document.querySelector("[data-quick-card]"), "the card");
+    await userEvent.click(page.getByRole("button", { name: "Save" }));
+    await expect
+      .poll(
+        async () =>
+          (await device.queued()).filter((op) => op.type === "timeline_entry" && op.op === "PUT").length,
+      )
+      .toBe(1);
   });
 
   test("another member's edit sheet, typed in, goes back to the timeline", async () => {

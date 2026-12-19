@@ -12,7 +12,7 @@ import {
   staffDeleteAccountZSchema,
 } from "../db/schema";
 import { isError, newError } from "../errors";
-import { userModel } from "../models";
+import { groupDirectoryModel, userModel } from "../models";
 import * as accountDeletionService from "./accountDeletionService";
 import * as adminAuditService from "./adminAuditService";
 import { invalid } from "./invalid";
@@ -23,6 +23,7 @@ import { auditActorId, staffRefusal } from "./staffAccess";
 // Staff deletion (`users.delete`): an account, with or without the records its
 // person added, and the records alone once the account is gone. One audited
 // transaction each, with a reason: a returned error undoes all of it.
+// `recordsToDelete` says beforehand what each group would lose.
 
 /**
  * Run `fn` in a transaction, again if a deadlock undid it (a tick or a
@@ -136,4 +137,41 @@ export const deletedAt = async (ctx: ServiceContext, { userId }: { userId: strin
   const deletion = await deletionOf(userId, ctx.tx);
   if (isError(deletion)) return deletion;
   return deletion?.at ?? null;
+};
+
+/**
+ * Admins (`users.delete`): what deleting `userId`'s records would take from
+ * each group they're in, or have left with records there: how many entries
+ * and, at most, todos; its other members; the owners to contact, never
+ * `userId`; and whether the group goes whole with the account (`goesWhole`).
+ * Works for a deleted account too. Counts and names only: it locks and
+ * writes nothing, and like the groups list isn't audited.
+ */
+export const recordsToDelete = async (ctx: ServiceContext, { userId }: { userId: string }) => {
+  const refused = staffRefusal(ctx, "users.delete");
+  if (refused) return refused;
+  return withTransaction(async (tx) => {
+    const own = await accountDeletionService.standings(userId, tx);
+    if (isError(own)) return own;
+    const counts = await recordsDeletionService.countRecordsOf(tx, { userId });
+    if (isError(counts)) return counts;
+    const standing = new Map(own.map((group) => [group.groupId, group]));
+    const groups = await groupDirectoryModel.listByIds(
+      [...new Set([...standing.keys(), ...counts.keys()])],
+      tx,
+    );
+    if (isError(groups)) return groups;
+    return groups.map(({ memberCount, owners, ...group }) => {
+      const mine = standing.get(group.id);
+      return {
+        ...group,
+        isMember: !!mine,
+        goesWhole: !!mine && !mine.shared,
+        entries: counts.get(group.id)?.entries ?? 0,
+        todos: counts.get(group.id)?.todos ?? 0,
+        otherMembers: memberCount - (mine ? 1 : 0),
+        owners: owners.filter((owner) => owner.id !== userId),
+      };
+    });
+  }, ctx);
 };

@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   actionPreview,
   formatReading,
+  readingParts,
   UNIT_LABEL,
   VITALS,
   vitalNumber,
@@ -53,6 +54,32 @@ describe("a reading, in English and Spanish", () => {
   ];
   it.each(cases)("%j", (reading, units, english, spanish) => {
     expect(both((w) => formatReading(reading, units, w))).toEqual([english, spanish]);
+  });
+
+  const parts: [VitalReading, UnitChoices, [string, string], [string, string]][] = [
+    [
+      { type: "bloodPressure", systolic: 128, diastolic: 82 },
+      US,
+      ["BP 128/82 ", "mmHg"],
+      ["PA 128/82 ", "mmHg"],
+    ],
+    [{ type: "spo2", value: 97 }, US, ["SpO₂ 97", "%"], ["SpO₂ 97", "%"]],
+    [{ type: "respiratoryRate", value: 18 }, US, ["Resp 18", "/min"], ["Resp. 18", "/min"]],
+    [{ type: "bloodGlucose", value: 100 }, METRIC, ["Glucose 5.6 ", "mmol/L"], ["Glucosa 5.6 ", "mmol/L"]],
+    [{ type: "bowelMovement", bristol: 4 }, US, ["BM type 4", ""], ["Evac. tipo 4", ""]],
+    [{ type: "urineOutput", value: null }, US, ["Urine (not measured)", ""], ["Orina (sin medir)", ""]],
+  ];
+  it.each(parts)("sets the unit apart: %j", (reading, units, english, spanish) => {
+    const split = ([before, unit]: [string, string]) => ({ before, unit, after: "" });
+    expect(both((w) => readingParts(reading, units, w))).toEqual([split(english), split(spanish)]);
+  });
+
+  it("keeps a language's own order, with words past the unit", () => {
+    const t = (_key: string, { vital, value }: { vital: string; value: string }) => `${value} (${vital})`;
+    const valueFirst = { ...ENGLISH, of: () => t } as unknown as typeof ENGLISH;
+    const reading = { type: "heartRate", value: 71 } as const;
+    expect(readingParts(reading, US, valueFirst)).toEqual({ before: "71 ", unit: "bpm", after: " (HR)" });
+    expect(formatReading(reading, US, valueFirst)).toBe("71 bpm (HR)");
   });
 
   it("keeps the unit chosen and writes the decimal as the locale does", () => {

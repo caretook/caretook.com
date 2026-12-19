@@ -43,7 +43,7 @@ import {
 } from "@caretook/data";
 import { z } from "zod";
 import { entryPath, linkTo, passLogPath, profilePath, todoPath } from "../links";
-import { defineTool, WRITE_ANNOTATIONS } from "../registry";
+import { defineTool, OVERWRITE_ANNOTATIONS, WRITE_ANNOTATIONS } from "../registry";
 import { asNeededRoundNotices, doseWarningNotices } from "./doseWarnings";
 import { asMember, loadGroup, loadMembers } from "./shared";
 import type { Weekday } from "@caretook/data/domain";
@@ -69,12 +69,12 @@ import { entryKind } from "@caretook/data/labels/timeline";
 // people do that in the app. The edits only add to a note's
 // or event's text, or change its title or time, and don't set `via`.
 
-const when = z.iso
+export const when = z.iso
   .datetime({ offset: true })
   .optional()
   .describe("When it happened (ISO 8601 with an offset, best in the recipient's time zone). Default: now.");
 
-const shapeOf = <S extends z.ZodRawShape & { type: unknown }>(schema: { shape: S }) => {
+export const shapeOf = <S extends z.ZodRawShape & { type: unknown }>(schema: { shape: S }) => {
   const { type: _type, ...rest } = schema.shape;
   return rest;
 };
@@ -84,7 +84,7 @@ const shapeOf = <S extends z.ZodRawShape & { type: unknown }>(schema: { shape: S
  * canonical). Read in the caller's transaction when it has one (an import's),
  * so a record doesn't take a second connection.
  */
-const unitsOf = async (ctx: ToolContext) => {
+export const unitsOf = async (ctx: ToolContext) => {
   const me = await userModel.getWholeById(ctx.authUser.id, {
     authUser: SYSTEM_USER,
     ...(ctx.tx ? { tx: ctx.tx } : {}),
@@ -107,7 +107,7 @@ const futureNoteRefusal = (kind: string) =>
   });
 
 /** A service's "Can't be in the future" (never an event's) in the connector's words. */
-const withNoteRefusal = <T>(res: T | AppError, kind = "note"): T | AppError => {
+export const withNoteRefusal = <T>(res: T | AppError, kind = "note"): T | AppError => {
   if (!isError(res)) return res;
   const issues = (res.meta as { issues?: { message?: string }[] } | undefined)?.issues;
   return issues?.some((i) => i.message === FUTURE_DATE_MESSAGE) ? futureNoteRefusal(kind) : res;
@@ -206,6 +206,7 @@ const carryOut = async (
             }),
           }
         : { entryIds: ids }),
+      ...(res.alreadyLogged.length ? { alreadyThere: true } : {}),
       url,
       via: ctx.clientName,
     },
@@ -273,7 +274,7 @@ const medicationNames = (ctx: ToolContext, medicationId: string) => async () => 
 export const logDose = defineTool({
   name: "log_dose",
   title: "Log a medication dose",
-  description: `Record one dose of a current medication as ${DOSE_STATUSES.join(", ")}, with an optional amount ("1 tablet") and note. Use a medication's id from the medication list. A dose near a scheduled time counts for that slot: repeating the same status, amount and note adds nothing, while a different amount or note records a separate dose. A given dose is still logged when its slot was already given, its as-needed maximum for the day is reached or its least gap hasn't passed; the answer says so on the line after the first (and in warnings): tell the member. To mark a whole med time given, use give_pass instead. Ask the member before calling.`,
+  description: `Record one dose of a current medication, or an old dose of a stopped one, as ${DOSE_STATUSES.join(", ")}, with an optional amount ("1 tablet") and note. Use a medication's id from the medication list. A stopped medication takes doses up to the day it stopped, or any past day when that isn't known. A dose near a scheduled time counts for that slot: repeating the same status, amount and note adds nothing, while a different amount or note records a separate dose. A given dose is still logged when its slot was already given, its as-needed maximum for the day is reached or its least gap hasn't passed; the answer says so on the line after the first (and in warnings): tell the member. To mark a whole med time given, use give_pass instead. Ask the member before calling.`,
   scope: "readWrite",
   input: z.object({
     ...shapeOf(logDoseActionZSchema),
@@ -616,7 +617,7 @@ export const updateEntry = defineTool({
       "The new time (ISO 8601 with an offset, best in the recipient's time zone). All day: the start of that day.",
     ),
   }),
-  annotations: WRITE_ANNOTATIONS,
+  annotations: OVERWRITE_ANNOTATIONS,
   handler: (input, ctx) =>
     carryOutEdit(ctx, { type: "updateEntry", ...input }, "Updated", (before, after, loaded) => {
       if (!before) return null;
@@ -685,11 +686,14 @@ export const addCondition = defineTool({
   name: "add_condition",
   title: "Add a condition",
   description:
-    "Add an active condition to the care recipient's profile: a name (\"Type 2 diabetes\"), optionally since which year (and month), a short note and the provider who diagnosed it (an id from the provider directory; a lab can't be the one who diagnosed it). It also clears \"no known conditions\" and adds a line to the timeline. Check recipient_profile first so you don't add one that's already there. Ask the member before calling.",
+    "Add a condition to the care recipient's profile, active or already resolved: a name (\"Type 2 diabetes\"), optionally since which year (and month), a short note and the provider who diagnosed it (an id from the provider directory; a lab can't be the one who diagnosed it). It also clears \"no known conditions\" and adds a line to the timeline. Check recipient_profile first so you don't add one that's already there. Ask the member before calling.",
   scope: "readWrite",
   input: z.object({
     ...shapeOf(addConditionActionZSchema),
     name: addConditionActionZSchema.shape.name.describe("The condition, in plain words."),
+    status: addConditionActionZSchema.shape.status.describe(
+      "active (the default) or resolved (over: it goes under Past).",
+    ),
     sinceYear: addConditionActionZSchema.shape.sinceYear.describe("The year it started, such as 2015."),
     sinceMonth: addConditionActionZSchema.shape.sinceMonth.describe(
       "The month it started (1-12); needs a year.",
@@ -709,7 +713,7 @@ export const updateCondition = defineTool({
     ...shapeOf(updateConditionActionZSchema),
     conditionId: conditionIdInput,
   }),
-  annotations: WRITE_ANNOTATIONS,
+  annotations: OVERWRITE_ANNOTATIONS,
   handler: (input, ctx) => carryOutCondition(ctx, { type: "updateCondition", ...input }, "Updated condition"),
 });
 
@@ -723,7 +727,7 @@ export const resolveCondition = defineTool({
     ...shapeOf(resolveConditionActionZSchema),
     conditionId: conditionIdInput,
   }),
-  annotations: WRITE_ANNOTATIONS,
+  annotations: OVERWRITE_ANNOTATIONS,
   handler: (input, ctx) =>
     carryOutCondition(ctx, { type: "resolveCondition", ...input }, "Resolved condition"),
 });

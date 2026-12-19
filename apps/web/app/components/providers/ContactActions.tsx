@@ -1,7 +1,7 @@
 import type { LucideIcon } from "lucide-react";
 import type { ContactAction } from "~/lib/providers/contactActions";
 
-import { Globe, Mail, MapPin, MessageSquare, Phone } from "lucide-react";
+import { Globe, Mail, MapPin, MessageSquare, Navigation, Phone } from "lucide-react";
 import { Button } from "~/components/ui";
 
 // A provider's contact actions (`lib/providers/contactActions.ts`) as icon-button
@@ -14,6 +14,12 @@ export const ACTION_ICONS: Record<ContactAction["kind"], LucideIcon> = {
   email: Mail,
   map: MapPin,
   website: Globe,
+};
+
+/** The icons on buttons: a map button gives directions (a written address keeps `ACTION_ICONS`' pin). */
+export const BUTTON_ICONS: Record<ContactAction["kind"], LucideIcon> = {
+  ...ACTION_ICONS,
+  map: Navigation,
 };
 
 /** Maps and websites open outside the app; calls and email hand over to the phone. */
@@ -34,7 +40,7 @@ export function ContactActions({ actions }: { actions: ContactAction[] }) {
             href={action.href}
             variant="ghost"
             size="sm"
-            icon={ACTION_ICONS[action.kind]}
+            icon={BUTTON_ICONS[action.kind]}
             label={action.label}
             data-action={action.kind}
             {...actionLinkProps(action)}

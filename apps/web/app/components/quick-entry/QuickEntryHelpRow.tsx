@@ -12,7 +12,7 @@ export const QUICK_TIPS = jot.text.help.tips;
 
 /**
  * The ? that opens and closes the quick tips, for anyone who can log, in the
- * box's help row (the quick entry sheet's is its title: `QuickEntryTitleButton`). A press on it never
+ * row of the box's field (the quick entry sheet's is its title: `QuickEntryTitleButton`). A press on it never
  * takes focus from the field, so a phone's keyboard stays up.
  */
 export function QuickEntryHelpButton({ ask }: { ask: QuickEntryAsk }) {
@@ -62,23 +62,14 @@ export function QuickEntryTitleButton({ ask }: { ask: QuickEntryAsk }) {
 }
 
 /**
- * The help under the field, where the box has no sheet's header: the ? at the
- * row's start (with `ask`, for anyone who can log; the plain box has no tips),
- * then `line` (easy mode's dictation hint) beside it on the same line, so
- * neither takes a row of its own. Nothing when it has neither.
+ * The line under the field, where the box has no sheet's header: easy mode's
+ * dictation hint. Nothing without one.
  */
-export function QuickEntryHelpRow({ ask, line }: { ask?: QuickEntryAsk; line?: string }) {
-  const { canLog } = useGroup();
-  const button = ask && canLog;
-  if (!button && !line) return null;
+export function QuickEntryHelpRow({ line }: { line?: string }) {
+  if (!line) return null;
   return (
-    <div className="flex min-h-11 items-center gap-2" data-quick-help-row="">
-      {button && <QuickEntryHelpButton ask={ask} />}
-      {line && (
-        <p className="text-muted text-sm" data-dictation-hint="">
-          {line}
-        </p>
-      )}
-    </div>
+    <p className="text-muted text-sm" data-dictation-hint="">
+      {line}
+    </p>
   );
 }

@@ -11,6 +11,8 @@ interface ImportMetaEnv {
   readonly BUILD_TARGET: "web" | "native";
   /** The build's short commit id, or `dev` (vite.config.ts's `define`). Only entry.server.tsx reads it. */
   readonly APP_VERSION: string;
+  /** `SUPPORT_PAYMENT_LINK` as the build saw it, or empty (vite.config.ts's `define`). Server code only. */
+  readonly BUILD_SUPPORT_LINK: string;
   /** Component tests only: the time of day their clock starts at, `HH:MM` (default 12:00; test/setup.ts). */
   readonly VITE_TEST_CLOCK?: string;
 }

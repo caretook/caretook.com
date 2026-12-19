@@ -93,10 +93,10 @@ export const contentEs = {
   cta: {
     id: "talk-to-us",
     heading: "Nos gustaría saber de ti",
-    body: "¿Tienes preguntas, ideas o una historia sobre cuidar a alguien que deberíamos escuchar? Escríbenos o únete a la beta para probar Caretook.",
+    body: "¿Tienes preguntas, ideas o una historia sobre cuidar a alguien que deberíamos escuchar? Escríbenos o pide unirte para probar Caretook.",
     actions: [
       { label: "Escríbenos", href: pagePath("contact", "es") },
-      { label: "Únete a la beta", href: waitlistPath("es") },
+      { label: "Pide unirte", href: waitlistPath("es") },
       { label: layoutContentEs.header.demo, href: MARKETING_LINKS.demo },
     ],
   },

@@ -22,7 +22,7 @@ export default {
     },
     list: {
       search: "Buscar medicamentos",
-      placeholder: "Escribe para buscar medicamentos",
+      placeholder: "Buscar medicamentos",
       filter: "Filtrar medicamentos",
       status: "Estado",
       type: "Tipo",

@@ -5,7 +5,7 @@ import type { QuickEntryCard as Card } from "./quickEntryCards";
 
 import { common, jot, labelWords } from "@caretook/data/i18n";
 import { quickEntryKind } from "@caretook/data/labels/assistant";
-import { ListTodo, PillBottle, Stethoscope, X } from "lucide-react";
+import { ListTodo, Pencil, PillBottle, Stethoscope, X } from "lucide-react";
 import { Badge, Button, ChipGroup, IconButton, IconChip } from "~/components/ui";
 import { useMessageText } from "~/lib/i18n/errorText";
 import { useText } from "~/lib/i18n/useText";
@@ -91,7 +91,7 @@ export function QuickEntryCard({
           aria-label={saveName}
           data-quick-save-card=""
         >
-          <IconChip icon={Icon} accent={accent} look={look} shape="rounded" />
+          <IconChip icon={Icon} accent={accent} look={look} />
           <span className="block min-w-0 flex-1">
             <span id={headingId} className="block text-sm">
               <Badge data-quick-kind="">{label}</Badge>
@@ -145,8 +145,9 @@ export function QuickEntryCard({
           />
         )}
         <Button
-          variant="ghost"
+          variant="outlined"
           size="sm"
+          icon={Pencil}
           className="ms-auto"
           onClick={onEdit}
           aria-label={t("card.edit", { text: card.text })}

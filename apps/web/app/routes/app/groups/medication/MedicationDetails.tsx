@@ -1,8 +1,8 @@
-import type { ReactNode } from "react";
 import type { LocalMedication } from "~/lib/medications/medications.sync";
 
 import { labelWords, medicationPrint } from "@caretook/data/i18n";
 import { medicationType } from "@caretook/data/labels/medicationTypes";
+import { Fact, Facts } from "~/components/facts";
 import { RecordLink } from "~/components/links";
 import { EmptyState, Section } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
@@ -13,17 +13,6 @@ import { PROFILE_SHEET_STATE } from "~/lib/profiles/profileSheetLink";
 import { useZoneNote } from "~/lib/profiles/useZoneNote";
 import type { SchedulePass } from "@caretook/data/schema";
 import { formatDate, scheduleText, stoppedText } from "@caretook/data/schema";
-
-function Row({ id, label, children }: { id: string; label: string; children: ReactNode }) {
-  return (
-    <div className="flex flex-wrap gap-x-4 gap-y-0.5 px-3 py-2.5" data-detail={id}>
-      <dt className="text-muted w-28 shrink-0 text-sm">{label}</dt>
-      <dd className="min-w-0 flex-1 wrap-break-word whitespace-pre-line">{children}</dd>
-    </div>
-  );
-}
-
-const LIST = "rounded-box border-base-300 bg-base-100 divide-base-300 divide-y overflow-hidden border";
 
 /**
  * What the medication is (its type, or "not set") and how it's taken
@@ -66,28 +55,28 @@ export function MedicationDetails({
         </div>
       )}
 
-      <dl className={LIST} data-medication-details>
-        <Row id="type" label={t("page.details.type")}>
+      <Facts data-medication-details="">
+        <Fact data-detail="type" label={t("page.details.type")}>
           {medication.type
             ? labelWords({ medicationType }, medication.type, words)
             : t("page.details.typeNotSet")}
-        </Row>
-        <Row id="schedule" label={t("page.details.schedule")}>
+        </Fact>
+        <Fact data-detail="schedule" label={t("page.details.schedule")} wide>
           {scheduleText(medication.schedule, passes, medication.dose, words)}
           {zoneNote && <span className="text-muted block text-sm">{zoneNote}</span>}
-        </Row>
+        </Fact>
         {medication.dose && (
-          <Row id="dose" label={t("page.details.dose")}>
+          <Fact data-detail="dose" label={t("page.details.dose")}>
             {medication.dose}
-          </Row>
+          </Fact>
         )}
         {medication.directions && (
-          <Row id="directions" label={t("page.details.directions")}>
+          <Fact data-detail="directions" label={t("page.details.directions")} wide>
             {medication.directions}
-          </Row>
+          </Fact>
         )}
         {conditions.length > 0 && (
-          <Row id="for" label={t("page.details.for")}>
+          <Fact data-detail="for" label={t("page.details.for")} wide>
             {conditions.map((c, i) => (
               <span key={c.id}>
                 {i > 0 && ", "}
@@ -102,19 +91,19 @@ export function MedicationDetails({
                 </RecordLink>
               </span>
             ))}
-          </Row>
+          </Fact>
         )}
         {medication.reason && (
-          <Row id="reason" label={t("page.details.reason")}>
+          <Fact data-detail="reason" label={t("page.details.reason")} wide>
             {medication.reason}
-          </Row>
+          </Fact>
         )}
         {medication.startedOn && (
-          <Row id="started" label={t("page.details.started")}>
+          <Fact data-detail="started" label={t("page.details.started")}>
             {formatDate(medication.startedOn, words.locale)}
-          </Row>
+          </Fact>
         )}
-      </dl>
+      </Facts>
     </Section>
   );
 }
@@ -142,13 +131,13 @@ export function MedicationRefills({ medication }: { medication: LocalMedication 
       {refills.length === 0 ? (
         <EmptyState>{t("page.refills.none")}</EmptyState>
       ) : (
-        <dl className={LIST}>
+        <Facts>
           {refills.map(([id, label, value]) => (
-            <Row key={id} id={id} label={label}>
+            <Fact key={id} data-detail={id} label={label}>
               {value}
-            </Row>
+            </Fact>
           ))}
-        </dl>
+        </Facts>
       )}
     </Section>
   );

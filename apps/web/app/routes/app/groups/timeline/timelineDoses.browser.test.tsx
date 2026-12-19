@@ -9,7 +9,8 @@ import { medicationChangeId } from "@caretook/data/schema";
 import { clearAddedNotice } from "~/lib/medications/addedNotice";
 import { allergyWarning } from "~/lib/medications/allergies";
 import { clockText } from "@caretook/data/domain";
-import { medications } from "@caretook/data/i18n";
+import { medications, timelineForms } from "@caretook/data/i18n";
+import { textOf } from "~/lib/i18n/text";
 import { activeWords } from "~/lib/i18n/useWords";
 import { clearUndo } from "~/lib/medications/passUndo";
 import { updatePass } from "~/lib/medications/medicationPasses.sync";
@@ -142,7 +143,7 @@ afterEach(() => {
 });
 
 describe("on the timeline", () => {
-  test("?kind=dose lists only doses, each named by its medication and strength (a link to its page): Given, Skipped, Refused", async () => {
+  test("?kind=dose lists only doses, each named by its medication and strength (text: the row's tap opens its sheet): Given, Skipped, Refused", async () => {
     await open({ query: "?kind=dose" });
     expect(rowKinds()).toBe("Dose: ");
     // A row can say "Medication" for a moment, until the window's medications answer.
@@ -154,9 +155,7 @@ describe("on the timeline", () => {
         "Metformin 500 mg: Refused",
         "Lisinopril 10 mg: Given 1 tablet",
       ]);
-    expect(rows()[1]?.querySelector("[data-medication]")?.getAttribute("href")).toBe(
-      `/app/groups/${TEST_GROUP.id}/medications/${LISINOPRIL.id}`,
-    );
+    expect(rows()[1]?.querySelector("[data-medication-entry] a")).toBeNull();
     await openFilters();
     expect(chips().map((a) => a.textContent?.trim())).toEqual(
       expect.arrayContaining(["Doses", "Medication changes"]),
@@ -204,6 +203,9 @@ describe("on the timeline", () => {
     await expect
       .poll(() => row()?.querySelector('a[aria-label^="Edit "], a[aria-label^="Open "]'))
       .toBeNull();
+    expect(row()?.querySelector("[data-medication]")?.getAttribute("href")).toBe(
+      `/app/groups/${TEST_GROUP.id}/medications/${LISINOPRIL.id}`,
+    );
     await userEvent.click(await found(() => row()?.querySelector('button[aria-label^="Actions for"]')));
     await expect.poll(menuItems).toEqual(["Manage tags", "Copy link", "Delete"]);
     await userEvent.click(await found(() => menuItem("Delete")));
@@ -257,6 +259,7 @@ describe("on the timeline", () => {
     const device = await open({ role: "viewer", query: "?kind=dose" });
     expect(rows().length).toBeGreaterThan(0);
     expect(document.querySelector('main header button[aria-label="Add to timeline"]')).toBeNull();
+    await expect.poll(() => document.querySelector("main ol a[data-medication]")).toBeTruthy();
     expect(
       document.querySelector('main ol a[aria-label^="Edit "], main ol a[aria-label^="Open "]'),
     ).toBeNull();
@@ -356,7 +359,8 @@ describe("the Dose sheet", () => {
     expect(first).not.toBe("");
     await userEvent.click(await found(() => radio("medicationId", LABEL)));
     await expect.poll(() => AMOUNT().value).toBe("2 tablets");
-    await userEvent.fill(NOTE(), "With lunch");
+    const noteName = textOf(timelineForms)("fields.notes");
+    await userEvent.fill(page.getByRole("textbox", { name: noteName, exact: true }), "With lunch");
     await userEvent.click(SUBMIT());
     await expect.poll(SHEET).toBeNull();
     await expect.poll(() => rowWith(`${LABEL}: Given 2 tablets`)).toBeTruthy();
@@ -368,14 +372,18 @@ describe("the Dose sheet", () => {
     );
   });
 
-  test("a dose opens its edit sheet with the medication fixed; Skipped saves; its ⋯ has Edit, Copy link and Delete, and Delete removes it", async () => {
+  test("a tap on a dose's name, marked by a search, opens its edit sheet with the medication fixed; Skipped saves; its ⋯ has Edit, Copy link and Delete, and Delete removes it", async () => {
     const dose = fx.dose({
       medicationId: IBUPROFEN.id,
       amount: "2 tablets",
       occurredAt: at(new Date(Date.now() - 600_000)),
     });
-    const device = await open({ query: "?kind=dose", fixtures: [withIbuprofen(), dose] });
-    await tapAt(() => rowWith(LABEL)?.querySelector('a[aria-label^="Edit "]'));
+    const device = await open({
+      query: "?kind=dose&q=ibuprofen",
+      fixtures: [withIbuprofen(), dose],
+      search: true,
+    });
+    await tapAt(() => rowWith(LABEL)?.querySelector("[data-medication-entry] mark"));
     await expect
       .poll(() => SHEET()?.querySelector("[data-dose-medication]")?.textContent?.trim())
       .toBe(LABEL);

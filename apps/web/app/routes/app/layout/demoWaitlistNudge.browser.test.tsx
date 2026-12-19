@@ -16,7 +16,7 @@ import { EARLIER_OWNER } from "../groups/timeline/timelineWorld";
 import { DEMO_WAITLIST_TEXT } from "./demoWaitlistText";
 import { IDLE_AFTER_MS, NUDGE_AFTER_MS } from "./useDemoWaitlistNudge";
 
-// The demo's Join the beta nudge, on a fake clock: it comes after ten
+// The demo's Ask to join nudge, on a fake clock: it comes after ten
 // minutes of use (idle and hidden time don't count, a reload doesn't start
 // over), waits for the Jot nudge, a sheet or a dialog to go, opens the header
 // button's dialog, and shows once, never to someone who joined.
@@ -65,10 +65,15 @@ afterEach(async () => {
 });
 
 describe("the demo's waitlist nudge", () => {
-  test("comes after ten minutes of use, not before; its button opens the header's dialog, and it's gone for good", async () => {
+  test("comes after ten minutes of use, not before, the count going on after a reload; its button opens the header's dialog, and it's gone for good", async () => {
     expect(NUDGE_AFTER_MS).toBe(10 * MINUTE);
-    await open({ api: { "demo.joinWaitlist": () => ({ joined: true }) } });
-    use(9 * MINUTE);
+    const api = { "demo.joinWaitlist": () => ({ joined: true }) };
+    await open({ api });
+    use(6 * MINUTE);
+    // The count goes on after a reload.
+    await cleanup();
+    await open({ api });
+    use(3 * MINUTE);
     expect(up()).toBeNull();
     use(MINUTE + 2_000);
     await expect.element(nudge().getByText(EN.nudge, { exact: true })).toBeVisible();
@@ -102,16 +107,6 @@ describe("the demo's waitlist nudge", () => {
     use(4 * MINUTE);
     expect(up()).toBeNull();
     use(MINUTE);
-    await expect.element(nudge()).toBeVisible();
-  });
-
-  test("the count goes on after a reload", async () => {
-    await open();
-    use(6 * MINUTE);
-    await reload();
-    use(3 * MINUTE);
-    expect(up()).toBeNull();
-    use(MINUTE + 2_000);
     await expect.element(nudge()).toBeVisible();
   });
 

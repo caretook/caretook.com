@@ -8,7 +8,7 @@ export const layoutContentEs = {
   header: {
     homeLabel: "Inicio de Caretook",
     signIn: "Iniciar sesión",
-    waitlist: "Únete a la beta",
+    waitlist: "Pide unirte",
     demo: "Prueba una demostración",
     menu: "Menú",
     navLabel: "Principal",
@@ -18,6 +18,7 @@ export const layoutContentEs = {
     blurb: "Un lugar compartido para que una familia lleve el registro del cuidado de alguien.",
     siteHeading: "Caretook",
     siteNavLabel: "Sitio",
+    help: "Ayuda (en inglés)",
     signIn: "Iniciar sesión",
     legalHeading: "Legal",
     legalNavLabel: "Legal",

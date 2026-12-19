@@ -23,11 +23,18 @@ const CONTENT: Record<Language, WaitlistDialogContent> = {
 
 const HASH = `#${homeContent.waitlist.id}`;
 
-/** On a short or very narrow screen the dialog tightens, so the email and the button stay near. */
+/**
+ * On a phone the dialog is the whole screen, inside the safe areas, spaced so
+ * the form fits with Safari's bars showing; a shorter one scrolls inside it.
+ * From `sm` it's a centred box, tighter on a short screen.
+ */
 const BOX =
-  "w-[calc(100%-2rem)] max-w-[29rem] max-h-[90dvh] rounded-[1.6rem] p-[clamp(1.25rem,5vw,2rem)] [@media(max-height:720px),(max-width:360px)]:max-h-[calc(100dvh-1.5rem)] [@media(max-height:720px),(max-width:360px)]:p-4";
+  "max-sm:h-dvh max-sm:max-h-none max-sm:w-full max-sm:max-w-none max-sm:rounded-none max-sm:pt-[max(0.625rem,env(safe-area-inset-top))] max-sm:pr-[max(1.25rem,env(safe-area-inset-right))] max-sm:pb-[max(1rem,env(safe-area-inset-bottom))] max-sm:pl-[max(1.25rem,env(safe-area-inset-left))] sm:w-[calc(100%-2rem)] sm:max-w-[29rem] sm:max-h-[90dvh] sm:rounded-[1.6rem] sm:p-[clamp(1.25rem,5vw,2rem)] sm:[@media(max-height:720px)]:max-h-[calc(100dvh-1.5rem)] sm:[@media(max-height:720px)]:p-4";
+const CLOSE =
+  "absolute end-2.5 top-2.5 size-11 rounded-full max-sm:end-[max(0.625rem,env(safe-area-inset-right))] max-sm:top-[max(0.625rem,env(safe-area-inset-top))]";
+/** On a phone, a row as tall as the close button and level with it, so the text below clears it. */
 const TITLE =
-  "pe-8 text-[1.75rem] leading-[1.15] font-[650] tracking-[-0.03em] [@media(max-height:720px),(max-width:360px)]:text-[1.32rem]";
+  "pe-8 text-[1.75rem] leading-[1.15] font-[650] tracking-[-0.03em] max-sm:grid max-sm:min-h-11 max-sm:items-center max-sm:pe-12 max-sm:text-[1.32rem] [@media(max-height:720px)]:text-[1.32rem]";
 /** The fields and the button, a little taller than the kit's. */
 const FORM =
   "mt-4 [&_:is(.input,.select)]:h-[2.8rem] [@media(max-height:720px),(max-width:360px)]:[&_:is(form,form>fieldset)]:gap-1.5 [&_[type=submit]]:h-[3.2rem]";
@@ -121,7 +128,7 @@ export function WaitlistDialog({
           label={content.close}
           icon={X}
           size="md"
-          className="absolute end-2.5 top-2.5 size-11 rounded-full"
+          className={CLOSE}
           onPress={() => ref.current?.close()}
         />
         <h2 id={headingId} className={TITLE}>

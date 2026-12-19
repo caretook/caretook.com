@@ -49,7 +49,7 @@ export function AuthCard({
   children: ReactNode;
   /** Applies a chosen language (tests pass their own). */
   pickLanguage?: typeof chooseLanguage;
-  /** Shows the header's Join the beta button (off: these pages are for people already joining). */
+  /** Shows the header's Ask to join button (off: these pages are for people already joining). */
   waitlist?: boolean;
   /**
    * Already inside the site's frame (header, `main`): only the card, with none of its own, and no language

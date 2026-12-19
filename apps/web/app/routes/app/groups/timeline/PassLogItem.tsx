@@ -18,7 +18,7 @@ import { useFormat } from "~/lib/i18n/useFormat";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { medicationEntryText } from "~/lib/medications/medicationEntries";
-import { passLogCounts } from "~/lib/medications/passLogs";
+import { passLogCounts, passLogLabel } from "~/lib/medications/passLogs";
 import { SHEET_LINK_STATE } from "./sheet";
 import { passLogText } from "@caretook/data/schema";
 
@@ -95,7 +95,12 @@ export function PassLogItem({
           const parts = medicationEntryText(dose, words);
           return (
             <li key={dose.id} data-dose={dose.id}>
-              <MedicationHeading entry={dose} what={parts?.what ?? ""} className="text-sm" />
+              <MedicationHeading
+                entry={dose}
+                what={parts?.what ?? ""}
+                rowOpens={!!sheetTo}
+                className="text-sm"
+              />
               {parts?.note && <p className="text-muted text-sm break-words">{parts.note}</p>}
             </li>
           );
@@ -143,7 +148,7 @@ export function PassLogItem({
         entry={doses[0]!}
         label={name ? t("pass.actions", { name, time }) : t("pass.actionsUnnamed", { time })}
         tagging={{
-          label: name ? t("pass.label", { name, time }) : t("pass.labelUnnamed", { time }),
+          label: passLogLabel(passName, doses, t, format.time),
           records: doses,
         }}
         onEdit={

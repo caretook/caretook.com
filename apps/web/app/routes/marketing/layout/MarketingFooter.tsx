@@ -1,6 +1,7 @@
 import { Link } from "react-router";
 
 import { FullLogo } from "~/components/brand";
+import { HELP_SITE } from "~/lib/app-shell/helpSite";
 import { BAND_ALT, CONTAINER } from "../sections/look";
 import { useSiteLanguage } from "../site/language";
 import { MARKETING_LINKS, MARKETING_PAGES, pagePath } from "../site/pages";
@@ -78,6 +79,11 @@ function SiteFooter() {
                 </Link>
               </li>
             ))}
+            <li>
+              <a href={HELP_SITE} className={linkClass}>
+                {words.help}
+              </a>
+            </li>
             <li>
               <Link to={MARKETING_LINKS.signIn} className={linkClass}>
                 {words.signIn}

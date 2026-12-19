@@ -82,7 +82,7 @@ export function SearchFilterBar({
 
   const form = (
     <form role="search" className="min-w-0 flex-1" onSubmit={(e) => e.preventDefault()}>
-      <label className="input w-full">
+      <label className="input h-8 w-full">
         <Search className="size-4 opacity-60" aria-hidden="true" />
         <input
           type="search"
@@ -90,6 +90,8 @@ export function SearchFilterBar({
           aria-label={searchLabel}
           placeholder={placeholder}
           autoComplete="off"
+          // A placeholder too long for the box ends in an ellipsis; typed text doesn't.
+          className="placeholder-shown:text-ellipsis"
           value={value}
           onChange={(e) => {
             const next = e.currentTarget.value;

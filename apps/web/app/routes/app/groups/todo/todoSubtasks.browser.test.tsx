@@ -275,7 +275,7 @@ describe("a parent's tick", () => {
       )
     ).map((r) => !!r.done_at);
 
-  test("a writer's tick of a parent, or the page's Mark done, ticks its open subtasks too, in one toast whose Undo reopens them all", async () => {
+  test("a writer's tick of a parent, or the page's Mark done, ticks its open subtasks too, in one toast whose Undo reopens them all; the page's Reopen right after its Mark done is its Undo: the steps it ticked reopen too, the toast goes (B-2471)", async () => {
     const device = await openParty(PARTY.id);
     await expect.element(heading("Plan the party")).toBeInTheDocument();
     const invites = tree().getByRole("checkbox", { name: "Mark “Send the invites” done" });
@@ -307,15 +307,9 @@ describe("a parent's tick", () => {
     await expect.poll(() => doneOf(device, all)).toEqual([false, false, false, false]);
     await expect.element(page.getByRole("button", { name: "Mark “Plan the party” done" })).toBeEnabled();
     await device.settle();
-  });
 
-  test("the page's Reopen right after its Mark done is its Undo: the steps it ticked reopen too, the toast goes (B-2471)", async () => {
-    const device = await openParty(PARTY.id);
-    await expect.element(heading("Plan the party")).toBeInTheDocument();
-    const markDone = page.getByRole("button", { name: "Mark “Plan the party” done" });
-    await expect.element(markDone).toBeEnabled();
+    // The page's Reopen right after its Mark done is its Undo: the steps it ticked reopen too, the toast goes (B-2471).
     await userEvent.click(markDone);
-    const all = [PARTY.id, INVITES.id, HALL.id, LAST_CARD.id];
     await expect.element(ticksToast(4)).toBeVisible();
     expect(await doneOf(device, all)).toEqual([true, true, true, true]);
 
@@ -350,8 +344,38 @@ describe("a parent's tick", () => {
       );
   };
 
-  test("undone from its toast, then ticked again elsewhere: the page's Reopen reopens just the todo, not a step someone else ticked since (B-2499)", async () => {
+  test("a Reopen that fails can be pressed again: the steps reopen too, with the tick's Undo long gone; a Reopen that fails in part: its toast counts the step still done, and the todo's next Reopen reopens that step too; undone from its toast, then ticked again elsewhere: the page's Reopen reopens just the todo, not a step someone else ticked since (B-2499)", async () => {
     const device = await openParty(PARTY.id);
+    await markPartyDone(device);
+    clearTodoUndo();
+    const writes = failWrites(device, [1, 2, 3, 4]);
+    await userEvent.click(REOPEN());
+    await expect.element(getByCss("[data-todo-status]").getByRole("alert")).toBeVisible();
+    expect(await doneOf(device, ALL)).toEqual([true, true, true, true]);
+    writes.mockRestore();
+
+    await userEvent.click(REOPEN());
+    await expect.poll(() => doneOf(device, ALL)).toEqual([false, false, false, false]);
+    await device.settle();
+
+    // A Reopen that fails in part.
+    await markPartyDone(device);
+    // The party reopens first, its deepest step last: only that one fails.
+    const partial = failWrites(device, [4]);
+    await userEvent.click(REOPEN());
+    await expect.element(getByCss("[data-todo-status]").getByRole("alert")).toBeVisible();
+    expect(await doneOf(device, ALL)).toEqual([false, false, false, true]);
+    await expect
+      .element(page.getByRole("alertdialog", { name: "Done: Post the last card", exact: true }))
+      .toBeInTheDocument();
+    partial.mockRestore();
+
+    await markPartyDone(device);
+    await userEvent.click(REOPEN());
+    await expect.poll(() => doneOf(device, ALL)).toEqual([false, false, false, false]);
+    await device.settle();
+
+    // Undone from its toast, then ticked again elsewhere.
     await markPartyDone(device);
     const [tickedAt] = await device.query<{ done_at: string }>("SELECT done_at FROM todo WHERE id = ?", [
       PARTY.id,
@@ -377,40 +401,6 @@ describe("a parent's tick", () => {
     await expect.element(MARK_DONE()).toBeInTheDocument();
     await device.settle();
     expect(await doneOf(device, ALL)).toEqual([false, true, true, true]);
-  });
-
-  test("a Reopen that fails can be pressed again: the steps reopen too, with the tick's Undo long gone (B-2499)", async () => {
-    const device = await openParty(PARTY.id);
-    await markPartyDone(device);
-    clearTodoUndo();
-    const writes = failWrites(device, [1, 2, 3, 4]);
-    await userEvent.click(REOPEN());
-    await expect.element(getByCss("[data-todo-status]").getByRole("alert")).toBeVisible();
-    expect(await doneOf(device, ALL)).toEqual([true, true, true, true]);
-    writes.mockRestore();
-
-    await userEvent.click(REOPEN());
-    await expect.poll(() => doneOf(device, ALL)).toEqual([false, false, false, false]);
-    await device.settle();
-  });
-
-  test("a Reopen that fails in part: its toast counts the step still done, and the todo's next Reopen reopens that step too (B-2499)", async () => {
-    const device = await openParty(PARTY.id);
-    await markPartyDone(device);
-    // The party reopens first, its deepest step last: only that one fails.
-    const writes = failWrites(device, [4]);
-    await userEvent.click(REOPEN());
-    await expect.element(getByCss("[data-todo-status]").getByRole("alert")).toBeVisible();
-    expect(await doneOf(device, ALL)).toEqual([false, false, false, true]);
-    await expect
-      .element(page.getByRole("alertdialog", { name: "Done: Post the last card", exact: true }))
-      .toBeInTheDocument();
-    writes.mockRestore();
-
-    await markPartyDone(device);
-    await userEvent.click(REOPEN());
-    await expect.poll(() => doneOf(device, ALL)).toEqual([false, false, false, false]);
-    await device.settle();
   });
 
   const MINE = { assigneeId: TEST_USER.id };

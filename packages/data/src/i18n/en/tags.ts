@@ -5,6 +5,7 @@ export const tags = defineNamespace("tags", {
   // A record's chips and its Add tag.
   chips: {
     label: "Tags",
+    none: "None",
     add: "Add tag",
     remove: "Remove tag {{name}}",
     removed: "Removed tag: {{name}}",

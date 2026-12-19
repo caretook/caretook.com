@@ -4,6 +4,7 @@ import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { found, waitUntil } from "../../../../../test/found";
 import { renderWithDevice } from "../../../../../test/device";
+import { buttonClass } from "~/components/ui/buttonClass";
 import { entries } from "@caretook/data/i18n";
 import { at, fx, TEST_USER } from "../../../../../test/fixtures";
 import {
@@ -110,7 +111,7 @@ describe("today's line", () => {
     expect(inOrder(list)).toBe(true);
   });
 
-  test("the + is the header's last action, at its far right, with a period long enough to wrap", async () => {
+  test("the + is the header's last action, on the list box's right edge as the heading is on its left, even with a period long enough to wrap", async () => {
     const label = "A very long stay at the coastal recovery center annex";
     const long = [fx.period({ type: "other", label, startedAt: at(new Date(Date.now() - 5 * 60_000)) })];
     await open("", { fixtures: [...world(10), ...track(), ...long] });
@@ -123,11 +124,35 @@ describe("today's line", () => {
     expect(plus.getAttribute("aria-label")).toBe("Add to Today");
     expect(actions.map((a) => a.getAttribute("aria-label"))).toContain("Change care period");
 
-    const padding = parseFloat(getComputedStyle(header).paddingRight);
-    expect(
-      Math.abs(plus.getBoundingClientRect().right - (header.getBoundingClientRect().right - padding)),
-    ).toBeLessThanOrEqual(1);
+    const list = await found(() => header.closest("section")!.querySelector<HTMLElement>(":scope > ol"));
+    const box = list.getBoundingClientRect();
+    const heading = header.querySelector("h3")!.getBoundingClientRect();
+    expect(Math.abs(heading.left - box.left)).toBeLessThanOrEqual(1);
+    expect(Math.abs(plus.getBoundingClientRect().right - box.right)).toBeLessThanOrEqual(1);
     expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth);
+  });
+
+  test("the + rests with an outlined button's fill and edge, not the primary fill", async () => {
+    await open();
+    await ready();
+    const plus = await found(() =>
+      document.querySelector<HTMLElement>('main [data-day-header] button[aria-label="Add to Today"]'),
+    );
+    const look = (el: Element) => {
+      const { backgroundColor, borderTopColor, borderTopWidth } = getComputedStyle(el);
+      return { backgroundColor, borderTopColor, borderTopWidth };
+    };
+    const probe = (variant: "outlined" | "primary") => {
+      const button = document.createElement("button");
+      button.className = buttonClass({ variant, size: "sm", shape: "square" });
+      plus.parentElement!.append(button);
+      const result = look(button);
+      button.remove();
+      return result;
+    };
+    // The button's own transition fades its fill in.
+    await expect.poll(() => look(plus)).toEqual(probe("outlined"));
+    expect(look(plus).backgroundColor).not.toBe(probe("primary").backgroundColor);
   });
 
   // The two extremes: a phone in the Full view, a desktop in the Condensed one.

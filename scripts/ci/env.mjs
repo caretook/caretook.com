@@ -56,6 +56,7 @@ export const BUILD_UNSET = {
   APP_VERSION: "vite.config.ts defines it, from the commit",
   SUPPORT_PAYMENT_LINK: "optional: only a deployed site has a Stripe Payment Link",
   DEMO_BUILD: "vite.config.ts defines it, from APP_ENV",
+  BUILD_SUPPORT_LINK: "vite.config.ts defines it, from SUPPORT_PAYMENT_LINK",
   BUILD_TARGET: "set by `build:native` itself",
   GITHUB_SHA: "GitHub sets it itself",
   VERCEL_GIT_COMMIT_SHA: "Vercel sets it itself, on the deploy",
@@ -65,6 +66,7 @@ export const BUILD_UNSET = {
   VITEST: "set only by Vitest",
   WEB_BUILD_DIR: "set by `build:budget` itself, for its own build",
   WEB_PORT: "the dev server's",
+  OPENAI_APPS_CHALLENGE: "read at run time only: production's code for OpenAI's domain check",
   VITE_CACHE_DIR: "a second dev server's own pre-bundle cache; builds don't pre-bundle",
 };
 

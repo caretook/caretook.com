@@ -44,7 +44,7 @@ const CLASSES: Record<AccentOrNeutral, Record<AccentLook, string>> = {
   },
   neutral: {
     solid: "bg-base-300 text-base-content",
-    soft: "bg-base-content/10 text-base-content",
+    soft: "bg-neutral-soft text-base-content",
     text: "text-muted",
   },
 };

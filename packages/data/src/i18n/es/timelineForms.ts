@@ -10,7 +10,6 @@ export default {
       status: "Estado",
       amount: "Cantidad",
       when: "Cuándo",
-      note: "Nota",
       notes: "Notas",
       type: "Tipo",
       doseEach: "Dosis cada vez",
@@ -21,6 +20,7 @@ export default {
       notRated: "Sin calificar",
       severityHelp: "0 indica ausencia · 10 es lo peor",
       clearRating: "Quitar calificación",
+      clear: "Quitar",
       whatsWrong: "¿Qué pasa?",
       whatsWrongHint: "p. ej., dolor en la rodilla",
       item: "Comida o bebida",
@@ -30,6 +30,8 @@ export default {
       portion: "Cuánto se comió",
       energy: "Calorías",
     },
+    // A portion's box; the row and the box's name say it in full (`nutritionText`).
+    portionBox: { none: "Nada", all: "Todo" },
     actions: {
       saveChanges: "Guardar cambios",
       addToTimeline: "Agregar a la cronología",
@@ -93,7 +95,7 @@ export default {
       checkDoses: "Revisa las dosis marcadas arriba.",
       addLabel: "Agregar un medicamento",
       add: "Agregar",
-      delete: "Eliminar este registro",
+      addNote: "Agregar nota",
       gone: "Ese registro ya no existe. Puede que se haya eliminado.",
     },
     issues: {

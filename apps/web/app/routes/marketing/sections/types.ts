@@ -163,8 +163,8 @@ export type ContactPageContent = {
     sending: string;
     thanks: FormThanksContent;
   };
-  /** Short notes beside the form (privacy requests, response times). */
-  notes: { heading: string; body: string }[];
+  /** Short notes beside the form (privacy requests, response times); `help` adds a line linking to the help site. */
+  notes: { heading: string; body: string; help?: { text: string; link: string } }[];
 };
 
 /**

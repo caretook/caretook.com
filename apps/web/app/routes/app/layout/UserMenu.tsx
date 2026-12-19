@@ -5,6 +5,7 @@ import type { Theme } from "~/lib/app-shell/theme";
 
 import { frame } from "@caretook/data/i18n";
 import {
+  CircleQuestionMark,
   LayoutGrid,
   LogOut,
   MessageSquareWarning,
@@ -20,6 +21,7 @@ import { useReportProblem } from "~/components/problem-report";
 import { ConfirmDialog, Menu, SEPARATOR, UserAvatar } from "~/components/ui";
 import { adminLink } from "~/lib/admin/adminLink";
 import { appUrls } from "~/lib/app-shell/appUrls";
+import { openHelp } from "~/lib/app-shell/helpLink";
 import { useMyAvatar } from "~/lib/app-shell/myAvatar";
 import { readTheme, setTheme } from "~/lib/app-shell/theme";
 import { useText } from "~/lib/i18n/useText";
@@ -36,9 +38,9 @@ const isTheme = (id: string): id is Theme => THEME_ITEMS.some((t) => t.id === id
 /**
  * The header's `user` region: the signed-in user's avatar, opening their
  * account menu. The header (name, email) isn't an item, so it's never focused.
- * "Report a problem" (`useReportProblem`), for everyone, comes after Settings
- * (after Admin, for staff).
- * In easy mode (`easy`) it's reduced to Settings, "Report a problem", "Your care groups"
+ * Help (the help site, outside the app) then "Report a problem"
+ * (`useReportProblem`), for everyone, come after Settings (after Admin, for staff).
+ * In easy mode (`easy`) it's reduced to Settings, Help, "Report a problem", "Your care groups"
  * (with `severalGroups`: easy mode has no group menu), "Full app" (unless
  * locked) and Sign out. Sign out asks first when changes haven't reached
  * the server (`useSignOut`). Memoized: a frame render with the same `user`,
@@ -78,6 +80,7 @@ export const UserMenu = memo(function UserMenu({
     />
   );
   const settings = { id: "settings", label: t("account.settings"), icon: Settings, href: appUrls.settings() };
+  const help = { id: "help", label: t("account.help"), icon: CircleQuestionMark, onAction: openHelp };
   const report = {
     id: "report",
     label: t("account.report"),
@@ -102,6 +105,7 @@ export const UserMenu = memo(function UserMenu({
               header: { title: user.name || undefined, subtitle: user.email },
               items: [
                 settings,
+                help,
                 report,
                 ...(severalGroups
                   ? [{ id: "groups", label: t("account.groups"), icon: Users, href: appUrls.groupList() }]
@@ -154,6 +158,7 @@ export const UserMenu = memo(function UserMenu({
                     },
                   ]
                 : []),
+              help,
               report,
             ],
           },

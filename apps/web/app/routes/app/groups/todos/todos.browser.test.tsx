@@ -195,6 +195,34 @@ describe("the todo list", () => {
     await expect.element(filterButton()).toHaveFocus();
   });
 
+  test("each section's rows sit in one box on the card's fill, ticks 12px in; a section of only ticked rows folds away", async () => {
+    shortHold(TICK_HOLD_MS, LEAVE_MS);
+    await open();
+    await expect.poll(() => titles("today")).toEqual(["Pick up the walker"]);
+    await expect.poll(() => titles("done")).toEqual(["Book the eye exam"]);
+    const probe = document.body.appendChild(document.createElement("div"));
+    probe.style.backgroundColor = "var(--color-base-100)";
+    const card = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    const sections = [...document.querySelectorAll<HTMLElement>("[data-todo-section]")];
+    expect(sections).toHaveLength(6);
+    for (const section of sections) {
+      const boxes = section.querySelectorAll<HTMLElement>("[data-todo-tree]");
+      expect(boxes).toHaveLength(1);
+      const box = boxes[0]!;
+      const style = getComputedStyle(box);
+      expect(style.backgroundColor).toBe(card);
+      expect(style.borderTopWidth).toBe("1px");
+      expect(style.borderLeftWidth).toBe("1px");
+      const tick = box.querySelector("[data-todo-tick]")!.getBoundingClientRect();
+      const edge = box.getBoundingClientRect();
+      expect(tick.left - edge.left - box.clientLeft).toBeCloseTo(12, 0);
+    }
+
+    await userEvent.click(page.getByRole("checkbox", { name: "Mark “Pick up the walker” done" }));
+    await expect.poll(() => document.querySelector('[data-todo-section="today"]')).toBeNull();
+  });
+
   test("Assigned to picks one and clears on a second tap, showing its chip and the count of todos shown; Needs someone isn't a typed name's", async () => {
     const device = await open();
     await expect.poll(() => titles(day(1))).toEqual(["Drive to physio"]);
@@ -557,31 +585,7 @@ describe("the todo list", () => {
 });
 
 describe("the todo sheets", () => {
-  test("adds a todo for someone outside the group, due on a day at a time", async () => {
-    const device = await open("owner", `${LIST}?who=everyone`);
-    await addTodo();
-    const dialog = page.getByRole("dialog", { name: "Add a todo" });
-    await expect.element(dialog).toBeInTheDocument();
-    await userEvent.fill(dialog.getByRole("textbox", { name: "Todo" }), "Water the plants");
-    await userEvent.click(dialog.getByRole("combobox", { name: "Assign to" }));
-    await userEvent.keyboard("Aunt May");
-    await userEvent.click(page.getByRole("option", { name: 'Assign to "Aunt May" (not in the group)' }));
-    await expect.element(dialog.getByText("Aunt May (not in the group)")).toBeInTheDocument();
-    await userEvent.fill(dialog.getByLabelText("Due", { exact: true }), day(2));
-    await pickTime(
-      () => document.querySelector<HTMLInputElement>('[role=dialog] input[name="dueTime"]'),
-      "17:30",
-    );
-    await userEvent.click(dialog.getByRole("button", { name: "Add todo" }));
-
-    await expect.poll(() => titles(day(2))).toEqual(["Water the plants"]);
-    const [row] = await device.query<{ assignee_name: string; assignee_id: string | null; due_time: string }>(
-      "SELECT assignee_name, assignee_id, due_time FROM todo WHERE title = 'Water the plants'",
-    );
-    expect(row).toEqual({ assignee_name: "Aunt May", assignee_id: null, due_time: "17:30" });
-  });
-
-  test("adds a todo for a member, due on a day without a time; only the title is required, and a blank one is refused", async () => {
+  test("adds a todo for a member, due on a day without a time; only the title is required, and a blank one is refused; adds a todo for someone outside the group, due on a day at a time", async () => {
     const device = await open("owner", `${LIST}?who=everyone`);
     await addTodo();
     const dialog = page.getByRole("dialog", { name: "Add a todo" });
@@ -606,6 +610,30 @@ describe("the todo sheets", () => {
       "SELECT assignee_id, due_time FROM todo WHERE title = 'Renew the bus pass'",
     );
     expect(row).toEqual({ assignee_id: SAM_ID, due_time: null });
+
+    // And one for someone outside the group, due on a day at a time.
+    await addTodo();
+    const second = page.getByRole("dialog", { name: "Add a todo" });
+    await expect.element(second).toBeInTheDocument();
+    await userEvent.fill(second.getByRole("textbox", { name: "Todo" }), "Water the plants");
+    await userEvent.click(second.getByRole("combobox", { name: "Assign to" }));
+    await userEvent.keyboard("Aunt May");
+    await userEvent.click(page.getByRole("option", { name: 'Assign to "Aunt May" (not in the group)' }));
+    await expect.element(second.getByText("Aunt May (not in the group)")).toBeInTheDocument();
+    await userEvent.fill(second.getByLabelText("Due", { exact: true }), day(2));
+    await pickTime(
+      () => document.querySelector<HTMLInputElement>('[role=dialog] input[name="dueTime"]'),
+      "17:30",
+    );
+    await userEvent.click(second.getByRole("button", { name: "Add todo" }));
+
+    await expect.poll(() => titles(day(2))).toEqual(["Water the plants"]);
+    const [outside] = await device.query<{
+      assignee_name: string;
+      assignee_id: string | null;
+      due_time: string;
+    }>("SELECT assignee_name, assignee_id, due_time FROM todo WHERE title = 'Water the plants'");
+    expect(outside).toEqual({ assignee_name: "Aunt May", assignee_id: null, due_time: "17:30" });
   });
 
   test("a todo added on the list filtered to Done comes back to a list that shows it, keeping the other filters", async () => {

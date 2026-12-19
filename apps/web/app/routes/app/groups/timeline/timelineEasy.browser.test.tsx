@@ -116,24 +116,26 @@ describe("the mic tip", () => {
       await waitUntil(isEasy, "the easy view");
       await expect.element(page.getByText(jotText.text.box.dictationHint)).toBeVisible();
       expect(document.querySelectorAll("[data-dictation-hint]")).toHaveLength(1);
-      // The ? first, then the tip, on one line in the help row.
+      // The ? at the end of the field's row, level with it; the tip alone on a line below.
       const help = await found(() =>
-        document.querySelector<HTMLElement>('[data-quick-help-row] button[aria-label="Quick tips"]'),
+        document.querySelector<HTMLElement>('[data-quick-entry] button[aria-label="Quick tips"]'),
       );
-      const tip = await found(() =>
-        document.querySelector<HTMLElement>("[data-quick-help-row] [data-dictation-hint]"),
-      );
-      expect(help.compareDocumentPosition(tip)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-      const middle = (el: HTMLElement) =>
-        el.getBoundingClientRect().top + el.getBoundingClientRect().height / 2;
-      expect(Math.abs(middle(help) - middle(tip))).toBeLessThan(12);
+      const field = page.getByRole("textbox", { name: "What happened?" }).element().getBoundingClientRect();
+      const mark = help.getBoundingClientRect();
+      expect(mark.left).toBeGreaterThanOrEqual(field.right);
+      expect(Math.abs(mark.top + mark.height / 2 - (field.top + field.height / 2))).toBeLessThanOrEqual(1);
+      const tip = (
+        await found(() => document.querySelector<HTMLElement>("[data-dictation-hint]"))
+      ).getBoundingClientRect();
+      expect(tip.top).toBeGreaterThanOrEqual(field.bottom);
+      expect(tip.left).toBeLessThanOrEqual(field.left + 1);
     } finally {
       matchSpy.mockRestore();
       uaSpy.mockRestore();
     }
   });
 
-  test("in Spanish (the plain box, no tips) the tip still shows, without a ?", async () => {
+  test("in Spanish (the plain box, no tips) the tip still shows, without a ?, the first line under the box as clear of it as in English", async () => {
     const media = window.matchMedia.bind(window);
     const matchSpy = vi
       .spyOn(window, "matchMedia")
@@ -142,11 +144,24 @@ describe("the mic tip", () => {
       .spyOn(navigator, "userAgent", "get")
       .mockReturnValue("Mozilla/5.0 (Linux; Android 14; Pixel 8)");
     try {
-      await applyLanguage("es");
       await open({ easyMode: true });
       await waitUntil(isEasy, "the easy view");
+      /** From the field's bottom edge to the top of a line under it. */
+      const gapTo = (line: Element) => {
+        const field = document.querySelector('[data-quick-entry] textarea[name="quickEntry"]');
+        return line.getBoundingClientRect().top - (field?.getBoundingClientRect().bottom ?? NaN);
+      };
+      const english = page.getByText(jotText.text.box.dictationHint);
+      await expect.element(english).toBeVisible();
+      const gap = gapTo(english.element());
+      expect(gap).toBeGreaterThan(0);
+
+      await applyLanguage("es");
       await expect.element(page.getByText(spanishJot.text.box.dictationHint)).toBeVisible();
-      expect(document.querySelectorAll("[data-quick-help-row] button")).toHaveLength(0);
+      const first = page.getByText(spanishJot.text.plainBox.help);
+      await expect.element(first).toBeVisible();
+      expect(Math.abs(gapTo(first.element()) - gap)).toBeLessThanOrEqual(0.5);
+      expect(document.querySelectorAll('[data-quick-entry] button[aria-label="Quick tips"]')).toHaveLength(0);
     } finally {
       matchSpy.mockRestore();
       uaSpy.mockRestore();
@@ -214,7 +229,7 @@ describe("the easy view", () => {
     expect(page.getByRole("button", { name: /switch care group$/ }).elements()).toHaveLength(0);
     expect(document.querySelector('nav[data-tab-bar][aria-label="Group sections"]')).toBeNull();
     await userEvent.click(userButton());
-    await expect.poll(menuItems).toEqual(["Settings", "Report a problem", "Full app", "Sign out"]);
+    await expect.poll(menuItems).toEqual(["Settings", "Help", "Report a problem", "Full app", "Sign out"]);
     await userEvent.keyboard("{Escape}");
   });
 
@@ -408,7 +423,7 @@ describe("who gets it", () => {
       await waitUntil(isEasy, "the easy view");
       expect(page.getByRole("button", { name: "Full app" }).elements()).toHaveLength(0);
       await userEvent.click(userButton());
-      await expect.poll(menuItems).toEqual(["Settings", "Report a problem", "Sign out"]);
+      await expect.poll(menuItems).toEqual(["Settings", "Help", "Report a problem", "Sign out"]);
       await userEvent.keyboard("{Escape}");
     });
 });

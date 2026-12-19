@@ -6,7 +6,8 @@ import { page, userEvent } from "vitest/browser";
 
 import { over, ratio, rgba, surfaceOf, textContrast } from "../../../test/contrast";
 import { renderInRouter } from "../../../test/device";
-import { Badge, Button, ComboBox, Field, LINK, Message, Notice } from "./index";
+import { Badge, Button, Field, LINK, Message, Notice } from "./index";
+import { ComboBox } from "./combobox";
 
 // The secondary-text tokens (app.css) keep WCAG AA (4.5:1) on both surfaces in
 // both themes, measured from the computed colours, the translucent text

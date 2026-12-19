@@ -1,6 +1,7 @@
 import { setup } from "@caretook/data/i18n";
 import { useMemo, useState } from "react";
-import { ComboBox, Field } from "~/components/ui";
+import { Field } from "~/components/ui";
+import { ComboBox } from "~/components/ui/combobox";
 import { useText } from "~/lib/i18n/useText";
 import { conditionSuggestions } from "~/lib/profiles/conditionSuggestions";
 import { CONDITION_FIELD } from "~/lib/profiles/conditionActions";

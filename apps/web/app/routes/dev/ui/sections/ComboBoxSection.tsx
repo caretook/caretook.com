@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ComboBox } from "~/components/ui";
+import { ComboBox } from "~/components/ui/combobox";
 import { Example } from "../Example";
 
 const PROVIDERS = [

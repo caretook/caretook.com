@@ -7,7 +7,6 @@ export const timelineForms = defineNamespace("timelineForms", {
     status: "Status",
     amount: "Amount",
     when: "When",
-    note: "Note",
     notes: "Notes",
     type: "Type",
     doseEach: "Dose each time",
@@ -18,6 +17,7 @@ export const timelineForms = defineNamespace("timelineForms", {
     notRated: "Not rated",
     severityHelp: "0 means none · 10 means the worst",
     clearRating: "Clear rating",
+    clear: "Clear",
     whatsWrong: "What's wrong?",
     whatsWrongHint: "e.g. Sore knee",
     item: "Food or drink",
@@ -27,6 +27,8 @@ export const timelineForms = defineNamespace("timelineForms", {
     portion: "How much was eaten",
     energy: "Calories",
   },
+  // A portion's box; the row and the box's name say it in full (`nutritionText`).
+  portionBox: { none: "None", all: "All" },
   actions: {
     saveChanges: "Save changes",
     addToTimeline: "Add to timeline",
@@ -92,7 +94,7 @@ export const timelineForms = defineNamespace("timelineForms", {
     checkDoses: "Check the doses marked above.",
     addLabel: "Add a medication",
     add: "Add",
-    delete: "Delete this log",
+    addNote: "Add note",
     gone: "That log is gone. It may have been deleted.",
   },
   // What each field of a save's refusal says, in plain words.

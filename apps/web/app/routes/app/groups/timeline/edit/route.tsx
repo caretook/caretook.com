@@ -5,6 +5,7 @@ import type { EntryRow } from "~/lib/timeline/timeline.sync";
 
 import { useEffect, useMemo } from "react";
 import { redirect, useLocation } from "react-router";
+import { namedMedication } from "~/components/medications";
 import { EntryPeople } from "~/components/members/people";
 import { QuickTags } from "~/components/tags";
 import { timelineForms } from "@caretook/data/i18n";
@@ -15,7 +16,7 @@ import { appUrls } from "~/lib/app-shell/appUrls";
 import { EntryFiles } from "../../entry/EntryFiles";
 import { changedPrior, recordEdit } from "~/lib/app-shell/editUndo";
 import { sessionContext } from "~/lib/auth/session";
-import { medicationIdOf, medicationLabel } from "~/lib/medications/medicationEntries";
+import { medicationIdOf } from "~/lib/medications/medicationEntries";
 import { useLiveQuery } from "~/lib/sync";
 import { medicationQuery, updateDose } from "~/lib/medications/medications.sync";
 import {
@@ -59,17 +60,11 @@ export async function clientLoader({ request, params, context }: Route.ClientLoa
   if ("redirect" in decision) throw redirect(decision.redirect);
   // A dose names its medication ("Removed medication" once it's deleted: the delete took its name).
   const medicationId = medicationIdOf(decision.sheet.entry);
-  const [medication] = medicationId ? await readRows<MedicationRow>(db, medicationQuery(medicationId)) : [];
-  return {
-    ...decision.sheet,
-    medicationName: medicationId
-      ? medicationLabel(
-          medication?.name || medication?.deleted_at
-            ? { name: medication.name ?? "", strength: medication.strength, deletedAt: medication.deleted_at }
-            : null,
-        )
-      : null,
-  };
+  const [medicationRow] = medicationId
+    ? await readRows<MedicationRow>(db, medicationQuery(medicationId))
+    : [];
+  // Read only by the Dose sheet.
+  return { ...decision.sheet, medication: namedMedication(medicationRow) };
 }
 
 /** The same local write as before sheets had URLs; live queries show it, and PowerSync uploads it. */
@@ -113,7 +108,7 @@ export async function clientAction({
 }
 
 export default function EditEntrySheet({ loaderData, params }: Route.ComponentProps) {
-  const { entry, medicationName } = loaderData;
+  const { entry, medication } = loaderData;
   const { units } = useTimelineOutlet();
   const t = useText(timelineForms);
   const close = useCloseSheet();
@@ -149,32 +144,19 @@ export default function EditEntrySheet({ loaderData, params }: Route.ComponentPr
     >
       {/* The entry as it was when the sheet opened; a new entry is a new form. */}
       {entry.kind === "dose" ? (
-        <DoseForm
-          key={entry.id}
-          entry={entry}
-          medicationName={medicationName ?? ""}
-          onDone={close}
-          onCancel={close}
-        />
+        <DoseForm key={entry.id} entry={entry} medication={medication} onDone={close} onCancel={close} />
       ) : (
         <EntryForm key={entry.id} entry={entry} units={units} onDone={close} onCancel={close} />
       )}
       {!gone && (entry.kind === "dose" || entry.kind === "vital" || entry.kind === "nutrition") && (
-        <div
-          className="border-base-300 mt-4 border-t pt-4 empty:hidden"
-          data-sheet-aside=""
-          data-entry-edit-people=""
-        >
+        <div className="mt-4 empty:hidden" data-sheet-aside="" data-entry-edit-people="">
           <EntryPeople key={entry.id} entry={now} />
         </div>
       )}
       {!gone && canHaveFiles(entry.kind) && (
-        <div
-          className="border-base-300 mt-4 border-t pt-4 empty:hidden"
-          data-sheet-aside=""
-          data-entry-edit-files=""
-        >
+        <div className="mt-4 empty:hidden" data-sheet-aside="" data-entry-edit-files="">
           <EntryFiles
+            look="sheet"
             key={entry.id}
             entryId={entry.id}
             canAdd={canChangeEntry({ role: group.role, userId: group.userId, entry: now })}
@@ -183,8 +165,9 @@ export default function EditEntrySheet({ loaderData, params }: Route.ComponentPr
         </div>
       )}
       {!gone && (
-        <div className="border-base-300 mt-4 border-t pt-4" data-entry-edit-tags="">
+        <div className="mt-4" data-entry-edit-tags="">
           <QuickTags
+            look="row"
             target="entry"
             recordId={entry.id}
             label={entryLabel(entry)}

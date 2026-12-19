@@ -71,6 +71,13 @@ const type = async (line: string, kinds: readonly string[]) => {
   );
 };
 
+/** The sheet opened again on the same page. */
+const reopen = async () => {
+  await userEvent.click(jotButton());
+  await expect.element(sheet()).toBeVisible();
+  await found(BOX);
+};
+
 const submit = async () => {
   await waitUntil(() => SUBMIT() && !SUBMIT()!.disabled, "Save");
   await userEvent.click(SUBMIT_BUTTON());
@@ -123,17 +130,16 @@ describe("Jot's usage events", () => {
     holdsNone("pharmacy", "bp");
   });
 
-  test("two parts of one kind track that kind once", async () => {
+  test("two parts of one kind track that kind once; a card's kind changed by hand saves with kindChanged; a line read only as a note saves with noteFallback", async () => {
     await open();
     await type("bp 120/80, bp 118/76", ["vital", "vital"]);
     await submit();
     await expect
       .poll(() => named("jot.saved").map(([, fields]) => fields))
       .toEqual([expect.objectContaining({ parts: "two", kinds: ["vital"], kindChanged: false })]);
-  });
+    await waitUntil(() => !sheetOpen(), "the sheet to close");
 
-  test("a card's kind changed by hand saves with kindChanged", async () => {
-    await open();
+    await reopen();
     await type("bp 120/80, t: call the pharmacy", ["vital", "todo"]);
     const second = CARDS()[1]!;
     const other = [...second.querySelectorAll<HTMLButtonElement>("button")].find((b) =>
@@ -144,17 +150,16 @@ describe("Jot's usage events", () => {
     await waitUntil(() => CARDS()[1]?.dataset.quickCard !== "todo", "the card's new kind");
     await submit();
     await expect
-      .poll(() => named("jot.saved").map(([, fields]) => fields))
-      .toEqual([expect.objectContaining({ kindChanged: true })]);
-  });
+      .poll(() => named("jot.saved").map(([, fields]) => fields)[1])
+      .toEqual(expect.objectContaining({ kindChanged: true }));
+    await waitUntil(() => !sheetOpen(), "the sheet to close");
 
-  test("a line read only as a note saves with noteFallback", async () => {
-    await open();
+    await reopen();
     await type("the garden looked lovely", ["note"]);
     await submit();
     await expect
-      .poll(() => named("jot.saved").map(([, fields]) => fields))
-      .toEqual([expect.objectContaining({ mode: "parsed", kinds: ["note"], noteFallback: true })]);
+      .poll(() => named("jot.saved").map(([, fields]) => fields)[2])
+      .toEqual(expect.objectContaining({ mode: "parsed", kinds: ["note"], noteFallback: true }));
     holdsNone("garden");
   });
 
@@ -206,6 +211,35 @@ describe("Jot's usage events", () => {
     expect(tracked().map(([name]) => name)).toEqual(["jot.saved"]);
   });
 
+  test("a save whose write throws, then Jot closed with the line still typed, is one jot.abandoned", async () => {
+    const unhandled: unknown[] = [];
+    const onUnhandled = (event: PromiseRejectionEvent) => {
+      unhandled.push(event.reason);
+      event.preventDefault();
+    };
+    window.addEventListener("unhandledrejection", onUnhandled);
+    try {
+      const device = await open();
+      const failed = new Error("disk I/O error");
+      vi.spyOn(device.db.drizzle, "transaction").mockRejectedValueOnce(failed);
+      await type("bp 120/80", ["vital"]);
+      await submit();
+      // The error still goes where it went: unhandled, as before.
+      await waitUntil(() => unhandled.length > 0, "the write to throw");
+      expect(unhandled).toEqual([failed]);
+      expect(tracked()).toEqual([]);
+
+      await escape();
+      await expect
+        .poll(tracked)
+        .toEqual([
+          ["jot.abandoned", { mode: "parsed", seconds: expect.any(String) as string }, TEST_GROUP.id],
+        ]);
+    } finally {
+      window.removeEventListener("unhandledrejection", onUnhandled);
+    }
+  });
+
   test("Jot closed while Edit's write for a note runs tracks only jot.editOpened once the write finishes", async () => {
     const device = await open();
     const { drizzle } = device.db;
@@ -226,14 +260,11 @@ describe("Jot's usage events", () => {
     expect(tracked().map(([name]) => name)).toEqual(["jot.editOpened"]);
   });
 
-  test("closing the sheet empty tracks nothing", async () => {
+  test("closing the sheet empty tracks nothing; a go-to line tracks jot.command and nothing else", async () => {
     await open();
     await escape();
     expect(tracked()).toEqual([]);
-  });
-
-  test("a go-to line tracks jot.command and nothing else", async () => {
-    await open();
+    await reopen();
     await type("go to medications", []);
     await waitUntil(() => document.querySelector("[data-quick-command]"), "the command card");
     await submit();

@@ -5,9 +5,8 @@ import type { EntryOfPeople } from "./useEntryPeople";
 
 import { isDefaultRole, offeredRoles } from "@caretook/data/domain";
 import { entryMembers as entryMembersText, listWords } from "@caretook/data/i18n";
-import { UserPlus } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
-import { Button, ChipList, ConfirmDialog, Message, toast } from "~/components/ui";
+import { Fragment, useEffect, useId, useRef, useState } from "react";
+import { Button, ChipList, ConfirmDialog, FormRow, Message, toast } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
@@ -28,8 +27,8 @@ type Adding = null | "roles" | EntryMemberRole;
 type Confirming = { role: EntryRole; people: readonly EntryPerson[]; onConfirm: () => void };
 
 /**
- * The people on an entry: chips grouped by role (a person in two roles is
- * under both), each with the person's avatar. Every role here is the role read
+ * The people on an entry: a `FormRow` per role with someone in it, titled with
+ * the role (a person in two roles is in both), its chips each with the person's avatar. Every role here is the role read
  * (`readRole`): an event's With shows as Going. Nothing when there are none.
  *
  * The inline control of the dose and vital sheets (a note's or event's page
@@ -37,10 +36,16 @@ type Confirming = { role: EntryRole; people: readonly EntryPerson[]; onConfirm: 
  * is the exception to "one control per job": those sheets hold Gave, Measured
  * and Assisted, which the People sheet doesn't, and are already a sheet. Writers
  * get an × on each chip, which takes the person off at once ("Removed <name>"
- * with Undo), and an icon-only "Add a person": a role choice (skipped when the
- * entry has one role), then a picker over the group's members that also takes
- * a typed name. Gave and Measured hold one person: they are `SoleRole`s, with
- * Change and Reset in place of the × and of their place in the role choice.
+ * with Undo), and "Add a person", at the right of the Gave or Measured row, or
+ * of a People row of its own when there is none: a role choice (skipped when
+ * the entry has one role), then a picker over the group's members that also
+ * takes a typed name, both under that row; pressed again, it closes them.
+ * While one is open its row keeps its place among the others, even as the
+ * entry gains or loses its Gave or Measured (another device's change), so
+ * nothing typed is lost. The People row waits until the people are read, so
+ * "None" never flashes. Gave and Measured hold one person: they are
+ * `SoleRole`s, with Change and Reset in place of the × and of their place in
+ * the role choice.
  * Every tap is its own local write. Others see the chips alone. Taking off a
  * former member or a blank name (by ×, Change or Reset) asks first, the
  * exception to "undone, not confirmed": the server only takes current members
@@ -50,9 +55,11 @@ export function EntryPeople({ entry }: { entry: EntryOfPeople }) {
   const { canWrite } = useGroup();
   const t = useText(entryMembersText);
   const words = useWords();
-  const { rows, roles, roleNames, members, meId, nameOf, nameOfMember } = useEntryPeople(entry);
+  const { ready, rows, roles, roleNames, members, meId, nameOf, nameOfMember } = useEntryPeople(entry);
   const roleWord = (role: EntryRole) => roleText(role, roleNames, words);
   const [adding, setAdding] = useState<Adding>(null);
+  // Whether the adder's row came before the other roles as it opened: it stays there until it closes.
+  const [openedFirst, setOpenedFirst] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<Confirming | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -60,7 +67,7 @@ export function EntryPeople({ entry }: { entry: EntryOfPeople }) {
   if (!canWrite && adding) setAdding(null);
   if (!canWrite && confirmOpen) setConfirmOpen(false);
   const report = (res: { ok: boolean; error?: string }) => setError(res.ok ? null : (res.error ?? null));
-  const choiceId = useId();
+  const adderId = useId();
   const addButton = useRef<HTMLButtonElement>(null);
   // Picking or Escape puts focus back on Add once the picker has gone.
   const refocus = useRef(false);
@@ -127,48 +134,50 @@ export function EntryPeople({ entry }: { entry: EntryOfPeople }) {
     };
   };
   const pickingRole = adding === "roles" ? null : adding;
+  // The row that holds "Add a person": Gave's or Measured's, first of the roles, else the People row, last.
+  const host = roles.find(({ role }) => isDefaultRole(role));
+  const toggleAdder = () => {
+    if (adding) return close(true);
+    setOpenedFirst(host !== undefined);
+    setAdding(addable.length > 1 ? "roles" : (first ?? null));
+  };
 
-  return (
-    <div className="flex max-w-full flex-wrap items-center gap-1.5" data-entry-people="">
-      {roles.map(({ role, people }) =>
-        isDefaultRole(role) ? (
-          <SoleRole
-            key={role}
-            role={role}
-            people={people}
-            there={people.length === 1 ? people : []}
-            members={members}
-            meId={meId}
-            canChange={canWrite}
-            nameOf={nameOf}
-            nameOfMember={nameOfMember}
-            onPick={(person) => change(role, people, person)}
-            onReset={() => askRemove(role, people)}
-          />
-        ) : (
-          <div key={role} className="flex flex-wrap items-center gap-1.5" data-people-role={role}>
-            <span className="text-muted text-sm">{roleWord(role)}</span>
-            <ChipList label={roleWord(role)} chips={people.map((person) => chipOf(role, person))} />
-          </div>
-        ),
-      )}
-      {canWrite && first && !pickingRole && (
-        <Button
-          ref={addButton}
-          variant="ghost"
-          size="sm"
-          shape="round"
-          icon={UserPlus}
-          label={t("add.label")}
-          expanded={addable.length > 1 ? adding === "roles" : undefined}
-          controls={adding === "roles" ? choiceId : undefined}
-          onClick={() => setAdding(adding ? null : addable.length > 1 ? "roles" : first)}
-          data-add-person=""
-        />
-      )}
-      {canWrite && adding === "roles" && <RoleChoice id={choiceId} roles={addable} onPick={setAdding} />}
-      {canWrite && pickingRole && (
-        <div className="w-80 max-w-full" data-person-picker={pickingRole}>
+  const addPerson = canWrite && first && (
+    <Button
+      ref={addButton}
+      variant="outlined"
+      size="sm"
+      expanded={adding !== null}
+      controls={adding ? adderId : undefined}
+      // Keeps focus in the open picker, whose blur would close it before the click, which would open it again.
+      onMouseDown={(e) => pickingRole && e.preventDefault()}
+      onClick={toggleAdder}
+      data-add-person=""
+    >
+      {t("add.label")}
+    </Button>
+  );
+  const soleRow = (role: "gave" | "measured", people: readonly EntryPerson[]) => (
+    <SoleRole
+      key={role}
+      role={role}
+      people={people}
+      there={people.length === 1 ? people : []}
+      members={members}
+      meId={meId}
+      canChange={canWrite}
+      nameOf={nameOf}
+      nameOfMember={nameOfMember}
+      onPick={(person) => change(role, people, person)}
+      onReset={() => askRemove(role, people)}
+      extra={addPerson}
+    />
+  );
+  const adder = canWrite && adding && (
+    <Fragment key="adder">
+      {adding === "roles" && <RoleChoice id={adderId} roles={addable} onPick={setAdding} />}
+      {pickingRole && (
+        <div id={adderId} className="w-80 max-w-full" data-person-picker={pickingRole}>
           <PersonPicker
             roleName={roleWord(pickingRole)}
             members={members}
@@ -183,6 +192,35 @@ export function EntryPeople({ entry }: { entry: EntryOfPeople }) {
           />
         </div>
       )}
+    </Fragment>
+  );
+  const hostRow =
+    host && isDefaultRole(host.role)
+      ? soleRow(host.role, host.people)
+      : ready &&
+        addPerson && (
+          <FormRow
+            key="people"
+            title={t("people.title")}
+            none={!roles.length && t("people.none")}
+            control={addPerson}
+          />
+        );
+  const otherRows = roles
+    .filter((read) => read !== host)
+    .map(({ role, people }) => (
+      <div key={role} data-people-role={role}>
+        <FormRow title={roleWord(role)}>
+          <ChipList label={roleWord(role)} chips={people.map((person) => chipOf(role, person))} />
+        </FormRow>
+      </div>
+    ));
+  const hostFirst = adding ? openedFirst : host !== undefined;
+
+  return (
+    <div className="space-y-4" data-entry-people="">
+      {/* One keyed list: the open adder is never moved in the page, which would blur its field and close it. */}
+      {hostFirst ? [hostRow, adder, ...otherRows] : [...otherRows, hostRow, adder]}
       {error && <Message tone="error">{error}</Message>}
       {confirming && (
         <ConfirmDialog
