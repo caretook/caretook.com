@@ -7,14 +7,14 @@ import { members as membersText } from "@caretook/data/i18n";
 import { isManagerRole } from "@caretook/data/permissions";
 import { useState } from "react";
 import { useFetcher } from "react-router";
-import { ConfirmDialog, List } from "~/components/ui";
+import { ConfirmDialog, List, useHelp } from "~/components/ui";
 import { useLiveQuery } from "~/lib/sync";
 import { memberDetailsQuery } from "~/lib/care-groups/members.sync";
 import { useText } from "~/lib/i18n/useText";
 import { memberAccess, sortMembers } from "../groupSettings";
 import { FOR_USER_FIELD } from "./forUser";
 import { MemberItem } from "./MemberItem";
-import { RoleHelp } from "./RoleHelp";
+import { RoleHelpButton, RoleHelpPanel } from "./RoleHelp";
 
 // The members list and its rows. Each change posts an intent (`changeRole`,
 // `removeMember`, `updateSharing`) to the route's action. Every row shows the
@@ -52,6 +52,7 @@ export function Members({
   recipientName: string;
 }) {
   const t = useText(membersText);
+  const roleHelp = useHelp();
   const [seed] = useState(initial);
   const query = memberDetailsQuery(groupId);
   const members = sortMembers(useLiveQuery<MemberDetailRow>(query.sql, query.params, seed));
@@ -74,10 +75,12 @@ export function Members({
 
   return (
     <>
-      {/* Owners and admins pick roles here, online: what each role does is a link away. */}
+      {/* Owners and admins pick roles here, online: what each role does is a ? away. */}
       {online && isManagerRole(myRole) && (
-        <div className="mb-2 flex justify-end">
-          <RoleHelp />
+        <div className="mb-2 flex items-center justify-end gap-2">
+          <span className="text-sm">{t("roleHelp.link")}</span>
+          <RoleHelpButton help={roleHelp} />
+          <RoleHelpPanel help={roleHelp} />
         </div>
       )}
       <List>

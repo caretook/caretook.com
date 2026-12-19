@@ -2,7 +2,7 @@ import type { UnitChoices, VitalReading, VitalType } from "@caretook/data/schema
 import type { FieldIssue } from "~/lib/core/api";
 
 import { timelineForms } from "@caretook/data/i18n";
-import { Message } from "~/components/ui";
+import { AddRow, Message } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { readingsIssue } from "./formIssues";
@@ -52,14 +52,11 @@ export function VitalReadingsFields({
       {listIssue && <Message tone="error">{listIssue}</Message>}
 
       {!fixed && (
-        <VitalTypeMenu
-          variant="secondary"
-          size="md"
-          exclude={types}
-          onSelect={(t) => onChange([...types, t])}
-        >
-          {types.length ? t("vital.addReading") : t("titles.addReading")}
-        </VitalTypeMenu>
+        <AddRow ruled={types.length > 0}>
+          <VitalTypeMenu exclude={types} onSelect={(t) => onChange([...types, t])}>
+            {types.length ? t("vital.addReading") : t("titles.addReading")}
+          </VitalTypeMenu>
+        </AddRow>
       )}
     </div>
   );

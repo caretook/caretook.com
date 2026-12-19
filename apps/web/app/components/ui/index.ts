@@ -161,3 +161,5 @@ export { RequiredLabel } from "./Required";
 // The one help control: the ? and what it opens.
 export { HelpButton, HelpPanel, useHelp } from "./Help";
 export type { Help } from "./Help";
+// A form's add-a-row button: its place and its look.
+export { ADD_ROW_LOOK, AddRow } from "./AddRow";

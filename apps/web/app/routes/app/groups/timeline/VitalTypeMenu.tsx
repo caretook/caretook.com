@@ -1,11 +1,10 @@
 import type { VitalType } from "@caretook/data/schema";
 import type { ReactNode } from "react";
-import type { ButtonSize, ButtonVariant } from "~/components/ui";
 
 import { labelWords, timelineForms } from "@caretook/data/i18n";
 import { vital } from "@caretook/data/labels/vitals";
 import { VITAL_TYPES } from "@caretook/data/schema";
-import { Menu } from "~/components/ui";
+import { ADD_ROW_LOOK, Menu } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 
@@ -15,14 +14,10 @@ import { useWords } from "~/lib/i18n/useWords";
  */
 export function VitalTypeMenu({
   children,
-  variant,
-  size,
   exclude = [],
   onSelect,
 }: {
   children: ReactNode;
-  variant: ButtonVariant;
-  size: ButtonSize;
   exclude?: VitalType[];
   onSelect: (type: VitalType) => void;
 }) {
@@ -32,8 +27,7 @@ export function VitalTypeMenu({
   return (
     <Menu
       menuLabel={t("vital.menu")}
-      variant={variant}
-      size={size}
+      {...ADD_ROW_LOOK}
       isDisabled={types.length === 0}
       placement="bottom start"
       width="md"
