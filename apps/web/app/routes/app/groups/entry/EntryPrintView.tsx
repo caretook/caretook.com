@@ -1,8 +1,10 @@
 import type { DocumentRow, LocalDocument } from "~/lib/documents/documents.sync";
 import type { NoteBlock } from "~/lib/live-notes/noteRichText";
 import type { LocalProvider } from "~/lib/providers/providers.sync";
+import type { LiveEntry } from "./useLiveEntry";
 
-import { entryPage, profilePages } from "@caretook/data/i18n";
+import { entryPage, entrySections, profilePages } from "@caretook/data/i18n";
+import { isLabResultsDetails } from "@caretook/data/schema";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { usePreviewState } from "~/components/documents";
 import { NotePhotoLine, NoteRichText } from "~/components/entry/NoteRichText";
@@ -13,11 +15,12 @@ import { useWords } from "~/lib/i18n/useWords";
 import { chipLabel } from "~/lib/providers/entryProvidersText";
 import { shownPlace } from "~/lib/appointments/entryPlace";
 import { scheduleText } from "~/lib/appointments/entrySchedule";
+import { LabResultList } from "./EntryLabResults";
 import { usePrintOnOpen } from "./useEntryPrint";
 
 /**
- * A note or event on paper: its title, when, where (events), who it was
- * with, and its text, formatted, each photo as its preview in place. Hidden
+ * A note, event or lab results on paper: its title, when, where (events), who
+ * it was with, a report's values, and its text, formatted, each photo as its preview in place. Hidden
  * on screen; in print it's all that shows (the page's controls are
  * `print:hidden`, and so are the app header and tab bar), on the shared
  * print styles. A page opened to print prints once its photos have settled.
@@ -40,6 +43,7 @@ export function EntryPrintView({
     allDay: boolean;
     timeZone: string;
     place: string | null;
+    details: LiveEntry["entry"]["details"];
   };
   providers: LocalProvider[];
   text: string;
@@ -47,6 +51,7 @@ export function EntryPrintView({
   blocks: readonly NoteBlock[] | null;
 }) {
   const t = useText(entryPage);
+  const sections = useText(entrySections);
   const photos = usePrintPhotos(entry.id, blocks);
   usePrintOnOpen(photos.settled);
   const words = useWords();
@@ -73,6 +78,12 @@ export function EntryPrintView({
           </p>
         )}
       </header>
+      {entry.kind === "labResults" && isLabResultsDetails(entry.details) && (
+        <section data-print="results">
+          <h3 className="font-semibold">{sections("labResults.title")}</h3>
+          <LabResultList details={entry.details} />
+        </section>
+      )}
       {blocks ? (
         <div data-print="text">
           <NoteRichText blocks={blocks} marks={NO_MARKS} photo={photos.photo} />

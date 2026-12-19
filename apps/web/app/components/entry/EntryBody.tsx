@@ -51,7 +51,7 @@ export function PeopleLine({ text, ranges }: { text: string; ranges?: readonly H
  *
  * With `search` (a parsed `?q=`), matched words are marked, and a clamped
  * note's or event's text whose match is past the clamp gets a snippet line
- * around it (`snippetIfHidden`).
+ * around it (`snippetIfHidden`). A lab report's matched tests come first.
  */
 export function EntryBody({
   entry,
@@ -87,7 +87,7 @@ export function EntryBody({
 }) {
   const t = useText(entries);
   const words = useWords();
-  const { heading, severity, readings, body } = entrySummary(entry, units, words);
+  const { heading, severity, readings, body } = entrySummary(entry, units, words, search);
   const medication = medicationEntryText(entry);
   const condition =
     entry.kind === "conditionChange" && isConditionChangeDetails(entry.details)

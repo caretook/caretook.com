@@ -1,0 +1,108 @@
+import type { LabResult } from "@caretook/data";
+
+import {
+  isError,
+  isLabResultsDetails,
+  LAB_VALUE_LIMITS,
+  labFlag,
+  labRange,
+  labResultLine,
+  labTestKey,
+  timelineEntryService,
+} from "@caretook/data";
+import { z } from "zod";
+import { defineTool, READ_ANNOTATIONS } from "../registry";
+import { zonedIso } from "../time";
+import { asMember, loadGroup } from "./shared";
+import { idSuffix } from "./textIds";
+
+/** At most this many results in an answer. */
+export const LAB_RESULTS_MAX = 200;
+/** Entries read at a time. */
+const ENTRY_PAGE = 100;
+
+const instant = z.iso.datetime({ offset: true });
+
+const input = z.object({
+  test: z
+    .string()
+    .trim()
+    .min(1)
+    .max(LAB_VALUE_LIMITS.name)
+    .optional()
+    .describe("A test's name, in any case. Default: every test."),
+  from: instant.optional().describe("Earliest time to include (ISO 8601 with an offset). Default: no limit."),
+  to: instant
+    .optional()
+    .describe("Include reports before this time (ISO 8601 with an offset). Default: no limit."),
+});
+
+type Found = LabResult & { takenAt: string; entryId: string };
+
+const line = (result: Found) => {
+  const range = labRange(result);
+  return `- ${result.takenAt} ${labResultLine(result)}${range ? `; ${range}` : ""}${idSuffix(result.entryId, "entry")}`;
+};
+
+/** The group's lab values, newest first: every test's, or one's, to see how it has changed. */
+export const listLabResults = defineTool({
+  name: "list_lab_results",
+  title: "List lab results",
+  description:
+    "Lab values over time, newest first: each with its unit, the report's normal range and flag, and its date. Give a test's name for how it has changed. Values are as each report gave them: compare only the same unit.",
+  scope: "read",
+  input,
+  annotations: READ_ANNOTATIONS,
+  handler: async (args, ctx) => {
+    const loaded = await loadGroup(ctx);
+    if (isError(loaded)) return loaded;
+    const { timeZone } = loaded;
+    const wanted = args.test ? labTestKey(args.test) : null;
+
+    const found: Found[] = [];
+    // Each test's name as its newest report writes it, for when the one asked for isn't there.
+    const names = new Map<string, string>();
+    let cursor: string | null = null;
+    do {
+      const page = await timelineEntryService.list(asMember(ctx), {
+        groupId: ctx.groupId,
+        kinds: ["labResults"],
+        from: args.from,
+        to: args.to,
+        cursor,
+        limit: ENTRY_PAGE,
+      });
+      if (isError(page)) return page;
+      for (const entry of page.data) {
+        if (!isLabResultsDetails(entry.details)) continue;
+        for (const result of entry.details.results) {
+          const key = labTestKey(result.name);
+          if (!names.has(key)) names.set(key, result.name);
+          if (wanted !== null && key !== wanted) continue;
+          found.push({
+            ...result,
+            flag: labFlag(result),
+            takenAt: zonedIso(entry.occurredAt, timeZone),
+            entryId: entry.id,
+          });
+        }
+      }
+      cursor = page.nextCursor;
+    } while (cursor && found.length <= LAB_RESULTS_MAX);
+
+    const results = found.slice(0, LAB_RESULTS_MAX);
+    const more = found.length > LAB_RESULTS_MAX;
+    const none = [
+      args.test ? `No values for "${args.test}" found.` : "No lab values found.",
+      ...(names.size ? [`Tests there are: ${[...names.values()].join("; ")}.`] : []),
+    ];
+    const text = results.length
+      ? [
+          `Lab values, newest first (${timeZone}):`,
+          ...results.map(line),
+          ...(more ? [`More than ${LAB_RESULTS_MAX}: narrow from and to for the rest.`] : []),
+        ].join("\n")
+      : none.join("\n");
+    return { text, structured: { timeZone, results, more } };
+  },
+});

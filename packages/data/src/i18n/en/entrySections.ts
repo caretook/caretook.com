@@ -49,6 +49,9 @@ export const entrySections = defineNamespace("entrySections", {
       none: "No open todos to link",
     },
   },
+  labResults: {
+    title: "Results",
+  },
   share: {
     label: "Share",
     copied: "Link copied",
