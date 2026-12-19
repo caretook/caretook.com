@@ -26,3 +26,8 @@ apps/web/app/components/ui/searchFilterBar.browser.test.tsx	SearchFilterBar's sh
 apps/web/app/lib/documents/uploadOutbox.browser.test.tsx	the outbox a database closed as a drain reads whether the note a server didn't find i…: nothing said, the file kept, the next sign-in's drain runs (B-2167)	B-2804
 packages/api/src/admin/waitlistAdmin.int.test.ts	admin.waitlist.invite makes a one-use code, mails its /join link once, records invited-at and an audit entry	B-2873
 apps/web/app/components/quick-entry/quickEntryUsage.browser.test.tsx	Jot's usage events Jot closed while Edit's write for a note runs tracks only jot.editOpened once the write finishes	B-2903
+packages/data/src/services/assistantActionDoseThenPass.int.test.ts	assistantActionService.run: a dose, then its med time, every 4 hours from given is written once	B-2935
+packages/data/src/services/assistantActionDoseThenPass.int.test.ts	assistantActionService.run: a dose, then its med time, every 4 hours from given skipped, writes what two calls write	B-2936
+packages/data/src/services/assistantActionDoseThenPass.int.test.ts	assistantActionService.run: a dose, then its med time, every 4 hours from given refused, writes what two calls write	B-2937
+packages/data/src/services/assistantActionDoseThenPass.int.test.ts	assistantActionService.run: a dose, then its med time, every 4 hours from given with an amount and a note, writes what two calls write	B-2938
+packages/data/src/services/assistantActionDoseThenPass.int.test.ts	assistantActionService.run: a dose, then its med time, every 4 hours from given as needed, writes what two calls write	B-2939
