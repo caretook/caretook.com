@@ -198,6 +198,8 @@ const DOMAIN_EXPORTS = [
   "isImageMime",
   "isOwnTodoClaim",
   "isPastVisit",
+  "isSentSource",
+  "isSourceHost",
   "isStartOfDay",
   "isTodoCompleter",
   "isTodoWriter",
