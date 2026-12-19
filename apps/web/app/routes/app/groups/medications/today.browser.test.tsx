@@ -22,6 +22,7 @@ import {
   MEDICATION_ROUTES,
   menuItem,
   OPEN_DIALOG,
+  plain,
   dialogButton,
   CLOCK,
 } from "./medicationWorld";
@@ -373,7 +374,7 @@ describe("an as-needed Med time", () => {
       .toContain("Next dose from");
     await userEvent.click(await found(() => group()?.querySelector("[data-given-all]")));
     await expect.poll(() => OPEN_DIALOG()?.textContent ?? "").toContain("Log Comfort kit anyway?");
-    expect(OPEN_DIALOG()?.textContent?.replaceAll("\u00a0", " ")).toContain("Kitaprofen 200 mg");
+    expect(plain(OPEN_DIALOG())).toContain("Kitaprofen 200 mg");
     expect(OPEN_DIALOG()?.textContent).toContain("At least 4 hours between doses");
     await userEvent.click(await found(() => dialogButton("Cancel")));
     await expect.poll(OPEN_DIALOG).toBeNull();
