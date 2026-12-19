@@ -6,13 +6,9 @@ import { useState } from "react";
 import { medications } from "@caretook/data/i18n";
 import { INTERVAL_LIMITS } from "@caretook/data/schema";
 import { ChoiceGroup, Field } from "~/components/ui";
+import { DateTimeField } from "~/components/ui/date";
 import { useText } from "~/lib/i18n/useText";
-import {
-  FIELD,
-  instantFromInput,
-  nextDoseDefault,
-  zonedInputValue,
-} from "~/lib/medications/medicationFormData";
+import { FIELD, nextDoseDefault } from "~/lib/medications/medicationFormData";
 
 const issueFor = (issues: FieldIssue[], path: string) => issues.find((i) => i.path === path)?.message;
 
@@ -34,7 +30,7 @@ const minutesOf = (hours: string) => {
 /**
  * Every few hours, inline under the Schedule choice: the hours between doses
  * (1–24), counted from the due time or from when given, and Next dose at (in
- * the recipient's zone). Until it's typed, Next dose at follows the rule: an
+ * the recipient's zone). Until it's changed, Next dose at follows the rule: an
  * interval medication left on its own hours and anchor shows its next open
  * dose and keeps its first dose as saved (no change entry); a new rule, or a
  * change of hours or anchor, starts at the last due time (from due) or the
@@ -47,7 +43,6 @@ export function IntervalFields({
   issuePath,
   anchors,
   zone,
-  zoneNote,
   issues,
 }: {
   /** The stored rule, or null for a first one. */
@@ -58,14 +53,13 @@ export function IntervalFields({
   anchors: IntervalAnchors | null;
   /** The recipient's zone: Next dose at is read in it. */
   zone: string;
-  zoneNote: string | null;
   issues: FieldIssue[];
 }) {
   const t = useText(medications);
   const [hours, setHours] = useState(initial ? String(initial.everyMinutes / HOUR) : "");
   const [from, setFrom] = useState<IntervalAnchor>(initial?.from ?? "due");
-  // Null until typed: it follows the rule.
-  const [typed, setTyped] = useState<string | null>(null);
+  // Null until changed: it follows the rule.
+  const [typed, setTyped] = useState<{ at: string; key: string } | null>(null);
   const [now] = useState(() => new Date());
 
   const everyMinutes = minutesOf(hours);
@@ -73,8 +67,9 @@ export function IntervalFields({
   const fallback = sameRule
     ? (anchors?.nextAt ?? initial.startsAt)
     : nextDoseDefault({ from, everyMinutes, anchors, now });
-  const shown = typed ?? zonedInputValue(fallback, zone);
-  const startsAt = typed !== null ? instantFromInput(typed, zone) : sameRule ? initial.startsAt : fallback;
+  // The date field holds its own value: a new one is mounted as the default moves, until it's changed.
+  const key = typed?.key ?? `${zone} ${fallback}`;
+  const startsAt = typed?.at ?? (sameRule ? initial.startsAt : fallback);
 
   return (
     <div className="space-y-1" data-interval>
@@ -93,7 +88,7 @@ export function IntervalFields({
             min={INTERVAL_LIMITS.minMinutes / HOUR}
             max={INTERVAL_LIMITS.maxMinutes / HOUR}
             step={1}
-            className="input w-32"
+            className="input no-stepper w-32"
             value={hours}
             onChange={(e) => setHours(e.target.value)}
           />
@@ -108,24 +103,16 @@ export function IntervalFields({
         error={issueFor(issues, `${issuePath}.from`)}
         required
       />
-      <Field
+      <DateTimeField
+        key={key}
+        name={FIELD.nextDoseAt}
         label={t("schedule.nextAt")}
-        help={zoneNote ? t("schedule.zone", { note: zoneNote }) : undefined}
+        timeZone={zone}
+        defaultValue={fallback}
+        onChange={(at) => setTyped({ at, key })}
         error={issueFor(issues, `${issuePath}.startsAt`)}
-        kind="input"
         required
-      >
-        {(control) => (
-          <input
-            {...control}
-            type="datetime-local"
-            name={FIELD.nextDoseAt}
-            className="input w-60"
-            value={shown}
-            onChange={(e) => setTyped(e.target.value)}
-          />
-        )}
-      </Field>
+      />
       <input type="hidden" name={FIELD.startsAt} value={startsAt} />
     </div>
   );

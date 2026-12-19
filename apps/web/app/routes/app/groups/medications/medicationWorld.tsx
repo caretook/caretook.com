@@ -381,6 +381,39 @@ export const errorOf = (name: string) => {
     .find((x) => x.endsWith("-error"));
   return id ? (document.getElementById(id)?.textContent?.trim() ?? null) : null;
 };
+/** Next dose at (the date field posting `nextDoseAt`): one of its segments. */
+export const nextDosePart = (type: string) =>
+  document
+    .querySelector('[role=dialog] input[name="nextDoseAt"]')
+    ?.closest(".fieldset")
+    ?.querySelector<HTMLElement>(`[data-type="${type}"]`) ?? null;
+/** What Next dose at's segments read in English, as "2027-06-09T14:00"; "" before it's there. */
+export const nextDose = () => {
+  const [year, month, day, hour, minute, period] = (
+    ["year", "month", "day", "hour", "minute", "dayPeriod"] as const
+  ).map((type) => nextDosePart(type)?.textContent ?? "");
+  if (!year) return "";
+  const two = (n: string | number) => String(n).padStart(2, "0");
+  return `${year}-${two(month!)}-${two(day!)}T${two((Number(hour) % 12) + (period === "PM" ? 12 : 0))}:${two(minute!)}`;
+};
+/** Types a moment ("2027-06-09T14:00") into Next dose at's segments, in English. */
+export const typeNextDose = async (value: string) => {
+  const [, year, month, day, hour, minute] = /^(\d+)-(\d+)-(\d+)T(\d+):(\d+)$/.exec(value)!;
+  const two = (n: number) => String(n).padStart(2, "0");
+  const typed = {
+    month: month!,
+    day: day!,
+    year: year!,
+    hour: two(Number(hour) % 12 || 12),
+    minute: minute!,
+    dayPeriod: Number(hour) < 12 ? "a" : "p",
+  };
+  for (const [type, text] of Object.entries(typed)) {
+    await userEvent.click(await found(() => nextDosePart(type)));
+    await userEvent.keyboard(text);
+  }
+  await waitUntil(() => nextDose() === value, `Next dose at to read ${value}`);
+};
 export const pickerInput = (kind: "prescriber" | "pharmacy") =>
   FORM()?.querySelector<HTMLInputElement>(`[data-provider-picker="${kind}"] input[role="combobox"]`) ?? null;
 export const pickerChip = (kind: "prescriber" | "pharmacy") =>

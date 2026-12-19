@@ -122,7 +122,6 @@ export default {
       startsTomorrow: "{{name}} empieza mañana a las {{time}}",
       everyDay: "Todos los días.",
       everyDayZone: "Todos los días. {{note}}.",
-      zone: "{{note}}.",
       noTimes: "Todavía no se eligieron horas.",
       edit: "Editar horas",
       choose: "Elegir horas",
