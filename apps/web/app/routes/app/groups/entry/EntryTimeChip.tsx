@@ -5,7 +5,7 @@ import { common, entrySections as sectionText } from "@caretook/data/i18n";
 import { CalendarClock } from "lucide-react";
 import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { Button, Popover } from "~/components/ui";
+import { Button, Popover, unfinishedDay } from "~/components/ui";
 import { ScheduleFields } from "~/components/schedule";
 import { InlineCalendars } from "~/components/ui/date";
 import { endError, scheduleToSave, startError } from "~/lib/appointments/entrySchedule";
@@ -19,8 +19,9 @@ import { ENTRY_CHIP } from "./entryPage";
  * popover: when it starts, all day, and (events) an optional end. The change
  * is committed when the popover closes (Done, Esc or a tap outside), so
  * typing a segment at a time doesn't move the entry around the timeline on
- * every keystroke. An end before the start shows the field's error: Done
- * stays open, and closing otherwise keeps what was saved.
+ * every keystroke. An end before the start shows the field's error, and a
+ * blank part asks to be finished: Done stays open. Closing otherwise keeps
+ * what was saved, or for a blank part the last complete time.
  *
  * `pickDay` (a draft opened by Add event) opens the popover and its
  * calendar on arrival, and the first day picked starts at the current hour.
@@ -122,30 +123,33 @@ function SchedulePanel({
   const t = useText(common);
   const [schedule, setSchedule] = useState(initial);
   const error = endError(schedule) ?? startError(kind, schedule);
+  const panel = useRef<HTMLDivElement>(null);
 
   // The calendars open inline: the panel is already a popover.
   return (
-    <InlineCalendars className="space-y-2">
-      <ScheduleFields
-        kind={kind}
-        schedule={schedule}
-        timeZone={timeZone}
-        pickDay={pickDay}
-        onDayPick={onDayPick}
-        onChange={(next) => {
-          setSchedule(next);
-          onEdit(next);
-        }}
-      />
-      <div className="flex justify-end">
-        <Button
-          variant="primary"
-          size="sm"
-          // An end before the start keeps the popover open, with the field's error.
-          onClick={() => !error && onDone()}
-        >
-          {t("actions.done")}
-        </Button>
+    <InlineCalendars>
+      <div ref={panel} className="space-y-2">
+        <ScheduleFields
+          kind={kind}
+          schedule={schedule}
+          timeZone={timeZone}
+          pickDay={pickDay}
+          onDayPick={onDayPick}
+          onChange={(next) => {
+            setSchedule(next);
+            onEdit(next);
+          }}
+        />
+        <div className="flex justify-end">
+          <Button
+            variant="primary"
+            size="sm"
+            // An end before the start, or a blank part, keeps the popover open, with the field's error.
+            onClick={() => !unfinishedDay(panel.current) && !error && onDone()}
+          >
+            {t("actions.done")}
+          </Button>
+        </div>
       </div>
     </InlineCalendars>
   );

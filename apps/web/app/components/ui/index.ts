@@ -136,7 +136,7 @@ export type { ToastAction, ToastOptions } from "./toastQueue";
 export { PAGE_LOADING_SLOW_AFTER, PageLoading } from "./PageLoading";
 export type { PageLoadingProps } from "./PageLoading";
 // Form tabs, in the page tabs' look; panels switch in place (B-694).
-export { FormTabs, revealField } from "./FormTabs";
+export { FormTabs, REVEAL, revealField } from "./FormTabs";
 export type { FormTab } from "./FormTabs";
 // The tag colors' chip classes.
 export { tagColorClass } from "./tagLook";

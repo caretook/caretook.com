@@ -12,8 +12,8 @@ export type FormTab = TabParts & {
   panel: ReactNode;
 };
 
-/** The event `revealField` sends to the field; `FormTabs` answers it by showing the field's panel. */
-const REVEAL = "caretook:reveal-field";
+/** The event `revealField` sends to the field; `FormTabs` answers it by showing its panel, and a fold by opening. */
+export const REVEAL = "caretook:reveal-field";
 const PANEL = "data-form-tab-panel";
 
 const fieldIn = (scope: ParentNode, field: string | Element | undefined) => {
