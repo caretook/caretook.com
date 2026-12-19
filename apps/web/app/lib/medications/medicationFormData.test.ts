@@ -4,7 +4,6 @@ import { dueDoses, medicationContentZSchema } from "@caretook/data/schema";
 import { zonedInstant } from "@caretook/data/domain";
 import { describe, expect, it } from "vitest";
 import {
-  instantFromInput,
   intervalAnchors,
   isFieldIssue,
   issuesForSlotRows,
@@ -12,7 +11,6 @@ import {
   nextDoseDefault,
   passAmountField,
   passIntervalAnchors,
-  zonedInputValue,
 } from "./medicationFormData";
 
 const form = (fields: [string, string][]) => {
@@ -37,7 +35,7 @@ const issuesOf = (input: unknown) => {
 
 describe("medicationFromForm", () => {
   it("reads a scheduled medication, dropping blank time rows", () => {
-    const { input, slotRows, newProviders } = medicationFromForm(
+    const { input, slotRows, added } = medicationFromForm(
       form([
         ["name", "Sertraline"],
         ["strength", "50 mg"],
@@ -67,7 +65,7 @@ describe("medicationFromForm", () => {
       refillsLeft: 2,
     });
     expect(slotRows).toEqual([{ time: 0 }, { time: 2 }]);
-    expect(newProviders).toEqual({});
+    expect(added).toEqual({});
   });
 
   it("reads ticked passes with their amounts, then times with theirs", () => {
@@ -110,6 +108,55 @@ describe("medicationFromForm", () => {
     });
   });
 
+  it("reads a named time row as a new med time its slot names, others as times of their own", () => {
+    const { input, added, slotRows } = medicationFromForm(
+      form([
+        ["scheduleType", "scheduled"],
+        ["time", "08:00"],
+        ["timeName", " "],
+        ["timeAmount", "1 tablet"],
+        ["time", "12:00"],
+        ["timeName", " Noon "],
+        ["timeAmount", "2 tablets"],
+        ["time", ""],
+        ["timeName", ""],
+        ["timeAmount", ""],
+        ["time", ""],
+        ["timeName", "Bedtime"],
+        ["timeAmount", ""],
+      ]),
+    );
+    const [noon, bedtime] = added.passes ?? [];
+    expect(added.passes).toEqual([
+      { id: noon?.id, name: "Noon", time: "12:00" },
+      // No time yet: kept, so the save asks for it.
+      { id: bedtime?.id, name: "Bedtime", time: "" },
+    ]);
+    expect(noon?.id).not.toBe(bedtime?.id);
+    expect(input.schedule).toEqual({
+      type: "scheduled",
+      slots: [
+        { time: "08:00", amount: "1 tablet" },
+        { passId: noon?.id, amount: "2 tablets" },
+        { passId: bedtime?.id },
+      ],
+    });
+    expect(slotRows).toEqual([{ time: 0 }, { time: 1, passId: noon?.id }, { time: 3, passId: bedtime?.id }]);
+  });
+
+  it("makes no med time from a name left on a schedule that isn't at set times", () => {
+    for (const scheduleType of ["asNeeded", "interval"]) {
+      const { added } = medicationFromForm(
+        form([
+          ["scheduleType", scheduleType],
+          ["time", "12:00"],
+          ["timeName", "Noon"],
+        ]),
+      );
+      expect(added).toEqual({});
+    }
+  });
+
   it("reads as needed, with or without a maximum, ignoring any times", () => {
     const read = (max: string) =>
       medicationFromForm(
@@ -149,7 +196,7 @@ describe("medicationFromForm", () => {
   });
 
   it("reads a new prescriber or pharmacy by name, in place of a chosen one", () => {
-    const { input, newProviders } = medicationFromForm(
+    const { input, added } = medicationFromForm(
       form([
         ["prescriberId", "p1"],
         ["newPrescriber", "  Dr. Ada Moss "],
@@ -157,7 +204,7 @@ describe("medicationFromForm", () => {
         ["newPharmacy", ""],
       ]),
     );
-    expect(newProviders).toEqual({ prescriber: "Dr. Ada Moss" });
+    expect(added).toEqual({ prescriber: "Dr. Ada Moss" });
     expect(input.prescriberId).toBeNull();
     expect(input.pharmacyId).toBe("ph1");
   });
@@ -237,6 +284,21 @@ describe("issuesForSlotRows", () => {
     ]);
   });
 
+  it("puts a new med time's issues and its slot's on its own row", () => {
+    const rows = [{ time: 0 }, { time: 2, passId: MORNING }];
+    expect(
+      issuesForSlotRows(
+        [
+          { path: `passes.${MORNING}.name`, message: "Taken" },
+          { path: `passes.${MORNING}.time`, message: "Use a time like 08:00" },
+          { path: "schedule.slots.1.passId", message: "Choose a med time" },
+          { path: "schedule.slots.1.amount", message: "Too long" },
+        ],
+        rows,
+      ).map((i) => i.path),
+    ).toEqual(["schedule.times.2.name", "schedule.times.2", "schedule.times.2", "schedule.times.2.amount"]);
+  });
+
   it("leaves an issue on a slot it doesn't know as it is", () => {
     expect(issuesForSlotRows([{ path: "schedule.slots.5", message: "?" }], [{ time: 0 }])).toEqual([
       { path: "schedule.slots.5", message: "?" },
@@ -250,6 +312,7 @@ describe("isFieldIssue", () => {
     expect(isFieldIssue("type")).toBe(true);
     expect(isFieldIssue("schedule.times.3")).toBe(true);
     expect(isFieldIssue("schedule.times.3.amount")).toBe(true);
+    expect(isFieldIssue("schedule.times.3.name")).toBe(true);
     expect(isFieldIssue("schedule.passes")).toBe(true);
     expect(isFieldIssue(`schedule.passes.${MORNING}.amount`)).toBe(true);
     expect(isFieldIssue("schedule.maxPerDay")).toBe(true);
@@ -356,13 +419,6 @@ describe("every few hours", () => {
     ]);
     for (const path of ["schedule.everyMinutes", "schedule.from", "schedule.startsAt"])
       expect(isFieldIssue(path)).toBe(true);
-  });
-
-  it("Next dose at is read and shown in the recipient's zone", () => {
-    expect(zonedInputValue(STARTS, LA)).toBe("2027-06-09T14:00");
-    expect(instantFromInput("2027-06-09T14:00", LA)).toBe(STARTS);
-    expect(instantFromInput("", LA)).toBe("");
-    expect(zonedInputValue("not a moment", LA)).toBe("");
   });
 
   describe("the Next dose at default", () => {

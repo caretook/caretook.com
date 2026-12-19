@@ -112,7 +112,6 @@ export function ScheduleFields({
           issuePath="schedule"
           anchors={intervalAnchors}
           zone={zone}
-          zoneNote={zoneNote}
           issues={issues}
         />
       ) : type === "asNeeded" ? (
