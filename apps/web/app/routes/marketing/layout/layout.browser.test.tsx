@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { cdp, userEvent } from "vitest/browser";
 import { LANGUAGE_COOKIE, LANGUAGE_NAMES } from "@caretook/data/language";
 import { BRAND } from "~/components/brand";
+import { HELP_SITE } from "~/lib/app-shell/helpSite";
 import { ratio, rgba } from "../../../../test/contrast";
 import { renderInRouter } from "../../../../test/device";
 import { found } from "../../../../test/found";
@@ -319,6 +320,20 @@ describe("the header's current page and the footer's groups", () => {
     const entry = [content.pages.support, href];
     expect(await site("https://buy.stripe.com/test_fictional")).toContainEqual(entry);
     expect((await site(null)).map(([, to]) => to)).not.toContain(href);
+  });
+
+  test.each([
+    ["/", layoutContent.footer],
+    ["/es", layoutContentEs.footer],
+  ])("%s links the help site in the footer, before Sign in, and fits at 320", async (path, words) => {
+    const { screen } = await openMarketing(path, { width: 320 });
+    const nav = screen.getByRole("navigation", { name: words.siteNavLabel });
+    await expect.element(nav).toBeVisible();
+    expect(listLinks(nav.element()).slice(-2)).toEqual([
+      [words.help, HELP_SITE],
+      [words.signIn, MARKETING_LINKS.signIn],
+    ]);
+    expect(scrollsSideways()).toBe(false);
   });
 
   test("the header is blurred and see-through, and opaque with no blur under reduced transparency", async () => {

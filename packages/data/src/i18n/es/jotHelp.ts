@@ -12,6 +12,7 @@ export default {
       cheatSheet: "Guía rápida",
       words: "Palabras",
     },
+    helpSite: "Más sobre {{jot}} en nuestro sitio de ayuda (en inglés)",
     wordsTitle: "Palabras que {{jot}} conoce",
     plain: {
       title: "Una nota sencilla",

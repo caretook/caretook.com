@@ -23,6 +23,8 @@ export const layoutContent = {
     blurb: "A shared place for a family to keep track of someone's care.",
     siteHeading: "Caretook",
     siteNavLabel: "Site",
+    /** The link to the help site, which is in English. */
+    help: "Help",
     signIn: "Sign in",
     legalHeading: "Legal",
     legalNavLabel: "Legal",

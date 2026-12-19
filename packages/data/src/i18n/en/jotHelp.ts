@@ -9,6 +9,8 @@ export const jotHelp = defineNamespace("jotHelp", {
     cheatSheet: "Cheat sheet",
     words: "Words",
   },
+  /** To the help site's Jot pages, in English; not shown where Jot is a plain box. */
+  helpSite: "More about {{jot}} on our help site",
   wordsTitle: "Words {{jot}} knows",
   /** In a language its parser doesn't read, both pages say this instead of the examples and words. */
   plain: {

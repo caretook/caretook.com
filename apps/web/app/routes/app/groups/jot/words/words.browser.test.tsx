@@ -4,6 +4,7 @@ import { QUICK_ENTRY_WORDS } from "@caretook/data/schema";
 import { describe, expect, test } from "vitest";
 import { userEvent } from "vitest/browser";
 import { appUrls } from "~/lib/app-shell/appUrls";
+import { HELP_SITE } from "~/lib/app-shell/helpSite";
 import { renderWithDevice } from "../../../../../../test/device";
 import { TEST_GROUP } from "../../../../../../test/fixtures";
 import { found } from "../../../../../../test/found";
@@ -41,6 +42,23 @@ const currentTabs = () =>
   [...document.querySelectorAll("main nav a[aria-current='page']")].map((a) => a.getAttribute("href"));
 
 describe("the words", () => {
+  test.each([
+    ["the cheat sheet", CHEAT_SHEET, "main[data-jot-help]"],
+    ["the words", WORDS, "main[data-jot-words-page]"],
+  ])(
+    "%s links to the help site's Jot pages, outside the app, a 44px target at 320px",
+    async (_name, url, main) => {
+      await renderWithDevice({ route: ROUTES, url, width: 320 });
+      const link = await found(() =>
+        document.querySelector<HTMLAnchorElement>(`${main} a[data-jot-help-site]`),
+      );
+      expect(link.href).toBe(`${HELP_SITE}/jot/start/`);
+      expect(link.target).toBe("_blank");
+      expect(link.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+      expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(320);
+    },
+  );
+
   test.each(["viewer"] as const)("shows every group and word, offline (%s)", async (role) => {
     const device = await open({ role, connected: false });
     expect(shown()).toEqual(
