@@ -109,6 +109,10 @@ export default {
       tryAgain: "Vuelve a intentarlo en un momento.",
       back: "Volver a Caretook",
     },
+    helpPages: {
+      invite: "Más sobre las invitaciones y los roles en nuestro sitio de ayuda (en inglés)",
+      setup: "Más sobre la configuración en nuestro sitio de ayuda (en inglés)",
+    },
     helpOffline: "La ayuda necesita conexión. Vuelve a intentarlo cuando la tengas.",
     undoFailed: "No pudimos deshacerlo. Vuelve a intentarlo.",
     saved: "Se guardó: {{name}}",
