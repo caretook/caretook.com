@@ -3,7 +3,8 @@ import type { LocalMedication } from "~/lib/medications/medications.sync";
 import { useId, useMemo, useState } from "react";
 import { common, medicationPages } from "@caretook/data/i18n";
 import { medicationTitle } from "@caretook/data/schema";
-import { ChipList, ComboBox, toast } from "~/components/ui";
+import { ChipList, toast } from "~/components/ui";
+import { ComboBox } from "~/components/ui/combobox";
 import { useText } from "~/lib/i18n/useText";
 import { PASS_FIELD } from "./passActions";
 

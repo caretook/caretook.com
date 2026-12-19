@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import type { FieldControl } from "./fieldIds";
+import type { FieldControl } from "../fieldIds";
 
 import type { ComponentProps, KeyboardEvent, Ref, RefObject } from "react";
 
@@ -16,7 +16,7 @@ import {
   Popover as AriaPopover,
   useContextProps,
 } from "react-aria-components";
-import { SURFACE } from "./styles";
+import { SURFACE } from "../styles";
 import { common } from "@caretook/data/i18n";
 import { useText } from "~/lib/i18n/useText";
 
