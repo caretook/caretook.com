@@ -94,6 +94,7 @@ export function InviteButton({
   if (sentTo && result !== handled) {
     setHandled(result);
     setOpen(false);
+    roleHelp.close();
   }
 
   useInviteParam(roles.length > 0 && online && enabled, () => setOpen(true));

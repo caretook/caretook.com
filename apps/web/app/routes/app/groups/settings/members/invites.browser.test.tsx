@@ -132,6 +132,7 @@ describe("the Invite by email sheet", () => {
       api: calls.record({ "invite.createEmail": () => ({ email: "avery.invited@example.com" }) }),
     });
     await userEvent.click(inviteButton());
+    await userEvent.click(getByCss("form [data-role-help]"));
     await userEvent.fill(page.getByLabelText(labelled("Email")), "  avery.invited@example.com ");
     await userEvent.selectOptions(page.getByLabelText("Role"), "viewer");
     await userEvent.click(page.getByLabelText(labelled(ATTESTATION_TEXT)));
@@ -152,6 +153,9 @@ describe("the Invite by email sheet", () => {
         language: "en",
       },
     ]);
+    // Sent with the role help open: the next sheet starts folded.
+    await userEvent.click(inviteButton());
+    await expect.element(getByCss("form [data-role-help]")).toHaveAttribute("aria-expanded", "false");
   });
 
   test("a refusal from the server is shown in the sheet, which stays open", async () => {
@@ -476,9 +480,13 @@ describe("the invite sheets ask before losing changes (B-603)", () => {
     await userEvent.click(linkButton());
     await expect.poll(() => roleValue(linkSheet())).toBe("viewer");
     await userEvent.selectOptions(page.getByLabelText("Role"), "caretaker");
+    await userEvent.click(getByCss("form [data-role-help]"));
     await userEvent.click(page.getByRole("button", { name: "Create link", exact: true }));
     await expect.poll(linkSheet).toBeNull();
     expect(asked()).toBe(false);
+    // Made with the role help open: the next sheet starts folded.
+    await userEvent.click(linkButton());
+    await expect.element(getByCss("form [data-role-help]")).toHaveAttribute("aria-expanded", "false");
   });
 });
 
@@ -489,6 +497,10 @@ describe("What can each role do? (B-677)", () => {
 
   /** The ? beside Role shows every role in the sheet, with no dialog; a second press hides them. */
   const unfoldsEveryRole = async () => {
+    const label = document.querySelector<HTMLSelectElement>('form select[name="role"]')!.labels[0]!;
+    const gap = help().element().getBoundingClientRect().left - label.getBoundingClientRect().right;
+    expect(gap).toBeGreaterThanOrEqual(0);
+    expect(gap).toBeLessThanOrEqual(16);
     await userEvent.click(help());
     await expect.element(help()).toHaveAttribute("aria-expanded", "true");
     for (const role of GROUP_ROLES) {
