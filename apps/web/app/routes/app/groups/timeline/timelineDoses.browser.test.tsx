@@ -28,6 +28,7 @@ import {
   METFORMIN,
   MORNING,
   OXYBUTYNIN,
+  plain,
   RECIPIENT,
   world as medicationWorld,
 } from "../medications/medicationWorld";
@@ -641,9 +642,7 @@ describe("the Dose sheet's + New medication", () => {
       )
       .toBe("Ibuprofen");
     await expect.poll(TOAST).toBeNull();
-    expect(
-      [...document.querySelectorAll("main [data-medication-name]")].map((n) => n.textContent?.trim()),
-    ).toContain("Ibuprofen");
+    expect([...document.querySelectorAll("main [data-medication-name]")].map(plain)).toContain("Ibuprofen");
   });
 
   test("with no medications, the sheet opens on the new medication's fields and logs the first dose", async () => {
