@@ -79,8 +79,19 @@ export const resultBlock = (key: number, stored: LabResult | null, marks: Number
 
 const FIELDS = Object.keys(BLANK) as ResultField[];
 
-/** The messages the fields can't get from the values' own rules. */
-export type NumberMessages = { thousands: string; notNumber: string };
+/** The sheet's field for a stored one (a value's number and words share one); null if it has none. */
+const fieldFor = (storedField: unknown): ResultField | null =>
+  storedField === "value" || storedField === "text"
+    ? "result"
+    : (FIELDS.find((field) => field === storedField) ?? null);
+
+/** The messages that can't come from the values' own rules. */
+export type ReadMessages = {
+  thousands: string;
+  notNumber: string;
+  /** For a problem no field of the sheet can show. */
+  generic: string;
+};
 
 export type ReadResults =
   | { ok: true; results: LabResult[]; /** Whether they differ from the stored ones. */ changed: boolean }
@@ -88,7 +99,7 @@ export type ReadResults =
       ok: false;
       /** A block's first problem per field, by its key. */
       errors: ReadonlyMap<number, Partial<Record<ResultField, string>>>;
-      /** A problem with the list itself (too many). */
+      /** A problem with the list itself (too many), or one no field can show. */
       listError: string | null;
     };
 
@@ -100,7 +111,7 @@ export const readResults = (
   blocks: readonly ResultBlock[],
   stored: readonly LabResult[],
   marks: NumberMarks,
-  messages: NumberMessages,
+  messages: ReadMessages,
 ): ReadResults => {
   const errors = new Map<number, Partial<Record<ResultField, string>>>();
   /** A field keeps its first problem. */
@@ -138,20 +149,25 @@ export const readResults = (
       flag: draft.flag,
     };
     // An absent field is left out, never empty; the name stays, for its own message.
-    return Object.fromEntries(
-      Object.entries(result).filter(([field, v]) => field === "name" || (v != null && v !== "")),
-    ) as LabResult;
+    // A stored field the sheet doesn't know (a newer build's) stays too, so it's refused below, never lost.
+    return Object.fromEntries([
+      ...Object.entries(was ?? {}).filter(([field]) => !fieldFor(field)),
+      ...Object.entries(result).filter(([field, v]) => field === "name" || (v != null && v !== "")),
+    ]) as LabResult;
   });
 
   let listError: string | null = null;
+  let unshown = false;
   const parsed = results.length ? labResultsDetailsZSchema.safeParse({ results }) : null;
   for (const { path, message } of parsed?.error?.issues ?? []) {
-    const [, index, field] = path;
+    const [, index, storedField] = path;
+    const field = fieldFor(storedField);
     const block = typeof index === "number" ? kept[index] : undefined;
     if (!block) listError ??= message;
-    else
-      refuse(block.key, field === "value" || field === "text" ? "result" : (field as ResultField), message);
+    else if (field) refuse(block.key, field, message);
+    else unshown = true;
   }
+  if (unshown) listError ??= messages.generic;
   if (errors.size || listError) return { ok: false, errors, listError };
   return {
     ok: true,
