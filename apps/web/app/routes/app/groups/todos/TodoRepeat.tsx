@@ -4,6 +4,7 @@ import { Repeat } from "lucide-react";
 import { todoPages } from "@caretook/data/i18n";
 import { lazy, Suspense, useId, useState } from "react";
 import { Button } from "~/components/ui";
+import { FIELD_HELP, FIELD_LABEL } from "~/components/ui/styles";
 import { useGroup } from "~/lib/app-shell/group";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
@@ -48,7 +49,7 @@ export function TodoRepeat({
 
   return (
     <div className="fieldset" data-todo-repeat>
-      <span className="fieldset-legend text-sm">{t("repeat.legend")}</span>
+      <span className={FIELD_LABEL}>{t("repeat.legend")}</span>
       <Button
         variant="ghost"
         size="sm"
@@ -63,7 +64,7 @@ export function TodoRepeat({
         <span>{label}</span>
       </Button>
       {help && (
-        <p id={helpId} className={`text-sm ${error ? "text-error-ink" : "text-muted"}`}>
+        <p id={helpId} className={error ? "label whitespace-normal text-error-ink" : FIELD_HELP}>
           {help}
         </p>
       )}
