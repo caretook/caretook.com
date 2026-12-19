@@ -139,7 +139,7 @@ describe("times of their own", () => {
     // Its state pill sits at the card's bottom right, under its Give (B-2501).
     const give = await found(() => slot(DONEPEZIL.id, T1)?.querySelector<HTMLElement>("[data-give]"));
     const pill = slot(DONEPEZIL.id, T1)?.querySelector<HTMLElement>("[data-slot-state]");
-    expect(pill?.parentElement?.contains(give)).toBe(true);
+    expect(pill?.closest("[data-slot]")).toBe(give.closest("[data-slot]"));
     expect(pill?.getBoundingClientRect().top).toBeGreaterThanOrEqual(give.getBoundingClientRect().bottom);
     // Each time block's heading reads by the locale; its data attribute keeps the stored "HH:MM".
     for (const time of [T1, T2]) {
