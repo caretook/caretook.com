@@ -37,7 +37,8 @@ import { seedRefusal } from "./seeds/guard";
 // The problem reports visitors sent stay (B-2599): they move to one account
 // that stands for every removed sender, so none keeps a link to who sent it.
 // One whose sender said they may be emailed keeps their address (`keptEmail`);
-// any other keeps none.
+// any other keeps none. Staff's own devices stay too, so their notifications
+// go on.
 
 /**
  * Tables the wipe leaves alone: sign-ins and their second factors (seeded
@@ -63,8 +64,12 @@ export const KEPT_TABLES: readonly string[] = [
   "database_environment",
 ];
 
-/** Also left alone on the demo: the problem reports visitors sent us. Staging's are wiped. */
-export const DEMO_KEPT_TABLES: readonly string[] = ["problem_report"];
+/**
+ * Also left alone on the demo: the problem reports visitors sent us, and the
+ * devices staff turned notifications on for (or a reset would quietly end
+ * them). Staging's are wiped.
+ */
+export const DEMO_KEPT_TABLES: readonly string[] = ["problem_report", "push_subscription"];
 
 /**
  * The account the demo's kept problem reports belong to once their senders
