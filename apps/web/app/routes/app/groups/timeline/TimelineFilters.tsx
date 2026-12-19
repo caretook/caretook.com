@@ -175,7 +175,11 @@ export function FilterChips({
           <Collapse open={field.open} id={fieldId}>
             <Field label={t("search.open")} labelHidden>
               {(control) => (
-                <input {...control} {...inputProps} className="input input-sm w-full rounded-full" />
+                <input
+                  {...control}
+                  {...inputProps}
+                  className="input input-sm w-full rounded-full placeholder-shown:text-ellipsis"
+                />
               )}
             </Field>
           </Collapse>
@@ -185,7 +189,12 @@ export function FilterChips({
           <form role="search" className="min-w-0 flex-1" onSubmit={(e) => e.preventDefault()}>
             <label className="input w-full">
               <Search className="size-4 shrink-0 opacity-60" aria-hidden="true" />
-              <input {...inputProps} aria-label={t("search.open")} />
+              {/* The ellipsis is `SearchFilterBar`'s: a placeholder too long for the box, never typed text. */}
+              <input
+                {...inputProps}
+                aria-label={t("search.open")}
+                className="placeholder-shown:text-ellipsis"
+              />
             </label>
           </form>
           <IconButton
