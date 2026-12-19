@@ -16,6 +16,7 @@ import {
   MEDICATION_ROUTES,
   medicationUrl,
   OPEN_DIALOG,
+  plain,
   SCHEDULE,
 } from "./medicationWorld";
 import { clockText } from "@caretook/data/domain";
@@ -82,9 +83,7 @@ const twiceText = (a: number, b: number) => `Given twice: ${clockAs(clockAt(a))}
 
 const TODAY = () => document.querySelector<HTMLElement>("main [data-today]");
 const warnings = (root: Element | null | undefined) =>
-  [...(root?.querySelectorAll<HTMLElement>("[data-extra-dose-text]") ?? [])].map((el) =>
-    el.textContent.replaceAll("\u00a0", " "),
-  );
+  [...(root?.querySelectorAll<HTMLElement>("[data-extra-dose-text]") ?? [])].map(plain);
 
 const openToday = async (fixtures: Fixture[], role: "caretaker" | "viewer" = "caretaker") => {
   const device = await renderWithDevice({

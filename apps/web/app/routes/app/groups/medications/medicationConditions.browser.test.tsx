@@ -23,6 +23,7 @@ import {
   SHEET,
   showFormTab,
   submit,
+  plain,
 } from "./medicationWorld";
 
 // What a medication is for: the medication form's For
@@ -95,7 +96,7 @@ const linksOf = async (device: Awaited<ReturnType<typeof open>>, medicationId: s
   ).map((r) => r.name);
 const sheetMedications = () =>
   [...(SHEET()?.querySelectorAll("[data-condition-medications] a[data-condition-medication]") ?? [])].map(
-    (a) => [a.textContent?.replaceAll("\u00a0", " ").trim(), a.getAttribute("href")],
+    (a) => [plain(a), a.getAttribute("href")],
   );
 
 describe("the medication page", () => {

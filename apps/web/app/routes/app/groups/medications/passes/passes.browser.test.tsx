@@ -636,9 +636,7 @@ describe("today on the tab, on a fixed clock", () => {
       fixtures: [...world, ...(extra as [])],
     });
   const warnings = (passId: string) =>
-    [...(state(passId)?.querySelectorAll<HTMLElement>("[data-extra-dose-text]") ?? [])].map(
-      (el) => el.textContent,
-    );
+    [...(state(passId)?.querySelectorAll<HTMLElement>("[data-extra-dose-text]") ?? [])].map(plain);
   const state = (passId: string) => document.querySelector<HTMLElement>(`main [data-pass="${passId}"]`);
   const givenAll = (passId: string) => state(passId)?.querySelector<HTMLElement>("[data-given-all]") ?? null;
   const badge = (passId: string) => state(passId)?.querySelector("[data-pass-badge]")?.textContent ?? null;
