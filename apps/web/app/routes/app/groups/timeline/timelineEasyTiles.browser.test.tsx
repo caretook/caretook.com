@@ -16,7 +16,7 @@ import { found, TEST_NOW, waitUntil } from "../../../../../test/found";
 // which four show for each of the group's choices (learned from use, the
 // fixed set, four picked), their labels about the recipient, the first-run
 // link to choose them, and each tile's easy sheet saving an entry locally. The choices
-// themselves are group settings Details' (easyTiles.browser.test.tsx);
+// themselves are group settings Details' (easyAndLocks.browser.test.tsx);
 // learnedTiles and the labels have unit tests (lib/assistant/easyTiles.test.ts).
 
 /** Stands in for the note page a note tile opens. */

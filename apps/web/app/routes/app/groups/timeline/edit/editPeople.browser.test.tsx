@@ -102,15 +102,25 @@ const closedUnasked = async () => {
   expect(DISCARD()).toBeNull();
 };
 
+/** The block's titled rows, by name, and the one that holds "Add a person". */
+const rows = () =>
+  [...(BLOCK()?.querySelectorAll<HTMLElement>('[role="group"][aria-labelledby]') ?? [])].map((row) => {
+    const title = document.getElementById(row.getAttribute("aria-labelledby") ?? "")?.textContent;
+    return row.querySelector("[data-add-person]") ? `${title} +` : title;
+  });
+
 describe("a dose", () => {
   test("Gave reads its logger; Change sets it and Reset gives it back, at once; Assisted and With add and remove", async () => {
     const device = await open(DOSE);
     await shows({ gave: [you] });
+    // Titled rows, and Add a person says so.
+    await expect.poll(rows).toEqual([`${roles.gave} +`]);
+    expect(ADD()?.textContent).toBe(add.label);
     expect(RESET()).toBeNull();
     await change("sam", "Sam Okafor");
     await shows({ gave: ["Sam Okafor"] });
-    const rows = await device.query("SELECT id FROM timeline_entry_member WHERE entry_id = ?", [DOSE.id]);
-    expect(rows).toEqual([{ id: entryMemberId(DOSE.id, "gave", SAM.id) }]);
+    const stored = await device.query("SELECT id FROM timeline_entry_member WHERE entry_id = ?", [DOSE.id]);
+    expect(stored).toEqual([{ id: entryMemberId(DOSE.id, "gave", SAM.id) }]);
     expect((await device.queued()).map((w) => w.type)).toEqual(["timeline_entry_member"]);
     await userEvent.click(await found(RESET));
     await shows({ gave: [you] });
@@ -144,6 +154,8 @@ describe("a dose", () => {
 test("a vital does the same with Measured", async () => {
   const device = await open(VITAL);
   await shows({ measured: [you] });
+  await expect.poll(rows).toEqual([`${roles.measured} +`]);
+  expect(ADD()?.textContent).toBe(add.label);
   await change("Aunt May", typed("Aunt May"));
   await shows({ measured: ["Aunt May"] });
   await userEvent.click(await found(RESET));
@@ -174,28 +186,19 @@ test("Change at the sheet's bottom edge shows every choice, though its field scr
   expect(SHEET()?.scrollTop).toBeGreaterThan(before);
 });
 
-/** The block's titled rows, by name, and the one that holds "Add a person". */
-const rows = () =>
-  [...(BLOCK()?.querySelectorAll<HTMLElement>('[role="group"][aria-labelledby]') ?? [])].map((row) => {
-    const title = document.getElementById(row.getAttribute("aria-labelledby") ?? "")?.textContent;
-    return row.querySelector("[data-add-person]") ? `${title} +` : title;
-  });
-
 describe("rows", () => {
-  test.each([
-    ["a dose", DOSE, [], [`${roles.gave} +`]],
-    ["a vital", VITAL, [], [`${roles.measured} +`]],
-    ["a nutrition entry", FOOD, [], [`${people.title} +`]],
-    ["a refused dose", DOSE, [doseAs("refused")], [`${people.title} +`]],
-  ])("%s: titled rows, and Add a person says so", async (_, entry, fixtures, want) => {
-    await open(entry, { fixtures });
-    await expect.poll(rows).toEqual(want);
+  test("a nutrition entry: titled rows, and Add a person says so", async () => {
+    await open(FOOD);
+    await expect.poll(rows).toEqual([`${people.title} +`]);
     expect(ADD()?.textContent).toBe(add.label);
   });
 
   test("with no Gave, the People row says None until someone is on, and Escape goes back to Add", async () => {
     await open(DOSE, { fixtures: [doseAs("refused")] });
     await found(ADD);
+    // A refused dose: titled rows, and Add a person says so.
+    await expect.poll(rows).toEqual([`${people.title} +`]);
+    expect(ADD()?.textContent).toBe(add.label);
     expect(BLOCK()?.textContent).toContain(people.none);
     await addPerson("with", "Aunt May", typed("Aunt May"));
     await expect.poll(rows).toEqual([roles.with, `${people.title} +`]);

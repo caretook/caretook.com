@@ -9,8 +9,13 @@ import { openMarketing, scrollsSideways } from "../marketingWorld";
 // legal.test.ts's; a contents link and a heading's anchor landing below the
 // sticky header after hydration stay in the browser check.
 
-describe.each(["/privacy", "/terms", "/health-data-privacy"])("%s", (path) => {
-  test.each([420, 1280])("at %i: one h1, no DRAFT, a date, contents, no sideways scroll", async (width) => {
+// The pages share one template: /privacy at both widths, each other page at one of them.
+describe.each([
+  ["/privacy", [420, 1280]],
+  ["/terms", [1280]],
+  ["/health-data-privacy", [420]],
+] as const)("%s", (path, widths) => {
+  test.each(widths)("at %i: one h1, no DRAFT, a date, contents, no sideways scroll", async (width) => {
     const { screen } = await openMarketing(path, { width });
     await expect.element(screen.getByRole("heading", { level: 1 })).toBeVisible();
     expect(document.querySelectorAll("h1")).toHaveLength(1);

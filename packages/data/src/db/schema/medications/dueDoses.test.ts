@@ -1524,6 +1524,25 @@ describe("dueDoses: interval med times", () => {
     ]);
   });
 
+  it("a stopped medication with no stop date or entry changes nothing due, and has no slots", () => {
+    const now = plus(TEN, 70);
+    const doses = [named("a", at(5), "10:00"), dose("old", at(-60)), dose("old", at(30))];
+    const others = [inPass("a"), inPass("b"), med({ id: "c" })];
+    const without = today({ medications: others, doses, now });
+    const schedules: DueMedication["schedule"][] = [
+      { type: "scheduled", slots: [{ time: "08:00" }] },
+      { type: "interval", everyMinutes: 240, from: "due", startsAt: TEN },
+      { type: "scheduled", slots: [{ passId: P }] },
+    ];
+    for (const schedule of schedules) {
+      const old = med({ id: "old", status: "completed", createdAt: "2025-01-01T00:00:00.000Z", schedule });
+      expect(today({ medications: [...others, old], doses, now })).toEqual(without);
+      const range = { passes: [pass(every(4, "given", TEN))], doses, from: at(-2880), to: now, timeZone: LA };
+      const between = doseSlotsBetween({ ...range, medications: [...others, old] });
+      expect(between).toEqual(doseSlotsBetween({ ...range, medications: others }));
+    }
+  });
+
   it("from given: one joining later takes part from the next round, and its earlier doses move nothing", () => {
     const joined = {
       id: "join",

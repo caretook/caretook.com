@@ -149,16 +149,8 @@ describe.each(RULES)("a med time, then its dose, in one line, %s", (_, rule) => 
   // The rule only picks the slot: what the cards do is one rule's.
   if (rule) return;
 
-  test("goes when the dose is saved elsewhere meanwhile", async () => {
-    const w = await open(rule);
-    await type(w.device, LINE, COMFORT, "Morphine");
-    await expect.poll(notices).toEqual([null, NOTICE]);
-    await w.log("Morphine", at("10:05"));
-    await expect.poll(notices).toEqual([null, alreadyGiven(at("10:05"))]);
-  });
-
   // One screen, each line typed in place of the last: the cards are the line's alone.
-  test("a dose skipped, as needed or in another med time has none", async () => {
+  test("a dose skipped, as needed or in another med time has none; follows the cards removed, the reading chosen and the line; goes when the dose is saved elsewhere meanwhile", async () => {
     const w = await open(rule);
     for (const [dose, name] of [
       ["skipped morphine at 10:05", "Morphine"],
@@ -168,10 +160,9 @@ describe.each(RULES)("a med time, then its dose, in one line, %s", (_, rule) => 
       await type(w.device, `gave comfort meds at 10:05 and ${dose}`, COMFORT, name);
       expect(notices(), dose).toEqual([null, null]);
     }
-  });
-
-  test("follows the cards removed, the reading chosen and the line", async () => {
-    const w = await open(rule);
+    // A medication in two med times: none for its other one.
+    await type(w.device, "gave comfort meds at 10:05 and gave zofran at 11:25", COMFORT, "Zofran");
+    expect(notices()).toEqual([null, null]);
     const name = "gave morphine at 10:05";
     await type(w.device, LINE, COMFORT, "Morphine");
     await expect.poll(notices).toEqual([null, NOTICE]);
@@ -190,6 +181,10 @@ describe.each(RULES)("a med time, then its dose, in one line, %s", (_, rule) => 
     await expect.poll(notices).toEqual([null, NOTICE]);
     await type(w.device, "gave comfort meds at 10:05", COMFORT);
     expect(notices()).toEqual([null]);
+    await type(w.device, LINE, COMFORT, "Morphine");
+    await expect.poll(notices).toEqual([null, NOTICE]);
+    await w.log("Morphine", at("10:05"));
+    await expect.poll(notices).toEqual([null, alreadyGiven(at("10:05"))]);
   });
 });
 
@@ -237,12 +232,6 @@ describe("which slot the dose is for", () => {
     await expect
       .poll(async () => (await w.doses()).slice(0, 3))
       .toEqual(["Morphine at 10:05", "Morphine at 14:10", "Morphine at 14:10"]);
-  });
-
-  test("a medication in two med times: none for its other one", async () => {
-    const w = await open(null);
-    await type(w.device, "gave comfort meds at 10:05 and gave zofran at 11:25", COMFORT, "Zofran");
-    expect(notices()).toEqual([null, null]);
   });
 });
 

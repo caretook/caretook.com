@@ -399,7 +399,6 @@ export default {
       enterName: "Escribe un nombre",
       refillsNegative: "Los resurtidos restantes no pueden ser negativos",
       chooseType: "Elige un tipo",
-      stopDate: "Escribe la fecha en que se suspendió",
       stopBeforeStart: "No se puede suspender antes de empezar",
       stopReason: "Elige por qué se suspendió",
       choosePrescriber: "Elige un profesional clínico o un consultorio de este grupo de cuidado",
@@ -490,8 +489,6 @@ export default {
       chooseSeries: "Elige una serie de este grupo de cuidado",
       pastVisitStays: "Una visita pasada se queda como estaba",
       notADose: "No es una dosis.",
-      notCurrent:
-        "{{name}} no está entre los medicamentos actuales. Reanúdalo en la aplicación para registrar sus dosis.",
       noMedications: "{{name}} no tiene medicamentos.",
       nothingLeftToday: "Hoy ya no queda nada por dar en {{name}}.",
       nothingAtThatTime: "No se puede dar nada de {{name}} a esa hora.",

@@ -764,6 +764,13 @@
       "when": 1797604396097,
       "tag": "0108_connector_import_key",
       "breakpoints": true
+    },
+    {
+      "idx": 109,
+      "version": "7",
+      "when": 1797657942622,
+      "tag": "0109_connector_import_more_kinds",
+      "breakpoints": true
     }
   ]
 }

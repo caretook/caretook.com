@@ -1,89 +1,217 @@
 import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { found } from "../../../../../test/found";
+import { at, fx, symptomType } from "../../../../../test/fixtures";
+import { openTimeline, TIMELINE_URL as T, rowWith } from "./timelineWorld";
 import { renderWithDevice } from "../../../../../test/device";
-import { fx, symptomType } from "../../../../../test/fixtures";
 import { applyLanguage } from "~/lib/i18n/language";
 import * as newDose from "./new-dose/route";
 import * as newSheet from "./new/route";
 import * as timeline from "./route";
-import { TIMELINE_URL as T, openTimeline } from "./timelineWorld";
 
-// The symptom and vitals add sheets are each their own (no kind picker), and the add
-// sheets read in Spanish: their title, fields, buttons and the plain refusals.
+describe("entry form order", () => {
+  // The symptom and nutrition sheets' field order, as the keyboard walks it (required fields first), and
+  // the severity status in the scale's empty last cell.
 
-const SHEET = () => document.querySelector<HTMLElement>("[role=dialog]");
+  const WHEN = at(new Date(Date.UTC(2027, 5, 9, 18, 0)));
+  const ACHE = fx.symptom({ name: "Fictional ache", severity: 7, occurredAt: WHEN });
+  const LUNCH = fx.nutrition({ occurredAt: WHEN });
+  const JUICE = fx.nutrition({ occurredAt: WHEN, food: { item: "drink", volume: 200 } });
 
-describe("the add sheets", () => {
-  test("a symptom's is its own: titled and saved as a symptom, with no way to switch to vitals", async () => {
-    await openTimeline({ url: `${T}/new/symptom`, role: "caretaker" });
-    const sheet = page.getByRole("dialog", { name: "Add symptom" });
-    await expect.element(sheet.getByRole("button", { name: "Add symptom", exact: true })).toBeVisible();
-    expect(sheet.getByRole("button", { name: /Vitals/ }).elements()).toHaveLength(0);
+  const open = (url: string, width?: number) =>
+    openTimeline({ url: `${T}/${url}`, role: "caretaker", fixtures: [ACHE, LUNCH, JUICE], width });
+
+  /** Which field a focused element belongs to. */
+  const fieldOf = (el: Element) => {
+    // The date field's segments, zone and calendar button are all one field.
+    if (el.closest(".fieldset")?.querySelector("[role=spinbutton]")) return "when";
+    if (el.getAttribute("aria-label") === "Clear rating") return "severity";
+    return el.getAttribute("name") ?? el.outerHTML.slice(0, 80);
+  };
+
+  /** The fields from `first` to Notes, in the order Tab reaches them. */
+  const tabOrder = async (first: string) => {
+    const start = await found(() => document.querySelector<HTMLElement>(`[data-sheet=panel] ${first}`));
+    start.focus();
+    const seen = [fieldOf(start)];
+    for (let i = 0; i < 30 && seen.at(-1) !== "body"; i++) {
+      await userEvent.tab();
+      const field = fieldOf(document.activeElement!);
+      if (field !== seen.at(-1)) seen.push(field);
+    }
+    return seen;
+  };
+
+  const SYMPTOM = ["symptomName", "when", "severity", "body"];
+  const FOOD = ["item", "portion", "when", "title", "energy", "body"];
+  const DRINK = ["item", "volume", "when", "title", "body"];
+
+  describe("tab order", () => {
+    test.each([
+      ["new/symptom", "[name=symptomName]", SYMPTOM],
+      [`${ACHE.id}/edit`, "[name=symptomName]", SYMPTOM],
+      ["new/nutrition", "[name=item]:checked", FOOD],
+      [`${LUNCH.id}/edit`, "[name=item]:checked", FOOD],
+      [`${JUICE.id}/edit`, "[name=item]:checked", DRINK],
+    ])("%s", async (url, first, order) => {
+      await open(url);
+      expect(await tabOrder(first)).toEqual(order);
+    });
+
+    test("a new drink", async () => {
+      await open("new/nutrition");
+      await userEvent.click(page.getByRole("radio", { name: "Drink" }));
+      expect(await tabOrder("[name=item]:checked")).toEqual(DRINK);
+    });
   });
 
-  test("vitals: adding a reading keeps the one already typed, and the menu leaves out the types present", async () => {
-    await openTimeline({ url: `${T}/new/vital?type=heartRate`, role: "caretaker" });
-    const sheet = page.getByRole("dialog", { name: "Add vitals" });
-    const heartRate = sheet.getByRole("spinbutton", { name: /Heart rate/ });
-    const another = sheet.getByRole("button", { name: "Add another reading" });
-    const item = (name: string) => page.getByRole("menuitem", { name, exact: true });
-    await userEvent.fill(heartRate, "72");
-    await userEvent.click(another);
-    await expect.element(item("Temperature")).toBeVisible();
-    expect(item("Heart rate").elements()).toHaveLength(0);
-    await userEvent.click(item("Blood pressure"));
-    await expect.element(sheet.getByRole("spinbutton", { name: /Systolic/ })).toBeVisible();
-    await expect.element(heartRate).toHaveValue(72);
-    await userEvent.click(another);
-    await expect.element(item("Temperature")).toBeVisible();
-    expect(item("Heart rate").elements()).toHaveLength(0);
-    expect(item("Blood pressure").elements()).toHaveLength(0);
-  });
+  const box = (el: Element) => el.getBoundingClientRect();
+  const ten = () => page.getByRole("radio", { name: "10", exact: true }).element().closest("label")!;
 
-  test("vitals with no type yet: the menu offers a first reading", async () => {
-    await openTimeline({ url: `${T}/new/vital`, role: "caretaker" });
-    const sheet = page.getByRole("dialog", { name: "Add vitals" });
-    await userEvent.click(sheet.getByRole("button", { name: "Add a reading" }));
-    await userEvent.click(page.getByRole("menuitem", { name: "Heart rate", exact: true }));
-    await expect.element(sheet.getByRole("button", { name: "Add another reading" })).toBeVisible();
+  /** The status sits right of 10, on its row, and nothing scrolls sideways. */
+  const expectInLastCell = (status: Element) => {
+    const cell = box(status);
+    const last = box(ten());
+    expect(cell.left).toBeGreaterThanOrEqual(last.right);
+    expect((cell.top + cell.bottom) / 2).toBeGreaterThan(last.top);
+    expect((cell.top + cell.bottom) / 2).toBeLessThan(last.bottom);
+    const panel = document.querySelector<HTMLElement>("[data-sheet=panel]")!;
+    expect(panel.scrollWidth).toBeLessThanOrEqual(panel.clientWidth);
+    expect(cell.right).toBeLessThanOrEqual(box(panel).right);
+  };
+
+  test.each([420, 320])("at %ipx Not rated, then Clear, share the last row with 10", async (width) => {
+    await open("new/symptom", width);
+    await expect.element(page.getByText("Not rated")).toBeVisible();
+    expectInLastCell(page.getByText("Not rated").element());
+
+    await userEvent.click(page.getByRole("radio", { name: "10", exact: true }));
+    const clear = page.getByRole("button", { name: "Clear rating" });
+    await expect.element(clear).toBeVisible();
+    expectInLastCell(clear.element());
   });
 });
 
-describe("the add sheets in Spanish", () => {
-  test("the symptom sheet's title, fields and buttons, and its refusal for no name", async () => {
-    await applyLanguage("es");
-    await openTimeline({
-      url: `${T}/new/symptom?kind=symptom`,
-      role: "caretaker",
-      fixtures: [symptomType("Nausea")],
+describe("portion boxes", () => {
+  // The nutrition sheet's portion: one row of five short boxes on a narrow phone, each named in full.
+
+  const NAMES = ["Ate none", "Ate a quarter", "Ate half", "Ate three quarters", "Ate all"];
+  const sheet = () => document.querySelector<HTMLElement>("[data-sheet=panel]");
+  const radio = (name: string) => page.getByRole("radio", { name, exact: true });
+  const boxOf = (name: string) => radio(name).element().closest("label")!;
+
+  const open = () => openTimeline({ url: `${T}/new/nutrition`, role: "caretaker", fixtures: [], width: 320 });
+
+  describe("the portion boxes", () => {
+    test("at 320px five short boxes share one row, each at least 44px high and named in full", async () => {
+      await open();
+      await expect.element(radio("Ate half")).toBeInTheDocument();
+      const boxes = NAMES.map(boxOf);
+      expect(boxes.map((box) => box.textContent)).toEqual(["None", "¼", "½", "¾", "All"]);
+      const rects = boxes.map((box) => box.getBoundingClientRect());
+      expect(new Set(rects.map((r) => r.top)).size).toBe(1);
+      expect(Math.min(...rects.map((r) => r.height))).toBeGreaterThanOrEqual(44);
+      for (const box of boxes) expect(box.scrollWidth).toBeLessThanOrEqual(box.clientWidth);
+      const panel = sheet()!;
+      expect(panel.scrollWidth).toBeLessThanOrEqual(panel.clientWidth);
     });
-    await found(SHEET);
-    await expect.element(page.getByRole("dialog", { name: "Agregar síntoma" })).toBeVisible();
-    await expect.element(page.getByRole("combobox", { name: /^Síntoma/ })).toBeVisible();
-    await userEvent.click(page.getByRole("button", { name: "Agregar síntoma", exact: true }));
-    await expect.element(page.getByText("Ponle nombre al síntoma.")).toBeVisible();
+
+    test("a tapped box saves its portion, and the row says it in full", async () => {
+      const device = await open();
+      await userEvent.fill(
+        await found(() => document.querySelector<HTMLInputElement>('input[name="title"]')),
+        "Fictional soup",
+      );
+      await userEvent.click(radio("Ate half"));
+      await userEvent.click(
+        await found(() => document.querySelector<HTMLElement>('form button[type="submit"]')),
+      );
+      await expect.poll(sheet).toBeNull();
+      await expect.poll(() => rowWith("Fictional soup")?.textContent).toContain("Ate half");
+      expect(
+        await device.query("SELECT json_extract(details, '$.portion') AS portion FROM timeline_entry"),
+      ).toEqual([{ portion: "half" }]);
+    });
+  });
+});
+
+describe("timeline forms", () => {
+  // The symptom and vitals add sheets are each their own (no kind picker), and the add
+  // sheets read in Spanish: their title, fields, buttons and the plain refusals.
+
+  const SHEET = () => document.querySelector<HTMLElement>("[role=dialog]");
+
+  describe("the add sheets", () => {
+    test("a symptom's is its own: titled and saved as a symptom, with no way to switch to vitals", async () => {
+      await openTimeline({ url: `${T}/new/symptom`, role: "caretaker" });
+      const sheet = page.getByRole("dialog", { name: "Add symptom" });
+      await expect.element(sheet.getByRole("button", { name: "Add symptom", exact: true })).toBeVisible();
+      expect(sheet.getByRole("button", { name: /Vitals/ }).elements()).toHaveLength(0);
+    });
+
+    test("vitals: adding a reading keeps the one already typed, and the menu leaves out the types present", async () => {
+      await openTimeline({ url: `${T}/new/vital?type=heartRate`, role: "caretaker" });
+      const sheet = page.getByRole("dialog", { name: "Add vitals" });
+      const heartRate = sheet.getByRole("spinbutton", { name: /Heart rate/ });
+      const another = sheet.getByRole("button", { name: "Add another reading" });
+      const item = (name: string) => page.getByRole("menuitem", { name, exact: true });
+      await userEvent.fill(heartRate, "72");
+      await userEvent.click(another);
+      await expect.element(item("Temperature")).toBeVisible();
+      expect(item("Heart rate").elements()).toHaveLength(0);
+      await userEvent.click(item("Blood pressure"));
+      await expect.element(sheet.getByRole("spinbutton", { name: /Systolic/ })).toBeVisible();
+      await expect.element(heartRate).toHaveValue(72);
+      await userEvent.click(another);
+      await expect.element(item("Temperature")).toBeVisible();
+      expect(item("Heart rate").elements()).toHaveLength(0);
+      expect(item("Blood pressure").elements()).toHaveLength(0);
+    });
+
+    test("vitals with no type yet: the menu offers a first reading", async () => {
+      await openTimeline({ url: `${T}/new/vital`, role: "caretaker" });
+      const sheet = page.getByRole("dialog", { name: "Add vitals" });
+      await userEvent.click(sheet.getByRole("button", { name: "Add a reading" }));
+      await userEvent.click(page.getByRole("menuitem", { name: "Heart rate", exact: true }));
+      await expect.element(sheet.getByRole("button", { name: "Add another reading" })).toBeVisible();
+    });
   });
 
-  test("the dose sheet's title, status choices and button", async () => {
-    await applyLanguage("es");
-    await renderWithDevice({
-      route: [
-        {
-          path: "/app/groups/:groupId/timeline",
-          module: timeline,
-          children: [
-            { path: "/app/groups/:groupId/timeline/new/dose", module: newDose },
-            { path: "/app/groups/:groupId/timeline/new/:kind", module: newSheet },
-          ],
-        },
-      ],
-      url: `${T}/new/dose`,
-      role: "caretaker",
-      fixtures: [fx.medication({ name: "Lisinopril" })],
+  describe("the add sheets in Spanish", () => {
+    test("the symptom sheet's title, fields and buttons, and its refusal for no name", async () => {
+      await applyLanguage("es");
+      await openTimeline({
+        url: `${T}/new/symptom?kind=symptom`,
+        role: "caretaker",
+        fixtures: [symptomType("Nausea")],
+      });
+      await found(SHEET);
+      await expect.element(page.getByRole("dialog", { name: "Agregar síntoma" })).toBeVisible();
+      await expect.element(page.getByRole("combobox", { name: /^Síntoma/ })).toBeVisible();
+      await userEvent.click(page.getByRole("button", { name: "Agregar síntoma", exact: true }));
+      await expect.element(page.getByText("Ponle nombre al síntoma.")).toBeVisible();
     });
-    await expect.element(page.getByRole("dialog", { name: "Registrar una dosis" })).toBeVisible();
-    await expect.element(page.getByRole("radio", { name: "Dada" })).toBeVisible();
-    await expect.element(page.getByRole("button", { name: "Registrar dosis" })).toBeVisible();
+
+    test("the dose sheet's title, status choices and button", async () => {
+      await applyLanguage("es");
+      await renderWithDevice({
+        route: [
+          {
+            path: "/app/groups/:groupId/timeline",
+            module: timeline,
+            children: [
+              { path: "/app/groups/:groupId/timeline/new/dose", module: newDose },
+              { path: "/app/groups/:groupId/timeline/new/:kind", module: newSheet },
+            ],
+          },
+        ],
+        url: `${T}/new/dose`,
+        role: "caretaker",
+        fixtures: [fx.medication({ name: "Lisinopril" })],
+      });
+      await expect.element(page.getByRole("dialog", { name: "Registrar una dosis" })).toBeVisible();
+      await expect.element(page.getByRole("radio", { name: "Dada" })).toBeVisible();
+      await expect.element(page.getByRole("button", { name: "Registrar dosis" })).toBeVisible();
+    });
   });
 });

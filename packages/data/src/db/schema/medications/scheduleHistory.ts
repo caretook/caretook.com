@@ -54,7 +54,7 @@ export type ScheduleHistoryMedication = {
    * one not read).
    */
   startedOn?: string | null;
-  /** "YYYY-MM-DD": while stopped, no slots from this day on (also when no entry records the stop). */
+  /** "YYYY-MM-DD": while stopped, no slots from this day on (also when no entry records the stop); with neither, none at all. */
   stoppedOn?: string | null;
 };
 
@@ -254,7 +254,8 @@ export function scheduleHistory({
   let state: State = {
     schedule: medication.schedule,
     passes: new Map(passes.map((p) => [p.id, { time: p.time, timing: p.timing ?? null }])),
-    taking: medication.status === "current" || !stopRecorded,
+    // Stopped with no entry and no date: nobody knows when, so it was never taken rather than taken to this day.
+    taking: medication.status === "current" || (!stopRecorded && !!medication.stoppedOn),
     dose: medication.dose ?? null,
   };
   const spans: { from: number; state: State; by?: Parsed }[] = [];

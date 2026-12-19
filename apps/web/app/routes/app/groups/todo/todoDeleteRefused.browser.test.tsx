@@ -149,12 +149,14 @@ afterEach(() => void vi.restoreAllMocks());
 describe("a failed delete on the todo page", () => {
   // Whoever deleted it, the page reads the same: one failure stands for every way.
   test.each(CASES.slice(0, 1))(
-    "$name $how, then deleted by someone else: the page says so",
+    "$name $how, saying why, then deleted by someone else: the page says so",
     async ({ way, fail }) => {
       const device = await open(way);
       fail(device);
       await act(way);
       await stayed(device, way);
+      // A refusal says why.
+      await expect.element(ERROR()).toHaveTextContent(forbidden.ok ? "" : forbidden.error);
 
       await device.sync({ ...way.fixture, row: { ...way.fixture.row, deleted_at: at() } });
       await expect.element(getByCss("[data-todo-deleted]")).toBeVisible();
@@ -171,14 +173,6 @@ describe("a failed delete on the todo page", () => {
 
     await act(way);
     await leftForList(device, way);
-  });
-
-  test("a refusal says why", async () => {
-    const [way] = WAYS as [Way];
-    const device = await open(way);
-    refuseNext(device);
-    await act(way);
-    await expect.element(ERROR()).toHaveTextContent(forbidden.ok ? "" : forbidden.error);
   });
 
   test("the first of two refused with the second in flight: the second still leaves for the list", async () => {
