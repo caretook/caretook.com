@@ -482,7 +482,7 @@ const saysTheSame = (
  * dose already there (`logged`). The same answer saying something different is
  * a real extra dose: it still names the slot, so its own retry is a repeat, on
  * a random id, as is a new dose after an Undo left the id on a deleted row.
- * Null for no slot (as needed, or off schedule): the dose stays as it came.
+ * Null for no slot (as needed, unknown, or off schedule): the dose stays as it came.
  * The id's lock is taken before the doses are read and held to the end of the
  * transaction, so two simultaneous calls make one dose.
  */
@@ -494,7 +494,8 @@ const scheduledDose = async (
   action: Extract<AssistantAction, { type: "logDose" }>,
 ): Promise<{ logged: string } | { id: string; named: SlotName } | null | AppError> => {
   const { groupId, timeZone, usedDoseIds } = setting;
-  if (medication.schedule.type === "asNeeded") return null;
+  // Checked here, not by finding no slot: a day before the change to either still has the old schedule's.
+  if (medication.schedule.type === "asNeeded" || medication.schedule.type === "unknown") return null;
   const when = new Date(action.occurredAt);
   const filter = { groupId: { type: "eq" as const, value: groupId } };
   // Every row: a page stops at 100, deleted passes counted (B-987).

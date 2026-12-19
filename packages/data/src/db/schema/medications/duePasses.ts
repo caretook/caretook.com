@@ -340,7 +340,7 @@ export const doseSlotIdFor = (
 /**
  * What `doseSlotIdFor` needs of a dose's medication: for an interval, its
  * window (`intervalWindowMinutes`) and ids keyed by the instance's moment; for
- * as needed (of its own or its Med time's), no slot id (a random one);
+ * as needed (of its own or its Med time's) or unknown, no slot id (a random one);
  * nothing for a schedule of clock slots. Every dose writer passes it.
  */
 export const slotIdReach = (
@@ -348,7 +348,7 @@ export const slotIdReach = (
 ): { windowMinutes?: number; byMoment?: boolean; noSlot?: boolean } => {
   if (schedule.type === "interval")
     return { windowMinutes: intervalWindowMinutes(schedule.everyMinutes), byMoment: true };
-  return schedule.type === "asNeeded" ? { noSlot: true } : {};
+  return schedule.type === "asNeeded" || schedule.type === "unknown" ? { noSlot: true } : {};
 };
 
 /** The round a new dose in this pass joins: the pass's, else the one its key and day derive. */
