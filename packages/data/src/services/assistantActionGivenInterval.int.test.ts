@@ -58,7 +58,7 @@ const world = async () => {
         await assistantActionService.run(
           u.caretaker.ctx,
           groupId,
-          [{ type: "logDose", medicationId, status: "given", occurredAt, ...extra } as never],
+          [{ type: "logDose", medicationId, status: "given", occurredAt, ...extra }],
           { via: "Test Claude", now: NOW },
         ),
       );
