@@ -681,6 +681,16 @@ body:has([data-sheet="overlay"]) [data-toast-region] {
 /* Secondary text (ui-kit): two tones of the content colour. `text-muted` is
    for supporting copy, `text-faint` for the quietest (timestamps, hints). Both
    keep 4.5:1 on base-200 and base-100 in both themes (a component test). */
+/* A number box without its up and down arrows. */
+@utility no-stepper {
+  appearance: textfield;
+  &::-webkit-inner-spin-button,
+  &::-webkit-outer-spin-button {
+    appearance: none;
+    margin: 0;
+  }
+}
+
 @utility text-muted {
   color: color-mix(in oklab, var(--color-base-content) 70%, transparent);
 }

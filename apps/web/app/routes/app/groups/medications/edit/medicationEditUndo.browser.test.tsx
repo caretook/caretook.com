@@ -23,7 +23,6 @@ import {
   MORNING,
   PASSES,
   SHEET,
-  showFormTab,
   submit,
   world,
 } from "../medicationWorld";
@@ -118,7 +117,6 @@ describe("a medication's edit Undo of what it's for", () => {
       fixtures: fixtures(),
     });
     await found(() => field("strength"));
-    await showFormTab("Details");
     await waitUntil(() => chips().length > 0, "the For chips");
     return device;
   };
@@ -143,7 +141,6 @@ describe("a medication's edit Undo of what it's for", () => {
     const original = await medication(device);
     await remove("High blood pressure");
     await expect.poll(chips).toEqual([]);
-    await showFormTab("Essentials");
     await userEvent.fill(await found(() => field("strength")), "20 mg");
     await userEvent.click(submit());
     await expect.poll(SHEET).toBeNull();
