@@ -337,6 +337,7 @@ const SCHEMA_EXPORTS = [
   "connectorClientName",
   "connectorGrantSchema",
   "connectorImportKeySchema",
+  "connectorImportSchema",
   "consentCoversHome",
   "contactMessageSchema",
   "contactPhonesZSchema",
