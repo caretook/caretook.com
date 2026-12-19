@@ -98,6 +98,18 @@ const TITLE = "Losartan 25 mg";
 const said = (medicationId: string, details: Omit<Parameters<typeof changeText>[0], "medicationId">) =>
   changeText({ medicationId, ...details });
 
+/** The form's fields marked refused, by name: said to be invalid, and drawn with the red border. */
+const refused = () =>
+  [...(FORM()?.querySelectorAll<HTMLInputElement>("input") ?? [])]
+    .filter((x) => x.getAttribute("aria-invalid") === "true" || x.classList.contains("input-error"))
+    .map((x) => ({
+      name: x.name,
+      invalid: x.getAttribute("aria-invalid") === "true",
+      red: x.classList.contains("input-error"),
+    }));
+/** One field refused, both ways, and no other. */
+const only = (name: string) => [{ name, invalid: true, red: true }];
+
 /** Back (history −1), as the browser's button does, from a medication's page. */
 let back = () => {};
 function BackProbe() {
@@ -301,6 +313,7 @@ describe("adding", () => {
     await userEvent.fill(await found(() => field("maxPerDay")), "30");
     await userEvent.click(submit());
     await expect.poll(() => errorOf("maxPerDay")).toBeTruthy();
+    expect(refused()).toEqual(only("maxPerDay"));
 
     await userEvent.fill(await found(() => field("maxPerDay")), "4");
     for (const [hours, message] of [
@@ -310,6 +323,7 @@ describe("adding", () => {
       await userEvent.fill(await found(() => field("minHours")), hours);
       await userEvent.click(submit());
       await expect.poll(() => errorOf("minHours")).toBe(message);
+      expect(refused()).toEqual(only("minHours"));
       expect(SHEET()).not.toBeNull();
       expect(await device.query("SELECT id FROM medication WHERE name = ?", ["Albuterol"])).toEqual([]);
     }
@@ -1143,6 +1157,7 @@ describe("every few hours", () => {
         return !!now && now !== missing;
       })
       .toBe(true);
+    expect(refused()).toEqual(only("everyHours"));
 
     await typeNextDose("2027-06-09T10:00");
     await userEvent.fill(await found(() => field("everyHours")), "4");
