@@ -31,7 +31,7 @@ export default {
     },
     search: {
       open: "Buscar registros",
-      placeholder: "Escribe para buscar en la cronología",
+      placeholder: "Buscar en la cronología",
       word: "Buscar",
       chip: "Coincide con “{{text}}”",
       chipName: "Coincide con “{{text}}”: quitar la búsqueda",

@@ -1,22 +1,56 @@
 import { expect, test } from "vitest";
+import { userEvent } from "vitest/browser";
 import { renderWithDevice } from "../../../../../test/device";
 import { found } from "../../../../../test/found";
 import { fx } from "../../../../../test/fixtures";
 import { applyLanguage } from "~/lib/i18n/language";
 import { practiceHasProvidersRefusal } from "~/lib/providers/providers.sync";
-import { FORM, PROVIDER_ROUTES, PROVIDERS_URL, providerUrl } from "./providerWorld";
+import { FORM, PROVIDER_ROUTES, PROVIDERS_URL, providerUrl, SEARCH } from "./providerWorld";
 
 // The provider screens in Spanish: the empty states and hints (the directory's
-// follow a live switch), and a delete the device refuses, said in the sheet in Spanish.
+// follow a live switch), the search box's placeholder, and a delete
+// the device refuses, said in the sheet in Spanish.
 
 const CLINIC = fx.provider({ type: "practice", name: "Lakeview Clinic", specialty: null });
 const LINKED = fx.provider({ name: "Dr. Ivo Lang", practiceId: CLINIC.id });
 const MAIN = () => document.querySelector("main")?.textContent;
 
-const open = async (url: string) => {
+const open = async (url: string, width?: number) => {
   await applyLanguage("es");
-  await renderWithDevice({ route: PROVIDER_ROUTES, url, fixtures: [CLINIC, LINKED], role: "caretaker" });
+  await renderWithDevice({
+    route: PROVIDER_ROUTES,
+    url,
+    fixtures: [CLINIC, LINKED],
+    role: "caretaker",
+    width,
+  });
 };
+
+/** How wide a box's placeholder is drawn, in its own font. */
+const placeholderWidth = (box: HTMLInputElement) => {
+  const text = document.createElement("span");
+  const { font, letterSpacing } = getComputedStyle(box);
+  Object.assign(text.style, { position: "absolute", whiteSpace: "pre", font, letterSpacing });
+  text.textContent = box.placeholder;
+  document.body.append(text);
+  const { width } = text.getBoundingClientRect();
+  text.remove();
+  return width;
+};
+
+test("the search box's placeholder fits on a phone; one too long ends in an ellipsis, typed text doesn't", async () => {
+  await open(PROVIDERS_URL, 375);
+  const box = await found(SEARCH);
+  expect(placeholderWidth(box)).toBeGreaterThan(0);
+  expect(placeholderWidth(box)).toBeLessThanOrEqual(box.clientWidth);
+
+  box.placeholder = box.placeholder.repeat(4);
+  expect(placeholderWidth(box)).toBeGreaterThan(box.clientWidth);
+  expect(getComputedStyle(box).textOverflow).toBe("ellipsis");
+  expect(getComputedStyle(box, "::placeholder").textOverflow).toBe("ellipsis");
+  await userEvent.fill(box, "Lakeview");
+  expect(getComputedStyle(box).textOverflow).toBe("clip");
+});
 
 test("the directory's empty states, by type, and after a switch to English", async () => {
   await open(`${PROVIDERS_URL}?type=pharmacy&q=zzz`);
