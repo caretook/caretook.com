@@ -327,7 +327,7 @@ describe("searchService: lab results", () => {
     const details = {
       results: [
         { name: "Sodium", value: 139, unit: "mmol/L", low: 135, high: 145 },
-        { name: "Protéine C", text: "Negative" },
+        { name: "Protéine totale", text: "Negative" },
       ],
     };
     const report = await s.addEntry({ kind: "labResults", details });
@@ -343,14 +343,14 @@ describe("searchService: lab results", () => {
 
     const hits = (await s.search(s.viewer.ctx, "sodium", { scopes: ["entry"] })).entries;
     expect(hits.map((h) => h.id)).toEqual([report.id]);
-    expect(hits[0]).toMatchObject({ title: "Sodium, Protéine C", snippet: "Sodium, Protéine C" });
+    expect(hits[0]).toMatchObject({ title: "Sodium, Protéine totale", snippet: "Sodium, Protéine totale" });
     expect(await s.entryIds("proteine")).toEqual([report.id]);
     const elsewhere = await s.search(s.outsider.ctx, "sodium", { groupId: s.otherGroup.id });
     expect(elsewhere.entries.map((h) => h.id)).toEqual([theirs.id]);
 
     // The device's index holds the same names.
     const source = { id: report.id, groupId: report.groupId, kind: report.kind, details: report.details };
-    expect(entrySearchDocument(source)?.title).toBe("Sodium\nProtéine C");
+    expect(entrySearchDocument(source)?.title).toBe("Sodium\nProtéine totale");
     expect(entrySearchDocument({ ...source, deletedAt: "2026-11-01" })).toBeNull();
   });
 });
