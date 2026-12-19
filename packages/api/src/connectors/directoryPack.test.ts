@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { CONNECTOR_TOOLS } from "./tools";
 
@@ -6,10 +6,10 @@ import { CONNECTOR_TOOLS } from "./tools";
 // to what each vendor's form refuses: over-long texts, a wrong number of test
 // cases, a tool that doesn't exist, an insecure address or a credential.
 
-const read = (path: string): unknown =>
-  JSON.parse(readFileSync(new URL(`../../../../ops/directories/${path}`, import.meta.url), "utf8"));
+const packFile = (path: string) => new URL(`../../../../ops/directories/${path}`, import.meta.url);
+const read = (path: string): unknown => JSON.parse(readFileSync(packFile(path), "utf8"));
 
-type Claude = { name: string; oneLiner: string; description: string };
+type Claude = { name: string; oneLiner: string; description: string; supportUrl: string };
 type Plugin = {
   description: string;
   extensions: {
@@ -19,6 +19,7 @@ type Plugin = {
         shortDescription: string;
         longDescription: string;
         defaultPrompt: string[];
+        supportURL: string;
       };
       review: { test_cases: { positive: { tools_triggered: string }[]; negative: unknown[] } };
     };
@@ -70,5 +71,21 @@ describe("the directory applications", () => {
       if (typeof value === "string" && (/url$/i.test(key) || value.includes("://")))
         expect(value).toMatch(/^https:\/\//);
     }
+  });
+
+  it("send people who need help to Contact, not the fundraising page", () => {
+    expect(claude.supportUrl).toBe("https://caretook.com/contact");
+    expect(openai.interface.supportURL).toBe("https://caretook.com/contact");
+  });
+
+  it("name only files that are in ChatGPT's pack", () => {
+    const paths = entries(plugin).flatMap(([, value]) =>
+      typeof value === "string" && value.startsWith("./") ? [value] : [],
+    );
+    expect(paths).not.toHaveLength(0);
+    const missing = paths.filter(
+      (path) => !statSync(packFile(`chatgpt/${path}`), { throwIfNoEntry: false })?.isFile(),
+    );
+    expect(missing).toEqual([]);
   });
 });

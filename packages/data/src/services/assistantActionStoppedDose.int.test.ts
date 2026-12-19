@@ -1,7 +1,7 @@
-import type { DueDose, DueMedication } from "../db/schema";
+import type { DueDose, DueMedication, MedicationSchedule } from "../db/schema";
 
 import { eq } from "drizzle-orm";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { createWorld, ok } from "../../test/fixtures";
 import { getDb } from "../db";
 import { dueDoses, isDoseDetails, medicationSchema, timelineEntrySchema } from "../db/schema";
@@ -154,5 +154,108 @@ describe("assistantActionService.run: an old dose of a stopped medication", () =
       code: "assistantActionService:medicationGone",
     });
     expect(await w.doses()).toEqual([]);
+  });
+});
+
+describe("assistantActionService.run: an old dose of a stopped, scheduled medication, sent again", () => {
+  const STOP_DAY = "2026-05-10";
+  const interval = (from: "due" | "given") => ({
+    type: "interval" as const,
+    everyMinutes: 480,
+    from,
+    startsAt: at("2026-01-05", "00:00"),
+  });
+  type Kind = "clock" | "medTime" | "interval" | "intervalMedTime" | "fromGiven";
+  type Extra = { amount?: string; note?: string };
+
+  const scheduledWorld = async () => {
+    const { u, group } = await createWorld();
+    const groupId = group.id;
+    const passSlot = async (
+      name: string,
+      timing?: ReturnType<typeof interval>,
+    ): Promise<MedicationSchedule> => {
+      const pass = ok(
+        await medicationPassService.create(u.owner.ctx, { groupId, name, time: "08:00", timing }),
+      )!;
+      return { type: "scheduled", slots: [{ passId: pass.id }] };
+    };
+    const schedules: Record<Kind, MedicationSchedule> = {
+      clock: { type: "scheduled", slots: [{ time: "08:00" }, { time: "23:30" }] },
+      medTime: await passSlot("Breakfast"),
+      interval: interval("due"),
+      intervalMedTime: await passSlot("Comfort", interval("due")),
+      fromGiven: interval("given"),
+    };
+    /** A medication taken until `STOP_DAY`, the day itself known or not; returns what logs its doses. */
+    return async (kind: Kind, stoppedOn: string | null = STOP_DAY) => {
+      const { id: medicationId } = ok(
+        await medicationService.create(
+          u.caretaker.ctx,
+          { groupId, name: "Atenolol", schedule: schedules[kind] },
+          { changedAt: ADDED },
+        ),
+      )!;
+      await getDb()
+        .update(medicationSchema)
+        .set({ createdAt: ADDED })
+        .where(eq(medicationSchema.id, medicationId));
+      ok(
+        await medicationService.update(
+          u.caretaker.ctx,
+          medicationId,
+          { status: "completed", stoppedOn },
+          { changedAt: at(STOP_DAY, "15:00") },
+        ),
+      );
+      return async (occurredAt: string, extra: Extra = {}) => {
+        const { ids, alreadyLogged } = ok(
+          await assistantActionService.run(
+            u.caretaker.ctx,
+            groupId,
+            [{ type: "logDose", medicationId, status: "given", occurredAt, ...extra }],
+            { via: "Test Claude", now: NOW },
+          ),
+        );
+        return { id: ids[0], repeat: alreadyLogged.length > 0 };
+      };
+    };
+  };
+  let stopped: Awaited<ReturnType<typeof scheduledWorld>>;
+  beforeAll(async () => {
+    stopped = await scheduledWorld();
+  });
+
+  it.each<[string, Kind, string | null]>([
+    ["at a clock time", "clock", STOP_DAY],
+    ["in a Med time", "medTime", STOP_DAY],
+    ["every 8 hours", "interval", STOP_DAY],
+    ["in a Med time every 8 hours", "intervalMedTime", STOP_DAY],
+    ["at a clock time, its stop day unknown", "clock", null],
+    ["every 8 hours, its stop day unknown", "interval", null],
+  ])("%s: adds nothing, unless it says something else", async (_, kind, stoppedOn) => {
+    const log = await stopped(kind, stoppedOn);
+    const when = at("2026-05-06", "08:10");
+    const first = await log(when);
+    expect(first.repeat).toBe(false);
+    expect(await log(when)).toEqual({ id: first.id, repeat: true });
+
+    const more = await log(when, { amount: "2 tablets" });
+    expect(more.repeat).toBe(false);
+    expect(await log(when, { amount: "2 tablets" })).toEqual({ id: more.id, repeat: true });
+    expect((await log(when, { note: "With food" })).repeat).toBe(false);
+    expect((await log(at("2026-05-05", "08:10"))).repeat).toBe(false);
+  });
+
+  it("on the stop day is a dose of its own, not the last one before it", async () => {
+    const log = await stopped("clock");
+    expect((await log(at("2026-05-09", "23:40"))).repeat).toBe(false);
+    expect((await log(at(STOP_DAY, "00:10"))).repeat).toBe(false);
+  });
+
+  it("every 8 hours from when given, keeps an older dose logged after a newer one", async () => {
+    const log = await stopped("fromGiven");
+    expect((await log(at("2026-05-06", "16:00"))).repeat).toBe(false);
+    expect((await log(at("2026-05-06", "08:00"))).repeat).toBe(false);
   });
 });
