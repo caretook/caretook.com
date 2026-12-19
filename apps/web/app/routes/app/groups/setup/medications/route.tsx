@@ -18,8 +18,8 @@ import { useLiveQuery } from "~/lib/sync";
 import { readRows } from "~/lib/timeline/timeline.sync";
 
 // Shared by web + native. The setup flow's medications step: the medication
-// form on the page (only the essentials),
-// posting here, written on the device as the list's add sheet writes it
+// form on the page (only its first screen,
+// with the providers and conditions), posting here, written on the device as the list's add sheet writes it
 // (offline too), then a fresh form; above it, what's added, live, as the
 // list shows each one.
 

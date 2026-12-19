@@ -9,7 +9,7 @@ import { userEvent } from "vitest/browser";
 import { fixClock, found, waitUntil } from "../../../../../test/found";
 import { getByCss } from "../../../../../test/locators";
 import { renderWithDevice } from "../../../../../test/device";
-import { at, fx, recipientHome, TEST_GROUP, TEST_TIME_ZONE } from "../../../../../test/fixtures";
+import { at, condition, fx, recipientHome, TEST_GROUP, TEST_TIME_ZONE } from "../../../../../test/fixtures";
 import {
   CHANGES_SQL,
   CLOCK,
@@ -420,6 +420,7 @@ describe("editing", () => {
     await openEdit(device);
     const had = await startedOn(device, LOSARTAN.id);
     expect(had).toBeTruthy();
+    await showFormTab("Details");
     expect(field("startedOn")?.value).toBe(had);
     const earlier = addDays(TODAY, -10);
     await userEvent.fill(await found(() => field("startedOn")), earlier);
@@ -435,6 +436,7 @@ describe("editing", () => {
     expect((await changes(device, LOSARTAN.id)).map((c) => c.change)).toEqual(["started", "changed"]);
 
     await openEdit(device);
+    await showFormTab("Details");
     expect(field("startedOn")?.value).toBe(earlier);
     await userEvent.fill(await found(() => field("startedOn")), "");
     await userEvent.click(submit());
@@ -482,10 +484,13 @@ describe("editing", () => {
     await expect.poll(() => errorOf("lastFilledOn")).toBeNull();
     await expect.poll(() => formTabMarker("Refills")).not.toBe("error");
 
-    await showFormTab("Essentials");
+    await showFormTab("Details");
     (await found(() => field("startedOn"))).focus();
     await userEvent.keyboard("{Backspace}");
+    await showFormTab("Essentials");
     await refused("startedOn");
+    expect(openFormTab()).toBe("Details");
+    expect(formTabMarker("Details")).toBe("error");
     await userEvent.keyboard("04");
     await expect.poll(() => errorOf("startedOn")).toBeNull();
     await userEvent.click(submit());
@@ -543,7 +548,7 @@ describe("the tabs (B-694)", () => {
     field(name)?.closest("[data-form-tab-panel]")?.getAttribute("data-form-tab-panel") ?? null;
   const shown = (name: string) => field(name)?.checkVisibility({ visibilityProperty: true }) ?? false;
   test("a new medication opens on Essentials with the type on Prescription and the schedule on As needed (visible); it marks exactly the name, the type and the schedule as required (B-801), none optional; it saves from Essentials alone with that type, as needed without touching it, and a later Started on (B-2503); Save shows on every tab", async () => {
-    const device = await open(`${LIST}/new`);
+    const device = await open(`${LIST}/new`, { fixtures: [world(), condition({ name: "Glaucoma" })] });
     await waitUntil(() => !!FORM(), "the add sheet");
     expect(scheduleType("asNeeded").checked).toBe(true);
     expect(scheduleType("scheduled").checked).toBe(false);
@@ -556,11 +561,26 @@ describe("the tabs (B-694)", () => {
     await expect.poll(() => field("strength")?.hasAttribute("aria-required")).toBe(false);
     expect(openFormTab()).toBe("Essentials");
     expect(
-      ["name", "type", "strength", "dose", "scheduleType", "prescriberId", "pharmacyId", "startedOn"].map(
-        panelOf,
-      ),
-    ).toEqual(Array(8).fill("essentials"));
-    expect(["form", "directions", "reason"].map(panelOf)).toEqual(Array(3).fill("details"));
+      ["name", "type", "strength", "dose", "scheduleType", "prescriberId", "pharmacyId"].map(panelOf),
+    ).toEqual(Array(7).fill("essentials"));
+    expect(["form", "directions", "reason", "startedOn"].map(panelOf)).toEqual(Array(4).fill("details"));
+    // The first screen, top to bottom.
+    const firstScreen = [
+      '[name="name"]',
+      '[name="type"]',
+      '[name="strength"]',
+      '[name="dose"]',
+      '[name="scheduleType"]',
+      '[data-provider-picker="prescriber"]',
+      '[data-provider-picker="pharmacy"]',
+      "[data-conditions-picker]",
+    ].map((selector) => FORM()!.querySelector(`[data-form-tab-panel="essentials"] ${selector}`)!);
+    const inPageOrder = [...firstScreen].sort((a, b) =>
+      a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1,
+    );
+    expect(inPageOrder).toEqual(firstScreen);
+    // A prefilled Started on doesn't mark Details.
+    expect(formTabMarker("Details")).toBeNull();
     expect(["refillsLeft", "rxNumber", "lastFilledOn", "quantity"].map(panelOf)).toEqual(
       Array(4).fill("refills"),
     );
@@ -572,10 +592,12 @@ describe("the tabs (B-694)", () => {
     }
     await showFormTab("Essentials");
     // Started on opens on the recipient's today; a chosen later day dates the Started entry at its start (B-2503).
+    await showFormTab("Details");
     await expect.poll(() => field("startedOn")?.value).toBe(TODAY);
     const later = addDays(TODAY, 3);
-    await userEvent.fill(await found(() => field("name")), "Cetirizine");
     await userEvent.fill(await found(() => field("startedOn")), later);
+    await showFormTab("Essentials");
+    await userEvent.fill(await found(() => field("name")), "Cetirizine");
     await userEvent.click(submit());
     const id = await savedOpens(device, "Cetirizine");
     expect(await startedOn(device, id)).toBe(later);
@@ -601,6 +623,9 @@ describe("the tabs (B-694)", () => {
     expect(field<HTMLTextAreaElement>("directions")?.value).toBe("Before bed");
     await showFormTab("Refills");
     expect(field("rxNumber")?.value).toBe("RX 3301");
+    // No up and down arrows.
+    const refillsLeft = await found(() => field("refillsLeft"));
+    expect(getComputedStyle(refillsLeft).appearance).toBe("textfield");
     await userEvent.fill(await found(() => field("refillsLeft")), "-1");
     await showFormTab("Essentials");
     await userEvent.click(submit());
