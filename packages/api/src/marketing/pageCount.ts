@@ -5,6 +5,7 @@ import type { RateLimiter } from "../rateLimit";
 import { clientIpKey, clientIpOf } from "@caretook/auth";
 import { isError, logError, pageCountService } from "@caretook/data";
 import { isDemoEnv } from "@caretook/data/deployedEnvs";
+import { PAGE_SOURCE } from "@caretook/data/domain";
 import { z } from "zod";
 import { createRateLimiter, memoryStore } from "../rateLimit";
 
@@ -46,7 +47,9 @@ export type PageCountOptions = {
 const answer = (status: number) => new Response(null, { status, headers: { "cache-control": "no-store" } });
 
 const isSource = (source: string) =>
-  source === "none" || source === "unknown" || (source.length <= MAX_HOST_LENGTH && HOST_NAME.test(source));
+  source === PAGE_SOURCE.none ||
+  source === PAGE_SOURCE.unknown ||
+  (source.length <= MAX_HOST_LENGTH && HOST_NAME.test(source));
 
 /** The body as `{ path, source }`, or null for anything else. */
 const readBody = async (request: Request) => {

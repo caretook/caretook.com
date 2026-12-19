@@ -13,9 +13,13 @@ const bareHost = (host: string) =>
   host
     .toLowerCase()
     .replace(/:\d+$/, "")
+    .replace(/\.$/, "")
     .replace(/^www\./, "");
 
-const isIpAddress = (host: string) => host.startsWith("[") || /^\d+(\.\d+){3}$/.test(host);
+// The host names the count's call accepts (packages/api's pageCount.ts), so no
+// view is refused for its source: no single label, no underscore, no IP address.
+const HOST_NAME = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+const MAX_HOST_LENGTH = 253;
 
 /**
  * The source of an arrival: `none` when the page wasn't freshly navigated to or
@@ -26,11 +30,14 @@ export function sourceOf({ referrer, host, loaded }: { referrer: string; host: s
   if (loaded !== "navigate") return "none";
   let from: string;
   try {
-    from = bareHost(new URL(referrer).hostname);
+    const url = new URL(referrer);
+    // An app's link (`android-app:`) names a package, not a website.
+    if (url.protocol !== "http:" && url.protocol !== "https:") return "unknown";
+    from = bareHost(url.hostname);
   } catch {
     return "unknown";
   }
-  if (!from.includes(".") || isIpAddress(from)) return "unknown";
+  if (from.length > MAX_HOST_LENGTH || !HOST_NAME.test(from)) return "unknown";
   const ours = bareHost(host);
   if (from === ours || from.endsWith(`.${ours}`) || ours.endsWith(`.${from}`)) return "none";
   return from;
