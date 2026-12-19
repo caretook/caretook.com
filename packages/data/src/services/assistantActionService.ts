@@ -36,6 +36,7 @@ import {
   slotIdReach,
   FALLBACK_TIME_ZONE,
   givenInBatch,
+  hasNoSlot,
   isDoseDetails,
   isSymptomDetails,
   medicationsInPass,
@@ -501,7 +502,7 @@ const scheduledDose = async (
 ): Promise<{ logged: string } | { id: string; named: SlotName } | null | AppError> => {
   const { groupId, timeZone, usedDoseIds } = setting;
   // Checked here, not by finding no slot: a day before the change to either still has the old schedule's.
-  if (medication.schedule.type === "asNeeded" || medication.schedule.type === "unknown") return null;
+  if (hasNoSlot(medication.schedule)) return null;
   const when = new Date(action.occurredAt);
   const filter = { groupId: { type: "eq" as const, value: groupId } };
   // Every row: a page stops at 100, deleted passes counted (B-987).

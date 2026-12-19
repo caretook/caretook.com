@@ -14,6 +14,7 @@ import {
   asNeededRounds,
   doseWarnings,
   doseWarningText,
+  hasNoSlot,
   intervalSlotFor,
   isIntervalPassSlot,
   medicationTitle,
@@ -85,8 +86,8 @@ const loadDue = async (ctx: ToolContext, timeZone: string) => {
   // By the stored schedule, not the one its med time gives it: what the write reads.
   const slotless = new Set(
     meds.data.flatMap((m) => {
-      const type = normalizeSchedule(m.schedule)?.type;
-      return type === "asNeeded" || type === "unknown" ? [m.id] : [];
+      const schedule = normalizeSchedule(m.schedule);
+      return schedule && hasNoSlot(schedule) ? [m.id] : [];
     }),
   );
 

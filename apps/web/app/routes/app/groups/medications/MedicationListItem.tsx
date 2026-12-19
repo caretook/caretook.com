@@ -14,6 +14,7 @@ import { SHEET_LINK_STATE } from "~/lib/timeline/timelineSheet";
 import { AsNeededLogButton, useAsNeededLog } from "./AsNeededLog";
 import type { DueDoses, SchedulePass } from "@caretook/data/schema";
 import {
+  hasNoSlot,
   medicationSummaryLine,
   medicationTitle,
   scheduleWithPasses,
@@ -61,8 +62,8 @@ export function MedicationListItem({
 
   // A medication in an as-needed Med time is as needed too. Neither that nor an unknown schedule has a due
   // dose for the Dose sheet to open on.
-  const { type } = scheduleWithPasses(medication.schedule, passes);
-  const log = !canLog ? null : type === "asNeeded" || type === "unknown" ? (
+  const schedule = scheduleWithPasses(medication.schedule, passes);
+  const log = !canLog ? null : hasNoSlot(schedule) ? (
     dueReady && <AsNeededLogButton medication={medication} logging={logging} />
   ) : (
     <Button

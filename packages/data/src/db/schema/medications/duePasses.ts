@@ -7,7 +7,7 @@ import { uuidV5 } from "../../../domain/core/uuidV5";
 import { dayInZone, startOfDay, timeInZone, zonedInstant } from "../../../domain/core/zonedDay";
 import { doseWarnings, dueDoses, isIntervalPassSlot, isOpen, OVERDUE_AFTER_MINUTES } from "./dueDoses";
 import { intervalAnswerGapMinutes, intervalWindowMinutes } from "./intervalRule";
-import { isIntervalTiming, slotAmount } from "./medication";
+import { hasNoSlot, isIntervalTiming, slotAmount } from "./medication";
 import { passLabel } from "./medicationPass";
 import { scheduleHistory } from "./scheduleHistory";
 
@@ -348,7 +348,7 @@ export const slotIdReach = (
 ): { windowMinutes?: number; byMoment?: boolean; noSlot?: boolean } => {
   if (schedule.type === "interval")
     return { windowMinutes: intervalWindowMinutes(schedule.everyMinutes), byMoment: true };
-  return schedule.type === "asNeeded" || schedule.type === "unknown" ? { noSlot: true } : {};
+  return hasNoSlot(schedule) ? { noSlot: true } : {};
 };
 
 /** The round a new dose in this pass joins: the pass's, else the one its key and day derive. */

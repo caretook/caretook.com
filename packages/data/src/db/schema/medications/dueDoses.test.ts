@@ -326,7 +326,10 @@ describe("dueDoses", () => {
     const unknown = med({ id: "u", schedule: { type: "unknown" } });
     const doses = [dose("a", AM), dose("u", AM)];
     const now = plus(AM, 120);
-    expect(run([...others, unknown], doses, now)).toEqual(run(others, doses, now));
+    expect(run([...others, unknown], doses, now)).toEqual({
+      ...run(others, doses, now),
+      slotless: new Set(["p", "u"]),
+    });
     const range = { passes: [], doses, from: "2026-11-16T08:00:00Z", to: PM, timeZone: LA };
     expect(doseSlotsBetween({ ...range, medications: [unknown] })).toEqual([]);
   });
@@ -1199,6 +1202,109 @@ describe("dueDoses reads each day through the schedule history", () => {
     };
     const other = [started("someone-else", "2026-11-19T15:00:00.000Z")];
     expect(dueDoses({ ...input, changes: other })).toEqual(dueDoses(input));
+  });
+
+  describe("doseWarnings for a day before the schedule changed", () => {
+    const YESTERDAY = "2026-11-18T16:00:00.000Z"; // 8:00
+    const givenAt = plus(YESTERDAY, 5).toISOString();
+    const now = new Date("2026-11-19T18:00:00.000Z");
+    type Schedule = DueMedication["schedule"];
+    const changedTo = (schedule: Schedule, before: Schedule = timed("08:00")) => ({
+      medications: [med({ id: "a", schedule })],
+      changes: [
+        {
+          id: "changed",
+          occurredAt: "2026-11-19T17:00:00.000Z",
+          details: {
+            medicationId: "a",
+            change: "changed",
+            before: { schedule: before },
+            after: { schedule },
+          },
+        },
+      ],
+    });
+    const warningsAt = (
+      over: Pick<DueDosesInput, "medications" | "changes" | "passes">,
+      minutes = 30,
+      doses = [dose("a", givenAt, "given", "08:00")],
+    ) => {
+      const due = dueDoses({ lastAnswers: [], doses, now, timeZone: LA, ...over });
+      const occurredAt = plus(YESTERDAY, minutes).toISOString();
+      const names = [{}, { scheduledFor: "08:00" }, { scheduledFor: "08:00", passId: PASS }];
+      const [first, ...rest] = names.map((name) =>
+        doseWarnings(due, { medicationId: "a", status: "given", occurredAt, ...name }, now),
+      );
+      for (const other of rest) expect(other).toEqual(first);
+      return first;
+    };
+    const alreadyGiven = { type: "alreadyGiven", time: "08:00", givenAt };
+
+    it("says nothing of a slot once it's unknown or as needed, and does while it has one", () => {
+      expect(warningsAt(changedTo({ type: "unknown" }))).toEqual([]);
+      expect(warningsAt(changedTo({ type: "asNeeded" }))).toEqual([]);
+      expect(warningsAt(changedTo(timed("08:00", "20:00")))).toEqual([alreadyGiven]);
+    });
+
+    it("still warns an as-needed one over the maximum and too soon", () => {
+      const prn = changedTo({ type: "asNeeded", maxPerDay: 1, minMinutes: 240 });
+      const tooSoon = { type: "tooSoon", givenAt, minMinutes: 240 };
+      expect(warningsAt(prn)).toEqual([tooSoon]);
+      const today = dose("a", "2026-11-19T17:30:00.000Z");
+      const due = dueDoses({ lastAnswers: [], doses: [today], now, timeZone: LA, ...prn });
+      expect(doseWarnings(due, { medicationId: "a", status: "given" }, now)).toEqual([
+        { type: "overMax", count: 1, max: 1 },
+        { type: "tooSoon", givenAt: today.occurredAt, minMinutes: 240 },
+      ]);
+    });
+
+    it("from an interval med time's round, says nothing once it's unknown or the med time is as needed", () => {
+      const every4: PassTiming = { type: "interval", everyMinutes: 240, from: "due", startsAt: YESTERDAY };
+      const pass = { id: PASS, time: "08:00", timing: every4 };
+      const inPass: Schedule = { type: "scheduled", slots: [{ passId: PASS }] };
+      const round = dose("a", givenAt, "given", "08:00");
+      const doses = [{ ...round, details: { ...round.details, passId: PASS } }];
+      const stays = { medications: [med({ id: "a", schedule: inPass })], passes: [pass] };
+      expect(warningsAt(stays, 30, doses)).toEqual([alreadyGiven]);
+      expect(warningsAt({ ...changedTo({ type: "unknown" }, inPass), passes: [pass] }, 30, doses)).toEqual(
+        [],
+      );
+      const retimed = {
+        medications: stays.medications,
+        passes: [{ ...pass, timing: { type: "asNeeded" } as const }],
+        changes: [passTimed(every4)],
+      };
+      expect(warningsAt(retimed, 30, doses)).toEqual([]);
+    });
+
+    it("still warns of a clock slot from before its med time became as needed: the dose names that slot", () => {
+      const round = dose("a", givenAt, "given", "08:00");
+      const retimed = {
+        medications: [med({ id: "a", schedule: { type: "scheduled", slots: [{ passId: PASS }] } })],
+        passes: [{ id: PASS, time: "08:00", timing: { type: "asNeeded" } as const }],
+        changes: [passTimed(null)],
+      };
+      expect(warningsAt(retimed, 30, [{ ...round, details: { ...round.details, passId: PASS } }])).toEqual([
+        alreadyGiven,
+      ]);
+    });
+
+    /** The med time made as needed today, from `beforeTiming`. */
+    function passTimed(beforeTiming: PassTiming) {
+      return {
+        id: "retimed",
+        occurredAt: "2026-11-19T17:00:00.000Z",
+        details: {
+          change: "passMoved",
+          passId: PASS,
+          beforeTime: "08:00",
+          afterTime: "08:00",
+          beforeTiming,
+          afterTiming: { type: "asNeeded" },
+          medicationIds: ["a"],
+        },
+      };
+    }
   });
 
   describe("a schedule change across midnight (B-611)", () => {
