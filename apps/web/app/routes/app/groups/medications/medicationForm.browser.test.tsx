@@ -45,6 +45,8 @@ import {
   times,
   world,
   openAddMedication,
+  nextDose,
+  typeNextDose,
 } from "./medicationWorld";
 import { pickTime } from "../../../../../test/timeSelect";
 import { requiredLabels, saysOptional } from "../../../../../test/required";
@@ -1133,13 +1135,11 @@ describe("every few hours", () => {
     expect(FORM()?.querySelector("dialog[data-schedule-overlay]")).toBeNull();
     expect(fromChoice("due").checked).toBe(true);
     // Nothing to count from yet: the next dose is now, in her zone.
-    expect(field("nextDoseAt")?.value).toBe("2027-06-09T10:00");
+    expect(nextDose()).toBe("2027-06-09T10:00");
 
     // The fields show the shared schema's messages.
-    await userEvent.clear(await found(() => field("nextDoseAt")));
     await userEvent.click(submit());
     await expect.poll(() => errorOf("everyHours")).toBeTruthy();
-    expect(errorOf("nextDoseAt")).toBeTruthy();
     const missing = errorOf("everyHours");
     await expect.poll(() => document.activeElement).toBe(field("everyHours"));
     await userEvent.fill(await found(() => field("everyHours")), "30");
@@ -1152,7 +1152,7 @@ describe("every few hours", () => {
       })
       .toBe(true);
 
-    await userEvent.fill(await found(() => field("nextDoseAt")), "2027-06-09T10:00");
+    await typeNextDose("2027-06-09T10:00");
     await userEvent.fill(await found(() => field("everyHours")), "4");
     await userEvent.click(fromChoice("given"));
     await userEvent.click(submit());
@@ -1185,13 +1185,13 @@ describe("every few hours", () => {
     expect(scheduleType("interval").checked).toBe(true);
     expect(field("everyHours")?.value).toBe("6");
     // On its own rule it shows its next open dose: 08:00's is given.
-    expect(field("nextDoseAt")?.value).toBe("2027-06-09T14:00");
+    expect(nextDose()).toBe("2027-06-09T14:00");
     await userEvent.fill(await found(() => field("everyHours")), "4");
     // 08:00, the last due time, plus 4 hours.
-    await expect.poll(() => field("nextDoseAt")?.value).toBe("2027-06-09T12:00");
+    await expect.poll(nextDose).toBe("2027-06-09T12:00");
     // From given it counts from the answer instead (08:05 plus 4 hours); back on due for the save.
     await userEvent.click(fromChoice("given"));
-    await expect.poll(() => field("nextDoseAt")?.value).toBe("2027-06-09T12:05");
+    await expect.poll(nextDose).toBe("2027-06-09T12:05");
     await userEvent.click(fromChoice("due"));
     await userEvent.click(submit());
     await expect.poll(() => !!SHEET()).toBe(false);

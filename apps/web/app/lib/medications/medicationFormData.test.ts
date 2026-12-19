@@ -4,7 +4,6 @@ import { dueDoses, medicationContentZSchema } from "@caretook/data/schema";
 import { zonedInstant } from "@caretook/data/domain";
 import { describe, expect, it } from "vitest";
 import {
-  instantFromInput,
   intervalAnchors,
   isFieldIssue,
   issuesForSlotRows,
@@ -12,7 +11,6 @@ import {
   nextDoseDefault,
   passAmountField,
   passIntervalAnchors,
-  zonedInputValue,
 } from "./medicationFormData";
 
 const form = (fields: [string, string][]) => {
@@ -356,13 +354,6 @@ describe("every few hours", () => {
     ]);
     for (const path of ["schedule.everyMinutes", "schedule.from", "schedule.startsAt"])
       expect(isFieldIssue(path)).toBe(true);
-  });
-
-  it("Next dose at is read and shown in the recipient's zone", () => {
-    expect(zonedInputValue(STARTS, LA)).toBe("2027-06-09T14:00");
-    expect(instantFromInput("2027-06-09T14:00", LA)).toBe(STARTS);
-    expect(instantFromInput("", LA)).toBe("");
-    expect(zonedInputValue("not a moment", LA)).toBe("");
   });
 
   describe("the Next dose at default", () => {

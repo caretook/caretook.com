@@ -20,7 +20,7 @@ import {
   MEDICATION_FORMS,
   passKeyOf,
 } from "@caretook/data/schema";
-import { dayInZone, MEDICATION_TYPES, timeInZone, zonedInstant } from "@caretook/data/domain";
+import { dayInZone, MEDICATION_TYPES } from "@caretook/data/domain";
 
 import { formString } from "../core/form";
 
@@ -52,9 +52,9 @@ export const FIELD = {
   everyHours: "everyHours",
   /** Every few hours: counted from the due time or from when given. */
   intervalFrom: "intervalFrom",
-  /** Every few hours: the next dose's moment (ISO 8601, hidden), from `nextDoseAt`. */
+  /** Every few hours: the next dose's moment (ISO 8601, hidden): the default, or `nextDoseAt`'s once changed. */
   startsAt: "startsAt",
-  /** Every few hours: the next dose as typed ("YYYY-MM-DDTHH:MM" in the recipient's zone; not read). */
+  /** Every few hours: the next dose as its date field posts it, zoned (only compared, by a Med time's edit). */
   nextDoseAt: "nextDoseAt",
   startedOn: "startedOn",
   prescriberId: "prescriberId",
@@ -372,18 +372,6 @@ export const nextDoseDefault = ({
   const base = from === "due" ? anchors?.lastDueAt : anchors?.lastAnswerAt;
   if (base && everyMinutes) return new Date(Date.parse(base) + everyMinutes * MINUTE).toISOString();
   return new Date(Math.floor(now.getTime() / MINUTE) * MINUTE).toISOString();
-};
-
-/** A moment as a `datetime-local` field shows it in `timeZone` ("2027-06-09T14:00"). */
-export const zonedInputValue = (iso: string, timeZone: string) => {
-  const at = new Date(iso);
-  return Number.isNaN(at.getTime()) ? "" : `${dayInZone(at, timeZone)}T${timeInZone(at, timeZone)}`;
-};
-
-/** A `datetime-local` field's value read in `timeZone`, as ISO 8601; "" when it isn't one. */
-export const instantFromInput = (value: string, timeZone: string) => {
-  const match = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/.exec(value.trim());
-  return match ? zonedInstant(match[1]!, match[2]!, timeZone).toISOString() : "";
 };
 
 /**
