@@ -143,7 +143,7 @@ const slotLabels = (
  * "Morning and Evening", "Morning (1000 mg), Evening (500 mg) and 14:00",
  * "8:00 and 20:00", "Every 4 hours, from when given (500 mg)", "As needed,
  * up to 4 a day, at least 4 hours apart", "As needed, at least 1 hour apart",
- * "As needed, up to 4 a day", "As needed". Passes read by name, in their order, then
+ * "As needed, up to 4 a day", "As needed", "Schedule unknown". Passes read by name, in their order, then
  * times of their own; a slot's (or an interval's) amount shows when it
  * differs from `dose` (the medication's usual dose). In an interval pass it
  * reads as that alone: "Comfort, every 4 hours, from when given".
@@ -167,6 +167,7 @@ export const scheduleText = (
     const amount = shownAmount(schedule, dose);
     return amount ? t("schedule.withAmount", { schedule: label, amount }) : label;
   }
+  if (schedule.type === "unknown") return t("schedule.unknown");
   return passTimingText(schedule, words) ?? t("schedule.asNeeded");
 };
 

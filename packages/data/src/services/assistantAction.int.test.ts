@@ -864,6 +864,39 @@ describe("assistantActionService.run: dose ids", () => {
       doseSlotIdFor({ ...detailsOf(row!), passId: null, occurredAt }, { timeZone: recipient.timeZone }),
     ).toBeNull();
   });
+
+  it("names no slot once the schedule is unknown, even for a day it still had one", async () => {
+    const { u, group, run, entriesOf, recipient } = await setup();
+    const medication = ok(
+      await medicationService.create(
+        u.caretaker.ctx,
+        {
+          groupId: group.id,
+          name: "Metformin",
+          schedule: { type: "scheduled", slots: [{ time: "08:00" }] },
+        },
+        { changedAt: minutesAgo(3 * 24 * 60) },
+      ),
+    )!;
+    ok(await medicationService.update(u.caretaker.ctx, medication.id, { schedule: { type: "unknown" } }));
+    const yesterday = addDays(dayInZone(new Date(), recipient.timeZone), -1);
+    const occurredAt = zonedInstant(yesterday, "08:00", recipient.timeZone).toISOString();
+
+    const res = ok(
+      await run("caretaker", [{ type: "logDose", medicationId: medication.id, status: "given", occurredAt }]),
+    );
+
+    const [row] = await doseRows(entriesOf);
+    expect(row!.id).toBe(res.ids[0]);
+    const { passId, scheduledFor } = row!.details as { passId?: string | null; scheduledFor?: string | null };
+    expect([passId ?? null, scheduledFor ?? null]).toEqual([null, null]);
+    expect(row!.id).not.toBe(
+      doseSlotIdFor(
+        { medicationId: medication.id, status: "given", scheduledFor: "08:00", occurredAt },
+        { timeZone: recipient.timeZone },
+      ),
+    );
+  });
 });
 
 describe("assistantActionService.run: edits (connectors-2)", () => {

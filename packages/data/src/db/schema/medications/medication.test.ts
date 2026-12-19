@@ -1,4 +1,4 @@
-import type { MedicationContent } from "./medication";
+import type { MedicationContent, MedicationSchedule } from "./medication";
 
 import { describe, expect, it } from "vitest";
 import {
@@ -95,6 +95,26 @@ describe("medicationScheduleZSchema", () => {
     expect(parseMedicationSchedule("{")).toBeNull();
     expect(parseMedicationSchedule(null)).toBeNull();
     expect(parseMedicationSchedule({ type: "everyOtherDay" })).toBeNull();
+  });
+
+  it("takes unknown with nothing else in it, the same as another unknown one only", () => {
+    const unknown = { type: "unknown" } as const;
+    expect(medicationScheduleZSchema.parse(unknown)).toEqual(unknown);
+    expect(normalizeSchedule(unknown)).toEqual(unknown);
+    expect(normalizeSchedule(JSON.stringify(unknown))).toEqual(unknown);
+    for (const extra of [{ maxPerDay: 2 }, { slots: [{ time: "08:00" }] }, { times: ["08:00"] }])
+      expect(medicationScheduleZSchema.safeParse({ ...unknown, ...extra }).success).toBe(false);
+
+    expect(sameSchedule(unknown, { type: "unknown" })).toBe(true);
+    const others: MedicationSchedule[] = [
+      { type: "asNeeded" },
+      { type: "scheduled", slots: [{ time: "08:00" }] },
+      { type: "interval", everyMinutes: 240, from: "due", startsAt: "2026-11-19T16:00:00.000Z" },
+    ];
+    for (const other of others) {
+      expect(sameSchedule(unknown, other)).toBe(false);
+      expect(sameSchedule(other, unknown)).toBe(false);
+    }
   });
 });
 
@@ -566,6 +586,19 @@ describe("medicationChange", () => {
         parsed({ schedule: { type: "scheduled", slots: [{ time: "08:00" }] } }),
       ),
     ).toMatchObject({ change: "changed", fields: ["schedule"] });
+    const toUnknown = medicationChange(
+      parsed({ schedule: { type: "scheduled", slots: [{ time: "08:00" }] } }),
+      parsed({ schedule: { type: "unknown" } }),
+    );
+    expect(toUnknown).toEqual({
+      change: "changed",
+      fields: ["schedule"],
+      before: { schedule: { type: "scheduled", slots: [{ time: "08:00" }] } },
+      after: { schedule: { type: "unknown" } },
+    });
+    expect(
+      medicationChangeDetailsZSchema.safeParse({ medicationId: MEDICATION_ID, ...toUnknown }).success,
+    ).toBe(true);
   });
 
   it("is null for edits the timeline doesn't record: refills, reason, providers, dates, the stop note", () => {
