@@ -292,7 +292,7 @@ const headerDetails = () => {
   if (!details) return null;
   const copy = details.cloneNode(true) as HTMLElement;
   copy.querySelectorAll("[data-quick-tags], [data-tag-chips]").forEach((t) => t.remove());
-  return copy.textContent.trim();
+  return plain(copy);
 };
 /** A medication's page as the DOM has it. */
 export const medPage = () => ({
@@ -305,7 +305,7 @@ export const medPage = () => ({
   rows: Object.fromEntries(
     [...document.querySelectorAll<HTMLElement>("main [data-detail]")].map((r) => [
       r.dataset.detail ?? "",
-      r.querySelector("dd")?.textContent?.trim(),
+      plain(r.querySelector("dd")),
     ]),
   ) as Record<string, string | undefined>,
   providers: [...document.querySelectorAll<HTMLElement>("main li[data-medication-provider]")].map((li) => [
@@ -319,7 +319,7 @@ export const medPage = () => ({
   ].map((li) => ({
     id: li.dataset.entryId,
     kind: li.dataset.kind,
-    text: li.querySelector("[data-entry-text]")?.textContent?.trim(),
+    text: plain(li.querySelector("[data-entry-text]")),
   })),
   notes: NOTES()?.textContent ?? null,
   editable: NOTES()?.getAttribute("contenteditable") ?? null,
@@ -331,7 +331,7 @@ export const historyTexts = () =>
     ...document.querySelectorAll<HTMLElement>(
       "main [data-medication-history] li[data-entry-id] [data-entry-text]",
     ),
-  ].map((t) => t.textContent?.trim());
+  ].map(plain);
 
 export const SHEET = () => document.querySelector<HTMLElement>("[role=dialog]");
 export const FORM = () => document.querySelector<HTMLFormElement>("[role=dialog] [data-medication-form]");
