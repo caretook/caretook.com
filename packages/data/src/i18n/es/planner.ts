@@ -145,9 +145,9 @@ export default {
     filters: {
       search: "Buscar en el Planificador",
       placeholder: {
-        upcoming: "Escribe para buscar en Próximos",
-        past: "Escribe para buscar eventos y tareas pasados",
-        tags: "Escribe para buscar etiquetas",
+        upcoming: "Buscar en Próximos",
+        past: "Buscar eventos y tareas pasados",
+        tags: "Buscar etiquetas",
       },
       upcoming: "Filtrar el Planificador",
       past: "Filtrar eventos y tareas pasados",

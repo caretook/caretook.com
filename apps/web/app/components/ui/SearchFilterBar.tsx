@@ -90,6 +90,8 @@ export function SearchFilterBar({
           aria-label={searchLabel}
           placeholder={placeholder}
           autoComplete="off"
+          // A placeholder too long for the box ends in an ellipsis; typed text doesn't.
+          className="placeholder-shown:text-ellipsis"
           value={value}
           onChange={(e) => {
             const next = e.currentTarget.value;

@@ -175,17 +175,18 @@ function PassRow({
         </p>
         {medications.length ? (
           <ul className="text-sm" aria-label={t("passes.inPass", { pass: pass.name })} data-pass-medications>
-            {medications.map((m) => (
-              <li key={m.id} className="inline after:content-[',_'] last:after:content-none">
+            {medications.map((m, i) => (
+              <li key={m.id} className="inline">
                 <RecordLink
                   to={appUrls.medication(groupId, m.id)}
                   state={linkState}
                   icon={MEDICATION_GLYPH}
                   accent={sectionAccent("medications", { easy: easyRole })?.accent}
+                  comma={i < medications.length - 1}
                   data-pass-medication={m.id}
                 >
                   {medicationTitle(m)}
-                </RecordLink>
+                </RecordLink>{" "}
               </li>
             ))}
           </ul>
