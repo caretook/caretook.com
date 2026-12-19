@@ -43,7 +43,7 @@ import {
 } from "@caretook/data";
 import { z } from "zod";
 import { entryPath, linkTo, passLogPath, profilePath, todoPath } from "../links";
-import { defineTool, WRITE_ANNOTATIONS } from "../registry";
+import { defineTool, OVERWRITE_ANNOTATIONS, WRITE_ANNOTATIONS } from "../registry";
 import { asNeededRoundNotices, doseWarningNotices } from "./doseWarnings";
 import { asMember, loadGroup, loadMembers } from "./shared";
 import type { Weekday } from "@caretook/data/domain";
@@ -616,7 +616,7 @@ export const updateEntry = defineTool({
       "The new time (ISO 8601 with an offset, best in the recipient's time zone). All day: the start of that day.",
     ),
   }),
-  annotations: WRITE_ANNOTATIONS,
+  annotations: OVERWRITE_ANNOTATIONS,
   handler: (input, ctx) =>
     carryOutEdit(ctx, { type: "updateEntry", ...input }, "Updated", (before, after, loaded) => {
       if (!before) return null;
@@ -709,7 +709,7 @@ export const updateCondition = defineTool({
     ...shapeOf(updateConditionActionZSchema),
     conditionId: conditionIdInput,
   }),
-  annotations: WRITE_ANNOTATIONS,
+  annotations: OVERWRITE_ANNOTATIONS,
   handler: (input, ctx) => carryOutCondition(ctx, { type: "updateCondition", ...input }, "Updated condition"),
 });
 
@@ -723,7 +723,7 @@ export const resolveCondition = defineTool({
     ...shapeOf(resolveConditionActionZSchema),
     conditionId: conditionIdInput,
   }),
-  annotations: WRITE_ANNOTATIONS,
+  annotations: OVERWRITE_ANNOTATIONS,
   handler: (input, ctx) =>
     carryOutCondition(ctx, { type: "resolveCondition", ...input }, "Resolved condition"),
 });
