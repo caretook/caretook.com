@@ -10,6 +10,7 @@ const failsWith = (error: Error) => vi.fn(() => Promise.reject(error));
 
 afterEach(() => {
   vi.unstubAllEnvs();
+  vi.useRealTimers();
 });
 
 describe("pushKeys", () => {
@@ -85,5 +86,16 @@ describe("sendPush", () => {
     const send = failsWith(new Error("Socket timeout"));
 
     await expect(sendPush(device, message, { keys, send })).resolves.toStrictEqual({ result: "failed" });
+  });
+
+  it("fails at ten seconds when the send never settles", async () => {
+    vi.useFakeTimers();
+    const settled = vi.fn();
+    void sendPush(device, message, { keys, send: () => new Promise(() => {}) }).then(settled);
+
+    await vi.advanceTimersByTimeAsync(9_999);
+    expect(settled).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(settled).toHaveBeenCalledWith({ result: "failed" });
   });
 });

@@ -43,9 +43,10 @@ export const sendPush = async (
   message: PushMessage,
   { keys, send = sendNotification }: { keys: PushKeys; send?: typeof sendNotification },
 ): Promise<PushResult> => {
+  let deadline: ReturnType<typeof setTimeout> | undefined;
   try {
     const { appUrl } = getMailConfig();
-    await send(
+    const sending = send(
       { endpoint: device.endpoint, keys: { p256dh: device.p256dh, auth: device.auth } },
       JSON.stringify(message),
       {
@@ -59,10 +60,19 @@ export const sendPush = async (
         },
       },
     );
-    return { result: "sent" };
+    // web-push's own timeout only sees an idle socket: an answer cut partway, or trickling, never settles.
+    const late = new Promise<"late">((resolve) => {
+      deadline = setTimeout(() => {
+        resolve("late");
+      }, TIMEOUT_MS);
+    });
+    // The race also handles a send that rejects after the deadline.
+    return (await Promise.race([sending, late])) === "late" ? { result: "failed" } : { result: "sent" };
   } catch (error) {
     const status = statusOf(error);
     if (status === 404 || status === 410) return { result: "gone" };
     return status === undefined ? { result: "failed" } : { result: "failed", status };
+  } finally {
+    clearTimeout(deadline);
   }
 };
