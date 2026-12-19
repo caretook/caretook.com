@@ -11,8 +11,6 @@ import { useText } from "~/lib/i18n/useText";
 // the group's name (empty: "<preferred or first name>'s care", shown as its
 // placeholder). Shared by the New care group sheet and /join/:code.
 
-const INPUT = "input w-full";
-
 export function NewGroupFields({ issues = [] }: { issues?: FieldIssue[] }) {
   const t = useText(groupPages);
   const [recipientName, setRecipientName] = useState("");
@@ -22,11 +20,16 @@ export function NewGroupFields({ issues = [] }: { issues?: FieldIssue[] }) {
   const placeholder = recipientName.trim() ? defaultGroupName({ recipientName, preferredName }) : "";
   return (
     <div data-new-group-fields="">
-      <Field label={t("new.recipient")} required help={t("new.recipientHelp")} error={issue("recipientName")}>
+      <Field
+        label={t("new.recipient")}
+        required
+        help={t("new.recipientHelp")}
+        error={issue("recipientName")}
+        kind="input"
+      >
         {(control) => (
           <input
             {...control}
-            className={INPUT}
             name="recipientName"
             autoComplete="off"
             maxLength={120}
@@ -36,11 +39,15 @@ export function NewGroupFields({ issues = [] }: { issues?: FieldIssue[] }) {
           />
         )}
       </Field>
-      <Field label={t("new.preferred")} help={t("new.preferredHelp")} error={issue("preferredName")}>
+      <Field
+        label={t("new.preferred")}
+        help={t("new.preferredHelp")}
+        error={issue("preferredName")}
+        kind="input"
+      >
         {(control) => (
           <input
             {...control}
-            className={INPUT}
             name="preferredName"
             autoComplete="off"
             maxLength={120}
@@ -53,16 +60,10 @@ export function NewGroupFields({ issues = [] }: { issues?: FieldIssue[] }) {
         label={t("new.name")}
         help={placeholder ? t("new.nameHelpNamed", { name: placeholder }) : t("new.nameHelp")}
         error={issue("groupName")}
+        kind="input"
       >
         {(control) => (
-          <input
-            {...control}
-            className={INPUT}
-            name="groupName"
-            autoComplete="off"
-            maxLength={120}
-            placeholder={placeholder}
-          />
+          <input {...control} name="groupName" autoComplete="off" maxLength={120} placeholder={placeholder} />
         )}
       </Field>
     </div>

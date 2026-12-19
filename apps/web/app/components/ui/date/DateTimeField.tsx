@@ -311,8 +311,9 @@ export function DateTimeField({
           segments' width and spill out of a narrow popover (B-71). The
           segments wrap (the time drops to a second line) before they'd clip. */}
         <Group className="input h-auto min-h-10 w-full min-w-0 gap-1 py-0.5 pe-1">
-          {/* Captures the step keys before the segment's own handler (stepClamped). */}
-          <div className="contents" onKeyDownCapture={stepClamped}>
+          {/* Captures the step keys before the segment's own handler (stepClamped).
+            `data-date-field` is how a sheet's guard knows the parts after a remount. */}
+          <div className="contents" data-date-field={name ?? label} onKeyDownCapture={stepClamped}>
             <DateInput className="flex min-w-0 flex-1 flex-wrap items-center">
               {(segment) => <Segment segment={segment} onComplete={() => setUnfinished(false)} />}
             </DateInput>

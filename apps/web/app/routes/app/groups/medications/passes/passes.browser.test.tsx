@@ -986,6 +986,27 @@ describe("editing when a pass is given", () => {
     }
   });
 
+  test("the hours and Counted from changed and changed back close without asking; hours left changed ask (B-3010)", async () => {
+    await openComfort();
+    await edit("Comfort");
+    const start = nextDose();
+    await userEvent.fill(input(FIELD.everyHours), "3");
+    await expect.poll(nextDose).not.toBe(start);
+    await userEvent.fill(input(FIELD.everyHours), "4");
+    await expect.poll(nextDose).toBe(start);
+    await userEvent.click(await found(() => radio(FIELD.intervalFrom, "due")));
+    await expect.poll(nextDose).not.toBe(start);
+    await userEvent.click(await found(() => radio(FIELD.intervalFrom, "given")));
+    await expect.poll(nextDose).toBe(start);
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(FORM).toBeNull();
+
+    await edit("Comfort");
+    await userEvent.fill(input(FIELD.everyHours), "3");
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(() => OPEN_DIALOG()?.textContent).toContain("Discard changes?");
+  });
+
   test("in Spanish its day comes before its month; for a recipient in another zone the zone shows after the time, and the moment typed there is saved", async () => {
     await applyLanguage("es");
     onTestFinished(async () => {
