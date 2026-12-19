@@ -192,7 +192,7 @@ export function ChoiceGroup<T extends string>(props: Props<T>) {
     </div>
   );
   const labelText = label && (
-    <span id={labelId} className={FIELD_LABEL}>
+    <span id={labelId} className={labelAside ? `${FIELD_LABEL} me-0` : FIELD_LABEL}>
       <RequiredLabel required={required}>{label}</RequiredLabel>
     </span>
   );

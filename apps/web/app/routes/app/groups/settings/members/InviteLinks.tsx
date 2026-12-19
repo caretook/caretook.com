@@ -80,6 +80,7 @@ export function CreateLinkButton({
   if (created && result !== handled) {
     setHandled(result);
     setOpen(false);
+    roleHelp.close();
   }
 
   if (!roles.length) return null;

@@ -178,6 +178,12 @@ describe("Bristol boxes", () => {
     expect(panel.scrollWidth).toBeLessThanOrEqual(panel.clientWidth);
 
     const help = page.getByRole("button", { name: "About the Bristol scale" });
+    const named = document.querySelector('[data-layout="seven"]')!.getAttribute("aria-labelledby")!;
+    const gap =
+      help.element().getBoundingClientRect().left -
+      document.getElementById(named)!.getBoundingClientRect().right;
+    expect(gap).toBeGreaterThanOrEqual(0);
+    expect(gap).toBeLessThanOrEqual(16);
     /** Where the boxes sit under the ?, whatever the sheet itself does. */
     const offset = () => boxes()[0]!.top - help.element().getBoundingClientRect().top;
     const before = offset();

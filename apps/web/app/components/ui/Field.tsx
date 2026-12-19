@@ -89,7 +89,7 @@ export function Field({
       </div>
     );
   const named = (
-    <label htmlFor={id} className={FIELD_LABEL}>
+    <label htmlFor={id} className={labelAside ? `${FIELD_LABEL} me-0` : FIELD_LABEL}>
       <RequiredLabel required={required}>{label}</RequiredLabel>
     </label>
   );
