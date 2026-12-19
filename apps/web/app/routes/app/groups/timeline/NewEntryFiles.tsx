@@ -1,6 +1,6 @@
-import { entrySections, profilePages } from "@caretook/data/i18n";
+import { entryMembers, entrySections, profilePages } from "@caretook/data/i18n";
 import { useEffect, useRef, useState } from "react";
-import { ChipList, Message } from "~/components/ui";
+import { ChipList, FormRow, Message } from "~/components/ui";
 import { type FileRefusal, prepareFile } from "~/lib/documents/documentFile";
 import { useText } from "~/lib/i18n/useText";
 import { AddFileButton } from "../entry/EntryFiles";
@@ -10,8 +10,8 @@ import { handOverFiles } from "./pickedFiles";
 type PickedFile = { id: string; file: File };
 
 /**
- * The new symptom form's files: the Files band's Add, and what was picked so
- * far by name, each with Remove (not while the form saves). They are kept in
+ * The new symptom form's files: a Files row (`FormRow`) with the band's compact
+ * Add, and under it what was picked so far by name, each with Remove (not while the form saves). They are kept in
  * memory while this is mounted; each submit hands them over to the action
  * (`pickedFiles.ts`), which stores them once the symptom has saved. The hidden
  * `pickedFiles` posts their key; until then it holds their names, for the
@@ -26,6 +26,7 @@ type PickedFile = { id: string; file: File };
 export function NewEntryFiles({ busy }: { busy: boolean }) {
   const t = useText(entrySections);
   const docs = useText(profilePages);
+  const members = useText(entryMembers);
   const input = useRef<HTMLInputElement>(null);
   const [picked, setPicked] = useState<PickedFile[]>([]);
   /** What was picked, as of now: a check that ends reads it, never a render's copy. */
@@ -66,7 +67,7 @@ export function NewEntryFiles({ busy }: { busy: boolean }) {
   };
 
   return (
-    <div className="space-y-2 py-2" data-new-entry-files="">
+    <div className="space-y-2" data-new-entry-files="">
       <input type="hidden" name="pickedFiles" value={picked.map((p) => p.file.name).join("\n")} />
       <input
         ref={input}
@@ -84,7 +85,11 @@ export function NewEntryFiles({ busy }: { busy: boolean }) {
           void check(pick);
         }}
       />
-      <AddFileButton disabled={busy} onClick={() => input.current?.click()} />
+      <FormRow
+        title={t("files.title")}
+        none={picked.length === 0 && members("sections.none")}
+        control={<AddFileButton compact disabled={busy} onClick={() => input.current?.click()} />}
+      />
       {picked.length > 0 && (
         <ChipList
           label={t("files.title")}
