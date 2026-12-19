@@ -43,7 +43,7 @@ describe("the errors catalog", () => {
 
   /** Codes that show the server's own message: staff's (apps' too), the assistant's, and what no screen can cause. */
   const FALLS_BACK =
-    /^(baseModel|timelineEntryModel|userModel|userService|careGroupJoinRequestModel|staffGroupService|staffDeletionService|adminAuditService|staff|adminGrant|accountAdmin|dbAccess|assistantActionService|publicForms|emailSuppression|problemReportStaffService|pushSubscriptionService|registeredAppService|waitlistService|permissions|notify):|:immutable$|^groupAdminService:(?!staffMember$)|^settings:(unknownKey|invalid|noReason)$|^searchService:badCursor$|^sync:(readOnlyTable|unknownColumn)$|^timelineEntryService:systemWrittenKind$|^connectorGrantService:(invalid|invalidToken)$|^appCallerService:invalidToken$|^connectorTool:(invalid|notImportedYet)$/;
+    /^(baseModel|timelineEntryModel|userModel|userService|careGroupJoinRequestModel|staffGroupService|staffDeletionService|adminAuditService|staff|adminGrant|accountAdmin|dbAccess|assistantActionService|connectorImportService|publicForms|emailSuppression|problemReportStaffService|pushSubscriptionService|registeredAppService|waitlistService|permissions|notify):|:immutable$|^groupAdminService:(?!staffMember$)|^settings:(unknownKey|invalid|noReason)$|^searchService:badCursor$|^sync:(readOnlyTable|unknownColumn)$|^timelineEntryService:systemWrittenKind$|^connectorGrantService:(invalid|invalidToken)$|^appCallerService:invalidToken$|^connectorTool:(invalid|notImportedYet)$/;
   const seen = Object.entries(ERRORS).filter(
     ([code, { ...error }]) =>
       ((error as { statusCode?: number }).statusCode ?? 500) < 500 && !FALLS_BACK.test(code),
