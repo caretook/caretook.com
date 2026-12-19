@@ -8,9 +8,7 @@ import { INTERVAL_LIMITS } from "@caretook/data/schema";
 import { ChoiceGroup, Field } from "~/components/ui";
 import { DateTimeField } from "~/components/ui/date";
 import { useText } from "~/lib/i18n/useText";
-import { FIELD, nextDoseDefault } from "~/lib/medications/medicationFormData";
-
-const issueFor = (issues: FieldIssue[], path: string) => issues.find((i) => i.path === path)?.message;
+import { FIELD, issueFor, nextDoseDefault } from "~/lib/medications/medicationFormData";
 
 const ANCHORS = ["due", "given"] as const satisfies readonly IntervalAnchor[];
 

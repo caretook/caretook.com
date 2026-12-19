@@ -547,7 +547,7 @@ describe("the tabs (B-694)", () => {
     expect(scheduleType("asNeeded").checked).toBe(true);
     expect(scheduleType("scheduled").checked).toBe(false);
     expect(scheduleType("asNeeded").checkVisibility({ visibilityProperty: true })).toBe(true);
-    expect(FORM()?.querySelector("[data-schedule-passes]")).toBeNull();
+    expect(FORM()?.querySelector("[data-schedule-times]")).toBeNull();
     expect(field("maxPerDay")).not.toBeNull();
     expect(requiredLabels(FORM())).toEqual(["Name", "Type", "Schedule"]);
     expect(saysOptional(FORM())).toBe(false);
@@ -1124,7 +1124,7 @@ describe("every few hours", () => {
     await userEvent.fill(await found(() => field("name")), "Lorazepam");
     await userEvent.click(await found(() => scheduleType("interval")));
     await waitUntil(() => !!field("everyHours"), "the hours");
-    expect(FORM()?.querySelector("[data-schedule-passes]")).toBeNull();
+    expect(FORM()?.querySelector("[data-schedule-times]")).toBeNull();
     expect(fromChoice("due").checked).toBe(true);
     // Nothing to count from yet: the next dose is now, in her zone.
     expect(nextDose()).toBe("2027-06-09T10:00");
@@ -1240,7 +1240,7 @@ describe("an unknown schedule", () => {
     expect(
       ["maxPerDay", "minHours", "everyHours", "time"].filter((n) => form.querySelector(`[name="${n}"]`)),
     ).toEqual([]);
-    expect(form.querySelector("[data-schedule-passes]")).toBeNull();
+    expect(form.querySelector("[data-schedule-times]")).toBeNull();
     await userEvent.click(submit());
     const id = await savedOpens(device, "Melatonin");
     expect(await schedule(device, id)).toEqual({ type: "unknown" });

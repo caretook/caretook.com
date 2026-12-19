@@ -9,7 +9,7 @@ import { ChoiceGroup, Collapse } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
 import { localTimeZone } from "~/lib/core/format";
 import { useText } from "~/lib/i18n/useText";
-import { FIELD, passAmountField } from "~/lib/medications/medicationFormData";
+import { FIELD, issueFor, passAmountField } from "~/lib/medications/medicationFormData";
 import { initialSlots } from "~/lib/medications/scheduleSlots";
 import { AsNeededFields } from "./AsNeededFields";
 import { IntervalFields } from "./IntervalFields";
@@ -19,7 +19,6 @@ type ScheduleType = MedicationSchedule["type"];
 
 const TYPES = ["scheduled", "interval", "asNeeded", "unknown"] as const satisfies readonly ScheduleType[];
 
-const issueFor = (issues: FieldIssue[], path: string) => issues.find((i) => i.path === path)?.message;
 /**
  * The schedule: a new medication starts as needed (an existing one keeps its
  * own); at set times every day (in the recipient's time zone), every few
