@@ -195,6 +195,34 @@ describe("the todo list", () => {
     await expect.element(filterButton()).toHaveFocus();
   });
 
+  test("each section's rows sit in one box on the card's fill, ticks 12px in; a section of only ticked rows folds away", async () => {
+    shortHold(TICK_HOLD_MS, LEAVE_MS);
+    await open();
+    await expect.poll(() => titles("today")).toEqual(["Pick up the walker"]);
+    await expect.poll(() => titles("done")).toEqual(["Book the eye exam"]);
+    const probe = document.body.appendChild(document.createElement("div"));
+    probe.style.backgroundColor = "var(--color-base-100)";
+    const card = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    const sections = [...document.querySelectorAll<HTMLElement>("[data-todo-section]")];
+    expect(sections).toHaveLength(6);
+    for (const section of sections) {
+      const boxes = section.querySelectorAll<HTMLElement>("[data-todo-tree]");
+      expect(boxes).toHaveLength(1);
+      const box = boxes[0]!;
+      const style = getComputedStyle(box);
+      expect(style.backgroundColor).toBe(card);
+      expect(style.borderTopWidth).toBe("1px");
+      expect(style.borderLeftWidth).toBe("1px");
+      const tick = box.querySelector("[data-todo-tick]")!.getBoundingClientRect();
+      const edge = box.getBoundingClientRect();
+      expect(tick.left - edge.left - box.clientLeft).toBeCloseTo(12, 0);
+    }
+
+    await userEvent.click(page.getByRole("checkbox", { name: "Mark “Pick up the walker” done" }));
+    await expect.poll(() => document.querySelector('[data-todo-section="today"]')).toBeNull();
+  });
+
   test("Assigned to picks one and clears on a second tap, showing its chip and the count of todos shown; Needs someone isn't a typed name's", async () => {
     const device = await open();
     await expect.poll(() => titles(day(1))).toEqual(["Drive to physio"]);

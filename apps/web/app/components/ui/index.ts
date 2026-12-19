@@ -87,7 +87,7 @@ export {
 } from "./styles";
 export type { FieldKind } from "./fieldIds";
 export { Card } from "./Card";
-export { List, ListRow } from "./List";
+export { LIST_BOX, List, ListRow } from "./List";
 export { CheckField } from "./CheckField";
 export type { CheckFieldProps } from "./CheckField";
 export { ToggleField } from "./ToggleField";
