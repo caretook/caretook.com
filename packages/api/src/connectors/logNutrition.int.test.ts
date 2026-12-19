@@ -116,7 +116,7 @@ describe("log_nutrition", { timeout: 30_000 }, () => {
       ...item,
     }));
     const imported = await w.call("import_records", { records });
-    const answers = imported.structuredContent.records as unknown as {
+    const answers = imported.structuredContent.records as {
       outcome: string;
       error?: { issues: { path: string }[] };
     }[];
