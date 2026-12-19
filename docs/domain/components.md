@@ -3,9 +3,9 @@
 ## Layout
 
 - **`ui/`** holds the primitives, sole importers of `react-aria-components`; contracts: [ui-kit](ui-kit.md) ([which to use](ui-kit.md#which-to-use)). **Lint** (`caretook/no-kit-classes`) refuses React Aria or raw `btn`, `card`, `badge` or `alert` class outside `ui/`, marketing, printed sheets, `/dev/ui`.
-- **Feature folders**, one per area (`entry/`: `RepeatMark`, `SeriesScopeDialog`, `RemindMeSheet`; `repeat/`: `RepeatField`, `RepeatSheet`, `SeriesEditSheet`; `providers/`: [providers](providers.md)).
+- **Feature folders**, one per area (`entry/`: `RepeatMark`, `SeriesScopeDialog`, `RemindMeSheet`; `repeat/`: `RepeatField`, `RepeatSheet`, `SeriesEditSheet`; `providers/`: [providers](providers.md); `facts/`: `Facts`, `Fact`, label above value, `wide` a row).
 - **Import through a folder's `index.ts`**, never a file in it or another route's. Keep heavy pieces out of light indexes.
-- **A component lives beside its route** until a second needs it (then a feature folder, `ui/`). Locally writing sheets re-export `lib/core/revalidate`'s `shouldRevalidate` (a copy fails `routes/shouldRevalidate.test.ts`). Form text: `lib/core/form`'s `formString` (`formReads.test.ts`).
+- **A component lives beside its route** until a second needs it (then a feature folder, `ui/`). Locally writing sheets re-export `lib/core/revalidate`'s `shouldRevalidate` (no copy). Form text: `lib/core/form`'s `formString`.
 - `components/members/people` (`EntryPeople`: sheets, a `FormRow` per role, its add on Gave's, Measured's or People's; `PeopleSummary`, `PeopleStack`, `CardPeople`). Gave, Measured replace; removing a lost name asks. `members/claim`: `ClaimControl`. Rows' and cards' people: bottom right (`entry/RowEnd`; a card's: `end`), a lone avatar under the ⋯, counts before avatars.
 - `components/todos/` (`TodoTick`, `useTodoTick`, `LinkedTodos`, `useLinkedTodos`, `TodoTreeMarks`; `TodoRow` (looks `list`, `card`, `easy`, `context`), `TodoTree` (`adding`: per-row quick add), `TodoQuickAdd` (parent, `link` or both), `LinkToBox`).
 
