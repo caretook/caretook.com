@@ -1,6 +1,6 @@
 # Connectors (a member's own Claude or ChatGPT, over MCP)
 
-A member connects their own assistant to **the care groups they tick**: it reads what they see, writes by quick entry's rules. **Web only:** `/mcp`, `/connect` (a server loader), `/.well-known/` (`routes/connectors/routes.ts`).
+A member connects their own assistant to **the care groups they tick**: it reads what they see, writes by quick entry's rules. **Web only:** `/mcp`, `/connect` (a server loader), `/.well-known/` (`routes/connectors/routes.ts`). Directory applications: `ops/directories/`.
 
 ## OAuth (`packages/auth/src/connectors.ts`)
 
@@ -38,9 +38,9 @@ A member connects their own assistant to **the care groups they tick**: it reads
 
 ## `/mcp` (`packages/api/src/connectors/`)
 
-- `protocol.ts` (`handleMcp`, pure): stateless JSON-RPC POST. Each tool gains an optional `group` (`withGroupArgument`); `resolveGroup` takes an id or name (any case), else `mcp:groupRequired`/`groupNotConnected` naming the groups. Lists by the union of scopes; replies carry `usedGrantId`. `initialize`, notifications (202), `ping`, `tools/*`, `prompts/*`. **Tool failures are `isError: true` results** (code, message, issues); a server fault 500.
+- `protocol.ts` (`handleMcp`, pure): stateless JSON-RPC POST. Each tool gains an optional `group` (`withGroupArgument`); `resolveGroup` takes an id or name (any case), else `mcp:groupRequired`/`groupNotConnected` naming the groups. Lists by the union of scopes; replies carry `usedGrantId`. **Tool failures are `isError: true` results** (code, message, issues); a server fault 500.
 - `http.ts` (`createMcpHandler`): GET 405; foreign `Origin` refused; 600/min per client IP (`CONNECTOR_IP_LIMIT`; none in production: 400) before the token; no or bad token 401 (`WWW-Authenticate`); a write on a read grant 403 `insufficient_scope`; 60/min per connection; past either, 429 (`Retry-After: 60`).
-- `registry.ts`: `defineTool`, inputs `z.toJSONSchema` (`listedInput` in its place); reads `readOnlyHint`, writes `WRITE_ANNOTATIONS` (all false).
+- `registry.ts`: `defineTool`, inputs `z.toJSONSchema` (`listedInput` in its place); reads `readOnlyHint`, writes that only add `WRITE_ANNOTATIONS` (all false), others `OVERWRITE_ANNOTATIONS` (destructive).
 - `prompts.ts`: four; `log_what_happened` writes.
 
 ## Tools
@@ -52,8 +52,8 @@ A member connects their own assistant to **the care groups they tick**: it reads
 - **Writes** (`tools/writes.ts`): `log_vitals`, `log_symptom` (a catalog spelling, else adds), `log_dose`, `give_pass` (`givenByName`), `add_note`, `add_event`, `add_todo`, `append_to_entry`, `update_entry`, `add_`/`update_`/`resolve_condition`, `add_provider` (no type-and-name repeat), `add_medication` (interval: `everyHours`, `from`, `nextDoseAt`; as needed: `minHoursBetween`), as member; quick entry's by **`assistantActionService.run`** (one transaction; errors: `meta.index`), the rest via services (`asMember`). `add_note` (text), `add_event` take `providerIds`. `add_todo` takes an assignee's name and a structured `repeat` (`todoRepeatInput`). `log_dose`: a slot's id; a repeat adds nothing; a given dose gets the Dose sheet's warnings (`doseWarnings.ts`) for its slot; `give_pass` as needed, its round's `warnings(at)`.
   - **Medications:** `add_medication`: any Med time, a timed one alone (`intervalPassMixIssue`); a past `status` (an entry at `startedOn`, else `stoppedOn`). `update_medication`: details, stop and `schedule` (`add_medication`'s shape).
   - **Care periods, contacts, Med times** `add_`/`update_`/`remove_` `care_period`, `outside_contact`, `med_time`; `set_emergency_contacts` (the order, optional primary); `restore_med_time` takes back a delete from `remove_med_time`'s `undo`. `cancel_event` takes `scope` `only|later` (else `onlyEvents`); a series visit by `seriesEditService.applySeriesEdit`.
-  - **Profile and directory** (`*Writes.ts`): `update_recipient_profile`, `add_`/`update_`/`remove_allergy`, `mark_no_known_allergies`, `update_`/`remove_provider`, `remove_condition`, `set_condition_providers`. **Check the record's group against the grant** (services scope to every group the member writes in). `remove_*`: soft, `destructiveHint`, ask first.
-  - **`log_past_doses`** (≤ `SHEET_DOSE_MARKS_MAX` marks) runs `assistantActionService.logPastDoses` (shared `openBatch`): ids from `doseSlotIdFor`, 14 days; each slot locked whatever its answer (`lockDoseSlot`; an interval medication's day too); rounds by `passKeyOf`. Outcomes and times by `sheetDosePlan` (`cantPlace`: none). A repeated time: the earlier, or `at`. Never changes a dose.
+  - **Profile and directory** (`*Writes.ts`): `update_recipient_profile`, `add_`/`update_`/`remove_allergy`, `mark_no_known_allergies`, `update_`/`remove_provider`, `remove_condition`, `set_condition_providers`. **Check the record's group against the grant** (services scope to every group the member writes in). `remove_*`: soft, ask first.
+  - **`log_past_doses`** (≤ `SHEET_DOSE_MARKS_MAX` marks) runs `assistantActionService.logPastDoses`: ids from `doseSlotIdFor`, 14 days; each slot locked whatever its answer (`lockDoseSlot`; an interval medication's day too); rounds by `passKeyOf`. Outcomes and times by `sheetDosePlan` (`cantPlace`: none). A repeated time: the earlier, or `at`. Never changes a dose.
   - **Notes are past only:** `add_note`, `update_entry`, `append_to_entry` refuse one ahead (pointing to `add_todo`); `append_to_entry` a stored one too.
   - Answers: `actionPreview` wording, a `links.ts` link.
 - **Edits and conditions** are server-only (`runnableActionZSchema`). `append_to_entry`: a live entry with text. `update_entry`: title, time (a series visit detaches). Conditions use `recipientConditionService`. Refused: deleted (`entryDeleted`, `conditionDeleted`), symptoms, vitals, doses (`notEditable`), another group's (`…NotFound`).
