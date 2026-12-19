@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { DEMO_KEPT_TABLES, KEPT_TABLES, resetRefusal, wipedTables } from "./resetStaging";
+import { KEPT_TABLES, resetRefusal, wipedTables } from "./resetStaging";
 import { APP_APPEND_ONLY_TABLES } from "./roles/rolesSql";
 
 const HOSTED = "postgresql://caretook_app:pw@ep-fictional-123.us-east-2.aws.neon.tech/caretook";
@@ -78,7 +78,6 @@ describe("wipedTables", () => {
   });
 
   it("keeps problem reports and staff's devices on the demo only (B-2599, B-2952)", () => {
-    expect(DEMO_KEPT_TABLES).toEqual(["problem_report", "push_subscription"]);
     const tables = ["care_group", "problem_report", "push_subscription"];
     expect(wipedTables(tables, { demo: true })).toEqual(["care_group"]);
     expect(wipedTables(tables, { demo: false })).toEqual(tables);

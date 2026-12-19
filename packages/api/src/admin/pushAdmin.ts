@@ -1,7 +1,7 @@
-import { pushSubscriptionService } from "@caretook/data";
+import { logError, newError, pushSubscriptionService } from "@caretook/data";
 import { isDemoEnv } from "@caretook/data/deployedEnvs";
 import { staffDeviceZSchema, staffPushMessage } from "@caretook/data/domain";
-import { pushKeys, sendPush } from "@caretook/notifications";
+import { pushFailureCause, pushKeys, sendPush } from "@caretook/notifications";
 import { unwrap } from "../errors";
 import { staffProcedure } from "../procedures";
 
@@ -38,7 +38,7 @@ export const pushAdmin = {
       return { on: false };
     }),
 
-  /** Send the test notification; `off` without keys or such a device. A dead device is removed. */
+  /** Send the test notification; `off` without keys or such a device. A dead device is removed; why a send failed is only logged. */
   test: staffProcedure("problemReports.handle")
     .input(endpointZSchema)
     .handler(async ({ context, input }) => {
@@ -46,8 +46,13 @@ export const pushAdmin = {
       const keys = pushKeys();
       if (!device || !keys) return { result: "off" as const };
       const message = staffPushMessage("test", { demo: isDemoEnv(process.env.APP_ENV) });
-      const { result } = await sendPush(device, message, { keys });
-      if (result === "gone") unwrap(await pushSubscriptionService.drop(device.id));
-      return { result };
+      const answer = await sendPush(device, message, { keys });
+      if (answer.result === "gone") unwrap(await pushSubscriptionService.drop(device.id));
+      if (answer.result === "failed")
+        logError(
+          `staff push: a test failed (${pushFailureCause(answer)})`,
+          newError({ code: "notify:send" }),
+        );
+      return { result: answer.result };
     }),
 };

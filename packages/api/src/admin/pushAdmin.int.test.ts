@@ -1,7 +1,7 @@
 import type * as Notifications from "@caretook/notifications";
 
 import { randomUUID } from "node:crypto";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createUser } from "../../../data/test/fixtures";
 import { clientFor, codeOf } from "../testing";
 
@@ -30,6 +30,8 @@ beforeEach(() => {
   vi.stubEnv("PUSH_VAPID_PUBLIC_KEY", PUBLIC_KEY);
   vi.stubEnv("PUSH_VAPID_PRIVATE_KEY", PRIVATE_KEY);
 });
+
+afterEach(() => vi.restoreAllMocks());
 
 describe("admin.push", () => {
   it.each(["support", "admin"] as const)(
@@ -87,14 +89,25 @@ describe("admin.push", () => {
     expect(await owner.status({ endpoint })).toEqual({ on: true });
   });
 
-  it("drops a gone device, and keeps one that only failed, without saying why", async () => {
+  it("drops a gone device, and keeps one that only failed, logging why and answering only that it did", async () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
     const api = await staffApi("support");
     const device = newDevice();
     const { endpoint } = device;
     await api.turnOn(device);
 
-    sendPush.mockResolvedValue({ result: "failed", status: 500 });
-    expect(await api.test({ endpoint })).toEqual({ result: "failed" });
+    for (const [failure, cause] of [
+      [{ result: "failed", status: 403 }, "403"],
+      [{ result: "failed", reason: "network" }, "network"],
+    ] as const) {
+      errors.mockClear();
+      sendPush.mockResolvedValue(failure);
+      expect(await api.test({ endpoint })).toEqual({ result: "failed" });
+      expect(errors).toHaveBeenCalledTimes(1);
+      const logged = String(errors.mock.calls[0]?.[0]);
+      expect(logged).toContain(cause);
+      expect(logged).not.toContain(endpoint);
+    }
     expect(await api.status({ endpoint })).toEqual({ on: true });
 
     sendPush.mockResolvedValue({ result: "gone" });
