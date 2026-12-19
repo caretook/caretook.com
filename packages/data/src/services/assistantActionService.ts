@@ -1,4 +1,5 @@
 import type {
+  AddLabResultsAction,
   AssistantAction,
   ConditionAction,
   DoseDetails,
@@ -21,6 +22,7 @@ import { z } from "zod";
 import { withTransaction } from "../db";
 import {
   actionDocument,
+  addLabResultsActionZSchema,
   assistantActionZSchema,
   BAD_TODO_LINK_ISSUES,
   conditionActionZSchema,
@@ -128,7 +130,7 @@ export type RunResult = {
 type EntryPlan = {
   type: "entry";
   input: TimelineEntryCreateInput;
-  /** A note's or event's live document: a note's text, with its providers mentioned. */
+  /** A note's, event's or lab results' live document: its text, with its providers mentioned. */
   document?: { text: string | null; mentions: NoteMention[] };
   providerIds: string[];
 };
@@ -155,9 +157,10 @@ const isConditionPlan = (plan: TodoPlan | EditPlan | ConditionPlan): plan is Con
   "type" in plan &&
   (plan.type === "addCondition" || plan.type === "updateCondition" || plan.type === "resolveCondition");
 
-/** What `run` carries out: quick entry's actions, and the edits only the server makes. */
+/** What `run` carries out: quick entry's actions, and the lab results, edits and conditions only the server makes. */
 const runnableActionZSchema = z.discriminatedUnion("type", [
   ...assistantActionZSchema.options,
+  addLabResultsActionZSchema,
   ...entryEditActionZSchema.options,
   ...conditionActionZSchema.options,
 ]);
@@ -174,7 +177,10 @@ type Setting = {
 };
 
 /** The content an action writes (a pass's doses and a todo are planned apart). */
-const contentOf = (action: Exclude<AssistantAction, { type: "givePass" | "addTodo" }>, timeZone: string) => {
+const contentOf = (
+  action: Exclude<AssistantAction, { type: "givePass" | "addTodo" }> | AddLabResultsAction,
+  timeZone: string,
+) => {
   switch (action.type) {
     case "logVital":
       return {
@@ -220,6 +226,15 @@ const contentOf = (action: Exclude<AssistantAction, { type: "givePass" | "addTod
         occurredAt: action.occurredAt,
         timeZone,
         details: null,
+      };
+    case "addLabResults":
+      return {
+        kind: "labResults",
+        title: action.title ?? null,
+        occurredAt: action.occurredAt,
+        timeZone,
+        details: null,
+        ...(action.allDay && { allDay: true }),
       };
     case "addEvent":
       return {
@@ -814,8 +829,11 @@ const planAction = async (
         },
       ];
   }
-  const providerIds =
-    action.type === "addEvent" || action.type === "addNote" ? [...new Set(action.providerIds)] : [];
+  const documented =
+    action.type === "addNote" || action.type === "addEvent" || action.type === "addLabResults"
+      ? action
+      : null;
+  const providerIds = [...new Set(documented?.providerIds)];
   const mentions: NoteMention[] = [];
   for (const providerId of providerIds) {
     const provider = await providerModel.getById(providerId, { ...ctx, tx });
@@ -828,11 +846,9 @@ const planAction = async (
     {
       type: "entry",
       input: { groupId, recipientId, ...content.data },
-      // A note's or event's text is its live document, written with it.
-      // Both link their providers, mentioned in the text or not.
-      ...((action.type === "addNote" || action.type === "addEvent") && {
-        document: actionDocument(action, mentions),
-      }),
+      // A note's, event's or lab results' text is its live document, written with it.
+      // Each links its providers, mentioned in the text or not.
+      ...(documented && { document: actionDocument(documented, mentions) }),
       providerIds,
     },
   ];

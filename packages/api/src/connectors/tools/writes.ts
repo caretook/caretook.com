@@ -74,7 +74,7 @@ export const when = z.iso
   .optional()
   .describe("When it happened (ISO 8601 with an offset, best in the recipient's time zone). Default: now.");
 
-const shapeOf = <S extends z.ZodRawShape & { type: unknown }>(schema: { shape: S }) => {
+export const shapeOf = <S extends z.ZodRawShape & { type: unknown }>(schema: { shape: S }) => {
   const { type: _type, ...rest } = schema.shape;
   return rest;
 };
@@ -107,7 +107,7 @@ const futureNoteRefusal = (kind: string) =>
   });
 
 /** A service's "Can't be in the future" (never an event's) in the connector's words. */
-const withNoteRefusal = <T>(res: T | AppError, kind = "note"): T | AppError => {
+export const withNoteRefusal = <T>(res: T | AppError, kind = "note"): T | AppError => {
   if (!isError(res)) return res;
   const issues = (res.meta as { issues?: { message?: string }[] } | undefined)?.issues;
   return issues?.some((i) => i.message === FUTURE_DATE_MESSAGE) ? futureNoteRefusal(kind) : res;
