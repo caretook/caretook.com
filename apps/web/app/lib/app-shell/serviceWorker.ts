@@ -18,6 +18,7 @@ import {
   networkOrOffline,
   precache,
 } from "./serviceWorkerCaches";
+import { adminPathOf, pushNotice, type PushOptions, windowToReuse } from "./serviceWorkerPush";
 import { isLanguageMessage, routeRequest, SHELL_PATH, SKIP_WAITING } from "./serviceWorkerRoutes";
 
 declare const __PRECACHE__: string[];
@@ -29,13 +30,23 @@ declare const __SW_VERSION__: string;
 type ExtendableEvent = Event & { waitUntil(work: Promise<unknown>): void };
 type FetchEvent = ExtendableEvent & { request: Request; respondWith(response: Promise<Response>): void };
 type MessageEvent = ExtendableEvent & { data: unknown };
+type PushEvent = ExtendableEvent & { data: { text(): string } | null };
+type NotificationClickEvent = ExtendableEvent & { notification: { data: unknown; close(): void } };
+type WindowClient = { url: string; focus(): Promise<WindowClient>; navigate(url: string): Promise<unknown> };
 type WorkerScope = {
   location: Location;
   skipWaiting(): Promise<void>;
-  clients: { claim(): Promise<void> };
+  clients: {
+    claim(): Promise<void>;
+    matchAll(options: { type: "window" }): Promise<readonly WindowClient[]>;
+    openWindow(url: string): Promise<unknown>;
+  };
+  registration: { showNotification(title: string, options: PushOptions): Promise<void> };
   addEventListener(type: "install" | "activate", listener: (event: ExtendableEvent) => void): void;
   addEventListener(type: "fetch", listener: (event: FetchEvent) => void): void;
   addEventListener(type: "message", listener: (event: MessageEvent) => void): void;
+  addEventListener(type: "push", listener: (event: PushEvent) => void): void;
+  addEventListener(type: "notificationclick", listener: (event: NotificationClickEvent) => void): void;
 };
 
 const worker = self as unknown as WorkerScope;
@@ -62,6 +73,30 @@ worker.addEventListener("message", (event) => {
       keepText(caches, version, __TEXT__, event.data.language, worker.location.origin).catch(() => undefined),
     );
 });
+
+// Every push shows a notice, even one that can't be read: a browser may withdraw permission otherwise.
+worker.addEventListener("push", (event) => {
+  const { title, options } = pushNotice(event.data?.text() ?? "");
+  event.waitUntil(worker.registration.showNotification(title, options));
+});
+
+worker.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  event.waitUntil(openAdmin(adminPathOf(event.notification.data)));
+});
+
+async function openAdmin(path: string) {
+  // Only windows this worker controls: no other can be navigated.
+  const open = windowToReuse(await worker.clients.matchAll({ type: "window" }), worker.location.origin);
+  if (!open) return worker.clients.openWindow(path);
+  try {
+    // Focus first: a browser allows it only shortly after the tap, and the page may load slowly.
+    return await (await open.focus()).navigate(path);
+  } catch {
+    // The window closed meanwhile, or the browser refused.
+    return worker.clients.openWindow(path);
+  }
+}
 
 worker.addEventListener("fetch", (event) => {
   const { request } = event;
