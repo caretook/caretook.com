@@ -23,7 +23,7 @@ import { callTool, connectAssistant, enablePasswordSignIn, mcpHandler } from "./
 // The connector's due feed against the full record, in UTC: todays_doses reads
 // an interval Med time's next round as past_doses does (the same round
 // give_pass then gives), a medication stopped or moved out of the Med time
-// still anchors its chain, and a sheet's dose through log_past_doses never
+// still anchors its chain (however old the stop, with no stop date), and a sheet's dose through log_past_doses never
 // moves the round todays_doses shows. All data is fictional.
 
 const UTC = "UTC";
@@ -251,5 +251,91 @@ describe("the connector's due feed", { timeout: 120_000 }, () => {
     });
     expect(sheet.results.map((r) => r.outcome)).toEqual(["add"]);
     expect(await shown()).toEqual([`${w.a} ${at} overdue`]);
+  });
+
+  // Every 8 hours from given: both at 08:00, then Haloperidol alone at 15:30 for the 16:00 round.
+  // It was stopped the next day, no stop date known, ten days before the read: past the feed's changes.
+  it("still anchors the chain on a medication stopped with no date, its stop older than the changes read", async () => {
+    const w = await world({
+      now: MOVED_NOW,
+      pass: {
+        name: "Comfort",
+        time: "08:00",
+        timing: { type: "interval", everyMinutes: 480, from: "given", startsAt: "2026-03-03T08:00:00.000Z" },
+      },
+      medications: (passId) =>
+        ["Acetaminophen", "Haloperidol"].map((name) => ({
+          name,
+          schedule: { type: "scheduled", slots: [{ passId }] },
+        })),
+    });
+    const [a, h] = w.ids as [string, string];
+    await w.addDoses([
+      { medicationId: a, occurredAt: "2026-03-03T08:00:00.000Z", scheduledFor: "08:00" },
+      { medicationId: h, occurredAt: "2026-03-03T08:00:00.000Z", scheduledFor: "08:00" },
+      { medicationId: h, occurredAt: "2026-03-03T15:30:00.000Z", scheduledFor: "16:00" },
+    ]);
+    ok(
+      await medicationService.update(
+        w.owner.ctx,
+        h,
+        { status: "completed", stoppedOn: null },
+        { changedAt: "2026-03-04T09:00:00.000Z" },
+      ),
+    );
+    const today = await w.call<Today>("todays_doses");
+    expect(openIn(today.passes, w.pass.id)).toEqual([`${a} 2026-03-03T23:30:00.000Z overdue`]);
+  });
+
+  it("reads the last stop from before the changes only for a medication stopped with no date", async () => {
+    const FROM = "2026-03-06T00:00:00.000Z";
+    const names = ["undated", "lateStop", "dated", "resumed", "current", "removed"] as const;
+    const w = await world({
+      now: MOVED_NOW,
+      pass: { name: "Comfort", time: "08:00", timing: null },
+      medications: (passId) =>
+        names.map((name) => ({ name, schedule: { type: "scheduled", slots: [{ passId }] } })),
+    });
+    const id = Object.fromEntries(names.map((name, i) => [name, w.ids[i]!])) as Record<
+      (typeof names)[number],
+      string
+    >;
+    const change = async (
+      name: (typeof names)[number],
+      day: string,
+      data: Parameters<typeof medicationService.update>[2],
+    ) =>
+      ok(await medicationService.update(w.owner.ctx, id[name], data, { changedAt: `${day}T09:00:00.000Z` }));
+    const stopped = { status: "completed", stoppedOn: null } as const;
+    const stoppedAgain = { status: "discontinued", stoppedOn: null, stopReason: "other" } as const;
+    await change("undated", "2026-03-02", stopped);
+    await change("undated", "2026-03-04", stoppedAgain);
+    await change("lateStop", "2026-03-02", stopped);
+    await change("lateStop", "2026-03-08", stoppedAgain);
+    await change("dated", "2026-03-04", { status: "completed", stoppedOn: "2026-03-04" });
+    await change("resumed", "2026-03-02", stopped);
+    await change("resumed", "2026-03-04", { status: "current" });
+    await change("removed", "2026-03-04", stopped);
+    ok(await medicationService.remove(w.owner.ctx, id.removed));
+    // Deleting the line doesn't undo the stop.
+    await getDb().$client.query(
+      `UPDATE timeline_entry SET deleted_at = now() WHERE group_id = $1 AND details->>'medicationId' = $2`,
+      [w.groupId, id.undated],
+    );
+
+    const read = async (ctx: typeof w.owner.ctx, from: string) =>
+      ok(await timelineEntryService.scheduleChanges(ctx, { groupId: w.groupId, from })).map((c) => {
+        const details = c.details as { medicationId: string; change: string };
+        return `${names.find((name) => id[name] === details.medicationId)} ${details.change} ${c.occurredAt.slice(0, 10)}`;
+      });
+    expect(await read(w.owner.ctx, FROM)).toEqual([
+      "lateStop stopped 2026-03-08",
+      "undated stopped 2026-03-04",
+    ]);
+    // From before it, once, with the rest.
+    const all = await read(w.owner.ctx, "2026-03-03T00:00:00.000Z");
+    expect(all.filter((c) => c.startsWith("undated"))).toEqual(["undated stopped 2026-03-04"]);
+    // Nobody outside the group reads it.
+    expect(await read((await createUser("outsider")).ctx, FROM)).toEqual([]);
   });
 });
