@@ -15,6 +15,7 @@ export const useFormat = () => {
       time: (iso: string) => format.formatTime(iso, language),
       hour: (hour: number) => format.formatHour(hour, language),
       ago: (iso: string, now?: number) => format.formatAgo(iso, now, language),
+      age: (iso: string, now?: number) => format.formatAge(iso, now, language),
       list: (items: readonly string[]) => format.formatList(items, language),
       dayLabel: (iso: string, timeZone: string, now: Date) =>
         dayLabel(iso, timeZone, now, localeFor(language), format.dayWords(language)),
