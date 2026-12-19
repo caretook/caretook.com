@@ -53,6 +53,7 @@ import * as editSheet from "./edit/route";
 import * as medicationsLayout from "./route";
 import { chosenLabel } from "~/lib/providers/providerPicker";
 import { addDays, clockText, dayInZone, zonedInstant } from "@caretook/data/domain";
+import { textOf } from "~/lib/i18n/text";
 import { activeWords } from "~/lib/i18n/useWords";
 import { medicationStatus as STATUS_LABELS } from "@caretook/data/labels/medications";
 import { medications } from "@caretook/data/i18n";
@@ -564,7 +565,7 @@ describe("the tabs (B-694)", () => {
 const stopDay = () => {
   const input = OPEN_DIALOG()?.querySelector<HTMLInputElement>('input[name="stoppedOn"]');
   const help = document.getElementById(input?.getAttribute("aria-describedby") ?? "");
-  return { value: input?.value, help: help?.textContent === medications.status.stopDayHint };
+  return { value: input?.value, help: help?.textContent === textOf(medications)("status.stopDayHint") };
 };
 
 describe("the status actions", () => {
