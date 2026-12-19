@@ -46,7 +46,7 @@ export const content = {
           ],
           image: {
             name: "timeline-rows",
-            alt: "Grandma Edie's timeline on a phone: a line for today with one overdue todo, one thing due soon and her latest blood pressure, then today's entries: her walking group, a plan for the day, acetaminophen given, a stiff knee and the morning medicines.",
+            alt: "Grandma Edie's timeline on a phone: a line for today with one overdue todo, one other thing due and her latest blood pressure, then today's entries: her walking group, a plan for the day, acetaminophen given, a stiff knee and the morning medicines.",
           },
         },
         {
