@@ -212,12 +212,13 @@ describe("adding a provider", () => {
     await fill("email", "not-an-email");
     await fill("website", "not a site");
     await showTab("Essentials");
+    const add = await found(() => formButton("Add a phone number"));
+    // Read before any press: a bare-text button has a see-through border too, coloured on hover, and a disabled one loses its colour.
+    expect(getComputedStyle(add).borderTopColor).not.toBe("rgba(0, 0, 0, 0)");
+    expect(add.querySelector("svg")).not.toBeNull();
     for (let i = 0; i < 5; i++) await addPhone();
     await expect.poll(() => FORM()?.querySelectorAll('[name="phoneNumber"]').length).toBe(6);
-    const add = formButton("Add a phone number")!;
-    expect(add.disabled).toBe(true);
-    expect(add.querySelector("svg")).not.toBeNull();
-    expect(parseFloat(getComputedStyle(add).borderTopWidth)).toBeGreaterThan(0);
+    expect(formButton("Add a phone number")?.disabled).toBe(true);
     expect(add.parentElement?.textContent).toContain("6");
 
     // A seventh row, as an old or tampered form would send it.
