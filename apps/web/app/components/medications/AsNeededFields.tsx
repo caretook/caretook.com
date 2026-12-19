@@ -3,7 +3,9 @@ import type { FieldIssue } from "~/lib/core/api";
 
 import { medications } from "@caretook/data/i18n";
 import { INTERVAL_LIMITS, MEDICATION_LIMITS } from "@caretook/data/schema";
+import { useId } from "react";
 import { Field } from "~/components/ui";
+import { FIELD_HELP } from "~/components/ui/styles";
 import { useText } from "~/lib/i18n/useText";
 import { FIELD } from "~/lib/medications/medicationFormData";
 
@@ -26,46 +28,47 @@ export function AsNeededFields({
   issues: FieldIssue[];
 }) {
   const t = useText(medications);
+  const helpId = useId();
+  const described = (by: string | undefined) => [by, helpId].filter(Boolean).join(" ");
   return (
-    <>
-      <Field
-        label={t("schedule.most")}
-        help={t("schedule.mostHelp")}
-        error={issueFor(issues, `${issuePath}.maxPerDay`)}
-      >
-        {(control) => (
-          <input
-            {...control}
-            type="number"
-            inputMode="numeric"
-            name={FIELD.maxPerDay}
-            min={1}
-            max={MEDICATION_LIMITS.maxPerDay}
-            step={1}
-            className="input w-32"
-            defaultValue={initial?.maxPerDay ?? ""}
-          />
-        )}
-      </Field>
-      <Field
-        label={t("schedule.least")}
-        help={t("schedule.leastHelp")}
-        error={issueFor(issues, `${issuePath}.minMinutes`)}
-      >
-        {(control) => (
-          <input
-            {...control}
-            type="number"
-            inputMode="numeric"
-            name={FIELD.minHours}
-            min={INTERVAL_LIMITS.minMinutes / 60}
-            max={INTERVAL_LIMITS.maxMinutes / 60}
-            step={1}
-            className="input w-32"
-            defaultValue={initial?.minMinutes ? initial.minMinutes / 60 : ""}
-          />
-        )}
-      </Field>
-    </>
+    <div>
+      <div className="grid grid-cols-2 gap-x-3">
+        <Field label={t("schedule.most")} error={issueFor(issues, `${issuePath}.maxPerDay`)}>
+          {(control) => (
+            <input
+              {...control}
+              aria-describedby={described(control["aria-describedby"])}
+              type="number"
+              inputMode="numeric"
+              name={FIELD.maxPerDay}
+              min={1}
+              max={MEDICATION_LIMITS.maxPerDay}
+              step={1}
+              className="input no-stepper w-full"
+              defaultValue={initial?.maxPerDay ?? ""}
+            />
+          )}
+        </Field>
+        <Field label={t("schedule.least")} error={issueFor(issues, `${issuePath}.minMinutes`)}>
+          {(control) => (
+            <input
+              {...control}
+              aria-describedby={described(control["aria-describedby"])}
+              type="number"
+              inputMode="numeric"
+              name={FIELD.minHours}
+              min={INTERVAL_LIMITS.minMinutes / 60}
+              max={INTERVAL_LIMITS.maxMinutes / 60}
+              step={1}
+              className="input no-stepper w-full"
+              defaultValue={initial?.minMinutes ? initial.minMinutes / 60 : ""}
+            />
+          )}
+        </Field>
+      </div>
+      <p id={helpId} className={FIELD_HELP}>
+        {t("schedule.limitsHelp")}
+      </p>
+    </div>
   );
 }
