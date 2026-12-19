@@ -115,6 +115,16 @@ const undo = (message: string) =>
       .getByRole("button", { name: t("kit.undo") }),
   );
 
+test("on a phone the field is as tall as the Filter button beside it, level with it, its text not shrunk", async () => {
+  await open();
+  const box = page.getByRole("searchbox", { name: "Search medications" }).element();
+  const field = box.closest(".input")!.getBoundingClientRect();
+  const button = filterButton().element().getBoundingClientRect();
+  expect(field.height).toBe(button.height);
+  expect(field.top).toBe(button.top);
+  expect(getComputedStyle(box).fontSize).toBe("14px");
+});
+
 describe("SearchFilterBar's sheet", () => {
   test("Filter opens a centred card with every section open; a one-value link reads as that choice, an unknown value drops, and the badge counts sections on", async () => {
     await open("/?type=patch&type=bogus&status=gone");

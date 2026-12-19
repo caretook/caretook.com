@@ -140,6 +140,10 @@ describe("searching the timeline", () => {
     expect(v.right).toBeLessThanOrEqual(document.documentElement.clientWidth);
     // The field keeps room to type in.
     expect(s.width).toBeGreaterThan(80);
+    // It's as tall as the Filter button, and level with it, its text not shrunk.
+    const outer = box.closest(".input")!.getBoundingClientRect();
+    expect([outer.height, outer.top]).toEqual([f.height, f.top]);
+    expect(getComputedStyle(box).fontSize).toBe("14px");
   });
 
   test("a reload keeps the search with the kind filter, shown in the field; the empty state names it; emptying the field clears only the search", async () => {

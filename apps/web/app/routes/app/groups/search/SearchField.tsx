@@ -85,7 +85,7 @@ export function SearchField({
     >
       <Field label={label} labelHidden>
         {(control) => (
-          <div className="input w-full">
+          <div className="input h-8 w-full">
             <Search className="size-4 opacity-60" aria-hidden="true" />
             <input
               {...control}
