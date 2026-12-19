@@ -8,7 +8,7 @@ import { page, userEvent } from "vitest/browser";
 import { QuickTags } from "~/components/tags";
 import { clearRecentActions } from "~/lib/app-shell/recentActions";
 import { renderWithDevice } from "../../../../../../test/device";
-import { at, fx, newId, recordTag, tag, TEST_GROUP, TEST_USER } from "../../../../../../test/fixtures";
+import { fx, hoursAgo, newId, recordTag, tag, TEST_GROUP, TEST_USER } from "../../../../../../test/fixtures";
 import { found, waitUntil } from "../../../../../../test/found";
 import * as timeline from "../route";
 import { SAM, TIMELINE_URL } from "../timelineWorld";
@@ -25,7 +25,7 @@ const ROUTES: DeviceRoute[] = [
   },
 ];
 const LOG = newId();
-const occurredAt = at(new Date(Date.now() - 3 * 60_000));
+const occurredAt = hoursAgo(1);
 const round = (name: string, createdBy: string = TEST_USER.id) => {
   const medication = fx.medication({ name });
   const details = { medicationId: medication.id, status: "given", passLogId: LOG };

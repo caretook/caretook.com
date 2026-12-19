@@ -73,12 +73,12 @@ export function QuickTags(props: QuickTagsProps) {
   const { recordId } = props;
   if (typeof recordId !== "string") return <LoadedQuickTags {...props} ids={recordId.map((r) => r.id)} />;
   if (props.look === "row") return <LoadedQuickTags {...props} ids={[recordId]} />;
-  return <OwnQuickTags {...props} recordId={recordId} />;
+  return <OwnQuickTags {...props} id={recordId} />;
 }
 
 /** A page's or sheet's: the record's own live query. */
-function OwnQuickTags(props: QuickTagsProps & { recordId: string }) {
-  const tags = useRecordTags(props.target, props.recordId);
+function OwnQuickTags({ id, ...props }: QuickTagsProps & { id: string }) {
+  const tags = useRecordTags(props.target, id);
   return <QuickTagsView {...props} tags={tags} />;
 }
 
