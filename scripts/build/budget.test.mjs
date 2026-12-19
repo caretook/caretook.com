@@ -344,6 +344,14 @@ describe("the app's own budget (budget.json)", () => {
     expect(found).toContainEqual(expect.objectContaining({ kind: "forbidden", group: "app", module }));
   });
 
+  // Every /app page loads the ui index: an export of the combo box from it brings React Aria's ComboBox
+  // and ListBox, with their strings in every language, into the shell (B-2915).
+  it("keeps the combo box out of the /app shell", () => {
+    const module = "/Users/x/caretook/apps/web/app/components/ui/combobox/ComboBox.tsx";
+    const found = checkBudget(listing({ "app.js": { gzip: 50, modules: [module] } }), real);
+    expect(found).toContainEqual(expect.objectContaining({ kind: "forbidden", group: "app", module }));
+  });
+
   // The frame reads the user's groups from lib/care-groups/myGroups.sync.ts: an import of timeline.sync.ts
   // there brings the timeline's queries and the device schema (~25 KB gz) back into every /app page.
   it("keeps the timeline's queries and the device schema out of the /app shell", () => {

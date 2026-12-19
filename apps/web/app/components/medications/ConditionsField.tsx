@@ -2,7 +2,8 @@ import type { LocalCondition } from "~/lib/profiles/conditions.sync";
 
 import { useId, useMemo, useState } from "react";
 import { common, medications } from "@caretook/data/i18n";
-import { ChipList, ComboBox, Message } from "~/components/ui";
+import { ChipList, Message } from "~/components/ui";
+import { ComboBox } from "~/components/ui/combobox";
 import { conditionChoices, hasConditionChoices } from "~/lib/profiles/medicationConditionChoices";
 import { useText } from "~/lib/i18n/useText";
 import { FIELD } from "~/lib/medications/medicationFormData";
