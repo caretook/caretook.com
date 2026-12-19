@@ -54,6 +54,7 @@ export default {
     },
     labResults: {
       title: "Resultados",
+      none: "No hay resultados de esta prueba.",
       add: "Agregar",
       addResults: "Agregar resultados",
       editResults: "Editar resultados",
