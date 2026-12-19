@@ -879,7 +879,7 @@ describe("assistantActionService.run: dose ids", () => {
       ),
     )!;
     ok(await medicationService.update(u.caretaker.ctx, medication.id, { schedule: { type: "unknown" } }));
-    const yesterday = addDays(dayInZone(new Date(), recipient.timeZone), -1);
+    const yesterday = addDays(dayInZone(new Date(minutesAgo(0)), recipient.timeZone), -1);
     const occurredAt = zonedInstant(yesterday, "08:00", recipient.timeZone).toISOString();
 
     const res = ok(
