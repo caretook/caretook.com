@@ -10,6 +10,7 @@ describe("keepUnits", () => {
     expect(keepUnits("1,000 IU")).toBe(`1,000${NB}IU`);
     expect(keepUnits("5 mg → 10 mg")).toBe(`5${NB}mg → 10${NB}mg`);
     expect(keepUnits("5 mg/kg, 98.6 °F (50 %)")).toBe(`5${NB}mg/kg, 98.6${NB}°F (50${NB}%)`);
+    expect(keepUnits("8.1 fl oz, 600 kcal, 10.5 h")).toBe(`8.1${NB}fl${NB}oz, 600${NB}kcal, 10.5${NB}h`);
   });
 
   test("leaves other words after a number alone", () => {

@@ -383,6 +383,9 @@ describe("editing", () => {
   test("Edit on the page opens the sheet filled in, with the status; a refill edit goes back to the page and writes no change entry; a dose change writes one Changed entry, newest first; Started on is editable (B-2503): an earlier day moves the Started entry to its start, flagged so the server's own move stands; clearing it puts the entry back at the add", async () => {
     const device = await open(medicationUrl(LOSARTAN.id));
     await openEdit(device);
+    // The title keeps the number with its unit (B-2928); the field has what's stored.
+    expect(SHEET()?.querySelector("h2")?.textContent).toBe("Edit Losartan 25\u00a0mg");
+    expect(field("strength")?.value).toBe("25 mg");
     expect(field("name")?.value).toBe("Losartan");
     expect(field("dose")?.value).toBe("1 tablet");
     expect(scheduleType("scheduled").checked).toBe(true);

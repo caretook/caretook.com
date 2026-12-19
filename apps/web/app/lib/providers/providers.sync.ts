@@ -227,6 +227,13 @@ export const practiceDependentsQuery = (groupId: string, practiceId: string): Lo
   params: [groupId, practiceId],
 });
 
+/** The live providers in the group who name this one as their practice, in display order. */
+export const practiceProvidersQuery = (groupId: string, practiceId: string): LocalQuery => ({
+  sql: `SELECT * FROM provider WHERE group_id = ? AND practice_id = ? AND deleted_at IS NULL
+        ORDER BY ${DISPLAY_ORDER}`,
+  params: [groupId, practiceId],
+});
+
 const liveProvider = async (db: SyncDb, id: string) => {
   const [row] = await readRows<ProviderRow>(db, providerQuery(id));
   const provider = row ? toProvider(row) : null;
