@@ -143,8 +143,8 @@ const changeTimeOf = (opts: ConditionWriteOptions) => changeTimes(opts.changedAt
 /**
  * Record what a save did on the timeline, as the actor: one
  * `conditionChange` entry for a new condition, a resolve or reactivate, or
- * an edit to a tracked field (name, since, note, diagnosed by); none for a save that
- * changed none of them. Its id comes from the condition and `changedAt`, so
+ * an edit to a tracked field (name, since, end, note, diagnosed by); none for a
+ * save that changed none of them. Its id comes from the condition and `changedAt`, so
  * a replay (or the device's own copy of the entry, uploaded next) lands on
  * the same row and changes nothing. In the recipient's time zone.
  */
