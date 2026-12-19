@@ -29,9 +29,29 @@ const calories = foodDetailsZSchema.shape.energy.describe("The food's calories (
 const volume = drinkDetailsZSchema.shape.volume.describe("The drink's volume in mL.");
 const note = z.string().trim().max(TIMELINE_LIMITS.body).optional().describe("A short note on it.");
 
+/**
+ * A field only the other kind takes: refused when it holds a value, so the
+ * value isn't dropped unsaid (null holds none).
+ */
+const onlyFor = (kind: "food" | "drink", field: string) => {
+  const message = `Only a ${kind} takes ${field}: leave it out, or put it in the note.`;
+  return z
+    .unknown()
+    .refine((value) => value == null, message)
+    .optional()
+    .describe(message);
+};
+
 const itemInput = z.discriminatedUnion("item", [
-  z.object({ item: z.literal("food"), name, portion, calories, note }),
-  z.object({ item: z.literal("drink"), name, volume, note }),
+  z.object({ item: z.literal("food"), name, portion, calories, volume: onlyFor("drink", "volume"), note }),
+  z.object({
+    item: z.literal("drink"),
+    name,
+    volume,
+    portion: onlyFor("food", "portion"),
+    calories: onlyFor("food", "calories"),
+    note,
+  }),
 ]);
 type Item = z.output<typeof itemInput>;
 
@@ -133,9 +153,9 @@ export const nutritionRecord = defineTool({
     .object({
       item: z.enum(["food", "drink"]),
       name,
-      portion: portion.optional().describe("A food's: how much of it was eaten."),
-      calories,
-      volume: volume.optional().describe("A drink's volume in mL."),
+      portion: portion.optional().describe("How much of a food was eaten. Only a food takes it."),
+      calories: calories.describe("A food's calories (kcal), if known. Only a food takes them."),
+      volume: volume.optional().describe("A drink's volume in mL. Only a drink takes it."),
       note,
       occurredAt: when,
     })

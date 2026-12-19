@@ -689,6 +689,45 @@ describe("doseSlotsBetween (a range of days: visit prep's missed doses)", () => 
     expect(days("g")).toEqual([]);
   });
 
+  it("places a stop with no date by its entry: slots up to it, none after", () => {
+    const m = med({ id: "a", status: "discontinued", stoppedOn: null });
+    const entry = (change: string, occurredAt: string, before?: DueMedication["schedule"]) => ({
+      id: `${change}-${occurredAt}`,
+      occurredAt,
+      details: { medicationId: "a", change, ...(before ? { before: { schedule: before } } : {}) },
+    });
+    // Nov 16 to 19, each entry at 10:00 in Los Angeles.
+    const slotsWith = (...changes: ReturnType<typeof entry>[]) =>
+      doseSlotsBetween({
+        medications: [m],
+        doses: [],
+        changes,
+        from: "2026-11-16T08:00:00Z",
+        to: "2026-11-20T07:59:59Z",
+        timeZone: LA,
+      }).map((s) => `${s.day.slice(8)} ${s.time}`);
+    const both = (day: number) => [`${day} 08:00`, `${day} 20:00`];
+
+    const stopped = entry("stopped", "2026-11-18T18:00:00.000Z");
+    expect(slotsWith(stopped)).toEqual([...both(16), ...both(17)]);
+    // Stopped after the range: every day of it.
+    expect(slotsWith(entry("stopped", "2026-11-25T18:00:00.000Z"))).toEqual([16, 17, 18, 19].flatMap(both));
+    // Stopped, resumed, then stopped again.
+    expect(
+      slotsWith(
+        entry("stopped", "2026-11-16T18:00:00.000Z"),
+        entry("resumed", "2026-11-17T18:00:00.000Z"),
+        entry("stopped", "2026-11-19T18:00:00.000Z"),
+      ),
+    ).toEqual(["17 20:00", ...both(18)]);
+    // The evening slot added before the stop.
+    const morning: DueMedication["schedule"] = { type: "scheduled", slots: [{ time: "08:00" }] };
+    expect(slotsWith(entry("changed", "2026-11-17T18:00:00.000Z", morning), stopped)).toEqual([
+      "16 08:00",
+      ...both(17),
+    ]);
+  });
+
   it("reads each day through its own schedule: no misses before an added slot", () => {
     const m = med({
       id: "a",
@@ -1541,6 +1580,26 @@ describe("dueDoses: interval med times", () => {
       const between = doseSlotsBetween({ ...range, medications: [...others, old] });
       expect(between).toEqual(doseSlotsBetween({ ...range, medications: others }));
     }
+  });
+
+  it("from given: a medication stopped with no date still anchors the rounds it was in, over a range too", () => {
+    const now = plus(TEN, 70);
+    const medications = [inPass("a", { status: "completed", stoppedOn: null }), inPass("b")];
+    const doses = [named("a", at(5), "10:00"), named("b", at(20), "10:00")];
+    const changes = [{ id: "stop", occurredAt: at(60), details: { medicationId: "a", change: "stopped" } }];
+    const passes = [pass(every(4, "given", TEN))];
+    const range = { medications, passes, doses, from: at(-60), to: at(300), now, timeZone: LA };
+    expect(rows(today({ medications, doses, changes, now }).slots)).toEqual([
+      "b 19 10:00 given",
+      "b 19 14:05 upcoming",
+    ]);
+    expect(rows(doseSlotsBetween({ ...range, changes }))).toEqual([
+      "a 19 10:00 given",
+      "b 19 10:00 given",
+      "b 19 14:05 upcoming",
+    ]);
+    // With no stop entry it was never taken: no slot, and b's own dose anchors.
+    expect(rows(doseSlotsBetween(range))).toEqual(["b 19 10:00 given", "b 19 14:20 upcoming"]);
   });
 
   it("from given: one joining later takes part from the next round, and its earlier doses move nothing", () => {
