@@ -5,9 +5,8 @@ import type { EntryOfPeople } from "./useEntryPeople";
 
 import { isDefaultRole, offeredRoles } from "@caretook/data/domain";
 import { entryMembers as entryMembersText, listWords } from "@caretook/data/i18n";
-import { UserPlus } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
-import { Button, ChipList, ConfirmDialog, Message, toast } from "~/components/ui";
+import { Fragment, useEffect, useId, useRef, useState } from "react";
+import { Button, ChipList, ConfirmDialog, FormRow, Message, toast } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
@@ -28,8 +27,8 @@ type Adding = null | "roles" | EntryMemberRole;
 type Confirming = { role: EntryRole; people: readonly EntryPerson[]; onConfirm: () => void };
 
 /**
- * The people on an entry: chips grouped by role (a person in two roles is
- * under both), each with the person's avatar. Every role here is the role read
+ * The people on an entry: a `FormRow` per role with someone in it, titled with
+ * the role (a person in two roles is in both), its chips each with the person's avatar. Every role here is the role read
  * (`readRole`): an event's With shows as Going. Nothing when there are none.
  *
  * The inline control of the dose and vital sheets (a note's or event's page
@@ -37,9 +36,10 @@ type Confirming = { role: EntryRole; people: readonly EntryPerson[]; onConfirm: 
  * is the exception to "one control per job": those sheets hold Gave, Measured
  * and Assisted, which the People sheet doesn't, and are already a sheet. Writers
  * get an × on each chip, which takes the person off at once ("Removed <name>"
- * with Undo), and an icon-only "Add a person": a role choice (skipped when the
- * entry has one role), then a picker over the group's members that also takes
- * a typed name. Gave and Measured hold one person: they are `SoleRole`s, with
+ * with Undo), and "Add a person", at the right of the Gave or Measured row, or
+ * of a People row of its own when there is none: a role choice (skipped when
+ * the entry has one role), then a picker over the group's members that also
+ * takes a typed name, both under that row. Gave and Measured hold one person: they are `SoleRole`s, with
  * Change and Reset in place of the × and of their place in the role choice.
  * Every tap is its own local write. Others see the chips alone. Taking off a
  * former member or a blank name (by ×, Change or Reset) asks first, the
@@ -128,46 +128,25 @@ export function EntryPeople({ entry }: { entry: EntryOfPeople }) {
   };
   const pickingRole = adding === "roles" ? null : adding;
 
-  return (
-    <div className="flex max-w-full flex-wrap items-center gap-1.5" data-entry-people="">
-      {roles.map(({ role, people }) =>
-        isDefaultRole(role) ? (
-          <SoleRole
-            key={role}
-            role={role}
-            people={people}
-            there={people.length === 1 ? people : []}
-            members={members}
-            meId={meId}
-            canChange={canWrite}
-            nameOf={nameOf}
-            nameOfMember={nameOfMember}
-            onPick={(person) => change(role, people, person)}
-            onReset={() => askRemove(role, people)}
-          />
-        ) : (
-          <div key={role} className="flex flex-wrap items-center gap-1.5" data-people-role={role}>
-            <span className="text-muted text-sm">{roleWord(role)}</span>
-            <ChipList label={roleWord(role)} chips={people.map((person) => chipOf(role, person))} />
-          </div>
-        ),
-      )}
-      {canWrite && first && !pickingRole && (
-        <Button
-          ref={addButton}
-          variant="ghost"
-          size="sm"
-          shape="round"
-          icon={UserPlus}
-          label={t("add.label")}
-          expanded={addable.length > 1 ? adding === "roles" : undefined}
-          controls={adding === "roles" ? choiceId : undefined}
-          onClick={() => setAdding(adding ? null : addable.length > 1 ? "roles" : first)}
-          data-add-person=""
-        />
-      )}
-      {canWrite && adding === "roles" && <RoleChoice id={choiceId} roles={addable} onPick={setAdding} />}
-      {canWrite && pickingRole && (
+  const addPerson = canWrite && first && (
+    <Button
+      ref={addButton}
+      variant="outlined"
+      size="sm"
+      expanded={addable.length > 1 ? adding === "roles" : undefined}
+      controls={adding === "roles" ? choiceId : undefined}
+      onClick={() => setAdding(adding ? null : addable.length > 1 ? "roles" : first)}
+      data-add-person=""
+    >
+      {t("add.label")}
+    </Button>
+  );
+  // The row that holds "Add a person": Gave's or Measured's, else the People row.
+  const host = roles.find(({ role }) => isDefaultRole(role))?.role;
+  const adder = canWrite && adding && (
+    <>
+      {adding === "roles" && <RoleChoice id={choiceId} roles={addable} onPick={setAdding} />}
+      {pickingRole && (
         <div className="w-80 max-w-full" data-person-picker={pickingRole}>
           <PersonPicker
             roleName={roleWord(pickingRole)}
@@ -182,6 +161,43 @@ export function EntryPeople({ entry }: { entry: EntryOfPeople }) {
             onClose={(reason) => close(reason === "escape")}
           />
         </div>
+      )}
+    </>
+  );
+
+  return (
+    <div className="space-y-4" data-entry-people="">
+      {roles.map(({ role, people }) =>
+        isDefaultRole(role) ? (
+          <Fragment key={role}>
+            <SoleRole
+              role={role}
+              people={people}
+              there={people.length === 1 ? people : []}
+              members={members}
+              meId={meId}
+              canChange={canWrite}
+              nameOf={nameOf}
+              nameOfMember={nameOfMember}
+              onPick={(person) => change(role, people, person)}
+              onReset={() => askRemove(role, people)}
+              extra={role === host && addPerson}
+            />
+            {role === host && adder}
+          </Fragment>
+        ) : (
+          <div key={role} data-people-role={role}>
+            <FormRow title={roleWord(role)}>
+              <ChipList label={roleWord(role)} chips={people.map((person) => chipOf(role, person))} />
+            </FormRow>
+          </div>
+        ),
+      )}
+      {!host && addPerson && (
+        <>
+          <FormRow title={t("people.title")} none={!roles.length && t("people.none")} control={addPerson} />
+          {adder}
+        </>
       )}
       {error && <Message tone="error">{error}</Message>}
       {confirming && (

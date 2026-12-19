@@ -1,11 +1,11 @@
 import type { TagTarget } from "@caretook/data/schema";
 import type { ReactNode } from "react";
 import type { TagPickerTarget } from "./TagPickerSheet";
+import type { ManagedRecord } from "./taggable";
 
 import { tags as tagText } from "@caretook/data/i18n";
-import { canTagRecord } from "@caretook/data/schema";
 import { TagPlus } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { Button, FormRow, Message } from "~/components/ui";
 import { recordAction } from "~/lib/app-shell/recentActions";
 import { useGroup } from "~/lib/app-shell/group";
@@ -13,18 +13,24 @@ import { useText } from "~/lib/i18n/useText";
 import { getSync } from "~/lib/sync";
 import { tagRecord, untagRecord } from "~/lib/tags/tags.sync";
 import { TagChips } from "./TagChips";
+import { taggable } from "./taggable";
 import { useLoadedRecordTags, useRecordTags } from "./useTags";
 import { useTagPicker } from "./useTagPicker";
 
 type QuickTag = { id: string; name: string; color?: string | null };
 
-type QuickTagsProps = {
+type QuickTagsProps = (
+  | {
+      recordId: string;
+      /** Who created the record (`canTagRecord`: an Easy helper tags their own entries). */
+      createdBy: string | null | undefined;
+    }
+  /** Several records together (a round's doses), each with its creator. */
+  | { recordId: readonly ManagedRecord[]; createdBy?: never }
+) & {
   target: TagTarget;
-  recordId: string;
-  /** The record's name, for the picker's title ("Tags: <label>"). */
+  /** The record's name (or the records' together), for the picker's title ("Tags: <label>"). */
   label: string;
-  /** Who created the record (`canTagRecord`: an Easy helper tags their own entries). */
-  createdBy: string | null | undefined;
   /** Chips before "+N" (rows pass 2); null shows them all (a record's page). */
   max: number | null;
   /**
@@ -57,21 +63,30 @@ type QuickTagsProps = {
  * open target (`relative z-10`), so its taps never open the record; it's
  * only as wide as its chips (`w-fit`), so a tap beside them still does.
  * `look="row"` is a form's row instead, full width.
+ *
+ * Given several records, it shows the tags all of them carry; adding and
+ * removing apply to each, one Undo puts a removed tag back on those it came
+ * off, and it takes `canTagRecord` on every one.
  */
 export function QuickTags(props: QuickTagsProps) {
   if (props.tags) return <QuickTagsView {...props} tags={props.tags} />;
-  return props.look === "row" ? <RowQuickTags {...props} /> : <OwnQuickTags {...props} />;
+  const { recordId } = props;
+  if (typeof recordId !== "string") return <LoadedQuickTags {...props} ids={recordId.map((r) => r.id)} />;
+  if (props.look === "row") return <LoadedQuickTags {...props} ids={[recordId]} />;
+  return <OwnQuickTags {...props} id={recordId} />;
 }
 
 /** A page's or sheet's: the record's own live query. */
-function OwnQuickTags(props: QuickTagsProps) {
-  const tags = useRecordTags(props.target, props.recordId);
+function OwnQuickTags({ id, ...props }: QuickTagsProps & { id: string }) {
+  const tags = useRecordTags(props.target, id);
   return <QuickTagsView {...props} tags={tags} />;
 }
 
-/** A form's row: as `OwnQuickTags`, but knowing when the tags aren't read yet, so "None" never flashes. */
-function RowQuickTags(props: QuickTagsProps) {
-  const ids = useMemo(() => [props.recordId], [props.recordId]);
+/**
+ * A form's row, or several records': as `OwnQuickTags`, but knowing when the
+ * tags aren't read yet, so "None" never flashes.
+ */
+function LoadedQuickTags({ ids, ...props }: QuickTagsProps & { ids: readonly string[] }) {
   const tags = useLoadedRecordTags(props.target, ids);
   return <QuickTagsView {...props} tags={tags ?? []} loading={!tags} />;
 }
@@ -93,7 +108,8 @@ function QuickTagsView({
   const t = useText(tagText);
   const own = useTagPicker();
   const [error, setError] = useState<string | null>(null);
-  const editable = !readOnly && canTagRecord(group.role, { target, createdBy }, group.userId);
+  const { records, allowed } = taggable(group, target, recordId, createdBy);
+  const editable = !readOnly && allowed;
   const row = (children: ReactNode, control?: ReactNode) => (
     <FormRow title={t("chips.label")} none={!loading && t("chips.none")} control={control}>
       {children}
@@ -104,19 +120,30 @@ function QuickTagsView({
     return look === "row" ? row(tags.length > 0 && chips) : chips;
   }
 
-  const pick = () => (given ?? own).ask({ target, recordIds: [recordId], label });
+  const pick = () => (given ?? own).ask({ target, recordIds: records.map((r) => r.id), label });
   const remove = async (tag: QuickTag) => {
     setError(null);
     const db = getSync();
-    const res = await untagRecord(db, tag.id, target, recordId);
-    if (!res.ok) {
-      setError(res.error);
-      return;
+    // One write per record, in turn; the first refusal stops and shows.
+    const removed: string[] = [];
+    for (const { id } of records) {
+      const res = await untagRecord(db, tag.id, target, id);
+      if (!res.ok) {
+        setError(res.error);
+        break;
+      }
+      removed.push(id);
     }
+    if (!removed.length) return;
     recordAction({
       groupId: group.id,
       label: t("chips.removed", { name: tag.name }),
-      undo: () => tagRecord(db, tag.id, target, recordId),
+      undo: async () => {
+        // Every record gets its turn: one that has gone doesn't keep the tag off the rest.
+        const results = [];
+        for (const id of removed) results.push(await tagRecord(db, tag.id, target, id));
+        return results.find((r) => !r.ok) ?? { ok: true };
+      },
       toastData: { "data-tag-removed": tag.id },
     });
   };

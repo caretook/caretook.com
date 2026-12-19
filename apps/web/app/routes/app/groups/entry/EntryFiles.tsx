@@ -31,19 +31,21 @@ import { useAddEntryFile } from "./useAddEntryFile";
  * event, whose files stay as they were; nobody on the demo, `onDemo`)
  * gets Add (offline too: the file waits) and Retry on a refused one, and the band shows for them even with no
  * files: then it's no disclosure, just "None" and the compact Add on its
- * right.
+ * right. On a form's sheet the band takes `EntrySection`'s `sheet` look.
  */
 export function EntryFiles({
   entryId,
   canAdd: mayChange,
   to,
   bare = false,
+  look,
 }: {
   entryId: string;
   canAdd: boolean;
   to?: (documentId: string) => string;
   /** Just Add and the list, with no band around them (a sheet of its own), and "None" when empty. */
   bare?: boolean;
+  look?: "sheet";
 }) {
   const t = useText(sectionText);
   const members = useText(entryMembers);
@@ -83,6 +85,7 @@ export function EntryFiles({
   return (
     <EntrySection
       region="files"
+      look={look}
       title={t("files.title")}
       empty={!any}
       showEmpty={canAdd}

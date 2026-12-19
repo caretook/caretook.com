@@ -50,7 +50,7 @@ export const homeContent = {
         body: ["See how every day went, from the morning’s blood pressure reading to the last appointment."],
         image: {
           name: "timeline-rows",
-          alt: "Grandma Edie's timeline: a line for today with one overdue todo, her latest blood pressure and the next event, then today's entries.",
+          alt: "Grandma Edie's timeline: a line for today with one overdue todo, one other thing due and her latest blood pressure, then today's entries.",
         },
       },
       {

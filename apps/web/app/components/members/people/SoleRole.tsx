@@ -1,19 +1,22 @@
 import type { EntryPerson } from "@caretook/data/domain";
+import type { ReactNode } from "react";
 import type { MemberRow } from "~/lib/timeline/timeline.sync";
 
 import { entryMembers as entryMembersText } from "@caretook/data/i18n";
 import { useEffect, useRef, useState } from "react";
-import { Button, ChipList } from "~/components/ui";
+import { Button, ChipList, FormRow } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
 import { personChip } from "./personChip";
 import { PersonPicker } from "./PersonPicker";
 
 /**
- * A role that one person holds (Gave, Measured): their chip, with no ×, then
- * for those who may change it a Change button, which opens the picker at
- * once, and Reset, only when a row is stored (it gives the role back to the
- * one who holds it by default). The caller writes, and asks first when it
- * must. Focus goes back to Change when the picker closes, and after Reset.
+ * A role that one person holds (Gave, Measured), as a `FormRow` titled with
+ * the role: their chip, with no ×, and at the right, for those who may change
+ * it, a Change button, which opens the picker under the row at once, and
+ * Reset, only when a row is stored (it gives the role back to the one who
+ * holds it by default); then the caller's `extra` control. The caller writes,
+ * and asks first when it must. Focus goes back to Change when the picker
+ * closes, and after Reset.
  */
 export function SoleRole({
   role,
@@ -26,6 +29,7 @@ export function SoleRole({
   nameOfMember,
   onPick,
   onReset,
+  extra,
 }: {
   role: "gave" | "measured";
   /** Who to show: more than one when devices chose apart, or over several records. */
@@ -39,6 +43,8 @@ export function SoleRole({
   nameOfMember: (userId: string) => string;
   onPick: (person: { userId: string } | { name: string }) => void;
   onReset: () => void;
+  /** Another control of the row, after Change and Reset. */
+  extra?: ReactNode;
 }) {
   const t = useText(entryMembersText);
   const [picking, setPicking] = useState(false);
@@ -58,14 +64,14 @@ export function SoleRole({
   };
   const roleName = t(`roles.${role}`);
 
-  return (
-    <div className="flex max-w-full flex-wrap items-center gap-1.5" data-people-role={role}>
-      <span className="text-muted text-sm">{roleName}</span>
-      <ChipList label={roleName} chips={people.map((p) => personChip(p, nameOf(p), members))} />
-      {canChange && !picking && (
+  const idle = canChange && !picking;
+  // Wraps within its width, so three controls leave the title and chip their room.
+  const control = (idle || extra) && (
+    <div className="flex max-w-52 flex-wrap justify-end gap-2">
+      {idle && (
         <Button
           ref={changeButton}
-          variant="ghost"
+          variant="outlined"
           size="sm"
           aria-label={t("change.label", { role: roleName })}
           onClick={() => setPicking(true)}
@@ -74,7 +80,7 @@ export function SoleRole({
           {t("change.button")}
         </Button>
       )}
-      {canChange && !picking && people.some((p) => p.linkIds.length > 0) && (
+      {idle && people.some((p) => p.linkIds.length > 0) && (
         <Button
           variant="ghost"
           size="sm"
@@ -88,6 +94,15 @@ export function SoleRole({
           {t("reset.button")}
         </Button>
       )}
+      {extra}
+    </div>
+  );
+
+  return (
+    <div className="space-y-2" data-people-role={role}>
+      <FormRow title={roleName} control={control}>
+        <ChipList label={roleName} chips={people.map((p) => personChip(p, nameOf(p), members))} />
+      </FormRow>
       {canChange && picking && (
         <div className="w-80 max-w-full" data-person-picker={role}>
           <PersonPicker
