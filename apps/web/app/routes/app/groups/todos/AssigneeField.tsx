@@ -2,7 +2,8 @@ import type { AssigneeMember } from "~/lib/care-groups/memberOptions";
 
 import { groupPages, todoPages } from "@caretook/data/i18n";
 import { useId, useMemo, useState } from "react";
-import { ChipList, ComboBox, Message } from "~/components/ui";
+import { ChipList, Message } from "~/components/ui";
+import { ComboBox } from "~/components/ui/combobox";
 import {
   assigneeOptions,
   canAssignName,
