@@ -141,9 +141,12 @@ export const lockRow = async (id: string, tx: Tx) => {
 
 /**
  * Record who filled a member's row (`createdBy`) and who filled it too
- * (`updatedBy`, the creator when nobody else did): a second fill of the same
- * member, and an Undo of one of the two. No permission scope: the caller has
- * checked the actor may change who's on its entry.
+ * (`updatedBy`: the creator when nobody else did, the system user when several
+ * others did): a later fill of the same member, and an Undo of one. A row
+ * several others filled stays on through every Undo, until a writer takes it
+ * off; its `createdBy` is the system user too once the creator undid theirs.
+ * No permission scope: the caller has checked the actor may change who's on
+ * its entry.
  */
 export const setFillers = async (id: string, fillers: { createdBy: string; updatedBy: string }, tx: Tx) => {
   const t = timelineEntryMemberSchema;
