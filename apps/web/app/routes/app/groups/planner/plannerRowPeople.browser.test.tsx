@@ -169,6 +169,35 @@ test("the 'with …' line shows each provider's type icon", async () => {
   expect(icon(THERAPY.id)?.getAttribute("data-provider-type")).toBe("other");
 });
 
+test("a wrapped name in the 'with …' line keeps its comma on its last word's line (B-2879)", async () => {
+  const visit = fx.event({ title: "Discharge planning", occurredAt: laTime(1, 13) });
+  // Both long enough to wrap, so whichever comes first has the comma.
+  const north = fx.provider({ name: "Northern Valley Regional Rehabilitation and Home Nursing Center" });
+  const south = fx.provider({ name: "Southern Valley Regional Rehabilitation and Home Nursing Center" });
+  await openPlanner({
+    role: "viewer",
+    extra: [visit, north, south, fx.link(visit.id, north.id), fx.link(visit.id, south.id)],
+  });
+  const names = () => [...(itemEl(visit.id)?.querySelectorAll<HTMLElement>("[data-with-name]") ?? [])];
+  await waitUntil(() => names().length === 2, "both names");
+  const first = names()[0]!;
+  // The last line of the name's text, and the comma: the first text after it.
+  const name = document.createRange();
+  name.selectNodeContents(first);
+  const lines = [...name.getClientRects()];
+  expect(lines.length).toBeGreaterThan(1);
+  const walker = document.createTreeWalker(first.closest("[data-with]")!, NodeFilter.SHOW_TEXT);
+  walker.currentNode = first.lastChild!;
+  const comma = document.createRange();
+  const text = walker.nextNode()!;
+  comma.setStart(text, 0);
+  comma.setEnd(text, 1);
+  expect(comma.toString()).toBe(",");
+  const mark = comma.getBoundingClientRect();
+  expect(mark.top).toBeCloseTo(lines.at(-1)!.top, 0);
+  expect(mark.left).toBeCloseTo(lines.at(-1)!.right, 0);
+});
+
 test("the Past tab shows no one", async () => {
   await openPlanner({
     url: PAST_URL,
