@@ -1,7 +1,6 @@
 import type { Device } from "../../../test/device";
 import type { PassLogDose } from "~/routes/app/groups/timeline/pass/PassLogForm";
 
-import { useEffect } from "react";
 import { useLoaderData, useNavigate } from "react-router";
 import { beforeEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
@@ -73,14 +72,10 @@ function PassSheet() {
   const { doses: live } = useLoaderData<{ doses: PassLogDose[] }>();
   const navigate = useNavigate();
   const close = () => void navigate(BEHIND);
-  const gone = live.length === 0;
-  useEffect(() => {
-    if (gone) void navigate(BEHIND);
-  }, [gone, navigate]);
   return (
     <>
       <button type="button" hidden data-back onClick={() => void navigate(-1)} />
-      <Sheet guardChanges isOpen={!gone} onOpenChange={(open) => !open && close()} title="Edit log">
+      <Sheet guardChanges isOpen onOpenChange={(open) => !open && close()} title="Edit log">
         <PassLogForm doses={live} choices={CHOICES} onDone={close} onCancel={close} />
       </Sheet>
     </>
