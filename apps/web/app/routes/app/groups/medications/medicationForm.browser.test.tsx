@@ -1219,10 +1219,11 @@ describe("an unknown schedule", () => {
     await userEvent.fill(await found(() => field("name")), "Melatonin");
     await userEvent.click(await found(() => scheduleType("unknown")));
     await waitUntil(() => !field("maxPerDay"), "the as-needed fields to go");
+    const form = await found(FORM);
     expect(
-      ["maxPerDay", "minHours", "everyHours", "time"].filter((n) => FORM()!.querySelector(`[name="${n}"]`)),
+      ["maxPerDay", "minHours", "everyHours", "time"].filter((n) => form.querySelector(`[name="${n}"]`)),
     ).toEqual([]);
-    expect(FORM()!.querySelector("[data-schedule-summary]")).toBeNull();
+    expect(form.querySelector("[data-schedule-summary]")).toBeNull();
     await userEvent.click(submit());
     const id = await savedOpens(device, "Melatonin");
     expect(await schedule(device, id)).toEqual({ type: "unknown" });
@@ -1249,6 +1250,7 @@ describe("an unknown schedule", () => {
     await expect.poll(async () => (await doses()).length).toBe(1);
     const [dose] = await doses();
     expect(dose).toMatchObject({ status: "given", scheduledFor: null });
-    expect(Math.abs(Date.parse(dose!.occurredAt) - Date.now())).toBeLessThan(60_000);
+    const sinceLogged = Date.now() - Date.parse(dose!.occurredAt);
+    expect(Math.abs(sinceLogged)).toBeLessThan(60_000);
   });
 });
