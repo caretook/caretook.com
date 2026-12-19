@@ -30,6 +30,12 @@ export type ConnectorImportKind = (typeof CONNECTOR_IMPORT_KINDS)[number];
 /** The longest external id the id map stores (the column's check). */
 export const CONNECTOR_IMPORT_EXTERNAL_ID_MAX = 200;
 
+/** The most records one import adds, over all its calls. */
+export const CONNECTOR_IMPORT_RECORDS_MAX = 1000;
+
+/** How many days from its first call an import can be undone, and so joined by a later call. */
+export const CONNECTOR_IMPORT_UNDO_DAYS = 30;
+
 // The id map of a connector import: the id an assistant gave a record
 // (kept as written), per care group and kind, and the record it added or
 // found. A re-run that names a known id adds nothing and answers with the
