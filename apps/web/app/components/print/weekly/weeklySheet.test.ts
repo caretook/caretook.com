@@ -458,6 +458,16 @@ describe("as-needed rows", () => {
   });
 });
 
+describe("medications of unknown schedule", () => {
+  it("get blank rows of their own, with no limit, and none of the as-needed or timed ones", () => {
+    const s = sheet([med({ name: "Melatonin", dose: "1 tablet", schedule: { type: "unknown" } })]);
+    expect(s.unknown.map(({ medicationId: _id, ...row }) => row)).toEqual([
+      { title: "Melatonin", form: null, amount: "1 tablet", limit: null, lines: AS_NEEDED_LINES },
+    ]);
+    expect([s.groups, s.intervals, s.asNeeded]).toEqual([[], [], []]);
+  });
+});
+
 describe("as-needed limits", () => {
   const limit = (schedule: { type: "asNeeded"; maxPerDay?: number; minMinutes?: number }) =>
     sheet([med({ name: "Pain", schedule })]).asNeeded[0]?.limit;

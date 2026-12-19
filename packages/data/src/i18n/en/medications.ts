@@ -121,6 +121,7 @@ export const medications = defineNamespace("medications", {
     scheduled: "At set times",
     interval: "Every few hours",
     asNeeded: "As needed",
+    unknown: "Unknown",
     startsTomorrow: "{{name}} starts tomorrow at {{time}}",
     everyDay: "Every day.",
     everyDayZone: "Every day. {{note}}.",

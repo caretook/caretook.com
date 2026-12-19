@@ -25,6 +25,7 @@ import {
   conditionManagerId,
   conditionManagerLinkZSchema,
   managerNames,
+  mergeCondition,
   recipientConditionContentZSchema,
   recipientConditionCreateZSchema,
   recipientConditionUpdateZSchema,
@@ -277,8 +278,9 @@ export const create = (
   }, ctx);
 
 /**
- * Edit a condition's name, status, since, note or who diagnosed it (writers). What's left out
- * keeps its value; the merged condition must be valid. An edit that changes
+ * Edit a condition's name, status, since, end, note or who diagnosed it
+ * (writers). What's left out keeps its value, but making it active clears
+ * its end (`mergeCondition`); the merged condition must be valid. An edit that changes
  * nothing still succeeds (and records nothing); one that does records its
  * `conditionChange` entry (see `writeChange`).
  */
@@ -297,7 +299,7 @@ export const update = (
     if (isError(before)) return before;
     if (!before) return notFound();
 
-    const merged = recipientConditionContentZSchema.safeParse({ ...before, ...patch });
+    const merged = recipientConditionContentZSchema.safeParse(mergeCondition(before, patch));
     if (!merged.success) return invalid("recipientConditionService:invalid", merged.error);
     // Checked when set or changed: one deleted since stays (greyed).
     const diagnosedById = merged.data.diagnosedById;
@@ -377,7 +379,7 @@ export const upsert = (
  * Undo of one's own delete (a device's PATCH clearing `deleted_at`): the same
  * row comes back, its id, author and creation time, with `input`'s words,
  * which the device kept because the delete scrubbed them here (name, note,
- * since, who diagnosed it; status stays as stored). Only the member who
+ * since, end, who diagnosed it; status stays as stored). Only the member who
  * deleted it, while they may still delete it (`restoreOwnDelete`, in SQL);
  * the merged condition must be valid, and who diagnosed it a provider in the
  * group, deleted or not (one deleted since stays linked, greyed). Back on
@@ -403,8 +405,8 @@ export const restoreOwn = (
     if (!visible.deletedAt || visible.updatedBy !== ctx.authUser?.id) return null;
 
     // Only the scrubbed columns come back from the device; the rest stay as stored.
-    const { name, note, diagnosedById, sinceYear, sinceMonth } = parsed.data;
-    const given = { name, note, diagnosedById, sinceYear, sinceMonth };
+    const { name, note, diagnosedById, sinceYear, sinceMonth, endYear, endMonth } = parsed.data;
+    const given = { name, note, diagnosedById, sinceYear, sinceMonth, endYear, endMonth };
     const patch = Object.fromEntries(Object.entries(given).filter(([, v]) => v !== undefined));
     const merged = recipientConditionContentZSchema.safeParse({ ...visible, ...patch });
     if (!merged.success) return invalid("recipientConditionService:invalid", merged.error);
@@ -423,6 +425,8 @@ export const restoreOwn = (
         diagnosedById: diagnosedBy ?? null,
         sinceYear: merged.data.sinceYear ?? null,
         sinceMonth: merged.data.sinceMonth ?? null,
+        endYear: merged.data.endYear ?? null,
+        endMonth: merged.data.endMonth ?? null,
       },
       { ...ctx, tx },
     );

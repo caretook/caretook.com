@@ -18,8 +18,13 @@ import type { ToolContext } from "../registry";
 // The schedule a tool takes (add_medication, update_medication) and its
 // conversion to the stored one: Med times by name, a timed Med time only as
 // the schedule's one slot, every few hours and as needed mapped to the stored
-// minutes, and the schema's issues under the tool's own field names. The Med
-// time tools convert their timing through the same helpers.
+// minutes, unknown as it is, and the schema's issues under the tool's own
+// field names. The Med time tools convert their timing through the same
+// helpers.
+
+/** What the tools tell an assistant about an unknown schedule. */
+export const UNKNOWN_SCHEDULE_TEXT =
+  "unknown when the source doesn't say when it's taken: never guess times. It never makes a due or missed dose.";
 
 const text = (max: number, what: string) => z.string().trim().max(max).optional().describe(what);
 
@@ -95,9 +100,10 @@ export const scheduleInput = z
           `When it's given each day: 1 to ${MEDICATION_LIMITS.scheduleTimes} slots, each a med time or a time of its own.`,
         ),
     }),
+    z.object({ type: z.literal("unknown") }),
   ])
   .describe(
-    'Required. { "type": "asNeeded", "maxPerDay"?, "minHoursBetween"? }, { "type": "scheduled", "slots": [...] } or { "type": "interval", "everyHours", "from", "nextDoseAt"?, "amount"? } (every few hours).',
+    `Required. { "type": "asNeeded", "maxPerDay"?, "minHoursBetween"? }, { "type": "scheduled", "slots": [...] }, { "type": "interval", "everyHours", "from", "nextDoseAt"?, "amount"? } (every few hours) or { "type": "unknown" }: ${UNKNOWN_SCHEDULE_TEXT}`,
   );
 
 /** Every few hours or as needed in a tool's own fields (the Med time tools' timing too). */
@@ -208,6 +214,7 @@ export const toStoredSchedule = (
     };
     return scheduleIssues(interval) ?? interval;
   }
+  if (schedule.type === "unknown") return schedule;
   const asNeeded: MedicationScheduleInput = storedRhythm(ctx.now, schedule);
   return scheduleIssues(asNeeded) ?? asNeeded;
 };

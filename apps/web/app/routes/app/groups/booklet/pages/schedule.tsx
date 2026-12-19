@@ -35,9 +35,10 @@ import { BookletPageHeader } from "../BookletPageHeader";
 // The booklet's schedule sheet (read only): the day's medications by Med
 // time (each with its current medications and amounts), then medications at
 // times of their own by clock time, then every-few-hours and as-needed ones
-// in the medications' own schedule words; then the Events of the next 14
-// days by day in the recipient's zone, cancelled ones left out, each with
-// its time, place and providers. Every member reads it. Live.
+// in the medications' own schedule words, then those whose schedule is
+// unknown; then the Events of the next 14 days by day in the recipient's
+// zone, cancelled ones left out, each with its time, place and providers.
+// Every member reads it. Live.
 
 /** How far ahead the Events reach, from the moment the booklet opened. */
 export const SCHEDULE_DAYS = 14;
@@ -66,6 +67,7 @@ export type ScheduleSheet = {
   times: ScheduleSlotGroup[];
   intervals: ScheduleWorded[];
   asNeeded: ScheduleWorded[];
+  unknown: ScheduleWorded[];
   days: ScheduleDay[];
 };
 
@@ -100,8 +102,9 @@ const knownZone = (zone: string | null | undefined) => {
  * The sheet: current, live medications on the live Med times (in the day's
  * order; a Med time with none is left out), at their own times (a deleted
  * Med time's slots too, at its last time), every few hours (an interval Med
- * time's, deleted or not) and as needed, each by name; and the non-cancelled Events from `now` (in progress too)
- * to `SCHEDULE_DAYS` ahead, by day in `timeZone`, all-day first in a day.
+ * time's, deleted or not), as needed and of unknown schedule, each by name;
+ * and the non-cancelled Events from `now` (in progress too) to
+ * `SCHEDULE_DAYS` ahead, by day in `timeZone`, all-day first in a day.
  */
 export const scheduleSheet = ({
   medications,
@@ -131,6 +134,7 @@ export const scheduleSheet = ({
   const byTime = new Map<string, ScheduleMedication[]>();
   const intervals: ScheduleWorded[] = [];
   const asNeeded: ScheduleWorded[] = [];
+  const unknown: ScheduleWorded[] = [];
   for (const m of current) {
     const title = medicationTitle(m);
     const dose = m.dose?.trim() || null;
@@ -149,7 +153,9 @@ export const scheduleSheet = ({
         amount: dose,
         schedule: scheduleText(m.schedule, passes, m.dose, words),
       };
-      (schedule.type === "interval" ? intervals : asNeeded).push(worded);
+      (schedule.type === "interval" ? intervals : schedule.type === "unknown" ? unknown : asNeeded).push(
+        worded,
+      );
     }
   }
 
@@ -194,6 +200,7 @@ export const scheduleSheet = ({
       .map(([time, medications]) => ({ key: time, name: null, time, medications })),
     intervals,
     asNeeded,
+    unknown,
     days,
   };
 };
@@ -220,7 +227,14 @@ const loadSchedule = async (db: SyncDb, groupId: string, now: Date): Promise<Sch
   return { medicationRows, passRows, eventRows, contactRows };
 };
 
-function MedicationLines({ rows }: { rows: readonly (ScheduleMedication | ScheduleWorded)[] }) {
+function MedicationLines({
+  rows,
+  worded = true,
+}: {
+  rows: readonly (ScheduleMedication | ScheduleWorded)[];
+  /** False under a heading that already says the schedule. */
+  worded?: boolean;
+}) {
   return (
     <ul className="space-y-0.5">
       {rows.map((row) => (
@@ -234,7 +248,7 @@ function MedicationLines({ rows }: { rows: readonly (ScheduleMedication | Schedu
               {row.amount}
             </span>
           )}
-          {"schedule" in row && (
+          {worded && "schedule" in row && (
             <span className="text-base-content/70" data-schedule-field="schedule">
               {" · "}
               {row.schedule}
@@ -295,7 +309,8 @@ function ScheduleSheetView({ groupId, initial, now }: BookletSheetProps<Schedule
     [medicationRows, passes, eventRows, contactRows, now, timeZone, format.locale, words],
   );
   const slotGroups = [...sheet.passes, ...sheet.times];
-  const noMedications = slotGroups.length + sheet.intervals.length + sheet.asNeeded.length === 0;
+  const noMedications =
+    slotGroups.length + sheet.intervals.length + sheet.asNeeded.length + sheet.unknown.length === 0;
 
   return (
     <article
@@ -334,6 +349,12 @@ function ScheduleSheetView({ groupId, initial, now }: BookletSheetProps<Schedule
           <div className="break-inside-avoid" data-schedule-slot="asNeeded">
             <p className="font-semibold">{t("schedule.asNeeded")}</p>
             <MedicationLines rows={sheet.asNeeded} />
+          </div>
+        )}
+        {sheet.unknown.length > 0 && (
+          <div className="break-inside-avoid" data-schedule-slot="unknown">
+            <p className="font-semibold">{scheduleText({ type: "unknown" }, [], null, words)}</p>
+            <MedicationLines rows={sheet.unknown} worded={false} />
           </div>
         )}
       </Section>

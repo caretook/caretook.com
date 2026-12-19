@@ -22,7 +22,7 @@ import {
 import { z } from "zod";
 import { linkTo, medicationPath } from "../links";
 import { defineTool, OVERWRITE_ANNOTATIONS } from "../registry";
-import { scheduleInput, toStoredSchedule } from "./scheduleInput";
+import { scheduleInput, toStoredSchedule, UNKNOWN_SCHEDULE_TEXT } from "./scheduleInput";
 import { asMember } from "./shared";
 
 // update_medication: a member's assistant edits a medication's details or
@@ -90,7 +90,11 @@ const input = z.object({
       "Why a discontinued one stopped: sideEffects, ineffective, prescriberStopped (the prescriber stopped it) or other.",
     ),
   stopNote: text(MEDICATION_LIMITS.stopNote, 'A few words on why it stopped: "Dizzy in the mornings".'),
-  schedule: scheduleInput.optional().describe("A new schedule, from now on; what you leave out stays."),
+  schedule: scheduleInput
+    .optional()
+    .describe(
+      `A new schedule, from now on; what you leave out stays. { "type": "unknown" } is one too: ${UNKNOWN_SCHEDULE_TEXT}`,
+    ),
 });
 
 type Args = z.output<typeof input>;
@@ -128,8 +132,7 @@ const OTHER_FIELD_WORDS: Partial<Record<(typeof FIELDS)[number], string>> = {
 export const updateMedication = defineTool({
   name: "update_medication",
   title: "Change or stop a medication",
-  description:
-    "Change a medication's details (name, strength, form, dose, directions, what it's for, type, start day, prescriber, pharmacy) or its status: stop it (completed or discontinued, with the day it stopped when known and, for discontinued, why) or restart it (current). Use a medication's id from list_medications (includePast for stopped ones). What you leave out stays; null clears an optional one; give at least one change. prescriberId and pharmacyId are ids from list_providers. A new schedule (schedule: as needed, scheduled by med time or clock time, or every few hours, as add_medication takes it) may change here, from now on; refills and Rx number change only in the app. Ask the member before calling.",
+  description: `Change a medication's details (name, strength, form, dose, directions, what it's for, type, start day, prescriber, pharmacy) or its status: stop it (completed or discontinued, with the day it stopped when known and, for discontinued, why) or restart it (current). Use a medication's id from list_medications (includePast for stopped ones). What you leave out stays; null clears an optional one; give at least one change. prescriberId and pharmacyId are ids from list_providers. A new schedule (schedule: as needed, scheduled by med time or clock time, every few hours or unknown, as add_medication takes it) may change here, from now on. A schedule is ${UNKNOWN_SCHEDULE_TEXT} Refills and Rx number change only in the app. Ask the member before calling.`,
   scope: "readWrite",
   input,
   annotations: OVERWRITE_ANNOTATIONS,

@@ -29,7 +29,8 @@ const NO_TAGS: readonly { id: string; name: string }[] = [];
  * it's taken; a stopped one also says how and when. Writers get Log on a
  * current one: a scheduled or interval medication opens the Dose sheet on it, over the
  * list (closing or saving it comes back to the list, search kept), an
- * as-needed one (its own schedule, or an as-needed Med time's) logs a dose now (asking first past its maximum, once
+ * as-needed one (its own schedule, or an as-needed Med time's) or one with an
+ * unknown schedule logs a dose now (asking first past its maximum, once
  * today's doses are known: `dueReady`). A stopped one has no Log. Its tags
  * show as `QuickTags` (two chips, then "+N"; × and Add tag for whoever may
  * tag it), above the card's stretched link.
@@ -58,9 +59,10 @@ export function MedicationListItem({
   const title = medicationTitle(medication);
   const { search } = useLocation();
 
-  // A medication in an as-needed Med time is as needed too.
-  const asNeeded = scheduleWithPasses(medication.schedule, passes).type === "asNeeded";
-  const log = !canLog ? null : asNeeded ? (
+  // A medication in an as-needed Med time is as needed too. Neither that nor an unknown schedule has a due
+  // dose for the Dose sheet to open on.
+  const { type } = scheduleWithPasses(medication.schedule, passes);
+  const log = !canLog ? null : type === "asNeeded" || type === "unknown" ? (
     dueReady && <AsNeededLogButton medication={medication} logging={logging} />
   ) : (
     <Button

@@ -11,6 +11,7 @@ export * from "./dto";
 export * from "./errors";
 export * from "./handler";
 export * from "./procedures";
+export * from "./marketing/pageCount";
 export * from "./marketing/publicForms";
 export * from "./router";
 export * from "./sync";

@@ -19,7 +19,7 @@ import {
 import { z } from "zod";
 import { linkTo, medicationPath } from "../links";
 import { defineTool, WRITE_ANNOTATIONS } from "../registry";
-import { scheduleInput, toStoredSchedule } from "./scheduleInput";
+import { scheduleInput, toStoredSchedule, UNKNOWN_SCHEDULE_TEXT } from "./scheduleInput";
 import { asMember } from "./shared";
 import { foldSearchText } from "@caretook/data/domain";
 
@@ -98,8 +98,7 @@ const textKey = (value: string | null | undefined) =>
 export const addMedication = defineTool({
   name: "add_medication",
   title: "Add a medication",
-  description:
-    "Add a medication to the care recipient's medication list: current by default, or a past one (status completed or discontinued, with stoppedOn when known and, for discontinued, stopReason; its schedule is the one it had). type and schedule are required: ask the member for them, never guess. A schedule is as needed (with an optional most a day and least hours between doses); scheduled, each slot either one of the group's med times by name (as todays_doses and dose_schedule name them) or a time of its own (HH:MM), where a med time may be at a clock time, every few hours or as needed, and one every few hours or as needed must be the only slot; or every few hours (interval: every 1 to 24 hours, counted from the due time or from when given, with when the next dose is due, now by default). prescriberId and pharmacyId are ids from list_providers. A current one already on the list with the same name and strength isn't added twice. Ask the member before calling.",
+  description: `Add a medication to the care recipient's medication list: current by default, or a past one (status completed or discontinued, with stoppedOn when known and, for discontinued, stopReason; its schedule is the one it had). type and schedule are required, never guessed: ask the member when the type isn't clear. A schedule is ${UNKNOWN_SCHEDULE_TEXT} Otherwise it's as needed (with an optional most a day and least hours between doses); scheduled, each slot either one of the group's med times by name (as todays_doses and dose_schedule name them) or a time of its own (HH:MM), where a med time may be at a clock time, every few hours or as needed, and one every few hours or as needed must be the only slot; or every few hours (interval: every 1 to 24 hours, counted from the due time or from when given, with when the next dose is due, now by default). prescriberId and pharmacyId are ids from list_providers. A current one already on the list with the same name and strength isn't added twice. Ask the member before calling.`,
   scope: "readWrite",
   input,
   annotations: WRITE_ANNOTATIONS,

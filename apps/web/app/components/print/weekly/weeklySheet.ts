@@ -19,14 +19,15 @@ import type { ScheduleChange, ScheduleHistory, SchedulePass } from "@caretook/da
 
 // The weekly bedside sheet's view model: one week in the recipient's zone, a
 // row per pass and medication with a box per day, a line per expected dose
-// for medications every few hours, then blank rows for as-needed medications.
+// for medications every few hours, then blank rows for as-needed medications and
+// those whose schedule is unknown.
 // Each day reads the schedule it had (`scheduleHistory`, from the group's
 // change entries), so a change mid-week prints the old lines before it and
 // the new ones from it on. Pure: no React or database here; web:unit tests it,
 // and the print page renders it from the device's local copy (so it works
 // offline). Imports are relative so web:unit can load it without Vite.
 
-/** Blank rows each as-needed medication gets, with room for the time and initials. */
+/** Blank rows each as-needed or unknown-schedule medication gets, with room for the time and initials. */
 export const AS_NEEDED_LINES = 2;
 
 /**
@@ -129,6 +130,8 @@ export type WeeklySheet = {
   /** The "Every few hours" group's medications, by name. */
   intervals: WeeklyIntervalRow[];
   asNeeded: WeeklyAsNeeded[];
+  /** Medications whose schedule is unknown, with blank rows as an as-needed one; no limit. */
+  unknown: WeeklyAsNeeded[];
   /** This week (its Monday in the recipient's zone). */
   thisWeekStart: string;
 };
@@ -298,7 +301,8 @@ const intervalRows = (
  *   rule's first dose on), with their times; from when given, as many lines a
  *   day as the interval fits in 24 hours, from the first dose's day, the
  *   times left blank;
- * - each as-needed medication, by name, with `AS_NEEDED_LINES` blank rows.
+ * - each as-needed medication, by name, with `AS_NEEDED_LINES` blank rows;
+ * - each medication of unknown schedule, likewise.
  *
  * Stopped and deleted medications are left out, and a slot in a pass this
  * device doesn't know. `words` is the language it's written in (English
@@ -411,20 +415,20 @@ export const weeklySheet = ({
   const rank = new Map(live.map((m, i) => [m.id, i]));
   const intervals = intervalRows(live, days, zone, histories, passes, changes, words);
 
-  const asNeeded: WeeklyAsNeeded[] = live.flatMap((m) =>
+  const blankRows = (m: WeeklyMedicationInput, limit: string | null): WeeklyAsNeeded => ({
+    medicationId: m.id,
+    title: medicationTitle(m),
+    form: m.form ? labelWords({ medicationForm }, m.form, words) : null,
+    amount: blank(m.dose),
+    limit,
+    lines: AS_NEEDED_LINES,
+  });
+  const asNeeded = live.flatMap((m) =>
     m.schedule.type === "asNeeded"
-      ? [
-          {
-            medicationId: m.id,
-            title: medicationTitle(m),
-            form: m.form ? labelWords({ medicationForm }, m.form, words) : null,
-            amount: blank(m.dose),
-            limit: asNeededLimit(m.schedule.maxPerDay, m.schedule.minMinutes, words),
-            lines: AS_NEEDED_LINES,
-          },
-        ]
+      ? [blankRows(m, asNeededLimit(m.schedule.maxPerDay, m.schedule.minMinutes, words))]
       : [],
   );
+  const unknown = live.filter((m) => m.schedule.type === "unknown").map((m) => blankRows(m, null));
 
   return {
     recipient: header.recipient,
@@ -442,6 +446,7 @@ export const weeklySheet = ({
       })),
     intervals,
     asNeeded,
+    unknown,
     thisWeekStart: thisWeek,
   };
 };
