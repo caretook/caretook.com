@@ -104,7 +104,7 @@ describe("handlePageCount", () => {
       "example.com:443",
       "example.com.",
       "a..example.com",
-      `${"a.".repeat(121)}example.com`,
+      `${"a.".repeat(122)}example.com`,
       "192.0.2.1",
       "127.1",
       "0x7f.0x1",
