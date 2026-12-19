@@ -59,6 +59,13 @@ describe("the arrival in the address", () => {
     expect(withArrival("?arrived=example.net&a=1", "unknown")).toBe("?a=1&arrived=unknown");
   });
 
+  it.each(["Foo", "other", "192.0.2.7", "bad_name.example.org"])(
+    "says unknown for %j, which the call refuses",
+    (value) => {
+      expect(takeArrival(`?arrived=${value}&a=1`)).toEqual({ source: "unknown", search: "?a=1" });
+    },
+  );
+
   it("leaves a query without one as it is", () => {
     expect(takeArrival("?arrivedAt=1")).toEqual({ source: null, search: "?arrivedAt=1" });
   });

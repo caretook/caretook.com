@@ -5,7 +5,7 @@ import type { RateLimiter } from "../rateLimit";
 import { clientIpKey, clientIpOf } from "@caretook/auth";
 import { isError, logError, pageCountService } from "@caretook/data";
 import { isDemoEnv } from "@caretook/data/deployedEnvs";
-import { PAGE_SOURCE } from "@caretook/data/domain";
+import { isSentSource } from "@caretook/data/pageSources";
 import { z } from "zod";
 import { createRateLimiter, memoryStore } from "../rateLimit";
 
@@ -19,11 +19,6 @@ export const PAGE_COUNT_LIMIT = 60;
 const MINUTE_MS = 60_000;
 
 const MAX_BODY_BYTES = 1024;
-const MAX_HOST_LENGTH = 253;
-
-// Lowercase labels joined by dots, the last one starting with a letter, so an
-// IP address in any of its spellings is no host name.
-const HOST_NAME = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 const BOT_BROWSER = /bot|crawl|spider|slurp|headless|lighthouse/i;
 
 // `memoryStore` by name, never `defaultStore`: in production that one is
@@ -45,11 +40,6 @@ export type PageCountOptions = {
 };
 
 const answer = (status: number) => new Response(null, { status, headers: { "cache-control": "no-store" } });
-
-const isSource = (source: string) =>
-  source === PAGE_SOURCE.none ||
-  source === PAGE_SOURCE.unknown ||
-  (source.length <= MAX_HOST_LENGTH && HOST_NAME.test(source));
 
 /** The body as `{ path, source }`, or null for anything else. */
 const readBody = async (request: Request) => {
@@ -77,7 +67,7 @@ export const handlePageCount = async (
 
   const body = await readBody(request);
   const page = body && pageAt(body.path);
-  if (!body || !page || !isSource(body.source)) return answer(400);
+  if (!body || !page || !isSentSource(body.source)) return answer(400);
 
   const browser = request.headers.get("user-agent");
   if (!browser || BOT_BROWSER.test(browser)) return answer(204);

@@ -301,9 +301,11 @@ test.describe("page views", () => {
   const removeSite = () => psql(`DELETE FROM page_view_count WHERE source = '${SITE}'`);
   /** Takes back one view of the FAQ, whose row may hold others' views too. */
   const removeFaqView = () => {
-    const row = `page = 'faq' AND language = 'es' AND source = 'none' AND day = (SELECT max(day) FROM page_view_count WHERE page = 'faq' AND language = 'es' AND source = 'none')`;
-    psql(`DELETE FROM page_view_count WHERE ${row} AND views = 1;`);
-    psql(`UPDATE page_view_count SET views = views - 1 WHERE ${row};`);
+    const rows = `page = 'faq' AND language = 'es' AND source = 'none'`;
+    // The day is read once: after the DELETE, the latest day would be an earlier one.
+    const day = psql(`SELECT max(day) FROM page_view_count WHERE ${rows}`).trim();
+    psql(`DELETE FROM page_view_count WHERE ${rows} AND day = '${day}' AND views = 1;
+      UPDATE page_view_count SET views = views - 1 WHERE ${rows} AND day = '${day}';`);
   };
   let faqCounted = false;
   test.beforeAll(removeSite);
