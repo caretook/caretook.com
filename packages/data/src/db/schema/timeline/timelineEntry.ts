@@ -2,6 +2,7 @@ import type { InferInsertModel, InferSelectModel } from "drizzle-orm";
 import type { ProtectedField } from "../core/columns";
 import type { DoseDetails, MedicationChangeDetails, PassMovedDetails } from "../medications/medication";
 import type { ConditionChangeDetails } from "../profiles/conditionChange";
+import type { LabResultsDetails } from "./labValues";
 import type { NutritionDetails } from "./nutrition";
 import type { VitalDetails } from "./vitals";
 
@@ -31,6 +32,7 @@ import { doseDetailsZSchema, medicationChangeEntryDetailsZSchema } from "../medi
 import { conditionChangeDetailsZSchema } from "../profiles/conditionChange";
 import { timeZoneZSchema } from "../core/timeZone";
 import { symptomTypeSchema } from "./symptomType";
+import { labResultsDetailsZSchema } from "./labValues";
 import { nutritionDetailsZSchema } from "./nutrition";
 import { vitalDetailsZSchema } from "./vitals";
 
@@ -51,7 +53,7 @@ export type TimelineEntryKind = (typeof TIMELINE_ENTRY_KINDS)[number];
  * Kind-specific fields: a symptom's name and severity, a vital's readings,
  * a dose's medication and status, a medication change's what and why
  * (see medication.ts), a condition change's what (see conditionChange.ts),
- * a food or a drink (see nutrition.ts).
+ * a food or a drink (see nutrition.ts), a lab report's values (see labValues.ts).
  */
 export type SymptomDetails = { name: string; severity?: number | null };
 export type TimelineEntryDetails =
@@ -61,7 +63,8 @@ export type TimelineEntryDetails =
   | MedicationChangeDetails
   | PassMovedDetails
   | ConditionChangeDetails
-  | NutritionDetails;
+  | NutritionDetails
+  | LabResultsDetails;
 
 export const isSymptomDetails = (d: TimelineEntryDetails | null | undefined): d is SymptomDetails =>
   !!d && "name" in d;
@@ -341,7 +344,7 @@ const noText = z.null({ error: "It has no body: a dose's note is in its details"
 /**
  * The content of an entry, by kind: notes, events and lab results have no
  * body (their text is their live document); an event's title is required, a
- * note's and lab results' optional. A symptom needs a name, vitals at least one reading, a dose and
+ * note's and lab results' optional, as are lab results' values. A symptom needs a name, vitals at least one reading, a dose and
  * a medication change their medication. Used on create, and on update
  * against the merged row.
  */
@@ -397,7 +400,7 @@ export const timelineEntryContentZSchema = z.discriminatedUnion("kind", [
       ...labResultsScheduling,
       kind: z.literal("labResults"),
       body: noBody,
-      details: noDetails,
+      details: labResultsDetailsZSchema.nullish(),
     })
     .superRefine(checkScheduling),
 ]);
@@ -428,7 +431,13 @@ export const timelineEntryUpdateZSchema = z.strictObject({
   timeZone: timeZone.optional(),
   // Checked against the entry's kind once merged with the stored row.
   details: z
-    .union([symptomDetailsZSchema, vitalDetailsZSchema, doseDetailsZSchema, nutritionDetailsZSchema])
+    .union([
+      symptomDetailsZSchema,
+      vitalDetailsZSchema,
+      doseDetailsZSchema,
+      nutritionDetailsZSchema,
+      labResultsDetailsZSchema,
+    ])
     .nullish(),
   // Appointment fields, also checked against the kind once merged.
   allDay: z.boolean().optional(),
