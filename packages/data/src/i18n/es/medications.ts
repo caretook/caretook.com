@@ -162,6 +162,7 @@ export default {
       note: "Nota",
       completedOn: "Se terminó el",
       stoppedOn: "Se suspendió el",
+      stopDayHint: "Déjalo vacío si no sabes la fecha.",
       restart: "Reanudar",
       delete: "Eliminar",
       deleteLong: "Eliminar medicamento",
