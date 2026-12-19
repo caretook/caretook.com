@@ -52,5 +52,6 @@ From `CALL_LIMITS` (`callLimits.ts`). Tests fail on a call missing, unlimited or
 - `oauth2/register`: · 600/min, BA 5/min; `authorize` `token` `introspect` `revoke`: · BA 30, 20, 100, 30/min
 - other `/api/auth/*`: · BA 100/10 s (`verify-email`: · 5/h an address); any request with a session: · · 300/min a session
 - `/mcp`: · 600/min · 60/min a grant; `/api/v1/*`: · 6,000/min · 120/min a person and app (`v1/limits.ts`; invites also `inviteEmail`); `/api/calendar/:file`: · 60/min · 30/min a token; `/api/google/connect` `callback`, `/connect`, `/accounts/*/continue` `groups`: 300/min · 6,000/min; `/admin/*`: its procedures' 300/min
+- `/api/page-count`: · 60/min, in this server's memory (no address written)
 - `/api/cron/*`: `CRON_SECRET`; `/api/waitlist/demo`: `DEMO_WAITLIST_SECRET`; `/api/webhooks/resend`: Svix's signature
 - None: `/api/reminders/unsubscribe/:token` (signed token), `/.well-known/*` (static), `/accounts/:slug/logo` (cached a day), `/dev/*` (404)
