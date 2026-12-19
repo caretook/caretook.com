@@ -7,6 +7,7 @@ import { MedicationCard } from "~/components/medications";
 import { QuickTags } from "~/components/tags";
 import { Button, Message } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
+import { keepUnits } from "~/lib/core/keepUnits";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { SHEET_LINK_STATE } from "~/lib/timeline/timelineSheet";
@@ -86,7 +87,7 @@ export function MedicationListItem({
       notes={logging.error && <Message tone="error">{logging.error}</Message>}
     >
       <p className="text-muted text-sm" data-medication-summary>
-        {medicationSummaryLine(medication, passes, words)}
+        {keepUnits(medicationSummaryLine(medication, passes, words))}
       </p>
       {medication.reason && (
         <p className="text-muted text-sm" data-medication-reason>
