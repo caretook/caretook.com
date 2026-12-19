@@ -1,14 +1,9 @@
-import type {
-  MedicationPassContentInput,
-  MedicationSchedule,
-  PassLike,
-  PassTiming,
-} from "@caretook/data/schema";
+import type { MedicationPassContentInput, MedicationSchedule, PassTiming } from "@caretook/data/schema";
 import type { ActionResult, Refusal } from "../core/api";
 import type { SyncDb } from "../sync/index";
-import type { DeviceRow } from "../sync/schema";
 import type { LocalMedication, MedicationRow, PendingPass, RecipientRow, SyncTx } from "./medications.sync";
 import type { LocalQuery } from "../timeline/timeline.sync";
+import type { LocalPass, NewPassInput, PassRow } from "./passRows.sync";
 
 import {
   canAddPass,
@@ -17,9 +12,7 @@ import {
   medicationPassContentZSchema,
   medicationsInPass,
   medicationUpdateZSchema,
-  nextSortOrder,
   normalizeSchedule,
-  PASS_NAME_TAKEN_ISSUE,
   passMoved,
   passMovedId,
   passNameTaken,
@@ -28,7 +21,6 @@ import {
   passTimingZSchema,
   sameSchedule,
   scheduleHasPass,
-  sortPasses,
   TOO_MANY_PASSES_MESSAGE,
   withoutPass,
 } from "@caretook/data/schema";
@@ -37,11 +29,11 @@ import { eq, sql } from "drizzle-orm";
 import { useMemo } from "react";
 import { useLiveQuery } from "../sync/index";
 import { planMedicationUpdate, recipientQuery, toMedications } from "./medications.sync";
-import { toPassTiming } from "./passTiming";
+import { nameTaken, newPassRow, passesQuery, timingText, toPass, toPasses } from "./passRows.sync";
 import { medicationPasses, medications, timelineEntries } from "../sync/schema";
 import { refuse, invalid } from "../core/api";
 import { changedColumns } from "../core/changedColumns";
-import { canWrite, forbidden, fromLocalTimestamp, nowTimestamp, readRows } from "../timeline/timeline.sync";
+import { canWrite, forbidden, nowTimestamp, readRows } from "../timeline/timeline.sync";
 
 // The group's medication passes (Morning, Evening…) on this device: local
 // queries for `useLiveQuery` and loaders, and local writes that check the
@@ -57,51 +49,21 @@ import { canWrite, forbidden, fromLocalTimestamp, nowTimestamp, readRows } from 
 // - its Undo (`restorePass`) brings the pass back with the schedules the
 //   delete replaced in its upload's metadata, and puts them back here where
 //   nothing changed them since, flagged the same way.
+// A pass's rows, and a new one's, are passRows.sync.ts's, which the
+// medication's own save shares.
 
-export type PassRow = DeviceRow<typeof medicationPasses>;
-
-export type LocalPass = PassLike & {
-  timing: PassTiming;
-  groupId: string;
-  recipientId: string;
-  /** ISO 8601, or null. A deleted pass still gives schedules naming it their time. */
-  deletedAt: string | null;
-};
-
-/**
- * A local row as a pass, or null for a half-synced one. A deleted pass's
- * name is empty (a delete scrubs it) but it stays: schedules
- * and missed doses still read its time. Screens name it with `passLabel`.
- */
-export const toPass = (row: PassRow): LocalPass | null => {
-  if (!row.group_id || !row.time || (!row.name && !row.deleted_at)) return null;
-  return {
-    id: row.id,
-    groupId: row.group_id,
-    recipientId: row.recipient_id ?? "",
-    name: row.name ?? "",
-    time: row.time,
-    timing: toPassTiming(row.timing),
-    sortOrder: row.sort_order ?? 0,
-    deletedAt: row.deleted_at ? fromLocalTimestamp(row.deleted_at) : null,
-  };
-};
-
-/** Rows as passes in the day's order (`sortPasses`). */
-export const toPasses = (rows: PassRow[]) =>
-  sortPasses(rows.map(toPass).filter((p): p is LocalPass => p !== null));
+export {
+  passesQuery,
+  toPass,
+  toPasses,
+  type LocalPass,
+  type NewPassInput,
+  type PassRow,
+} from "./passRows.sync";
 
 // ---------------------------------------------------------------------------
 // Queries
 // ---------------------------------------------------------------------------
-
-/** A group's passes, live ones unless `includeDeleted` (schedules naming a deleted pass need its time). */
-export const passesQuery = (groupId: string, { includeDeleted = false } = {}): LocalQuery => ({
-  sql: `SELECT * FROM medication_pass
-        WHERE group_id = ? ${includeDeleted ? "" : "AND deleted_at IS NULL"}
-        ORDER BY time, name COLLATE NOCASE, id`,
-  params: [groupId],
-});
 
 /** One pass, deleted or not. */
 export const passQuery = (id: string): LocalQuery => ({
@@ -142,7 +104,6 @@ export function useSchedulePasses(groupId: string, initial: PassRow[] = NO_PASS_
 
 export type PassWriteResult = { ok: true; id: string } | Refusal;
 
-const nameTaken = refuse(PASS_NAME_TAKEN_ISSUE.message, [{ ...PASS_NAME_TAKEN_ISSUE }]);
 const passMissing = refuse("That med time is gone. It may have been deleted.");
 
 const groupPasses = async (db: SyncDb, groupId: string) =>
@@ -156,17 +117,7 @@ const livePass = async (db: SyncDb, id: string): Promise<LivePass | null> => {
   return row && pass && !pass.deletedAt ? { row, pass } : null;
 };
 
-/** A timing as its column holds it: JSON text, or null at a clock time. */
-const timingText = (timing: PassTiming | undefined) => (timing ? JSON.stringify(timing) : null);
-
 const sameTiming = (a: PassTiming, b: PassTiming) => (a && b ? sameSchedule(a, b) : !a && !b);
-
-/**
- * What a new pass is made of: a name, and a time, an interval (whose `time` is
- * its first dose's) or as needed (with its typed time).
- */
-export type NewPassInput = Pick<MedicationPassContentInput, "name" | "timing"> &
-  Partial<Pick<MedicationPassContentInput, "time">>;
 
 /**
  * An interval's clock time: its first dose's, in the recipient's zone. Any
@@ -192,30 +143,20 @@ export const createPass = async (
     input.timing?.type === "interval"
       ? firstDoseTime(input.timing, recipient.time_zone ?? "UTC")
       : input.time;
-  const parsed = medicationPassContentZSchema.safeParse({
-    ...input,
-    time,
-    sortOrder: nextSortOrder(passes),
-  });
-  if (!parsed.success) return invalid("The med time is invalid", parsed.error);
-  if (passNameTaken(passes, parsed.data.name)) return nameTaken;
-  if (!canAddPass(passes)) return refuse(TOO_MANY_PASSES_MESSAGE);
-
-  const id = crypto.randomUUID();
-  const now = nowTimestamp();
-  await db.drizzle.insert(medicationPasses).values({
-    id,
-    groupId,
-    recipientId: recipient.id,
-    ...parsed.data,
-    timing: timingText(parsed.data.timing),
-    deletedAt: null,
-    createdAt: now,
-    updatedAt: now,
-    createdBy: db.userId,
-    updatedBy: db.userId,
-  });
-  return { ok: true, id };
+  const row = newPassRow(
+    passes,
+    { ...input, time },
+    {
+      id: crypto.randomUUID(),
+      now: nowTimestamp(),
+      groupId,
+      recipientId: recipient.id,
+      userId: db.userId,
+    },
+  );
+  if ("ok" in row) return row;
+  await db.drizzle.insert(medicationPasses).values(row);
+  return { ok: true, id: row.id };
 };
 
 /**
