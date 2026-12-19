@@ -63,7 +63,7 @@ export function MedicationHeading({
         <Link
           to={appUrls.medication(groupId, medication.id)}
           state={linkState}
-          className="link link-hover relative z-10"
+          className="link link-hover"
           data-medication={medication.id}
         >
           {shown}

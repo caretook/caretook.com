@@ -169,10 +169,13 @@ describe("a pass log", () => {
       url: DOSE_URL,
       fixtures: [LOG_PASS, QA, QB, QC, QD, DA, noted, DC],
     });
-    const stored = () =>
-      device.query<{ id: string; details: string }>(
-        "SELECT id, details FROM timeline_entry WHERE kind = 'dose' ORDER BY id",
-      );
+    // Parsed: a save may write the same details with its keys in another order.
+    const stored = async () =>
+      (
+        await device.query<{ id: string; details: string }>(
+          "SELECT id, details FROM timeline_entry WHERE kind = 'dose' ORDER BY id",
+        )
+      ).map(({ id, details }) => ({ id, details: JSON.parse(details) as unknown }));
     const before = await stored();
     await openSheet(device);
     const dose = (id: string) => FORM()!.querySelector<HTMLElement>(`[data-pass-dose="${id}"]`)!;

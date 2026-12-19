@@ -227,15 +227,6 @@ describe("on the timeline", () => {
     expect(SHEET()).toBeNull();
   });
 
-  test("a tap on a dose's name, search mark and all, opens its sheet", async () => {
-    const device = await open({ query: "?kind=dose&q=lisinopril" });
-    await expect
-      .poll(() => rowWith("Given 1 tablet")?.querySelector("[data-medication-entry] mark")?.textContent)
-      .toBe("Lisinopril");
-    await tapAt(() => rowWith("Given 1 tablet")?.querySelector("[data-medication-entry] span"));
-    await expect.poll(() => device.location()).toContain("/edit?");
-  });
-
   test("a pass's retime is one line naming no medication; a schedule edit's row names the pass and the amount", async () => {
     const device = await open({
       query: "?kind=medicationChange",
@@ -381,14 +372,18 @@ describe("the Dose sheet", () => {
     );
   });
 
-  test("a dose opens its edit sheet with the medication fixed; Skipped saves; its ⋯ has Edit, Copy link and Delete, and Delete removes it", async () => {
+  test("a tap on a dose's name, marked by a search, opens its edit sheet with the medication fixed; Skipped saves; its ⋯ has Edit, Copy link and Delete, and Delete removes it", async () => {
     const dose = fx.dose({
       medicationId: IBUPROFEN.id,
       amount: "2 tablets",
       occurredAt: at(new Date(Date.now() - 600_000)),
     });
-    const device = await open({ query: "?kind=dose", fixtures: [withIbuprofen(), dose] });
-    await tapAt(() => rowWith(LABEL)?.querySelector('a[aria-label^="Edit "]'));
+    const device = await open({
+      query: "?kind=dose&q=ibuprofen",
+      fixtures: [withIbuprofen(), dose],
+      search: true,
+    });
+    await tapAt(() => rowWith(LABEL)?.querySelector("[data-medication-entry] mark"));
     await expect
       .poll(() => SHEET()?.querySelector("[data-dose-medication]")?.textContent?.trim())
       .toBe(LABEL);
