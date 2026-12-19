@@ -7,7 +7,7 @@ import { UserPlus } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { useFetcher, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import { LanguagePicker } from "~/components/i18n/LanguagePicker";
-import { Button, CheckField, Field, Message, Notice, Sheet } from "~/components/ui";
+import { Button, CheckField, Field, Message, Notice, Sheet, useHelp } from "~/components/ui";
 import { fromInviteNudge, retireNudge } from "~/lib/app-shell/retireNudge";
 import { useInSetupFlow } from "~/lib/app-shell/setupFlow";
 import { INVITE_PARAM } from "~/lib/care-groups/urls";
@@ -16,7 +16,7 @@ import { useLanguage, useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { FOR_USER_FIELD } from "./forUser";
 import { emailInviteRoles } from "./invites";
-import { RoleHelp } from "./RoleHelp";
+import { RoleHelpButton, RoleHelpPanel } from "./RoleHelp";
 import { RoleOptions } from "./RoleOptions";
 import { roleAbout } from "./roleText";
 
@@ -78,6 +78,7 @@ export function InviteButton({
   const words = useWords();
   const roles = emailInviteRoles(myRole);
   const [open, setOpen] = useState(false);
+  const roleHelp = useHelp();
   const [role, setRole] = useState("caretaker");
   const mine = useLanguage();
   const [language, setLanguage] = useState<Language>(mine);
@@ -150,6 +151,7 @@ export function InviteButton({
           isOpen
           onOpenChange={(next) => {
             setOpen(next);
+            if (!next) roleHelp.close();
             // A discarded role or language doesn't come back with the next open.
             if (!next) {
               setRole("caretaker");
@@ -165,22 +167,25 @@ export function InviteButton({
             <Field kind="input" label={t("invite.email")} error={issue("email")}>
               {(control) => <input {...control} type="email" name="email" autoComplete="off" required />}
             </Field>
-            <div className="relative">
-              {/* Beside the label: the label is short, so the link fits on its line. */}
-              <RoleHelp className="absolute end-0 top-1.5" />
-              <Field kind="select" label={t("roleField")} help={roleAbout(role, words)} error={issue("role")}>
-                {(control) => (
-                  <select
-                    {...control}
-                    name="role"
-                    value={role}
-                    onChange={(event) => setRole(event.target.value)}
-                  >
-                    <RoleOptions roles={roles} />
-                  </select>
-                )}
-              </Field>
-            </div>
+            <Field
+              kind="select"
+              label={t("roleField")}
+              labelAside={<RoleHelpButton help={roleHelp} />}
+              help={roleAbout(role, words)}
+              error={issue("role")}
+            >
+              {(control) => (
+                <select
+                  {...control}
+                  name="role"
+                  value={role}
+                  onChange={(event) => setRole(event.target.value)}
+                >
+                  <RoleOptions roles={roles} />
+                </select>
+              )}
+            </Field>
+            <RoleHelpPanel help={roleHelp} />
             <div data-invite-language="">
               <span id={languageLabel} className="fieldset-legend">
                 {t("invite.language")}

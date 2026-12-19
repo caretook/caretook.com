@@ -483,44 +483,39 @@ describe("the invite sheets ask before losing changes (B-603)", () => {
 });
 
 describe("What can each role do? (B-677)", () => {
-  // The sheet's own link (owners also have one above the members list).
+  // The sheet's own ? (owners also have one above the members list).
   const help = () => getByCss("form [data-role-help]");
-  const guide = () => page.getByRole("dialog", { name: "What can each role do?" });
-  const guideOpen = () => document.querySelector("dialog[data-role-guide]")?.hasAttribute("open");
+  const panel = () => document.querySelector<HTMLElement>("form [data-role-guide]");
 
-  /** The link beside Role opens every role with its description, what it sees and what it changes. */
-  const opensEveryRole = async () => {
+  /** The ? beside Role shows every role in the sheet, with no dialog; a second press hides them. */
+  const unfoldsEveryRole = async () => {
     await userEvent.click(help());
-    await expect.element(guide()).toBeVisible();
+    await expect.element(help()).toHaveAttribute("aria-expanded", "true");
     for (const role of GROUP_ROLES) {
-      const entry = getByCss(`[data-role-guide-role="${role.name}"]`, { within: guide() });
+      const entry = getByCss(`form [data-role-guide-role="${role.name}"]`);
       await expect.element(entry.getByText(role.label, { exact: true })).toBeVisible();
       await expect.element(entry.getByText(role.description, { exact: true })).toBeVisible();
       expect(entry.element().textContent).toContain(`Sees: ${role.sees}`);
       expect(entry.element().textContent).toContain(`Changes: ${role.changes}`);
     }
+    // The sheet is the only dialog.
+    expect(document.querySelectorAll("dialog[open]")).toHaveLength(1);
+    await userEvent.click(help());
+    await expect.element(help()).toHaveAttribute("aria-expanded", "false");
+    await expect.poll(() => panel()?.checkVisibility({ visibilityProperty: true })).toBe(false);
   };
 
-  test("beside Role, it opens over the sheet: Done (Invite by email) and Escape (Create a link) close only the dialog, returning focus, the sheet still open", async () => {
+  test("beside Role in both invite sheets, the ? shows every role in place; the untouched sheet closes without asking", async () => {
     await open();
     await userEvent.click(inviteButton());
-    // Beside the label: in the role field, just before it.
-    expect(sheet()?.querySelector('[data-role-help] ~ fieldset select[name="role"]')).not.toBeNull();
-    await opensEveryRole();
-    await userEvent.click(guide().getByRole("button", { name: "Done" }));
-    await expect.poll(guideOpen).toBe(false);
-    await expect.element(help()).toHaveFocus();
-    expect(sheet()).not.toBeNull();
+    await unfoldsEveryRole();
     await close();
     await expect.poll(sheet).toBeNull();
 
     await userEvent.click(page.getByRole("button", { name: "Create a link" }));
-    await opensEveryRole();
-    await userEvent.keyboard("{Escape}");
-    await expect.poll(guideOpen).toBe(false);
-    await expect.element(help()).toHaveFocus();
-    expect(document.querySelector("[data-link-sheet]")).not.toBeNull();
-    // Nothing changed in the form, so closing the sheet still asks nothing.
+    await unfoldsEveryRole();
+    await close();
+    await expect.poll(() => document.querySelector("[data-link-sheet]")).toBeNull();
     expect(document.querySelector("dialog[open]")).toBeNull();
   });
 });
