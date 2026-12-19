@@ -85,13 +85,9 @@ describe("adding", () => {
     expect(await severityOf(device, "Fictional rash")).toBeNull();
   });
 
-  test("a screen reader hears the scale's help line with it", async () => {
+  test("a screen reader hears the scale's help line with it; arrow keys move the choice, and a chosen number makes closing ask first", async () => {
     await openAdd();
     await expect.element(scale()).toHaveAccessibleDescription("0 means none · 10 means the worst");
-  });
-
-  test("arrow keys move the choice, and a chosen number makes closing ask first", async () => {
-    await openAdd();
     await userEvent.click(number(5));
     await userEvent.keyboard("{ArrowRight}");
     await expect.element(number(6)).toBeChecked();

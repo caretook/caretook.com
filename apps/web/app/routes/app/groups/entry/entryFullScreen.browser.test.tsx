@@ -1,6 +1,8 @@
-import { describe, expect, test } from "vitest";
+import { beforeEach, describe, expect, test } from "vitest";
 import { userEvent } from "vitest/browser";
 import { found, waitUntil } from "../../../../../test/found";
+import { shortHold } from "../../../../../test/holdTimers";
+import { TITLE_COPY_PAUSE_MS } from "./useLiveEntry";
 import { renderWithDevice } from "../../../../../test/device";
 import { at, fx, hoursAgo, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
 import * as entryRoute from "./route";
@@ -40,6 +42,9 @@ const SAM = fx.person({ name: "Sam Okafor", role: "caretaker" });
 /** The signed-in person's membership, as a role change would sync it. */
 const me = (role: "caretaker" | "viewer") => fx.member({ id: "me-in-group", userId: TEST_USER.id, role });
 const note = () => fx.note({ title: "Night shift", text: "Slept well", occurredAt: hoursAgo(3) });
+
+// The title's pause, shortened: these tests wait it out and say nothing of its length.
+beforeEach(() => shortHold(TITLE_COPY_PAUSE_MS));
 
 describe("full screen", () => {
   test("the button opens the same editor full screen; typing there shows on return; Escape closes it, focus on the button", async () => {

@@ -71,6 +71,13 @@ const type = async (line: string, kinds: readonly string[]) => {
   );
 };
 
+/** The sheet opened again on the same page. */
+const reopen = async () => {
+  await userEvent.click(jotButton());
+  await expect.element(sheet()).toBeVisible();
+  await found(BOX);
+};
+
 const submit = async () => {
   await waitUntil(() => SUBMIT() && !SUBMIT()!.disabled, "Save");
   await userEvent.click(SUBMIT_BUTTON());
@@ -123,17 +130,16 @@ describe("Jot's usage events", () => {
     holdsNone("pharmacy", "bp");
   });
 
-  test("two parts of one kind track that kind once", async () => {
+  test("two parts of one kind track that kind once; a card's kind changed by hand saves with kindChanged; a line read only as a note saves with noteFallback", async () => {
     await open();
     await type("bp 120/80, bp 118/76", ["vital", "vital"]);
     await submit();
     await expect
       .poll(() => named("jot.saved").map(([, fields]) => fields))
       .toEqual([expect.objectContaining({ parts: "two", kinds: ["vital"], kindChanged: false })]);
-  });
+    await waitUntil(() => !sheetOpen(), "the sheet to close");
 
-  test("a card's kind changed by hand saves with kindChanged", async () => {
-    await open();
+    await reopen();
     await type("bp 120/80, t: call the pharmacy", ["vital", "todo"]);
     const second = CARDS()[1]!;
     const other = [...second.querySelectorAll<HTMLButtonElement>("button")].find((b) =>
@@ -144,17 +150,16 @@ describe("Jot's usage events", () => {
     await waitUntil(() => CARDS()[1]?.dataset.quickCard !== "todo", "the card's new kind");
     await submit();
     await expect
-      .poll(() => named("jot.saved").map(([, fields]) => fields))
-      .toEqual([expect.objectContaining({ kindChanged: true })]);
-  });
+      .poll(() => named("jot.saved").map(([, fields]) => fields)[1])
+      .toEqual(expect.objectContaining({ kindChanged: true }));
+    await waitUntil(() => !sheetOpen(), "the sheet to close");
 
-  test("a line read only as a note saves with noteFallback", async () => {
-    await open();
+    await reopen();
     await type("the garden looked lovely", ["note"]);
     await submit();
     await expect
-      .poll(() => named("jot.saved").map(([, fields]) => fields))
-      .toEqual([expect.objectContaining({ mode: "parsed", kinds: ["note"], noteFallback: true })]);
+      .poll(() => named("jot.saved").map(([, fields]) => fields)[2])
+      .toEqual(expect.objectContaining({ mode: "parsed", kinds: ["note"], noteFallback: true }));
     holdsNone("garden");
   });
 
@@ -255,14 +260,11 @@ describe("Jot's usage events", () => {
     expect(tracked().map(([name]) => name)).toEqual(["jot.editOpened"]);
   });
 
-  test("closing the sheet empty tracks nothing", async () => {
+  test("closing the sheet empty tracks nothing; a go-to line tracks jot.command and nothing else", async () => {
     await open();
     await escape();
     expect(tracked()).toEqual([]);
-  });
-
-  test("a go-to line tracks jot.command and nothing else", async () => {
-    await open();
+    await reopen();
     await type("go to medications", []);
     await waitUntil(() => document.querySelector("[data-quick-command]"), "the command card");
     await submit();

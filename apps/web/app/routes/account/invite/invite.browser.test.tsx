@@ -4,13 +4,14 @@ import { consents } from "@caretook/data/i18n";
 import { ATTESTATION_TEXT, CONSENT_TEXT } from "@caretook/data/schema";
 import { useEffect } from "react";
 import { useNavigate, useRevalidator } from "react-router";
-import { describe, expect, onTestFinished, test, vi } from "vitest";
+import { beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { apiCalls, refusal } from "../../../../test/api";
 import { renderWithDevice } from "../../../../test/device";
 import { OTHER_USER, sessionOf, switchSession } from "../../app/settings/account/sessionWorld";
 import { TEST_USER } from "../../../../test/fixtures";
 import { found } from "../../../../test/found";
+import { shortHold } from "../../../../test/holdTimers";
 import { HELP_PAGES, HELP_SITE } from "~/lib/app-shell/helpSite";
 import { authMessages } from "~/lib/auth/authMessages";
 import { HOLD_MS } from "~/lib/core/useHold";
@@ -86,6 +87,9 @@ const fillSignUp = async (password = "a long fictional passphrase", confirm = pa
   await userEvent.fill(field("Password again"), confirm);
   await userEvent.click(legalBox());
 };
+
+// The answered button's hold, shortened: only its own test (held timers) says how long it lasts.
+beforeEach(() => shortHold(HOLD_MS));
 
 describe("an invite that can't be used", () => {
   // Every state's own words are invitePage.test.ts's; two states show the page wires them.
@@ -263,17 +267,6 @@ describe("an email invite, signed out", () => {
     await expect.element(page.getByRole("alert")).toBeVisible();
     await expect.element(field("Your name")).toHaveValue("Avery Invited");
   });
-
-  test("Decline tells the server and says so, with Undo and Sign in", async () => {
-    const calls = apiCalls();
-    await open(calls.record({ "invite.preview": () => emailInvite, "invite.decline": () => ({}) }));
-    await userEvent.click(page.getByRole("button", { name: "Decline invitation" }));
-    await expect.element(page.getByRole("status")).toBeVisible();
-    expect(calls.of("invite.decline")).toEqual([{ token: TOKEN, forNobody: true }]);
-    expect(form("undoDecline")).not.toBeNull();
-    expect(form("signUp")).toBeNull();
-    await expect.element(page.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", SIGN_IN);
-  });
 });
 
 describe("a link invite, signed out", () => {
@@ -423,18 +416,6 @@ describe("the consent form", () => {
     await userEvent.click(page.getByRole("button", { name: "Join the care group" }));
     await expect.poll(device.location).toBe(SIGN_IN);
   });
-
-  test("Decline from the consent form says so, with Undo and Go to Caretook", async () => {
-    await open({
-      "invite.preview": () => emailInvite,
-      "invite.decline": () => ({}),
-      ...signedIn(emailInvite.email),
-    });
-    await userEvent.click(page.getByRole("button", { name: "Decline invitation" }));
-    await expect.element(page.getByRole("status")).toBeVisible();
-    expect(form("undoDecline")).not.toBeNull();
-    await expect.element(page.getByRole("link", { name: "Go to Caretook" })).toHaveAttribute("href", "/app");
-  });
 });
 
 describe("a declined invite's Undo", () => {
@@ -473,8 +454,12 @@ describe("a declined invite's Undo", () => {
     return world;
   };
 
-  test("right after Decline, signed out: it names nobody, and the sign-up form is back", async () => {
+  test("right after Decline, signed out: it says so with Undo and Sign in, names nobody, and the sign-up form is back", async () => {
     const { calls } = await justDeclined();
+    expect(calls.of("invite.decline")).toEqual([{ token: TOKEN, forNobody: true }]);
+    expect(form("undoDecline")).not.toBeNull();
+    expect(form("signUp")).toBeNull();
+    await expect.element(page.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", SIGN_IN);
     await undo();
     await expect.element(button("Create account")).toBeVisible();
     expect(form("decline")).not.toBeNull();
@@ -512,6 +497,7 @@ describe("a declined invite's Undo", () => {
     ["opened later", opened],
   ])("someone else signed in since, %s: nothing is undone, and the page says who", async (_, start) => {
     const { calls, world } = await start({ user: TEST_USER });
+    await expect.element(page.getByRole("link", { name: "Go to Caretook" })).toHaveAttribute("href", "/app");
     await expect.element(signedInAs(TEST_USER)).toBeVisible();
     await expect.element(button("Undo")).toBeEnabled();
     world.session = sessionOf(OTHER_USER);

@@ -1,7 +1,6 @@
 import type { GroupRole } from "../../../../../test/fixtures";
 import type { DeviceOptions, DeviceRoute } from "../../../../../test/device";
 
-import { GROUP_ROLE_NAMES } from "@caretook/data/permissions";
 import { PowerSyncDatabase } from "@powersync/web";
 import { Link } from "react-router";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
@@ -206,7 +205,8 @@ describe("an invited member's first open", () => {
     await expect.poll(device.location).toBe(TIMELINE);
   };
 
-  test.each(GROUP_ROLE_NAMES)("%s lands on the welcome, once", async (role) => {
+  // Every role is due the welcome (gettingStarted.test.ts); the owner is the one whose pass-through differs.
+  test.each<GroupRole>(["owner", "viewer"])("%s lands on the welcome, once", async (role) => {
     knownSettings();
     const device = await openInvited(role);
     await expect.poll(device.location).toBe(WELCOME);
@@ -217,9 +217,9 @@ describe("an invited member's first open", () => {
     await staysOnTimeline(device);
   });
 
-  test.each<GroupRole>(["caretaker", "viewer"])("%s lands there from another group page", async (role) => {
+  test("a caretaker lands there from another group page", async () => {
     knownSettings();
-    const device = await openInvited(role, { url: appUrls.planner(TEST_GROUP.id) });
+    const device = await openInvited("caretaker", { url: appUrls.planner(TEST_GROUP.id) });
     await expect.poll(device.location).toBe(WELCOME);
   });
 

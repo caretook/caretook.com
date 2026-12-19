@@ -138,8 +138,8 @@ describe("one search and filter bar", () => {
 });
 
 describe("the Planner's text", () => {
-  test("Past's text finds an event older than the loaded page, case and accents ignored, and its author filter works", async () => {
-    const device = await openPlanner({ url: PAST_URL });
+  test("Past's text finds an event older than the loaded page, case and accents ignored, and its author filter works; two people list events by either; a search keeps both; By offers only people with a matching past event, or on; an old one-value link lists as before", async () => {
+    const device = await openPlanner({ url: PAST_URL, extra: [ALEX, ALEX_VISIT, JO, JO_AHEAD] });
     expect(listed().some((r) => r.text.includes("Older visit 29"))).toBe(false);
     await type("OLDER VÍSIT 29");
     await expect.poll(() => listed().map((r) => r.text.includes("Older visit 29"))).toEqual([true]);
@@ -161,41 +161,7 @@ describe("the Planner's text", () => {
     await userEvent.click(page.getByRole("button", { name: "By: Sam Okafor: clear this filter" }));
     await expect.poll(() => device.location()).toBe(PAST_URL);
     await expect.poll(() => listed().length).toBeGreaterThan(3);
-  });
 
-  test("Upcoming filters its events and todos; switching tabs clears the text; a filtered empty list says so", async () => {
-    const device = await openPlanner({
-      extra: [todo({ title: "Fax the therapy form", dueOn: "2026-11-19" })],
-    });
-    await type("therapy");
-    await expect.poll(() => listed().map((r) => r.id)).toEqual([THERAPY.id]);
-    await expect.poll(() => document.querySelectorAll("main [data-planner-todo]").length).toBe(1);
-
-    await type("zzz");
-    await expect.element(page.getByText(emptyUpcomingText("all", null, "zzz"))).toBeVisible();
-
-    await userEvent.click(tab("Past"));
-    await expect.poll(() => device.location()).toBe(PAST_URL);
-    await expect.poll(() => box()?.value).toBe("");
-    await expect.poll(() => listed().length).toBeGreaterThan(3);
-
-    await type("hearing");
-    await userEvent.click(tab("Todos"));
-    await expect.poll(() => device.location()).toBe(TODOS_URL);
-    await expect.poll(() => box()?.value).toBe("");
-    await expect.element(page.getByText("Fax the therapy form")).toBeVisible();
-
-    await type("nothing like it");
-    await expect.element(page.getByText(emptyTodosText("everyone", "nothing like it"))).toBeVisible();
-    await userEvent.click(tab("Upcoming"));
-    await expect.poll(() => device.location()).toBe(PLANNER_URL);
-    await expect.poll(() => box()?.value).toBe("");
-  });
-});
-
-describe("the Past tab's By", () => {
-  test("two people list events by either; a search keeps both; By offers only people with a matching past event, or on; an old one-value link lists as before", async () => {
-    const device = await openPlanner({ url: PAST_URL, extra: [ALEX, ALEX_VISIT, JO, JO_AHEAD] });
     await expect.poll(() => listedIds().includes(ALEX_VISIT.id)).toBe(true);
     const everyone = [TEST_USER.name, "Alex Rivera", "Sam Okafor"];
     await openPastSheet();
@@ -233,6 +199,37 @@ describe("the Past tab's By", () => {
     await old.screen.unmount();
   });
 
+  test("Upcoming filters its events and todos; switching tabs clears the text; a filtered empty list says so", async () => {
+    const device = await openPlanner({
+      extra: [todo({ title: "Fax the therapy form", dueOn: "2026-11-19" })],
+    });
+    await type("therapy");
+    await expect.poll(() => listed().map((r) => r.id)).toEqual([THERAPY.id]);
+    await expect.poll(() => document.querySelectorAll("main [data-planner-todo]").length).toBe(1);
+
+    await type("zzz");
+    await expect.element(page.getByText(emptyUpcomingText("all", null, "zzz"))).toBeVisible();
+
+    await userEvent.click(tab("Past"));
+    await expect.poll(() => device.location()).toBe(PAST_URL);
+    await expect.poll(() => box()?.value).toBe("");
+    await expect.poll(() => listed().length).toBeGreaterThan(3);
+
+    await type("hearing");
+    await userEvent.click(tab("Todos"));
+    await expect.poll(() => device.location()).toBe(TODOS_URL);
+    await expect.poll(() => box()?.value).toBe("");
+    await expect.element(page.getByText("Fax the therapy form")).toBeVisible();
+
+    await type("nothing like it");
+    await expect.element(page.getByText(emptyTodosText("everyone", "nothing like it"))).toBeVisible();
+    await userEvent.click(tab("Upcoming"));
+    await expect.poll(() => device.location()).toBe(PLANNER_URL);
+    await expect.poll(() => box()?.value).toBe("");
+  });
+});
+
+describe("the Past tab's By", () => {
   test("the result line counts every matching past event, beyond the loaded page, and not one in progress", async () => {
     await openPlanner({ url: `${PAST_URL}?author=${TEST_USER.id}` });
     // Every past event but Sam's Podiatry: more than the first page holds. The home nurse visit is

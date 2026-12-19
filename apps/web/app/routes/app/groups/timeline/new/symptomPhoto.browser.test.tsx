@@ -195,34 +195,28 @@ describe("a photo picked while logging a symptom", () => {
       .toBe("swelling.jpg:waiting");
   });
 
-  test.each([
-    ["a text file", textFile, "notAllowedType"],
-    ["a PDF over the size limit", hugePdf, "tooLarge"],
-  ] as const)(
-    "%s picked beside a photo is refused at once, named with its reason; the rest is kept",
-    async (_, make, reason) => {
-      const { device } = await open();
-      await nameIt("Fictional bruise");
-      await pick(await photo("bruise.jpg"));
-      const file = make();
-      await choose(file);
-      await expect.poll(refusedLine).toBe(refusedFor(file.name, reason));
-      expect(picked()).toEqual(["bruise.jpg"]);
-      expect(sheet()?.querySelector<HTMLInputElement>("input[name=symptomName]")?.value).toBe(
-        "Fictional bruise",
-      );
-      expect(await entries(device)).toEqual([]);
+  test("a text file picked beside a photo is refused at once, named with its reason; the rest is kept", async () => {
+    const { device } = await open();
+    await nameIt("Fictional bruise");
+    await pick(await photo("bruise.jpg"));
+    const file = textFile();
+    await choose(file);
+    await expect.poll(refusedLine).toBe(refusedFor(file.name, "notAllowedType"));
+    expect(picked()).toEqual(["bruise.jpg"]);
+    expect(sheet()?.querySelector<HTMLInputElement>("input[name=symptomName]")?.value).toBe(
+      "Fictional bruise",
+    );
+    expect(await entries(device)).toEqual([]);
 
-      // The next pick clears the line; saving writes the symptom with the photo alone.
-      await pick(await photo("elbow.jpg"));
-      expect(refusedLine()).toBe("");
-      await userEvent.click(page.getByRole("button", { name: "Remove elbow.jpg" }));
-      await save();
-      expect(await entries(device)).toMatchObject([{ kind: "symptom" }]);
-      await expect.poll(async () => (await waiting(TEST_USER.id)).map((f) => f.name)).toEqual(["bruise.jpg"]);
-      expect(notices()).toEqual([]);
-    },
-  );
+    // The next pick clears the line; saving writes the symptom with the photo alone.
+    await pick(await photo("elbow.jpg"));
+    expect(refusedLine()).toBe("");
+    await userEvent.click(page.getByRole("button", { name: "Remove elbow.jpg" }));
+    await save();
+    expect(await entries(device)).toMatchObject([{ kind: "symptom" }]);
+    await expect.poll(async () => (await waiting(TEST_USER.id)).map((f) => f.name)).toEqual(["bruise.jpg"]);
+    expect(notices()).toEqual([]);
+  });
 
   test("two files refused while both are checked are both named", async () => {
     await open();

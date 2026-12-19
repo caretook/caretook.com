@@ -221,7 +221,7 @@ describe("after a save (B-601)", () => {
   const save = () => userEvent.click(page.getByRole("button", { name: "Save", exact: true }));
 
   test.each([
-    { how: "an error line", saveEnd: "refuse", shown: () => panel()?.querySelector('[role="alert"]') },
+    { how: "an error line", saveEnd: "refuseOnce", shown: () => panel()?.querySelector('[role="alert"]') },
     {
       how: "a marked field",
       saveEnd: "refuseField",
@@ -238,22 +238,18 @@ describe("after a save (B-601)", () => {
     await keep();
     await expect.element(nameField()).toHaveValue("Changed");
     expect(location()).toBe("/sheet");
+    // A save that then succeeds (the refusal "once" only) closes without asking.
+    if (saveEnd === "refuseOnce") {
+      await save();
+      await expect.poll(location).toBe("/");
+      await expect.poll(overlay).toBeNull();
+      expect(asked()).toBe(false);
+    }
   });
 
   test("Back after a successful save closes without asking", async () => {
     const { location } = await openSheet("back");
     await userEvent.fill(nameField(), "Changed");
-    await save();
-    await expect.poll(location).toBe("/");
-    await expect.poll(overlay).toBeNull();
-    expect(asked()).toBe(false);
-  });
-
-  test("a save that succeeds after a refusal closes without asking", async () => {
-    const { location } = await openSheet("refuseOnce");
-    await userEvent.fill(nameField(), "Changed");
-    await save();
-    await found(() => panel()?.querySelector('[role="alert"]'));
     await save();
     await expect.poll(location).toBe("/");
     await expect.poll(overlay).toBeNull();
@@ -356,8 +352,16 @@ describe("a sheet on top of a changed one (B-602)", () => {
     return view;
   }
 
-  test("Back asks; Keep editing keeps both, Discard leaves", async () => {
+  test("Escape closes only the top sheet, without asking; Back asks, Keep editing keeps both, Discard leaves", async () => {
     const { location } = await openStacked();
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(() => document.querySelectorAll('[data-sheet="panel"]').length).toBe(1);
+    expect(asked()).toBe(false);
+    expect(location()).toBe("/sheet");
+    await expect.element(nameField()).toHaveValue("Changed");
+
+    await userEvent.click(page.getByRole("button", { name: "More" }));
+    await expect.element(page.getByRole("dialog", { name: "More" })).toBeVisible();
     pressBack();
     await expect.poll(asked).toBe(true);
     expect(location()).toBe("/sheet");
@@ -369,15 +373,6 @@ describe("a sheet on top of a changed one (B-602)", () => {
     await discard();
     await expect.poll(location).toBe("/");
     await expect.poll(overlay).toBeNull();
-  });
-
-  test("Escape closes only the top sheet, without asking", async () => {
-    const { location } = await openStacked();
-    await userEvent.keyboard("{Escape}");
-    await expect.poll(() => document.querySelectorAll('[data-sheet="panel"]').length).toBe(1);
-    expect(asked()).toBe(false);
-    expect(location()).toBe("/sheet");
-    await expect.element(nameField()).toHaveValue("Changed");
   });
 });
 

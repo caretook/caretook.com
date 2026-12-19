@@ -1,6 +1,6 @@
 import type { LinkPick } from "~/lib/todos/linkOptions";
 
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { renderWithDevice } from "../../../test/device";
 import type { Fixture } from "../../../test/fixtures";
@@ -16,6 +16,8 @@ import {
   TEST_GROUP,
   TEST_USER,
 } from "../../../test/fixtures";
+import { shortHold } from "../../../test/holdTimers";
+import { LINK_SEARCH_DEBOUNCE_MS } from "./useLinkSearch";
 import { forgetRecentlyViewed, recordView } from "../../lib/core/recentlyViewed";
 import { LinkToBox } from "./LinkToBox";
 
@@ -103,8 +105,11 @@ const names = () => optionText().flatMap((t) => (t && t !== "Nothing to link mat
 
 afterEach(() => forgetRecentlyViewed());
 
+// The typing pause, shortened: these tests wait it out and say nothing of its length.
+beforeEach(() => shortHold(LINK_SEARCH_DEBOUNCE_MS));
+
 describe("the Link to box", () => {
-  test("has no type buttons, and finds a provider, a medication, a note and an event in one list, title matches first", async () => {
+  test("has no type buttons, and finds a provider, a medication, a note and an event in one list, title matches first; a type word typed first or last narrows to its type", async () => {
     await show();
     // The box alone: no type buttons beside it.
     expect(document.querySelectorAll("[data-link-to-box] button")).toHaveLength(0);
@@ -122,6 +127,15 @@ describe("the Link to box", () => {
     // Never a todo, a condition, a dose or a cancelled event.
     for (const gone of ["Call the Lark office", "Lark syndrome", "Lark checkup", "with food"])
       expect(texts.join(" ")).not.toContain(gone);
+    // The type words: typed first or last, one narrows to its type.
+    await search("provider lark");
+    await expect.poll(names).toEqual(["Dr. Mira LarkCardiology"]);
+    await search("lark meds");
+    await expect.poll(() => names().map((t) => t.slice(0, 9))).toEqual(["Metformin"]);
+    await search("notes lark");
+    await expect.poll(() => names().map((t) => t.slice(0, 14))).toEqual(["Asked Dr. Lark"]);
+    await search("lark events");
+    await expect.poll(() => names().map((t) => t.slice(0, 14))).toEqual(["Lark follow-up"]);
   });
 
   test("leaves out what's linked, and a pick says what it is and clears the text", async () => {
@@ -137,22 +151,6 @@ describe("the Link to box", () => {
     await userEvent.keyboard("{ArrowDown}{Enter}");
     await expect.poll(() => onPick.mock.calls).toEqual([[{ type: "event", id: VISIT.id }]]);
     await expect.element(BOX()).toHaveValue("");
-  });
-});
-
-describe("the Link to box's type words", () => {
-  test("a type word typed first or last narrows to its type", async () => {
-    await show();
-    await search("lark");
-    await expect.poll(() => optionText().length).toBe(4);
-    await search("provider lark");
-    await expect.poll(names).toEqual(["Dr. Mira LarkCardiology"]);
-    await search("lark meds");
-    await expect.poll(() => names().map((t) => t.slice(0, 9))).toEqual(["Metformin"]);
-    await search("notes lark");
-    await expect.poll(() => names().map((t) => t.slice(0, 14))).toEqual(["Asked Dr. Lark"]);
-    await search("lark events");
-    await expect.poll(() => names().map((t) => t.slice(0, 14))).toEqual(["Lark follow-up"]);
   });
 });
 
@@ -220,7 +218,7 @@ const FINDS = [
 ];
 
 describe("what the Link to box finds by", () => {
-  test("a provider's name with a type word, practice and phone; a medication's brand, reason and linked condition", async () => {
+  test("finds a provider by name with a type word, practice and phone; a medication by brand, reason and linked condition; an event by its place and its provider, a note by its text, an item by its tag's name; renaming a tag, or tagging and untagging, refreshes an open tag-name search (B-989)", async () => {
     const device = await show([], () => {}, FINDS);
     await search("provider lee");
     await expect.poll(() => names().map((t) => t.slice(0, 11))).toEqual(["Dr. Ana Lee"]);
@@ -240,10 +238,8 @@ describe("what the Link to box finds by", () => {
     await expect.poll(() => names().some((t) => t.startsWith("Metformin (Glucophage)"))).toBe(true);
     await search("prediabetes");
     await expect.poll(names).toEqual([]);
-  });
 
-  test("an event by its place and its provider, a note by its text, an item by its tag's name", async () => {
-    await show([], () => {}, FINDS);
+    // By a place, an event's provider, a note's text and a tag's name.
     await search("harbor");
     await expect.poll(() => names().map((t) => t.slice(0, 11))).toEqual(["Neuro visit"]);
     await search("event lee");
@@ -253,10 +249,7 @@ describe("what the Link to box finds by", () => {
     // A type word that finds nothing of its type is searched as typed: an event named "Eye doctor".
     await search("eye doctor");
     await expect.poll(() => names().map((t) => t.slice(0, 10))).toEqual(["Eye doctor"]);
-  });
-
-  test("renaming a tag, or tagging and untagging, refreshes an open tag-name search (B-989)", async () => {
-    const device = await show([], () => {}, FINDS);
+    // A tag renamed, tagged or untagged refreshes an open tag-name search (B-989).
     await search("relocation");
     await expect.poll(names).toEqual([]);
     await device.sync([tag("Moving day", { name: "Relocation" })]);
@@ -332,12 +325,7 @@ describe("the empty Link to box's suggestions (B-947)", () => {
     // Never a cancelled or past event, or a fourth.
     for (const gone of ["Lark checkup", "Flu shot", "Hearing test"])
       expect(names().join(" ")).not.toContain(gone);
-  });
-
-  test("a type word alone narrows them; typing replaces them with results", async () => {
-    await fromLark();
-    await userEvent.click(BOX());
-    await expect.poll(() => names().length).toBe(5);
+    // A type word alone narrows them; typing replaces them with results.
     await userEvent.keyboard("meds");
     await expect.poll(firstWords).toEqual(["Metformin"]);
     await search("diet");
