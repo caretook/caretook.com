@@ -55,7 +55,8 @@ import { chosenLabel } from "~/lib/providers/providerPicker";
 import { addDays, clockText, dayInZone, zonedInstant } from "@caretook/data/domain";
 import { activeWords } from "~/lib/i18n/useWords";
 import { medicationStatus as STATUS_LABELS } from "@caretook/data/labels/medications";
-import { changeText, STARTED_MOVE_METADATA } from "@caretook/data/schema";
+import { medications } from "@caretook/data/i18n";
+import { changeText, STARTED_MOVE_METADATA, stoppedText } from "@caretook/data/schema";
 
 // Adding, editing, stopping, restarting and deleting a medication
 // (medications.mjs's add, edit, status, offline form and viewer form steps):
@@ -559,12 +560,20 @@ describe("the tabs (B-694)", () => {
   });
 });
 
+/** The open stop dialog's date field: its value, and whether the hint describes it. */
+const stopDay = () => {
+  const input = OPEN_DIALOG()?.querySelector<HTMLInputElement>('input[name="stoppedOn"]');
+  const help = document.getElementById(input?.getAttribute("aria-describedby") ?? "");
+  return { value: input?.value, help: help?.textContent === medications.status.stopDayHint };
+};
+
 describe("the status actions", () => {
-  test("Discontinue marks the reason and the day required (B-801) and needs a reason; with one and a note the page says so, its entry tops the history, and the list moves it down", async () => {
+  test("Discontinue marks only the reason required (B-801), with today filled in, and needs a reason; with one and a note the page says so, its entry tops the history, and the list moves it down", async () => {
     const device = await open(medicationUrl(LOSARTAN.id));
     await pageAction(TITLE, "Discontinue…");
     await waitUntil(() => !!OPEN_DIALOG()?.querySelector("[data-discontinue-form]"), "the dialog");
-    expect(requiredLabels(OPEN_DIALOG())).toEqual(["Why was it stopped?", "Stopped on"]);
+    expect(requiredLabels(OPEN_DIALOG())).toEqual(["Why was it stopped?"]);
+    expect(stopDay()).toEqual({ value: TODAY, help: true });
     expect(saysOptional(OPEN_DIALOG())).toBe(false);
     await userEvent.click(await found(() => dialogButton("Discontinue")));
     // The reason's choice says what's wrong.
@@ -590,6 +599,7 @@ describe("the status actions", () => {
       status: "discontinued",
       stop_reason: "sideEffects",
       stop_note: "Dizzy",
+      stopped_on: TODAY,
     });
     await expect.poll(badge).toBe(STATUS_LABELS.discontinued);
     expect(historyTexts()[0]).toBe(
@@ -603,7 +613,7 @@ describe("the status actions", () => {
     expect(listNames("Completed and discontinued medications")).toContain(TITLE);
   });
 
-  test("Restart brings it back with a Resumed entry; Mark completed needs no reason (only the day is marked required) and is dated today; Restart in the edit sheet works too, and closes back to the page", async () => {
+  test("Restart brings it back with a Resumed entry; Mark completed requires nothing and is dated today; Restart in the edit sheet works too, and closes back to the page", async () => {
     const stopped = {
       ...LOSARTAN,
       row: { ...LOSARTAN.row, status: "discontinued", stop_reason: "ineffective", stopped_on: "2026-01-02" },
@@ -618,7 +628,8 @@ describe("the status actions", () => {
 
     await pageAction(TITLE, "Mark completed");
     await waitUntil(() => dialogButton("Mark completed")?.disabled === false, "the dialog");
-    expect(requiredLabels(OPEN_DIALOG())).toEqual(["Stopped on"]);
+    expect(requiredLabels(OPEN_DIALOG())).toEqual([]);
+    expect(stopDay()).toEqual({ value: TODAY, help: true });
     await userEvent.click(await found(() => dialogButton("Mark completed")));
     await expect.poll(badge).toBe(STATUS_LABELS.completed);
     const day = TODAY;
@@ -645,6 +656,17 @@ describe("the status actions", () => {
     await expect.poll(() => !SHEET() && device.location()).toBe(medicationUrl(LOSARTAN.id));
     await device.settle();
     expect(await medication(device, LOSARTAN.id)).toMatchObject({ status: "current" });
+  });
+
+  test("a cleared stop date is stored as none, and the page says the date is unknown", async () => {
+    const device = await open(medicationUrl(LOSARTAN.id));
+    await pageAction(TITLE, "Mark completed");
+    await userEvent.clear(await found(() => OPEN_DIALOG()?.querySelector('input[name="stoppedOn"]')));
+    await userEvent.click(await found(() => dialogButton("Mark completed")));
+    await expect
+      .poll(() => document.querySelector("[data-medication-stopped]")?.textContent)
+      .toBe(stoppedText({ status: "completed", stoppedOn: null, stopReason: null }));
+    expect(await medication(device, LOSARTAN.id)).toMatchObject({ status: "completed", stopped_on: null });
   });
 });
 

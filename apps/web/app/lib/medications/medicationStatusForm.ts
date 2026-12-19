@@ -32,16 +32,19 @@ export const isStatusIntent = (value: unknown): value is StatusIntent =>
 
 /**
  * The write a status form asks for, or null when it isn't one (the edit
- * form's own save). An empty stop date means today (in the recipient's
- * zone, the write's default), an empty note none; an unknown reason is no
- * reason, which the write refuses with its message.
+ * form's own save). An empty stop date means nobody knows it (null); a form
+ * without the field leaves it out, which the write takes as today (in the
+ * recipient's zone). An empty note is none; an unknown reason is no reason,
+ * which the write refuses with its message.
  */
 export const statusRequestFromForm = (form: FormData): StatusRequest | null => {
   const intent = formString(form, STATUS_FIELD.intent).trim();
   if (!isStatusIntent(intent)) return null;
   if (intent === "remove") return { intent: "remove" };
   if (intent === "restart") return { intent: "status", change: { status: "current" } };
-  const stoppedOn = formString(form, STATUS_FIELD.stoppedOn).trim() || undefined;
+  const stoppedOn = form.has(STATUS_FIELD.stoppedOn)
+    ? formString(form, STATUS_FIELD.stoppedOn).trim() || null
+    : undefined;
   const stopNote = formString(form, STATUS_FIELD.stopNote).trim() || null;
   if (intent === "complete")
     return { intent: "status", change: { status: "completed", stoppedOn, stopNote } };
