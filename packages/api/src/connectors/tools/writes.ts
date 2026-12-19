@@ -685,11 +685,14 @@ export const addCondition = defineTool({
   name: "add_condition",
   title: "Add a condition",
   description:
-    "Add an active condition to the care recipient's profile: a name (\"Type 2 diabetes\"), optionally since which year (and month), a short note and the provider who diagnosed it (an id from the provider directory; a lab can't be the one who diagnosed it). It also clears \"no known conditions\" and adds a line to the timeline. Check recipient_profile first so you don't add one that's already there. Ask the member before calling.",
+    "Add a condition to the care recipient's profile, active or already resolved: a name (\"Type 2 diabetes\"), optionally since which year (and month), a short note and the provider who diagnosed it (an id from the provider directory; a lab can't be the one who diagnosed it). It also clears \"no known conditions\" and adds a line to the timeline. Check recipient_profile first so you don't add one that's already there. Ask the member before calling.",
   scope: "readWrite",
   input: z.object({
     ...shapeOf(addConditionActionZSchema),
     name: addConditionActionZSchema.shape.name.describe("The condition, in plain words."),
+    status: addConditionActionZSchema.shape.status.describe(
+      "active (the default) or resolved (over: it goes under Past).",
+    ),
     sinceYear: addConditionActionZSchema.shape.sinceYear.describe("The year it started, such as 2015."),
     sinceMonth: addConditionActionZSchema.shape.sinceMonth.describe(
       "The month it started (1-12); needs a year.",
