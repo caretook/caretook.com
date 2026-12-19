@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Dialog, Heading, Modal, ModalOverlay } from "react-aria-components";
 import { useViewportInsets } from "~/lib/app-shell/keyboard";
 import { ConfirmDialog } from "./ConfirmDialog";
+import { InSheet } from "./Help";
 import { IconButton } from "./IconButton";
 import { useSheetChanges } from "./useSheetChanges";
 import { NavigationHold, useSheetExit } from "./useSheetExit";
@@ -209,56 +210,58 @@ export function Sheet({
   );
 
   return (
-    <ModalOverlay
-      // While the exit plays, React Aria sees it closed but kept (exiting): the
-      // page under it is no longer inert and focus no longer trapped, so a tap
-      // during the exit reaches what's under it. It stays mounted, so a caller
-      // that keeps it open gets the same sheet back.
-      isOpen={isOpen && !closing}
-      isExiting={isOpen && closing}
-      onOpenChange={dismiss}
-      isDismissable
-      data-sheet="overlay"
-      data-closing={closing || undefined}
-      data-placement={placement}
-      className={center ? CENTER_OVERLAY : FULL_OVERLAY}
-      // The card is centred in the visible area: below its top (scrolled down
-      // `visible.top` inside the layout viewport in iOS's installed app) and the
-      // top safe-area inset, above the keyboard. Padding only by the keyboard
-      // let the installed app's scroll carry the card's top under the status bar.
-      // A full one, below `sm`, starts `visible.top` down too: laid out from the
-      // layout's top, with the visible area scrolled down inside it (the
-      // installed app on iOS, after the keyboard or with it up as Jot's Edit
-      // opens a sheet), its title and first fields opened above the screen, as
-      // if scrolled down. Its bottom stays the layout's, so a keyboard is as before.
-      style={
-        center
-          ? ({
-              "--sheet-height": `calc(100dvh - 2rem - env(safe-area-inset-top) - env(safe-area-inset-bottom) - ${visible.top + visible.bottom}px)`,
-              paddingTop: `calc(max(1rem, env(safe-area-inset-top)) + ${visible.top}px)`,
-              paddingBottom: `calc(max(1rem, env(safe-area-inset-bottom)) + ${visible.bottom}px)`,
-            } as CSSProperties)
-          : ({ "--sheet-top": `${visible.top}px` } as CSSProperties)
-      }
-    >
-      {hold && <NavigationHold {...hold} />}
-      <Modal
-        ref={panelRef}
-        data-sheet="panel"
+    <InSheet value>
+      <ModalOverlay
+        // While the exit plays, React Aria sees it closed but kept (exiting): the
+        // page under it is no longer inert and focus no longer trapped, so a tap
+        // during the exit reaches what's under it. It stays mounted, so a caller
+        // that keeps it open gets the same sheet back.
+        isOpen={isOpen && !closing}
+        isExiting={isOpen && closing}
+        onOpenChange={dismiss}
+        isDismissable
+        data-sheet="overlay"
         data-closing={closing || undefined}
-        className={
-          center ? `${CENTER_PANEL} ${inset === "narrow" ? NARROW_INSET : CENTER_INSET}` : FULL_PANEL
+        data-placement={placement}
+        className={center ? CENTER_OVERLAY : FULL_OVERLAY}
+        // The card is centred in the visible area: below its top (scrolled down
+        // `visible.top` inside the layout viewport in iOS's installed app) and the
+        // top safe-area inset, above the keyboard. Padding only by the keyboard
+        // let the installed app's scroll carry the card's top under the status bar.
+        // A full one, below `sm`, starts `visible.top` down too: laid out from the
+        // layout's top, with the visible area scrolled down inside it (the
+        // installed app on iOS, after the keyboard or with it up as Jot's Edit
+        // opens a sheet), its title and first fields opened above the screen, as
+        // if scrolled down. Its bottom stays the layout's, so a keyboard is as before.
+        style={
+          center
+            ? ({
+                "--sheet-height": `calc(100dvh - 2rem - env(safe-area-inset-top) - env(safe-area-inset-bottom) - ${visible.top + visible.bottom}px)`,
+                paddingTop: `calc(max(1rem, env(safe-area-inset-top)) + ${visible.top}px)`,
+                paddingBottom: `calc(max(1rem, env(safe-area-inset-bottom)) + ${visible.bottom}px)`,
+              } as CSSProperties)
+            : ({ "--sheet-top": `${visible.top}px` } as CSSProperties)
         }
-        style={center && contentHeight !== null ? { height: contentHeight } : undefined}
       >
-        {center ? (
-          <div ref={contentRef} className="px-(--sheet-inset) pb-(--sheet-inset)">
-            {body}
-          </div>
-        ) : (
-          body
-        )}
-      </Modal>
-    </ModalOverlay>
+        {hold && <NavigationHold {...hold} />}
+        <Modal
+          ref={panelRef}
+          data-sheet="panel"
+          data-closing={closing || undefined}
+          className={
+            center ? `${CENTER_PANEL} ${inset === "narrow" ? NARROW_INSET : CENTER_INSET}` : FULL_PANEL
+          }
+          style={center && contentHeight !== null ? { height: contentHeight } : undefined}
+        >
+          {center ? (
+            <div ref={contentRef} className="px-(--sheet-inset) pb-(--sheet-inset)">
+              {body}
+            </div>
+          ) : (
+            body
+          )}
+        </Modal>
+      </ModalOverlay>
+    </InSheet>
   );
 }

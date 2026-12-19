@@ -8,12 +8,12 @@ Rules, tests: [components](components.md).
 - `ui/tooltip`, `ui/date`, `ui/combobox`: own indexes. `DateTimeField`: a gap, no comma; the zone only when not the device's; hours cross AM/PM; `InlineCalendars`: one open; `onCalendarPick`: picks only.
 - **`ui/plain`**, the light entry (no React Aria): sign-in, account, `/connect`, marketing; never `ui`.
 - **Append-only:** both indexes, `ui/styles.ts`, the gallery registry.
-- **The gallery** `/dev/ui` (web only): each primitive, both themes, a `sections/` file in `registry.ts`; a new primitive (**only a repeated pattern**) adds one.
+- **The gallery** `/dev/ui` (web): each primitive, both themes, a `sections/` file in `registry.ts`; a new one (**only a repeated pattern**) adds one.
 
 ## Which to use
 
 - **Every labelled form control is a `Field`** (`kind` owns the control's classes; only `ChoiceGroup` callers style one); checkboxes and switches are `CheckField` and `ToggleField`; a card a `Card`, a list box a `List` of `ListRow`s; one of a few a `ChoiceGroup` (native radios; a joined row, `layout="grid"` two columns, `"scale"` numbers, `trailing` last, or `"five"` boxes, drawing an option's `short`; `size="lg"`: easy mode; `value` may be null); **every button a `Button`** (icon only: `icon`, required `label`; `IconButton`: ghost `sm`); a form's end a `FormFooter`; a sheet's row under Save a `FormRow` (`title`, value or `none`, `control`); a back link a `BackLink`; 2-3 answers a `ChoiceDialog`; an expander a `Chevron` and `Collapse`. Not a `Button`: nav bars, inline links, site header/footer, expand toggles, `Menu` parts, tabs, chips, row links, form controls, avatars.
-- **Messages:** an inline error or status line `Message`, a box `Notice`, a "No … yet." line `EmptyState`, a wait `Loading` (page: `PageLoading`), a `Badge`.
+- **Messages:** an error or status line `Message`, a box `Notice`, a "No … yet." line `EmptyState`, a wait `Loading` (page: `PageLoading`), a `Badge`.
 
 ## Contracts
 
@@ -25,7 +25,7 @@ Rules, tests: [components](components.md).
 - `PageHeader` `icon`, `accent`: soft title chip. `add`: a `label` and `to`, `onPress` or `items` (`menuLabel`); a primary `sm` icon `+` after `actions`.
 - `Chevron` (`open`, `closed` `right`|`down`). `Collapse` (`open`, `id`, `axis` `block`|`inline`): closed: inert, hidden, mounted; the toggle keeps `aria-expanded`/`aria-controls`. `ScrollFade`: capped flex.
 - `Sheet` is full screen below `sm`, centred from it, above the tab bar (`placement="center"`: a card below the top inset, above the keyboard), on a blurred tint; title (or `titleButton`), Close in a 44px band; `SHEET_BLEED`: centred padding (44px; `inset="narrow"`: 16px below `sm`); focus: in at mount, back to the opener. Dismissals play the exit (`useSheetExit`). The topmost sheet holds a path change for the exit (not search, hash, a submission, reduced motion, `isSamePage`); a save plays it on its caller's navigation. `guardChanges`: a changed form asks "Discard changes?" on those or Back, not on save.
-- 🟡 **Never a modal over a sheet**, but a confirm or the tag picker. 🟡 One ? help control: it unfolds in place in a sheet, opens a modal on a page.
+- 🟡 **Never a modal over a sheet**, but a confirm or the tag picker. Help (`useHelp`, `HelpButton`, `HelpPanel`): unfolds in a `Sheet` (`inPlace`: Jot's), else a dialog.
 - **Accents** (`ui/accents.ts`): `ACCENTS`, `accentClass(accent | "neutral", "solid" | "soft" | "text")` over the `--color-hue-*` tokens; nothing else names one, none is a status colour. `IconChip`: `aria-hidden` unless labelled.
 - `UserAvatar` `look` beats `image`; `AvatarSpace`: empty.
 - `Field` gives its control `id`, `aria-invalid`, `aria-describedby`; a `warning` line (not invalid) if no error. `kind` (`input`, `select`, `textarea`): `<kind> w-full`, `<kind>-error` on error (`fieldControlClass`). Resting edge: `--color-field-border` (3:1; notes' box too).
@@ -42,7 +42,7 @@ Rules, tests: [components](components.md).
 - `Notice` (`{ tone, icon?, action? }`): a soft alert, words in the tone's ink, its icon (or `icon`) and role (`role` overrides; `"none"` in a live region); `action`: `to` or `onAction`. `ref`: `useLostFocus(gone)`.
 - `EmptyState`: optional action; `icon`, `accent`: circle.
 - `toast({ message, action?, secondAction?, undo?, timeout?, nudge? })` → id, `dismissToast(id)`: newest 3 (1 `nudge`, small, alone); actions run once; 10 s, Undo 20 s (`null` stays), hover holds; `secondAction` ghost. Phones: room at the end (`--toast-height`).
-- `Loading` (`{ label, lines? }`): a spinner, or with `lines` a `Skeleton` (`aria-hidden`, `data-skeleton`).
+- `Loading` (`{ label, lines? }`): a spinner; with `lines`, a `Skeleton` (`aria-hidden`, `data-skeleton`).
 - `PageLoading` (`{ message, back?, onRetry?, startup? }`): `LoadingMark`, slow at 10 s.
 - `Badge` (`{ tone, icon? }`): one size, soft (`badgeClass`; dark `neutral`: `--color-neutral-soft`); `neutral`, `primary`, `success`, `warning`, `danger`, `info`. **Status tones** (`STATUS_TONE`): current, now `primary`; past, stopped `neutral`; overdue `danger`; due soon `warning`; done `success`.
 - `SearchFilterBar`: search (`?q=`, `textFilter.ts`), Filter (the sheet), chips. It refills only when `?q=` changes; search-string changes use `useLatestSearch()`. `Highlight` (`MARK_CLASS`).
