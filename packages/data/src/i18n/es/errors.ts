@@ -489,8 +489,6 @@ export default {
       chooseSeries: "Elige una serie de este grupo de cuidado",
       pastVisitStays: "Una visita pasada se queda como estaba",
       notADose: "No es una dosis.",
-      notCurrent:
-        "{{name}} no está entre los medicamentos actuales. Reanúdalo en la aplicación para registrar sus dosis.",
       noMedications: "{{name}} no tiene medicamentos.",
       nothingLeftToday: "Hoy ya no queda nada por dar en {{name}}.",
       nothingAtThatTime: "No se puede dar nada de {{name}} a esa hora.",
