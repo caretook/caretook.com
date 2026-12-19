@@ -10,6 +10,7 @@ import { importRecords } from "./importRecords";
 import { listGroups } from "./listGroups";
 import { addLabResults } from "./labResults";
 import { latestVitals } from "./latestVitals";
+import { listLabResults } from "./listLabResults";
 import { listMedications } from "./listMedications";
 import { listProviders } from "./listProviders";
 import { listTags } from "./listTags";
@@ -65,6 +66,7 @@ export const CONNECTOR_TOOLS: readonly Tool[] = [
   groupOverview,
   listTimeline,
   latestVitals,
+  listLabResults,
   search,
   listMedications,
   todaysDoses,
