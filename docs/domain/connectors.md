@@ -1,6 +1,6 @@
 # Connectors (a member's own Claude or ChatGPT, over MCP)
 
-A member's assistant, in **the care groups they tick**, reads what they see, writes by quick entry's rules. **Web only** (`routes/connectors/routes.ts`): `/mcp`, `/connect` (a server loader), `/.well-known/`. Directories: `ops/directories/`.
+A member's assistant reads what they see in **the groups they tick**, writes by quick entry's rules. **Web only** (`routes/connectors/routes.ts`): `/mcp`, `/connect` (a server loader), `/.well-known/`. Directories: `ops/directories/`.
 
 ## OAuth (`packages/auth/src/connectors.ts`)
 
@@ -11,14 +11,14 @@ A member's assistant, in **the care groups they tick**, reads what they see, wri
 
 ## Consent (`/connect`)
 
-- Authorize: `/connect?…&sig=…` (signed, 10 min) or sign-in.
-- `ConnectConsent.tsx`: client and redirect host, a tick per group with the switch on, its scope by role, the consent checkbox (`CONNECTOR_CONSENT_TEXT`, `_VERSION`; new words, new version, hash-pinned), Connect, Cancel. None on: the off groups, an ask button (non-owners) or Assistants' link.
-- **Server side** (`submitConnectPage`): `forUser` must be the session's. Refusals: `connectPage.refused` keys. `groupId`s, a `scope:<groupId>` each; one `grantGroups` call; OAuth scopes: the union (write if a group may and the client asked); a refusal revokes the new. **Limit:** a live connection must disconnect to gain a group (the plugin skips `/connect` while consent stands).
+- `/connect?…&sig=…` (signed, 10 min) or sign-in.
+- `ConnectConsent.tsx`: client and redirect host, a tick per group switched on, its scope by role, the checkbox (`CONNECTOR_CONSENT_TEXT`, `_VERSION`; new words, new version, hash-pinned), Connect, Cancel. None on: the off groups, an ask button or (owners) Assistants' link.
+- **Server side** (`submitConnectPage`): `forUser` must be the session's. Refusals: `connectPage.refused`. `groupId`s, a `scope:<groupId>` each; one `grantGroups`; OAuth scopes: the union (write if a group may and the client asked); a refusal revokes the new. **Limit:** a live connection disconnects to gain a group (the plugin skips `/connect` while consent stands).
 - **Needs JS:** `form-action 'self'` blocks foreign 302s.
 
 ## Grants (`connector_grant`, `connectorGrantService`)
 
-- A grant (`scope` `read|readWrite`, `consent_version`, `revoked_at`): one live per connection (member and client) and group. `grantGroups` refuses all on the first failure, replaces the live set.
+- A grant (`scope` `read|readWrite`, `consent_version`, `revoked_at`): one live per connection (member and client) and group. `grantGroups`: all or none, replaces the live set.
 - `PERMISSIONS.connector_grant`: read, delete: the member, owners, admins; create, update: `system`.
 - **`verify(token)` is the only way into `/mcp`**, rechecking account, membership, role (`scopesForRole`: viewers read, easy none), the switch, read only; token scopes narrow it (`effectiveScope`). It returns a `VerifiedConnection` (the member, `clientName`, `connectionKey`, `groups`; a failing group drops out, none: `invalidToken`). `touchGrant` stamps the grant a tool call used.
 - **Ending** (`endGrants`): each drops its `oauth_consent` row; tokens end with the last grant. `revoke` ends one. `revokeForMember` runs in `careGroupMemberService.remove`/`leave`. `revokeAllForUser`, every grant and app token: session revokes, password changes, `onPasswordReset`, staff sign-out-all, disable. `/revoke-session` ends none.
@@ -32,18 +32,18 @@ A member's assistant, in **the care groups they tick**, reads what they see, wri
 
 ## Import keys (`connector_import_key`)
 
-- (group, kind, external id) → record, unique; `system` writes, unsynced. `importEach`: a savepoint per new key, in `WRITTEN_FIRST` order, then by key. Writers return errors (a throw fails all); a deadlock reruns once (undo too).
+- (group, kind, external id) → record, unique; `system` writes, unsynced. `importEach`: a savepoint per new key, in `WRITTEN_FIRST` order, then by key. Writers return errors (a throw fails all); a deadlock reruns once, undo too.
 - **`import_records`** (≤ 100): `{ kind, externalId, …its tool's input }`, each by its tool in `tx` (`KINDS`; `links` also by `…ExternalId(s)`, `idOf`); `isRefusal` refuses one; a tool's `alreadyThere` keeps its id. Lists `undated` (now), `repeatedDoses`, `warnings`.
-- **A trial** (`dryRun`): the same transaction, undone by its own error (`trialRun`). `wouldAdd`, `alreadyThere` (no id on a `repeatInCall`), `refused`, `notImportedYet` (a link or med time may come later).
-- **`connector_import`:** made by the first call that adds; a key's `import_id` only on a record it added. `importId` joins it (row locked first): its importer's only, for `CONNECTOR_IMPORT_UNDO_DAYS` (30), up to `_RECORDS_MAX` (1,000 added). A trial gives none.
+- **A trial** (`dryRun`): the same transaction, undone by its own error (`trialRun`). `wouldAdd`, `alreadyThere` (no id on a `repeatInCall`), `refused`, `notImportedYet` (a link or med time may come later; no other fault found).
+- **`connector_import`:** made by the first call that adds; a key's `import_id` only on a record it added. `importId` joins it (row locked): its importer's, for `CONNECTOR_IMPORT_UNDO_DAYS` (30), up to `_RECORDS_MAX` (1,000 added). A trial gives none.
 - **`useOf`** (`connectorImportUse`): `gone`, `changed` since the import's times, `neededBy` a live record (an unreadable schedule needs every med time) or `free`. New foreign keys to an imported table go in `FOREIGN_KEY_USES`. `contactUsesOf`: free only if its own call saved the details last.
-- **Undo** (`connectorImportUndoService.undo`): a writer's own, any for owners and admins; one transaction, import locked. Deletes `free` records by their services, what names others first, and their keys. Contacts: else `managersOnly`.
+- **Undo** (`connectorImportUndoService.undo`): a writer's own, any for owners and admins; one transaction, import locked. Deletes `free` records by their services, naming ones first, and their keys. Work on a medication's or condition's change entry keeps both (`changed`). Contacts: else `managersOnly`. Tools (`tools/imports.ts`): `undo_import`, `list_imports` (those undoable).
 
 ## `/mcp` (`packages/api/src/connectors/`)
 
-- `protocol.ts` (`handleMcp`, pure): stateless JSON-RPC. Each tool takes an optional `group` (`withGroupArgument`), an id or name (`resolveGroup`), else `mcp:groupRequired`/`groupNotConnected` naming the groups. Lists by the union of scopes; replies carry `usedGrantId`. **Tool failures are `isError: true` results** (code, message, issues); a server fault 500.
+- `protocol.ts` (`handleMcp`, pure): stateless JSON-RPC. Tools take an optional `group` (`withGroupArgument`), id or name (`resolveGroup`), else `mcp:groupRequired`/`groupNotConnected` naming the groups. Lists by the scopes' union; replies carry `usedGrantId`. **Tool failures are `isError: true`** (code, message, issues); a server fault 500.
 - `http.ts` (`createMcpHandler`): GET 405; foreign `Origin` refused; 600/min per client IP (`CONNECTOR_IP_LIMIT`; none in production: 400) before the token; no or bad token 401 (`WWW-Authenticate`); a write on a read grant 403 `insufficient_scope`; 60/min per connection; past either, 429 (`Retry-After: 60`).
-- `registry.ts`: `defineTool`, inputs `z.toJSONSchema` (`listedInput` in its place); reads `readOnlyHint`, adding writes `WRITE_ANNOTATIONS`, others `OVERWRITE_ANNOTATIONS` (destructive).
+- `registry.ts`: `defineTool`, inputs `z.toJSONSchema` (`listedInput` instead); reads `readOnlyHint`, adds `WRITE_ANNOTATIONS`, others `OVERWRITE_ANNOTATIONS`.
 
 ## Tools
 
@@ -54,7 +54,7 @@ A member's assistant, in **the care groups they tick**, reads what they see, wri
 - **Writes** (in `tools/index.ts`; answers: `actionPreview` words, a link): `log_vitals`/`_symptom`/`_nutrition` (≤ 20 items, an entry each), `give_pass` (`givenByName`), `add_lab_results` (`results`, text or both; `allDay`), `add_provider` (no repeat; `update_` too: `status`, past clears primary), `add_medication` (`everyHours`, `from`, `nextDoseAt`; `minHoursBetween`), as member; quick entry's by **`assistantActionService.run`** (one transaction), rest by services. `add_todo`: assignee's name, `repeat` (`todoRepeatInput`). `log_dose`: a stopped one's to its stop day (else before today; `doseMedication`); a slot's id; a repeat: `alreadyThere` (interval from given: same details in its window); a given dose: slot warnings (`doseWarnings.ts`); `give_pass` as needed, its round's `warnings(at)`.
   - **Medications:** `add_medication`: any Med time, a timed one alone (`intervalPassMixIssue`), or unknown (never "already given"); a past `status` (an entry at `startedOn`, else `stoppedOn`). `update_medication`: details, stop, `schedule`.
   - **Care periods, contacts, Med times:** `restore_med_time` takes `remove_med_time`'s `undo`. `cancel_event`: `scope` `only|later` (else `onlyEvents`); a series visit by `seriesEditService.applySeriesEdit`.
-  - **Profile and directory** (`*Writes.ts`): **check the record's group against the grant** (services allow every group the member writes in). `remove_*`: ask first.
+  - **Profile and directory** (`*Writes.ts`): **check the record's group against the grant** (services allow all the member's). `remove_*`: ask first.
   - **`log_past_doses`** (≤ `SHEET_DOSE_MARKS_MAX` marks) runs `assistantActionService.logPastDoses`: ids from `doseSlotIdFor`, 14 days; each slot locked (`lockDoseSlot`; an interval medication's day too); rounds by `passKeyOf`. By `sheetDosePlan` (`cantPlace`: none). A repeated time: the earlier, or `at`. Changes no dose.
   - **Notes are past only:** `add_note`, `update_entry`, `append_to_entry` refuse one ahead (use `add_todo`), `append_to_entry` a stored one.
 - **Edits and conditions** are server-only (`runnableActionZSchema`). `append_to_entry`: one with text. `update_entry`: title, time (a series visit detaches), [lab results](lab-results.md)' first values. `resolve_condition`: no end keeps its own; a year replaces. Refused: deleted (`…Deleted`), symptoms, vitals, doses (`notEditable`), another group's (`…NotFound`).
@@ -66,7 +66,7 @@ A member's assistant, in **the care groups they tick**, reads what they see, wri
 ## Managing connections
 
 - oRPC: `connector.listMine`, `listForGroup` (owners and admins; 404 non-members), `revoke`.
-- **Group settings → Assistants**: the switch (owners), Disconnect (admins too), else status. **Settings → Devices:** Disconnect asks.
+- **Group settings → Assistants**: the switch (owners), Disconnect (admins too). **Settings → Devices:** Disconnect.
 
 ## Tests
 
