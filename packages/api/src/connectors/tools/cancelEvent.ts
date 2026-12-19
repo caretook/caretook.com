@@ -11,7 +11,7 @@ import {
 import { TIMELINE_LIMITS } from "@caretook/data/schema";
 import { z } from "zod";
 import { entryPath, linkTo } from "../links";
-import { defineTool, WRITE_ANNOTATIONS } from "../registry";
+import { defineTool, OVERWRITE_ANNOTATIONS } from "../registry";
 import { asMember, loadGroup } from "./shared";
 
 // cancel_event: a member's assistant cancels an event as the member, the way
@@ -53,7 +53,7 @@ export const cancelEvent = defineTool({
       .optional()
       .describe("Why it was cancelled (optional, shown on the event)."),
   }),
-  annotations: WRITE_ANNOTATIONS,
+  annotations: OVERWRITE_ANNOTATIONS,
   handler: async ({ eventId, scope = "only", reason }, ctx) => {
     const loaded = await loadGroup(ctx);
     if (isError(loaded)) return loaded;

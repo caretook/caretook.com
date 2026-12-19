@@ -427,6 +427,11 @@ export const CALL_LIMITS: Record<string, CallEntry> = {
     limits: [],
     unlimited: "static metadata, no database work",
   },
+  "/.well-known/openai-apps-challenge": {
+    kind: "connector",
+    limits: [],
+    unlimited: "one environment variable, no database work",
+  },
   "/api/v1/*": { kind: "connector", limits: ["appApi.ip", "appApi.grant"] },
   "/api/calendar/:file": { kind: "public", limits: ["feed.ip", "feed.token"] },
   "/api/google/connect": signedIn,

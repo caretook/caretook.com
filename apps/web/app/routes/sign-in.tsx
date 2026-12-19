@@ -25,13 +25,15 @@ import {
 } from "~/lib/auth/authMessages";
 import { useSubmitOnce } from "~/lib/auth/useSubmitOnce";
 import { formString } from "~/lib/core/form";
+import { RichText } from "~/lib/i18n/RichText";
 import { textOf } from "~/lib/i18n/text";
-import { useText } from "~/lib/i18n/useText";
+import { useLanguage, useText } from "~/lib/i18n/useText";
 import { safeRedirect } from "~/lib/core/redirect";
 import { rpc } from "~/lib/core/rpc";
 import { AuthCard, EmailField, ErrorMessage, StatusMessage } from "./account/AuthCard";
 import { TwoFactorStep } from "./account/TwoFactorStep";
 import { DEMO_START, DemoStart, sendDemoStart } from "./marketing/home/DemoStart";
+import { waitlistPath } from "./marketing/site/pages";
 
 // Shared by web + native: client-only, like every /app route.
 //
@@ -221,6 +223,7 @@ export default function SignIn({ loaderData, actionData: answer }: Route.Compone
     twoFactorEnded,
   } = loaderData;
   const t = useText(auth);
+  const language = useLanguage();
   // Busy from submit until the navigation it starts is idle: a successful sign-in
   // redirects, and the state is "loading" while /app's loaders run (up to the first
   // sync), so checking only "submitting" would re-enable the button for a second
@@ -384,6 +387,18 @@ export default function SignIn({ loaderData, actionData: answer }: Route.Compone
             </Button>
           </Form>
         </div>
+      )}
+
+      {/* Someone sent here by their AI assistant to connect it may have no account yet. */}
+      {redirectTo.startsWith("/connect?") && (
+        <p className="text-center text-sm" data-invite-only>
+          <RichText
+            of={auth}
+            k="signIn.inviteOnly"
+            // eslint-disable-next-line jsx-a11y/anchor-has-content -- RichText puts the sentence's words inside.
+            parts={{ ask: <Link to={waitlistPath(language)} className={LINK} /> }}
+          />
+        </p>
       )}
     </AuthCard>
   );

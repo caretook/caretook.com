@@ -24,3 +24,5 @@ apps/web/app/lib/connectors/             -
 # /mcp's handler and the add_note write: roundtrip's connector step (3b).
 packages/api/src/connectors/http.ts      roundtrip
 packages/api/src/connectors/tools/writes.ts roundtrip
+# The vendor directory applications: directoryPack.test.ts.
+ops/directories/                         -
