@@ -25,6 +25,7 @@ import { useNow } from "~/lib/live-notes/editors.sync";
 import { useText } from "~/lib/i18n/useText";
 import { useVisitPrep } from "~/components/visitPrep";
 import { EntryFiles } from "./EntryFiles";
+import { EntryLabResults } from "./EntryLabResults";
 import { EntryHeader, EntryTime } from "./EntryHeader";
 import { EntryPeopleSections } from "./EntryPeopleSections";
 import { EntryPlaceRow } from "./EntryPlaceRow";
@@ -229,6 +230,7 @@ export function EntryPageHeader({
             <PlaceFillProvider groupId={groupId} entryId={entry.id}>
               {providersSheet.element}
               {peopleSheet.element}
+              {entry.kind === "labResults" && <EntryLabResults entry={entry} />}
               <EntryProvidersSection
                 {...people}
                 groupId={groupId}
