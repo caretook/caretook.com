@@ -21,20 +21,25 @@ export type NamedMedication = {
 /**
  * A sheet's line naming its medication: the type icon, then the name, a link
  * to its page. Text for the easy roles (they can't open the page), and grey
- * text with a plain icon once removed.
+ * text with a plain icon once removed. `as="h3"` when it heads the fields
+ * under it, with an `id` they can be labelled by.
  */
 export function MedicationNameLine({
   medication: { id, name, type, stopped, removed },
+  as: Line = "p",
+  id: lineId,
   ...data
 }: {
   medication: NamedMedication;
+  as?: "p" | "h3";
+  id?: string;
 } & { [key: `data-${string}`]: string }) {
   const { id: groupId, easyRole } = useGroup();
   // Its page's Back comes back here.
   const linkState = useMedicationLinkState();
   const nameClass = "min-w-0 font-semibold wrap-break-word";
   return (
-    <p className="flex items-center gap-3">
+    <Line id={lineId} className="flex items-center gap-3">
       <MedicationTypeIcon type={type} muted={stopped} removed={removed} size="size-6" />
       {id && !removed && !easyRole ? (
         <Link
@@ -50,6 +55,6 @@ export function MedicationNameLine({
           {name}
         </span>
       )}
-    </p>
+    </Line>
   );
 }

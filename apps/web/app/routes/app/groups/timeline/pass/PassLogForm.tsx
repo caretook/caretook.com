@@ -1,10 +1,12 @@
 import type { DoseDetails } from "@caretook/data/schema";
 import type { DoseChoice } from "~/lib/medications/medicationTimeline.sync";
 
-import { useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useFetcher } from "react-router";
+import { Plus } from "lucide-react";
 import { common, timelineForms } from "@caretook/data/i18n";
 import { MEDICATION_LIMITS } from "@caretook/data/schema";
+import { MedicationNameLine, type NamedMedication } from "~/components/medications";
 import { Button, ChoiceGroup, Field, FormFooter, Message } from "~/components/ui";
 import { DateTimeField } from "~/components/ui/date";
 import { useSaveOnce } from "~/lib/core/useSaveOnce";
@@ -20,16 +22,15 @@ import { addableMedications, doseField, DOSE_IDS_FIELD } from "./passSheet";
 export type PassLogDose = {
   id: string;
   occurredAt: string;
-  medicationName: string;
+  medication: NamedMedication;
   details: DoseDetails;
 };
 
 /**
  * The pass sheet's form: each dose's status, amount, time and note, saved
- * together (`intent=save`); "Add a medication" (a given dose in the same
- * round, `intent=add`, at once); and "Delete this log", at once with no
- * confirm (`intent=delete`; its toast has Undo). New doses (added here or on another device) appear as
- * they arrive; edits already typed in the others stay.
+ * together (`intent=save`), and "Add a medication" (a given dose in the same
+ * round, `intent=add`, at once). New doses (added here or on another device)
+ * appear as they arrive; edits already typed in the others stay.
  */
 export function PassLogForm({
   doses,
@@ -50,16 +51,12 @@ export function PassLogForm({
   const issueFor = (path: string) => issueForIn(words, issues, path);
   const adder = useFetcher<{ ok: boolean; error?: string }>();
   const { submitOnce: addOnce } = useSaveOnce(adder.state, adder.data);
-  const remover = useFetcher<{ ok: boolean; error?: string }>();
   // Each try's refusal is a new alert, even in the same words, so it's announced and the sheet's guard sees it.
   const [sideTry, setSideTry] = useState(0);
   const addable = addableMedications(choices, doses);
   const [adding, setAdding] = useState("");
   const toAdd = addable.find((c) => c.id === adding) ?? addable[0];
-  const sideError =
-    (adder.state === "idle" && adder.data && !adder.data.ok && adder.data.error) ||
-    (remover.state === "idle" && remover.data && !remover.data.ok && remover.data.error) ||
-    null;
+  const sideError = (adder.state === "idle" && adder.data && !adder.data.ok && adder.data.error) || null;
 
   return (
     <div className="space-y-4">
@@ -73,51 +70,7 @@ export function PassLogForm({
       >
         <input type="hidden" name="intent" value="save" />
         {doses.map((dose) => (
-          <fieldset
-            key={dose.id}
-            className="rounded-box border-base-300 space-y-1 border p-3"
-            data-pass-dose={dose.id}
-            data-sheet-arrives=""
-          >
-            <legend className="px-1 font-semibold">{dose.medicationName}</legend>
-            <input type="hidden" name={DOSE_IDS_FIELD} value={dose.id} data-sheet-aside="" />
-            <ChoiceGroup
-              name={doseField("status", dose.id)}
-              label={t("fields.status")}
-              required
-              options={doseStatusOptions(words)}
-              defaultValue={dose.details.status}
-              error={issueFor(`${dose.id}.details.status`)}
-            />
-            <Field label={t("fields.amount")} kind="input" error={issueFor(`${dose.id}.details.amount`)}>
-              {(control) => (
-                <input
-                  {...control}
-                  name={doseField("amount", dose.id)}
-                  maxLength={MEDICATION_LIMITS.doseAmount}
-                  defaultValue={dose.details.amount ?? ""}
-                />
-              )}
-            </Field>
-            <DateTimeField
-              name={doseField("occurredAt", dose.id)}
-              label={t("fields.when")}
-              required
-              defaultValue={dose.occurredAt}
-              error={issueFor(`${dose.id}.occurredAt`)}
-            />
-            <Field label={t("fields.note")} kind="textarea" error={issueFor(`${dose.id}.details.note`)}>
-              {(control) => (
-                <textarea
-                  {...control}
-                  name={doseField("note", dose.id)}
-                  rows={1}
-                  maxLength={MEDICATION_LIMITS.doseNote}
-                  defaultValue={dose.details.note ?? ""}
-                />
-              )}
-            </Field>
-          </fieldset>
+          <DoseFields key={dose.id} dose={dose} issueFor={issueFor} />
         ))}
         {result && !result.ok && (
           <Message tone="error">{issues.length ? t("pass.checkDoses") : result.error}</Message>
@@ -133,7 +86,7 @@ export function PassLogForm({
       {toAdd && (
         <adder.Form
           method="post"
-          className="flex items-end gap-2"
+          className="border-base-300 flex items-end gap-2 border-t pt-4"
           data-pass-log-add
           data-sheet-aside=""
           onSubmit={addOnce(() => setSideTry((n) => n + 1))}
@@ -156,7 +109,8 @@ export function PassLogForm({
               </select>
             )}
           </Field>
-          <Button type="submit" disabled={adder.state !== "idle"}>
+          {/* The field's own padding, so the two sit level. */}
+          <Button type="submit" variant="outlined" className="mb-1" disabled={adder.state !== "idle"}>
             {t("pass.add")}
           </Button>
         </adder.Form>
@@ -167,18 +121,96 @@ export function PassLogForm({
           {sideError}
         </Message>
       )}
-
-      <Button
-        variant="dangerQuiet"
-        onClick={() => {
-          setSideTry((n) => n + 1);
-          void remover.submit({ intent: "delete" }, { method: "post" });
-        }}
-        disabled={remover.state !== "idle"}
-        data-pass-log-delete=""
-      >
-        {t("pass.delete")}
-      </Button>
     </div>
+  );
+}
+
+/**
+ * One dose's fields under its medication's name. The note folds to "Add note"
+ * until it has text or a refusal, or is asked for; folded, it isn't posted.
+ */
+function DoseFields({
+  dose,
+  issueFor,
+}: {
+  dose: PassLogDose;
+  issueFor: (path: string) => string | undefined;
+}) {
+  const t = useText(timelineForms);
+  const words = useWords();
+  const headingId = useId();
+  const noteRef = useRef<HTMLTextAreaElement>(null);
+  const noteError = issueFor(`${dose.id}.details.note`);
+  const filled = !!(dose.details.note || noteError);
+  const [open, setOpen] = useState(filled);
+  // Opened for good (a note cleared elsewhere keeps the box). Adjusted during render, not in an effect.
+  if (filled && !open) setOpen(true);
+  // Only a press moves focus to the box, not a note that arrives.
+  const [asked, setAsked] = useState(false);
+  useEffect(() => {
+    if (asked) noteRef.current?.focus();
+  }, [asked]);
+
+  return (
+    <fieldset
+      className="border-base-300 min-w-0 space-y-1 not-first-of-type:border-t not-first-of-type:pt-3"
+      aria-labelledby={headingId}
+      data-pass-dose={dose.id}
+      data-sheet-arrives=""
+    >
+      <MedicationNameLine as="h3" id={headingId} medication={dose.medication} />
+      <input type="hidden" name={DOSE_IDS_FIELD} value={dose.id} data-sheet-aside="" />
+      <ChoiceGroup
+        name={doseField("status", dose.id)}
+        label={t("fields.status")}
+        required
+        options={doseStatusOptions(words)}
+        defaultValue={dose.details.status}
+        error={issueFor(`${dose.id}.details.status`)}
+      />
+      <Field label={t("fields.amount")} kind="input" error={issueFor(`${dose.id}.details.amount`)}>
+        {(control) => (
+          <input
+            {...control}
+            name={doseField("amount", dose.id)}
+            maxLength={MEDICATION_LIMITS.doseAmount}
+            defaultValue={dose.details.amount ?? ""}
+          />
+        )}
+      </Field>
+      <DateTimeField
+        name={doseField("occurredAt", dose.id)}
+        label={t("fields.when")}
+        required
+        defaultValue={dose.occurredAt}
+        error={issueFor(`${dose.id}.occurredAt`)}
+      />
+      {open ? (
+        <Field label={t("fields.notes")} kind="textarea" error={noteError}>
+          {(control) => (
+            <textarea
+              {...control}
+              ref={noteRef}
+              name={doseField("note", dose.id)}
+              rows={2}
+              maxLength={MEDICATION_LIMITS.doseNote}
+              defaultValue={dose.details.note ?? ""}
+            />
+          )}
+        </Field>
+      ) : (
+        <Button
+          variant="ghost"
+          icon={Plus}
+          onClick={() => {
+            setOpen(true);
+            setAsked(true);
+          }}
+          data-pass-add-note=""
+        >
+          {t("pass.addNote")}
+        </Button>
+      )}
+    </fieldset>
   );
 }
