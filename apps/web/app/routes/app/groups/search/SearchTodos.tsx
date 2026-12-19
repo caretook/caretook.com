@@ -66,16 +66,18 @@ export function SearchTodos({
     return hits.flatMap((h) => byRoot.get(h.id) ?? []);
   }, [rows, hits, now, timeZone]);
   const matched = useMemo(() => new Set(found.matched), [found.matched]);
-  const rowOf = (todo: LocalTodo) =>
-    matched.has(todo.id)
-      ? {
-          search,
-          footer: <NotesSnippet snippet={notesSnippet([todo.title], notes[todo.id], search)} />,
-          "data-result": "todo",
-          "data-result-id": todo.id,
-          "data-done": todo.doneAt ? "" : undefined,
-        }
-      : {};
+  const rowOf = (todo: LocalTodo) => {
+    if (!matched.has(todo.id)) return {};
+    const snippet = notesSnippet([todo.title], notes[todo.id], search);
+    return {
+      search,
+      // No empty footer: the row's claim sits on its last line (`TodoRow`).
+      footer: snippet && <NotesSnippet snippet={snippet} />,
+      "data-result": "todo",
+      "data-result-id": todo.id,
+      "data-done": todo.doneAt ? "" : undefined,
+    };
+  };
 
   return (
     <>

@@ -42,6 +42,8 @@ export const HIT_AREA =
 export const TITLE_PAGE = "text-xl font-semibold";
 /** A section's or card's title. */
 export const TITLE_SECTION = "text-base font-semibold";
+/** A day's heading (Timeline, Planner, Medications) and the Todos tab's section headings. */
+export const TITLE_DAY = "text-lg font-semibold";
 /** A sub-heading inside a section. */
 export const TITLE_SUB = "text-sm font-semibold";
 /** The one inline link style (primary, lifted in dark to keep 4.5:1; underlined, never a button). */

@@ -3,7 +3,7 @@ import type { DeviceRoute } from "../../../test/device";
 import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { renderWithDevice } from "../../../test/device";
-import { at, fx, recordTag, tag, TEST_GROUP, todo } from "../../../test/fixtures";
+import { at, fx, recordTag, tag, TEST_GROUP, TEST_USER, todo } from "../../../test/fixtures";
 import { found, waitUntil } from "../../../test/found";
 import { getByCss } from "../../../test/locators";
 import {
@@ -291,6 +291,24 @@ describe("a condensed row's two lines (B-1179)", () => {
     const tagged = await rowIn(`[data-provider-id="${LONG.id}"]`);
     expect(box(extras(tagged)).height).toBeGreaterThan(0);
     expect(tagged.querySelector("[data-quick-tag-add], [data-tag-remove]")).toBeNull();
+  });
+
+  test("a full row's mail icon is drawn as its phone icon is, in a 44px link", async () => {
+    localStorage.setItem(`caretook:settings:${TEST_USER.id}`, JSON.stringify({ providersView: "cards" }));
+    await renderWithDevice({ route: PROVIDER_ROUTES, url: PROVIDERS_URL, fixtures: fixtures() });
+    const mail = await found(() =>
+      document.querySelector<HTMLElement>(`li[data-provider-id="${LONG.id}"] a[data-action="email"]`),
+    );
+    const drawn = (action: string) => {
+      const icon = mail.closest("[data-row-contact]")?.querySelector(`a[data-action="${action}"] svg`);
+      if (!icon) throw new Error(`no ${action} icon`);
+      const { width, height } = box(icon);
+      const { color, opacity } = getComputedStyle(icon);
+      return { width, height, color, opacity };
+    };
+    expect(drawn("email")).toEqual(drawn("call"));
+    expect(box(mail).width).toBeGreaterThanOrEqual(44);
+    expect(box(mail).height).toBeGreaterThanOrEqual(44);
   });
 
   test("a removed prescriber keeps its label and one line", async () => {

@@ -4,7 +4,7 @@ import type { PassLike, DoseSlot, DueDoses, DuePass } from "@caretook/data/schem
 import { clockText } from "@caretook/data/domain";
 import { common, medications } from "@caretook/data/i18n";
 import { useMemo, useState } from "react";
-import { List, TITLE_SECTION, TITLE_SUB } from "~/components/ui";
+import { List, TITLE_DAY, TITLE_SUB } from "~/components/ui";
 import { DoseSlotRow, MarkDoseDialog, PassCard, UndoToastProvider } from "~/components/medications";
 import { useZoneNote } from "~/lib/profiles/useZoneNote";
 import { useMemberNames } from "~/lib/care-groups/memberNames.sync";
@@ -75,7 +75,7 @@ export function TodaySection({
     <UndoToastProvider value={true}>
       <section aria-labelledby="today-heading" className="space-y-3" data-today>
         <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-          <h2 id="today-heading" className={TITLE_SECTION}>
+          <h2 id="today-heading" className={TITLE_DAY}>
             {shared("time.today")}
           </h2>
           {zoneNote && <p className="text-muted text-sm">{zoneNote}</p>}

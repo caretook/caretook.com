@@ -1,4 +1,8 @@
+import type { Rgba } from "../../../../test/contrast";
+
 import { afterEach, expect, test, vi } from "vitest";
+import { commands, userEvent } from "vitest/browser";
+import { over, ratio, rgba, surfaceOf, textContrast } from "../../../../test/contrast";
 import { homeContentEs } from "../home/content.es";
 import { contentEs as featuresEs } from "../features/content.es";
 import { layoutContentEs } from "../layout/content.es";
@@ -11,7 +15,10 @@ import { MARKETING_LINKS } from "../site/pages";
 // Every screenshot's alt text and file are site/screenshots.test.ts's; that
 // the built site loads each from the picture host stays in the browser check.
 
-afterEach(() => vi.unstubAllEnvs());
+afterEach(async () => {
+  vi.unstubAllEnvs();
+  await commands.colorScheme(null);
+});
 
 // The features page at both widths, the FAQ and About at the phone width (the other widths say the same).
 test.for<[string, number]>([
@@ -66,5 +73,48 @@ test.for([
     expect(left, a.textContent).toBeGreaterThanOrEqual(0);
     expect(right, a.textContent).toBeLessThanOrEqual(320);
     expect(a.scrollWidth, `${a.textContent} fits`).toBeLessThanOrEqual(a.clientWidth);
+  }
+});
+
+/** The two ends of an accent band's gradient, as painted. */
+const bandEnds = (band: Element): Rgba[] => {
+  const { backgroundImage } = getComputedStyle(band);
+  const ends = [...backgroundImage.matchAll(/(?:oklch|oklab|color|rgba?)\([^()]*\)/g)].map(([c]) => rgba(c));
+  expect(ends, backgroundImage).toHaveLength(2);
+  return ends;
+};
+
+// In dark, by the chosen theme or the device's, the accent band's buttons, their focus ring and its small print stand out from it.
+test.for([
+  ["/about", "talk-to-us", "chosen"],
+  ["/features", "get-started", "device"],
+  ["/support", "give", "chosen"],
+  ["/support", "give", "device"],
+] as const)("%s in dark: #%s shows on its band (%s theme)", async ([path, id, by]) => {
+  if (by === "device") await commands.colorScheme("dark");
+  const { screen } = await openMarketing(path, {
+    theme: by === "chosen" ? "dark" : undefined,
+    supportLink: "https://buy.stripe.com/test_example",
+  });
+  await expect.element(screen.getByRole("heading", { level: 1 })).toBeVisible();
+  const band = document.getElementById(id)!;
+  const ends = bandEnds(band);
+  const worst = (color: Rgba) => Math.min(...ends.map((end) => ratio(over(color, end), end)));
+  const buttons = [...band.querySelectorAll("a")];
+  expect(buttons.length).toBeGreaterThan(0);
+  await userEvent.tab();
+  for (const button of buttons) {
+    expect(worst(surfaceOf(button)), "fill on the band").toBeGreaterThanOrEqual(3);
+    expect(textContrast(button), "text on the fill").toBeGreaterThanOrEqual(4.5);
+    button.focus();
+    expect(button.matches(":focus-visible")).toBe(true);
+    expect(worst(rgba(getComputedStyle(button).outlineColor)), "focus ring").toBeGreaterThanOrEqual(3);
+  }
+  const print = band.querySelector("[data-small-print]");
+  expect(print !== null).toBe(path === "/support");
+  if (print) {
+    const { color, opacity } = getComputedStyle(print);
+    const [r, g, b, a] = rgba(color);
+    expect(worst([r, g, b, a * Number(opacity)]), "small print").toBeGreaterThanOrEqual(4.5);
   }
 });

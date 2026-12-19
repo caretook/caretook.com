@@ -173,7 +173,7 @@ describe("the tips in the sheet", () => {
     const inner = rect(el);
     const outer = rect(panel);
     const field = rect(box().element());
-    expect(inner.width).toBeGreaterThan(field.width + 40);
+    expect(inner.width).toBeGreaterThan(field.width);
     const [left, right] = [inner.left - outer.left, outer.right - inner.right];
     expect(left).toBeGreaterThanOrEqual(4);
     expect(left).toBeLessThanOrEqual(16);

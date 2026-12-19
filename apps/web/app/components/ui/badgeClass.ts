@@ -5,10 +5,10 @@
 export type BadgeTone = "neutral" | "primary" | "success" | "warning" | "danger" | "info";
 
 // The tint is daisyUI's soft badge; the text is the tone's ink (app.css), so
-// it keeps 4.5:1 on its tint in both themes. The neutral tone rests on the
-// neutral pill (app.css), the note chip's fill in dark.
+// it keeps 4.5:1 on its tint in both themes. In dark, app.css gives the neutral
+// tone the note chip's fill.
 const TONE: Record<BadgeTone, string> = {
-  neutral: "badge-neutral bg-neutral-pill border-neutral-pill-edge text-neutral-ink",
+  neutral: "badge-neutral text-neutral-ink",
   primary: "badge-primary text-primary-ink",
   success: "badge-success text-success-ink",
   warning: "badge-warning text-warning-ink",

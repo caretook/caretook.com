@@ -50,8 +50,12 @@ export function CtaLink({
   );
 }
 
-/** On the accent band, a call to action stands on the page's colour. */
-export const CTA_ON_ACCENT = "bg-base-100 text-base-content";
+/**
+ * On the accent band, a call to action is light with dark text in both themes (dark's page colour is close to
+ * the band's), its focus ring in the band's text colour: the site's own, `primary`, doesn't show there.
+ */
+export const CTA_ON_ACCENT =
+  "bg-[light-dark(var(--color-base-100),var(--color-base-content))] text-[light-dark(var(--color-base-content),var(--color-base-100))] focus-visible:outline-primary-content!";
 
 /**
  * A pair's buttons share a row where they fit and wrap where they don't, their labels too under 768 px

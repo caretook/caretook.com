@@ -2,7 +2,7 @@ import type { LocalTodo } from "~/lib/todos/todos.sync";
 import type { TodoTree as Tree } from "~/lib/todos/todoTreeView";
 
 import { todoPages } from "@caretook/data/i18n";
-import { Button, TITLE_SUB } from "~/components/ui";
+import { Button, LIST_BOX, TITLE_DAY } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
 import { TodoTree } from "~/components/todos";
 
@@ -28,10 +28,10 @@ export function DoneTodos({
   if (!trees.length) return null;
   return (
     <section aria-labelledby="todos-done" className="border-base-300 border-t pt-4" data-todo-section="done">
-      <h2 id="todos-done" className={`${TITLE_SUB} text-muted`}>
+      <h2 id="todos-done" className={`${TITLE_DAY} text-base-content`}>
         {t("list.done")}
       </h2>
-      <TodoTree trees={trees} className="divide-base-300 divide-y" {...row} />
+      <TodoTree trees={trees} className={`${LIST_BOX} mt-1 [&>li]:px-3`} {...row} />
       {more && (
         <Button variant="ghost" size="sm" className="mt-2" onClick={onMore} data-done-more="">
           {t("list.showMore")}
