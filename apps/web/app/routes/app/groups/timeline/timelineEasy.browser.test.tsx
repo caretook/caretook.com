@@ -135,7 +135,7 @@ describe("the mic tip", () => {
     }
   });
 
-  test("in Spanish (the plain box, no tips) the tip still shows, without a ?", async () => {
+  test("in Spanish (the plain box, no tips) the tip still shows, without a ?, the first line under the box as clear of it as in English", async () => {
     const media = window.matchMedia.bind(window);
     const matchSpy = vi
       .spyOn(window, "matchMedia")
@@ -144,10 +144,23 @@ describe("the mic tip", () => {
       .spyOn(navigator, "userAgent", "get")
       .mockReturnValue("Mozilla/5.0 (Linux; Android 14; Pixel 8)");
     try {
-      await applyLanguage("es");
       await open({ easyMode: true });
       await waitUntil(isEasy, "the easy view");
+      /** From the field's bottom edge to the top of a line under it. */
+      const gapTo = (line: Element) => {
+        const field = document.querySelector('[data-quick-entry] textarea[name="quickEntry"]');
+        return line.getBoundingClientRect().top - (field?.getBoundingClientRect().bottom ?? NaN);
+      };
+      const english = page.getByText(jotText.text.box.dictationHint);
+      await expect.element(english).toBeVisible();
+      const gap = gapTo(english.element());
+      expect(gap).toBeGreaterThan(0);
+
+      await applyLanguage("es");
       await expect.element(page.getByText(spanishJot.text.box.dictationHint)).toBeVisible();
+      const first = page.getByText(spanishJot.text.plainBox.help);
+      await expect.element(first).toBeVisible();
+      expect(Math.abs(gapTo(first.element()) - gap)).toBeLessThanOrEqual(0.5);
       expect(document.querySelectorAll('[data-quick-entry] button[aria-label="Quick tips"]')).toHaveLength(0);
     } finally {
       matchSpy.mockRestore();
