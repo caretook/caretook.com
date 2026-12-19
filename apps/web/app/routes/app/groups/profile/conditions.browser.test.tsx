@@ -215,20 +215,23 @@ describe("a condition's end", () => {
   test("editing a past one saves and corrects it; an active one's form has none", async () => {
     const device = await open("owner", {
       fixtures: recorded,
-      url: `${conditionUrl(PNEUMONIA.id)}/edit`,
+      url: conditionUrl(PNEUMONIA.id),
     });
+    const edit = async () =>
+      userEvent.click(await found(() => SHEET()?.querySelector("a[data-edit-condition]")));
     const save = async (year: string, month: string) => {
       await userEvent.fill(await found(() => field("endYear") as HTMLInputElement), year);
       await userEvent.selectOptions(field("endMonth") as HTMLSelectElement, month);
       await userEvent.click(page.getByRole("button", { name: "Save" }));
       await expect.poll(device.location).toBe(conditionUrl(PNEUMONIA.id));
     };
+    await edit();
     await save("2025", "December");
     expect(await device.query(END_SQL, ["Pneumonia"])).toEqual([
       { status: "resolved", end_year: 2025, end_month: 12 },
     ]);
 
-    await userEvent.click(await found(() => SHEET()?.querySelector("a[data-edit-condition]")));
+    await edit();
     await expect.poll(() => field("endYear")?.value).toBe("2025");
     expect(field("endMonth")?.value).toBe("12");
     await save("2026", "January");
