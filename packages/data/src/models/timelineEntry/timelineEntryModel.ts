@@ -262,6 +262,53 @@ export const dosesBetween = async (
 };
 
 /**
+ * The latest "stopped" change entry, deleted ones too, of each medication (not
+ * deleted) in the entry's group that is stopped with no stop date, when it is
+ * from before `before`; scoped like `listPage`. Only that entry says the
+ * medication was ever taken, so a read of the changes from `before` on needs it.
+ */
+export const undatedStopsBefore = async (
+  args: Omit<QuerySelectArgs<K>, "orderBy" | "paginate" | "with"> & {
+    /** ISO 8601, exclusive. */
+    before: string;
+  },
+) => {
+  const where = generateQueryWhere(schemaName, "list", {
+    ...args,
+    filter: live(
+      { ...args.filter, kind: { type: "eq", value: "medicationChange" } },
+      { includeDeleted: true },
+    ),
+  });
+  if (isError(where)) return where;
+
+  const t = timelineEntrySchema;
+  const m = medicationSchema;
+  const medicationId = sql`${t.details}->>'medicationId'`;
+  const rows = await dbMayFail(
+    () =>
+      txOrDb(args.tx)
+        .selectDistinctOn([medicationId])
+        .from(t)
+        .where(
+          and(
+            where,
+            sql`${t.details}->>'change' = 'stopped'`,
+            sql`EXISTS (SELECT 1 FROM ${m} WHERE ${m.id}::text = ${medicationId}
+                  AND ${m.groupId} = ${t.groupId} AND ${m.deletedAt} IS NULL
+                  AND ${m.status} <> 'current' AND ${m.stoppedOn} IS NULL)`,
+          ),
+        )
+        .orderBy(medicationId, desc(t.occurredAt), desc(t.id)),
+    "timelineEntryModel:list",
+  );
+  if (isError(rows)) return rows;
+  // The latest of all first, then whether it's that old: a later one is among the changes already.
+  const beforeMs = new Date(args.before).getTime();
+  return rows.map(dbToModel).filter((row) => new Date(row.occurredAt).getTime() < beforeMs);
+};
+
+/**
  * Whether the actor may `permission` (update or delete) the live entry
  * `id`: the permission's scope, in SQL (an Easy helper only on the entries
  * they created: `groupOwn`). False for a missing or deleted entry.
