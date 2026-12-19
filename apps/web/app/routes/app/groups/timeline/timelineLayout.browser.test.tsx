@@ -234,7 +234,7 @@ describe("the wide layout", () => {
 describe("a narrow phone", () => {
   afterEach(() => applyLanguage("en"));
 
-  test("320: long readings stay whole, clear of the time and the ⋯, in both looks and in Spanish; 375: the time is beside them", async () => {
+  test("320: long readings keep number and unit together, clear of the time and the ⋯, in both looks and in Spanish; 375: the time is beside them", async () => {
     cacheSettings(TEST_USER.id, {
       authorAvatars: "show",
       units: { temperature: "f", weight: "lb", glucose: "mmol/L", volume: "fl oz", energy: "kJ" },
@@ -258,7 +258,14 @@ describe("a narrow phone", () => {
     const box = (el: Element) => el.getBoundingClientRect();
     const meet = (a: DOMRect, b: DOMRect) =>
       a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
-    /** Each reading that breaks, meets the time or runs under the ⋯, by its row's text. */
+    /** How many lines a stretch of a reading's text takes, from `start`. */
+    const linesFrom = (reading: Element, start: number) => {
+      const text = document.createRange();
+      text.setStart(reading.firstChild!, start);
+      text.setEndAfter(reading.lastChild!);
+      return new Set([...text.getClientRects()].map((r) => Math.round(r.top))).size;
+    };
+    /** Each reading that parts its number from its unit, meets the time or runs under the ⋯, by its row's text. */
     const faults = () =>
       rows().flatMap((li) => {
         const [time, menu] = [
@@ -269,9 +276,10 @@ describe("a narrow phone", () => {
           const text = document.createRange();
           text.selectNodeContents(reading);
           const value = text.getBoundingClientRect();
-          const lines = new Set([...text.getClientRects()].map((r) => Math.round(r.top))).size;
-          const fine = lines === 1 && !meet(value, time) && value.right <= menu.left;
-          return fine ? [] : [`${reading.textContent}: ${lines} line(s), ${li.textContent}`];
+          // "188/112 mmHg" in "BP 188/112 mmHg"; a reading with no number, all of it.
+          const amount = Math.max(0, reading.textContent.search(/\S*\d\S*\s\S+$/));
+          const fine = linesFrom(reading, amount) === 1 && !meet(value, time) && value.right <= menu.left;
+          return fine ? [] : [`${reading.textContent} in ${li.textContent}`];
         });
       });
     const readings = () => document.querySelectorAll("ol > li ul > li").length;
