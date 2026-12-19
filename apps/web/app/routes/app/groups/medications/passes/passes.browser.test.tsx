@@ -170,6 +170,56 @@ describe("the tab", () => {
   });
 });
 
+describe("the comma between a pass's medications", () => {
+  const list = (pass: string) => row(pass)!.querySelector<HTMLElement>("[data-pass-medications]")!;
+  const inPass = (name: string, passId = EVENING.id) =>
+    fx.medication({ name, strength: "5 mg", schedule: { type: "scheduled", slots: [{ passId }] } });
+
+  test("stays on the line of a wrapped name's last word, outside the link's name and underline (B-2865)", async () => {
+    const long = inPass("Acetaminophen with dextromethorphan and doxylamine nighttime liquid");
+    await open({ extra: [long, inPass("Zinc")] });
+    await expect.poll(() => medsIn("Evening")).toHaveLength(3);
+    const link = list("Evening").querySelector<HTMLElement>(`[data-pass-medication="${long.row.id}"]`)!;
+
+    // Every line an item takes holds its own link: none starts with, or is only, its comma.
+    for (const item of list("Evening").children) {
+      const own = item.querySelector("a")!.getBoundingClientRect();
+      for (const line of item.getClientRects())
+        expect(line.top < own.bottom - 1 && line.bottom > own.top + 1).toBe(true);
+    }
+
+    const comma = link.querySelector<HTMLElement>("[data-comma]")!;
+    const name = comma.previousElementSibling!;
+    const nameLines = [...name.getClientRects()];
+    expect(nameLines.length).toBeGreaterThan(1);
+    const [mark, ...more] = comma.getClientRects();
+    expect(more).toHaveLength(0);
+    expect(mark!.width).toBeGreaterThan(0);
+    expect(mark!.top).toBeCloseTo(nameLines.at(-1)!.top, 0);
+    expect(mark!.left).toBeCloseTo(nameLines.at(-1)!.right, 0);
+
+    await expect
+      .element(page.getByRole("link", { name: link.textContent, exact: true }))
+      .toHaveAttribute("data-pass-medication", long.row.id);
+    await userEvent.hover(link);
+    await expect.poll(() => getComputedStyle(name).textDecorationLine).toBe("underline");
+    for (let el: HTMLElement | null = comma; el && el !== link.parentElement; el = el.parentElement)
+      expect(getComputedStyle(el).textDecorationLine).toBe("none");
+    await userEvent.unhover(link);
+  });
+
+  test("two short names share a line with a comma and a space between them, and the last has none", async () => {
+    await open({ role: "viewer", extra: [NOON, inPass("Iron", NOON.row.id), inPass("Zinc", NOON.row.id)] });
+    await expect.poll(() => medsIn("Noon")).toEqual(["Iron 5 mg", "Zinc 5 mg"]);
+    const [first, last] = [...list("Noon").querySelectorAll("a")];
+    expect(last!.getBoundingClientRect().top).toBeCloseTo(first!.getBoundingClientRect().top, 0);
+    const comma = first!.querySelector("[data-comma]")!;
+    expect(getComputedStyle(comma, "::after").content).toBe('","');
+    expect(last!.getBoundingClientRect().left).toBeGreaterThan(comma.getBoundingClientRect().right + 1);
+    expect(last!.querySelector("[data-comma]")).toBeNull();
+  });
+});
+
 describe("the tab's description", () => {
   test("says what med times are and, on a device elsewhere, whose time, by the recipient's place (B-2498)", async () => {
     await open({
