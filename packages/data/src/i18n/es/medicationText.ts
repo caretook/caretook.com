@@ -24,6 +24,8 @@ export default {
     stopped: {
       completed: "Completado el {{date}}",
       discontinued: "Suspendido el {{date}}",
+      completedUnknown: "Completado, fecha desconocida",
+      discontinuedUnknown: "Suspendido, fecha desconocida",
       withReason: "{{stopped}} · {{reason}}",
     },
     dose: {

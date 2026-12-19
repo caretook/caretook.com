@@ -66,9 +66,18 @@ describe("the Avatar card", () => {
     expect(stored()).toEqual({ color: "jade", icon: "bird" });
   });
 
-  test("the shared swatches (tags-3): a Default and one radio per color, one checked, picked by a tap", async () => {
-    const { api } = server({ color: "sky", icon: null });
-    await renderWithDevice({ route: ROUTES, url: "/app/settings/account", api, connected: true });
+  test("the shared swatches (tags-3): a Default and one radio per color, one checked, picked by a tap; the header shows the saved choice; clears back to the default with null", async () => {
+    const { calls, api } = server({ color: "sky", icon: "cat" });
+    await renderWithDevice({
+      route: ROUTES,
+      url: "/app/settings/account",
+      api,
+      connected: true,
+      frame: true,
+    });
+    const avatar = getByCss('[data-region="user"] [data-avatar-color]');
+    await expect.element(avatar).toHaveAttribute("data-avatar-color", "sky");
+    await expect.element(avatar).toHaveAttribute("data-avatar-icon", "cat");
     await expect.element(radio("Color", "Sky")).toBeChecked();
     const colors = page.getByRole("radiogroup", { name: "Color" }).getByRole("radio");
     expect(colors.elements()).toHaveLength(11);
@@ -76,12 +85,7 @@ describe("the Avatar card", () => {
     await expect.element(radio("Color", "Coral")).toBeChecked();
     await expect.element(radio("Color", "Sky")).not.toBeChecked();
     await expect.element(preview()).toHaveAttribute("data-avatar-color", "coral");
-  });
 
-  test("clears back to the default with null", async () => {
-    const { calls, api } = server({ color: "sky", icon: "cat" });
-    await renderWithDevice({ route: ROUTES, url: "/app/settings/account", api, connected: true });
-    await expect.element(radio("Color", "Sky")).toBeChecked();
     await choose("Color", "Default");
     await choose("Icon", "Default");
     await save();
@@ -98,20 +102,6 @@ describe("the Avatar card", () => {
     await save();
     await expect.element(card().getByRole("alert")).toBeVisible();
     await expect.element(preview()).toHaveAttribute("data-avatar-color", "rose");
-  });
-
-  test("the header shows the saved choice", async () => {
-    const { api } = server({ color: "violet", icon: "moon" });
-    await renderWithDevice({
-      route: ROUTES,
-      url: "/app/settings/account",
-      api,
-      connected: true,
-      frame: true,
-    });
-    const avatar = getByCss('[data-region="user"] [data-avatar-color]');
-    await expect.element(avatar).toHaveAttribute("data-avatar-color", "violet");
-    await expect.element(avatar).toHaveAttribute("data-avatar-icon", "moon");
   });
 });
 

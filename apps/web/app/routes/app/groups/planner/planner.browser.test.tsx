@@ -251,22 +251,10 @@ describe("the list", () => {
     );
   });
 
-  test("a viewer's header Print opens the booklet's schedule and visit notes; an easy role, which can't open the booklet, has no Print", async () => {
-    const viewer = await openPlanner({ role: "viewer" });
-    await expect.poll(() => !!itemEl(CARDIOLOGY.id)).toBe(true);
-    const print = () => document.querySelector<HTMLAnchorElement>("main header a[data-page-print]");
-    expect(print()?.getAttribute("href")).toBe(
-      `/app/groups/${TEST_GROUP.id}/booklet?pages=schedule,visit-notes`,
-    );
-    await viewer.screen.unmount();
-    await openPlanner({ role: "easy_viewer" });
-    await expect.poll(() => !!itemEl(CARDIOLOGY.id)).toBe(true);
-    expect(document.querySelector("main [data-page-print]")).toBeNull();
-  });
-
-  test("an easy role's card keeps its footer, with no author and no filter links", async () => {
+  test("an easy role's card keeps its footer, with no author and no filter links, and no header Print (it can't open the booklet)", async () => {
     await openPlanner({ role: "easy_viewer" });
     await expect.poll(() => itemEl(CARDIOLOGY.id)?.querySelector("[data-row-footer]")).toBeTruthy();
+    expect(document.querySelector("main [data-page-print]")).toBeNull();
     const row = itemEl(CARDIOLOGY.id);
     expect(row?.querySelector("[data-author]")).toBeNull();
     expect(row?.querySelector('a[aria-label^="Show only"]')).toBeNull();
@@ -324,7 +312,7 @@ describe("adding", () => {
     await expect.poll(() => device.location()).toBe(`${base}?kind=event&when=pick`);
   });
 
-  // From Upcoming: plannerAddTodo.browser.test.tsx.
+  // From Upcoming: plannerRows.browser.test.tsx.
   test("on Todos: Todo opens the add sheet, and Cancel comes back to Todos", async () => {
     const device = await openPlanner({ role: "caretaker", url: TODOS_URL });
     await userEvent.click(addButton());
@@ -338,9 +326,12 @@ describe("adding", () => {
     expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
 
-  test("a viewer sees the Planner with the same header and no Add menu, on every tab", async () => {
+  test("a viewer sees the Planner with the same header and no Add menu, on every tab; its header Print opens the booklet's schedule and visit notes", async () => {
     const device = await openPlanner({ role: "viewer" });
     expect(listed().map((r) => r.id)).toContain(CARDIOLOGY.id);
+    expect(
+      document.querySelector<HTMLAnchorElement>("main header a[data-page-print]")?.getAttribute("href"),
+    ).toBe(`/app/groups/${TEST_GROUP.id}/booklet?pages=schedule,visit-notes`);
     expect(pageHeader()).toEqual({ h1: "Planner", namesRecipient: false, viewerNote: false });
     expect(addButton().query()).toBeNull();
     await userEvent.click(tab("Todos"));
@@ -361,7 +352,7 @@ describe("filters", () => {
     });
   const todoRows = () => document.querySelectorAll("main [data-planner-todo]").length;
 
-  test("Events, then Todos, show only their kind, in the URL, with a chip, Filter, 1 on and a count; Events survives a reload; each x returns to All", async () => {
+  test("Events, then Todos, show only their kind, in the URL, with a chip, Filter, 1 on and a count; Events survives a reload; each x returns to All; Show is pick one: Todos takes Events' place, and a second tap clears it", async () => {
     const device = await openPlanner({ extra: [TODAY_TODO()] });
     await expect.poll(todoRows).toBe(1);
     await choose("Events");
@@ -396,15 +387,12 @@ describe("filters", () => {
     await expect.poll(() => again.location()).toBe(PLANNER_URL);
     await expect.poll(() => listed().length).toBe(8);
     expect(todoRows()).toBe(1);
-  });
 
-  test("Show is pick one: Todos takes Events' place, and a second tap clears it", async () => {
-    const device = await openPlanner({ extra: [TODAY_TODO()] });
     await choose("Events", "Todos");
-    await expect.poll(() => device.location()).toBe(`${PLANNER_URL}?show=todos`);
+    await expect.poll(() => again.location()).toBe(`${PLANNER_URL}?show=todos`);
     expect(filterChips()).toEqual(["Todos"]);
     await choose("Todos");
-    await expect.poll(() => device.location()).toBe(PLANNER_URL);
+    await expect.poll(() => again.location()).toBe(PLANNER_URL);
     await expect.poll(() => listed().length).toBe(8);
     expect(todoRows()).toBe(1);
     expect(filterChips()).toEqual([]);

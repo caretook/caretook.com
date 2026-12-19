@@ -15,7 +15,6 @@ import * as settingsLayout from "~/routes/app/settings/layout/route";
 import * as units from "~/routes/app/settings/units/route";
 import { over, ratio, rgba, surfaceContrast, surfaceOf, textContrast } from "../../../../test/contrast";
 import { renderWithDevice } from "../../../../test/device";
-import { found } from "../../../../test/found";
 import { realMotion } from "../../../../test/motion";
 import { fx, hoursAgo, TEST_GROUP, TEST_USER } from "../../../../test/fixtures";
 import { PROBE } from "../../../../test/probe";
@@ -188,7 +187,7 @@ describe("the theme", () => {
     await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
   };
 
-  test("System, Light and Dark radios; Dark applies at once, is saved on the device, and isn't sent anywhere", async () => {
+  test("System, Light and Dark radios; Dark applies at once, is saved on the device, and isn't sent anywhere; Light overrides a dark device, System follows it both ways", async () => {
     await commands.colorScheme("light");
     const device = await open();
     await userEvent.click(userButton());
@@ -212,14 +211,12 @@ describe("the theme", () => {
     await open();
     await userEvent.click(userButton());
     await expect.element(page.getByRole("menuitemradio", { name: "Dark" })).toBeChecked();
-  });
+    await userEvent.keyboard("{Escape}");
 
-  test("Light overrides a dark device; System removes the attribute and follows the device both ways", async () => {
+    // Light overrides a dark device; System removes the attribute and follows the device both ways.
     await commands.colorScheme("dark");
-    await open();
     await choose("Light");
     expect(state()).toEqual({ attr: "light", scheme: "light", saved: "light" });
-
     await choose("System");
     expect(state()).toEqual({ attr: null, scheme: "dark", saved: null });
     await commands.colorScheme("light");
@@ -390,7 +387,7 @@ describe("the sections", () => {
     }
   });
 
-  test("at 420: the end of a long page clears the tab bar", async () => {
+  test("at 420: the end of a long page clears the tab bar; an open sheet is over it, its Save button not hidden", async () => {
     await open({
       fixtures: Array.from({ length: 40 }, (_, i) =>
         fx.note({ text: `Note ${i}`, occurredAt: hoursAgo(i + 1) }),
@@ -406,10 +403,9 @@ describe("the sections", () => {
     const r = end.getBoundingClientRect();
     expect(r.bottom).toBeLessThanOrEqual(bar.getBoundingClientRect().top);
     expect(end.contains(document.elementFromPoint(r.left + r.width / 2, r.bottom - 4))).toBe(true);
-  });
 
-  test("at 420: an open sheet is over the tab bar, its Save button not hidden", async () => {
-    await open();
+    // An open sheet is over the tab bar, its Save button not hidden.
+    window.scrollTo(0, 0);
     await userEvent.click(page.getByRole("button", { name: "Probe actions" }));
     await userEvent.click(page.getByRole("menuitem", { name: "Open the sheet" }));
     const dialog = page.getByRole("dialog", { name: "Probe sheet" });
@@ -417,7 +413,6 @@ describe("the sections", () => {
     const submit = dialog.getByRole("button", { name: "Save" }).element();
     submit.scrollIntoView({ block: "end" });
     const s = submit.getBoundingClientRect();
-    const bar = await found(() => document.querySelector(TAB_BAR));
     const b = bar.getBoundingClientRect();
     expect(
       dialog.element().contains(document.elementFromPoint(s.left + s.width / 2, s.top + s.height / 2)),

@@ -114,13 +114,13 @@ describe("the ? button", () => {
       ["a card and Save", "bp 130/85", () => cards()[0], "Save"],
       ["a command and Go", "go to medications", () => document.querySelector("[data-quick-command]"), "Go"],
     ];
-    test.each(made)(
-      "with the tips open, a line that makes %s puts them first, in view, focus in the box",
-      async (_, line, makes, submit) => {
-        store(DISMISSED);
-        await open();
-        await userEvent.click(ask());
-        await expectOpen(true);
+
+    test("with the tips open, a line that makes a card and Save, or a command and Go, puts them first, in view, focus in the box; with no cards the tips show under the box as before, and ? reopens them", async () => {
+      store(DISMISSED);
+      await open();
+      await userEvent.click(ask());
+      await expectOpen(true);
+      for (const [, line, makes, submit] of made) {
         await userEvent.fill(box(), line);
         const first = await found(makes);
         const button = page.getByRole("button", { name: submit, exact: true });
@@ -130,16 +130,7 @@ describe("the ? button", () => {
         expect(beforeTips(button.element())).toBe(true);
         expect(button.element().getBoundingClientRect().bottom).toBeLessThanOrEqual(window.innerHeight);
         expect(focused()).toBe(true);
-      },
-    );
-
-    test("with no cards the tips show under the box as before, and ? reopens them", async () => {
-      store(DISMISSED);
-      await open();
-      await userEvent.click(ask());
-      await expectOpen(true);
-      await userEvent.fill(box(), "bp 130/85");
-      await waitUntil(() => cards().length === 1, "the card");
+      }
       await userEvent.clear(box());
       await waitUntil(() => cards().length === 0, "no cards");
       await expectOpen(true);

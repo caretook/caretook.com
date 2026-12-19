@@ -180,7 +180,7 @@ const openAdd = async () => {
 };
 
 describe("adding a provider", () => {
-  test("Add provider opens the sheet over the list (…/providers/new), as a clinician; its required fields are the type and the name; Cancel closes onto the list, adding nothing", async () => {
+  test("Add provider opens the sheet over the list (…/providers/new), as a clinician; its required fields are the type and the name; Cancel closes onto the list, adding nothing; validation on the fields: name required, email and website shape, at most six phones (Add disabled at six; a seventh forced in is refused); focus on the first", async () => {
     const device = await open({ role: "caretaker" });
     await openAdd();
     expect(device.location()).toBe(`${PROVIDERS_URL}/new`);
@@ -205,10 +205,8 @@ describe("adding a provider", () => {
     await expect.poll(() => !FORM() && device.location()).toBe(PROVIDERS_URL);
     expect(listNames("Current providers").length).toBe(6);
     expect(await device.queued()).toEqual([]);
-  });
 
-  test("validation on the fields: name required, email and website shape, at most six phones (Add disabled at six; a seventh forced in is refused); focus on the first", async () => {
-    const device = await open();
+    // Validation on the fields: name required, email and website shape, at most six phones (Add disabled at six; a seventh forced in is refused); focus on the first.
     await openAdd();
     await showTab("More");
     await fill("email", "not-an-email");
@@ -234,9 +232,11 @@ describe("adding a provider", () => {
     await expect.poll(() => (document.activeElement as HTMLInputElement | null)?.name).toBe("name");
     expect(await storedNamed(device, "")).toBeUndefined();
     expect(await device.queued()).toEqual([]);
+    await userEvent.click(sheetButton("Cancel"));
+    await expect.poll(() => !FORM() && device.location()).toBe(PROVIDERS_URL);
   });
 
-  test("a clinician with two phones and a practice: saving opens the new provider's page, written and queued whole; Back goes to the directory, where it is, not the form", async () => {
+  test("a clinician with two phones and a practice: saving opens the new provider's page, written and queued whole; Back goes to the directory, where it is, not the form; a phone's label select and Custom; a value typed on More survives and is saved; the specialty datalist follows the type", async () => {
     // From Dr. Patel's page to the directory, so Back has somewhere to go.
     const device = await open({ url: providerUrl(PATEL.id) });
     await userEvent.click(page.getByRole("link", { name: "Providers" }).first());
@@ -291,36 +291,92 @@ describe("adding a provider", () => {
     await expect.poll(() => device.location()).toBe(PROVIDERS_URL);
     await expect.poll(() => listNames("Current providers")).toContain("Dr. Nadia Brooks");
     expect(FORM()).toBeNull();
-  });
+    const toList = async () => {
+      // The save has opened the new provider's page.
+      await expect.poll(() => !SHEET() && !device.location().endsWith("/new")).toBe(true);
+      back();
+      await expect.poll(() => device.location()).toBe(PROVIDERS_URL);
+      expect(FORM()).toBeNull();
+    };
+    const suggestions = () => {
+      const id = field("specialty")?.getAttribute("list");
+      const list = id ? document.getElementById(id) : null;
+      if (!(list instanceof HTMLDataListElement)) return null;
+      return [...list.options].map((o) => o.value);
+    };
+    const pickType = async (type: string) =>
+      userEvent.click(
+        await found(() => FORM()?.querySelector<HTMLInputElement>(`[name="type"][value="${type}"]`)),
+      );
 
-  test("a phone's label is a select: Nurse line saves as is; Custom shows a focused text box whose text saves", async () => {
-    const device = await open({ role: "caretaker" });
-    await openAdd();
-    const select = await found(() => field<HTMLSelectElement>("phoneLabel"));
-    expect(select.tagName).toBe("SELECT");
-    expect(select.value).toBe("");
+    // A phone's label is a select: Nurse line saves as is; Custom shows a focused text box whose text saves.
+    {
+      await openAdd();
+      const select = await found(() => field<HTMLSelectElement>("phoneLabel"));
+      expect(select.tagName).toBe("SELECT");
+      expect(select.value).toBe("");
 
-    await fill("name", "Dr. Lena Ortiz");
-    await userEvent.selectOptions(select, "Nurse line");
-    await fill("phoneNumber", "(555) 010-7800");
-    await addPhone();
-    await userEvent.selectOptions(await found(() => field<HTMLSelectElement>("phoneLabel", 1)), "Custom");
-    // Custom names the text box, not the select, so the row still posts one label.
-    const custom = await found(() => field<HTMLInputElement>("phoneLabel", 1));
-    expect(custom.tagName).toBe("INPUT");
-    expect(custom.maxLength).toBe(40);
-    await expect.poll(() => document.activeElement).toBe(custom);
-    await userEvent.type(custom, "Billing");
-    await fill("phoneNumber", "(555) 010-7801", 1);
+      await fill("name", "Dr. Lena Ortiz");
+      await userEvent.selectOptions(select, "Nurse line");
+      await fill("phoneNumber", "(555) 010-7800");
+      await addPhone();
+      await userEvent.selectOptions(await found(() => field<HTMLSelectElement>("phoneLabel", 1)), "Custom");
+      // Custom names the text box, not the select, so the row still posts one label.
+      const custom = await found(() => field<HTMLInputElement>("phoneLabel", 1));
+      expect(custom.tagName).toBe("INPUT");
+      expect(custom.maxLength).toBe(40);
+      await expect.poll(() => document.activeElement).toBe(custom);
+      await userEvent.type(custom, "Billing");
+      await fill("phoneNumber", "(555) 010-7801", 1);
 
-    await userEvent.click(submit());
-    await expect.poll(() => storedNamed(device, "Dr. Lena Ortiz")).toBeDefined();
-    const row = (await storedNamed(device, "Dr. Lena Ortiz"))!;
-    await expect.poll(() => !SHEET() && device.location()).toBe(providerUrl(row.id));
-    expect(JSON.parse(row.phones)).toEqual([
-      { label: "Nurse line", number: "(555) 010-7800" },
-      { label: "Billing", number: "(555) 010-7801" },
-    ]);
+      await userEvent.click(submit());
+      await expect.poll(() => storedNamed(device, "Dr. Lena Ortiz")).toBeDefined();
+      const saved = (await storedNamed(device, "Dr. Lena Ortiz"))!;
+      await expect.poll(() => !SHEET() && device.location()).toBe(providerUrl(saved.id));
+      expect(JSON.parse(saved.phones)).toEqual([
+        { label: "Nurse line", number: "(555) 010-7800" },
+        { label: "Billing", number: "(555) 010-7801" },
+      ]);
+    }
+    // A value typed on More survives switching back to Essentials, Save shows on both, and it is saved.
+    await toList();
+    {
+      await openAdd();
+      await fill("name", "Dr. Omar Haddad");
+      await showTab("More");
+      await expect.element(submit()).toBeVisible();
+      await fill("email", "haddad@clinic.example");
+      await userEvent.click(await found(() => field("isPrimary")));
+      await showTab("Essentials");
+      await expect.element(submit()).toBeVisible();
+      expect(field("email")?.value).toBe("haddad@clinic.example");
+
+      await userEvent.click(submit());
+      await expect.poll(() => storedNamed(device, "Dr. Omar Haddad")).toBeDefined();
+      expect(await storedNamed(device, "Dr. Omar Haddad")).toMatchObject({
+        email: "haddad@clinic.example",
+        is_primary: 1,
+      });
+    }
+    // The specialty input is linked to a datalist of its type's suggestions, which follow the type; a value not in the list saves as typed (B-923).
+    await toList();
+    {
+      await openAdd();
+      await expect.poll(suggestions).toEqual(specialtySuggestions("clinician"));
+      for (const type of ["pharmacy", "clinician"] as const) {
+        await pickType(type);
+        await expect.poll(suggestions).toEqual(specialtySuggestions(type));
+      }
+
+      // A value not in the list saves as typed.
+      await fill("name", "Dr. Iris Fenwick");
+      await fill("specialty", "Sleep medicine (pediatric)");
+      expect(suggestions()).not.toContain("Sleep medicine (pediatric)");
+      await userEvent.click(submit());
+      await expect
+        .poll(async () => (await storedNamed(device, "Dr. Iris Fenwick"))?.specialty)
+        .toBe("Sleep medicine (pediatric)");
+    }
   });
 
   test("?type=pharmacy starts the form as a pharmacy, with no practice field", async () => {
@@ -483,26 +539,6 @@ describe("the form's two tabs, Essentials and More (B-694)", () => {
     email: "kim@skin.example",
   });
 
-  test("a value typed on More survives switching back to Essentials, Save shows on both, and it is saved", async () => {
-    const device = await open({ role: "caretaker" });
-    await openAdd();
-    await fill("name", "Dr. Omar Haddad");
-    await showTab("More");
-    await expect.element(submit()).toBeVisible();
-    await fill("email", "haddad@clinic.example");
-    await userEvent.click(await found(() => field("isPrimary")));
-    await showTab("Essentials");
-    await expect.element(submit()).toBeVisible();
-    expect(field("email")?.value).toBe("haddad@clinic.example");
-
-    await userEvent.click(submit());
-    await expect.poll(() => storedNamed(device, "Dr. Omar Haddad")).toBeDefined();
-    expect(await storedNamed(device, "Dr. Omar Haddad")).toMatchObject({
-      email: "haddad@clinic.example",
-      is_primary: 1,
-    });
-  });
-
   test("editing a provider with an email opens on Essentials with More marked filled in; an invalid email saved from Essentials switches to More, marks it and focuses the email; nothing is written", async () => {
     const device = await open({ url: `${PROVIDERS_URL}/${KIM.id}/edit`, fixtures: [directory(), KIM] });
     await waitUntil(() => !!FORM(), "the edit sheet");
@@ -532,39 +568,6 @@ describe("the form's two tabs, Essentials and More (B-694)", () => {
     await userEvent.keyboard("{Escape}");
     await expect.element(page.getByRole("heading", { name: "Discard changes?" })).toBeVisible();
     expect(device.location()).toBe(`${PROVIDERS_URL}/${KIM.id}/edit`);
-  });
-});
-
-describe("specialty suggestions (B-923)", () => {
-  /** The datalist the specialty input names, and its options' values. */
-  const suggestions = () => {
-    const id = field("specialty")?.getAttribute("list");
-    const list = id ? document.getElementById(id) : null;
-    if (!(list instanceof HTMLDataListElement)) return null;
-    return [...list.options].map((o) => o.value);
-  };
-  const pickType = async (type: string) =>
-    userEvent.click(
-      await found(() => FORM()?.querySelector<HTMLInputElement>(`[name="type"][value="${type}"]`)),
-    );
-
-  test("the specialty input is linked to a datalist of its type's suggestions, which follow the type; a value not in the list saves as typed", async () => {
-    const device = await open({ role: "caretaker" });
-    await openAdd();
-    await expect.poll(suggestions).toEqual(specialtySuggestions("clinician"));
-    for (const type of ["pharmacy", "clinician"] as const) {
-      await pickType(type);
-      await expect.poll(suggestions).toEqual(specialtySuggestions(type));
-    }
-
-    // A value not in the list saves as typed.
-    await fill("name", "Dr. Iris Fenwick");
-    await fill("specialty", "Sleep medicine (pediatric)");
-    expect(suggestions()).not.toContain("Sleep medicine (pediatric)");
-    await userEvent.click(submit());
-    await expect
-      .poll(async () => (await storedNamed(device, "Dr. Iris Fenwick"))?.specialty)
-      .toBe("Sleep medicine (pediatric)");
   });
 });
 

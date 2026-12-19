@@ -104,8 +104,18 @@ describe("the Location sheet", () => {
       .toEqual({ groupId: TEST_GROUP.id, street: "1428 Elm Street\nRoom 12" });
   });
 
-  test("a zone picked by hand after the guess is kept when the state is respelled, and saved", async () => {
+  test("a state outside the US, typed letter by letter, leaves the zone as it was, and only the state is sent; a zone picked by hand after the guess is kept when the state is respelled, and saved", async () => {
     const device = await openProfile({ url: sheetUrl("location") });
+    // "Al" is Alabama's code on the way.
+    await userEvent.type(state(), "Alberta");
+    await expect.element(state()).toHaveValue("Alberta");
+    await expect.element(zone()).toHaveValue(TEST_TIME_ZONE);
+    await save();
+    await expect.poll(device.location).toBe(PROFILE_URL);
+    expect(saves(device)).toEqual([{ groupId: TEST_GROUP.id, state: "Alberta" }]);
+
+    // Then a zone picked by hand after the guess.
+    await userEvent.click(page.getByRole("link", { name: edit.location }));
     await userEvent.fill(state(), "TN");
     await expect.element(zone()).toHaveValue("America/Chicago");
     await userEvent.selectOptions(zone(), "America/New_York");
@@ -115,20 +125,12 @@ describe("the Location sheet", () => {
     await expect.element(zone()).toHaveValue("America/New_York");
     await save();
     await expect.poll(device.location).toBe(PROFILE_URL);
-    expect(saves(device)).toEqual([
-      { groupId: TEST_GROUP.id, city: "Springfield", state: "Tennessee", timeZone: "America/New_York" },
-    ]);
-  });
-
-  test("a state outside the US, typed letter by letter, leaves the zone as it was, and only the state is sent", async () => {
-    const device = await openProfile({ url: sheetUrl("location") });
-    // "Al" is Alabama's code on the way.
-    await userEvent.type(state(), "Alberta");
-    await expect.element(state()).toHaveValue("Alberta");
-    await expect.element(zone()).toHaveValue(TEST_TIME_ZONE);
-    await save();
-    await expect.poll(device.location).toBe(PROFILE_URL);
-    expect(saves(device)).toEqual([{ groupId: TEST_GROUP.id, state: "Alberta" }]);
+    expect(saves(device).at(-1)).toEqual({
+      groupId: TEST_GROUP.id,
+      city: "Springfield",
+      state: "Tennessee",
+      timeZone: "America/New_York",
+    });
   });
 });
 

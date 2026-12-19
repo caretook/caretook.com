@@ -66,13 +66,13 @@ describe("several toasts", () => {
     expect(calls()).toEqual([1, 1, 1]);
   });
 
-  test("a fourth shows the newest three; the waiting one comes back with its full time", async () => {
+  test("a fourth shows the newest three; the waiting one comes back with its full time; a plain one stays 10 s and one with Undo 20 s, whatever comes after", async () => {
     await open();
     fixClock();
     toast({ message: "A", undo: () => {} });
     await expect.poll(names).toEqual(["A"]);
     await vi.advanceTimersByTimeAsync(UNDO_TOAST_TIMEOUT - 1000);
-    const [b] = still("B", "C", "D");
+    const [b, c, d] = still("B", "C", "D");
     await expect.poll(names).toEqual(["D", "C", "B"]);
     await vi.advanceTimersByTimeAsync(UNDO_TOAST_TIMEOUT);
     dismissToast(b ?? "");
@@ -81,12 +81,13 @@ describe("several toasts", () => {
     expect(shown("A").element().hasAttribute("data-exiting")).toBe(false);
     await vi.advanceTimersByTimeAsync(1000);
     await expect.poll(names).toEqual(["D", "C"]);
-  });
 
-  test("a plain one stays 10 s and one with Undo 20 s, whatever comes after", async () => {
+    // A plain one stays 10 s and one with Undo 20 s, whatever comes after.
     expect([TOAST_TIMEOUT, UNDO_TOAST_TIMEOUT]).toEqual([10_000, 20_000]);
-    await open();
-    fixClock();
+    dismissToast(c ?? "");
+    dismissToast(d ?? "");
+    await vi.advanceTimersByTimeAsync(1000);
+    await expect.poll(names).toEqual([]);
     toast({ message: "Undoable", undo: () => {} });
     await expect.poll(names).toEqual(["Undoable"]);
     await vi.advanceTimersByTimeAsync(5_000);
