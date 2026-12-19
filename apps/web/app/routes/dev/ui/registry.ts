@@ -11,6 +11,7 @@ import { ConfirmDialogSection } from "./sections/ConfirmDialogSection";
 import { DateTimeFieldSection } from "./sections/DateTimeFieldSection";
 import { FieldSection } from "./sections/FieldSection";
 import { FormFooterSection } from "./sections/FormFooterSection";
+import { FormRowSection } from "./sections/FormRowSection";
 import { HighlightSection } from "./sections/HighlightSection";
 import { IconButtonSection } from "./sections/IconButtonSection";
 import { MenuSection } from "./sections/MenuSection";
@@ -104,4 +105,6 @@ export const GALLERY: readonly GallerySection[] = [
   { id: "swatch", title: "Swatch and SwatchGroup", Section: SwatchSection },
   // A region that shows it scrolls (B-1404).
   { id: "scroll-fade", title: "ScrollFade", Section: ScrollFadeSection },
+  // A form's rows under Save.
+  { id: "form-row", title: "FormRow", Section: FormRowSection },
 ];

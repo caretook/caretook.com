@@ -47,6 +47,13 @@ const refusedLine = () => filesField()?.querySelector("[data-file-refused]")?.te
 /** What the refusal line says a file was refused for. */
 const refusedFor = (name: string, reason: "notAllowedType" | "tooLarge") =>
   `${name}: ${profilePages.text.documents.refused[reason].replace("{{maxFileSize}}", MAX_FILE_SIZE_TEXT)}`;
+/** How far the Files title starts from the form's fields. */
+const titleOffset = () => {
+  const row = filesField()?.querySelector("[role=group]");
+  const title = document.getElementById(row?.getAttribute("aria-labelledby") ?? "");
+  const name = sheet()?.querySelector("[name=symptomName]");
+  return title && name && title.getBoundingClientRect().left - name.getBoundingClientRect().left;
+};
 const textFile = () => new File(["Fictional words"], "notes.txt", { type: "text/plain" });
 const hugePdf = () =>
   new File(["%PDF", new Uint8Array(MAX_FILE_BYTES)], "huge.pdf", { type: "application/pdf" });
@@ -166,12 +173,14 @@ describe("a photo picked while logging a symptom", () => {
   test("offline, closing asks first, a removed pick isn't stored and the other waits on the symptom", async () => {
     const { device } = await open();
     online = false;
+    expect(titleOffset()).toBeCloseTo(0, 0);
     await pick(await photo("blurred.jpg"));
     await userEvent.keyboard("{Escape}");
     await userEvent.click(page.getByRole("button", { name: common.text.kit.keepEditing }));
     await pick(await photo("swelling.jpg"));
     await userEvent.click(page.getByRole("button", { name: "Remove blurred.jpg" }));
     await expect.poll(picked).toEqual(["swelling.jpg"]);
+    expect(titleOffset()).toBeCloseTo(0, 0);
     // Refused without a name: the pick stays for the next try.
     await submit();
     await found(() => sheet()?.querySelector('[aria-invalid="true"]'));

@@ -169,12 +169,9 @@ export default function EditEntrySheet({ loaderData, params }: Route.ComponentPr
         </div>
       )}
       {!gone && canHaveFiles(entry.kind) && (
-        <div
-          className="border-base-300 mt-4 border-t pt-4 empty:hidden"
-          data-sheet-aside=""
-          data-entry-edit-files=""
-        >
+        <div className="mt-4 empty:hidden" data-sheet-aside="" data-entry-edit-files="">
           <EntryFiles
+            look="sheet"
             key={entry.id}
             entryId={entry.id}
             canAdd={canChangeEntry({ role: group.role, userId: group.userId, entry: now })}

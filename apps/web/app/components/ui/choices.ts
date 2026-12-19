@@ -1,2 +1,7 @@
 /** One option in a `ChoiceGroup`: what it posts, and what it's called. */
-export type ChoiceOption<T extends string = string> = { value: T; label: string };
+export type ChoiceOption<T extends string = string> = {
+  value: T;
+  label: string;
+  /** The text drawn in a box layout, where `label` is too long for it; `label` still names the option. */
+  short?: string;
+};

@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 
 import { entryMembers as entryMembersText } from "@caretook/data/i18n";
 import { useId, useState } from "react";
-import { Chevron, Collapse, GHOST_BG, TITLE_SUB } from "~/components/ui";
+import { Chevron, Collapse, FormRow, GHOST_BG, TITLE_SUB } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
 
 /**
@@ -24,6 +24,10 @@ import { useText } from "~/lib/i18n/useText";
  * `region` is its data hook (`data-region`). With `action`, an empty section
  * is no disclosure: its heading is the title and "None", with `action` on its
  * right; once it holds something, it's the usual closed toggle.
+ * The `sheet` look, under a form's Save, draws the heading's line as a
+ * `FormRow`: the same title, "None" and summary, with `action` (empty) or the
+ * toggle, a chevron alone, as the row's control. An empty one with no `action`
+ * has no toggle.
  */
 export function EntrySection({
   region,
@@ -34,6 +38,7 @@ export function EntrySection({
   summary,
   defaultOpen = false,
   action,
+  look,
   children,
 }: {
   region: string;
@@ -48,6 +53,7 @@ export function EntrySection({
   defaultOpen?: boolean;
   /** An empty section's control on the heading's right, in place of the toggle. */
   action?: ReactNode;
+  look?: "sheet";
   children?: ReactNode;
 }) {
   const t = useText(entryMembersText);
@@ -60,6 +66,53 @@ export function EntrySection({
   if (opens && !open && !toggled) setOpen(true);
   if (empty && !showEmpty && !shown) return null;
   const none = empty && <span className="text-faint">{t("sections.none")}</span>;
+  const toggle = () => {
+    setToggled(true);
+    setOpen(!open);
+  };
+  if (look === "sheet")
+    return (
+      <section
+        aria-labelledby={`${id}-title`}
+        data-region={region}
+        data-open={open ? "" : undefined}
+        hidden={goesEmpty && empty && !showEmpty}
+      >
+        <FormRow
+          title={<span id={`${id}-title`}>{title}</span>}
+          none={empty && t("sections.none")}
+          control={
+            empty ? (
+              action
+            ) : (
+              <button
+                type="button"
+                aria-expanded={open}
+                aria-controls={`${id}-body`}
+                aria-labelledby={`${id}-title`}
+                aria-describedby={open ? undefined : `${id}-summary`}
+                className={`rounded-field flex size-8 items-center justify-center ${GHOST_BG}`}
+                onClick={toggle}
+                data-section-toggle
+              >
+                <Chevron open={open} />
+              </button>
+            )
+          }
+        >
+          {!empty && !open && (
+            <span id={`${id}-summary`} className="flex min-w-0 items-center gap-1.5" data-section-summary>
+              {summary}
+            </span>
+          )}
+        </FormRow>
+        {!empty && (
+          <Collapse open={open} id={`${id}-body`}>
+            <div className="space-y-1.5 pt-2 pb-1.5">{children}</div>
+          </Collapse>
+        )}
+      </section>
+    );
   if (empty && action)
     return (
       <section aria-labelledby={`${id}-title`} data-region={region}>
@@ -91,10 +144,7 @@ export function EntrySection({
             aria-labelledby={`${id}-title`}
             aria-describedby={open ? undefined : `${id}-summary`}
             className={`rounded-field flex min-h-9 w-full items-center gap-1.5 pr-2 text-left ${GHOST_BG}`}
-            onClick={() => {
-              setToggled(true);
-              setOpen(!open);
-            }}
+            onClick={toggle}
             data-section-toggle
           >
             <Chevron open={open} />
