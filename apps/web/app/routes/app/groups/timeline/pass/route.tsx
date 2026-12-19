@@ -9,12 +9,14 @@ import type { RoundDose } from "./RoundGave";
 
 import { useEffect, useMemo } from "react";
 import { redirect } from "react-router";
-import { timelineForms } from "@caretook/data/i18n";
+import { timeline, timelineForms } from "@caretook/data/i18n";
 import { doseDetailsZSchema, passLabel } from "@caretook/data/schema";
+import { QuickTags } from "~/components/tags";
 import { Sheet } from "~/components/ui";
 import { formString } from "~/lib/core/form";
 import { getGroup } from "~/lib/app-shell/group";
 import { textOf } from "~/lib/i18n/text";
+import { useFormat } from "~/lib/i18n/useFormat";
 import { useText } from "~/lib/i18n/useText";
 import { medicationLabel } from "~/lib/medications/medicationEntries";
 import { sessionContext } from "~/lib/auth/session";
@@ -33,7 +35,7 @@ import { canChangeEntry } from "@caretook/data/domain";
 // Shared by web + native. `timeline/pass/:passLogId/edit`: the pass sheet,
 // over the timeline. One pass log's doses (the doses logged in one round),
 // each with its status, amount, time and note; "Add a medication" and
-// "Delete this log"; under them, who gave the round. A viewer, or a missing or fully deleted log, lands on
+// "Delete this log"; under them, who gave the round and the tags all its doses carry. A viewer, or a missing or fully deleted log, lands on
 // the timeline.
 
 const parseDetails = (value: string | null) => {
@@ -129,6 +131,8 @@ export async function clientAction({
 export default function PassSheet({ loaderData, params }: Route.ComponentProps) {
   const { rows, choices, passName } = loaderData;
   const t = useText(timelineForms);
+  const timelineT = useText(timeline);
+  const format = useFormat();
   const close = useCloseSheet();
   const query = passLogDosesQuery(params.groupId, params.passLogId);
   const live = useLiveQuery<PassLogDoseRow>(query.sql, query.params, rows);
@@ -140,6 +144,12 @@ export default function PassSheet({ loaderData, params }: Route.ComponentProps) 
     if (gone) close();
   }, [gone, close]);
 
+  // The round's name for the tag picker, as its row's Manage tags gives it.
+  const time = doses[0] ? format.time(doses[0].occurredAt) : "";
+  const roundLabel = passName?.trim()
+    ? timelineT("pass.label", { name: passName.trim(), time })
+    : timelineT("pass.labelUnnamed", { time });
+
   return (
     <Sheet
       guardChanges
@@ -149,6 +159,11 @@ export default function PassSheet({ loaderData, params }: Route.ComponentProps) 
     >
       <PassLogForm doses={doses} choices={choices} onDone={close} onCancel={close} />
       <RoundGave passLogId={params.passLogId} doses={doses} />
+      {!gone && (
+        <div className="mt-4" data-round-tags="" data-sheet-aside="">
+          <QuickTags look="row" target="entry" recordId={doses} label={roundLabel} max={null} />
+        </div>
+      )}
     </Sheet>
   );
 }
