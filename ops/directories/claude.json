@@ -1,0 +1,18 @@
+{
+  "name": "Caretook",
+  "oneLiner": "Catch up on your family's Caretook care journal and add to it. For Caretook members.",
+  "description": "Caretook is a shared care journal for families looking after someone. Claude can catch you up on the day, tell you which doses are still due, help you get ready for an appointment, and write down what happened. It's for people who already have a Caretook account; Caretook is invitation-only for now. An owner of your care group turns assistants on. You choose which care groups Claude can reach, and whether it can only read or also add and change entries. Caretook holds health information, such as medications, doses, vitals, symptoms, conditions and notes. What Claude reads goes to Anthropic under its own terms. Caretook doesn't give medical advice. Check what Claude says before you rely on it. You can disconnect it at any time.",
+  "examplePrompts": [
+    "Catch me up on today.",
+    "What doses are still due today?",
+    "What's coming up this week?"
+  ],
+  "serverUrl": "https://caretook.com/mcp",
+  "documentationUrl": "https://help.caretook.com/assistants/claude/",
+  "privacyUrl": "https://caretook.com/privacy",
+  "supportUrl": "https://caretook.com/support",
+  "termsUrl": "https://caretook.com/terms",
+  "iconUrl": "https://caretook.com/icons/icon-512.png",
+  "beforeConnecting": "You need a Caretook account, and an owner of your care group must turn assistants on.",
+  "handlesHealthData": true
+}

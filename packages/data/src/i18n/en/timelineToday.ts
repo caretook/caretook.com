@@ -39,8 +39,6 @@ export const timelineToday = defineNamespace("timelineToday", {
   // One row of the card: its end links and what its status says to screen readers.
   row: {
     seeAll: "See all",
-    showAll: "Show all",
-    showLess: "Show less",
     status: { error: "Urgent", warning: "Needs attention", info: "Coming up soon" },
   },
   // The collapsed card's one line.

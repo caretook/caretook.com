@@ -22,7 +22,7 @@ import {
 import { entryKind } from "@caretook/data/labels/timeline";
 import { z } from "zod";
 import { entryPath, linkTo, medicationPath, providerPath, todoPath } from "../links";
-import { defineTool, WRITE_ANNOTATIONS } from "../registry";
+import { defineTool, OVERWRITE_ANNOTATIONS, WRITE_ANNOTATIONS } from "../registry";
 import { asMember } from "./shared";
 import { byTagName, resolveTag } from "./tagSupport";
 
@@ -194,7 +194,7 @@ export const untagRecord = defineTool({
     ...recordInput,
     tags: tagNames("The tag names to take off."),
   }),
-  annotations: WRITE_ANNOTATIONS,
+  annotations: OVERWRITE_ANNOTATIONS,
   handler: async (args, ctx) => {
     const record = await findRecord(ctx, args.target, args.recordId);
     if (isError(record)) return record;

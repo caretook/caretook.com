@@ -12,7 +12,7 @@ import {
 } from "@caretook/data";
 import { z } from "zod";
 import { linkTo, providerPath, providersPath } from "../links";
-import { defineTool, WRITE_ANNOTATIONS } from "../registry";
+import { defineTool, OVERWRITE_ANNOTATIONS } from "../registry";
 import { asMember } from "./shared";
 
 // update_provider and remove_provider: a member's assistant edits or deletes
@@ -101,7 +101,7 @@ export const updateProvider = defineTool({
     "Change a provider in the care group's directory: type (clinician, practice, pharmacy, lab (a lab that does tests) or other), name, specialty, practice, phone numbers, address or website. Send only what changes; phone numbers are the whole new list. A practice is a practice's or pharmacy's id from list_providers. A lab's phone numbers and address are included in answers, as a practice's are. Ask the member before calling.",
   scope: "readWrite",
   input: updateInput,
-  annotations: WRITE_ANNOTATIONS,
+  annotations: OVERWRITE_ANNOTATIONS,
   handler: async (args, ctx) => {
     const changed = FIELDS.filter((f) => args[f] !== undefined);
     if (!changed.length)
@@ -142,7 +142,7 @@ export const removeProvider = defineTool({
     "Delete a provider from the care group's directory (the app keeps its history; notes and events linked to it keep the link). A practice or pharmacy that providers still work at can't be deleted until they move. Always ask the member first, naming the provider, and call only once they say yes.",
   scope: "readWrite",
   input: z.object({ providerId: z.uuid().describe("The provider's id from list_providers.") }),
-  annotations: { ...WRITE_ANNOTATIONS, destructiveHint: true },
+  annotations: OVERWRITE_ANNOTATIONS,
   handler: async (args, ctx) => {
     const existing = await providerHere(ctx, args.providerId);
     if (isError(existing)) return existing;

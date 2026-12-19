@@ -12,7 +12,7 @@ import {
 } from "@caretook/data";
 import { z } from "zod";
 import { emergencySheetPath, linkTo } from "../links";
-import { defineTool, READ_ANNOTATIONS, WRITE_ANNOTATIONS } from "../registry";
+import { defineTool, OVERWRITE_ANNOTATIONS, READ_ANNOTATIONS } from "../registry";
 import { asMember, eq } from "./shared";
 import { idSuffix } from "./textIds";
 
@@ -173,7 +173,7 @@ export const setEmergencyContacts = defineTool({
         "The member (name or user id) providers should call first. Leave out to keep the current one.",
       ),
   }),
-  annotations: WRITE_ANNOTATIONS,
+  annotations: OVERWRITE_ANNOTATIONS,
   handler: async (args, ctx) => {
     const before = await readOrder(ctx);
     if (isError(before)) return before;

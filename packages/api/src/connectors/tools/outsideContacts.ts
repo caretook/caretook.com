@@ -10,7 +10,7 @@ import {
 } from "@caretook/data";
 import { z } from "zod";
 import { emergencySheetPath, linkTo } from "../links";
-import { defineTool, READ_ANNOTATIONS, WRITE_ANNOTATIONS } from "../registry";
+import { defineTool, OVERWRITE_ANNOTATIONS, READ_ANNOTATIONS, WRITE_ANNOTATIONS } from "../registry";
 import { asMember } from "./shared";
 import { idSuffix } from "./textIds";
 
@@ -171,7 +171,7 @@ export const updateOutsideContact = defineTool({
     relationship: relationshipField.optional(),
     phone: phoneNumberZSchema.optional().describe("Their phone number."),
   }),
-  annotations: WRITE_ANNOTATIONS,
+  annotations: OVERWRITE_ANNOTATIONS,
   handler: async (args, ctx) => {
     const changed = (["name", "relationship", "phone"] as const).filter((f) => args[f] !== undefined);
     if (!changed.length)
@@ -210,7 +210,7 @@ export const removeOutsideContact = defineTool({
     "Remove an outside contact (they also leave the emergency order, which is renumbered). Always ask the member first, naming the contact, and call only once they say yes. The contact's id is from list_outside_contacts. Owners' and admins' assistants only.",
   scope: "readWrite",
   input: z.object({ id: z.uuid().describe("The contact's id from list_outside_contacts.") }),
-  annotations: { ...WRITE_ANNOTATIONS, destructiveHint: true },
+  annotations: OVERWRITE_ANNOTATIONS,
   handler: async (args, ctx) => {
     let gone: Stored | undefined;
     const saved = await save(ctx, (stored) => {

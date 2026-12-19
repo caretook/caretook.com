@@ -130,6 +130,26 @@ describe("the ways to sign in", () => {
   });
 });
 
+describe("someone sent by their assistant", () => {
+  const line = () => document.querySelector("[data-invite-only] a");
+
+  test("is offered the waitlist on both ways in, and nobody else is", async () => {
+    sessionAnswers(() => Response.json(null));
+    const connect = encodeURIComponent("/connect?client_id=x");
+    for (const url of [`/sign-in?redirectTo=${connect}`, `/sign-in?with=email&redirectTo=${connect}`]) {
+      const screen = await open(url);
+      await expect.element(getByCss("[data-invite-only] a")).toHaveAttribute("href", "/#waitlist");
+      await screen.unmount();
+    }
+    for (const url of ["/sign-in?redirectTo=%2Fapp", "/sign-in"]) {
+      const screen = await open(url);
+      await expect.element(page.getByRole("button", { name: "Sign in" })).toBeVisible();
+      expect(line()).toBeNull();
+      await screen.unmount();
+    }
+  });
+});
+
 // B-314: offline, Better Auth's fetch rejects with a TypeError. Each request
 // says it couldn't reach Caretook in place, never the error page.
 describe("offline", () => {
