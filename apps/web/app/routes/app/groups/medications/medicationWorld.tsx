@@ -268,16 +268,19 @@ export const MEDICATION_ROUTES: DeviceRoute[] = [
 
 // --- DOM helpers (medications.mjs's selectors) -------------------------------
 
+/** An element's text, a number's no-break space before its unit read as a space. */
+export const plain = (el: Element | null | undefined) => el?.textContent?.replaceAll("\u00a0", " ").trim();
+
 /** The names in one of the list's lists. */
 export const listNames = (label: string) =>
   [...document.querySelectorAll<HTMLElement>(`main ul[aria-label="${label}"] [data-medication-name]`)].map(
-    (n) => n.textContent?.trim(),
+    plain,
   );
 
 /** One field of a list row (`summary`, `reason`, `stopped`), by the start of its name. */
 export const rowText = (name: string, field: string) =>
   [...document.querySelectorAll<HTMLElement>("main li[data-medication-id]")]
-    .find((li) => li.querySelector("[data-medication-name]")?.textContent?.trim().startsWith(name))
+    .find((li) => plain(li.querySelector("[data-medication-name]"))?.startsWith(name))
     ?.querySelector(`[data-medication-${field}]`)
     ?.textContent?.trim() ?? null;
 
@@ -293,7 +296,7 @@ const headerDetails = () => {
 };
 /** A medication's page as the DOM has it. */
 export const medPage = () => ({
-  h1: document.querySelector<HTMLElement>("main h1")?.textContent?.trim(),
+  h1: plain(document.querySelector("main h1")),
   badge:
     document.querySelector<HTMLElement>('main header [data-region="title"] .badge')?.textContent?.trim() ??
     null,
