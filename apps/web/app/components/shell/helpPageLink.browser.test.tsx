@@ -1,0 +1,90 @@
+import type { DeviceRoute } from "../../../test/device";
+
+import { frame } from "@caretook/data/i18n";
+import { afterEach, describe, expect, test, vi } from "vitest";
+import { userEvent } from "vitest/browser";
+import { HELP_PAGES, HELP_SITE } from "~/lib/app-shell/helpSite";
+import { textOf } from "~/lib/i18n/text";
+import { renderWithDevice } from "../../../test/device";
+import { fx, TEST_GROUP, TEST_USER } from "../../../test/fixtures";
+import { found } from "../../../test/found";
+import * as settingsLayout from "../../routes/app/groups/settings/layout/route";
+import * as members from "../../routes/app/groups/settings/members/route";
+import * as install from "../../routes/app/groups/setup/install/route";
+import * as setupLayout from "../../routes/app/groups/setup/layout/route";
+import * as providers from "../../routes/app/groups/setup/providers/route";
+
+const SETTINGS = "/app/groups/:groupId/settings";
+const SETUP = "/app/groups/:groupId/setup";
+const ROUTES: DeviceRoute[] = [
+  { path: SETTINGS, module: settingsLayout, children: [{ path: `${SETTINGS}/members`, module: members }] },
+  {
+    path: SETUP,
+    module: setupLayout,
+    children: [
+      { path: `${SETUP}/providers`, module: providers },
+      { path: `${SETUP}/install`, module: install },
+    ],
+  },
+];
+const BASE = `/app/groups/${TEST_GROUP.id}`;
+
+const link = (page: string) => document.querySelector<HTMLAnchorElement>(`a[data-help-page="${page}"]`);
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  localStorage.clear();
+});
+
+describe("the help page links", () => {
+  test("the role guide's opens the invite page in a new tab; offline it opens nothing, closes the guide and says why", async () => {
+    await renderWithDevice({ route: ROUTES, url: `${BASE}/settings/members`, role: "owner" });
+    const guide = () => document.querySelector<HTMLDialogElement>("[data-role-guide]");
+    const openGuide = async () => {
+      await userEvent.click(await found(() => document.querySelector("[data-role-help]")));
+      await expect.poll(() => guide()?.open).toBe(true);
+    };
+    await openGuide();
+    const invite = await found(() => link("invite"));
+    expect(invite.href).toBe(`${HELP_SITE}${HELP_PAGES.invite}`);
+    expect(invite.target).toBe("_blank");
+
+    // Whether each press would open, noted after the link's own handler; no tab opens in the test.
+    const opens: boolean[] = [];
+    const note = (event: MouseEvent) => {
+      opens.push(!event.defaultPrevented);
+      event.preventDefault();
+    };
+    window.addEventListener("click", note);
+    try {
+      vi.spyOn(Navigator.prototype, "onLine", "get").mockReturnValue(false);
+      await userEvent.click(invite);
+    } finally {
+      window.removeEventListener("click", note);
+    }
+    expect(opens).toEqual([false]);
+    await expect.poll(() => guide()?.open).toBe(false);
+    await expect.poll(() => document.body.textContent).toContain(textOf(frame)("helpOffline"));
+  });
+
+  const openSetup = (step: string) =>
+    renderWithDevice({
+      route: ROUTES,
+      url: `${BASE}/setup/${step}`,
+      role: null,
+      noSetupRecord: true,
+      fixtures: [fx.member({ userId: TEST_USER.id, role: "owner" })],
+    });
+
+  test("a setup step links to the setup page", async () => {
+    await openSetup("providers");
+    const setup = await found(() => link("setup"));
+    expect(setup.href).toBe(`${HELP_SITE}${HELP_PAGES.setup}`);
+  });
+
+  test("the install page has no setup link", async () => {
+    await openSetup("install");
+    await found(() => document.querySelector("[data-setup-install]"));
+    expect(link("setup")).toBeNull();
+  });
+});

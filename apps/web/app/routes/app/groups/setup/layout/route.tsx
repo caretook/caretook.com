@@ -1,6 +1,7 @@
 import type { Route } from "./+types/route";
 
 import { Outlet, redirect, useLocation } from "react-router";
+import { HelpPageLink } from "~/components/shell";
 import { Button, Page, PageHeader } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { readSetupFacts, useSetupFacts } from "~/lib/app-shell/gettingStarted.sync";
@@ -73,6 +74,7 @@ export default function SetupLayout({ loaderData }: Route.ComponentProps) {
         />
       )}
       <SetupProgress groupId={groupId} facts={facts} current={current} />
+      {current && <HelpPageLink page="setup" />}
       <Outlet />
       <div className="flex items-center justify-end gap-3 pt-2">
         <Button to={next ? appUrls.setup(groupId, next) : afterSteps} variant="primary" data-setup-next="">
