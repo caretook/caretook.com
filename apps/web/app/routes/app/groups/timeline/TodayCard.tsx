@@ -150,7 +150,8 @@ export function TodayCard({
                       <Reading reading={reading} units={units} />
                     </span>{" "}
                     <time dateTime={occurredAt} className="text-faint inline-block text-xs">
-                      {format.ago(occurredAt)}
+                      <span className="sr-only">{format.ago(occurredAt)}</span>
+                      <span aria-hidden="true">{format.age(occurredAt)}</span>
                     </time>
                   </div>
                 ))}

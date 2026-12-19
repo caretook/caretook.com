@@ -1,12 +1,13 @@
 import type { ComponentProps } from "react";
-import type { ComboBoxOption } from "./ComboBox";
+import type { ComboBoxOption } from "./index";
 
 import { useState } from "react";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { renderInRouter } from "../../../test/device";
-import { found, waitUntil } from "../../../test/found";
-import { Button, ComboBox, Sheet } from "./index";
+import { renderInRouter } from "../../../../test/device";
+import { found, waitUntil } from "../../../../test/found";
+import { Button, Sheet } from "../index";
+import { ComboBox } from "./index";
 
 // A combo box that takes the cursor itself (`focusOnMount`, `reopenOn`) low in
 // a sheet on a phone (420×900): focusing it scrolls the sheet, and its list

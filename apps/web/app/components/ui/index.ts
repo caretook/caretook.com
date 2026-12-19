@@ -1,6 +1,6 @@
 // UI primitives: daisyUI + React Aria wrapped once. They import nothing from feature folders.
 // The date field is its own folder (`ui/date`), so its calendar code loads only where it's used;
-// the filter sheet too (`ui/filters`), so it loads only when opened.
+// the filter sheet too (`ui/filters`), so it loads only when opened, and the combo box (`ui/combobox`).
 export { AvatarStack } from "./AvatarStack";
 export { BackLink } from "./BackLink";
 export type { StackPerson } from "./AvatarStack";
@@ -47,8 +47,6 @@ export { Sheet } from "./Sheet";
 export { AvatarSpace, UserAvatar } from "./UserAvatar";
 export { ChipList } from "./ChipList";
 export type { ListChip } from "./ChipList";
-export { ComboBox } from "./ComboBox";
-export type { ComboBoxOption, ComboBoxSection } from "./ComboBox";
 export { Highlight, MARK_CLASS } from "./Highlight";
 export { ViaTag } from "./ViaTag";
 export { useLatestSearch, useLatestSearchFrom } from "./useLatestSearch";

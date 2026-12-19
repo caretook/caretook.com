@@ -50,7 +50,7 @@ apps/web/                 @caretook/web (React Router 8, Vite 8)
   app/routes/api/calendar/feed.ts, api/google/, api/reminders/unsubscribe.ts   web only (the iCal feed, Google connect, reminder unsubscribe)
   app/.server/            data.ts, auth.ts, api.ts, notifications.ts, calendarFeed.ts, devUi.ts: the server-only doors
   app/components/         shared by 2+ routes only, imported through each folder's index: brand/ (LogoMark, FullLogo, BRAND),
-                          ui/ (the primitives, listed in domain/components.md), ui/date/ (DateTimeField), ui/tooltip/,
+                          ui/ (the primitives, listed in domain/components.md), ui/date/ (DateTimeField), ui/combobox/ (ComboBox), ui/tooltip/,
                           ui/plain (the light entry), entry/ (EntryBody, EntryActions, KindIcon, TimelineEntryRow,
                           EntryOpenTarget, LiveDot, OpenTodosMark),
                           facts/ (Facts, Fact), groups/ (NewGroupFields), install/ (InstallSteps), links/,
