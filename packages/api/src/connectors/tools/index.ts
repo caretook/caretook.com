@@ -15,6 +15,7 @@ import { listTags } from "./listTags";
 import { listTodos } from "./listTodos";
 import { listTimeline } from "./listTimeline";
 import { addMedTime, listMedTimes, removeMedTime, restoreMedTime, updateMedTime } from "./medTimes";
+import { logNutrition } from "./nutrition";
 import { logPastDoses } from "./logPastDoses";
 import {
   addAllergy,
@@ -81,6 +82,7 @@ export const CONNECTOR_TOOLS: readonly Tool[] = [
   // Writes
   logVitals,
   logSymptom,
+  logNutrition,
   logDose,
   givePass,
   logPastDoses,
