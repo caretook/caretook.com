@@ -89,7 +89,7 @@ export function TodayCard({
   const today = useTodayCard({ groupId, latestVitals, next, units });
   if (today.empty) return null;
   const { collapsed, status, todos } = today;
-  const vitals = today.vitals.toSorted(
+  const vitals = [...today.vitals].sort(
     (a, b) => VITAL_TYPES.indexOf(a.reading.type) - VITAL_TYPES.indexOf(b.reading.type),
   );
   const nextTitle = (entry: Parameters<typeof nextEventTitle>[0]) => nextEventTitle(entry, now);
