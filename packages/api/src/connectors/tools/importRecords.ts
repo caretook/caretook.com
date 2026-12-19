@@ -7,9 +7,12 @@ import type {
 import type { Tool, ToolContext } from "../registry";
 
 import {
+  carePeriodModel,
+  careRecipientDetailsService,
   connectorImportService,
   isError,
   medicationModel,
+  medicationPassModel,
   newError,
   providerModel,
   recipientAllergyModel,
@@ -23,9 +26,12 @@ import { issuesOf, isRefusal } from "../protocol";
 import { defineTool, WRITE_ANNOTATIONS } from "../registry";
 import { addMedication } from "./addMedication";
 import { addProvider } from "./addProvider";
+import { addCarePeriod } from "./carePeriods";
+import { addMedTime } from "./medTimes";
+import { addOutsideContact } from "./outsideContacts";
 import { addAllergy } from "./profileWrites";
 import { asMember, eq } from "./shared";
-import { addCondition, addEvent, addNote, addTodo } from "./writes";
+import { addCondition, addEvent, addNote, addTodo, logSymptom, logVitals } from "./writes";
 
 // import_records: many records of mixed kinds in one call, each under the
 // assistant's own id for it (its external id). Each record is checked
@@ -45,6 +51,8 @@ type ImportKind = {
   idOf: (structured: Record<string, unknown>) => unknown;
   /** Whether the added record is shown as "via" the client. */
   via: boolean;
+  /** Whether the tool takes an optional `occurredAt`, without which its record is dated now. */
+  dated?: boolean;
   /** Of `ids`, those whose records are still live (in the member's scope and the group). */
   live: (ctx: ToolContext, ids: string[]) => Promise<string[] | AppError>;
 };
@@ -59,9 +67,12 @@ const liveEntries = async (ctx: ToolContext, ids: string[]) =>
   idsOf(await timelineEntryModel.list(byIds(ctx, ids)));
 const firstEntryId = (structured: Record<string, unknown>) =>
   Array.isArray(structured.entryIds) ? (structured.entryIds[0] as unknown) : undefined;
+/** The id of the record a tool answers whole under `field`. */
+const idIn = (field: string) => (structured: Record<string, unknown>) =>
+  (structured[field] as { id?: unknown } | undefined)?.id;
 
 const KINDS = {
-  note: { tool: addNote, idOf: firstEntryId, via: true, live: liveEntries },
+  note: { tool: addNote, idOf: firstEntryId, via: true, dated: true, live: liveEntries },
   event: { tool: addEvent, idOf: firstEntryId, via: true, live: liveEntries },
   todo: {
     tool: addTodo,
@@ -93,10 +104,37 @@ const KINDS = {
     via: true,
     live: async (ctx, ids) => idsOf(await medicationModel.list(byIds(ctx, ids))),
   },
+  vitals: { tool: logVitals, idOf: firstEntryId, via: true, dated: true, live: liveEntries },
+  symptom: { tool: logSymptom, idOf: firstEntryId, via: true, dated: true, live: liveEntries },
+  carePeriod: {
+    tool: addCarePeriod,
+    idOf: idIn("period"),
+    via: false,
+    live: async (ctx, ids) => idsOf(await carePeriodModel.list(byIds(ctx, ids))),
+  },
+  medTime: {
+    tool: addMedTime,
+    idOf: idIn("medTime"),
+    via: false,
+    live: async (ctx, ids) => idsOf(await medicationPassModel.list(byIds(ctx, ids))),
+  },
+  outsideContact: {
+    tool: addOutsideContact,
+    idOf: idIn("contact"),
+    via: false,
+    // Contacts have no table: they live in the recipient's details, which every writer may read.
+    live: async (ctx, ids) => {
+      const details = await careRecipientDetailsService.get(asMember(ctx), ctx.groupId);
+      if (isError(details)) return details;
+      const stored = new Set(details.outsideContacts.map((c) => c.id));
+      return ids.filter((id) => stored.has(id));
+    },
+  },
 } satisfies Partial<Record<ConnectorImportKind, ImportKind>>;
 
 type Kind = keyof typeof KINDS;
 const IMPORT_KINDS = Object.keys(KINDS) as [Kind, ...Kind[]];
+const kindOf = (kind: Kind): ImportKind => KINDS[kind];
 const isImportKind = (kind: string): kind is Kind => kind in KINDS;
 
 /** A kind's tool input as an object, to list beside `kind` and `externalId`. */
@@ -146,9 +184,13 @@ const itemOf = ({ kind, externalId, ...rest }: { kind: Kind; externalId: string 
 
 const OUTCOME_WORDS = { added: "added", alreadyThere: "already there", refused: "refused" } as const;
 
-/** A record's line: its index, kind and external id, then what happened and its id or the reasons. */
+/** How an answer names a record: its index, kind and external id. */
+const recordName = (a: ConnectorImportAnswer) =>
+  `records[${a.index}] ${a.kind} ${JSON.stringify(a.externalId)}`;
+
+/** A record's line: its name, then what happened and its id or the reasons. */
 const answerLine = (a: ConnectorImportAnswer) => {
-  const head = `records[${a.index}] ${a.kind} ${JSON.stringify(a.externalId)}: ${OUTCOME_WORDS[a.outcome]}`;
+  const head = `${recordName(a)}: ${OUTCOME_WORDS[a.outcome]}`;
   if (a.outcome !== "refused") return `${head}, id ${a.id}${a.deleted ? " (since deleted in Caretook)" : ""}`;
   const issues = issuesOf((a.error?.meta as { issues?: unknown } | undefined)?.issues) ?? [];
   return [
@@ -166,9 +208,20 @@ const viaLine = (answers: ConnectorImportAnswer[], clientName: string) => {
   const addedKinds = IMPORT_KINDS.filter((k) => added.has(k));
   if (!addedKinds.some((k) => KINDS[k].via)) return [];
   const untagged = addedKinds.filter((k) => !KINDS[k].via);
-  const except = untagged.length ? `, except the ${untagged.join(" and ")} records` : "";
+  const listed = [untagged.slice(0, -1).join(", "), ...untagged.slice(-1)].filter(Boolean).join(" and ");
+  const except = untagged.length ? `, except the ${listed} records` : "";
   return [`What was added shows as "via ${clientName}"${except}.`];
 };
+
+/** The added records that took today's date because they came without one. */
+const undatedOf = (answers: ConnectorImportAnswer[], items: Item[]) =>
+  answers.filter(
+    (a) =>
+      a.outcome === "added" &&
+      isImportKind(a.kind) &&
+      kindOf(a.kind).dated &&
+      !(items[a.index]?.input as { occurredAt?: string } | undefined)?.occurredAt,
+  );
 
 export const importRecords = defineTool({
   name: "import_records",
@@ -213,10 +266,16 @@ export const importRecords = defineTool({
     const count = (outcome: ConnectorImportAnswer["outcome"]) =>
       answers.filter((a) => a.outcome === outcome).length;
     const totals = { added: count("added"), alreadyThere: count("alreadyThere"), refused: count("refused") };
+    const undated = undatedOf(answers, items);
     return {
       text: [
         `${answers.length} records: ${totals.added} added, ${totals.alreadyThere} already there, ${totals.refused} refused.`,
         ...answers.map(answerLine),
+        ...(undated.length
+          ? [
+              `Dated today, since they had no date (check with the member): ${undated.map(recordName).join(", ")}`,
+            ]
+          : []),
         ...viaLine(answers, ctx.clientName),
       ].join("\n"),
       structured: {
@@ -238,6 +297,7 @@ export const importRecords = defineTool({
               }
             : {}),
         })),
+        undated: undated.map((a) => a.index),
         via: ctx.clientName,
       },
     };
