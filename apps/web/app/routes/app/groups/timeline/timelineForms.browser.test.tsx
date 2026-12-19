@@ -185,7 +185,8 @@ describe("timeline forms", () => {
             [...el.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.textContent === name),
         ).length;
       expect([shown("Heart rate"), shown("Urine output")]).toEqual([1, 1]);
-      expect(SHEET()!.textContent).not.toContain("Amount");
+      const words = SHEET()!.textContent;
+      expect(words).not.toContain("Amount");
 
       const starred = (input: typeof urine) =>
         input.element().closest("fieldset")!.querySelector("legend [data-required-mark]") !== null;
