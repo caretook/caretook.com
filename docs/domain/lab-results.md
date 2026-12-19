@@ -8,3 +8,6 @@ A report's values as data, on a Lab results [timeline](timeline.md) entry (`labR
 - **As the report prints it.** No unit is converted, and nothing says what a value means.
 - **One test** is one `labTestKey`: case and spaces folded, nothing else ("Glucose" and "Glucose, urine" are two). Each is once per report. Names are stored trimmed, otherwise as typed: compare them only by key.
 - **The flag shown** (`labFlag`): the printed one, else Low or High for a number outside its printed range (a bound is inside), else null. Words get only a printed one. A worked-out flag is never stored, so correcting the range corrects it.
+- **How a result reads** (`labValueText.ts`, beside the shape): `labValue`, `labRange`, `labFlagWord` and `labResultLine` ("Sodium 131 mmol/L, Low"), in the words' locale. The default Spanish locale (`es-419`) writes "4.1"; `es-ES` writes "4,1": take number marks from the locale, never the language.
+- **The Timeline row** (`entrySummary`) shows at most `LAB_ROW_VALUES` (4) results, flagged first, then "+2 more".
+- **[Search](search.md)** finds an entry by its tests' names, on the device and the server; an untitled one shows them as its title there.
