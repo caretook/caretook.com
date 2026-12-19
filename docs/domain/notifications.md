@@ -1,6 +1,6 @@
 # Notifications (`packages/notifications`)
 
-The notifications area's rules (AGENTS.md's core rules still apply).
+The area's rules (AGENTS.md's core rules still apply).
 
 ✅ `@caretook/notifications`, server only, usable from the API, Better Auth callbacks and workers. Only it calls Resend.
 
@@ -17,7 +17,8 @@ The notifications area's rules (AGENTS.md's core rules still apply).
 - **Suppression** (hosting slice 4): `email_suppression` (address lower-cased, reason `bounce` | `complaint`, a unique event id, cleared at/by/reason; one active row per address; blanked once cleared with no account). `deliverDue` checks a batch once: a suppressed recipient's row is `skipped` (`suppressed`), except `SUPPRESSION_EXEMPT` (`signInEmail`, `resetPassword`, `verifyEmail`, `approveEmailChange`, `confirmNewEmail`: [auth](auth.md); `demoFirstLink`, `demoBackLink`; `twoFactorChanged`; `firstAccountCode`), always sent; a failed read retries. `bounced` and `complained` purge like sent.
 - **The Resend webhook** (web-only `POST /api/webhooks/resend`, `handleResendWebhook`): `verifyWebhook` (pure, `node:crypto`) checks Svix's `svix-id`/`-timestamp`/`-signature` (HMAC-SHA256 over `id.timestamp.body`, base64 secret after `whsec_`, any of several `v1,` signatures, 5-minute tolerance, constant-time) against `RESEND_WEBHOOK_SECRET`. 401 on a bad signature, 503 without the secret, 405 for other methods, 413 over 256 KB. A permanent `email.bounced` or `email.complained` marks the outbox row (by `providerMessageId`, saved at send) and suppresses the address, in one transaction; anything else and a repeated Svix id are a 200 that changes nothing. Never logs the body. Staff clear suppressions ([admin](admin.md)).
 - **Before launch:** Resend's open and click tracking are sending-domain settings, so turn them off there; plus SPF, DKIM and DMARC on the sending subdomain, and the webhook endpoint for `email.bounced`, `email.complained` ([`ops/runbook.md`](../../ops/runbook.md)).
-- **Design rules:**
+
+Design rules:
 
 - **Typed registry:** `defineNotification({ name, data: zod, email: (data, { recipient }) => ({ subject, react }), push? })` in `NOTIFICATIONS = { … } as const`, sent with `notify(name, { to, actor?, data })`.
   - Never type the registry as `Record<string, …>`: every string becomes a valid name and name and data lose their link.
