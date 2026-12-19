@@ -135,7 +135,7 @@ const suggestion = (text: string) =>
   [...document.querySelectorAll<HTMLElement>('[role="listbox"] [role="option"]')].find(
     (o) => o.textContent?.trim() === text,
   );
-const scheduleType = (value: "scheduled" | "interval" | "asNeeded") =>
+const scheduleType = (value: "scheduled" | "interval" | "asNeeded" | "unknown") =>
   FORM()!.querySelector<HTMLInputElement>(`input[name="scheduleType"][value="${value}"]`)!;
 const TIMES_ERROR = () => {
   const id = FORM()?.querySelector("[data-schedule-times]")?.getAttribute("aria-describedby");
@@ -1204,5 +1204,53 @@ describe("as needed, the least hours between doses", () => {
     await device.settle();
     expect(await schedule(device, IBUPROFEN.id)).toEqual({ type: "asNeeded", maxPerDay: 4 });
     expect((await changes(device, IBUPROFEN.id)).map((c) => c.change)).toEqual(["changed"]);
+  });
+});
+
+describe("an unknown schedule", () => {
+  const schedule = async (device: Awaited<ReturnType<typeof open>>, id: string) =>
+    JSON.parse(String((await medication(device, id)).schedule)) as Record<string, unknown>;
+
+  test("choosing Unknown shows no schedule fields and saves it; editing opens on Unknown and saving another field keeps it", async () => {
+    const device = await open(`${LIST}/new`);
+    await waitUntil(() => !!FORM(), "the add sheet");
+    await userEvent.fill(await found(() => field("name")), "Melatonin");
+    await userEvent.click(await found(() => scheduleType("unknown")));
+    await waitUntil(() => !field("maxPerDay"), "the as-needed fields to go");
+    expect(
+      ["maxPerDay", "minHours", "everyHours", "time"].filter((n) => FORM()!.querySelector(`[name="${n}"]`)),
+    ).toEqual([]);
+    expect(FORM()!.querySelector("[data-schedule-summary]")).toBeNull();
+    await userEvent.click(submit());
+    const id = await savedOpens(device, "Melatonin");
+    expect(await schedule(device, id)).toEqual({ type: "unknown" });
+
+    await pageAction("Melatonin", "Edit");
+    await waitUntil(() => !!FORM(), "the edit sheet");
+    expect(scheduleType("unknown").checked).toBe(true);
+    await userEvent.fill(await found(() => field("strength")), "3 mg");
+    await userEvent.click(submit());
+    await expect.poll(() => !!SHEET()).toBe(false);
+    await device.settle();
+    expect(await schedule(device, id)).toEqual({ type: "unknown" });
+  });
+
+  test("on the list its line says the schedule is unknown, and Log records a dose now with no scheduled time", async () => {
+    const MELATONIN = fx.medication({ name: "Melatonin", dose: "1 tablet", schedule: { type: "unknown" } });
+    const device = await open(LIST, { fixtures: [world(), MELATONIN] });
+    const row = () => document.querySelector<HTMLElement>(`main li[data-medication-id="${MELATONIN.id}"]`);
+    const line = await found(() => row()?.querySelector("[data-medication-summary]"));
+    expect(line.textContent).toContain("Schedule unknown");
+    await userEvent.click(await found(() => row()?.querySelector<HTMLElement>("[data-log-as-needed]")));
+    const doses = () =>
+      device.query<{ occurred_at: string; details: string }>(
+        "SELECT occurred_at, details FROM timeline_entry WHERE kind = 'medicationDose' AND json_extract(details, '$.medicationId') = ?",
+        [MELATONIN.id],
+      );
+    await expect.poll(async () => (await doses()).length).toBe(1);
+    const [dose] = await doses();
+    expect(Math.abs(Date.parse(dose!.occurred_at) - Date.now())).toBeLessThan(60_000);
+    expect(JSON.parse(dose!.details)).toMatchObject({ status: "given" });
+    expect(JSON.parse(dose!.details)).not.toHaveProperty("scheduledFor");
   });
 });
