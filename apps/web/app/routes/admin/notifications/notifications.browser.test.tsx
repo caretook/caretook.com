@@ -21,9 +21,9 @@ const addressOf = (n: number) => `https://fcm.googleapis.com/fcm/send/fictional-
 /** This browser's push, as a real one's: subscribing again gives the one it has, and after it ends a new address. */
 const fakePush = ({
   subscribed = false,
-  permission = "default" as NotificationPermission,
-  answers = "granted" as NotificationPermission,
-} = {}) => {
+  permission = "default",
+  answers = "granted",
+}: { subscribed?: boolean; permission?: NotificationPermission; answers?: NotificationPermission } = {}) => {
   let made = 0;
   let current: { endpoint: string } | null = null;
   const subscribe = () => {
@@ -61,11 +61,11 @@ type TestResult = Awaited<ReturnType<PushApi["test"]>>["result"];
 
 /** The page over a server that has the devices at `stored` turned on. */
 const open = async ({
-  stored = [] as string[],
-  publicKey = PUBLIC_KEY as string | null,
-  tested = "sent" as TestResult,
+  stored = [],
+  publicKey = PUBLIC_KEY,
+  tested = "sent",
   refuseOn = false,
-} = {}) => {
+}: { stored?: string[]; publicKey?: string | null; tested?: TestResult; refuseOn?: boolean } = {}) => {
   const devices = new Set(stored);
   const calls = apiCalls();
   const at = (input: unknown) => (input as { endpoint: string }).endpoint;
@@ -196,9 +196,9 @@ describe("/admin/notifications", () => {
       vi.stubEnv("APP_ENV", appEnv);
       markInstalled();
       fakePush();
-      const { matchMedia } = window;
+      const matchMedia = window.matchMedia.bind(window);
       vi.spyOn(window, "matchMedia").mockImplementation((query) =>
-        matchMedia.call(window, query === "(pointer: coarse)" ? "all" : query),
+        matchMedia(query === "(pointer: coarse)" ? "all" : query),
       );
       vi.spyOn(navigator, "userAgent", "get").mockReturnValue(
         "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1",

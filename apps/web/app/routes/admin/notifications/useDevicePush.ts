@@ -56,15 +56,18 @@ export function useDevicePush(publicKey: string | null) {
     [submit],
   );
 
-  const look = useCallback(async () => {
-    const now = await lookAtBrowser();
-    if (typeof now === "object" && now.device) void send("status", now.device);
-    setFound(now);
-  }, [send]);
+  /** Keep what the browser says; with a subscription, the server says whether it is on. */
+  const keep = useCallback(
+    (now: Found) => {
+      if (typeof now === "object" && now.device) void send("status", now.device);
+      setFound(now);
+    },
+    [send],
+  );
 
   useEffect(() => {
-    if (publicKey) void look();
-  }, [publicKey, look]);
+    if (publicKey) void lookAtBrowser().then(keep);
+  }, [publicKey, keep]);
 
   // The server keeps no such device now, so the browser's subscription has no use.
   useEffect(() => {
@@ -109,7 +112,7 @@ export function useDevicePush(publicKey: string | null) {
     look: () => {
       setProblem(null);
       setFound(null);
-      void look();
+      void lookAtBrowser().then(keep);
     },
     turnOn: () => void turnOn(),
     turnOff: () => {
