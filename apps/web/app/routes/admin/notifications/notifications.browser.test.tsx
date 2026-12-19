@@ -103,6 +103,22 @@ const open = async ({
   return { screen, calls, devices, button };
 };
 
+const IPHONE =
+  "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko)";
+
+/** This browser as an iPhone's, its user agent ending in `tail`. */
+const onIphone = (tail: string) => {
+  const matchMedia = window.matchMedia.bind(window);
+  vi.spyOn(window, "matchMedia").mockImplementation((query) =>
+    matchMedia(query === "(pointer: coarse)" ? "all" : query),
+  );
+  vi.spyOn(navigator, "userAgent", "get").mockReturnValue(`${IPHONE} ${tail}`);
+};
+
+const pushManager = Object.getOwnPropertyDescriptor(window, "PushManager");
+/** A browser with no push at all; `afterEach` gives it back. */
+const withoutPush = () => void Reflect.deleteProperty(window, "PushManager");
+
 const showsState = (state: string) =>
   expect.element(page.getByCss(`[data-push-state="${state}"]`)).toBeVisible();
 const said = () => page.getByCss("[data-push-said]");
@@ -111,6 +127,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllEnvs();
   resetInstall();
+  if (pushManager) Object.defineProperty(window, "PushManager", pushManager);
 });
 
 describe("/admin/notifications", () => {
@@ -196,17 +213,29 @@ describe("/admin/notifications", () => {
       vi.stubEnv("APP_ENV", appEnv);
       markInstalled();
       fakePush();
-      const matchMedia = window.matchMedia.bind(window);
-      vi.spyOn(window, "matchMedia").mockImplementation((query) =>
-        matchMedia(query === "(pointer: coarse)" ? "all" : query),
-      );
-      vi.spyOn(navigator, "userAgent", "get").mockReturnValue(
-        "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1",
-      );
+      onIphone("Version/18.0 Mobile/15E148 Safari/604.1");
       const { button } = await open();
       await showsState("install");
       await expect.element(page.getByCss("[data-install-steps]")).toBeVisible();
+      expect(page.getByCss("[data-open-safari]").query()).toBeNull();
       expect(button("Turn on").query()).toBeNull();
     },
   );
+
+  it("in Chrome on an iPhone says to open it in Safari, then the steps", async () => {
+    withoutPush();
+    onIphone("CriOS/140.0.0.0 Mobile/15E148 Safari/604.1");
+    const { button } = await open();
+    await showsState("openSafari");
+    await expect.element(page.getByCss("[data-open-safari]")).toBeVisible();
+    await expect.element(page.getByCss("[data-install-steps]")).toBeVisible();
+    expect(button("Turn on").query()).toBeNull();
+  });
+
+  it("in a desktop browser with no push says it can't, with no steps", async () => {
+    withoutPush();
+    await open();
+    await showsState("unsupported");
+    expect(page.getByCss("[data-install-steps]").query()).toBeNull();
+  });
 });
