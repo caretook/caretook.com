@@ -3,6 +3,7 @@ import type { Fixture, GroupRole } from "../../../../../test/fixtures";
 
 import { clockText } from "@caretook/data/domain";
 import { ENGLISH } from "@caretook/data/i18n";
+import { VITAL_TYPES } from "@caretook/data/schema";
 import { useLocation } from "react-router";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
@@ -26,8 +27,8 @@ import { expectGhostHover } from "../../../../../test/ghostHover";
 // events in the viewer's). Its rows (vitals, the next appointment,
 // the medications due and the todos) each show only with something to say,
 // tinted and iconned by `todayStatus` (whose edges are todayStatus.test.ts's),
-// each ending in "See all ›" to its full view (vitals: Show all in place,
-// B-186). Given all stays on the medications row for writers (its Undo is
+// each ending in "See all ›" to its full view (vitals: every reading in a
+// two-column grid instead). Given all stays on the medications row for writers (its Undo is
 // medications/today.browser.test.tsx's and passUndo.test.ts's). The card starts
 // collapsed to one line on every load (overdue and due-soon counts first,
 // whose sums are todayStatus.test.ts's); a tap opens it for the page view (collapsed
@@ -189,67 +190,62 @@ describe("the Today card's rows", () => {
       { name: "See all medications", text: "See all", href: `/app/groups/${G}/medications/schedule` },
       { name: "See all todos", text: "See all", href: `/app/groups/${G}/todos?who=everyone` },
     ]);
-    // Vitals shows its readings in place instead (below).
+    // Vitals shows every reading in the row instead (below).
     expect(row("vitals")?.querySelector("a[data-see-all]")).toBeNull();
   });
 });
 
+const MANY_TYPES: readonly string[] = ["bloodPressure", "heartRate", "bloodGlucose", "spo2"];
+
 describe("the vitals row", () => {
-  /** Four types' readings: more than a phone's line holds. */
+  /** Four types' readings, stored in another order than the add menu's. */
   const MANY = fx.vital({
     occurredAt: clockMoment(-30),
     readings: [
-      { type: "bloodPressure", systolic: 130, diastolic: 85 },
-      { type: "heartRate", value: 70 },
-      { type: "bloodGlucose", value: 120 },
       { type: "spo2", value: 97 },
+      { type: "bloodGlucose", value: 120 },
+      { type: "heartRate", value: 70 },
+      { type: "bloodPressure", systolic: 130, diastolic: 85 },
     ],
   } as never);
-  const showAll = () => row("vitals")?.querySelector<HTMLButtonElement>("button[data-show-all]") ?? null;
-  const line = () => row("vitals")!.querySelector<HTMLElement>("[data-today-line]")!;
-  /** Every reading lies inside the line's box (none cut off at its end). */
-  const allInside = () => {
-    const box = line().getBoundingClientRect();
-    return [...line().querySelectorAll<HTMLElement>("[data-vital]")].every((v) => {
-      const r = v.getBoundingClientRect();
-      return r.right <= box.right + 1 && r.bottom <= box.bottom + 1;
-    });
-  };
+  /** A newer reading of a type late in the order. */
+  const NEWEST = fx.vital({
+    occurredAt: clockMoment(-10),
+    readings: [{ type: "spo2", value: 96 }],
+  } as never);
+  const cells = () => [...row("vitals")!.querySelectorAll<HTMLElement>("[data-vital]")];
 
-  test("too many for the line: Show all wraps them in place (no navigation), Show less folds them back", async () => {
-    const device = await open([DAY_NOTE, MANY, ...PASSES]);
-    await openCard();
-    await expect.poll(showAll).not.toBeNull();
-    const button = showAll()!;
-    expect(button.getAttribute("aria-expanded")).toBe("false");
-    expect(button.getAttribute("aria-controls")).toBe(line().id);
-    expect(allInside()).toBe(false);
-    const before = row("vitals")!.getBoundingClientRect().height;
-
-    await userEvent.click(button);
-    await expect.poll(() => showAll()?.getAttribute("aria-expanded")).toBe("true");
-    expect(device.location()).toBe(TIMELINE_URL);
-    expect(line().querySelectorAll("[data-vital]")).toHaveLength(4);
-    expect(allInside()).toBe(true);
-    expect(row("vitals")?.getBoundingClientRect().height).toBeGreaterThan(before);
-
-    await userEvent.click(await found(showAll));
-    await expect.poll(() => showAll()?.getAttribute("aria-expanded")).toBe("false");
-    expect(allInside()).toBe(false);
-  });
-
-  test("vitals that fit: no button", async () => {
+  test("on a phone, two to a row in two aligned columns, in the types' order; the collapsed line names the newest", async () => {
     await renderWithDevice({
       route: ROUTES,
       url: TIMELINE_URL,
-      fixtures: [DAY_NOTE, OLD_BP, ...PASSES],
-      width: 1280,
+      fixtures: [DAY_NOTE, MANY, NEWEST, ...PASSES],
+      width: 360,
     });
-    await expect.poll(shownRows).toContain("medications");
+    await expect
+      .poll(() => CARD()?.querySelector('[data-summary-part="rest"]')?.textContent)
+      .toContain("SpO2 96%");
     await openCard();
     await expect.poll(() => row("vitals")?.checkVisibility()).toBe(true);
-    expect(allInside()).toBe(true);
-    expect(showAll()).toBeNull();
+    expect(cells().map((c) => c.dataset.vital)).toEqual(VITAL_TYPES.filter((t) => MANY_TYPES.includes(t)));
+
+    const box = row("vitals")!.getBoundingClientRect();
+    const rects = cells().map((c) => c.getBoundingClientRect());
+    const [a, b, c, d] = rects as [DOMRect, DOMRect, DOMRect, DOMRect];
+    expect([b.top, d.top]).toEqual([a.top, c.top]);
+    expect([c.left, d.left]).toEqual([a.left, b.left]);
+    expect(b.left).toBeGreaterThan(a.right - 1);
+    expect(c.top).toBeGreaterThan(a.bottom - 1);
+    for (const [i, r] of rects.entries()) {
+      expect(r.right).toBeLessThanOrEqual(box.right + 1);
+      expect(r.bottom).toBeLessThanOrEqual(box.bottom + 1);
+      expect(cells()[i]!.scrollWidth).toBeLessThanOrEqual(cells()[i]!.clientWidth);
+    }
+    // The row's icon is level with the first line, not the grid's middle.
+    const icon = row("vitals")!.querySelector("svg")!.getBoundingClientRect();
+    const value = cells()[0]!.firstElementChild!.getClientRects()[0]!;
+    expect(Math.abs((icon.top + icon.bottom) / 2 - (value.top + value.bottom) / 2)).toBeLessThanOrEqual(2);
+    expect(row("vitals")?.querySelector("button, a[data-see-all]")).toBeNull();
   });
 });
 
