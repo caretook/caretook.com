@@ -158,3 +158,6 @@ export type { ListExtraChip, ListFilterSheet } from "./SheetFilterBar";
 export { FormRow } from "./FormRow";
 // A required field's star, for a heading that labels its field.
 export { RequiredLabel } from "./Required";
+// The one help control: the ? and what it opens.
+export { HelpButton, HelpPanel, useHelp } from "./Help";
+export type { Help } from "./Help";
