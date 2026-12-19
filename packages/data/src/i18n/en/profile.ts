@@ -16,6 +16,8 @@ export const profile = defineNamespace("profile", {
     none: "No known conditions",
     notRecorded: "Conditions not recorded",
     since: "since {{date}}",
+    span: "{{start}} to {{end}}",
+    until: "until {{date}}",
     // In a summary's parentheses.
     resolved: "resolved",
     summary: "{{name}} ({{details}})",

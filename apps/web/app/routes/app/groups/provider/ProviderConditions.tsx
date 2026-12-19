@@ -7,7 +7,7 @@ import { appUrls } from "~/lib/app-shell/appUrls";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { useProviderConditions } from "~/lib/profiles/conditionProviders.sync";
-import { sinceText } from "~/lib/profiles/conditions";
+import { spanText } from "~/lib/profiles/conditions";
 import { PROFILE_SHEET_STATE } from "~/lib/profiles/profileSheetLink";
 
 /** What this provider does for it: "Diagnosed", "Manages", or "Diagnosed and Manages" (the words' key). */
@@ -31,7 +31,7 @@ export function ProviderConditions({ groupId, providerId }: { groupId: string; p
       <List>
         {conditions.map((c) => {
           const role = roleOf(c);
-          const since = sinceText(c);
+          const span = spanText(c);
           return (
             <li key={c.id}>
               <Link
@@ -48,7 +48,7 @@ export function ProviderConditions({ groupId, providerId }: { groupId: string; p
                   <span className="text-muted block text-sm">
                     <span data-condition-role>{role && t(`conditions.${role}`)}</span>
                     {c.status === "resolved" && ` · ${labelWords({ conditionStatus }, "resolved", words)}`}
-                    {since && ` · ${since}`}
+                    {span && ` · ${span}`}
                   </span>
                 </span>
               </Link>

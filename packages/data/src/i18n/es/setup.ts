@@ -74,6 +74,7 @@ export default {
       view: {
         status: "Estado",
         since: "Desde",
+        ended: "Terminó",
         notRecorded: "Sin registrar",
         note: "Nota",
         markResolved: "Marcar como resuelta",
