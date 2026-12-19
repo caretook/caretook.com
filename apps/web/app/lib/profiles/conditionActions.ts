@@ -14,6 +14,8 @@ export const CONDITION_FIELD = {
   status: "status",
   sinceYear: "sinceYear",
   sinceMonth: "sinceMonth",
+  endYear: "endYear",
+  endMonth: "endMonth",
   note: "note",
   on: "on",
   // Who diagnosed it and who manages it: ids, or names to add.
@@ -30,6 +32,9 @@ export type ConditionContentFields = {
   /** A whole year, null when blank, NaN when it isn't a number (the schema refuses it on its field). */
   sinceYear: number | null;
   sinceMonth: number | null;
+  /** Left out, as `endMonth`, when the form had no end (an active condition). */
+  endYear?: number | null;
+  endMonth?: number | null;
   note: string;
   diagnosedById: string | null;
 };
@@ -70,6 +75,10 @@ export const conditionActionFromForm = (form: FormData): ConditionAction | null 
     name: formString(form, CONDITION_FIELD.name),
     sinceYear: wholeNumber(formString(form, CONDITION_FIELD.sinceYear)),
     sinceMonth: wholeNumber(formString(form, CONDITION_FIELD.sinceMonth)),
+    ...(form.has(CONDITION_FIELD.endYear) && {
+      endYear: wholeNumber(formString(form, CONDITION_FIELD.endYear)),
+      endMonth: wholeNumber(formString(form, CONDITION_FIELD.endMonth)),
+    }),
     note: formString(form, CONDITION_FIELD.note),
     diagnosedById: formString(form, CONDITION_FIELD.diagnosedById).trim() || null,
   };
