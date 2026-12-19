@@ -285,6 +285,38 @@ describe("connectorImportUndoService.undo", () => {
     expect(left).toHaveLength(8);
   });
 
+  it("keeps a medication and a condition whose own change entry has a member's work on it since", async () => {
+    const { groupId, u, items, importItems, undo, lists } = await setup();
+    const { ctx } = u.caretaker;
+    const { practice, clinician, medTime, condition, medication } = items;
+    const { importId, ids } = await importItems(ctx, [practice, clinician, medTime, condition, medication]);
+    const entries = ok(await timelineEntryService.list(ctx, { groupId, limit: 200 })).data;
+    const entriesOf = (kind: string) => entries.filter((e) => e.kind === kind).map((e) => e.id);
+    const started = entriesOf("medicationChange")[0]!;
+    // Its "added", and its provider's.
+    const ofCondition = entriesOf("conditionChange");
+    expect(ofCondition).toHaveLength(2);
+    const tag = ok(await tagService.create(ctx, { id: tagId(groupId, "Ask"), groupId, name: "Ask" }))!;
+    ok(await recordTagService.link(ctx, { groupId, tagId: tag.id, entryId: started }));
+    const before = await lists();
+
+    expect(outcomes(ok(await undo(ctx, importId)).records)).toMatchObject({
+      medication: "changed",
+      condition: "neededBy",
+    });
+    expect(await lists()).toEqual(before);
+    // Without the tag the medication is free; one on an entry of the condition's keeps that.
+    ok(await recordTagService.unlinkPair(ctx, tag.id, started));
+    ok(await recordTagService.link(ctx, { groupId, tagId: tag.id, entryId: ofCondition[0]! }));
+    expect(outcomes(ok(await undo(ctx, importId)).records)).toMatchObject({
+      medication: "removed",
+      condition: "changed",
+    });
+    const after = await lists();
+    expect(after.entries).toEqual(ofCondition.sort());
+    expect(after.conditions).toEqual([ids.condition]);
+  });
+
   it("is the importer's and the managers' only, for 30 days", async () => {
     const { groupId, u, membershipOf, items, todo, importItems, undo, lists } = await setup();
     const setRole = async (who: { user: { id: string } }, role: "admin" | "caretaker" | "viewer") =>
@@ -420,5 +452,39 @@ describe("connectorImportUndoService.undo", () => {
       await held.query("ROLLBACK").catch(() => undefined);
       held.release();
     }
+  });
+});
+
+describe("connectorImportUndoService.list", () => {
+  it("has the imports the member could undo now, newest first, and none for a viewer or another group", async () => {
+    const { groupId, u, items, todo, importItems, undo } = await setup();
+    const list = async (ctx: ServiceContext) =>
+      ok(await connectorImportUndoService.list(ctx, groupId)).map((i) => i.id);
+    const mine = await importItems(u.caretaker.ctx, [todo("a", "Book a ride")]);
+    await importItems(u.caretaker.ctx, [items.event, todo("b", "Buy gauze")], mine.importId);
+    const admins = await importItems(u.admin.ctx, [todo("c", "Call the pharmacy")]);
+
+    expect(ok(await connectorImportUndoService.list(u.caretaker.ctx, groupId))).toMatchObject([
+      {
+        id: mine.importId,
+        clientName: "Test Assistant",
+        importedBy: { name: "caretaker" },
+        counts: [
+          { kind: "event", count: 1 },
+          { kind: "todo", count: 2 },
+        ],
+      },
+    ]);
+    expect(await list(u.owner.ctx)).toEqual([admins.importId, mine.importId]);
+    expect(await list(u.viewer.ctx)).toEqual([]);
+    expect(await list((await createWorld()).u.owner.ctx)).toEqual([]);
+
+    ok(await undo(u.admin.ctx, admins.importId));
+    expect(await list(u.owner.ctx)).toEqual([mine.importId]);
+    await getDb()
+      .update(connectorImportSchema)
+      .set({ createdAt: sql`now() - interval '31 days'` })
+      .where(eq(connectorImportSchema.id, mine.importId));
+    expect(await list(u.owner.ctx)).toEqual([]);
   });
 });

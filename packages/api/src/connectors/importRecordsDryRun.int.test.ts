@@ -220,6 +220,26 @@ describe("import_records: a trial", { timeout: 30_000 }, () => {
     expect(JSON.stringify(answers)).not.toContain("missingMedTimes");
   });
 
+  it("refuses a record for its own fault, though it names one not imported yet", async () => {
+    await w.importRecords([provider("there", "Dr. Juniper Vale")]);
+    const before = await w.counts();
+    const waiting = { providerExternalIds: ["there", "elsewhere"] };
+    const note = { kind: "note", text: "Went over the list.", occurredAt: daysAgo(1), ...waiting };
+    const { answers } = await w.trial([
+      todo("assignee", { medicationExternalId: "elsewhere", assignee: "Nobody Known" }),
+      todo("fine", { medicationExternalId: "elsewhere" }),
+      { ...note, externalId: "ahead", occurredAt: daysAgo(-2) },
+      { ...note, externalId: "past" },
+    ]);
+    expect(answers.map((a) => [a.externalId, a.outcome, a.error?.issues.map((i) => i.path)])).toEqual([
+      ["assignee", "refused", ["assignee"]],
+      ["fine", "notImportedYet", ["medicationExternalId"]],
+      ["ahead", "refused", ["occurredAt"]],
+      ["past", "notImportedYet", ["providerExternalIds"]],
+    ]);
+    expect(await w.counts()).toEqual(before);
+  });
+
   it("gives a repeat within the call no id, and one of a stored record its id", async () => {
     const {
       answers: [stored],
