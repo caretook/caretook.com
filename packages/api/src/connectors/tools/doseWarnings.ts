@@ -82,6 +82,14 @@ const loadDue = async (ctx: ToolContext, timeZone: string) => {
   });
   if (isError(lastAnswers)) return lastAnswers;
 
+  // By the stored schedule, not the one its med time gives it: what the write reads.
+  const slotless = new Set(
+    meds.data.flatMap((m) => {
+      const type = normalizeSchedule(m.schedule)?.type;
+      return type === "asNeeded" || type === "unknown" ? [m.id] : [];
+    }),
+  );
+
   const input: DueDosesInput = {
     medications,
     passes: passes.data,
@@ -91,7 +99,7 @@ const loadDue = async (ctx: ToolContext, timeZone: string) => {
     now: ctx.now,
     timeZone,
   };
-  return { due: dueDoses(input), input };
+  return { due: dueDoses(input), input, slotless };
 };
 
 /**
@@ -100,13 +108,15 @@ const loadDue = async (ctx: ToolContext, timeZone: string) => {
  * schedule, an interval med time's too, the instance the dose answers
  * (`intervalSlotFor`, read from what's due at `at`); else the medication's
  * nearest clock slot within the window, answered or not, a round of an
- * interval med time aside. Null for none (as needed, or off schedule).
+ * interval med time aside. Null for none (off schedule), and for a medication
+ * as needed or unknown now, on a day before that change too.
  */
 const slotWrittenFor = (
-  { due, input }: { due: DueDoses; input: DueDosesInput },
+  { due, input, slotless }: { due: DueDoses; input: DueDosesInput; slotless: ReadonlySet<string> },
   dose: Pick<PlannedDose, "medicationId" | "status">,
   at: Date,
 ): DoseSlot | null => {
+  if (slotless.has(dose.medicationId)) return null;
   const rule = input.medications.find((m) => m.id === dose.medicationId)?.schedule;
   if (rule?.type === "interval") {
     const slotsWith = (doses: readonly DueDose[]) => {
