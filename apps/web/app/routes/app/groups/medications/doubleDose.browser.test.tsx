@@ -82,7 +82,9 @@ const twiceText = (a: number, b: number) => `Given twice: ${clockAs(clockAt(a))}
 
 const TODAY = () => document.querySelector<HTMLElement>("main [data-today]");
 const warnings = (root: Element | null | undefined) =>
-  [...(root?.querySelectorAll<HTMLElement>("[data-extra-dose-text]") ?? [])].map((el) => el.textContent);
+  [...(root?.querySelectorAll<HTMLElement>("[data-extra-dose-text]") ?? [])].map((el) =>
+    el.textContent.replaceAll("\u00a0", " "),
+  );
 
 const openToday = async (fixtures: Fixture[], role: "caretaker" | "viewer" = "caretaker") => {
   const device = await renderWithDevice({
@@ -128,6 +130,29 @@ describe("Today", () => {
     await userEvent.click(await found(() => card.querySelector<HTMLElement>("[data-pass-expand]")));
     const row = await found(() => card.querySelector(`[data-slot="${XA.id}@${clockAt(-10)}"]`));
     expect(warnings(row)).toEqual([twiceText(-9, -4)]);
+  });
+
+  test("a wrap never parts the strength from its unit", async () => {
+    await openToday([
+      ROUNDS,
+      XA,
+      given(XA, -9, { passId: ROUNDS.id, scheduledFor: clockAt(-10) }),
+      given(XA, -4, { passId: ROUNDS.id, scheduledFor: clockAt(-10) }),
+    ]);
+    const span = await found(() => TODAY()?.querySelector<HTMLElement>("[data-extra-dose-text]"));
+    const node = span.firstChild!;
+    const range = (from: number, to: number) => {
+      const r = document.createRange();
+      r.setStart(node, from);
+      r.setEnd(node, to);
+      return r;
+    };
+    const five = node.textContent!.indexOf("5");
+    // Room for "Xa 5" and not the unit after it.
+    span.style.width = `${Math.ceil(range(0, five + 1).getBoundingClientRect().width) + 1}px`;
+    const unit = range(five + 2, five + 4);
+    expect(unit.toString()).toBe("mg");
+    expect(unit.getBoundingClientRect().top).toBe(range(five, five + 1).getBoundingClientRect().top);
   });
 
   test("an as-needed day past its maximum says so with each time", async () => {

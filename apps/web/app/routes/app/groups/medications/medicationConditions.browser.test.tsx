@@ -95,7 +95,7 @@ const linksOf = async (device: Awaited<ReturnType<typeof open>>, medicationId: s
   ).map((r) => r.name);
 const sheetMedications = () =>
   [...(SHEET()?.querySelectorAll("[data-condition-medications] a[data-condition-medication]") ?? [])].map(
-    (a) => [a.textContent?.trim(), a.getAttribute("href")],
+    (a) => [a.textContent?.replaceAll("\u00a0", " ").trim(), a.getAttribute("href")],
   );
 
 describe("the medication page", () => {

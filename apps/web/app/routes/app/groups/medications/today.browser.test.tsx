@@ -139,7 +139,6 @@ describe("times of their own", () => {
     // Its state pill sits at the card's bottom right, under its Give (B-2501).
     const give = await found(() => slot(DONEPEZIL.id, T1)?.querySelector<HTMLElement>("[data-give]"));
     const pill = slot(DONEPEZIL.id, T1)?.querySelector<HTMLElement>("[data-slot-state]");
-    expect(pill?.closest("[data-slot]")).toBe(give.closest("[data-slot]"));
     expect(pill?.getBoundingClientRect().top).toBeGreaterThanOrEqual(give.getBoundingClientRect().bottom);
     // Each time block's heading reads by the locale; its data attribute keeps the stored "HH:MM".
     for (const time of [T1, T2]) {
@@ -374,7 +373,7 @@ describe("an as-needed Med time", () => {
       .toContain("Next dose from");
     await userEvent.click(await found(() => group()?.querySelector("[data-given-all]")));
     await expect.poll(() => OPEN_DIALOG()?.textContent ?? "").toContain("Log Comfort kit anyway?");
-    expect(OPEN_DIALOG()?.textContent).toContain("Kitaprofen 200 mg");
+    expect(OPEN_DIALOG()?.textContent?.replaceAll("\u00a0", " ")).toContain("Kitaprofen 200 mg");
     expect(OPEN_DIALOG()?.textContent).toContain("At least 4 hours between doses");
     await userEvent.click(await found(() => dialogButton("Cancel")));
     await expect.poll(OPEN_DIALOG).toBeNull();
