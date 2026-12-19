@@ -278,6 +278,22 @@ describe("the use of imported records", () => {
     expect(await useOf("medTime", ids.medTime)).toBe("free");
   });
 
+  it("keeps every med time while a live medication's stored schedule can't be read", async () => {
+    const { groupId, ctx, ids, useOf } = await importAll();
+    ok(await medicationService.remove(ctx, ids.medication));
+    expect(await useOf("medTime", ids.medTime)).toBe("free");
+    const unread = ok(
+      await medicationService.create(ctx, { groupId, name: "Vitamin D", schedule: { type: "unknown" } }),
+    )!.id;
+    await getDb()
+      .update(medicationSchema)
+      .set({ schedule: sql`'{"type":"lunar"}'::jsonb` })
+      .where(eq(medicationSchema.id, unread));
+    expect(await useOf("medTime", ids.medTime)).toBe("neededBy");
+    ok(await medicationService.remove(ctx, unread));
+    expect(await useOf("medTime", ids.medTime)).toBe("free");
+  });
+
   it("of an outside contact follows the recipient's details", async () => {
     const { groupId, u } = await createWorld({ members: [] });
     const id = randomUUID();

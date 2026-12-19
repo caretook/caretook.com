@@ -1,0 +1,228 @@
+import type { ConnectorImportKind, Tx } from "../db";
+import type { AppError } from "../errors";
+import type { ConnectorImportUse } from "../models";
+import type { ServiceContext } from "./types";
+
+import { isManagerRole, isWriterRole, SYSTEM_USER } from "../constants";
+import { isClash, withTransaction } from "../db";
+import {
+  CONNECTOR_IMPORT_KINDS,
+  CONNECTOR_IMPORT_UNDO_DAYS,
+} from "../db/schema/connectors/connectorImportKey";
+import { DAY_MS } from "../domain/core/time";
+import { isError, newError } from "../errors";
+import {
+  careGroupMemberModel,
+  connectorImportKeyModel,
+  connectorImportModel,
+  connectorImportUseModel,
+  providerModel,
+} from "../models";
+import * as carePeriodService from "./carePeriodService";
+import * as careRecipientDetailsService from "./careRecipientDetailsService";
+import * as medicationPassService from "./medicationPassService";
+import * as medicationService from "./medicationService";
+import * as providerService from "./providerService";
+import * as recipientAllergyService from "./recipientAllergyService";
+import * as recipientConditionService from "./recipientConditionService";
+import * as timelineEntryService from "./timelineEntryService";
+import * as todoService from "./todoService";
+
+// The undo of one import (connector_import): what it added is deleted for the
+// whole group, each record through its kind's own service as a single delete
+// is, all in one transaction. A record changed since, or that a live one
+// needs, stays (connectorImportUseModel), so nobody's later work is lost. A
+// delete wipes the content, so an undo has no undo; it forgets the records'
+// keys instead, and the same import can add them again.
+
+/** Why a record stays: changed since the import, named by a live record, or only an owner's or admin's to remove. */
+export type UndoKeptReason = "changed" | "neededBy" | "managersOnly";
+
+/** What an undo did with one record the import added; `gone`: deleted before the undo. */
+export type UndoAnswer = {
+  kind: ConnectorImportKind;
+  externalId: string;
+  recordId: string;
+} & ({ outcome: "removed" | "gone" } | { outcome: "kept"; reason: UndoKeptReason });
+
+export type UndoResult = {
+  /** One per record the import still has a key for, in the order they were added. */
+  records: UndoAnswer[];
+  /** Whether an allergy was removed: "No known allergies", which adding one cleared, isn't set again. */
+  allergyRemoved: boolean;
+  /** Whether a condition was removed: the same for "No known conditions". */
+  conditionRemoved: boolean;
+};
+
+type TxContext = ServiceContext & { tx: Tx };
+/** Outside contacts live in one list of the recipient's details, so they go together, not one by one. */
+type RemovedSingly = Exclude<ConnectorImportKind, "outsideContact">;
+
+const REMOVE: Record<RemovedSingly, (ctx: TxContext, id: string) => Promise<unknown>> = {
+  note: timelineEntryService.remove,
+  event: timelineEntryService.remove,
+  nutrition: timelineEntryService.remove,
+  labResults: timelineEntryService.remove,
+  vitals: timelineEntryService.remove,
+  symptom: timelineEntryService.remove,
+  dose: timelineEntryService.remove,
+  todo: todoService.remove,
+  allergy: recipientAllergyService.remove,
+  carePeriod: carePeriodService.remove,
+  medication: medicationService.remove,
+  condition: recipientConditionService.remove,
+  medTime: medicationPassService.remove,
+  provider: providerService.remove,
+};
+
+/** The kinds other records name, each after every kind that names it. */
+const NAMED: readonly RemovedSingly[] = ["event", "medication", "condition", "medTime", "provider"];
+/** The order records go in: what names others first (todos before entries, which they can name too). */
+const REMOVE_ORDER: readonly RemovedSingly[] = [
+  "todo",
+  ...CONNECTOR_IMPORT_KINDS.filter(
+    (kind): kind is RemovedSingly =>
+      kind !== "outsideContact" && kind !== "todo" && !NAMED.some((named) => named === kind),
+  ),
+  ...NAMED,
+];
+
+const notFound = () => newError({ code: "connectorImportUndoService:notFound" });
+
+type Outcome = ConnectorImportUse | "managersOnly";
+
+/** Of outside contacts `ids`, what becomes of each: the free ones leave the recipient's list, an owner's or admin's act. */
+const removeContacts = async (
+  ctx: TxContext,
+  groupId: string,
+  ids: readonly string[],
+  times: readonly string[],
+  isManager: boolean,
+): Promise<Map<string, Outcome> | AppError> => {
+  // Read once: removing one changes the details, which is all that dates the others.
+  const uses = await connectorImportUseModel.useOf(groupId, "outsideContact", ids, times, ctx.tx);
+  if (isError(uses)) return uses;
+  if (!isManager) return new Map([...uses].map(([id, use]) => [id, use === "gone" ? use : "managersOnly"]));
+  const free = new Set([...uses].filter(([, use]) => use === "free").map(([id]) => id));
+  if (free.size) {
+    const saved = await careRecipientDetailsService.changeOutsideContacts(ctx, groupId, (stored) =>
+      stored
+        .filter((c) => !free.has(c.id))
+        .map(({ id, name, relationship, phone }) => ({ id, name, relationship, phone })),
+    );
+    if (isError(saved)) return saved;
+  }
+  return uses;
+};
+
+/** One try of `undo`: its whole transaction, keeping nothing outside it. */
+const tryUndo = (ctx: ServiceContext, groupId: string, importId: string): Promise<UndoResult | AppError> =>
+  withTransaction(async (tx) => {
+    if (!ctx.authUser) return notFound();
+    const role = await careGroupMemberModel.getRole(groupId, ctx.authUser.id, { tx });
+    if (isError(role)) return role;
+    if (!isWriterRole(role)) return notFound();
+
+    // Locked first of all, as a joining call does: the two run one after the other.
+    const found = await connectorImportModel.lockForGroup(groupId, importId, tx);
+    if (isError(found)) return found;
+    if (!found || (found.importedBy !== ctx.authUser.id && !isManagerRole(role))) return notFound();
+    if (Date.parse(found.createdAt) < Date.now() - CONNECTOR_IMPORT_UNDO_DAYS * DAY_MS)
+      return newError({ code: "connectorImportUndoService:tooOld" });
+
+    const keys = await connectorImportKeyModel.keysOfImport(importId, tx);
+    if (isError(keys)) return keys;
+    // All a call wrote, its keys too, carries one time.
+    const times = [...new Set(keys.map((k) => k.createdAt))];
+    const idsOf = (kind: ConnectorImportKind) => keys.filter((k) => k.kind === kind).map((k) => k.recordId);
+    const txCtx = { authUser: ctx.authUser, tx };
+    const outcomes = new Map<string, Outcome>();
+
+    // Before any record: their list is under the members' locks, which other writes take first.
+    const contactIds = idsOf("outsideContact");
+    if (contactIds.length) {
+      const contacts = await removeContacts(txCtx, groupId, contactIds, times, isManagerRole(role));
+      if (isError(contacts)) return contacts;
+      for (const [id, outcome] of contacts) outcomes.set(id, outcome);
+    }
+
+    /** Ask about records of one kind, now that what named them is gone, and remove the free ones. */
+    const removeFree = async (kind: RemovedSingly, ids: readonly string[]) => {
+      const uses = await connectorImportUseModel.useOf(groupId, kind, ids, times, tx);
+      if (isError(uses)) return uses;
+      const free = [...uses].filter(([, use]) => use === "free").map(([id]) => id);
+      if (free.length && (kind === "medication" || kind === "condition")) {
+        const changes = await connectorImportUseModel.changeEntriesOf(groupId, kind, free, times, tx);
+        if (isError(changes)) return changes;
+        for (const { id } of changes) {
+          const removed = await timelineEntryService.remove(txCtx, id);
+          if (isError(removed)) return removed;
+        }
+      }
+      for (const id of free) {
+        const removed = await REMOVE[kind](txCtx, id);
+        if (isError(removed)) return removed;
+      }
+      for (const [id, use] of uses) outcomes.set(id, use);
+      return null;
+    };
+
+    for (const kind of REMOVE_ORDER) {
+      const ids = idsOf(kind);
+      if (!ids.length) continue;
+      let batches = [ids];
+      if (kind === "provider") {
+        // Those at a practice before the practices they name.
+        const providers = await providerModel.list({
+          authUser: SYSTEM_USER,
+          tx,
+          filter: { groupId: { type: "eq", value: groupId }, id: { type: "inArray", value: ids } },
+        });
+        if (isError(providers)) return providers;
+        const atPractice = new Set(providers.data.filter((p) => p.practiceId).map((p) => p.id));
+        batches = [ids.filter((id) => atPractice.has(id)), ids.filter((id) => !atPractice.has(id))];
+      }
+      for (const batch of batches) {
+        const failed = await removeFree(kind, batch);
+        if (failed) return failed;
+      }
+    }
+
+    const records = keys.map(({ kind, externalId, recordId }): UndoAnswer => {
+      const outcome = outcomes.get(recordId) ?? "gone";
+      const record = { kind, externalId, recordId };
+      if (outcome === "gone") return { ...record, outcome };
+      return outcome === "free"
+        ? { ...record, outcome: "removed" }
+        : { ...record, outcome: "kept", reason: outcome };
+    });
+    const forgotten = await connectorImportKeyModel.removeKeysOf(
+      groupId,
+      records.filter((r) => r.outcome !== "kept").map((r) => r.recordId),
+      tx,
+    );
+    if (isError(forgotten)) return forgotten;
+    const removedOne = (kind: ConnectorImportKind) =>
+      records.some((r) => r.kind === kind && r.outcome === "removed");
+    return { records, allergyRemoved: removedOne("allergy"), conditionRemoved: removedOne("condition") };
+  }, ctx);
+
+/**
+ * Delete what the import `importId` added to `groupId`, for the whole group:
+ * for the member who ran it while they are a writer, and for the group's
+ * owners and admins. Anyone else, and another group's import, gets
+ * `notFound`; one begun over CONNECTOR_IMPORT_UNDO_DAYS ago `tooOld`.
+ * Returns what became of each record (UndoAnswer). A kept one keeps its key,
+ * so a later undo can remove it once it is free; the others' keys go.
+ *
+ * A deadlock with another write runs it once more, from the start, unless it
+ * is in a caller's transaction, whose own locks may be what clashed.
+ */
+export const undo = async (
+  ctx: ServiceContext,
+  groupId: string,
+  importId: string,
+): Promise<UndoResult | AppError> => {
+  const res = await tryUndo(ctx, groupId, importId);
+  return !ctx.tx && isClash(res) ? tryUndo(ctx, groupId, importId) : res;
+};
