@@ -78,7 +78,8 @@ export const CONNECTORS_ERRORS = {
     statusCode: 404,
   },
   "assistantActionService:medicationStopped": {
-    message: "That medication isn't current. Restart it in the app to log doses of it.",
+    message:
+      "That medication had stopped by then. Only doses from before it stopped, or on the day it stopped, can be logged.",
     statusCode: 409,
   },
   "assistantActionService:providerGone": {

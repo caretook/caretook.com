@@ -585,31 +585,7 @@ describe("the todo list", () => {
 });
 
 describe("the todo sheets", () => {
-  test("adds a todo for someone outside the group, due on a day at a time", async () => {
-    const device = await open("owner", `${LIST}?who=everyone`);
-    await addTodo();
-    const dialog = page.getByRole("dialog", { name: "Add a todo" });
-    await expect.element(dialog).toBeInTheDocument();
-    await userEvent.fill(dialog.getByRole("textbox", { name: "Todo" }), "Water the plants");
-    await userEvent.click(dialog.getByRole("combobox", { name: "Assign to" }));
-    await userEvent.keyboard("Aunt May");
-    await userEvent.click(page.getByRole("option", { name: 'Assign to "Aunt May" (not in the group)' }));
-    await expect.element(dialog.getByText("Aunt May (not in the group)")).toBeInTheDocument();
-    await userEvent.fill(dialog.getByLabelText("Due", { exact: true }), day(2));
-    await pickTime(
-      () => document.querySelector<HTMLInputElement>('[role=dialog] input[name="dueTime"]'),
-      "17:30",
-    );
-    await userEvent.click(dialog.getByRole("button", { name: "Add todo" }));
-
-    await expect.poll(() => titles(day(2))).toEqual(["Water the plants"]);
-    const [row] = await device.query<{ assignee_name: string; assignee_id: string | null; due_time: string }>(
-      "SELECT assignee_name, assignee_id, due_time FROM todo WHERE title = 'Water the plants'",
-    );
-    expect(row).toEqual({ assignee_name: "Aunt May", assignee_id: null, due_time: "17:30" });
-  });
-
-  test("adds a todo for a member, due on a day without a time; only the title is required, and a blank one is refused", async () => {
+  test("adds a todo for a member, due on a day without a time; only the title is required, and a blank one is refused; adds a todo for someone outside the group, due on a day at a time", async () => {
     const device = await open("owner", `${LIST}?who=everyone`);
     await addTodo();
     const dialog = page.getByRole("dialog", { name: "Add a todo" });
@@ -634,6 +610,30 @@ describe("the todo sheets", () => {
       "SELECT assignee_id, due_time FROM todo WHERE title = 'Renew the bus pass'",
     );
     expect(row).toEqual({ assignee_id: SAM_ID, due_time: null });
+
+    // And one for someone outside the group, due on a day at a time.
+    await addTodo();
+    const second = page.getByRole("dialog", { name: "Add a todo" });
+    await expect.element(second).toBeInTheDocument();
+    await userEvent.fill(second.getByRole("textbox", { name: "Todo" }), "Water the plants");
+    await userEvent.click(second.getByRole("combobox", { name: "Assign to" }));
+    await userEvent.keyboard("Aunt May");
+    await userEvent.click(page.getByRole("option", { name: 'Assign to "Aunt May" (not in the group)' }));
+    await expect.element(second.getByText("Aunt May (not in the group)")).toBeInTheDocument();
+    await userEvent.fill(second.getByLabelText("Due", { exact: true }), day(2));
+    await pickTime(
+      () => document.querySelector<HTMLInputElement>('[role=dialog] input[name="dueTime"]'),
+      "17:30",
+    );
+    await userEvent.click(second.getByRole("button", { name: "Add todo" }));
+
+    await expect.poll(() => titles(day(2))).toEqual(["Water the plants"]);
+    const [outside] = await device.query<{
+      assignee_name: string;
+      assignee_id: string | null;
+      due_time: string;
+    }>("SELECT assignee_name, assignee_id, due_time FROM todo WHERE title = 'Water the plants'");
+    expect(outside).toEqual({ assignee_name: "Aunt May", assignee_id: null, due_time: "17:30" });
   });
 
   test("a todo added on the list filtered to Done comes back to a list that shows it, keeping the other filters", async () => {

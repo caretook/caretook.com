@@ -16,6 +16,7 @@ import { quickActions } from "~/lib/providers/contactActions";
 import { useGroup } from "~/lib/app-shell/group";
 import { useFormat } from "~/lib/i18n/useFormat";
 import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { useLiveQuery } from "~/lib/sync";
 import { medicationQuery, toMedication } from "~/lib/medications/medications.sync";
 import { providerQuery, toProvider } from "~/lib/providers/providers.sync";
@@ -24,7 +25,7 @@ import { membersQuery, toMember } from "~/lib/timeline/timeline.sync";
 import { EntryLinkRow, RemovedLinkRow, RemoveLink } from "./TodoEntryLinks";
 import { useEntryLinking, useTodoEntries } from "./useTodoEntryLinks";
 import { isTodoWriter } from "@caretook/data/domain";
-import { formatDate, medicationTitle } from "@caretook/data/schema";
+import { formatDate, medicationTitle, stoppedText } from "@caretook/data/schema";
 
 type Loaded = Awaited<ReturnType<typeof loadTodo>>["linkRows"];
 
@@ -88,6 +89,7 @@ function MedicationLink({
 }: LinkRowProps & { loaded: MedicationRow[] }) {
   const t = useText(todoPages);
   const format = useFormat();
+  const words = useWords();
   const q = medicationQuery(id);
   const rows = useLiveQuery<MedicationRow>(q.sql, q.params, loaded);
   // As for a provider: deleted before `toMedication`, which drops a scrubbed row.
@@ -108,9 +110,11 @@ function MedicationLink({
       data-todo-link="medication"
       data-medication-id={medication.id}
     >
-      {stopped && medication.stoppedOn && (
-        <p className="text-muted text-sm">
-          {t("links.stopped", { date: formatDate(medication.stoppedOn, format.locale) })}
+      {stopped && (
+        <p className="text-muted text-sm" data-link-stopped>
+          {medication.stoppedOn
+            ? t("links.stopped", { date: formatDate(medication.stoppedOn, format.locale) })
+            : stoppedText(medication, undefined, words)}
         </p>
       )}
       <QuickTags

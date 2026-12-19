@@ -235,15 +235,11 @@ describe("medicationService: writing", () => {
 });
 
 describe("medicationService: status", () => {
-  it("needs a stop date to complete, and a reason too to discontinue", async () => {
+  it("completes with or without a stop date, and needs a reason to discontinue", async () => {
     const { u, addMedication } = await setup();
     const medication = await addMedication();
     const update = (patch: Parameters<typeof medicationService.update>[2]) =>
       medicationService.update(u.caretaker.ctx, medication.id, patch);
-
-    const noDate = await update({ status: "completed" });
-    expect(codeOf(noDate)).toBe("medicationService:invalid");
-    expect(issuesOf(noDate)).toEqual(["stoppedOn"]);
 
     const noReason = await update({ status: "discontinued", stoppedOn: "2026-11-10" });
     expect(codeOf(noReason)).toBe("medicationService:invalid");
@@ -252,6 +248,7 @@ describe("medicationService: status", () => {
       status: "current",
     });
 
+    expect(ok(await update({ status: "completed" }))).toMatchObject({ status: "completed", stoppedOn: null });
     expect(ok(await update({ status: "completed", stoppedOn: "2026-11-10" }))).toMatchObject({
       status: "completed",
       stoppedOn: "2026-11-10",

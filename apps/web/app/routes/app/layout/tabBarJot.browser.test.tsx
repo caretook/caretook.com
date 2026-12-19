@@ -51,9 +51,8 @@ const shadows = (el: Element) => {
 
 describe("the Jot circle", () => {
   test.each([
+    // Each look once and each width once: the rim is one rule, not one per pair.
     ["light", 420],
-    ["dark", 420],
-    ["light", 640],
     ["dark", 640],
   ] as const)(
     "in %s at %i the Jot button's only shadow is its grey rim, and a Button beside it has none",

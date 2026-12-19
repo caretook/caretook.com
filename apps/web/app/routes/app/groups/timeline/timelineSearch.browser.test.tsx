@@ -2,9 +2,11 @@ import type { DeviceOptions } from "../../../../../test/device";
 import { plainInputFontSize } from "../../../../../test/inputProbe";
 import type { Fixture } from "../../../../../test/fixtures";
 
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { commands, userEvent } from "vitest/browser";
 import { found, waitUntil } from "../../../../../test/found";
+import { shortHold } from "../../../../../test/holdTimers";
+import { SEARCH_DEBOUNCE_MS } from "./useSearchField";
 import { renderWithDevice } from "../../../../../test/device";
 import { common, timelineFilters } from "@caretook/data/i18n";
 import { textOf } from "~/lib/i18n/text";
@@ -81,6 +83,9 @@ const params = (location: string) => new URLSearchParams(location.split("?")[1] 
 const vitals = () => document.querySelector('[data-today-row="vitals"]')?.textContent ?? "";
 
 // --- The field ---------------------------------------------------------------
+
+// The typing pause, shortened: these tests wait it out and say nothing of its length.
+beforeEach(() => shortHold(SEARCH_DEBOUNCE_MS));
 
 describe("searching the timeline", () => {
   test("typing in the field narrows the list, carries q in the URL, is announced, and keeps narrowing; the Today card's appointment and vitals; the Filter sheet over it; Enter keeps it as a recent search", async () => {

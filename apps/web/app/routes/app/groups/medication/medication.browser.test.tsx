@@ -74,9 +74,21 @@ const said = (medicationId: string, details: Omit<Parameters<typeof changeText>[
   changeText({ medicationId, ...details });
 
 describe("the page", () => {
-  test("Lisinopril's details, its prescriber and pharmacy as links with contact actions, and its doses and changes newest first", async () => {
+  test("Lisinopril's details, its prescriber and pharmacy as links with contact actions, and its doses and changes newest first; without notes it opens with an empty editor and no document, and the first keystroke makes it (subject medication)", async () => {
     const device = await open(medicationUrl(LISINOPRIL.id), { fixtures: recipientIn(DEVICE_ZONE) });
     await waitUntil(onPage, "the page");
+    await waitUntil(() => medPage().editable === "true", "an editable editor");
+    expect(medPage().notes).toBe("");
+    expect(await device.query("SELECT id FROM note_document WHERE id = ?", [LISINOPRIL.id])).toEqual([]);
+    await userEvent.click(await found(NOTES));
+    await userEvent.keyboard("Crush into yogurt");
+    await expect
+      .poll(() =>
+        device.query("SELECT subject, medication_id, entry_id FROM note_document WHERE id = ?", [
+          LISINOPRIL.id,
+        ]),
+      )
+      .toEqual([{ subject: "medication", medication_id: LISINOPRIL.id, entry_id: null }]);
     const state = medPage();
     expect(state).toMatchObject({
       h1: "Lisinopril 10 mg",
@@ -158,7 +170,7 @@ describe("the page", () => {
 });
 
 describe("the notes", () => {
-  test("the seeded notes show in the editor, writable for a caretaker, with Edit and the status actions", async () => {
+  test("the seeded notes show in the editor, writable for a caretaker; the ⋯ lists Edit, Manage tags and the status actions, each with an icon, and Edit opens the sheet", async () => {
     const device = await open(medicationUrl(METFORMIN.id), { role: "caretaker" });
     await waitUntil(() => !!NOTES()?.textContent?.includes("applesauce"), "the notes");
     const state = medPage();
@@ -166,29 +178,6 @@ describe("the notes", () => {
     expect(state.actions).toBe(true);
     // Edit is in the ⋯ menu, not a button beside it, and has an icon.
     expect(document.querySelector<HTMLElement>("main [data-edit-medication]")).toBeNull();
-    await pageAction("Metformin 500 mg", "Edit");
-    await expect.poll(device.location).toBe(`${LIST}/${METFORMIN.id}/edit`);
-  });
-
-  test("a medication without notes opens with an empty editor and no document; the first keystroke makes it (subject medication)", async () => {
-    const device = await open(medicationUrl(LISINOPRIL.id));
-    await waitUntil(() => medPage().editable === "true", "an editable editor");
-    expect(medPage().notes).toBe("");
-    expect(await device.query("SELECT id FROM note_document WHERE id = ?", [LISINOPRIL.id])).toEqual([]);
-    await userEvent.click(await found(NOTES));
-    await userEvent.keyboard("Crush into yogurt");
-    await expect
-      .poll(() =>
-        device.query("SELECT subject, medication_id, entry_id FROM note_document WHERE id = ?", [
-          LISINOPRIL.id,
-        ]),
-      )
-      .toEqual([{ subject: "medication", medication_id: LISINOPRIL.id, entry_id: null }]);
-  });
-
-  test("a writer's ⋯ lists Edit, Manage tags and the status actions, each with an icon", async () => {
-    await open(medicationUrl(METFORMIN.id), { role: "caretaker" });
-    await waitUntil(() => !!NOTES()?.textContent?.includes("applesauce"), "the notes");
     await userEvent.click(
       await found(() => document.querySelector<HTMLElement>('main button[aria-label^="Actions for"]')),
     );
@@ -202,6 +191,8 @@ describe("the notes", () => {
       "Delete",
     ]);
     expect(items.every((m) => m.querySelector("svg"))).toBe(true);
+    await userEvent.click(await found(() => menuItem("Edit")));
+    await expect.poll(device.location).toBe(`${LIST}/${METFORMIN.id}/edit`);
   });
 
   test("a viewer reads the notes read-only, with no Edit or status actions", async () => {
