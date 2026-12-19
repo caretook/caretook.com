@@ -317,7 +317,9 @@ describe("the vitals row", () => {
     "as many columns as the card's own width fits, readings apart; a few stay at the left (%s)",
     async (language) => {
       await applyLanguage(language);
-      onTestFinished(() => applyLanguage("en"));
+      onTestFinished(async () => {
+        await applyLanguage("en");
+      });
       const { screen } = await showVitals(10, 375);
       expect(columns()).toBe(2);
       expectApart();
@@ -346,7 +348,7 @@ describe("the vitals row", () => {
       await showVitals(2, 1400);
       const few = firstRow();
       expect(few).toHaveLength(2);
-      expect(few[0]!.left).toBe(wide.left);
+      expect(few.map((r) => r.left)[0]).toBe(wide.left);
       for (const r of few) expect(Math.abs(r.width - wide.width)).toBeLessThan(1);
     },
   );
