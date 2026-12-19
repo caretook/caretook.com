@@ -309,7 +309,7 @@ export const useOf = async (
   const table = IMPORTED_TABLES[tableName] as typeof todoSchema;
   const times = sql`${sql.param([...importTimes])}::timestamptz[]`;
   // In id order, so two undos wait on each other instead of deadlocking.
-  const live = await dbMayFail(
+  const locked = await dbMayFail(
     () =>
       tx
         .select({ id: table.id, changed: sql<boolean>`${table.updatedAt} <> ALL(${times})` })
@@ -319,9 +319,9 @@ export const useOf = async (
         .for("update"),
     CODE,
   );
-  if (isError(live)) return live;
-  const ids = live.map((r) => r.id);
-  const changed = new Set(live.filter((r) => r.changed).map((r) => r.id));
+  if (isError(locked)) return locked;
+  const ids = locked.map((r) => r.id);
+  const changed = new Set(locked.filter((r) => r.changed).map((r) => r.id));
   const needed = new Set<string>();
 
   // After the locks, in its own statement: it sees what committed while they were waited for.
