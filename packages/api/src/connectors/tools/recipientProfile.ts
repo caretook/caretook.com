@@ -34,7 +34,7 @@ export const recipientProfile = defineTool({
   name: "recipient_profile",
   title: "Care recipient profile",
   description:
-    "The care recipient's profile: name and preferred name, age (not the birthday), pronouns, primary language, the city and state they live in (never the street address or ZIP), code status, blood type, the note for helpers, allergies (id, substance, reaction, severity, or that no known allergies is recorded), and conditions (id, name, active or resolved, since, note, who diagnosed it and which providers manage it by name, active first, or that no known conditions is recorded). Contact details and insurance are not available.",
+    "The care recipient's profile: name and preferred name, age (not the birthday), pronouns, primary language, the city and state they live in (never the street address or ZIP), code status, blood type, the note for helpers, allergies (id, substance, reaction, severity, or that no known allergies is recorded), and conditions (id, name, active or resolved, since, when a resolved one ended, note, who diagnosed it and which providers manage it by name, active first, or that no known conditions is recorded). Contact details and insurance are not available.",
   scope: "read",
   input: z.object({}),
   annotations: READ_ANNOTATIONS,
@@ -75,6 +75,7 @@ export const recipientProfile = defineTool({
         name: c.name,
         status: c.status,
         since: conditionSinceWords(c.sinceYear, c.sinceMonth),
+        ended: conditionSinceWords(c.endYear, c.endMonth),
         note: c.note,
         // A deleted provider is left out, never sent as a live one.
         diagnosedBy: (c.diagnosedById && liveName.get(c.diagnosedById)) || null,
@@ -125,6 +126,7 @@ export const recipientProfile = defineTool({
               const bits = [
                 c.status === "resolved" ? "resolved" : null,
                 c.since && `since ${c.since}`,
+                c.ended && `ended ${c.ended}`,
                 c.note?.trim() || null,
                 c.diagnosedBy && `diagnosed by ${c.diagnosedBy}`,
                 c.managedBy.length ? `managed by ${c.managedBy.join(", ")}` : null,

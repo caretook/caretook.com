@@ -3,7 +3,7 @@ import type { LocalCondition } from "~/lib/profiles/conditions.sync";
 import type { LocalProvider } from "~/lib/providers/providers.sync";
 
 import { common, setup } from "@caretook/data/i18n";
-import { CONDITION_LIMITS } from "@caretook/data/schema";
+import { CONDITION_LIMITS, type ConditionStatus } from "@caretook/data/schema";
 import { useEffect, useRef, useState } from "react";
 import { useFetcher } from "react-router";
 import { ProviderPickerField, ProvidersPickerField } from "~/components/providers";
@@ -21,7 +21,8 @@ const issueFor = (issues: FieldIssue[], path: string) => issues.find((i) => i.pa
 /**
  * Add a condition, or edit one: its name (with suggestions), roughly since
  * when (a year, and a month with it) and a short note.
- * A new one also says whether it's active or past. Who diagnosed it (one
+ * A new one also says whether it's active or past; a past one also roughly
+ * when it ended. Who diagnosed it (one
  * provider) and who manages it (any number) are picked from the group's
  * providers, or added by name with the save. A save calls `onDone`; a
  * refusal shows on its field, which takes focus. The write is local, so it
@@ -47,8 +48,7 @@ export function ConditionForm({
 }) {
   const t = useText(setup);
   const kit = useText(common);
-  const words = useWords();
-  const statusOptions = [
+  const statusOptions: { value: ConditionStatus; label: string }[] = [
     { value: "active", label: t("conditions.form.active") },
     { value: "resolved", label: t("conditions.form.resolved") },
   ];
@@ -59,8 +59,9 @@ export function ConditionForm({
   const result = busy ? undefined : fetcher.data;
   const issues = result && !result.ok ? result.issues : [];
 
-  // A month needs a year, so the year is marked required while a month is chosen.
-  const [month, setMonth] = useState(String(condition?.sinceMonth ?? ""));
+  // A new one's choice; an existing one's status changes from its view. Only a past one has an end.
+  const [status, setStatus] = useState<ConditionStatus>("active");
+  const past = (condition?.status ?? status) === "resolved";
 
   const handled = useRef<ActionResult | undefined>(undefined);
   useEffect(() => {
@@ -83,13 +84,24 @@ export function ConditionForm({
   const nameError = issueFor(issues, "name");
   const yearError = issueFor(issues, "sinceYear");
   const monthError = issueFor(issues, "sinceMonth");
+  const endYearError = issueFor(issues, "endYear");
+  const endMonthError = issueFor(issues, "endMonth");
   const noteError = issueFor(issues, "note");
   const diagnosedError = issueFor(issues, "diagnosedById");
   const managedError = issueFor(issues, "managedBy");
   const general =
     result &&
     !result.ok &&
-    ![nameError, yearError, monthError, noteError, diagnosedError, managedError].some(Boolean)
+    ![
+      nameError,
+      yearError,
+      monthError,
+      endYearError,
+      endMonthError,
+      noteError,
+      diagnosedError,
+      managedError,
+    ].some(Boolean)
       ? result.error
       : undefined;
 
@@ -105,38 +117,26 @@ export function ConditionForm({
       <input type="hidden" name={CONDITION_FIELD.intent} value={condition ? "update" : "create"} />
       {condition && <input type="hidden" name={CONDITION_FIELD.conditionId} value={condition.id} />}
       <ConditionNameField initial={condition?.name ?? ""} groupNames={groupNames} error={nameError} />
-      <div className="grid grid-cols-2 gap-3">
-        <Field kind="input" label={t("conditions.form.sinceYear")} error={yearError} required={month !== ""}>
-          {(control) => (
-            <input
-              {...control}
-              name={CONDITION_FIELD.sinceYear}
-              defaultValue={condition?.sinceYear ?? ""}
-              inputMode="numeric"
-              maxLength={4}
-              placeholder={t("conditions.form.yearExample")}
-              autoComplete="off"
-            />
-          )}
-        </Field>
-        <Field kind="select" label={t("conditions.form.month")} error={monthError}>
-          {(control) => (
-            <select
-              {...control}
-              name={CONDITION_FIELD.sinceMonth}
-              value={month}
-              onChange={(e) => setMonth(e.target.value)}
-            >
-              <option value="">{t("conditions.form.noMonth")}</option>
-              {monthNames(words).map((month, i) => (
-                <option key={month} value={i + 1}>
-                  {month}
-                </option>
-              ))}
-            </select>
-          )}
-        </Field>
-      </div>
+      <YearMonthFields
+        yearName={CONDITION_FIELD.sinceYear}
+        monthName={CONDITION_FIELD.sinceMonth}
+        yearLabel={t("conditions.form.sinceYear")}
+        year={condition?.sinceYear}
+        month={condition?.sinceMonth}
+        yearError={yearError}
+        monthError={monthError}
+      />
+      {past && (
+        <YearMonthFields
+          yearName={CONDITION_FIELD.endYear}
+          monthName={CONDITION_FIELD.endMonth}
+          yearLabel={t("conditions.form.endYear")}
+          year={condition?.endYear}
+          month={condition?.endMonth}
+          yearError={endYearError}
+          monthError={endMonthError}
+        />
+      )}
       <Field kind="input" label={t("conditions.form.note")} error={noteError}>
         {(control) => (
           <input
@@ -184,7 +184,8 @@ export function ConditionForm({
           label={t("conditions.form.status")}
           name={CONDITION_FIELD.status}
           options={statusOptions}
-          defaultValue="active"
+          value={status}
+          onChange={setStatus}
           className="pt-1"
         />
       )}
@@ -195,5 +196,57 @@ export function ConditionForm({
         cancel={{ label: kit("kit.cancel"), onCancel }}
       />
     </fetcher.Form>
+  );
+}
+
+/** Roughly when: a year, and a month with it. A month needs a year, so the year is marked required while one is chosen. */
+function YearMonthFields({
+  yearName,
+  monthName,
+  yearLabel,
+  year,
+  month,
+  yearError,
+  monthError,
+}: {
+  yearName: string;
+  monthName: string;
+  yearLabel: string;
+  year: number | null | undefined;
+  month: number | null | undefined;
+  yearError: string | undefined;
+  monthError: string | undefined;
+}) {
+  const t = useText(setup);
+  const words = useWords();
+  const [chosen, setChosen] = useState(String(month ?? ""));
+  return (
+    <div className="grid grid-cols-2 gap-3">
+      <Field kind="input" label={yearLabel} error={yearError} required={chosen !== ""}>
+        {(control) => (
+          <input
+            {...control}
+            name={yearName}
+            defaultValue={year ?? ""}
+            inputMode="numeric"
+            maxLength={4}
+            placeholder={t("conditions.form.yearExample")}
+            autoComplete="off"
+          />
+        )}
+      </Field>
+      <Field kind="select" label={t("conditions.form.month")} error={monthError}>
+        {(control) => (
+          <select {...control} name={monthName} value={chosen} onChange={(e) => setChosen(e.target.value)}>
+            <option value="">{t("conditions.form.noMonth")}</option>
+            {monthNames(words).map((name, i) => (
+              <option key={name} value={i + 1}>
+                {name}
+              </option>
+            ))}
+          </select>
+        )}
+      </Field>
+    </div>
   );
 }
