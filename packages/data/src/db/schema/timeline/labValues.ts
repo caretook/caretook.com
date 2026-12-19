@@ -69,27 +69,28 @@ export type LabResult = z.infer<typeof labResultZSchema>;
  */
 export const labTestKey = (name: string) => name.trim().replace(/\s+/g, " ").toLocaleLowerCase("en-US");
 
-/** A report's values: at least one (none is null details), each test once. */
-export const labResultsDetailsZSchema = z
-  .strictObject({
-    results: z
-      .array(labResultZSchema)
-      .min(1)
-      .max(LAB_VALUE_LIMITS.results, { error: `At most ${LAB_VALUE_LIMITS.results} results` }),
-  })
-  .superRefine(({ results }, ctx) => {
+// The rule is the list's own, so whatever takes the list (an assistant's
+// action and its tool, through the details' shape) checks it too.
+const labResultListZSchema = z
+  .array(labResultZSchema)
+  .min(1)
+  .max(LAB_VALUE_LIMITS.results, { error: `At most ${LAB_VALUE_LIMITS.results} results` })
+  .superRefine((results, ctx) => {
     const keys = new Set<string>();
     results.forEach(({ name }, i) => {
       const key = labTestKey(name);
       if (keys.has(key))
         ctx.addIssue({
           code: "custom",
-          path: ["results", i, "name"],
+          path: [i, "name"],
           message: "Each test can appear once per report",
         });
       keys.add(key);
     });
   });
+
+/** A report's values: at least one (none is null details), each test once. */
+export const labResultsDetailsZSchema = z.strictObject({ results: labResultListZSchema });
 export type LabResultsDetails = z.infer<typeof labResultsDetailsZSchema>;
 
 /** A lab results entry's values, told from every other kind's details. */

@@ -236,7 +236,7 @@ const contentOf = (
         title: action.title ?? null,
         occurredAt: action.occurredAt,
         timeZone,
-        details: null,
+        details: action.results ? { results: action.results } : null,
         ...(action.allDay && { allDay: true }),
       };
     case "addEvent":
