@@ -33,9 +33,15 @@ const OPTION = {
     md: `${buttonClass()} min-h-11 px-0 text-center ${BOX_OPTION}`,
     lg: `${buttonClass({ size: "lg" })} min-h-14 px-0 text-center ${BOX_OPTION}`,
   },
+  seven: {
+    md: `${buttonClass()} min-h-11 px-0 text-center ${BOX_OPTION}`,
+    lg: `${buttonClass({ size: "lg" })} min-h-14 px-0 text-center ${BOX_OPTION}`,
+  },
 };
 
 const FIVE = "grid grid-cols-5 gap-2";
+
+const SEVEN = "grid grid-cols-7 gap-1.5";
 
 /** Six columns, four on a screen under 360px. */
 const SCALE = "grid grid-cols-4 gap-2 min-[360px]:grid-cols-6";
@@ -49,6 +55,7 @@ const GROUP = {
   },
   scale: { md: SCALE, lg: SCALE },
   five: { md: FIVE, lg: FIVE },
+  seven: { md: SEVEN, lg: SEVEN },
 };
 
 type Props<T extends string> = {
@@ -60,6 +67,8 @@ type Props<T extends string> = {
    * page already shows the name (a heading), so it isn't said twice.
    */
   label?: string;
+  /** A control right after the `label` (a help ?), outside the element that names the group. */
+  labelAside?: ReactNode;
   /** The id of an element on the page that names the group. */
   labelledBy?: string;
   /** A line under the label that says how to choose (a scale's ends); it describes the group. */
@@ -78,8 +87,9 @@ type Props<T extends string> = {
    * (the care period types). `scale`: a run of numbers, each a tappable box
    * at least 44px high, six to a row (four on a very narrow phone). `five`:
    * one row of five equal boxes, their text centred, at least 44px high.
+   * `seven`: the same, seven of them, closer together.
    */
-  layout?: "row" | "grid" | "scale" | "five";
+  layout?: "row" | "grid" | "scale" | "five" | "seven";
   /** A `scale`'s: shown in the grid's empty last cell, after the group (not one of its options). */
   trailing?: ReactNode;
   /**
@@ -102,8 +112,8 @@ type Props<T extends string> = {
 
 /**
  * A row of joined buttons that pick one of a few options (or, with `layout`
- * `grid`, two equal columns of them, `scale`, rows of numbers, or `five`, one
- * row of five boxes): native radios
+ * `grid`, two equal columns of them, `scale`, rows of numbers, or `five` or
+ * `seven`, one row of that many boxes): native radios
  * (`name`, one per option, named by its label) in a `radiogroup`, so the
  * choice posts with its form and arrow keys move it. A `help` line under the
  * label describes the group. With an `error` the group
@@ -116,6 +126,7 @@ export function ChoiceGroup<T extends string>(props: Props<T>) {
     name,
     options,
     label,
+    labelAside,
     labelledBy,
     help,
     error,
@@ -180,12 +191,20 @@ export function ChoiceGroup<T extends string>(props: Props<T>) {
       })}
     </div>
   );
+  const labelText = label && (
+    <span id={labelId} className={FIELD_LABEL}>
+      <RequiredLabel required={required}>{label}</RequiredLabel>
+    </span>
+  );
   return (
     <div className={`fieldset ${className}`}>
-      {label && (
-        <span id={labelId} className={FIELD_LABEL}>
-          <RequiredLabel required={required}>{label}</RequiredLabel>
-        </span>
+      {labelText && labelAside ? (
+        <div className="flex items-center gap-2">
+          {labelText}
+          {labelAside}
+        </div>
+      ) : (
+        labelText
       )}
       {help && (
         <p id={`${id}-help`} className={FIELD_HELP}>
