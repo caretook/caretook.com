@@ -7,6 +7,7 @@ import {
   PROVIDER_LIMITS,
   PROVIDER_TYPES,
   providerPhoneZSchema,
+  PROVIDER_STATUSES,
   providerService,
 } from "@caretook/data";
 import { z } from "zod";
@@ -18,8 +19,8 @@ import { foldSearchText } from "@caretook/data/domain";
 // add_provider: a member's assistant adds a clinician,
 // practice, pharmacy, lab or other contact to the group's directory with the Add
 // provider sheet's fields and checks (`providerService.create` as the
-// member). No email, primary or status: those stay the sheet's. A live
-// provider of the same type and name is answered, not added again.
+// member). No email or primary: those stay the sheet's. A live provider of the
+// same type and name is answered, not added again or changed.
 
 const text = (max: number, what: string) => z.string().max(max).optional().describe(what);
 
@@ -50,6 +51,10 @@ const input = z.object({
     ),
   address: text(PROVIDER_LIMITS.address, "A street address."),
   website: text(PROVIDER_LIMITS.website, 'A web address, like "clinic.example".'),
+  status: z
+    .enum(PROVIDER_STATUSES)
+    .default("current")
+    .describe("current, or past: no longer seen; it goes under past. Default: current."),
 });
 
 /** A name as the duplicate check compares it: folded, its spacing collapsed. */
@@ -59,7 +64,7 @@ export const addProvider = defineTool({
   name: "add_provider",
   title: "Add a provider",
   description:
-    "Add a clinician, practice, pharmacy, lab (a lab that does tests) or other contact to the care group's provider directory: type, name, specialty, phone numbers, address and website. A clinician's practice is a practice's or pharmacy's id from list_providers; check list_providers first, since one of the same type and name isn't added twice. Ask the member before calling.",
+    "Add a clinician, practice, pharmacy, lab (a lab that does tests) or other contact to the care group's provider directory: type, name, specialty, phone numbers, address, website and current or past. A clinician's practice is a practice's or pharmacy's id from list_providers; check list_providers first, since one of the same type and name isn't added twice. Ask the member before calling.",
   scope: "readWrite",
   input,
   annotations: WRITE_ANNOTATIONS,
@@ -87,6 +92,7 @@ export const addProvider = defineTool({
       phones: args.phones,
       address: args.address,
       website: args.website,
+      status: args.status,
     });
     if (isError(provider)) return provider;
     if (!provider) return newError({ code: "providerService:notFound" });
@@ -104,7 +110,7 @@ export const addProvider = defineTool({
     const url = providerUrl(provider.id);
     const line = [preview.title, preview.detail].filter(Boolean).join(" · ");
     return {
-      text: [`Added provider: ${line}`, url].join("\n"),
+      text: [`Added ${provider.status === "past" ? "past " : ""}provider: ${line}`, url].join("\n"),
       structured: { providerId: provider.id, preview, url },
     };
   },

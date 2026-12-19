@@ -125,6 +125,11 @@ describe("schedule wording", () => {
       "Según se necesite, hasta 1 al día, con al menos 1 hora entre dosis",
     ]);
   });
+  it("says an unknown schedule is unknown, not as needed, in English and Spanish", () => {
+    const SPANISH = wordsOf(serverText("es", { throwOnMissing: true }), "es");
+    expect(scheduleText({ type: "unknown" })).toBe("Schedule unknown");
+    expect(scheduleText({ type: "unknown" }, [], null, SPANISH)).toBe("Horario desconocido");
+  });
   it("stores an as-needed gap in whole hours, 1 to 24, and leaves a missing one missing", () => {
     expect(medicationScheduleZSchema.parse({ type: "asNeeded", minMinutes: 240 })).toEqual({
       type: "asNeeded",

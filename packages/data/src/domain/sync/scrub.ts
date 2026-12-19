@@ -112,6 +112,8 @@ export const SCRUB_SPECS = {
       diagnosed_by_id: "null",
       since_year: "null",
       since_month: "null",
+      end_year: "null",
+      end_month: "null",
       status: "keep",
     },
     document: false,

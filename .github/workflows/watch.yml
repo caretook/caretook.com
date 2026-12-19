@@ -1,8 +1,13 @@
-# Production watch (production-ready-2): every 15 minutes, asks the live site
-# for its front page and its health check, and fails (GitHub emails the
+# Production watch, the fallback (production-ready-2, B-2950): asks the live
+# site for its front page and its health check, and fails (GitHub emails the
 # account that last changed the schedule) when either is wrong. Prints check
 # names only, never a body. Exits 0 with "watch not set up" until the
-# `production-watch` environment has APP_URL. Runs may start minutes late.
+# `production-watch` environment has APP_URL.
+#
+# The watch itself runs every 15 minutes on a machine of ours
+# (scripts/deploy/watch/). This one is for when that machine is offline or can't
+# send mail: about every 6 hours, since GitHub delays and drops scheduled runs
+# (a 15-minute schedule ran every 3 to 7 hours).
 #
 # Secrets (the `production-watch` environment's):
 #   APP_URL (production's origin), HEALTH_SECRET (opens only the health check)
@@ -10,7 +15,7 @@ name: Production watch
 
 on:
   schedule:
-    - cron: "*/15 * * * *"
+    - cron: "23 */6 * * *"
   workflow_dispatch:
 
 permissions: {}

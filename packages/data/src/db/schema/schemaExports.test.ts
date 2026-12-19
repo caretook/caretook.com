@@ -551,6 +551,7 @@ const SCHEMA_EXPORTS = [
   "outsideContactsZSchema",
   "overMaxText",
   "ownTimes",
+  "pageViewCountSchema",
   "parseAcceptLanguage",
   "parseAppSetting",
   "parseLanguage",
