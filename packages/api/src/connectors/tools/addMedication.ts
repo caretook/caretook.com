@@ -25,7 +25,8 @@ import { foldSearchText } from "@caretook/data/domain";
 
 // add_medication: a member's assistant adds a medication with its type and
 // schedule, current or past (completed or discontinued, by the service's
-// status rules: the day it stopped, and for discontinued a reason) through the Add medication sheet's schemas and service
+// status rules: the day it stopped when known, and for discontinued a reason)
+// through the Add medication sheet's schemas and service
 // (`medicationService.create` as the member, with the client's name as `via`
 // on its "started" entry). Med times come by name and become the group's
 // passes, at a clock time, every few hours or as needed; a timed one (every
@@ -36,7 +37,8 @@ import { foldSearchText } from "@caretook/data/domain";
 // hours with its first dose's moment (now by default). A current medication
 // of the same name and strength is answered, not added again; a past one is
 // always added. Its "started" entry is dated at the recipient's midnight on the
-// day it started (a past one with none: the day it stopped) when that was before today. No refills or Rx
+// day it started (a past one with none: the day it stopped, if known) when that was
+// before today. No refills or Rx
 // number: those stay the sheet's.
 
 const text = (max: number, what: string) => z.string().trim().max(max).optional().describe(what);
@@ -67,9 +69,14 @@ const input = z.object({
     .enum(MEDICATION_STATUSES)
     .optional()
     .describe(
-      "current (being taken; the default), or for one no longer taken: completed (finished as planned: needs stoppedOn) or discontinued (stopped early: needs stoppedOn and stopReason).",
+      "current (being taken; the default), or for one no longer taken: completed (finished as planned) or discontinued (stopped early: needs stopReason).",
     ),
-  stoppedOn: z.iso.date().optional().describe('A past one\'s day it stopped, "YYYY-MM-DD".'),
+  stoppedOn: z.iso
+    .date()
+    .optional()
+    .describe(
+      'A past one\'s day it stopped, "YYYY-MM-DD". Leave it out when nobody knows the day, never guess: it stays unknown.',
+    ),
   stopReason: z
     .enum(MEDICATION_STOP_REASONS)
     .optional()
@@ -92,7 +99,7 @@ export const addMedication = defineTool({
   name: "add_medication",
   title: "Add a medication",
   description:
-    "Add a medication to the care recipient's medication list: current by default, or a past one (status completed or discontinued, with stoppedOn and, for discontinued, stopReason; its schedule is the one it had). type and schedule are required: ask the member for them, never guess. A schedule is as needed (with an optional most a day and least hours between doses); scheduled, each slot either one of the group's med times by name (as todays_doses and dose_schedule name them) or a time of its own (HH:MM), where a med time may be at a clock time, every few hours or as needed, and one every few hours or as needed must be the only slot; or every few hours (interval: every 1 to 24 hours, counted from the due time or from when given, with when the next dose is due, now by default). prescriberId and pharmacyId are ids from list_providers. A current one already on the list with the same name and strength isn't added twice. Ask the member before calling.",
+    "Add a medication to the care recipient's medication list: current by default, or a past one (status completed or discontinued, with stoppedOn when known and, for discontinued, stopReason; its schedule is the one it had). type and schedule are required: ask the member for them, never guess. A schedule is as needed (with an optional most a day and least hours between doses); scheduled, each slot either one of the group's med times by name (as todays_doses and dose_schedule name them) or a time of its own (HH:MM), where a med time may be at a clock time, every few hours or as needed, and one every few hours or as needed must be the only slot; or every few hours (interval: every 1 to 24 hours, counted from the due time or from when given, with when the next dose is due, now by default). prescriberId and pharmacyId are ids from list_providers. A current one already on the list with the same name and strength isn't added twice. Ask the member before calling.",
   scope: "readWrite",
   input,
   annotations: WRITE_ANNOTATIONS,

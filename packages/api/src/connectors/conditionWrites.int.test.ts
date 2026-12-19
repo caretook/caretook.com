@@ -94,6 +94,31 @@ describe("condition write tools", () => {
     for (const e of byTool) expect(e).toMatchObject({ createdBy: w.caretaker.user.id });
   });
 
+  it("adds a condition resolved, or active by default, alone and imported, each one timeline entry", async () => {
+    const w = await world();
+    const token = await w.connect();
+    const added = async (tool: string, args: Record<string, unknown>) =>
+      expect((await callTool(handler, token, tool, args)).isError).toBeFalsy();
+
+    await added("add_condition", { name: "Shingles", status: "resolved" });
+    await added("add_condition", { name: "Asthma" });
+    await added("import_records", {
+      records: [
+        { kind: "condition", externalId: "c1", name: "Pneumonia", status: "resolved" },
+        { kind: "condition", externalId: "c2", name: "Hypertension" },
+      ],
+    });
+
+    const stored = ok(await recipientConditionService.list(w.owner.ctx, { groupId: w.group.id })).data;
+    expect(Object.fromEntries(stored.map((c) => [c.name, c.status]))).toEqual({
+      Shingles: "resolved",
+      Asthma: "active",
+      Pneumonia: "resolved",
+      Hypertension: "active",
+    });
+    expect(await w.conditionChanges()).toHaveLength(4);
+  });
+
   it("deletes a condition, which leaves recipient_profile", async () => {
     const w = await world();
     const token = await w.connect();

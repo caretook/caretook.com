@@ -265,10 +265,11 @@ export type EntryEditAction = z.output<typeof entryEditActionZSchema>;
 
 const conditionContent = recipientConditionContentZSchema.shape;
 
-/** A new, active condition: a name, optionally since when, a note and who diagnosed it. */
+/** A new condition: a name, active unless resolved, optionally since when, a note and who diagnosed it. */
 export const addConditionActionZSchema = z.strictObject({
   type: z.literal("addCondition"),
   name: conditionContent.name,
+  status: conditionContent.status,
   sinceYear: conditionContent.sinceYear,
   sinceMonth: conditionContent.sinceMonth,
   note: conditionContent.note,
