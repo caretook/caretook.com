@@ -15,9 +15,9 @@
   - GET is refused.
 - **Mounting:** apps/web, `/rpc/*`, via `app/.server/api.ts`. The client (`lib/core/rpc.ts`) imports only the router's type.
 - **Procedures** live in `packages/api/src/<area>/`; `router.ts` composes the area routers:
-  - `me.get`, `updatePreferences`, `setName`, `twoFactor`; `account.export`, `deleteBlockers`, `delete` (the caller's own);
+  - `me.get`, `updatePreferences`, `setName`, `twoFactor`; `account.export`, `deleteBlockers`, `delete`;
   - `careGroup.listMine`, `members` and `export` (one group; any member);
-  - `careGroup.update` (the name; owners and admins), `careGroup.recipient` (the profile with the date of birth, which is also synced; any member) and `careGroup.updateRecipient` (owners, admins and caretakers; fields left out keep their value, and an empty preferred name clears it). A non-member gets a 404, a member without the role a 403 (`updated()` maps `baseModel:update:nothingUpdated`, which has no status code);
+  - `careGroup.update` (the name; owners and admins), `careGroup.recipient` (the profile with the date of birth, which is also synced; any member) and `careGroup.updateRecipient` (owners, admins and caretakers; fields left out keep their value, and an empty preferred name clears it). A non-member gets a 404, a member without the role a 403 (`updated()` maps `baseModel:update:nothingUpdated`);
   - `invite.listForGroup`, `invite.createEmail`, `invite.resend`, `invite.revoke` (managers), the public `invite.preview`, `invite.signUp`, `invite.decline`, `undoDecline`; `invite.accept` (`care-groups/invites.ts`);
   - `invite.listLinks`, `invite.createLink` (its token), `invite.copyLink`; `joinRequest.list`, `mine`, `approve`, `decline`, `withdraw` (`care-groups/joinRequests.ts`; requesters' name and email: managers only);
   - `careGroup.create` (signed in: the group, its recipient and the creator as owner, one transaction); the public `accessCode.preview` and `accessCode.signUp`; `admin.accessCode.list|get|create|revoke` and `admin.careGroup.createWithOwnerInvite` behind `staffProcedure(capability)`; `admin.audit`, `admin.users`, `admin.groups`, `admin.settings` and the public `public.announcement` (see [admin](admin.md); `care-groups/groups.ts`);
@@ -52,5 +52,6 @@ From `CALL_LIMITS` (`callLimits.ts`). Tests fail on a call missing, unlimited or
 - `oauth2/register`: · 600/min, BA 5/min; `authorize` `token` `introspect` `revoke`: · BA 30, 20, 100, 30/min
 - other `/api/auth/*`: · BA 100/10 s (`verify-email`: · 5/h an address); any request with a session: · · 300/min a session
 - `/mcp`: · 600/min · 60/min a grant; `/api/v1/*`: · 6,000/min · 120/min a person and app (`v1/limits.ts`; invites also `inviteEmail`); `/api/calendar/:file`: · 60/min · 30/min a token; `/api/google/connect` `callback`, `/connect`, `/accounts/*/continue` `groups`: 300/min · 6,000/min; `/admin/*`: its procedures' 300/min
+- `/api/page-count`: · 60/min, in memory
 - `/api/cron/*`: `CRON_SECRET`; `/api/waitlist/demo`: `DEMO_WAITLIST_SECRET`; `/api/webhooks/resend`: Svix's signature
 - None: `/api/reminders/unsubscribe/:token` (signed token), `/.well-known/*` (static), `/accounts/:slug/logo` (cached a day), `/dev/*` (404)

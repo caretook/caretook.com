@@ -5,6 +5,7 @@ import { AUTH_LIMITS, CONNECTOR_IP_LIMIT } from "@caretook/auth";
 import { APP_API_IP_LIMIT, APP_API_RATE_LIMIT } from "./apps/v1/limits";
 import { FEED_RATE_LIMIT } from "./calendars/feed";
 import { MCP_RATE_LIMIT } from "./connectors/http";
+import { PAGE_COUNT_LIMIT } from "./marketing/pageCount";
 import { PUBLIC_FORM_LIMIT } from "./marketing/publicForms";
 import { IP_LIMITS, USER_LIMITS } from "./rateLimit";
 
@@ -111,6 +112,12 @@ export const LIMITS = {
     limit: PUBLIC_FORM_LIMIT,
     windowMs: MINUTE_MS,
     source: "PUBLIC_FORM_LIMIT (setting publicForms.perMinute)",
+  },
+  "pageCount.ip": {
+    per: "ip",
+    limit: PAGE_COUNT_LIMIT,
+    windowMs: MINUTE_MS,
+    source: "PAGE_COUNT_LIMIT, in memory (no address is written)",
   },
   "feed.ip": {
     per: "ip",
@@ -433,6 +440,7 @@ export const CALL_LIMITS: Record<string, CallEntry> = {
     unlimited: "one environment variable, no database work",
   },
   "/api/v1/*": { kind: "connector", limits: ["appApi.ip", "appApi.grant"] },
+  "/api/page-count": { kind: "public", limits: ["pageCount.ip"] },
   "/api/calendar/:file": { kind: "public", limits: ["feed.ip", "feed.token"] },
   "/api/google/connect": signedIn,
   "/api/google/callback": signedIn,
