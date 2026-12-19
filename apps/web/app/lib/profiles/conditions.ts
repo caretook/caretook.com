@@ -16,6 +16,9 @@ export type ConditionLike = {
   status: ConditionStatus;
   sinceYear: number | null;
   sinceMonth: number | null;
+  /** When it ended, the same way: only on a resolved one. */
+  endYear?: number | null;
+  endMonth?: number | null;
   note: string | null;
 };
 

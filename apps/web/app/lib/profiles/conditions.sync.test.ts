@@ -6,7 +6,14 @@ import { wrapPowerSyncWithDrizzle } from "@powersync/drizzle-driver";
 import { getTableConfig } from "drizzle-orm/sqlite-core";
 import { describe, expect, it } from "vitest";
 import { drizzleSchema } from "../sync/schema";
-import { addCondition, addedEntryRow, updateCondition } from "./conditions.sync";
+import {
+  addCondition,
+  addedEntryRow,
+  reactivateCondition,
+  removeCondition,
+  restoreCondition,
+  updateCondition,
+} from "./conditions.sync";
 
 const CONDITION = {
   id: "5a1c7e2b-3d4f-4a6b-8c9d-0e1f2a3b4c5d",
@@ -46,7 +53,7 @@ describe("addedEntryRow", () => {
 const device = () => {
   const sqlite = new DatabaseSync(":memory:");
   const writes: string[] = [];
-  const put = (table: string, row: Record<string, string | null>) => {
+  const put = (table: string, row: Record<string, string | number | null>) => {
     const keys = Object.keys(row);
     sqlite
       .prepare(`INSERT INTO ${table} (${keys.join(", ")}) VALUES (${keys.map(() => "?").join(", ")})`)
@@ -63,7 +70,8 @@ const device = () => {
     drizzleSchema.conditionManagers,
   ]) {
     const { name, columns } = getTableConfig(table);
-    sqlite.exec(`CREATE TABLE ${name} (${columns.map((c) => c.name).join(", ")})`);
+    // `_metadata` is PowerSync's own column, which an Undo writes.
+    sqlite.exec(`CREATE TABLE ${name} (${columns.map((c) => c.name).join(", ")}, _metadata)`);
   }
   put("care_group", { id: "g1", name: "Example family" });
   put("care_group_member", { id: "gm1", group_id: "g1", user_id: "u1", role: "owner" });
@@ -77,6 +85,16 @@ const device = () => {
     name: "Asthma",
     status: "active",
     diagnosed_by_id: WAS_CLINIC,
+  });
+  put("recipient_condition", {
+    id: PAST,
+    group_id: "g1",
+    recipient_id: "r1",
+    name: "Pneumonia",
+    status: "resolved",
+    since_year: 2019,
+    end_year: 2023,
+    end_month: 6,
   });
   put("condition_manager", {
     id: "cm1",
@@ -103,8 +121,13 @@ const device = () => {
     powersync,
     drizzle: wrapPowerSyncWithDrizzle(powersync, { schema: drizzleSchema }),
   };
-  return { db, writes };
+  /** The past condition's status and end, as stored. */
+  const past = () => ({
+    ...sqlite.prepare("SELECT status, end_year, end_month FROM recipient_condition WHERE id = ?").get(PAST),
+  });
+  return { db, writes, past };
 };
+const PAST = "3f8e2d1c-6b5a-4e9f-a7d6-2c3b4a5f6e7d";
 const LAB = "0b9d3c1e-5f2a-4c7d-9e8b-1a2b3c4d5e6f";
 const WAS_CLINIC = "7c6b5a49-3e2d-4f1c-8b0a-9d8e7f6a5b4c";
 
@@ -135,5 +158,32 @@ describe("a lab on a condition", () => {
         { managerIds: [WAS_CLINIC] },
       ),
     ).toEqual({ ok: true, id: CONDITION.id });
+  });
+});
+
+describe("a past condition's end", () => {
+  const ENDED = { status: "resolved", end_year: 2023, end_month: 6 };
+
+  it("stays through a save that changes nothing, which writes nothing, and goes when it's made active", async () => {
+    const { db, writes, past } = device();
+    const same = { name: "Pneumonia", sinceYear: 2019, sinceMonth: null, note: null };
+    expect(await updateCondition(db, PAST, same)).toEqual({ ok: true, id: PAST });
+    expect(await updateCondition(db, PAST, { ...same, endYear: 2023, endMonth: 6 })).toMatchObject({
+      ok: true,
+    });
+    expect(writes).toEqual([]);
+    expect(past()).toEqual(ENDED);
+
+    expect(await reactivateCondition(db, PAST)).toEqual({ ok: true, id: PAST });
+    expect(past()).toEqual({ status: "active", end_year: null, end_month: null });
+  });
+
+  it("goes with a delete and comes back with its Undo", async () => {
+    const { db, past } = device();
+    const removal = await removeCondition(db, PAST);
+    expect(past()).toEqual({ status: "resolved", end_year: null, end_month: null });
+    if (!removal.ok || !removal.kept) throw new Error("nothing kept");
+    expect(await restoreCondition(db, removal.kept)).toEqual({ ok: true });
+    expect(past()).toEqual(ENDED);
   });
 });

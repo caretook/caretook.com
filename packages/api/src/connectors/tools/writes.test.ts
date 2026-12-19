@@ -93,7 +93,17 @@ describe("the write tools", () => {
       required: ["name"],
     });
     expect(propertiesOf(updateCondition)).toEqual({
-      names: ["conditionId", "name", "status", "sinceYear", "sinceMonth", "note", "diagnosedById"],
+      names: [
+        "conditionId",
+        "name",
+        "status",
+        "sinceYear",
+        "sinceMonth",
+        "endYear",
+        "endMonth",
+        "note",
+        "diagnosedById",
+      ],
       required: ["conditionId"],
     });
     expect(propertiesOf(resolveCondition)).toEqual({
