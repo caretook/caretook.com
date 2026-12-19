@@ -69,7 +69,7 @@ export const KEPT_TABLES: readonly string[] = [
  * devices staff turned notifications on for (or a reset would quietly end
  * them). Staging's are wiped.
  */
-export const DEMO_KEPT_TABLES: readonly string[] = ["problem_report", "push_subscription"];
+const DEMO_KEPT_TABLES: readonly string[] = ["problem_report", "push_subscription"];
 
 /**
  * The account the demo's kept problem reports belong to once their senders

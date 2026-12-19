@@ -1,0 +1,142 @@
+import type { LabResult } from "@caretook/data/schema";
+import type { LiveEntry } from "./useLiveEntry";
+
+import { common, entrySections } from "@caretook/data/i18n";
+import { isLabResultsDetails, labFlagWord, labRange, labValue } from "@caretook/data/schema";
+import { Pencil, Plus } from "lucide-react";
+import { lazy, Suspense, useState } from "react";
+import { Link } from "react-router";
+import { Button, LINK, useLostFocus } from "~/components/ui";
+import { appUrls } from "~/lib/app-shell/appUrls";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
+import { EntrySection } from "./EntrySection";
+
+// The sheet loads only when it opens.
+const LabResultsSheet = lazy(() => import("./LabResultsSheet").then((m) => ({ default: m.LabResultsSheet })));
+
+/**
+ * A report's values, in its order, each test linking to all its values, with
+ * Edit for whoever may change the entry's fields; with no values they get
+ * "None" and Add on its right, as Files does, and anyone else no section. Both
+ * open the sheet of every value, which closes when the role that lets one
+ * write is lost.
+ */
+export function EntryLabResults({
+  live,
+  groupId,
+}: {
+  live: Pick<LiveEntry, "entry" | "canEditFields" | "commitResults" | "saveError">;
+  groupId: string;
+}) {
+  const { entry, canEditFields } = live;
+  const t = useText(entrySections);
+  const kit = useText(common);
+  const [editing, setEditing] = useState(false);
+  if (editing && !canEditFields) setEditing(false);
+  const results = isLabResultsDetails(entry.details) ? entry.details.results : NO_RESULTS;
+  const any = results.length > 0;
+  // The first value, or the last one gone, swaps away the button that opened the sheet:
+  // focus goes to the section's first control instead.
+  const [hadAny, setHadAny] = useState<boolean>();
+  const section = useLostFocus(hadAny !== undefined && hadAny !== any);
+  if (!any && !canEditFields) return null;
+  const open = () => {
+    setHadAny(any);
+    setEditing(true);
+  };
+  return (
+    <>
+      <div ref={section}>
+        <EntrySection
+          region="lab-results"
+          title={t("labResults.title")}
+          empty={!any}
+          showEmpty
+          action={
+            canEditFields && (
+              <Button
+                variant="ghost"
+                size="sm"
+                icon={Plus}
+                aria-label={t("labResults.addResults")}
+                onClick={open}
+                data-edit-results=""
+              >
+                {t("labResults.add")}
+              </Button>
+            )
+          }
+          defaultOpen
+        >
+          <LabResultList details={entry.details} groupId={groupId} />
+          {canEditFields && (
+            <Button
+              variant="outlined"
+              size="sm"
+              icon={Pencil}
+              aria-label={t("labResults.editResults")}
+              onClick={open}
+              data-edit-results=""
+            >
+              {kit("actions.edit")}
+            </Button>
+          )}
+        </EntrySection>
+      </div>
+      {editing && (
+        <Suspense fallback={null}>
+          <LabResultsSheet
+            results={results}
+            onSave={live.commitResults}
+            saveError={live.saveError}
+            onClose={() => setEditing(false)}
+          />
+        </Suspense>
+      )}
+    </>
+  );
+}
+
+const NO_RESULTS: LabResult[] = [];
+
+/**
+ * Each value's name, value and flag word, with its printed range on a line of
+ * its own. With `groupId` the names link to the test's values (not on paper).
+ */
+export function LabResultList({
+  details,
+  groupId,
+}: {
+  details: LiveEntry["entry"]["details"];
+  groupId?: string;
+}) {
+  const words = useWords();
+  if (!isLabResultsDetails(details)) return null;
+  return (
+    <ul className="space-y-1">
+      {details.results.map((result) => {
+        const flag = labFlagWord(result, words);
+        const range = labRange(result, words);
+        return (
+          <li key={result.name} className="break-inside-avoid">
+            <p className="flex flex-wrap gap-x-2">
+              <span>
+                {groupId ? (
+                  <Link to={appUrls.labHistory(groupId, result.name)} className={LINK}>
+                    {result.name}
+                  </Link>
+                ) : (
+                  result.name
+                )}
+              </span>
+              <span className="font-medium">{labValue(result, words)}</span>
+              {flag && <span className="font-semibold">{flag}</span>}
+            </p>
+            {range && <p className="text-muted text-sm">{range}</p>}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}

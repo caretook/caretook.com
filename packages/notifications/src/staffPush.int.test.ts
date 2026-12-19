@@ -202,7 +202,11 @@ describe("sweepStaffPush", () => {
     expect(logged).toContain("403");
     expect(logged).not.toContain(endpoint);
 
+    answers = { [endpoint]: { result: "failed", reason: "timeout" } };
     expect(await sweep(START + 2 * MINUTE)).toHaveLength(1);
+    const unanswered = String(errors.mock.calls[1]?.[0]);
+    expect(unanswered).toContain("timeout x1");
+    expect(unanswered).not.toContain(endpoint);
     expect(await sweep(START + 24 * HOUR)).toHaveLength(1);
     expect(await sweep(START + 24 * HOUR + MINUTE)).toEqual([]);
   });
