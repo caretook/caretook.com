@@ -30,7 +30,7 @@ Rules, tests: [components](components.md).
 - `UserAvatar` `look` beats `image`; `AvatarSpace`: empty.
 - `Field` gives its control `id`, `aria-invalid`, `aria-describedby`; a `warning` line (not invalid) if no error. `kind` (`input`, `select`, `textarea`): `<kind> w-full`, `<kind>-error` on error (`fieldControlClass`). Resting edge: `--color-field-border` (3:1; notes' box too).
 - **Required fields pass `required`** (`Field`, `ChoiceGroup`, `CheckField`, `DateTimeField`, `TimeSelect`): an `aria-hidden` `*` after the label (`text-error-ink`), `aria-required`, no native `required` (`CheckField` `nativeRequired`: consent boxes). No "(optional)".
-- `CheckField`, `ToggleField` (input props, `label`, `help?`, `error?`): a native checkbox (toggle: `role="switch"`), label beside, help and error describe it; `aria-label` replaces the label. `ChoiceGroup` `help?`: under its label.
+- `CheckField`, `ToggleField` (input props, `label`, `help?`, `error?`): a native checkbox (toggle: `role="switch"`), label beside, help and error describe it; `aria-label` replaces the label. `ChoiceGroup` `help?`: under its label; `labelAside` (`Field` too): a control beside it.
 - `Card` (`{ id?, title?, headingId?, actions? }`): `base-100`; titled, a `section` named by its `h2` (`TITLE_SECTION`), `data-section`, `actions` by the title.
 - `List` (`{ label? }`): a `ul` box with dividers (`LIST_BOX`: for own rows). `ListRow` (`{ to?, trailing? }`, `data-*` on the `li`): with `to` one stretched link, `trailing` controls above it; for `href` or `state`, hand-write it.
 - `DetailHeader`: `icon`, `tone` (`primary`, `neutral`, `muted`) or `media`; `title` the `h1` (`titleProps`; wraps beside the actions: Edit, a ⋯); `badges` (`STATUS_TONE`), `details` (`detailsProps`), `editors`, `actions`: each a `data-region`, empty: nothing.
@@ -43,7 +43,7 @@ Rules, tests: [components](components.md).
 - `EmptyState`: optional action; `icon`, `accent`: circle.
 - `toast({ message, action?, secondAction?, undo?, timeout?, nudge? })` → id, `dismissToast(id)`: newest 3 (1 `nudge`, small, alone); actions run once; 10 s, Undo 20 s (`null` stays), hover holds; `secondAction` ghost. Phones: room at the end (`--toast-height`).
 - `Loading` (`{ label, lines? }`): a spinner; with `lines`, a `Skeleton` (`aria-hidden`, `data-skeleton`).
-- `PageLoading` (`{ message, back?, onRetry?, startup? }`): `LoadingMark`, slow at 10 s.
+- `PageLoading`: `LoadingMark`, slow at 10 s.
 - `Badge` (`{ tone, icon? }`): one size, soft (`badgeClass`; dark `neutral`: `--color-neutral-soft`); `neutral`, `primary`, `success`, `warning`, `danger`, `info`. **Status tones** (`STATUS_TONE`): current, now `primary`; past, stopped `neutral`; overdue `danger`; due soon `warning`; done `success`.
 - `SearchFilterBar`: search (`?q=`, `textFilter.ts`), Filter (the sheet), chips. It refills only when `?q=` changes; search-string changes use `useLatestSearch()`. `Highlight` (`MARK_CLASS`).
 
