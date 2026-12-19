@@ -5,8 +5,7 @@ import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { createWorld, ok } from "../../test/fixtures";
 import { racing } from "../../test/racing";
-import { addDays } from "../domain/core/entryTiming";
-import { dayInZone, zonedInstant } from "../domain/core/zonedDay";
+import { zonedInstant } from "../domain/core/zonedDay";
 import { isError } from "../errors";
 import { medicationModel } from "../models";
 import {
@@ -22,7 +21,11 @@ import {
 // starts. All data is fictional.
 
 const LA = "America/Los_Angeles";
-const minutesAgo = (n: number) => new Date(Date.now() - n * 60_000).toISOString();
+const at = (day: string, time: string) => zonedInstant(day, time, LA).toISOString();
+/** The assistant's clock, pinned, with the medication's add well before it. */
+const NOW = new Date(at("2026-06-15", "12:00"));
+const ADDED = at("2026-06-01", "09:00");
+const TAKEN = at("2026-06-15", "08:05");
 const codeOf = (res: unknown) => (isError(res) ? res.code : undefined);
 
 /** A group with one medication, added by an import. */
@@ -38,7 +41,7 @@ const setup = async () => {
         clientName: "Test Assistant",
         write: async (ctx) => {
           const input = { groupId, name: "Lisinopril", schedule: daily };
-          return { id: ok(await medicationService.create(ctx, input, { changedAt: minutesAgo(7200) }))!.id };
+          return { id: ok(await medicationService.create(ctx, input, { changedAt: ADDED }))!.id };
         },
         isLive: (_ctx, _kind, ids) => Promise.resolve(ids),
       },
@@ -54,7 +57,7 @@ const setup = async () => {
       id: randomUUID(),
       groupId,
       kind: "dose",
-      occurredAt: minutesAgo(5),
+      occurredAt: TAKEN,
       timeZone: LA,
       details: { medicationId, status: "given" },
     });
@@ -63,8 +66,8 @@ const setup = async () => {
     assistantActionService.run(
       ctx,
       groupId,
-      [{ type: "logDose", medicationId, status: "given", occurredAt: minutesAgo(5) }],
-      { via: "Test Assistant" },
+      [{ type: "logDose", medicationId, status: "given", occurredAt: TAKEN }],
+      { via: "Test Assistant", now: NOW },
     );
   const doses = async () =>
     ok(await timelineEntryService.list(u.owner.ctx, { groupId, kinds: ["dose"] })).data;
@@ -100,16 +103,14 @@ describe("a dose and its medication's delete at once (B-3015)", () => {
 
   it("finds no slot for a dose sheet's mark while its medication is being deleted", async () => {
     const { groupId, u, medicationId, remove, doses } = await setup();
-    const now = zonedInstant(dayInZone(new Date(), LA), "12:00", LA);
-    const day = addDays(dayInZone(now, LA), -1);
     const { first, second } = await racing(
       (tx) => remove({ ...u.owner.ctx, tx }),
       () =>
         assistantActionService.logPastDoses(
           u.caretaker.ctx,
           groupId,
-          [{ medicationId, day, time: "08:00", status: "given" }],
-          { via: "Test Assistant", now },
+          [{ medicationId, day: "2026-06-14", time: "08:00", status: "given" }],
+          { via: "Test Assistant", now: NOW },
         ),
     );
     ok(first);
@@ -133,7 +134,7 @@ describe("a dose and its medication's delete at once (B-3015)", () => {
     const { id } = ok(await upload(u.caretaker.ctx)).row!;
     const { first, second } = await racing(
       (tx) => medicationModel.lockForDoses(groupId, "exclusive", tx),
-      () => timelineEntryService.update(u.caretaker.ctx, id, { occurredAt: minutesAgo(30) }),
+      () => timelineEntryService.update(u.caretaker.ctx, id, { occurredAt: at("2026-06-15", "07:50") }),
       async (tx) => ok(await timelineEntryService.remove({ ...u.owner.ctx, tx }, id)),
     );
     ok(first);
