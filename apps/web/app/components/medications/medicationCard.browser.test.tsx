@@ -177,11 +177,11 @@ describe("the one medication card", () => {
     const pill = box("[data-pill]");
     const name = box("[data-medication-name]");
 
-    // Beside the name; the lines below both, to the padding or the state pill beside them.
+    // Beside the name; the lines below both, up to the state pill at the padding.
     expect(actions.right).toBeCloseTo(end, 0);
     expect(actions.left).toBeGreaterThanOrEqual(name.right);
     expect(line.top).toBeGreaterThanOrEqual(actions.bottom);
-    expect(line.right).toBeGreaterThan(actions.left);
+    expect(line.right).toBeCloseTo(pill.left - 8, 0);
     expect(pill.right).toBeCloseTo(end, 0);
     expect(pill.top).toBeGreaterThanOrEqual(actions.bottom);
     expect(pill.bottom).toBeCloseTo(line.bottom, 0);
