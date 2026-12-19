@@ -2,6 +2,7 @@ import type { LocalMedication } from "~/lib/medications/medications.sync";
 
 import { labelWords, medicationPrint } from "@caretook/data/i18n";
 import { medicationType } from "@caretook/data/labels/medicationTypes";
+import { Fragment } from "react";
 import { Fact, Facts } from "~/components/facts";
 import { RecordLink } from "~/components/links";
 import { EmptyState, Section } from "~/components/ui";
@@ -85,24 +86,24 @@ export function MedicationDetails({
         {conditions.length > 0 && (
           <Fact data-detail="for" label={t("page.details.for")} wide>
             {conditions.map((c, i) => (
-              <span key={c.id}>
-                {i > 0 && ", "}
+              <Fragment key={c.id}>
                 <RecordLink
                   to={appUrls.condition(groupId, c.id)}
                   state={PROFILE_SHEET_STATE}
                   icon={KIND_META.conditionChange.Icon}
                   accent={KIND_META.conditionChange.accent}
+                  comma={i < conditions.length - 1}
                   data-medication-condition={c.id}
                 >
                   {c.name}
-                </RecordLink>
-              </span>
+                </RecordLink>{" "}
+              </Fragment>
             ))}
           </Fact>
         )}
         {medication.reason && (
           <Fact data-detail="reason" label={t("page.details.reason")} wide>
-            {medication.reason}
+            {keepUnits(medication.reason)}
           </Fact>
         )}
       </Facts>
@@ -120,7 +121,7 @@ export function MedicationRefills({ medication }: { medication: LocalMedication 
       t("page.refills.lastFilled"),
       medication.lastFilledOn ? formatDate(medication.lastFilledOn, words.locale) : null,
     ],
-    ["quantity", t("page.refills.quantity"), medication.quantity],
+    ["quantity", t("page.refills.quantity"), medication.quantity && keepUnits(medication.quantity)],
     [
       "refills-left",
       t("page.refills.refillsLeft"),

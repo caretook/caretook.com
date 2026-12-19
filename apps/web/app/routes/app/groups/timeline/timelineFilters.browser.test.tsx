@@ -240,6 +240,38 @@ describe("the author filter", () => {
     expect(li.querySelector("[data-with-more]")?.textContent?.trim()).toBe("+1");
   });
 
+  test("a wrapped name in the with line keeps its comma on its last word's line (B-2879)", async () => {
+    const visit = fx.event({ title: "Discharge planning", occurredAt: hoursAgo(1) });
+    // Both long enough to wrap, so whichever comes first has the comma.
+    const north = fx.provider({ name: "Northern Valley Regional Rehabilitation and Home Nursing Center" });
+    const south = fx.provider({ name: "Southern Valley Regional Rehabilitation and Home Nursing Center" });
+    await openTimeline({
+      fixtures: [world(0), visit, north, south, fx.link(visit.id, north.id), fx.link(visit.id, south.id)],
+    });
+    const names = () => [
+      ...(rowWith("Discharge planning")?.querySelectorAll<HTMLElement>("[data-with-name]") ?? []),
+    ];
+    await waitUntil(() => names().length === 2, "both names");
+    const [first, last] = names() as [HTMLElement, HTMLElement];
+    const lines = [...first.getClientRects()];
+    expect(lines.length).toBeGreaterThan(1);
+    const range = document.createRange();
+    range.setStartAfter(first);
+    range.setEndBefore(last);
+    expect(range.toString()).toBe(", ");
+    // The comma's own box: the first text after the name.
+    const walker = document.createTreeWalker(first.closest("[data-with]")!, NodeFilter.SHOW_TEXT);
+    walker.currentNode = first.lastChild!;
+    const comma = document.createRange();
+    const text = walker.nextNode()!;
+    comma.setStart(text, 0);
+    comma.setEnd(text, 1);
+    expect(comma.toString()).toBe(",");
+    const mark = comma.getBoundingClientRect();
+    expect(mark.top).toBeCloseTo(lines.at(-1)!.top, 0);
+    expect(mark.left).toBeCloseTo(lines.at(-1)!.right, 0);
+  });
+
   test("a filter with no matches says so, and the chips stay", async () => {
     // The signed-in user wrote no symptoms.
     const device = await openTimeline({ query: `?kind=symptom&author=${TEST_USER.id}` });
