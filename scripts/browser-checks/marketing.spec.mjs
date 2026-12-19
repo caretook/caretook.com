@@ -334,15 +334,17 @@ test.describe("page views", () => {
     };
 
     let answer = counted();
-    await page.goto("/about", { referer: `https://${SITE}/` });
+    // With the slash: this server redirects `/about` to it, and that redirect (no-referrer)
+    // would drop the referrer. The live host serves `/about` as it is.
+    await page.goto("/about/", { referer: `https://${SITE}/` });
     expect((await answer).status()).toBe(204);
-    expect(await page.evaluate(() => location.pathname + location.search)).toBe("/es/about");
+    expect(await page.evaluate(() => location.pathname + location.search)).toMatch(/^\/es\/about\/?$/);
     expect(viewsOf("about", "es", SITE)).toBe(before.about + 1);
     expect(viewsOf("about", "en"), "no view of the English page").toBe(before.english);
 
-    await routeLoaded(page, "routes/marketing/about/route");
+    await routeLoaded(page, "es/about");
     answer = counted();
-    await page.locator('header nav a[href="/es/faq"]').click();
+    await page.locator('header nav a[href="/es/faq"]').first().click();
     expect((await answer).status()).toBe(204);
     faqCounted = true;
     expect(viewsOf("faq", "es", "none")).toBe(before.faq + 1);
