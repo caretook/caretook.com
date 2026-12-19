@@ -19,6 +19,8 @@ export default {
       none: "Sin afecciones conocidas",
       notRecorded: "Afecciones sin registrar",
       since: "desde {{date}}",
+      span: "de {{start}} a {{end}}",
+      until: "hasta {{date}}",
       resolved: "resuelta",
       summary: "{{name}} ({{details}})",
     },

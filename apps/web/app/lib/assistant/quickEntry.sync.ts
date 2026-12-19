@@ -12,6 +12,7 @@ import {
   asNeededGivenThen,
   assistantActionZSchema,
   entryProviderId,
+  hasNoSlot,
   isIntervalTiming,
   isSymptomDetails,
   nothingAtThatTime,
@@ -243,10 +244,7 @@ export const runActions = async (
       if (!medication || medication.deletedAt || medication.groupId !== groupId)
         return refuseAt("That medication is gone. It may have been deleted.", index);
       // A scheduled dose names the slot it's written against, as the server's quick entry names it.
-      const slot =
-        medication.schedule.type === "asNeeded" || medication.schedule.type === "unknown"
-          ? null
-          : await slotNamed(db, groupId, action, plannedDoses);
+      const slot = hasNoSlot(medication.schedule) ? null : await slotNamed(db, groupId, action, plannedDoses);
       if (slot && data.kind === "dose") data = { ...data, details: { ...data.details, ...slot.named } };
       const details = data.details as DoseDetails;
       const taken = slot?.id ? await slotTaken(db, slot.id) : null;

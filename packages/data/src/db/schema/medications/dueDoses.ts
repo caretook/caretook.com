@@ -7,7 +7,7 @@ import { addDays } from "../../../domain/core/entryTiming";
 import { dayInZone, startOfDay, timeInZone, zonedInstant } from "../../../domain/core/zonedDay";
 import { intervalWindowMinutes } from "./intervalRule";
 import { intervalRounds, intervalSlots } from "./intervalSlots";
-import { slotAmount } from "./medication";
+import { hasNoSlot, slotAmount } from "./medication";
 import { scheduleWithPasses } from "./medicationPass";
 import { scheduleHistory, unreadSchedule } from "./scheduleHistory";
 
@@ -131,6 +131,14 @@ export type DueDoses = {
   matched: DoseSlot[];
   /** Current as-needed medications, by name, with today's count. */
   asNeeded: AsNeededToday[];
+  /**
+   * The medications whose own schedule now has no slot (`hasNoSlot`), by id:
+   * a dose of one is written to none, though `matched` has the slots of the
+   * days before it changed. One in an as-needed Med time isn't here: it's
+   * stored as a slot in it, and a dose from before that change still names
+   * its clock slot.
+   */
+  slotless: ReadonlySet<string>;
   windowMinutes: number;
   /** The recipient's zone the day and times are in. */
   timeZone: string;
@@ -192,6 +200,10 @@ const storedSchedules = (medications: readonly DueMedication[], passes: readonly
     const schedule = unreadSchedule(m.schedule, passes);
     return schedule === m.schedule ? m : { ...m, schedule };
   });
+
+/** Whether its own schedule has no slot: not one read as needed through its Med time, which is stored as a slot. */
+const isSlotless = ({ schedule }: DueMedication) =>
+  hasNoSlot(schedule) && !(schedule.type === "asNeeded" && schedule.passId);
 
 const isActive = (m: DueMedication) => m.status === "current" && !m.deletedAt;
 
@@ -841,6 +853,7 @@ export function dueDoses({
     missed: yesterday.filter((s) => s.state === "missed"),
     matched: slots,
     asNeeded,
+    slotless: new Set(live.filter(isSlotless).map((m) => m.id)),
     windowMinutes,
     timeZone,
   };
@@ -998,7 +1011,9 @@ export type PlannedDose = {
  * today, or a given dose of one with a least gap is closer to it than the gap,
  * before or after (`tooSoon`, the nearest, the earlier on a tie; only doses
  * fed are checked, so from yesterday's start on). Only a dose that's given can
- * be any of them.
+ * be any of them. A medication whose schedule now has no slot (`slotless`) is
+ * never already given, on a day before that change too: its dose is written
+ * to no slot.
  */
 export function doseWarnings(due: DueDoses, planned: PlannedDose, now: Date): DoseWarning[] {
   if (planned.status !== "given") return [];
@@ -1006,10 +1021,13 @@ export function doseWarnings(due: DueDoses, planned: PlannedDose, now: Date): Do
   const ms = Number.isNaN(at.getTime()) ? now.getTime() : at.getTime();
   const warnings: DoseWarning[] = [];
 
+  const asNeeded = due.asNeeded.find((a) => a.medication.id === planned.medicationId);
+  const slotless = due.slotless.has(planned.medicationId);
   // Read as now: a medication moved into or out of an interval pass had other slots before.
-  const ours = due.matched.filter((s) => s.medication.id === planned.medicationId);
+  const ours = slotless ? [] : due.matched.filter((s) => s.medication.id === planned.medicationId);
   const last = ours.at(-1);
-  const inIntervalPass = !!last && isIntervalPassSlot(last);
+  // Once its Med time is as needed, the rounds from when it was an interval are no slots of its doses.
+  const inIntervalPass = !asNeeded && !!last && isIntervalPassSlot(last);
   const mine = ours.filter((s) => isIntervalPassSlot(s) === inIntervalPass);
   const own = mine.map((slot): Working => ({ slot, ms: new Date(slot.at).getTime(), dose: slot.dose }));
   const isGiven = (w: Working | null) => w?.dose?.details.status === "given";
@@ -1033,7 +1051,6 @@ export function doseWarnings(due: DueDoses, planned: PlannedDose, now: Date): Do
     warnings.push({ type: "alreadyGiven", time: given.slot.time, givenAt: given.dose.occurredAt });
 
   // Only a dose on the recipient's today counts toward today's maximum.
-  const asNeeded = due.asNeeded.find((a) => a.medication.id === planned.medicationId);
   if (
     asNeeded?.max != null &&
     asNeeded.count >= asNeeded.max &&

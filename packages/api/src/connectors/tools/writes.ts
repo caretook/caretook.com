@@ -638,17 +638,23 @@ export const updateEntry = defineTool({
 
 const conditionIdInput = z.uuid().describe("The condition's id, from recipient_profile.");
 
-/** A condition as an answer says it: its name, and what else it has (resolved, since, note, diagnosed by). */
+const END_YEAR_TEXT =
+  "The year it ended, such as 2023, for a resolved one. Leave it out when nobody knows, never guess.";
+const END_MONTH_TEXT = "The month it ended (1-12); needs a year.";
+
+/** A condition as an answer says it: its name, and what else it has (resolved, since, ended, note, diagnosed by). */
 const conditionPreview = async (ctx: ToolContext, c: RecipientCondition): Promise<ActionPreview> => {
   let diagnosedBy: string | null = null;
   if (c.diagnosedById) {
     const provider = await providerService.getById(asMember(ctx), c.diagnosedById);
     if (!isError(provider)) diagnosedBy = provider?.name ?? null;
   }
+  const since = conditionSinceWords(c.sinceYear, c.sinceMonth);
+  const ended = conditionSinceWords(c.endYear, c.endMonth);
   const bits = [
     c.status === "resolved" ? "Resolved" : "Active",
-    conditionSinceWords(c.sinceYear, c.sinceMonth) &&
-      `since ${conditionSinceWords(c.sinceYear, c.sinceMonth)}`,
+    since && `since ${since}`,
+    ended && `ended ${ended}`,
     c.note?.trim() || null,
     diagnosedBy && `diagnosed by ${diagnosedBy}`,
   ].filter(Boolean);
@@ -686,7 +692,7 @@ export const addCondition = defineTool({
   name: "add_condition",
   title: "Add a condition",
   description:
-    "Add a condition to the care recipient's profile, active or already resolved: a name (\"Type 2 diabetes\"), optionally since which year (and month), a short note and the provider who diagnosed it (an id from the provider directory; a lab can't be the one who diagnosed it). It also clears \"no known conditions\" and adds a line to the timeline. Check recipient_profile first so you don't add one that's already there. Ask the member before calling.",
+    "Add a condition to the care recipient's profile, active or already resolved: a name (\"Type 2 diabetes\"), optionally since which year (and month), when a resolved one ended, a short note and the provider who diagnosed it (an id from the provider directory; a lab can't be the one who diagnosed it). It also clears \"no known conditions\" and adds a line to the timeline. Check recipient_profile first so you don't add one that's already there. Ask the member before calling.",
   scope: "readWrite",
   input: z.object({
     ...shapeOf(addConditionActionZSchema),
@@ -698,6 +704,8 @@ export const addCondition = defineTool({
     sinceMonth: addConditionActionZSchema.shape.sinceMonth.describe(
       "The month it started (1-12); needs a year.",
     ),
+    endYear: addConditionActionZSchema.shape.endYear.describe(END_YEAR_TEXT),
+    endMonth: addConditionActionZSchema.shape.endMonth.describe(END_MONTH_TEXT),
     diagnosedById: addConditionActionZSchema.shape.diagnosedById.describe("The diagnosing provider's id."),
   }),
   annotations: WRITE_ANNOTATIONS,
@@ -707,11 +715,13 @@ export const addCondition = defineTool({
 export const updateCondition = defineTool({
   name: "update_condition",
   title: "Change a condition",
-  description: `Change an existing condition's name, status (${CONDITION_STATUSES.join(" or ")}: "active" brings a resolved one back), since, note or diagnosing provider (a lab can't be the one who diagnosed it). What you leave out stays; null clears an optional one. Use a condition's id from recipient_profile. To mark one over, resolve_condition is simpler. Ask the member before calling.`,
+  description: `Change an existing condition's name, status (${CONDITION_STATUSES.join(" or ")}: "active" brings a resolved one back and clears its end), since, end, note or diagnosing provider (a lab can't be the one who diagnosed it). What you leave out stays; null clears an optional one. Use a condition's id from recipient_profile. To mark one over, resolve_condition is simpler. Ask the member before calling.`,
   scope: "readWrite",
   input: z.object({
     ...shapeOf(updateConditionActionZSchema),
     conditionId: conditionIdInput,
+    endYear: updateConditionActionZSchema.shape.endYear.describe(END_YEAR_TEXT),
+    endMonth: updateConditionActionZSchema.shape.endMonth.describe(END_MONTH_TEXT),
   }),
   annotations: OVERWRITE_ANNOTATIONS,
   handler: (input, ctx) => carryOutCondition(ctx, { type: "updateCondition", ...input }, "Updated condition"),
@@ -721,11 +731,13 @@ export const resolveCondition = defineTool({
   name: "resolve_condition",
   title: "Resolve a condition",
   description:
-    "Mark a condition resolved: it moves to Past on the profile, with a line on the timeline. Use a condition's id from recipient_profile. Ask the member before calling.",
+    "Mark a condition resolved: it moves to Past on the profile, with when it ended if known, and a line on the timeline. Use a condition's id from recipient_profile. Ask the member before calling.",
   scope: "readWrite",
   input: z.object({
     ...shapeOf(resolveConditionActionZSchema),
     conditionId: conditionIdInput,
+    endYear: resolveConditionActionZSchema.shape.endYear.describe(END_YEAR_TEXT),
+    endMonth: resolveConditionActionZSchema.shape.endMonth.describe(END_MONTH_TEXT),
   }),
   annotations: OVERWRITE_ANNOTATIONS,
   handler: (input, ctx) =>

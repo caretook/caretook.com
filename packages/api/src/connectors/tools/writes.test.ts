@@ -89,7 +89,7 @@ describe("the write tools", () => {
     });
     // Conditions: the content fields, and an id for the two that name one.
     expect(propertiesOf(addCondition)).toEqual({
-      names: ["name", "status", "sinceYear", "sinceMonth", "note", "diagnosedById"],
+      names: ["name", "status", "sinceYear", "sinceMonth", "endYear", "endMonth", "note", "diagnosedById"],
       required: ["name"],
     });
     expect(propertiesOf(updateCondition)).toEqual({
@@ -107,7 +107,7 @@ describe("the write tools", () => {
       required: ["conditionId"],
     });
     expect(propertiesOf(resolveCondition)).toEqual({
-      names: ["conditionId"],
+      names: ["conditionId", "endYear", "endMonth"],
       required: ["conditionId"],
     });
   });

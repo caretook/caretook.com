@@ -10,7 +10,7 @@ import { appUrls } from "~/lib/app-shell/appUrls";
 import { RichText } from "~/lib/i18n/RichText";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
-import { sinceText } from "~/lib/profiles/conditions";
+import { spanText } from "~/lib/profiles/conditions";
 import { CONDITION_FIELD } from "~/lib/profiles/conditionActions";
 import { useProfileSheetState } from "~/lib/app-shell/setupFlow";
 
@@ -120,7 +120,7 @@ function ConditionList({
   return (
     <List data-condition-list={list}>
       {conditions.map((condition) => {
-        const since = sinceText(condition, words);
+        const span = spanText(condition, words);
         return (
           <li key={condition.id} data-condition={condition.id}>
             <Link
@@ -134,9 +134,9 @@ function ConditionList({
                 <span className="font-medium wrap-break-word" data-condition-name="">
                   {condition.name}
                 </span>
-                {since && (
+                {span && (
                   <span className="text-muted block text-sm" data-condition-since="">
-                    {since.charAt(0).toUpperCase() + since.slice(1)}
+                    {span.charAt(0).toUpperCase() + span.slice(1)}
                   </span>
                 )}
               </span>
