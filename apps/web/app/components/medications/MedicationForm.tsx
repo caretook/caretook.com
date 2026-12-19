@@ -148,11 +148,16 @@ export function MedicationForm({
       return;
     }
     const form = formRef.current;
-    // The first field marked invalid (the times' group: its first time), else a picker with an error.
+    // The first field marked invalid, else a picker with an error. In the Times list that's the first
+    // med time, or the first added time when the message is about the times themselves.
     const invalid = form?.querySelector<HTMLElement>('[aria-invalid="true"]');
+    const addedTime =
+      !issueFor(fetcher.data.issues, "schedule.passes") && issueFor(fetcher.data.issues, "schedule.times")
+        ? invalid?.querySelector("[data-time-slot]")
+        : null;
     const target =
       invalid instanceof HTMLFieldSetElement
-        ? invalid.querySelector<HTMLElement>('input:not([type="hidden"]), select, button')
+        ? (addedTime ?? invalid).querySelector<HTMLElement>('input:not([type="hidden"]), select, button')
         : (invalid ??
           form?.querySelector<HTMLElement>(
             '[data-provider-picker]:has([data-picker-error]) input:not([type="hidden"]), [data-conditions-picker]:has([data-picker-error]) input:not([type="hidden"])',
