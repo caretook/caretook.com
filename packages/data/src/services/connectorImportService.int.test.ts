@@ -54,6 +54,13 @@ const fakes = (groupId: string, gone: Set<string> = new Set()) => {
   return { write, isLive };
 };
 
+/** A promise to wait on, and what opens it. */
+const gate = () => {
+  let resolve!: () => void;
+  const promise = new Promise<void>((r) => (resolve = r));
+  return { promise, resolve };
+};
+
 describe("connectorImportService.importEach", () => {
   it("adds new records with their keys, and a re-run answers with the same ids without writing", async () => {
     const w = await createWorld();
@@ -222,8 +229,8 @@ describe("connectorImportService.importEach", () => {
       [p, { ...q, after: true }],
       [q, { ...p, after: true }],
     ];
-    const bothHoldOne = Promise.withResolvers<void>();
-    const oneIsDone = Promise.withResolvers<void>();
+    const bothHoldOne = gate();
+    const oneIsDone = gate();
     let holding = 0;
     const runs = orders.map(async (items) => {
       const f = fakes(w.groupId);
