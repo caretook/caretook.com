@@ -8,6 +8,7 @@ import * as entryRoute from "../entry/route";
 import { renderWithDevice } from "../../../../../test/device";
 import { at, entryTodo, fx, todo, TEST_GROUP } from "../../../../../test/fixtures";
 import { removeEntry } from "~/lib/timeline/timeline.sync";
+import { stoppedText } from "@caretook/data/schema";
 
 // The todo page's link rows, each its kind's shared display:
 // the provider's `ProviderCard` with its call and
@@ -99,6 +100,13 @@ describe("the todo page's links", () => {
     // A reader has no Remove and no Link to box.
     expect(document.querySelector("[data-todo-link-remove]")).toBeNull();
     expect(document.querySelector("[data-link-to-box]")).toBeNull();
+  });
+
+  test("a medication stopped on an unknown day says so", async () => {
+    await open(LINKED.id, [LARK, metformin({ status: "completed", stoppedOn: null }), LINKED]);
+    await expect
+      .poll(() => row("medication")?.querySelector("[data-link-stopped]")?.textContent)
+      .toBe(stoppedText({ status: "completed", stoppedOn: null, stopReason: null }));
   });
 
   test("a deleted provider and medication read Removed item, greyed; a cancelled appointment is struck through", async () => {

@@ -497,6 +497,24 @@ describe("add_medication", () => {
     ]);
   });
 
+  it("adds a completed one with no stop day, saying it's unknown, out of todays_doses", async () => {
+    const w = await world();
+    const token = await w.connect();
+    const added = await callTool(handler, token, "add_medication", {
+      name: "Amoxicillin",
+      type: "prescription",
+      status: "completed",
+      schedule: { type: "scheduled", slots: [{ medTime: "Morning" }] },
+    });
+    expect(added.isError).toBeFalsy();
+    expect(textOf(added)).toContain("Completed, date unknown");
+    const [stored] = await w.medications();
+    expect(stored).toMatchObject({ status: "completed", stoppedOn: null });
+
+    const today = await callTool(handler, token, "todays_doses");
+    expect(JSON.stringify(today.structuredContent)).not.toContain(added.structuredContent.medicationId);
+  });
+
   it("dates a current one's started entry the day it started", async () => {
     const w = await world();
     const token = await w.connect();

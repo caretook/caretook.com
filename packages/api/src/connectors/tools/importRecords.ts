@@ -27,11 +27,13 @@ import { defineTool, WRITE_ANNOTATIONS } from "../registry";
 import { addMedication } from "./addMedication";
 import { addProvider } from "./addProvider";
 import { addCarePeriod } from "./carePeriods";
+import { addLabResults } from "./labResults";
 import { addMedTime } from "./medTimes";
+import { nutritionRecord } from "./nutrition";
 import { addOutsideContact } from "./outsideContacts";
 import { addAllergy } from "./profileWrites";
 import { asMember, eq } from "./shared";
-import { addCondition, addEvent, addNote, addTodo, logSymptom, logVitals } from "./writes";
+import { addCondition, addEvent, addNote, addTodo, logDose, logSymptom, logVitals } from "./writes";
 
 // import_records: many records of mixed kinds in one call, each under the
 // assistant's own id for it (its external id). Each record is checked
@@ -106,6 +108,8 @@ const KINDS = {
   },
   vitals: { tool: logVitals, idOf: firstEntryId, via: true, dated: true, live: liveEntries },
   symptom: { tool: logSymptom, idOf: firstEntryId, via: true, dated: true, live: liveEntries },
+  labResults: { tool: addLabResults, idOf: firstEntryId, via: true, dated: true, live: liveEntries },
+  dose: { tool: logDose, idOf: firstEntryId, via: true, dated: true, live: liveEntries },
   carePeriod: {
     tool: addCarePeriod,
     idOf: idIn("period"),
@@ -130,6 +134,7 @@ const KINDS = {
       return ids.filter((id) => stored.has(id));
     },
   },
+  nutrition: { tool: nutritionRecord, idOf: firstEntryId, via: true, dated: true, live: liveEntries },
 } satisfies Partial<Record<ConnectorImportKind, ImportKind>>;
 
 type Kind = keyof typeof KINDS;
@@ -226,7 +231,7 @@ const undatedOf = (answers: ConnectorImportAnswer[], items: Item[]) =>
 export const importRecords = defineTool({
   name: "import_records",
   title: "Import records",
-  description: `Add up to ${IMPORT_RECORDS_MAX} records in one call, of mixed kinds: ${IMPORT_KINDS.map((k) => `${k} (as ${KINDS[k].tool.name})`).join(", ")}. Use it to move a care document or a list into Caretook. Each record has its kind, your own externalId for it and that tool's arguments, checked and added exactly as that tool would. A record whose externalId (of its kind) this care group already has is not added again: it answers "already there" with the record's id, so running the same import again, after a stop or to be sure, adds nothing twice. Each record gets its own answer, one line each, in order: added (with its id), already there (with its id), or refused with the reasons; a refused one doesn't stop the rest, so fix and send only those. Ask the member before calling.`,
+  description: `Add up to ${IMPORT_RECORDS_MAX} records in one call, of mixed kinds: ${IMPORT_KINDS.map((k) => `${k} (as ${KINDS[k].tool.name})`).join(", ")}. Use it to move a care document or a list into Caretook. Import in this order, since records link by the ids earlier calls answer with: providers (practices first), med times, conditions, medications, then everything else. Give the date the source has. If it has none, leave it out and never guess: a timeline entry is then dated today and listed in the answer, so the member can check it, and a stopped medication's stop date stays unknown. An event needs a date. Each record has its kind, your own externalId for it and that tool's arguments, checked and added exactly as that tool would. A record whose externalId (of its kind) this care group already has is not added again: it answers "already there" with the record's id, so running the same import again, after a stop or to be sure, adds nothing twice. Each record gets its own answer, one line each, in order: added (with its id), already there (with its id), or refused with the reasons; a refused one doesn't stop the rest, so fix and send only those. Ask the member before calling.`,
   scope: "readWrite",
   input: z.object({
     records: z
@@ -255,7 +260,7 @@ export const importRecords = defineTool({
         }
         const id = kind.idOf(out.structured);
         if (typeof id !== "string") throw new Error(`${kind.tool.name} answered without the record's id`);
-        // add_provider and add_medication answer their duplicate instead of adding.
+        // add_provider, add_medication and log_dose answer the one already there instead of adding.
         return { id, alreadyThere: out.structured.alreadyThere === true };
       },
       isLive: (txCtx, kind, ids) =>

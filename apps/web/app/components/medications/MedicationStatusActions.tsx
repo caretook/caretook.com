@@ -42,7 +42,8 @@ const deviceZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
  * deleting ask first (Delete with a big warning: it erases its history's
  * wording for everyone, and its Undo is this device's only, until a reload);
  * Discontinue asks why (required), with an optional note
- * and the day it stopped (today in the recipient's zone unless changed);
+ * and the day it stopped (both stops: today in the recipient's zone unless
+ * changed, or cleared when nobody knows it);
  * Restart goes ahead. Each posts to the route it's on (its clientAction
  * makes the device write, `statusRequestFromForm`), `onSubmit` hears of
  * each one as it's sent, `onDone` of each write that went through and
@@ -161,7 +162,7 @@ export function MedicationStatusActions({
   ];
 
   const stopDay = (label: string) => (
-    <Field label={label} kind="input" required>
+    <Field label={label} kind="input" help={t("status.stopDayHint")}>
       {(control) => (
         <input
           {...control}

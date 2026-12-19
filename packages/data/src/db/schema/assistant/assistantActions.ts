@@ -177,13 +177,32 @@ export type AssistantActionType = AssistantAction["type"];
 export type ActionOf<T extends AssistantActionType> = Extract<AssistantAction, { type: T }>;
 
 /**
- * What a note's or event's live document starts with: its text, and the
- * providers mentioned in it (`mentions`: all of the action's). With no text
- * it's empty and mentions none, since a mention would give it text. An event
- * mentions only those its text names as "@<label>"; a note, all of them.
+ * Lab results that have come back, as text: the values as the report gives
+ * them, with an optional title. Written like a note: the text is their live
+ * document, which mentions and links each provider. All day, they start at
+ * the start of their day in the recipient's zone. Carried out only on the
+ * server (`assistantActionService.run`), so they aren't one of quick entry's
+ * actions (`assistantActionZSchema`).
+ */
+export const addLabResultsActionZSchema = z.strictObject({
+  type: z.literal("addLabResults"),
+  title: optionalText(TIMELINE_LIMITS.title),
+  text: z.string().trim().min(1).max(TIMELINE_LIMITS.body),
+  occurredAt,
+  allDay: z.boolean().optional(),
+  providerIds: z.array(z.uuid()).max(20).default([]),
+});
+export type AddLabResultsAction = z.output<typeof addLabResultsActionZSchema>;
+
+/**
+ * What a note's, event's or lab results' live document starts with: its text,
+ * and the providers mentioned in it (`mentions`: all of the action's). With no
+ * text it's empty and mentions none, since a mention would give it text. An
+ * event mentions only those its text names as "@<label>"; a note and lab
+ * results, all of them.
  */
 export const actionDocument = (
-  action: ActionOf<"addNote" | "addEvent">,
+  action: ActionOf<"addNote" | "addEvent"> | AddLabResultsAction,
   mentions: readonly NoteMention[],
 ): { text: string | null; mentions: NoteMention[] } => {
   const text = action.text?.trim();
@@ -191,7 +210,7 @@ export const actionDocument = (
   return {
     text,
     mentions:
-      action.type === "addNote" ? [...mentions] : mentions.filter((m) => text.includes(`@${m.label}`)),
+      action.type === "addEvent" ? mentions.filter((m) => text.includes(`@${m.label}`)) : [...mentions],
   };
 };
 
@@ -265,10 +284,11 @@ export type EntryEditAction = z.output<typeof entryEditActionZSchema>;
 
 const conditionContent = recipientConditionContentZSchema.shape;
 
-/** A new, active condition: a name, optionally since when, a note and who diagnosed it. */
+/** A new condition: a name, active unless resolved, optionally since when, a note and who diagnosed it. */
 export const addConditionActionZSchema = z.strictObject({
   type: z.literal("addCondition"),
   name: conditionContent.name,
+  status: conditionContent.status,
   sinceYear: conditionContent.sinceYear,
   sinceMonth: conditionContent.sinceMonth,
   note: conditionContent.note,
