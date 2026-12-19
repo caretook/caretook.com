@@ -14,6 +14,8 @@ export const common = defineNamespace("common", {
     chooseDate: "Pick a date",
     clearFilter: "{{label}}: clear this filter",
     close: "Close",
+    // Saved with only part of a date typed (a month and no year).
+    dayUnfinished: "Finish the date, or clear it.",
     discard: "Discard",
     discardMessage: "What you changed here won't be saved.",
     discardTitle: "Discard changes?",

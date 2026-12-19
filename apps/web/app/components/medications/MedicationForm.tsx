@@ -13,7 +13,16 @@ import { medicationForm } from "@caretook/data/labels/medications";
 import { medicationType } from "@caretook/data/labels/medicationTypes";
 import { MEDICATION_FORMS, MEDICATION_LIMITS } from "@caretook/data/schema";
 import { NameField } from "~/components/medications";
-import { ChoiceGroup, Field, FormFooter, FormTabs, Message, revealField } from "~/components/ui";
+import {
+  ChoiceGroup,
+  DayField,
+  Field,
+  FormFooter,
+  FormTabs,
+  Message,
+  revealField,
+  unfinishedDay,
+} from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useGroup } from "~/lib/app-shell/group";
 import { useText } from "~/lib/i18n/useText";
@@ -71,25 +80,6 @@ const REFILLS_PATHS: readonly string[] = [
   FIELD.lastFilledOn,
   FIELD.quantity,
 ];
-
-/** A calendar day, posting `name` ("YYYY-MM-DD", or empty for none). */
-function DayField({
-  label,
-  name,
-  defaultValue,
-  issues,
-}: {
-  label: string;
-  name: (typeof FIELD)[keyof typeof FIELD];
-  defaultValue: string | null | undefined;
-  issues: FieldIssue[];
-}) {
-  return (
-    <Field label={label} error={issueFor(issues, name)} kind="input">
-      {(control) => <input {...control} type="date" name={name} defaultValue={defaultValue ?? ""} />}
-    </Field>
-  );
-}
 
 /**
  * Add or edit a medication. Posts to its route's clientAction, which
@@ -271,7 +261,7 @@ export function MedicationForm({
             label={t("form.startedOn")}
             name={FIELD.startedOn}
             defaultValue={medication ? medication.startedOn : today}
-            issues={issues}
+            error={issueFor(issues, FIELD.startedOn)}
           />
         </>
       )}
@@ -353,7 +343,7 @@ export function MedicationForm({
           label={t("form.lastFilled")}
           name={FIELD.lastFilledOn}
           defaultValue={medication?.lastFilledOn}
-          issues={issues}
+          error={issueFor(issues, FIELD.lastFilledOn)}
         />
         <TextField
           label={t("form.quantity")}
@@ -373,7 +363,9 @@ export function MedicationForm({
       ref={formRef}
       className="space-y-1"
       noValidate
-      onSubmit={submitOnce()}
+      onSubmit={submitOnce((e) => {
+        if (unfinishedDay(e.currentTarget)) e.preventDefault();
+      })}
       data-medication-form
     >
       <input type="hidden" name="intent" value={medication ? "update" : "create"} />

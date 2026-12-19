@@ -3,10 +3,11 @@ import type { GroupRole } from "../../../../../test/fixtures";
 import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import * as booklet from "../booklet/route";
-import { profile as profileText } from "@caretook/data/i18n";
+import { common, profile as profileText } from "@caretook/data/i18n";
 import { recipientDetails, fx, TEST_GROUP } from "../../../../../test/fixtures";
 import { found } from "../../../../../test/found";
 import { getByCss } from "../../../../../test/locators";
+import { textOf } from "~/lib/i18n/text";
 import {
   basicsLines,
   DETAILS,
@@ -339,6 +340,39 @@ describe("the Basics sheet", () => {
     await expect.element(getByCss("main [data-basic=pronouns]")).not.toBeInTheDocument();
     expect(device.calls.of("careGroup.updateRecipient")).toEqual([
       expect.objectContaining({ pronouns: null, primaryLanguage: "English" }),
+    ]);
+  });
+
+  test("a half-typed birthday is asked about, not sent as none: the date says so, takes focus and keeps the typed part; clearing it clears the error; finishing it saves", async () => {
+    const device = await openProfile({ url: sheetUrl("basics") });
+    await expect.element(field("dateOfBirth")).toHaveValue(JUNE.dateOfBirth);
+    const birthday = field("dateOfBirth").element() as HTMLInputElement;
+    const save = page.getByRole("button", { name: "Save" });
+    // Its month deleted.
+    birthday.focus();
+    await userEvent.keyboard("{Backspace}");
+    await userEvent.click(save);
+    await expect.poll(() => errorOf(birthday)).toBe(textOf(common)("kit.dayUnfinished"));
+    await expect.element(field("dateOfBirth")).toHaveFocus();
+    expect(birthday.validity.badInput).toBe(true);
+    await device.settle();
+    expect(device.calls.of("careGroup.updateRecipient")).toEqual([]);
+    // The rest deleted too: the browser sends no input event for it.
+    await userEvent.keyboard("{ArrowRight}{Backspace}{ArrowRight}{Backspace}");
+    await expect.poll(() => errorOf(birthday)).toBeFalsy();
+
+    // Only a month typed, then the day and year.
+    birthday.blur();
+    birthday.focus();
+    await userEvent.keyboard("03");
+    await userEvent.click(save);
+    await expect.poll(() => errorOf(birthday)).toBe(textOf(common)("kit.dayUnfinished"));
+    await userEvent.keyboard("{ArrowRight}021941");
+    await expect.poll(() => errorOf(birthday)).toBeFalsy();
+    await userEvent.click(save);
+    await expect.poll(device.location).toBe(PROFILE_URL);
+    expect(device.calls.of("careGroup.updateRecipient")).toEqual([
+      expect.objectContaining({ dateOfBirth: "1941-03-02" }),
     ]);
   });
 

@@ -16,6 +16,7 @@ export default {
       chooseDate: "Elegir una fecha",
       clearFilter: "{{label}}: quitar este filtro",
       close: "Cerrar",
+      dayUnfinished: "Completa la fecha o bórrala.",
       discard: "Descartar",
       discardMessage: "Lo que cambiaste aquí no se guardará.",
       discardTitle: "¿Descartar los cambios?",
