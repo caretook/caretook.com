@@ -399,7 +399,6 @@ export default {
       enterName: "Escribe un nombre",
       refillsNegative: "Los resurtidos restantes no pueden ser negativos",
       chooseType: "Elige un tipo",
-      stopDate: "Escribe la fecha en que se suspendió",
       stopBeforeStart: "No se puede suspender antes de empezar",
       stopReason: "Elige por qué se suspendió",
       choosePrescriber: "Elige un profesional clínico o un consultorio de este grupo de cuidado",

@@ -520,12 +520,12 @@ describe("add_medication", () => {
     );
   });
 
-  it("refuses a past one without its stop day or a discontinued one without a reason, writing nothing", async () => {
+  it("refuses a past one that stopped before it started or a discontinued one without a reason, writing nothing", async () => {
     const w = await world();
     const token = await w.connect();
     const base = { name: "Sertraline", type: "prescription", schedule: { type: "asNeeded" } };
     for (const [extra, path] of [
-      [{ status: "completed" }, "stoppedOn"],
+      [{ status: "completed", startedOn: "2025-05-02", stoppedOn: "2025-05-01" }, "stoppedOn"],
       [{ status: "discontinued", stoppedOn: "2025-05-01" }, "stopReason"],
     ] as const) {
       const refused = await callTool(handler, token, "add_medication", { ...base, ...extra });

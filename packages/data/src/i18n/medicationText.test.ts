@@ -89,7 +89,7 @@ describe("medications, in English and Spanish", () => {
     expect(m.stoppedText(stopped, undefined, SPANISH)).toBe("Suspendido el 2 nov 2026 · Efectos secundarios");
     expect(
       both((w) => m.stoppedText({ ...stopped, stoppedOn: null, stopReason: null }, undefined, w)),
-    ).toEqual(["Discontinued", "Suspendido"]);
+    ).toEqual(["Discontinued, date unknown", "Suspendido, fecha desconocida"]);
   });
 
   it("read a change", () => {
