@@ -95,7 +95,8 @@ export type DatabaseAnswer =
   | { state: "asked"; at: number }
   | { state: "answered"; tookMs: number; waiting: number };
 
-export type WorkerState = "none" | "installing" | "waiting" | "active";
+/** `failed`: the browser refused to say. */
+export type WorkerState = "none" | "installing" | "waiting" | "active" | "failed";
 
 /** A registration's state; one installing (its files downloading) counts before the one it replaces. */
 export const workerState = (
@@ -144,6 +145,9 @@ const databaseWords = (now: number, database: DatabaseAnswer) => {
   }
 };
 
+const workerWords = (worker: WorkerState | null) =>
+  worker === null ? "not known yet" : worker === "failed" ? "couldn't be read" : worker;
+
 /** The line's text at `now` (`performance.now()`, so since the page opened). */
 export const timingsLine = (now: number, facts: TimingFacts): string =>
   [
@@ -151,5 +155,5 @@ export const timingsLine = (now: number, facts: TimingFacts): string =>
     `Stream: ${streamWords(now, facts.stream)}`,
     `Sync: ${facts.connected === null ? "not started" : facts.connected ? "connected" : "not connected"}`,
     `Database: ${databaseWords(now, facts.database)}`,
-    `Service worker: ${facts.worker ?? "not known yet"}`,
+    `Service worker: ${workerWords(facts.worker)}`,
   ].join(" · ");

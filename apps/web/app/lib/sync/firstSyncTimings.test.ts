@@ -133,4 +133,9 @@ describe("timingsLine", () => {
     for (const worker of states.map(workerState))
       expect(timingsLine(12_000, { ...facts, worker })).toContain(`Service worker: ${worker}`);
   });
+
+  it("tells a service worker that couldn't be read from one not known yet", () => {
+    expect(timingsLine(12_000, { ...facts, worker: "failed" })).toContain("Service worker: couldn't be read");
+    expect(timingsLine(12_000, facts)).toContain("Service worker: not known yet");
+  });
 });
