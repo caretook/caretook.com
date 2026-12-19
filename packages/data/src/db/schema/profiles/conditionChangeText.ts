@@ -33,9 +33,11 @@ const fieldValue = (
   const value =
     field === "since"
       ? conditionSinceWords(summary?.sinceYear, summary?.sinceMonth, words)
-      : field === "managedBy"
-        ? summary?.managedBy?.join(", ")
-        : summary?.[field]?.trim();
+      : field === "end"
+        ? conditionSinceWords(summary?.endYear, summary?.endMonth, words)
+        : field === "managedBy"
+          ? summary?.managedBy?.join(", ")
+          : summary?.[field]?.trim();
   return value || words.of(conditionText)(`none.${field}`);
 };
 
@@ -55,11 +57,13 @@ export const conditionChangeText = (
   if (details.change === "added") {
     const after = details.after ?? {};
     const date = conditionSinceWords(after.sinceYear, after.sinceMonth, words);
+    const end = conditionSinceWords(after.endYear, after.endMonth, words);
     const name = after.diagnosedBy?.trim();
     const names = after.managedBy?.join(", ");
     const line = [
       after.status === "resolved" && t("set.resolved"),
       date && t("set.since", { date }),
+      end && t("set.end", { date: end }),
       after.note?.trim(),
       name && t("set.diagnosedBy", { name }),
       names && t("set.managedBy", { names }),
