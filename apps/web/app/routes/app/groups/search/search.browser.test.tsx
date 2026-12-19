@@ -1,4 +1,5 @@
 import type { DeviceOptions, DeviceRoute } from "../../../../../test/device";
+import { plainInputFontSize } from "../../../../../test/inputProbe";
 import type { Fixture } from "../../../../../test/fixtures";
 
 import { useNavigate, useParams } from "react-router";
@@ -253,6 +254,11 @@ describe("results", () => {
     expect(stopped.hasAttribute("data-stopped")).toBe(true);
     expect(stopped.querySelector("[data-marker]")?.textContent).toBe(STATUS_LABELS.discontinued);
 
+    // A strength searched with its unit and a plain space is marked in the name, which keeps them together.
+    await searchFor('"500 mg"');
+    const strength = result("medication", metformin.id)!.querySelector("[data-medication-name] mark");
+    expect(strength?.textContent).toBe("500\u00a0mg");
+
     // A writer's symptom opens its edit sheet, and closing it comes back.
     await searchFor("knee");
     const row = result("entry", knee.id)!;
@@ -386,7 +392,7 @@ describe("within a care period", () => {
     // The field is as tall as the button, and level with it, its text not shrunk.
     const outer = box.closest(".input")!.getBoundingClientRect();
     expect([outer.height, outer.top]).toEqual([button.height, button.top]);
-    expect(getComputedStyle(box).fontSize).toBe("14px");
+    expect(getComputedStyle(box).fontSize).toBe(plainInputFontSize());
     expect(field()).toBe(box);
     expect(document.activeElement).toBe(box);
     expect(box.value).toBe("ankle");

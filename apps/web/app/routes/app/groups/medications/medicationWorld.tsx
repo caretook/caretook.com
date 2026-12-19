@@ -279,10 +279,11 @@ export const listNames = (label: string) =>
 
 /** One field of a list row (`summary`, `reason`, `stopped`), by the start of its name. */
 export const rowText = (name: string, field: string) =>
-  [...document.querySelectorAll<HTMLElement>("main li[data-medication-id]")]
-    .find((li) => plain(li.querySelector("[data-medication-name]"))?.startsWith(name))
-    ?.querySelector(`[data-medication-${field}]`)
-    ?.textContent?.trim() ?? null;
+  plain(
+    [...document.querySelectorAll<HTMLElement>("main li[data-medication-id]")]
+      .find((li) => plain(li.querySelector("[data-medication-name]"))?.startsWith(name))
+      ?.querySelector(`[data-medication-${field}]`),
+  ) ?? null;
 
 export const NOTES = () => document.querySelector<HTMLElement>("main .ProseMirror");
 

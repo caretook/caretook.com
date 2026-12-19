@@ -33,6 +33,7 @@ import {
   times,
   openAddMedication,
   pageAction,
+  plain,
 } from "./medicationWorld";
 import { pickTime } from "../../../../../test/timeSelect";
 
@@ -147,9 +148,7 @@ describe("a schedule by passes", () => {
     );
     await expect
       .poll(() =>
-        document
-          .querySelector<HTMLElement>(`main li[data-medication-id="${id}"] [data-medication-summary]`)
-          ?.textContent?.trim(),
+        plain(document.querySelector(`main li[data-medication-id="${id}"] [data-medication-summary]`)),
       )
       .toBe(`25 mg · ${BY_PASS}`);
   });

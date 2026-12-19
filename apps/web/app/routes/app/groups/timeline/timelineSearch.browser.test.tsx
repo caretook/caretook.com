@@ -1,4 +1,5 @@
 import type { DeviceOptions } from "../../../../../test/device";
+import { plainInputFontSize } from "../../../../../test/inputProbe";
 import type { Fixture } from "../../../../../test/fixtures";
 
 import { afterEach, describe, expect, test } from "vitest";
@@ -143,7 +144,7 @@ describe("searching the timeline", () => {
     // It's as tall as the Filter button, and level with it, its text not shrunk.
     const outer = box.closest(".input")!.getBoundingClientRect();
     expect([outer.height, outer.top]).toEqual([f.height, f.top]);
-    expect(getComputedStyle(box).fontSize).toBe("14px");
+    expect(getComputedStyle(box).fontSize).toBe(plainInputFontSize());
   });
 
   test("a reload keeps the search with the kind filter, shown in the field; the empty state names it; emptying the field clears only the search", async () => {
