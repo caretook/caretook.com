@@ -203,6 +203,61 @@ describe("add_medication", () => {
     expect(await w.medications()).toHaveLength(0);
   });
 
+  it("adds one with an unknown schedule: never due, a dose of it on its own, changed to set times and back", async () => {
+    const w = await world();
+    const token = await w.connect();
+    const added = await callTool(handler, token, "add_medication", {
+      name: "Famotidine",
+      type: "otc",
+      schedule: { type: "unknown" },
+    });
+    expect(added.isError).toBeFalsy();
+    expect(added.structuredContent.schedule).toBe("Schedule unknown");
+    const medicationId = added.structuredContent.medicationId as string;
+
+    const listed = await callTool(handler, token, "list_medications");
+    expect(listed.structuredContent.medications).toMatchObject([
+      { id: medicationId, schedule: "Schedule unknown", asNeeded: false },
+    ]);
+    for (const tool of ["todays_doses", "dose_schedule"]) {
+      const plan = await callTool(handler, token, tool);
+      expect(plan.isError).toBeFalsy();
+      expect(JSON.stringify(plan.structuredContent)).not.toContain(medicationId);
+    }
+
+    const dose = { medicationId, status: "given" };
+    const first = await callTool(handler, token, "log_dose", dose);
+    const second = await callTool(handler, token, "log_dose", dose);
+    expect([first.isError, second.isError]).toEqual([undefined, undefined]);
+    const idsOf = (answer: typeof first) => (answer.structuredContent as { entryIds: string[] }).entryIds;
+    expect(idsOf(second)).not.toEqual(idsOf(first));
+    const timeline = await callTool(handler, token, "list_timeline", { kinds: ["dose"] });
+    const doses = timeline.structuredContent.entries as { details: Record<string, unknown> }[];
+    expect(doses).toHaveLength(2);
+    for (const { details } of doses) {
+      expect(details.passId).toBeUndefined();
+      expect(details.scheduledFor).toBeUndefined();
+    }
+
+    for (const schedule of [{ type: "scheduled", slots: [{ time: "08:00" }] }, { type: "unknown" }]) {
+      const changed = await callTool(handler, token, "update_medication", { medicationId, schedule });
+      expect(changed.isError).toBeFalsy();
+      const [stored] = await w.medications();
+      expect(stored?.schedule).toEqual(schedule);
+    }
+
+    const imported = await callTool(handler, token, "import_records", {
+      records: [
+        { kind: "medication", externalId: "1", name: "Examplol", type: "otc", schedule: { type: "unknown" } },
+      ],
+    });
+    expect(imported.structuredContent.records).toMatchObject([{ outcome: "added" }]);
+    expect((await w.medications()).map((m) => m.schedule)).toEqual([
+      { type: "unknown" },
+      { type: "unknown" },
+    ]);
+  });
+
   it("adds one every 4 hours from the due time, listed with its text and due in todays_doses", async () => {
     const w = await world();
     const token = await w.connect();

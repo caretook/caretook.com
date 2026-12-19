@@ -82,6 +82,14 @@ const loadDue = async (ctx: ToolContext, timeZone: string) => {
   });
   if (isError(lastAnswers)) return lastAnswers;
 
+  // By the stored schedule, not the one its med time gives it: what the write reads.
+  const slotless = new Set(
+    meds.data.flatMap((m) => {
+      const type = normalizeSchedule(m.schedule)?.type;
+      return type === "asNeeded" || type === "unknown" ? [m.id] : [];
+    }),
+  );
+
   const input: DueDosesInput = {
     medications,
     passes: passes.data,
@@ -91,7 +99,7 @@ const loadDue = async (ctx: ToolContext, timeZone: string) => {
     now: ctx.now,
     timeZone,
   };
-  return { due: dueDoses(input), input };
+  return { due: dueDoses(input), input, slotless };
 };
 
 /**
@@ -134,7 +142,9 @@ const slotWrittenFor = (
  * days the due doses cover) is checked; read before the dose is saved. A
  * dose that names no slot is checked as the slot it will be written against,
  * so one between a given slot and an open one warns when it's recorded
- * against the given one.
+ * against the given one. A medication as needed or unknown now is written
+ * with no slot, so none of its slots was "already given", on a day before
+ * that change too.
  */
 export const doseWarningNotices = async (
   ctx: ToolContext,
@@ -148,7 +158,10 @@ export const doseWarningNotices = async (
   if (isError(loaded)) return loaded;
   const slot = planned.passId || planned.scheduledFor ? null : slotWrittenFor(loaded, planned, at);
   const named = slot ? { ...planned, passId: slot.passId, scheduledFor: slot.time } : planned;
-  return doseWarnings(loaded.due, named, ctx.now).map((w) => doseWarningText(w, timeZone));
+  const noSlot = loaded.slotless.has(planned.medicationId);
+  return doseWarnings(loaded.due, named, ctx.now)
+    .filter((w) => !(noSlot && w.type === "alreadyGiven"))
+    .map((w) => doseWarningText(w, timeZone));
 };
 
 /**
