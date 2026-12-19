@@ -21,6 +21,8 @@ export function VitalField({
   stored,
   units,
   error,
+  label: ownLabel,
+  labelHidden,
 }: {
   /** The reading's type, which names the field. */
   type: VitalType;
@@ -30,10 +32,15 @@ export function VitalField({
   stored: unknown;
   units: UnitChoices;
   error?: string;
+  /** Used in place of the field's own label. */
+  label?: string;
+  /** Keeps the label for screen readers, when the heading already shows it. */
+  labelHidden?: boolean;
 }) {
   const t = useText(timelineForms);
   const words = useWords();
-  const label = labelWords({ vitalField }, `${type}_${field.key}` as keyof typeof vitalField, words);
+  const label =
+    ownLabel ?? labelWords({ vitalField }, `${type}_${field.key}` as keyof typeof vitalField, words);
   const [unusual, setUnusual] = useState(false);
   const shown = inputValue(field, stored, units);
 
@@ -57,6 +64,7 @@ export function VitalField({
   return (
     <Field
       label={label}
+      labelHidden={labelHidden}
       required={!field.optional}
       error={error}
       warning={unusual ? t("vital.unusual") : undefined}

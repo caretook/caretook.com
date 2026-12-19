@@ -164,6 +164,7 @@ export default {
       completedOn: "Se terminó el",
       stoppedOn: "Se suspendió el",
       stopDayHint: "Déjalo vacío si no sabes la fecha.",
+      stopDayUnfinished: "Completa la fecha o bórrala.",
       restart: "Reanudar",
       delete: "Eliminar",
       deleteLong: "Eliminar medicamento",

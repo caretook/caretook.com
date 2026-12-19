@@ -571,6 +571,12 @@ const stopDay = () => {
   const help = document.getElementById(input?.getAttribute("aria-describedby") ?? "");
   return { value: input?.value, help: help?.textContent === textOf(medications)("status.stopDayHint") };
 };
+/** The open stop dialog's date field's error, if it has one. */
+const stopDayError = () => {
+  const ids = OPEN_DIALOG()?.querySelector('input[name="stoppedOn"]')?.getAttribute("aria-describedby");
+  const id = ids?.split(" ").find((x) => x.endsWith("-error"));
+  return id ? (document.getElementById(id)?.textContent?.trim() ?? null) : null;
+};
 
 describe("the status actions", () => {
   test("Discontinue marks only the reason required (B-801), with today filled in, and needs a reason; with one and a note the page says so, its entry tops the history, and the list moves it down", async () => {
@@ -672,6 +678,53 @@ describe("the status actions", () => {
       .poll(() => document.querySelector("[data-medication-stopped]")?.textContent)
       .toBe(stoppedText({ status: "completed", stoppedOn: null, stopReason: null }));
     expect(await medication(device, LOSARTAN.id)).toMatchObject({ status: "completed", stopped_on: null });
+  });
+
+  test("a half-typed stop date is asked for, not stored as unknown, in both stop dialogs: the date says so, takes focus and keeps the typed part; clearing or finishing it clears the error", async () => {
+    const device = await open(medicationUrl(LOSARTAN.id));
+    const input = () =>
+      found(() => OPEN_DIALOG()?.querySelector<HTMLInputElement>('input[name="stoppedOn"]'));
+    const refused = async (action: string) => {
+      await userEvent.click(await found(() => dialogButton(action)));
+      await expect.poll(() => stopDayError()).toBe(textOf(medications)("status.stopDayUnfinished"));
+      const date = await input();
+      expect(document.activeElement).toBe(date);
+      expect(date.validity.badInput).toBe(true);
+      await device.settle();
+      expect(await medication(device, LOSARTAN.id)).toMatchObject({ status: "current" });
+    };
+
+    // Today with its month deleted.
+    await pageAction(TITLE, "Discontinue…");
+    await waitUntil(() => !!OPEN_DIALOG()?.querySelector("[data-discontinue-form]"), "the dialog");
+    await userEvent.click(
+      await found(() =>
+        OPEN_DIALOG()?.querySelector<HTMLInputElement>('input[name="stopReason"][value="sideEffects"]'),
+      ),
+    );
+    (await input()).focus();
+    await userEvent.keyboard("{Backspace}");
+    await refused("Discontinue");
+    // The rest deleted too: the browser sends no input event for it.
+    await userEvent.keyboard("{ArrowRight}{Backspace}{ArrowRight}{Backspace}");
+    await expect.poll(() => stopDayError()).toBe(null);
+    await userEvent.click(await found(() => dialogButton("Cancel")));
+    await waitUntil(() => !OPEN_DIALOG(), "the dialog to close");
+
+    // Only a month typed, then the day and year.
+    await pageAction(TITLE, "Mark completed");
+    await userEvent.clear(await input());
+    (await input()).focus();
+    await userEvent.keyboard("06");
+    await refused("Mark completed");
+    await userEvent.keyboard("{ArrowRight}082027");
+    await expect.poll(() => stopDayError()).toBe(null);
+    await userEvent.click(await found(() => dialogButton("Mark completed")));
+    await expect.poll(badge).toBe(STATUS_LABELS.completed);
+    expect(await medication(device, LOSARTAN.id)).toMatchObject({
+      status: "completed",
+      stopped_on: "2027-06-08",
+    });
   });
 });
 
