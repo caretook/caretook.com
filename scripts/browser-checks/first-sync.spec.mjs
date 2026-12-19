@@ -13,11 +13,15 @@
 // 4. Same, signing in to a deep link (the timeline): the syncing state, not a 404.
 // 5. Same, deep-linking to another group route (group settings' Members): the
 //    group route shows the syncing state for every screen in the group, then the page.
+// 6. A first launch already signed in (a home-screen app taking Safari's session): a
+//    second device gets only the first one's cookies, so no localStorage, service
+//    worker or local database, and opens /app as an iPhone: never sign-in, and
+//    synced by the time its timeline shows. It guards that order of things only.
 //
-// Times are from pressing "Sign in". Each slow run is a new device (a new
-// context: its own PowerSync database and shared worker).
+// Times are from pressing "Sign in", and in 6 from the page starting to load. Each
+// slow run is a new device (a new context: its own PowerSync database and shared worker).
 import { readFileSync } from "node:fs";
-import { PASSWORD, expect, psql, test } from "./fixtures.mjs";
+import { BASE, PASSWORD, expect, psql, randomIp, signIn, test } from "./fixtures.mjs";
 
 // PowerSync's URL as the app sees it (apps/web/.env), so the proxy knows which traffic to hold.
 const webEnv = (() => {
@@ -33,12 +37,23 @@ const PS_URL =
   "http://localhost:8080";
 const PS_PORT = String(new URL(PS_URL).port || 80);
 const HOLD_MS = Number(process.env.HOLD_MS ?? 4000);
+const IPHONE_UA =
+  "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1";
 
-// Records, from the moment it's installed, when each milestone first happens.
+// Records, from the moment it's installed, when each milestone first happens. It can
+// run as an init script, before the body exists.
 const RECORDER = `(() => {
   const t0 = performance.now(); const m = (window.__m = { seenPending: false, seenNoGroup: false, seen404: false });
+  let asking = false, askedAt = -Infinity;
   const tick = () => {
     const t = Math.round(performance.now() - t0);
+    if (m.worker == null && !asking && t - askedAt >= 100 && navigator.serviceWorker) {
+      asking = true; askedAt = t;
+      navigator.serviceWorker.getRegistration()
+        .then((r) => { if (r) m.worker = Math.round(performance.now() - t0); })
+        .catch(() => {})
+        .finally(() => { asking = false; });
+    }
     const text = document.body?.innerText ?? "";
     if (window.caretookSync && m.dbOpen == null) m.dbOpen = t;
     if (window.caretookSync?.powersync.currentStatus.hasSynced && m.hasSynced == null) m.hasSynced = t;
@@ -73,6 +88,11 @@ async function signInTimed(page, { redirectTo, hold, proxy, ready = READY.timeli
     setTimeout(() => proxy.release(), HOLD_MS);
   }
   await page.locator('form button[type="submit"]').click();
+  return waitForFirstRow(page);
+}
+
+/** Waits for the recorder's first row, saying where the page stuck if it never comes. */
+async function waitForFirstRow(page) {
   try {
     await expect
       .poll(async () => (await milestones(page)).firstRow != null, { timeout: 30_000, intervals: [100] })
@@ -190,3 +210,46 @@ for (const deepLink of [null, "timeline", "settings/members"]) {
     console.log("errors:", errors);
   });
 }
+
+test("a first launch already signed in", async ({ device }) => {
+  const safari = await device("safari");
+  await signIn(safari.page, "caretaker@example.com");
+
+  const app = await device("home-screen", { userAgent: IPHONE_UA, isMobile: true, hasTouch: true });
+  const { context, page, errors } = app;
+  // Without a shared worker, the sync stream would carry the fixture's x-forwarded-for,
+  // which PowerSync's CORS preflight refuses. So only the app's origin gets it: the
+  // server refuses a rate-limited call with no client IP.
+  await context.setExtraHTTPHeaders({});
+  const ip = randomIp();
+  await context.route(`${BASE}/**`, (route) =>
+    route.continue({ headers: { ...route.request().headers(), "x-forwarded-for": ip } }),
+  );
+  await context.addCookies(await safari.context.cookies());
+  expect((await context.storageState()).origins, "no localStorage").toEqual([]);
+  expect(context.serviceWorkers(), "no service worker").toEqual([]);
+  await context.addInitScript(RECORDER);
+  const paths = [];
+  page.on("framenavigated", (frame) => {
+    if (frame === page.mainFrame()) paths.push(new URL(frame.url()).pathname);
+  });
+  await page.goto("/app");
+  const m = await waitForFirstRow(page);
+  // The service worker may come after the first row: wait for it, so its time is logged.
+  await expect.poll(async () => (await milestones(page)).worker ?? null, { timeout: 30_000 }).not.toBeNull();
+  console.log("signed-in first launch:", JSON.stringify({ ...m, worker: (await milestones(page)).worker }));
+
+  await test.step("it never shows sign-in and ends on the timeline", () => {
+    expect(paths).not.toContain("/sign-in");
+    expect(new URL(page.url()).pathname).toMatch(/\/timeline$/);
+  });
+  await test.step("it has synced by the time the timeline shows", () => {
+    expect(m.hasSynced, "hasSynced").toBeDefined();
+    expect(m.hasSynced).toBeLessThanOrEqual(m.firstRow);
+  });
+  await test.step("it never says 'not in a care group' or 'Not found'", () => {
+    expect(m.seenNoGroup).toBe(false);
+    expect(m.seen404).toBe(false);
+  });
+  console.log("errors:", errors);
+});
