@@ -167,6 +167,18 @@ describe("Bristol boxes", () => {
     ).toEqual([{ bristol: saved }]);
   });
 
+  test("the ? sits beside its label, nearer it than the row's far edge", async () => {
+    await open();
+    const help = page.getByRole("button", { name: "About the Bristol scale" });
+    await expect.element(help).toBeVisible();
+    const named = document.querySelector('[data-layout="seven"]')!.getAttribute("aria-labelledby")!;
+    const label = document.getElementById(named)!;
+    const mark = help.element().getBoundingClientRect();
+    const gap = mark.left - label.getBoundingClientRect().right;
+    expect(gap).toBeGreaterThanOrEqual(0);
+    expect(gap).toBeLessThan(label.parentElement!.getBoundingClientRect().right - mark.right);
+  });
+
   test.each([420, 320])("at %ipx one row of seven, and the ? unfolds the scale in place", async (width) => {
     await open(width);
     await expect.element(radio(/^Type 7:/)).toBeInTheDocument();
@@ -178,13 +190,6 @@ describe("Bristol boxes", () => {
     expect(panel.scrollWidth).toBeLessThanOrEqual(panel.clientWidth);
 
     const help = page.getByRole("button", { name: "About the Bristol scale" });
-    const named = document.querySelector('[data-layout="seven"]')!.getAttribute("aria-labelledby")!;
-    // The ? sits beside the label: nearer it than the row's far edge.
-    const label = document.getElementById(named)!;
-    const mark = help.element().getBoundingClientRect();
-    const gap = mark.left - label.getBoundingClientRect().right;
-    expect(gap).toBeGreaterThanOrEqual(0);
-    expect(gap).toBeLessThan(label.parentElement!.getBoundingClientRect().right - mark.right);
     /** Where the boxes sit under the ?, whatever the sheet itself does. */
     const offset = () => boxes()[0]!.top - help.element().getBoundingClientRect().top;
     const before = offset();
