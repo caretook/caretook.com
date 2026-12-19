@@ -418,6 +418,9 @@ export const issuesForSlotRows = (issues: FieldIssue[], slotRows: SlotRow[]): Fi
     return { ...issue, path: `schedule.times.${row.time}${amount ? ".amount" : ""}` };
   });
 
+/** The message on the field at `path`, if it has one. */
+export const issueFor = (issues: FieldIssue[], path: string) => issues.find((i) => i.path === path)?.message;
+
 /** The fields the form shows issues on; an issue on anything else is shown above the buttons. */
 const SHOWN = new Set([
   "name",

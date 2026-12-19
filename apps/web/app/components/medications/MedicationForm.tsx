@@ -28,12 +28,10 @@ import { useWords } from "~/lib/i18n/useWords";
 import { CONDITION_IDS_PATH } from "~/lib/profiles/medicationConditions.sync";
 import { ConditionsField } from "./ConditionsField";
 import { useSaveOnce } from "~/lib/core/useSaveOnce";
-import { FIELD, isFieldIssue } from "~/lib/medications/medicationFormData";
+import { FIELD, isFieldIssue, issueFor } from "~/lib/medications/medicationFormData";
 import { ProviderPickerField } from "./ProviderPickerField";
 import { ScheduleFields } from "./ScheduleFields";
 import { MEDICATION_TYPES } from "@caretook/data/domain";
-
-const issueFor = (issues: FieldIssue[], path: string) => issues.find((i) => i.path === path)?.message;
 
 /** A one-line text field, posting `name`. */
 function TextField({

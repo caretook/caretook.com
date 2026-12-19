@@ -516,7 +516,7 @@ describe("a named time", () => {
     expect((await found(() => passBox(noon.id))).checked).toBe(false);
   });
 
-  test("a name the group has, and a ninth med time, are refused on Name, which takes focus; nothing is saved, the rest stays typed, and the box stays while it's cleared", async () => {
+  test("a name the group has, and a ninth med time, are refused on Name, which takes focus; nothing is saved, the rest stays typed, and the box stays while it's cleared but not for a row added after it", async () => {
     const device = await openSeven();
     await startAdding();
     await addTime("12:00");
@@ -546,6 +546,11 @@ describe("a named time", () => {
 
     await userEvent.fill(await found(() => nameBoxes()[0]), "");
     expect(document.activeElement).toBe(nameBoxes()[0]);
+    // A row added in a removed one's place has no box in the full group.
+    await userEvent.click(await found(() => FORM()?.querySelector("[data-time-line] button")));
+    await expect.poll(() => times().length).toBe(0);
+    await addTime("12:00");
+    expect(nameBoxes()).toHaveLength(0);
   });
 
   test("with seven med times, naming one row takes the Name box from the other, whose own time and amount still save", async () => {

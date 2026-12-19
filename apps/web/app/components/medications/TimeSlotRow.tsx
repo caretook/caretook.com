@@ -6,9 +6,7 @@ import { medications } from "@caretook/data/i18n";
 import { MEDICATION_LIMITS, MEDICATION_PASS_LIMITS } from "@caretook/data/schema";
 import { Field, IconButton, TimeSelect } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
-import { FIELD } from "~/lib/medications/medicationFormData";
-
-const issueFor = (issues: FieldIssue[], path: string) => issues.find((i) => i.path === path)?.message;
+import { FIELD, issueFor } from "~/lib/medications/medicationFormData";
 
 /**
  * One added time in the Times list (`SetTimesFields`): its hour and minute,
