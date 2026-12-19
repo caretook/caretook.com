@@ -19,6 +19,7 @@ import { Badge, Button, EmptyState, List, ListRow, Menu, Message, SEPARATOR } fr
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useGroup } from "~/lib/app-shell/group";
 import { sectionAccent } from "~/lib/app-shell/sectionAccents";
+import { keepUnits } from "~/lib/core/keepUnits";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { useMedicationLinkState } from "~/lib/medications/medicationOrigin";
@@ -185,7 +186,7 @@ function PassRow({
                   comma={i < medications.length - 1}
                   data-pass-medication={m.id}
                 >
-                  {medicationTitle(m)}
+                  {keepUnits(medicationTitle(m))}
                 </RecordLink>{" "}
               </li>
             ))}

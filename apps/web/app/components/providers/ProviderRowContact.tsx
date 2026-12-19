@@ -1,6 +1,7 @@
 import type { ContactDetail } from "~/lib/providers/contactActions";
 import type { LocalProvider } from "~/lib/providers/providers.sync";
 
+import { GHOST_BG } from "~/components/ui";
 import { ACTION_ICONS, actionLinkProps } from "./ContactActions";
 import { useWords } from "~/lib/i18n/useWords";
 import { rowContact } from "~/lib/providers/contactActions";
@@ -28,7 +29,7 @@ export function ProviderRowContact({ provider, past }: { provider: LocalProvider
             href={email.href}
             aria-label={email.label}
             title={email.label}
-            className="rounded-field hover:bg-base-200 relative z-10 inline-flex size-11 items-center justify-center"
+            className={`rounded-field relative z-10 inline-flex size-11 items-center justify-center ${GHOST_BG}`}
             data-action="email"
           >
             <ACTION_ICONS.email className="size-3.5 shrink-0 opacity-70" aria-hidden="true" />
