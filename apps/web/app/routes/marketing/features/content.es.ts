@@ -254,7 +254,7 @@ export const contentEs = {
           ],
           image: {
             name: "profile",
-            alt: "El perfil de Grandma Edie: su nombre, cumpleaños y edad, tipo de sangre, idioma, dirección, una alergia a la penicilina y el comienzo de la lista de sus afecciones.",
+            alt: "El perfil de Grandma Edie: su nombre, cumpleaños y edad, tipo de sangre, idioma, dirección, una alergia a la penicilina y el comienzo de la sección de sus afecciones.",
           },
         },
       ],
@@ -297,7 +297,7 @@ export const contentEs = {
           ],
           image: {
             name: "assistants",
-            alt: "Un chat con Claude, conectado a Caretook: al preguntarle qué cambió con Grandma Edie esta semana, responde con lo que hay en la cronología de la familia: la cita con el médico, tardes de confusión, una nueva hinchazón en el tobillo, algunas buenas noticias y un resurtido que toca en unos cinco días.",
+            alt: "Un chat con Claude, conectado a Caretook: al preguntarle qué cambió con Grandma Edie esta semana, responde con lo que hay en la cronología de la familia: la cita con el médico, tardes de confusión, una nueva hinchazón en los tobillos, algunas buenas noticias y un resurtido que toca en unos cinco días.",
           },
         },
       ],

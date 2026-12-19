@@ -262,7 +262,7 @@ export const content = {
           ],
           image: {
             name: "profile",
-            alt: "Grandma Edie's profile: her name, birthday and age, blood type, language, address, a penicillin allergy and the start of her list of conditions.",
+            alt: "Grandma Edie's profile: her name, birthday and age, blood type, language, address, a penicillin allergy and the start of the section on her conditions.",
           },
         },
       ],
