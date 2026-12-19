@@ -19,6 +19,8 @@ const ALLOWED = [
   `${base}/todos/${TODO}`,
   `${base}/todos/${TODO}/`,
   `${base}/search`,
+  `${base}/lab-results`,
+  `${base}/lab-results/`,
   `${base}/jot`,
   `${base}/jot/`,
   `${base}/jot/words`,
@@ -47,6 +49,8 @@ const REFUSED = [
   `${base}/todos/${TODO}/edit`,
   `${base}/search/x`,
   `${base}/searches`,
+  `${base}/lab-results/x`,
+  `${base}/lab-resultsx`,
   `${base}/jotx`,
   `${base}/welcomes`,
   `${base}/welcome/other`,
@@ -62,7 +66,7 @@ const REFUSED = [
 ];
 
 describe("easyRoleRedirect", () => {
-  it("keeps an easy role on the timeline and its sheets, entries, the Planner, a todo's page, search, Jot's help pages and the welcome's", () => {
+  it("keeps an easy role on the timeline and its sheets, entries, the Planner, a todo's page, search, a lab test's values, Jot's help pages and the welcome's", () => {
     for (const path of ALLOWED) expect(go(path), path).toBeNull();
   });
 

@@ -4,7 +4,8 @@ import { appUrls } from "../app-shell/appUrls";
 // their group: the timeline (easy mode's view, and the sheets over it), their
 // notes' and events' pages (`entries/…`, new ones too), the Planner's list
 // (read-only: not its Past, Todos or Tags tabs), a todo's page (not the list or its
-// sheets), search, Jot's two help pages and the welcome's three. Every other group route (settings, providers,
+// sheets), search, a lab test's values (they read the same ones on the
+// entries), Jot's two help pages and the welcome's three. Every other group route (settings, providers,
 // medications, the profile, care periods) sends them to the timeline.
 // Account settings and `/app`'s list of groups are outside the group, so they
 // stay reachable. Pure, so web:unit tests it; the group route applies it.
@@ -28,6 +29,7 @@ export const easyRoleAllows = (groupId: string, pathname: string) =>
   within(pathname, `${appUrls.groupHome(groupId)}/entries`) ||
   exactly(pathname, appUrls.planner(groupId)) ||
   exactly(pathname, appUrls.search(groupId)) ||
+  exactly(pathname, `${appUrls.groupHome(groupId)}/lab-results`) ||
   exactly(pathname, appUrls.jotHelp(groupId)) ||
   exactly(pathname, appUrls.jotWords(groupId)) ||
   exactly(pathname, appUrls.welcome(groupId)) ||

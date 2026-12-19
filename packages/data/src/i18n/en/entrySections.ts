@@ -51,6 +51,7 @@ export const entrySections = defineNamespace("entrySections", {
   },
   labResults: {
     title: "Results",
+    none: "No results for this test.",
   },
   share: {
     label: "Share",

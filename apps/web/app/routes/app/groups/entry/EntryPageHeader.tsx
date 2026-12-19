@@ -230,7 +230,7 @@ export function EntryPageHeader({
             <PlaceFillProvider groupId={groupId} entryId={entry.id}>
               {providersSheet.element}
               {peopleSheet.element}
-              {entry.kind === "labResults" && <EntryLabResults entry={entry} />}
+              {entry.kind === "labResults" && <EntryLabResults entry={entry} groupId={groupId} />}
               <EntryProvidersSection
                 {...people}
                 groupId={groupId}
