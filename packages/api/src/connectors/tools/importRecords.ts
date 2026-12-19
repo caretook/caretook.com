@@ -59,7 +59,17 @@ import { addCondition, addEvent, addNote, addTodo, logDose, logSymptom, logVital
 export const IMPORT_RECORDS_MAX = 100;
 
 /** A field of a kind's tool that takes other records' ids, and the kind of record they are. */
-type LinkField = { field: string; names: "provider" | "medication" | "event"; list?: boolean };
+type LinkField = {
+  field: string;
+  names: "provider" | "medication" | "event";
+  list?: boolean;
+  /**
+   * The tool's refusal of an id that is no such record, its last check. Set
+   * for a single link that the tool's other fields can rule out, so a trial
+   * tries a missing one with a stand-in id instead of leaving it out.
+   */
+  notFound?: AppError["code"];
+};
 
 type ImportKind = {
   /** Today's tool for the kind: its input checks a record, its handler adds it. */
@@ -125,7 +135,8 @@ const KINDS = {
     tool: addProvider,
     idOf: (s) => s.providerId,
     via: false,
-    links: [{ field: "practiceId", names: "provider" }],
+    // A practice or pharmacy takes none.
+    links: [{ field: "practiceId", names: "provider", notFound: "providerService:badPractice" }],
     live: async (ctx, ids) => idsOf(await providerModel.list(byIds(ctx, ids))),
   },
   allergy: {
@@ -254,7 +265,7 @@ type GivenLink = { link: LinkField; external: string; externalIds: string[] };
 
 type Item = ConnectorImportItem & { kind: Kind; input?: unknown; given?: GivenLink[] };
 
-/** Stands for a named record's id while the record's shape is checked. */
+/** Stands for a named record's id while the record's shape is checked, and in a trial for one still to come. */
 const PLACEHOLDER_ID = "00000000-0000-4000-8000-000000000000";
 
 /**
@@ -381,16 +392,22 @@ const withFoundLinks = (item: Item, idOf: IdOf) => ({
 /**
  * A trial's try of a record whose missing links (`unlinked`, its refusal) may
  * all still come: its tool runs without them, where it can, and a fault of
- * the record's own refuses it. With none it is not imported yet. What the
- * tool wrote goes with the error's savepoint.
+ * the record's own refuses it. A link with `notFound` gets a stand-in id, and
+ * only that refusal isn't the record's fault. With none it is not imported
+ * yet. What the tool wrote goes with the error's savepoint.
  */
 const tryUnlinked = async (item: Item, unlinked: AppError, idOf: IdOf, ctx: ToolContext) => {
   const missing = (item.given ?? []).filter(({ link, externalIds }) =>
     externalIds.some((externalId) => idOf(link.names, externalId) === undefined),
   );
   if (!missing.every(({ link }) => isOptional(item.kind, link))) return unlinked;
-  const out = await KINDS[item.kind].tool.handler(withFoundLinks(item, idOf), ctx);
-  return isError(out) ? out : unlinked;
+  const standIns = missing.filter(({ link }) => link.notFound);
+  const input = {
+    ...withFoundLinks(item, idOf),
+    ...Object.fromEntries(standIns.map(({ link }) => [link.field, PLACEHOLDER_ID])),
+  };
+  const out = await KINDS[item.kind].tool.handler(input, ctx);
+  return isError(out) && !standIns.some(({ link }) => link.notFound === out.code) ? out : unlinked;
 };
 
 /**
