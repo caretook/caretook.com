@@ -49,8 +49,8 @@ const world = async () => {
     owner,
     caretaker,
     group,
-    importRecords: (records: Record<string, unknown>[]) =>
-      callTool(handler, token, "import_records", { records }),
+    importRecords: (records: Record<string, unknown>[], importId?: string) =>
+      callTool(handler, token, "import_records", { records, importId }),
     setReadOnly: (on: boolean) =>
       careGroupService.update(owner.ctx, { filter: byId, data: { connectorsReadOnly: on } }),
     entries: async () =>
@@ -173,6 +173,22 @@ describe("import_records", () => {
       ok(await w.setReadOnly(false));
     }
     expect((await w.todos()).length).toBe(before);
+  });
+
+  it("answers with the import's id, which a later call joins, and refuses an unknown one at importId", async () => {
+    const task = (externalId: string) => ({ kind: "todo", externalId, title: `Sort box ${externalId}` });
+    const first = await w.importRecords([task("join-1")]);
+    const importId = first.structuredContent.importId as string;
+    expect(textOf(first)).toContain(importId);
+    const second = await w.importRecords([task("join-2")], importId);
+    expect(recordsOf(second).map((a) => a.outcome)).toEqual(["added"]);
+    expect(second.structuredContent.importId).toBe(importId);
+
+    const unknown = await w.importRecords([task("join-3")], "00000000-0000-4000-8000-000000000000");
+    expect(unknown.isError).toBe(true);
+    expect(unknown.structuredContent).toMatchObject({
+      error: { code: "connectorImportService:importNotFound", issues: [{ path: "importId" }] },
+    });
   });
 
   it("reads the member's units in the import's transaction, not on a second connection (B-2774)", async () => {

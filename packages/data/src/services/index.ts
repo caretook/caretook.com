@@ -160,6 +160,7 @@ export type {
   ImportItem as ConnectorImportItem,
   ImportLink as ConnectorImportLink,
   ImportOptions as ConnectorImportOptions,
+  ImportResult as ConnectorImportResult,
   ImportWritten as ConnectorImportWritten,
 } from "./connectorImportService";
 
