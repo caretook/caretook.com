@@ -29,6 +29,15 @@ const ROUTES: DeviceRoute[] = [
 ];
 const BASE = `/app/groups/${TEST_GROUP.id}`;
 
+/** The Members page's reads answer, so it's online: only then does it offer the role guide. */
+const ONLINE = {
+  "careGroup.recipient": () => ({ id: "r", name: "June Moreno", preferredName: "Grandma June" }),
+  "invite.listForGroup": () => [],
+  "invite.listLinks": () => [],
+  "joinRequest.list": () => [],
+  "me.contact": () => null,
+};
+
 const link = (page: string) => document.querySelector<HTMLAnchorElement>(`a[data-help-page="${page}"]`);
 
 afterEach(() => {
@@ -38,7 +47,7 @@ afterEach(() => {
 
 describe("the help page links", () => {
   test("the role guide's opens the invite page in a new tab; offline it opens nothing, closes the guide and says why", async () => {
-    await renderWithDevice({ route: ROUTES, url: `${BASE}/settings/members`, role: "owner" });
+    await renderWithDevice({ route: ROUTES, url: `${BASE}/settings/members`, role: "owner", api: ONLINE });
     const guide = () => document.querySelector<HTMLDialogElement>("[data-role-guide]");
     const openGuide = async () => {
       await userEvent.click(await found(() => document.querySelector("[data-role-help]")));
