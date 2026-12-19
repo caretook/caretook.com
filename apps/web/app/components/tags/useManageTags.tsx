@@ -1,16 +1,14 @@
 import type { ReactNode } from "react";
 import type { TagTarget } from "@caretook/data/schema";
 import type { MenuItem } from "~/components/ui";
+import type { ManagedRecord } from "./taggable";
 
 import { tags as tagText } from "@caretook/data/i18n";
-import { canTagRecord } from "@caretook/data/schema";
 import { Tags } from "lucide-react";
 import { useGroup } from "~/lib/app-shell/group";
 import { useText } from "~/lib/i18n/useText";
+import { taggable } from "./taggable";
 import { useTagPicker } from "./useTagPicker";
-
-/** A record Manage tags acts on, and who created it (`canTagRecord`: an Easy helper tags their own entries). */
-export type ManagedRecord = { id: string; createdBy: string | null | undefined };
 
 /**
  * "Manage tags" for an item's ⋯ menu, the same item everywhere: `item` opens
@@ -38,10 +36,10 @@ export function useManageTags({
   const group = useGroup();
   const t = useText(tagText);
   const picker = useTagPicker();
-  const records = "records" in which ? which.records : [{ id: which.recordId, createdBy: which.createdBy }];
-  const allowed =
-    records.length > 0 &&
-    records.every(({ createdBy }) => canTagRecord(group.role, { target, createdBy }, group.userId));
+  const { records, allowed } =
+    "records" in which
+      ? taggable(group, target, which.records)
+      : taggable(group, target, which.recordId, which.createdBy);
   return {
     item: allowed
       ? {
