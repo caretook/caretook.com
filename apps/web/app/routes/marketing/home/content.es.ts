@@ -47,7 +47,7 @@ export const homeContentEs = {
         body: ["Mira cómo fue cada día, desde la presión de la mañana hasta la última cita."],
         image: {
           name: "timeline-rows",
-          alt: "La cronología de Grandma Edie: una línea de hoy con una tarea vencida, su última presión arterial y el próximo evento, y después los registros de hoy.",
+          alt: "La cronología de Grandma Edie: una línea de hoy con una tarea vencida, algo más por vencer y su última presión arterial, y después los registros de hoy.",
         },
       },
       {
