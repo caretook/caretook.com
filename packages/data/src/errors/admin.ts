@@ -222,4 +222,11 @@ export const ADMIN_ERRORS = {
   "pageCountService:summary": {
     message: "Failed to read the page view counts",
   },
+  "pushSubscriptionService:invalid": {
+    message: "This device can't get notifications",
+    statusCode: 400,
+  },
+  "pushSubscriptionService:query": {
+    message: "Failed to read or write the device's notifications",
+  },
 } as const;

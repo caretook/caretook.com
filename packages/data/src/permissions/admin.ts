@@ -53,4 +53,8 @@ export const ADMIN_PERMISSIONS = {
   // Daily totals of public page views: only pageCountService writes and reads
   // them, directly; its report checks the reader first.
   pageViewCountSchema: SYSTEM_ONLY_SCHEMA,
+
+  // The devices staff turned notifications on for: only
+  // pushSubscriptionService reaches them, directly, after its own check.
+  pushSubscriptionSchema: SYSTEM_ONLY_SCHEMA,
 } as const satisfies PartialPermissions;
