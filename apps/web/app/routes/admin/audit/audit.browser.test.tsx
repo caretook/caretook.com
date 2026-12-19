@@ -25,6 +25,7 @@ const STAFF_NAV = [
   "Settings",
   "Suppressions",
   "Apps",
+  "Notifications",
 ];
 
 const CODE = "CARE-7K2P-4XQM";
