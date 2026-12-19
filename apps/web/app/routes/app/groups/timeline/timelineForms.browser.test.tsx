@@ -168,6 +168,38 @@ describe("timeline forms", () => {
       expect(item("Blood pressure").elements()).toHaveLength(0);
     });
 
+    test("vitals: a one-number reading says its name once, and Remove takes only its own off", async () => {
+      await openTimeline({ url: `${T}/new/vital?type=heartRate`, role: "caretaker" });
+      const sheet = page.getByRole("dialog", { name: "Add vitals" });
+      await userEvent.click(sheet.getByRole("button", { name: "Add another reading" }));
+      await userEvent.click(page.getByRole("menuitem", { name: "Urine output", exact: true }));
+      const heartRate = sheet.getByRole("spinbutton", { name: /Heart rate/ });
+      const urine = sheet.getByRole("spinbutton", { name: /Urine output/ });
+      await expect.element(urine).toBeVisible();
+
+      // Times the name is on screen; a label kept for screen readers is a pixel wide.
+      const shown = (name: string) =>
+        [...SHEET()!.querySelectorAll<HTMLElement>("*")].filter(
+          (el) =>
+            el.getBoundingClientRect().width > 1 &&
+            [...el.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.textContent === name),
+        ).length;
+      expect([shown("Heart rate"), shown("Urine output")]).toEqual([1, 1]);
+      const words = SHEET()!.textContent;
+      expect(words).not.toContain("Amount");
+
+      const starred = (input: typeof urine) =>
+        input.element().closest("fieldset")!.querySelector("legend [data-required-mark]") !== null;
+      expect([starred(heartRate), starred(urine)]).toEqual([true, false]);
+      await expect.element(heartRate).toHaveAttribute("aria-required", "true");
+      await expect.element(urine).not.toHaveAttribute("aria-required");
+
+      await userEvent.fill(urine, "300");
+      await userEvent.click(sheet.getByRole("button", { name: "Remove heart rate" }));
+      await expect.poll(() => heartRate.elements()).toHaveLength(0);
+      await expect.element(urine).toHaveValue(300);
+    });
+
     test("vitals with no type yet: the menu offers a first reading", async () => {
       await openTimeline({ url: `${T}/new/vital`, role: "caretaker" });
       const sheet = page.getByRole("dialog", { name: "Add vitals" });
