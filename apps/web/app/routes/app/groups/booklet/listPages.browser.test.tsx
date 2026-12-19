@@ -961,6 +961,17 @@ describe("schedule page", () => {
   const picked = () => document.querySelector<HTMLInputElement>("main [data-booklet-pick=schedule]")?.checked;
 
   describe("the booklet's schedule sheet", () => {
+    test("a medication of unknown schedule is under Schedule unknown, not As needed, and counts as one", async () => {
+      const melatonin = fx.medication({ name: "Melatonin", dose: "1 tablet", schedule: { type: "unknown" } });
+      await open({ world: [[melatonin]] });
+      await expect
+        .poll(slots)
+        .toEqual([
+          { kind: "unknown", heading: "Schedule unknown", medications: ["Melatonin 10 mg · 1 tablet"] },
+        ]);
+      expect(sheet()?.querySelector("[data-schedule-empty=medications]")).toBeNull();
+    });
+
     test("each Med time in time order with its medications and amounts, then own times, every few hours and as needed in words; then the next 14 days' Events, and one added on another device shows live", async () => {
       const device = await open();
       await expect.poll(slots).toEqual([
