@@ -3,13 +3,23 @@ import type { FieldIssue } from "~/lib/core/api";
 import type { LocalPass } from "~/lib/medications/medicationPasses.sync";
 import type { TimeRow } from "~/lib/medications/scheduleSlots";
 
-import { Plus, X } from "lucide-react";
+import { X } from "lucide-react";
 import { useId } from "react";
 import { Link } from "react-router";
 import { clockText } from "@caretook/data/domain";
 import { medications } from "@caretook/data/i18n";
 import { MEDICATION_LIMITS, passLabel, passTimingText } from "@caretook/data/schema";
-import { Button, CheckField, EmptyState, Field, IconButton, LINK, TimeSelect } from "~/components/ui";
+import {
+  ADD_ROW_LOOK,
+  AddRow,
+  Button,
+  CheckField,
+  EmptyState,
+  Field,
+  IconButton,
+  LINK,
+  TimeSelect,
+} from "~/components/ui";
 import { currentHourTime } from "~/lib/core/timeOfDay";
 import { useMessageText } from "~/lib/i18n/errorText";
 import { useText } from "~/lib/i18n/useText";
@@ -204,25 +214,24 @@ export function SetTimesFields({
           </ul>
         )}
         {count < MEDICATION_LIMITS.scheduleTimes && (
-          <Button
-            variant="ghost"
-            size="sm"
-            icon={Plus}
-            className="self-start"
-            onClick={() =>
-              setTimes((all) => [
-                ...all,
-                {
-                  key: Math.max(-1, ...all.map((t) => t.key)) + 1,
-                  value: currentHourTime(zone),
-                  amount: "",
-                },
-              ])
-            }
-            data-add-time=""
-          >
-            {live.length ? t("schedule.addAnother") : t("schedule.addTime")}
-          </Button>
+          <AddRow ruled={times.length > 0}>
+            <Button
+              {...ADD_ROW_LOOK}
+              onClick={() =>
+                setTimes((all) => [
+                  ...all,
+                  {
+                    key: Math.max(-1, ...all.map((t) => t.key)) + 1,
+                    value: currentHourTime(zone),
+                    amount: "",
+                  },
+                ])
+              }
+              data-add-time=""
+            >
+              {live.length ? t("schedule.addAnother") : t("schedule.addTime")}
+            </Button>
+          </AddRow>
         )}
         {timesError && (
           <p id={`${id}-times-error`} className="text-error-ink text-sm">

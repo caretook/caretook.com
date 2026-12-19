@@ -1,3 +1,4 @@
+import type { LucideIcon } from "lucide-react";
 import type { KeyboardEvent, MouseEvent, ReactNode } from "react";
 import type { NavigateOptions } from "react-router";
 import type { ButtonLook } from "./buttonClass";
@@ -17,7 +18,7 @@ import {
   Separator,
 } from "react-aria-components";
 import { useHref, useNavigate } from "react-router";
-import { buttonClass } from "./buttonClass";
+import { buttonClass, TEXT_ICON } from "./buttonClass";
 import { Chevron } from "./Chevron";
 import { chosenKey, linkOptions, normalizeMenu, sectionName } from "./menuModel";
 import { HIT_AREA, SURFACE } from "./styles";
@@ -73,6 +74,7 @@ const ITEM =
 export function Menu({
   label,
   menuLabel,
+  icon: Icon,
   children,
   className,
   variant,
@@ -92,6 +94,8 @@ export function Menu({
   label?: string;
   /** The menu's accessible name. Default: the button's. */
   menuLabel?: string;
+  /** A leading icon before the button's words (decorative), as a `Button`'s. */
+  icon?: LucideIcon;
   /** The button's content (an icon, a name, an avatar). */
   children: ReactNode;
   /** Outer classes for the button (a margin, `shrink-0`), never its look. */
@@ -166,6 +170,7 @@ export function Menu({
           render={title ? (props) => <button {...props} title={title} /> : undefined}
           {...data}
         >
+          {Icon && <Icon aria-hidden="true" className={TEXT_ICON[size ?? "md"]} />}
           {children}
         </Button>
         <Popover

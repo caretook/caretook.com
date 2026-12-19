@@ -278,8 +278,15 @@ describe("adding", () => {
       () => FORM()?.textContent?.includes("Times are in Springfield, IL time") ?? false,
       "the zone note",
     );
-    await userEvent.click(await found(() => FORM()?.querySelector("[data-add-time]")));
+    // The add button is bordered with a +, and gets a rule above it once there is a row to divide from.
+    const add = await found(() => FORM()?.querySelector<HTMLElement>("[data-add-time]"));
+    const ruleAbove = () => getComputedStyle(add.parentElement as HTMLElement).borderTopWidth;
+    expect(add.querySelector("svg")).not.toBeNull();
+    expect(getComputedStyle(add).borderTopColor).not.toBe("rgba(0, 0, 0, 0)");
+    expect(ruleAbove()).toBe("0px");
+    await userEvent.click(add);
     await waitUntil(() => times().length === 1, "the new row");
+    expect(ruleAbove()).not.toBe("0px");
     expect(times()[0]?.value).toBe(currentHourTime("Asia/Tokyo"));
     await userEvent.click(await found(() => FORM()?.querySelector("[data-add-time]")));
     await waitUntil(() => times().length === 2, "two times");
