@@ -5,7 +5,7 @@ import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { fx, hoursAgo } from "../../../../../../test/fixtures";
 import { found } from "../../../../../../test/found";
-import { openTimeline, TIMELINE_URL } from "../timelineWorld";
+import { openTimeline, TIMELINE_ROUTES, TIMELINE_URL } from "../timelineWorld";
 
 // The medication named at the top of a dose's edit sheet. Every name is made up.
 
@@ -13,8 +13,19 @@ const MED = fx.medication({ name: "Ibuprofen", strength: "200 mg", type: "otc" }
 const DOSE = fx.dose({ medicationId: MED.id, occurredAt: hoursAgo(1) });
 const LABEL = "Ibuprofen 200 mg";
 
+/** Stands in for the medication's page: without a route there, the link's URL is a 404. */
+const MEDICATION_PAGE = {
+  path: "/app/groups/:groupId/medications/:medicationId",
+  module: { default: () => <h1>Medication page</h1> },
+};
+
 const open = (role: GroupRole = "caretaker", fixtures: Fixture[] = [MED]) =>
-  openTimeline({ role, url: `${TIMELINE_URL}/${DOSE.id}/edit`, fixtures: [...fixtures, DOSE] });
+  openTimeline({
+    route: [...TIMELINE_ROUTES, MEDICATION_PAGE],
+    role,
+    url: `${TIMELINE_URL}/${DOSE.id}/edit`,
+    fixtures: [...fixtures, DOSE],
+  });
 
 const SHEET = () => document.querySelector<HTMLElement>('[data-sheet="panel"]');
 const NAME = () => SHEET()?.querySelector<HTMLElement>("[data-dose-medication]") ?? null;

@@ -1,4 +1,5 @@
 import type { Route } from "./+types/route";
+import type { NamedMedication } from "~/components/medications";
 import type { ActionResult } from "~/lib/core/api";
 import type { MedicationRow } from "~/lib/medications/medications.sync";
 import type { EntryRow } from "~/lib/timeline/timeline.sync";
@@ -6,7 +7,6 @@ import type { EntryRow } from "~/lib/timeline/timeline.sync";
 import { useEffect, useMemo } from "react";
 import { redirect, useLocation } from "react-router";
 import { MEDICATION_TYPES } from "@caretook/data/domain";
-import type { NamedMedication } from "~/components/medications";
 import { EntryPeople } from "~/components/members/people";
 import { QuickTags } from "~/components/tags";
 import { timelineForms } from "@caretook/data/i18n";
