@@ -410,19 +410,8 @@ describe("a clock Med time deleted while the form was open", () => {
   };
   const slots = (...all: ScheduleSlot[]) => sorted(JSON.stringify({ type: "scheduled", slots: all }));
 
-  test("beside another Med time it is saved as a time of its own, its amount kept", async () => {
+  test("beside another Med time it is saved as a time of its own, its amount kept; two times of one's own at the same time keep the form open as typed; one at its time reads as one with it", async () => {
     const device = await startAndDeleteMorning();
-    expect(await save(device)).toEqual(slots({ passId: EVENING.id }, { time: "08:00", amount: "5 mg" }));
-  });
-
-  test("unticked before saving, it is dropped", async () => {
-    const device = await startAndDeleteMorning();
-    await userEvent.click(await found(() => passBox(MORNING.id)));
-    expect(await save(device)).toEqual(slots({ passId: EVENING.id }));
-  });
-
-  test("two times of one's own at the same time keep the form open as typed; one at its time reads as one with it", async () => {
-    await startAndDeleteMorning();
     const add = () => found(() => FORM()?.querySelector("[data-add-time]"));
     await userEvent.click(await add());
     await expect.poll(() => times().length).toBe(1);
@@ -438,5 +427,19 @@ describe("a clock Med time deleted while the form was open", () => {
     expect(scheduleSummary()).toBe(
       `Evening, ${clockText("08:00", activeWords())} (5 mg) and ${clockText("14:00", activeWords())}`,
     );
+    await userEvent.click(submit());
+    await expect.poll(() => SHEET()).toBeNull();
+    const [row] = await device.query<{ schedule: string }>(
+      "SELECT schedule FROM medication WHERE name = 'Morphine'",
+    );
+    expect(sorted(row?.schedule ?? "null")).toEqual(
+      slots({ passId: EVENING.id }, { time: "08:00", amount: "5 mg" }, { time: "14:00" }),
+    );
+  });
+
+  test("unticked before saving, it is dropped", async () => {
+    const device = await startAndDeleteMorning();
+    await userEvent.click(await found(() => passBox(MORNING.id)));
+    expect(await save(device)).toEqual(slots({ passId: EVENING.id }));
   });
 });

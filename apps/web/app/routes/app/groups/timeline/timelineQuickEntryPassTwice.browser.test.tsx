@@ -82,23 +82,19 @@ afterEach(() => clearUndo());
 
 describe("a med time named twice in one batch", () => {
   test.each(RULES)(
-    "%s, at one moment, is refused, naming the second and writing nothing",
+    "%s, at one moment, is refused, naming the second and writing nothing; at two moments on one round, is refused too",
     async (_, rule) => {
       const w = await open(rule);
       const res = await w.give(at("10:05"), at("10:05"));
       expect(await w.doses()).toEqual([]);
       expect(res).toMatchObject({ ok: false, index: 1, error: errorFor(rule) });
+      const twice = await w.give(at("10:05"), at("10:20"));
+      expect(await w.doses()).toEqual([]);
+      expect(twice).toMatchObject({ ok: false, index: 1, error: errorFor(rule) });
       expect(await w.give(at("10:05"))).toMatchObject({ ok: true });
       expect(await w.doses()).toEqual(["Morphine 10:00 at 10:05", "Senna 10:00 at 10:05"]);
     },
   );
-
-  test.each(RULES)("%s, at two moments on one round, is refused too", async (_, rule) => {
-    const w = await open(rule);
-    const res = await w.give(at("10:05"), at("10:20"));
-    expect(await w.doses()).toEqual([]);
-    expect(res).toMatchObject({ ok: false, index: 1, error: errorFor(rule) });
-  });
 
   test("from given, two moments on two rounds give both, the second counted from the first", async () => {
     const w = await open("given");
