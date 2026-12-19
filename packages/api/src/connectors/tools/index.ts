@@ -8,6 +8,7 @@ import { removeCondition, setConditionProviders } from "./conditionWrites";
 import { groupOverview } from "./groupOverview";
 import { importRecords } from "./importRecords";
 import { listGroups } from "./listGroups";
+import { addLabResults } from "./labResults";
 import { latestVitals } from "./latestVitals";
 import { listMedications } from "./listMedications";
 import { listProviders } from "./listProviders";
@@ -15,6 +16,7 @@ import { listTags } from "./listTags";
 import { listTodos } from "./listTodos";
 import { listTimeline } from "./listTimeline";
 import { addMedTime, listMedTimes, removeMedTime, restoreMedTime, updateMedTime } from "./medTimes";
+import { logNutrition } from "./nutrition";
 import { logPastDoses } from "./logPastDoses";
 import {
   addAllergy,
@@ -81,10 +83,12 @@ export const CONNECTOR_TOOLS: readonly Tool[] = [
   // Writes
   logVitals,
   logSymptom,
+  logNutrition,
   logDose,
   givePass,
   logPastDoses,
   addNote,
+  addLabResults,
   addEvent,
   addTodo,
   appendToEntry,

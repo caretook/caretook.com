@@ -465,7 +465,6 @@ export const errors = defineNamespace("errors", {
     chooseSeries: "Choose a series in this care group",
     pastVisitStays: "A past visit stays as it was",
     notADose: "Not a dose.",
-    notCurrent: "{{name}} isn't current. Restart it in the app to log doses of it.",
     noMedications: "{{name}} has no medications.",
     nothingLeftToday: "Nothing is left to give in {{name}} today.",
     nothingAtThatTime: "Nothing in {{name}} can be given at that time.",

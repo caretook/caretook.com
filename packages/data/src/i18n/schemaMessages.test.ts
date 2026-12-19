@@ -60,6 +60,8 @@ const UNSEEN: Record<string, string> = {
   "At most ${} characters at a time": "the connector's",
   "Give a new title, a new time or both": "the connector's",
   "Give at least one thing to change": "the connector's",
+  "${} stopped on ${}. Doses can be logged up to that day.": "the connector's",
+  "${} has stopped. Only doses from before today can be logged.": "the connector's",
   "Give a title or a text": "quick entry's parser always gives one",
   "Give the code a label": "staff's",
   "At least 1": "staff's",
