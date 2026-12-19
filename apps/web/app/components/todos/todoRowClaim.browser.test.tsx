@@ -208,6 +208,7 @@ const show = (
     ticks = true,
     name = "Judy Marsh",
     tags,
+    fill,
   }: {
     assigneeId?: string | null;
     assigneeName?: string | null;
@@ -215,6 +216,7 @@ const show = (
     ticks?: boolean;
     name?: string;
     tags?: { id: string; name: string }[];
+    fill?: boolean;
   } = {},
 ) => {
   const [local] = toTodos([
@@ -230,6 +232,7 @@ const show = (
       onTick={ticks ? () => undefined : undefined}
       busy={false}
       tagsOf={tags && (() => tags)}
+      fill={fill}
     />
   );
   return renderWithDevice({
@@ -271,35 +274,89 @@ describe("a row", () => {
     expect(!!avatar.querySelector("[data-avatar-neutral]")).toBe(type === "name");
   });
 
-  test.each([
+  const JUDYS = { assigneeId: id(1) };
+  const CLAIMS: [string, Parameters<typeof show>[1], string][] = [
     ["open, its I'll take it", {}, "[data-claim]"],
     ["taken by me, my chip", { assigneeId: TEST_USER.id, claimed: 1 }, "[data-chip]"],
-    ["Judy's, her avatar", { assigneeId: id(1) }, "[data-todo-assignee]"],
-  ])("%s sits at the row's bottom right, under the ⋯", async (_, who, css) => {
-    await show("list", { ...who, tags: [{ id: id(20), name: "Errands" }] });
+  ];
+  const boxIn = (css: string) => {
+    const el = ROW()?.querySelector(css);
+    if (!el) throw new Error(`the row lacks ${css}`);
+    return el.getBoundingClientRect();
+  };
+  /** Judy's row, her avatar under the ⋯: what a claim's row is measured against. */
+  const avatarRow = async (tags?: { id: string; name: string }[]) => {
+    const { screen } = await show("list", { ...JUDYS, tags });
     const row = await found(() => ROW());
-    const end = await found(() => row.querySelector<HTMLElement>(css));
-    const parts = ["[data-todo-title]", "[data-todo-due]", "[data-tag-chip]", "[data-todo-menu]"].map((p) => {
-      const el = row.querySelector(p);
-      if (!el) throw new Error(`the row lacks ${p}`);
-      return el.getBoundingClientRect();
-    });
-    const e = end.getBoundingClientRect();
-    const m = parts[3]!;
-    const text = parts.slice(0, 3);
-    if (css === "[data-todo-assignee]") {
-      // A lone avatar: under the ⋯ (clear of it), centred on it, beside the
-      // text (right of it), and the row's lowest part.
-      expect(e.top).toBeGreaterThanOrEqual(m.bottom - 0.5);
-      expect(e.left + e.width / 2).toBeCloseTo(m.left + m.width / 2, 0);
-      for (const r of text) expect(r.right).toBeLessThanOrEqual(e.left + 0.5);
-      for (const r of parts) expect(r.bottom).toBeLessThanOrEqual(e.bottom + 0.5);
-    } else {
-      // A claim control: its own line under the title, due line, tags and ⋯.
-      for (const r of parts) expect(r.bottom).toBeLessThanOrEqual(e.top + 0.5);
-      expect(e.right).toBeCloseTo(m.right - 4, 0);
-    }
+    await found(() => row.querySelector("[data-todo-assignee]"));
+    const size = { height: row.getBoundingClientRect().height, title: boxIn("[data-todo-title]").width };
+    await screen.unmount();
+    return size;
+  };
+
+  test("Judy's, her avatar sits at the row's bottom right, under the ⋯", async () => {
+    await show("list", { ...JUDYS, tags: [{ id: id(20), name: "Errands" }] });
+    const row = await found(() => ROW());
+    await found(() => row.querySelector("[data-todo-assignee]"));
+    const e = boxIn("[data-todo-assignee]");
+    const m = boxIn("[data-todo-menu]");
+    const text = ["[data-todo-title]", "[data-todo-due]", "[data-tag-chip]"].map(boxIn);
+    // Under the ⋯ (clear of it), centred on it, beside the text (right of it),
+    // and the row's lowest part.
+    expect(e.top).toBeGreaterThanOrEqual(m.bottom - 0.5);
+    expect(e.left + e.width / 2).toBeCloseTo(m.left + m.width / 2, 0);
+    for (const r of text) expect(r.right).toBeLessThanOrEqual(e.left + 0.5);
+    for (const r of [...text, m]) expect(r.bottom).toBeLessThanOrEqual(e.bottom + 0.5);
     // The ⋯ in the row's padding (`-me-2`): its dots as far from the right edge as the tick from the left.
     expect(m.right).toBeCloseTo(row.getBoundingClientRect().right + 8, 0);
+  });
+
+  describe.each(CLAIMS)("%s sits at the row's bottom right, under the ⋯", (_, who, css) => {
+    test.each<[string, { id: string; name: string }[] | undefined, string, number]>([
+      ["a short due line", undefined, "[data-todo-due]", 8],
+      // My chip (32px) is 12px taller than a tag's line.
+      ["a short tag under it", [{ id: id(20), name: "Errands" }], "[data-tag-chip]", 12],
+    ])("level with %s, the row hardly taller than an avatar's", async (_, tags, lastLine, taller) => {
+      const avatar = await avatarRow(tags);
+      await show("list", { ...who, tags });
+      const row = await found(() => ROW());
+      await found(() => row.querySelector(css));
+      const e = boxIn(css);
+      const m = boxIn("[data-todo-menu]");
+      const line = boxIn(lastLine);
+      expect(Math.abs(e.bottom - line.bottom)).toBeLessThanOrEqual(1);
+      expect(e.left).toBeGreaterThanOrEqual(line.right);
+      expect(e.top).toBeGreaterThanOrEqual(m.bottom - 0.5);
+      expect(e.right).toBeCloseTo(m.right - 4, 0);
+      expect(m.right).toBeCloseTo(row.getBoundingClientRect().right + 8, 0);
+      expect(row.getBoundingClientRect().height - avatar.height).toBeLessThanOrEqual(taller + 0.5);
+      expect(boxIn("[data-todo-title]").width).toBeCloseTo(avatar.title, 0);
+    });
+
+    test("on its own line below tags too long to share theirs", async () => {
+      const tags = [
+        { id: id(20), name: "Errands for the week" },
+        { id: id(21), name: "Pharmacy and groceries" },
+      ];
+      const avatar = await avatarRow(tags);
+      await show("list", { ...who, tags });
+      const row = await found(() => ROW());
+      await found(() => row.querySelector(css));
+      const e = boxIn(css);
+      for (const chip of row.querySelectorAll("[data-tag-chip]"))
+        expect(chip.getBoundingClientRect().bottom).toBeLessThanOrEqual(e.top + 0.5);
+      expect(e.right).toBeCloseTo(boxIn("[data-todo-menu]").right - 4, 0);
+      expect(boxIn("[data-todo-title]").width).toBeCloseTo(avatar.title, 0);
+    });
+  });
+
+  test("with Fill it beside it, both share the due line", async () => {
+    await show("list", { fill: true });
+    await found(() => ROW()?.querySelector("[data-fill-need]"));
+    const fill = boxIn("[data-fill-need]");
+    const due = boxIn("[data-todo-due]");
+    expect(Math.abs(fill.bottom - due.bottom)).toBeLessThanOrEqual(1);
+    expect(boxIn("[data-claim]").left).toBeGreaterThanOrEqual(due.right);
+    expect(fill.right).toBeCloseTo(boxIn("[data-todo-menu]").right - 4, 0);
   });
 });
