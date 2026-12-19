@@ -617,7 +617,7 @@ export const appendToEntry = defineTool({
 
 export const updateEntry = defineTool({
   name: "update_entry",
-  title: "Change a note's, event's or lab results' title or time",
+  title: "Change a note's, event's or lab results' title or time, or add lab values",
   description: `Change an existing note's, event's or lab results entry's title, its time, or both (an event's end moves with its start; a note's or lab results entry's time can't be moved into the future, since they're for what has happened). Its text is left alone: use append_to_entry to add to it. A lab results entry that has no values yet can be given them (results); ones already there are never changed. ${LAB_RESULTS_TEXT}`,
   scope: "readWrite",
   input: z.object({

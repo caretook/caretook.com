@@ -51,7 +51,7 @@ const TICK_MS = 60_000;
  * cancelled or rescheduled one), an event's Reschedule, its Cancel or Undo
  * cancel, then Print and Delete (at once, back to where it was opened from,
  * with the toast's Undo: `useEntryRemoval`); for viewers, Print);
- * for events, where it is; for writers on an event
+ * for events, where it is; for lab results, the report's values; for writers on an event
  * that says the recipient moved, a care period to start; then who's on it, a
  * section each: Providers, Caretakers and (events) Roles, with the roles an
  * event still to come needs; then its Tags and Files.
@@ -230,7 +230,7 @@ export function EntryPageHeader({
             <PlaceFillProvider groupId={groupId} entryId={entry.id}>
               {providersSheet.element}
               {peopleSheet.element}
-              {entry.kind === "labResults" && <EntryLabResults entry={entry} />}
+              {entry.kind === "labResults" && <EntryLabResults live={live} groupId={groupId} />}
               <EntryProvidersSection
                 {...people}
                 groupId={groupId}

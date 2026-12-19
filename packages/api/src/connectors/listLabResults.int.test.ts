@@ -94,5 +94,10 @@ describe("list_lab_results", { timeout: 60_000 }, () => {
     expect(capped.more).toBe(true);
     expect(capped.results.at(-1)!.name).toBe("Test 99");
     expect(capped.text).toContain("narrow from and to");
+
+    // Too many tests to name: the newest reports' first, then how many are left.
+    const many = await call("list_lab_results", { test: "Chloride" });
+    const named = Array.from({ length: 50 }, (_, i) => `Test ${100 + i}`).join("; ");
+    expect(many.text).toContain(`Tests there are: ${named}; and 152 more.`);
   });
 });

@@ -23,6 +23,9 @@ export const DOSE_PASS_PARAM = "pass";
 
 /** A new entry's starting time, from a past day's + on the timeline: `?at=<ISO>`. */
 export const START_AT_PARAM = "at";
+
+/** The lab test whose values are listed: `?test=Sodium`. */
+export const LAB_TEST_PARAM = "test";
 /** The `?at=` time as an ISO string, or null when it's missing or not a time (the form then starts at now). */
 export const startAtFrom = (search?: Search): string | null => {
   const value = new URLSearchParams(searchString(search)).get(START_AT_PARAM);
@@ -103,6 +106,9 @@ export const timelineUrls = {
     if (at) params.set(START_AT_PARAM, at);
     return `${groupHome(groupId)}/timeline/new/dose${searchString(params)}`;
   },
+  /** One lab test's values, newest first, by its name as any report writes it. */
+  labHistory: (groupId: string, test: string) =>
+    `${groupHome(groupId)}/lab-results${searchString({ [LAB_TEST_PARAM]: test })}`,
   /** The pass sheet over a group's timeline: one pass log's doses, carrying the timeline's filters. */
   passSheet: (groupId: string, passLogId: string, { search }: { search?: Search } = {}) =>
     `${groupHome(groupId)}/timeline/pass/${segment(passLogId)}/edit${searchString(withoutSheetParams(search))}`,
