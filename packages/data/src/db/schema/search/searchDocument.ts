@@ -37,7 +37,7 @@ export type EntrySearchSource = {
   kind: string;
   title?: Text;
   body?: Text;
-  /** The kind's details, parsed (a symptom's name, a vital's readings, a dose's medication and note). */
+  /** The kind's details, parsed (a symptom's name, a vital's readings, a lab report's results, a dose's medication and note). */
   details?: Record<string, unknown> | null;
   place?: Text;
   deletedAt?: Text;
@@ -133,6 +133,13 @@ const vitalNames = (details: EntrySearchSource["details"]) => {
   });
 };
 
+/** The names of the tests on a lab report, as the report prints them. */
+const labResultNames = (details: EntrySearchSource["details"]) => {
+  const results = (details as { results?: unknown } | null | undefined)?.results;
+  if (!Array.isArray(results)) return [];
+  return results.map((r) => str((r as { name?: unknown } | null)?.name));
+};
+
 export const entrySearchDocument = (entry: EntrySearchSource): SearchDocument | null => {
   if (entry.deletedAt) return null;
   const details = entry.details ?? null;
@@ -147,6 +154,7 @@ export const entrySearchDocument = (entry: EntrySearchSource): SearchDocument | 
       entry.title,
       entry.kind === "symptom" ? str(details?.name) : null,
       ...vitalNames(details),
+      ...(entry.kind === "labResults" ? labResultNames(details) : []),
       medication,
       ...(entry.kind === "conditionChange" ? conditionNames(details) : []),
       ...(entry.providerNames ?? []),
