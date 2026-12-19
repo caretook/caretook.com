@@ -4,7 +4,7 @@ import type { TimelinePeriods } from "./timelinePeriods";
 import { timeline } from "@caretook/data/i18n";
 import { ArrowRightLeft } from "lucide-react";
 import { Link } from "react-router";
-import { Button, ICON, ICON_LG } from "~/components/ui";
+import { Button, ICON, ICON_LG, TITLE_DAY } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { localTimeZone } from "~/lib/core/format";
 import { useGroup } from "~/lib/app-shell/group";
@@ -54,10 +54,9 @@ export function DayHeader({
   const { canWrite } = useGroup();
   const today = dayKey === dayKeyIn(new Date().toISOString(), localTimeZone());
   return (
-    <div className="day-band text-base-content sticky top-(--app-header-h) z-10 px-3 py-2" data-day-header="">
+    <div className="day-band text-base-content sticky top-(--app-header-h) z-10 py-2" data-day-header="">
       <div className="flex flex-wrap items-center justify-between gap-x-3">
-        {/* Large enough to balance the + button across from it. */}
-        <h3 id={`day-${dayKey}`} className="text-lg font-semibold lg:text-xl">
+        <h3 id={`day-${dayKey}`} className={TITLE_DAY}>
           {short === label ? (
             label
           ) : (
