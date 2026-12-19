@@ -1,3 +1,4 @@
+import type { WorldUser } from "../../test/fixtures";
 import type { ConnectorImportKind } from "../db";
 import type { AppError } from "../errors";
 import type { ConnectorImportItem, ConnectorImportOptions, ConnectorImportResult } from ".";
@@ -299,7 +300,7 @@ describe("connectorImportService.importEach", () => {
 });
 
 describe("connectorImportService.importEach: one import over several calls", () => {
-  type World = Awaited<ReturnType<typeof createWorld>>;
+  type World = { groupId: string; u: { caretaker: WorldUser } };
   const importsOf = (groupId: string) =>
     getDb().select().from(connectorImportSchema).where(eq(connectorImportSchema.groupId, groupId));
   const tiedTo = async (importId: string) =>
