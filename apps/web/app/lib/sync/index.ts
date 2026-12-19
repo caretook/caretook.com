@@ -430,6 +430,18 @@ export const sameRows = (a: readonly unknown[], b: readonly unknown[]): boolean 
   return true;
 };
 
+/**
+ * Log a local query's failure, unless it was only cut off: its watch is
+ * stopped (`signal`), or this tab has let go of its database (sign-out, an
+ * ended session), which a reader still on screen can outlive. `ready` says so
+ * before the database starts closing; PowerSync's own `closed` is set only
+ * after its client has begun refusing queries.
+ */
+const logQueryFailure = (db: SyncDb, signal: AbortSignal, error: unknown) => {
+  if (signal.aborted || ready !== db) return;
+  console.error("Local query failed", error);
+};
+
 const openWatch = (db: SyncDb, key: string): SharedWatch => {
   const shared: SharedWatch = { controller: new AbortController(), subscribers: new Set(), rows: null };
   const { signal } = shared.controller;
@@ -457,7 +469,7 @@ const openWatch = (db: SyncDb, key: string): SharedWatch => {
       },
       onError: (error) => {
         owedFirst.delete(first);
-        console.error("Local query failed", error);
+        logQueryFailure(db, signal, error);
       },
     },
     { signal, throttleMs: 30 },
@@ -602,9 +614,9 @@ const sameState = (a: SyncState, b: SyncState) =>
  * not from stale counts). The counts are watched, and read again on each
  * status change too (B-1900): a watch misses rows leaving `ps_crud` through a
  * DELETE that SQLite runs as a truncate (no WHERE), which reports no change,
- * while an upload's end always changes the status.
+ * while an upload's end always changes the status. Exported for its tests.
  */
-const createSyncStore = (source: Promise<SyncDb>): SyncStore => {
+export const createSyncStore = (source: Promise<SyncDb>): SyncStore => {
   const listeners = new Set<() => void>();
   let state: SyncState | null = null;
   let status: SyncStatus | null = null;
@@ -633,7 +645,7 @@ const createSyncStore = (source: Promise<SyncDb>): SyncStore => {
           counts = { waiting: Number(row?.waiting ?? 0), notSaved: Number(row?.notSaved ?? 0) };
           publish();
         };
-        const onError = (error: unknown) => console.error("Local query failed", error);
+        const onError = (error: unknown) => logQueryFailure(db, controller.signal, error);
         status = db.powersync.currentStatus;
         publish();
         dispose = db.powersync.registerListener({
