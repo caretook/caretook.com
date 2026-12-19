@@ -436,7 +436,7 @@ describe("the Dose sheet", () => {
     const dose = fx.dose({
       medicationId: IBUPROFEN.id,
       amount: "2 tablets",
-      occurredAt: at(new Date(Date.now() - 600_000)),
+      occurredAt: at(daysAgo(1, 9)),
     });
     await open({
       query: `?kind=dose&q=${encodeURIComponent('"200 mg"')}`,
