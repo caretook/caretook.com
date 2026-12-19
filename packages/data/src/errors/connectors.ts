@@ -54,6 +54,8 @@ export const CONNECTORS_ERRORS = {
   "connectorImportKeyModel:findKeys": { message: "Failed to look up the import keys" },
   "connectorImportKeyModel:findKey": { message: "Failed to look up the import key" },
   "connectorImportService:keyLost": { message: "The import key was removed while importing" },
+  // Ends a trial import's transaction, so it rolls back; `importEach` answers in its place.
+  "connectorImportService:trialRun": { message: "A trial import was undone, as it always is" },
   "careGroupService:connectorsOwnerOnly": {
     message: "Only an owner can change this care group's Assistants settings",
     statusCode: 403,
@@ -62,6 +64,11 @@ export const CONNECTORS_ERRORS = {
   "connectorTool:invalid": {
     message: "The tool's arguments are invalid",
     statusCode: 400,
+  },
+  // import_records' trial: a record naming one neither stored nor in the call, which a later call may add.
+  "connectorTool:notImportedYet": {
+    message: "Names a record that isn't in Caretook yet",
+    statusCode: 409,
   },
   // cancel_event on a note, a lab result or any other kind but an event.
   "connectorTool:onlyEvents": {
