@@ -3,9 +3,9 @@
 ## Layout
 
 - **`ui/`** holds the primitives, sole importers of `react-aria-components`; contracts: [ui-kit](ui-kit.md) ([which to use](ui-kit.md#which-to-use)). **Lint** (`caretook/no-kit-classes`) refuses React Aria or raw `btn`, `card`, `badge` or `alert` class outside `ui/`, marketing, printed sheets, `/dev/ui`.
-- **Feature folders**, one per area (`entry/`: `RepeatMark`, `SeriesScopeDialog`, `RemindMeSheet`; `repeat/`: `RepeatField`, `RepeatSheet`, `SeriesEditSheet`; `providers/`: [providers](providers.md)).
+- **Feature folders**, one per area (`entry/`: `RepeatMark`, `SeriesScopeDialog`, `RemindMeSheet`; `repeat/`: `RepeatField`, `RepeatSheet`, `SeriesEditSheet`; `providers/`: [providers](providers.md); `facts/`: `Facts`, `Fact`, label above value, `wide` a row).
 - **Import through a folder's `index.ts`**, never a file in it or another route's. Keep heavy pieces out of light indexes.
-- **A component lives beside its route** until a second needs it (then a feature folder, `ui/`). Locally writing sheets re-export `lib/core/revalidate`'s `shouldRevalidate` (a copy fails `routes/shouldRevalidate.test.ts`). Form text: `lib/core/form`'s `formString` (`formReads.test.ts`).
+- **A component lives beside its route** until a second needs it (then a feature folder, `ui/`). Locally writing sheets re-export `lib/core/revalidate`'s `shouldRevalidate` (no copy). Form text: `lib/core/form`'s `formString`.
 - `components/members/people` (`EntryPeople`: sheets, a `FormRow` per role, its add on Gave's, Measured's or People's; `PeopleSummary`, `PeopleStack`, `CardPeople`). Gave, Measured replace; removing a lost name asks. `members/claim`: `ClaimControl`. Rows' and cards' people: bottom right (`entry/RowEnd`; a card's: `end`), a lone avatar under the ⋯, counts before avatars.
 - `components/todos/` (`TodoTick`, `useTodoTick`, `LinkedTodos`, `useLinkedTodos`, `TodoTreeMarks`; `TodoRow` (looks `list`, `card`, `easy`, `context`), `TodoTree` (`adding`: per-row quick add), `TodoQuickAdd` (parent, `link` or both), `LinkToBox`).
 
@@ -23,7 +23,7 @@
 - **List rows: `memo` by content** (`TimelineRowItem`, `UpcomingCardItem`), plain props, callbacks once per list; sheets render no rows.
 - **A main page's add control is the header's `+`** (`PageHeader` `add`, writers); others left of it.
 - **Motion:** `--motion-fast` (120 ms), `--motion` (240 ms), one ease-out, under `prefers-reduced-motion: no-preference`; buttons fade and press to 0.97. Overlays fade on `--motion` (popovers `motion-overlay`); tooltips don't. Tests: reduced motion per file (`cdp()`), else a tenth (`setup.ts`; real: `realMotion()`).
-- 🟡 **A row that opens on tap has no link in its text** (a viewer's name may stay one); anything else tappable in it looks like a control.
+- **A row that opens on tap has no link in its text** (a viewer's name may stay one); anything else tappable in it looks like a control.
 - **Forms:** logging sheets: compact, required fields first; 🟡 set-up forms: commonest first, record links on the first screen. 🟡 One Tags row everywhere, held until an add's first save.
 - **Size:** route ~100 lines, component 150.
 - **Settings pages:** `SettingsPage` (`offlineNotice`), `SettingsCard`, `SettingsFrame`, `SaveRow`.

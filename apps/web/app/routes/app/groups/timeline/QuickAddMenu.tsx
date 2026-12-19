@@ -68,7 +68,7 @@ export function QuickAddMenu({ groupId, dayKey, label }: { groupId: string; dayK
   return (
     <Menu
       label={t("quickAdd.to", { day: label })}
-      variant="primary"
+      variant="outlined"
       size="sm"
       shape="square"
       className="-my-1"

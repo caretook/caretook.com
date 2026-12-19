@@ -22,4 +22,5 @@ export { MedicationForm } from "./MedicationForm";
 export { IntervalFields } from "./IntervalFields";
 export { AsNeededFields } from "./AsNeededFields";
 export { MedicationNameLine, type NamedMedication } from "./MedicationNameLine";
+export { namedMedication } from "./namedMedication";
 export { MedicationTypeIcon, MedicationTypePill, medicationTypeFill } from "./MedicationTypePill";

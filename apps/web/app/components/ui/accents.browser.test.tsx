@@ -2,12 +2,14 @@ import type { Rgba } from "../../../test/contrast";
 
 import { AVATAR_COLORS } from "@caretook/data/schema";
 import { Heart } from "lucide-react";
-import { expect, test } from "vitest";
-import { page } from "vitest/browser";
+import { afterEach, expect, test } from "vitest";
+import { commands, page } from "vitest/browser";
 
-import { surfaceOf } from "../../../test/contrast";
+import { rgba, surfaceOf } from "../../../test/contrast";
 import { renderInRouter } from "../../../test/device";
 import { accentClass, ACCENTS, avatarColorClass, Badge, ChipList, IconChip } from "./index";
+
+afterEach(() => commands.colorScheme(null));
 
 test("is decorative by default and named when given a label", async () => {
   await renderInRouter(
@@ -25,34 +27,45 @@ const THEMES = ["light", "dark"] as const;
 const same = (a: Rgba, b: Rgba) => a.every((v, i) => Math.abs(v - b[i]!) <= (i === 3 ? 0.01 : 1));
 const lightness = ([r, g, b]: Rgba) => r * 0.2126 + g * 0.7152 + b * 0.0722;
 
-// A grey pill and a plain chip read like the note chip (the neutral soft
-// IconChip) in dark, a step lighter than the card; light keeps its fills.
-test.each(THEMES)("in %s a neutral Badge and a plain ChipList chip rest on the right grey", async (theme) => {
+// A grey badge and a plain chip read like the note chip (the neutral soft
+// IconChip) in dark, a step lighter than the card; light keeps daisyUI's own
+// soft badge. Dark is reached by a stored theme or by the device's.
+test.each([
+  { name: "light", theme: "light", device: null },
+  { name: "a stored dark theme", theme: "dark", device: null },
+  { name: "a dark device with no stored theme", theme: undefined, device: "dark" },
+] as const)("in $name a neutral Badge and a plain ChipList chip rest on the right grey", async (t) => {
+  await commands.colorScheme(t.device);
   await renderInRouter(
     <div className="bg-base-100 p-2" data-card="">
       <IconChip icon={Heart} />
       <Badge>Later</Badge>
       <ChipList label="People" chips={[{ id: "p1", label: "Maria Reyes", to: null }]} />
-      <span
-        data-was="badge"
-        style={{ background: "color-mix(in oklab, var(--color-neutral) 8%, var(--color-base-100))" }}
-      />
+      <span data-was="badge" className="badge badge-soft badge-neutral" />
       <span data-was="chip" className="bg-base-100" />
+      <span
+        data-was="note"
+        style={{ background: "color-mix(in oklab, var(--color-base-content) 10%, transparent)" }}
+      />
     </div>,
-    { theme },
+    { theme: t.theme },
   );
-  const fill = (sel: string) => surfaceOf(document.querySelector(sel)!);
-  const card = fill("[data-card]");
-  const badge = fill(".badge");
+  const el = (sel: string) => document.querySelector(sel)!;
+  const fill = (sel: string) => surfaceOf(el(sel));
+  const edge = (sel: string) => rgba(getComputedStyle(el(sel)).borderTopColor);
+  const note = fill("[data-icon-chip]");
+  const badge = fill(".badge:not([data-was])");
   const chip = fill("[data-chip]");
-  if (theme === "dark") {
-    const note = fill("[data-icon-chip]");
+  expect(same(note, fill('[data-was="note"]'))).toBe(true);
+  if (t.name === "light") {
+    expect(same(badge, fill('[data-was="badge"]'))).toBe(true);
+    expect(same(edge(".badge:not([data-was])"), edge('[data-was="badge"]'))).toBe(true);
+    expect(same(chip, fill('[data-was="chip"]'))).toBe(true);
+  } else {
     expect(same(badge, note), `badge ${badge.join()} vs note ${note.join()}`).toBe(true);
     expect(same(chip, note), `chip ${chip.join()} vs note ${note.join()}`).toBe(true);
-    expect(lightness(note)).toBeGreaterThan(lightness(card));
-  } else {
-    expect(same(badge, fill('[data-was="badge"]'))).toBe(true);
-    expect(same(chip, fill('[data-was="chip"]'))).toBe(true);
+    expect(edge(".badge:not([data-was])")[3]).toBe(0);
+    expect(lightness(note)).toBeGreaterThan(lightness(fill("[data-card]")));
   }
 });
 

@@ -208,6 +208,7 @@ export const TimelineEntryRow = memo(function TimelineEntryRow({
         providers={providers}
         people={people}
         richText={full ? richText : undefined}
+        rowOpens={!!open}
         search={search}
         className={`${full ? "space-y-0.5" : ""} ${authorHidden ? "" : AUTHOR_SPAN} ${cancelled ? CANCELLED_TEXT : ""}`}
         aside={

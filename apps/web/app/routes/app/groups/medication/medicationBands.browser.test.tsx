@@ -2,7 +2,7 @@ import { waitUntil } from "../../../../../test/found";
 import { describe, expect, test } from "vitest";
 import { bandNames, bandsAlternate } from "../../../../../test/bands";
 import { renderWithDevice } from "../../../../../test/device";
-import { todo } from "../../../../../test/fixtures";
+import { fx, todo } from "../../../../../test/fixtures";
 import {
   LISINOPRIL,
   MEDICATION_ROUTES,
@@ -54,6 +54,54 @@ describe("the medication page's bands", () => {
     await waitUntil(onPage, "the page");
     expect(bandNames()).toEqual(["(header)", ...PARTS, "Notes", "History"]);
     expect(bandsAlternate()).toBe(true);
+  });
+
+  test("Details and Refills read label above value, short facts two to a row, with no box", async () => {
+    const med = fx.medication({
+      name: "Amlodipine",
+      dose: "1 tablet",
+      directions: "Take with water.\nSit for a minute before standing.",
+      startedOn: "2027-05-01",
+      lastFilledOn: "2027-06-01",
+      quantity: "30 tablets",
+      refillsLeft: 2,
+      rxNumber: "RX-000123",
+    });
+    await renderWithDevice({
+      route: MEDICATION_ROUTES,
+      url: medicationUrl(med.id),
+      fixtures: [...world(), med],
+      width: 420,
+    });
+    await waitUntil(onPage, "the page");
+    const fact = (id: string) => document.querySelector<HTMLElement>(`main [data-detail="${id}"]`);
+    const box = (id: string) => fact(id)?.getBoundingClientRect() ?? new DOMRect();
+    const all = [...document.querySelectorAll<HTMLElement>("main [data-detail]")];
+    expect(all.length).toBeGreaterThanOrEqual(8);
+    for (const el of all) {
+      const label = el.querySelector("dt")?.getBoundingClientRect() ?? new DOMRect();
+      const value = el.querySelector("dd")?.getBoundingClientRect() ?? new DOMRect();
+      expect(value.top).toBeGreaterThanOrEqual(label.bottom - 0.5);
+      expect(value.left).toBeCloseTo(label.left, 0);
+      for (const node of [el, el.parentElement ?? el]) {
+        const style = getComputedStyle(node);
+        expect(style.borderTopWidth).toBe("0px");
+        expect(style.borderLeftWidth).toBe("0px");
+        expect(style.backgroundColor).toBe("rgba(0, 0, 0, 0)");
+      }
+    }
+    for (const [left, right] of [
+      ["last-filled", "quantity"],
+      ["refills-left", "rx-number"],
+    ] as const) {
+      expect(box(right).top).toBeCloseTo(box(left).top, 0);
+      expect(box(right).left - box(left).right).toBeCloseTo(12, 0);
+    }
+    const directions = fact("directions")?.querySelector("dd");
+    const full = fact("directions")?.parentElement?.getBoundingClientRect().width ?? 0;
+    expect(box("directions").width).toBeCloseTo(full, 0);
+    const line = parseFloat(getComputedStyle(directions ?? document.body).lineHeight);
+    expect(directions?.getBoundingClientRect().height).toBeCloseTo(2 * line, 0);
   });
 
   test("at 420 px no band scrolls the page sideways", async () => {

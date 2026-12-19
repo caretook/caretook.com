@@ -34,6 +34,7 @@ export default {
       declined: "Rechazaste la invitación. Quien la envió lo verá.",
       decline: "Rechazar la invitación",
       accountReady: "Tu cuenta está lista. Inicia sesión para continuar.",
+      help: "Más sobre cómo unirte en nuestro sitio de ayuda (en inglés)",
       someone: "Alguien",
       invitedBy: "{{inviter}} te invitó a unirte con el rol de {{role}}.",
       roleAs: {

@@ -4,7 +4,6 @@ import type { TodayStatus } from "./todayStatus";
 
 import { timelineToday } from "@caretook/data/i18n";
 import { BellRing, ChevronRight, OctagonAlert, TriangleAlert } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router";
 import { ICON, ICON_SM, Skeleton } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
@@ -27,7 +26,7 @@ export const STATUS_LOOK: Record<
 /** The card's rows are this tall at least, and so is a row's skeleton (nothing moves when it answers). */
 const ROW_HEIGHT = "min-h-9";
 
-/** The row's end, See all or Show all: the same quiet link look. */
+/** The row's end, See all: a quiet link. */
 const END_LOOK = "link-hover text-muted inline-flex shrink-0 items-center text-xs whitespace-nowrap";
 
 /** A row's place while nothing is known yet (a first visit this session). */
@@ -43,13 +42,12 @@ export function TodayRowSkeleton({ row }: { row: string }) {
 
 /**
  * One row of the Today card: the row's icon (its status's icon while it has
- * one, else the row's own in `iconClass`), the content on one line, an
- * optional action, and "See all ›" to the row's full view, the same on every
- * row. An `expandable` row (vitals, B-186) has no See all: while its line
- * doesn't fit, a "Show all" button wraps it in place ("Show less" folds it
- * back); when it fits there's no button. `stale` dims it (remembered, not
- * yet confirmed: `data-stale`), and `below` sits under the line (a status or
- * an Undo).
+ * one, else the row's own in `iconClass`), the content, an optional action,
+ * and "See all ›" to the row's full view. A row with See all keeps its content
+ * on one cut-off line; without it (vitals) the content may be any height, the
+ * icon level with its first line. `stale` dims it (remembered, not yet
+ * confirmed: `data-stale`), and `below` sits under the line (a status or an
+ * Undo).
  */
 export function TodayRow({
   row,
@@ -77,11 +75,8 @@ export function TodayRow({
       seeAll: string;
       /** Its name for screen readers: "See all vitals". */
       seeAllLabel: string;
-      expandable?: never;
     }
   | {
-      /** Show all in place instead of See all. */
-      expandable: true;
       seeAll?: never;
       seeAllLabel?: never;
     }
@@ -89,41 +84,7 @@ export function TodayRow({
   const t = useText(timelineToday);
   const look = status === "neutral" ? null : STATUS_LOOK[status];
   const Shown = look?.Icon ?? Icon;
-  const lineId = useId();
-  const line = useRef<HTMLDivElement>(null);
-  const [expanded, setExpanded] = useState(false);
-  const [overflows, setOverflows] = useState(false);
-  const canExpand = end.expandable === true;
-
-  // Whether the one line cuts its content off: measured while it's one line
-  // (once open it wraps, so it would always fit), whenever its width changes
-  // and whenever its content does (new readings don't resize it): the second
-  // runs in an effect after paint, with no mutation observer reading layout.
-  useEffect(() => {
-    const el = line.current;
-    if (!el || !canExpand || expanded) return;
-    const resized = new ResizeObserver(() => setOverflows(el.scrollWidth > el.clientWidth));
-    resized.observe(el);
-    return () => resized.disconnect();
-  }, [canExpand, expanded]);
-  // The line's shown content: children are new elements each render, so this runs after every render but
-  // compares the line's text (`textContent`, no layout read) with the text it last measured, and reads
-  // layout only when that changed. Opening the row (or a row that can't expand) forgets it, so folding back
-  // measures again.
-  const measuredText = useRef<string | null>(null);
-  useEffect(() => {
-    const el = line.current;
-    if (!el || !canExpand || expanded) {
-      measuredText.current = null;
-      return;
-    }
-    const text = el.textContent;
-    if (text === measuredText.current) return;
-    measuredText.current = text;
-    const next = el.scrollWidth > el.clientWidth;
-    setOverflows((was) => (was === next ? was : next));
-  }, [canExpand, expanded, children]);
-
+  const oneLine = end.seeAll !== undefined;
   return (
     <li
       data-today-row={row}
@@ -131,20 +92,18 @@ export function TodayRow({
       data-stale={stale ? "" : undefined}
       className={`${look?.row ?? ""} ${stale ? STALE : ""}`}
     >
-      <div className={`${ROW_HEIGHT} flex items-center gap-2 px-3 text-sm`}>
+      <div
+        className={`${ROW_HEIGHT} flex gap-2 px-3 text-sm ${oneLine ? "items-center" : "items-start py-1"}`}
+      >
         <Shown
-          className={`${ICON} shrink-0 ${look?.icon ?? iconClass}`}
+          // Without See all, the margin centres the icon on the first line (the line's `py-1` and half its height).
+          className={`${ICON} shrink-0 ${oneLine ? "" : "mt-1.5"} ${look?.icon ?? iconClass}`}
           aria-hidden="true"
           data-status-icon={look ? status : undefined}
         />
         {/* `relative`: an sr-only text inside is absolute, so without it the line's overflow doesn't clip it; past a
             long title it then widened the whole page (a sideways scroll on phones), collapsed or not. */}
-        <div
-          ref={line}
-          id={lineId}
-          className={`relative min-w-0 flex-1 py-1 ${expanded ? "break-words" : "truncate"}`}
-          data-today-line
-        >
+        <div className={`relative min-w-0 flex-1 py-1 ${oneLine ? "truncate" : ""}`} data-today-line>
           {look && (
             <span className="sr-only" data-status-text>
               {t(`row.status.${status as Exclude<TodayStatus, "neutral">}`)}:{" "}
@@ -153,20 +112,7 @@ export function TodayRow({
           {children}
         </div>
         {action}
-        {end.expandable ? (
-          (overflows || expanded) && (
-            <button
-              type="button"
-              className={END_LOOK}
-              aria-expanded={expanded}
-              aria-controls={lineId}
-              onClick={() => setExpanded(!expanded)}
-              data-show-all
-            >
-              {expanded ? t("row.showLess") : t("row.showAll")}
-            </button>
-          )
-        ) : (
+        {end.seeAll !== undefined && (
           <Link to={end.seeAll} className={END_LOOK} aria-label={end.seeAllLabel} data-see-all>
             {t("row.seeAll")}
             <ChevronRight className={ICON_SM} aria-hidden="true" />

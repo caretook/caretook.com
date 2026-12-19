@@ -82,7 +82,7 @@ export function SearchFilterBar({
 
   const form = (
     <form role="search" className="min-w-0 flex-1" onSubmit={(e) => e.preventDefault()}>
-      <label className="input w-full">
+      <label className="input h-8 w-full">
         <Search className="size-4 opacity-60" aria-hidden="true" />
         <input
           type="search"

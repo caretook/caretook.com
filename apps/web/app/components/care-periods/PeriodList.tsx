@@ -2,7 +2,7 @@ import type { LocalCarePeriod } from "~/lib/care-periods/carePeriods.sync";
 import type { LocalProvider } from "~/lib/providers/providers.sync";
 
 import { Link } from "react-router";
-import { Badge, STATUS_TONE } from "~/components/ui";
+import { Badge, IconChip, LIST_BOX, STATUS_TONE } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useLanguage, useText } from "~/lib/i18n/useText";
 import { carePeriods } from "@caretook/data/i18n";
@@ -42,11 +42,10 @@ export function PeriodList({
   const language = useLanguage();
   const newestFirst = [...spans].reverse();
   return (
-    <ol className="divide-base-300 divide-y" aria-label={t("list.label")} data-period-list>
+    <ol className={LIST_BOX} aria-label={t("list.label")} data-period-list>
       {newestFirst.map((span) => {
         const { period } = span;
         const meta = periodTypeMeta(period.type);
-        const Icon = meta.icon;
         const place = period.placeProviderId ? places.get(period.placeProviderId) : null;
         const current = span.endsAt === null;
         const length = current
@@ -56,9 +55,10 @@ export function PeriodList({
           <li key={period.id} data-period={period.id} data-current={current || undefined}>
             <Link
               to={appUrls.period(groupId, period.id)}
-              className="hover:bg-base-200 -mx-2 flex items-start gap-3 rounded-box px-2 py-3"
+              // The focus ring is inside the row: the box clips what sticks out.
+              className="hover:bg-base-200 flex items-start gap-3 px-3 py-3 focus-visible:outline-2 focus-visible:-outline-offset-2"
             >
-              <Icon className="text-primary-ink mt-0.5 size-5 shrink-0" aria-hidden="true" />
+              <IconChip icon={meta.icon} />
               <span className="min-w-0 flex-1">
                 <span className="flex flex-wrap items-baseline gap-x-2">
                   <span className="font-medium" data-period-title>

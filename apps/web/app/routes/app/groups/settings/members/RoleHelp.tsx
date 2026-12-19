@@ -1,6 +1,7 @@
 import { common, members } from "@caretook/data/i18n";
 import { GROUP_ROLES } from "@caretook/data/permissions";
 import { useId, useRef, useState } from "react";
+import { HelpPageLink } from "~/components/shell";
 import { Button, LINK, TITLE_SUB, useShowModal } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
@@ -72,6 +73,7 @@ export function RoleHelp({ className = "" }: { className?: string }) {
               </dl>
             </section>
           ))}
+          <HelpPageLink page="invite" className="mt-4" onPress={() => ref.current?.close()} />
           <div className="modal-action">
             {/* Closing the <dialog> runs onClose, as Escape does. */}
             <Button onClick={() => ref.current?.close()}>{tc("actions.done")}</Button>

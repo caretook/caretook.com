@@ -32,6 +32,7 @@ export const joining = defineNamespace("joining", {
     declined: "You declined the invitation. The person who sent it will see that.",
     decline: "Decline invitation",
     accountReady: "Your account is ready. Sign in to go on.",
+    help: "More about joining on our help site",
     someone: "Someone",
     invitedBy: "{{inviter}} invited you to join as {{role}}.",
     // The role in "invited you to join as …", with its article. An unknown role shows as it is.

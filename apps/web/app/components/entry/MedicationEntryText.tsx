@@ -11,17 +11,18 @@ import { highlightRanges } from "@caretook/data/domain";
 
 /**
  * A dose's or change's heading: the medication ("Lisinopril 10 mg"), a link
- * to its page above the row's open target (`relative z-10`), then what
- * happened ("Given 1 tablet", "Changed dose 1 tablet → 2 tablets"). A deleted
- * medication is greyed "Removed medication" and isn't a link (nor is it for
- * the easy roles); its change is one greyed line, "Removed medication
- * changed" (`removed`).
+ * to its page, then what happened ("Given 1 tablet", "Changed dose 1 tablet →
+ * 2 tablets"). The name is text where the row opens on tap (`rowOpens`), so a
+ * row has one target, and for the easy roles. A deleted medication is greyed
+ * "Removed medication", never a link; its change is one greyed line, "Removed
+ * medication changed" (`removed`).
  */
 export function MedicationHeading({
   entry,
   what,
   standalone = false,
   removed = false,
+  rowOpens = false,
   search,
   className = "",
 }: {
@@ -31,6 +32,8 @@ export function MedicationHeading({
   standalone?: boolean;
   /** `what` is the whole line, greyed: a deleted medication's change ("Removed medication changed"). */
   removed?: boolean;
+  /** A tap anywhere on the row opens it: the name is no link. */
+  rowOpens?: boolean;
   /** Mark the medication's name where the search matches it. */
   search?: ParsedSearch;
   className?: string;
@@ -56,11 +59,11 @@ export function MedicationHeading({
   const shown = <Highlight text={label} ranges={search ? highlightRanges(label, search) : undefined} />;
   return (
     <p className={`font-semibold break-words ${className}`} data-medication-entry>
-      {medication && !medication.deletedAt && !easyRole ? (
+      {medication && !medication.deletedAt && !easyRole && !rowOpens ? (
         <Link
           to={appUrls.medication(groupId, medication.id)}
           state={linkState}
-          className="link link-hover relative z-10"
+          className="link link-hover"
           data-medication={medication.id}
         >
           {shown}

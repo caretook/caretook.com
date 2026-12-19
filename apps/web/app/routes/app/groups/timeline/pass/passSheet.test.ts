@@ -57,6 +57,13 @@ describe("passLogPatchesFromForm", () => {
       { id: "b", patch: { status: "refused", amount: null, note: "Spat it out", occurredAt: "" } },
     ]);
   });
+
+  it("leaves a note the form didn't post alone, never clearing it", () => {
+    const form = new FormData();
+    form.append(DOSE_IDS_FIELD, "a");
+    form.set(doseField("status", "a"), "given");
+    expect(passLogPatchesFromForm(form)[0]?.patch.note).toBeUndefined();
+  });
 });
 
 describe("passLogJoin and addableMedications", () => {

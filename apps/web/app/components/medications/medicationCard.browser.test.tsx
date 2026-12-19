@@ -149,4 +149,74 @@ describe("the one medication card", () => {
     expect(nameOf(plain)?.textContent).toBe("Lisinopril 10 mg");
     expect(plain.querySelector("a, button")).toBeNull();
   });
+
+  test("its quiet lines run the row's width under + Log, a dose's pill at their bottom right, with room by the type pill", async () => {
+    await renderWithDevice({
+      url: `/app/groups/${GROUP}/medications`,
+      element: (
+        <List>
+          <MedicationCard
+            medication={SHOWN}
+            groupId={GROUP}
+            type="otc"
+            actions={<button type="button">Log</button>}
+            status={<span data-pill="">Due</span>}
+            notes={<p data-note="">Twice today</p>}
+            data-medication-id="typed"
+          >
+            <p data-line="">{"Take one tablet every morning with breakfast and water ".repeat(3)}</p>
+          </MedicationCard>
+        </List>
+      ),
+    });
+    const row = card("", "typed")!;
+    const box = (css: string) => row.querySelector<HTMLElement>(css)!.getBoundingClientRect();
+    const end = row.getBoundingClientRect().right - parseFloat(getComputedStyle(row).paddingRight);
+    const actions = box("[data-card-actions]");
+    const line = box("[data-line]");
+    const pill = box("[data-pill]");
+    const name = box("[data-medication-name]");
+
+    // Beside the name; the lines below both, up to the state pill at the padding.
+    expect(actions.right).toBeCloseTo(end, 0);
+    expect(actions.left).toBeGreaterThanOrEqual(name.right);
+    expect(line.top).toBeGreaterThanOrEqual(actions.bottom);
+    expect(line.right).toBeCloseTo(pill.left - 8, 0);
+    expect(pill.right).toBeCloseTo(end, 0);
+    expect(pill.top).toBeGreaterThanOrEqual(actions.bottom);
+    expect(pill.bottom).toBeCloseTo(line.bottom, 0);
+
+    expect(name.left - box("[data-medication-type]").right).toBeGreaterThanOrEqual(8);
+    expect(box("[data-note]").left).toBeCloseTo(name.left, 0);
+
+    // What a tap lands on: the action itself, and on a quiet line the name stretched over the card.
+    const hit = (r: DOMRect) => document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+    expect(hit(actions)?.closest("button")?.textContent).toBe("Log");
+    expect(hit(line)).toBe(nameOf(row));
+  });
+
+  test("with no state pill, a long quiet line reaches the row's padding past + Log", async () => {
+    await renderWithDevice({
+      url: `/app/groups/${GROUP}/medications`,
+      element: (
+        <List>
+          <MedicationCard
+            medication={SHOWN}
+            groupId={GROUP}
+            actions={<button type="button">Log</button>}
+            data-medication-id="log"
+          >
+            <p data-line="">{"Take one tablet every morning with breakfast and water ".repeat(3)}</p>
+          </MedicationCard>
+        </List>
+      ),
+    });
+    const row = card("", "log")!;
+    const end = row.getBoundingClientRect().right - parseFloat(getComputedStyle(row).paddingRight);
+    const line = row.querySelector<HTMLElement>("[data-line]")!.getBoundingClientRect();
+    expect(line.right).toBeCloseTo(end, 0);
+    expect(line.right).toBeGreaterThan(
+      row.querySelector<HTMLElement>("[data-card-actions]")!.getBoundingClientRect().left,
+    );
+  });
 });

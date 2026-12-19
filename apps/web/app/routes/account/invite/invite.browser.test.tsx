@@ -11,6 +11,7 @@ import { renderWithDevice } from "../../../../test/device";
 import { OTHER_USER, sessionOf, switchSession } from "../../app/settings/account/sessionWorld";
 import { TEST_USER } from "../../../../test/fixtures";
 import { found } from "../../../../test/found";
+import { HELP_PAGES, HELP_SITE } from "~/lib/app-shell/helpSite";
 import { authMessages } from "~/lib/auth/authMessages";
 import { HOLD_MS } from "~/lib/core/useHold";
 import { applyLanguage } from "~/lib/i18n/language";
@@ -148,6 +149,20 @@ describe("an invite that can't be used", () => {
     await userEvent.click(page.getByRole("link", { name: "Try again" }));
     await found(() => form("accept"));
   });
+});
+
+test("a usable invite, signed out, links to the help page in a new tab; an expired one doesn't", async () => {
+  const link = () => document.querySelector("[data-invite-help]");
+  for (const preview of [emailInvite, linkInvite]) {
+    const device = await open({ "invite.preview": () => preview });
+    const help = await found(link);
+    expect(help.getAttribute("href")).toBe(`${HELP_SITE}${HELP_PAGES.invited}`);
+    expect(help.getAttribute("target")).toBe("_blank");
+    await device.screen.unmount();
+  }
+  await open({ "invite.preview": () => ({ state: "expired", kind: "email" }) });
+  await found(() => document.querySelector("[data-invite-state]"));
+  expect(link()).toBeNull();
 });
 
 describe("an email invite, signed out", () => {

@@ -9,6 +9,7 @@ import { Form, Link, redirect, useNavigation, useRevalidator } from "react-route
 import { Button, CheckField, Field, LINK } from "~/components/ui/plain";
 import { accountUrls } from "~/lib/auth/accountUrls";
 import { appUrls } from "~/lib/app-shell/appUrls";
+import { HELP_PAGES, HELP_SITE } from "~/lib/app-shell/helpSite";
 import { authClient } from "~/lib/auth/auth-client";
 import { cookieSession } from "~/lib/auth/pendingSignOut";
 import { sessionChanged } from "~/lib/auth/sessionEpoch";
@@ -382,6 +383,17 @@ export default function Invite({ loaderData, actionData }: Route.ComponentProps)
           <div className="space-y-1 text-sm">
             <p>{invitedLine(open.invite, words)}</p>
             <p className="text-muted">{roleMeaning(open.invite.role, words)}</p>
+            <p>
+              <a
+                href={`${HELP_SITE}${HELP_PAGES.invited}`}
+                target="_blank"
+                rel="noreferrer"
+                className={LINK}
+                data-invite-help=""
+              >
+                {t("invite.help")}
+              </a>
+            </p>
           </div>
         )
       )}
