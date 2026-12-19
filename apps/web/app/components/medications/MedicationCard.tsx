@@ -8,7 +8,6 @@ import { appUrls } from "~/lib/app-shell/appUrls";
 import { useText } from "~/lib/i18n/useText";
 import { useMedicationLinkState } from "~/lib/medications/medicationOrigin";
 import { medicationTitle } from "@caretook/data/schema";
-import { ActionsColumn } from "./ActionsColumn";
 import { MedicationTypeIcon } from "./MedicationTypePill";
 
 type DataHooks = { [attr: `data-${string}`]: string | undefined };
@@ -26,11 +25,13 @@ const OPENS =
  * `label` as a quiet line above the name ("Prescribes"), its name and
  * strength (`title` in its place: search's marked name), `badge` at the
  * name's right edge (a search result's Stopped), `type` coloring the icon,
- * with its sub-pill on the icon's bottom right (the list's; B-2502), `children` as the quiet lines under
- * it, `actions` (Given, Log, a menu) with `status` (a dose's state pill)
- * at the card's bottom right (`ActionsColumn`), and `trailing` (a link's Remove) above
- * the stretched name so a tap on them never opens it, and `notes` (a double
- * dose, an error) across the foot. A stopped one is muted.
+ * with its sub-pill on the icon's bottom right (the list's; B-2502),
+ * `actions` (Given, Log, a menu) at the name's right, `children` as the quiet
+ * lines under both, the row's width, with `status` (a dose's state pill) at
+ * their bottom right, `trailing` (a link's Remove) at the row's end, and
+ * `notes` (a double dose, an error) across the foot. `actions` and `trailing`
+ * sit above the stretched name so a tap on them never opens it. A stopped one
+ * is muted.
  *
  * `open` says how it opens: left out, the whole card links to its page
  * (carrying where it was opened from); a callback, the name is a button
@@ -69,7 +70,7 @@ export function MedicationCard({
   /** Its type (default: the medication's): the icon in the type's color, and a sub-pill on its corner ("Rx", "OTC"). */
   type?: MedicationType | null;
   actions?: ReactNode;
-  /** A dose's state pill, at the card's bottom right under `actions`. */
+  /** A dose's state pill, at the bottom right of the quiet lines. */
   status?: ReactNode;
   trailing?: ReactNode;
   notes?: ReactNode;
@@ -79,6 +80,8 @@ export function MedicationCard({
   const t = useText(medications);
   const linkState = useMedicationLinkState();
   const muted = stopped || removed;
+  /** Whether the type's sub-pill shows: it overhangs the icon, so the text gets more room. */
+  const pill = !!shownType && !removed;
   const opens = !removed && open !== null;
   const name = title ?? medicationTitle(medication);
   const nameClass = `${opens ? STRETCHED : "min-w-0 font-medium wrap-break-word"} ${removed ? "text-faint" : muted ? "text-muted" : ""}`;
@@ -88,7 +91,7 @@ export function MedicationCard({
       data-removed={removed ? "" : undefined}
       {...data}
     >
-      <span className="mt-0.5 shrink-0">
+      <span className={`mt-0.5 shrink-0 ${pill ? "mr-2" : ""}`}>
         <MedicationTypeIcon type={shownType} muted={muted} removed={removed} />
       </span>
       <div className="min-w-0 flex-1">
@@ -97,46 +100,59 @@ export function MedicationCard({
             {label}
           </p>
         )}
-        <p className="flex min-w-0 items-start justify-between gap-2">
-          {removed ? (
-            <span className={nameClass} data-medication-name>
-              {t("card.removed")}
-            </span>
-          ) : open === null ? (
-            <span className={nameClass} data-medication-name>
-              {name}
-            </span>
-          ) : open ? (
-            <button
-              type="button"
-              onClick={open}
-              className={`cursor-pointer text-left ${nameClass}`}
-              data-medication-name
-              data-opens-sheet
-            >
-              {name}
-            </button>
-          ) : (
-            <Link
-              to={appUrls.medication(groupId, medication.id)}
-              state={linkState}
-              className={nameClass}
-              data-medication-name
-            >
-              {name}
-            </Link>
+        <div className="flex items-start gap-2">
+          <p className="flex min-w-0 flex-1 items-start justify-between gap-2">
+            {removed ? (
+              <span className={nameClass} data-medication-name>
+                {t("card.removed")}
+              </span>
+            ) : open === null ? (
+              <span className={nameClass} data-medication-name>
+                {name}
+              </span>
+            ) : open ? (
+              <button
+                type="button"
+                onClick={open}
+                className={`cursor-pointer text-left ${nameClass}`}
+                data-medication-name
+                data-opens-sheet
+              >
+                {name}
+              </button>
+            ) : (
+              <Link
+                to={appUrls.medication(groupId, medication.id)}
+                state={linkState}
+                className={nameClass}
+                data-medication-name
+              >
+                {name}
+              </Link>
+            )}
+            {!removed && badge}
+          </p>
+          {!removed && actions && (
+            <div className="relative z-10 flex shrink-0 items-center gap-1" data-card-actions="">
+              {actions}
+            </div>
           )}
-          {!removed && badge}
-        </p>
-        {children}
+        </div>
+        {!removed && status ? (
+          <div className="flex items-end justify-between gap-2">
+            <div className="min-w-0 flex-1">{children}</div>
+            <div className="shrink-0">{status}</div>
+          </div>
+        ) : (
+          children
+        )}
       </div>
-      {!removed && <ActionsColumn actions={actions} status={status} />}
       {trailing && (
         <div className="relative z-10 flex shrink-0 items-center gap-1 self-center" data-card-trailing="">
           {trailing}
         </div>
       )}
-      {notes && <div className="w-full space-y-1 pl-11">{notes}</div>}
+      {notes && <div className={`w-full space-y-1 ${pill ? "pl-13" : "pl-11"}`}>{notes}</div>}
     </ListRow>
   );
 }
