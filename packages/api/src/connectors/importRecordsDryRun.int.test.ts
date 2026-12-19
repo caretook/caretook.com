@@ -182,6 +182,44 @@ describe("import_records: a trial", { timeout: 30_000 }, () => {
     expect(structured).toMatchObject({ wouldAdd: 0, refused: 4, notImportedYet: 2 });
   });
 
+  it("tells a medication at a med time that may still come from one at a refused one, or with another fault", async () => {
+    const at = (...names: string[]) => ({
+      schedule: { type: "scheduled", slots: names.map((medTime) => ({ medTime })) },
+    });
+    const { answers } = await w.trial([
+      medication("m", at("Elevenses")),
+      dose("names-m", { medicationExternalId: "m" }),
+      medication("link-too", { ...at("Elevenses"), prescriberExternalId: "elsewhere" }),
+      { kind: "medTime", externalId: "kept", name: "Teatime", time: "16:30" },
+      medication("at-kept", at("teatime")),
+      { kind: "medTime", externalId: "bad", name: "Supper", time: "nonsense" },
+      medication("at-bad", at("supper", "Elevenses")),
+      dose("names-at-bad", { medicationExternalId: "at-bad" }),
+      medication("bad-and-link", { ...at("Supper"), prescriberExternalId: "elsewhere" }),
+      // Discontinued needs a reason, whenever its med time comes.
+      medication("no-reason", { ...at("Elevenses"), status: "discontinued" }),
+      medication("twice", at("Elevenses", "elevenses")),
+    ]);
+    expect(answers.map((a) => [a.externalId, a.outcome])).toEqual([
+      ["m", "notImportedYet"],
+      ["names-m", "notImportedYet"],
+      ["link-too", "notImportedYet"],
+      ["kept", "wouldAdd"],
+      ["at-kept", "wouldAdd"],
+      ["bad", "refused"],
+      ["at-bad", "refused"],
+      ["names-at-bad", "refused"],
+      ["bad-and-link", "refused"],
+      ["no-reason", "refused"],
+      ["twice", "refused"],
+    ]);
+    expect(answers[2]!.error?.issues.map((i) => i.path)).toEqual([
+      "prescriberExternalId",
+      "schedule.slots.0.medTime",
+    ]);
+    expect(JSON.stringify(answers)).not.toContain("missingMedTimes");
+  });
+
   it("gives a repeat within the call no id, and one of a stored record its id", async () => {
     const {
       answers: [stored],

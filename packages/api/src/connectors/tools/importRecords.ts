@@ -15,6 +15,7 @@ import {
   medicationModel,
   medicationPassModel,
   newError,
+  passNameKey,
   providerModel,
   recipientAllergyModel,
   recipientConditionModel,
@@ -33,6 +34,7 @@ import { addMedTime } from "./medTimes";
 import { nutritionRecord } from "./nutrition";
 import { addOutsideContact } from "./outsideContacts";
 import { addAllergy } from "./profileWrites";
+import { missingMedTimesOf, withStandInTimes } from "./scheduleInput";
 import { asMember, eq } from "./shared";
 import { addCondition, addEvent, addNote, addTodo, logDose, logSymptom, logVitals } from "./writes";
 
@@ -353,6 +355,47 @@ const linkedInput = (
   return { ...(item.input as Record<string, unknown>), ...linked };
 };
 
+type MedicationArgs = Parameters<typeof withStandInTimes>[0];
+
+/**
+ * A trial's try of a medication. It names its med times by name, which only its
+ * tool looks up, so a missing one is found by running the tool. When every
+ * missing name, a link's (`unlinked`, its refusal) or a med time's, may still
+ * come, the tool runs without them to find any other fault, and that refuses
+ * it; with none it is not imported yet. What the tool wrote goes with the
+ * error's savepoint.
+ */
+const tryMedication = async (
+  item: Item,
+  input: unknown,
+  unlinked: AppError | undefined,
+  idOf: (kind: ConnectorImportKind, externalId: string) => string | undefined,
+  medTimeInCall: (name: string) => boolean,
+  ctx: ToolContext,
+) => {
+  let args = input as MedicationArgs;
+  if (unlinked) {
+    // Its links are single and optional: only those found.
+    const found = (item.given ?? []).map(({ link, externalIds }) => [
+      link.field,
+      idOf(link.names, externalIds[0]!),
+    ]);
+    args = { ...(item.input as MedicationArgs), ...(Object.fromEntries(found) as object) };
+  }
+  let out = await addMedication.handler(args, ctx);
+  const missing = isError(out) ? missingMedTimesOf(out) : [];
+  const unnamed = isError(out) && missing.length ? out : undefined;
+  if (unnamed) {
+    if (missing.some(medTimeInCall)) return unnamed;
+    out = await addMedication.handler(withStandInTimes(args, missing), ctx);
+  }
+  if (isError(out) || !(unlinked || unnamed)) return out;
+  const issues = [unlinked, unnamed].flatMap(
+    (e) => issuesOf((e?.meta as { issues?: unknown } | undefined)?.issues) ?? [],
+  );
+  return newError({ code: "connectorTool:notImportedYet", meta: { issues } });
+};
+
 const OUTCOME_WORDS = {
   added: "added",
   wouldAdd: "would be added",
@@ -459,6 +502,13 @@ export const importRecords = defineTool({
       const key = keyOf(kind, externalId);
       return !inCall.has(key) || notYet.has(key);
     };
+    // The med times of this call by name: one that isn't there once they're written was refused.
+    const medTimes = new Set(
+      records.flatMap((r) =>
+        r.kind === "medTime" && typeof r.name === "string" ? [passNameKey(r.name)] : [],
+      ),
+    );
+    const medTimeInCall = (name: string) => medTimes.has(passNameKey(name));
     // The doses log_dose took for one already logged. A known external id never reaches `write`, so a rerun's aren't here.
     const repeats = new Set<Item>();
     // What log_dose warned of as it added each dose.
@@ -473,12 +523,15 @@ export const importRecords = defineTool({
       write: async (txCtx, item, idOf) => {
         const kind = KINDS[item.kind];
         const input = linkedInput(item, idOf, dryRun ? mayComeLater : undefined);
-        if (isError(input)) {
-          if (input.code === "connectorTool:notImportedYet") notYet.add(keyOf(item.kind, item.externalId));
-          return input;
-        }
-        const out = await kind.tool.handler(input, { ...ctx, tx: txCtx.tx });
+        const unlinked = isError(input) ? input : undefined;
+        if (unlinked && unlinked.code !== "connectorTool:notImportedYet") return unlinked;
+        const inTx = { ...ctx, tx: txCtx.tx };
+        const out =
+          dryRun && item.kind === "medication"
+            ? await tryMedication(item, input, unlinked, idOf, medTimeInCall, inTx)
+            : (unlinked ?? (await kind.tool.handler(input, inTx)));
         if (isError(out)) {
+          if (out.code === "connectorTool:notImportedYet") notYet.add(keyOf(item.kind, item.externalId));
           // A server fault fails the whole import, as it would fail the one tool call.
           if (!isRefusal(out)) throw out;
           return out;
