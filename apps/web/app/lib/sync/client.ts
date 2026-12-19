@@ -13,6 +13,7 @@ import { localCopyFate } from "../auth/localCopyRules";
 import { askAfterRefusal, wiping } from "../auth/session";
 import { sessionChanged } from "../auth/sessionEpoch";
 import { holdCopy, releaseCopy, startWipe, takeOverSync } from "./copyHold";
+import { recordStream, showsTimings } from "./firstSyncTimings";
 import {
   isOthersCopy,
   isTaken,
@@ -197,6 +198,8 @@ export const open = async (userId: string): Promise<SyncDb> => {
   await inTurn(() => takeFile(powersync, userId), FILE_TURN);
   const syncs = !testDatabase && powersyncUrl();
   if (!testDatabase && !syncs) console.warn("VITE_POWERSYNC_URL is not set: the timeline won't sync.");
+  // Before anything can connect. Staging only, for the loading screen's timings.
+  if (syncs && showsTimings(import.meta.env.APP_ENV)) recordStream(window, syncs);
   const connect = () => powersync.connect(connectorFor(userId));
   holdCopy(powersync, userId, async () => {
     if (syncs) await connect();

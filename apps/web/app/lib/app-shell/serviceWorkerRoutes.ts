@@ -65,7 +65,8 @@ export function routeRequest(
   return url.pathname.startsWith(ASSETS_PREFIX) ? "keep" : "network";
 }
 
-const isAppPath = (pathname: string) => pathname === SHELL_PATH || pathname.startsWith(`${SHELL_PATH}/`);
+export const isAppPath = (pathname: string) =>
+  pathname === SHELL_PATH || pathname.startsWith(`${SHELL_PATH}/`);
 
 /** This build's cache. */
 export const cacheName = (version: string) => `${CACHE_PREFIX}${version}`;

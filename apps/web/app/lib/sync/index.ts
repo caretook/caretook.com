@@ -317,11 +317,13 @@ const trackFirstSync = (db: SyncDb) => {
 
 /** `isFirstSyncDone` for components: flips to true when the first sync finishes. Below the /app layout only. */
 export const useFirstSyncDone = (): boolean =>
-  useSyncExternalStore(subscribeToStatus, firstSyncDoneSnapshot, () => false);
+  useSyncExternalStore(subscribeToStatus, firstSyncFinished, () => false);
 
 const subscribeToStatus = (onChange: () => void) =>
   ready ? ready.powersync.registerListener({ statusChanged: onChange }) : () => undefined;
-const firstSyncDoneSnapshot = () => !!ready && isFirstSyncDone(ready);
+
+/** `isFirstSyncDone` for the open database, outside components; false with none open. */
+export const firstSyncFinished = (): boolean => !!ready && isFirstSyncDone(ready);
 
 // Watch results wait for the next frame and are handed over together, so React
 // renders them once (B-633). Each watch's result arrives in a task of its own,
