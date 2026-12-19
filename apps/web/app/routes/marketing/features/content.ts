@@ -46,7 +46,7 @@ export const content = {
           ],
           image: {
             name: "timeline-rows",
-            alt: "Grandma Edie's timeline on a phone: a line for today with one overdue todo, her latest blood pressure and the next event, then today's entries: her walking group, a plan for the day, acetaminophen given, a stiff knee and the morning medicines.",
+            alt: "Grandma Edie's timeline on a phone: a line for today with one overdue todo, one other thing due and her latest blood pressure, then today's entries: her walking group, a plan for the day, acetaminophen given, a stiff knee and the morning medicines.",
           },
         },
         {
@@ -92,7 +92,7 @@ export const content = {
           paragraphs: ["See how long they’ve been home and when they were last in the hospital or rehab."],
           image: {
             name: "care-periods",
-            alt: "Where Grandma Edie's care has been: at home now on day 15, after a short planned hospital stay for her knee and five days in rehab.",
+            alt: "Where Grandma Edie's care has been: at home now on day 15, after two days in the hospital, in orthopedics, and five days in rehab.",
           },
         },
       ],
@@ -250,7 +250,7 @@ export const content = {
           // The printed page is always white, so its light and dark files are the same picture (one hash).
           image: {
             name: "booklet",
-            alt: "Four pages of Grandma Edie's care booklet fanned out: in front, the daily log, with blank rows for the time, pain, temperature, blood pressure, meals, fluids, symptoms and notes, and a box for the next person; behind it, the as-needed doses, the weekly medication chart and the todo list.",
+            alt: "Four pages of Grandma Edie's care booklet fanned out: in front, the Timeline page, with blank rows for the time, pain, temperature, blood pressure, meals, fluids, symptoms and notes, and a box for the next person; behind it, the as-needed doses, the weekly medication chart and the todo list.",
           },
         },
         {
@@ -262,7 +262,7 @@ export const content = {
           ],
           image: {
             name: "profile",
-            alt: "Grandma Edie's profile: her name, birthday and age, blood type, language, address, a penicillin allergy and the start of her list of conditions.",
+            alt: "Grandma Edie's profile: her name, birthday and age, blood type, language, address, a penicillin allergy and the start of the section on her conditions.",
           },
         },
       ],

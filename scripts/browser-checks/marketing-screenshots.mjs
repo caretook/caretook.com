@@ -460,8 +460,8 @@ const restore = (undo) => {
 
 const LIVE = `group_id = '${GROUP}' AND deleted_at IS NULL`;
 const SHOT_TIME = new Date(Date.now() + SHOT_OFFSET).toISOString();
-// The group's events still ahead.
-const COMING = `${LIVE} AND kind = 'event' AND occurred_at > '${SHOT_TIME}'`;
+// The group's events still ahead, and any on now (the Planner lists it first).
+const COMING = `${LIVE} AND kind = 'event' AND coalesce(ends_at, occurred_at) > '${SHOT_TIME}'`;
 // Days enough (past a series' 90 days ahead) that neither the Today card nor the Planner's first days show it:
 // a todo later, an event earlier (a role in a coming one shows however far off).
 const AWAY = 120;

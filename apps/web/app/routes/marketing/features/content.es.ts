@@ -38,7 +38,7 @@ export const contentEs = {
           ],
           image: {
             name: "timeline-rows",
-            alt: "La cronología de Grandma Edie en un teléfono: una línea de hoy con una tarea vencida, su última presión arterial y el próximo evento, y después los registros de hoy: su grupo de caminata, un plan para el día, acetaminofén administrado, rigidez en la rodilla y los medicamentos de la mañana.",
+            alt: "La cronología de Grandma Edie en un teléfono: una línea de hoy con una tarea vencida, algo más por vencer y su última presión arterial, y después los registros de hoy: su grupo de caminata, un plan para el día, acetaminofén administrado, rigidez en la rodilla y los medicamentos de la mañana.",
           },
         },
         {
@@ -87,7 +87,7 @@ export const contentEs = {
           ],
           image: {
             name: "care-periods",
-            alt: "Dónde ha estado el cuidado de Grandma Edie: en casa ahora, en el día 15, después de una breve hospitalización programada por la rodilla y cinco días en rehabilitación.",
+            alt: "Dónde ha estado el cuidado de Grandma Edie: en casa ahora, en el día 15, después de dos días en el hospital, en ortopedia, y cinco días en rehabilitación.",
           },
         },
       ],
@@ -242,7 +242,7 @@ export const contentEs = {
           ],
           image: {
             name: "booklet",
-            alt: "Cuatro páginas de la libreta de cuidado de Grandma Edie en abanico: delante, el registro del día, con filas en blanco para la hora, el dolor, la temperatura, la presión arterial, las comidas, los líquidos, los síntomas y las notas, y un recuadro para la siguiente persona; detrás, las dosis según necesidad, la hoja semanal de medicamentos y la lista de tareas.",
+            alt: "Cuatro páginas de la libreta de cuidado de Grandma Edie en abanico: delante, la página Cronología, con filas en blanco para la hora, el dolor, la temperatura, la presión arterial, las comidas, los líquidos, los síntomas y las notas, y un recuadro para la siguiente persona; detrás, las dosis según necesidad, la hoja semanal de medicamentos y la lista de tareas.",
           },
         },
         {
@@ -254,7 +254,7 @@ export const contentEs = {
           ],
           image: {
             name: "profile",
-            alt: "El perfil de Grandma Edie: su nombre, cumpleaños y edad, tipo de sangre, idioma, dirección, una alergia a la penicilina y el comienzo de la lista de sus afecciones.",
+            alt: "El perfil de Grandma Edie: su nombre, cumpleaños y edad, tipo de sangre, idioma, dirección, una alergia a la penicilina y el comienzo de la sección de sus afecciones.",
           },
         },
       ],
@@ -297,7 +297,7 @@ export const contentEs = {
           ],
           image: {
             name: "assistants",
-            alt: "Un chat con Claude, conectado a Caretook: al preguntarle qué cambió con Grandma Edie esta semana, responde con lo que hay en la cronología de la familia: la cita con el médico, tardes de confusión, una nueva hinchazón en el tobillo, algunas buenas noticias y un resurtido que toca en unos cinco días.",
+            alt: "Un chat con Claude, conectado a Caretook: al preguntarle qué cambió con Grandma Edie esta semana, responde con lo que hay en la cronología de la familia: la cita con el médico, tardes de confusión, una nueva hinchazón en los tobillos, algunas buenas noticias y un resurtido que toca en unos cinco días.",
           },
         },
       ],
