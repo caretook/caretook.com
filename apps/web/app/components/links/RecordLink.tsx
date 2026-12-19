@@ -10,15 +10,19 @@ import { IconChip } from "~/components/ui";
  * A linked record's name off its own page: an icon chip (the record kind's)
  * and the name in the text's colour, underlined only on hover. One link, so
  * the chip is part of the tap target; `aria-label` and `data-*` go to it.
+ * In a run of links, `comma` puts one right after the name's last word, on its
+ * line however the name wraps, outside the link's name and its underline.
  */
 export function RecordLink({
   icon,
   accent,
+  comma = false,
   children,
   ...link
 }: {
   icon: LucideIcon;
   accent?: AccentOrNeutral;
+  comma?: boolean;
   children: ReactNode;
   "aria-label"?: string;
   [data: `data-${string}`]: string | undefined;
@@ -29,7 +33,14 @@ export function RecordLink({
       className="group text-base-content inline-flex max-w-full items-center gap-1.5 align-middle"
     >
       <IconChip icon={icon} accent={accent} size="sm" look="soft" />
-      <span className="min-w-0 font-medium wrap-break-word group-hover:underline">{children}</span>
+      {comma ? (
+        <span className="min-w-0 font-medium wrap-break-word">
+          <span className="group-hover:underline">{children}</span>
+          <span aria-hidden="true" className="font-normal after:content-[',']" data-comma />
+        </span>
+      ) : (
+        <span className="min-w-0 font-medium wrap-break-word group-hover:underline">{children}</span>
+      )}
     </Link>
   );
 }
