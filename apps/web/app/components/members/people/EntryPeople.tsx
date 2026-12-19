@@ -139,7 +139,7 @@ export function EntryPeople({ entry }: { entry: EntryOfPeople }) {
   const toggleAdder = () => {
     if (adding) return close(true);
     setOpenedFirst(host !== undefined);
-    setAdding(addable.length > 1 ? "roles" : first);
+    setAdding(addable.length > 1 ? "roles" : (first ?? null));
   };
 
   const addPerson = canWrite && first && (
