@@ -430,13 +430,17 @@ export const list = async (
 
 /**
  * The group's medication change entries from `from` on, deleted ones too
- * (deleting the line doesn't undo the change), as `scheduleHistory` reads them.
+ * (deleting the line doesn't undo the change), as `scheduleHistory` reads them;
+ * and from before then, the last stop of each medication stopped with no stop
+ * date (`undatedStopsBefore`): without it, it reads as never taken.
  */
 export const scheduleChanges = async (
   ctx: ServiceContext,
   { groupId, from }: { groupId: string; from: string },
 ) => {
   const changes: { id: string; occurredAt: string; timeZone: string; details: unknown }[] = [];
+  const add = ({ id, occurredAt, timeZone, details }: TimelineEntry) =>
+    changes.push({ id, occurredAt: new Date(occurredAt).toISOString(), timeZone, details });
   let cursor: string | null = null;
   do {
     const page = await timelineEntryModel.listPage({
@@ -451,10 +455,16 @@ export const scheduleChanges = async (
       limit: 500,
     });
     if (isError(page)) return page;
-    for (const { id, occurredAt, timeZone, details } of page.data)
-      changes.push({ id, occurredAt: new Date(occurredAt).toISOString(), timeZone, details });
+    page.data.forEach(add);
     cursor = page.nextCursor;
   } while (cursor);
+  const stops = await timelineEntryModel.undatedStopsBefore({
+    ...ctx,
+    filter: { groupId: { type: "eq", value: groupId } },
+    before: from,
+  });
+  if (isError(stops)) return stops;
+  stops.forEach(add);
   return changes;
 };
 

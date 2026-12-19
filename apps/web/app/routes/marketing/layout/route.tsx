@@ -22,11 +22,13 @@ import { WaitlistLinkContext } from "./waitlistLink";
 
 // The canonical origin for meta tags, sitemap and robots: APP_URL, read on
 // the server (at prerender), so client navigations reuse the same value.
-// The support link is read the same way.
+// The support link is the one the build saw (vite.config.ts's `define`): SUPPORT_PAYMENT_LINK itself
+// is unset on Vercel, where the function may serve a page or its data. Read it only in a server loader:
+// anywhere else puts it in the client's scripts.
 export function loader() {
   return {
     siteUrl: resolveSiteUrl(process.env.APP_URL),
-    supportLink: readSupportLink(process.env.SUPPORT_PAYMENT_LINK),
+    supportLink: readSupportLink(import.meta.env.BUILD_SUPPORT_LINK),
   };
 }
 
