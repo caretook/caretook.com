@@ -23,6 +23,7 @@ import {
   MORNING,
   OPEN_DIALOG,
   PASSES,
+  plain,
 } from "../medicationWorld";
 import { refuse } from "~/lib/core/api";
 import * as newPassSheet from "./new/route";
@@ -92,7 +93,7 @@ const passList = () =>
   );
 const row = (name: string) => rows().find((li) => li.querySelector("[data-pass-name]")?.textContent === name);
 const medsIn = (name: string) =>
-  [...(row(name)?.querySelectorAll("[data-pass-medication]") ?? [])].map((a) => a.textContent);
+  [...(row(name)?.querySelectorAll("[data-pass-medication]") ?? [])].map(plain);
 const FORM = () => document.querySelector<HTMLFormElement>("[role=dialog] [data-pass-form]");
 const input = (name: string) => FORM()!.querySelector<HTMLInputElement>(`[name="${name}"]`)!;
 const description = () =>
@@ -207,6 +208,39 @@ describe("the comma between a pass's medications", () => {
     for (let el: HTMLElement | null = comma; el && el !== link.parentElement; el = el.parentElement)
       expect(getComputedStyle(el).textDecorationLine).toBe("none");
     await userEvent.unhover(link);
+  });
+
+  test("in a narrow row a wrap never parts the number from its unit, and the comma still follows the name", async () => {
+    const ibuprofen = fx.medication({
+      name: "Ibuprofen",
+      strength: "600 mg",
+      schedule: { type: "scheduled", slots: [{ passId: NOON.row.id }] },
+    });
+    await open({ extra: [NOON, ibuprofen, inPass("Zinc", NOON.row.id)] });
+    await expect.poll(() => medsIn("Noon")).toEqual(["Ibuprofen 600 mg", "Zinc 5 mg"]);
+    const narrow = list("Noon");
+    const link = narrow.querySelector<HTMLElement>(`[data-pass-medication="${ibuprofen.row.id}"]`)!;
+    const comma = link.querySelector<HTMLElement>("[data-comma]")!;
+    const name = comma.previousElementSibling!;
+    const text = document.createTreeWalker(name, NodeFilter.SHOW_TEXT).nextNode()!;
+    const part = (word: string) => {
+      const range = document.createRange();
+      const start = text.textContent!.indexOf(word);
+      range.setStart(text, start);
+      range.setEnd(text, start + word.length);
+      return range.getBoundingClientRect();
+    };
+    // Every width, so one of them breaks between the number and its unit if anything can.
+    let wrapped = 0;
+    for (let width = 110; width <= 220; width += 2) {
+      narrow.style.width = `${width}px`;
+      expect(part("mg").top, `at ${width}px`).toBeCloseTo(part("600").top, 0);
+      const mark = comma.getBoundingClientRect();
+      expect(mark.top, `at ${width}px`).toBeCloseTo(part("mg").top, 0);
+      expect(mark.left, `at ${width}px`).toBeCloseTo(part("mg").right, 0);
+      if (part("600").top > part("Ibuprofen").top + 1) wrapped++;
+    }
+    expect(wrapped).toBeGreaterThan(0);
   });
 
   test("two short names share a line with a comma and a space between them, and the last has none", async () => {
@@ -602,9 +636,7 @@ describe("today on the tab, on a fixed clock", () => {
       fixtures: [...world, ...(extra as [])],
     });
   const warnings = (passId: string) =>
-    [...(state(passId)?.querySelectorAll<HTMLElement>("[data-extra-dose-text]") ?? [])].map(
-      (el) => el.textContent,
-    );
+    [...(state(passId)?.querySelectorAll<HTMLElement>("[data-extra-dose-text]") ?? [])].map(plain);
   const state = (passId: string) => document.querySelector<HTMLElement>(`main [data-pass="${passId}"]`);
   const givenAll = (passId: string) => state(passId)?.querySelector<HTMLElement>("[data-given-all]") ?? null;
   const badge = (passId: string) => state(passId)?.querySelector("[data-pass-badge]")?.textContent ?? null;

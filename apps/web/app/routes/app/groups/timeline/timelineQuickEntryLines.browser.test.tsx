@@ -5,7 +5,7 @@ import { page, userEvent } from "vitest/browser";
 import { found, waitUntil, fixClock, TEST_NOW } from "../../../../../test/found";
 import { fx, TEST_GROUP, TEST_TIME_ZONE, TEST_USER } from "../../../../../test/fixtures";
 import { clearUndo } from "~/lib/medications/passUndo";
-import { MEDICATION_ROUTES } from "../medications/medicationWorld";
+import { MEDICATION_ROUTES, plain } from "../medications/medicationWorld";
 import { PROVIDER_ROUTES } from "../providers/providerWorld";
 import * as timeline from "./timelineWithBox";
 import { rowWith, TIMELINE_URL } from "./timelineWorld";
@@ -64,7 +64,7 @@ describe("timeline quick entry new items", () => {
       const card = cards()[0];
       expect(card?.dataset.quickCard).toBe("medication");
       expect(card?.querySelector("[data-quick-title]")?.textContent).toBe("Lisinopril");
-      expect(card?.querySelector("[data-quick-detail]")?.textContent).toBe("10 mg · Tablet · once daily");
+      expect(plain(card?.querySelector("[data-quick-detail]"))).toBe("10 mg · Tablet · once daily");
       expect(card?.querySelector("[data-quick-opens-draft]")).toBeTruthy();
       const before = await device.query("SELECT id FROM medication");
 

@@ -28,6 +28,7 @@ import {
   METFORMIN,
   MORNING,
   OXYBUTYNIN,
+  plain,
   RECIPIENT,
   world as medicationWorld,
 } from "../medications/medicationWorld";
@@ -104,8 +105,7 @@ const open = async (
   return device;
 };
 
-const texts = () =>
-  rows().map((li) => li.querySelector("[data-medication-entry]")?.textContent?.trim() ?? "");
+const texts = () => rows().map((li) => plain(li.querySelector("[data-medication-entry]")) ?? "");
 const SHEET = () => document.querySelector<HTMLElement>("[role=dialog]");
 const radio = (name: string, label: string) =>
   SHEET()?.querySelector<HTMLInputElement>(`input[name="${name}"][aria-label="${label}"]`) ?? null;
@@ -184,9 +184,40 @@ describe("on the timeline", () => {
         ]),
       );
     await setView("Full");
-    expect(
-      rowWith("Changed strength 5 mg → 10 mg")?.querySelector("[data-medication-entry]")?.textContent,
-    ).toBe("Lisinopril 10 mg: Changed strength 5 mg → 10 mg");
+    const heading = () =>
+      rowWith("Changed strength 5 mg → 10 mg")!.querySelector<HTMLElement>("[data-medication-entry]")!;
+    expect(plain(heading())).toBe("Lisinopril 10 mg: Changed strength 5 mg → 10 mg");
+  });
+
+  test("a narrow row never parts a number from its unit", async () => {
+    await open({ query: "?kind=medicationChange" });
+    const heading = () =>
+      rowWith("Changed strength 5 mg → 10 mg")?.querySelector<HTMLElement>("[data-medication-entry]");
+    await expect.poll(heading).toBeTruthy();
+    /** The top of the line each of `chars` sits on. */
+    const lineOf = (el: HTMLElement, index: number) => {
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      let left = index;
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const length = node.textContent!.length;
+        if (left < length) {
+          const range = document.createRange();
+          range.setStart(node, left);
+          range.setEnd(node, left + 1);
+          return Math.round(range.getBoundingClientRect().top);
+        }
+        left -= length;
+      }
+      throw new Error("past the text");
+    };
+    const el = heading()!;
+    const text = plain(el)!;
+    const number = text.indexOf("→ 10 mg") + 2;
+    // Every width, so some wrap falls between the number and its unit.
+    for (let width = 320; width >= 80; width -= 2) {
+      el.style.width = `${width}px`;
+      expect(lineOf(el, number + 3), `at ${width}px`).toBe(lineOf(el, number));
+    }
   });
 
   test("a dose's kind icon is Show only doses, and filters", async () => {
@@ -320,7 +351,7 @@ describe("a deleted medication", () => {
       rowWith(`${medications.text.card.removed}: Given 1 tablet`)?.querySelector('a[aria-label^="Edit "]'),
     );
     await expect
-      .poll(() => SHEET()?.querySelector("[data-dose-medication]")?.textContent?.trim())
+      .poll(() => plain(SHEET()?.querySelector("[data-dose-medication]")))
       .toBe(medications.text.card.removed);
   });
 
@@ -384,9 +415,7 @@ describe("the Dose sheet", () => {
       search: true,
     });
     await tapAt(() => rowWith(LABEL)?.querySelector("[data-medication-entry] mark"));
-    await expect
-      .poll(() => SHEET()?.querySelector("[data-dose-medication]")?.textContent?.trim())
-      .toBe(LABEL);
+    await expect.poll(() => plain(SHEET()?.querySelector("[data-dose-medication]"))).toBe(LABEL);
     await expect.poll(() => SHEET()?.querySelector('input[name="medicationId"]')).toBeNull();
     await userEvent.click(status("skipped"));
     await userEvent.click(SUBMIT());
@@ -401,6 +430,22 @@ describe("the Dose sheet", () => {
     await expect.poll(() => rowWith(LABEL)).toBeUndefined();
     deletedAtOnce();
     expect((await doses(device)).some((d) => d.id === dose.id)).toBe(false);
+  });
+
+  test("a search for a strength with its unit marks it in a dose's name", async () => {
+    const dose = fx.dose({
+      medicationId: IBUPROFEN.id,
+      amount: "2 tablets",
+      occurredAt: at(daysAgo(1, 9)),
+    });
+    await open({
+      query: `?kind=dose&q=${encodeURIComponent('"200 mg"')}`,
+      fixtures: [withIbuprofen(), dose],
+      search: true,
+    });
+    await expect
+      .poll(() => plain(rowWith(LABEL)?.querySelector("[data-medication-entry] mark")))
+      .toBe("200 mg");
   });
 
   test("a dose logged for yesterday (the calendar, one day back) is under Yesterday", async () => {
@@ -641,9 +686,7 @@ describe("the Dose sheet's + New medication", () => {
       )
       .toBe("Ibuprofen");
     await expect.poll(TOAST).toBeNull();
-    expect(
-      [...document.querySelectorAll("main [data-medication-name]")].map((n) => n.textContent?.trim()),
-    ).toContain("Ibuprofen");
+    expect([...document.querySelectorAll("main [data-medication-name]")].map(plain)).toContain("Ibuprofen");
   });
 
   test("with no medications, the sheet opens on the new medication's fields and logs the first dose", async () => {

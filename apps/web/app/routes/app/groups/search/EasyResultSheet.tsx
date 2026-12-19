@@ -11,6 +11,7 @@ import { common, labelWords, search } from "@caretook/data/i18n";
 import { conditionStatus } from "@caretook/data/labels/conditions";
 import { medicationStatus } from "@caretook/data/labels/medications";
 import { providerType } from "@caretook/data/labels/providers";
+import { keepUnits } from "~/lib/core/keepUnits";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { sinceDate } from "~/lib/profiles/conditions";
@@ -79,7 +80,7 @@ function MedicationFacts({
       <dl className="min-w-0 flex-1 space-y-3">
         {summary && (
           <Fact label={t("easy.schedule")} line="schedule">
-            {summary}
+            {keepUnits(summary)}
           </Fact>
         )}
         {medication.status !== "current" && (
@@ -119,7 +120,7 @@ const titleOf = (opened: EasyOpened) =>
   opened.type === "provider"
     ? opened.provider.name
     : opened.type === "medication"
-      ? medicationTitle(opened.medication)
+      ? keepUnits(medicationTitle(opened.medication))
       : opened.condition.name;
 
 /**
