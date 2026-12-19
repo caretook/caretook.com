@@ -150,7 +150,7 @@ describe("the one medication card", () => {
     expect(plain.querySelector("a, button")).toBeNull();
   });
 
-  test("its quiet lines run the row's width under + Log, a dose's pill under them at the right, with room by the type pill", async () => {
+  test("its quiet lines run the row's width under + Log, a dose's pill at their bottom right, with room by the type pill", async () => {
     await renderWithDevice({
       url: `/app/groups/${GROUP}/medications`,
       element: (

@@ -141,7 +141,7 @@ export function MedicationCard({
         {!removed && status ? (
           <div className="flex items-end justify-between gap-2">
             <div className="min-w-0 flex-1">{children}</div>
-            <div className="shrink-0">{status}</div>
+            <div className="flex shrink-0">{status}</div>
           </div>
         ) : (
           children
