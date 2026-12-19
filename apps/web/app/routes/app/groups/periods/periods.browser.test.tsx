@@ -512,7 +512,7 @@ test.each(["light", "dark"] as const)(
   "a period's icon reads at 3:1 on what it sits on (%s)",
   async (theme) => {
     await open({ theme });
-    const icon = await found(() => document.querySelector("[data-period-list] a > svg"));
+    const icon = await found(() => document.querySelector("[data-period-list] a [data-icon-chip] > svg"));
     const contrast = textContrast(icon);
     expect(contrast).toBeGreaterThanOrEqual(3);
   },
