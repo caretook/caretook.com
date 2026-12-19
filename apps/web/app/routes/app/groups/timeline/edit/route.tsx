@@ -160,11 +160,7 @@ export default function EditEntrySheet({ loaderData, params }: Route.ComponentPr
         <EntryForm key={entry.id} entry={entry} units={units} onDone={close} onCancel={close} />
       )}
       {!gone && (entry.kind === "dose" || entry.kind === "vital" || entry.kind === "nutrition") && (
-        <div
-          className="border-base-300 mt-4 border-t pt-4 empty:hidden"
-          data-sheet-aside=""
-          data-entry-edit-people=""
-        >
+        <div className="mt-4 empty:hidden" data-sheet-aside="" data-entry-edit-people="">
           <EntryPeople key={entry.id} entry={now} />
         </div>
       )}

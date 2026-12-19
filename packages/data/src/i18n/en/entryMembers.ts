@@ -26,6 +26,8 @@ export const entryMembers = defineNamespace("entryMembers", {
     gave: "Given by {{names}}",
     measured: "Measured by {{names}}",
   },
+  // The sheet's row for "Add a person" when no Gave or Measured row holds it.
+  people: { title: "People", none: "None" },
   add: {
     label: "Add a person",
     roles: "Add as",
