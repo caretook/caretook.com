@@ -261,16 +261,21 @@ export const appendToEntryActionZSchema = z
     message: `At most ${ENTRY_APPEND_LIMITS.characters.toLocaleString("en-US")} characters at a time`,
   });
 
-/** A note's or event's new title or time (at least one). */
+/**
+ * A note's, event's or lab results' new title or time, or a lab results
+ * entry's first values (at least one of the three). Whoever carries it out
+ * checks the entry takes values and has none yet.
+ */
 export const updateEntryActionZSchema = z
   .strictObject({
     type: z.literal("updateEntry"),
     entryId: z.uuid(),
     title: z.string().trim().min(1).max(TIMELINE_LIMITS.title).optional(),
     occurredAt: occurredAt.optional(),
+    results: labResultsDetailsZSchema.shape.results.optional(),
   })
-  .refine((a) => a.title !== undefined || a.occurredAt !== undefined, {
-    message: "Give a new title, a new time or both",
+  .refine((a) => a.title !== undefined || a.occurredAt !== undefined || a.results !== undefined, {
+    message: "Give a new title, a new time or results",
   });
 
 /** Every edit. */
