@@ -3,6 +3,7 @@ export * from "./vitals";
 export * from "./nutrition";
 export * from "./labValues";
 export * from "./vitalText";
+export * from "./labValueText";
 export * from "./nutritionText";
 export * from "./doseDuplicateUpload";
 export * from "./symptomCatalog";

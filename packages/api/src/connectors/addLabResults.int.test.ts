@@ -9,8 +9,8 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { createGroup, createUser, ok } from "../../../data/test/fixtures";
 import { callTool, connectAssistant, enablePasswordSignIn, mcpHandler, TEST_ORIGIN, textOf } from "./testing";
 
-// add_lab_results through /mcp: the text becomes the entry's live document,
-// "via" the client, with its providers linked; a whole day starts in the
+// add_lab_results through /mcp: the values become the entry's details, the
+// text its live document, "via" the client, with its providers linked; a whole day starts in the
 // recipient's zone; a refusal writes nothing; and import_records adds them by
 // the same tool. All data is fictional.
 
@@ -18,6 +18,10 @@ const CLIENT = "Test Claude";
 const ZONE = "Asia/Tokyo";
 const handler = mcpHandler();
 const TEXT = "Potassium 4.1 mmol/L\nSodium 139 mmol/L";
+const RESULTS = [
+  { name: "Sodium", value: 131, unit: "mmol/L", low: 135, high: 145, flag: "low" },
+  { name: "Ketones", text: "Negative", rangeText: "Negative" },
+];
 
 /** A group in Tokyo with a provider, its owner's assistant connected, and another group's provider. */
 const world = async () => {
@@ -98,6 +102,45 @@ describe("add_lab_results", { timeout: 30_000 }, () => {
     expect(text).toContain("Repeat in June");
   });
 
+  it("keeps values in the details, alone or beside a text, and none for a text alone", async () => {
+    const add = async (args: Record<string, unknown>) => {
+      const before = (await w.labResults()).length;
+      const added = await w.tool("add_lab_results", { occurredAt: "2026-02-10T01:00:00Z", ...args });
+      expect(added.isError, textOf(added)).toBeFalsy();
+      expect(await w.labResults()).toHaveLength(before + 1);
+      const entry = await w.entry(added.structuredContent.entryIds![0]!);
+      expect(entry.via).toBe(CLIENT);
+      return { added, entry };
+    };
+    const alone = await add({ results: RESULTS, providerIds: [w.provider.id] });
+    expect(alone.entry.details).toEqual({ results: RESULTS });
+    expect(textOf(alone.added)).toContain("2 values added");
+    const links = ok(await entryProviderService.listForEntry(w.owner.ctx, alone.entry.id)).data;
+    expect(links.map((l) => l.providerId)).toEqual([w.provider.id]);
+    // Its live document is there, though empty: it takes lines.
+    const line = { entryId: alone.entry.id, lines: [{ text: "Repeat in June" }] };
+    const more = await w.tool("append_to_entry", line);
+    expect(more.isError, textOf(more)).toBeFalsy();
+
+    const both = await add({ results: RESULTS, text: TEXT });
+    expect(both.entry.details).toEqual({ results: RESULTS });
+    const listed = await w.tool("list_timeline", { from: "2026-02-01T00:00:00Z", kinds: ["labResults"] });
+    const { entries } = listed.structuredContent as unknown as { entries: { id: string; text: string }[] };
+    expect(entries.find((e) => e.id === both.entry.id)!.text).toContain(TEXT);
+
+    expect((await add({ text: TEXT })).entry.details).toBeNull();
+  });
+
+  it("refuses a test named twice, at its result, writing nothing", async () => {
+    const before = (await w.labResults()).length;
+    const twice = await w.tool("add_lab_results", {
+      results: [...RESULTS, { name: " sodium ", value: 140 }],
+    });
+    expect(twice.isError).toBe(true);
+    expect(textOf(twice)).toContain("- results.2.name:");
+    expect(await w.labResults()).toHaveLength(before);
+  });
+
   it("dates a whole day at its start in the recipient's zone", async () => {
     // 20:00 UTC on March 4 is already March 5 in Tokyo.
     const added = await w.tool("add_lab_results", {
@@ -141,5 +184,24 @@ describe("add_lab_results", { timeout: 30_000 }, () => {
     const again = await w.tool("import_records", { records });
     expect(again.structuredContent).toMatchObject({ added: 0, alreadyThere: 1, records: [{ id }] });
     expect(await w.labResults()).toHaveLength(before + 1);
+  });
+
+  it("imports reports' values, and a re-run adds nothing", async () => {
+    const before = (await w.labResults()).length;
+    const records = [131, 138].map((value, i) => ({
+      kind: "labResults",
+      externalId: `panel-${i}`,
+      occurredAt: `2026-01-0${i + 1}T01:00:00Z`,
+      results: [{ name: "Sodium", value, unit: "mmol/L" }],
+    }));
+    const first = await w.tool("import_records", { records });
+    expect(first.structuredContent, textOf(first)).toMatchObject({ added: 2, refused: 0 });
+    const ids = (first.structuredContent.records as { id: string }[]).map((r) => r.id);
+    const stored = await Promise.all(ids.map(async (id) => (await w.entry(id)).details));
+    expect(stored).toEqual(records.map(({ results }) => ({ results })));
+
+    const again = await w.tool("import_records", { records });
+    expect(again.structuredContent).toMatchObject({ added: 0, alreadyThere: 2 });
+    expect(await w.labResults()).toHaveLength(before + 2);
   });
 });
