@@ -6,7 +6,6 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { createUser, ok, system } from "../../test/fixtures";
 import { getDb, withTransaction } from "../db";
 import { pushSubscriptionSchema } from "../db/schema";
-import { TELL_AGAIN_MS } from "../domain/admin/staffPushRules";
 import { isError } from "../errors";
 import { accountDeletionService, pushSubscriptionService } from ".";
 
@@ -27,6 +26,10 @@ const madeUpDevice = (key = "B"): StaffDevice => ({
   keys: { p256dh: key.repeat(87), auth: key.repeat(22) },
 });
 
+const NOW = Date.parse("2026-12-01T12:00:00Z");
+/** Told up to 10 minutes before NOW. */
+const TOLD = Date.parse("2026-12-01T11:50:00Z");
+
 const { turnOn, turnOff, find, drop } = pushSubscriptionService;
 const rowsAt = (endpoint: string) =>
   getDb().select().from(pushSubscriptionSchema).where(eq(pushSubscriptionSchema.endpoint, endpoint));
@@ -36,14 +39,11 @@ describe("pushSubscriptionService", () => {
   it("turns a staff member's device on, finds it, and turns it off", async () => {
     for (const { user, ctx } of [admin, support]) {
       const device = madeUpDevice();
-      const before = Date.now();
-      const { id } = ok(await turnOn(ctx, device));
+      const { id } = ok(await turnOn(ctx, device, { now: NOW }));
       const found = ok(await find(ctx, device.endpoint));
       expect(found).toMatchObject({ id, userId: user.id, ...device.keys });
-      for (const toldAt of [found!.problemReportsToldAt, found!.inviteRequestsToldAt]) {
-        expect(Date.parse(toldAt)).toBeGreaterThanOrEqual(before - TELL_AGAIN_MS);
-        expect(Date.parse(toldAt)).toBeLessThanOrEqual(Date.now() - TELL_AGAIN_MS);
-      }
+      expect(Date.parse(found!.problemReportsToldAt)).toBe(TOLD);
+      expect(Date.parse(found!.inviteRequestsToldAt)).toBe(TOLD);
       expect(await turnOff(ctx, device.endpoint)).toBeNull();
       expect(await find(ctx, device.endpoint)).toBeNull();
       expect(await rowsAt(device.endpoint)).toEqual([]);
@@ -52,22 +52,15 @@ describe("pushSubscriptionService", () => {
 
   it("gives a device to whoever turned it on last, with its new keys and told times", async () => {
     const device = madeUpDevice();
-    ok(await turnOn(admin.ctx, device));
-    const old = "2026-01-01T00:00:00Z";
-    await getDb()
-      .update(pushSubscriptionSchema)
-      .set({ problemReportsToldAt: old, inviteRequestsToldAt: old })
-      .where(eq(pushSubscriptionSchema.endpoint, device.endpoint));
-
+    ok(await turnOn(admin.ctx, device, { now: NOW - 3_600_000 }));
     const { keys } = madeUpDevice("C");
-    const before = Date.now();
-    ok(await turnOn(support.ctx, { ...device, keys }));
+    ok(await turnOn(support.ctx, { ...device, keys }, { now: NOW }));
     expect(await find(admin.ctx, device.endpoint)).toBeNull();
     const rows = await rowsAt(device.endpoint);
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ userId: support.user.id, updatedBy: support.user.id, ...keys });
-    for (const toldAt of [rows[0]!.problemReportsToldAt, rows[0]!.inviteRequestsToldAt])
-      expect(Date.parse(toldAt)).toBeGreaterThanOrEqual(before - TELL_AGAIN_MS);
+    expect(Date.parse(rows[0]!.problemReportsToldAt)).toBe(TOLD);
+    expect(Date.parse(rows[0]!.inviteRequestsToldAt)).toBe(TOLD);
   });
 
   it("never finds or turns off another's device", async () => {

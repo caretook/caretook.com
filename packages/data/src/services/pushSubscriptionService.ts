@@ -32,13 +32,17 @@ const callerId = (ctx: ServiceContext): string | AppError =>
  * as told up to 10 minutes ago, so older things stay quiet and the next one is
  * told at once.
  */
-export const turnOn = async (ctx: ServiceContext, input: StaffDevice): Promise<{ id: string } | AppError> => {
+export const turnOn = async (
+  ctx: ServiceContext,
+  input: StaffDevice,
+  { now = Date.now() }: { now?: number } = {},
+): Promise<{ id: string } | AppError> => {
   const userId = callerId(ctx);
   if (isError(userId)) return userId;
   const parsed = staffDeviceZSchema.safeParse(input);
   if (!parsed.success) return invalid("pushSubscriptionService:invalid", parsed.error);
   const { endpoint, keys } = parsed.data;
-  const toldAt = new Date(Date.now() - TELL_AGAIN_MS).toISOString();
+  const toldAt = new Date(now - TELL_AGAIN_MS).toISOString();
   const row = {
     userId,
     p256dh: keys.p256dh,
