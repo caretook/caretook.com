@@ -2,6 +2,7 @@ import type { WeeklyDay, WeeklySheet } from "./weeklySheet";
 import type { ReactNode } from "react";
 
 import { labelWords, medicationPrint } from "@caretook/data/i18n";
+import { scheduleText } from "@caretook/data/schema";
 import { doseStatus } from "@caretook/data/labels/medications";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
@@ -11,8 +12,8 @@ import { DOSE_MARKS } from "./weeklySheet";
 // week, the legend for the marks, then one table: a row per pass and
 // medication with G, S and R boxes (given, skipped, refused) and room for
 // initials under each day, a line per expected dose for medications every few
-// hours (its time printed, or room to write it), and blank rows for as-needed
-// medications with room for the time. A day a dose wasn't on the schedule
+// hours (its time printed, or room to write it), and blank rows with room for
+// the time for as-needed medications and those whose schedule is unknown. A day a dose wasn't on the schedule
 // (a change mid-week) has an empty cell. Fixed column widths, so it fits the page at any width;
 // rows never split across printed pages (app.css).
 
@@ -111,9 +112,53 @@ const DayHeads = ({ days }: { days: WeeklyDay[] }) =>
     </th>
   ));
 
+/** A body of blank rows, a group per medication, under its own heading. */
+const BlankRows = ({
+  kind,
+  heading,
+  medications,
+  days,
+}: {
+  kind: "asNeeded" | "unknown";
+  heading: string;
+  medications: WeeklySheet["asNeeded"];
+  days: WeeklyDay[];
+}) =>
+  medications.length > 0 && (
+    <tbody data-week-group={kind}>
+      <tr>
+        <th scope="colgroup" colSpan={8} className={GROUP} data-week-group-name>
+          {heading}
+        </th>
+      </tr>
+      {medications.flatMap((m) =>
+        Array.from({ length: m.lines }, (_, line) => (
+          <tr
+            key={`${m.medicationId}:${line}`}
+            {...{ [kind === "asNeeded" ? "data-week-as-needed" : "data-week-unknown"]: m.medicationId }}
+          >
+            {line === 0 && (
+              <th scope="row" rowSpan={m.lines} className={`${CELL} font-semibold`}>
+                <span data-week-title>{m.title}</span>
+                {m.amount && <Muted>{m.amount}</Muted>}
+                {m.limit && <Muted>{m.limit}</Muted>}
+              </th>
+            )}
+            {days.map((d) => (
+              <AsNeededCell key={d.day} />
+            ))}
+          </tr>
+        )),
+      )}
+    </tbody>
+  );
+
 export function WeeklyChart({ sheet }: { sheet: WeeklySheet }) {
   const t = useText(medicationPrint);
-  const empty = sheet.groups.length === 0 && sheet.intervals.length === 0 && sheet.asNeeded.length === 0;
+  const words = useWords();
+  const empty = [sheet.groups, sheet.intervals, sheet.asNeeded, sheet.unknown].every(
+    (rows) => rows.length === 0,
+  );
   return (
     <article
       className="rounded-box border-base-300 bg-base-100 space-y-4 border p-4 sm:p-6 print:space-y-3 print:rounded-none print:border-0 print:p-0"
@@ -211,31 +256,18 @@ export function WeeklyChart({ sheet }: { sheet: WeeklySheet }) {
                 )}
               </tbody>
             )}
-            {sheet.asNeeded.length > 0 && (
-              <tbody data-week-group="asNeeded">
-                <tr>
-                  <th scope="colgroup" colSpan={8} className={GROUP} data-week-group-name>
-                    {t("week.asNeeded")}
-                  </th>
-                </tr>
-                {sheet.asNeeded.flatMap((m) =>
-                  Array.from({ length: m.lines }, (_, line) => (
-                    <tr key={`${m.medicationId}:${line}`} data-week-as-needed={m.medicationId}>
-                      {line === 0 && (
-                        <th scope="row" rowSpan={m.lines} className={`${CELL} font-semibold`}>
-                          <span data-week-title>{m.title}</span>
-                          {m.amount && <Muted>{m.amount}</Muted>}
-                          {m.limit && <Muted>{m.limit}</Muted>}
-                        </th>
-                      )}
-                      {sheet.days.map((d) => (
-                        <AsNeededCell key={d.day} />
-                      ))}
-                    </tr>
-                  )),
-                )}
-              </tbody>
-            )}
+            <BlankRows
+              kind="asNeeded"
+              heading={t("week.asNeeded")}
+              medications={sheet.asNeeded}
+              days={sheet.days}
+            />
+            <BlankRows
+              kind="unknown"
+              heading={scheduleText({ type: "unknown" }, [], null, words)}
+              medications={sheet.unknown}
+              days={sheet.days}
+            />
           </table>
         </>
       )}
