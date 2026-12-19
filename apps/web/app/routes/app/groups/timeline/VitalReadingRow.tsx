@@ -4,16 +4,19 @@ import type { FieldIssue } from "~/lib/core/api";
 import { labelWords, timelineForms } from "@caretook/data/i18n";
 import { vital } from "@caretook/data/labels/vitals";
 import { VITALS } from "@caretook/data/schema";
-import { Button } from "~/components/ui";
+import { Button, RequiredLabel } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { vitalInputName } from "./entryFormData";
 import { vitalFieldIssue } from "./formIssues";
 import { VitalField } from "./VitalField";
+import { isChoiceField } from "./vitalInputs";
 
 /**
  * One reading of a vitals entry (the `index`th): its type's fields, straight
- * from the vitals spec, under the type's name, with Remove when `onRemove` is given.
+ * from the vitals spec, under the type's name as a heading (a rule above all but
+ * the first), with Remove when `onRemove` is given. A one-number type's heading
+ * is also its field's label.
  */
 export function VitalReadingRow({
   type,
@@ -35,15 +38,19 @@ export function VitalReadingRow({
   const words = useWords();
   const spec = VITALS[type];
   const name = labelWords({ vital }, type, words);
+  const single = spec.fields.length === 1 && !isChoiceField(spec.fields[0]!);
   const values = stored as Record<string, unknown> | undefined;
   return (
-    <fieldset className="fieldset border-base-300 rounded-box border px-3 pb-3">
-      <legend className="fieldset-legend flex w-full items-center justify-between gap-2">
-        <span>{name}</span>
+    <fieldset className="fieldset border-base-300 min-w-0 border-t pt-3 first:border-t-0 first:pt-0">
+      {/* Floated, so the rule sits above the heading rather than through it. */}
+      <legend className="float-left flex w-full items-center justify-between gap-2 pb-1 text-base font-semibold">
+        <span>
+          <RequiredLabel required={single && !spec.fields[0]!.optional}>{name}</RequiredLabel>
+        </span>
         {onRemove && (
           <Button
-            variant="ghost"
-            size="xs"
+            variant="outlined"
+            size="sm"
             onClick={onRemove}
             aria-label={t("vital.removeVital", { vital: name.toLowerCase() })}
           >
@@ -52,11 +59,13 @@ export function VitalReadingRow({
         )}
       </legend>
       <input type="hidden" name={vitalInputName(index, "type")} value={type} />
-      <div className={spec.fields.length > 1 ? "grid grid-cols-2 gap-2" : ""}>
+      <div className={spec.fields.length > 1 ? "grid w-full grid-cols-2 gap-2" : "w-full"}>
         {spec.fields.map((field) => (
           <VitalField
             type={type}
             key={field.key}
+            label={single ? name : undefined}
+            labelHidden={single}
             field={field}
             name={vitalInputName(index, field.key)}
             stored={values?.[field.key]}

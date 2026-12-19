@@ -156,3 +156,5 @@ export { SheetFilterBar } from "./SheetFilterBar";
 export type { ListExtraChip, ListFilterSheet } from "./SheetFilterBar";
 // A form's row under Save: title, content, control.
 export { FormRow } from "./FormRow";
+// A required field's star, for a heading that labels its field.
+export { RequiredLabel } from "./Required";
