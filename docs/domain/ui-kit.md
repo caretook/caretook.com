@@ -5,7 +5,7 @@ Rules, tests: [components](components.md).
 ## What's in it
 
 - **Primitives** import no feature folder; **only `ui/` imports React Aria** (lint).
-- `ui/tooltip`, `ui/date`, `ui/combobox`: own indexes. `DateTimeField`: a gap, no comma; the zone only when not the device's; hours cross AM/PM; `InlineCalendars`: one open; `onCalendarPick`: picks only. **A form's day is a `DayField`.** With either, submit asks `unfinishedDay(form)` first (a blank part keeps the old time).
+- `ui/tooltip`, `ui/date`, `ui/combobox`: own indexes. `DateTimeField`: no comma; the zone only when not the device's; hours cross AM/PM; `InlineCalendars`: one open; `onCalendarPick`: picks only. **A form's day is a `DayField`.** With either, submit asks `unfinishedDay(form)` first (a blank keeps the old time).
 - **`ui/plain`**, the light entry (no React Aria): sign-in, account, `/connect`, marketing; never `ui`.
 - **Append-only:** both indexes, `ui/styles.ts`, the gallery registry.
 - **The gallery** `/dev/ui` (web): each primitive, both themes, a `sections/` file in `registry.ts`; a new one (**only a repeated pattern**) adds one.
