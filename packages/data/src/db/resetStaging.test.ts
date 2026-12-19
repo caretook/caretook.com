@@ -77,9 +77,9 @@ describe("wipedTables", () => {
     expect(APP_APPEND_ONLY_TABLES).toContain("admin_audit_log");
   });
 
-  it("keeps problem reports on the demo only (B-2599)", () => {
-    expect(DEMO_KEPT_TABLES).toEqual(["problem_report"]);
-    const tables = ["care_group", "problem_report"];
+  it("keeps problem reports and staff's devices on the demo only (B-2599, B-2952)", () => {
+    expect(DEMO_KEPT_TABLES).toEqual(["problem_report", "push_subscription"]);
+    const tables = ["care_group", "problem_report", "push_subscription"];
     expect(wipedTables(tables, { demo: true })).toEqual(["care_group"]);
     expect(wipedTables(tables, { demo: false })).toEqual(tables);
   });

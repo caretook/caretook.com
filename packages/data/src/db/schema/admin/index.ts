@@ -9,3 +9,4 @@ export * from "./serverErrorCount";
 export * from "./problemReport";
 export * from "./pageViewCount";
 export * from "./usageEvent";
+export * from "./pushSubscription";
