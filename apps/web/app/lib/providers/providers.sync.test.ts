@@ -1,10 +1,12 @@
 import type { ProviderRow } from "./providers.sync";
 
+import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
 import {
   practiceDependentsQuery,
   practiceHasProvidersRefusal,
   practiceInUseRefusal,
+  practiceProvidersQuery,
   toProvider,
   toProviders,
 } from "./providers.sync";
@@ -101,6 +103,32 @@ describe("practiceInUseRefusal", () => {
     expect(q.sql).toMatch(/group_id = \?/);
     expect(q.sql).toMatch(/practice_id = \?/);
     expect(q.sql).toMatch(/deleted_at IS NULL/);
+  });
+});
+
+describe("practiceProvidersQuery", () => {
+  it("reads only this practice's live providers in this group: primary, current, then past, each by name", () => {
+    const db = new DatabaseSync(":memory:");
+    db.exec(
+      "CREATE TABLE provider (id TEXT, group_id TEXT, name TEXT, practice_id TEXT, status TEXT, is_primary INTEGER, deleted_at TEXT)",
+    );
+    const insert = db.prepare("INSERT INTO provider VALUES (?, ?, ?, ?, ?, ?, ?)");
+    const deletedAt = "2026-11-18T08:00:00.000000Z";
+    insert.run("past", "g1", "Dr. Abel", "w1", "past", 0, null);
+    insert.run("later", "g1", "Dr. Young", "w1", "current", 0, null);
+    insert.run("earlier", "g1", "dr. brook", "w1", "current", 0, null);
+    insert.run("primary", "g1", "Dr. Zane", "w1", "current", 1, null);
+    insert.run("deleted", "g1", "Dr. Cole", "w1", "current", 0, deletedAt);
+    insert.run("otherGroup", "g2", "Dr. Dean", "w1", "current", 0, null);
+    insert.run("otherPractice", "g1", "Dr. Ellis", "w2", "current", 0, null);
+    insert.run("noPractice", "g1", "Dr. Ford", null, "current", 0, null);
+
+    const { sql, params } = practiceProvidersQuery("g1", "w1");
+    const ids = db
+      .prepare(sql)
+      .all(...(params as string[]))
+      .map((r) => r.id);
+    expect(ids).toEqual(["primary", "earlier", "later", "past"]);
   });
 });
 
