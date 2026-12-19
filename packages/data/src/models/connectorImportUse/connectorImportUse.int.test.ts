@@ -2,14 +2,14 @@ import type { ConnectorImportUse } from "..";
 import type { ConnectorImportKind, Tx } from "../../db";
 
 import { randomUUID } from "node:crypto";
-import { is } from "drizzle-orm";
+import { eq, is, sql } from "drizzle-orm";
 import { getTableConfig, PgTable } from "drizzle-orm/pg-core";
 import { describe, expect, it } from "vitest";
 import { careRecipientDetailsModel, connectorImportUseModel, timelineEntryModel } from "..";
 import { createWorld, newYDoc, ok, system, typeParagraph } from "../../../test/fixtures";
 import { getDb, withTransaction } from "../../db";
 import * as schema from "../../db/schema";
-import { recipientDocumentSchema, tagId } from "../../db/schema";
+import { medicationSchema, recipientDocumentSchema, tagId } from "../../db/schema";
 import {
   careRecipientDetailsService,
   entryProviderService,
@@ -259,6 +259,23 @@ describe("the use of imported records", () => {
     const step = { groupId: second.groupId, title: "Call the pharmacy", parentId: second.ids.todo };
     ok(await todoService.create(second.ctx, step));
     expect(await second.useOf("todo", second.ids.todo)).toBe("neededBy");
+  });
+
+  it("of a med time reads a schedule stored in the older shape", async () => {
+    const { groupId, ctx, ids, useOf } = await importAll();
+    const older = ok(
+      await medicationService.create(ctx, { groupId, name: "Vitamin D", schedule: { type: "unknown" } }),
+    )!.id;
+    // As older builds stored it: no service writes this shape now.
+    const stored = JSON.stringify({ type: "scheduled", times: ["08:00"] });
+    await getDb()
+      .update(medicationSchema)
+      .set({ schedule: sql`${stored}::jsonb` })
+      .where(eq(medicationSchema.id, older));
+
+    expect(await useOf("medTime", ids.medTime)).toBe("neededBy");
+    ok(await medicationService.remove(ctx, ids.medication));
+    expect(await useOf("medTime", ids.medTime)).toBe("free");
   });
 
   it("of an outside contact follows the recipient's details", async () => {

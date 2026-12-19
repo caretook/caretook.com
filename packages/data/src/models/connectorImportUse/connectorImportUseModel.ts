@@ -14,6 +14,7 @@ import {
   medicationSchema,
   noteDocumentSchema,
   noteUpdateSchema,
+  normalizeSchedule,
   providerSchema,
   recipientAllergySchema,
   recipientConditionSchema,
@@ -261,7 +262,9 @@ const scheduledPasses = async (groupId: string, ids: readonly string[], tx: Tx) 
     CODE,
   );
   if (isError(rows)) return rows;
-  return ids.filter((id) => rows.some(({ schedule }) => scheduleHasPass(schedule, id)));
+  // Read in any stored shape; one that can't be read names no med time.
+  const schedules = rows.flatMap((row) => normalizeSchedule(row.schedule) ?? []);
+  return ids.filter((id) => schedules.some((schedule) => scheduleHasPass(schedule, id)));
 };
 
 /**
