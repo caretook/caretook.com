@@ -35,7 +35,7 @@ describe("list_timeline text", { timeout: 60_000 }, () => {
         await timelineEntryService.create(owner.ctx, {
           groupId: group.id,
           timeZone: "America/Los_Angeles",
-          occurredAt: new Date(Date.now() - 60 * 60 * 1000).toISOString(),
+          occurredAt: "2026-03-02T17:00:00Z",
           kind,
           details,
           ...extra,
@@ -56,7 +56,9 @@ describe("list_timeline text", { timeout: 60_000 }, () => {
     const linesFor = async (who: typeof owner) => {
       await enablePasswordSignIn(who.user.id);
       const { tokens } = await connectAssistant({ email: who.user.email, groupId: group.id, scope: "read" });
-      const lines = textOf(await callTool(handler, tokens.access_token, "list_timeline")).split("\n");
+      const lines = textOf(
+        await callTool(handler, tokens.access_token, "list_timeline", { from: "2026-03-01T00:00:00Z" }),
+      ).split("\n");
       // Each entry's line, from its kind to the author.
       return (entry: { id: string }) =>
         lines.find((l) => l.includes(entry.id))?.replace(/^- \S+ (.*?) \(.*$/, "$1");
