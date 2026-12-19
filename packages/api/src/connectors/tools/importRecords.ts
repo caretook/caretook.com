@@ -31,7 +31,7 @@ import { addMedTime } from "./medTimes";
 import { addOutsideContact } from "./outsideContacts";
 import { addAllergy } from "./profileWrites";
 import { asMember, eq } from "./shared";
-import { addCondition, addEvent, addNote, addTodo, logSymptom, logVitals } from "./writes";
+import { addCondition, addEvent, addNote, addTodo, logDose, logSymptom, logVitals } from "./writes";
 
 // import_records: many records of mixed kinds in one call, each under the
 // assistant's own id for it (its external id). Each record is checked
@@ -106,6 +106,7 @@ const KINDS = {
   },
   vitals: { tool: logVitals, idOf: firstEntryId, via: true, dated: true, live: liveEntries },
   symptom: { tool: logSymptom, idOf: firstEntryId, via: true, dated: true, live: liveEntries },
+  dose: { tool: logDose, idOf: firstEntryId, via: true, dated: true, live: liveEntries },
   carePeriod: {
     tool: addCarePeriod,
     idOf: idIn("period"),
@@ -255,7 +256,7 @@ export const importRecords = defineTool({
         }
         const id = kind.idOf(out.structured);
         if (typeof id !== "string") throw new Error(`${kind.tool.name} answered without the record's id`);
-        // add_provider and add_medication answer their duplicate instead of adding.
+        // add_provider, add_medication and log_dose answer the one already there instead of adding.
         return { id, alreadyThere: out.structured.alreadyThere === true };
       },
       isLive: (txCtx, kind, ids) =>
