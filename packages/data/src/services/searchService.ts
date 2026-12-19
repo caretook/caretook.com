@@ -31,7 +31,8 @@ import { parseSearch, toTsQuery } from "../domain/search/search";
 //   on write, into the generated `search_vector` columns (migration
 //   "search"; drizzle's schema leaves them out, so no model returns them).
 //   Names from other tables (medications, linked providers, authors) and
-//   vital labels are parsed at query time, once per name. Note text is the
+//   vital labels are parsed at query time, once per name; so are the test
+//   names on a lab report. Note text is the
 //   stored, compacted text: recent typing arrives at the next compaction.
 // - Every read is ANDed with the actor's list scope, like the models; a
 //   group the actor can't see is `searchService:notFound`.
@@ -175,13 +176,16 @@ const searchEntries = async (
   const vitalNames = sql`(SELECT string_agg(${VITAL_LABELS}::jsonb ->> (r.value->>'type'), E'\n')
       FROM jsonb_array_elements(CASE WHEN jsonb_typeof(${details}->'readings') = 'array'
         THEN ${details}->'readings' END) AS r(value))`;
+  const labNames = sql`(SELECT string_agg(r.value->>'name', E'\n')
+      FROM jsonb_array_elements(CASE WHEN jsonb_typeof(${details}->'results') = 'array'
+        THEN ${details}->'results' END) AS r(value))`;
   const after = cursor
     ? sql`WHERE (h.rank, h.occurred_at, h.id) < (${cursor.rank}::real, ${cursor.occurredAt}::timestamptz, ${cursor.id}::uuid)`
     : sql``;
 
   // The entry's own text and its document's are parsed on write (the
   // `search_vector` columns, migration "search"); the rest is parsed here, once
-  // per medication, linked entry, author and vital entry, never per text row.
+  // per medication, linked entry, author, vital and lab results entry, never per text row.
   const res = await dbMayFail(
     () =>
       txOrDb(ctx.tx).execute<HitRow>(sql`
@@ -221,6 +225,9 @@ const searchEntries = async (
             || CASE WHEN ${t.kind} = 'vital'
                  THEN setweight(to_tsvector('english', coalesce(${vitalNames}, '')), 'A')
                  ELSE ''::tsvector END
+            || CASE WHEN ${t.kind} = 'labResults'
+                 THEN setweight(to_tsvector('english', immutable_unaccent(coalesce(${labNames}, ''))), 'A')
+                 ELSE ''::tsvector END
             || CASE WHEN ${t.kind} = 'conditionChange'
                  THEN setweight(to_tsvector('english', immutable_unaccent(concat_ws(E'\n',
                    ${details}->>'conditionName', ${details}->'before'->>'name'))), 'A')
@@ -239,18 +246,21 @@ const searchEntries = async (
             (SELECT string_agg(${VITAL_LABELS}::jsonb ->> (r.value->>'type'), ', ')
               FROM jsonb_array_elements(CASE WHEN jsonb_typeof(page.details->'readings') = 'array'
                 THEN page.details->'readings' END) AS r(value)) AS vitals,
+            CASE WHEN page.kind = 'labResults' THEN (SELECT string_agg(r.value->>'name', ', ')
+              FROM jsonb_array_elements(CASE WHEN jsonb_typeof(page.details->'results') = 'array'
+                THEN page.details->'results' END) AS r(value)) END AS labs,
             concat_ws(E'\n', page.body, page.doc_text, page.details->>'note', page.details->>'stopNote', ${placeInSnippet ? sql`page.place` : sql`NULL`})
               AS text
           FROM page
         )
         SELECT shown.id, shown.kind,
-          coalesce(nullif(btrim(shown.title), ''), shown.symptom, shown.vitals, shown.medication, shown.condition)
-            AS title,
+          coalesce(nullif(btrim(shown.title), ''), shown.symptom, shown.vitals, shown.labs, shown.medication,
+            shown.condition) AS title,
           shown.occurred_at::text AS "occurredAt", NULL::text AS status,
           shown.rank::float8 AS rank, shown.rank::text AS "rankText",
           ts_headline('english',
             CASE WHEN btrim(shown.text) <> '' THEN shown.text
-              ELSE concat_ws(E'\n', shown.title, shown.symptom, shown.vitals, shown.medication, shown.condition) END,
+              ELSE concat_ws(E'\n', shown.title, shown.symptom, shown.vitals, shown.labs, shown.medication, shown.condition) END,
             q.query, ${HEADLINE_OPTIONS}) AS snippet
         FROM shown CROSS JOIN q
         ORDER BY shown.rank DESC, shown.occurred_at DESC, shown.id DESC`),
