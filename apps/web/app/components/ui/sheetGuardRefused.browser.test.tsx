@@ -1,22 +1,17 @@
-import type { ReactNode } from "react";
+import type { Device } from "../../../test/device";
 import type { PassLogDose } from "~/routes/app/groups/timeline/pass/PassLogForm";
 
-import { useEffect, useLayoutEffect } from "react";
-import { createRoutesStub, useLoaderData, useLocation, useNavigate } from "react-router";
-import { beforeEach, describe, expect, test, vi } from "vitest";
+import { useEffect } from "react";
+import { useLoaderData, useNavigate } from "react-router";
+import { beforeEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { render } from "vitest-browser-react";
 
 import { formString } from "~/lib/core/form";
 import { PassLogForm } from "~/routes/app/groups/timeline/pass/PassLogForm";
+import { renderWithDevice } from "../../../test/device";
+import { TEST_GROUP } from "../../../test/fixtures";
 import { found } from "../../../test/found";
 import { Sheet } from "./index";
-
-// The stub has no group route; a dose's medication heading asks only for these.
-vi.mock("~/lib/app-shell/group", async (original) => ({
-  ...(await original()),
-  useGroup: () => ({ id: "group", easyRole: false }),
-}));
 
 // A refused action that isn't the submitted form's own (B-631): the pass log's
 // Add a medication shows its error outside its small form. Back must still ask
@@ -51,8 +46,7 @@ beforeEach(() => {
   addsFirst = false;
 });
 
-async function stubAction({ request }: { request: Request }) {
-  const form = await request.formData();
+function stubAction(form: FormData) {
   const intent = formString(form, "intent");
   if (refused.has(intent)) {
     refusals += 1;
@@ -65,13 +59,23 @@ async function stubAction({ request }: { request: Request }) {
   return { ok: true };
 }
 
+const GROUP = "/app/groups/:groupId";
+const BEHIND = `/app/groups/${TEST_GROUP.id}/behind`;
+const SHEET = `/app/groups/${TEST_GROUP.id}/sheet`;
+
+/** The page the sheet was opened from, so Back has somewhere to go. */
+function Behind() {
+  const navigate = useNavigate();
+  return <button type="button" hidden data-open onClick={() => void navigate(SHEET)} />;
+}
+
 function PassSheet() {
   const { doses: live } = useLoaderData<{ doses: PassLogDose[] }>();
   const navigate = useNavigate();
-  const close = () => void navigate("/");
+  const close = () => void navigate(BEHIND);
   const gone = live.length === 0;
   useEffect(() => {
-    if (gone) void navigate("/");
+    if (gone) void navigate(BEHIND);
   }, [gone, navigate]);
   return (
     <>
@@ -83,31 +87,23 @@ function PassSheet() {
   );
 }
 
-let where = "";
-function Probe({ children }: { children?: ReactNode }) {
-  const { pathname } = useLocation();
-  useLayoutEffect(() => {
-    where = pathname;
-  }, [pathname]);
-  return children;
-}
+let device: Device;
+const where = () => device.location();
 
 async function openSheet() {
-  const Stub = createRoutesStub([
-    { path: "/", Component: () => <Probe /> },
-    {
-      path: "/sheet",
-      Component: () => (
-        <Probe>
-          <PassSheet />
-        </Probe>
-      ),
-      loader: () => ({ doses }),
-      action: stubAction,
-      HydrateFallback: () => null,
-    },
-  ]);
-  await render(<Stub initialEntries={["/", "/sheet"]} initialIndex={1} />);
+  device = await renderWithDevice({
+    route: [
+      { path: `${GROUP}/behind`, module: { default: Behind } },
+      {
+        path: `${GROUP}/sheet`,
+        module: { default: PassSheet },
+        loaderData: () => ({ doses }),
+        actionResult: stubAction,
+      },
+    ],
+    url: BEHIND,
+  });
+  document.querySelector<HTMLElement>("[data-open]")?.click();
   await expect.element(page.getByRole("dialog", { name: "Edit log" })).toBeVisible();
 }
 
@@ -125,16 +121,16 @@ async function backAsksAndKeeps() {
   pressBack();
   await expect.poll(asked).toBe(true);
   await expect.element(page.getByRole("heading", { name: "Discard changes?" })).toBeVisible();
-  expect(where).toBe("/sheet");
+  expect(where()).toBe(SHEET);
   await userEvent.click(page.getByRole("button", { name: "Keep editing" }));
   await expect.poll(asked).toBe(false);
   await expect.element(amount()).toHaveValue("2 tablets");
-  expect(where).toBe("/sheet");
+  expect(where()).toBe(SHEET);
 }
 
 async function backLeaves() {
   pressBack();
-  await expect.poll(() => where).toBe("/");
+  await expect.poll(where).toBe(BEHIND);
   await expect.poll(() => document.querySelector('[data-sheet="overlay"]')).toBeNull();
   expect(asked()).toBe(false);
 }
@@ -193,7 +189,7 @@ describe("a successful add keeps the sheet open (B-657)", () => {
     await add();
     await added();
     await userEvent.click(page.getByRole("button", { name: "Save changes" }));
-    await expect.poll(() => where).toBe("/");
+    await expect.poll(where).toBe(BEHIND);
     await expect.poll(() => document.querySelector('[data-sheet="overlay"]')).toBeNull();
     expect(asked()).toBe(false);
   });
@@ -204,7 +200,7 @@ describe("what succeeded leaves without asking", () => {
     await openSheet();
     await edit();
     await userEvent.click(page.getByRole("button", { name: "Save changes" }));
-    await expect.poll(() => where).toBe("/");
+    await expect.poll(where).toBe(BEHIND);
     await expect.poll(() => document.querySelector('[data-sheet="overlay"]')).toBeNull();
     expect(asked()).toBe(false);
   });
