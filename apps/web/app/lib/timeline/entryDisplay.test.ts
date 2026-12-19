@@ -1,3 +1,4 @@
+import { parseSearch } from "@caretook/data/domain";
 import { wordsOf } from "@caretook/data/i18n";
 import { serverText } from "@caretook/data/i18n/server";
 import { describe, expect, test } from "vitest";
@@ -67,6 +68,16 @@ describe("a lab report's row", () => {
     results[4] = { name: "E", value: 5, high: 4 };
     const { readings } = entrySummary(report(results), units);
     expect(readings.map((line) => line.split(" ")[0])).toEqual(["E", "A", "B", "C", "+2"]);
+  });
+
+  test("a searched test comes first, before the flagged ones", () => {
+    const results: object[] = named("Aro", "Bel", "Cim", "Dov", "Eck", "Fenwick");
+    results[3] = { name: "Dov", value: 5, high: 4 };
+    const first = (q: string) =>
+      entrySummary(report(results), units, undefined, parseSearch(q)).readings.map((l) => l.split(" ")[0]);
+    expect(first("fenw")).toEqual(["Fenwick", "Dov", "Aro", "Bel", "+2"]);
+    // Matched in the entry's text only.
+    expect(first("clinic")).toEqual(["Dov", "Aro", "Bel", "Cim", "+2"]);
   });
 
   test("four values need no more line, and none give no lines", () => {

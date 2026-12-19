@@ -1,3 +1,4 @@
+import type { ParsedSearch } from "@caretook/data/domain";
 import type {
   ConditionChangeDetails,
   LabResultsDetails,
@@ -9,6 +10,7 @@ import type { AccentOrNeutral } from "~/components/ui/accents";
 import type { IconChipLook } from "~/components/ui/IconChip";
 import type { TimelineEntry } from "~/lib/core/rpc";
 
+import { highlightRanges } from "@caretook/data/domain";
 import { ENGLISH, entryShell, labelWords, vitalText, type Words } from "@caretook/data/i18n";
 import {
   conditionChangeText,
@@ -93,17 +95,26 @@ export const isEntryKind = (value: string | null): value is TimelineEntryKind =>
 /** The most results a lab report's row shows. */
 export const LAB_ROW_VALUES = 4;
 
-/** A report's lines for its row: flagged results first, each group in the report's order, then "+2 more". */
-const labRowLines = ({ results }: LabResultsDetails, words: Words) => {
-  const flagged = results.filter((r) => labFlag(r));
-  const rest = results.filter((r) => !labFlag(r));
-  const lines = [...flagged, ...rest].slice(0, LAB_ROW_VALUES).map((r) => labResultLine(r, words));
+/**
+ * A report's lines for its row: results whose name the search matches first, then flagged ones, then the
+ * rest, each group in the report's order, then "+2 more".
+ */
+const labRowLines = ({ results }: LabResultsDetails, words: Words, search?: ParsedSearch) => {
+  const rank = (r: LabResultsDetails["results"][number]) =>
+    search && highlightRanges(r.name, search).length > 0 ? 0 : labFlag(r) ? 1 : 2;
+  const ranked = results.map((r) => ({ r, rank: rank(r) })).sort((a, b) => a.rank - b.rank);
+  const lines = ranked.slice(0, LAB_ROW_VALUES).map(({ r }) => labResultLine(r, words));
   const more = results.length - lines.length;
   return more > 0 ? [...lines, words.of(vitalText)("lab.more", { count: more })] : lines;
 };
 
-/** What an entry says, ready to render: the same for rows and cards. */
-export const entrySummary = (entry: TimelineEntry, units: UnitChoices, words: Words = ENGLISH) => {
+/** What an entry says, ready to render: the same for rows and cards. A `search` only orders a lab report's lines. */
+export const entrySummary = (
+  entry: TimelineEntry,
+  units: UnitChoices,
+  words: Words = ENGLISH,
+  search?: ParsedSearch,
+) => {
   const symptom = isSymptomDetails(entry.details) ? entry.details : undefined;
   // A nutrition entry's line ("Ate half · 600 kcal", "240 mL") reads as a vital's readings do.
   const readings = isVitalDetails(entry.details)
@@ -111,7 +122,7 @@ export const entrySummary = (entry: TimelineEntry, units: UnitChoices, words: Wo
     : entry.kind === "nutrition" && isNutritionDetails(entry.details)
       ? [nutritionLine(entry.details, units, words)]
       : entry.kind === "labResults" && isLabResultsDetails(entry.details)
-        ? labRowLines(entry.details, words)
+        ? labRowLines(entry.details, words, search)
         : [];
   // The default title is stored in English.
   const title =
