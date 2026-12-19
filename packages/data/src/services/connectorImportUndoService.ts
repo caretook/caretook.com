@@ -54,6 +54,18 @@ export type UndoResult = {
   conditionRemoved: boolean;
 };
 
+/** An import the actor could undo now. */
+export type UndoableImport = {
+  id: string;
+  /** When its first call ran. */
+  createdAt: string;
+  clientName: string;
+  /** Who ran it (`name` null when they gave none), or null once they left the group. */
+  importedBy: { name: string | null } | null;
+  /** How many records it added and still has keys for, by kind, in CONNECTOR_IMPORT_KINDS' order. */
+  counts: { kind: ConnectorImportKind; count: number }[];
+};
+
 type TxContext = ServiceContext & { tx: Tx };
 /** Outside contacts live in one list of the recipient's details, so they go together, not one by one. */
 type RemovedSingly = Exclude<ConnectorImportKind, "outsideContact">;
@@ -90,6 +102,39 @@ const REMOVE_ORDER: readonly RemovedSingly[] = [
 const notFound = () => newError({ code: "connectorImportUndoService:notFound" });
 
 type Outcome = ConnectorImportUse | "managersOnly";
+
+/**
+ * The imports of `groupId` the actor could undo now, newest first: begun
+ * within CONNECTOR_IMPORT_UNDO_DAYS and with keys left, a writer's own, and
+ * every member's for owners and admins. None for anyone else.
+ */
+export const list = async (ctx: ServiceContext, groupId: string): Promise<UndoableImport[] | AppError> => {
+  if (!ctx.authUser) return [];
+  const role = await careGroupMemberModel.getRole(groupId, ctx.authUser.id, { tx: ctx.tx });
+  if (isError(role)) return role;
+  if (!isWriterRole(role)) return [];
+  const rows = await connectorImportModel.countsByKind(groupId, {
+    since: new Date(Date.now() - CONNECTOR_IMPORT_UNDO_DAYS * DAY_MS).toISOString(),
+    importedBy: isManagerRole(role) ? undefined : ctx.authUser.id,
+    tx: ctx.tx,
+  });
+  if (isError(rows)) return rows;
+  const imports = new Map<string, UndoableImport>();
+  for (const { id, createdAt, clientName, memberId, memberName, kind, count } of rows) {
+    const found = imports.get(id) ?? {
+      id,
+      createdAt,
+      clientName,
+      importedBy: memberId ? { name: memberName } : null,
+      counts: [],
+    };
+    found.counts.push({ kind, count });
+    imports.set(id, found);
+  }
+  const placeOf = (c: { kind: ConnectorImportKind }) => CONNECTOR_IMPORT_KINDS.indexOf(c.kind);
+  for (const { counts } of imports.values()) counts.sort((x, y) => placeOf(x) - placeOf(y));
+  return [...imports.values()];
+};
 
 /** Of the outside `contacts`, what becomes of each: the free ones leave the recipient's list, an owner's or admin's act. */
 const removeContacts = async (
@@ -151,16 +196,25 @@ const tryUndo = (ctx: ServiceContext, groupId: string, importId: string): Promis
     const removeFree = async (kind: RemovedSingly, ids: readonly string[]) => {
       const uses = await connectorImportUseModel.useOf(groupId, kind, ids, times, tx);
       if (isError(uses)) return uses;
-      const free = [...uses].filter(([, use]) => use === "free").map(([id]) => id);
-      if (free.length && (kind === "medication" || kind === "condition")) {
-        const changes = await connectorImportUseModel.changeEntriesOf(groupId, kind, free, times, tx);
+      const freeIds = () => [...uses].filter(([, use]) => use === "free").map(([id]) => id);
+      if (freeIds().length && (kind === "medication" || kind === "condition")) {
+        const changes = await connectorImportUseModel.changeEntriesOf(groupId, kind, freeIds(), times, tx);
         if (isError(changes)) return changes;
-        for (const { id } of changes) {
+        // Its own "started" or "added" entry goes with the record, so work on that entry since keeps both.
+        const changeIds = changes.map((c) => c.id);
+        const changeUses = await connectorImportUseModel.useOf(groupId, "note", changeIds, times, tx);
+        if (isError(changeUses)) return changeUses;
+        for (const { id, recordId } of changes) {
+          const use = changeUses.get(id);
+          if (use === "changed" || use === "neededBy") uses.set(recordId, "changed");
+        }
+        for (const { id, recordId } of changes) {
+          if (uses.get(recordId) !== "free" || changeUses.get(id) !== "free") continue;
           const removed = await timelineEntryService.remove(txCtx, id);
           if (isError(removed)) return removed;
         }
       }
-      for (const id of free) {
+      for (const id of freeIds()) {
         const removed = await REMOVE[kind](txCtx, id);
         if (isError(removed)) return removed;
       }
