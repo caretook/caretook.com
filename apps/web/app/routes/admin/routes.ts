@@ -20,6 +20,7 @@ export const adminRoutes: RouteConfigEntry[] = [
     route("admin/apps", "routes/admin/apps/route.tsx"),
     route("admin/apps/:appId", "routes/admin/app/route.tsx"),
     route("admin/suppressions", "routes/admin/suppressions/route.tsx"),
+    route("admin/notifications", "routes/admin/notifications/route.tsx"),
   ]),
   route("admin/access-codes/:id/print", "routes/admin/access-codes-print/route.tsx"),
   route("admin/waitlist/export", "routes/admin/waitlist-export/route.ts"),
