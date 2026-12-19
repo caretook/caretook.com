@@ -5,7 +5,7 @@ import { clockText } from "@caretook/data/domain";
 import { ENGLISH } from "@caretook/data/i18n";
 import { VITAL_TYPES } from "@caretook/data/schema";
 import { useLocation } from "react-router";
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { fixClock, found } from "../../../../../test/found";
 import { holdTimers } from "../../../../../test/holdTimers";
@@ -13,6 +13,7 @@ import { renderWithDevice } from "../../../../../test/device";
 import { at, fx, medicationPass, todo, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
 import { materializeLiveEntry } from "~/lib/live-notes/liveEntry.sync";
 import { HOLD_MS } from "~/lib/core/useHold";
+import { applyLanguage } from "~/lib/i18n/language";
 import { localeFor } from "~/lib/i18n/locale";
 import { clearUndo } from "~/lib/medications/passUndo";
 import { clockAt, clockMoment, CLOCK, DOSES_SQL } from "../medications/medicationWorld";
@@ -28,7 +29,7 @@ import { expectGhostHover } from "../../../../../test/ghostHover";
 // the medications due and the todos) each show only with something to say,
 // tinted and iconned by `todayStatus` (whose edges are todayStatus.test.ts's),
 // each ending in "See all ›" to its full view (vitals: every reading in a
-// two-column grid instead). Given all stays on the medications row for writers (its Undo is
+// grid instead, as many columns as fit). Given all stays on the medications row for writers (its Undo is
 // medications/today.browser.test.tsx's and passUndo.test.ts's). The card starts
 // collapsed to one line on every load (overdue and due-soon counts first,
 // whose sums are todayStatus.test.ts's); a tap opens it for the page view (collapsed
@@ -255,6 +256,100 @@ describe("the vitals row", () => {
     await page.viewport(320, 900);
     await expect.poll(() => cells().filter((cell) => cell.scrollWidth > cell.clientWidth)).toEqual([]);
   });
+
+  /** A long reading of every type. */
+  const EVERY_TYPE = [
+    { type: "bloodPressure", systolic: 188, diastolic: 108 },
+    { type: "heartRate", value: 108 },
+    { type: "temperature", value: 38.9 },
+    { type: "spo2", value: 98 },
+    { type: "respiratoryRate", value: 28 },
+    { type: "weight", value: 108.8 },
+    { type: "bloodGlucose", value: 288 },
+    { type: "bowelMovement", bristol: 4 },
+    { type: "urineOutput", value: 1800 },
+    { type: "sleep", value: 10.5 },
+  ];
+  const showVitals = async (count: number, width: number) => {
+    const readings = EVERY_TYPE.slice(0, count);
+    const vitals = fx.vital({ occurredAt: clockMoment(-48), readings } as never);
+    const device = await renderWithDevice({
+      route: ROUTES,
+      url: TIMELINE_URL,
+      fixtures: [DAY_NOTE, vitals],
+      width,
+    });
+    await openCard();
+    await expect.poll(() => cells().length).toBe(count);
+    return device;
+  };
+  const firstRow = () => {
+    const rects = cells().map((cell) => cell.getBoundingClientRect());
+    return rects.filter((r) => r.top === rects[0]!.top);
+  };
+  const columns = () => firstRow().length;
+  /** Each reading's value and age as drawn. */
+  const drawn = () => cells().map((cell) => [...cell.children].flatMap((el) => [...el.getClientRects()]));
+  const expectApart = () => {
+    const box = row("vitals")!.getBoundingClientRect();
+    const all = drawn();
+    for (const [i, rects] of all.entries()) {
+      for (const r of rects) {
+        expect(r.left).toBeGreaterThanOrEqual(box.left);
+        expect(r.right).toBeLessThanOrEqual(box.right);
+        const others = all.slice(i + 1).flat();
+        const hit = others.filter(
+          (o) => r.left < o.right && o.left < r.right && r.top < o.bottom - 1 && o.top < r.bottom - 1,
+        );
+        expect(hit).toEqual([]);
+      }
+    }
+    expect(cells().filter((cell) => cell.scrollWidth > cell.clientWidth)).toEqual([]);
+  };
+  /** Every age beside its value, not under it. */
+  const expectOneLine = () => {
+    for (const rects of drawn()) {
+      expect(Math.max(...rects.map((r) => r.top))).toBeLessThan(Math.min(...rects.map((r) => r.bottom)));
+    }
+  };
+
+  test.each(["en", "es"] as const)(
+    "as many columns as the card's own width fits, readings apart; a few stay at the left (%s)",
+    async (language) => {
+      await applyLanguage(language);
+      onTestFinished(() => applyLanguage("en"));
+      const { screen } = await showVitals(10, 375);
+      expect(columns()).toBe(2);
+      expectApart();
+
+      await page.viewport(320, 900);
+      await expect.poll(columns).toBe(1);
+      expectApart();
+
+      await page.viewport(768, 900);
+      await expect.poll(columns).toBe(3);
+      expectApart();
+      expectOneLine();
+
+      await page.viewport(1400, 900);
+      await expect.poll(columns).toBe(5);
+      expectApart();
+      expectOneLine();
+      const wide = firstRow()[0]!;
+
+      // A phone's card in the same wide window, as beside a side panel.
+      CARD()!.style.width = "343px";
+      await expect.poll(columns).toBe(2);
+      expectApart();
+      await screen.unmount();
+
+      await showVitals(2, 1400);
+      const few = firstRow();
+      expect(few).toHaveLength(2);
+      expect(few[0]!.left).toBe(wide.left);
+      for (const r of few) expect(Math.abs(r.width - wide.width)).toBeLessThan(1);
+    },
+  );
 });
 
 describe("the medications row", () => {
