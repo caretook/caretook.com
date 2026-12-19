@@ -88,6 +88,23 @@ describe("a round's Tags row", () => {
     await waitUntil(() => !SHEET(), "the sheet closed");
     expect(document.querySelector("dialog[open]")).toBeNull();
   });
+
+  test("Undo passes over a dose that has gone, says so, and tags the rest", async () => {
+    const device = await open([world, [A, B].map((of) => recordTag(URGENT.id, of.dose.id))]);
+    await expect.poll(chipNames).toBe("Urgent");
+    await userEvent.click(page.getByRole("button", { name: "Remove tag Urgent" }));
+    await device.settle();
+    const toast = page.getByRole("alertdialog", { name: "Removed tag: Urgent" });
+    await expect.element(toast).toBeVisible();
+
+    // The first dose goes, as another device's delete would take it.
+    await device.unsync([A.dose]);
+    await userEvent.click(toast.getByRole("button", { name: "Undo" }));
+    await expect.element(page.getByRole("alertdialog", { name: /That record is gone/ })).toBeVisible();
+    await device.settle();
+    expect(await links(device)).toContain(URGENT_LINKS[1]);
+    expect(await links(device)).not.toContain(URGENT_LINKS[0]);
+  });
 });
 
 describe("who can't tag", () => {

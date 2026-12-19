@@ -1,10 +1,9 @@
 import type { TagTarget } from "@caretook/data/schema";
 import type { ReactNode } from "react";
 import type { TagPickerTarget } from "./TagPickerSheet";
-import type { ManagedRecord } from "./useManageTags";
+import type { ManagedRecord } from "./taggable";
 
 import { tags as tagText } from "@caretook/data/i18n";
-import { canTagRecord } from "@caretook/data/schema";
 import { TagPlus } from "lucide-react";
 import { useState } from "react";
 import { Button, FormRow, Message } from "~/components/ui";
@@ -14,6 +13,7 @@ import { useText } from "~/lib/i18n/useText";
 import { getSync } from "~/lib/sync";
 import { tagRecord, untagRecord } from "~/lib/tags/tags.sync";
 import { TagChips } from "./TagChips";
+import { taggable } from "./taggable";
 import { useLoadedRecordTags, useRecordTags } from "./useTags";
 import { useTagPicker } from "./useTagPicker";
 
@@ -108,11 +108,8 @@ function QuickTagsView({
   const t = useText(tagText);
   const own = useTagPicker();
   const [error, setError] = useState<string | null>(null);
-  const records = typeof recordId === "string" ? [{ id: recordId, createdBy }] : recordId;
-  const editable =
-    !readOnly &&
-    records.length > 0 &&
-    records.every((r) => canTagRecord(group.role, { target, createdBy: r.createdBy }, group.userId));
+  const { records, allowed } = taggable(group, target, recordId, createdBy);
+  const editable = !readOnly && allowed;
   const row = (children: ReactNode, control?: ReactNode) => (
     <FormRow title={t("chips.label")} none={!loading && t("chips.none")} control={control}>
       {children}
@@ -142,11 +139,10 @@ function QuickTagsView({
       groupId: group.id,
       label: t("chips.removed", { name: tag.name }),
       undo: async () => {
-        for (const id of removed) {
-          const res = await tagRecord(db, tag.id, target, id);
-          if (!res.ok) return res;
-        }
-        return { ok: true };
+        // Every record gets its turn: one that has gone doesn't keep the tag off the rest.
+        const results = [];
+        for (const id of removed) results.push(await tagRecord(db, tag.id, target, id));
+        return results.find((r) => !r.ok) ?? { ok: true };
       },
       toastData: { "data-tag-removed": tag.id },
     });

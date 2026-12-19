@@ -1,3 +1,4 @@
+import type { TFunction } from "i18next";
 import type { DoseDetails, TimelineEntryDetails, TimelineEntryKind } from "@caretook/data/schema";
 
 import { isDoseDetails } from "@caretook/data/schema";
@@ -115,6 +116,19 @@ export function groupPassLogs<Entry extends Groupable>(entries: readonly Entry[]
     .sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime() || a.order - b.order)
     .map((i) => i.item);
 }
+
+/** A log's name, for its tag picker's title ("Morning log at 8:00 AM"): its pass, and its earliest dose's time. */
+export const passLogLabel = (
+  passName: string | null,
+  /** Earliest first. */
+  doses: readonly { occurredAt: string }[],
+  t: TFunction<"timeline">,
+  formatTime: (iso: string) => string,
+): string => {
+  const name = passName?.trim();
+  const time = doses[0] ? formatTime(doses[0].occurredAt) : "";
+  return name ? t("pass.label", { name, time }) : t("pass.labelUnnamed", { time });
+};
 
 /** How many of a log's doses were given, skipped and refused. */
 export const passLogCounts = (doses: readonly { details: TimelineEntryDetails | null }[]) => {

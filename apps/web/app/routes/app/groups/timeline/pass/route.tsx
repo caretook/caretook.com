@@ -21,6 +21,7 @@ import { useText } from "~/lib/i18n/useText";
 import { medicationLabel } from "~/lib/medications/medicationEntries";
 import { sessionContext } from "~/lib/auth/session";
 import { useLiveQuery } from "~/lib/sync";
+import { passLogLabel } from "~/lib/medications/passLogs";
 import { passQuery } from "~/lib/medications/medicationPasses.sync";
 import { doseChoicesQuery, toDoseChoices } from "~/lib/medications/medicationTimeline.sync";
 import { addToPassLog, passLogDosesQuery, updateDoses } from "~/lib/medications/passLogs.sync";
@@ -144,12 +145,6 @@ export default function PassSheet({ loaderData, params }: Route.ComponentProps) 
     if (gone) close();
   }, [gone, close]);
 
-  // The round's name for the tag picker, as its row's Manage tags gives it.
-  const time = doses[0] ? format.time(doses[0].occurredAt) : "";
-  const roundLabel = passName?.trim()
-    ? timelineT("pass.label", { name: passName.trim(), time })
-    : timelineT("pass.labelUnnamed", { time });
-
   return (
     <Sheet
       guardChanges
@@ -161,7 +156,13 @@ export default function PassSheet({ loaderData, params }: Route.ComponentProps) 
       <RoundGave passLogId={params.passLogId} doses={doses} />
       {!gone && (
         <div className="mt-4" data-round-tags="" data-sheet-aside="">
-          <QuickTags look="row" target="entry" recordId={doses} label={roundLabel} max={null} />
+          <QuickTags
+            look="row"
+            target="entry"
+            recordId={doses}
+            label={passLogLabel(passName, doses, timelineT, format.time)}
+            max={null}
+          />
         </div>
       )}
     </Sheet>
