@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { cdp, userEvent } from "vitest/browser";
+import { cdp, page, userEvent } from "vitest/browser";
 import { LANGUAGE_COOKIE, LANGUAGE_NAMES } from "@caretook/data/language";
 import { BRAND } from "~/components/brand";
 import { HELP_SITE } from "~/lib/app-shell/helpSite";
@@ -449,25 +449,21 @@ describe("the refreshed look", () => {
   const names = (links: Iterable<Element>) =>
     [...links].map((a) => a.textContent?.trim()).filter((t) => order.includes(t ?? ""));
 
-  test("the header and the footer list Features, About, FAQ in that order", async () => {
+  test("the header and the footer list Features, About, FAQ in that order; at 360 nothing scrolls sideways and the header's button fits; the phone menu lists Features, About, FAQ in that order", async () => {
     const wide = await openMarketing("/", { width: 1280 });
     expect(names(headerNav()?.querySelectorAll("a") ?? [])).toEqual(order);
     expect(names(wide.screen.getByRole("contentinfo").element().querySelectorAll("a"))).toEqual(order);
-  });
 
-  test("the phone menu lists Features, About, FAQ in that order", async () => {
-    const phone = await openMarketing("/", { width: 420 });
-    await userEvent.click(phone.screen.getByRole("button", { name: "Menu" }));
-    expect(names(menuPanel()?.querySelectorAll("a") ?? [])).toEqual(order);
-  });
-
-  test("at 360 nothing scrolls sideways and the header's button fits", async () => {
-    const { screen } = await openMarketing("/", { width: 360 });
-    expect(scrollsSideways()).toBe(false);
-    const box = screen.getByRole("banner").getByRole("link", { name: "Ask to join" }).element();
+    await page.viewport(360, 900);
+    await expect.poll(scrollsSideways).toBe(false);
+    const box = wide.screen.getByRole("banner").getByRole("link", { name: "Ask to join" }).element();
     const rect = box.getBoundingClientRect();
     expect(rect.left).toBeGreaterThanOrEqual(0);
     expect(rect.right).toBeLessThanOrEqual(window.innerWidth);
+
+    await page.viewport(420, 900);
+    await userEvent.click(wide.screen.getByRole("button", { name: "Menu" }));
+    expect(names(menuPanel()?.querySelectorAll("a") ?? [])).toEqual(order);
   });
 
   test.each(["light", "dark"] as const)(
@@ -506,27 +502,30 @@ describe("the header fits in each language", () => {
     return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size;
   };
 
-  test.each(LANGUAGES.flatMap((language) => WIDTHS.map((width) => [width, ...language] as const)))(
-    "at %i px in %s nothing scrolls sideways and the waitlist button is on screen",
-    async (width, _, path, waitlist) => {
-      const { screen } = await openMarketing(path, { width });
+  test.each(LANGUAGES)(
+    "in %s, at each width from 767 to 1280 px nothing scrolls sideways and the waitlist button is on screen; at 1280 each header link is on one line",
+    async (_, path, waitlist) => {
+      const { screen } = await openMarketing(path, { width: WIDTHS[0] });
       const button = screen.getByRole("banner").getByRole("link", { name: waitlist });
-      await expect.element(button).toBeVisible();
-      expect(scrollsSideways()).toBe(false);
-      const { left, right } = button.element().getBoundingClientRect();
-      expect(left).toBeGreaterThanOrEqual(0);
-      expect(right).toBeLessThanOrEqual(window.innerWidth);
+      for (const width of WIDTHS) {
+        await page.viewport(width, 900);
+        await expect.element(button).toBeVisible();
+        // Resized, not mounted there: wait out any reflow the header makes itself.
+        await expect.poll(scrollsSideways, { message: `at ${width}` }).toBe(false);
+        const edges = () => {
+          const { left, right } = button.element().getBoundingClientRect();
+          return left >= 0 && right <= window.innerWidth;
+        };
+        await expect.poll(edges, { message: `at ${width}` }).toBe(true);
+      }
+
+      await expect.poll(() => shown(headerNav())).toBe(true);
+      // Every link but the wordmark's, whose logo is drawn on two lines.
+      const links = [...(document.querySelector("header")?.querySelectorAll("a") ?? [])].filter(
+        (a) => a.checkVisibility({ visibilityProperty: true }) && a.getAttribute("href") !== path,
+      );
+      expect(links.length).toBeGreaterThan(4);
+      for (const link of links) expect(lines(link), link.textContent ?? "").toBe(1);
     },
   );
-
-  test.each(LANGUAGES)("in %s at 1280 each header link is on one line", async (_, path) => {
-    await openMarketing(path, { width: 1280 });
-    await expect.poll(() => shown(headerNav())).toBe(true);
-    // Every link but the wordmark's, whose logo is drawn on two lines.
-    const links = [...(document.querySelector("header")?.querySelectorAll("a") ?? [])].filter(
-      (a) => a.checkVisibility({ visibilityProperty: true }) && a.getAttribute("href") !== path,
-    );
-    expect(links.length).toBeGreaterThan(4);
-    for (const link of links) expect(lines(link), link.textContent ?? "").toBe(1);
-  });
 });

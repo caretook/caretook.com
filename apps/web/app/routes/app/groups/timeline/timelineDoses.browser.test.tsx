@@ -144,8 +144,12 @@ afterEach(() => {
 });
 
 describe("on the timeline", () => {
-  test("?kind=dose lists only doses, each named by its medication and strength (text: the row's tap opens its sheet): Given, Skipped, Refused", async () => {
-    await open({ query: "?kind=dose" });
+  test("a dose's kind icon is Show only doses, and filters; ?kind=dose lists only doses, each named by its medication and strength (text: the row's tap opens its sheet): Given, Skipped, Refused; Medication changes lists only changes (Started, a strength change, stops with their reason); cards say the same", async () => {
+    const device = await open();
+    const dose = rows().find((li) => li.querySelector(".sr-only")?.textContent === "Dose: ")!;
+    const icon = dose.querySelector<HTMLAnchorElement>('a[aria-label="Show only doses"]')!;
+    await userEvent.click(icon);
+    await expect.poll(() => device.location()).toBe(`${TIMELINE_URL}?kind=dose`);
     expect(rowKinds()).toBe("Dose: ");
     // A row can say "Medication" for a moment, until the window's medications answer.
     await expect
@@ -162,10 +166,7 @@ describe("on the timeline", () => {
       expect.arrayContaining(["Doses", "Medication changes"]),
     );
     expect(chip("Doses").getAttribute("aria-pressed")).toBe("true");
-  });
-
-  test("Medication changes lists only changes (Started, a strength change, stops with their reason); cards say the same", async () => {
-    const device = await open({ query: "?kind=dose" });
+    await closeFilters();
     await openFilters();
     await userEvent.click(chip("Doses"));
     await expect.poll(() => device.location()).toBe(TIMELINE_URL);
@@ -190,8 +191,8 @@ describe("on the timeline", () => {
     expect(plain(heading())).toBe("Lisinopril 10 mg: Changed strength 5 mg → 10 mg");
   });
 
-  test("a narrow row never parts a number from its unit", async () => {
-    await open({ query: "?kind=medicationChange" });
+  test("a narrow row never parts a number from its unit; a change opens nothing and its ⋯ is Manage tags, Copy link and Delete; Delete removes it and the medication stays; its edit URL is the timeline, filters kept", async () => {
+    const device = await open({ query: "?kind=medicationChange" });
     const heading = () =>
       rowWith("Changed strength 5 mg → 10 mg")?.querySelector<HTMLElement>("[data-medication-entry]");
     await expect.poll(heading).toBeTruthy();
@@ -219,18 +220,7 @@ describe("on the timeline", () => {
       el.style.width = `${width}px`;
       expect(lineOf(el, number + 3), `at ${width}px`).toBe(lineOf(el, number));
     }
-  });
-
-  test("a dose's kind icon is Show only doses, and filters", async () => {
-    const device = await open();
-    const dose = rows().find((li) => li.querySelector(".sr-only")?.textContent === "Dose: ")!;
-    const icon = dose.querySelector<HTMLAnchorElement>('a[aria-label="Show only doses"]')!;
-    await userEvent.click(icon);
-    await expect.poll(() => device.location()).toBe(`${TIMELINE_URL}?kind=dose`);
-  });
-
-  test("a change opens nothing and its ⋯ is Manage tags, Copy link and Delete; Delete removes it and the medication stays; its edit URL is the timeline, filters kept", async () => {
-    const device = await open({ query: "?kind=medicationChange" });
+    el.style.width = "";
     const row = () => rowWith("Changed strength 5 mg → 10 mg");
     await expect
       .poll(() => row()?.querySelector('a[aria-label^="Edit "], a[aria-label^="Open "]'))
@@ -377,7 +367,7 @@ describe("the Dose sheet", () => {
   const LABEL = "Ibuprofen 200 mg";
   const withIbuprofen = () => [doseWorld(), IBUPROFEN];
 
-  test("offers current medications only, the most recently given first; the amount follows the choice; a dose with a note shows at once, queued", async () => {
+  test("offers current medications only, the most recently given first; the amount follows the choice; a dose with a note shows at once, queued; a dose whose hour was cleared isn't saved", async () => {
     const device = await open({ query: "?kind=dose", fixtures: withIbuprofen() });
     await openDoseSheet();
     // Due slots come first ("… · 20:00 dose"); the medications follow.
@@ -402,6 +392,16 @@ describe("the Dose sheet", () => {
     expect((await device.queued()).some((w) => w.type === "timeline_entry" && w.id === logged[0]!.id)).toBe(
       true,
     );
+    const before = (await doses(device)).length;
+    await openDoseSheet();
+    const hour = () => SHEET()!.querySelector<HTMLElement>('[data-type="hour"]')!;
+    hour().focus();
+    await userEvent.keyboard("{Backspace}{Backspace}");
+    await expect.poll(() => hour().dataset.placeholder).toBeTruthy();
+    await userEvent.click(SUBMIT());
+    await expect.element(page.getByText(textOf(common)("kit.dateTimeUnfinished"))).toBeVisible();
+    await expect.poll(() => document.activeElement).toBe(hour());
+    expect(await doses(device)).toHaveLength(before);
   });
 
   test("a tap on a dose's name, marked by a search, opens its edit sheet with the medication fixed; Skipped saves; its ⋯ has Edit, Copy link and Delete, and Delete removes it", async () => {
@@ -461,20 +461,6 @@ describe("the Dose sheet", () => {
     await userEvent.click(SUBMIT());
     await expect.poll(SHEET).toBeNull();
     await expect.poll(() => dayOf(LABEL)).toBe("Yesterday");
-  });
-
-  test("a dose whose hour was cleared isn't saved", async () => {
-    const device = await open({ query: "?kind=dose", fixtures: withIbuprofen() });
-    const before = (await doses(device)).length;
-    await openDoseSheet();
-    const hour = () => SHEET()!.querySelector<HTMLElement>('[data-type="hour"]')!;
-    hour().focus();
-    await userEvent.keyboard("{Backspace}{Backspace}");
-    await expect.poll(() => hour().dataset.placeholder).toBeTruthy();
-    await userEvent.click(SUBMIT());
-    await expect.element(page.getByText(textOf(common)("kit.dateTimeUnfinished"))).toBeVisible();
-    await expect.poll(() => document.activeElement).toBe(hour());
-    expect(await doses(device)).toHaveLength(before);
   });
 });
 

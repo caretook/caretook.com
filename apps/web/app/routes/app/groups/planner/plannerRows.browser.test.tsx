@@ -45,14 +45,13 @@ describe("planner add todo", () => {
 
   const addButton = () => page.getByRole("button", { name: "Add", exact: true });
   const sheet = () => page.getByRole("dialog", { name: "Add a todo" });
-  const tabCurrent = (label: string) =>
+  const tabLink = (label: string) =>
     [
       ...document.querySelectorAll<HTMLAnchorElement>(
         'main nav[aria-label="Upcoming, past, todos or tags"] a',
       ),
-    ]
-      .find((a) => a.textContent?.trim() === label)
-      ?.getAttribute("aria-current");
+    ].find((a) => a.textContent?.trim() === label);
+  const tabCurrent = (label: string) => tabLink(label)?.getAttribute("aria-current");
   const undatedTitles = () =>
     [...document.querySelectorAll('[data-todo-section="undated"] [data-todo-title]')].map((el) =>
       el.textContent?.trim(),
@@ -70,8 +69,25 @@ describe("planner add todo", () => {
   });
 
   describe("Add > Todo from the Planner", () => {
-    test("from Upcoming, a save lands on Todos with the new todo", async () => {
+    test("from Upcoming, a save lands on Todos with the new todo; from Upcoming, Cancel goes back to Upcoming; from Past, Escape goes back to Past", async () => {
       const device = await openPlanner({ role: "caretaker", url: PLANNER_URL });
+      await openAddTodo();
+      await userEvent.click(sheet().getByRole("button", { name: "Cancel" }));
+      await expect.poll(() => device.location()).toBe(PLANNER_URL);
+      await expect.poll(() => tabCurrent("Upcoming")).toBe("page");
+      expect(document.querySelector('[role="dialog"]')).toBeNull();
+
+      await userEvent.click(await found(() => tabLink("Past")));
+      await expect.poll(() => device.location()).toBe(PAST_URL);
+      await openAddTodo();
+      await userEvent.keyboard("{Escape}");
+      await expect.poll(() => device.location()).toBe(PAST_URL);
+      await expect.poll(() => tabCurrent("Past")).toBe("page");
+      expect(document.querySelector('[role="dialog"]')).toBeNull();
+
+      await userEvent.click(await found(() => tabLink("Upcoming")));
+      await expect.poll(() => device.location()).toBe(PLANNER_URL);
+      await expect.poll(() => tabCurrent("Upcoming")).toBe("page");
       await openAddTodo();
       await userEvent.fill(sheet().getByRole("textbox", { name: "Todo" }), "Order the Upcoming refill");
       await userEvent.click(sheet().getByRole("button", { name: "Add todo" }));
@@ -80,21 +96,6 @@ describe("planner add todo", () => {
       expect(tabCurrent("Todos")).toBe("page");
       expect(document.querySelector('[role="dialog"]')).toBeNull();
     });
-
-    for (const [name, url, way] of [
-      ["Upcoming", PLANNER_URL, "Cancel"],
-      ["Past", PAST_URL, "Escape"],
-    ] as const) {
-      test(`from ${name}, ${way} goes back to ${name}`, async () => {
-        const device = await openPlanner({ role: "caretaker", url });
-        await openAddTodo();
-        if (way === "Cancel") await userEvent.click(sheet().getByRole("button", { name: "Cancel" }));
-        else await userEvent.keyboard("{Escape}");
-        await expect.poll(() => device.location()).toBe(url);
-        await expect.poll(() => tabCurrent(name)).toBe("page");
-        expect(document.querySelector('[role="dialog"]')).toBeNull();
-      });
-    }
 
     test("a todo's page Edit still comes back to the page after a save", async () => {
       const t = todo({ id: "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f7d41", title: "Refill the pill box" });
@@ -292,8 +293,8 @@ describe("planner past todos", () => {
   beforeEach(() => fixClock(NOW));
 
   describe("todos on the Past tab", () => {
-    test("a done todo shows on the day it was done among the past events, newest first; an open one doesn't", async () => {
-      await openPlanner({ url: PAST_URL, extra: EXTRA });
+    test("a done todo shows on the day it was done among the past events, newest first; an open one doesn't; the list's heading and the filter sheet's name don't say events only; the sheet's Show: Todos hides the events, Events hides the todos", async () => {
+      const device = await openPlanner({ url: PAST_URL, extra: EXTRA });
       await expect
         .poll(() => items(4))
         .toEqual([
@@ -303,10 +304,17 @@ describe("planner past todos", () => {
           ["2026-11-15", HEARING.id],
         ]);
       expect(document.querySelector(`[data-planner-todo="${LATE.id}"]`)).toBeNull();
-    });
 
-    test("the sheet's Show: Todos hides the events, Events hides the todos", async () => {
-      const device = await openPlanner({ url: PAST_URL, extra: EXTRA });
+      await expect.poll(todoRows).toBe(2);
+      const heading = textOf(planner)("list.past");
+      const sheetName = textOf(planner)("filters.past");
+      expect([notEventsOnly(heading), notEventsOnly(sheetName)]).toEqual([true, true]);
+      await expect.element(page.getByRole("region", { name: heading, exact: true })).toBeInTheDocument();
+      await userEvent.click(filterButton());
+      await expect.element(page.getByRole("dialog", { name: sheetName })).toBeVisible();
+      await userEvent.keyboard("{Escape}");
+      await expect.element(sheet()).not.toBeInTheDocument();
+
       await expect.poll(todoRows).toBe(2);
       expect(eventRows()).toBeGreaterThan(0);
 
@@ -326,17 +334,6 @@ describe("planner past todos", () => {
       await expect.poll(() => device.location()).toBe(`${PAST_URL}?kind=event`);
       await expect.poll(todoRows).toBe(0);
       expect(eventRows()).toBeGreaterThan(0);
-    });
-
-    test("the list's heading and the filter sheet's name don't say events only", async () => {
-      await openPlanner({ url: PAST_URL, extra: EXTRA });
-      await expect.poll(todoRows).toBe(2);
-      const heading = textOf(planner)("list.past");
-      const sheetName = textOf(planner)("filters.past");
-      expect([notEventsOnly(heading), notEventsOnly(sheetName)]).toEqual([true, true]);
-      await expect.element(page.getByRole("region", { name: heading, exact: true })).toBeInTheDocument();
-      await userEvent.click(filterButton());
-      await expect.element(page.getByRole("dialog", { name: sheetName })).toBeVisible();
     });
 
     test("Show: Todos on Upcoming stays Todos on Past, and back", async () => {
