@@ -478,7 +478,10 @@ const setVisible = (visible) => {
   document.dispatchEvent(new Event("visibilitychange"));
 };
 
-/** Counts in `__savedLines` what the sync saves from here on: PowerSync's steps, but the one that stops it. */
+/**
+ * Counts in `__savedLines` what comes in and is saved from here on: PowerSync's steps for a line of its
+ * stream (`line_text`, `line_binary`). Its other steps, as those for the page's own upload, don't count.
+ */
 const countSavedLines = () => {
   window.__savedLines = [];
   const { database } = window.caretookSync.powersync;
@@ -487,7 +490,7 @@ const countSavedLines = () => {
     lock((tx) => {
       const { executeRaw } = tx;
       tx.executeRaw = (sql, params) => {
-        if (sql.includes("powersync_control") && params?.[0] !== "stop")
+        if (sql.includes("powersync_control") && String(params?.[0]).startsWith("line_"))
           window.__savedLines.push(params?.[0]);
         return executeRaw.call(tx, sql, params);
       };

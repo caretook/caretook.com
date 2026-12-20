@@ -30,7 +30,7 @@
   - Tile cache: `useRememberedQuery` (memory; `closeSync` clears).
   - `pageCache.ts`: cached pages free PowerSync's locks on `pagehide`, reload on `pageshow`.
   - `syncTurn.ts`: on phones, in Safari **one page syncs** (Web Locks). One in front asks: in front keeps, hidden lets go, asleep (2 s) is robbed. The loser cuts its upload (`TurnLostError`), saves no line (`guardSyncSteps`), rejoins in front; its status is dropped (`keepOwnStatus`).
-    - **Hidden (first sync done), it saves nothing that comes in**; after 5 s, all sent, stops until shown: asleep mid-save it keeps the file's lock (never rob it; `fileLocked.ts` says so).
+    - **Hidden (first sync done), it saves nothing that comes in**; after 5 s, all sent, it stops: asleep mid-save it keeps the file's lock (`fileLocked.ts` says so).
     - In front, a stream quiet 45 s reconnects; again, or a robbed lock missing: `stalled` (`syncStall.ts`), shown over Offline.
   - `resumeCheck.ts`: shown again, a read failing twice or over 8 s reloads (1/5 min), else `stuckDatabase`.
   - `index.ts`: `countWaiting` (`ps_crud`), `useLiveQuery` (a watch per SQL+params), `latestLiveRows`, `useSyncState(select?)`.
