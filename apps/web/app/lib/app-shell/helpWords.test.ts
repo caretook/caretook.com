@@ -37,7 +37,17 @@ const QUOTED: Record<string, readonly string[]> = {
       "schedule.asNeeded",
       "back.schedule",
     ),
-    ...keys("frame", "sections.medications", "account.settings", "sync.offline", "group.settings"),
+    ...keys(
+      "frame",
+      "sections.medications",
+      "sections.timeline",
+      "sections.planner",
+      "account.settings",
+      "sync.offline",
+      "group.settings",
+    ),
+    ...keys("medicationPrint", "controls.sheets.emergency"),
+    ...keys("timelineToday", "card.heading"),
     ...keys("settings", "pages.not-saved.label"),
     ...keys("common", "kit.undo"),
     ...keys("groupSettings", "pages.recent.label"),
@@ -86,9 +96,9 @@ const QUOTED: Record<string, readonly string[]> = {
       "invite.closed.expired.title",
       "invite.wrongAccountHeading",
     ),
-    ...keys("frame", "group.settings", "sections.medications"),
+    ...keys("frame", "group.settings", "sections.medications", "sections.planner", "sections.timeline"),
     ...keys("members", "title"),
-    ...keys("entryMembers", "claim.button"),
+    ...keys("entryMembers", "claim.button", "sections.needsSomeone"),
   ],
   "how/whos-who.mdx": [
     ...ROLES,
@@ -109,23 +119,39 @@ const english = (quoted: string): unknown => {
     );
 };
 
-/** Each bold run of a page, also without quote marks around it and a closing `.` or `:`. */
-const boldWords = (source: string) =>
-  new Set(
-    [...source.matchAll(/\*\*(.+?)\*\*/gs)].flatMap(([, run = ""]) => {
-      const bold = run.replace(/\s+/g, " ");
-      const unquoted = bold.replace(/^["“](.*)["”]$/, "$1");
-      return [bold, unquoted, unquoted.replace(/[.:]$/, "")];
+const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
+
+/**
+ * Each bold run and each heading of a page, also without a leading "The", quote
+ * marks around it and a closing `.` or `:`. The first letter's case doesn't count.
+ */
+const quotedWords = (source: string) => [
+  ...new Set(
+    [...source.matchAll(/\*\*(.+?)\*\*|^#{1,6} +([^\n]+)$/gms)].flatMap(([, bold, heading]) => {
+      const run = (bold ?? heading ?? "").replace(/\s+/g, " ").trim();
+      const unquoted = run.replace(/^["“](.*)["”]$/, "$1");
+      const bare = unquoted.replace(/[.:]$/, "");
+      return [run, unquoted, bare, bare.replace(/^The /, "")].map(lowerFirst);
     }),
-  );
+  ),
+];
+
+/** Whether a whole quoted word is the app's text, with anything in its `{{placeholders}}`' place. */
+const isQuoted = (text: string, words: readonly string[]) => {
+  const parts = lowerFirst(text).split(/\{\{.*?\}\}/);
+  const pattern = new RegExp(`^${parts.map((part) => RegExp.escape(part)).join(".+")}$`);
+  return words.some((word) => pattern.test(word));
+};
 
 it.each(Object.entries(QUOTED))("%s quotes the app's words", (page, quoted) => {
   const path = fileURLToPath(new URL(`../../../../docs/src/content/docs/${page}`, import.meta.url));
-  const bold = boldWords(readFileSync(path, "utf8"));
+  const words = quotedWords(readFileSync(path, "utf8"));
   const stale = quoted.flatMap((key) => {
     const word = english(key);
-    if (typeof word === "string" && bold.has(word)) return [];
-    return [`${page} does not show ${key} (${JSON.stringify(word)}) in bold: update the page`];
+    if (typeof word === "string" && isQuoted(word, words)) return [];
+    return [
+      `${page} does not show ${key} (${JSON.stringify(word)}) in bold or as a heading: update the page`,
+    ];
   });
   expect(stale).toEqual([]);
 });
