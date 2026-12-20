@@ -34,6 +34,7 @@ import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { AuthCard, ErrorMessage, StatusMessage } from "../AuthCard";
 import { LegalBox } from "../LegalAgreement";
+import { SignOutForm } from "../SignOutForm";
 import { invitedLine, inviteTitle, inviteView, isLink, joinLabel, roleMeaning } from "./invitePage";
 import { LEGAL_REQUIRED_MESSAGE } from "@caretook/data/domain";
 import { isNetworkError } from "~/lib/sync/networkError";
@@ -407,7 +408,14 @@ export default function Invite({ loaderData, actionData }: Route.ComponentProps)
       )}
       {wrongAccount && (
         <>
-          <SignOutButton token={token} userId={user?.id} />
+          <SignOutForm
+            userId={user?.id}
+            redirectTo={accountUrls.invite(token)}
+            label={t("invite.signOut")}
+            busyLabel={t("invite.signingOut")}
+            variant="primary"
+            block
+          />
           <WayOn token={token} user={user} />
         </>
       )}
@@ -703,21 +711,6 @@ function UndoDeclineForm({
       {error && <ErrorMessage>{error}</ErrorMessage>}
       <Button type="submit" block busy={busy}>
         {t("kit.undo")}
-      </Button>
-    </Form>
-  );
-}
-
-function SignOutButton({ token, userId }: { token: string; userId?: string }) {
-  const submitOnce = useSubmitOnce();
-  const t = useText(joining);
-  const busy = useNavigation().state !== "idle";
-  return (
-    <Form method="post" action="/sign-out" onSubmit={submitOnce}>
-      <ShownTo userId={userId} />
-      <input type="hidden" name="redirectTo" value={accountUrls.invite(token)} />
-      <Button type="submit" variant="primary" block busy={busy} busyLabel={t("invite.signingOut")}>
-        {t("invite.signOut")}
       </Button>
     </Form>
   );

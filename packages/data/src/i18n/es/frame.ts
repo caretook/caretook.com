@@ -53,6 +53,11 @@ export default {
       message_other: "¿Cerrar sesión y perderlos?",
       stay: "No cerrar sesión",
       anyway: "Cerrar sesión de todos modos",
+      uncounted: {
+        title: "No pudimos comprobar si hay cambios sin enviar",
+        message:
+          "Puede que algunos cambios de este dispositivo no hayan llegado al servidor. ¿Cerrar sesión y perderlos?",
+      },
     },
     sync: {
       offline: "Sin conexión",

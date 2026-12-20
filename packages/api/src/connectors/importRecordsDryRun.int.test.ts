@@ -112,8 +112,9 @@ describe("import_records: a trial", { timeout: 30_000 }, () => {
       answers: [there],
     } = await w.importRecords([provider("there", "Dr. Juniper Vale")]);
     const records = [
-      dose("second", { medicationExternalId: "m", occurredAt: daysAgo(1) }),
-      dose("first", { medicationExternalId: "m", occurredAt: daysAgo(1 + 1 / 24) }),
+      // Two and one hours ago: whatever the hour, since yesterday began, where the warnings look.
+      dose("second", { medicationExternalId: "m", occurredAt: daysAgo(1 / 24) }),
+      dose("first", { medicationExternalId: "m", occurredAt: daysAgo(2 / 24) }),
       medication("m", {
         prescriberExternalId: "there",
         pharmacyExternalId: "pharmacy",
