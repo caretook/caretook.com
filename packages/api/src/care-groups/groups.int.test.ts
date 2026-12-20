@@ -18,6 +18,8 @@ import {
   registeredAppService,
   SYSTEM_USER,
   userModel,
+  waitlistEntryModel,
+  waitlistService,
 } from "@caretook/data";
 import { setBackgroundRunner, sharedMemorySender } from "@caretook/notifications";
 import { randomUUID } from "node:crypto";
@@ -221,11 +223,26 @@ describe("access codes", () => {
     expect(await legalAcceptanceService.hasCurrent(user!.id)).toBe(true);
   });
 
+  it("answers verified for a waitlist invite's code with the invited address only (B-3103)", async () => {
+    const { ctx } = await staff();
+    const email = newAddress("waitlisted");
+    const entry = ok(await waitlistEntryModel.upsertByEmail({ email }));
+    const mail = () => Promise.resolve({ id: randomUUID() });
+    const sent = ok(await waitlistService.invite(ctx, { id: entry.id }, { mail }));
+    const code = ok(await accessCodeModel.getById(sent.entry.inviteCodeId!, ctx));
+
+    expect(await signUp(code!.code, email.toUpperCase())).toEqual({ email, verified: true });
+    expect(await userByEmail(email)).toMatchObject({ emailVerified: true });
+  });
+
   it("writes no acceptance for an address that already has an account, with the same answer", async () => {
     const { api } = await staff();
     const code = await api.admin.accessCode.create({ label: "Existing", expiresInDays: 1 });
     const existing = await createUser("legal-existing");
-    expect(await signUp(code.code, existing.user.email)).toEqual({ email: existing.user.email });
+    expect(await signUp(code.code, existing.user.email)).toEqual({
+      email: existing.user.email,
+      verified: false,
+    });
     expect(await acceptancesOf(existing.user.id)).toEqual([]);
     expect(await legalAcceptanceService.hasCurrent(existing.user.id)).toBe(false);
   });
@@ -276,7 +293,7 @@ describe("access codes", () => {
     });
 
     const email = newAddress("coder");
-    expect(await signUp(code.code, email)).toEqual({ email });
+    expect(await signUp(code.code, email)).toEqual({ email, verified: false });
     const user = await userByEmail(email);
     expect(user).toMatchObject({ name: "New Person", emailVerified: false });
     const [membership] = await getDb().query.careGroupMemberSchema.findMany({
@@ -335,10 +352,13 @@ describe("access codes", () => {
     const existing = await createUser("taken");
     const recipientName = `Existing ${randomUUID().slice(0, 6)}`;
 
-    expect(await signUp(code.code, fresh)).toEqual({ email: fresh });
+    expect(await signUp(code.code, fresh)).toEqual({ email: fresh, verified: false });
     // Typed differently, it's the same address, and the same answer.
     const typed = existing.user.email.toUpperCase();
-    expect(await signUp(code.code, typed, recipientName)).toEqual({ email: existing.user.email });
+    expect(await signUp(code.code, typed, recipientName)).toEqual({
+      email: existing.user.email,
+      verified: false,
+    });
 
     // Nothing was created: no group or recipient, no membership, no
     // redemption, no new user, and the code counts only the new sign-up.
@@ -365,6 +385,7 @@ describe("access codes", () => {
     // anything the person typed in it.
     expect(await signUp(code.code, existing.user.email, recipientName)).toEqual({
       email: existing.user.email,
+      verified: false,
     });
     const mail = (await mailTo(existing.user.email)).filter((m) => m.name === "accessCodeExistingAccount");
     expect(mail).toHaveLength(1);

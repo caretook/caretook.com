@@ -14,7 +14,7 @@ import { Button, CheckField, Field, LINK } from "~/components/ui/plain";
 import { accountUrls } from "~/lib/auth/accountUrls";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { authClient } from "~/lib/auth/auth-client";
-import { authMessages, MIN_PASSWORD_LENGTH, newPasswordProblem } from "~/lib/auth/authMessages";
+import { authMessages, MIN_PASSWORD_LENGTH, newPasswordProblem, unreached } from "~/lib/auth/authMessages";
 import { sessionChanged } from "~/lib/auth/sessionEpoch";
 import { useSubmitOnce } from "~/lib/auth/useSubmitOnce";
 import { formString } from "~/lib/core/form";
@@ -38,7 +38,8 @@ import { isNetworkError } from "~/lib/sync/networkError";
 // (name, email, password), then who you care for. One API call creates the
 // account and the care group, with you as its owner, then a confirmation
 // email goes out: once the address is confirmed, /app opens the new group's
-// timeline. An address that already has an account sees the same "check your
+// timeline. A waitlist invite's code with the address it was emailed to needs
+// no confirming: it signs straight in (B-3103). An address that already has an account sees the same "check your
 // email" and gets an email saying to sign in instead. Signed in, it points at
 // New care group instead. A code that can't be used says why, plainly.
 //
@@ -51,6 +52,12 @@ import { isNetworkError } from "~/lib/sync/networkError";
 // With no word of who is signed in, a covered form stays covered.
 
 export const meta = () => [{ title: textOf(joining)("join.title") }, { name: "robots", content: "noindex" }];
+
+/**
+ * Names nobody, as `forUser` names a user: refused under any session
+ * (packages/auth namedUser.ts). Here, not in forUser.ts, which the app shell loads.
+ */
+const FOR_NOBODY = { headers: { "x-caretook-user": "nobody" } };
 
 /** How long the question of who is signed in may hold up Create care group. */
 const ANSWER_MS = 3000;
@@ -150,8 +157,9 @@ export async function clientAction({ request, params }: Route.ClientActionArgs):
   const now = await signedIn({ fresh: true });
   if (now === "unknown") return { error: { said: "offline" }, issues: [] };
   if (now) return someoneIn();
+  let created: { verified: boolean };
   try {
-    await rpc.accessCode.signUp({
+    created = await rpc.accessCode.signUp({
       code: params.code,
       name: formString(form, "name").trim(),
       email,
@@ -164,11 +172,21 @@ export async function clientAction({ request, params }: Route.ClientActionArgs):
     if (e instanceof ORPCError && e.code === "UNAUTHORIZED") return someoneIn();
     return { error: isNetworkError(e) ? { said: "offline" } : callRefusal(e), issues: [] };
   }
+  const next = appUrls.home();
+  if (created.verified) {
+    // A waitlist invite's code with the address it went to: that email proved
+    // it, so this signs straight in (B-3103). Refused (someone signed in
+    // since, or an answer lost), the sign-in page takes it from there.
+    const { error } = await authClient.signIn
+      .email({ email, password, fetchOptions: FOR_NOBODY })
+      .catch(unreached);
+    sessionChanged();
+    throw redirect(error ? accountUrls.signIn() : next);
+  }
   // Confirm the address, then open Caretook, which goes straight to the new
   // group (the only one). An address that already has an account lands here
   // too, and gets an email saying to sign in (B-67): the answer doesn't say
   // which it was.
-  const next = appUrls.home();
   await authClient.sendVerificationEmail({ email, callbackURL: next }).catch(() => undefined);
   throw redirect(accountUrls.verifyEmail(email, next));
 }

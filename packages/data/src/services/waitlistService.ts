@@ -10,6 +10,8 @@ import { withTransaction } from "../db";
 import {
   auditChanges,
   codeState,
+  emailMatches,
+  normalizeAccessCode,
   publicEmailZ,
   WAITLIST_INVITE_DAYS,
   waitlistJoinZSchema,
@@ -215,3 +217,22 @@ export const invite = (
     if (isError(recorded)) return recorded;
     return { entry: invited, queued: queued.id, revoked: revoked !== null };
   }, ctx);
+
+/**
+ * Whether `address` is the inbox a waitlist invite's access code `code` was
+ * emailed to (the same inbox key: case, Gmail dots and `+tags` match), so a
+ * sign-up with that code and address proves the address (B-3103). False for
+ * a plain staff code, an earlier invite's revoked code, any other address and
+ * a code that isn't one. As the system, in sign-up's transaction: it doesn't
+ * say whether the code can still be used (redeeming it does).
+ */
+export const invitedAddressMatches = async (tx: Tx, { code, address }: { code: string; address: string }) => {
+  const normalized = normalizeAccessCode(code);
+  if (!normalized) return false;
+  const row = await accessCodeModel.getByCode(normalized, { tx });
+  if (isError(row)) return row;
+  if (!row) return false;
+  const entry = await waitlistEntryModel.getByInviteCodeId(row.id, tx);
+  if (isError(entry)) return entry;
+  return !!entry && emailMatches(entry, { email: address });
+};
