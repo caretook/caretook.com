@@ -20,4 +20,8 @@ export const HELP_PAGES = {
   appointment: "/everyday/appointment/",
   eventRoles: "/everyday/event-roles/",
   tags: "/how/notes-todos-tags/",
+  booklet: "/paper/booklet/",
+  asNeeded: "/everyday/as-needed/",
+  undo: "/trouble/undo/",
+  signIn: "/account/sign-in/",
 } as const;

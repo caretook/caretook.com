@@ -62,21 +62,25 @@ function anchorsOf(text) {
   return anchors;
 }
 
+/** The frontmatter line that holds a page off the site: Starlight leaves a draft out of the build. */
+const DRAFT = /^draft:[ \t]*true[ \t]*$/m;
+
 /** @param {string} source */
 function readPage(source) {
+  const [head = "", frontmatter = ""] = /^---\n([\s\S]*?)\n---\n/.exec(source) ?? [];
   /** @type {string[]} */
   const comments = [];
-  const text = source.replace(/^---\n[\s\S]*?\n---\n/, "").replace(SKIPPED, (skipped) => {
+  const text = source.slice(head.length).replace(SKIPPED, (skipped) => {
     if (skipped.startsWith("{")) comments.push(skipped.slice(3, -3).trim());
     return "";
   });
-  return { links: linksOf(text), comments, anchors: anchorsOf(text) };
+  return { links: linksOf(text), comments, anchors: anchorsOf(text), draft: DRAFT.test(frontmatter) };
 }
 
 /**
  * What is wrong with a "to come" marker, if anything.
  * @param {string} marker the comment's text
- * @param {Map<string, unknown>} pages by address
+ * @param {Map<string, { draft: boolean }>} pages by address
  */
 function markerFaults(marker, pages) {
   const addresses = [...marker.matchAll(MARKED)].map(([address]) => address.replace(/[.:;]+$/, ""));
@@ -85,7 +89,9 @@ function markerFaults(marker, pages) {
   return addresses.flatMap((address) => {
     if (!WELL_FORMED.test(address))
       return [`has the marker "${marker}": ${address} isn't written /folder/page/, closing slash included.`];
-    return pages.has(address.replace(/#.*/, ""))
+    const page = pages.get(address.replace(/#.*/, ""));
+    // A draft is held off the site, so a mention of it waits as a marker until it publishes.
+    return page && !page.draft
       ? [`marks ${address} as to come, but the page exists: turn it into a link.`]
       : [];
   });
@@ -112,6 +118,10 @@ export function helpFaults(pages, promised) {
       const target = read.get(url.pathname);
       if (!target)
         faults.push(`${address} links to ${link}: no page has that address, closing slash included.`);
+      else if (target.draft && !page.draft)
+        faults.push(
+          `${address} links to ${link}: that page is a draft, held off the site: write plain text with a marker, {/* to come: ${url.pathname} */}.`,
+        );
       else if (
         url.hash &&
         ![...target.anchors].some((anchor) => new URL(`#${anchor}`, url).hash === url.hash)
