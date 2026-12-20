@@ -128,9 +128,12 @@ export const setTestDatabaseFile = (options: DatabaseOptions | null) => {
   testDatabase = options;
 };
 
-/** PowerSync's own storage, which its types keep to itself (shared-internals 1.6). Recheck on upgrade. */
+/**
+ * PowerSync's own storage, which its types keep to itself (shared-internals 1.6). Recheck on upgrade: were it
+ * gone, the app would still open, unguarded, and the first-sync browser check would fail.
+ */
 const syncStepsOf = (powersync: object) =>
-  (powersync as { bucketStorageAdapter: SyncSteps }).bucketStorageAdapter;
+  (powersync as { bucketStorageAdapter?: SyncSteps }).bucketStorageAdapter;
 
 export type SyncDb = {
   userId: string;
@@ -213,7 +216,8 @@ export const open = async (userId: string): Promise<SyncDb> => {
   // Before anything can connect.
   if (syncs) {
     recordStream(window, syncs);
-    guardSyncSteps(syncStepsOf(powersync));
+    const steps = syncStepsOf(powersync);
+    if (steps) guardSyncSteps(steps);
   }
   const connect = () => powersync.connect(connectorFor(userId));
   holdCopy(powersync, userId, async () => {
