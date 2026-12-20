@@ -98,6 +98,7 @@
     "install": "pnpm install --frozen-lockfile",
     "check": "pnpm check",
     "typecheck": "pnpm typecheck",
+    "staticCheck": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm docs:budget",
     "typegen": "pnpm typegen",
     "toolingTests": "pnpm test:tooling",
     "log": "pnpm log",
