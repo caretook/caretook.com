@@ -3,6 +3,7 @@ import type { RolesPageRow } from "~/lib/timeline/rolesPage.sync";
 
 import { groupSettings } from "@caretook/data/i18n";
 import { SettingsCard, SettingsPage } from "~/components/settings";
+import { HelpPageLink } from "~/components/shell";
 import { List } from "~/components/ui";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { pageTitle } from "~/lib/app-shell/pageTitle";
@@ -50,6 +51,7 @@ export default function GroupRoles({ loaderData }: Route.ComponentProps) {
           ))}
         </List>
         {controls.add && <AddRole onName={(name) => controls.addRole(name, rows)} />}
+        <HelpPageLink page="eventRoles" />
       </SettingsCard>
     </SettingsPage>
   );

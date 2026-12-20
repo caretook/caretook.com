@@ -3,6 +3,7 @@ import type { Fixture } from "../../../test/fixtures";
 import { describe, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { found, waitUntil } from "../../../test/found";
+import { pressHelpLink } from "../../../test/helpLink";
 import { getByCss } from "../../../test/locators";
 import * as Y from "yjs";
 import { openTestDatabase, syncDown } from "../../../test/database";
@@ -11,6 +12,7 @@ import { at, flattenFixtures, fx, hoursAgo, newId, TEST_GROUP, TEST_USER } from 
 import * as entryRoute from "../../routes/app/groups/entry/route";
 import * as providerRoute from "../../routes/app/groups/provider/route";
 import * as plannerRoute from "../../routes/app/groups/planner/route";
+import { HELP_PAGES, HELP_SITE } from "~/lib/app-shell/helpSite";
 import { VISIT_PREP_HEADING } from "../../lib/appointments/visitPrep";
 import { loadVisitPrepData } from "../../lib/appointments/visitPrep.sync";
 import { resolveUnits } from "@caretook/data/schema";
@@ -344,6 +346,15 @@ describe("on the appointment's page", () => {
       await insert();
       expect(asked()).toBe(false);
     });
+  });
+
+  test("the sheet links to its help page, and a press leaves it open", async () => {
+    await open(entryPath(APPT.id), { role: "caretaker" });
+    await prepareHere();
+    await previewReady();
+    const link = await pressHelpLink("appointment");
+    expect(link.href).toBe(`${HELP_SITE}${HELP_PAGES.appointment}`);
+    expect(SHEET()).not.toBeNull();
   });
 
   test("no Prepare for a viewer", async () => {
