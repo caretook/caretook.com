@@ -43,3 +43,14 @@ export const latestLabResults = (
   );
 };
 
+/**
+ * The booklet's lab results: each test's latest result in the 12 months to
+ * `now`, by name in the sheet's language (`collatorOf`).
+ */
+export const latestYearByName = (dated: readonly DatedLabResult[], now: Date, collator: Intl.Collator) => {
+  const from = new Date(now);
+  from.setUTCFullYear(from.getUTCFullYear() - 1);
+  return latestLabResults(dated, { from: from.toISOString(), to: now.toISOString() })
+    .map(({ latest }) => latest)
+    .sort((a, b) => collator.compare(a.result.name, b.result.name));
+};

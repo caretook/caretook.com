@@ -1,7 +1,8 @@
 import type { DatedLabResult } from "./labHistory.sync";
 
 import { describe, expect, it } from "vitest";
-import { latestLabResults } from "./latestLabResults";
+import { collatorFor } from "~/components/print/collator";
+import { latestLabResults, latestYearByName } from "./latestLabResults";
 
 const FROM = "2027-01-01T08:00:00.000Z";
 const TO = "2027-03-01T08:00:00.000Z";
@@ -63,5 +64,15 @@ describe("latestLabResults", () => {
         dated("Timed, before", "2027-01-01T07:59:59Z", 1),
       ).map(([name]) => name),
     ).toEqual(["Same day", "Auckland"]);
+  });
+});
+
+describe("latestYearByName", () => {
+  it("sorts by name in the sheet's language, not the device's", () => {
+    const results = [dated("Nz", TO, 1), dated("Ñame", TO, 2)];
+    const names = (language: string) =>
+      latestYearByName(results, new Date(TO), collatorFor(language)).map(({ result }) => result.name);
+    expect(names("es")).toEqual(["Nz", "Ñame"]);
+    expect(names("en")).toEqual(["Ñame", "Nz"]);
   });
 });
