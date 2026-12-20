@@ -115,7 +115,9 @@ describe("Sign out outside /app", () => {
     expect(posts).toEqual([]);
   });
 
-  test("with nobody known and no copy, asks about the files a session's end left waiting", async () => {
+  test("with nobody known and no owner stored, asks about every change and file waiting", async () => {
+    await leaveCopy(TEST_USER.id);
+    localStorage.removeItem("caretook:sync-owner");
     await wait({
       userId: TEST_USER.id,
       id: crypto.randomUUID(),
@@ -128,7 +130,7 @@ describe("Sign out outside /app", () => {
       name: "DNR form",
     });
     const posts = await press(null);
-    await asks(1);
+    await asks(2);
     expect(posts).toEqual([]);
   });
 

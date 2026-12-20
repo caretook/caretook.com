@@ -1,8 +1,7 @@
 import { countWaiting, syncUserId } from "../sync";
 import { waitingCount } from "../documents/deviceFiles";
 import { waitingReportCount } from "../app-shell/waitingReports";
-import { OWNER_KEY } from "./keptMark";
-import { readItem } from "./storedItem";
+import { copyOwner } from "../sync/ownCopy";
 
 /**
  * What signing `userId` out on a page outside /app would lose: their changes
@@ -16,12 +15,8 @@ import { readItem } from "./storedItem";
  * as it is to `takeFile` (sync/client.ts). Rejects when something can't be counted.
  */
 export const unsentOnDevice = async (userId: string | null): Promise<number> => {
-  // Stored as `leaving:<owner>` (sync/ownCopy.ts) during a wipe, with nothing after it for an unknown one.
-  const owner = syncUserId() ?? (readItem(OWNER_KEY)?.replace(/^leaving:/, "") || null);
+  const owner = syncUserId() ?? copyOwner();
   const whose = userId ?? owner;
-  const [changes, files] = await Promise.all([
-    owner !== null && owner === whose ? countWaiting() : 0,
-    waitingCount(whose),
-  ]);
+  const [changes, files] = await Promise.all([owner === whose ? countWaiting() : 0, waitingCount(whose)]);
   return changes + files + waitingReportCount(whose);
 };
