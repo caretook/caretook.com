@@ -99,3 +99,67 @@ test.each(["caretaker", "easy_viewer"] as const)(
     await expect.poll(device.location).toBe(appUrls.entry(TEST_GROUP.id, MIDDLE.id));
   },
 );
+
+const points = (within: ParentNode = document) =>
+  [...within.querySelectorAll<SVGElement>("[data-graph-point]")].map((dot) => dot.dataset.graphPoint);
+
+test("a test's numbers are drawn as a line over their shared range, and move when one is corrected", async () => {
+  const sodium = (day: string, value: number) =>
+    report(day, results({ name: "Sodium", value, unit: "mmol/L", low: 135, high: 145 }));
+  const last = sodium("2027-04-01T17:00:00Z", 131);
+  const { db } = await renderWithDevice({
+    route: ROUTES,
+    url: SODIUM,
+    fixtures: [
+      last,
+      sodium("2027-01-01T17:00:00Z", 138),
+      sodium("2027-02-01T17:00:00Z", 140),
+      report("2027-03-01T17:00:00Z", results({ name: "Sodium", text: "Normal" })),
+    ],
+  });
+  await expect.poll(() => points()).toEqual(["138", "140", "131"]);
+  const image = page.getByRole("img", { name: /Sodium.*mmol\/L.*3/ });
+  await expect.element(image).toBeVisible();
+  const dots = [...document.querySelectorAll("[data-graph-point]")].map((dot) => dot.getBoundingClientRect());
+  const gaps = dots.slice(1).map((dot, i) => dot.left - (dots[i]?.left ?? NaN));
+  // January has 31 days; February and March have 59.
+  expect((gaps[1] ?? NaN) / (gaps[0] ?? NaN)).toBeCloseTo(59 / 31, 1);
+  // 131 is under the range, 138 and 140 in it.
+  const band = document.querySelector("[data-graph-range]")?.getBoundingClientRect();
+  const inside = dots.map(({ top, bottom }) => (top + bottom) / 2 < (band?.bottom ?? NaN));
+  expect(inside).toEqual([true, true, false]);
+  expect(document.querySelector("[data-graph-words]")).not.toBeNull();
+  expect(rows()).toHaveLength(4);
+
+  const corrected = { results: [{ name: "Sodium", value: 137, unit: "mmol/L" }] };
+  expect((await updateEntry(db, last.id, { details: corrected })).ok).toBe(true);
+  await expect.poll(() => points()).toEqual(["138", "140", "137"]);
+  expect(document.querySelector("[data-graph-range]")).toBeNull();
+});
+
+test("each unit has its own graph, and one number alone has none", async () => {
+  const glucose = (day: string, value: number, unit: string) =>
+    report(day, results({ name: "Glucose", value, unit }, { name: "Sodium", value: 131, unit }));
+  await renderWithDevice({
+    route: ROUTES,
+    url: appUrls.labHistory(TEST_GROUP.id, "Glucose"),
+    fixtures: [
+      glucose("2027-01-01T17:00:00Z", 95, "mg/dL"),
+      glucose("2027-02-01T17:00:00Z", 99, "mg/dL"),
+      glucose("2027-03-01T17:00:00Z", 5.3, "mmol/L"),
+      glucose("2027-04-01T17:00:00Z", 5.1, "mmol/L"),
+      glucose("2027-05-01T17:00:00Z", 1, "g/L"),
+    ],
+  });
+  const graphs = () =>
+    [...document.querySelectorAll<HTMLElement>("[data-lab-graph]")].map((graph) => [
+      graph.dataset.labGraph,
+      graph.querySelector("h2")?.textContent,
+      points(graph),
+    ]);
+  await expect.poll(graphs).toEqual([
+    ["mmol/L", "mmol/L", ["5.3", "5.1"]],
+    ["mg/dL", "mg/dL", ["95", "99"]],
+  ]);
+  expect(document.querySelector("[data-graph-words]")).toBeNull();
+});

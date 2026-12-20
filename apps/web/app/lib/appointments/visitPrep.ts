@@ -9,6 +9,7 @@ import type {
   VitalType,
 } from "@caretook/data/schema";
 import type { Words } from "@caretook/data/i18n";
+import type { DatedLabResult } from "../timeline/labHistory.sync";
 import type { VisitWindow } from "./visitWindow";
 
 import {
@@ -19,6 +20,9 @@ import {
   isPassMovedDetails,
   isSymptomDetails,
   isVitalDetails,
+  labFlag,
+  labReading,
+  labResultLine,
   symptomKey,
   toDisplay,
   VITAL_TYPES,
@@ -34,6 +38,7 @@ import {
 import { ENGLISH, labelWords, localeOf, visitText } from "@caretook/data/i18n";
 import { periodTypeShort } from "@caretook/data/labels/carePeriods";
 import { vital } from "@caretook/data/labels/vitals";
+import { latestLabResults } from "../timeline/latestLabResults";
 import type { NoteSectionLine, PeriodSpan, TrackPeriod } from "@caretook/data/domain";
 import type { DueDose, SchedulePass } from "@caretook/data/schema";
 
@@ -100,6 +105,11 @@ export type VisitPrepData = {
   lastAnswers?: readonly DueDose[];
   /** The group's medication change entries over the window, deleted ones too: each day's own schedule. */
   changes?: readonly ScheduleChange[];
+  /**
+   * Every result on the group's lab reports, from any time: the one before the
+   * window's may be long before it. Left out: no lab results section.
+   */
+  labs?: readonly DatedLabResult[];
   /** The care period track. */
   periods: readonly PeriodSpan<PrepPeriod>[];
   /** Provider id → name, for care periods' places. */
@@ -258,6 +268,30 @@ const vitalLines = (
           : measuredLine(type, these, was, units, words);
     return [text];
   });
+};
+
+/** Each test's latest result in the window and the one before it, from any time: flagged ones first, then by name. */
+const labLines = (window: VisitWindow, data: VisitPrepData, words: Words) => {
+  const t = say(words);
+  // An all-day report's day is its own zone's date.
+  const date = ({ occurredAt, allDay, timeZone }: DatedLabResult) =>
+    dayText(occurredAt, allDay ? { timeZone, now: data.now } : data, words);
+  const flagged = ({ result }: DatedLabResult) => (labFlag(result) ? 0 : 1);
+  return (
+    latestLabResults(data.labs ?? [], window)
+      // A machine order: the same section whichever language it's written in.
+      .sort(
+        ({ latest: a }, { latest: b }) =>
+          flagged(a) - flagged(b) ||
+          a.result.name.localeCompare(b.result.name, "en-US", { sensitivity: "base" }),
+      )
+      .map(({ latest, previous }) => {
+        const line = { result: labResultLine(latest.result, words), date: date(latest) };
+        if (!previous) return t("lab.latest", line);
+        const before = { before: labReading(previous.result, words), beforeDate: date(previous) };
+        return t("lab.latestBefore", { ...line, ...before });
+      })
+  );
 };
 
 const symptomLines = (now: readonly PrepEntry[], before: readonly PrepEntry[], words: Words) => {
@@ -421,7 +455,8 @@ export const hasVisitPrep = (text: string) =>
  * then, each under its own subheading and left out when empty, medication
  * changes, the current medications, missed doses (with how many were
  * skipped or refused), each measured vital's range and average
- * (with its direction against the same length of time before), symptoms
+ * (with its direction against the same length of time before), each lab
+ * test's latest result (with the one before it, from any time), symptoms
  * (how often, the worst severity, "new" when absent before), events, and
  * hospital or other stays that overlap the window. With nothing in any of
  * them, one line says so.
@@ -444,6 +479,7 @@ export const visitPrepSection = (
     [t("section.medications"), currentMedicationLines(data, words)],
     [t("section.missed"), missedDoseLines(window, data, words)],
     [t("section.vitals"), vitalLines(inWindow, before, data.units, words)],
+    [t("section.labs"), labLines(window, data, words)],
     [t("section.symptoms"), symptomLines(inWindow, before, words)],
     [t("section.events"), eventLines(inWindow, data, window.lastVisit?.id ?? null, words)],
     [t("section.stays"), periodLines(window, data, words)],

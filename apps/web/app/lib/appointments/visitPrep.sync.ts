@@ -26,6 +26,7 @@ import {
   toMedications,
 } from "../medications/medications.sync";
 import { providersQuery, toProviders } from "../providers/providers.sync";
+import { datedLabResults, loadLabHistoryRows } from "../timeline/labHistory.sync";
 import { noteDocuments, noteUpdates } from "../sync/schema";
 import {
   forbidden,
@@ -173,6 +174,7 @@ export const loadVisitPrepData = async (
     doseRows,
     changeRows,
     answerRows,
+    labRows,
   ] = await Promise.all([
     readRows<EntryRow>(db, prepEntriesQuery(groupId, beforeFrom, window.to)),
     readRows<MedicationRow>(db, medicationsQuery(groupId, { includeDeleted: true })),
@@ -183,6 +185,7 @@ export const loadVisitPrepData = async (
     readRows<EntryRow>(db, groupDosesQuery(groupId, new Date(from - doseMargin), new Date(to + doseMargin))),
     readRows<EntryRow>(db, scheduleChangesQuery(groupId, changesFrom)),
     readRows<EntryRow>(db, lastAnswersQuery(groupId, answersBefore, answerDosesFrom)),
+    loadLabHistoryRows(db, groupId),
   ]);
   return {
     entries: toTimelineEntries(entryRows),
@@ -202,6 +205,7 @@ export const loadVisitPrepData = async (
     lastAnswers: toMedicationEntries(answerRows).filter(isDoseEntry),
     changes: toTimelineEntries(changeRows),
     passes: toPasses(passRows),
+    labs: datedLabResults(labRows),
     periods: toPeriodSpans(periodRows),
     placeNames: new Map(toProviders(providerRows).map((p) => [p.id, p.name])),
     appointmentId,
