@@ -326,6 +326,8 @@ const QUOTED: Record<string, readonly string[]> = {
       "frame",
       "sync.failed",
       "sync.failedToast",
+      "sync.failedHint",
+      "sync.stalledHint",
       "sync.notSaved_one",
       "update.ready",
       "update.reload",
