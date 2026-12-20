@@ -44,6 +44,7 @@ export function LinkToBox({
   onPick,
   cameFrom = null,
   label,
+  placeholder,
 }: {
   groupId: string;
   /** The ids the todo links already (left out). */
@@ -52,6 +53,8 @@ export function LinkToBox({
   /** The record the sheet was opened from (its page), suggested first. */
   cameFrom?: LinkPick | null;
   label?: string;
+  /** The input's placeholder; the default is the full "Link to a …" line. */
+  placeholder?: string;
 }) {
   const t = useText(todoText);
   const [text, setText] = useState("");
@@ -70,7 +73,7 @@ export function LinkToBox({
     <div className="flex flex-col gap-1" data-link-to-box="">
       <ComboBox
         label={label ?? t("link.label")}
-        placeholder={t("link.placeholder")}
+        placeholder={placeholder ?? t("link.placeholder")}
         options={choices}
         inputValue={text}
         onInputChange={setText}

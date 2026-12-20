@@ -165,3 +165,5 @@ export type { Help } from "./Help";
 export { ADD_ROW_LOOK, AddRow } from "./AddRow";
 // The check for an unfinished date before a save (the date fields themselves are `ui/date`'s).
 export { unfinishedDay } from "./unfinishedDay";
+export { IconSelect } from "./IconSelect";
+export type { IconOption } from "./IconSelect";

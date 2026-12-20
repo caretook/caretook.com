@@ -186,6 +186,8 @@ export type Device = {
   user: SessionUser;
   /** The router's current location (pathname + search), after any navigation. */
   location: () => string;
+  /** Its `#…`, or "" without one. */
+  hash: () => string;
   /** The history state of the router's current location, after any navigation. */
   locationState: () => unknown;
   /** Rows arriving from the server (another device's change), as a sync would apply them. */
@@ -265,6 +267,7 @@ const deviceFetch =
 
 let currentLocation = "";
 let currentState: unknown = null;
+let currentHash = "";
 
 /**
  * Records where the router is, for `device.location()`. A layout effect, so
@@ -275,6 +278,7 @@ function LocationProbe() {
   const location = useLocation();
   useLayoutEffect(() => {
     currentLocation = location.pathname + location.search;
+    currentHash = location.hash;
     currentState = location.state as unknown;
   }, [location]);
   return null;
@@ -517,6 +521,7 @@ export const renderWithDevice = async (options: DeviceOptions): Promise<Device> 
 
   currentLocation = url;
   currentState = null;
+  currentHash = "";
   // With the search index on, settling includes the index taking in what changed.
   const settled = async (settleOptions?: { timeout?: number }) => {
     if (options.search) await searchIndexSettled();
@@ -555,6 +560,7 @@ export const renderWithDevice = async (options: DeviceOptions): Promise<Device> 
     db,
     user,
     location: () => currentLocation,
+    hash: () => currentHash,
     locationState: () => currentState,
     sync: (fixtures) => syncDown(db, flattenFixtures(fixtures)),
     unsync: (fixtures) => syncRemove(db, fixtures),
@@ -572,7 +578,7 @@ export const renderWithDevice = async (options: DeviceOptions): Promise<Device> 
  */
 export const openDevice = async (
   options: Pick<DeviceOptions, "user" | "role" | "fixtures"> = {},
-): Promise<Omit<Device, "screen" | "location" | "locationState" | "connect">> => {
+): Promise<Omit<Device, "screen" | "location" | "hash" | "locationState" | "connect">> => {
   const user: SessionUser = options.user ?? { ...TEST_USER };
   const role = options.role === undefined ? "owner" : options.role;
   const db = await openTestDatabase(user.id);

@@ -21,8 +21,8 @@ import {
   SHEET,
   submit,
   track,
-  typeRadio,
 } from "../periods/periodWorld";
+import { chooseType } from "../periods/periodType";
 import { rows, setView, TIMELINE_ROUTES, TIMELINE_URL, world } from "./timelineWorld";
 
 // The care period on the timeline (care-periods.mjs's timeline steps):
@@ -89,7 +89,7 @@ describe("today's line", () => {
     await userEvent.click(await found(CHANGE));
     await waitUntil(() => !!FORM(), "the add sheet");
     expect(device.location()).toMatch(/\/periods\/new$/);
-    await userEvent.click(await found(() => typeRadio("Rehab or skilled nursing")));
+    await chooseType("Rehab or skilled nursing");
     await userEvent.fill(await found(() => field("label")), "Line stay");
     await userEvent.click(submit());
 

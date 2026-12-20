@@ -52,8 +52,7 @@ export default {
     },
     allergies: {
       title: "Alergias",
-      edit: "Editar<hidden> alergias</hidden>",
-      add: "Agregar<hidden> alergias</hidden>",
+      add: "Agregar<hidden> una alergia</hidden>",
       clear: "Borrar<hidden> Sin alergias conocidas</hidden>",
     },
     conditions: {

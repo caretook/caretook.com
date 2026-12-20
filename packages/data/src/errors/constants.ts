@@ -280,6 +280,9 @@ export const MODEL_ERRORS = {
   "waitlistEntryModel:invite": {
     message: "Failed to record the waitlist invite",
   },
+  "waitlistEntryModel:getByInviteCodeId": {
+    message: "Failed to look up the waitlist invite",
+  },
   "waitlistService:notFound": {
     message: "That person isn't on the waitlist",
     statusCode: 404,

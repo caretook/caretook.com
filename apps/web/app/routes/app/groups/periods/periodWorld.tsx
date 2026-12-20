@@ -79,8 +79,6 @@ export const SHEET = () => document.querySelector<HTMLElement>("[role=dialog]");
 export const FORM = () => document.querySelector<HTMLFormElement>("[role=dialog] [data-period-form]");
 export const field = <T extends HTMLElement = HTMLInputElement>(name: string) =>
   FORM()?.querySelector<T>(`[name="${name}"]`) ?? null;
-export const typeRadio = (label: string) =>
-  FORM()?.querySelector<HTMLInputElement>(`input[name="type"][aria-label="${label}"]`) ?? null;
 /** The sheet's Save, as a locator. */
 export const submit = () => getByCss('[role=dialog] [data-period-form] button[type="submit"]');
 /** One of the sheet's buttons, by its name, as a locator. */

@@ -5,6 +5,7 @@ import { clearRecentActions, recentActions } from "~/lib/app-shell/recentActions
 import { reactivateCondition } from "~/lib/profiles/conditions.sync";
 import * as tagSettings from "~/routes/app/groups/settings/tags/route";
 import { renderWithDevice } from "../../../../../../../test/device";
+import { appUrls } from "~/lib/app-shell/appUrls";
 import { allergy, condition, TEST_GROUP, tag } from "../../../../../../../test/fixtures";
 import { found, waitUntil } from "../../../../../../../test/found";
 import { openProfile, PROFILE_URL } from "../../profileWorld";
@@ -39,14 +40,14 @@ describe("an allergy's edit", () => {
     )[0];
 
   test("Saved: <substance> with Undo, which puts the old reaction back", async () => {
-    const device = await openProfile({ url: `${PROFILE_URL}/allergies`, fixtures: [PENICILLIN] });
-    await userEvent.click(
-      await found(() => SHEET()?.querySelector<HTMLButtonElement>('button[aria-label="Edit Penicillin"]')),
-    );
+    const device = await openProfile({
+      url: appUrls.allergy(TEST_GROUP.id, PENICILLIN.id),
+      fixtures: [PENICILLIN],
+    });
     await userEvent.fill(await found(() => EDIT()?.querySelector("[name=reaction]")), "a rash");
     await userEvent.keyboard("{Tab}");
     await userEvent.click(await found(() => EDIT()?.querySelector('button[type="submit"]')));
-    await waitUntil(() => !EDIT(), "the edit form to close");
+    await waitUntil(() => !EDIT(), "the sheet to close");
 
     await expect.element(undo(savedAs("Penicillin"))).toBeVisible();
     expect(await stored(device)).toEqual({ reaction: "a rash", severity: "severe" });

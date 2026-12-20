@@ -159,13 +159,14 @@ export default function EditTodoSheet({ loaderData, params }: Route.ComponentPro
         onCancel={close}
       />
       {!gone && (
-        <div className="border-base-300 mt-4 border-t pt-4" data-todo-edit-tags="">
+        <div className="mt-4" data-todo-edit-tags="">
           <QuickTags
             target="todo"
             recordId={params.todoId}
             label={live?.title ?? loaderData.todo.title}
             createdBy={loaderData.todo.createdBy}
             max={null}
+            look="row"
           />
         </div>
       )}
