@@ -3,7 +3,7 @@ import type { ActionResult, CreateResult, Refusal } from "../core/api";
 import type { SyncDb } from "../sync/index";
 import type { EntryRow } from "./timeline.sync";
 
-import { ENTRY_MEMBER_CLAIM_METADATA, openRoles } from "@caretook/data/domain";
+import { ENTRY_MEMBER_CLAIM_METADATA, openRoles, readRole } from "@caretook/data/domain";
 import { entryMemberId, entryMemberLinkZSchema } from "@caretook/data/schema";
 import { and, eq, sql } from "drizzle-orm";
 import { invalid, refuse } from "../core/api";
@@ -44,48 +44,71 @@ export const claimRole = async (db: SyncDb, entryId: string, role: EntryRole): P
   return db.drizzle.transaction((tx) => claimIn(tx, db, entry, role));
 };
 
-/**
- * `claimRole`'s write, in a transaction the caller holds: put this device's
- * user in `role` on `entry` where it's needed and open. Already in it: nothing changes.
- */
-export const claimIn = async (
-  tx: Pick<SyncDb["drizzle"], "select" | "run">,
-  db: SyncDb,
-  entry: PeopledEntry & { id: string; groupId: string },
-  role: EntryRole,
-): Promise<CreateResult> => {
-  const { id: entryId, groupId } = entry;
-  const userId = db.userId.toLowerCase();
+type Tx = Pick<SyncDb["drizzle"], "select" | "run">;
+type ClaimEntry = PeopledEntry & { id: string; groupId: string };
+
+/** An entry's links and needs, and its group's members, as they are in `tx`. */
+const peopleIn = async (tx: Tx, { id: entryId, groupId }: ClaimEntry) => {
   const members = await tx
     .select({ userId: careGroupMembers.userId })
     .from(careGroupMembers)
     .where(eq(careGroupMembers.groupId, groupId));
-  const memberIds = new Set(members.flatMap((m) => m.userId ?? []));
-  if (!memberIds.has(userId)) return forbidden as Refusal;
   const { id: linkId, role: linkRole, userId: linkUser, name } = timelineEntryMembers;
   const links = await tx
     .select({ id: linkId, role: linkRole, userId: linkUser, name })
     .from(timelineEntryMembers)
     .where(eq(timelineEntryMembers.entryId, entryId));
-  const mine = links.find((l) => l.role === role && l.userId === userId);
-  if (mine) return { ok: true, id: mine.id };
   const marked = await tx
     .select({ role: timelineEntryNeeds.role })
     .from(timelineEntryNeeds)
     .where(eq(timelineEntryNeeds.entryId, entryId));
-  const needs = marked.map((need) => ({ role: need.role ?? "" }));
-  if (!needs.some((need) => need.role === role)) return notNeeded;
-  const held = links.map((link) => ({ ...link, role: link.role ?? "" }));
-  if (!openRoles(entry, needs, held, memberIds).some((one) => one === role)) return taken;
+  return {
+    memberIds: new Set(members.flatMap((m) => m.userId ?? [])),
+    links: links.map((link) => ({ ...link, role: link.role ?? "" })),
+    needs: marked.map((need) => ({ role: need.role ?? "" })),
+  };
+};
+
+/** Whether `role` (as a need is stored) is needed on `entry` and nobody fills it, as it is in `tx`. */
+export const isOpenIn = async (tx: Tx, entry: ClaimEntry, role: string) => {
+  const { memberIds, links, needs } = await peopleIn(tx, entry);
+  return openRoles(entry, needs, links, memberIds).some((one) => one === role);
+};
+
+/**
+ * `claimRole`'s write, in a transaction the caller holds: put `userId` (this
+ * device's user, unless a writer names another member) in `role` on `entry`
+ * where it's needed and open. Already in it, or in one that reads the same:
+ * nothing changes. `always`, a
+ * writer's, puts them there whoever else has it, needed or not. The row is
+ * `claimed`, so they can give it back themselves. Only this user's own row in
+ * an open role goes up as a claim; a writer's other rows are plain links.
+ */
+export const claimIn = async (
+  tx: Tx,
+  db: SyncDb,
+  entry: ClaimEntry,
+  role: EntryRole,
+  { userId = db.userId.toLowerCase(), always = false }: { userId?: string; always?: boolean } = {},
+): Promise<CreateResult> => {
+  const { id: entryId, groupId } = entry;
+  const { memberIds, links, needs } = await peopleIn(tx, entry);
+  if (!memberIds.has(userId)) return forbidden as Refusal;
+  const as = (stored: string) => readRole(entry.kind, stored as EntryRole);
+  const theirs = links.find((l) => l.userId === userId && as(l.role) === as(role));
+  if (theirs) return { ok: true, id: theirs.id };
+  const isOpen = openRoles(entry, needs, links, memberIds).some((one) => one === role);
+  if (!isOpen && !always) return needs.some((need) => need.role === role) ? taken : notNeeded;
 
   const r = entryMemberRow(db, { groupId, entryId, role, userId, name: null, claimed: true });
+  const flag = isOpen && userId === db.userId.toLowerCase() ? ENTRY_MEMBER_CLAIM_METADATA : null;
   // `_metadata` is PowerSync's, outside the Drizzle table (as a todo's flags).
   await tx.run(
     sql`INSERT INTO timeline_entry_member
           (id, group_id, entry_id, role, user_id, name, claimed, created_at, updated_at, created_by, updated_by,
            _metadata)
         VALUES (${r.id}, ${r.groupId}, ${r.entryId}, ${r.role}, ${r.userId}, ${r.name}, ${r.claimed},
-          ${r.createdAt}, ${r.updatedAt}, ${r.createdBy}, ${r.updatedBy}, ${ENTRY_MEMBER_CLAIM_METADATA})`,
+          ${r.createdAt}, ${r.updatedAt}, ${r.createdBy}, ${r.updatedBy}, ${flag})`,
   );
   return { ok: true, id: r.id };
 };

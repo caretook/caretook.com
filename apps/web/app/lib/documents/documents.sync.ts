@@ -4,12 +4,20 @@ import type {
   GroupFileAudiences,
   StoredDocumentKind,
 } from "@caretook/data/domain";
+import type { GroupRoleName } from "@caretook/data/permissions";
 import type { Computed } from "../sync/deviceRow";
 import type { SyncDb } from "../sync/index";
 import type { DeviceRow, careGroups, recipientDocuments } from "../sync/schema";
 import type { LocalQuery } from "../timeline/timeline.sync";
 
-import { DOCUMENT_KINDS, DOCUMENT_MIMES, FILE_AUDIENCES, STORED_DOCUMENT_KINDS } from "@caretook/data/domain";
+import {
+  DOCUMENT_KINDS,
+  DOCUMENT_MIMES,
+  FILE_AUDIENCES,
+  fileVisibleTo,
+  isRestorable,
+  STORED_DOCUMENT_KINDS,
+} from "@caretook/data/domain";
 import { useMemo } from "react";
 import { useLiveQuery } from "../sync/index";
 import { fromLocalTimestamp } from "../timeline/timestamps.sync";
@@ -106,6 +114,36 @@ export const entryFilesQuery = (entryId: string): LocalQuery => ({
         ORDER BY created_at DESC, id DESC`,
   params: [entryId],
 });
+
+/**
+ * The removed, stored files of an entry, or (`entryId` null) of the group's
+ * profile, last removed first. `toRemovedDocuments` leaves out those past
+ * the 30 days and those the role doesn't see.
+ */
+export const removedDocumentsQuery = (groupId: string, entryId: string | null): LocalQuery => ({
+  sql: `SELECT * FROM recipient_document
+        WHERE group_id = ? AND ${entryId === null ? `kind IN (${PROFILE_KINDS_SQL})` : "entry_id = ?"}
+          AND deleted_at IS NOT NULL AND state = 'ready'
+        ORDER BY deleted_at DESC, id DESC`,
+  params: entryId === null ? [groupId] : [groupId, entryId],
+});
+
+/** A removed document, with when (ISO 8601) and by whom. */
+export type RemovedDocument = LocalDocument & { removedAt: string; removedBy: string };
+
+/** The rows a member with `role` may bring back at `now`: removed inside the 30 days, and theirs to see. */
+export const toRemovedDocuments = (
+  rows: readonly DocumentRow[],
+  role: GroupRoleName | null,
+  now: number,
+): RemovedDocument[] =>
+  rows.flatMap((row) => {
+    const document = toDocument({ ...row, deleted_at: null });
+    if (!document || !row.deleted_at) return [];
+    const removedAt = fromLocalTimestamp(row.deleted_at);
+    if (!isRestorable(removedAt, now) || !fileVisibleTo(document, role)) return [];
+    return [{ ...document, removedAt, removedBy: row.updated_by ?? "" }];
+  });
 
 /** The live, stored files on the group's live symptoms, newest first (`entryFilesQuery`'s rows, for them all). */
 export const symptomFilesQuery = (groupId: string): LocalQuery => ({

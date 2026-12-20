@@ -297,7 +297,7 @@ describe("documents.links", () => {
 });
 
 describe("documents.remove and restore", () => {
-  it("brings back the remover's own removal, and refuses another writer's restore", async () => {
+  it("brings back the remover's own removal", async () => {
     const w = await world();
     const { started, confirm } = await add(w.caretaker, w.groupId);
     await confirm();
@@ -305,7 +305,6 @@ describe("documents.remove and restore", () => {
 
     await w.caretaker.documents.remove({ id });
     expect(await codesOf(w.caretaker.documents.links({ id }))).toBe("NOT_FOUND:documentService:notFound");
-    expect(await codesOf(w.owner.documents.restore({ id }))).toBe("FORBIDDEN:documentService:notYours");
     expect(await w.caretaker.documents.restore({ id })).toMatchObject({
       id,
       deletedAt: null,
@@ -313,6 +312,38 @@ describe("documents.remove and restore", () => {
     });
     expect(await codesOf(w.viewer.documents.links({ id }))).toBe("ok");
     expect(await codesOf(w.viewer.documents.remove({ id }))).toBe("FORBIDDEN:documentService:notAllowed");
+  });
+
+  it("lets an owner or admin bring back another's removal within 30 days, and no other writer", async () => {
+    const w = await createWorld({ members: ["admin", "caretaker", "viewer"] });
+    const api = (key: keyof typeof w.u) => clientFor(w.u[key].ctx.authUser);
+    const { started, confirm } = await add(api("caretaker"), w.groupId);
+    await confirm();
+    const { id } = started.document;
+    for (const [remover, manager] of [
+      ["caretaker", "owner"],
+      ["owner", "admin"],
+    ] as const) {
+      await api(remover).documents.remove({ id });
+      expect(await codesOf(api("viewer").documents.restore({ id }))).not.toBe("ok");
+      if (remover !== "caretaker")
+        expect(await codesOf(api("caretaker").documents.restore({ id }))).toBe(
+          "FORBIDDEN:documentService:notYours",
+        );
+      expect(await api(manager).documents.restore({ id })).toMatchObject({
+        id,
+        deletedAt: null,
+        state: "ready",
+        createdBy: w.u.caretaker.user.id,
+      });
+    }
+
+    await api("caretaker").documents.remove({ id });
+    await getDb().$client.query(
+      "UPDATE recipient_document SET deleted_at = now() - interval '31 days' WHERE id = $1",
+      [id],
+    );
+    expect(await codesOf(api("owner").documents.restore({ id }))).toBe("NOT_FOUND:documentService:notFound");
   });
 });
 
@@ -458,6 +489,19 @@ describe("files on an entry", () => {
     );
     expect(await w.helper.documents.restore({ id: file.id })).toMatchObject({ id: file.id, deletedAt: null });
     expect((await w.helper.documents.usage({ groupId: w.groupId })).person.bytes).toBe(340);
+  });
+
+  it("lets an owner bring back a file another removed from an entry, until the entry is deleted", async () => {
+    const w = await entryWorld();
+    const entryId = await w.note("caretaker");
+    const file = await addOn(w.caretaker, w.groupId, entryId);
+    await w.caretaker.documents.remove({ id: file.id });
+    expect(await w.owner.documents.restore({ id: file.id })).toMatchObject({ entryId, deletedAt: null });
+    await w.caretaker.documents.remove({ id: file.id });
+    ok(await timelineEntryService.remove(w.u.caretaker.ctx, entryId));
+    expect(await codesOf(w.owner.documents.restore({ id: file.id }))).toBe(
+      "NOT_FOUND:documentService:notFound",
+    );
   });
 
   it("refuses an Easy helper's remove of a file on another member's note", async () => {

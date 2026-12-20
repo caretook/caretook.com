@@ -322,6 +322,7 @@ export default {
         invalid: "El papel en cada visita no es válido",
         notFound: "Ese evento que se repite ya no está. Es posible que se haya eliminado.",
         wrongRole: "Ese papel no se puede pedir en cada visita",
+        notMember: "Esa persona no está en este grupo de cuidado",
         notNeeded: "Ya no se necesita a nadie para esto en cada visita",
         taken: "Otra persona ya se encarga de esto en cada visita",
         notCopied: "Esa persona no tiene este papel en el evento que se repite del que se copió",

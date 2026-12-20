@@ -63,6 +63,8 @@ export type StoredDocument = {
   disturbingReason: string | null;
   deletedAt: string | null;
   createdBy: string;
+  /** Who last changed it: a removed one's remover. */
+  updatedBy?: string;
   /** Who can see it (FILE_AUDIENCES). */
   audience: FileAudience;
   /** The id its file and preview were sealed under, when not its own (`sealedIdOf`). */
@@ -133,6 +135,8 @@ export type SeededDocument = {
   state?: StoredDocument["state"];
   disturbingReason?: string | null;
   deletedAt?: string | null;
+  /** Who removed it. */
+  updatedBy?: string;
   audience?: FileAudience;
   /** Seal its file and preview under this id instead of its own, as a copy sharing another's stored bytes. */
   sealedAs?: string;
@@ -164,6 +168,7 @@ export const sealDocument = async (store: DocumentStore, seed: SeededDocument = 
     disturbingReason: seed.disturbingReason ?? null,
     deletedAt: seed.deletedAt ?? null,
     createdBy: TEST_USER.id,
+    ...(seed.updatedBy && { updatedBy: seed.updatedBy }),
     audience: seed.audience ?? "everyone",
     sealedAs: seed.sealedAs ?? null,
   };

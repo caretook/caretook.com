@@ -9,7 +9,7 @@ import { TEST_GROUP } from "../../../../../test/fixtures";
 import { found } from "../../../../../test/found";
 import { getByCss } from "../../../../../test/locators";
 import { drawnJpeg, documentHandlers, newDocumentStore, sealDocument, tinyPdf } from "./documentsWorld";
-import { openProfile, PROFILE_URL, rowsFor } from "./profileWorld";
+import { openProfile, PROFILE_URL, rowsFor, SAM } from "./profileWorld";
 import { forgetDeviceFiles } from "~/lib/documents/deviceFiles";
 
 describe("document add", () => {
@@ -393,6 +393,57 @@ describe("document view", () => {
       const img = await found(() => sheet()?.querySelector<HTMLImageElement>("img[data-document-image]"));
       await expect.poll(() => img.complete && img.naturalWidth > 0).toBe(true);
       expect(document.querySelector("[data-remove-document]")).toBeNull();
+    });
+  });
+
+  describe("removed files", () => {
+    const DAY = 86_400_000;
+    const gone = (days: number) => new Date(Date.now() - days * DAY).toISOString();
+    const REMOVED = { ...PHOTO, deletedAt: gone(3), updatedBy: SAM.id };
+    const { removed } = profilePages.text.documents;
+    const toggle = () => document.querySelector<HTMLElement>("[data-removed-toggle]");
+    const restore = () =>
+      page.getByRole("button", { name: removed.restoreLabel.replace("{{name}}", PHOTO.name) });
+
+    test("an owner brings back a file another member removed, with nothing else in the section", async () => {
+      const device = await openProfile({
+        documents: [REMOVED, { name: "Old scan", deletedAt: gone(31), updatedBy: SAM.id }],
+      });
+      await userEvent.click(await found(toggle));
+      const list = document.querySelector("[data-removed-files]")!;
+      expect(list.querySelectorAll("[data-removed-file]")).toHaveLength(1);
+      expect(list.textContent).toContain(SAM.name);
+      await userEvent.click(restore());
+      await expect.poll(() => rowOf(PHOTO.id)).not.toBeNull();
+      await expect.poll(toggle).toBeNull();
+      expect(device.calls.of("documents.restore")).toEqual([{ id: PHOTO.id }]);
+    });
+
+    test("a refused restore says why and keeps the file there", async () => {
+      await openProfile({
+        documents: [REMOVED],
+        api: { "documents.restore": () => refusal("documentService:notFound") },
+      });
+      const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      await userEvent.click(await found(toggle));
+      await userEvent.click(restore());
+      await found(() => document.querySelector("[data-removed-files] [role=alert]"));
+      expect(document.querySelector("[data-removed-file]")).not.toBeNull();
+      log.mockRestore();
+    });
+
+    test("offline, the list is there and Restore waits for a connection", async () => {
+      await openProfile({ documents: [REMOVED], connected: false });
+      await userEvent.click(await found(toggle));
+      await expect.element(restore()).toBeDisabled();
+      expect(document.querySelector("[data-removed-files]")?.textContent).toContain(removed.offline);
+    });
+
+    test.each(["caretaker", "viewer"] as const)("a %s has no such list", async (role) => {
+      const device = await openProfile({ role, documents: [PDF, REMOVED] });
+      await found(() => rowOf(PDF.id));
+      await device.settle();
+      expect(toggle()).toBeNull();
     });
   });
 });

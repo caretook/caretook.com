@@ -8,7 +8,7 @@ import { useMemo } from "react";
 import { PeopleStack } from "~/components/members/people/PeopleStack";
 import { PeopleSummary, strayRoles } from "~/components/members/people/PeopleSummary";
 import { useEntryPeople } from "~/components/members/people/useEntryPeople";
-import { seriesRolesQuery } from "~/lib/appointments/seriesRoles.sync";
+import { seriesRolesQuery, standingHolders } from "~/lib/appointments/seriesRoles.sync";
 import { useText } from "~/lib/i18n/useText";
 import { useLiveRows } from "~/lib/sync/useLiveRows";
 import { EntrySection } from "./EntrySection";
@@ -55,15 +55,12 @@ export function EntryPeopleSections(sheet: EntryPeopleProps) {
     (): EveryVisitRoles | undefined =>
       onSeries
         ? {
+            seriesId: onSeries,
             needed: new Set(seriesRows.flatMap((row) => (row.user_id === null && row.role) || [])),
-            mine: new Set(
-              seriesRows.flatMap(
-                (row) => (row.user_id?.toLowerCase() === meId.toLowerCase() && row.role) || [],
-              ),
-            ),
+            holders: standingHolders(seriesRows, members),
           }
         : undefined,
-    [onSeries, seriesRows, meId],
+    [onSeries, seriesRows, members],
   );
   // A role this member took: Caretakers opens, so its chip's × (giving it back) is in reach.
   const claimedByMe = read.roles.some(({ people }) =>
