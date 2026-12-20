@@ -11,6 +11,7 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Form, Link, redirect, useNavigation, useRevalidator } from "react-router";
 import { NewGroupFields, newGroupFromForm } from "~/components/groups";
 import { Button, CheckField, Field, LINK } from "~/components/ui/plain";
+import { FOR_NOBODY } from "~/lib/auth/forNobody";
 import { accountUrls } from "~/lib/auth/accountUrls";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { authClient } from "~/lib/auth/auth-client";
@@ -52,12 +53,6 @@ import { isNetworkError } from "~/lib/sync/networkError";
 // With no word of who is signed in, a covered form stays covered.
 
 export const meta = () => [{ title: textOf(joining)("join.title") }, { name: "robots", content: "noindex" }];
-
-/**
- * Names nobody, as `forUser` names a user: refused under any session
- * (packages/auth namedUser.ts). Here, not in forUser.ts, which the app shell loads.
- */
-const FOR_NOBODY = { headers: { "x-caretook-user": "nobody" } };
 
 /** How long the question of who is signed in may hold up Create care group. */
 const ANSWER_MS = 3000;
