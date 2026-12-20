@@ -8,6 +8,7 @@ import { common, labelWords, providerParts, providerShell } from "@caretook/data
 import { providerType } from "@caretook/data/labels/providers";
 import { PROVIDER_LIMITS } from "@caretook/data/schema";
 import { PhoneFields } from "~/components/contact";
+import { HeldTags } from "~/components/tags";
 import {
   Button,
   CheckField,
@@ -268,6 +269,8 @@ export function ProviderForm({
           },
         ]}
       />
+
+      {!provider && <HeldTags target="provider" />}
 
       {general && <Message tone="error">{general}</Message>}
 

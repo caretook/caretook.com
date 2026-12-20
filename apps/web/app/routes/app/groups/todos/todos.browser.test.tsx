@@ -9,6 +9,7 @@ import * as todosRoute from "./route";
 import * as todoPage from "../todo/route";
 import { blankPart, dayPart, typeDay } from "../../../../../test/dayField";
 import { renderWithDevice } from "../../../../../test/device";
+import { holdTags, storedTags } from "../../../../../test/heldTags";
 import { holdTimers, shortHold } from "../../../../../test/holdTimers";
 import { LEAVE_MS, TICK_HOLD_MS } from "~/lib/core/useHold";
 import { pageHeader } from "../../../../../test/pageHeader";
@@ -720,4 +721,21 @@ describe("the todo sheets", () => {
     const device = await open("owner", `${LIST}/7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f7bff/edit`);
     await expect.poll(() => device.location()).toBe(LIST);
   });
+});
+
+test("a new todo's tags are saved with it", async () => {
+  const device = await open("owner", `${LIST}/new`, [...world(), tag("Errand")]);
+  await userEvent.fill(
+    await found(() => document.querySelector<HTMLInputElement>('[data-todo-form] [name="title"]')),
+    "Return the crutches",
+  );
+  await holdTags({ picked: ["Errand"], added: ["This week"] });
+  await userEvent.click(await found(() => document.querySelector('[data-todo-form] button[type="submit"]')));
+  await expect.poll(() => document.querySelector("[data-todo-form]")).toBeNull();
+  const [made] = await device.query<{ id: string }>(
+    "SELECT id FROM todo WHERE title = 'Return the crutches'",
+  );
+  await expect
+    .poll(() => storedTags(device, "todo_id"))
+    .toEqual([`${made!.id}: Errand`, `${made!.id}: This week`]);
 });

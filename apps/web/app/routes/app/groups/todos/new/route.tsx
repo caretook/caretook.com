@@ -13,6 +13,7 @@ import { todoDraftFrom } from "~/lib/assistant/quickEntryDraft";
 import { TODO_PREFILL_PARAMS } from "~/lib/todos/urls";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { sessionContext } from "~/lib/auth/session";
+import { saveHeldTags } from "~/lib/tags/saveHeldTags";
 import { useText } from "~/lib/i18n/useText";
 import { useZoneNote } from "~/lib/profiles/useZoneNote";
 import { createTodo, prefillEntryQuery } from "~/lib/todos/todos.sync";
@@ -79,8 +80,11 @@ export async function clientLoader({ request, context }: Route.ClientLoaderArgs)
 export async function clientAction({ request, context }: Route.ClientActionArgs): Promise<ActionResult> {
   const group = getGroup(context);
   const { db } = context.get(sessionContext);
-  const result = await createTodo(db, group.id, todoFromForm(await request.formData()));
-  return result.ok ? { ok: true } : result;
+  const form = await request.formData();
+  const result = await createTodo(db, group.id, todoFromForm(form));
+  if (!result.ok) return result;
+  await saveHeldTags(db, group.id, "todo", [result.id], form);
+  return { ok: true };
 }
 
 export { shouldRevalidate } from "~/lib/core/revalidate";

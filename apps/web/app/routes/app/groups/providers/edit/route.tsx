@@ -25,7 +25,7 @@ import { editProviderGuard } from "../providerSheetGuard";
 // the directory, with Delete (soft, at once, with the toast's Undo). A
 // practice that providers still name is refused, said in the sheet. A
 // viewer, and a provider that's missing, deleted or in another group, land
-// on the list. Its tags (`QuickTags`) sit under the form: each tap is its
+// on the list. Its Tags row (`QuickTags`) sits under the form: each tap is its
 // own local write, never part of Save. A save offers Undo (`recordEdit`).
 
 export async function clientLoader({ request, params, context }: Route.ClientLoaderArgs) {
@@ -108,8 +108,9 @@ export default function EditProviderSheet({ loaderData }: Route.ComponentProps) 
           {refusal}
         </Message>
       )}
-      <div className="border-base-300 mt-4 border-t pt-4" data-provider-edit-tags="">
+      <div className="mt-4" data-provider-edit-tags="">
         <QuickTags
+          look="row"
           target="provider"
           recordId={provider.id}
           label={provider.name}

@@ -3,6 +3,7 @@ import { page, userEvent } from "vitest/browser";
 import { found } from "../../../../../test/found";
 import { renderWithDevice } from "../../../../../test/device";
 import { recordTag, tag } from "../../../../../test/fixtures";
+import { holdTags } from "../../../../../test/heldTags";
 import {
   ALVAREZ,
   chooseFilter,
@@ -137,6 +138,18 @@ describe("tags on a provider", () => {
       .toBe(true);
     await userEvent.keyboard("{Escape}");
     await expect.poll(() => document.querySelector(sheet)).toBeNull();
+  });
+
+  test("the add sheet's tags are saved with the provider", async () => {
+    const device = await open(`${PROVIDERS_URL}/new`);
+    await userEvent.fill(page.getByRole("textbox", { name: "Name" }), "Dr. Imani Castellanos");
+    await holdTags({ picked: ["Knee"], added: ["Trial"] });
+    await userEvent.click(page.getByRole("button", { name: "Add provider" }));
+    await expect.poll(pageChips).toBe("Knee,Trial");
+    const [made] = await device.query<{ id: string }>(
+      "SELECT id FROM provider WHERE name = 'Dr. Imani Castellanos'",
+    );
+    expect(await linksOf(device, made?.id ?? "")).toEqual(["Knee", "Trial"]);
   });
 
   test("a viewer sees every chip on the page, and nothing to press", async () => {

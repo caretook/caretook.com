@@ -9,6 +9,7 @@ import { common, todoPages, todos } from "@caretook/data/i18n";
 import { TODO_LIMITS } from "@caretook/data/schema";
 import { useEffect, useRef, useState } from "react";
 import { useFetcher } from "react-router";
+import { HeldTags } from "~/components/tags";
 import { Field, FormFooter, Message, TimeSelect, unfinishedDay } from "~/components/ui";
 import { DayField } from "~/components/ui/date";
 import { useSaveOnce } from "~/lib/core/useSaveOnce";
@@ -223,6 +224,8 @@ export function TodoForm({
           medicationId: issueFor(issues, FIELD.medicationId),
         }}
       />
+
+      {!todo && <HeldTags target="todo" />}
 
       {general && (
         <Message tone="error" data-form-error="">

@@ -22,6 +22,7 @@ import {
   revealField,
   unfinishedDay,
 } from "~/components/ui";
+import { HeldTags } from "~/components/tags";
 import { DayField } from "~/components/ui/date";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
@@ -385,6 +386,8 @@ export function MedicationForm({
           ]}
         />
       )}
+
+      {!medication && <HeldTags target="medication" />}
 
       {general && (
         <Message tone="error" data-form-error="">

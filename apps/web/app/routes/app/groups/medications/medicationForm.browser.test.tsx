@@ -753,6 +753,17 @@ describe("the status actions", () => {
 
     await pageAction(TITLE, "Edit");
     await waitUntil(() => !!SHEET()?.querySelector("[data-status-actions]"), "the sheet's status actions");
+    // Under the form: Tags, Status, then Delete.
+    const rowsUnder = [
+      ...SHEET()!.querySelectorAll<HTMLElement>("[data-medication-tags] *, [data-status-actions] *"),
+    ]
+      .filter((el) => el.matches("[role=group], button"))
+      .map((el) =>
+        el.matches("button")
+          ? (el.getAttribute("aria-label") ?? el.textContent?.trim())
+          : el.firstElementChild?.firstElementChild?.textContent,
+      );
+    expect(rowsUnder).toEqual(["Tags", "Add tag", "Status", "Restart", "Delete medication"]);
     const restart = [...SHEET()!.querySelectorAll<HTMLButtonElement>("[data-status-actions] button")].find(
       (b) => b.textContent?.trim() === "Restart",
     )!;

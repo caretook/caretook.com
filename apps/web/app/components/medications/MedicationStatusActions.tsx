@@ -20,11 +20,11 @@ import {
   ChoiceGroup,
   ConfirmDialog,
   Field,
+  FormRow,
   Menu,
   Message,
   Notice,
   SEPARATOR,
-  TITLE_SECTION,
   unfinishedDay,
 } from "~/components/ui";
 import { DayField, InlineCalendars } from "~/components/ui/date";
@@ -55,8 +55,8 @@ const deviceZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
  * (`onDone` can miss a Delete: the live row may show it deleted, and its
  * caller hide these actions, before the write's result arrives.)
  *
- * `layout` "menu" is a ⋯ menu (the medication page's header); "buttons" is a
- * row of buttons under the current status (the edit sheet). The menu leads
+ * `layout` "menu" is a ⋯ menu (the medication page's header); "buttons" is the
+ * edit sheet's rows: Status (what it is now, its changes under it), then Delete under a rule of its own. The menu leads
  * with `editHref` (Edit, a link with `editState` as its history state) and
  * `manageTags` (Manage tags, for whoever may tag it, with its picker sheet),
  * each only when given.
@@ -208,39 +208,36 @@ export function MedicationStatusActions({
           <Ellipsis className="size-5" aria-hidden="true" />
         </Menu>
       ) : (
-        <section aria-labelledby="medication-status-heading" className="space-y-2" data-status-actions>
-          <h3 id="medication-status-heading" className={TITLE_SECTION}>
-            {t("status.title")}
-          </h3>
-          <p className="text-muted text-sm" data-status-now>
-            {stoppedText(medication, undefined, words) ?? t("status.now")}
-          </p>
-          <div className="flex flex-wrap gap-2">
-            {current ? (
-              <>
-                <Button size="sm" icon={CircleCheck} onClick={() => open("complete")}>
-                  {t("status.complete")}
+        <div className="space-y-3" data-status-actions="">
+          <div className="space-y-2">
+            <FormRow title={t("status.title")}>
+              <span className="text-muted text-sm" data-status-now="">
+                {stoppedText(medication, undefined, words) ?? t("status.now")}
+              </span>
+            </FormRow>
+            <div className="flex flex-wrap gap-2">
+              {current ? (
+                <>
+                  <Button variant="outlined" size="sm" icon={CircleCheck} onClick={() => open("complete")}>
+                    {t("status.complete")}
+                  </Button>
+                  <Button variant="outlined" size="sm" icon={Ban} onClick={() => open("discontinue")}>
+                    {t("status.discontinueMenu")}
+                  </Button>
+                </>
+              ) : (
+                <Button variant="outlined" size="sm" icon={RotateCcw} disabled={busy} onClick={restart}>
+                  {t("status.restart")}
                 </Button>
-                <Button size="sm" icon={Ban} onClick={() => open("discontinue")}>
-                  {t("status.discontinueMenu")}
-                </Button>
-              </>
-            ) : (
-              <Button size="sm" icon={RotateCcw} disabled={busy} onClick={restart}>
-                {t("status.restart")}
-              </Button>
-            )}
-            <Button
-              variant="dangerQuiet"
-              size="sm"
-              icon={Trash2}
-              className="ml-auto"
-              onClick={() => open("remove")}
-            >
+              )}
+            </div>
+          </div>
+          <div className="border-base-300 border-t pt-3">
+            <Button variant="dangerQuiet" size="sm" icon={Trash2} onClick={() => open("remove")}>
               {t("status.deleteLong")}
             </Button>
           </div>
-        </section>
+        </div>
       )}
 
       {layout === "menu" && manageTags && manage.sheet}
