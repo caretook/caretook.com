@@ -28,6 +28,7 @@ export { OpenTodosMark } from "./OpenTodosMark";
 export { useSymptomFileCounts } from "./FilesMark";
 export { useCopyLink } from "./CopyLinkButton";
 export { EntryOpenTarget } from "./EntryOpenTarget";
+export { entryChoiceLabel, EventLinkPicker } from "./EventLinkPicker";
 export { LiveDot } from "./LiveDot";
 export { SeverityBadge } from "./SeverityBadge";
 export { LabResultItem } from "./LabResultItem";

@@ -16,6 +16,7 @@ import {
   careRecipientDetailsService,
   connectorImportService,
   connectorImportUndoService,
+  entryEventService,
   entryTodoService,
   medicationConditionService,
   medicationPassService,
@@ -284,6 +285,69 @@ describe("connectorImportUndoService.undo", () => {
     expect(left).not.toContain("vitals");
     expect(left).not.toContain("allergy");
     expect(left).toHaveLength(8);
+  });
+
+  it("takes the links of what it imported along, and keeps an event or an entry linked to something since", async () => {
+    const { groupId, u, item, items, importItems, undo, lists } = await setup();
+    const { ctx } = u.caretaker;
+    const { event, symptom } = items;
+    const linked = (kind: "vitals" | "labResults", of: (typeof items)["vitals"]) => ({
+      ...item(kind, kind, async (c, idOf) => {
+        const entryId = await of.write(c, idOf);
+        ok(await entryEventService.link(c, { groupId, entryId, eventId: idOf("event", "event") }));
+        return entryId;
+      }),
+      links: [{ kind: "event" as const, externalId: "event" }],
+    });
+    const list = [event, symptom, linked("vitals", items.vitals), linked("labResults", items.labResults)];
+    const before = await lists();
+    const first = await importItems(ctx, list);
+    expect(new Set(Object.values(outcomes(ok(await undo(ctx, first.importId)).records)))).toEqual(
+      new Set(["removed"]),
+    );
+    expect(await lists()).toEqual(before);
+
+    // Linked by hand since: the imported symptom to the group's own event, and its own vital to the imported event.
+    const { importId, ids } = await importItems(ctx, list);
+    const own = async (input: object) =>
+      ok(
+        await timelineEntryService.create(ctx, {
+          groupId,
+          occurredAt: at,
+          timeZone: LA,
+          ...input,
+        } as Parameters<typeof timelineEntryService.create>[1]),
+      )!.id;
+    const ownEvent = await own({ kind: "event", title: "ER visit" });
+    const ownVital = await own({ kind: "vital", details: { readings: [{ type: "heartRate", value: 80 }] } });
+    ok(await entryEventService.link(ctx, { groupId, entryId: ids.symptom!, eventId: ownEvent }));
+    ok(await entryEventService.link(ctx, { groupId, entryId: ownVital, eventId: ids.event! }));
+    expect(outcomes(ok(await undo(ctx, importId)).records)).toEqual({
+      event: "changed",
+      symptom: "changed",
+      vitals: "removed",
+      labResults: "removed",
+    });
+    const links = ok(await entryEventService.eventsOf(ctx, [ids.symptom!, ownVital]));
+    expect([links.get(ids.symptom!), links.get(ownVital)]).toEqual([[ownEvent], [ids.event]]);
+  });
+
+  it("keeps an imported event while an imported entry linked to it on import was changed since", async () => {
+    const { groupId, u, item, items, importItems, undo } = await setup();
+    const { ctx } = u.caretaker;
+    const vitals = {
+      ...item("vitals", "vitals", async (c, idOf) => {
+        const entryId = await items.vitals.write(c, idOf);
+        ok(await entryEventService.link(c, { groupId, entryId, eventId: idOf("event", "event") }));
+        return entryId;
+      }),
+      links: [{ kind: "event" as const, externalId: "event" }],
+    };
+    const { importId, ids } = await importItems(ctx, [items.event, vitals]);
+    ok(await timelineEntryService.update(ctx, ids.vitals!, { body: "Taken after the walk" }));
+    expect(outcomes(ok(await undo(ctx, importId)).records)).toEqual({ event: "neededBy", vitals: "changed" });
+    const kept = ok(await entryEventService.eventsOf(ctx, [ids.vitals!]));
+    expect(kept.get(ids.vitals!)).toEqual([ids.event]);
   });
 
   it("keeps a medication and a condition whose own change entry has a member's work on it since", async () => {

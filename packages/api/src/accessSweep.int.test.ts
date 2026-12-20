@@ -5,6 +5,7 @@ import type { Api } from "./testing";
 import {
   careGroupMemberService,
   conditionManagerId,
+  entryEventId,
   entryMemberId,
   entryNeedId,
   entryProviderId,
@@ -277,6 +278,15 @@ const UPLOAD_CASES: Record<string, (ids: Ids) => CrudOp[]> = {
     }),
     deleteOp("timeline_entry_todo", entryTodoId(ids.entry, ids.rows.todo!)),
   ],
+  // Which events an entry belongs to: links are added and removed.
+  timeline_entry_event: (ids) => [
+    putOp("timeline_entry_event", entryEventId(ids.bareEntry, ids.event), {
+      group_id: ids.groupId,
+      entry_id: ids.bareEntry,
+      event_id: ids.event,
+    }),
+    deleteOp("timeline_entry_event", entryEventId(ids.entry, ids.event)),
+  ],
   // The group's tags (tags): a new tag is added (rename and delete come later).
   tag: (ids) => [
     putOp("tag", tagId(ids.groupId, "Paperwork"), {
@@ -437,6 +447,11 @@ const groupWithRows = async ({ bare = false } = {}) => {
       kind: "event",
       title: "Clinic visit",
       details: null,
+    }),
+    putOp("timeline_entry_event", entryEventId(ids.entry, ids.event), {
+      group_id: ids.groupId,
+      entry_id: ids.entry,
+      event_id: ids.event,
     }),
     putOp("timeline_entry_need", entryNeedId(ids.event, "going"), {
       group_id: ids.groupId,

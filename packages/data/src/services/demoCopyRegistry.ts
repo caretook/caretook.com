@@ -5,6 +5,7 @@ import {
   conditionChangeId,
   conditionManagerId,
   doseSlotId,
+  entryEventId,
   entryMemberId,
   entryNeedId,
   entryProviderId,
@@ -406,6 +407,12 @@ export const DEMO_COPY_REGISTRY: Readonly<Record<string, CopyRule>> = {
     dates: moved(),
     derivation: "entryTodoId(entry, todo)",
     candidates: link(entryTodoId, "entry_id", "todo_id"),
+  },
+  timeline_entry_event: {
+    how: "derive",
+    dates: moved(),
+    derivation: "entryEventId(entry, event)",
+    candidates: link(entryEventId, "entry_id", "event_id"),
   },
   todo: {
     how: "derive",

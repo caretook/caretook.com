@@ -16,6 +16,7 @@ import {
   entryMemberId,
   entryNeedId,
   entryProviderId,
+  entryEventId,
   entryTodoId,
   groupRoleId,
   recordTagId,
@@ -765,6 +766,28 @@ export const entryTodo = (entryId: string, todoId: string, v: Partial<Values<"ti
     groupId,
     entryId,
     todoId,
+    createdAt: created,
+    updatedAt: created,
+    createdBy: TEST_USER.id,
+    updatedBy: TEST_USER.id,
+    ...v,
+  });
+};
+
+// --- Entry events ------------------------------------------------------------
+
+/** A timeline entry linked to an event (the event's Linked entries, the entry's Events). */
+export const entryEvent = (
+  entryId: string,
+  eventId: string,
+  v: Partial<Values<"timelineEntryEvents">> = {},
+) => {
+  const created = hoursAgo(1);
+  return row("timelineEntryEvents", {
+    id: entryEventId(entryId, eventId),
+    groupId,
+    entryId,
+    eventId,
     createdAt: created,
     updatedAt: created,
     createdBy: TEST_USER.id,

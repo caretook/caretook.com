@@ -112,6 +112,18 @@ const fill = async (owner: Person, group: { id: string }, recipient: { id: strin
   await db
     .insert(schema.timelineEntryTodoSchema)
     .values({ id: randomUUID(), groupId, entryId: ids.entry, todoId: ids.todo, ...by });
+  const eventId = randomUUID();
+  await db.insert(schema.timelineEntrySchema).values({
+    id: eventId,
+    ...common,
+    kind: "event",
+    title: `Event ${marker}`,
+    occurredAt: "2026-03-01T07:00:00Z",
+    timeZone: "America/Los_Angeles",
+  });
+  await db
+    .insert(schema.timelineEntryEventSchema)
+    .values({ id: randomUUID(), groupId, entryId: ids.entry, eventId, ...by });
   await db
     .insert(schema.timelineEntryMemberSchema)
     .values({ id: randomUUID(), groupId, entryId: ids.entry, role: "with", name: `Aunt ${marker}`, ...by });

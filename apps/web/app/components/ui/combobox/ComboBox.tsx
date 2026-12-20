@@ -68,6 +68,10 @@ const ICON_ITEM = "grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3";
  * it stays closed (even when the caller clears the text) until the field is
  * typed in, tapped, arrowed into or left.
  *
+ * `staysOpen` (focus mode) is for picking several in a row: a pick leaves
+ * the list open, and the cursor in the field, for the next; Escape, a tap
+ * elsewhere or leaving the field closes it.
+ *
  * `reopenOn` is for a filter beside the field (type chips, say): when it changes, the cursor goes back in the field and its list
  * opens again (when there's text to list for), showing what the filter left.
  *
@@ -95,6 +99,7 @@ export function ComboBox({
   focusOnMount,
   opensOn = "focus",
   reopenOn,
+  staysOpen = false,
   multiline = false,
   control,
 }: {
@@ -119,6 +124,8 @@ export function ComboBox({
   opensOn?: "focus" | "typing";
   /** A value that, when it changes, puts the cursor back in the field and opens its list (a filter beside it). */
   reopenOn?: unknown;
+  /** Focus mode: a pick leaves the list open for the next one. */
+  staysOpen?: boolean;
   /** A textarea that grows with its text, keeping its line breaks. */
   multiline?: boolean;
   /** From a `Field`'s render prop, plus the input's `name` and `maxLength`. */
@@ -198,7 +205,7 @@ export function ComboBox({
           const label =
             [...options, ...titled.flatMap((s) => s.options)].find((o) => o.id === key)?.label ?? null;
           if (opensOn === "typing") setPicked(label);
-          else {
+          else if (!staysOpen) {
             pickedLabel.current = label;
             setQuiet(true);
           }
