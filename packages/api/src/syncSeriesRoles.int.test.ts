@@ -1,7 +1,8 @@
 import type { EntryRole } from "@caretook/data/domain";
 
-import { appointmentSeriesService, seriesRoleId } from "@caretook/data";
-import { SERIES_SENT_METADATA } from "@caretook/data/domain";
+import { appointmentSeriesService, seriesRoleId, timelineEntryService } from "@caretook/data";
+import { SERIES_SENT_METADATA, seriesVisitId } from "@caretook/data/domain";
+import { entryMemberId, entryNeedId } from "@caretook/data/schema";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";
@@ -14,8 +15,8 @@ import { clientFor, deleteOp, outcomes, patchOp, putOp, sqliteTime, upload } fro
 // sync.upload for a repeating event's roles on every visit
 // (appointment_series_role): a writer marks a need, a member takes it as
 // their own, a second taker is refused, and a row naming someone else lands
-// only as a writer's copy from the series it was split from. Every name is
-// made up.
+// only from a writer: plain, as them putting that member on, or as a copy
+// from the series it was split from. Every name is made up.
 
 const TABLE = "appointment_series_role";
 const UNAUTHORIZED = "permissions:unauthorized";
@@ -156,7 +157,77 @@ describe("sync.upload: appointment_series_role", () => {
     expect((await streamed(u.viewer.user.id, id)).map((r) => r.user_id)).toEqual([u.viewer.user.id, null]);
   });
 
-  it("lands a row naming someone else only as a writer's copy in the split that made the series", async () => {
+  it("lands a writer's put of another member, streams it to them, and lets them stop it; refuses anyone else's", async () => {
+    const { u, row, api } = w;
+    const judy = u.viewer.user.id;
+    const { id } = await w.series();
+    // As the device sends it: the need, then the standing claim.
+    expect(await outcomes(api.caretaker, [row(id), row(id, judy)])).toEqual(["applied", "applied"]);
+    expect((await streamed(judy, id)).filter((r) => r.user_id)).toEqual([
+      { role: "driver", user_id: judy, from_series_id: null },
+    ]);
+    expect(await outcomes(api.viewer, [deleteOp(TABLE, row(id, judy).id)])).toEqual(["applied"]);
+    expect((await streamed(judy, id)).filter((r) => r.user_id)).toEqual([]);
+
+    expect(await outcomes(api.viewer, [row(id, u.caretaker.user.id)])).toEqual([UNAUTHORIZED]);
+    expect(await outcomes(api.easy_viewer, [row(id, judy)])).toEqual([UNAUTHORIZED]);
+    expect(await outcomes(api.admin, [row(id, randomUUID())])).toEqual(["seriesRoleService:notMember"]);
+  });
+
+  it("lands a device's whole put of a member on every visit, in its order, and their own stop of it all", async () => {
+    const { u, groupId, recipient, row, api } = w;
+    const judy = u.viewer.user.id;
+    const { id } = await w.series();
+    const visits = ["2099-11-17", "2099-11-24"].map((day) => ({ day, entry: seriesVisitId(id, day) }));
+    for (const { day, entry } of visits)
+      ok(
+        await timelineEntryService.upsert(u.caretaker.ctx, {
+          id: entry,
+          groupId,
+          recipientId: recipient.id,
+          kind: "event",
+          title: "Dialysis",
+          occurredAt: `${day}T17:00:00.000Z`,
+          timeZone: "America/Los_Angeles",
+          seriesId: id,
+          seriesDay: day,
+        }),
+      );
+    const on = (entry: string, table: string, rowId: string, more: Record<string, unknown>) =>
+      putOp(table, rowId, {
+        group_id: groupId,
+        entry_id: entry,
+        role: "driver",
+        created_at: sqliteTime(),
+        updated_at: sqliteTime(),
+        ...more,
+      });
+    const members = visits.map(({ entry }) =>
+      on(entry, "timeline_entry_member", entryMemberId(entry, "driver", judy), {
+        user_id: judy,
+        name: null,
+        claimed: 1,
+      }),
+    );
+    const ops = [
+      row(id),
+      ...visits.map(({ entry }) => on(entry, "timeline_entry_need", entryNeedId(entry, "driver"), {})),
+      row(id, judy),
+      ...members,
+    ];
+    expect(await outcomes(api.caretaker, ops)).toEqual(ops.map(() => "applied"));
+
+    // Judy isn't a writer: the rows must be hers to give back.
+    const stop = [row(id, judy), ...members].map((op) => deleteOp(op.table, op.id));
+    expect(await outcomes(api.viewer, stop)).toEqual(stop.map(() => "applied"));
+    const left = await getDb().$client.query(
+      "SELECT id FROM timeline_entry_member WHERE entry_id = ANY($1)",
+      [visits.map(({ entry }) => entry)],
+    );
+    expect(left.rows).toEqual([]);
+  });
+
+  it("lands a row copied from another series only as a writer's copy in the split that made the series", async () => {
     const { u, row, splitSeries, api } = w;
     const judy = u.viewer.user.id;
     const old = await w.series();
@@ -175,11 +246,10 @@ describe("sync.upload: appointment_series_role", () => {
         ])
       ).at(-1);
     const to = randomUUID();
-    // A take for someone else, or a copy from where they don't take it, is refused.
-    expect(await split(to, row(to, judy), 1)).toBe(NOT_COPIED);
-    expect(await split(to, row(to, judy, { from: other.id }), 2)).toBe(NOT_COPIED);
-    expect(await split(to, row(to, judy, { role: "going", from: old.id }), 3)).toBe(NOT_COPIED);
-    expect(await split(to, row(to, judy, { from: old.id }), 4)).toBe("applied");
+    // A copy from where they don't take it is refused.
+    expect(await split(to, row(to, judy, { from: other.id }), 1)).toBe(NOT_COPIED);
+    expect(await split(to, row(to, judy, { role: "going", from: old.id }), 2)).toBe(NOT_COPIED);
+    expect(await split(to, row(to, judy, { from: old.id }), 3)).toBe("applied");
     expect((await streamed(u.easy_viewer.user.id, to)).filter((r) => r.user_id)).toEqual([
       { role: "driver", user_id: judy, from_series_id: old.id },
     ]);

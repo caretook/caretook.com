@@ -78,6 +78,27 @@ export default {
         stopped: "Ya no te encargas de todas las visitas: {{role}}",
       },
     },
+    fill: {
+      scope: "¿En qué visitas pones a {{name}}?",
+      held: "{{name}} ya se encarga de {{role}} en todas las visitas, así que ese papel es solo para esta visita.",
+      every: {
+        put_one: "{{name}} está en {{count}} visita: {{roles}}",
+        put_many: "{{name}} está en {{count}} visitas: {{roles}}",
+        put_other: "{{name}} está en {{count}} visitas: {{roles}}",
+        putHeld_one: "{{name}} está en {{count}} visita: {{roles}}. {{holder}} sigue en {{held}}",
+        putHeld_many: "{{name}} está en {{count}} visitas: {{roles}}. {{holder}} sigue en {{held}}",
+        putHeld_other: "{{name}} está en {{count}} visitas: {{roles}}. {{holder}} sigue en {{held}}",
+        putHeldOthers_one: "{{name}} está en {{count}} visita: {{roles}}. Otras personas siguen en {{held}}",
+        putHeldOthers_many:
+          "{{name}} está en {{count}} visitas: {{roles}}. Otras personas siguen en {{held}}",
+        putHeldOthers_other:
+          "{{name}} está en {{count}} visitas: {{roles}}. Otras personas siguen en {{held}}",
+        holds: "{{name}}: todas las visitas",
+        stop: "Quitar de todas las visitas",
+        stopLabel: "Quitar a {{name}} de todas las visitas: {{role}}",
+        stopped: "{{name}} ya no se encarga de todas las visitas: {{role}}",
+      },
+    },
     change: { button: "Cambiar", label: "Cambiar la persona: {{role}}" },
     reset: { button: "Restablecer", label: "Restablecer la persona: {{role}}" },
     remove: {

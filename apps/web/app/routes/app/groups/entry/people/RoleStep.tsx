@@ -1,11 +1,13 @@
 import type { EntryRole } from "@caretook/data/domain";
-import type { EntryOfPeople, useEntryPeople } from "~/components/members/people/useEntryPeople";
+import type { useEntryPeople } from "~/components/members/people/useEntryPeople";
 import type { Someone } from "./peopleList";
+import type { NeedsEntry } from "./useRolesNeeded";
 
 import { takesCustomRoles } from "@caretook/data/domain";
 import { entryMembers as entryMembersText } from "@caretook/data/i18n";
 import { Plus } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
+import { NeedScopeDialog } from "~/components/members/people/NeedScopeDialog";
 import { Button, ChipGroup, FormFooter, Message } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
 import { useText } from "~/lib/i18n/useText";
@@ -17,7 +19,8 @@ import { useRoleChanges } from "./useRoleChanges";
  * needed role nobody fills that they would, then Back and Add (Save once
  * they're on it). Nothing is written before that; it needs a role pressed.
  * Writers also have "New role" where the group's own roles fit (an event),
- * which names one in the step's place.
+ * which names one in the step's place. Adding a member to a visit of a
+ * repeating event asks which visits first.
  */
 export function RoleStep({
   entry,
@@ -27,14 +30,14 @@ export function RoleStep({
   ensureStored,
   onDone,
 }: {
-  entry: EntryOfPeople;
+  entry: NeedsEntry;
   who: Someone;
   /** Their name, as the lines say it. */
   name: string;
   /** The entry's people, read with its needs where those show. */
   people: Pick<
     ReturnType<typeof useEntryPeople>,
-    "roles" | "open" | "needed" | "groupRoles" | "hiddenRoles" | "roleNames"
+    "roles" | "open" | "needed" | "groupRoles" | "hiddenRoles" | "roleNames" | "members" | "nameOfMember"
   >;
   /** Saves a draft; resolves true once the entry is stored. */
   ensureStored: () => Promise<boolean>;
@@ -43,7 +46,7 @@ export function RoleStep({
 }) {
   const t = useText(entryMembersText);
   const { canWrite } = useGroup();
-  const changes = useRoleChanges({ entry, who, people, ensureStored, onSaved: onDone });
+  const changes = useRoleChanges({ entry, who, name, people, ensureStored, onSaved: onDone });
   const { offered, held, picked, busy, roleWord } = changes;
   const chipsId = useId();
   // What opened it is gone from view, and focus with it.
@@ -133,6 +136,7 @@ export function RoleStep({
           cancel={{ label: t("sheet.roles.back"), onCancel: () => !busy && onDone() }}
         />
       </form>
+      <NeedScopeDialog {...changes.fillScope} />
     </>
   );
 }

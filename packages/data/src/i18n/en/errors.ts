@@ -303,6 +303,7 @@ export const errors = defineNamespace("errors", {
       invalid: "The role on every visit is invalid",
       notFound: "That repeating event is gone. It may have been deleted.",
       wrongRole: "That role can't be needed on every visit",
+      notMember: "That person isn't in this care group",
       notNeeded: "Nobody is needed for this on every visit anymore",
       taken: "Someone else already has this on every visit",
       notCopied: "That person doesn't have this on the repeating event it was copied from",

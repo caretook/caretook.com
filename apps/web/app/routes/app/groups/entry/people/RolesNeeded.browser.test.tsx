@@ -16,6 +16,8 @@ import {
   fx,
   groupRole,
   hoursAgo,
+  series,
+  seriesRole,
   newId,
   TEST_GROUP,
   TEST_USER,
@@ -55,7 +57,13 @@ function Panel({ loaderData, params }: { loaderData: EntryPageData; params: { gr
   return (
     <main>
       <RolesNeeded
-        entry={{ id: entry.id, kind: entry.kind, createdBy: entry.createdBy }}
+        entry={{
+          id: entry.id,
+          kind: entry.kind,
+          createdBy: entry.createdBy,
+          seriesId: entry.seriesId,
+          seriesDetached: entry.seriesDetached,
+        }}
         ensureStored={refuseSave ? () => Promise.resolve(false) : ensureStored}
       />
     </main>
@@ -155,6 +163,29 @@ describe("marking", () => {
 });
 
 describe("filling it", () => {
+  test("on a visit of a repeating event, with a member on every visit, and Undo", async () => {
+    const weekly = series({ title: "Heart check" });
+    const device = await open(
+      weekly,
+      { ...VISIT, row: { ...VISIT.row, series_id: weekly.id, series_day: "2026-11-20" } },
+      seriesRole(weekly.id, "driver"),
+      NEEDS_DRIVER,
+    );
+    const standing = () =>
+      device.query("SELECT id FROM appointment_series_role WHERE user_id = ?", [ROSA.id]);
+    await openPicker("driver");
+    await userEvent.click(option("Rosa Delgado"));
+    await found(() => document.querySelector("dialog[open][data-need-scope=fill]"));
+    await userEvent.click(page.getByRole("button", { name: need.scope.every, exact: true }));
+    await shows(["driver", ["Rosa Delgado"], false]);
+    expect(await standing()).toHaveLength(1);
+
+    const toast = await found(() => document.querySelector<HTMLElement>("[data-every-visit=put]"));
+    await userEvent.click(page.elementLocator(toast).getByRole("button", { name: "Undo" }));
+    await shows(["driver", [], true]);
+    expect(await standing()).toEqual([]);
+  });
+
   test("with a member and with a typed name: the chip shows, and focus goes to its ×", async () => {
     const device = await open(NEEDS_DRIVER, entryNeed(VISIT.id, "phoneSupport"));
     await openPicker("driver");

@@ -1,11 +1,13 @@
 import type { Device } from "../../../../../test/device";
-import type { Fixtures } from "../../../../../test/fixtures";
+import type { Fixtures, GroupRole } from "../../../../../test/fixtures";
 
+import { ENTRY_MEMBER_UNDO_FILL_METADATA } from "@caretook/data/domain";
 import { entryMembers as words } from "@caretook/data/i18n";
 import { entryMemberId, seriesRoleId } from "@caretook/data/schema";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { clearToasts } from "~/components/ui";
+import { putOnEveryVisit, undoEveryVisit } from "~/lib/appointments/seriesRoles.sync";
 import { renderWithDevice } from "../../../../../test/device";
 import { entryMember, entryNeed, fx, series, seriesRole, TEST_USER } from "../../../../../test/fixtures";
 import { fixClock, found } from "../../../../../test/found";
@@ -16,9 +18,11 @@ import { openSection, sectionToggle } from "./entrySectionsWorld";
 // the question which visits, the standing claim and each upcoming open visit
 // taken (one another member holds stays theirs, and the toast counts it),
 // giving back one visit, stopping with Undo (from a visit they hold, one they
-// gave back and one someone else holds), and a second member told who has it. The device is offline throughout. Every name is made up.
+// gave back and one someone else holds), and a second member told who has it;
+// and a writer putting Judy on every visit, and stopping it. The device is
+// offline throughout. Every name is made up.
 
-const { need, claim, roles } = words.text;
+const { need, claim, fill: putting, roles } = words.text;
 const JUDY_NAME = "Judy Okafor";
 const JUDY = fx.user({ id: "5b2e8c41-9d3a-4f7e-b6c0-2a8d1e4f7c95", name: JUDY_NAME });
 const MEMBERS = [JUDY, fx.member({ userId: JUDY.id })];
@@ -44,11 +48,16 @@ const SERIES_NEED = seriesRole(DIALYSIS.id, "driver");
 const MY_EVERY = seriesRole(DIALYSIS.id, "driver", { userId: TEST_USER.id });
 const mine = (entryId: string) => entryMember(entryId, "driver", { userId: TEST_USER.id }, { claimed: 1 });
 
-const open = async (fixtures: Fixtures = [], needs: Fixtures = NEEDS) => {
+const open = async (
+  fixtures: Fixtures = [],
+  needs: Fixtures = NEEDS,
+  { seriesNeed = SERIES_NEED, role = "owner" }: { seriesNeed?: Fixtures; role?: GroupRole } = {},
+) => {
   const device = await renderWithDevice({
     route: PLANNER_ROUTES,
     url: entryUrl(VISIT.id),
-    fixtures: [MEMBERS, DIALYSIS, VISITS, needs, SERIES_NEED, fixtures],
+    role,
+    fixtures: [MEMBERS, DIALYSIS, VISITS, needs, seriesNeed, fixtures],
   });
   for (const region of ["caretakers", "needs"]) if (sectionToggle(region)) await openSection(region);
   return device;
@@ -65,13 +74,20 @@ const takeEvery = async () => {
   await found(SCOPE);
   await userEvent.click(page.getByRole("button", { name: need.scope.every, exact: true }));
 };
+/** What an every-visit write uploads, in order. */
+const ORDER = [
+  "need on the series",
+  "timeline_entry_need",
+  "appointment_series_role",
+  "timeline_entry_member",
+];
 /** The visits this member has Driver on, by series day. */
-const myDays = async (device: Pick<Device, "query">) =>
+const myDays = async (device: Pick<Device, "query">, userId: string = TEST_USER.id) =>
   (
     await device.query<{ day: string }>(
       `SELECT e.series_day AS day FROM timeline_entry_member m JOIN timeline_entry e ON e.id = m.entry_id
        WHERE m.role = 'driver' AND m.user_id = ? ORDER BY e.series_day`,
-      [TEST_USER.id],
+      [userId],
     )
   ).map((r) => r.day);
 const standing = async (device: Pick<Device, "query">) =>
@@ -186,4 +202,121 @@ test("a second member taking every visit is told who has it, and nothing is writ
   await expect.element(page.getByText(fill(claim.every.holder, { name: JUDY_NAME }))).toBeVisible();
   expect(await myDays(device)).toEqual([]);
   expect(await standing(device)).not.toContain(TEST_USER.id.toLowerCase());
+});
+
+/** Fill the open Driver with Judy, and answer which visits. */
+const putJudy = async (scope: "only" | "every") => {
+  await userEvent.click(
+    await found(() => document.querySelector<HTMLElement>("[data-open-need=driver] [data-fill-need]")),
+  );
+  await userEvent.click(page.getByRole("option", { name: JUDY_NAME, exact: true }));
+  await found(() => document.querySelector("dialog[open][data-need-scope=fill]"));
+  await userEvent.click(page.getByRole("button", { name: need.scope[scope], exact: true }));
+};
+const judysDays = (device: Pick<Device, "query">) => myDays(device, JUDY.id);
+
+test("a writer puts Judy on every visit: the standing claim, then each open visit, uploaded as plain links; Undo takes it all back", async () => {
+  const device = await open([mine(LATER.id)]);
+  await putJudy("every");
+  await expect.poll(() => judysDays(device)).toEqual(["2026-11-20", "2026-11-23"]);
+  expect(await standing(device)).toContain(JUDY.id);
+  const queued = (await device.queued()).filter(
+    (w) => w.type === "appointment_series_role" || w.type.startsWith("timeline_entry_"),
+  );
+  expect(queued.map((w) => `${w.type} ${w.op} ${w.id}`)).toEqual([
+    `appointment_series_role PUT ${seriesRoleId(DIALYSIS.id, "driver", JUDY.id)}`,
+    `timeline_entry_member PUT ${entryMemberId(VISIT.id, "driver", JUDY.id)}`,
+    `timeline_entry_member PUT ${entryMemberId(NEXT.id, "driver", JUDY.id)}`,
+  ]);
+  // The claim flag always means the uploader's own.
+  expect(queued.every((w) => !w.metadata)).toBe(true);
+
+  const toast = await found(() => document.querySelector<HTMLElement>("[data-every-visit=put]"));
+  await userEvent.click(page.elementLocator(toast).getByRole("button", { name: "Undo" }));
+  await expect.poll(() => judysDays(device)).toEqual([]);
+  expect(await standing(device)).toEqual([null]);
+  expect(await myDays(device)).toEqual(["2026-11-27"]);
+  // Another writer may have put her on a visit too, offline: the server keeps theirs.
+  const undone = (await device.queued()).filter(
+    (w) => w.type === "timeline_entry_member" && w.op === "DELETE",
+  );
+  expect(undone.map((w) => w.metadata)).toEqual([
+    ENTRY_MEMBER_UNDO_FILL_METADATA,
+    ENTRY_MEMBER_UNDO_FILL_METADATA,
+  ]);
+});
+
+test("for this visit alone, Judy goes on it and nothing more", async () => {
+  const device = await open();
+  await putJudy("only");
+  await expect.poll(() => judysDays(device)).toEqual(["2026-11-20"]);
+  expect(await standing(device)).toEqual([null]);
+});
+
+test.each([
+  ["Judy", JUDY.id],
+  ["themselves", TEST_USER.id],
+])(
+  "a writer puts %s on a role no visit needs yet: the needs go with it, before it, and Undo takes them off",
+  async (_, id) => {
+    const other = id === JUDY.id ? TEST_USER.id : JUDY.id;
+    // Someone else drives on the visit they were picked on: they join there.
+    const device = await open([entryMember(VISIT.id, "driver", { userId: other }, { claimed: 1 })], [], {
+      seriesNeed: [],
+    });
+    const res = await putOnEveryVisit(device.db, VISIT.id, "driver", id);
+    if (!res.ok) throw new Error(res.error);
+    expect(await myDays(device, id)).toEqual(["2026-11-20", "2026-11-23", "2026-11-27"]);
+    const needId = seriesRoleId(DIALYSIS.id, "driver", null);
+    const sent = (await device.queued()).map((w) => (w.id === needId ? ORDER[0]! : w.type));
+    expect(new Set(sent)).toEqual(new Set(ORDER));
+    expect(sent).toEqual([...sent].sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b)));
+    expect((await standing(device)).sort()).toEqual([null, id].sort());
+
+    expect(await undoEveryVisit(device.db, res.change)).toEqual({ ok: true });
+    expect(await myDays(device, id)).toEqual([]);
+    expect(await standing(device)).toEqual([]);
+    expect(await device.query("SELECT id FROM timeline_entry_need")).toEqual([]);
+    expect(await myDays(device, other)).toEqual(["2026-11-20"]);
+  },
+);
+
+const judys = (entryId: string) => entryMember(entryId, "driver", { userId: JUDY.id }, { claimed: 1 });
+const JUDYS_EVERY = seriesRole(DIALYSIS.id, "driver", { userId: JUDY.id });
+
+test("a writer stops Judy's every visit from the visit's page, and Undo puts her back", async () => {
+  const device = await open([JUDYS_EVERY, judys(PAST.id), judys(VISIT.id), judys(NEXT.id)]);
+  const line = await found(() => document.querySelector<HTMLElement>("[data-every-visit-holder=driver]"));
+  expect(line.textContent).toContain(fill(putting.every.holds, { name: JUDY_NAME }));
+  await userEvent.click(page.elementLocator(line).getByRole("button"));
+  await expect.poll(() => judysDays(device)).toEqual(["2026-11-16"]);
+  expect(await standing(device)).toEqual([null]);
+
+  const stopped = fill(putting.every.stopped, { name: JUDY_NAME, role: roles.driver });
+  await userEvent.click(toastOf(stopped).getByRole("button", { name: "Undo" }));
+  await expect.poll(() => judysDays(device)).toEqual(["2026-11-16", "2026-11-20", "2026-11-23"]);
+  expect(await standing(device)).toContain(JUDY.id);
+});
+
+test("a viewer sees who has every visit, with no button", async () => {
+  await open([JUDYS_EVERY, judys(VISIT.id)], NEEDS, { role: "viewer" });
+  const line = await found(() => document.querySelector("[data-every-visit-holder=driver]"));
+  expect(line.textContent).toContain(fill(putting.every.holds, { name: JUDY_NAME }));
+  expect(line.querySelector("button")).toBeNull();
+});
+
+test("where Judy has every visit, putting another on it is for this visit alone, and says so", async () => {
+  const device = await open([JUDYS_EVERY]);
+  const me = fx.user({ id: "0c4d7a12-6e3b-4f58-9a27-1b8e5d3f6c40", name: "Theo Okafor" });
+  await device.sync([me, fx.member({ userId: me.id })]);
+  await userEvent.click(
+    await found(() => document.querySelector<HTMLElement>("[data-open-need=driver] [data-fill-need]")),
+  );
+  await userEvent.click(page.getByRole("option", { name: "Theo Okafor", exact: true }));
+  const dialog = await found(() => document.querySelector("dialog[open][data-need-scope=fill]"));
+  expect(dialog.textContent).toContain(fill(putting.held, { name: JUDY_NAME, role: roles.driver }));
+  expect(page.getByRole("button", { name: need.scope.every, exact: true }).query()).toBeNull();
+  await userEvent.click(page.getByRole("button", { name: need.scope.only, exact: true }));
+  await expect.poll(() => myDays(device, me.id)).toEqual(["2026-11-20"]);
+  expect(await standing(device)).not.toContain(me.id);
 });

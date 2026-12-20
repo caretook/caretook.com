@@ -8,6 +8,10 @@ import { errorText } from "../i18n/errorText";
 import { textOf } from "../i18n/text";
 import { discardWaiting, rewait } from "./uploadOutbox";
 
+/** Bring back a removed document, online, as `forUser`. Throws what the call threw. */
+export const restoreDocument = ({ id }: Pick<LocalDocument, "id">, forUser: string) =>
+  rpc.documents.restore({ id }, { context: { forUser } });
+
 /**
  * Remove a document at once (no confirm), online, as `forUser`, and record
  * the action ("Removed: DNR 2026") whose Undo restores it on the server. The
@@ -27,7 +31,7 @@ export async function removeDocument(
     toastData: { "data-document-removed": id },
     undo: async () => {
       try {
-        await rpc.documents.restore({ id }, context);
+        await restoreDocument({ id }, forUser);
         return { ok: true };
       } catch (e) {
         console.error(`Couldn't restore document ${id}`, e);
