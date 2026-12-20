@@ -14,6 +14,7 @@ export default {
     },
     held: {
       notAdded: "Se guardó, pero sin sus etiquetas.",
+      someNotAdded: "Se guardó, pero sin algunas de sus etiquetas.",
     },
     menu: {
       manage: "Administrar etiquetas",

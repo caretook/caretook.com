@@ -184,4 +184,11 @@ describe("the add-todo sheet from quick entry's Edit", () => {
     await expect.element(links().getByText(/^Old visit · /)).toBeInTheDocument();
     expect(field("dueOn")).toBe(DUE);
   });
+
+  test("a link's day that doesn't exist is no day: Time and Repeat are off, as with none", async () => {
+    await open(`${NEW}?dueOn=2027-02-31`);
+    await expect.element(dialog.getByRole("button", { name: /^Repeat: / })).toBeDisabled();
+    await expect.element(dialog.getByRole("combobox", { name: /hour/i })).toBeDisabled();
+    expect(field("dueOn")).toBe("");
+  });
 });

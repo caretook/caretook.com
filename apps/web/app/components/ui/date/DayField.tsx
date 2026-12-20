@@ -1,20 +1,11 @@
 import type { CalendarDate } from "@internationalized/date";
 import type { ReactNode } from "react";
 
-import { parseDate } from "@internationalized/date";
 import { useState } from "react";
 import { common } from "@caretook/data/i18n";
 import { useText } from "~/lib/i18n/useText";
 import { DateFieldFrame } from "./DateFieldFrame";
-
-/** No day for text that isn't one (a link's prefill can be anything). */
-const dayOf = (text: string | null | undefined) => {
-  try {
-    return text ? parseDate(text) : null;
-  } catch {
-    return null;
-  }
-};
+import { dayOf } from "./dayOf";
 
 /**
  * A calendar day in a form ("YYYY-MM-DD", or "" for none): `DateTimeField`'s

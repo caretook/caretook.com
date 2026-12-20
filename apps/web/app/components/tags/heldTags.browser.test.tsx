@@ -115,6 +115,20 @@ describe("tagging what a form has just saved", () => {
     );
   });
 
+  test("a refused new name doesn't keep the other tags off", async () => {
+    const device = await openWith();
+    const held = [{ name: "Refill" }, { name: "x".repeat(500) }, { id: URGENT.id }];
+    expect(await tagNewRecords(device.db, TEST_GROUP.id, "entry", [TWO.id], held)).toMatchObject({
+      ok: false,
+      some: true,
+    });
+    const links = await storedTags(device, "entry_id");
+    expect(links.filter((l) => l.startsWith(TWO.id)).sort()).toEqual([
+      `${TWO.id}: Refill`,
+      `${TWO.id}: Urgent`,
+    ]);
+  });
+
   test("a refusal adds no name", async () => {
     const device = await openWith("viewer");
     const result = await tagNewRecords(device.db, TEST_GROUP.id, "entry", [ONE.id], [{ name: "Refill" }]);
