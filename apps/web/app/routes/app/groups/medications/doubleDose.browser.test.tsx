@@ -20,6 +20,7 @@ import {
   SCHEDULE,
 } from "./medicationWorld";
 import { clockText } from "@caretook/data/domain";
+import { HELP_PAGES, HELP_SITE } from "~/lib/app-shell/helpSite";
 import { activeWords } from "~/lib/i18n/useWords";
 
 /** A stored time as the app writes it: the AM and PM or 24-hour clock of the language. */
@@ -251,7 +252,7 @@ describe("an as-needed gap", () => {
     device.query<DoseRow>(DOSES_SQL).then((rows) => rows.filter((d) => d.medicationId === IBUPROFEN.id));
   const PAGE = () => document.querySelector<HTMLElement>("main [data-medication-extra-doses]");
 
-  test("given an hour ago, Today says when the next dose is from; Log asks, cancel writes nothing, Log anyway writes one", async () => {
+  test("given an hour ago, Today says when the next dose is from; Log asks, cancel or its help link writes nothing, Log anyway writes one", async () => {
     const device = await openToday([IBUPROFEN, given(IBUPROFEN, -60)]);
     await expect.poll(() => nextLine(row(IBUPROFEN))).toBe(NEXT);
     expect(warnings(row(IBUPROFEN))).toEqual([]);
@@ -262,6 +263,23 @@ describe("an as-needed gap", () => {
     await userEvent.click(await found(() => dialogButton("Cancel")));
     await expect.poll(() => OPEN_DIALOG()).toBeNull();
     expect(await doses(device)).toHaveLength(1);
+
+    // The help link closes the warning and logs nothing; no tab opens in the test.
+    await userEvent.click(await found(log));
+    const help = await found(() =>
+      OPEN_DIALOG()?.querySelector<HTMLAnchorElement>('a[data-help-page="asNeeded"]'),
+    );
+    expect(help.href).toBe(`${HELP_SITE}${HELP_PAGES.asNeeded}`);
+    const stay = (event: MouseEvent) => event.preventDefault();
+    window.addEventListener("click", stay);
+    try {
+      await userEvent.click(help);
+    } finally {
+      window.removeEventListener("click", stay);
+    }
+    await expect.poll(() => OPEN_DIALOG()).toBeNull();
+    expect(await doses(device)).toHaveLength(1);
+
     await userEvent.click(await found(log));
     await userEvent.click(await found(() => dialogButton("Log anyway")));
     await expect.poll(() => doses(device).then((d) => d.length)).toBe(2);
