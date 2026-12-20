@@ -6,21 +6,22 @@ import { renderWithDevice } from "../../../../test/device";
 import { found, waitUntil } from "../../../../test/found";
 import { TEST_GROUP, TEST_RECIPIENT, TEST_USER } from "../../../../test/fixtures";
 import { PROBE } from "../../../../test/probe";
-import { signOutWarning } from "./useSignOut";
+import { signOutWarning } from "~/components/shell";
+import * as account from "../settings/account/route";
 
-// The account menu's Sign out (B-290): with nothing
+// Sign out (B-290), in the account menu and Settings > Account (B-3049): with nothing
 // waiting to upload it posts to /sign-out at once; with changes waiting it
 // asks first in a native dialog with the count. "Stay signed in" does
 // nothing, "Sign out anyway" posts. The wipe and the server's half are the
 // sign-out route's (session-end checks them end to end).
 
 const signOutRoute = () => {
-  const posts: string[] = [];
+  const posts: unknown[] = [];
   const route: DeviceRoute = {
     path: "/sign-out",
     module: {
-      clientAction: ({ request }: { request: Request }) => {
-        posts.push(request.method);
+      clientAction: async ({ request }: { request: Request }) => {
+        posts.push([request.method, (await request.formData()).get("userId")]);
         return null;
       },
       default: () => <p>Signed out</p>,
@@ -29,11 +30,29 @@ const signOutRoute = () => {
   return { route, posts };
 };
 
-const open = async (waiting: number) => {
+const POSTED = [["POST", TEST_USER.id]];
+
+const PLACES = [
+  {
+    place: "the account menu",
+    url: `/app/groups/${TEST_GROUP.id}/timeline`,
+    press: async () => {
+      await userEvent.click(page.getByRole("button", { name: `Account menu for ${TEST_USER.name}` }));
+      await userEvent.click(page.getByRole("menuitem", { name: "Sign out", exact: true }));
+    },
+  },
+  {
+    place: "Settings > Account",
+    url: "/app/settings/account",
+    press: () => userEvent.click(page.getByRole("button", { name: "Sign out", exact: true })),
+  },
+];
+
+const open = async (url: string, waiting: number) => {
   const signOut = signOutRoute();
   const device = await renderWithDevice({
-    route: [PROBE, signOut.route],
-    url: `/app/groups/${TEST_GROUP.id}/timeline`,
+    route: [PROBE, { path: "/app/settings/account", module: account }, signOut.route],
+    url,
     frame: true,
   });
   for (let i = 0; i < waiting; i++)
@@ -47,36 +66,31 @@ const open = async (waiting: number) => {
   return { device, posts: signOut.posts };
 };
 
-const pressSignOut = async () => {
-  await userEvent.click(page.getByRole("button", { name: `Account menu for ${TEST_USER.name}` }));
-  await userEvent.click(page.getByRole("menuitem", { name: "Sign out", exact: true }));
-};
-
 const dialog = () => document.querySelector("dialog");
 
-describe("Sign out", () => {
+describe.each(PLACES)("Sign out in $place", ({ url, press }) => {
   test("with nothing waiting: posts at once, no dialog", async () => {
-    const { posts } = await open(0);
-    await pressSignOut();
-    await expect.poll(() => posts).toEqual(["POST"]);
+    const { posts } = await open(url, 0);
+    await press();
+    await expect.poll(() => posts).toEqual(POSTED);
     expect(dialog()?.open ?? false).toBe(false);
   });
 
   test("with changes waiting: asks with the count; Stay signed in does nothing, Sign out anyway posts", async () => {
-    const { posts, device } = await open(2);
-    await pressSignOut();
+    const { posts, device } = await open(url, 2);
+    await press();
     const open_ = await found(() => document.querySelector("dialog[open]"));
     expect(open_.textContent).toContain(signOutWarning(2).title);
     expect(open_.textContent).toContain(signOutWarning(2).message);
     await userEvent.click(page.getByRole("button", { name: "Stay signed in" }));
     await waitUntil(() => !dialog()?.open);
     expect(posts).toEqual([]);
-    expect(device.location()).toBe(`/app/groups/${TEST_GROUP.id}/timeline`);
+    expect(device.location()).toBe(url);
     expect(await device.queued()).toHaveLength(2);
 
-    await pressSignOut();
+    await press();
     await found(() => document.querySelector("dialog[open]"));
     await userEvent.click(page.getByRole("button", { name: "Sign out anyway" }));
-    await expect.poll(() => posts).toEqual(["POST"]);
+    await expect.poll(() => posts).toEqual(POSTED);
   });
 });

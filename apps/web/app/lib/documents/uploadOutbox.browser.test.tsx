@@ -4,7 +4,7 @@ import type { KeptFilesRun } from "./keptFiles";
 
 import { GROUP_STORAGE_LIMIT } from "@caretook/data/domain";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { useSignOut } from "~/routes/app/layout/useSignOut";
+import { useSignOut } from "~/components/shell";
 import {
   documentHandlers,
   documentRows,

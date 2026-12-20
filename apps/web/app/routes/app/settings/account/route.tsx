@@ -2,8 +2,8 @@ import type { Route } from "./+types/route";
 
 import { accountSettings, consents, settings } from "@caretook/data/i18n";
 import { ExternalLink, LogOut } from "lucide-react";
-import { Form } from "react-router";
 import { StorageUsage } from "~/components/documents/StorageUsage";
+import { useSignOut } from "~/components/shell";
 import { SettingsCard, SettingsPage } from "~/components/settings";
 import { Button, LINK } from "~/components/ui";
 import { legalLinks } from "~/lib/auth/legalLinks";
@@ -19,7 +19,7 @@ import { PasswordCard } from "./PasswordCard";
 import { TwoFactorCard } from "./TwoFactorCard";
 
 // `/app/settings/account`: your avatar and name, the download of your data, your password, two-factor sign-in, your email
-// and changing it, Sign out (POST to /sign-out, as the account menu does), the legal pages, and deleting the account.
+// and changing it, Sign out (`useSignOut`, the account menu's own: it asks first when changes wait), the legal pages, and deleting the account.
 // Shared by web + native.
 
 export const meta = () => settingsMeta("account");
@@ -39,6 +39,7 @@ export default function AccountSettings({ loaderData }: Route.ComponentProps) {
   const t = useText(accountSettings);
   const ts = useText(settings);
   const tc = useText(consents);
+  const signOut = useSignOut(userId);
   return (
     // Another user is another page: nothing typed or loaded for the last one is left in it.
     <SettingsPage key={userId} title={ts("pages.account.label")}>
@@ -50,12 +51,10 @@ export default function AccountSettings({ loaderData }: Route.ComponentProps) {
       <TwoFactorCard userId={userId} enabled={twoFactorEnabled} />
       <EmailCard userId={userId} email={email} />
       <SettingsCard id="sign-out">
-        <Form method="post" action="/sign-out">
-          <input type="hidden" name="userId" value={userId} />
-          <Button type="submit" icon={LogOut}>
-            {t("signOut")}
-          </Button>
-        </Form>
+        <Button icon={LogOut} onClick={signOut.start}>
+          {t("signOut")}
+        </Button>
+        {signOut.dialog}
       </SettingsCard>
       <SettingsCard id="legal" title={t("legal.title")}>
         <ul className="space-y-2">
