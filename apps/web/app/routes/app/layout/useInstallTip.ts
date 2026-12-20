@@ -29,13 +29,12 @@ const keepDismissed = (userId: string) => {
   }
 };
 
-/** Where the tip shows: `/app`, a group's timeline, and a sheet over it. */
-const onTipPage = (path: string, groupId: string | undefined) => {
-  if (path === "/app") return true;
-  if (!groupId) return false;
-  const timeline = appUrls.timeline(groupId);
-  return path === timeline || path.startsWith(`${timeline}/`);
-};
+/**
+ * Where the tip shows: `/app` and a group's timeline, not a sheet over it, whose
+ * Cancel and Save it would cover (B-3092); it comes back once the sheet closes.
+ */
+const onTipPage = (path: string, groupId: string | undefined) =>
+  path === "/app" || (!!groupId && path === appUrls.timeline(groupId));
 
 /**
  * The install tip: a toast, with no time limit, one line that offers to put the app
@@ -43,7 +42,7 @@ const onTipPage = (path: string, groupId: string | undefined) => {
  * opens the browser's steps in a sheet and counts as seen), until it's dismissed for this sign-in or never wanted again. Only
  * its x and Show me how dismiss it, and opening the setup install page or the welcome while this device can install, which
  * says the same, or refusing the prompt its Install opened; closing because it no longer applies, or over a setup page,
- * doesn't. It shows only on `/app` and the group's timeline (a sheet over it too). It stays away while the browser's prompt is up, unanswered. Never is the account's (`installTip`).
+ * doesn't. It shows only on `/app` and the group's timeline (not a sheet over it). It stays away while the browser's prompt is up, unanswered. Never is the account's (`installTip`).
  * Returns whether the steps' sheet is open (opening another page closes it), and how to close it.
  */
 export function useInstallTip(userId: string) {

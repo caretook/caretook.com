@@ -2,7 +2,8 @@ import type { Route } from "./+types/route";
 import type { ActionResult } from "~/lib/core/api";
 import type { ProviderRow } from "~/lib/providers/providers.sync";
 
-import { providers as providersText } from "@caretook/data/i18n";
+import { Trash2 } from "lucide-react";
+import { providerParts, providers as providersText } from "@caretook/data/i18n";
 import { useEffect, useMemo } from "react";
 import { redirect, useFetcher } from "react-router";
 import { isPracticeType } from "@caretook/data/schema";
@@ -15,7 +16,7 @@ import { deleteProvider } from "~/lib/providers/deleteProvider";
 import { providerQuery, toProvider, updateProvider } from "~/lib/providers/providers.sync";
 import { readRows } from "~/lib/timeline/timeline.sync";
 import { QuickTags } from "~/components/tags";
-import { Message, Sheet } from "~/components/ui";
+import { Button, Message, Sheet } from "~/components/ui";
 import { ProviderForm } from "~/components/providers";
 import { issuesForRows, providerFromForm } from "~/lib/providers/providerFormData";
 import { useCloseProviderSheet, useProvidersOutlet } from "../providerSheet";
@@ -26,7 +27,8 @@ import { editProviderGuard } from "../providerSheetGuard";
 // practice that providers still name is refused, said in the sheet. A
 // viewer, and a provider that's missing, deleted or in another group, land
 // on the list. Its Tags row (`QuickTags`) sits under the form: each tap is its
-// own local write, never part of Save. A save offers Undo (`recordEdit`).
+// own local write, never part of Save. Delete comes last, under Tags, as on the
+// medication, entry and todo sheets. A save offers Undo (`recordEdit`).
 
 export async function clientLoader({ request, params, context }: Route.ClientLoaderArgs) {
   const group = getGroup(context);
@@ -76,6 +78,7 @@ export { shouldRevalidate } from "~/lib/core/revalidate";
 
 export default function EditProviderSheet({ loaderData }: Route.ComponentProps) {
   const t = useText(providersText);
+  const tForm = useText(providerParts);
   const { provider } = loaderData;
   const { providers } = useProvidersOutlet();
   const close = useCloseProviderSheet();
@@ -101,13 +104,7 @@ export default function EditProviderSheet({ loaderData }: Route.ComponentProps) 
         practices={practices}
         onDone={close}
         onCancel={close}
-        onDelete={() => void remover.submit({ intent: "remove" }, { method: "post" })}
       />
-      {refusal && (
-        <Message tone="error" data-provider-delete-refusal="">
-          {refusal}
-        </Message>
-      )}
       <div className="mt-4" data-provider-edit-tags="">
         <QuickTags
           look="row"
@@ -118,6 +115,22 @@ export default function EditProviderSheet({ loaderData }: Route.ComponentProps) 
           max={null}
         />
       </div>
+      {/* Its own row, away from Save, as a medication's. */}
+      <div className="border-base-300 mt-3 border-t pt-3">
+        <Button
+          variant="dangerQuiet"
+          size="sm"
+          icon={Trash2}
+          onClick={() => void remover.submit({ intent: "remove" }, { method: "post" })}
+        >
+          {tForm("form.delete")}
+        </Button>
+      </div>
+      {refusal && (
+        <Message tone="error" data-provider-delete-refusal="">
+          {refusal}
+        </Message>
+      )}
     </Sheet>
   );
 }

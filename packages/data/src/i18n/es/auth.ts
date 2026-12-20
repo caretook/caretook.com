@@ -161,7 +161,7 @@ export default {
     messages: {
       wrongPassword: "Ese correo y esa contraseña no coinciden con ninguna cuenta.",
       signInSent:
-        "Revisa tu correo. Si {{email}} tiene una cuenta de Caretook, le enviamos un enlace para iniciar sesión y un código de 6 dígitos. Toca el enlace o escribe el código aquí. Los dos sirven durante 5 minutos.",
+        "Revisa tu correo. Si {{email}} tiene una cuenta de Caretook, le enviamos un enlace para iniciar sesión y un código de 6 dígitos. Toca el enlace o escribe el código aquí. Los dos sirven durante 5 minutos. Si no llega, revisa tu carpeta de spam.",
       wrongCode: "Ese código no funcionó. Revísalo o envía uno nuevo.",
       twoFactorWrongCode:
         "Ese código no funcionó. Escribe el código que tu aplicación de autenticación muestra ahora.",
@@ -171,7 +171,7 @@ export default {
         "Demasiados códigos incorrectos. Inicia sesión de nuevo para volver a intentarlo.",
       linkExpired: "Ese enlace para iniciar sesión venció o ya se usó. Envíate uno nuevo.",
       resetSent:
-        "Revisa tu correo. Si {{email}} tiene una cuenta de Caretook, le enviamos un enlace para elegir una contraseña nueva. Sirve una sola vez, durante una hora.",
+        "Revisa tu correo. Si {{email}} tiene una cuenta de Caretook, le enviamos un enlace para elegir una contraseña nueva. Sirve una sola vez, durante una hora. Si no llega, revisa tu carpeta de spam.",
       resetExpired: "Este enlace venció o ya se usó. Pide uno nuevo.",
       passwordChanged:
         "Tu contraseña cambió y se cerró tu sesión en todos los demás lugares. Inicia sesión con la nueva.",
@@ -179,10 +179,10 @@ export default {
       passwordTooShort: "Usa al menos 12 caracteres.",
       passwordBreached: "Esta contraseña apareció en una filtración de datos. Elige otra.",
       verifySent:
-        "Si todavía hace falta confirmar {{email}}, le enviamos un enlace nuevo. Sirve durante una hora.",
+        "Si todavía hace falta confirmar {{email}}, le enviamos un enlace nuevo. Sirve durante una hora. Si no llega, revisa tu carpeta de spam.",
       verifyExpired: "Este enlace venció o ya se usó. Envíate uno nuevo.",
       emailChangeApproved:
-        "Aprobaste el cambio. Enviamos un enlace a tu nueva dirección: ábrelo para terminar. Sirve durante una hora.",
+        "Aprobaste el cambio. Enviamos un enlace a tu nueva dirección: ábrelo para terminar. Sirve durante una hora. Si no llega, revisa tu carpeta de spam.",
       emailChanged: "Tu correo cambió. Ahora es {{email}}.",
       emailChangeExpired:
         "Este enlace venció o ya se usó. Puedes empezar el cambio de nuevo en la configuración de tu cuenta.",

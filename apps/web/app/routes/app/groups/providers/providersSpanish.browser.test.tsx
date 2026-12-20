@@ -5,7 +5,7 @@ import { found } from "../../../../../test/found";
 import { fx } from "../../../../../test/fixtures";
 import { applyLanguage } from "~/lib/i18n/language";
 import { practiceHasProvidersRefusal } from "~/lib/providers/providers.sync";
-import { FORM, PROVIDER_ROUTES, PROVIDERS_URL, providerUrl, SEARCH } from "./providerWorld";
+import { FORM, formButton, PROVIDER_ROUTES, PROVIDERS_URL, providerUrl, SEARCH } from "./providerWorld";
 
 // The provider screens in Spanish: the empty states and hints (the directory's
 // follow a live switch), the search box's placeholder, and a delete
@@ -78,8 +78,9 @@ test("the form's types are two columns on a phone, with no word cut off", async 
 
 test("a practice still in use: Delete is refused in the sheet, in Spanish", async () => {
   await open(`${PROVIDERS_URL}/${CLINIC.id}/edit`);
-  const form = await found(() => FORM());
-  [...form.querySelectorAll("button")].find((b) => b.textContent.includes("Eliminar profesional"))?.click();
+  await found(() => FORM());
+  // Delete sits under the sheet's Tags, outside the form (B-3095).
+  (await found(() => formButton("Eliminar profesional"))).click();
   const refusal = () =>
     document.querySelector("[role=dialog] [data-provider-delete-refusal]")?.textContent ?? "";
   await expect.poll(refusal).toMatch(/consultorio/);

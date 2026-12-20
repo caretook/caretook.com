@@ -51,7 +51,7 @@ export const accountSettings = defineNamespace("accountSettings", {
     current: "Current email",
     new: "New email",
     asked:
-      "Check the inbox of your current email for a link to approve the change. We'll then send one to the new address to finish.",
+      "Check the inbox of your current email for a link to approve the change. We'll then send one to the new address to finish. If it doesn't come, check your spam folder.",
     same: "That's already your email.",
     required: "Enter your new email address.",
   },

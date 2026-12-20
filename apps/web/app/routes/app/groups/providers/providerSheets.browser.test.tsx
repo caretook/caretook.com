@@ -9,6 +9,7 @@ import { afterEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { openTestDatabase, queuedWrites, syncDown } from "../../../../../test/database";
 import { found, waitUntil } from "../../../../../test/found";
+import { offered } from "../../../../../test/locators";
 import {
   createAndLinkProvider,
   createProvider,
@@ -302,7 +303,12 @@ describe("adding a provider", () => {
     {
       await openAdd();
       const label = await found(() => field<HTMLInputElement>("phoneLabel"));
-      expect([...(label.list?.options ?? [])].map((o) => o.value)).toEqual(PHONE_LABELS);
+      // Our combo box, open on focus with every usual kind; "cell" finds Mobile (B-3076).
+      await userEvent.click(label);
+      await expect.poll(offered).toEqual(PHONE_LABELS);
+      await userEvent.type(label, "cell");
+      await expect.poll(offered).toEqual(["Mobile"]);
+      await userEvent.keyboard("{Escape}");
 
       await fill("name", "Dr. Lena Ortiz");
       await fill("phoneLabel", "nurse line");
@@ -517,7 +523,7 @@ describe("the form on one page", () => {
     return seen;
   };
 
-  test("Tab moves through every field in order, ending with Primary and Past, and Delete isn't beside Save", async () => {
+  test("Tab moves through every field in order, ending with Primary and Past; Delete isn't beside Save and comes after Tags (B-3095)", async () => {
     await openKim();
     expect(await tabOrder()).toEqual([
       "type",
@@ -535,6 +541,8 @@ describe("the form on one page", () => {
     const remove = formButton("Delete provider")!;
     expect(document.activeElement).toBe(remove);
     expect(submit().element().parentElement?.contains(remove)).toBe(false);
+    const tags = document.querySelector("[role=dialog] [data-provider-edit-tags]")!;
+    expect(tags.compareDocumentPosition(remove) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   test("a refused email saves nothing and takes focus", async () => {

@@ -78,6 +78,8 @@ const openTyped = async (which: (typeof SHEETS)[number], options: Parameters<typ
   // The emergency sheet's contact fields are folded under its line until its pencil is pressed.
   if (sheet === "emergency") await userEvent.click(getByCss("[role=dialog] [data-edit-contact]").first());
   await userEvent.fill(typedIn(), TYPED);
+  // Out of the field: a phone label's suggestions close.
+  await userEvent.tab();
   expect(device.location()).toBe(sheetUrl(sheet));
   return { device, learn };
 };
