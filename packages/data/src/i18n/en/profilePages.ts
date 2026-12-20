@@ -26,6 +26,8 @@ export const profilePages = defineNamespace("profilePages", {
   edit: {
     profile: "Edit profile",
     location: "Edit location",
+    note: "Edit note for helpers",
+    routine: "Edit daily routine",
     contact: "Edit contact",
     insurance: "Edit insurance",
     emergency: "Edit emergency contacts",
@@ -57,7 +59,6 @@ export const profilePages = defineNamespace("profilePages", {
     preferredNameHelp: "What everyone calls them. Shown in place of the name.",
     birthday: "Birthday",
     notSet: "Not set",
-    note: "Note for helpers",
     noteHelp: "What anyone helping should know, such as “hard of hearing on the left; uses a walker”.",
   },
   vitals: {

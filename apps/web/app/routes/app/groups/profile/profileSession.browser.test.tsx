@@ -1,4 +1,5 @@
 import type { Locator } from "vitest/browser";
+import type { ProfileSheet } from "~/lib/profiles/urls";
 
 import { common } from "@caretook/data/i18n";
 import { describe, expect, test } from "vitest";
@@ -21,7 +22,7 @@ const field = (selector: string) => getByCss(`[role=dialog] ${selector}`);
 
 /** Each sheet: the call its save starts with, and a field with what's typed in it. */
 const SHEETS: {
-  sheet: "basics" | "contact" | "insurance" | "emergency";
+  sheet: ProfileSheet;
   call: string;
   typedIn: () => Locator;
   /** The one sheet that runs every way `failedProfileSave` answers. */
@@ -33,6 +34,8 @@ const SHEETS: {
     typedIn: () => field('[name="preferredName"]'),
     every: true,
   },
+  { sheet: "note", call: "careGroup.updateRecipient", typedIn: () => field('[name="notes"]') },
+  { sheet: "routine", call: "careGroup.updateRecipient", typedIn: () => field('[name="likes"]') },
   {
     sheet: "contact",
     call: "careGroup.updateRecipientDetails",
@@ -49,7 +52,7 @@ const SHEETS: {
     typedIn: () => field('[data-outside-field="name"]').first(),
   },
 ];
-const EMERGENCY = SHEETS[3]!;
+const EMERGENCY = SHEETS.at(-1)!;
 const TYPED = "Typed by the first person";
 
 const alert = () => page.getByRole("dialog").getByRole("alert");

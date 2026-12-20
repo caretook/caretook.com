@@ -28,6 +28,8 @@ export default {
     edit: {
       profile: "Editar perfil",
       location: "Editar ubicación",
+      note: "Editar nota para ayudantes",
+      routine: "Editar rutina diaria",
       contact: "Editar contacto",
       insurance: "Editar seguro",
       emergency: "Editar contactos de emergencia",
@@ -59,7 +61,6 @@ export default {
       preferredNameHelp: "Cómo le dicen todos. Se muestra en lugar del nombre.",
       birthday: "Fecha de nacimiento",
       notSet: "Sin definir",
-      note: "Nota para ayudantes",
       noteHelp: "Lo que debería saber quien ayude, por ejemplo “oye poco del lado izquierdo; usa andador”.",
     },
     vitals: {

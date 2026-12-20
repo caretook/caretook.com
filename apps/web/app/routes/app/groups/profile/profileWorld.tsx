@@ -1,6 +1,7 @@
 import type { GroupFileAudiences } from "@caretook/data/domain";
 import type { Device, DeviceOptions, DeviceRoute } from "../../../../../test/device";
 import type { Fixtures, GroupRole } from "../../../../../test/fixtures";
+import type { ProfileSheet } from "~/lib/profiles/urls";
 
 import { isWriterRole } from "@caretook/data/permissions";
 import * as timeline from "~/routes/app/groups/timeline/route";
@@ -16,7 +17,9 @@ import * as emergency from "./emergency/route";
 import * as insurance from "./insurance/route";
 import * as location from "./location/route";
 import * as print from "./print/route";
+import * as note from "./note/route";
 import * as profile from "./route";
+import * as routine from "./routine/route";
 import { apiCalls } from "../../../../../test/api";
 import { renderWithDevice } from "../../../../../test/device";
 import {
@@ -48,8 +51,7 @@ import {
 
 const GROUP = TEST_GROUP.id;
 export const PROFILE_URL = `/app/groups/${GROUP}/profile`;
-export const sheetUrl = (sheet: "basics" | "location" | "contact" | "insurance" | "emergency") =>
-  `${PROFILE_URL}/${sheet}`;
+export const sheetUrl = (sheet: ProfileSheet) => `${PROFILE_URL}/${sheet}`;
 export const PRINT_URL = `${PROFILE_URL}/print`;
 export const TIMELINE_URL = `/app/groups/${GROUP}/timeline`;
 
@@ -62,6 +64,8 @@ export const PROFILE_ROUTES: DeviceRoute[] = [
     children: [
       { path: `${P}/basics`, module: basics },
       { path: `${P}/location`, module: location },
+      { path: `${P}/note`, module: note },
+      { path: `${P}/routine`, module: routine },
       { path: `${P}/contact`, module: contact },
       { path: `${P}/insurance`, module: insurance },
       { path: `${P}/emergency`, module: emergency },

@@ -1,7 +1,15 @@
 import { groupHome, segment } from "../core/urls";
 
 /** The recipient's profile's edit sheets, in the order the page shows them (`…/profile/<sheet>`). */
-export const PROFILE_SHEETS = ["basics", "location", "contact", "insurance", "emergency"] as const;
+export const PROFILE_SHEETS = [
+  "basics",
+  "location",
+  "note",
+  "routine",
+  "contact",
+  "insurance",
+  "emergency",
+] as const;
 export type ProfileSheet = (typeof PROFILE_SHEETS)[number];
 const isProfileSheet = (sheet: unknown): sheet is ProfileSheet =>
   (PROFILE_SHEETS as readonly unknown[]).includes(sheet);

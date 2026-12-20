@@ -41,7 +41,7 @@ import { canEditRecipient, canManageEmergencyContacts, canReadRecipient } from "
 // every member, in bands (`Page bands`: the header, then each part a
 // `Section`). Read from the device's copy (live, so it works offline and
 // follows other members' edits). Writers edit it in sheets over the page
-// (`profile/basics`, `profile/location`, `profile/contact`, `profile/insurance`), online only.
+// (`PROFILE_SHEETS`, and one per insurance plan), online only.
 // Writers also see the street and ZIP in Location, the recipient's Contact and Insurance and the
 // emergency list (owners and admins edit it in `profile/emergency`).
 // Allergies and conditions are written on the device, so they work offline.
@@ -132,6 +132,7 @@ export default function Profile({ loaderData, params }: Route.ComponentProps) {
   const details = useRecipientDetails(params.groupId, loaderData.detailsRows);
   // Live: a member demoted to viewer loses the writers' sections as the role syncs.
   const readsDetails = canReadRecipient(group.role, "details");
+  const editsBasics = canEditRecipient(group.role, "basics");
   const editsDetails = canEditRecipient(group.role, "details");
   const membersQuery = useMemo(() => memberDetailsQuery(params.groupId), [params.groupId]);
   const members = useLiveQuery<MemberDetailRow>(membersQuery.sql, membersQuery.params, loaderData.memberRows);
@@ -166,8 +167,8 @@ export default function Profile({ loaderData, params }: Route.ComponentProps) {
             role={group.role}
             canWrite={group.canWrite}
           />
-          <NoteSection profile={profile} canEdit={group.canWrite} />
-          <RoutineSection profile={profile} canEdit={group.canWrite} />
+          <NoteSection profile={profile} canEdit={editsBasics} />
+          <RoutineSection profile={profile} canEdit={editsBasics} />
           {averages && <VitalAveragesSection rows={averages} />}
           {readsDetails ? (
             <>

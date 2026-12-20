@@ -109,8 +109,8 @@ describe("the page by role", () => {
     expect(sections()).toEqual(WRITER_SECTIONS);
     expect(editLink("[data-edit-basics]")?.getAttribute("href")).toBe(sheetUrl("basics"));
     expect(printMenu()?.getAttribute("aria-label")).toBe("Print");
-    for (const id of ["contact", "insurance", "emergency"])
-      expect(editLink(`[data-edit-sheet="${id}"]`)?.getAttribute("href")).toBe(sheetUrl(id as "contact"));
+    for (const id of ["note", "routine", "contact", "insurance", "emergency"] as const)
+      expect(editLink(`[data-edit-sheet="${id}"]`)?.getAttribute("href")).toBe(sheetUrl(id));
     await expect.element(getByCss("main [data-viewer-more]")).not.toBeInTheDocument();
     // Contact calls, texts and emails; Insurance shows each plan by rank with a call.
     await expect
@@ -149,7 +149,7 @@ describe("the page by role", () => {
     expect(sections()).toEqual(["basics", "location", "allergies", "conditions", "note"]);
     expect(basicsLines().codeStatus).toBe("DNR");
     await expect.element(getByCss("main [data-note]")).toHaveTextContent(JUNE.notes);
-    await expect.element(getByCss("main [data-edit-basics]")).not.toBeInTheDocument();
+    expect(document.querySelector("main [data-edit-basics], main [data-edit-sheet]")).toBeNull();
     expect(printMenu()).not.toBeNull();
     await expect.element(getByCss("main [data-viewer-more]")).toBeInTheDocument();
     expect(await detailsRows(device)).toBe(0);
@@ -157,6 +157,8 @@ describe("the page by role", () => {
 
   const guarded: [GroupRole, string][] = [
     ["viewer", sheetUrl("basics")],
+    ["viewer", sheetUrl("note")],
+    ["viewer", sheetUrl("routine")],
     ["viewer", sheetUrl("contact")],
     ["viewer", sheetUrl("insurance")],
     ["viewer", sheetUrl("emergency")],
@@ -270,7 +272,7 @@ describe("offline", () => {
     expect(contactLinks().length).toBeGreaterThan(0);
     for (const sel of [
       "[data-edit-basics]",
-      ...["contact", "insurance", "emergency"].map((s) => `[data-edit-sheet="${s}"]`),
+      ...["note", "routine", "contact", "insurance", "emergency"].map((s) => `[data-edit-sheet="${s}"]`),
     ]) {
       const button = await found(() => editDisabled(sel), { message: sel });
       expect(editLink(sel), sel).toBeNull();
@@ -285,7 +287,7 @@ describe("offline", () => {
 
     device.connect(true);
     await expect.poll(() => !!editLink("[data-edit-basics]")).toBe(true);
-    for (const s of ["contact", "insurance", "emergency"])
+    for (const s of ["note", "routine", "contact", "insurance", "emergency"])
       expect(editLink(`[data-edit-sheet="${s}"]`), s).not.toBeNull();
     await expect.element(getByCss("main [data-needs-connection]")).not.toBeInTheDocument();
   });
@@ -319,7 +321,6 @@ describe("the Basics sheet", () => {
     await expect.element(field("bloodType")).toHaveValue("A+");
     await expect.element(field("primaryLanguage")).toHaveValue("English");
     await expect.element(field("pronouns")).toHaveValue("she/her");
-    await expect.element(field("notes")).toHaveValue(JUNE.notes);
     const help = ((await field("preferredName").findElement()).getAttribute("aria-describedby") ?? "")
       .split(" ")
       .map((id) => document.getElementById(id)?.textContent?.trim())
@@ -393,7 +394,6 @@ describe("the Basics sheet", () => {
     await userEvent.selectOptions(page.getByRole("combobox", { name: "Blood type" }), "A-");
     await userEvent.fill(page.getByRole("textbox", { name: "Primary language" }), "Spanish");
     await userEvent.fill(page.getByRole("textbox", { name: "Pronouns" }), "they/them");
-    await userEvent.fill(page.getByRole("textbox", { name: "Note for helpers" }), "Uses a walker indoors.");
     await userEvent.click(page.getByRole("button", { name: "Save" }));
 
     await expect.poll(device.location).toBe(PROFILE_URL);
@@ -406,7 +406,7 @@ describe("the Basics sheet", () => {
       pronouns: "they/them",
     });
     expect(basicsLines().bloodType).toMatch(/^A−/);
-    await expect.element(getByCss("main [data-note]")).toHaveTextContent("Uses a walker indoors.");
+    await expect.element(getByCss("main [data-note]")).toHaveTextContent(JUNE.notes);
     expect(device.calls.of("careGroup.updateRecipient")).toEqual([
       {
         groupId: TEST_GROUP.id,
@@ -417,8 +417,24 @@ describe("the Basics sheet", () => {
         bloodType: "A-",
         primaryLanguage: "Spanish",
         pronouns: "they/them",
-        notes: "Uses a walker indoors.",
       },
+    ]);
+  });
+});
+
+describe("the Note for helpers sheet", () => {
+  test("starts from the saved note; a save sends the note alone, and the page shows it", async () => {
+    const device = await openProfile({ role: "caretaker" });
+    await userEvent.click(page.getByRole("link", { name: "Edit note for helpers" }));
+    await expect.poll(device.location).toBe(sheetUrl("note"));
+    const note = page.getByRole("textbox", { name: "Note for helpers" });
+    await expect.element(note).toHaveValue(JUNE.notes);
+    await userEvent.fill(note, "Uses a walker indoors.");
+    await userEvent.click(page.getByRole("button", { name: "Save" }));
+    await expect.poll(device.location).toBe(PROFILE_URL);
+    await expect.element(getByCss("main [data-note]")).toHaveTextContent("Uses a walker indoors.");
+    expect(device.calls.of("careGroup.updateRecipient")).toEqual([
+      { groupId: TEST_GROUP.id, notes: "Uses a walker indoors." },
     ]);
   });
 });

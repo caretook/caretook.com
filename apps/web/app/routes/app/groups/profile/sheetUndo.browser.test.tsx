@@ -7,7 +7,7 @@ import { getByCss } from "../../../../../test/locators";
 import { DETAILS, JUNE, NORA_ID, openProfile, PROFILE_URL, rowsFor, SAM, sheetUrl } from "./profileWorld";
 
 // The shared edit Undo (`recordEdit`) on the recipient's online sheets
-// (Basics, Contact, Insurance, Emergency contacts): a save shows "Saved:
+// (Basics, Note, Daily routine, Contact, Insurance, Emergency contacts): a save shows "Saved:
 // <her name>" with Undo, listed in Recent actions, and Undo sends back only
 // the fields that save changed, at their old values, through the sheet's own
 // save. A sheet's stored values and what its form sends back differ in shape
@@ -60,7 +60,7 @@ const openSheet = async (link: string, sheetName: string) => {
 afterEach(() => clearRecentActions());
 
 describe("Undo after a profile sheet's save", () => {
-  test("a save that changes nothing records nothing, and Undo puts back only what the save changed: Basics' fields; Contact's old email, leaving the phones; Insurance's removed plan; Emergency contacts' order and primary contact, leaving the outside contacts", async () => {
+  test("a save that changes nothing records nothing, and Undo puts back only what the save changed: Basics' fields; the note; the routine; Contact's old email, leaving the phones; Insurance's removed plan; Emergency contacts' order and primary contact, leaving the outside contacts", async () => {
     const device = await openProfile({ url: sheetUrl("basics") });
     await saveUnchangedThenReopen(device, "Edit profile", "Edit profile");
     await userEvent.fill(page.getByRole("textbox", { name: "Pronouns" }), "they/them");
@@ -73,6 +73,21 @@ describe("Undo after a profile sheet's save", () => {
     await expect.poll(() => device.server.recipient).toMatchObject(JUNE);
     await expect.poll(() => local(device, "SELECT pronouns FROM care_recipient")).toBe(JUNE.pronouns);
     expect(labels()).toEqual([]);
+
+    // The note and the daily routine, each from its own sheet.
+    for (const [link, name, box, stored, column] of [
+      ["Edit note for helpers", "Note for helpers", "Note for helpers", { notes: JUNE.notes }, "notes"],
+      ["Edit daily routine", "Daily routine", "Likes", { likes: null }, "likes"],
+    ] as const) {
+      await openSheet(link, name);
+      await saveUnchangedThenReopen(device, link, name);
+      await userEvent.fill(page.getByRole("textbox", { name: box, exact: true }), "Peppermint tea.");
+      const undone = await saveAndUndo(device);
+      await expect.poll(() => undone().map((c) => c.input)).toEqual([{ groupId: TEST_GROUP.id, ...stored }]);
+      await expect
+        .poll(() => local(device, `SELECT ${column} FROM care_recipient`))
+        .toBe(Object.values(stored)[0]);
+    }
 
     // Contact.
     {

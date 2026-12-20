@@ -12,7 +12,7 @@ import { buttonClass } from "~/components/ui/buttonClass";
 describe("routine band", () => {
   // The profile's "Daily routine" band: each filled field under its label in
   // the fixed order (meals, mobility, sleep, likes, dislikes), text kept with
-  // its line breaks, blanks left out, no edit control of its own. Empty, a
+  // its line breaks, blanks left out, Edit for writers. Empty, a
   // viewer sees no band and a writer the line saying what to add. It reads the
   // device's copy, so it shows offline too. The routine fields arrive the way
   // sync brings them: a recipient row with the fields set.
@@ -68,7 +68,7 @@ describe("routine band", () => {
 });
 
 describe("routine edit", () => {
-  // The daily routine in the Basics sheet: its fields start from the device's
+  // The daily routine's own sheet: its fields start from the device's
   // copy, a save sends the routine fields that changed (an emptied one as null)
   // and the sheet reopens with them, one another member changed while it was open
   // and left alone isn't sent, and text over a field's limit is refused
@@ -92,19 +92,16 @@ describe("routine edit", () => {
   };
 
   const openSheet = async () => {
-    await userEvent.click(page.getByRole("link", { name: "Edit profile" }));
-    await expect.element(page.getByRole("dialog", { name: "Edit profile" })).toBeVisible();
+    await userEvent.click(page.getByRole("link", { name: "Edit daily routine" }));
+    await expect.element(page.getByRole("dialog", { name: "Daily routine" })).toBeVisible();
   };
 
-  describe("the daily routine in the Basics sheet", () => {
+  describe("the daily routine's sheet", () => {
     test("text over a field's limit shows its error, takes focus, and saves nothing; a caretaker then fills meals and clears likes; only those are sent, and the sheet reopens with them", async () => {
       const device = await openWithRoutine();
       await openSheet();
-      await expect
-        .element(getByCss("[role=dialog] [data-routine-fields] legend"))
-        .toHaveTextContent("Daily routine");
-      const labels = [...document.querySelectorAll("[role=dialog] [data-routine-fields] textarea")].map(
-        (el) => document.querySelector(`label[for="${el.id}"]`)?.textContent?.trim(),
+      const labels = [...document.querySelectorAll("[role=dialog] [data-routine-form] textarea")].map((el) =>
+        document.querySelector(`label[for="${el.id}"]`)?.textContent?.trim(),
       );
       expect(labels).toEqual(["Meals", "Mobility", "Sleep", "Likes", "Dislikes"]);
       await expect.element(textbox("Likes")).toHaveValue(LIKES);
@@ -128,14 +125,12 @@ describe("routine edit", () => {
 
       const [sent] = device.calls.of("careGroup.updateRecipient") as Record<string, unknown>[];
       expect(device.calls.of("careGroup.updateRecipient")).toHaveLength(1);
-      expect(sent).toMatchObject({ groupId: TEST_GROUP.id, routineMeals: MEALS, likes: null });
-      for (const unchanged of ["routineMobility", "routineSleep", "dislikes"])
-        expect(sent).not.toHaveProperty(unchanged);
+      expect(sent).toEqual({ groupId: TEST_GROUP.id, routineMeals: MEALS, likes: null });
       expect(device.server.recipient).toMatchObject({ routineMeals: MEALS, likes: null, dislikes: DISLIKES });
 
       await device.settle();
       await openSheet();
-      await expect.poll(device.location).toBe(sheetUrl("basics"));
+      await expect.poll(device.location).toBe(sheetUrl("routine"));
       await expect.element(textbox("Meals")).toHaveValue(MEALS);
       await expect.element(textbox("Likes")).toHaveValue("");
       await expect.element(textbox("Dislikes")).toHaveValue(DISLIKES);
@@ -181,6 +176,8 @@ describe("profile bands", () => {
   const BAND_ACTIONS = [
     "[data-edit-basics]",
     "[data-edit-sheet=location]",
+    "[data-edit-sheet=note]",
+    "[data-edit-sheet=routine]",
     "[data-edit-sheet=contact]",
     "[data-edit-sheet=insurance]",
     "[data-edit-sheet=emergency]",
