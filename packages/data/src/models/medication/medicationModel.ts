@@ -34,6 +34,29 @@ export const { get, getById, list, create, update, remove, restoreOwnDelete, loc
   });
 
 /**
+ * The group's lock for the medications its doses name, held to the end of
+ * `tx`. A dose names its medication inside `details`, so no foreign key or row
+ * lock orders a dose's write and the medication's delete: a dose takes this
+ * shared before it reads the medication, and a delete (an import's undo too)
+ * takes it exclusive before it looks at what it removes. So a delete sees
+ * every dose written before it, a dose sees every delete before it, and doses
+ * never wait for each other. Taken before any record's row lock.
+ */
+export const lockForDoses = (groupId: string, mode: "shared" | "exclusive", tx: Tx) => {
+  const key = `dose_medications:${groupId.toLowerCase()}`;
+  return dbMayFail(
+    () =>
+      tx.execute(
+        mode === "shared"
+          ? sql`SELECT pg_advisory_xact_lock_shared(hashtextextended(${key}, 0))`
+          : sql`SELECT pg_advisory_xact_lock(hashtextextended(${key}, 0))`,
+      ),
+    "baseModel:update",
+    { schemaName },
+  );
+};
+
+/**
  * How far back a device's add time may date a medication: a device keeps
  * unsent changes about 30 days (the web app's `KEPT_COPY_LIMIT_MS`), so an
  * add time older than that is a wrong clock, not a late upload.

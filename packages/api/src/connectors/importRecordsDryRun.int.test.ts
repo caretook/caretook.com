@@ -240,6 +240,33 @@ describe("import_records: a trial", { timeout: 30_000 }, () => {
     expect(await w.counts()).toEqual(before);
   });
 
+  it("refuses a practice or pharmacy at a practice not imported yet as the import does once it is", async () => {
+    const at = { practiceExternalId: "later" };
+    const records = [
+      provider("practice", "Vale Clinic", { type: "practice", ...at }),
+      provider("pharmacy", "Corner Pharmacy", { type: "pharmacy", ...at }),
+      provider("clinician", "Dr. Juniper Vale", at),
+      provider("both", "Hill Clinic", { type: "practice", website: "nonsense", ...at }),
+      provider("website", "Dr. Wren Example", { website: "nonsense", ...at }),
+    ];
+    const before = await w.counts();
+    const trial = await w.trial(records);
+    expect(await w.counts()).toEqual(before);
+    expect(trial.answers.map((a) => [a.externalId, a.outcome])).toEqual([
+      ["practice", "refused"],
+      ["pharmacy", "refused"],
+      ["clinician", "notImportedYet"],
+      ["both", "refused"],
+      ["website", "refused"],
+    ]);
+
+    await w.importRecords([provider("later", "Lake Practice", { type: "practice" })]);
+    const real = await w.importRecords(records);
+    const refused = (answers: Answer[]) => answers.filter((a) => a.externalId !== "clinician");
+    expect(refused(trial.answers)).toEqual(refused(real.answers));
+    expect(real.answers.map((a) => a.outcome)).toEqual(["refused", "refused", "added", "refused", "refused"]);
+  });
+
   it("gives a repeat within the call no id, and one of a stored record its id", async () => {
     const {
       answers: [stored],

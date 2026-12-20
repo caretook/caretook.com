@@ -16,6 +16,7 @@ import {
   connectorImportKeyModel,
   connectorImportModel,
   connectorImportUseModel,
+  medicationModel,
   providerModel,
 } from "../models";
 import * as carePeriodService from "./carePeriodService";
@@ -181,6 +182,12 @@ const tryUndo = (ctx: ServiceContext, groupId: string, importId: string): Promis
     const idsOf = (kind: ConnectorImportKind) => keys.filter((k) => k.kind === kind).map((k) => k.recordId);
     const txCtx = { authUser: ctx.authUser, tx };
     const outcomes = new Map<string, Outcome>();
+
+    // Before any record, and so before any row lock: a dose being written now is then seen to need its medication.
+    if (idsOf("medication").length) {
+      const locked = await medicationModel.lockForDoses(groupId, "exclusive", tx);
+      if (isError(locked)) return locked;
+    }
 
     // Before any record: their list is under the members' locks, which other writes take first.
     const contacts = keys
