@@ -17,6 +17,11 @@
     ]
   },
   "byPath": [
+    {
+      "match": "(^|/)(\\.prettierrc(\\.[^/]+)?|prettier\\.config\\.[^/]+|\\.prettierignore)$",
+      "tier": "static",
+      "why": "the Prettier config (only the format check reads it)"
+    },
     { "match": "^apps/", "tier": "components", "why": "app code" },
     { "match": "^packages/", "tier": "integration", "why": "server code" },
     {

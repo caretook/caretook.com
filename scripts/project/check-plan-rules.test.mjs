@@ -55,4 +55,8 @@ describe("check-plan-rules.json", () => {
     for (const manifest of ["package.json", "apps/web/package.json", "packages/data/package.json"])
       expect(propose(manifest), manifest).toBe("full");
   });
+
+  it("gives the Prettier config the static tier, the suite to no formatting change (B-3048)", () => {
+    for (const file of [".prettierignore", ".prettierrc.json"]) expect(propose(file), file).toBe("static");
+  });
 });
