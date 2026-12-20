@@ -303,8 +303,52 @@ const isSynced = () => {
   return !!status?.connected && !!status.hasSynced;
 };
 
+/**
+ * Puts the page to sleep as a phone does: hidden, its script still, its locks kept. Run it with a
+ * debugger attached; it goes on once resumed, still hidden. (Headless Chromium calls every page
+ * visible, so `Page.setWebLifecycleState` can't freeze it, and one awake and visible syncs again.)
+ *
+ * The page stops itself, in the very step its last database transaction ends: only its own script
+ * starts one, so none is open while it sleeps. Left out: a page that sleeps inside a transaction
+ * keeps PowerSync's lock on the file, and then no page can read (B-3064).
+ */
+const sleepBetweenTransactions = async () => {
+  const { database } = window.caretookSync.powersync;
+  let open = 0;
+  let ready = false;
+  const sleepIfNoneOpen = () => {
+    if (!ready || open > 0) return;
+    ready = false;
+    delete database.readLock;
+    delete database.writeLock;
+    Object.defineProperty(document, "visibilityState", { get: () => "hidden" });
+    // eslint-disable-next-line no-debugger -- this is the sleep
+    debugger;
+    document.dispatchEvent(new Event("visibilitychange"));
+  };
+  for (const name of ["readLock", "writeLock"]) {
+    const lock = database[name].bind(database);
+    database[name] = async (...args) => {
+      open += 1;
+      try {
+        return await lock(...args);
+      } finally {
+        open -= 1;
+        sleepIfNoneOpen();
+      }
+    };
+  }
+  // Those asked for before the count began come first.
+  await database.readLock(async () => {});
+  ready = true;
+  sleepIfNoneOpen();
+};
+
+const canRead = () => window.caretookSync.powersync.get("SELECT 1");
+
 test("the page in front takes the sync over from a sleeping one", async ({ device }) => {
   const tag = `FP${Date.now().toString(36)}`;
+  const laterTag = `FR${Date.now().toString(36)}`;
   const laptop = await device("laptop");
   await signIn(laptop.page, "member@example.com");
   const phone = await device("phone", IPHONE);
@@ -322,11 +366,17 @@ test("the page in front takes the sync over from a sleeping one", async ({ devic
   first.on("request", (request) => {
     if (request.url().includes("/rpc/sync/upload")) uploadsOfFirst.push(request.url());
   });
+  const streamsOfFront = [];
+  front.on("request", (request) => {
+    if (request.url().includes("/sync/stream")) streamsOfFront.push(request.url());
+  });
   const cdp = await context.newCDPSession(first);
-  // Asleep: its script stands still, its locks stay. (`Page.setWebLifecycleState` freezes
-  // only a hidden page, and headless Chromium calls every page visible.)
+  const asleep = new Promise((resolve) => cdp.once("Debugger.paused", resolve));
   await cdp.send("Debugger.enable");
-  await cdp.send("Debugger.pause");
+  const awake = first.evaluate(sleepBetweenTransactions);
+  await asleep;
+  await waitFor(front, canRead, { message: "the sleeping page leaves the database free" });
+  expect(await front.evaluate(holdsStream), "the sleeping page keeps the sync").toBe(false);
   try {
     await makeGroup(laptop.page, tag);
     await test.step("a group made on another device shows on the page in front, with no reload", async () => {
@@ -352,8 +402,10 @@ test("the page in front takes the sync over from a sleeping one", async ({ devic
     };
     await test.step("a change made on the page in front reaches the server", () =>
       changeReachesServer(`${tag} one`));
+    streamsOfFront.length = 0;
     await test.step("the first page, awake again, sends nothing", async () => {
       await cdp.send("Debugger.resume");
+      await awake;
       // Once it answers a question it's awake, its lock events before that.
       expect(await first.evaluate(holdsStream), "the sleeping page lost the sync").toBe(false);
       expect(await front.evaluate(holdsStream), "the page in front has it").toBe(true);
@@ -361,8 +413,17 @@ test("the page in front takes the sync over from a sleeping one", async ({ devic
       await changeReachesServer(`${tag} two`);
       expect(uploadsOfFirst).toEqual([]);
     });
+    // What the first page had received before it slept, saved now, would break the front page's copy: that
+    // one then drops its stream and opens another 5 s later. Left out: the header may say "Offline" until
+    // the next change, as the first page's status reaches this one too (B-3068).
+    await test.step("the page in front keeps its stream, and the next group comes over it", async () => {
+      await makeGroup(laptop.page, laterTag);
+      await waitFor(front, hasGroup, { arg: laterTag, timeout: 10_000 });
+      expect(streamsOfFront).toEqual([]);
+    });
   } finally {
     deleteGroups(tag);
+    deleteGroups(laterTag);
   }
 });
 
