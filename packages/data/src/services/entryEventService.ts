@@ -64,14 +64,6 @@ const checkedEnds = async (
 // Reads
 // ---------------------------------------------------------------------------
 
-/** An event's links, oldest first (link rows: a reader joins live entries). */
-export const listForEvent = (ctx: ServiceContext, eventId: string) =>
-  timelineEntryEventModel.list({
-    ...ctx,
-    filter: { eventId: { type: "eq", value: eventId } },
-    orderBy: [{ field: "createdAt", direction: "asc" }],
-  });
-
 /**
  * Each entry's live events' ids, soonest event first: two reads for a page of
  * entries, never one per entry. Entries with none are left out.

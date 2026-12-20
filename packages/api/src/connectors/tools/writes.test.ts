@@ -1,3 +1,4 @@
+import { assistantActionService } from "@caretook/data";
 import { describe, expect, it } from "vitest";
 import { describeTool } from "../registry";
 import {
@@ -117,12 +118,12 @@ describe("the write tools", () => {
     });
   });
 
-  it("take the events what they add belongs to, at most 10 ids, kept out of the action", () => {
+  it("take the events what they add belongs to, at most EVENT_LINKS_MAX ids, kept out of the action", () => {
     for (const tool of [logVitals, logSymptom, logDose, givePass, addNote, addLabResults, logPastDoses]) {
       const schema = describeTool(tool).inputSchema as { properties: Record<string, unknown> };
       expect(schema.properties.eventIds, tool.name).toMatchObject({
         type: "array",
-        maxItems: 10,
+        maxItems: assistantActionService.EVENT_LINKS_MAX,
         items: { type: "string", format: "uuid" },
       });
     }

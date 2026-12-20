@@ -12,6 +12,7 @@ import { recordAction } from "~/lib/app-shell/recentActions";
 import { useGroup } from "~/lib/app-shell/group";
 import { useCachedSettings } from "~/lib/app-shell/me";
 import { useText } from "~/lib/i18n/useText";
+import { isLiveEntryKind } from "~/lib/live-notes/liveEntry";
 import { toPreviews } from "~/lib/live-notes/notes.sync";
 import { withMedication } from "~/lib/medications/medicationEntries";
 import { useGroupEntryMedications } from "~/lib/medications/medicationTimeline.sync";
@@ -78,8 +79,11 @@ export function EventLinkedEntries({
 
   const linked: TimelineEntry[] = useMemo(
     () =>
+      // A note's or lab results' text is its live document; a vital's or symptom's is its stored body.
       toTimelineEntries(rows).map((entry) =>
-        withMedication({ ...entry, body: previews.get(entry.id) || null }, medicationOf),
+        isLiveEntryKind(entry.kind)
+          ? { ...entry, body: previews.get(entry.id) || null }
+          : withMedication(entry, medicationOf),
       ),
     [rows, previews, medicationOf],
   );

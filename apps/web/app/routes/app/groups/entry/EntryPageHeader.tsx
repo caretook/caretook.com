@@ -242,11 +242,12 @@ export function EntryPageHeader({
               />
               <EntryPeopleSections {...people} />
               {stored && <EntryTagsSection entryId={entry.id} createdBy={entry.createdBy} label={heading} />}
-              {stored && canHaveNoteDocument(entry.kind) && (
-                <EntryFiles entryId={entry.id} canAdd={live.canWriteText} />
-              )}
+              {/* Events before Files: the Files band stays last, right above the editor. */}
               {stored && (entry.kind === "note" || entry.kind === "labResults") && (
                 <EntryEvents entry={entry} />
+              )}
+              {stored && canHaveNoteDocument(entry.kind) && (
+                <EntryFiles entryId={entry.id} canAdd={live.canWriteText} />
               )}
             </PlaceFillProvider>
           )

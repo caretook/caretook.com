@@ -120,8 +120,9 @@ export const FOREIGN_KEY_USES: Record<ImportedTable, Record<string, ForeignKeyUs
       column: timelineEntryEventSchema.entryId,
       otherEnd: { column: timelineEntryEventSchema.eventId, table: timelineEntrySchema },
     },
+    // A live linked entry needs its event (as a linked todo needs its entry): undo keeps the event.
     timeline_entry_event_event_fk: {
-      as: "part",
+      as: "partAndName",
       column: timelineEntryEventSchema.eventId,
       otherEnd: { column: timelineEntryEventSchema.entryId, table: timelineEntrySchema },
     },

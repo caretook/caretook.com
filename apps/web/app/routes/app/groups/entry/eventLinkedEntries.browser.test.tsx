@@ -34,6 +34,7 @@ const PRESSURE = fx.vital({
   id: id(12),
   occurredAt: laTime(-2, 15),
   readings: [{ type: "bloodPressure", systolic: 151, diastolic: 94 }],
+  body: "Taken lying down",
 });
 const DOSE = fx.dose({ id: id(13), medicationId: LISINOPRIL.id, occurredAt: laTime(-2, 16) });
 const NURSE = fx.note({ id: id(14), title: "What the triage nurse said", occurredAt: laTime(-2, 17) });
@@ -97,6 +98,10 @@ describe("an event's Linked entries", () => {
     expect(opens(DOSE.id)).toBe(appUrls.editSheet(TEST_GROUP.id, DOSE.id, { search: "" }));
     expect(opens(NURSE.id)).toBe(appUrls.entry(TEST_GROUP.id, NURSE.id));
     expect(opens(LABS.id)).toBe(appUrls.entry(TEST_GROUP.id, LABS.id));
+    // A vital keeps its stored note, as on the timeline.
+    expect(SECTION()?.querySelector(`[data-event-entry="${PRESSURE.id}"]`)?.textContent).toContain(
+      "Taken lying down",
+    );
     // The dose names its medication.
     expect(SECTION()?.querySelector(`[data-event-entry="${DOSE.id}"]`)?.textContent).toContain("Lisinopril");
   });

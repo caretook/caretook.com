@@ -332,6 +332,24 @@ describe("connectorImportUndoService.undo", () => {
     expect([links.get(ids.symptom!), links.get(ownVital)]).toEqual([[ownEvent], [ids.event]]);
   });
 
+  it("keeps an imported event while an imported entry linked to it on import was changed since", async () => {
+    const { groupId, u, item, items, importItems, undo } = await setup();
+    const { ctx } = u.caretaker;
+    const vitals = {
+      ...item("vitals", "vitals", async (c, idOf) => {
+        const entryId = await items.vitals.write(c, idOf);
+        ok(await entryEventService.link(c, { groupId, entryId, eventId: idOf("event", "event") }));
+        return entryId;
+      }),
+      links: [{ kind: "event" as const, externalId: "event" }],
+    };
+    const { importId, ids } = await importItems(ctx, [items.event, vitals]);
+    ok(await timelineEntryService.update(ctx, ids.vitals!, { body: "Taken after the walk" }));
+    expect(outcomes(ok(await undo(ctx, importId)).records)).toEqual({ event: "neededBy", vitals: "changed" });
+    const kept = ok(await entryEventService.eventsOf(ctx, [ids.vitals!]));
+    expect(kept.get(ids.vitals!)).toEqual([ids.event]);
+  });
+
   it("keeps a medication and a condition whose own change entry has a member's work on it since", async () => {
     const { groupId, u, items, importItems, undo, lists } = await setup();
     const { ctx } = u.caretaker;
