@@ -517,7 +517,7 @@ describe("the form on one page", () => {
     return seen;
   };
 
-  test("Tab moves through every field in order, ending with Primary and Past, and Delete isn't beside Save", async () => {
+  test("Tab moves through every field in order, ending with Primary and Past; Delete isn't beside Save and comes after Tags (B-3095)", async () => {
     await openKim();
     expect(await tabOrder()).toEqual([
       "type",
@@ -535,6 +535,8 @@ describe("the form on one page", () => {
     const remove = formButton("Delete provider")!;
     expect(document.activeElement).toBe(remove);
     expect(submit().element().parentElement?.contains(remove)).toBe(false);
+    const tags = document.querySelector("[role=dialog] [data-provider-edit-tags]")!;
+    expect(tags.compareDocumentPosition(remove) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   test("a refused email saves nothing and takes focus", async () => {
