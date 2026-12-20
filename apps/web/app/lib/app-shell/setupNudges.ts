@@ -160,7 +160,7 @@ const entryStartsAt = ({
 /**
  * The nudges left whatever the slot and the page, in order: only with known
  * settings, and for the person who sets the group up, once the setup pages
- * were opened (or the old setup card dismissed). Entry is left from the day
+ * were opened (or the old setup card dismissed; the demo never opens them). Entry is left from the day
  * after joining. Help is offered within the setup window, until every step is
  * done or it's retired; while it is, only it and entry are left. On the demo
  * only entry ever is.
@@ -174,8 +174,8 @@ const nudgesLeft = (input: EligibilityInput): readonly OfferedNudge[] => {
   };
   if (!facts || !input.settingsKnown) return [];
   const setter = setsUpGroup({ userId: input.userId, role: input.role, facts });
-  if (setter && !setupOpened(settings.groupSetup, groupId) && !settings.setupDismissed.includes(groupId))
-    return [];
+  const opened = setupOpened(settings.groupSetup, groupId) || settings.setupDismissed.includes(groupId);
+  if (setter && !opened && !input.demo) return [];
   const retired = settings.groupSetup[groupId]?.retired ?? [];
   const entryFrom = entryStartsAt(input);
   const entryStarted = entryFrom !== null && input.now >= entryFrom;
