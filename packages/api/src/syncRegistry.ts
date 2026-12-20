@@ -912,10 +912,10 @@ const entryMember: UploadEntry = {
 };
 
 // appointment_series_role: a repeating event's roles on every visit. A PUT
-// with no `user_id` marks a need (writers). One naming the uploader is their
-// own standing claim (`takeEveryVisit`), whoever's device it came from; one
-// naming another member only a writer's copy from the series it was split
-// from (`from_series_id`; none: `notCopied`), which the server checks. Rows
+// with no `user_id` marks a need (writers). One naming a member is their
+// standing claim (`putOnEveryVisit`): the uploader's own, or another's, which
+// only a writer may give. Another's with a `from_series_id` is a writer's copy
+// from the series it was split from, which the server checks (`copyHolder`). Rows
 // are never changed (PATCH: read-only); a DELETE unmarks a need or ends a
 // standing claim, by what the row is.
 const seriesRole: UploadEntry = {
@@ -938,10 +938,9 @@ const seriesRole: UploadEntry = {
     };
     const userId = of("user_id");
     if (!userId) return outcome(await seriesRoleService.needEveryVisit(ctx, place));
-    if (userId.toLowerCase() === ctx.authUser.id.toLowerCase())
-      return outcome(await seriesRoleService.takeEveryVisit(ctx, place));
     const fromSeriesId = of("from_series_id");
-    if (!fromSeriesId) return newError({ code: "seriesRoleService:notCopied" });
+    if (!fromSeriesId || userId.toLowerCase() === ctx.authUser.id.toLowerCase())
+      return outcome(await seriesRoleService.putOnEveryVisit(ctx, { ...place, userId }));
     // Its series PUT in this request, or (the device's flag) in an earlier one of the same drain.
     const madeInUpload = !!ctx.seriesPut?.has(place.seriesId) || op.metadata === SERIES_SENT_METADATA;
     return outcome(await seriesRoleService.copyHolder(ctx, { ...place, userId, fromSeriesId, madeInUpload }));

@@ -11,7 +11,7 @@ import { isError } from "../errors";
 import { appointmentSeriesService, careGroupMemberService, seriesRoleService } from ".";
 
 // A repeating event's roles on every visit (seriesRoleService): marking a
-// need, taking it, releasing it, a split's copy, and two takes at once. Every
+// need, taking it, putting a member on it, releasing it, a split's copy, and two takes at once. Every
 // name is made up.
 
 const t = appointmentSeriesRoleSchema;
@@ -23,7 +23,7 @@ const TOO_LATE = "seriesRoleService:copyTooLate";
 const WRITERS = ["owner", "admin", "caretaker"] as const;
 const NON_WRITERS = ["viewer", "easy_helper", "easy_viewer"] as const;
 
-type Who = { user: { id: string }; ctx: Parameters<typeof seriesRoleService.takeEveryVisit>[0] };
+type Who = { user: { id: string }; ctx: Parameters<typeof seriesRoleService.putOnEveryVisit>[0] };
 
 /** What a refused take says: its code, and who has the role. */
 const refusal = (res: unknown) => ({
@@ -62,11 +62,25 @@ const setup = async () => {
     ok(await need(u.caretaker, made.id));
     return made;
   };
-  const take = (who: Who, seriesId: string, { role = "driver", tx }: { role?: EntryRole; tx?: Tx } = {}) =>
-    seriesRoleService.takeEveryVisit(
+  /** `who` puts `member` on a role on every visit. */
+  const put = (
+    who: Who,
+    seriesId: string,
+    member: Pick<Who, "user">,
+    { role = "driver", tx }: { role?: EntryRole; tx?: Tx } = {},
+  ) =>
+    seriesRoleService.putOnEveryVisit(
       { ...who.ctx, tx },
-      { groupId, seriesId, role, id: seriesRoleId(seriesId, role, who.user.id) },
+      {
+        groupId,
+        seriesId,
+        role,
+        userId: member.user.id,
+        id: seriesRoleId(seriesId, role, member.user.id),
+      },
     );
+  const take = (who: Who, seriesId: string, { role = "driver", tx }: { role?: EntryRole; tx?: Tx } = {}) =>
+    put(who, seriesId, who, { role, tx });
   const copy = (who: Who, seriesId: string, fromSeriesId: string, holder: Who, tx?: Tx) =>
     seriesRoleService.copyHolder(
       { ...who.ctx, tx },
@@ -84,7 +98,7 @@ const setup = async () => {
     });
   const rowsOf = (seriesId: string) =>
     getDb().select().from(t).where(eq(t.seriesId, seriesId)).orderBy(t.userId);
-  return { ...world, series, need, open, take, copy, split, rowsOf };
+  return { ...world, series, need, open, put, take, copy, split, rowsOf };
 };
 
 let w: Awaited<ReturnType<typeof setup>>;
@@ -164,7 +178,7 @@ describe("taking every visit", () => {
     for (const role of [...NON_WRITERS, ...WRITERS]) {
       const { id: seriesId } = await w.open();
       const who = w.u[role];
-      const row = ok(await w.take(who, seriesId));
+      const row = ok(await w.take(who, seriesId))!;
       expect(row).toMatchObject({
         id: seriesRoleId(seriesId, "driver", who.user.id),
         role: "driver",
@@ -219,16 +233,49 @@ describe("taking every visit", () => {
   });
 });
 
+describe("putting a member on every visit", () => {
+  it("lets each writer, once; the member stops it, or a writer does", async () => {
+    for (const role of WRITERS) {
+      const { id: seriesId } = await w.open();
+      const who = w.u[role];
+      const row = ok(await w.put(who, seriesId, w.u.viewer))!;
+      expect(row).toMatchObject({
+        id: seriesRoleId(seriesId, "driver", w.u.viewer.user.id),
+        userId: w.u.viewer.user.id,
+        fromSeriesId: null,
+        createdBy: who.user.id,
+      });
+      expect(ok(await w.put(who, seriesId, w.u.viewer))).toEqual(row);
+      expect(refusal(await w.put(who, seriesId, w.u.easy_helper))).toEqual(takenBy("Judy"));
+      const stops = role === "owner" ? w.u.viewer : w.u.admin;
+      expect(ok(await seriesRoleService.releaseEveryVisit(stops.ctx, row.id)).ids).toEqual([row.id]);
+      expect((await w.rowsOf(seriesId)).map((one) => one.userId)).toEqual([null]);
+    }
+  });
+
+  it("refuses anyone else, someone not in the group, and a role not needed", async () => {
+    const { id: seriesId } = await w.open();
+    for (const role of NON_WRITERS)
+      expect(codeOf(await w.put(w.u[role], seriesId, w.u.caretaker))).toBe(UNAUTHORIZED);
+    expect(codeOf(await w.put(w.u.outsider, seriesId, w.u.caretaker))).toBe(UNAUTHORIZED);
+    expect(codeOf(await w.put(w.u.owner, seriesId, w.u.outsider))).toBe("seriesRoleService:notMember");
+    expect(codeOf(await w.put(w.u.owner, seriesId, w.u.viewer, { role: "going" }))).toBe(
+      "seriesRoleService:notNeeded",
+    );
+    expect(await w.rowsOf(seriesId)).toHaveLength(1);
+  });
+});
+
 describe("releasing every visit", () => {
   it("lets a member release their own, a writer anyone's, and nobody else another's", async () => {
     const { id: seriesId } = await w.open();
-    const own = ok(await w.take(w.u.viewer, seriesId));
+    const own = ok(await w.take(w.u.viewer, seriesId))!;
     for (const role of ["easy_helper", "easy_viewer"] as const)
       expect(codeOf(await seriesRoleService.releaseEveryVisit(w.u[role].ctx, own.id))).toBe(UNAUTHORIZED);
     expect(ok(await seriesRoleService.releaseEveryVisit(w.u.viewer.ctx, own.id)).ids).toEqual([own.id]);
     expect(ok(await seriesRoleService.releaseEveryVisit(w.u.viewer.ctx, own.id)).ids).toEqual([]);
 
-    const theirs = ok(await w.take(w.u.easy_helper, seriesId));
+    const theirs = ok(await w.take(w.u.easy_helper, seriesId))!;
     expect(ok(await seriesRoleService.releaseEveryVisit(w.u.caretaker.ctx, theirs.id)).ids).toEqual([
       theirs.id,
     ]);
@@ -242,7 +289,7 @@ describe("releasing every visit", () => {
 
   it("takes the standing claim off with the need", async () => {
     const { id: seriesId } = await w.open();
-    const held = ok(await w.take(w.u.viewer, seriesId));
+    const held = ok(await w.take(w.u.viewer, seriesId))!;
     const needId = seriesRoleId(seriesId, "driver", null);
     const { ids } = ok(await seriesRoleService.unneedEveryVisit(w.u.admin.ctx, needId));
     expect(ids.sort()).toEqual([needId, held.id].sort());

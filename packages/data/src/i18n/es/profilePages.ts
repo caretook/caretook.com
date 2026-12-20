@@ -166,6 +166,16 @@ export default {
         keepHelp: "Se abre sin conexión.",
         onDevice: "En este dispositivo",
       },
+      removed: {
+        title: "Archivos quitados",
+        help: "Se quitaron en los últimos 30 días. Después se eliminan para siempre.",
+        by: "Lo quitó {{name}}, {{day}}",
+        restore: "Recuperar",
+        restoring: "Recuperando…",
+        restoreLabel: "Recuperar {{name}}",
+        restored: "Recuperado: {{name}}",
+        offline: "Conéctate a internet para recuperar un archivo.",
+      },
       disturbing: {
         warning: "Esta imagen puede ser perturbadora",
         marked: "Marcada como perturbadora: {{reason}}",

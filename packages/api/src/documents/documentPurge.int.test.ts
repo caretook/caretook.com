@@ -184,11 +184,11 @@ describe("the documents purge", () => {
     expect(await kept(fresh)).toBe(true);
   });
 
-  it("keeps a file removed 31 days ago and restored before the run", async () => {
+  it("keeps a file removed 29 days ago and restored before the run", async () => {
     const w = await world();
     const file = await add(w.caretaker, w.groupId);
     await w.caretaker.documents.remove({ id: file.id });
-    await backdate(file.id, "deleted_at", await ago(31 * DAY));
+    await backdate(file.id, "deleted_at", await ago(29 * DAY));
     await w.caretaker.documents.restore({ id: file.id });
 
     await purge();

@@ -1,6 +1,7 @@
 import type { EntryPeopleRead, EntryPerson, EntryRole, OpenNeed } from "@caretook/data/domain";
 import type { ListChip } from "~/components/ui";
 import type { ActionResult } from "~/lib/core/api";
+import type { Filler } from "./fillRole";
 import type { RoleNames } from "~/lib/timeline/entryMembersText";
 import type { MemberRow } from "~/lib/timeline/timeline.sync";
 
@@ -9,7 +10,6 @@ import { entryMembers as entryMembersText } from "@caretook/data/i18n";
 import { Fragment, lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Badge, Button, ChipList, Message, toast } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
-import { refuse } from "~/lib/core/api";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { getSync } from "~/lib/sync";
@@ -18,21 +18,29 @@ import { roleText } from "~/lib/timeline/entryMembersText";
 import { NeedScopeDialog } from "./NeedScopeDialog";
 import { personChip } from "./personChip";
 import { useClaims } from "./useClaims";
+import { sayHolder, useFillScope } from "./useFillScope";
 import { usePeopleNames } from "./usePeopleNames";
 import { ClaimControl } from "../claim";
 
 const NONE_BARE: readonly EntryRole[] = [];
+/** Nothing to save first: the entry is stored. */
+const stored = () => Promise.resolve(true);
 
-/** A repeating event's roles on every visit, as this visit's page reads them: those needed, and this member's. */
-export type EveryVisitRoles = { needed: ReadonlySet<string>; mine: ReadonlySet<string> };
+/** A repeating event's roles on every visit, as this visit's page reads them: those needed, and who has each. */
+export type EveryVisitRoles = {
+  seriesId: string;
+  needed: ReadonlySet<string>;
+  /** The current member (their user id) with the role on every visit. */
+  holders: ReadonlyMap<string, string>;
+};
 
 /**
- * The reader's standing roles (`series.mine`) that the entry's people (`all`)
- * show neither held nor needed on this visit: each a quiet "you take it on
- * every visit" line, which also keeps the section showing them from reading empty.
+ * The roles someone has on every visit (`series.holders`) that the entry's
+ * people (`all`) show neither held nor needed on this visit: each a quiet
+ * line, which also keeps the section showing them from reading empty.
  */
 export function strayRoles(all: EntryPeopleRead, series: EveryVisitRoles | undefined): EntryRole[] {
-  return [...(series?.mine ?? [])].flatMap((stored) => {
+  return [...(series?.holders.keys() ?? [])].flatMap((stored) => {
     const role = toEntryRole(stored);
     return role && !all.roles.some((r) => r.role === role) && !all.open.some((n) => n.role === role)
       ? [role]
@@ -70,7 +78,8 @@ const everyVisit = () => import("~/lib/appointments/seriesRoles.sync");
  * don't hold it on this visit (they gave it back, or someone else has it),
  * a quiet line says they take it on every visit, with the same control,
  * after the role's chips or its need; a role in neither goes with the part
- * that doesn't `fill` (Caretakers).
+ * that doesn't `fill` (Caretakers). Another member's standing claim has the
+ * same quiet line for everyone ("Maria: every visit"), and writers can stop it there.
  *
  * A list imports it from here, not the folder's index, which has the adder.
  * The entry page shows it in parts, one per section (`part`, given only the
@@ -80,7 +89,8 @@ const everyVisit = () => import("~/lib/appointments/seriesRoles.sync");
  * With `fill`, a writer also has "Fill it" beside each open need
  * (`FillNeed`, as in the People sheet's Roles needed), which puts someone
  * else in it, with Undo (`useClaims`' fill, a draft saved first with its
- * `ensureStored`). It asks no scope on a visit: this visit alone.
+ * `ensureStored`). On a visit of a repeating event a member picked for a
+ * built-in role asks which visits too (`useFillScope`).
  */
 export function PeopleSummary({
   entryId,
@@ -135,6 +145,7 @@ export function PeopleSummary({
     attempt,
     claim,
     release,
+    fillMove,
     fill: fillWith,
   } = useClaims({
     entryId,
@@ -158,12 +169,32 @@ export function PeopleSummary({
     refocus.current = null;
     region.current?.querySelector<HTMLElement>(`[data-open-need=${role}] [data-fill-need]`)?.focus();
   }, [picking, region]);
+  const scopes = useFillScope({
+    entry: { id: entryId, seriesId: series?.seriesId },
+    members,
+    ensureStored: fill?.ensureStored ?? stored,
+    roleWord,
+    nameOfMember,
+  });
+  /** Fill `role` with whoever was picked, on this visit or every one. */
+  const pick = async (role: EntryRole, person: Filler) => {
+    // The question, if it's asked, opens with "Fill it" focused, and Cancel goes back to it.
+    refocus.current = role;
+    setPicking(null);
+    const name = "userId" in person ? nameOfMember(person.userId) : person.name;
+    const roles = await scopes.ask([role], person, name);
+    if (!roles) return;
+    if (roles.length && "userId" in person)
+      await scopes.put({ roles, userId: person.userId, name, move: fillMove(role) });
+    else fillWith(role, person, name);
+  };
   /**
-   * Take `role` on every visit, or stop (`taking` false), with Undo of the
-   * whole: one move when they hold it here (`here`); else this visit's rows
-   * never show it, so focus goes to "I'll take it", or the region.
+   * Take `role` on every visit, or stop (`taking` false; a writer may stop
+   * `userId`, another member), with Undo of the whole: one move when they hold
+   * it here (`here`); else this visit's rows never show it, so focus goes to
+   * "I'll take it", or the region.
    */
-  const every = (role: EntryRole, taking: boolean, here = true) => {
+  const every = (role: EntryRole, taking: boolean, here = true, userId = meId) => {
     act();
     const run = (claimed: boolean, writes: () => Promise<ActionResult>) =>
       here ? write(role, claimed, writes) : attempt(writes);
@@ -171,29 +202,30 @@ export function PeopleSummary({
       const claimNext = region.current?.querySelector<HTMLElement>(`[data-open-need=${role}] [data-claim]`);
       (claimNext ?? region.current)?.focus({ preventScroll: true });
     }
-    /** A refusal naming who holds the role says so (as Undo of a stop does, when someone took it since). */
-    const named = (res: ActionResult): ActionResult => {
-      const holder = !res.ok && res.issues.find(({ path }) => path === "holder");
-      return holder ? refuse(t("claim.every.holder", { name: holder.message })) : res;
-    };
     void run(taking, async (): Promise<ActionResult> => {
-      const { takeEveryVisit, releaseEveryVisit, undoEveryVisit } = await everyVisit();
+      const { putOnEveryVisit, releaseEveryVisit, undoEveryVisit } = await everyVisit();
       const db = getSync();
       const res = taking
-        ? await takeEveryVisit(db, entryId, role)
-        : { ...(await releaseEveryVisit(db, entryId, role)), taken: 0, held: { count: 0, names: [] } };
-      if (!res.ok) return named(res);
+        ? await putOnEveryVisit(db, entryId, role, meId)
+        : {
+            ...(await releaseEveryVisit(db, entryId, role, userId)),
+            taken: 0,
+            held: { count: 0, names: [] },
+          };
+      if (!res.ok) return sayHolder(res);
       const { taken: count, held } = res;
       const [name, ...more] = held.names;
       toast({
         message: !taking
-          ? t("claim.every.stopped", { role: roleWord(role) })
+          ? userId === meId
+            ? t("claim.every.stopped", { role: roleWord(role) })
+            : t("fill.every.stopped", { role: roleWord(role), name: nameOfMember(userId) })
           : !held.count
             ? t("claim.every.taken", { count })
             : name && !more.length
               ? t("claim.every.takenHeld", { count, name, held: String(held.count) })
               : t("claim.every.takenHeldOthers", { count, held: String(held.count) }),
-        undo: () => void run(!taking, async () => named(await undoEveryVisit(db, res.change))),
+        undo: () => void run(!taking, async () => sayHolder(await undoEveryVisit(db, res.change))),
         data: { "data-every-visit": taking ? "taken" : "stopped" },
       });
       return { ok: true };
@@ -201,7 +233,7 @@ export function PeopleSummary({
   };
   const { roles, open, links, needed } = read;
   const all = whole ?? read;
-  /** The reader's standing roles shown on neither part: with the part that doesn't fill. */
+  /** The standing roles shown on neither part: with the part that doesn't fill. */
   const strays = fill ? [] : strayRoles(all, series);
   // Once used, it stays though empty, to hold focus and an error.
   if (!roles.length && !open.length && !strays.length && !acted && !error) return null;
@@ -232,15 +264,42 @@ export function PeopleSummary({
     region.current?.focus({ preventScroll: true });
     void remove(role, person, own);
   };
-  /** "You take <role> on every visit" and its stop, where they don't hold it on this visit. */
-  const standing = (role: EntryRole) => (
-    <div className="flex w-full flex-wrap items-center gap-1.5" data-every-visit-mine={role}>
-      <span className="text-muted text-sm">{t("claim.every.yours", { role: roleWord(role) })}</span>
-      <Button variant="ghost" size="xs" onClick={() => every(role, false, false)} data-stop-every="">
-        {t("claim.every.stop")}
-      </Button>
-    </div>
-  );
+  /**
+   * Who has `role` on every visit, and its stop: the reader's own where they
+   * don't hold it on this visit (else the stop is beside their chip), anyone
+   * else's always, the stop only for writers. `named`: nothing beside it says the role.
+   */
+  const standing = (role: EntryRole, { holdsHere = false, named = false } = {}) => {
+    const holder = series?.holders.get(role);
+    if (!holder || (holder === meId && holdsHere)) return null;
+    if (holder === meId)
+      return (
+        <div className="flex w-full flex-wrap items-center gap-1.5" data-every-visit-mine={role}>
+          <span className="text-muted text-sm">{t("claim.every.yours", { role: roleWord(role) })}</span>
+          <Button variant="ghost" size="xs" onClick={() => every(role, false, false)} data-stop-every="">
+            {t("claim.every.stop")}
+          </Button>
+        </div>
+      );
+    const name = nameOfMember(holder);
+    return (
+      <div className="flex w-full flex-wrap items-center gap-1.5" data-every-visit-holder={role}>
+        {named && <span className="text-muted text-sm">{roleWord(role)}</span>}
+        <span className="text-muted text-sm">{t("fill.every.holds", { name })}</span>
+        {canWrite && (
+          <Button
+            variant="ghost"
+            size="xs"
+            aria-label={t("fill.every.stopLabel", { name, role: roleWord(role) })}
+            onClick={() => every(role, false, false, holder)}
+            data-stop-every=""
+          >
+            {t("fill.every.stop")}
+          </Button>
+        )}
+      </div>
+    );
+  };
   const chipOf = (role: EntryRole, person: EntryPerson): ListChip => {
     const label = nameOf(person);
     return {
@@ -266,13 +325,13 @@ export function PeopleSummary({
             <div className="flex flex-wrap items-center gap-1.5" data-people-role={role}>
               {!bare.includes(role) && <span className="text-muted text-sm">{roleWord(role)}</span>}
               <ChipList label={roleWord(role)} chips={people.map((person) => chipOf(role, person))} />
-              {series?.mine.has(role) && holdsHere && (
+              {series?.holders.get(role) === meId && holdsHere && (
                 <Button variant="ghost" size="xs" onClick={() => every(role, false)} data-stop-every="">
                   {t("claim.every.stop")}
                 </Button>
               )}
             </div>
-            {series?.mine.has(role) && !holdsHere && standing(role)}
+            {standing(role, { holdsHere })}
           </Fragment>
         );
       })}
@@ -304,10 +363,7 @@ export function PeopleSummary({
                     meId={meId}
                     there={(whole ?? read).roles.find((r) => r.role === role)?.people ?? []}
                     nameOfMember={nameOfMember}
-                    onPick={(person) => {
-                      setPicking(null);
-                      fillWith(role, person, "userId" in person ? nameOfMember(person.userId) : person.name);
-                    }}
+                    onPick={(person) => void pick(role, person)}
                     onClose={(reason) => {
                       refocus.current = reason === "escape" ? role : null;
                       setPicking(null);
@@ -317,11 +373,11 @@ export function PeopleSummary({
               </Suspense>
             )}
           </div>
-          {series?.mine.has(role) && !all.roles.some((r) => r.role === role) && standing(role)}
+          {!all.roles.some((r) => r.role === role) && standing(role)}
         </Fragment>
       ))}
       {strays.map((role) => (
-        <Fragment key={role}>{standing(role)}</Fragment>
+        <Fragment key={role}>{standing(role, { named: true })}</Fragment>
       ))}
       {error && <Message tone="error">{error}</Message>}
       {series && (
@@ -337,6 +393,7 @@ export function PeopleSummary({
           onClose={() => setAsking(null)}
         />
       )}
+      {series && fills && <NeedScopeDialog {...scopes.dialog} />}
     </div>
   );
 }

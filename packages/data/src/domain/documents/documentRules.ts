@@ -3,6 +3,7 @@ import type { TimelineEntryKind } from "../../db/schema/timeline/timelineEntry";
 
 import { isManagerRole, isWriterRole } from "../../constants/roles";
 
+import { DAY_MS } from "../core/time";
 import { MAX_FILE_BYTES, MAX_FILE_SIZE_TEXT, MB } from "./fileLimit";
 import { canReadRecipient } from "../profiles/profileVisibility";
 
@@ -16,6 +17,16 @@ export type DocumentKind = (typeof DOCUMENT_KINDS)[number];
 
 /** The stored kind of a file on a timeline entry (not one of the profile's kinds). */
 export const ENTRY_FILE_KIND = "entry";
+
+/**
+ * How long a removed file, or a deleted entry's file, is kept before the purge
+ * deletes it for good: until then it can be restored.
+ */
+export const PURGE_AFTER_MS = 30 * DAY_MS;
+
+/** Whether a file removed at `deletedAt` (ISO 8601) can still be restored at `now`. */
+export const isRestorable = (deletedAt: string, now: number = Date.now()) =>
+  now - Date.parse(deletedAt) < PURGE_AFTER_MS;
 
 /**
  * The timeline entries files go on. Apart from the kinds with live text
