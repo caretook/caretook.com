@@ -5,6 +5,7 @@ import {
   barValue,
   downloadPercent,
   resetStartup,
+  setStartupLocked,
   startupDisplay,
   startupState,
   subscribeStartup,
@@ -91,4 +92,23 @@ describe("the store", () => {
     resetStartup();
     expect(startupState()).toEqual(at("app"));
   });
+
+  it.each(["en", "es"] as const)(
+    "says in %s that another page has the notes, until the next step",
+    (language) => {
+      const message = () => startupDisplay(startupState(), language).message;
+      const usual = startupDisplay(at("device"), language).message;
+      setStartupLocked(true);
+      expect(message()).toBe(startupDisplay(at("app"), language).message);
+      resetStartup();
+      advanceStartup("device");
+      setStartupLocked(true);
+      expect(message()).not.toBe(usual);
+      setStartupLocked(false);
+      expect(message()).toBe(usual);
+      setStartupLocked(true);
+      advanceStartup("sync");
+      expect(startupState()).toEqual(at("sync"));
+    },
+  );
 });

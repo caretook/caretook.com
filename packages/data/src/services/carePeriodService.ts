@@ -19,6 +19,7 @@ import { carePeriodModel, careGroupModel, careRecipientModel, providerModel } fr
 import { rejectError } from "../permissions";
 import { invalid } from "./invalid";
 import { createIfAbsent } from "./upserted";
+import { removeAll } from "./removeAll";
 import { SERVER_FUTURE_SKEW_MS } from "../domain/core/entryTiming";
 
 // Care periods: where the recipient's care happens, over time. Write through
@@ -249,3 +250,7 @@ export const remove = (ctx: ServiceContext, id: string) =>
     if (isError(visible)) return visible;
     return visible ? rejectError(ctx.authUser) : notFound();
   }, ctx);
+
+/** `remove` for many of a group's care periods at once, in one statement: all of them or none. */
+export const removeMany = (ctx: ServiceContext, groupId: string, ids: readonly string[]) =>
+  withTransaction((tx) => removeAll(carePeriodModel, { ...ctx, tx }, groupId, ids), ctx);

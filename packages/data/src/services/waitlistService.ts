@@ -1,5 +1,5 @@
 import type { Tx } from "../db";
-import type { WaitlistFilter, WaitlistJoinInput } from "../db/schema";
+import type { WaitlistFilter, WaitlistInviteState, WaitlistJoinInput } from "../db/schema";
 import type { AppError } from "../errors";
 import type { WaitlistEntryModel } from "../models";
 import type { ServiceContext, ServiceSelectArgs } from "./types";
@@ -10,8 +10,11 @@ import { withTransaction } from "../db";
 import {
   auditChanges,
   codeState,
+  emailMatches,
+  normalizeAccessCode,
   publicEmailZ,
   WAITLIST_INVITE_DAYS,
+  waitlistInviteState,
   waitlistJoinZSchema,
 } from "../db/schema";
 import { isError, newError } from "../errors";
@@ -125,6 +128,31 @@ export const exportAll = async (ctx: ServiceContext, filter: Partial<WaitlistFil
 };
 
 /**
+ * Staff (`waitlist.read`): where each entry's latest invite stands, by entry
+ * id, read from its access code in one query. An entry never invited, or
+ * whose code was deleted, has none.
+ */
+export const inviteStates = async (
+  ctx: ServiceContext,
+  entries: readonly { id: string; inviteCodeId: string | null }[],
+  now: Date = new Date(),
+): Promise<Map<string, WaitlistInviteState> | AppError> => {
+  const refused = staffRefusal(ctx, "waitlist.read");
+  if (refused) return refused;
+  const ids = [...new Set(entries.flatMap((e) => (e.inviteCodeId ? [e.inviteCodeId] : [])))];
+  if (ids.length === 0) return new Map();
+  const codes = await accessCodeModel.list({ ...ctx, filter: { id: { type: "inArray", value: ids } } });
+  if (isError(codes)) return codes;
+  const stateOf = new Map(codes.data.map((code) => [code.id, waitlistInviteState(code, now)]));
+  return new Map(
+    entries.flatMap((e) => {
+      const state = e.inviteCodeId ? stateOf.get(e.inviteCodeId) : undefined;
+      return state ? [[e.id, state] as const] : [];
+    }),
+  );
+};
+
+/**
  * What a waitlist invite's email needs: the address, their first name, the
  * language of the page they joined from (null: English) and the one-use code.
  */
@@ -215,3 +243,22 @@ export const invite = (
     if (isError(recorded)) return recorded;
     return { entry: invited, queued: queued.id, revoked: revoked !== null };
   }, ctx);
+
+/**
+ * Whether `address` is the inbox a waitlist invite's access code `code` was
+ * emailed to (the same inbox key: case, Gmail dots and `+tags` match), so a
+ * sign-up with that code and address proves the address (B-3103). False for
+ * a plain staff code, an earlier invite's revoked code, any other address and
+ * a code that isn't one. As the system, in sign-up's transaction: it doesn't
+ * say whether the code can still be used (redeeming it does).
+ */
+export const invitedAddressMatches = async (tx: Tx, { code, address }: { code: string; address: string }) => {
+  const normalized = normalizeAccessCode(code);
+  if (!normalized) return false;
+  const row = await accessCodeModel.getByCode(normalized, { tx });
+  if (isError(row)) return row;
+  if (!row) return false;
+  const entry = await waitlistEntryModel.getByInviteCodeId(row.id, tx);
+  if (isError(entry)) return entry;
+  return !!entry && emailMatches(entry, { email: address });
+};

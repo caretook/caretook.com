@@ -1,3 +1,5 @@
+// First: react-dom reads what it turns off as it loads.
+import { skipOwnerStacks } from "./reactDebug";
 import "~/app.css";
 
 import { afterEach, beforeEach, vi } from "vitest";
@@ -13,6 +15,9 @@ import { fastMotion } from "./motion";
 import "./locators";
 // A click on an element ready for it skips Playwright's actionability wait.
 import "./click";
+
+// A React that no longer has the count would lose the saving and say nothing.
+if (!skipOwnerStacks()) throw new Error("React's owner stack count has moved: see test/reactDebug.ts");
 
 // The page as root.tsx renders it: the body's classes and the document's language.
 document.documentElement.lang = "en";

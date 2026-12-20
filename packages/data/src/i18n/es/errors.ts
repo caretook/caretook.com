@@ -219,13 +219,13 @@ export default {
       emergencyContactService: {
         invalid: "Revisa los contactos de emergencia y vuelve a intentarlo",
         notAllowed: "Solo los propietarios y administradores pueden cambiar los contactos de emergencia",
-        noPhone:
-          "Solo los miembros que comparten un teléfono con el grupo pueden ser contactos de emergencia",
+        noPhone: "Solo los miembros con un teléfono en el grupo pueden ser contactos de emergencia",
       },
       userContactService: { invalid: "Revisa el formulario y vuelve a intentarlo" },
       memberSharingService: {
         invalid: "Revisa el formulario y vuelve a intentarlo",
         notFound: "No encontramos el grupo de cuidado",
+        notAllowed: "Solo los propietarios y administradores pueden cambiar los datos de otro miembro",
       },
       recipientAllergyService: {
         invalid: "La alergia no es válida",
@@ -322,6 +322,7 @@ export default {
         invalid: "El papel en cada visita no es válido",
         notFound: "Ese evento que se repite ya no está. Es posible que se haya eliminado.",
         wrongRole: "Ese papel no se puede pedir en cada visita",
+        notMember: "Esa persona no está en este grupo de cuidado",
         notNeeded: "Ya no se necesita a nadie para esto en cada visita",
         taken: "Otra persona ya se encarga de esto en cada visita",
         notCopied: "Esa persona no tiene este papel en el evento que se repite del que se copió",
@@ -331,6 +332,13 @@ export default {
         invalid: "Lo que se necesita en el evento no es válido",
         entryNotFound: "Ese evento ya no está. Es posible que se haya eliminado.",
         wrongRole: "Ese papel no se puede pedir en este tipo de registro",
+      },
+      entryEventService: {
+        invalid: "El vínculo con el evento no es válido",
+        entryNotFound: "Ese registro ya no está. Es posible que se haya eliminado.",
+        eventNotFound: "Ese evento ya no está. Es posible que se haya eliminado.",
+        wrongKind:
+          "Solo los signos vitales, dosis, síntomas, notas y resultados de laboratorio se pueden vincular a un evento",
       },
       documentService: {
         invalid: "Revisa el documento e inténtalo de nuevo",
@@ -490,7 +498,7 @@ export default {
       pastVisitAfter: "Una visita pasada no puede cambiar las visitas siguientes",
       tooManyPasses: "Un grupo de cuidado puede tener {{max}} rondas como máximo",
       chooseProviders: "Elige profesionales de salud de este grupo de cuidado",
-      noSharedPhone: "No comparte un número de teléfono con el grupo",
+      noSharedPhone: "No tiene número de teléfono en este grupo",
       choosePasses: "Elige rondas de este grupo de cuidado",
       choosePractice: "Elige un consultorio o una farmacia de este grupo de cuidado",
       otherEvent: "Elige otro evento de este grupo de cuidado",

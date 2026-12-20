@@ -56,14 +56,18 @@ export const careGroupMembers = sqliteTable(
     role: text("role"),
     invitedBy: text("invited_by"),
     createdAt: text("created_at"),
-    // Profiles: the member's relationship to the recipient and what they
-    // share (`shared_fields`, JSON text), and the emergency list
+    // Profiles: the member's relationship to the recipient, the group's own
+    // contact details for them (`contact_phones` is JSON text; what the group
+    // sees is `member_contact_share`), and the emergency list
     // (`is_primary_contact` is 1 or 0).
     relationship: text("relationship"),
     sharedFields: text("shared_fields"),
+    contactPhones: text("contact_phones"),
+    contactEmail: text("contact_email"),
+    contactAddress: text("contact_address"),
     emergencyRank: integer("emergency_rank"),
     isPrimaryContact: integer("is_primary_contact"),
-    // When they fell off the list by no longer sharing a phone (the managers' note).
+    // When they fell off the list by having no phone left in the group (the managers' note).
     emergencyDroppedAt: text("emergency_dropped_at"),
   },
   (t) => [index("care_group_member_group").on(t.groupId), index("care_group_member_user").on(t.userId)],
@@ -617,6 +621,29 @@ export const timelineEntryTodos = sqliteTable(
 );
 
 /**
+ * Which events an entry belongs to: entry ↔ event links, many to many, both
+ * ends timeline entries. The id comes from the ordered pair (`entryEventId`);
+ * unlinking deletes the row. Readers join live entries at both ends.
+ */
+export const timelineEntryEvents = sqliteTable(
+  "timeline_entry_event",
+  {
+    id: text("id").primaryKey(),
+    groupId: text("group_id"),
+    entryId: text("entry_id"),
+    eventId: text("event_id"),
+    createdAt: text("created_at"),
+    updatedAt: text("updated_at"),
+    createdBy: text("created_by"),
+    updatedBy: text("updated_by"),
+  },
+  (t) => [
+    index("timeline_entry_event_entry").on(t.entryId),
+    index("timeline_entry_event_event").on(t.eventId),
+  ],
+);
+
+/**
  * A care group's shared tags (tags). The id comes from the group, the folded
  * name and a counter (`tagId`); `name_key` is the folded name. Hard deletes.
  */
@@ -866,6 +893,7 @@ export const drizzleSchema = {
   groupRoles,
   appointmentSeriesRoles,
   recipientDocuments,
+  timelineEntryEvents,
   unsavedChanges,
 };
 

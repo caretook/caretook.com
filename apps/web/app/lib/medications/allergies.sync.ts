@@ -75,6 +75,24 @@ export const allergyStatusQuery = (groupId: string): LocalQuery => ({
 
 export type AllergyRows = { allergyRows: AllergyRow[]; statusRows: AllergyStatusRow[] };
 
+/** One allergy of the group, deleted ones too (`toAllergy` makes those null). */
+export const allergyQuery = (groupId: string, allergyId: string): LocalQuery => ({
+  sql: "SELECT * FROM recipient_allergy WHERE group_id = ? AND id = ?",
+  params: [groupId, allergyId],
+});
+
+/** A loader's read of one allergy. */
+export const loadAllergyRows = (db: SyncDb, groupId: string, allergyId: string) =>
+  readRows<AllergyRow>(db, allergyQuery(groupId, allergyId));
+
+/** One allergy, live: null once it's deleted (here or on another device). */
+export function useAllergy(groupId: string, allergyId: string, initial: AllergyRow[]): LocalAllergy | null {
+  const q = useMemo(() => allergyQuery(groupId, allergyId), [groupId, allergyId]);
+  const rows = useLiveQuery<AllergyRow>(q.sql, q.params, initial);
+  const row = rows[0];
+  return useMemo(() => (row ? toAllergy(row) : null), [row]);
+}
+
 /** A loader's first read, so the region renders complete before the live queries take over. */
 export async function loadAllergies(db: SyncDb, groupId: string): Promise<AllergyRows> {
   const [allergyRows, statusRows] = await Promise.all([

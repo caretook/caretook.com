@@ -21,10 +21,11 @@ import {
   MAX_SEALED_BYTES,
   PERSON_STORAGE_LIMIT,
   STORED_DOCUMENT_KINDS,
+  isRestorable,
 } from "../domain/documents/documentRules";
 import { canChangeEntryText } from "../domain/timeline/entryRules";
 import { SYSTEM_USER } from "../constants";
-import { isWriterRole } from "../constants/roles";
+import { isManagerRole, isWriterRole } from "../constants/roles";
 import { isError, newError } from "../errors";
 import { fileStore, keyService, LINK_SECONDS } from "../files";
 import { careGroupModel, careRecipientModel, recipientDocumentModel, timelineEntryModel } from "../models";
@@ -512,10 +513,12 @@ export const update = (ctx: ServiceContext, input: DocumentUpdateInput) =>
   }, ctx);
 
 /**
- * Undo of one's own remove: the same document back, as it was. Only the
- * member who removed it, while they may still remove documents
- * (`restoreOwnDelete`, in SQL; an entry's file, while they may change its
- * live entry). A live document is returned as is.
+ * Bring back a removed document, as it was: the member who removed it (their
+ * Undo), while they may still remove documents (`restoreOwnDelete`, in SQL), or
+ * an owner or admin of its group, whoever removed it. Only within the 30 days
+ * before the purge, only one the actor may see (`getById`: kind and audience),
+ * and an entry's file only while they may change its live entry. A live
+ * document is returned as is.
  */
 export const restore = (ctx: ServiceContext, id: string) =>
   withTransaction(async (tx) => {
@@ -525,15 +528,21 @@ export const restore = (ctx: ServiceContext, id: string) =>
     if (isError(visible)) return visible;
     if (!visible) return notFound();
     if (!visible.deletedAt) return visible;
-    if (visible.updatedBy !== ctx.authUser?.id) return newError({ code: "documentService:notYours" });
+    const own = visible.updatedBy === ctx.authUser?.id;
+    if (!own) {
+      const role = await memberRole(ctx, visible.groupId, tx);
+      if (isError(role)) return role;
+      if (!isManagerRole(role)) return newError({ code: "documentService:notYours" });
+    }
+    if (!isRestorable(visible.deletedAt)) return notFound();
     if (visible.entryId) {
       const refused = await entryRefusal(ctx, visible.entryId, tx);
       if (refused) return refused;
-      const back = await recipientDocumentModel.restoreFor(actorId(ctx), id, tx);
-      if (isError(back)) return back;
-      return back ?? newError({ code: "documentService:notAllowed" });
     }
-    const restored = await recipientDocumentModel.restoreOwnDelete(id, {}, { ...ctx, tx });
+    const restored =
+      own && !visible.entryId
+        ? await recipientDocumentModel.restoreOwnDelete(id, {}, { ...ctx, tx })
+        : await recipientDocumentModel.restoreFor(actorId(ctx), id, { removedBy: visible.updatedBy }, tx);
     if (isError(restored)) return restored;
     return restored ?? newError({ code: "documentService:notAllowed" });
   }, ctx);

@@ -11,8 +11,8 @@ import { UsagePage } from "./UsagePage";
 export const meta = () => [{ title: "Usage · Caretook admin" }, { name: "robots", content: "noindex" }];
 
 export async function loader({ request }: Route.LoaderArgs) {
-  const { api } = await requireStaff(request, "usage.read");
-  return loadUsage(new URL(request.url), api.admin.usage);
+  const { api, capabilities } = await requireStaff(request, "usage.read");
+  return loadUsage(new URL(request.url), api.admin.usage, capabilities);
 }
 
 export default function Usage({ loaderData }: Route.ComponentProps) {

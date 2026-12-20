@@ -3,10 +3,13 @@ import type { RecipientFieldGroup } from "./profileVisibility";
 
 import { describe, expect, it } from "vitest";
 import {
+  accountDetails,
   canBeEmergencyContact,
   canEditRecipient,
   canManageEmergencyContacts,
   canReadRecipient,
+  contactDiffers,
+  groupDetails,
   readableRecipientGroups,
   sharedContact,
   sharesAnything,
@@ -56,40 +59,54 @@ describe("recipient visibility", () => {
   });
 });
 
-describe("member sharing", () => {
-  const contact = {
-    phones: [{ label: "Mobile", number: "555 010 1001" }],
+describe("what a group sees of a member's contact details", () => {
+  const PHONES = [{ label: "Mobile", number: "555 010 1001" }];
+  const OTHER = [{ label: "Work", number: "555 010 2002" }];
+  const account = accountDetails({
+    phones: PHONES,
     contactEmail: "me@example.com",
     address: "1 Example Way",
-  };
+  });
+  const none = { phones: null, email: null, address: null };
+  const see = (over: Partial<Parameters<typeof sharedContact>[0]>) =>
+    sharedContact({ account, agreed: false, sharedFields: [], group: none, ...over });
 
-  it("shares nothing by default", () => {
-    const share = sharedContact(contact, []);
-    expect(share).toEqual({ phones: null, email: null, address: null });
-    expect(sharesAnything(share)).toBe(false);
-    expect(canBeEmergencyContact(share)).toBe(false);
+  it("is nothing of the account's until the member agrees, but what they showed this group before", () => {
+    expect(see({})).toEqual(none);
+    expect(sharesAnything(see({}))).toBe(false);
+    expect(see({ sharedFields: ["phones", "address"] })).toEqual({ ...account, email: null });
+    expect(see({ agreed: true })).toEqual(account);
   });
 
-  it("shows only the chosen fields", () => {
-    const share = sharedContact(contact, ["phones", "address"]);
-    expect(share).toEqual({ phones: contact.phones, email: null, address: "1 Example Way" });
-    expect(visibleSharedFields(share)).toEqual(["phones", "address"]);
-    expect(canBeEmergencyContact(share)).toBe(true);
+  it("is the group's own value where there is one, else the account's", () => {
+    const group = groupDetails({ contactPhones: OTHER, contactEmail: "", contactAddress: null });
+    expect(see({ group })).toEqual({ ...none, phones: OTHER });
+    expect(see({ group, agreed: true })).toEqual({ ...account, phones: OTHER });
+    expect(visibleSharedFields(see({ group, sharedFields: ["email"] }))).toEqual(["phones", "email"]);
   });
 
-  it("shares nothing for a chosen field left empty", () => {
-    const share = sharedContact({ phones: [], contactEmail: null, address: "" }, [
-      "phones",
-      "email",
-      "address",
-    ]);
-    expect(share).toEqual({ phones: null, email: null, address: null });
-    expect(canBeEmergencyContact(share)).toBe(false);
-    expect(sharedContact(null, ["phones"])).toEqual({ phones: null, email: null, address: null });
+  it("makes an emergency contact only of someone whose phone it sees", () => {
+    expect(canBeEmergencyContact(see({ sharedFields: ["email"] }))).toBe(false);
+    expect(canBeEmergencyContact(see({ account: accountDetails(null), agreed: true }))).toBe(false);
+    expect(canBeEmergencyContact(see({ group: { ...none, phones: OTHER } }))).toBe(true);
   });
 
-  it("never shows a contact email unless it's chosen", () => {
-    expect(sharedContact(contact, ["phones"]).email).toBeNull();
-    expect(sharedContact(contact, ["email"]).email).toBe("me@example.com");
+  it("differs from the account's only in more than how it's written", () => {
+    const phones = (...numbers: string[]) => ({
+      ...none,
+      phones: numbers.map((number) => ({ label: number, number })),
+    });
+    const email = (value: string) => ({ ...none, email: value });
+    const address = (value: string) => ({ ...none, address: value });
+    expect(contactDiffers("phones", phones("(555) 010-1001"), phones("555.010.1001"))).toBe(false);
+    expect(contactDiffers("phones", phones("555 010 1001"), phones("555 010 1002"))).toBe(true);
+    expect(contactDiffers("phones", phones("1", "2"), phones("2", "1"))).toBe(true);
+    expect(contactDiffers("phones", phones("1", "2"), phones("12"))).toBe(true);
+    expect(contactDiffers("email", email("Me@Example.com"), email("me@example.com"))).toBe(false);
+    expect(contactDiffers("email", email("me@example.com"), email("you@example.com"))).toBe(true);
+    expect(
+      contactDiffers("address", address("1 Example Way\nEugene"), address("1  Example Way Eugene ")),
+    ).toBe(false);
+    expect(contactDiffers("address", address("1 Example Way"), address("2 Example Way"))).toBe(true);
   });
 });

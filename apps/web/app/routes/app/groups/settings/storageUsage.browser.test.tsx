@@ -46,7 +46,7 @@ const open = (target: "group" | "account", connected = true, usage: () => unknow
     "documents.myUsage": () => USAGE.person,
     "careGroup.recipient": () => ({ id: "r", name: "June Moreno", preferredName: "Grandma June" }),
     "me.get": () => ({ id: TEST_USER.id, avatar: { color: null, icon: null } }),
-    "me.contact": () => null,
+    "me.contactNotices": () => [],
   });
   return renderWithDevice({
     route: target === "group" ? GROUP_ROUTES : ACCOUNT_ROUTES,

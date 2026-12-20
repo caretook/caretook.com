@@ -16,6 +16,8 @@ export const joining = defineNamespace("joining", {
     tryAgain: "Try again",
     sending: "Sending…",
     backToSignIn: "Back to sign in",
+    contactNote:
+      "Everyone in the group sees your name, and the contact details on your account once you've agreed to show them to your groups. Its owners and admins can also enter a phone number, email and address for you, for this group only.",
     haveAccount: "Already have a Caretook account? <signIn>Sign in</signIn>",
   },
   invite: {
@@ -163,9 +165,9 @@ export const joining = defineNamespace("joining", {
     confirmedSignedOut: "Your email address is confirmed. Sign in to continue.",
     heading: "Confirm your email",
     pending:
-      "Before you can use Caretook, confirm your email address. We've sent a link to <strong>{{email}}</strong>: open it on this device.",
+      "Before you can use Caretook, confirm your email address. We've sent a link to <strong>{{email}}</strong>: open it on this device. If it doesn't come, check your spam folder.",
     pendingNoEmail:
-      "Before you can use Caretook, confirm your email address. We've sent a link to your email: open it on this device.",
+      "Before you can use Caretook, confirm your email address. We've sent a link to your email: open it on this device. If it doesn't come, check your spam folder.",
     sendNew: "Send a new link",
     changeApprovedHeading: "Change approved",
     changedHeading: "Email changed",

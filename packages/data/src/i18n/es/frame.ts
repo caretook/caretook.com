@@ -53,6 +53,11 @@ export default {
       message_other: "¿Cerrar sesión y perderlos?",
       stay: "No cerrar sesión",
       anyway: "Cerrar sesión de todos modos",
+      uncounted: {
+        title: "No pudimos comprobar si hay cambios sin enviar",
+        message:
+          "Puede que algunos cambios de este dispositivo no hayan llegado al servidor. ¿Cerrar sesión y perderlos?",
+      },
     },
     sync: {
       offline: "Sin conexión",
@@ -117,6 +122,14 @@ export default {
       medTimes: "Más sobre las rondas en nuestro sitio de ayuda (en inglés)",
       messages: "Más sobre estos mensajes en nuestro sitio de ayuda (en inglés)",
       easyMode: "Más sobre el modo fácil en nuestro sitio de ayuda (en inglés)",
+      carePeriods: "Más sobre los períodos de cuidado en nuestro sitio de ayuda (en inglés)",
+      appointment: "Más sobre cómo preparar una visita en nuestro sitio de ayuda (en inglés)",
+      eventRoles: "Más sobre los roles en un evento en nuestro sitio de ayuda (en inglés)",
+      tags: "Más sobre las etiquetas en nuestro sitio de ayuda (en inglés)",
+      booklet: "Más sobre la libreta de cuidado en nuestro sitio de ayuda (en inglés)",
+      asNeeded:
+        "Más sobre los medicamentos que se dan según se necesite en nuestro sitio de ayuda (en inglés)",
+      undo: "Más sobre Deshacer y Acciones recientes en nuestro sitio de ayuda (en inglés)",
     },
     helpOffline: "La ayuda necesita conexión. Vuelve a intentarlo cuando la tengas.",
     undoFailed: "No pudimos deshacerlo. Vuelve a intentarlo.",

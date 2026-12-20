@@ -3,8 +3,8 @@ import type { AllergySeverity } from "@caretook/data/schema";
 import { ALLERGY_SEVERITIES } from "@caretook/data/schema";
 import { formString } from "../core/form";
 
-// The allergies sheet's posts, read from the form: add, edit, remove, and
-// "No known allergies" on or off (also the profile's Allergies section's).
+// An allergy's sheets' posts, read from the form: add, edit, remove, and
+// "No known allergies" on or off (the profile's Allergies band's).
 // Pure; web:unit tests it.
 
 export const ALLERGY_FIELD = {

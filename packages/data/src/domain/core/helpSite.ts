@@ -16,4 +16,12 @@ export const HELP_PAGES = {
   medTimes: "/everyday/med-times/",
   messages: "/trouble/messages/",
   easyMode: "/easy/easy-mode/",
+  carePeriods: "/how/care-periods/",
+  appointment: "/everyday/appointment/",
+  eventRoles: "/everyday/event-roles/",
+  tags: "/how/notes-todos-tags/",
+  booklet: "/paper/booklet/",
+  asNeeded: "/everyday/as-needed/",
+  undo: "/trouble/undo/",
+  signIn: "/account/sign-in/",
 } as const;

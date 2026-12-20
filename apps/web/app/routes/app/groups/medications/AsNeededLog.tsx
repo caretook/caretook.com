@@ -2,6 +2,7 @@ import { medicationPages } from "@caretook/data/i18n";
 import { Plus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { offerUndoToast, useUndoToast } from "~/components/medications";
+import { HelpPageLink } from "~/components/shell";
 import { Button, ConfirmDialog } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
 import { activeWords, useWords } from "~/lib/i18n/useWords";
@@ -82,7 +83,10 @@ export function AsNeededLogButton({
         confirmLabel={t("log.anyway")}
         onConfirm={logging.confirm}
         onClose={logging.cancel}
-      />
+      >
+        {/* Closes the warning first: the native dialog would hide the "needs a connection" toast. */}
+        <HelpPageLink page="asNeeded" onPress={logging.cancel} />
+      </ConfirmDialog>
     </>
   );
 }

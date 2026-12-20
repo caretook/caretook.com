@@ -4,25 +4,27 @@ import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { reactionSuggestions, substanceSuggestions } from "~/lib/medications/allergySuggestions";
 import { found, waitUntil } from "../../../../../test/found";
-import { allergy, at, fx, TEST_RECIPIENT } from "../../../../../test/fixtures";
+import { allergy, at, fx, TEST_GROUP, TEST_RECIPIENT } from "../../../../../test/fixtures";
+import { getByCss } from "../../../../../test/locators";
+import { appUrls } from "~/lib/app-shell/appUrls";
 import { requiredLabels, saysOptional } from "../../../../../test/required";
 import { JUNE, openProfile, PROFILE_URL, sections } from "./profileWorld";
 
-// The recipient's allergies on the profile (they were a
-// medications sheet): the section for each role and state (on file, most
-// severe first and a severe one marked; No known allergies; not recorded),
-// No known allergies recorded and cleared from the section, the sheet over
-// the profile (add, which clears No known allergies; edit; remove at once,
-// soft and scrubbed, whose toast's Undo brings the allergy back as it was and
-// clears No known allergies recorded since; Done back to the profile), both
-// text fields suggesting only
-// once typed (the group's own first) with free text still saved, and a viewer with no controls
-// whose sheet URL shows the profile. The device is offline throughout, so
-// every write is a local one. The Medications summary and the old URL are
-// medications/allergies/allergies.browser.test.tsx's; the server's rules are
-// recipientAllergy's integration tests; the suggestions' matching is
-// allergySuggestions.test.ts's; an allergy reaching another device is
-// roundtrip's sync matrix (6b).
+// The recipient's allergies on the profile: the band for each role and state
+// (on file, most severe first and a severe one marked; No known allergies;
+// not recorded), No known allergies recorded and cleared from the band, and
+// each allergy's sheet over the profile, as conditions': Add (which clears No
+// known allergies), a row opening its own sheet to change it (with Undo) or
+// remove it at once (soft and scrubbed, whose Undo brings it back as it was
+// and clears No known allergies recorded since), one deleted while open, a
+// refusal on its field; both text fields suggesting only once typed (the
+// group's own first) with free text still saved; and a viewer with no
+// controls whose sheet URLs show the profile. The device is offline
+// throughout, so every write is a local one. The Medications summary and the
+// old URL are medications/allergies/allergies.browser.test.tsx's; the
+// server's rules are recipientAllergy's integration tests; the suggestions'
+// matching is allergySuggestions.test.ts's; an allergy reaching another
+// device is roundtrip's sync matrix (6b).
 
 const SECTION = () => document.querySelector<HTMLElement>("main [data-section=allergies]");
 const section = () => {
@@ -33,30 +35,35 @@ const section = () => {
     severe: [...(el?.querySelectorAll("[data-allergy][data-severe]") ?? [])].map((li) =>
       li.textContent?.trim(),
     ),
-    edit: el?.querySelector("a[data-edit-allergies]")?.textContent?.trim() ?? null,
+    links: [...(el?.querySelectorAll("li[data-allergy] a") ?? [])].map((a) => a.getAttribute("href")),
+    add: el?.querySelector("a[data-add-allergy]")?.textContent?.trim() ?? null,
   };
 };
-const SHEET = () => document.querySelector<HTMLElement>("[role=dialog] [data-allergies-sheet]");
+const SHEET = () => document.querySelector<HTMLElement>("[role=dialog]");
 const ADD = () => SHEET()?.querySelector<HTMLFormElement>('[data-allergy-form="add"]') ?? null;
 const EDIT = () => SHEET()?.querySelector<HTMLFormElement>('[data-allergy-form="edit"]') ?? null;
-const sheetRows = () =>
-  [...(SHEET()?.querySelectorAll("[data-allergy-row]") ?? [])].map((li) => li.textContent?.trim());
-const sheetButton = (label: string) =>
-  SHEET()!.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!;
-const undoIn = (substance: string) =>
-  page.getByRole("alertdialog", { name: `Deleted: ${substance}` }).getByRole("button", { name: "Undo" });
+const undoIn = (label: string) =>
+  page.getByRole("alertdialog", { name: label }).getByRole("button", { name: "Undo" });
+/** Open an allergy's sheet from its row on the band. */
+const openRow = async (substance: string) => {
+  const row = await found(() =>
+    [...(SECTION()?.querySelectorAll<HTMLAnchorElement>("li[data-allergy] a") ?? [])].find((a) =>
+      a.textContent?.includes(substance),
+    ),
+  );
+  await userEvent.click(row);
+  await waitUntil(() => !!EDIT(), `${substance}'s sheet`);
+};
+const remove = async () => userEvent.click(page.getByRole("button", { name: "Remove allergy" }));
 
-/**
- * Submit one of the sheet's forms and wait until it's gone: a saved add form remounts empty only after
- * its write is visible, so a fill before then lands in the old form and is wiped. An edit form closes.
- */
+/** Submit a sheet's form and wait until the sheet closes. */
 const submit = async (form: () => HTMLFormElement | null, press = userEvent.click) => {
   const submitted = await found(form);
   await press(await found(() => submitted.querySelector('button[type="submit"]')));
-  await waitUntil(() => form() !== submitted, "the saved form to clear");
+  await waitUntil(() => form() !== submitted, "the sheet to close");
 };
 
-/** Fill one of the sheet's forms and save it (Tab after each text field closes its suggestions). */
+/** Fill a sheet's form and save it (Tab after each text field closes its suggestions). */
 const save = async (
   form: () => HTMLFormElement | null,
   { substance, reaction, severity }: { substance?: string; reaction?: string; severity?: string },
@@ -99,14 +106,26 @@ describe("the section", () => {
       expect(section()).toMatchObject({
         state: "recorded",
         severe: ["Penicillin (hives, severe)"],
-        edit: role === "viewer" ? null : "Edit allergies",
+        add: role === "viewer" ? null : "Add an allergy",
       });
+      if (role !== "viewer")
+        expect(section().links).toEqual([PENICILLIN, LATEX].map((a) => appUrls.allergy(TEST_GROUP.id, a.id)));
     },
   );
 
-  test("a viewer sees No known allergies and not recorded as text, with no controls; the sheet's URL shows the profile", async () => {
-    const device = await open("viewer", { url: `${PROFILE_URL}/allergies` });
+  test.each([
+    ["Add", appUrls.newAllergy(TEST_GROUP.id)],
+    ["the old allergies", `${PROFILE_URL}/allergies`],
+    ["an allergy's", appUrls.allergy(TEST_GROUP.id, PENICILLIN.id)],
+  ])("a viewer opening %s sheet lands on the profile", async (_, url) => {
+    const device = await open("viewer", { url, fixtures: [PENICILLIN] });
     await expect.poll(device.location).toBe(PROFILE_URL);
+    await waitUntil(() => section().state === "recorded", "the section");
+    expect(SHEET()).toBeNull();
+  });
+
+  test("a viewer sees No known allergies and not recorded as text, with no controls", async () => {
+    const device = await open("viewer");
     await waitUntil(() => section().state === "notRecorded", "the section");
     expect(SECTION()?.querySelectorAll("a, button")).toHaveLength(0);
     expect(SHEET()).toBeNull();
@@ -120,7 +139,7 @@ describe("the section", () => {
   test("not recorded: a writer records No known allergies offline, and clears it", async () => {
     const device = await open("caretaker");
     await waitUntil(() => section().state === "notRecorded", "the section");
-    expect(section().edit).toBe("Add allergies");
+    expect(section().add).toBe("Add an allergy");
     await userEvent.click(await found(() => SECTION()?.querySelector("[data-record-no-known]")));
     await expect.poll(() => section().state).toBe("none");
     expect(
@@ -134,78 +153,101 @@ describe("the section", () => {
   });
 });
 
-describe("the sheet", () => {
-  test("offline: add (clearing No known allergies), edit and remove at once (soft, no dialog); Done closes back to the profile", async () => {
+describe("an allergy's sheet", () => {
+  test("offline: Add (clearing No known allergies); a row opens its sheet, and a change saves with Undo; Remove at once (soft, scrubbed, no dialog); Cancel saves nothing", async () => {
     const device = await open("owner");
     await waitUntil(() => section().state === "notRecorded", "the section");
     await userEvent.click(await found(() => SECTION()?.querySelector("[data-record-no-known]")));
     await expect.poll(() => section().state).toBe("none");
 
-    await userEvent.click(await found(() => SECTION()?.querySelector("a[data-edit-allergies]")));
+    await userEvent.click(await found(() => SECTION()?.querySelector("a[data-add-allergy]")));
     await waitUntil(() => !!ADD(), "the sheet");
-    expect(device.location()).toBe(`${PROFILE_URL}/allergies`);
-
+    expect(device.location()).toBe(appUrls.newAllergy(TEST_GROUP.id));
     await save(ADD, { substance: "Penicillin", reaction: "hives", severity: "severe" });
-    await expect.poll(sheetRows).toEqual(["Penicillin (hives, severe)"]);
-    expect(await device.query(ALLERGY_SQL, ["Penicillin"])).toEqual([
-      { substance: "Penicillin", reaction: "hives", severity: "severe", deleted_at: null },
-    ]);
+    await expect.poll(device.location).toBe(PROFILE_URL);
+    await expect.poll(() => section().rows).toEqual(["Penicillin (hives, severe)"]);
     expect((await device.query<{ at: string | null }>(NO_KNOWN_SQL, [TEST_RECIPIENT.id]))[0]?.at).toBeNull();
 
+    await userEvent.click(await found(() => SECTION()?.querySelector("a[data-add-allergy]")));
     await save(ADD, { substance: "Sulfa" });
-    await waitUntil(() => !!SHEET()?.querySelector('button[aria-label="Edit Sulfa"]'), "Sulfa's row");
-    await userEvent.click(sheetButton("Edit Sulfa"));
+    await expect.poll(() => section().rows).toEqual(["Penicillin (hives, severe)", "Sulfa"]);
+
+    await openRow("Sulfa");
     await save(EDIT, { reaction: "rash" });
-    await waitUntil(() => !EDIT(), "the edit form to close");
-    await expect.poll(sheetRows).toEqual(["Penicillin (hives, severe)", "Sulfa (rash)"]);
-    expect(await device.query(ALLERGY_SQL, ["Sulfa"])).toMatchObject([
-      { reaction: "rash", severity: "unknown" },
-    ]);
+    await expect.poll(() => section().rows).toEqual(["Penicillin (hives, severe)", "Sulfa (rash)"]);
+    await userEvent.click(undoIn("Saved: Sulfa"));
+    await expect.poll(() => section().rows).toEqual(["Penicillin (hives, severe)", "Sulfa"]);
+
+    await openRow("Sulfa");
+    await userEvent.fill(await found(() => EDIT()?.querySelector("[name=reaction]")), "a typo");
+    await userEvent.keyboard("{Tab}");
+    await userEvent.click(page.getByRole("button", { name: "Cancel" }));
+    await expect.poll(() => !SHEET() && device.location()).toBe(PROFILE_URL);
+    expect(await device.query(ALLERGY_SQL, ["Sulfa"])).toMatchObject([{ reaction: null }]);
 
     const [sulfa] = await device.query<{ id: string }>(
       "SELECT id FROM recipient_allergy WHERE substance = ?",
       ["Sulfa"],
     );
-    await userEvent.click(sheetButton("Remove Sulfa"));
-    await expect.poll(() => sheetRows().some((t) => t?.includes("Sulfa"))).toBe(false);
+    await openRow("Sulfa");
+    await remove();
+    await expect.poll(() => !SHEET() && device.location()).toBe(PROFILE_URL);
+    await expect.poll(() => section().rows).toEqual(["Penicillin (hives, severe)"]);
     expect(document.querySelector("dialog[open]")).toBeNull();
-    await expect.element(undoIn("Sulfa")).toBeVisible();
+    await expect.element(undoIn("Deleted: Sulfa")).toBeVisible();
     // Scrubbed here as the server scrubs it.
     const [removed] = await device.query<{ deleted_at: string | null }>(ALLERGY_BY_ID_SQL, [sulfa?.id]);
     expect(removed).toMatchObject({ substance: "", reaction: null, severity: "unknown" });
     expect(removed?.deleted_at).toBeTruthy();
-
-    await userEvent.click(await found(() => SHEET()?.querySelector("[data-allergies-done]")));
-    await expect.poll(() => !SHEET() && device.location()).toBe(PROFILE_URL);
-    await expect.poll(section).toMatchObject({
-      state: "recorded",
-      rows: ["Penicillin (hives, severe)"],
-      severe: ["Penicillin (hives, severe)"],
-      edit: "Edit allergies",
-    });
   });
 
   test("Undo of a remove brings the allergy back with its reaction and severity, clearing No known allergies recorded since", async () => {
-    const device = await open("caretaker", { fixtures: [PENICILLIN], url: `${PROFILE_URL}/allergies` });
-    await waitUntil(() => !!SHEET()?.querySelector('button[aria-label="Remove Penicillin"]'), "the row");
-    await userEvent.click(sheetButton("Remove Penicillin"));
-    await expect.poll(sheetRows).toEqual([]);
-    expect(document.querySelector("dialog[open]")).toBeNull();
+    const device = await open("caretaker", { fixtures: [PENICILLIN] });
+    await openRow("Penicillin");
+    await remove();
+    await expect.poll(() => section().state).toBe("notRecorded");
+    await expect.poll(SHEET).toBeNull();
 
     // Nothing left, so No known allergies can be recorded before the Undo.
-    await userEvent.click(await found(() => SHEET()?.querySelector("[data-record-no-known]")));
-    await waitUntil(() => !!SHEET()?.querySelector("[data-no-known-allergies]"), "No known allergies");
-    expect(
-      (await device.query<{ at: string | null }>(NO_KNOWN_SQL, [TEST_RECIPIENT.id]))[0]?.at,
-    ).toBeTruthy();
+    await userEvent.click(await found(() => SECTION()?.querySelector("[data-record-no-known]")));
+    await expect.poll(() => section().state).toBe("none");
 
-    await userEvent.click(undoIn("Penicillin"));
-    await expect.poll(sheetRows).toEqual(["Penicillin (hives, severe)"]);
+    await userEvent.click(undoIn("Deleted: Penicillin"));
+    await expect.poll(() => section().rows).toEqual(["Penicillin (hives, severe)"]);
     expect(await device.query(ALLERGY_BY_ID_SQL, [PENICILLIN.id])).toEqual([
       { substance: "Penicillin", reaction: "hives", severity: "severe", deleted_at: null },
     ]);
     expect((await device.query<{ at: string | null }>(NO_KNOWN_SQL, [TEST_RECIPIENT.id]))[0]?.at).toBeNull();
-    expect(SHEET()?.querySelector("[data-no-known-allergies]")).toBeNull();
+  });
+
+  test("a save with nothing it's allergic to is refused on that field", async () => {
+    const device = await open("caretaker", { fixtures: [PENICILLIN] });
+    await openRow("Penicillin");
+    const substance = await found(() => EDIT()?.querySelector<HTMLInputElement>("[name=substance]"));
+    await userEvent.clear(substance);
+    await userEvent.click(page.getByRole("button", { name: "Save" }));
+    await expect.poll(() => substance.getAttribute("aria-invalid")).toBe("true");
+    await expect.element(substance).toHaveFocus();
+    expect(await device.query(ALLERGY_BY_ID_SQL, [PENICILLIN.id])).toMatchObject([
+      { substance: "Penicillin" },
+    ]);
+  });
+
+  test("deleted elsewhere while its sheet is open, it says so; an old link to it lands on the profile", async () => {
+    const device = await open("caretaker", { fixtures: [PENICILLIN] });
+    await openRow("Penicillin");
+    const deleted = allergy({ id: PENICILLIN.id, substance: "Penicillin", deletedAt: at() });
+    await device.sync(deleted);
+    await device.settle();
+    await expect.element(getByCss("[role=dialog] [data-allergy-gone]")).toBeVisible();
+    await userEvent.click(page.getByRole("button", { name: "Close" }).last());
+    await expect.poll(() => !SHEET() && device.location()).toBe(PROFILE_URL);
+
+    const again = await open("caretaker", {
+      fixtures: [deleted],
+      url: appUrls.allergy(TEST_GROUP.id, PENICILLIN.id),
+    });
+    await expect.poll(again.location).toBe(PROFILE_URL);
   });
 });
 
@@ -217,7 +259,7 @@ describe("suggestions", () => {
   const PECANS = allergy({ substance: "Pecans", reaction: "Swelling of the lips", severity: "moderate" });
 
   test("the add form marks only what they're allergic to, no label says optional; nothing suggested on focus; a letter lists the filtered names, the group's own first; a pick fills the field; free text with no suggestion still saves", async () => {
-    const device = await open("caretaker", { fixtures: [PECANS], url: `${PROFILE_URL}/allergies` });
+    const device = await open("caretaker", { fixtures: [PECANS], url: appUrls.newAllergy(TEST_GROUP.id) });
     const group = [{ substance: "Pecans", reaction: "Swelling of the lips" }];
 
     await waitUntil(() => !!ADD(), "the sheet");
@@ -261,6 +303,7 @@ describe("suggestions", () => {
       .poll(() => device.query(ALLERGY_SQL, ["Penicillin"]))
       .toEqual([{ substance: "Penicillin", reaction: "Hives", severity: "unknown", deleted_at: null }]);
 
+    await userEvent.click(await found(() => SECTION()?.querySelector("a[data-add-allergy]")));
     await save(ADD, { substance: "Zqx paint thinner", reaction: "Burning eyes" });
     await expect
       .poll(() => device.query(ALLERGY_SQL, ["Zqx paint thinner"]))

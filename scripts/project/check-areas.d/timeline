@@ -6,6 +6,7 @@
 apps/web/app/routes/app/groups/timeline/  -
 apps/web/app/lib/timeline/*.sync.ts     phase2 roundtrip
 apps/web/app/lib/core/form.ts            roundtrip
+apps/web/app/lib/core/json.ts            -
 apps/web/app/lib/core/useSaveOnce.ts     roundtrip
 apps/web/app/lib/core/useHold.ts         -
 apps/web/app/components/entry/           roundtrip
@@ -69,6 +70,14 @@ packages/data/src/services/entryMemberService.ts roundtrip
 packages/data/src/models/timelineEntryMember/ roundtrip
 packages/data/src/services/entryNeedService.ts roundtrip
 packages/data/src/models/timelineEntryNeed/ roundtrip
+# Which events an entry belongs to: a link reaching a second device is
+# roundtrip's sync matrix (6b). The screens are component tests
+# (groups/entry/eventLinkedEntries, groups/entry/entryEvents).
+packages/data/src/db/schema/timeline/entryEvent.ts roundtrip
+apps/web/app/lib/timeline/entryEvents.sync.ts roundtrip
+apps/web/app/components/entry/EventLinkPicker.tsx -
+packages/data/src/services/entryEventService.ts roundtrip
+packages/data/src/models/timelineEntryEvent/ roundtrip
 packages/data/src/services/entryRole.ts roundtrip
 packages/data/src/services/groupRoleService.ts roundtrip
 packages/data/src/models/groupRole/      roundtrip

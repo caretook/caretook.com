@@ -22,20 +22,25 @@ export type StartupState = {
   step: StartupStep;
   /** The first sync's download, 0 to 1, when PowerSync knows it (only on the sync step). */
   download: number | null;
+  /** Another page of the app keeps the device's copy locked (./fileLocked), so this step waits for it. */
+  locked?: true;
 };
 
 /**
  * The words: warm and short, nothing technical, nothing about being offline.
  * Here in every language, not in a catalog: the start shows before a
- * language's text can load. `bar` names the bar (its `aria-label`).
+ * language's text can load. `bar` names the bar (its `aria-label`); `locked`
+ * stands in for the device step's.
  */
-const WORDS: Record<Language, Record<StartupStep | "bar", string>> = {
+const WORDS: Record<Language, Record<StartupStep | "bar" | "locked", string>> = {
   en: {
     app: "Opening Caretook…",
     device: "Getting your notes ready…",
     sync: "Syncing your care groups…",
     screen: "Almost there…",
     bar: "Starting Caretook",
+    locked:
+      "Caretook is open in another tab or window, which is holding your notes. Close that one, or close the app and open it again.",
   },
   es: {
     app: "Abriendo Caretook…",
@@ -43,6 +48,8 @@ const WORDS: Record<Language, Record<StartupStep | "bar", string>> = {
     sync: "Sincronizando tus grupos de cuidado…",
     screen: "Ya casi está…",
     bar: "Iniciando Caretook",
+    locked:
+      "Caretook está abierto en otra pestaña o ventana, que tiene ocupadas tus notas. Cierra esa, o cierra la app y vuelve a abrirla.",
   },
 };
 
@@ -90,7 +97,7 @@ export const barValue = (state: StartupState): number => {
 export const startupDisplay = (state: StartupState, language: Language = DEFAULT_LANGUAGE) => {
   const percent = downloadPercent(state);
   return {
-    message: WORDS[language][state.step],
+    message: WORDS[language][state.locked && state.step === "device" ? "locked" : state.step],
     detail: percent === null ? undefined : `${percent}%`,
     progress: { value: barValue(state), label: WORDS[language].bar },
   };
@@ -104,6 +111,13 @@ export const advanceStartup = (step: StartupStep, download?: number | null) => {
   const next = advance(state, step, download);
   if (next === state) return;
   state = next;
+  for (const listener of listeners) listener();
+};
+
+/** Whether another page keeps the device's copy locked. The next step clears it. */
+export const setStartupLocked = (locked: boolean) => {
+  if (!!state.locked === locked) return;
+  state = { step: state.step, download: state.download, ...(locked && { locked }) };
   for (const listener of listeners) listener();
 };
 

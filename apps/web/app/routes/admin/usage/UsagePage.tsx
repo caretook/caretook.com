@@ -6,10 +6,12 @@ import { adminDay } from "../accountDisplay";
 import { AdminCard } from "../AdminCard";
 import { adminUrls } from "../adminUrls";
 import { CountTable, number } from "./CountTable";
+import { DatabaseReport } from "./DatabaseReport";
 import { WebsiteReport } from "./WebsiteReport";
 
-// /admin/usage: active people and groups, the public website's counts, then the
-// app by day, by event, by page and Jot's funnel. A period with no events says
+// /admin/usage: active people and groups, the database's counts (accounts,
+// groups' items added, each account's sign-in), the public website's counts,
+// then the app by day, by event, by page and Jot's funnel. A period with no events says
 // so instead of showing the app's tables.
 
 const SECONDS_LABELS: Record<(typeof USAGE_SECONDS)[number], string> = {
@@ -47,7 +49,7 @@ function Jot({ jot }: { jot: UsageSummary["jot"] }) {
 }
 
 export function UsagePage({ data }: { data: UsageData }) {
-  const { days, summary, website } = data;
+  const { days, summary, website, database, links } = data;
   return (
     <div className="flex flex-col gap-4">
       <AdminCard id="usage" level={1} title="Usage">
@@ -72,6 +74,7 @@ export function UsagePage({ data }: { data: UsageData }) {
         </dl>
         {summary.events.length === 0 && <EmptyState>No app usage in the last {days} days.</EmptyState>}
       </AdminCard>
+      <DatabaseReport days={days} database={database} links={links} />
       <WebsiteReport days={days} website={website} />
       {summary.events.length > 0 && (
         <>

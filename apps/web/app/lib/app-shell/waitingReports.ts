@@ -46,11 +46,11 @@ export const readReport = (userId: string, id: string) => {
   return parse(key, readItem(key));
 };
 
-/** `userId`'s kept reports, refused ones too, oldest first. */
-export const waitingReports = (userId: string): WaitingReport[] => {
+/** `userId`'s kept reports (null: everyone's), refused ones too, oldest first. */
+export const waitingReports = (userId: string | null): WaitingReport[] => {
   try {
     return Object.keys(localStorage)
-      .filter((key) => key.startsWith(keyOf(userId, "")))
+      .filter((key) => key.startsWith(userId === null ? PREFIX : keyOf(userId, "")))
       .map((key) => parse(key, localStorage.getItem(key)))
       .filter((report) => report !== null)
       .sort((a, b) => a.at - b.at);
@@ -63,8 +63,8 @@ export const waitingReports = (userId: string): WaitingReport[] => {
 export const refusedReport = (userId: string) =>
   waitingReports(userId).find((report) => report.refused !== undefined);
 
-/** How many reports `userId` would lose by signing out, refused ones too. */
-export const waitingReportCount = (userId: string) => waitingReports(userId).length;
+/** How many reports `userId` (null: anyone) would lose by signing out, refused ones too. */
+export const waitingReportCount = (userId: string | null) => waitingReports(userId).length;
 
 /** Keep a report to send, last tried as `lastTry` (or later), no longer refused if it was; false when storage can't. */
 export const keepReport = (

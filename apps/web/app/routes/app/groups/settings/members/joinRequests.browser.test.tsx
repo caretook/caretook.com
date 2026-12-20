@@ -43,7 +43,7 @@ const open = (width: number, calls: ReturnType<typeof apiCalls>) =>
         link: { defaultDays: 7, maxDays: 30, maxUses: 50 },
       }),
       "joinRequest.list": () => [REQUEST],
-      "me.contact": () => null,
+      "me.contactNotices": () => [],
       "joinRequest.approve": () => ({}),
       "joinRequest.decline": () => ({}),
     }),

@@ -60,7 +60,17 @@ describe("admin.waitlist access", () => {
   it("shows staff only what visitors typed, and when they joined", async () => {
     const { entries } = await staff.admin.waitlist.list({ source: tag });
     expect(Object.keys(entries[0] ?? {}).sort()).toEqual(
-      ["caringFor", "createdAt", "email", "firstName", "heardFrom", "id", "invitedAt", "source"].sort(),
+      [
+        "caringFor",
+        "createdAt",
+        "email",
+        "firstName",
+        "heardFrom",
+        "id",
+        "invitedAt",
+        "invite",
+        "source",
+      ].sort(),
     );
   });
 });
@@ -188,6 +198,50 @@ describe("admin.waitlist.invite", () => {
     expect((await stored(id))?.invite_code_id).toBe(second?.id);
     expect(await mailsTo(email)).toHaveLength(2);
     expect(await invitesOf(email)).toHaveLength(2);
+  });
+
+  it("lists where each invite stands: unused, used, expired or revoked, a used one staying used", async () => {
+    const tagged = `inv${randomUUID().slice(0, 8)}`;
+    const entries = [];
+    for (const label of ["unused", "used", "expired", "revoked", "usedlate", "never"]) {
+      const entry = await waitlistEntryModel.upsertByEmail({
+        email: `${tagged}-${label}@example.com`,
+        firstName: label,
+        caringFor: null,
+        heardFrom: null,
+        source: { page: "/", utmCampaign: tagged },
+      });
+      if (isError(entry)) throw new Error(String(entry.code));
+      if (label !== "never") await staff.admin.waitlist.invite({ id: entry.id });
+      entries.push(entry);
+    }
+    const codeIdOf = async (label: string) => (await codesFor(`${tagged}-${label}@example.com`))[0]?.id;
+    const set = async (label: string, assignments: string) =>
+      query(`UPDATE access_code SET ${assignments} WHERE id = $1`, [await codeIdOf(label)]);
+    await set("used", "use_count = 1");
+    await set("expired", "expires_at = now() - interval '1 minute'");
+    await set("revoked", "revoked_at = now()");
+    // Used, and since expired: still used.
+    await set("usedlate", "use_count = 1, expires_at = now() - interval '1 minute'");
+
+    const states = async () =>
+      Object.fromEntries(
+        (await staff.admin.waitlist.list({ source: tagged })).entries.map((e) => [
+          e.firstName ?? "",
+          e.invite,
+        ]),
+      );
+    const expected = {
+      unused: "unused",
+      used: "used",
+      expired: "expired",
+      revoked: "revoked",
+      usedlate: "used",
+      never: null,
+    };
+    expect(await states()).toEqual(expected);
+    const exported = await staff.admin.waitlist.export({ source: tagged });
+    expect(Object.fromEntries(exported.map((e) => [e.firstName ?? "", e.invite]))).toEqual(expected);
   });
 
   it("writes the invite in the language of the page they joined from, English with none", async () => {

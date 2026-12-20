@@ -15,7 +15,9 @@ const HOURS = Array.from({ length: 24 }, (_, hour) => hour);
  * `optional` one starts empty, with a "No time" hour. A saved off-grid time
  * such as 08:10 stays as it is and shows as an extra minute until changed.
  * Controlled with `value` and `onChange`, or uncontrolled with `defaultValue`.
- * While `disabled` it submits nothing, as a disabled input does.
+ * While `disabled` it submits nothing, as a disabled input does. The minute
+ * keeps its own width and the hour takes the rest: give it at least `w-48`, so
+ * the longest hour ("12 p.m." in Spanish) shows whole (B-3090).
  */
 export function TimeSelect({
   name,
@@ -80,7 +82,7 @@ export function TimeSelect({
           <select
             {...control}
             aria-label={t("kit.hourOf", { label })}
-            className={`${control.className} min-w-0 flex-[3]`}
+            className={`${control.className} min-w-0 flex-1`}
             value={hour}
             disabled={disabled}
             onChange={(e) => {
@@ -100,7 +102,8 @@ export function TimeSelect({
           </select>
           <select
             aria-label={t("kit.minuteOf", { label })}
-            className={`${control.className} min-w-0 flex-[2]`}
+            // Its own width, not the field's `w-full`: the hour takes the rest.
+            className={`${(control.className ?? "").replace(/\bw-full\b/, "w-auto")} flex-none`}
             value={minute || "00"}
             disabled={disabled || !hour}
             onChange={(e) => change(`${hour}:${e.currentTarget.value}`)}

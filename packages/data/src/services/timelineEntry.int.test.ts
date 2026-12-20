@@ -92,6 +92,9 @@ describe("reading", () => {
       expect(page.data.map((e) => e.body)).toEqual([text]);
       expect(await timelineEntryService.getById(u[role].ctx, entry.id)).toMatchObject({ body: text });
     }
+    // A caller that reads no text leaves it out.
+    const bare = { groupId: group.id, skipDocumentText: true };
+    expect(ok(await timelineEntryService.list(u.viewer.ctx, bare)).data.map((e) => e.body)).toEqual([null]);
     // Reading changes nothing: the updates still wait for the upload path's compaction.
     const after = ok(
       await noteUpdateModel.list({ ...system, filter: { documentId: { type: "eq", value: entry.id } } }),

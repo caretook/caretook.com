@@ -86,6 +86,10 @@ import * as userContactModel from "./userContact";
 export { userContactModel };
 export type * from "./userContact/types";
 
+import * as memberContactNoticeModel from "./memberContactNotice";
+export { memberContactNoticeModel };
+export type * from "./memberContactNotice/types";
+
 import * as memberContactShareModel from "./memberContactShare";
 export { memberContactShareModel };
 export type * from "./memberContactShare/types";
@@ -223,3 +227,7 @@ export type * from "./appInvite/types";
 
 import * as registeredAppGroupModel from "./registeredAppGroup";
 export { registeredAppGroupModel };
+
+import * as timelineEntryEventModel from "./timelineEntryEvent";
+export { timelineEntryEventModel };
+export type * from "./timelineEntryEvent/types";

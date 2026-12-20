@@ -31,7 +31,7 @@ type RolesNeededProps = {
  * place. Unticking leaves whoever is in the role. Each change saves as it's
  * made, a draft first. "New role" below the list names one in the list's
  * place: Add role stores it with the group, if it's new, and ticks it. On a
- * repeating event's visit, ticking or unticking asks which visits first.
+ * repeating event's visit, ticking, unticking or filling asks which visits first.
  */
 export function RolesNeeded(props: RolesNeededProps) {
   const { canWrite } = useGroup();
@@ -167,6 +167,7 @@ function Panel({ entry, ensureStored, onUndoRefused }: RolesNeededProps) {
         onChoose={needs.choose}
         onClose={needs.stopAsking}
       />
+      <NeedScopeDialog {...needs.fillScope} />
       {confirming && (
         <ConfirmDialog
           open={needs.confirmOpen}

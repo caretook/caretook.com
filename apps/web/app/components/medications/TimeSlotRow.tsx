@@ -50,7 +50,7 @@ export function TimeSlotRow({
           label={t("schedule.time", { number })}
           labelHidden
           name={FIELD.time}
-          className="w-44"
+          className="w-48 shrink-0"
           timeZone={zone}
           error={issueFor(issues, `schedule.times.${index}`)}
           value={time.value}

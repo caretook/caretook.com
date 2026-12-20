@@ -40,6 +40,7 @@ export default {
       number: "Número del teléfono {{number}}",
       remove: "Quitar el teléfono {{number}}",
       labelHint: "Etiqueta",
+      labelAsTyped: "Se guarda tal como lo escribiste",
       numberHint: "(555) 010-0000",
       add: "Agregar un número de teléfono",
       full: "El máximo es de {{number}} números",

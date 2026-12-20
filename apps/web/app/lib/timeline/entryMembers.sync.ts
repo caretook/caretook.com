@@ -279,12 +279,16 @@ export const unlinkOwnMember = async (db: SyncDb, id: string): Promise<ActionRes
   });
   if (!row) return { ok: true };
   if (!row.group_id || !(await canWrite(db, row.group_id))) return forbidden;
-  // `_deleted` and `_metadata` are PowerSync's, outside the Drizzle table: a delete with its flag.
-  await db.drizzle.run(
-    sql`UPDATE timeline_entry_member SET _deleted = TRUE, _metadata = ${ENTRY_MEMBER_UNDO_FILL_METADATA} WHERE id = ${id}`,
-  );
+  await undoFillIn(db.drizzle, id);
   return { ok: true };
 };
+
+/** `unlinkOwnMember`'s write, in a transaction the caller holds: a delete with its flag. */
+export const undoFillIn = (tx: Pick<SyncDb["drizzle"], "run">, id: string) =>
+  // `_deleted` and `_metadata` are PowerSync's, outside the Drizzle table.
+  tx.run(
+    sql`UPDATE timeline_entry_member SET _deleted = TRUE, _metadata = ${ENTRY_MEMBER_UNDO_FILL_METADATA} WHERE id = ${id}`,
+  );
 
 /** The live entry, if this device's user may change who's on it. */
 const writableEntry = async (db: SyncDb, entryId: string) => {

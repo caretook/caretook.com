@@ -249,7 +249,9 @@ export const tagRecord = async (
  * Put the tags a form held (`HeldTag`) on the records it has just made: each
  * new name becomes a tag, or the one the group has under it (`createTag`); a
  * stored tag that's gone is skipped. `canTagRecord` is asked of each record,
- * before any name is added. All the links are one transaction, after the
+ * before any name is added. A refused name doesn't stop the rest: they're put
+ * on, and the answer is that refusal, `some` saying whether any tag went on.
+ * All the links are one transaction, after the
  * records, so uploads arrive in order. No tags held: no write.
  */
 export const tagNewRecords = async (
@@ -258,7 +260,7 @@ export const tagNewRecords = async (
   target: TagTarget,
   recordIds: readonly string[],
   held: readonly HeldTag[],
-): Promise<ActionResult> => {
+): Promise<{ ok: true } | (Refusal & { some?: boolean })> => {
   if (!held.length || !recordIds.length) return { ok: true };
   const role = (await groupFor(db, groupId))?.role;
   const records = await readRows<DeviceRow<typeof timelineEntries, "id" | "created_by">>(db, {
@@ -271,14 +273,15 @@ export const tagNewRecords = async (
     return forbidden;
 
   const tagIds = new Set<string>();
+  let refused: Refusal | null = null;
   for (const tag of held) {
     if ("id" in tag) {
       tagIds.add(tag.id);
       continue;
     }
     const made = await createTag(db, groupId, tag.name);
-    if (!made.ok) return made;
-    tagIds.add(made.id);
+    if (made.ok) tagIds.add(made.id);
+    else refused ??= made;
   }
   const live = await readRows<DeviceRow<typeof tags, "id">>(db, {
     sql: "SELECT id FROM tag WHERE group_id = ? AND id IN (SELECT value FROM json_each(?)) ORDER BY id",
@@ -299,7 +302,7 @@ export const tagNewRecords = async (
     await db.drizzle.transaction(async (tx) => {
       await tx.insert(recordTags).values(links);
     });
-  return { ok: true };
+  return refused ? { ...refused, some: rows.length > 0 } : { ok: true };
 };
 
 /** Take a tag off a record (the same rule; a hard delete, so it uploads as a DELETE). Untagging what isn't tagged is fine. */

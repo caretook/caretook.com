@@ -11,6 +11,7 @@ import {
   conditionChangeId,
   conditionManagerId,
   doseSlotId,
+  entryEventId,
   entryMemberId,
   entryNeedId,
   entryProviderId,
@@ -25,6 +26,7 @@ import {
   recordTagId,
   seriesRoleId,
   symptomTypeId,
+  timelineEntryEventSchema,
   timelineEntryNeedSchema,
   timelineEntrySchema,
 } from "../db/schema";
@@ -202,6 +204,11 @@ const DERIVED: { name: string; table: string; holds: (row: TemplateRow) => boole
     holds: (r) => r.id === entryTodoId(str(r, "entry_id"), str(r, "todo_id")),
   },
   {
+    name: "entry event",
+    table: "timeline_entry_event",
+    holds: (r) => r.id === entryEventId(str(r, "entry_id"), str(r, "event_id")),
+  },
+  {
     name: "note document",
     table: "note_document",
     holds: (r) =>
@@ -264,8 +271,15 @@ const DERIVED: { name: string; table: string; holds: (row: TemplateRow) => boole
 // Derived rows the seed doesn't make, added to the bells template for this file and removed after.
 const EXTRA_DAY = "2026-12-10";
 const EXTRA_AT = `${EXTRA_DAY}T16:00:00.000Z`;
-let extras: { entries: string[]; roles: string[]; needs: string[]; seriesRoles: string[] } = {
+let extras: {
+  entries: string[];
+  events: string[];
+  roles: string[];
+  needs: string[];
+  seriesRoles: string[];
+} = {
   entries: [],
+  events: [],
   roles: [],
   needs: [],
   seriesRoles: [],
@@ -334,12 +348,23 @@ const addExtras = async () => {
   await db
     .insert(timelineEntryNeedSchema)
     .values({ id: needId, groupId: DEV, entryId: str(note, "id"), role, ...audits });
+  // Seeded events and notes are copied whatever their time, so the link is too.
+  const event = (await rowsOf("timeline_entry", [DEV])).find((e) => e.kind === "event" && !e.deleted_at)!;
+  const linkId = entryEventId(str(note, "id"), str(event, "id"));
+  await db.insert(timelineEntryEventSchema).values({
+    id: linkId,
+    groupId: DEV,
+    entryId: str(note, "id"),
+    eventId: str(event, "id"),
+    ...audits,
+  });
   const seriesRoleRow = seriesRoleId(seriesId, role, null);
   await db
     .insert(appointmentSeriesRoleSchema)
     .values({ id: seriesRoleRow, groupId: DEV, seriesId, role, userId: null, ...audits });
   extras = {
     entries: entries.map((e) => e.id),
+    events: [linkId],
     roles: [roleId],
     needs: [needId],
     seriesRoles: [seriesRoleRow],
@@ -351,6 +376,7 @@ const removeExtras = async () => {
   await db
     .delete(appointmentSeriesRoleSchema)
     .where(inArray(appointmentSeriesRoleSchema.id, extras.seriesRoles));
+  await db.delete(timelineEntryEventSchema).where(inArray(timelineEntryEventSchema.id, extras.events));
   await db.delete(timelineEntryNeedSchema).where(inArray(timelineEntryNeedSchema.id, extras.needs));
   await db.delete(groupRoleSchema).where(inArray(groupRoleSchema.id, extras.roles));
   await db.delete(timelineEntrySchema).where(inArray(timelineEntrySchema.id, extras.entries));

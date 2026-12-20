@@ -19,6 +19,7 @@ import { useText } from "~/lib/i18n/useText";
 import { PROFILE_SHEET_STATE } from "~/lib/profiles/profileSheetLink";
 import { DisturbingWarning } from "./DisturbingWarning";
 import { DocumentThumb } from "./DocumentThumb";
+import { RemovedFiles, useRemovedFiles } from "./RemovedFiles";
 import { WaitingRow } from "./WaitingRow";
 import { NO_PREVIEW, useBlobUrl } from "./blobUrl";
 
@@ -57,7 +58,8 @@ export function usePreviewState(document: PreviewDocument): PreviewState {
  * icon), name and kind, opening its sheet, then this user's files waiting to
  * upload. Only the kinds the role may see show; writers get Add (offline too:
  * the file waits) but on the demo (`onDemo`), and a band with nothing
- * to show is left out.
+ * to show is left out. Owners and admins have the files removed lately at its
+ * end (`RemovedFiles`).
  */
 export function DocumentsSection({
   groupId,
@@ -74,7 +76,8 @@ export function DocumentsSection({
   const shown = documents.filter((d) => documentVisibleTo(d.kind, role));
   const waiting = useWaiting(groupId, "profile");
   const canAdd = canWrite && !onDemo();
-  if (!shown.length && !waiting.length && !canAdd) return null;
+  const removed = useRemovedFiles(groupId, null);
+  if (!shown.length && !waiting.length && !canAdd && !removed.length) return null;
   return (
     <Section
       id="documents"
@@ -92,6 +95,7 @@ export function DocumentsSection({
       ) : (
         <EmptyState data-no-documents="">{t("documents.none")}</EmptyState>
       )}
+      <RemovedFiles files={removed} />
     </Section>
   );
 }

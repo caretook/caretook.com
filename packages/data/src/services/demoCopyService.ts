@@ -13,6 +13,7 @@ import { dayInZone } from "../domain/core/zonedDay";
 import { daysBetween, moveDate, moveInstant, moveRule } from "../domain/demo/dateShift";
 import { FILE_KEY_BYTES, sealedIdOf, unwrapFileKey, wrapFileKey } from "../domain/documents";
 import { isError, newError } from "../errors";
+import { rebuildShares } from "./memberSharingService";
 import { type KeyService, keyService } from "../files";
 import {
   DEMO_COPY_REGISTRY,
@@ -455,6 +456,10 @@ export const copyFor = (
       await t
         .insert(careGroupMemberSchema)
         .values(Object.values(ids).map((groupId) => ({ groupId, userId, role: CARETAKER, ...audits })));
+      for (const groupId of Object.values(ids)) {
+        const shown = await rebuildShares(t, userId, groupId);
+        if (isError(shown)) return shown;
+      }
       return ids;
     },
     { tx },

@@ -11,6 +11,7 @@ import { ComboBox } from "~/components/ui/combobox";
 import { useSaveOnce } from "~/lib/core/useSaveOnce";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
+import { RemoveRow } from "../RemoveRow";
 import { reactionSuggestions, substanceSuggestions } from "~/lib/medications/allergySuggestions";
 import { ALLERGY_FIELD } from "~/lib/medications/allergyActions";
 
@@ -21,21 +22,24 @@ const issueFor = (issues: FieldIssue[], path: string) => issues.find((i) => i.pa
  * it does and how bad it is. Both text fields suggest once you type (the
  * group's own first, then common ones; nothing on focus or for an empty
  * field); any other text is kept as typed. A save calls `onDone`; a refusal shows on its
- * field and takes focus there. The write is local, so it works offline.
+ * field and takes focus there. Editing, Remove is under Save. The write is
+ * local, so it works offline.
  */
 export function AllergyForm({
   allergy,
   groupAllergies,
   onDone,
   onCancel,
+  onRemove,
 }: {
   /** Editing this allergy; omit to add one. */
   allergy?: LocalAllergy;
   /** The allergies on file, whose substances and reactions are suggested first. */
   groupAllergies: readonly LocalAllergy[];
   onDone: () => void;
-  /** Editing only: back to the list without saving. */
-  onCancel?: () => void;
+  onCancel: () => void;
+  /** Editing: Remove, under Save. */
+  onRemove?: () => void;
 }) {
   const t = useText(profilePages);
   const kit = useText(common);
@@ -105,8 +109,9 @@ export function AllergyForm({
       <FormFooter
         submitLabel={allergy ? kit("actions.save") : t("allergies.addAction")}
         busy={busy}
-        cancel={onCancel ? { label: kit("kit.cancel"), onCancel } : undefined}
+        cancel={{ label: kit("kit.cancel"), onCancel }}
       />
+      {onRemove && <RemoveRow label={t("allergies.remove")} disabled={busy} onRemove={onRemove} />}
     </fetcher.Form>
   );
 }

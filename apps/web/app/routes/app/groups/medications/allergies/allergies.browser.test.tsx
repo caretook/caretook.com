@@ -21,7 +21,7 @@ import { PROFILE_ROUTES } from "../../profile/profileWorld";
 // prominent, and for writers only a Manage link to the profile, where
 // they're managed: profile/allergies.browser.test.tsx),
 // one arriving from another device, the old allergies URL landing on the
-// profile, the print block at the top of the printed list in print media,
+// profile's Allergies band, the print block at the top of the printed list in print media,
 // and the name field's warning on adding and renaming (which still saves).
 // The device is offline throughout. An allergy and "No known allergies"
 // reaching another device are roundtrip.mjs's sync matrix (6b).
@@ -45,14 +45,16 @@ const severe = () =>
   [...(REGION()?.querySelectorAll("[data-allergy][data-severe] strong") ?? [])].map((el) =>
     el.textContent?.trim(),
   );
-const SHEET = () => document.querySelector<HTMLElement>("[role=dialog] [data-allergies-sheet]");
+const BAND = `${PROFILE}#allergies`;
+/** The profile's Allergies band is where the address lands (`#allergies`). */
+const bandIsTheTarget = () => document.getElementById("allergies")?.dataset.section === "allergies";
 
 afterEach(async () => {
   await commands.media(null);
 });
 
 describe("the summary", () => {
-  test("the list tab starts with the summary, not recorded, with Manage for a writer; it is read-only, a severe allergy first and in bold, and Manage opens the profile's allergies sheet", async () => {
+  test("the list tab starts with the summary, not recorded, with Manage for a writer; it is read-only, a severe allergy first and in bold, and Manage opens the profile at its Allergies band", async () => {
     const device = await open(LIST);
     await waitUntil(() => !!MANAGE(), "the summary");
     expect(region()).toEqual({
@@ -70,14 +72,11 @@ describe("the summary", () => {
     // Manage is its only control: nothing here edits.
     const manage = await found(MANAGE);
     expect([...(REGION()?.querySelectorAll("a, button") ?? [])]).toEqual([manage]);
-    expect(manage.getAttribute("href")).toBe(`${PROFILE}/allergies`);
+    expect(manage.getAttribute("href")).toBe(BAND);
 
     await userEvent.click(manage);
-    await waitUntil(() => !!SHEET(), "the profile's allergies sheet");
-    expect(device.location()).toBe(`${PROFILE}/allergies`);
-    expect(document.querySelector("[data-profile]")).not.toBeNull();
-    await userEvent.click(await found(() => SHEET()?.querySelector("[data-allergies-done]")));
-    await expect.poll(() => !SHEET() && device.location()).toBe(PROFILE);
+    await expect.poll(() => device.location() + device.hash()).toBe(BAND);
+    await waitUntil(bandIsTheTarget, "the Allergies band");
   });
 
   test("an allergy added on another device shows in the summary", async () => {
@@ -93,7 +92,7 @@ describe("the summary", () => {
     await open(medicationUrl(LISINOPRIL.id), { fixtures: [world(), PENICILLIN] });
     await waitUntil(() => !!MANAGE(), "the summary");
     expect(region().state).toBe("recorded");
-    expect((await found(MANAGE)).getAttribute("href")).toBe(`${PROFILE}/allergies`);
+    expect((await found(MANAGE)).getAttribute("href")).toBe(BAND);
   });
 
   test("a viewer reads the summary with no controls", async () => {
@@ -105,19 +104,15 @@ describe("the summary", () => {
 });
 
 describe("the old allergies URL", () => {
-  test("over the list tab, it lands a writer on the profile's allergies sheet", async () => {
-    const device = await open(`${MEDS}/list/allergies`, { fixtures: [world(), PENICILLIN] });
-    await expect.poll(device.location).toBe(`${PROFILE}/allergies`);
-    await waitUntil(() => !!SHEET(), "the profile's allergies sheet");
-    expect(document.querySelector("main [data-section=allergies]")).not.toBeNull();
-  });
-
-  test("it lands a viewer on the profile, with the Allergies section", async () => {
-    const device = await open(`${LIST}/allergies`, { role: "viewer", fixtures: [world(), PENICILLIN] });
-    await expect.poll(device.location).toBe(PROFILE);
-    await waitUntil(() => !!document.querySelector("main [data-section=allergies]"), "the section");
-    expect(SHEET()).toBeNull();
-  });
+  test.each(["caretaker", "viewer"] as const)(
+    "it lands a %s on the profile, at its Allergies band",
+    async (role) => {
+      const device = await open(`${MEDS}/list/allergies`, { role, fixtures: [world(), PENICILLIN] });
+      await expect.poll(() => device.location() + device.hash()).toBe(BAND);
+      await waitUntil(bandIsTheTarget, "the Allergies band");
+      expect(document.querySelector("[role=dialog]")).toBeNull();
+    },
+  );
 });
 
 describe("the printed list", () => {

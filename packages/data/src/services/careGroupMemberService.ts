@@ -23,6 +23,7 @@ import { getService } from "./baseService";
 import { removeForMember as removeCalendarSettings } from "./calendarSettingService";
 import { revokeForMember } from "./connectorGrantService";
 import { disconnectForMember as disconnectGoogle } from "./googleConnectionService";
+import { rebuildShares } from "./memberSharingService";
 import { withDeadlockRetry } from "./retryOnDeadlock";
 import { releaseAssignee } from "./todoService";
 
@@ -117,7 +118,8 @@ const revokeInvitesOf = async (
 
 /**
  * Add a user to a group directly. Normal sign-ups come through invites;
- * this is for staff tools, tests and accepting an invite.
+ * this is for staff tools, tests and accepting an invite. The group sees at
+ * once the contact details they agreed to show their groups.
  */
 export const create = (ctx: ServiceContext, data: CareGroupMemberInsert) =>
   withTransaction(async (tx) => {
@@ -126,7 +128,10 @@ export const create = (ctx: ServiceContext, data: CareGroupMemberInsert) =>
       if (isError(isOwner)) return isOwner;
       if (!isOwner) return newError({ code: "careGroupMemberService:ownerOnly" });
     }
-    return careGroupMemberModel.create({ ...ctx, tx, data });
+    const created = await careGroupMemberModel.create({ ...ctx, tx, data });
+    if (isError(created)) return created;
+    const shown = await rebuildShares(tx, data.userId, data.groupId);
+    return isError(shown) ? shown : created;
   }, ctx);
 
 /** Change a member's group role. */

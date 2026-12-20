@@ -10,6 +10,7 @@ import { canHaveNoteDocument, medicationTitle } from "@caretook/data/schema";
 import { useMemo, useState } from "react";
 import { LinkToBox } from "~/components/todos";
 import { ChipList, Message } from "~/components/ui";
+import { FIELD_LABEL } from "~/components/ui/styles";
 import { useGroup } from "~/lib/app-shell/group";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
@@ -173,8 +174,11 @@ export function TodoLinkFields({
 
   return (
     <div className="fieldset" data-todo-links="" data-link-picker="links">
+      {/* The box is labelled like every other field; the chips sit between the label and the box. */}
+      <span className={FIELD_LABEL}>{t("links.boxLabel")}</span>
       {chips.length > 0 && <ChipList label={t("links.title")} chips={chips} />}
       <LinkToBox
+        placeholder={t("links.boxPlaceholder")}
         groupId={groupId}
         linked={linkedIds}
         cameFrom={cameFrom}

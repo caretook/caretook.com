@@ -305,9 +305,16 @@ import * as usageReportService from "./usageReportService";
 export { usageReportService };
 export type { UsageReport } from "./usageReportService";
 // Not in `services`: no model behind it (daily totals of public page views, the system's only).
+import * as databaseCountService from "./databaseCountService";
+export { databaseCountService };
+export type { DatabaseCounts } from "./databaseCountService";
+
 import * as pageCountService from "./pageCountService";
 export { pageCountService };
 export type { PageCountReport } from "./pageCountService";
 // Not in `services`: no model behind it (the devices staff turned notifications on for, the system's only).
 import * as pushSubscriptionService from "./pushSubscriptionService";
 export { pushSubscriptionService };
+
+import * as entryEventService from "./entryEventService";
+export { entryEventService };

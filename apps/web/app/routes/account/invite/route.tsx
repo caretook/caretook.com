@@ -7,6 +7,7 @@ import { ORPCError } from "@orpc/client";
 import { useLayoutEffect, useRef } from "react";
 import { Form, Link, redirect, useNavigation, useRevalidator } from "react-router";
 import { Button, CheckField, Field, LINK } from "~/components/ui/plain";
+import { FOR_NOBODY } from "~/lib/auth/forNobody";
 import { accountUrls } from "~/lib/auth/accountUrls";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { HELP_PAGES, HELP_SITE } from "~/lib/app-shell/helpSite";
@@ -34,6 +35,7 @@ import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { AuthCard, ErrorMessage, StatusMessage } from "../AuthCard";
 import { LegalBox } from "../LegalAgreement";
+import { SignOutForm } from "../SignOutForm";
 import { invitedLine, inviteTitle, inviteView, isLink, joinLabel, roleMeaning } from "./invitePage";
 import { LEGAL_REQUIRED_MESSAGE } from "@caretook/data/domain";
 import { isNetworkError } from "~/lib/sync/networkError";
@@ -72,12 +74,6 @@ export const meta = () => [
   { title: textOf(joining)("invite.title") },
   { name: "robots", content: "noindex" },
 ];
-
-/**
- * Names nobody, as `forUser` names a user: refused under any session
- * (packages/auth namedUser.ts). Here, not in forUser.ts, which the app shell loads.
- */
-const FOR_NOBODY = { headers: { "x-caretook-user": "nobody" } };
 
 /** Invites whose account was made here but not signed in to: never offered Create account again. */
 const accountMade = new Set<string>();
@@ -383,6 +379,9 @@ export default function Invite({ loaderData, actionData }: Route.ComponentProps)
           <div className="space-y-1 text-sm">
             <p>{invitedLine(open.invite, words)}</p>
             <p className="text-muted">{roleMeaning(open.invite.role, words)}</p>
+            <p className="text-muted" data-contact-note="">
+              {t("form.contactNote")}
+            </p>
             <p>
               <a
                 href={`${HELP_SITE}${HELP_PAGES.invited}`}
@@ -407,7 +406,14 @@ export default function Invite({ loaderData, actionData }: Route.ComponentProps)
       )}
       {wrongAccount && (
         <>
-          <SignOutButton token={token} userId={user?.id} />
+          <SignOutForm
+            userId={user?.id}
+            redirectTo={accountUrls.invite(token)}
+            label={t("invite.signOut")}
+            busyLabel={t("invite.signingOut")}
+            variant="primary"
+            block
+          />
           <WayOn token={token} user={user} />
         </>
       )}
@@ -703,21 +709,6 @@ function UndoDeclineForm({
       {error && <ErrorMessage>{error}</ErrorMessage>}
       <Button type="submit" block busy={busy}>
         {t("kit.undo")}
-      </Button>
-    </Form>
-  );
-}
-
-function SignOutButton({ token, userId }: { token: string; userId?: string }) {
-  const submitOnce = useSubmitOnce();
-  const t = useText(joining);
-  const busy = useNavigation().state !== "idle";
-  return (
-    <Form method="post" action="/sign-out" onSubmit={submitOnce}>
-      <ShownTo userId={userId} />
-      <input type="hidden" name="redirectTo" value={accountUrls.invite(token)} />
-      <Button type="submit" variant="primary" block busy={busy} busyLabel={t("invite.signingOut")}>
-        {t("invite.signOut")}
       </Button>
     </Form>
   );

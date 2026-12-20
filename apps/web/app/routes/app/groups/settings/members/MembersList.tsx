@@ -1,10 +1,11 @@
-import type { ContactValues } from "@caretook/data/schema";
 import type { ActionResult } from "~/lib/core/api";
 import type { MemberDetailRow } from "~/lib/care-groups/members.sync";
+import type { ContactDifference } from "./ContactNotice";
 import type { MemberStatuses } from "./memberStatus";
 
 import { members as membersText } from "@caretook/data/i18n";
-import { isManagerRole } from "@caretook/data/permissions";
+import { canEditMemberDetails } from "@caretook/data/domain";
+import { isGroupRoleName, isManagerRole } from "@caretook/data/permissions";
 import { useState } from "react";
 import { useFetcher } from "react-router";
 import { ConfirmDialog, List, useHelp } from "~/components/ui";
@@ -17,10 +18,11 @@ import { MemberItem } from "./MemberItem";
 import { RoleHelpButton, RoleHelpPanel } from "./RoleHelp";
 
 // The members list and its rows. Each change posts an intent (`changeRole`,
-// `removeMember`, `updateSharing`) to the route's action. Every row shows the
-// member's relationship to the recipient and what they share with the group;
-// your own row has "What this group sees" (online, folded, from your account's
-// contact details).
+// `removeMember`, `updateDetails`, `answerNotice`) to the route's action. Every
+// row shows the member's relationship to the recipient and their contact
+// details as the group sees them.
+
+const NO_DIFFERENCES: ContactDifference[] = [];
 
 type RemoveTarget = { userId: string; name: string; isSelf: boolean };
 
@@ -36,7 +38,7 @@ export function Members({
   myRole,
   online,
   initial,
-  myContact,
+  differences,
   statuses,
   recipientName,
 }: {
@@ -45,8 +47,8 @@ export function Members({
   myRole: string | null;
   online: boolean;
   initial: MemberDetailRow[];
-  /** Your own contact details (online only): what the sharing choices offer. */
-  myContact: ContactValues | null;
+  /** Your own details in this group that someone else set and that differ from your account's (online only). */
+  differences: ContactDifference[];
   /** Owners and admins, online: each member's email confirmation and last sign-in. */
   statuses: MemberStatuses;
   recipientName: string;
@@ -93,7 +95,8 @@ export function Members({
               member={member}
               userId={userId}
               isSelf={isSelf}
-              myContact={isSelf && online ? myContact : null}
+              editable={online && isGroupRoleName(myRole) && canEditMemberDetails(myRole, isSelf)}
+              differences={isSelf && online ? differences : NO_DIFFERENCES}
               status={online ? statuses[member.user_id] : undefined}
               recipientName={recipientName}
               access={online ? memberAccess({ actorRole: myRole, memberRole: member.role, isSelf }) : null}

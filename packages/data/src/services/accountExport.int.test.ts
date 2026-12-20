@@ -9,12 +9,15 @@ import { createGroup, createUser, newYDoc, ok, system, typeParagraph } from "../
 import { getDb } from "../db";
 import * as schema from "../db/schema";
 import { isError } from "../errors";
+import { careGroupMemberModel } from "../models";
 import {
   careGroupMemberService,
+  memberSharingService,
   noteDocumentService,
   providerService,
   timelineEntryService,
   todoService,
+  userContactService,
 } from ".";
 import { EXPORT_SPEC, forAccount, forGroup } from "./exportService";
 
@@ -109,6 +112,18 @@ const fill = async (owner: Person, group: { id: string }, recipient: { id: strin
   await db
     .insert(schema.timelineEntryTodoSchema)
     .values({ id: randomUUID(), groupId, entryId: ids.entry, todoId: ids.todo, ...by });
+  const eventId = randomUUID();
+  await db.insert(schema.timelineEntrySchema).values({
+    id: eventId,
+    ...common,
+    kind: "event",
+    title: `Event ${marker}`,
+    occurredAt: "2026-03-01T07:00:00Z",
+    timeZone: "America/Los_Angeles",
+  });
+  await db
+    .insert(schema.timelineEntryEventSchema)
+    .values({ id: randomUUID(), groupId, entryId: ids.entry, eventId, ...by });
   await db
     .insert(schema.timelineEntryMemberSchema)
     .values({ id: randomUUID(), groupId, entryId: ids.entry, role: "with", name: `Aunt ${marker}`, ...by });
@@ -282,6 +297,60 @@ describe("exportService.forAccount", () => {
       expect(await forGroup(system, id)).toMatchObject({ code: "permissions:unauthorized" });
       expect(await forGroup({ authUser: null }, id)).toMatchObject({ code: "permissions:unauthenticated" });
     });
+  });
+});
+
+describe("a member's contact details", () => {
+  it("are in both files as the group sees them, the group's own and not the account's it stands in for", async () => {
+    const [owner, member] = [await createUser("ex-own"), await createUser("ex-mem")];
+    const { group } = await createGroup(owner, [{ user: member.user, role: "caretaker" }]);
+    const account = {
+      phones: [{ label: "Mobile", number: "555 010 1001" }],
+      contactEmail: "hidden@example.com",
+      address: "Shown Street",
+    };
+    ok(await userContactService.update(member.ctx, account));
+    const filter = {
+      groupId: { type: "eq", value: group.id },
+      userId: { type: "eq", value: member.user.id },
+    };
+    ok(
+      await careGroupMemberModel.update({
+        ...system,
+        filter: filter as never,
+        data: { sharedFields: ["address"] },
+      }),
+    );
+    const phones = [{ label: "Mobile", number: "555 010 2002" }];
+    ok(
+      await memberSharingService.updateDetails(owner.ctx, group.id, member.user.id, {
+        phones,
+        relationship: "Son",
+      }),
+    );
+    expect(ok(await memberSharingService.contactNotices(member.ctx, group.id))).toHaveLength(1);
+
+    const [mine, theirs, groups] = [
+      await exportOf(member),
+      await exportOf(owner),
+      ok(await forGroup(owner.ctx, group.id)),
+    ];
+    for (const file of [mine, theirs, groups]) {
+      const { tables } = file.groups.find((g) => g.group.id === group.id)!;
+      const own = (rows: Record<string, unknown>[]) => rows.find((r) => r.userId === member.user.id);
+      expect(own(tables.careGroupMemberSchema)).toMatchObject({ contactPhones: phones, relationship: "Son" });
+      expect(own(tables.memberContactShareSchema)).toMatchObject({
+        phones,
+        email: null,
+        address: "Shown Street",
+      });
+      expect(tables).not.toHaveProperty("memberContactNoticeSchema");
+    }
+    expect(mine.account.contacts).toMatchObject(account);
+    for (const file of [theirs, groups]) {
+      expect(JSON.stringify(file)).not.toContain("hidden@example.com");
+      expect(JSON.stringify(file)).not.toContain("555 010 1001");
+    }
   });
 });
 

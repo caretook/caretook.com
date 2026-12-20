@@ -10,6 +10,8 @@ apps/web/app/lib/sync/index.ts           first-sync roundtrip live-notes
 # Which page syncs where only one can (phones, Safari), and whose uploads go out.
 apps/web/app/lib/sync/syncTurn.ts        sign-in first-sync session-end roundtrip
 apps/web/app/lib/sync/streamRecord.ts    first-sync
+# Whether another page keeps the file locked while this one opens it: the loading screen says so.
+apps/web/app/lib/sync/fileLocked.ts      first-sync
 # What the turn tells the header: component-tested (syncState, notices).
 apps/web/app/lib/sync/syncStall.ts       -
 # The check after a resume: unit-tested; no browser check can stick the database.
@@ -20,10 +22,6 @@ apps/web/app/lib/sync/deviceRow.ts       -
 apps/web/app/lib/sync/useLiveRows.ts     phase2
 # The loading screen's startup steps (B-957): unit-tested; the first sync drives them.
 apps/web/app/lib/sync/startup.ts         first-sync
-# A slow first sync's timings: shown on staging only, so no check's build has them.
-apps/web/app/lib/sync/firstSyncTimings.ts first-sync
-apps/web/app/components/brand/FirstSyncTimings.tsx -
-apps/web/app/components/brand/StagingTimings.tsx -
 packages/api/src/sync.ts                 roundtrip live-notes
 packages/api/src/syncRegistry.ts         roundtrip live-notes
 # The connector's upload and its "not saved" records (sync-safety): every synced write.

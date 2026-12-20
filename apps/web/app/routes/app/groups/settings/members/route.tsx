@@ -1,25 +1,33 @@
 import type { Route } from "./+types/route";
 import type { Answered } from "~/lib/auth/refusedFor";
 import type { MemberDetailRow } from "~/lib/care-groups/members.sync";
+import type { ContactNoticeAnswer } from "@caretook/data/schema";
 import type { InviteActionResult } from "./inviteApi";
 import type { LinkActionResult } from "./linkApi";
 
 import { members as membersText } from "@caretook/data/i18n";
 import { ORPCError } from "@orpc/client";
 import { redirect } from "react-router";
-import { load } from "~/lib/core/api";
+import { load, refuse, toActionResult } from "~/lib/core/api";
 import { SettingsCard, SettingsPage } from "~/components/settings";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { formString } from "~/lib/core/form";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { rpc } from "~/lib/core/rpc";
 import { sessionContext } from "~/lib/auth/session";
-import { sharingFromForm } from "~/lib/profiles/memberContact";
-import { memberDetailsQuery, waitForMembershipGone } from "~/lib/care-groups/members.sync";
+import { issuesForRows } from "~/lib/core/contactForm";
+import { parseJson } from "~/lib/core/json";
+import { detailsFromForm } from "~/lib/profiles/memberDetails";
+import {
+  memberDetailsQuery,
+  waitForMemberDetails,
+  waitForMembershipGone,
+} from "~/lib/care-groups/members.sync";
 import { readRows } from "~/lib/timeline/timeline.sync";
 import { failedSaveFor, loadRecipientProfile } from "../api";
 import { MEMBER_ROLES } from "../groupSettings";
-import { asShownTo, FOR_USER_FIELD } from "./forUser";
+import { type ContactDifference, NOTICE_FIELD, type NoticeAnswered } from "./ContactNotice";
+import { asShownTo, FOR_USER_FIELD, refusedAs } from "./forUser";
 import { inviteAction, isInviteIntent, loadInvites } from "./inviteApi";
 import { emailInviteRoles } from "./invites";
 import { InviteButton } from "./InviteSheet";
@@ -29,6 +37,7 @@ import { isLinkIntent, linkAction, loadLinksAndRequests } from "./linkApi";
 import { loadMemberStatuses } from "./memberStatusApi";
 import { Members } from "./MembersList";
 import { PendingInvites } from "./PendingInvites";
+import { isNetworkError } from "~/lib/sync/networkError";
 import { errorText } from "~/lib/i18n/errorText";
 import { textOf } from "~/lib/i18n/text";
 import { onDemo } from "~/lib/marketing/noindex";
@@ -41,9 +50,10 @@ import { pageTitle } from "~/lib/app-shell/pageTitle";
 // easy-mode switches), removing and leaving go through the API: online only. So do invites (`InviteSheet`, `PendingInvites`), which
 // owners and admins send, resend and revoke here, and invite links and the
 // requests to join they bring (`InviteLinks`, `JoinRequests`). Each member's
-// relationship and shared contact details come from the local copy too; your
-// own choices for the group save through the API (`updateSharing`), offered
-// from your account's contact details (`me.contact`, online only). The demo
+// relationship and contact details come from the local copy too; they save
+// through the API (`updateDetails`), by the member or an owner or admin. The
+// details someone else set for you that differ from your account's
+// (`me.contactNotices`, online only) show on your own card. The demo
 // build offers no invites or invite links: its server refuses them.
 
 export const meta = () => {
@@ -64,12 +74,10 @@ export async function clientLoader({ request, params, context }: Route.ClientLoa
   const { db, user } = context.get(sessionContext);
   const members = await readRows<MemberDetailRow>(db, memberDetailsQuery(groupId));
   const { online } = await loadRecipientProfile(request, groupId, user.id);
-  const [invites, { links, requests, inviteOptions }, myContact, statuses] = await Promise.all([
+  const [invites, { links, requests, inviteOptions }, differences, statuses] = await Promise.all([
     loadInvites(request, user.id, groupId, group.role, online),
     loadLinksAndRequests(request, user.id, groupId, group.role, online),
-    online
-      ? load(request, rpc.me.contact(undefined, { context: { forUser: user.id } })).catch(offlineIsNull)
-      : null,
+    online ? loadDifferences(request, groupId, user.id) : [],
     loadMemberStatuses(request, user.id, groupId, group.role, online),
   ]);
   return {
@@ -81,15 +89,25 @@ export async function clientLoader({ request, params, context }: Route.ClientLoa
     links,
     requests,
     inviteOptions,
-    myContact,
+    differences,
     statuses,
   };
 }
 
-/** A read that lost the connection after the page's first one: nothing, as offline. */
-const offlineIsNull = (e: unknown) => {
-  if (e instanceof TypeError) return null;
-  throw e;
+/** Your notices in the group: none when they can't be read, as the page is whole without them. */
+const loadDifferences = async (
+  request: Request,
+  groupId: string,
+  forUser: string,
+): Promise<ContactDifference[]> => {
+  try {
+    return await rpc.me.contactNotices({ groupId }, { context: { forUser } });
+  } catch (e) {
+    // A lost session still goes to sign-in, as every read's does.
+    if (e instanceof ORPCError && e.code === "UNAUTHORIZED") return load(request, Promise.reject(e));
+    if (e instanceof TypeError || e instanceof ORPCError) return [];
+    throw e;
+  }
 };
 
 /**
@@ -100,7 +118,7 @@ export async function clientAction({
   request,
   params,
   context,
-}: Route.ClientActionArgs): Promise<Answered | InviteActionResult | LinkActionResult> {
+}: Route.ClientActionArgs): Promise<Answered | NoticeAnswered | InviteActionResult | LinkActionResult> {
   const { groupId } = params;
   const form = await request.formData();
   const intent = formString(form, "intent");
@@ -117,9 +135,11 @@ export async function clientAction({
       await rpc.careGroup.changeRole({ groupId, userId: formString(form, "userId"), role }, named);
       return { ok: true };
     }
-    if (intent === "updateSharing") {
-      await rpc.careGroup.updateMySharing({ groupId, ...sharingFromForm(form) }, named);
-      return { ok: true };
+    if (intent === "updateDetails") return await saveDetails(context, groupId, form);
+    if (intent === "answerNotice") {
+      const answer = parseJson(formString(form, NOTICE_FIELD)) as ContactNoticeAnswer;
+      const { answered } = await rpc.me.answerContactNotice({ groupId, ...answer }, named);
+      return answered ? { ok: true } : { ok: true, changed: true };
     }
     if (intent === "removeMember") {
       const userId = formString(form, "userId");
@@ -136,6 +156,31 @@ export async function clientAction({
     return failedSaveFor(e, forUser, memberRefusal);
   }
 }
+
+/**
+ * Save a member's details: only what was changed in the sheet (nothing
+ * changed saves nothing), then wait for the card to have them.
+ */
+const saveDetails = async (
+  context: Route.ClientActionArgs["context"],
+  groupId: string,
+  form: FormData,
+): Promise<Answered> => {
+  const { input, phoneRows } = detailsFromForm(form);
+  if (!Object.keys(input).length) return { ok: true };
+  try {
+    const saved = await rpc.careGroup.updateMemberDetails(
+      { groupId, userId: formString(form, "userId"), ...input },
+      asShownTo(form),
+    );
+    await waitForMemberDetails(context.get(sessionContext).db, groupId, saved);
+    return { ok: true };
+  } catch (e) {
+    const result = isNetworkError(e) ? refuse(textOf(membersText)("offline")) : toActionResult(e);
+    if (result.ok || !result.issues.length) return refusedAs(e, form, result);
+    return refuse(textOf(membersText)("details.check"), issuesForRows(result.issues, phoneRows));
+  }
+};
 
 /**
  * What a refused member change says. The membership rules' own messages are
@@ -189,7 +234,7 @@ export default function GroupMembers({ loaderData }: Route.ComponentProps) {
           myRole={group.role}
           online={online}
           initial={loaderData.members}
-          myContact={loaderData.myContact}
+          differences={loaderData.differences}
           statuses={online ? loaderData.statuses : {}}
           recipientName={group.recipient?.displayName || t("fallbackRecipient")}
         />

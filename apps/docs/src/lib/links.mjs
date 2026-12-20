@@ -7,14 +7,16 @@ const SKIPPED = /^[ \t]*(`{3,}|~{3,})[\s\S]*?(?:^[ \t]*\1[`~]*[ \t]*$|(?![\s\S])
 const IMAGE = /!\[[^\]]*\]\([^)]*\)/g;
 
 /**
- * A link's address in each form a page can hold: inline Markdown, a reference's definition, an `href`
- * (a plain string, in braces or not) and a full help-site address on its own.
+ * A link's address in each form a page can hold: inline Markdown, a reference's definition (in a quote
+ * or a list item too), an `href` (a plain string, alone in its braces or without them) and a full
+ * help-site address on its own.
  */
 const LINK = new RegExp(
   [
     /\]\(\s*<?(?<inline>[^\s)>]+)/,
-    /^[ \t>]*\[(?!\^)[^\]]+\]:\s*<?(?<reference>[^\s>]+)/,
-    /(?<![\w-])href\s*=\s*(?:\{\s*)?(?<quote>["'`])(?<href>(?:(?!\k<quote>|\$\{).)*)\k<quote>/,
+    /^(?:[ \t>]|[-*+][ \t]|\d+[.)][ \t])*\[(?!\^)[^\]]+\]:\s*<?(?<reference>[^\s>]+)/,
+    /(?<![\w-])href\s*=\s*(?<quote>["'])(?<href>(?:(?!\k<quote>).)*)\k<quote>/,
+    /(?<![\w-])href\s*=\s*\{\s*(?<mark>["'`])(?<braced>(?:(?!\k<mark>|\$\{).)*)\k<mark>\s*\}/,
     /(?<bare>https?:\/\/help\.caretook\.com[^\s)\]>"'`*]*)/,
   ]
     .map((form) => form.source)
@@ -34,8 +36,8 @@ const DEVICE_ANCHORS = ["iphone", "android"];
 /** @param {string} text a page without its frontmatter, comments and code fences */
 function linksOf(text) {
   return [...text.replace(IMAGE, "").matchAll(LINK)].map(({ groups = {} }) => {
-    const { inline, reference, href, bare } = groups;
-    return inline ?? reference ?? href ?? (bare ?? "").replace(/[.,:;!?]+$/, "");
+    const { inline, reference, href, braced, bare } = groups;
+    return inline ?? reference ?? href ?? braced ?? (bare ?? "").replace(/[.,:;!?]+$/, "");
   });
 }
 
@@ -60,21 +62,25 @@ function anchorsOf(text) {
   return anchors;
 }
 
+/** The frontmatter line that holds a page off the site: Starlight leaves a draft out of the build. */
+const DRAFT = /^draft:[ \t]*true[ \t]*$/m;
+
 /** @param {string} source */
 function readPage(source) {
+  const [head = "", frontmatter = ""] = /^---\n([\s\S]*?)\n---\n/.exec(source) ?? [];
   /** @type {string[]} */
   const comments = [];
-  const text = source.replace(/^---\n[\s\S]*?\n---\n/, "").replace(SKIPPED, (skipped) => {
+  const text = source.slice(head.length).replace(SKIPPED, (skipped) => {
     if (skipped.startsWith("{")) comments.push(skipped.slice(3, -3).trim());
     return "";
   });
-  return { links: linksOf(text), comments, anchors: anchorsOf(text) };
+  return { links: linksOf(text), comments, anchors: anchorsOf(text), draft: DRAFT.test(frontmatter) };
 }
 
 /**
  * What is wrong with a "to come" marker, if anything.
  * @param {string} marker the comment's text
- * @param {Map<string, unknown>} pages by address
+ * @param {Map<string, { draft: boolean }>} pages by address
  */
 function markerFaults(marker, pages) {
   const addresses = [...marker.matchAll(MARKED)].map(([address]) => address.replace(/[.:;]+$/, ""));
@@ -83,7 +89,9 @@ function markerFaults(marker, pages) {
   return addresses.flatMap((address) => {
     if (!WELL_FORMED.test(address))
       return [`has the marker "${marker}": ${address} isn't written /folder/page/, closing slash included.`];
-    return pages.has(address.replace(/#.*/, ""))
+    const page = pages.get(address.replace(/#.*/, ""));
+    // A draft is held off the site, so a mention of it waits as a marker until it publishes.
+    return page && !page.draft
       ? [`marks ${address} as to come, but the page exists: turn it into a link.`]
       : [];
   });
@@ -102,10 +110,18 @@ export function helpFaults(pages, promised) {
   for (const [address, page] of read) {
     for (const link of page.links) {
       const url = URL.parse(link, `https://${HOST}${address}`);
-      if (url?.host !== HOST) continue;
+      if (!url) {
+        faults.push(`${address} links to ${link}: that address can't be read.`);
+        continue;
+      }
+      if (url.host !== HOST) continue;
       const target = read.get(url.pathname);
       if (!target)
         faults.push(`${address} links to ${link}: no page has that address, closing slash included.`);
+      else if (target.draft && !page.draft)
+        faults.push(
+          `${address} links to ${link}: that page is a draft, held off the site: write plain text with a marker, {/* to come: ${url.pathname} */}.`,
+        );
       else if (
         url.hash &&
         ![...target.anchors].some((anchor) => new URL(`#${anchor}`, url).hash === url.hash)

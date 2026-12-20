@@ -84,8 +84,8 @@ const queuedEntries = async (device: Awaited<ReturnType<typeof open>>) =>
 const FIXED = ["How she feels", "Blood pressure", "Her medicines", "A note about her day"];
 
 describe("which tiles", () => {
-  test("a new group's are learned: the fixed set until something is logged, two by two, and a member sees no hint or link", async () => {
-    await open();
+  test("a new group's are learned: the fixed set until something is logged, two by two, and a member sees no hint or link; How she feels: the 0–10 face scale, saved as a symptom named Feeling", async () => {
+    const device = await open();
     await ready();
     expect(tileLabels()).toEqual(FIXED);
     expect(hint()).toBeNull();
@@ -99,6 +99,24 @@ describe("which tiles", () => {
     expect(page.getByRole("link", { name: "A note about her day" }).element().getAttribute("href")).toBe(
       `/app/groups/${TEST_GROUP.id}/entries/new?kind=note`,
     );
+    await userEvent.click(page.getByRole("link", { name: "How she feels" }));
+    const sheet = page.getByRole("dialog", { name: "How she feels" });
+    await expect.element(sheet).toBeVisible();
+    // The scale, its numbers and words, and nothing else to pick.
+    const scale = sheet.getByRole("radiogroup", { name: "How she feels" });
+    expect(scale.getByRole("radio").elements()).toHaveLength(11);
+    expect(sheet.getByRole("button", { name: /^Vitals|^Symptom$/ }).elements()).toHaveLength(0);
+    expect(sheet.getByRole("textbox", { name: "Notes", exact: true }).elements()).toHaveLength(0);
+    // The radio itself is hidden under its face; a tap lands on the face.
+    await userEvent.click(scale.getByRole("radio", { name: "4, unwell" }), { force: true });
+    await expect.element(scale.getByRole("radio", { name: "4, unwell" })).toBeChecked();
+    await userEvent.click(sheet.getByRole("button", { name: "Add to timeline" }));
+
+    await expect.poll(async () => (await queuedEntries(device)).length).toBe(1);
+    const [saved] = await queuedEntries(device);
+    expect(saved?.data).toMatchObject({ kind: "symptom" });
+    expect(JSON.parse(saved?.data?.details as string)).toEqual({ name: "Feeling", severity: 4 });
+    await waitUntil(() => !document.querySelector('[role="dialog"]'), "the sheet to close");
   });
 
   test("learned from the last 30 days: the most-logged first, padded with the fixed set", async () => {
@@ -165,29 +183,6 @@ const pick = async (value: string) => {
 const more = () => found(() => document.querySelector<HTMLElement>("[data-dose-more]"));
 
 describe("each tile's sheet saves an entry, offline", () => {
-  test("How she feels: the 0–10 face scale, saved as a symptom named Feeling", async () => {
-    const device = await open();
-    await ready();
-    await userEvent.click(page.getByRole("link", { name: "How she feels" }));
-    const sheet = page.getByRole("dialog", { name: "How she feels" });
-    await expect.element(sheet).toBeVisible();
-    // The scale, its numbers and words, and nothing else to pick.
-    const scale = sheet.getByRole("radiogroup", { name: "How she feels" });
-    expect(scale.getByRole("radio").elements()).toHaveLength(11);
-    expect(sheet.getByRole("button", { name: /^Vitals|^Symptom$/ }).elements()).toHaveLength(0);
-    expect(sheet.getByRole("textbox", { name: "Notes", exact: true }).elements()).toHaveLength(0);
-    // The radio itself is hidden under its face; a tap lands on the face.
-    await userEvent.click(scale.getByRole("radio", { name: "4, unwell" }), { force: true });
-    await expect.element(scale.getByRole("radio", { name: "4, unwell" })).toBeChecked();
-    await userEvent.click(sheet.getByRole("button", { name: "Add to timeline" }));
-
-    await expect.poll(async () => (await queuedEntries(device)).length).toBe(1);
-    const [saved] = await queuedEntries(device);
-    expect(saved?.data).toMatchObject({ kind: "symptom" });
-    expect(JSON.parse(saved?.data?.details as string)).toEqual({ name: "Feeling", severity: 4 });
-    await waitUntil(() => !document.querySelector('[role="dialog"]'), "the sheet to close");
-  });
-
   describe.each(["light", "dark"] as const)("the face scale in %s", (theme) => {
     const devtools = () =>
       cdp() as unknown as { send: (method: string, params?: Record<string, unknown>) => Promise<unknown> };

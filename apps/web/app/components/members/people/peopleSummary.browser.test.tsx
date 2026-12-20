@@ -3,7 +3,7 @@ import type { MemberRow } from "~/lib/timeline/timeline.sync";
 import type { Device } from "../../../../test/device";
 import type { GroupRole } from "../../../../test/fixtures";
 
-import { readEntryPeople } from "@caretook/data/domain";
+import { customRole, readEntryPeople } from "@caretook/data/domain";
 import { entryMembers as words } from "@caretook/data/i18n";
 import { entryMemberId } from "@caretook/data/schema";
 import { useState } from "react";
@@ -13,7 +13,17 @@ import { toEntryMemberLink } from "~/lib/timeline/entryMembers.sync";
 import { PeopleSummary } from "./PeopleSummary";
 import { useEntryPeople } from "./useEntryPeople";
 import { renderWithDevice } from "../../../../test/device";
-import { entryMember, entryNeed, fx, hoursAgo, TEST_GROUP, TEST_USER } from "../../../../test/fixtures";
+import {
+  entryMember,
+  entryNeed,
+  fx,
+  groupRole,
+  hoursAgo,
+  series,
+  seriesRole,
+  TEST_GROUP,
+  TEST_USER,
+} from "../../../../test/fixtures";
 import { found, waitUntil } from "../../../../test/found";
 
 // The people of an event given to it as read (a list's row does), apart from
@@ -31,7 +41,7 @@ const MINE = entryMemberId(VISIT.id, "driver", TEST_USER.id);
 const ME = entryMember(VISIT.id, "driver", { userId: TEST_USER.id }, { claimed: 1 });
 const MARK_DRIVER = entryMember(VISIT.id, "driver", { userId: MARK.id });
 
-const { roles, need, remove, claim, person } = words.text;
+const { roles, need, remove, claim, person, add } = words.text;
 const fill = (text: string, values: Record<string, string>) =>
   text.replace(/\{\{(\w+)\}\}/g, (_, key: string) => values[key] ?? "");
 const YOU = fill(person.you, { name: TEST_USER.name });
@@ -196,6 +206,86 @@ describe("a writer filling a need", () => {
     const filled = await found(() => document.querySelector("[data-need-filled=driver]"));
     expect(filled.querySelector("[data-toast-action]")).toBeNull();
     expect(await rowsOf(device)).toEqual([{ id: MARK_DRIVER.row.id, claimed: 0 }]);
+  });
+});
+
+describe("which visits, when a writer fills a need", () => {
+  const WEEKLY = series({ title: "Dialysis" });
+  const ON_SERIES = { ...VISIT, row: { ...VISIT.row, series_id: WEEKLY.id, series_day: "2026-11-20" } };
+  const INTERPRETER = groupRole("Interpreter");
+  const AS_INTERPRETER = customRole(INTERPRETER.id);
+  const SCOPE = () => document.querySelector("dialog[open][data-need-scope=fill]");
+
+  /** "Fill it" on `role`, with its picker open, on a visit of the series unless `alone`. */
+  const openFill = async (role: "driver" | typeof AS_INTERPRETER, alone = false) => {
+    const read = readEntryPeople({
+      entry: ENTRY,
+      links: [],
+      needs: [{ role }],
+      memberIds: new Set([TEST_USER.id, MARK.id]),
+      canNeed: true,
+    });
+    const device = await renderWithDevice({
+      element: (
+        <PeopleSummary
+          entryId={VISIT.id}
+          read={read}
+          members={members}
+          roleNames={new Map([[INTERPRETER.id, "Interpreter"]])}
+          fill={{ ensureStored: () => Promise.resolve(true) }}
+          {...(!alone && {
+            series: { seriesId: WEEKLY.id, needed: new Set([role]), holders: new Map<string, string>() },
+          })}
+        />
+      ),
+      url: `/app/groups/${TEST_GROUP.id}/planner`,
+      role: "caretaker",
+      fixtures: [
+        MEMBERS,
+        alone ? VISIT : [WEEKLY, ON_SERIES, seriesRole(WEEKLY.id, "driver")],
+        INTERPRETER,
+        entryNeed(VISIT.id, role),
+      ] as never,
+    });
+    await userEvent.click(await found(() => REGION()?.querySelector<HTMLElement>("[data-fill-need]")));
+    return device;
+  };
+  const pickMark = () => userEvent.click(page.getByRole("option", { name: "Mark Delgado", exact: true }));
+  const onIt = (device: Device) =>
+    device.query<{ role: string; user_id: string | null; name: string | null }>(
+      "SELECT role, user_id, name FROM timeline_entry_member",
+    );
+
+  test("a member in a built-in role on a repeating event: asked, and nothing written until answered", async () => {
+    const device = await openFill("driver");
+    await pickMark();
+    await found(SCOPE);
+    expect(await onIt(device)).toEqual([]);
+  });
+
+  // The question waits for its answer before any write: a row there means it wasn't asked.
+  test("a typed name: not asked", async () => {
+    const device = await openFill("driver");
+    await userEvent.keyboard("Ivo Marsh");
+    await userEvent.click(
+      page.getByRole("option", { name: fill(add.typed, { name: "Ivo Marsh" }), exact: true }),
+    );
+    await expect.poll(() => onIt(device)).toEqual([{ role: "driver", user_id: null, name: "Ivo Marsh" }]);
+    expect(SCOPE()).toBeNull();
+  });
+
+  test("a group's own role: not asked", async () => {
+    const device = await openFill(AS_INTERPRETER);
+    await pickMark();
+    await expect.poll(() => onIt(device)).toEqual([{ role: AS_INTERPRETER, user_id: MARK.id, name: null }]);
+    expect(SCOPE()).toBeNull();
+  });
+
+  test("an event that doesn't repeat: not asked", async () => {
+    const device = await openFill("driver", true);
+    await pickMark();
+    await expect.poll(() => onIt(device)).toEqual([{ role: "driver", user_id: MARK.id, name: null }]);
+    expect(SCOPE()).toBeNull();
   });
 });
 

@@ -18,6 +18,8 @@ export default {
       tryAgain: "Intentar de nuevo",
       sending: "Enviando…",
       backToSignIn: "Volver a iniciar sesión",
+      contactNote:
+        "Todos en el grupo ven tu nombre, y los datos de contacto de tu cuenta una vez que aceptes mostrarlos a tus grupos. Sus propietarios y administradores también pueden poner un teléfono, un correo y una dirección para ti, solo para este grupo.",
       haveAccount: "¿Ya tienes una cuenta de Caretook? <signIn>Inicia sesión</signIn>",
     },
     invite: {
@@ -167,9 +169,9 @@ export default {
       confirmedSignedOut: "Tu dirección de correo electrónico está confirmada. Inicia sesión para continuar.",
       heading: "Confirma tu correo electrónico",
       pending:
-        "Antes de usar Caretook, confirma tu dirección de correo electrónico. Enviamos un enlace a <strong>{{email}}</strong>: ábrelo en este dispositivo.",
+        "Antes de usar Caretook, confirma tu dirección de correo electrónico. Enviamos un enlace a <strong>{{email}}</strong>: ábrelo en este dispositivo. Si no llega, revisa tu carpeta de spam.",
       pendingNoEmail:
-        "Antes de usar Caretook, confirma tu dirección de correo electrónico. Enviamos un enlace a tu correo: ábrelo en este dispositivo.",
+        "Antes de usar Caretook, confirma tu dirección de correo electrónico. Enviamos un enlace a tu correo: ábrelo en este dispositivo. Si no llega, revisa tu carpeta de spam.",
       sendNew: "Enviar un enlace nuevo",
       changeApprovedHeading: "Cambio aprobado",
       changedHeading: "Correo electrónico cambiado",

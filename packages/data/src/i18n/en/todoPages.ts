@@ -42,6 +42,8 @@ export const todoPages = defineNamespace("todoPages", {
   },
   links: {
     title: "Linked to",
+    boxLabel: "Link to",
+    boxPlaceholder: "Provider, medication, note or event",
     provider: "Provider",
     medication: "Medication",
     chosenProvider: "Chosen provider",

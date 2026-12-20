@@ -42,6 +42,7 @@ import {
   medicationModel,
   noteDocumentModel,
   noteUpdateModel,
+  timelineEntryEventModel,
   timelineEntryMemberModel,
   timelineEntryModel,
 } from "../models";
@@ -55,6 +56,7 @@ import {
   getById as getSymptomType,
   lockCatalog as lockSymptomCatalog,
 } from "./symptomTypeService";
+import { removeAll } from "./removeAll";
 import { buildNoteDoc, noteText } from "../domain/live-notes/noteYjs";
 import { canLogEntry } from "../domain/timeline/entryRules";
 import { FUTURE_DATE_MESSAGE, isTooFarAhead, SERVER_FUTURE_SKEW_MS } from "../domain/core/entryTiming";
@@ -403,8 +405,12 @@ export type TimelineListOptions = IncludeDeleted & {
   to?: string;
   /** Only entries this member wrote (`created_by`). */
   authorId?: string;
+  /** Only the entries linked to this event. */
+  linkedTo?: string;
   cursor?: string | null;
   limit?: number;
+  /** Leave `body` as stored (null where the text is a document), for a caller that reads no text. */
+  skipDocumentText?: boolean;
 };
 
 /**
@@ -414,8 +420,19 @@ export type TimelineListOptions = IncludeDeleted & {
  */
 export const list = async (
   ctx: ServiceContext,
-  { groupId, kinds, from, to, authorId, ...opts }: TimelineListOptions,
+  { groupId, kinds, from, to, authorId, linkedTo, skipDocumentText, ...opts }: TimelineListOptions,
 ) => {
+  // Only an event's linked entries: its links first (none in a group the actor can't see).
+  let linkedIds: string[] | null = null;
+  if (linkedTo) {
+    const links = await timelineEntryEventModel.list({
+      ...ctx,
+      filter: { groupId: { type: "eq", value: groupId }, eventId: { type: "eq", value: linkedTo } },
+    });
+    if (isError(links)) return links;
+    linkedIds = links.data.map((link) => link.entryId);
+    if (!linkedIds.length) return { data: [], nextCursor: null };
+  }
   const range = [
     ...(from ? [{ type: "gte" as const, value: from }] : []),
     ...(to ? [{ type: "lt" as const, value: to }] : []),
@@ -425,9 +442,10 @@ export const list = async (
     ...(kinds?.length ? { kind: { type: "inArray", value: kinds } } : {}),
     ...(authorId ? { createdBy: { type: "eq", value: authorId } } : {}),
     ...(range.length ? { occurredAt: { type: "and", value: range } } : {}),
+    ...(linkedIds ? { id: { type: "inArray", value: linkedIds } } : {}),
   };
   const page = await timelineEntryModel.listPage({ ...ctx, ...opts, filter });
-  if (isError(page)) return page;
+  if (isError(page) || skipDocumentText) return page;
   const data = await withDocumentText(ctx, page.data);
   return isError(data) ? data : { ...page, data };
 };
@@ -1065,7 +1083,8 @@ export const anotherMembersDose = (ctx: ServiceContext, id: string) =>
  *   anyone who may log one: onto a live row another member created, the first
  *   upload stands, nothing changes and the duplicate is recorded; onto a row
  *   another member deleted, it comes back as the uploader's, without the
- *   names its delete blanked (B-1277) and the members who gave it (B-1319),
+ *   names its delete blanked (B-1277), the members who gave it (B-1319) and
+ *   the events it was linked to,
  *   unless this is their own dose replayed
  *   or a retry of a recorded upload (B-627). Every
  *   accepted dose upload is recorded (B-726), and a restore also records the
@@ -1183,6 +1202,8 @@ export const upsert = (ctx: ServiceContext, input: TimelineEntryUpsertInput) =>
             if (isError(noted)) return noted;
             const removed = await timelineEntryMemberModel.removeForRelog(id, tx);
             if (isError(removed)) return removed;
+            const unlinked = await timelineEntryEventModel.removeForRelog(id, tx);
+            if (isError(unlinked)) return unlinked;
           }
           const queued = await enqueueCalendarPush(tx, { entryId: id }, "entry");
           // Made live again by this upload: as good as a create.
@@ -1304,5 +1325,14 @@ export const remove = (ctx: ServiceContext, id: string) =>
     if (isError(res) && res.code === "baseModel:remove:nothingRemoved") return notFound();
     if (isError(res)) return res;
     const queued = await enqueueCalendarPush(tx, { entryId: id }, "entry");
+    return queued ?? res;
+  }, ctx);
+
+/** `remove` for many of a group's entries at once, in a few statements: all of them or none. */
+export const removeMany = (ctx: ServiceContext, groupId: string, ids: readonly string[]) =>
+  withTransaction(async (tx) => {
+    const res = await removeAll(timelineEntryModel, { ...ctx, tx }, groupId, ids);
+    if (isError(res)) return res;
+    const queued = await enqueueCalendarPush(tx, { entryIds: res.ids }, "entry");
     return queued ?? res;
   }, ctx);

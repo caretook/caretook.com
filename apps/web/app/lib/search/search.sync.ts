@@ -26,6 +26,7 @@ import {
   todoSearchDocument,
 } from "@caretook/data/schema";
 import { toFtsMatch } from "@caretook/data/domain";
+import { parseJson } from "../core/json";
 import { previewText } from "../live-notes/notes.sync";
 import { createSearchTables, dropSearchTables, SEARCH_SOURCE_TABLES } from "./searchTables.sync";
 import { toLocalTimestamp } from "../timeline/timeline.sync";
@@ -91,15 +92,6 @@ const documentText = (row: DocumentColumns) =>
       })
     : null;
 
-const parseJson = <T>(value: string | null): T | null => {
-  if (!value) return null;
-  try {
-    return JSON.parse(value) as T;
-  } catch {
-    return null;
-  }
-};
-
 type EntrySourceRow = DeviceRow<
   typeof timelineEntries,
   "id" | "group_id" | "kind" | "title" | "body" | "details" | "place" | "deleted_at"
@@ -136,12 +128,12 @@ const readEntries = async (db: SqlRunner, ids: string[] | null): Promise<SearchD
       kind: row.kind,
       title: row.title,
       body: row.body,
-      details: parseJson(row.details),
+      details: parseJson(row.details) as Record<string, unknown> | null,
       place: row.place,
       deletedAt: row.deleted_at,
       documentText: row.deleted_at ? null : documentText(row),
       authorName: row.author_name,
-      providerNames: parseJson<(string | null)[]>(row.provider_names) ?? [],
+      providerNames: (parseJson(row.provider_names) as (string | null)[] | null) ?? [],
       medication: hasMedication ? { name: row.medication_name, strength: row.medication_strength } : null,
     });
     return doc ? [doc] : [];
@@ -211,7 +203,7 @@ const readMedications = async (db: SqlRunner, ids: string[] | null): Promise<Sea
       type: row.type,
       reason: row.reason,
       directions: row.directions,
-      conditionNames: parseJson<(string | null)[]>(row.condition_names) ?? [],
+      conditionNames: (parseJson(row.condition_names) as (string | null)[] | null) ?? [],
       deletedAt: row.deleted_at,
       documentText: row.deleted_at ? null : documentText(row),
     });

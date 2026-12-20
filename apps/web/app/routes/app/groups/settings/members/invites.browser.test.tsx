@@ -57,7 +57,7 @@ const ONLINE: Api = {
   "invite.listLinks": () => [],
   "joinRequest.list": () => [],
   "joinRequest.mine": () => [],
-  "me.contact": () => null,
+  "me.contactNotices": () => [],
 };
 
 const INVITE_OPTIONS = {

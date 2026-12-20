@@ -25,7 +25,7 @@ const ONLINE = {
   "invite.listForGroup": () => [],
   "invite.listLinks": () => [],
   "joinRequest.list": () => [],
-  "me.contact": () => ({ phones: [], contactEmail: null, address: null }),
+  "me.contactNotices": () => [],
 };
 
 afterEach(() => applyLanguage("en"));

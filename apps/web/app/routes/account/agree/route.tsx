@@ -17,6 +17,7 @@ import { useText } from "~/lib/i18n/useText";
 import { isNetworkError } from "~/lib/sync/networkError";
 import { AuthCard, ErrorMessage } from "../AuthCard";
 import { LegalBox } from "../LegalAgreement";
+import { SignOutForm } from "../SignOutForm";
 
 // `/agree`: Caretook's terms, for an account made through an app that hasn't
 // agreed to them yet. The /app frame sends such a person here before any
@@ -90,20 +91,15 @@ export default function Agree({ loaderData, actionData }: Route.ComponentProps) 
           {t("agree.continue")}
         </Button>
       </Form>
-      <Form method="post" action="/sign-out" onSubmit={submitOnce} className="text-center">
-        {userId && <input type="hidden" name="userId" value={userId} />}
-        <input type="hidden" name="redirectTo" value={accountUrls.signIn()} />
-        <Button
-          type="submit"
-          variant="ghost"
-          size="sm"
-          busy={signingOut}
-          disabled={busy && !signingOut}
-          busyLabel={t("agree.signingOut")}
-        >
-          {t("agree.signOut")}
-        </Button>
-      </Form>
+      <SignOutForm
+        userId={userId}
+        redirectTo={accountUrls.signIn()}
+        className="text-center"
+        label={t("agree.signOut")}
+        busyLabel={t("agree.signingOut")}
+        variant="ghost"
+        size="sm"
+      />
     </AuthCard>
   );
 }

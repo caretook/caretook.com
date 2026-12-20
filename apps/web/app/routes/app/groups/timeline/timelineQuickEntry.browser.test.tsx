@@ -110,14 +110,6 @@ describe("a bare number at the strength with a usual dose of several units (B-66
       amount: "2 tablets",
     });
   });
-
-  test("Edit opens the Dose sheet with the amount empty", async () => {
-    await open();
-    await type(LINE, ["dose"]);
-    await waitUntil(() => !!cards()[0]?.querySelector("[data-quick-blocking]"), "the question");
-    await userEvent.click(page.getByRole("button", { name: `Edit "${LINE}"` }));
-    await expect.element(page.getByRole("textbox", { name: /Amount/ })).toHaveValue("");
-  });
 });
 
 describe("symptoms and the group's catalog (symptom-catalog)", () => {
@@ -210,7 +202,13 @@ describe("symptoms and the group's catalog (symptom-catalog)", () => {
 });
 
 describe("the box and its cards", () => {
-  test("a vital, a dose and a symptom: three cards, saved together, offline, on the timeline and queued for upload", async () => {
+  const goCard = () => document.querySelector<HTMLElement>("[data-quick-goto]");
+  const goButton = () => page.getByRole("button", { name: "Go", exact: true });
+  const recentLines = () => localStorage.getItem(`caretook:recentLines:${TEST_USER.id}:${TEST_GROUP.id}`);
+  const entryCount = async (device: Awaited<ReturnType<typeof open>>) =>
+    (await device.query<{ n: number }>("SELECT count(*) AS n FROM timeline_entry"))[0]?.n;
+
+  test('a vital, a dose and a symptom: three cards, saved together, offline, on the timeline and queued for upload; prose with "and" stays one note; a note beside a vital is saved and stays on the timeline', async () => {
     const device = await open();
     await expect.element(box()).toBeVisible();
     await type("bp 130/85 hr 72, gave metformin, pain 4 left knee", ["vital", "dose", "symptom"]);
@@ -253,10 +251,6 @@ describe("the box and its cards", () => {
 
     await waitUntil(() => !!rowWith("BP 130/85"), "the vital row");
     expect(rowWith("Pain")).toBeTruthy();
-  });
-
-  test('prose with "and" stays one note; a note beside a vital is saved and stays on the timeline', async () => {
-    const device = await open();
     await type("Ann visited and brought soup");
     expect(cardKinds()).toEqual(["note"]);
     await userEvent.fill(box(), "n: Ann visited and brought soup, appt dr lee tomorrow 2pm");
@@ -324,8 +318,8 @@ describe("the box and its cards", () => {
       .toBe(2);
   });
 
-  test("names: the box and cards are named, and the cards announced politely once typing settles", async () => {
-    await open();
+  test("names: the box and cards are named, and the cards announced politely once typing settles; the card goes to the day, writes nothing, records no line and clears the box; Enter goes too; a day ahead is blocked; a mention of going keeps its save cards; a dose opens the Dose sheet on its medication, with its status, amount and note; Edit opens the Dose sheet with the amount empty", async () => {
+    const device = await open();
     await type("gave metformin, pain 4", ["dose", "symptom"]);
     expect(page.getByRole("list", { name: "To save" }).query()).toBeTruthy();
     expect(page.getByRole("button", { name: 'Edit "gave metformin"' }).query()).toBeTruthy();
@@ -334,6 +328,57 @@ describe("the box and its cards", () => {
     expect(live.getAttribute("aria-live")).toBe("polite");
     await expect.poll(() => live.textContent).toBe("2 cards: Dose, Metformin 500 mg; Symptom, Pain 4");
     expect(document.querySelector("[data-quick-status]")?.getAttribute("role")).toBe("status");
+    const before = await entryCount(device);
+    const recentBefore = recentLines();
+
+    await userEvent.fill(box(), "go to PT tomorrow");
+    await waitUntil(() => cards().length > 0, "the cards");
+    expect(goCard()).toBeNull();
+    expect(saveButton()?.textContent).toContain("Save");
+
+    await userEvent.fill(box(), "go to tomorrow");
+    await expect.poll(() => goCard()?.textContent).toContain(GO_TO_AHEAD);
+    await expect.element(goButton()).toBeDisabled();
+    await userEvent.keyboard("{Enter}");
+    await device.settle();
+    expect(device.location()).toBe(TIMELINE_URL);
+    await expect.element(box()).toHaveValue("go to tomorrow");
+    expect(await entryCount(device)).toBe(before);
+
+    await userEvent.fill(box(), "show yesterday");
+    await expect.poll(() => goCard()?.dataset.quickGoto).toBe("2027-06-08");
+    await userEvent.keyboard("{Enter}");
+    await expect.poll(device.location).toBe(`${TIMELINE_URL}?day=2027-06-08`);
+
+    await userEvent.fill(box(), "go to Jun 1");
+    await expect.poll(() => goCard()?.dataset.quickGoto).toBe("2027-06-01");
+    expect(cards()).toEqual([]);
+    await userEvent.click(goButton());
+    await expect.poll(device.location).toBe(`${TIMELINE_URL}?day=2027-06-01`);
+    await expect.element(box()).toHaveValue("");
+    await device.settle();
+    expect(await entryCount(device)).toBe(before);
+    expect(await device.queued()).toEqual([]);
+    expect(recentLines()).toBe(recentBefore);
+    await type("refused 1 tablet acetaminophen spat it out", ["dose"]);
+    await userEvent.click(page.getByRole("button", { name: /^Edit / }));
+    const dialog = page.getByRole("dialog", { name: "Log a dose" });
+    await expect.element(dialog).toBeVisible();
+    await expect.poll(() => device.location()).toContain(`medication=${ACETAMINOPHEN.id}`);
+    await expect.element(dialog.getByRole("radio", { name: "Refused" })).toBeChecked();
+    await expect
+      .element(dialog.getByRole("textbox", { name: "Amount", exact: true }))
+      .toHaveValue("1 tablet");
+    await expect
+      .element(dialog.getByRole("textbox", { name: "Notes", exact: true }))
+      .toHaveValue("spat it out");
+    await userEvent.keyboard("{Escape}");
+    await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+    const LINE = "gave acetaminophen 500";
+    await type(LINE, ["dose"]);
+    await waitUntil(() => !!cards()[0]?.querySelector("[data-quick-blocking]"), "the question");
+    await userEvent.click(page.getByRole("button", { name: `Edit "${LINE}"` }));
+    await expect.element(page.getByRole("textbox", { name: /Amount/ })).toHaveValue("");
   });
 
   test("viewers get no box, and a viewer's batch is refused", async () => {
@@ -383,24 +428,6 @@ describe("the box never gets stuck", () => {
   });
 });
 
-describe("Edit", () => {
-  test("a dose opens the Dose sheet on its medication, with its status, amount and note", async () => {
-    const device = await open();
-    await type("refused 1 tablet acetaminophen spat it out", ["dose"]);
-    await userEvent.click(page.getByRole("button", { name: /^Edit / }));
-    const dialog = page.getByRole("dialog", { name: "Log a dose" });
-    await expect.element(dialog).toBeVisible();
-    await expect.poll(() => device.location()).toContain(`medication=${ACETAMINOPHEN.id}`);
-    await expect.element(dialog.getByRole("radio", { name: "Refused" })).toBeChecked();
-    await expect
-      .element(dialog.getByRole("textbox", { name: "Amount", exact: true }))
-      .toHaveValue("1 tablet");
-    await expect
-      .element(dialog.getByRole("textbox", { name: "Notes", exact: true }))
-      .toHaveValue("spat it out");
-  });
-});
-
 describe("open after save", () => {
   test("saving a lone note navigates to the new entry's page, by its card's button (named Add)", async () => {
     const device = await open();
@@ -416,7 +443,7 @@ describe("open after save", () => {
 });
 
 describe("the runner", () => {
-  test("a refused action or a gone provider refuses the whole batch and leaves nothing; a good batch returns its ids in order", async () => {
+  test("a refused action or a gone provider refuses the whole batch and leaves nothing; a good batch returns its ids in order; a medication deleted on another device while typing: the card reads the line again without it", async () => {
     const device = await open();
     const before = await device.query("SELECT id FROM timeline_entry");
     const now = new Date().toISOString();
@@ -466,10 +493,6 @@ describe("the runner", () => {
       "symptom_type",
       "timeline_entry",
     ]);
-  });
-
-  test("a medication deleted on another device while typing: the card reads the line again without it", async () => {
-    const device = await open();
     await type("bp 120/80, gave metformin", ["vital", "dose"]);
     await device.sync([{ ...METFORMIN, row: { ...METFORMIN.row, deleted_at: at() }, with: [] }]);
     await waitUntil(() => cardKinds().join() === "vital,note", "the dose card to become a note");
@@ -628,7 +651,7 @@ describe("provider events open a prefilled draft (quick-entry slice 3)", () => {
   const undoButton = () =>
     document.querySelector<HTMLButtonElement>("[data-quick-entry] [data-pass-undo-button]");
 
-  test('"Dr. Elena Alvarez on the 25th": the card says it opens to finish; Save (or Edit) opens the new-event page filled in, writing nothing', async () => {
+  test('"Dr. Elena Alvarez on the 25th": the card says it opens to finish; Save (or Edit) opens the new-event page filled in, writing nothing; "bp 130/85, Dr. Lee friday 2pm": saves the BP with Undo on the box\'s line, then opens the draft; Undo removes the BP; a second provider event in the line is written directly, with its provider; only the first opens', async () => {
     const device = await openWithPage();
     await type("Dr. Elena Alvarez on the 25th", ["event"]);
     await waitUntil(
@@ -667,10 +690,6 @@ describe("provider events open a prefilled draft (quick-entry slice 3)", () => {
     expect(await events(device)).toEqual([]);
     await userEvent.click(await found(backToTimeline));
     await expect.poll(() => device.location()).toBe(TIMELINE_URL);
-  });
-
-  test('"bp 130/85, Dr. Lee friday 2pm": saves the BP with Undo on the box\'s line, then opens the draft; Undo removes the BP', async () => {
-    const device = await openWithPage();
     await type("bp 130/85, Dr. Lee friday 2pm", ["vital", "event"]);
     expect(cardWith("BP 130/85").querySelector("[data-quick-opens-draft]")).toBeNull();
     await waitUntil(() => !!cardWith("Dr. Sandra Lee").querySelector("[data-quick-opens-draft]"));
@@ -690,10 +709,6 @@ describe("provider events open a prefilled draft (quick-entry slice 3)", () => {
     await userEvent.click(await found(undoButton));
     await expect.poll(async () => (await vitals())[0]?.deleted_at ?? null).not.toBeNull();
     expect(await events(device)).toEqual([]);
-  });
-
-  test("a second provider event in the line is written directly, with its provider; only the first opens", async () => {
-    const device = await openWithPage();
     await type("Dr. Lee friday 2pm, Alvarez tomorrow 3pm", ["event", "event"]);
     await waitUntil(() => !!cardWith("Dr. Sandra Lee").querySelector("[data-quick-opens-draft]"));
     expect(cardWith("Dr. Elena Alvarez").querySelector("[data-quick-opens-draft]")).toBeNull();
@@ -709,54 +724,10 @@ describe("provider events open a prefilled draft (quick-entry slice 3)", () => {
   });
 });
 
-describe("go to a day", () => {
-  const goCard = () => document.querySelector<HTMLElement>("[data-quick-goto]");
-  const goButton = () => page.getByRole("button", { name: "Go", exact: true });
-  const recentLines = () => localStorage.getItem(`caretook:recentLines:${TEST_USER.id}:${TEST_GROUP.id}`);
-  const entryCount = async (device: Awaited<ReturnType<typeof open>>) =>
-    (await device.query<{ n: number }>("SELECT count(*) AS n FROM timeline_entry"))[0]?.n;
-
-  test("the card goes to the day, writes nothing, records no line and clears the box; Enter goes too; a day ahead is blocked; a mention of going keeps its save cards", async () => {
-    const device = await open();
-    const before = await entryCount(device);
-    const recentBefore = recentLines();
-
-    await userEvent.fill(box(), "go to PT tomorrow");
-    await waitUntil(() => cards().length > 0, "the cards");
-    expect(goCard()).toBeNull();
-    expect(saveButton()?.textContent).toContain("Save");
-
-    await userEvent.fill(box(), "go to tomorrow");
-    await expect.poll(() => goCard()?.textContent).toContain(GO_TO_AHEAD);
-    await expect.element(goButton()).toBeDisabled();
-    await userEvent.keyboard("{Enter}");
-    await device.settle();
-    expect(device.location()).toBe(TIMELINE_URL);
-    await expect.element(box()).toHaveValue("go to tomorrow");
-    expect(await entryCount(device)).toBe(before);
-
-    await userEvent.fill(box(), "show yesterday");
-    await expect.poll(() => goCard()?.dataset.quickGoto).toBe("2027-06-08");
-    await userEvent.keyboard("{Enter}");
-    await expect.poll(device.location).toBe(`${TIMELINE_URL}?day=2027-06-08`);
-
-    await userEvent.fill(box(), "go to Jun 1");
-    await expect.poll(() => goCard()?.dataset.quickGoto).toBe("2027-06-01");
-    expect(cards()).toEqual([]);
-    await userEvent.click(goButton());
-    await expect.poll(device.location).toBe(`${TIMELINE_URL}?day=2027-06-01`);
-    await expect.element(box()).toHaveValue("");
-    await device.settle();
-    expect(await entryCount(device)).toBe(before);
-    expect(await device.queued()).toEqual([]);
-    expect(recentLines()).toBe(recentBefore);
-  });
-});
-
 describe("the card's reading is a button that saves (B-676)", () => {
   const cardButton = (card: HTMLElement) => card.querySelector<HTMLButtonElement>("[data-quick-save-card]")!;
 
-  test("clicking a card's reading saves the whole line as Enter does, and its name says what it adds", async () => {
+  test("clicking a card's reading saves the whole line as Enter does, and its name says what it adds; a blocked card's button is disabled; Remove, Edit and the chips sit outside it and still work", async () => {
     const device = await open();
     await type("bp 130/85, gave metformin", ["vital", "dose"]);
     const dose = page.getByRole("button", { name: "Add all 2, with Dose: Metformin 500 mg", exact: true });
@@ -773,10 +744,6 @@ describe("the card's reading is a button that saves (B-676)", () => {
     );
     expect(kinds.map((k) => k.kind)).toEqual(["dose", "vital"]);
     expect(device.location()).toBe(TIMELINE_URL);
-  });
-
-  test("a blocked card's button is disabled; Remove, Edit and the chips sit outside it and still work", async () => {
-    const device = await open();
     await type("bp 1300/85, dizzy", ["vital", "symptom"]);
     const blocked = cardWith("BP");
     await waitUntil(() => !!blocked.querySelector("[data-quick-blocking]"), "the block");

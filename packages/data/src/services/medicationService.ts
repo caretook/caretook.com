@@ -46,6 +46,7 @@ import { rejectError } from "../permissions";
 import { restoreChangeSummaries } from "./changeSummaries";
 import { invalid } from "./invalid";
 import { createIfAbsent } from "./upserted";
+import { removeAll } from "./removeAll";
 
 // A care group's medication list. Write through here, not the model: this is
 // where content is validated, the prescriber and pharmacy are checked, and
@@ -463,6 +464,13 @@ export const remove = (ctx: ServiceContext, id: string) =>
     const visible = await medicationModel.getById(id, { ...ctx, tx });
     if (isError(visible)) return visible;
     return visible ? rejectError(ctx.authUser) : notFound();
+  }, ctx);
+
+/** `remove` for many of a group's medications at once, in one statement: all of them or none. */
+export const removeMany = (ctx: ServiceContext, groupId: string, ids: readonly string[]) =>
+  withTransaction(async (tx) => {
+    const locked = await medicationModel.lockForDoses(groupId, "exclusive", tx);
+    return isError(locked) ? locked : removeAll(medicationModel, { ...ctx, tx }, groupId, ids);
   }, ctx);
 
 /**

@@ -153,17 +153,24 @@ describe("the header", () => {
     expect(needs?.querySelector("[data-people-role]")).toBeNull();
   });
 
-  test("a note: Providers and Caretakers, no Needs someone, each closed (an adder's empty Files no toggle): None and how many suggested, and who it was with", async () => {
+  test("a note: Providers and Caretakers, no Needs someone, each closed (an adder's empty Events and Files no toggle): None and how many suggested, and who it was with", async () => {
     const device = await open(QUIET.id);
-    await waitUntil(() => headings().length === 4, "four sections");
+    await waitUntil(() => headings().length === 5, "five sections");
     await device.settle();
     expect(headings()).toEqual([
       sections.providers,
       sections.caretakers,
       tagWords.text.chips.label,
+      bands.text.entryEvents.title,
       bands.text.files.title,
     ]);
-    expect(opened()).toEqual({ with: "false", caretakers: "false", tags: undefined, files: undefined });
+    expect(opened()).toEqual({
+      with: "false",
+      caretakers: "false",
+      tags: undefined,
+      events: undefined,
+      files: undefined,
+    });
     expect(summary("caretakers")).toMatchObject({ count: "1", people: [ROSA.id] });
     await waitUntil(() => !!summaryOf("with")?.textContent.includes(sections.none), "None");
     const hint = summaryOf("with")?.textContent ?? "";

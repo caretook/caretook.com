@@ -7,13 +7,20 @@ import { foreignKey, jsonb, pgTable, text, unique, uuid } from "drizzle-orm/pg-c
 import { z } from "zod";
 import { careGroupMemberSchema } from "../care-groups/careGroupMember";
 import { audits, id, timestamps } from "../core/columns";
-import { CONTACT_LIMITS, optionalTextZSchema } from "../core/contactFields";
+import {
+  CONTACT_LIMITS,
+  contactPhonesZSchema,
+  optionalAddressZSchema,
+  optionalEmailZSchema,
+  optionalTextZSchema,
+} from "../core/contactFields";
 import { SHARED_FIELDS } from "../../../domain/profiles/profileVisibility";
 
-// What one member shares with one care group (profiles): only the values of
-// the fields they chose, null for the rest. A projection of `user_contact`
-// and the membership's `shared_fields`, written only by the services, in the
-// same transaction as any change to either; deleted with the membership (the
+// The contact details one care group sees for one member (profiles): per
+// detail, the group's own value, else the account's when the member shows it
+// (`sharedContact`), else null. A projection of the membership and
+// `user_contact`, written only by memberSharingService, in the same
+// transaction as any change to either; deleted with the membership (the
 // cascading FK), so leaving really leaves. Its id is the membership's id.
 //
 // It syncs to every member of the group, so the streams never touch
@@ -27,7 +34,7 @@ export const memberContactShareSchema = pgTable(
     id: id(),
     groupId: uuid("group_id").notNull(),
     userId: uuid("user_id").notNull(),
-    // Null when not shared (or nothing entered).
+    // Null when there is none, or the group may not see it.
     phones: jsonb("phones").$type<ContactPhone[]>(),
     email: text("email"),
     address: text("address"),
@@ -52,13 +59,27 @@ export type MemberContactShareSelect = InferSelectModel<MemberContactShareSchema
 export type MemberContactShareInsert = Omit<InferInsertModel<MemberContactShareSchema>, ProtectedField>;
 export type MemberContactShare = MemberContactShareSelect;
 
-/** A member's choices for one group: what it sees, and how they're related to the recipient. */
-export const memberSharingZSchema = z.strictObject({
-  sharedFields: z
-    .array(z.enum(SHARED_FIELDS))
-    .max(SHARED_FIELDS.length)
-    .transform((fields) => SHARED_FIELDS.filter((f) => fields.includes(f)))
-    .optional(),
+/**
+ * A member's details for one group: how they're related to the recipient, and
+ * the group's own phones, email and address for them. Fields left out keep
+ * their value; empty clears (and the group sees the account's).
+ */
+export const memberDetailsZSchema = z.strictObject({
   relationship: optionalTextZSchema(CONTACT_LIMITS.relationship).optional(),
+  phones: contactPhonesZSchema.optional(),
+  email: optionalEmailZSchema.optional(),
+  address: optionalAddressZSchema.optional(),
 });
-export type MemberSharingInput = z.input<typeof memberSharingZSchema>;
+export type MemberDetailsInput = z.input<typeof memberDetailsZSchema>;
+
+/**
+ * A member's answer to a group detail that differs from their account's:
+ * `account` shows the account's in the group, `copy` writes the group's to the
+ * account, `leave` keeps both. `groupValue` is the value they were shown.
+ */
+export const contactNoticeAnswerZSchema = z.strictObject({
+  field: z.enum(SHARED_FIELDS),
+  choice: z.enum(["account", "copy", "leave"]),
+  groupValue: z.union([contactPhonesZSchema, z.string().max(CONTACT_LIMITS.address)]),
+});
+export type ContactNoticeAnswer = z.input<typeof contactNoticeAnswerZSchema>;

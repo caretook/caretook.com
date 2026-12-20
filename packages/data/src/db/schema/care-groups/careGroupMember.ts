@@ -1,6 +1,7 @@
 import type { InferInsertModel, InferSelectModel } from "drizzle-orm";
 import type { ProtectedField } from "../core/columns";
 
+import type { ContactPhone } from "../core/contactFields";
 import type { SharedField } from "../profiles/memberContactShare";
 
 import { sql } from "drizzle-orm";
@@ -42,11 +43,20 @@ export const careGroupMemberSchema = pgTable(
     // way, such as founding the group). Set by the system on acceptance.
     invitedBy: uuid("invited_by").references(() => userSchema.id, { onDelete: "set null" }),
     // How the member is related to the recipient ("daughter", "aide from
-    // Sunrise"), and which of their contact details this group sees
-    // (`member_contact_share` holds the values). Both set by the member,
-    // through memberSharingService.
+    // Sunrise"). Set by the member, an owner or an admin, through
+    // memberSharingService.
     relationship: text("relationship"),
+    // Which of their account's contact details this group sees though they
+    // haven't agreed to show them to all their groups (`shown_to_groups_at`).
     sharedFields: jsonb("shared_fields").$type<SharedField[]>().notNull().default([]),
+    // The member's contact details for this group alone, set by them, an owner
+    // or an admin through memberSharingService; null: none, and the group sees
+    // the account's. What it sees is worked out in `member_contact_share`. On
+    // the membership, so they go with it.
+    contactPhones: jsonb("contact_phones").$type<ContactPhone[]>(),
+    contactEmail: text("contact_email"),
+    // Multi-line.
+    contactAddress: text("contact_address"),
     // The member's place on the emergency list (one order with outside
     // contacts), and whether they're the primary contact providers call. Set
     // by owners and admins, through emergencyContactService; only members

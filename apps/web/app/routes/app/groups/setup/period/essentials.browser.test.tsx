@@ -4,6 +4,7 @@ import { renderWithDevice } from "../../../../../../test/device";
 import { fx, TEST_GROUP, TEST_USER } from "../../../../../../test/fixtures";
 import { found } from "../../../../../../test/found";
 import * as layout from "../layout/route";
+import { chooseType } from "../../periods/periodType";
 import * as period from "./route";
 
 // The setup flow's care period form asks only the essentials: the kind, a
@@ -32,8 +33,6 @@ const open = () =>
     ],
   });
 const periodForm = () => document.querySelector<HTMLFormElement>("[data-period-form]");
-const kind = (name: string) =>
-  found(() => periodForm()?.querySelector<HTMLInputElement>(`input[name="type"][aria-label="${name}"]`));
 
 beforeEach(() => localStorage.clear());
 
@@ -45,12 +44,12 @@ describe("the setup period form's essentials", () => {
     expect(periodForm()?.querySelector('input[name="placeDetail"]')).toBeNull();
     expect(periodForm()?.querySelector('input[type="checkbox"][name="dateOnly"]')).toBeNull();
 
-    await userEvent.click(await kind("Other"));
+    await chooseType("Other");
     await userEvent.click(page.getByRole("button", { name: "Save period" }));
     await expect.poll(() => periodForm()?.querySelector('[aria-invalid="true"]')).not.toBeNull();
     expect(await device.query("SELECT id FROM care_period")).toHaveLength(0);
 
-    await userEvent.click(await kind("Hospital"));
+    await chooseType("Hospital");
     expect(periodForm()?.querySelector('input[name="label"]')).toBeNull();
     await userEvent.click(page.getByRole("button", { name: "Save period" }));
     await expect.poll(() => document.querySelector("[data-setup-added]")).not.toBeNull();
