@@ -169,6 +169,17 @@ export const profilePages = defineNamespace("profilePages", {
       keepHelp: "It opens with no connection.",
       onDevice: "On this device",
     },
+    // Files removed in the last 30 days, which an owner or admin can bring back.
+    removed: {
+      title: "Removed files",
+      help: "Removed in the last 30 days. After that, they're deleted for good.",
+      by: "Removed by {{name}}, {{day}}",
+      restore: "Restore",
+      restoring: "Restoring…",
+      restoreLabel: "Restore {{name}}",
+      restored: "Restored: {{name}}",
+      offline: "Connect to the internet to restore a file.",
+    },
     // A photo marked disturbing: the warning in its place, and marking or clearing it.
     disturbing: {
       warning: "This picture may be disturbing",

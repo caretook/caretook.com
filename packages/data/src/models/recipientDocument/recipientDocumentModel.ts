@@ -264,14 +264,23 @@ export const updateFor = async (
   return res[0] ? dbToModel(res[0]) : null;
 };
 
-/** Bring back a document `actorId` removed, as it was (their Undo); null when nothing came back. */
-export const restoreFor = async (actorId: string, id: string, tx: Tx) => {
+/**
+ * Bring back a removed document, as it was, as `actorId`: only while the
+ * removal is still `removedBy`'s (the one the caller read); null when nothing
+ * came back.
+ */
+export const restoreFor = async (
+  actorId: string,
+  id: string,
+  { removedBy }: { removedBy: string },
+  tx: Tx,
+) => {
   const res = await dbMayFail(
     () =>
       tx
         .update(t)
         .set({ deletedAt: null, updatedBy: actorId })
-        .where(and(eq(t.id, id), isNotNull(t.deletedAt), eq(t.updatedBy, actorId)))
+        .where(and(eq(t.id, id), isNotNull(t.deletedAt), eq(t.updatedBy, removedBy)))
         .returning(),
     "baseModel:update",
     { schemaName },

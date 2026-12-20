@@ -1,5 +1,5 @@
 import type { DeviceRoute } from "../../../../../test/device";
-import type { GroupRole } from "../../../../../test/fixtures";
+import type { Fixtures, GroupRole } from "../../../../../test/fixtures";
 import type { SeededDocument } from "../profile/documentsWorld";
 
 import { entryMembers, entrySections, profilePages } from "@caretook/data/i18n";
@@ -9,7 +9,7 @@ import { appUrls } from "~/lib/app-shell/appUrls";
 import { forgetDeviceFiles, wait } from "~/lib/documents/deviceFiles";
 import { apiCalls } from "../../../../../test/api";
 import { renderWithDevice } from "../../../../../test/device";
-import { fx, TEST_GROUP, TEST_USER, at } from "../../../../../test/fixtures";
+import { fx, hoursAgo, TEST_GROUP, TEST_USER, at } from "../../../../../test/fixtures";
 import { found } from "../../../../../test/found";
 import {
   documentHandlers,
@@ -71,7 +71,10 @@ const openBand = async () => {
   await expect.poll(() => toggle()?.getAttribute("aria-expanded")).toBe("true");
 };
 
-const open = async (seeds: SeededDocument[], { role = "owner", url = entryUrl(NOTE.id) } = {}) => {
+const open = async (
+  seeds: SeededDocument[],
+  { role = "owner", url = entryUrl(NOTE.id), fixtures = [] as Fixtures } = {},
+) => {
   const store = newDocumentStore();
   for (const seed of seeds) store.documents.push(await sealDocument(store, seed));
   const calls = apiCalls();
@@ -81,7 +84,7 @@ const open = async (seeds: SeededDocument[], { role = "owner", url = entryUrl(NO
     url,
     role: role as GroupRole,
     connected: true,
-    fixtures: [NOTE, OTHER_NOTE, documentRows(store, role as GroupRole)],
+    fixtures: [fixtures, NOTE, OTHER_NOTE, documentRows(store, role as GroupRole)],
     api: calls.record(documentHandlers(store, role as GroupRole, () => push())),
   });
   push = () => device.sync(documentRows(store, role as GroupRole));
@@ -231,5 +234,39 @@ describe("an entry's Files band", () => {
       await found(() => band()?.querySelector("[data-section-summary] [data-file-stack]"));
       expect(toggle()?.getAttribute("aria-expanded")).toBe("false");
     });
+  });
+});
+
+describe("an entry's removed files", () => {
+  const REMOVED = { ...FILE, deletedAt: hoursAgo(72) };
+  const removed = () => document.querySelector<HTMLElement>("[data-removed-toggle]");
+
+  test("an owner brings one back to its note", async () => {
+    const device = await open([REMOVED, { ...ELSEWHERE, deletedAt: REMOVED.deletedAt }]);
+    await userEvent.click(await found(removed));
+    expect(document.querySelectorAll("[data-removed-file]")).toHaveLength(1);
+    await userEvent.click(await found(() => document.querySelector<HTMLElement>("[data-restore-file]")));
+    await expect.poll(removed).toBeNull();
+    expect(device.store.documents.find((d) => d.id === FILE.id)?.deletedAt).toBeNull();
+    await openBand();
+    await found(() => rowOf(FILE.id));
+  });
+
+  test("a rescheduled event, whose files can't change, has no such list", async () => {
+    const moved = fx.event({ title: "Checkup", rescheduledTo: OTHER_NOTE.id, cancelledAt: hoursAgo(1) });
+    const device = await open([FILE, { ...REMOVED, id: ELSEWHERE.id, entryId: moved.id }], {
+      url: entryUrl(moved.id),
+      fixtures: [moved],
+    });
+    await found(() => document.querySelector("main header"));
+    await device.settle();
+    expect(removed()).toBeNull();
+  });
+
+  test("a caretaker has no such list", async () => {
+    const device = await open([REMOVED], { role: "caretaker" });
+    await found(band);
+    await device.settle();
+    expect(removed()).toBeNull();
   });
 });
