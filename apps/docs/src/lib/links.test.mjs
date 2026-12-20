@@ -64,6 +64,9 @@ describe("helpFaults", () => {
     ["an anchor no heading makes", "[x](/b/#gone)", "/b/#gone"],
     ["a wrong anchor on its own page", "## Here\n\n[x](#there)", "#there"],
     ["a reference to no page", "[x][y]\n\n[y]: /c/", "/c/"],
+    ["a reference defined in a bulleted list", "- [x][y]\n  - [y]: /c/", "/c/"],
+    ["a reference defined in a numbered list", "[x][y]\n\n1. [y]: /c/", "/c/"],
+    ["an address that can't be read", "[x](http://[bad)", "http://[bad"],
     ["a relative link to no page", "[x](../c/)", "../c/"],
     ["an href in braces to no page", '<a href={"/c/"}>x</a>', "/c/"],
     ["an href in braces and single quotes to no page", "<a href={'/c/'}>x</a>", "/c/"],
@@ -105,6 +108,7 @@ describe("helpFaults", () => {
     const source = [
       "[x](https://caretook.com/c/) [x](mailto:a@example.com) ![x](./c.png) [![x](/c.png)](/b/)",
       "<a href={there}>x</a> <a href={`/c/${there}/`}>x</a>",
+      `<a href={"/c/" + there}>x</a>`,
     ].join("\n\n");
     expect(faultsIn(source)).toEqual([]);
   });
