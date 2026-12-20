@@ -1,6 +1,6 @@
 import type { GroupRole } from "../../../../../test/fixtures";
 
-import { entries, entryMembers } from "@caretook/data/i18n";
+import { entries, entryMembers, entrySections } from "@caretook/data/i18n";
 import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { renderWithDevice } from "../../../../../test/device";
@@ -82,6 +82,17 @@ describe("the entry page's ⋯ menu", () => {
     const now = await menuItems();
     expect(managing(now)).toEqual(MANAGE);
     expect(now).not.toContain(menu.prepare);
+  });
+
+  test("deleted by someone else while open: no ⋯ menu and no Share", async () => {
+    const device = await open(VISIT.id);
+    await addLink();
+    const share = page.getByRole("button", { name: entrySections.text.share.label });
+    await expect.element(share).toBeVisible();
+    await device.sync({ ...VISIT, with: [], row: { ...VISIT.row, deleted_at: hoursAgo(0) } });
+    await expect.element(device.screen.getByRole("alert")).toBeVisible();
+    expect(ADD_LINK()).toBeNull();
+    expect(share.query()).toBeNull();
   });
 
   test("a viewer of an upcoming event: neither, inline or in the ⋯", async () => {

@@ -54,7 +54,8 @@ const TICK_MS = 60_000;
  * for events, where it is; for lab results, the report's values; for writers on an event
  * that says the recipient moved, a care period to start; then who's on it, a
  * section each: Providers, Caretakers and (events) Roles, with the roles an
- * event still to come needs; then its Tags and Files.
+ * event still to come needs; then its Tags and Files. A deleted entry has no
+ * Share, menu or sections.
  * On an upcoming series visit, the ⋯ menu's Edit, Reschedule, Cancel and
  * Delete, and a title, time or place typed here, ask Only this visit or
  * This and later visits first.
@@ -171,6 +172,8 @@ export function EntryPageHeader({
         }
         actions={
           // A draft's menu is Manage providers and Manage caretakers alone: each sheet saves it first.
+          // A deleted entry has nothing to act on or link to.
+          !deleted &&
           (stored || canManage) && (
             <>
               {stored && <ShareButton title={heading} path={appUrls.entry(groupId, entry.id)} />}
