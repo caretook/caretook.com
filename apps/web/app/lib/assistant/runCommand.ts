@@ -22,7 +22,7 @@ const PAGE_URLS: Record<QuickEntryPage, (groupId: string) => string> = {
   providers: (groupId) => appUrls.providers(groupId),
   carePeriods: (groupId) => appUrls.periods(groupId),
   profile: (groupId) => appUrls.profile(groupId),
-  // A reader's allergies sheet redirects to the profile, where the allergies show.
+  // The profile at its Allergies band.
   allergies: (groupId) => appUrls.profileAllergies(groupId),
   settings: () => appUrls.settings(),
   members: (groupId) => appUrls.groupSettings(groupId, "members"),

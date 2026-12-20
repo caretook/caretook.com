@@ -4,6 +4,7 @@ import type { Route } from "./+types/route";
 
 import { auth, joining } from "@caretook/data/i18n";
 import { ORPCError } from "@orpc/client";
+import { FOR_NOBODY } from "~/lib/auth/forNobody";
 import { authClient } from "~/lib/auth/auth-client";
 import { authMessages, newPasswordProblem, requestFailure, unreached } from "~/lib/auth/authMessages";
 import { cookieSession } from "~/lib/auth/pendingSignOut";
@@ -41,9 +42,6 @@ export const meta = () => [
   { title: pageTitle(textOf(auth)("appInvite.title")) },
   { name: "robots", content: "noindex" },
 ];
-
-/** Names nobody: refused under any session (packages/auth namedUser.ts). */
-const FOR_NOBODY = { headers: { "x-caretook-user": "nobody" } };
 
 /** The usable invite each token's page last showed: what its steps act on, never the address bar's. */
 const shown = new Map<string, UsableAppInvite>();

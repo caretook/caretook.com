@@ -2,17 +2,8 @@ import { expect, test } from "vitest";
 import { renderWithDevice } from "../../../../../test/device";
 import { found } from "../../../../../test/found";
 import { applyLanguage } from "~/lib/i18n/language";
-import {
-  ER,
-  FORM,
-  HOSPITAL,
-  listRows,
-  PERIOD_ROUTES,
-  PERIODS_URL,
-  periodUrl,
-  track,
-  typeRadio,
-} from "./periodWorld";
+import { ER, FORM, HOSPITAL, listRows, PERIOD_ROUTES, PERIODS_URL, periodUrl, track } from "./periodWorld";
+import { chooseType, chosenType } from "./periodType";
 
 // Care periods in Spanish: the list (which follows a live switch), the edit
 // sheet's fixed words and the page. Labels and places are the caretaker's own and stay.
@@ -36,7 +27,8 @@ test("the list is in Spanish, and follows a switch to English", async () => {
 test("the edit sheet's words, with the place and label as written", async () => {
   await open(`${periodUrl(HOSPITAL.id)}/edit`);
   const form = await found(() => FORM());
-  expect(typeRadio("Rehabilitación o enfermería especializada")).not.toBeNull();
+  await chooseType("Rehabilitación o enfermería especializada");
+  expect(chosenType()).toBe("rehab");
   expect(form.textContent).toContain("¿Dónde se recibe el cuidado ahora?");
   expect(form.querySelector('button[type="submit"]')?.textContent?.trim()).toBe("Guardar cambios");
   expect(form.querySelector("[data-place-picker] li[data-chip]")?.textContent).toContain(

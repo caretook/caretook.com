@@ -7,6 +7,7 @@ import { ORPCError } from "@orpc/client";
 import { useLayoutEffect, useRef } from "react";
 import { Form, Link, redirect, useNavigation, useRevalidator } from "react-router";
 import { Button, CheckField, Field, LINK } from "~/components/ui/plain";
+import { FOR_NOBODY } from "~/lib/auth/forNobody";
 import { accountUrls } from "~/lib/auth/accountUrls";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { HELP_PAGES, HELP_SITE } from "~/lib/app-shell/helpSite";
@@ -73,12 +74,6 @@ export const meta = () => [
   { title: textOf(joining)("invite.title") },
   { name: "robots", content: "noindex" },
 ];
-
-/**
- * Names nobody, as `forUser` names a user: refused under any session
- * (packages/auth namedUser.ts). Here, not in forUser.ts, which the app shell loads.
- */
-const FOR_NOBODY = { headers: { "x-caretook-user": "nobody" } };
 
 /** Invites whose account was made here but not signed in to: never offered Create account again. */
 const accountMade = new Set<string>();

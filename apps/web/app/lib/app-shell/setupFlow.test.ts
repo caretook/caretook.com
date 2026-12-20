@@ -14,7 +14,7 @@ describe("inSetupFlow", () => {
     },
   );
 
-  test.each([appUrls.profileAllergies(G), appUrls.newCondition(G), appUrls.editCondition(G, "c1")])(
+  test.each([appUrls.newAllergy(G), appUrls.newCondition(G), appUrls.editCondition(G, "c1")])(
     "is true on %s with the state, false without it",
     (pathname) => {
       expect(inSetupFlow({ pathname, state: FLOW }, G)).toBe(true);
@@ -35,7 +35,7 @@ describe("inSetupFlow", () => {
     expect(inSetupFlow({ pathname: appUrls.timeline(G), state: FLOW }, G)).toBe(false);
     expect(inSetupFlow({ pathname: appUrls.profile(G), state: FLOW }, G)).toBe(false);
     expect(inSetupFlow({ pathname: appUrls.setup(G, "profile"), state: undefined }, OTHER)).toBe(false);
-    expect(inSetupFlow({ pathname: appUrls.profileAllergies(G), state: FLOW }, OTHER)).toBe(false);
+    expect(inSetupFlow({ pathname: appUrls.newAllergy(G), state: FLOW }, OTHER)).toBe(false);
   });
 
   test("is false with no group", () => {

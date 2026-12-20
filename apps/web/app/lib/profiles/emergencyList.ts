@@ -194,12 +194,18 @@ export const addableMembers = (
     .sort((a, b) => a.name.localeCompare(b.name));
 };
 
-/** Members who can't be added because the group has no phone for them, by name. */
-export const membersWithoutPhone = (members: readonly EmergencyMemberRow[], words: Words = activeWords()) =>
-  members
-    .filter((m) => parsePhones(m.share_phones).length === 0)
+/** Members not on the draft whom the group has no phone for, by name: a number first, then they can be added. */
+export const membersWithoutPhone = (
+  members: readonly EmergencyMemberRow[],
+  draft: EmergencyDraft,
+  words: Words = activeWords(),
+) => {
+  const listed = new Set(draft.entries.flatMap((e) => (e.kind === "member" ? [e.userId] : [])));
+  return members
+    .filter((m) => !listed.has(m.user_id) && parsePhones(m.share_phones).length === 0)
     .map((m) => ({ userId: m.user_id, name: memberName(m.name, words) }))
     .sort((a, b) => a.name.localeCompare(b.name));
+};
 
 /** What the sheet posts (as JSON): the outside contacts, the order, and the primary contact. */
 export type EmergencySave = {

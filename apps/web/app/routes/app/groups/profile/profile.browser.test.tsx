@@ -8,6 +8,7 @@ import { recipientDetails, fx, TEST_GROUP } from "../../../../../test/fixtures";
 import { blankPart, dayError, dayPart, postedDay } from "../../../../../test/dayField";
 import { found } from "../../../../../test/found";
 import { getByCss, offered } from "../../../../../test/locators";
+import { appUrls } from "~/lib/app-shell/appUrls";
 import { PHONE_LABELS } from "~/lib/providers/contactActions";
 import { textOf } from "~/lib/i18n/text";
 import {
@@ -26,8 +27,8 @@ import {
 } from "./profileWorld";
 
 // The recipient's profile (profiles.mjs's screen steps): the ways in, the
-// page for each role, Print's menu into the care booklet, offline, and the Basics,
-// Contact and Insurance sheets.
+// page for each role, Print's menu into the care booklet, offline, and the Basics
+// and Contact sheets (Insurance: insurance.browser.test.tsx).
 // The server is profileWorld's stand-in (saves sync back); what the server
 // decides is in packages/{data,api}/src/profiles.int.test.ts, the form rules
 // in basicsFormData.test.ts and detailsFormData.test.ts, and a demotion
@@ -109,8 +110,9 @@ describe("the page by role", () => {
     expect(sections()).toEqual(WRITER_SECTIONS);
     expect(editLink("[data-edit-basics]")?.getAttribute("href")).toBe(sheetUrl("basics"));
     expect(printMenu()?.getAttribute("aria-label")).toBe("Print");
-    for (const id of ["contact", "insurance", "emergency"])
-      expect(editLink(`[data-edit-sheet="${id}"]`)?.getAttribute("href")).toBe(sheetUrl(id as "contact"));
+    for (const id of ["note", "routine", "contact", "emergency"] as const)
+      expect(editLink(`[data-edit-sheet="${id}"]`)?.getAttribute("href")).toBe(sheetUrl(id));
+    expect(editLink("[data-add-plan]")?.getAttribute("href")).toBe(appUrls.newInsurancePlan(TEST_GROUP.id));
     await expect.element(getByCss("main [data-viewer-more]")).not.toBeInTheDocument();
     // Contact calls, texts and emails; Insurance shows each plan by rank with a call.
     await expect
@@ -149,7 +151,7 @@ describe("the page by role", () => {
     expect(sections()).toEqual(["basics", "location", "allergies", "conditions", "note"]);
     expect(basicsLines().codeStatus).toBe("DNR");
     await expect.element(getByCss("main [data-note]")).toHaveTextContent(JUNE.notes);
-    await expect.element(getByCss("main [data-edit-basics]")).not.toBeInTheDocument();
+    expect(document.querySelector("main [data-edit-basics], main [data-edit-sheet]")).toBeNull();
     expect(printMenu()).not.toBeNull();
     await expect.element(getByCss("main [data-viewer-more]")).toBeInTheDocument();
     expect(await detailsRows(device)).toBe(0);
@@ -157,8 +159,12 @@ describe("the page by role", () => {
 
   const guarded: [GroupRole, string][] = [
     ["viewer", sheetUrl("basics")],
+    ["viewer", sheetUrl("note")],
+    ["viewer", sheetUrl("routine")],
     ["viewer", sheetUrl("contact")],
-    ["viewer", sheetUrl("insurance")],
+    ["viewer", appUrls.newInsurancePlan(TEST_GROUP.id)],
+    ["viewer", appUrls.insurancePlan(TEST_GROUP.id, DETAILS.insurance[0]!.id as string)],
+    ["caretaker", appUrls.insurancePlan(TEST_GROUP.id, "gone")],
     ["viewer", sheetUrl("emergency")],
     ["viewer", PRINT_URL],
     ["caretaker", sheetUrl("emergency")],
@@ -270,7 +276,8 @@ describe("offline", () => {
     expect(contactLinks().length).toBeGreaterThan(0);
     for (const sel of [
       "[data-edit-basics]",
-      ...["contact", "insurance", "emergency"].map((s) => `[data-edit-sheet="${s}"]`),
+      ...["note", "routine", "contact", "emergency"].map((s) => `[data-edit-sheet="${s}"]`),
+      "[data-add-plan]",
     ]) {
       const button = await found(() => editDisabled(sel), { message: sel });
       expect(editLink(sel), sel).toBeNull();
@@ -285,7 +292,7 @@ describe("offline", () => {
 
     device.connect(true);
     await expect.poll(() => !!editLink("[data-edit-basics]")).toBe(true);
-    for (const s of ["contact", "insurance", "emergency"])
+    for (const s of ["note", "routine", "contact", "emergency"])
       expect(editLink(`[data-edit-sheet="${s}"]`), s).not.toBeNull();
     await expect.element(getByCss("main [data-needs-connection]")).not.toBeInTheDocument();
   });
@@ -319,7 +326,6 @@ describe("the Basics sheet", () => {
     await expect.element(field("bloodType")).toHaveValue("A+");
     await expect.element(field("primaryLanguage")).toHaveValue("English");
     await expect.element(field("pronouns")).toHaveValue("she/her");
-    await expect.element(field("notes")).toHaveValue(JUNE.notes);
     const help = ((await field("preferredName").findElement()).getAttribute("aria-describedby") ?? "")
       .split(" ")
       .map((id) => document.getElementById(id)?.textContent?.trim())
@@ -393,7 +399,6 @@ describe("the Basics sheet", () => {
     await userEvent.selectOptions(page.getByRole("combobox", { name: "Blood type" }), "A-");
     await userEvent.fill(page.getByRole("textbox", { name: "Primary language" }), "Spanish");
     await userEvent.fill(page.getByRole("textbox", { name: "Pronouns" }), "they/them");
-    await userEvent.fill(page.getByRole("textbox", { name: "Note for helpers" }), "Uses a walker indoors.");
     await userEvent.click(page.getByRole("button", { name: "Save" }));
 
     await expect.poll(device.location).toBe(PROFILE_URL);
@@ -406,7 +411,7 @@ describe("the Basics sheet", () => {
       pronouns: "they/them",
     });
     expect(basicsLines().bloodType).toMatch(/^A−/);
-    await expect.element(getByCss("main [data-note]")).toHaveTextContent("Uses a walker indoors.");
+    await expect.element(getByCss("main [data-note]")).toHaveTextContent(JUNE.notes);
     expect(device.calls.of("careGroup.updateRecipient")).toEqual([
       {
         groupId: TEST_GROUP.id,
@@ -417,8 +422,24 @@ describe("the Basics sheet", () => {
         bloodType: "A-",
         primaryLanguage: "Spanish",
         pronouns: "they/them",
-        notes: "Uses a walker indoors.",
       },
+    ]);
+  });
+});
+
+describe("the Note for helpers sheet", () => {
+  test("starts from the saved note; a save sends the note alone, and the page shows it", async () => {
+    const device = await openProfile({ role: "caretaker" });
+    await userEvent.click(page.getByRole("link", { name: "Edit note for helpers" }));
+    await expect.poll(device.location).toBe(sheetUrl("note"));
+    const note = page.getByRole("textbox", { name: "Note for helpers" });
+    await expect.element(note).toHaveValue(JUNE.notes);
+    await userEvent.fill(note, "Uses a walker indoors.");
+    await userEvent.click(page.getByRole("button", { name: "Save" }));
+    await expect.poll(device.location).toBe(PROFILE_URL);
+    await expect.element(getByCss("main [data-note]")).toHaveTextContent("Uses a walker indoors.");
+    expect(device.calls.of("careGroup.updateRecipient")).toEqual([
+      { groupId: TEST_GROUP.id, notes: "Uses a walker indoors." },
     ]);
   });
 });
@@ -473,67 +494,6 @@ describe("the Contact sheet", () => {
         ],
         email: "june.m@example.com",
       },
-    ]);
-  });
-});
-
-describe("the Insurance sheet", () => {
-  const rows = () => [...document.querySelectorAll<HTMLElement>("[role=dialog] li[data-plan-row]")];
-  const inRow = (i: number, name: string) =>
-    getByCss("[role=dialog] li[data-plan-row]").nth(i).getByCss(`[name$=".${name}"]`);
-
-  test("starts from the device's plans, primary first, every field labelled; a plan removed and one added (as secondary); without a member ID it's refused on that field; then one save", async () => {
-    const device = await openProfile({ role: "caretaker" });
-    await userEvent.click(page.getByRole("link", { name: "Edit insurance" }));
-    await expect.poll(device.location).toBe(sheetUrl("insurance"));
-    await expect.poll(() => rows().length).toBe(2);
-    expect(rows().map((r) => r.querySelector<HTMLInputElement>('[name$=".insurer"]')?.value)).toEqual([
-      "Medicare",
-      "Example Mutual Health",
-    ]);
-    expect(rows().map((r) => r.querySelector<HTMLInputElement>('[name$=".rank"]:checked')?.value)).toEqual([
-      "primary",
-      "secondary",
-    ]);
-    expect(rows()[0]?.querySelector("legend")?.textContent?.trim()).toBe("Plan 1");
-    const unlabelled = [
-      ...document.querySelectorAll<HTMLInputElement>(
-        "[role=dialog] input:not([type=radio]):not([type=hidden])",
-      ),
-    ].filter((el) => !document.querySelector(`label[for="${el.id}"]`));
-    expect(unlabelled).toEqual([]);
-
-    await userEvent.click(page.getByRole("button", { name: "Remove plan 2" }));
-    await expect.poll(() => rows().length).toBe(1);
-    await userEvent.click(page.getByRole("button", { name: "Add a plan" }));
-    await expect.poll(() => rows().length).toBe(2);
-    expect(rows()[1]?.querySelector<HTMLInputElement>('[name$=".rank"]:checked')?.value).toBe("secondary");
-    await userEvent.fill(inRow(0, "memberId"), "MC-200300");
-    await userEvent.fill(inRow(1, "insurer"), "Lakeside Health Plan");
-    await userEvent.fill(inRow(1, "groupNumber"), "GRP-1");
-    await userEvent.fill(inRow(1, "phone"), "(555) 010-7399");
-    await userEvent.click(page.getByRole("button", { name: "Save" }));
-    await expect.poll(() => errorOf(inRow(1, "memberId").query())).toBeTruthy();
-    await expect.element(inRow(1, "memberId")).toHaveFocus();
-    expect(device.calls.of("careGroup.updateRecipientDetails")).toEqual([]);
-
-    await userEvent.fill(inRow(1, "memberId"), "LHP-0042");
-    await userEvent.click(page.getByRole("button", { name: "Save" }));
-    await expect.poll(device.location).toBe(PROFILE_URL);
-    await expect.poll(sheet).toBeNull();
-    await device.settle();
-    const shown = plans();
-    expect(shown.map((p) => [p.rank, p.memberId])).toEqual([
-      ["primary", "MC-200300"],
-      ["secondary", "LHP-0042"],
-    ]);
-    expect(shown[1]).toMatchObject({ group: "GRP-1", call: "tel:5550107399" });
-    expect(shown[1]?.title).toMatch(/Lakeside Health Plan$/);
-    const sent = device.calls.of("careGroup.updateRecipientDetails") as { insurance: unknown[] }[];
-    expect(sent).toHaveLength(1);
-    expect(sent[0]?.insurance).toEqual([
-      expect.objectContaining({ insurer: "Medicare", memberId: "MC-200300", rank: "primary" }),
-      expect.objectContaining({ insurer: "Lakeside Health Plan", memberId: "LHP-0042", rank: "secondary" }),
     ]);
   });
 });

@@ -531,24 +531,32 @@ describe("every few hours", () => {
     expect(await passRows(device, "Noon")).toMatchObject([{ time: "12:15", timing: null }]);
   });
 
-  test.each([
-    ["about no field", refuse("Not now"), "Not now"],
-    [
-      "about the timing as a whole",
-      refuse("The med time is invalid", [{ path: "timing", message: "Not that timing" }]),
-      "Not that timing",
-    ],
-  ])("a refusal %s is the form's message, and takes focus", async (_, actionResult, message) => {
+  test("a refusal about no field, then one about the timing as a whole, is the form's message, and takes focus", async () => {
+    const refusals = [
+      { result: refuse("Not now"), message: "Not now" },
+      {
+        result: refuse("The med time is invalid", [{ path: "timing", message: "Not that timing" }]),
+        message: "Not that timing",
+      },
+    ];
+    let sent = 0;
     await renderWithDevice({
-      route: { path: "/app/groups/:groupId/medications/passes/new", module: newPassSheet, actionResult },
+      route: {
+        path: "/app/groups/:groupId/medications/passes/new",
+        module: newPassSheet,
+        actionResult: () => refusals[sent++]?.result,
+      },
       url: NEW_PASS,
     });
     await choose("interval");
-    await submit();
-    const alert = await found(() => FORM()?.querySelector("[role=alert]"));
-    expect(alert.textContent).toBe(message);
-    await expect.poll(() => document.activeElement).toBe(alert.parentElement);
-    expect(FORM()?.querySelector('[aria-invalid="true"]')).toBeNull();
+    for (const { message } of refusals) {
+      input("name").focus();
+      await submit();
+      await expect.poll(() => FORM()?.querySelector("[role=alert]")?.textContent).toBe(message);
+      const alert = await found(() => FORM()?.querySelector("[role=alert]"));
+      await expect.poll(() => document.activeElement).toBe(alert.parentElement);
+      expect(FORM()?.querySelector('[aria-invalid="true"]')).toBeNull();
+    }
   });
 });
 
@@ -1342,12 +1350,13 @@ describe("editing when a pass is given", () => {
   );
 });
 
-test.each(["light", "dark"] as const)(
-  "a pass's clock reads at 3:1 on what it sits on (%s)",
-  async (theme) => {
-    await open({ theme });
-    const icon = await found(() => row("Morning")?.querySelector("span[aria-hidden] > svg"));
-    const contrast = textContrast(icon);
-    expect(contrast).toBeGreaterThanOrEqual(3);
-  },
-);
+test("a pass's clock reads at 3:1 on what it sits on, light and dark", async () => {
+  await open({ theme: "light" });
+  const icon = await found(() => row("Morning")?.querySelector("span[aria-hidden] > svg"));
+  const light = getComputedStyle(icon).color;
+  expect(textContrast(icon)).toBeGreaterThanOrEqual(3);
+  document.documentElement.dataset.theme = "dark";
+  await expect.poll(() => getComputedStyle(icon).color).not.toBe(light);
+  await expect.poll(() => icon.getAnimations({ subtree: true }).length).toBe(0);
+  expect(textContrast(icon)).toBeGreaterThanOrEqual(3);
+});
