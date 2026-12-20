@@ -18,11 +18,15 @@
 //    worker or local database, and opens /app as an iPhone: never sign-in, and
 //    synced by the time its timeline shows, with the service worker registered only
 //    after that sync. It guards that order of things only.
+// 7. Two pages of one phone, where only one can sync: the first is asleep (its script paused) and
+//    the second, in front, takes the sync over, and sends this device's changes alone.
+// 8. A stream that went silent while the app was away is replaced on coming back.
+//    Both run as an iPhone, which turns PowerSync's shared worker off.
 //
 // Times are from pressing "Sign in", and in 6 from the page starting to load. Each
 // slow run is a new device (a new context: its own PowerSync database and shared worker).
 import { readFileSync } from "node:fs";
-import { BASE, PASSWORD, expect, psql, randomIp, signIn, test } from "./fixtures.mjs";
+import { BASE, PASSWORD, expect, psql, randomIp, signIn, test, waitFor } from "./fixtures.mjs";
 
 // PowerSync's URL as the app sees it (apps/web/.env), so the proxy knows which traffic to hold.
 const webEnv = (() => {
@@ -212,20 +216,28 @@ for (const deepLink of [null, "timeline", "settings/members"]) {
   });
 }
 
-test("a first launch already signed in", async ({ device }) => {
-  const safari = await device("safari");
-  await signIn(safari.page, "caretaker@example.com");
+const IPHONE = { userAgent: IPHONE_UA, isMobile: true, hasTouch: true };
 
-  const app = await device("home-screen", { userAgent: IPHONE_UA, isMobile: true, hasTouch: true });
-  const { context, page, errors } = app;
-  // Without a shared worker, the sync stream would carry the fixture's x-forwarded-for,
-  // which PowerSync's CORS preflight refuses. So only the app's origin gets it: the
-  // server refuses a rate-limited call with no client IP.
+/**
+ * Without a shared worker, the sync stream would carry the fixture's x-forwarded-for,
+ * which PowerSync's CORS preflight refuses. So only the app's origin gets it: the
+ * server refuses a rate-limited call with no client IP.
+ */
+async function syncsInPage(context) {
   await context.setExtraHTTPHeaders({});
   const ip = randomIp();
   await context.route(`${BASE}/**`, (route) =>
     route.continue({ headers: { ...route.request().headers(), "x-forwarded-for": ip } }),
   );
+}
+
+test("a first launch already signed in", async ({ device }) => {
+  const safari = await device("safari");
+  await signIn(safari.page, "caretaker@example.com");
+
+  const app = await device("home-screen", IPHONE);
+  const { context, page, errors } = app;
+  await syncsInPage(context);
   await context.addCookies(await safari.context.cookies());
   expect((await context.storageState()).origins, "no localStorage").toEqual([]);
   expect(context.serviceWorkers(), "no service worker").toEqual([]);
@@ -257,4 +269,124 @@ test("a first launch already signed in", async ({ device }) => {
     expect(m.seen404).toBe(false);
   });
   console.log("errors:", errors);
+});
+
+/** Makes a care group on `page`; its recipient's name starts with `tag`. */
+async function makeGroup(page, tag) {
+  await page.goto("/app/groups/new");
+  await page.locator('[data-new-group-form] [name="recipientName"]').fill(`${tag} Lou Example`);
+  await page.locator('[data-new-group-form] button[type="submit"]').click();
+  await page.waitForURL((url) => /\/setup\/providers$/.test(url.pathname), { timeout: 20_000 });
+}
+
+const deleteGroups = (tag) =>
+  psql(`DELETE FROM care_group WHERE id IN (SELECT group_id FROM care_recipient WHERE name LIKE '${tag}%')`);
+
+/** Whether the page's own copy has the group `makeGroup` made. */
+const hasGroup = async (tag) =>
+  !!(await window.caretookSync.powersync.getOptional("SELECT id FROM care_recipient WHERE name LIKE ?", [
+    `${tag}%`,
+  ]));
+
+/** Whether the page itself has the lock PowerSync syncs under. */
+const holdsStream = async () => {
+  const name = `who-${crypto.randomUUID()}`;
+  return navigator.locks.request(name, async () => {
+    const { held } = await navigator.locks.query();
+    const { clientId } = held.find((lock) => lock.name === name);
+    return held.some((lock) => lock.clientId === clientId && lock.name.startsWith("streaming-sync-sync-"));
+  });
+};
+
+const isSynced = () => {
+  const status = window.caretookSync?.powersync.currentStatus;
+  return !!status?.connected && !!status.hasSynced;
+};
+
+test("the page in front takes the sync over from a sleeping one", async ({ device }) => {
+  const tag = `FP${Date.now().toString(36)}`;
+  const laptop = await device("laptop");
+  await signIn(laptop.page, "member@example.com");
+  const phone = await device("phone", IPHONE);
+  const { context, page: first } = phone;
+  await syncsInPage(context);
+  await signIn(first, "member@example.com");
+  await waitFor(first, isSynced, { timeout: 30_000 });
+  const front = await context.newPage();
+  await front.goto(first.url());
+  await waitFor(front, isSynced, { timeout: 30_000 });
+
+  expect(await first.evaluate(holdsStream), "the first page has the sync").toBe(true);
+
+  const uploadsOfFirst = [];
+  first.on("request", (request) => {
+    if (request.url().includes("/rpc/sync/upload")) uploadsOfFirst.push(request.url());
+  });
+  const cdp = await context.newCDPSession(first);
+  // Asleep: its script stands still, its locks stay. (`Page.setWebLifecycleState` freezes
+  // only a hidden page, and headless Chromium calls every page visible.)
+  await cdp.send("Debugger.enable");
+  await cdp.send("Debugger.pause");
+  try {
+    await makeGroup(laptop.page, tag);
+    await test.step("a group made on another device shows on the page in front, with no reload", async () => {
+      const from = Date.now();
+      await waitFor(front, hasGroup, { arg: tag, timeout: 10_000 });
+      console.log("the page in front had the new group after ms:", Date.now() - from);
+    });
+    const changeReachesServer = async (title) => {
+      await front.evaluate(
+        async ([name, title]) => {
+          const { todos } = await window.caretookModules();
+          const { group_id } = await window.caretookSync.powersync.get(
+            "SELECT group_id FROM care_recipient WHERE name LIKE ?",
+            [`${name}%`],
+          );
+          await todos.createTodo(window.caretookSync, group_id, { title });
+        },
+        [tag, title],
+      );
+      await expect
+        .poll(() => psql(`SELECT count(*) FROM todo WHERE title = '${title}'`), { timeout: 20_000 })
+        .toBe("1");
+    };
+    await test.step("a change made on the page in front reaches the server", () =>
+      changeReachesServer(`${tag} one`));
+    await test.step("the first page, awake again, sends nothing", async () => {
+      await cdp.send("Debugger.resume");
+      // Once it answers a question it's awake, its lock events before that.
+      expect(await first.evaluate(holdsStream), "the sleeping page lost the sync").toBe(false);
+      expect(await front.evaluate(holdsStream), "the page in front has it").toBe(true);
+      // Time for a late one, and a change it could have sent.
+      await changeReachesServer(`${tag} two`);
+      expect(uploadsOfFirst).toEqual([]);
+    });
+  } finally {
+    deleteGroups(tag);
+  }
+});
+
+test("a stream that went silent while the app was away is replaced on coming back", async ({ device }) => {
+  const tag = `FQ${Date.now().toString(36)}`;
+  const laptop = await device("laptop");
+  await signIn(laptop.page, "member@example.com");
+  const phone = await device("phone", { ...IPHONE, offlineable: true });
+  const { context, page, proxy } = phone;
+  await syncsInPage(context);
+  await signIn(page, "member@example.com");
+  await waitFor(page, isSynced, { timeout: 30_000 });
+  await page.evaluate(() => (window.__sameLoad = true));
+  proxy.silence(PS_PORT);
+  try {
+    await makeGroup(laptop.page, tag);
+    await page.evaluate(() => {
+      const now = Date.now;
+      Date.now = () => now() + 60_000;
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await waitFor(page, hasGroup, { arg: tag, timeout: 15_000 });
+    expect(await page.evaluate(() => window.__sameLoad), "no reload").toBe(true);
+  } finally {
+    deleteGroups(tag);
+  }
 });
