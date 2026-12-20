@@ -48,7 +48,7 @@ const QUOTED: Record<string, readonly string[]> = {
     ...keys("setup", "frame.later"),
     ...keys("providerParts", "form.add"),
     ...keys("carePeriods", "form.saveNew"),
-    ...keys("medications", "allergies.none"),
+    ...keys("profile", "conditions.none"),
     ...keys("labels", "periodType.home", "role.owner"),
     ...keys("frame", "group.finishSetup", "nudge.never"),
   ],

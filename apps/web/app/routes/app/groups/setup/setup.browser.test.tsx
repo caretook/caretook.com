@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { renderWithDevice } from "../../../../../test/device";
 import {
+  allergy,
   condition,
   fx,
   recordTag,
@@ -17,7 +18,6 @@ import {
 import { heldChips, holdTags, storedTags } from "../../../../../test/heldTags";
 import { found } from "../../../../../test/found";
 import { getByCss } from "../../../../../test/locators";
-import * as profileAllergies from "../profile/allergies/route";
 import * as profileEditCondition from "../profile/conditions/edit/route";
 import * as profileNewCondition from "../profile/conditions/new/route";
 import * as profileViewCondition from "../profile/conditions/view/route";
@@ -38,7 +38,7 @@ import * as providers from "./providers/route";
 import * as step from "./step/route";
 
 // The setup pages on the test device (offline): the providers step adds and
-// lists (with tags), the whole flow (no known allergies and a condition, a
+// lists (with tags), the whole flow (a condition, a
 // medication from the form's first screen, a period at a new place,
 // then Next to the Timeline, finished), on a phone
 // the install page between those two, Later near the top of every page, landing
@@ -62,7 +62,6 @@ const ROUTES = [
     path: "/app/groups/:groupId/profile",
     module: profile,
     children: [
-      { path: "/app/groups/:groupId/profile/allergies", module: profileAllergies },
       { path: "/app/groups/:groupId/profile/conditions/new", module: profileNewCondition },
       { path: "/app/groups/:groupId/profile/conditions/:conditionId", module: profileViewCondition },
       { path: "/app/groups/:groupId/profile/conditions/:conditionId/edit", module: profileEditCondition },
@@ -149,8 +148,18 @@ describe("a condition's sheets", () => {
   });
 });
 
+describe("the profile step", () => {
+  test("an allergy alone doesn't have it done; No known conditions does", async () => {
+    await open(`${BASE}/setup/profile`, "owner", { fixtures: [allergy()] });
+    const none = await found(() => document.querySelector("[data-record-no-known-conditions]"));
+    expect(stepDone("profile")).toBe(false);
+    await userEvent.click(none);
+    await expect.poll(() => stepDone("profile")).toBe(true);
+  });
+});
+
 describe("the whole flow", () => {
-  test("no known allergies and a condition, a medication with its prescriber and condition, a period at a new place; each step done, and Next finishes on the Timeline", async () => {
+  test("a condition, a medication with its prescriber and condition, a period at a new place; each step done, and Next finishes on the Timeline", async () => {
     const device = await open(SETUP, "owner");
 
     // 1. Providers: the form has no Cancel; an added provider is listed above a fresh form.
@@ -186,13 +195,13 @@ describe("the whole flow", () => {
     expect(addedList()?.compareDocumentPosition(providerForm)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     await next("profile");
 
-    // 2. Allergies and conditions, as on the Profile.
+    // 2. Conditions, as on the Profile, and no allergies.
     await expect.poll(device.location).toBe(`${BASE}/setup/profile`);
     await expect.element(page.getByRole("heading", { name: stepTitle("profile"), level: 1 })).toBeVisible();
     expect(stepDone("profile")).toBe(false);
-    await userEvent.click(await found(() => document.querySelector("[data-record-no-known]")));
-    await expect.poll(() => document.querySelector("[data-no-known-allergies]")).not.toBeNull();
-    await userEvent.click(await found(() => document.querySelector("a[data-add-condition]")));
+    const addCondition = await found(() => document.querySelector("a[data-add-condition]"));
+    expect(document.querySelector("[data-record-no-known]")).toBeNull();
+    await userEvent.click(addCondition);
     const conditionName = () =>
       document.querySelector<HTMLInputElement>(
         '[role=dialog] [data-condition-name-field] input[role="combobox"]',

@@ -120,7 +120,7 @@ export default {
     nudge: {
       help: {
         providers: "¿Quieres agregar a los profesionales que ayudan con el cuidado de {{name}}?",
-        profile: "¿Quieres agregar las alergias y afecciones de {{name}}?",
+        profile: "¿Quieres agregar las afecciones de {{name}}?",
         medications: "¿Quieres agregar los medicamentos de {{name}}?",
         period: "¿Quieres indicar dónde se está cuidando a {{name}}?",
       },
