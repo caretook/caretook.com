@@ -255,10 +255,12 @@ const quotedWords = (source: string) => [
   ),
 ];
 
+const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
 /** Whether a whole quoted word is the app's text, with anything in its `{{placeholders}}`' place. */
 const isQuoted = (text: string, words: readonly string[]) => {
   const parts = lowerFirst(text).split(/\{\{.*?\}\}/);
-  const pattern = new RegExp(`^${parts.map((part) => RegExp.escape(part)).join(".+")}$`);
+  const pattern = new RegExp(`^${parts.map(escapeRegExp).join(".+")}$`);
   return words.some((word) => pattern.test(word));
 };
 
