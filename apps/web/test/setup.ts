@@ -9,10 +9,14 @@ import { clearTodoUndo } from "~/lib/todos/todoUndo";
 import { closeDevices } from "./device";
 import { TEST_NOW } from "./found";
 import { fastMotion } from "./motion";
+import { skipOwnerStacks } from "./ownerStacks";
 // Registers `getByCss` on `page` and every locator.
 import "./locators";
 // A click on an element ready for it skips Playwright's actionability wait.
 import "./click";
+
+// A React that no longer has the count would lose the saving and say nothing.
+if (!skipOwnerStacks()) throw new Error("React's owner stack count has moved: see test/ownerStacks.ts");
 
 // The page as root.tsx renders it: the body's classes and the document's language.
 document.documentElement.lang = "en";
