@@ -7,7 +7,7 @@ import { common, profile as profileText } from "@caretook/data/i18n";
 import { recipientDetails, fx, TEST_GROUP } from "../../../../../test/fixtures";
 import { blankPart, dayError, dayPart, postedDay } from "../../../../../test/dayField";
 import { found } from "../../../../../test/found";
-import { getByCss } from "../../../../../test/locators";
+import { getByCss, offered } from "../../../../../test/locators";
 import { PHONE_LABELS } from "~/lib/providers/contactActions";
 import { textOf } from "~/lib/i18n/text";
 import {
@@ -434,8 +434,10 @@ describe("the Contact sheet", () => {
     ];
     expect(numbers().map((n) => n.value)).toEqual(["(555) 010-7100"]);
     // The label is one text box that suggests the usual kinds.
-    const label = document.querySelector<HTMLInputElement>('[role=dialog] input[name="phoneLabel"]');
-    expect([...(label?.list?.options ?? [])].map((o) => o.value)).toEqual(PHONE_LABELS);
+    const label = document.querySelector<HTMLInputElement>('[role=dialog] input[name="phoneLabel"]')!;
+    await userEvent.click(label);
+    await expect.poll(offered).toEqual(PHONE_LABELS);
+    await userEvent.keyboard("{Escape}");
     await expect.element(field("email")).toHaveValue(DETAILS.email);
     expect(document.querySelector('[role=dialog] [name="address"]')).toBeNull();
 

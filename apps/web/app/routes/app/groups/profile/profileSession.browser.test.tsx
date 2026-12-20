@@ -69,6 +69,8 @@ const openTyped = async (
   const device = await openProfile({ user, frame: true, ...options, api });
   await userEvent.click(editLink(sheet));
   await userEvent.fill(typedIn(), TYPED);
+  // Out of the field: a phone label's suggestions close.
+  await userEvent.tab();
   expect(device.location()).toBe(sheetUrl(sheet));
   return { device, learn };
 };

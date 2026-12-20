@@ -188,6 +188,8 @@ describe("the owner's sheet", () => {
     await userEvent.keyboard("{Enter}");
     await expect.element(number).toHaveAttribute("aria-invalid", "true");
     await userEvent.fill(fields.getByRole("combobox", { name: "Phone 1 label" }), "Mobile");
+    // Its suggestions close; the sheet stays.
+    await userEvent.keyboard("{Escape}");
     await userEvent.fill(number, "(555) 010-7003");
     await userEvent.keyboard("{Enter}");
     await expect.poll(noPhone).toEqual([]);

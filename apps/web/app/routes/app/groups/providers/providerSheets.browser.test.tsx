@@ -9,6 +9,7 @@ import { afterEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { openTestDatabase, queuedWrites, syncDown } from "../../../../../test/database";
 import { found, waitUntil } from "../../../../../test/found";
+import { offered } from "../../../../../test/locators";
 import {
   createAndLinkProvider,
   createProvider,
@@ -302,7 +303,12 @@ describe("adding a provider", () => {
     {
       await openAdd();
       const label = await found(() => field<HTMLInputElement>("phoneLabel"));
-      expect([...(label.list?.options ?? [])].map((o) => o.value)).toEqual(PHONE_LABELS);
+      // Our combo box, open on focus with every usual kind; "cell" finds Mobile (B-3076).
+      await userEvent.click(label);
+      await expect.poll(offered).toEqual(PHONE_LABELS);
+      await userEvent.type(label, "cell");
+      await expect.poll(offered).toEqual(["Mobile"]);
+      await userEvent.keyboard("{Escape}");
 
       await fill("name", "Dr. Lena Ortiz");
       await fill("phoneLabel", "nurse line");
