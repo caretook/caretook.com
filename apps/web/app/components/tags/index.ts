@@ -1,8 +1,7 @@
-// Tags on records: the chips, the quick-tags control, the picker sheet and their live queries.
+// Tags on records: the chips, the quick-tags control, an add form's held tags, the picker sheet and their live queries.
 export { QuickTags } from "./QuickTags";
+export { HeldTags } from "./HeldTags";
 export { TagChips } from "./TagChips";
-export type { TagPickerTarget } from "./TagPickerSheet";
-export { TagPickerSheet } from "./TagPickerSheet";
 export { TagSwatch } from "./TagSwatch";
 export { tagOptionMark } from "./tagOptionMark";
 export { useManageTags } from "./useManageTags";

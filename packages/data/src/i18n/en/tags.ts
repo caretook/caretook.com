@@ -10,6 +10,10 @@ export const tags = defineNamespace("tags", {
     remove: "Remove tag {{name}}",
     removed: "Removed tag: {{name}}",
   },
+  // An add form's tags, put on once the record has saved.
+  held: {
+    notAdded: "Saved, but its tags weren't added.",
+  },
   menu: {
     manage: "Manage tags",
   },
