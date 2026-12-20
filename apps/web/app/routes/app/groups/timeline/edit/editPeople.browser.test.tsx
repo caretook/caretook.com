@@ -109,9 +109,25 @@ const rows = () =>
     return row.querySelector("[data-add-person]") ? `${title} +` : title;
   });
 
+/** Open `entry`'s sheet; its block never shows an empty People row on the way, only rows from `first` on. */
+const openWatched = async (entry: { id: string }, first: string, fixtures: Fixture[] = []) => {
+  const seen = new Set<string>();
+  const look = () => seen.add(BLOCK()?.textContent ?? "");
+  const observer = new MutationObserver(look);
+  observer.observe(document.body, { subtree: true, childList: true, characterData: true });
+  const device = await open(entry, { fixtures });
+  await found(ADD);
+  look();
+  observer.disconnect();
+  const texts = [...seen].filter(Boolean);
+  expect(texts.length).toBeGreaterThan(0);
+  expect(texts.filter((text) => !text.startsWith(first) || text.includes(people.none))).toEqual([]);
+  return device;
+};
+
 describe("a dose", () => {
-  test("Gave reads its logger; Change sets it and Reset gives it back, at once; Assisted and With add and remove", async () => {
-    const device = await open(DOSE);
+  test("Gave reads its logger, with no empty People row while it loads; Change sets it and Reset gives it back, at once; Assisted and With add and remove", async () => {
+    const device = await openWatched(DOSE, roles.gave);
     await shows({ gave: [you] });
     // Titled rows, and Add a person says so.
     await expect.poll(rows).toEqual([`${roles.gave} +`]);
@@ -152,7 +168,7 @@ describe("a dose", () => {
 });
 
 test("a vital does the same with Measured", async () => {
-  const device = await open(VITAL);
+  const device = await openWatched(VITAL, roles.measured);
   await shows({ measured: [you] });
   await expect.poll(rows).toEqual([`${roles.measured} +`]);
   expect(ADD()?.textContent).toBe(add.label);
@@ -228,22 +244,8 @@ describe("Add a person's row", () => {
     await focused();
   };
 
-  test.each([
-    ["a dose", DOSE, [], roles.gave],
-    ["a vital", VITAL, [], roles.measured],
-    ["an entry with people", FOOD, [entryMember(FOOD.id, "with", { name: "Aunt May" })], roles.with],
-  ])("%s never shows an empty People row while it loads", async (_, entry, fixtures, first) => {
-    const seen = new Set<string>();
-    const look = () => seen.add(BLOCK()?.textContent ?? "");
-    const observer = new MutationObserver(look);
-    observer.observe(document.body, { subtree: true, childList: true, characterData: true });
-    await open(entry, { fixtures });
-    await found(ADD);
-    look();
-    observer.disconnect();
-    const texts = [...seen].filter(Boolean);
-    expect(texts.length).toBeGreaterThan(0);
-    expect(texts.filter((text) => !text.startsWith(first) || text.includes(people.none))).toEqual([]);
+  test("an entry with people never shows an empty People row while it loads", async () => {
+    await openWatched(FOOD, roles.with, [entryMember(FOOD.id, "with", { name: "Aunt May" })]);
   });
 
   test("Add closes the role choice or picker it opened, and says whether one is open", async () => {

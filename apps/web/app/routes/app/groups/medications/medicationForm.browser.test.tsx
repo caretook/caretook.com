@@ -785,7 +785,7 @@ describe("the status actions", () => {
     expect(await medication(device, LOSARTAN.id)).toMatchObject({ status: "completed", stopped_on: null });
   });
 
-  test("a half-typed stop date is asked for, not stored as unknown, in both stop dialogs: the date says so, takes focus and keeps the typed part; clearing or finishing it clears the error", async () => {
+  test("a half-typed stop date is asked for, not stored as unknown, in both stop dialogs: the date says so, takes focus and keeps the typed part; clearing or finishing it clears the error; the calendar opens inside the dialog, where a day can be picked and saved; Escape closes the calendar, then the dialog", async () => {
     const device = await open(medicationUrl(LOSARTAN.id));
     const refused = async (action: string) => {
       await userEvent.click(await found(() => dialogButton(action)));
@@ -812,24 +812,6 @@ describe("the status actions", () => {
     await userEvent.click(await found(() => dialogButton("Cancel")));
     await waitUntil(() => !OPEN_DIALOG(), "the dialog to close");
 
-    // Only a month typed, then the day and year.
-    await pageAction(TITLE, "Mark completed");
-    await clearDay("stoppedOn", OPEN_DIALOG);
-    (await found(() => dayPart("stoppedOn", "month", OPEN_DIALOG))).focus();
-    await userEvent.keyboard("06");
-    await refused("Mark completed");
-    await userEvent.keyboard("082027");
-    await expect.poll(() => stopDayError()).toBe(null);
-    await userEvent.click(await found(() => dialogButton("Mark completed")));
-    await expect.poll(badge).toBe(STATUS_LABELS.completed);
-    expect(await medication(device, LOSARTAN.id)).toMatchObject({
-      status: "completed",
-      stopped_on: "2027-06-08",
-    });
-  });
-
-  test("in the stop dialog the calendar opens inside the dialog, where a day can be picked and saved; Escape closes the calendar, then the dialog", async () => {
-    const device = await open(medicationUrl(LOSARTAN.id));
     const calendar = () => OPEN_DIALOG()?.querySelector('[role="application"]');
     const openCalendar = async () => {
       await userEvent.click(
@@ -847,14 +829,26 @@ describe("the status actions", () => {
     await userEvent.keyboard("{Escape}");
     await waitUntil(() => !OPEN_DIALOG(), "the dialog to close");
 
+    // Only a month typed, then the day and year.
     await pageAction(TITLE, "Mark completed");
+    await clearDay("stoppedOn", OPEN_DIALOG);
+    (await found(() => dayPart("stoppedOn", "month", OPEN_DIALOG))).focus();
+    await userEvent.keyboard("06");
+    await refused("Mark completed");
+    await userEvent.keyboard("082027");
+    await expect.poll(() => stopDayError()).toBe(null);
+    expect(postedDay("stoppedOn", OPEN_DIALOG)).toBe("2027-06-08");
+
     await openCalendar();
-    // Today has focus; the day before is one to the left.
+    // That day has focus; the day before is one to the left.
     await userEvent.keyboard("{ArrowLeft}{Enter}");
-    await expect.poll(() => postedDay("stoppedOn", OPEN_DIALOG)).toBe(addDays(TODAY, -1));
+    await expect.poll(() => postedDay("stoppedOn", OPEN_DIALOG)).toBe("2027-06-07");
     await userEvent.click(await found(() => dialogButton("Mark completed")));
     await expect.poll(badge).toBe(STATUS_LABELS.completed);
-    expect(await medication(device, LOSARTAN.id)).toMatchObject({ stopped_on: addDays(TODAY, -1) });
+    expect(await medication(device, LOSARTAN.id)).toMatchObject({
+      status: "completed",
+      stopped_on: "2027-06-07",
+    });
   });
 });
 
