@@ -14,6 +14,7 @@ import type { IntervalAnchors } from "~/lib/medications/medicationFormData";
 import { medicationPages } from "@caretook/data/i18n";
 import { useState } from "react";
 import { Outlet } from "react-router";
+import { HelpPageLink } from "~/components/shell";
 import { Sheet } from "~/components/ui";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { pageTitle } from "~/lib/app-shell/pageTitle";
@@ -179,6 +180,7 @@ export default function MedicationPasses({ loaderData, params }: Route.Component
         nameOf={nameOf}
         onEdit={edit}
       />
+      <HelpPageLink page="medTimes" />
 
       {editing && (
         <Sheet
