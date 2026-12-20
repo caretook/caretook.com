@@ -9,6 +9,7 @@ import { useEffect, useState } from "react";
 import { common, timelineForms } from "@caretook/data/i18n";
 import { isDoseDetails, MEDICATION_LIMITS } from "@caretook/data/schema";
 import { MedicationNameLine, type NamedMedication } from "~/components/medications";
+import { HeldTags } from "~/components/tags";
 import { ChoiceGroup, Field, FormFooter, Message, Notice, unfinishedDay } from "~/components/ui";
 import { DateTimeField } from "~/components/ui/date";
 import { formString } from "~/lib/core/form";
@@ -67,7 +68,8 @@ type Props = {
  * with; none for an as-needed Med time, whose medications each give their
  * own), when (now to start with) and a note. Logging, the last choice
  * ("+ New medication") asks for a medication's name, dose and type instead,
- * and saving adds it with the dose. Posts to the sheet route's clientAction,
+ * and saving adds it with the dose. Logging takes tags (`HeldTags`): the
+ * dose's, or every dose's of a Med time, never the new medication's. Posts to the sheet route's clientAction,
  * which writes it locally (`logDose`, `logDoseOfNewMedication`, `updateDose`).
  */
 export function DoseForm(props: Props) {
@@ -75,7 +77,10 @@ export function DoseForm(props: Props) {
   const t = useText(timelineForms);
   const kit = useText(common);
   const words = useWords();
-  const { Form, submitOnce, formRef, busy, result, issues } = useEntryFormSave({ adding: !entry, onDone });
+  const { Form, submitOnce, formRef, resetKey, busy, result, issues } = useEntryFormSave({
+    adding: !entry,
+    onDone,
+  });
   const issueFor = (...paths: string[]) => issueForIn(words, issues, ...paths);
   const stored: DoseDetails | undefined = isDoseDetails(entry?.details) ? entry.details : undefined;
   const options = props.options ?? [];
@@ -263,6 +268,8 @@ export function DoseForm(props: Props) {
       ) : (
         details
       )}
+
+      {!entry && <HeldTags key={resetKey} target="entry" />}
 
       {warnings.length > 0 && (
         <Notice tone="warning" role="alert" data-dose-warning="">

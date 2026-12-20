@@ -11,6 +11,7 @@ import {
   isVitalDetails,
   TIMELINE_LIMITS,
 } from "@caretook/data/schema";
+import { HeldTags } from "~/components/tags";
 import { Field, FormFooter, Message, revealField, unfinishedDay } from "~/components/ui";
 import { DateTimeField } from "~/components/ui/date";
 import { useGroup } from "~/lib/app-shell/group";
@@ -54,7 +55,8 @@ const latestTime = (stored?: string) => {
  * one asks first ("Use <name>" or "Add new").
  *
  * A new symptom takes files (`NewEntryFiles`; not on the demo, `onDemo`),
- * which the action stores once it has saved. A vital takes none.
+ * which the action stores once it has saved. A vital takes none. Every new
+ * entry takes tags (`HeldTags`), put on it the same way.
  */
 export function EntryForm({
   entry,
@@ -213,6 +215,7 @@ export function EntryForm({
       )}
 
       {!entry && kind === "symptom" && !onDemo() && <NewEntryFiles key={resetKey} busy={busy} />}
+      {!entry && <HeldTags key={`tags-${resetKey}`} target="entry" />}
 
       {result && !result.ok && !issues.length && <Message tone="error">{result.error}</Message>}
 

@@ -1263,13 +1263,13 @@ export const quickAddRows = (
  * Add a medication and log a dose of it (the Dose sheet's "+ New
  * medication"), in one local transaction: the medication, its "started"
  * entry, then the dose, so they upload in that order and neither is ever
- * written without the other. Returns the medication's id.
+ * written without the other. Returns the medication's id and the dose's.
  */
 export const logDoseOfNewMedication = async (
   db: SyncDb,
   groupId: string,
   { medication, dose }: { medication: QuickAddMedication; dose: NewMedicationDose },
-): Promise<MedicationWriteResult> => {
+): Promise<{ ok: true; id: string; doseId: string } | Refusal> => {
   if (!(await canWrite(db, groupId))) return forbidden as Refusal;
   const recipient = await recipientOf(db, groupId);
   if (!recipient) return refuse("This care group has no care recipient yet");
@@ -1297,7 +1297,7 @@ export const logDoseOfNewMedication = async (
     if (planned.entry) await tx.insert(timelineEntries).values(planned.entry);
     await tx.insert(timelineEntries).values(planned.dose);
   });
-  return { ok: true, id: planned.medication.id };
+  return { ok: true, id: planned.medication.id, doseId: planned.dose.id };
 };
 
 // A soft delete scrubs: this device's copy of a dose it
