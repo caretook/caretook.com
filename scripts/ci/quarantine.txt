@@ -35,3 +35,4 @@ apps/web/app/routes/app/layout/pullToRefresh.browser.test.tsx	pull to refresh in
 apps/web/app/routes/app/groups/timeline/timelineSearch.browser.test.tsx	searching the timeline typing in the field narrows the list, carries q in the URL, is announced, and keeps narrowing; the Today card's appointment and vitals; the Filter sheet over it; Enter keeps it as a recent search	B-2992
 apps/web/app/routes/app/groups/profile/conditions.browser.test.tsx	a condition's sheet shows the status, since and note; resolving moves it to Past and reactivating back	B-3008
 packages/data/src/services/appGroup.int.test.ts	appGroupService shows no group the app isn't on for, nor to a second app	B-3016
+apps/web/app/components/quick-entry/quickEntryUsage.browser.test.tsx	Jot's usage events Jot closed while its save's write runs tracks only jot.saved once the write finishes	B-3056
