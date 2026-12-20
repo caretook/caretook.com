@@ -169,6 +169,59 @@ export const startUpload = (locks?: LockManager) => {
 /** Whether this page lost the sync or let go of it, and hasn't been in front since: nothing reconnects it. */
 export const hasGivenUpTurn = (locks?: LockManager) => !!pageLocks(locks)?.givenUp;
 
+/** This page's id in `locks.query()`, which only a lock of its own tells. */
+const ownClientId = async (locks: LockManager): Promise<string | undefined> => {
+  const name = `caretook:page:${crypto.randomUUID()}`;
+  return await locks.request(name, async () => {
+    const { held } = await locks.query();
+    return held?.find((lock) => lock.name === name)?.clientId;
+  });
+};
+
+type Transact = <T>(run: (tx: never) => Promise<T>, options?: { timeoutMs: number }) => Promise<T>;
+/** Where PowerSync hands its core each step of the sync (shared-internals 1.6: `SqliteBucketStorage`). */
+export type SyncSteps = {
+  control: (step: string, payload: never) => Promise<string>;
+  writeTransaction: Transact;
+};
+
+/**
+ * Refuse each step of a sync whose stream lock isn't this page's any more. A
+ * page that slept still has sync lines in hand when it wakes, and PowerSync
+ * saves them though its stream is cut: that breaks the copy the new page is
+ * syncing, which then drops its stream for 5 s. It asks the browser, as this
+ * page may not have heard of the loss yet, and inside the step's transaction:
+ * a page that takes the lock after the answer starts from the file once that
+ * step is in it. Only "stop" always passes, and, with a warning, every step the
+ * browser can't answer for: syncing goes before guarding. Nothing here runs where a shared
+ * worker syncs: the steps are the worker's.
+ */
+export const guardSyncSteps = (steps: SyncSteps, locks = deviceLocks()) => {
+  if (!locks) return;
+  const { control } = steps;
+  let me: string | undefined;
+  let warned = false;
+  const isStreamElsewhere = async () => {
+    try {
+      me ??= await ownClientId(locks);
+      const { held } = await locks.query();
+      if (!me || !held) throw new Error("The browser doesn't say whose the locks are");
+      return !held.some((lock) => lock.clientId === me && lock.name?.startsWith(LOCK_PREFIX.stream));
+    } catch (e) {
+      if (!warned) console.warn("Couldn't check which page syncs, so this one saves what it received", e);
+      warned = true;
+      return false;
+    }
+  };
+  const writeTransaction: Transact = (run, options) =>
+    steps.writeTransaction(async (tx) => {
+      if (await isStreamElsewhere()) throw new TurnLostError();
+      return run(tx);
+    }, options);
+  const guarded = Object.create(steps, { writeTransaction: { value: writeTransaction } }) as SyncSteps;
+  steps.control = (step, payload) => control.call(step === "stop" ? steps : guarded, step, payload);
+};
+
 type Message =
   | { type: "ask"; from: string }
   | { type: "inUse"; to: string; locks: SyncLock[]; stalled: boolean }
@@ -401,8 +454,9 @@ export const watchTurnOf = ({
     noteData();
     if (!inFront() || !network.onLine() || mine.givenUp || isTheirs() || !mine.holds("stream")) return;
     // Before the first sync is done its own recovery acts (./firstSyncRecovery).
-    const { connected, hasSynced } = powersync.currentStatus;
-    if (!connected || !hasSynced || !isQuiet()) return;
+    // Not by `connected`: a page that lost the sync tells the others its own "not connected" (PowerSync's
+    // status channel), and this page believes it until its own status next changes.
+    if (!powersync.currentStatus.hasSynced || !isQuiet()) return;
     const { pieces } = stream();
     if (pieces === piecesThen) setStuck("quiet");
     piecesThen = pieces;
