@@ -42,6 +42,7 @@ import {
   medicationModel,
   noteDocumentModel,
   noteUpdateModel,
+  timelineEntryEventModel,
   timelineEntryMemberModel,
   timelineEntryModel,
 } from "../models";
@@ -1068,7 +1069,8 @@ export const anotherMembersDose = (ctx: ServiceContext, id: string) =>
  *   anyone who may log one: onto a live row another member created, the first
  *   upload stands, nothing changes and the duplicate is recorded; onto a row
  *   another member deleted, it comes back as the uploader's, without the
- *   names its delete blanked (B-1277) and the members who gave it (B-1319),
+ *   names its delete blanked (B-1277), the members who gave it (B-1319) and
+ *   the events it was linked to,
  *   unless this is their own dose replayed
  *   or a retry of a recorded upload (B-627). Every
  *   accepted dose upload is recorded (B-726), and a restore also records the
@@ -1186,6 +1188,8 @@ export const upsert = (ctx: ServiceContext, input: TimelineEntryUpsertInput) =>
             if (isError(noted)) return noted;
             const removed = await timelineEntryMemberModel.removeForRelog(id, tx);
             if (isError(removed)) return removed;
+            const unlinked = await timelineEntryEventModel.removeForRelog(id, tx);
+            if (isError(unlinked)) return unlinked;
           }
           const queued = await enqueueCalendarPush(tx, { entryId: id }, "entry");
           // Made live again by this upload: as good as a create.

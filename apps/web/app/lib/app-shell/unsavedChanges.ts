@@ -86,6 +86,7 @@ const KINDS: Partial<Record<string, Kind>> = {
   timeline_entry_need: "entryNeed",
   group_role: "groupRole",
   appointment_series_role: "seriesRole",
+  timeline_entry_event: "entryEvent",
 };
 
 const parseIssues = (issues: string | null): Issue[] => {

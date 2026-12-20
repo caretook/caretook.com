@@ -227,3 +227,7 @@ export type * from "./appInvite/types";
 
 import * as registeredAppGroupModel from "./registeredAppGroup";
 export { registeredAppGroupModel };
+
+import * as timelineEntryEventModel from "./timelineEntryEvent";
+export { timelineEntryEventModel };
+export type * from "./timelineEntryEvent/types";

@@ -226,6 +226,17 @@ export const SYNC_WRITERS = {
     },
     (ids) => seriesRoleId(ids.appointment_series, "driver", null),
   ),
+  // The matrix note belongs to the matrix event (`timeline_entry_need`'s writer
+  // wrote the event). Its id is the need's entry: the context's `eventId`.
+  timeline_entry_event: own("entryEvents.linkToEvent", async (m, db, ctx) => {
+    const r = await m.entryEvents.linkToEvent(db, ctx.ids.timeline_entry, ctx.eventId);
+    if (!r.ok) return r;
+    const [row] = await db.powersync.getAll(
+      "SELECT id FROM timeline_entry_event WHERE entry_id = ? AND event_id = ?",
+      [ctx.ids.timeline_entry, ctx.eventId],
+    );
+    return row ? { ok: true, id: row.id } : { ok: false, error: "no timeline_entry_event written" };
+  }),
 };
 
 /** What every writer's `ctx` starts from (`ids`: `matrixContext`'s, for the ids made up front). */
@@ -282,6 +293,7 @@ export const matrixIds = (ids) => ({
   entryNeed: ids.timeline_entry_need,
   groupRole: ids.group_role,
   seriesRole: ids.appointment_series_role,
+  entryEvent: ids.timeline_entry_event,
 });
 
 /** What `cleanupSql` doesn't remove: the note's own live document (materializeLiveEntry writes it). */
