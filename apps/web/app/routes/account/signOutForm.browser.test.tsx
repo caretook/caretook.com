@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
-import { createRoutesStub, redirect } from "react-router";
+import { createRoutesStub, Form, redirect } from "react-router";
 import { signOutWarning } from "~/components/shell/SignOutDialog";
 import { keepReport } from "~/lib/app-shell/waitingReports";
+import { forgetDeviceFiles, wait } from "~/lib/documents/deviceFiles";
 import { closeHandle, open, setTestDatabaseFile } from "~/lib/sync/client";
 import { TEST_GROUP, TEST_RECIPIENT, TEST_USER } from "../../../test/fixtures";
 import { SignOutForm } from "./SignOutForm";
@@ -15,8 +16,9 @@ import { SignOutForm } from "./SignOutForm";
 const OTHER_USER = "6a1f0c2e-7b3d-4e5f-8a9b-0c1d2e3f4a5b";
 const BACK = "/invite/a-token";
 
-beforeEach(() => {
+beforeEach(async () => {
   localStorage.clear();
+  await forgetDeviceFiles();
   setTestDatabaseFile({
     dbFilename: `test-sign-out-form-${crypto.randomUUID()}.sqlite`,
     enableMultiTabs: false,
@@ -40,14 +42,20 @@ const leaveCopy = async (userId: string) => {
   await closeHandle(db);
 };
 
-/** The form as a page shows it to `userId`, pressed; resolves with what /sign-out is posted. */
-const press = async (userId: string | null = TEST_USER.id) => {
+/** The form as a page with another form shows it to `userId`; resolves with what /sign-out is posted. */
+const show = async (userId: string | null) => {
   const posts: unknown[] = [];
   const Stub = createRoutesStub([
     {
       path: "/",
-      Component: () => (
-        <SignOutForm userId={userId} redirectTo={BACK} label="Sign out" busyLabel="Signing out" />
+      action: () => "Answered",
+      Component: ({ actionData }: { actionData?: unknown }) => (
+        <>
+          <Form method="post" aria-label="Terms">
+            {actionData === "Answered" && <p>Answered</p>}
+          </Form>
+          <SignOutForm userId={userId} redirectTo={BACK} label="Sign out" busyLabel="Signing out" />
+        </>
       ),
     },
     {
@@ -61,6 +69,10 @@ const press = async (userId: string | null = TEST_USER.id) => {
     { path: "/signed-out", Component: () => <p>Signed out</p> },
   ]);
   await render(<Stub />);
+  return posts;
+};
+const press = async (userId: string | null = TEST_USER.id) => {
+  const posts = await show(userId);
   await userEvent.click(page.getByRole("button", { name: "Sign out" }));
   return posts;
 };
@@ -93,6 +105,45 @@ describe("Sign out outside /app", () => {
     const posts = await press(null);
     await asks(1);
     expect(posts).toEqual([]);
+  });
+
+  test("asks about their copy when someone else's wipe of it never finished", async () => {
+    await leaveCopy(TEST_USER.id);
+    localStorage.setItem("caretook:sync-owner", `leaving:${TEST_USER.id}`);
+    const posts = await press();
+    await asks(1);
+    expect(posts).toEqual([]);
+  });
+
+  test("with nobody known and no owner stored, asks about every change and file waiting", async () => {
+    await leaveCopy(TEST_USER.id);
+    localStorage.removeItem("caretook:sync-owner");
+    await wait({
+      userId: TEST_USER.id,
+      id: crypto.randomUUID(),
+      groupId: TEST_GROUP.id,
+      mime: "application/pdf",
+      file: new Uint8Array(1),
+      preview: null,
+      fileKey: new Uint8Array(32),
+      target: { kind: "directive" },
+      name: "DNR form",
+    });
+    const posts = await press(null);
+    await asks(2);
+    expect(posts).toEqual([]);
+  });
+
+  test("the page's other form sent during the count cancels the sign-out", async () => {
+    const posts = await show(TEST_USER.id);
+    const button = page.getByRole("button", { name: /^Sign/ });
+    // Both in one task, so the count can't have come between.
+    (button.element() as HTMLButtonElement).click();
+    (page.getByRole("form", { name: "Terms" }).element() as HTMLFormElement).requestSubmit();
+    await expect.element(page.getByText("Answered")).toBeVisible();
+    await expect.element(page.getByRole("button", { name: "Sign out" })).toBeEnabled();
+    expect(posts).toEqual([]);
+    await expect.element(page.getByText("Signed out")).not.toBeInTheDocument();
   });
 
   test("posts at once over someone else's copy, which isn't theirs to be asked about", async () => {
