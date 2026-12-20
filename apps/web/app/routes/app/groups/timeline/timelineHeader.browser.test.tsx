@@ -73,13 +73,19 @@ describe("the Easy mode button", () => {
   const easyButton = () => document.querySelector<HTMLElement>('main header button[data-easy-toggle="easy"]');
   const isEasy = () => !!document.querySelector("[data-easy-timeline]");
 
-  test("a caretaker's header has it beside “Timeline”; pressing it shows the easy view, whose “Full app” returns, and the choice survives a reload", async () => {
-    const device = await openTimeline({ role: "caretaker" });
+  test("a caretaker's header has it beside “Timeline”, on one row and vertical center with it and 44 px tall at phone width; pressing it shows the easy view, whose “Full app” returns, and the choice survives a reload", async () => {
+    const device = await openTimeline({ role: "caretaker", width: 360 });
     await ready();
     const button = await found(easyButton);
     expect(button.textContent?.trim()).toBe("Easy mode");
     const h1 = document.querySelector("main h1")!.getBoundingClientRect();
-    expect(button.getBoundingClientRect().left).toBeGreaterThan(h1.left);
+    const b = button.getBoundingClientRect();
+    expect(b.left).toBeGreaterThan(h1.left);
+    expect(b.height).toBeGreaterThanOrEqual(44);
+    expect(b.top).toBeLessThan(h1.bottom);
+    expect(b.right).toBeLessThanOrEqual(360);
+    const center = (r: DOMRect) => r.top + r.height / 2;
+    expect(Math.abs(center(b) - center(h1))).toBeLessThanOrEqual(1);
     await pressEasyMode();
     await waitUntil(isEasy, "the easy view");
     await userEvent.click(page.getByRole("button", { name: "Full app" }));
@@ -105,19 +111,6 @@ describe("the Easy mode button", () => {
     await waitUntil(isEasy, "the easy view");
     expect(document.querySelector("[data-easy-toggle]")).toBeNull();
     expect(page.getByRole("button", { name: "Full app" }).query()).toBeNull();
-  });
-
-  test("at phone width the title and the button share a row and a vertical center, the button 44 px tall", async () => {
-    await openTimeline({ role: "caretaker", width: 360 });
-    await ready();
-    const button = await found(easyButton);
-    const h1 = document.querySelector("main h1")!.getBoundingClientRect();
-    const b = button.getBoundingClientRect();
-    expect(b.height).toBeGreaterThanOrEqual(44);
-    expect(b.top).toBeLessThan(h1.bottom);
-    expect(b.right).toBeLessThanOrEqual(360);
-    const center = (r: DOMRect) => r.top + r.height / 2;
-    expect(Math.abs(center(b) - center(h1))).toBeLessThanOrEqual(1);
   });
 });
 

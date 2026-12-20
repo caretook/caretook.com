@@ -171,8 +171,8 @@ describe("the mic tip", () => {
 });
 
 describe("the easy view", () => {
-  test("a caretaker who chose easy mode: their name and today, the box at the normal size, then the search and filters, then rows with every menu, a reduced header and Full app", async () => {
-    await open({ easyMode: true });
+  test("a caretaker who chose easy mode: their name and today, the box at the normal size, then the search and filters, then rows with every menu, a reduced header and Full app; at 390px the Filter, Date and Search buttons fit the page, and each opens what it opened; still saves through the box, on the device", async () => {
+    const device = await open({ easyMode: true });
     await waitUntil(isEasy, "the easy view");
 
     // The recipient and today.
@@ -231,16 +231,12 @@ describe("the easy view", () => {
     await userEvent.click(userButton());
     await expect.poll(menuItems).toEqual(["Settings", "Help", "Report a problem", "Full app", "Sign out"]);
     await userEvent.keyboard("{Escape}");
-  });
-
-  test("at 390px the Filter, Date and Search buttons fit the page, and each opens what it opened", async () => {
     await page.viewport(390, 900);
-    await open({ easyMode: true });
     await waitUntil(isEasy, "the easy view");
-    const chips = document.querySelector("[data-timeline-filters]")!;
-    const toolbar = [...chips.querySelectorAll<HTMLButtonElement>("button")].slice(0, 3);
-    expect(toolbar.map((b) => b.textContent?.trim())).toEqual(["Filter", "Date", "Search"]);
-    for (const b of toolbar) {
+    const narrowChips = document.querySelector("[data-timeline-filters]")!;
+    const narrowToolbar = [...narrowChips.querySelectorAll<HTMLButtonElement>("button")].slice(0, 3);
+    expect(narrowToolbar.map((b) => b.textContent?.trim())).toEqual(["Filter", "Date", "Search"]);
+    for (const b of narrowToolbar) {
       expect(b.scrollWidth).toBeLessThanOrEqual(b.clientWidth);
       expect(b.getBoundingClientRect().right).toBeLessThanOrEqual(document.documentElement.clientWidth);
     }
@@ -264,6 +260,17 @@ describe("the easy view", () => {
     // Filter: the filter sheet.
     await userEvent.click(page.getByRole("button", { name: "Filter" }));
     await expect.element(page.getByRole("dialog", { name: "Filter entries" })).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await expect.element(page.getByRole("dialog", { name: "Filter entries" })).not.toBeInTheDocument();
+    await page.viewport(420, 900);
+    await waitUntil(isEasy, "the easy view");
+    await userEvent.fill(page.getByRole("textbox", { name: "What happened?" }), "bp 130/85");
+    await waitUntil(() => !!document.querySelector("[data-quick-card]"), "the card");
+    await userEvent.click(page.getByRole("button", { name: "Save" }));
+    await expect
+      .poll(async () => (await device.queued()).filter((op) => op.type === "timeline_entry").length)
+      .toBe(1);
+    await waitUntil(() => rows().length === 3, "the new row");
   });
 
   test("a day header names the care period: today's, a past day's, and none outside any period", async () => {
@@ -305,18 +312,6 @@ describe("the easy view", () => {
     await waitUntil(() => rows().some((row) => row.textContent?.includes("Napped in the chair")), "the row");
     expect(document.querySelector("[data-easy-list] [data-author]")).toBeNull();
     expect(document.querySelector("[data-easy-list] [data-tag-chip]")).toBeNull();
-  });
-
-  test("still saves through the box, on the device", async () => {
-    const device = await open({ easyMode: true });
-    await waitUntil(isEasy, "the easy view");
-    await userEvent.fill(page.getByRole("textbox", { name: "What happened?" }), "bp 130/85");
-    await waitUntil(() => !!document.querySelector("[data-quick-card]"), "the card");
-    await userEvent.click(page.getByRole("button", { name: "Save" }));
-    await expect
-      .poll(async () => (await device.queued()).filter((op) => op.type === "timeline_entry").length)
-      .toBe(1);
-    await waitUntil(() => rows().length === 3, "the new row");
   });
 
   test("keeps a filter from the URL, with its chip, and clearing the chip shows everything; ⋯ → Edit opens the full edit sheet over the easy view", async () => {

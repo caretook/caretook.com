@@ -87,34 +87,6 @@ afterEach(async () => {
   await commands.colorScheme(null);
 });
 
-describe("the header", () => {
-  test("at 420: Caretook, sync status and the avatar (the initials) on one row, nothing overflowing, the regions in order", async () => {
-    await open();
-    await expect.element(userButton()).toBeVisible();
-    const brand = header().querySelector('[data-region="group"] a')!;
-    const avatar = userButton().element();
-    const mid = (el: Element) => {
-      const r = el.getBoundingClientRect();
-      return r.top + r.height / 2;
-    };
-    expect(brand.querySelector('[data-logo-part="name"]')?.textContent).toBe("Caretook");
-    expect(Math.abs(mid(brand) - mid(avatar))).toBeLessThan(4);
-    expect(header().getBoundingClientRect().height).toBeLessThanOrEqual(72);
-    await expect.poll(() => header().querySelector('[data-region="status"] [role="status"]')).not.toBeNull();
-    expect(avatar.getBoundingClientRect().right).toBeLessThanOrEqual(document.documentElement.clientWidth);
-    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(document.documentElement.clientWidth);
-    expect(
-      [...header().querySelectorAll<HTMLElement>("[data-region]")].map((el) => el.dataset.region),
-    ).toEqual(["group", "status", "sections", "search", "user"]);
-    // No loose Settings or Sign out: they're in the menu.
-    const loose = [...header().querySelectorAll("a, button")].map((el) => el.textContent?.trim());
-    expect(loose).not.toContain("Settings");
-    expect(loose).not.toContain("Sign out");
-    // The avatar shows the user's initials and has an accessible name (userButton's).
-    await expect.element(userButton()).toHaveTextContent("AM");
-  });
-});
-
 describe("the user menu", () => {
   test("by keyboard: Enter opens it on Settings, arrows move, the name and email aren't an item, Escape returns focus; a tap on Settings opens /app/settings, which keeps the header and its group menu", async () => {
     const device = await open();
@@ -427,8 +399,32 @@ describe("the floating tab bar", () => {
   /** The shown pill: each half of the bar has its own. */
   const indicator = () => bar().querySelector<HTMLElement>("[data-tab-bar-indicator][data-current]")!;
 
-  test("at 420: icon links named by their sections (with the same title), each at least 44 px, the bar clear of the window's edges", async () => {
+  // Headless Chromium has no safe area, so the inset is simulated through
+  // `--tab-bar-inset` (app.css reads `env(safe-area-inset-bottom)` into it).
+  test("at 420: the header has Caretook, sync status and the avatar (the initials) on one row, nothing overflowing, the regions in order; icon links named by their sections (with the same title), each at least 44 px, the bar clear of the window's edges; with no inset and with a 34px inset (an iPhone's home indicator) the bar sits just above it, the spacer following", async () => {
     await open();
+    await expect.element(userButton()).toBeVisible();
+    const brand = header().querySelector('[data-region="group"] a')!;
+    const avatar = userButton().element();
+    const mid = (el: Element) => {
+      const r = el.getBoundingClientRect();
+      return r.top + r.height / 2;
+    };
+    expect(brand.querySelector('[data-logo-part="name"]')?.textContent).toBe("Caretook");
+    expect(Math.abs(mid(brand) - mid(avatar))).toBeLessThan(4);
+    expect(header().getBoundingClientRect().height).toBeLessThanOrEqual(72);
+    await expect.poll(() => header().querySelector('[data-region="status"] [role="status"]')).not.toBeNull();
+    expect(avatar.getBoundingClientRect().right).toBeLessThanOrEqual(document.documentElement.clientWidth);
+    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(document.documentElement.clientWidth);
+    expect(
+      [...header().querySelectorAll<HTMLElement>("[data-region]")].map((el) => el.dataset.region),
+    ).toEqual(["group", "status", "sections", "search", "user"]);
+    // No loose Settings or Sign out: they're in the menu.
+    const loose = [...header().querySelectorAll("a, button")].map((el) => el.textContent?.trim());
+    expect(loose).not.toContain("Settings");
+    expect(loose).not.toContain("Sign out");
+    // The avatar shows the user's initials and has an accessible name (userButton's).
+    await expect.element(userButton()).toHaveTextContent("AM");
     await expect.element(page.getByText("Slept well")).toBeVisible();
     const links = barLinks();
     expect(links.map((a) => a.getAttribute("aria-label"))).toEqual([
@@ -454,6 +450,30 @@ describe("the floating tab bar", () => {
     // The spacer reserves the bar, its gap below and some room above it.
     const spacer = document.querySelector("[data-tab-bar-spacer]")!.getBoundingClientRect();
     expect(spacer.height).toBeGreaterThanOrEqual(innerHeight - b.top);
+
+    for (const [inset, expected] of [
+      [null, 12],
+      ["34px", 34],
+    ] as const) {
+      if (inset) document.documentElement.style.setProperty("--tab-bar-inset", inset);
+      try {
+        const b = bar().getBoundingClientRect();
+        const offset = innerHeight - b.bottom;
+        if (inset) {
+          // The inset plus at most 8px, not the full gap on top of it.
+          expect(offset).toBeGreaterThanOrEqual(expected);
+          expect(offset).toBeLessThanOrEqual(expected + 8);
+        } else {
+          // Today's 12px gap.
+          expect(offset).toBeCloseTo(expected, 0);
+        }
+        // The spacer reserves the bar, its offset, the Jot circle's 15.2px rise and the gap above it.
+        const spacer = document.querySelector("[data-tab-bar-spacer]")!.getBoundingClientRect();
+        expect(spacer.height).toBeCloseTo(innerHeight - b.top + 15.2 + 12, 0);
+      } finally {
+        document.documentElement.style.removeProperty("--tab-bar-inset");
+      }
+    }
   });
 
   test("at 420: the links split the bar into equal full-height sections, the current one on a pill with a tint and a focus ring, the bar 48px and translucent over a blur, a toast above it (dropping to the edge while the keyboard hides the bar), and the pill slides to a tapped section", async () => {
@@ -547,37 +567,6 @@ describe("the floating tab bar", () => {
       await devtools().send("Emulation.setEmulatedMedia", { features: [] });
     }
   });
-
-  // Headless Chromium has no safe area, so the inset is simulated through
-  // `--tab-bar-inset` (app.css reads `env(safe-area-inset-bottom)` into it).
-  test.each([
-    ["no inset", null, 12],
-    ["a 34px inset (an iPhone's home indicator)", "34px", 34],
-  ] as const)(
-    "at 420 with %s: the bar sits just above it, the spacer following",
-    async (_, inset, expected) => {
-      if (inset) document.documentElement.style.setProperty("--tab-bar-inset", inset);
-      try {
-        await open();
-        await expect.element(page.getByText("Slept well")).toBeVisible();
-        const b = bar().getBoundingClientRect();
-        const offset = innerHeight - b.bottom;
-        if (inset) {
-          // The inset plus at most 8px, not the full gap on top of it.
-          expect(offset).toBeGreaterThanOrEqual(expected);
-          expect(offset).toBeLessThanOrEqual(expected + 8);
-        } else {
-          // Today's 12px gap.
-          expect(offset).toBeCloseTo(expected, 0);
-        }
-        // The spacer reserves the bar, its offset, the Jot circle's 15.2px rise and the gap above it.
-        const spacer = document.querySelector("[data-tab-bar-spacer]")!.getBoundingClientRect();
-        expect(spacer.height).toBeCloseTo(innerHeight - b.top + 15.2 + 12, 0);
-      } finally {
-        document.documentElement.style.removeProperty("--tab-bar-inset");
-      }
-    },
-  );
 
   test.each(["light", "dark"] as const)(
     "in %s: the bar's surface stands off the page in dark, matches the page in light; resting icons clear 4.5:1 and the current one 3:1 on its tinted pill",
