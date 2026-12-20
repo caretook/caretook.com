@@ -95,6 +95,14 @@ describe("Sign out outside /app", () => {
     expect(posts).toEqual([]);
   });
 
+  test("asks about their copy when someone else's wipe of it never finished", async () => {
+    await leaveCopy(TEST_USER.id);
+    localStorage.setItem("caretook:sync-owner", `leaving:${TEST_USER.id}`);
+    const posts = await press();
+    await asks(1);
+    expect(posts).toEqual([]);
+  });
+
   test("posts at once over someone else's copy, which isn't theirs to be asked about", async () => {
     await leaveCopy(OTHER_USER);
     const posts = await press();
