@@ -33,6 +33,9 @@
         "urgent": 160000
       }
     },
+    "check": {
+      "additions": "docs/agents/check.md"
+    },
     "coordinator": {
       "context": {
         "soft": 90000,
@@ -45,6 +48,9 @@
     },
     "inbox": {
       "additions": "docs/agents/inbox.md"
+    },
+    "landing": {
+      "additions": "docs/agents/landing.md"
     },
     "loop": {
       "additions": "docs/agents/loop.md"

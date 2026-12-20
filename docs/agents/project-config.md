@@ -9,7 +9,7 @@ The orchestration tooling is split from Caretook (its PRD is in the inbox store)
 - **Backlog ids** are `B-n`. Risa's are `RISA-n`, and it reads an old `B-n` as its own (`formerIdPrefix`): items moved there kept their numbers.
 - **The shared names** come from `name` (`caretook`): the backlog lock, the markers, the watchdog's launchd label `com.caretook.prd-watchdog`, the CI status context `caretook-ci`. `scripts/project/project-data.test.mjs` pins them.
 - **The git hooks** keep their own protected-branch constant; a Caretook test checks it against the config.
-- **Role docs** (`risa doc <role> [section]`): ten roles, each a generic doc in Risa's `loops/docs/<role>.md`. Caretook adds to each with `roles.<role>.additions` (`docs/agents/<role>.md` and `docs/orchestration.md`), a file printed after it, so it continues only the generic doc's last section; an opening `<!-- … -->` pointer is left out. Each additions file has a budget figure (`scripts/project/doc-budget.config.mjs`). Prompts name a doc only by this command.
+- **Role docs** (`risa doc <role> [section]`): ten roles, each a generic doc in Risa's `loops/docs/<role>.md`. Caretook adds to each with `roles.<role>.additions` (`docs/agents/<role>.md` and `docs/orchestration.md`), a file printed after it, so it continues only the generic doc's last section; an opening `<!-- … -->` pointer is left out. Each additions file has a budget figure (`scripts/project/doc-budget.config.mjs`). Prompts name a doc only by this command. Risa's landing and check skills take additions the same way ([landing](landing.md), [check](check.md)): the steps every session reads as the skill opens, builders included.
 
 ## Hooks
 
@@ -37,6 +37,6 @@ Each is a command in `hooks`, run by the core from the project checkout's top; a
 The `risa` command runs the machine's release (`~/.risa/releases/<tag>`); the repo installs its own copy (`package.json`) for the tooling tests, the time gate and tier data (`scripts/ci/test-job.mjs`) and the browser lease (`hooks.lease`). `pin.package` keeps the two on one release; `project-data.test.mjs` fails when they differ (run `pnpm install`).
 
 1. `risa upgrade <version>` installs the release, pins it in a hotfix worktree and lands it. In a worktree of your own, `risa pin <version>` moves `risaVersion`, `package.json`'s commit and the lockfile together. It refuses (exit 2) when the lockfile changes beyond Risa's own entries: a new dependency is the user's call.
-2. Read the release's `CHANGELOG.md` for changed role-doc headings: an additions `## <Heading>` naming a generic `##` heading ends that section (2026-11-28: v0.2.1 added orchestrator's _Rules across PRDs_ and _The check gate_, so ours became their continuations).
+2. Read the release's `CHANGELOG.md` for changed role-doc headings: an additions `## <Heading>` naming a generic `##` heading ends that section (2026-11-28: v0.2.1 added orchestrator's _Rules across PRDs_ and _The check gate_, so ours became their continuations; v0.29.0 moved _The check gate_ and _Docs at landing_ into the landing skill, so ours went to [landing](landing.md)).
 3. Run `pnpm test:tooling` and see the test files run and pass (53 on 2026-12-14), then the `tiers`, `verdict` and `test-job` tests in `scripts/ci` and `apps/web/test/browserLease.test.ts`.
 4. Commit as `build(tooling): pin Risa vX.Y.Z`, naming what the release brings.
