@@ -1,7 +1,8 @@
 import type { DatedLabResult } from "./labHistory.sync";
 
 import { describe, expect, it } from "vitest";
-import { latestLabResults } from "./latestLabResults";
+import { collatorFor } from "~/components/print/collator";
+import { latestLabResults, latestYearByName } from "./latestLabResults";
 
 const FROM = "2027-01-01T08:00:00.000Z";
 const TO = "2027-03-01T08:00:00.000Z";
@@ -46,5 +47,32 @@ describe("latestLabResults", () => {
     const old = dated("A", "2019-05-01T08:00:00Z", 1);
     expect(found(old)).toEqual([]);
     expect(found(dated("A", TO, 2), old, dated("A", "2018-05-01T08:00:00Z", 0))).toEqual([["A", 2, 1]]);
+  });
+
+  it("counts an all-day report on the span's first day, though it starts at that day's midnight", () => {
+    const allDay = (name: string, occurredAt: string, timeZone: string) => ({
+      ...dated(name, occurredAt, 1),
+      allDay: true,
+      timeZone,
+    });
+    expect(
+      found(
+        allDay("Same day", "2027-01-01T00:00:00Z", "UTC"),
+        // Midnight of Jan 1 in Auckland (still Dec 31 in UTC): FROM's day in its own zone.
+        allDay("Auckland", "2026-12-31T11:00:00Z", "Pacific/Auckland"),
+        allDay("Day before", "2026-12-31T00:00:00Z", "UTC"),
+        dated("Timed, before", "2027-01-01T07:59:59Z", 1),
+      ).map(([name]) => name),
+    ).toEqual(["Same day", "Auckland"]);
+  });
+});
+
+describe("latestYearByName", () => {
+  it("sorts by name in the sheet's language, not the device's", () => {
+    const results = [dated("Nz", TO, 1), dated("Ñame", TO, 2)];
+    const names = (language: string) =>
+      latestYearByName(results, new Date(TO), collatorFor(language)).map(({ result }) => result.name);
+    expect(names("es")).toEqual(["Nz", "Ñame"]);
+    expect(names("en")).toEqual(["Ñame", "Nz"]);
   });
 });

@@ -1,32 +1,23 @@
 import type { BookletPage, BookletSheetProps } from "~/lib/booklet/booklet";
-import type { DatedLabResult, LabHistoryRow } from "~/lib/timeline/labHistory.sync";
+import type { LabHistoryRow } from "~/lib/timeline/labHistory.sync";
 
 import { booklet } from "@caretook/data/i18n";
 import { useId, useMemo } from "react";
 import { LabResultItem } from "~/components/entry";
+import { collatorOf } from "~/components/print/collator";
 import { useGroup } from "~/lib/app-shell/group";
 import { describedPage } from "~/lib/booklet/booklet";
 import { formatDate } from "~/lib/core/format";
 import { useLanguage, useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { useLiveQuery } from "~/lib/sync";
 import { datedLabResults, labHistoryQuery, loadLabHistoryRows } from "~/lib/timeline/labHistory.sync";
-import { latestLabResults } from "~/lib/timeline/latestLabResults";
+import { latestYearByName } from "~/lib/timeline/latestLabResults";
 import { BookletPageHeader } from "../BookletPageHeader";
 
 // The booklet's lab results: each test's latest result from the past 12
 // months, by name, with its day, the report's range and the flag. Read only,
 // for every member, live.
-
-const collator = new Intl.Collator(undefined, { sensitivity: "base", numeric: true });
-
-/** Each test's latest result in the 12 months to `now`, by name. */
-const labSheet = (dated: readonly DatedLabResult[], now: Date) => {
-  const from = new Date(now);
-  from.setUTCFullYear(from.getUTCFullYear() - 1);
-  return latestLabResults(dated, { from: from.toISOString(), to: now.toISOString() })
-    .map(({ latest }) => latest)
-    .sort((a, b) => collator.compare(a.result.name, b.result.name));
-};
 
 function LabResultsSheet({ groupId, initial, now }: BookletSheetProps<LabHistoryRow[]>) {
   const headingId = useId();
@@ -35,7 +26,11 @@ function LabResultsSheet({ groupId, initial, now }: BookletSheetProps<LabHistory
   const timeZone = useGroup().recipient?.timeZone || "UTC";
   const query = labHistoryQuery(groupId);
   const rows = useLiveQuery<LabHistoryRow>(query.sql, query.params, initial);
-  const results = useMemo(() => labSheet(datedLabResults(rows), now), [rows, now]);
+  const collator = collatorOf(useWords());
+  const results = useMemo(
+    () => latestYearByName(datedLabResults(rows), now, collator),
+    [rows, now, collator],
+  );
 
   return (
     <article

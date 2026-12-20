@@ -1,5 +1,6 @@
 import type { DatedLabResult } from "./labHistory.sync";
 
+import { localDate } from "@caretook/data/domain";
 import { labTestKey } from "@caretook/data/schema";
 
 // Each lab test's latest result in a time span, for the booklet and visit
@@ -14,8 +15,15 @@ export type LatestLabResult = {
 const ms = (iso: string) => new Date(iso).getTime();
 
 /**
+ * At or after `from`; an all-day report on `from`'s own day too (its own
+ * zone's), which starts at that day's midnight, before a visit on it.
+ */
+const since = ({ occurredAt, allDay, timeZone }: DatedLabResult, from: string) =>
+  ms(occurredAt) >= ms(from) || (allDay && localDate(occurredAt, timeZone) >= localDate(from, timeZone));
+
+/**
  * For each test (`labTestKey`) with a result from `from` to `to` (both ends
- * in), its newest one there and the one before it, however old. `dated` may
+ * in; an all-day one on `from`'s day too), its newest one there and the one before it, however old. `dated` may
  * come in any order; the tests come newest result first.
  */
 export const latestLabResults = (
@@ -31,6 +39,18 @@ export const latestLabResults = (
     byTest.set(key, [...(byTest.get(key) ?? []), one]);
   }
   return [...byTest.values()].flatMap(([latest, previous = null]) =>
-    latest && ms(latest.occurredAt) >= ms(from) ? [{ latest, previous }] : [],
+    latest && since(latest, from) ? [{ latest, previous }] : [],
   );
+};
+
+/**
+ * The booklet's lab results: each test's latest result in the 12 months to
+ * `now`, by name in the sheet's language (`collatorOf`).
+ */
+export const latestYearByName = (dated: readonly DatedLabResult[], now: Date, collator: Intl.Collator) => {
+  const from = new Date(now);
+  from.setUTCFullYear(from.getUTCFullYear() - 1);
+  return latestLabResults(dated, { from: from.toISOString(), to: now.toISOString() })
+    .map(({ latest }) => latest)
+    .sort((a, b) => collator.compare(a.result.name, b.result.name));
 };
