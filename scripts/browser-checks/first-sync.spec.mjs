@@ -334,24 +334,31 @@ test("the page in front takes the sync over from a sleeping one", async ({ devic
       await waitFor(front, hasGroup, { arg: tag, timeout: 10_000 });
       console.log("the page in front had the new group after ms:", Date.now() - from);
     });
-    await test.step("a change made on the page in front reaches the server", async () => {
-      await front.evaluate(async (title) => {
-        const { todos } = await window.caretookModules();
-        const { group_id } = await window.caretookSync.powersync.get(
-          "SELECT group_id FROM care_recipient WHERE name LIKE ?",
-          [`${title}%`],
-        );
-        await todos.createTodo(window.caretookSync, group_id, { title });
-      }, tag);
+    const changeReachesServer = async (title) => {
+      await front.evaluate(
+        async ([name, title]) => {
+          const { todos } = await window.caretookModules();
+          const { group_id } = await window.caretookSync.powersync.get(
+            "SELECT group_id FROM care_recipient WHERE name LIKE ?",
+            [`${name}%`],
+          );
+          await todos.createTodo(window.caretookSync, group_id, { title });
+        },
+        [tag, title],
+      );
       await expect
-        .poll(() => psql(`SELECT count(*) FROM todo WHERE title = '${tag}'`), { timeout: 20_000 })
+        .poll(() => psql(`SELECT count(*) FROM todo WHERE title = '${title}'`), { timeout: 20_000 })
         .toBe("1");
-    });
+    };
+    await test.step("a change made on the page in front reaches the server", () =>
+      changeReachesServer(`${tag} one`));
     await test.step("the first page, awake again, sends nothing", async () => {
       await cdp.send("Debugger.resume");
       // Once it answers a question it's awake, its lock events before that.
       expect(await first.evaluate(holdsStream), "the sleeping page lost the sync").toBe(false);
       expect(await front.evaluate(holdsStream), "the page in front has it").toBe(true);
+      // Time for a late one, and a change it could have sent.
+      await changeReachesServer(`${tag} two`);
       expect(uploadsOfFirst).toEqual([]);
     });
   } finally {

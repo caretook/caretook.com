@@ -11,6 +11,7 @@ import {
   hasGivenUpTurn,
   QUIET_AFTER_MS,
   STALLED_AFTER_MS,
+  startUpload,
   uploadTurn,
   watchSyncLocks,
   watchTurnOf,
@@ -79,16 +80,21 @@ const lockTable = () => {
     managerOf,
     holder: (name: string) => held.get(name)?.by ?? null,
     sleep: (by: string) => void asleep.set(by, []),
-    wake: (by: string) => {
-      const kept = asleep.get(by);
+    tell,
+    /** Awake again: it hears everything kept for it, the latest first with `latestFirst`. */
+    wake: async (by: string, latestFirst: boolean) => {
+      const kept = asleep.get(by) ?? [];
       asleep.delete(by);
-      for (const news of kept ?? []) news();
+      for (const news of latestFirst ? kept.reverse() : kept) {
+        news();
+        for (let i = 0; i < 20; i++) await Promise.resolve();
+      }
     },
   };
 };
 
 let table: ReturnType<typeof lockTable>;
-let channels: Set<{ onmessage: ((e: MessageEvent) => void) | null; asleep: () => boolean }>;
+let channels: Set<{ name: string; onmessage: ((e: MessageEvent) => void) | null }>;
 let posted: unknown[];
 let stops: (() => void)[];
 
@@ -102,7 +108,6 @@ const openPage = (name: string, { visible = true, shared = false, uploading = fa
   const target = new EventTarget();
   const state = {
     visible,
-    asleep: false,
     online: true,
     uploads: 0,
     uploading: uploading ? new Promise<void>(() => undefined) : null,
@@ -129,8 +134,7 @@ const openPage = (name: string, { visible = true, shared = false, uploading = fa
     connection = null;
   });
   const upload = async () => {
-    const turn = uploadTurn(locks)!;
-    if (turn.aborted) return;
+    const turn = startUpload(locks)!;
     state.uploads += 1;
     await Promise.race([state.uploading, abortion(turn)]);
   };
@@ -155,12 +159,12 @@ const openPage = (name: string, { visible = true, shared = false, uploading = fa
 
   const channel = {
     onmessage: null as ((e: MessageEvent) => void) | null,
-    asleep: () => state.asleep,
+    name,
     postMessage: (data: unknown) => {
       posted.push(data);
       for (const other of channels)
-        if (other !== channel && !other.asleep())
-          queueMicrotask(() => other.onmessage?.({ data } as MessageEvent));
+        if (other !== channel)
+          queueMicrotask(() => table.tell(other.name, () => other.onmessage?.({ data } as MessageEvent)));
     },
     close: () => void channels.delete(channel),
   };
@@ -218,13 +222,9 @@ const openPage = (name: string, { visible = true, shared = false, uploading = fa
     /** The phone puts the page to sleep: it's hidden, and hears and does nothing more. */
     sleep: () => {
       show(false);
-      state.asleep = true;
       table.sleep(name);
     },
-    wake: () => {
-      state.asleep = false;
-      table.wake(name);
-    },
+    wake: (latestFirst: boolean) => table.wake(name, latestFirst),
     goOffline: () => {
       state.online = false;
       target.dispatchEvent(new Event("offline"));
@@ -366,7 +366,10 @@ describe("the page in front asks for the sync", () => {
 });
 
 describe("a page that lost the sync", () => {
-  it("cuts off its upload, stops, and joins again only when shown, whoever reconnects it", async () => {
+  it.each([
+    ["the ask before the loss", false],
+    ["the loss before the ask", true],
+  ])("awake and hearing %s, sends nothing, and joins again only when shown", async (_order, latestFirst) => {
     const back = await uploadingPage("back", { visible: false });
     const turn = back.uploadSignal();
     back.sleep();
@@ -374,8 +377,7 @@ describe("a page that lost the sync", () => {
     await wait(ASK_AFTER_MS + ANSWER_WITHIN_MS);
     expect([STREAM, UPLOAD].map(table.holder)).toEqual(["front", "front"]);
     const { uploads } = back.state;
-    back.wake();
-    await wait();
+    await back.wake(latestFirst);
     expect(turn.aborted).toBe(true);
     expect(back.status.connected).toBe(false);
     // The first sync's recovery.

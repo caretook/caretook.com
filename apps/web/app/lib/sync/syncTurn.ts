@@ -42,7 +42,13 @@ type SyncLock = keyof typeof LOCK_PREFIX;
 const SYNC_LOCKS: readonly SyncLock[] = ["stream", "upload"];
 
 type LockCallback = (lock: Lock | null) => unknown;
-type LockRequest = { lock: SyncLock; state: "waiting" | "held" | "done"; upload?: AbortController };
+type LockRequest = {
+  lock: SyncLock;
+  state: "waiting" | "held" | "done";
+  /** This page stopped counting on the lock, though it may still have it. */
+  forgotten?: true;
+  upload?: AbortController;
+};
 type LockListener = { changed: () => void; lost: () => void };
 
 /** What this page has of PowerSync's locks. */
@@ -77,7 +83,7 @@ export const watchSyncLocks = (locks: LockManager) => {
   const requests = new Set<LockRequest>();
   const taking = new Set<SyncLock>();
   const has = (lock: SyncLock, state: LockRequest["state"]) =>
-    [...requests].some((request) => request.lock === lock && request.state === state);
+    [...requests].some((request) => request.lock === lock && request.state === state && !request.forgotten);
   const mine: PageLocks = {
     waits: (lock) => has(lock, "waiting"),
     holds: (lock) => has(lock, "held"),
@@ -86,7 +92,7 @@ export const watchSyncLocks = (locks: LockManager) => {
       for (const lock of wanted) taking.add(lock);
     },
     forget: () => {
-      for (const request of requests) if (request.state === "held") request.state = "done";
+      for (const request of requests) if (request.state === "held") request.forgotten = true;
     },
     listener: null,
     upload: new AbortController(),
@@ -126,10 +132,11 @@ export const watchSyncLocks = (locks: LockManager) => {
     });
     const ended = () => {
       requests.delete(entry);
-      // Over while its callback still runs: another page took the lock.
+      // Over while its callback still runs: another page took the lock. That cuts off the upload even if
+      // this page was already letting go: waking up, it may hear the ask before it hears of the loss.
       if (entry.state === "held") {
         (entry.upload ?? mine.upload).abort();
-        mine.listener?.lost();
+        if (!entry.forgotten) mine.listener?.lost();
       }
       mine.listener?.changed();
     };
@@ -142,14 +149,21 @@ export const watchSyncLocks = (locks: LockManager) => {
 
 /**
  * The turn an upload is sent in: aborted once another page has the uploading,
- * until this one gets it back (as a new signal). None where the page never
- * asks for the lock itself.
+ * until this one gets it back (as a new signal). Undefined without Web Locks.
  */
 export const uploadTurn = (locks?: LockManager): AbortSignal | undefined => pageLocks(locks)?.upload.signal;
 
 /** Refuse an upload whose turn is over: nothing is sent, and nothing acknowledged. */
 export const refuseLostTurn = (turn: AbortSignal | undefined) => {
   if (turn?.aborted) throw new TurnLostError();
+};
+
+/** The turn for an upload about to be sent. Refused once this page is letting go too: only one in hand may finish. */
+export const startUpload = (locks?: LockManager) => {
+  if (hasGivenUpTurn(locks)) throw new TurnLostError();
+  const turn = uploadTurn(locks);
+  refuseLostTurn(turn);
+  return turn;
 };
 
 /** Whether this page lost the sync or let go of it, and hasn't been in front since: nothing reconnects it. */
@@ -330,9 +344,8 @@ export const watchTurnOf = ({
     powersync.disconnect().catch((e: unknown) => console.warn("Couldn't stop the sync", e));
   };
   const joinAgain = () => {
-    if (isTheirs()) return;
     mine.givenUp = false;
-    reconnect();
+    if (!isTheirs()) reconnect();
   };
 
   const onAsk = (from: string) => {

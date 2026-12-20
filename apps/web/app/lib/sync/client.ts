@@ -209,7 +209,8 @@ export const open = async (userId: string): Promise<SyncDb> => {
   if (syncs) recordStream(window, syncs);
   const connect = () => powersync.connect(connectorFor(userId));
   holdCopy(powersync, userId, async () => {
-    if (syncs) await connect();
+    // A page that gave its turn up joins when it's in front again (./syncTurn).
+    if (syncs && !hasGivenUpTurn()) await connect();
   });
   const db = syncDb(userId, powersync);
   // `connect` ends the connection there is first. Not for a tab whose file is someone else's by now,

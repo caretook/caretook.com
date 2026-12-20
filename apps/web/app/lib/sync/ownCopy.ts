@@ -3,7 +3,7 @@ import type { UploadCall } from "./uploader";
 import { ORPCError } from "@orpc/client";
 import { sessionChanged } from "../auth/sessionEpoch";
 import { rpc } from "../core/rpc";
-import { refuseLostTurn, uploadTurn } from "./syncTurn";
+import { refuseLostTurn, startUpload } from "./syncTurn";
 
 // Whose copy this tab has open, checked whenever it exchanges that copy's data
 // with the server. A stale tab keeps its handle on the device's one file while
@@ -84,8 +84,7 @@ export const uploadFor =
   (userId: string): UploadCall =>
   async (input) => {
     refuseOthersCopy(userId);
-    const turn = uploadTurn();
-    refuseLostTurn(turn);
+    const turn = startUpload();
     const [answer] = await Promise.allSettled([
       rpc.sync.upload(input, { context: { forUser: userId }, signal: turn }),
     ]);
