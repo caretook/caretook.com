@@ -24,7 +24,7 @@
   - Enter saves. A card per part: a kind badge (`[data-quick-kind]`), "Make it a note" / "Make it an event", same-kind alternatives Edit, Remove. Notices (`doseWarnings`) follow the title.
   - **Edit:** vitals and symptoms open the add sheet, todos theirs, doses the Dose sheet (`draftState`). Notes and events save and open.
   - A near-match symptom saves as the closest name (`withSymptomGates`).
-- **The tips** (`QuickEntryTips`): first three focuses, until X "for good"; ? (the field's row; a sheet's title) opens them. Their cheat sheet link opens a new tab; Jot stays.
+- **The tips** (`QuickEntryTips`): first three focuses, until X; ? (field's row, sheet's title) opens them; their link: a new tab.
 - **Suggestions:** none while empty. A Sparkles Popover: the due pass, "Usual around now" (`usualAtHour`), recent lines. Typing: "Matching names" (`completeName`); Tab completes or focuses the first chip.
 - **Recent lines:** last 8 per user, group (`recentLineFor`: no notes, events); `wipeDevice()` clears.
 - **Passes:** `givePass` (`{ passId, occurredAt }`) logs a pass like Given all: "gave evening meds", "gave all" (`context.passes`, longest name wins); "gave meds" picks one with something left; `open: 0` blocks (`context.openAt`). The runner and a later dose's notice plan it (`givenInBatch`); refuses gone, empty or given. An `asNeeded` one only by name, at the typed time, if not empty or given that minute. The server locks `pass:<id>@<minute>`.
