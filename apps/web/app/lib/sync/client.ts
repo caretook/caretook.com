@@ -215,7 +215,7 @@ const takeFile = async (powersync: AbstractPowerSyncDatabase, userId: string) =>
  */
 export const open = async (userId: string): Promise<SyncDb> => {
   const powersync = createDatabase();
-  const stopWatching = watchFileLocked({ locks: navigator.locks, tell: setStartupLocked });
+  const stopWatching = watchFileLocked({ locks: navigator.locks, file: DB_FILENAME, tell: setStartupLocked });
   await powersync.init().finally(stopWatching);
   await inTurn(() => takeFile(powersync, userId), FILE_TURN);
   const syncs = !testDatabase && powersyncUrl();

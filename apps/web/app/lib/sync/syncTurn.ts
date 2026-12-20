@@ -497,7 +497,10 @@ export const watchTurnOf = ({
     const mineNow = (looking = { changed: false });
     const none = await db.waiting().then(
       (waiting) => waiting === 0,
-      () => false,
+      (e: unknown) => {
+        console.warn("Couldn't count the changes waiting, so this hidden page syncs on", e);
+        return false;
+      },
     );
     // Shown, let go or stopped meanwhile.
     if (looking !== mineNow) return;

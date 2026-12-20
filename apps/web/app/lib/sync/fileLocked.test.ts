@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { LOCKED_AFTER_MS, watchFileLocked } from "./fileLocked";
 
-const FILE = "db-lock-caretook.sqlite";
+const FILE = "notes.sqlite";
+const FILE_LOCK = `db-lock-${FILE}`;
 
 let holder: string | null;
 let waiting: boolean;
@@ -19,11 +20,14 @@ beforeEach(async () => {
   told = [];
   query.mockImplementation(() =>
     Promise.resolve({
-      held: [{ name: "another", clientId: "this" }, ...(holder ? [{ name: FILE, clientId: holder }] : [])],
-      pending: waiting ? [{ name: FILE, clientId: "this" }] : [],
+      held: [
+        { name: "another", clientId: "this" },
+        ...(holder ? [{ name: FILE_LOCK, clientId: holder }] : []),
+      ],
+      pending: waiting ? [{ name: FILE_LOCK, clientId: "this" }] : [],
     }),
   );
-  stop = watchFileLocked({ locks: { query }, tell: (locked) => told.push(locked) });
+  stop = watchFileLocked({ locks: { query }, file: FILE, tell: (locked) => told.push(locked) });
   await wait();
 });
 afterEach(() => {
@@ -55,13 +59,16 @@ it.each<[string, () => void, () => void]>([
   expect(isLocked()).toBe(true);
 });
 
-it("tells nothing while the browser can't say", async () => {
+it("tells nothing while the browser can't say, and warns once", async () => {
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
   stop();
   told = [];
   query.mockRejectedValue(new Error("can't say"));
-  stop = watchFileLocked({ locks: { query }, tell: (locked) => told.push(locked) });
+  stop = watchFileLocked({ locks: { query }, file: FILE, tell: (locked) => told.push(locked) });
   await wait(3 * LOCKED_AFTER_MS);
   expect(told).toEqual([]);
+  expect(warn).toHaveBeenCalledOnce();
+  warn.mockRestore();
 });
 
 it("stopped, it tells that nothing is locked and leaves no timer, a look under way too", async () => {
