@@ -1,6 +1,6 @@
 import { defineNamespace } from "../namespace";
 
-// The profile pages: the page, its sections, its edit sheets and the allergies sheet.
+// The profile pages: the page, its sections, its edit sheets and the allergies' sheets.
 export const profilePages = defineNamespace("profilePages", {
   title: "Profile",
   noRecipient: "This care group has no care recipient yet.",
@@ -26,8 +26,9 @@ export const profilePages = defineNamespace("profilePages", {
   edit: {
     profile: "Edit profile",
     location: "Edit location",
+    note: "Edit note for helpers",
+    routine: "Edit daily routine",
     contact: "Edit contact",
-    insurance: "Edit insurance",
     emergency: "Edit emergency contacts",
   },
   location: {
@@ -41,8 +42,10 @@ export const profilePages = defineNamespace("profilePages", {
   insurance: {
     memberId: "Member ID",
     groupNumber: "Group number",
-    plan: "Plan {{n}}",
-    removePlan: "Remove plan {{n}}",
+    edit: "Edit {{insurer}}",
+    remove: "Remove plan",
+    gone: "This plan was removed.",
+    addShort: "Add<hidden> a plan</hidden>",
     coverage: "Coverage",
     insurer: "Insurer",
     planName: "Plan name",
@@ -57,7 +60,6 @@ export const profilePages = defineNamespace("profilePages", {
     preferredNameHelp: "What everyone calls them. Shown in place of the name.",
     birthday: "Birthday",
     notSet: "Not set",
-    note: "Note for helpers",
     noteHelp: "What anyone helping should know, such as “hard of hearing on the left; uses a walker”.",
   },
   vitals: {
@@ -73,8 +75,9 @@ export const profilePages = defineNamespace("profilePages", {
     listLabel: "Emergency contacts, in order",
     none: "No one on the list yet.",
     addMember: "Add a member",
-    add: "Add",
     addOutside: "Add someone without an account",
+    primaryMember: "Primary contact",
+    editContact: "Edit {{name}}",
     outsideMost: "{{limit}} outside contacts is the most",
     primary: "Primary contact (who providers call)",
     primaryNone: "None",
@@ -85,7 +88,6 @@ export const profilePages = defineNamespace("profilePages", {
     removed: "{{name}} removed from the list.",
     added: "{{name}} added, {{position}} of {{total}}.",
     noPhone: "No phone number",
-    addPhone: "Add a phone number",
     addPhoneFor: "Add a phone number for {{name}}",
     phoneHelp: "Everyone in this group sees it. {{name}} can change it.",
     phoneNeeded: "Enter a phone number.",
@@ -98,13 +100,12 @@ export const profilePages = defineNamespace("profilePages", {
     phone: "Phone",
   },
   allergies: {
-    title: "Allergies",
-    titleFor: "{{name}}'s allergies",
     add: "Add an allergy",
+    addFor: "Add an allergy for {{name}}",
     edit: "Edit {{substance}}",
-    remove: "Remove {{substance}}",
-    clear: "Clear",
-    notRecorded: "Nothing recorded yet. Add an allergy below, or:",
+    editFallback: "Edit allergy",
+    remove: "Remove allergy",
+    gone: "This allergy was deleted.",
     addAction: "Add allergy",
     allergicTo: "Allergic to",
     allergicToExample: "e.g. Penicillin",
@@ -208,7 +209,11 @@ export const profilePages = defineNamespace("profilePages", {
       },
     },
   },
-  undo: { allergyDeleted: "Deleted: {{substance}}", documentRemoved: "Removed: {{name}}" },
+  undo: {
+    planDeleted: "Deleted: {{plan}}",
+    allergyDeleted: "Deleted: {{substance}}",
+    documentRemoved: "Removed: {{name}}",
+  },
   // What a save or an action says when it can't go on.
   errors: {
     check: "Check the highlighted fields.",

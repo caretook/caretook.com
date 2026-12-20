@@ -7,13 +7,22 @@ import type { LocalProvider } from "~/lib/providers/providers.sync";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useFetcher } from "react-router";
 import { CARE_PERIOD_LIMITS, CARE_PERIOD_TYPES } from "@caretook/data/schema";
-import { CheckField, ChoiceGroup, Field, FormFooter, Message } from "~/components/ui";
+import { CheckField, Collapse, Field, FormFooter, IconSelect, Message, unfinishedDay } from "~/components/ui";
+import { FIELD_HELP } from "~/components/ui/styles";
 import { DateTimeField } from "~/components/ui/date";
 import { useLanguage, useText } from "~/lib/i18n/useText";
 import { carePeriods, common } from "@caretook/data/i18n";
-import { periodTypeText } from "~/lib/care-periods/periodDisplay";
+import { periodTypeMeta, periodTypeText } from "~/lib/care-periods/periodDisplay";
 import { useSaveOnce } from "~/lib/core/useSaveOnce";
 import { FIELD, isFieldIssue } from "~/lib/care-periods/periodFormData";
+
+/** The fields the place region holds. */
+const PLACE_FIELDS: readonly string[] = [
+  FIELD.placeProviderId,
+  FIELD.newPlace,
+  FIELD.label,
+  FIELD.placeDetail,
+];
 import { PlacePickerField } from "./PlacePickerField";
 
 const issueFor = (issues: FieldIssue[], path: string) => issues.find((i) => i.path === path)?.message;
@@ -22,7 +31,9 @@ const issueFor = (issues: FieldIssue[], path: string) => issues.find((i) => i.pa
  * Start a care period, or add one in the past; with `period`, edit that one
  * (its values fill the form, and a moved start moves its neighbours' ends). Posts to its route's
  * clientAction, which writes on the device (with a place added here, in one
- * transaction); the shared Zod schema's messages show on the fields. The
+ * transaction); the kind is an `IconSelect`, and the place, unit and room fold
+ * away (`Collapse`) while the kind is Home or unpicked, unless the period has
+ * them; the shared Zod schema's messages show on the fields. The
  * start defaults to now, in the recipient's zone, and can't be later.
  */
 export function PeriodForm({
@@ -43,8 +54,8 @@ export function PeriodForm({
   timeZone: string;
   zoneNote: string | null;
   /**
-   * Only the kind, a label when the kind is Other, the place and the start
-   * as a date (posted date-only); no room and no date-only box.
+   * Only the kind, the place (always open), a label when the kind is Other
+   * and the start as a date (posted date-only); no room, no date-only box.
    */
   essentials?: boolean;
   onDone: () => void;
@@ -55,7 +66,12 @@ export function PeriodForm({
   const shared = useText(common);
   const language = useLanguage();
   const typeOptions = useMemo(
-    () => CARE_PERIOD_TYPES.map((type) => ({ value: type, label: periodTypeText(type, language) })),
+    () =>
+      CARE_PERIOD_TYPES.map((type) => ({
+        value: type,
+        label: periodTypeText(type, language),
+        icon: periodTypeMeta(type).icon,
+      })),
     [language],
   );
   const fetcher = useFetcher<ActionResult>();
@@ -75,6 +91,10 @@ export function PeriodForm({
   const [type, setType] = useState<CarePeriodType | "">(start.type ?? "");
   const [dateOnlyChoice, setDateOnly] = useState(start.dateOnly);
   const dateOnly = essentials || dateOnlyChoice;
+  const hasPlace = Boolean(period?.label || period?.placeDetail || start.placeProviderId);
+  // Open, too, while one of its fields was refused, so the error shows.
+  const placeRefused = issues.some((i) => PLACE_FIELDS.includes(i.path));
+  const placeOpen = hasPlace || placeRefused || (type !== "" && type !== "home");
   // The latest start the field takes: now, as the sheet opened.
   const [max] = useState(() => new Date().toISOString());
 
@@ -90,12 +110,10 @@ export function PeriodForm({
     const form = formRef.current;
     const invalid = form?.querySelector<HTMLElement>('[aria-invalid="true"]');
     const target =
-      invalid?.getAttribute("role") === "radiogroup"
-        ? invalid.querySelector<HTMLElement>("input")
-        : (invalid ??
-          form?.querySelector<HTMLElement>(
-            '[data-place-picker]:has([data-picker-error]) input:not([type="hidden"])',
-          ));
+      invalid ??
+      form?.querySelector<HTMLElement>(
+        '[data-place-picker]:has([data-picker-error]) input:not([type="hidden"])',
+      );
     target?.focus();
   }, [fetcher.state, fetcher.data, onDone]);
 
@@ -111,60 +129,72 @@ export function PeriodForm({
       ref={formRef}
       className="space-y-1"
       noValidate
-      onSubmit={submitOnce()}
+      onSubmit={submitOnce((event) => {
+        // A start with a blank part would save the earlier one.
+        if (unfinishedDay(event.currentTarget)) event.preventDefault();
+      })}
       data-period-form
     >
-      <ChoiceGroup<CarePeriodType | "">
+      <IconSelect
         name={FIELD.type}
         label={t("form.type")}
-        layout="grid"
         options={typeOptions}
         value={type}
-        onChange={setType}
+        onChange={(value) => setType(value as CarePeriodType)}
+        placeholder={t("form.typePlaceholder")}
         error={issueFor(issues, FIELD.type)}
         required
+        data-period-type=""
       />
 
-      {(!essentials || type === "other") && (
-        <Field
-          label={t("form.label")}
-          kind="input"
-          error={issueFor(issues, FIELD.label)}
-          required={type === "other"}
-        >
-          {(control) => (
-            <input
-              {...control}
-              name={FIELD.label}
-              defaultValue={period?.label ?? undefined}
-              maxLength={CARE_PERIOD_LIMITS.label}
-              placeholder={type === "other" ? t("form.labelExampleOther") : t("form.labelExample")}
-              autoComplete="off"
-            />
-          )}
-        </Field>
-      )}
+      {/* The place reads big to small (place, unit, room); it folds away for Home unless the period has one. */}
+      <Collapse open={essentials || placeOpen} data-period-place="">
+        <div className="space-y-1">
+          <PlacePickerField
+            providers={providers}
+            initialId={start.placeProviderId}
+            error={issueFor(issues, FIELD.placeProviderId)}
+          />
 
-      <PlacePickerField
-        providers={providers}
-        initialId={start.placeProviderId}
-        error={issueFor(issues, FIELD.placeProviderId)}
-      />
+          {/* Unit and room share a row on the full form. */}
+          <div className={essentials ? undefined : "grid grid-cols-2 gap-x-3"}>
+            {(!essentials || type === "other") && (
+              <Field
+                label={t("form.label")}
+                kind="input"
+                error={issueFor(issues, FIELD.label)}
+                required={type === "other"}
+              >
+                {(control) => (
+                  <input
+                    {...control}
+                    name={FIELD.label}
+                    defaultValue={period?.label ?? undefined}
+                    maxLength={CARE_PERIOD_LIMITS.label}
+                    placeholder={type === "other" ? t("form.labelExampleOther") : t("form.labelExample")}
+                    autoComplete="off"
+                  />
+                )}
+              </Field>
+            )}
 
-      {!essentials && (
-        <Field label={t("form.room")} kind="input" error={issueFor(issues, FIELD.placeDetail)}>
-          {(control) => (
-            <input
-              {...control}
-              name={FIELD.placeDetail}
-              defaultValue={period?.placeDetail ?? undefined}
-              maxLength={CARE_PERIOD_LIMITS.placeDetail}
-              placeholder={t("form.roomExample")}
-              autoComplete="off"
-            />
-          )}
-        </Field>
-      )}
+            {!essentials && (
+              <Field label={t("form.room")} kind="input" error={issueFor(issues, FIELD.placeDetail)}>
+                {(control) => (
+                  <input
+                    {...control}
+                    name={FIELD.placeDetail}
+                    defaultValue={period?.placeDetail ?? undefined}
+                    maxLength={CARE_PERIOD_LIMITS.placeDetail}
+                    placeholder={t("form.roomExample")}
+                    autoComplete="off"
+                  />
+                )}
+              </Field>
+            )}
+          </div>
+        </div>
+      </Collapse>
 
       <div data-period-start>
         <DateTimeField
@@ -180,15 +210,18 @@ export function PeriodForm({
         {essentials ? (
           <input type="hidden" name={FIELD.dateOnly} value="on" />
         ) : (
-          <CheckField
-            className="mt-2"
-            name={FIELD.dateOnly}
-            label={t("form.dateOnly")}
-            checked={dateOnly}
-            onChange={(e) => setDateOnly(e.target.checked)}
-          />
+          <div className="mt-1 flex items-center justify-between gap-3">
+            <CheckField
+              size="sm"
+              name={FIELD.dateOnly}
+              label={t("form.dateOnly")}
+              checked={dateOnly}
+              onChange={(e) => setDateOnly(e.target.checked)}
+            />
+            {zoneNote && <p className={`${FIELD_HELP} text-end text-xs`}>{zoneNote}</p>}
+          </div>
         )}
-        {zoneNote && <p className="text-muted text-sm">{zoneNote}</p>}
+        {essentials && zoneNote && <p className="text-muted text-sm">{zoneNote}</p>}
       </div>
 
       {general && (
