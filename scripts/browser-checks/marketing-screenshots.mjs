@@ -549,9 +549,7 @@ const STAGES = {
       await card.waitFor({ timeout: 30_000 });
       if ((await page.locator(`${TODAY}[data-collapsed]`).count()) > 0)
         await page.locator("main [data-today-toggle]").click();
-      const row = card.locator('[data-today-row="vitals"]');
-      await row.waitFor({ timeout: 5000 });
-      await row.getByRole("button").click();
+      await card.locator('[data-today-row="vitals"]').waitFor({ timeout: 5000 });
     },
   },
   // Todos and events together: a few of each for today and tomorrow (physical
@@ -633,6 +631,8 @@ const STAGES = {
         directions: "NULL",
         reason: "NULL",
         started_on: "NULL",
+        // No line of its own under the name, so the refills left clear the bottom bar.
+        form: "NULL",
         refills_left: "2",
       }),
       ...untag("provider_id IS NOT NULL"),
