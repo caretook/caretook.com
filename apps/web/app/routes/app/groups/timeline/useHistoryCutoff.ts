@@ -11,23 +11,28 @@ const AFTER_MS = 50;
  * the two wins. Between turns it stays the same, so the queries built on it
  * change once a minute, and an item whose time passes crosses from the
  * Upcoming block and the Next strip into the history without a reload.
+ *
+ * Each wait is for the turn of the cutoff in use, not of the clock's minute
+ * when the wait starts: a minute that turns between the loader and the
+ * mount moves it on at once, or an entry saved "now" stays past the cutoff,
+ * out of the list, for a whole minute (B-3098).
  */
 export function useHistoryCutoff(loaded: string): string {
   const [ticked, setTicked] = useState(loaded);
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;
-    const schedule = () => {
-      const turn = new Date(historyCutoff(new Date())).getTime();
+    const schedule = (until: string) => {
       timer = setTimeout(
         () => {
-          setTicked(historyCutoff(new Date()));
-          schedule();
+          const next = historyCutoff(new Date());
+          setTicked((t) => (next > t ? next : t));
+          schedule(next);
         },
-        turn - Date.now() + AFTER_MS,
+        Math.max(0, Date.parse(until) - Date.now()) + AFTER_MS,
       );
     };
-    schedule();
+    schedule(loaded);
     return () => clearTimeout(timer);
-  }, []);
+  }, [loaded]);
   return ticked > loaded ? ticked : loaded;
 }
