@@ -52,6 +52,15 @@ export const entrySections = defineNamespace("entrySections", {
   labResults: {
     title: "Results",
     none: "No results for this test.",
+    // A test's page: its numbers over time, and what the drawing is called aloud.
+    graph: {
+      name_one: "{{test}}: {{count}} result, {{from}} to {{to}}",
+      name_other: "{{test}}: {{count}} results, {{from}} to {{to}}",
+      nameIn_one: "{{test}} in {{unit}}: {{count}} result, {{from}} to {{to}}",
+      nameIn_other: "{{test}} in {{unit}}: {{count}} results, {{from}} to {{to}}",
+      noUnit: "No unit",
+      words: "Results in words are only in the list.",
+    },
     add: "Add",
     addResults: "Add results",
     editResults: "Edit results",

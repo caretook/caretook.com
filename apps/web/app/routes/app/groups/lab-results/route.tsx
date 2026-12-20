@@ -13,12 +13,14 @@ import { textOf } from "~/lib/i18n/text";
 import { useLanguage, useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { rowDayLabel } from "~/lib/timeline/entryLabels";
+import { labGraphs } from "~/lib/timeline/labGraph";
 import { labHistoryOf, loadLabHistoryRows, useLabHistory } from "~/lib/timeline/labHistory.sync";
 import { LAB_TEST_PARAM } from "~/lib/timeline/urls";
+import { LabGraph } from "./LabGraph";
 
 // Shared by web + native. One lab test's values (`?test=`, its name in any
-// case), newest first, each as its report gave it and linking to it. Read from
-// the device and live, so it works offline.
+// case): its numbers on a graph per unit, then every value, newest first, each as
+// its report gave it and linking to it. Read from the device and live, so it works offline.
 
 /** The test's name as its newest report writes it, else as it was asked for. */
 const nameOf = (history: DatedLabResult[], test: string) => history[0]?.result.name ?? test.trim();
@@ -46,10 +48,20 @@ export default function LabHistory({ loaderData, params }: Route.ComponentProps)
   const t = useText(entrySections);
   const page = useText(entryPage);
   const history = useLabHistory(groupId, loaderData.test, loaderData.rows);
+  const name = nameOf(history, loaderData.test);
+  const graphs = labGraphs(history);
   return (
     <Page data-lab-history="">
       <BackLink to={appUrls.timeline(groupId)} label={page("back.timeline")} />
-      <PageHeader title={nameOf(history, loaderData.test) || t("labResults.title")} />
+      <PageHeader title={name || t("labResults.title")} />
+      {graphs.map((graph) => (
+        <LabGraph key={graph.unit ?? ""} test={name} graph={graph} titled={graphs.length > 1} />
+      ))}
+      {graphs.length > 0 && history.some(({ result }) => result.value == null) && (
+        <p className="text-muted text-sm print:hidden" data-graph-words="">
+          {t("labResults.graph.words")}
+        </p>
+      )}
       {history.length === 0 ? (
         <EmptyState data-lab-history-none="">{t("labResults.none")}</EmptyState>
       ) : (
