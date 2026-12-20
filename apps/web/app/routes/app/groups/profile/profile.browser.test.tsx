@@ -8,6 +8,7 @@ import { recipientDetails, fx, TEST_GROUP } from "../../../../../test/fixtures";
 import { blankPart, dayError, dayPart, postedDay } from "../../../../../test/dayField";
 import { found } from "../../../../../test/found";
 import { getByCss } from "../../../../../test/locators";
+import { PHONE_LABELS } from "~/lib/providers/contactActions";
 import { textOf } from "~/lib/i18n/text";
 import {
   basicsLines,
@@ -433,8 +434,9 @@ describe("the Contact sheet", () => {
     ];
     expect(numbers().map((n) => n.value)).toEqual(["(555) 010-7100"]);
     // The recipient's labels stay free text (only a provider's are a select).
-    expect(document.querySelector('[role=dialog] [name="phoneLabel"]')?.tagName).toBe("INPUT");
-    expect(document.querySelector("[role=dialog] [data-phone-label]")).toBeNull();
+    // The label is one text box that suggests the usual kinds.
+    const label = document.querySelector<HTMLInputElement>('[role=dialog] input[name="phoneLabel"]');
+    expect([...(label?.list?.options ?? [])].map((o) => o.value)).toEqual(PHONE_LABELS);
     await expect.element(field("email")).toHaveValue(DETAILS.email);
     expect(document.querySelector('[role=dialog] [name="address"]')).toBeNull();
 
