@@ -2,6 +2,7 @@ import type { PredictionEntry } from "./quickEntryPredictions";
 import type { DeviceRow, timelineEntries } from "../sync/schema";
 import type { LocalQuery } from "../timeline/timeline.sync";
 
+import { parseJson } from "../core/json";
 import { fromLocalTimestamp, toLocalTimestamp } from "../timeline/timeline.sync";
 
 // The entries quick entry's predictions read (`usualAtHour` in
@@ -17,15 +18,6 @@ export const predictionEntriesQuery = (groupId: string, since: string): LocalQue
           AND occurred_at >= ?`,
   params: [groupId, toLocalTimestamp(since)],
 });
-
-const parseJson = (value: string | null): unknown => {
-  if (!value) return null;
-  try {
-    return JSON.parse(value);
-  } catch {
-    return null;
-  }
-};
 
 export const toPredictionEntries = (rows: readonly PredictionRow[]): PredictionEntry[] =>
   rows.flatMap((row) =>

@@ -49,9 +49,7 @@ import {
  * branch: dimmed, no tick, still a link to its page. A tree (`TodoTree`)
  * passes a `list` row `subtaskAncestors` (its ⋯'s Add step opens the
  * quick add as a new step at the end of its steps, focus in it; Escape closes
- * it and focus goes back to the ⋯; B-2385), an `easy` row `addSubtask` (its
- * inline quick add: its button right-aligned at the end of the title's line,
- * the title wrapping before it; B-980), and `children` (its steps' `<li>`s,
+ * it and focus goes back to the ⋯; B-2385), and `children` (its steps' `<li>`s,
  * which the row lists below itself at `stepsLevel`, not dimmed with it). The `easy` look
  * is easy mode's (the big tick and large text). With no `onTick` (easy mode's
  * Upcoming) no row has a tick. Search's matched rows pass `search`
@@ -93,7 +91,6 @@ export function TodoRow({
   progressOf,
   parentOf,
   look = "list",
-  addSubtask,
   subtaskAncestors,
   search: match,
   footer,
@@ -126,8 +123,6 @@ export function TodoRow({
   parentOf?: (parentId: string) => TodoParentRef | undefined;
   /** `list` (the default), `easy` (easy mode's), or `context`: a dimmed ancestor placing a branch, with no tick. */
   look?: TodoRowLook;
-  /** The row's quick add (a tree's `inline` one, with `adding`), at the end of the title's line. */
-  addSubtask?: ReactNode;
   /** A `list` row's chain above it (a tree's, with `adding`): its ⋯ offers Add subtask, where one may go. */
   subtaskAncestors?: readonly unknown[];
   /** Search's parsed text: the title's matches are marked. */
@@ -210,17 +205,6 @@ export function TodoRow({
       onChange={(done) => onTick?.(todo, done)}
     />
   );
-  // With a quick add, the title and its button share one wrapping line; the
-  // opened field takes the next line's whole width. Without, the title alone.
-  const titleLine = (title: ReactNode) =>
-    addSubtask ? (
-      <div className="flex flex-wrap items-start gap-x-2" data-todo-title-line>
-        {title}
-        {addSubtask}
-      </div>
-    ) : (
-      title
-    );
   const withClaim = (badge: ReactNode, underText = false) =>
     onTick && !context ? (
       <TodoClaim
@@ -264,7 +248,6 @@ export function TodoRow({
           ancestors={subtaskAncestors}
           link={link}
           form="compact"
-          open
           onClose={() => {
             setAddingSubtask(false);
             rowRef.current?.querySelector<HTMLElement>("[data-todo-menu]")?.focus();
@@ -302,16 +285,14 @@ export function TodoRow({
         >
           {tick || placeTick || (onTick && <span className="size-8 shrink-0" aria-hidden="true" />)}
           <div className="min-w-0 flex-1">
-            {titleLine(
-              <Link
-                to={appUrls.todo(group.id, todo.id)}
-                state={linkState}
-                className={`link link-hover block min-w-0 flex-1 text-xl font-medium break-words ${todo.doneAt ? "text-faint line-through" : ""}`}
-                data-todo-title
-              >
-                {titleText}
-              </Link>,
-            )}
+            <Link
+              to={appUrls.todo(group.id, todo.id)}
+              state={linkState}
+              className={`link link-hover block text-xl font-medium break-words ${todo.doneAt ? "text-faint line-through" : ""}`}
+              data-todo-title
+            >
+              {titleText}
+            </Link>
             <p className={`text-base ${state === "overdue" ? "text-error-ink" : "text-muted"}`}>
               {line && <span data-todo-due>{line}</span>}
               <TodoRepeatMark todo={todo} className="ms-1.5" />
@@ -385,17 +366,15 @@ export function TodoRow({
         >
           {tick || placeTick || <span className="w-6 shrink-0" aria-hidden="true" />}
           <div className={`min-w-0 ${lone ? "row-span-2" : ""}`}>
-            {titleLine(
-              <Link
-                to={appUrls.todo(group.id, todo.id)}
-                // The page's way back keeps the list's chip.
-                state={linkState}
-                className={`link-hover block min-w-0 flex-1 font-medium break-words ${todo.doneAt ? "text-faint line-through" : ""}`}
-                data-todo-title
-              >
-                {titleText}
-              </Link>,
-            )}
+            <Link
+              to={appUrls.todo(group.id, todo.id)}
+              // The page's way back keeps the list's chip.
+              state={linkState}
+              className={`link-hover block font-medium break-words ${todo.doneAt ? "text-faint line-through" : ""}`}
+              data-todo-title
+            >
+              {titleText}
+            </Link>
             {lines.map(({ key, gap, node }) => (
               <div key={key} className={gap}>
                 {node}

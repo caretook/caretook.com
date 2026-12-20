@@ -1,3 +1,4 @@
+import { foldText, singleSpaced } from "../../../domain/core/foldText";
 import { uuidV5 } from "../../../domain/core/uuidV5";
 
 // The symptom catalog's rules, pure and client-safe:
@@ -15,13 +16,13 @@ export const SYMPTOM_TYPE_NAMESPACE = "b4e7c2d9-6a13-4f58-9c0e-2d8a5f1b7e36";
 export const SYMPTOM_NAME_MAX = 120;
 
 /** A name as stored and shown: trimmed, with runs of spaces made one. */
-export const symptomName = (name: string) => name.trim().replace(/\s+/g, " ");
+export const symptomName = (name: string) => singleSpaced(name);
 
 /**
  * What makes two names one symptom: case and spaces only. "knee pain" and
  * "Knee  Pain" are one type; "knee ache" stays its own.
  */
-export const symptomKey = (name: string) => symptomName(name).toLocaleLowerCase("en-US");
+export const symptomKey = (name: string) => foldText(name);
 
 /**
  * A catalog row's id: the version 5 UUID of its group and key, so two

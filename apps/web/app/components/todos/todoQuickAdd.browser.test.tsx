@@ -9,8 +9,8 @@ import { fx, TEST_GROUP, todo } from "../../../test/fixtures";
 import { getSync } from "~/lib/sync";
 import { TodoQuickAdd } from "./TodoQuickAdd";
 
-// The shared quick add: the compact button opens
-// the field in place, Enter adds a child and keeps the field, Escape closes;
+// The shared quick add: the compact field takes focus, Enter adds a child and
+// keeps the field, Escape closes (a row's ⋯ opening it: todos/todoTree);
 // nothing for a viewer, at the depth limit or on a repeating todo; a failed
 // write says so. The full form on the todo page: todo/todoSubtasks. With a
 // link (todo-links-6): a top-level todo linked there, or a linked subtask.
@@ -21,17 +21,22 @@ const WEEKLY: QuickAddParent = { ...TOP, id: id(2), title: "Put the bins out", r
 const LARK = fx.provider({ id: id(20), name: "Dr. Mira Lark" });
 const fixtures = () => [todo({ id: TOP.id, title: TOP.title }), LARK];
 
-type Options = { parent?: QuickAddParent; ancestors?: readonly unknown[]; role?: GroupRole };
+type Options = {
+  parent?: QuickAddParent;
+  ancestors?: readonly unknown[];
+  role?: GroupRole;
+  onClose?: () => void;
+};
+const noop = () => undefined;
 
-const show = ({ parent = TOP, ancestors = [], role = "caretaker" }: Options = {}) =>
+const show = ({ parent = TOP, ancestors = [], role = "caretaker", onClose = noop }: Options = {}) =>
   renderWithDevice({
-    element: <TodoQuickAdd parent={parent} ancestors={ancestors} form="compact" />,
+    element: <TodoQuickAdd parent={parent} ancestors={ancestors} form="compact" onClose={onClose} />,
     url: `/app/groups/${TEST_GROUP.id}/todos`,
     role,
     fixtures: fixtures(),
   });
 
-const OPENER = () => page.getByRole("button", { name: `Add a step to ${TOP.title}` });
 const FIELD = () => page.getByRole("textbox", { name: "New step" });
 const childrenOf = async (device: Awaited<ReturnType<typeof show>>) =>
   (
@@ -45,14 +50,10 @@ afterEach(() => {
 });
 
 describe("the compact quick add", () => {
-  test("opens on its button, adds on Enter and keeps the field, and closes on Escape", async () => {
-    const device = await show();
-    await expect.element(OPENER()).toHaveAttribute("aria-expanded", "false");
-    await expect.element(FIELD()).not.toBeInTheDocument();
-
-    await userEvent.click(OPENER());
+  test("takes focus, adds on Enter and keeps the field, and Escape closes it", async () => {
+    const onClose = vi.fn();
+    const device = await show({ onClose });
     await expect.element(FIELD()).toHaveFocus();
-    await expect.element(OPENER()).toHaveAttribute("aria-expanded", "true");
 
     await userEvent.keyboard("Book the van{Enter}");
     await expect.poll(() => childrenOf(device)).toEqual(["Book the van"]);
@@ -62,15 +63,14 @@ describe("the compact quick add", () => {
     await userEvent.keyboard("Pack the kitchen{Enter}");
     await expect.poll(() => childrenOf(device)).toEqual(["Book the van", "Pack the kitchen"]);
 
+    expect(onClose).not.toHaveBeenCalled();
     await userEvent.keyboard("{Escape}");
-    await expect.element(FIELD()).not.toBeInTheDocument();
-    await expect.element(OPENER()).toHaveFocus();
+    expect(onClose).toHaveBeenCalledOnce();
   });
 
   test("shows nothing for a viewer", async () => {
     await show({ role: "viewer" });
     expect(document.querySelector("[data-todo-quick-add]")).toBeNull();
-    await expect.element(OPENER()).not.toBeInTheDocument();
   });
 
   test("shows nothing at the depth limit or on a repeating todo", async () => {
@@ -78,8 +78,8 @@ describe("the compact quick add", () => {
       element: (
         <>
           {/* The parent is already a third-level todo: its parent and grandparent above it. */}
-          <TodoQuickAdd parent={TOP} ancestors={[id(8), id(9)]} form="compact" />
-          <TodoQuickAdd parent={WEEKLY} ancestors={[]} form="compact" />
+          <TodoQuickAdd parent={TOP} ancestors={[id(8), id(9)]} form="compact" onClose={noop} />
+          <TodoQuickAdd parent={WEEKLY} ancestors={[]} form="compact" onClose={noop} />
         </>
       ),
       url: `/app/groups/${TEST_GROUP.id}/todos`,
@@ -93,7 +93,7 @@ describe("the compact quick add", () => {
     // A parent the device doesn't have: the local rules refuse it.
     const GONE: QuickAddParent = { ...TOP, id: id(3), title: "Someone else's todo" };
     await show({ parent: GONE });
-    await userEvent.click(page.getByRole("button", { name: `Add a step to ${GONE.title}` }));
+    await expect.element(FIELD()).toHaveFocus();
     await userEvent.keyboard("Book the van{Enter}");
     await expect.element(page.getByRole("alert")).toBeVisible();
     await expect.element(FIELD()).toHaveValue("Book the van");
@@ -103,7 +103,7 @@ describe("the compact quick add", () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     const device = await show();
     vi.spyOn(getSync().drizzle, "transaction").mockRejectedValueOnce(new Error("disk I/O error"));
-    await userEvent.click(OPENER());
+    await expect.element(FIELD()).toHaveFocus();
     await userEvent.keyboard("Book the van{Enter}");
     await expect.element(page.getByRole("alert")).toBeVisible();
     expect(await childrenOf(device)).toEqual([]);
@@ -139,9 +139,9 @@ describe("the quick add with a link", () => {
 
   test("with a parent and a link, adds a linked subtask", async () => {
     const device = await showLinked(
-      <TodoQuickAdd parent={TOP} link={{ providerId: LARK.id }} form="compact" />,
+      <TodoQuickAdd parent={TOP} link={{ providerId: LARK.id }} form="compact" onClose={noop} />,
     );
-    await userEvent.click(OPENER());
+    await expect.element(FIELD()).toHaveFocus();
     await userEvent.keyboard("Book the van{Enter}");
     await expect
       .poll(() => rows(device))

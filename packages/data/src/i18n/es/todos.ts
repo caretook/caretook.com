@@ -92,7 +92,6 @@ export default {
       stop: "Eliminar y dejar de repetir",
     },
     quickAdd: {
-      addTo: "Agregar un paso a {{title}}",
       close: "Dejar de agregar pasos a {{title}}",
       todo: { label: "Nueva tarea", placeholder: "Agrega una tarea", add: "Agregar tarea" },
       subtask: { label: "Nuevo paso", placeholder: "Agrega un paso", add: "Agregar paso" },

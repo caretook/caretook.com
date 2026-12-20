@@ -25,6 +25,7 @@ import { and, eq, isNull, sql } from "drizzle-orm";
 import { myGroupsQuery, toMyGroup } from "../care-groups/myGroups.sync";
 import { historyCutoff } from "../appointments/upcoming";
 import { invalid as invalidAs } from "../core/api";
+import { parseJson } from "../core/json";
 import { changedColumns } from "../core/changedColumns";
 import { blankNames, restoreNames, typedNames } from "./entryMemberNames.sync";
 import { addSymptomTypeIn } from "./symptomTypes.sync";
@@ -59,15 +60,6 @@ export { fromLocalTimestamp, toLocalTimestamp } from "./timestamps.sync";
 export const WRITER_ROLES: readonly string[] = WRITERS;
 
 export const nowTimestamp = () => toLocalTimestamp(new Date());
-
-const parseJson = (value: string | null): unknown => {
-  if (!value) return null;
-  try {
-    return JSON.parse(value);
-  } catch {
-    return null;
-  }
-};
 
 // ---------------------------------------------------------------------------
 // Rows
