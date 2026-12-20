@@ -433,7 +433,6 @@ describe("the Contact sheet", () => {
       ...document.querySelectorAll<HTMLInputElement>('[role=dialog] [name="phoneNumber"]'),
     ];
     expect(numbers().map((n) => n.value)).toEqual(["(555) 010-7100"]);
-    // The recipient's labels stay free text (only a provider's are a select).
     // The label is one text box that suggests the usual kinds.
     const label = document.querySelector<HTMLInputElement>('[role=dialog] input[name="phoneLabel"]');
     expect([...(label?.list?.options ?? [])].map((o) => o.value)).toEqual(PHONE_LABELS);
