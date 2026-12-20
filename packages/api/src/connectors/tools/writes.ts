@@ -75,6 +75,26 @@ export const when = z.iso
   .optional()
   .describe("When it happened (ISO 8601 with an offset, best in the recipient's time zone). Default: now.");
 
+/** The events a vital, symptom, dose, note or lab results belongs to: an optional input, kept out of the action. */
+export const eventIdsInput = z
+  .array(z.uuid())
+  .max(assistantActionService.EVENT_LINKS_MAX)
+  .optional()
+  .describe(
+    `Events this belongs to, such as the ER visit or appointment it happened at (event ids from list_timeline or upcoming), at most ${assistantActionService.EVENT_LINKS_MAX}. Its page then lists it.`,
+  );
+
+/**
+ * What the answer says of `eventIds`: "Linked to the event.", or that a dose
+ * already logged stayed as it was; nothing without them.
+ */
+export const eventLinkNotice = (eventIds: readonly string[] | undefined, alreadyLogged: boolean) =>
+  !eventIds?.length
+    ? []
+    : alreadyLogged
+      ? ["Not linked to the event: that dose was already logged, so it was left as it was."]
+      : [eventIds.length === 1 ? "Linked to the event." : `Linked to ${eventIds.length} events.`];
+
 export const shapeOf = <S extends z.ZodRawShape & { type: unknown }>(schema: { shape: S }) => {
   const { type: _type, ...rest } = schema.shape;
   return rest;
@@ -131,13 +151,15 @@ type Made =
  * Run one action, then answer in quick entry's words with a link. `names`
  * fills the preview's names (a medication, a pass, providers, members);
  * `warnings`, read before the action runs, follow the first line unless
- * nothing was added.
+ * nothing was added. What it adds is linked to `eventIds` (a dose already
+ * logged isn't), and the answer says so.
  */
 const carryOut = async (
   ctx: ToolContext,
   action: AssistantAction,
   names: (ids: string[]) => Promise<Partial<PreviewContext> | AppError> = () => Promise.resolve({}),
   warnings?: readonly string[],
+  eventIds?: readonly string[],
 ): Promise<ToolOutput | AppError> => {
   const loaded = await loadGroup(ctx);
   if (isError(loaded)) return loaded;
@@ -145,6 +167,7 @@ const carryOut = async (
     await assistantActionService.run(asMember(ctx), ctx.groupId, [action], {
       via: ctx.clientName,
       now: ctx.now,
+      eventIds,
     }),
   );
   if (isError(res)) return res;
@@ -199,10 +222,15 @@ const carryOut = async (
           ? `Logged ${made.length} entries`
           : "Logged";
   const notices = res.alreadyLogged.length ? [] : (warnings ?? []);
+  const linked = eventLinkNotice(eventIds, res.alreadyLogged.length > 0);
   return {
-    text: [`${what}: ${line}`, ...notices, ...(url ? [url] : []), `Shown as "via ${ctx.clientName}".`].join(
-      "\n",
-    ),
+    text: [
+      `${what}: ${line}`,
+      ...notices,
+      ...linked,
+      ...(url ? [url] : []),
+      `Shown as "via ${ctx.clientName}".`,
+    ].join("\n"),
     structured: {
       preview,
       ...(warnings ? { warnings: notices } : {}),
@@ -218,6 +246,7 @@ const carryOut = async (
           }
         : { entryIds: ids }),
       ...(res.alreadyLogged.length ? { alreadyThere: true } : {}),
+      ...(eventIds?.length ? { eventIds: res.alreadyLogged.length ? [] : eventIds } : {}),
       url,
       via: ctx.clientName,
     },
@@ -252,10 +281,17 @@ export const logVitals = defineTool({
     ),
     note: logVitalActionZSchema.shape.note.describe("A short note with the readings."),
     occurredAt: when,
+    eventIds: eventIdsInput,
   }),
   annotations: WRITE_ANNOTATIONS,
-  handler: (input, ctx) =>
-    carryOut(ctx, { type: "logVital", ...input, occurredAt: input.occurredAt ?? ctx.now.toISOString() }),
+  handler: ({ eventIds, ...input }, ctx) =>
+    carryOut(
+      ctx,
+      { type: "logVital", ...input, occurredAt: input.occurredAt ?? ctx.now.toISOString() },
+      undefined,
+      undefined,
+      eventIds,
+    ),
 });
 
 export const logSymptom = defineTool({
@@ -268,10 +304,17 @@ export const logSymptom = defineTool({
     ...shapeOf(logSymptomActionZSchema),
     name: logSymptomActionZSchema.shape.name.describe('What it is, in a few words: "Headache", "Dizzy".'),
     occurredAt: when,
+    eventIds: eventIdsInput,
   }),
   annotations: WRITE_ANNOTATIONS,
-  handler: (input, ctx) =>
-    carryOut(ctx, { type: "logSymptom", ...input, occurredAt: input.occurredAt ?? ctx.now.toISOString() }),
+  handler: ({ eventIds, ...input }, ctx) =>
+    carryOut(
+      ctx,
+      { type: "logSymptom", ...input, occurredAt: input.occurredAt ?? ctx.now.toISOString() },
+      undefined,
+      undefined,
+      eventIds,
+    ),
 });
 
 const medicationNames = (ctx: ToolContext, medicationId: string) => async () => {
@@ -291,9 +334,10 @@ export const logDose = defineTool({
     ...shapeOf(logDoseActionZSchema),
     medicationId: logDoseActionZSchema.shape.medicationId.describe("The medication's id."),
     occurredAt: when,
+    eventIds: eventIdsInput,
   }),
   annotations: WRITE_ANNOTATIONS,
-  handler: async (input, ctx) => {
+  handler: async ({ eventIds, ...input }, ctx) => {
     const loaded = await loadGroup(ctx);
     if (isError(loaded)) return loaded;
     const occurredAt = input.occurredAt ?? ctx.now.toISOString();
@@ -309,6 +353,7 @@ export const logDose = defineTool({
       { type: "logDose", ...input, occurredAt },
       medicationNames(ctx, input.medicationId),
       warnings,
+      eventIds,
     );
   },
 });
@@ -323,9 +368,10 @@ export const givePass = defineTool({
     ...shapeOf(givePassActionZSchema),
     passId: givePassActionZSchema.shape.passId.describe("The med time's id."),
     occurredAt: when,
+    eventIds: eventIdsInput,
   }),
   annotations: WRITE_ANNOTATIONS,
-  handler: async (input, ctx) => {
+  handler: async ({ eventIds, ...input }, ctx) => {
     const loaded = await loadGroup(ctx);
     if (isError(loaded)) return loaded;
     const occurredAt = input.occurredAt ?? ctx.now.toISOString();
@@ -341,6 +387,7 @@ export const givePass = defineTool({
         return { passes: new Map(pass ? [[pass.id, { name: pass.name, open: ids.length }]] : []) };
       },
       warnings,
+      eventIds,
     );
   },
 });
@@ -356,14 +403,17 @@ export const addNote = defineTool({
     // The action allows a title alone; a connector's note always has text.
     text: addNoteActionZSchema.shape.text.min(1),
     occurredAt: when,
+    eventIds: eventIdsInput,
   }),
   annotations: WRITE_ANNOTATIONS,
-  handler: (input, ctx) => {
+  handler: ({ eventIds, ...input }, ctx) => {
     const providerIds = input.providerIds ?? [];
     return carryOut(
       ctx,
       { type: "addNote", ...input, providerIds, occurredAt: input.occurredAt ?? ctx.now.toISOString() },
       () => providerNames(ctx, providerIds),
+      undefined,
+      eventIds,
     );
   },
 });

@@ -405,6 +405,8 @@ export type TimelineListOptions = IncludeDeleted & {
   to?: string;
   /** Only entries this member wrote (`created_by`). */
   authorId?: string;
+  /** Only the entries linked to this event. */
+  linkedTo?: string;
   cursor?: string | null;
   limit?: number;
   /** Leave `body` as stored (null where the text is a document), for a caller that reads no text. */
@@ -418,8 +420,19 @@ export type TimelineListOptions = IncludeDeleted & {
  */
 export const list = async (
   ctx: ServiceContext,
-  { groupId, kinds, from, to, authorId, skipDocumentText, ...opts }: TimelineListOptions,
+  { groupId, kinds, from, to, authorId, linkedTo, skipDocumentText, ...opts }: TimelineListOptions,
 ) => {
+  // Only an event's linked entries: its links first (none in a group the actor can't see).
+  let linkedIds: string[] | null = null;
+  if (linkedTo) {
+    const links = await timelineEntryEventModel.list({
+      ...ctx,
+      filter: { groupId: { type: "eq", value: groupId }, eventId: { type: "eq", value: linkedTo } },
+    });
+    if (isError(links)) return links;
+    linkedIds = links.data.map((link) => link.entryId);
+    if (!linkedIds.length) return { data: [], nextCursor: null };
+  }
   const range = [
     ...(from ? [{ type: "gte" as const, value: from }] : []),
     ...(to ? [{ type: "lt" as const, value: to }] : []),
@@ -429,6 +442,7 @@ export const list = async (
     ...(kinds?.length ? { kind: { type: "inArray", value: kinds } } : {}),
     ...(authorId ? { createdBy: { type: "eq", value: authorId } } : {}),
     ...(range.length ? { occurredAt: { type: "and", value: range } } : {}),
+    ...(linkedIds ? { id: { type: "inArray", value: linkedIds } } : {}),
   };
   const page = await timelineEntryModel.listPage({ ...ctx, ...opts, filter });
   if (isError(page) || skipDocumentText) return page;
