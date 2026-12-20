@@ -287,3 +287,27 @@ test("staysOpen: a pick leaves the list open for the next one, and Escape closes
   await userEvent.keyboard("{Escape}");
   await expect.poll(LIST).toBeNull();
 });
+
+test("submitsOnEnter: Enter submits its form with the list open, unless a choice is highlighted", async () => {
+  const onSelect = vi.fn();
+  const sent: string[] = [];
+  await renderInRouter(
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        sent.push(String(new FormData(e.currentTarget).get("who")));
+      }}
+    >
+      <Person onSelect={onSelect} submitsOnEnter control={{ id: "who", name: "who" }} />
+    </form>,
+  );
+  await userEvent.click(page.getByRole("combobox", { name: "Person" }));
+  await expect.element(option).toBeVisible();
+  await userEvent.keyboard("{ArrowDown}{Enter}");
+  expect(onSelect.mock.calls).toEqual([["rosa"]]);
+  expect(sent).toEqual([]);
+  await userEvent.fill(page.getByRole("combobox", { name: "Person" }), "Aunt Bea");
+  await expect.element(page.getByRole("listbox")).toBeVisible();
+  await userEvent.keyboard("{Enter}");
+  await expect.poll(() => sent).toEqual(["Aunt Bea"]);
+});

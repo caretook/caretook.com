@@ -130,7 +130,8 @@ export function PhoneFields({
  * narrowed as you type, by their names or other common words ("cell" finds
  * Mobile; `phoneLabelSuggestions`, B-3076): every one until it's typed in,
  * whatever it holds. A pick fills in the usual label;
- * any other text is kept as typed. Posts `phoneLabel`.
+ * any other text is kept as typed. Enter with nothing highlighted submits
+ * the form, as the plain input it replaced did (B-3122). Posts `phoneLabel`.
  */
 function PhoneLabelBox({
   label,
@@ -169,6 +170,7 @@ function PhoneLabelBox({
         setTyped(false);
       }}
       emptyText={t("phones.labelAsTyped")}
+      submitsOnEnter
       control={{ ...control, name: PHONE_FIELD.label, maxLength: PROVIDER_LIMITS.phoneLabel }}
     />
   );

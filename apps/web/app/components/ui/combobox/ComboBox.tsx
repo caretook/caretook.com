@@ -83,6 +83,11 @@ const ICON_ITEM = "grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3";
  * that wraps or holds line breaks (an address): an input would drop them.
  * Enter still picks a highlighted choice; with none, it's the caller's to
  * handle, or it breaks the line. Its classes come from `control`.
+ *
+ * `submitsOnEnter` is for a free-text field in a form whose list only
+ * suggests (a phone's label): Enter with no choice highlighted submits the
+ * form, as a plain input does, though the list is open (React Aria would
+ * only close it). B-3122.
  */
 export function ComboBox({
   label,
@@ -101,6 +106,7 @@ export function ComboBox({
   reopenOn,
   staysOpen = false,
   multiline = false,
+  submitsOnEnter = false,
   control,
 }: {
   /** The field's accessible name. */
@@ -128,6 +134,8 @@ export function ComboBox({
   staysOpen?: boolean;
   /** A textarea that grows with its text, keeping its line breaks. */
   multiline?: boolean;
+  /** Enter with no choice highlighted submits the field's form, the list open or not. */
+  submitsOnEnter?: boolean;
   /** From a `Field`'s render prop, plus the input's `name` and `maxLength`. */
   control?: FieldControl & { name?: string; maxLength?: number; enterKeyHint?: "done" };
 }) {
@@ -178,6 +186,13 @@ export function ComboBox({
         onClose("escape");
       }
       if (e.key === "ArrowDown" || e.key === "ArrowUp") wake();
+      // Closed, the browser submits by itself; open, React Aria stops it. Read from the field as
+      // rendered: React Aria's own handler may already have closed the list.
+      const box = input.current;
+      const shown = box?.getAttribute("aria-expanded") === "true";
+      const highlighted = box?.getAttribute("aria-activedescendant");
+      if (submitsOnEnter && e.key === "Enter" && shown && !highlighted && !e.nativeEvent.isComposing)
+        box?.form?.requestSubmit();
     },
   };
 
