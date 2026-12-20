@@ -11,7 +11,7 @@ import { useEffect, useRef, useState } from "react";
 import { useFetcher } from "react-router";
 import { HeldTags } from "~/components/tags";
 import { Field, FormFooter, Message, TimeSelect, unfinishedDay } from "~/components/ui";
-import { DayField } from "~/components/ui/date";
+import { DayField, dayOf } from "~/components/ui/date";
 import { useSaveOnce } from "~/lib/core/useSaveOnce";
 import { useText } from "~/lib/i18n/useText";
 import { AssigneeField } from "./AssigneeField";
@@ -106,10 +106,12 @@ export function TodoForm({
   const result = fetcher.state === "idle" ? fetcher.data : undefined;
   const issues = result && !result.ok ? result.issues : [];
   const busy = fetcher.state !== "idle";
-  const [day, setDay] = useState(todo?.dueOn ?? dueOn ?? "");
+  // As the day field reads it: a prefilled day that doesn't exist is none, for Time and Repeat too.
+  const startsOn = dayOf(todo?.dueOn ?? dueOn)?.toString() ?? "";
+  const [day, setDay] = useState(startsOn);
   const [time, setTime] = useState(todo?.dueTime ?? prefill?.dueTime ?? "");
   const [repeat, setRepeat] = useState(() =>
-    todo ? initialRepeat(todo) : prefillRepeat(prefill?.repeatRule, dueOn),
+    todo ? initialRepeat(todo) : prefillRepeat(prefill?.repeatRule, startsOn),
   );
 
   // A save closes the sheet; a refusal moves focus to the first field it's about.

@@ -13,6 +13,7 @@ export const tags = defineNamespace("tags", {
   // An add form's tags, put on once the record has saved.
   held: {
     notAdded: "Saved, but its tags weren't added.",
+    someNotAdded: "Saved, but some of its tags weren't added.",
   },
   menu: {
     manage: "Manage tags",

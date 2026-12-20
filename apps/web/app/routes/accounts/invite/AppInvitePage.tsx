@@ -10,6 +10,7 @@ import { useSubmitOnce } from "~/lib/auth/useSubmitOnce";
 import { RichText } from "~/lib/i18n/RichText";
 import { useText } from "~/lib/i18n/useText";
 import { AuthCard, ErrorMessage, StatusMessage } from "../../account/AuthCard";
+import { SignOutForm } from "../../account/SignOutForm";
 import { AppInviteSignUp, ConsentBox } from "./AppInviteSignUp";
 import { needsConsent } from "./appInviteView";
 
@@ -66,7 +67,14 @@ export function AppInvitePage({
             values={{ email: view.signedInAs }}
           />
         </p>
-        <SignOutButton here={here} userId={user?.id} />
+        <SignOutForm
+          userId={user?.id}
+          redirectTo={here}
+          label={tj("invite.signOut")}
+          busyLabel={tj("invite.signingOut")}
+          variant="primary"
+          block
+        />
       </AuthCard>
     );
   }
@@ -187,22 +195,6 @@ function ContinueForm({
       {error && <ErrorMessage>{error}</ErrorMessage>}
       <Button type="submit" variant="primary" block busy={busy} busyLabel={t("appContinue.continuing")}>
         {t("appContinue.continue")}
-      </Button>
-    </Form>
-  );
-}
-
-/** Sign out, and back to this page; it names whom it was shown to, so it never ends a later session. */
-function SignOutButton({ here, userId = "" }: { here: string; userId?: string }) {
-  const submitOnce = useSubmitOnce();
-  const tj = useText(joining);
-  const busy = useNavigation().state !== "idle";
-  return (
-    <Form method="post" action="/sign-out" onSubmit={submitOnce}>
-      <input type="hidden" name="userId" value={userId} />
-      <input type="hidden" name="redirectTo" value={here} />
-      <Button type="submit" variant="primary" block busy={busy} busyLabel={tj("invite.signingOut")}>
-        {tj("invite.signOut")}
       </Button>
     </Form>
   );
