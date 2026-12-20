@@ -3,7 +3,7 @@ import type { RouterContextProvider } from "react-router";
 import type { Refusal } from "~/lib/core/api";
 import type { ProfileSaved } from "~/lib/profiles/profileSave";
 import type { SyncDb } from "~/lib/sync";
-import type { PlanRanks } from "../detailsFormData";
+import type { PlanRanks, TakenPlans } from "../detailsFormData";
 
 import { frame, profilePages } from "@caretook/data/i18n";
 import { DETAILS_LIMITS } from "@caretook/data/schema";
@@ -24,6 +24,8 @@ import {
   movedRanks,
   parsePlan,
   planIssues,
+  plansKey,
+  startingPlans,
   withoutPlan,
   withPlan,
   withPlanBack,
@@ -48,9 +50,9 @@ let turn: Promise<unknown> = Promise.resolve();
  * list and send a plan just saved away again. Any change on the device (this
  * save arriving, or another member's) ends it.
  */
-const takenOn = new WeakMap<SyncDb, Map<string, { sent: InsurancePlan[]; stale: string }>>();
+const takenOn = new WeakMap<SyncDb, Map<string, TakenPlans>>();
 const takenBy = (db: SyncDb) => {
-  const known = takenOn.get(db) ?? new Map<string, { sent: InsurancePlan[]; stale: string }>();
+  const known = takenOn.get(db) ?? new Map<string, TakenPlans>();
   takenOn.set(db, known);
   return known;
 };
@@ -60,10 +62,9 @@ const latestPlans = async (db: SyncDb, groupId: string) => {
   const [row] = await loadRecipientDetailsRows(db, groupId);
   const plans = toRecipientDetails(row).insurance;
   const taken = takenBy(db);
-  const kept = taken.get(groupId);
-  if (kept && kept.stale === JSON.stringify(plans)) return kept.sent;
-  taken.delete(groupId);
-  return plans;
+  const start = startingPlans(plans, taken.get(groupId));
+  if (start === plans) taken.delete(groupId);
+  return start;
 };
 
 /**
@@ -88,7 +89,7 @@ function changePlans(
     if (await waitForRecipientDetails(db, groupId, { insurance: after })) taken.delete(groupId);
     else {
       const [row] = await loadRecipientDetailsRows(db, groupId);
-      taken.set(groupId, { sent: after, stale: JSON.stringify(toRecipientDetails(row).insurance) });
+      taken.set(groupId, { sent: after, stale: plansKey(toRecipientDetails(row).insurance) });
     }
     return { before, after };
   };

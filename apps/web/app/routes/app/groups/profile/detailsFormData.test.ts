@@ -8,6 +8,8 @@ import {
   parsePlan,
   parseRecipientContact,
   planIssues,
+  plansKey,
+  startingPlans,
   withoutPlan,
   withPlan,
   withPlanBack,
@@ -197,5 +199,19 @@ describe("the list's rules", () => {
     const back = withRanksBack(since, moved);
     expect(said(back)).toContain("d:primary");
     expect(checkPlans(back, ids.a).ok).toBe(true);
+  });
+});
+
+describe("startingPlans", () => {
+  it("starts from the list the server took while the device still has its older one, else from the device's", () => {
+    const old = [plan("a", "primary")];
+    const sent = [...old, plan("b", "secondary")];
+    const taken = { sent, stale: plansKey(old) };
+    expect(startingPlans(old, taken)).toBe(sent);
+    // That save arrived, or another member's change did.
+    expect(startingPlans(sent, taken)).toEqual(sent);
+    const theirs = [plan("c", "primary")];
+    expect(startingPlans(theirs, taken)).toBe(theirs);
+    expect(startingPlans(old, undefined)).toBe(old);
   });
 });

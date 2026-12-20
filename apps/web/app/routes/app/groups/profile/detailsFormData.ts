@@ -181,3 +181,17 @@ export const withRanksBack = (plans: readonly InsurancePlan[], ranks: PlanRanks)
   }
   return plans.map((plan) => back.get(plan.id) ?? plan);
 };
+
+/** A list the server took that this device hasn't shown yet, with the device's list when it did. */
+export type TakenPlans = { sent: InsurancePlan[]; stale: string };
+
+/** A device's plans as `TakenPlans` compares them. */
+export const plansKey = (plans: readonly InsurancePlan[]) => JSON.stringify(plans);
+
+/**
+ * The list a change starts from: the one the server took while the device
+ * still has the list it had then, else the device's (that save arrived, or
+ * another member's change did).
+ */
+export const startingPlans = (device: InsurancePlan[], taken: TakenPlans | undefined): InsurancePlan[] =>
+  taken && taken.stale === plansKey(device) ? taken.sent : device;
