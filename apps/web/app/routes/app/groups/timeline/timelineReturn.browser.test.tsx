@@ -561,20 +561,22 @@ describe("timeline sideways", () => {
       },
     );
 
-    test.each(["Condensed", "Full"] as const)(
-      "%s: wrapped rows, long names and unbroken text",
-      async (to) => {
-        const device = await openTimeline({
-          fixtures: [...world(6), ...UNBROKEN_ROWS, visits, nextVisit(LONG), dueTodo(LONG)],
-          frame: true,
-        });
-        await waitUntil(() => rows().length > 0, "the rows");
+    test("Condensed and Full: wrapped rows, long names and unbroken text", async () => {
+      const device = await openTimeline({
+        fixtures: [...world(6), ...UNBROKEN_ROWS, visits, nextVisit(LONG), dueTodo(LONG)],
+        frame: true,
+      });
+      await waitUntil(() => rows().length > 0, "the rows");
+      for (const to of ["Condensed", "Full"] as const) {
+        // Each view starts at the phone width the first one did.
+        await page.viewport(420, 900);
+        window.scrollTo(0, 0);
         await setView(to);
         await found(() => mark("appointment"));
         await device.settle();
         expect(await sideways()).toEqual(NONE);
-      },
-    );
+      }
+    });
   });
 
   const devtools = () =>
