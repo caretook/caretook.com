@@ -60,21 +60,18 @@ describe("calories follow how much was eaten", () => {
   test.each<[string, Partial<UnitChoices>]>([
     ["kcal", {}],
     ["kJ", { energy: "kJ" }],
-  ])(
-    "editing in %s: calories left alone save exactly",
-    async (_, units) => {
-      inUnits(units);
-      const SOUP = food("Soup", 2, "quarter", 80.4);
-      const device = await openEdit(SOUP, [SOUP]);
-      await fill("title", "Barley soup");
-      await save();
-      expect(await storedDetails(device, SOUP.id)).toEqual({
-        item: "food",
-        portion: "quarter",
-        energy: 80.4,
-      });
-    },
-  );
+  ])("editing in %s: calories left alone save exactly", async (_, units) => {
+    inUnits(units);
+    const SOUP = food("Soup", 2, "quarter", 80.4);
+    const device = await openEdit(SOUP, [SOUP]);
+    await fill("title", "Barley soup");
+    await save();
+    expect(await storedDetails(device, SOUP.id)).toEqual({
+      item: "food",
+      portion: "quarter",
+      energy: 80.4,
+    });
+  });
 
   test("the box shows the portion's calories, and a typed number is the new figure", async () => {
     const SOUP = food("Soup", 2, "quarter", 80);
