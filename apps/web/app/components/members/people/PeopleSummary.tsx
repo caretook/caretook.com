@@ -10,7 +10,6 @@ import { entryMembers as entryMembersText } from "@caretook/data/i18n";
 import { Fragment, lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Badge, Button, ChipList, Message, toast } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
-import { refuse } from "~/lib/core/api";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { getSync } from "~/lib/sync";
@@ -19,7 +18,7 @@ import { roleText } from "~/lib/timeline/entryMembersText";
 import { NeedScopeDialog } from "./NeedScopeDialog";
 import { personChip } from "./personChip";
 import { useClaims } from "./useClaims";
-import { useFillScope } from "./useFillScope";
+import { sayHolder, useFillScope } from "./useFillScope";
 import { usePeopleNames } from "./usePeopleNames";
 import { ClaimControl } from "../claim";
 
@@ -203,11 +202,6 @@ export function PeopleSummary({
       const claimNext = region.current?.querySelector<HTMLElement>(`[data-open-need=${role}] [data-claim]`);
       (claimNext ?? region.current)?.focus({ preventScroll: true });
     }
-    /** A refusal naming who holds the role says so (as Undo of a stop does, when someone took it since). */
-    const named = (res: ActionResult): ActionResult => {
-      const holder = !res.ok && res.issues.find(({ path }) => path === "holder");
-      return holder ? refuse(t("claim.every.holder", { name: holder.message })) : res;
-    };
     void run(taking, async (): Promise<ActionResult> => {
       const { putOnEveryVisit, releaseEveryVisit, undoEveryVisit } = await everyVisit();
       const db = getSync();
@@ -218,7 +212,7 @@ export function PeopleSummary({
             taken: 0,
             held: { count: 0, names: [] },
           };
-      if (!res.ok) return named(res);
+      if (!res.ok) return sayHolder(res);
       const { taken: count, held } = res;
       const [name, ...more] = held.names;
       toast({
@@ -231,7 +225,7 @@ export function PeopleSummary({
             : name && !more.length
               ? t("claim.every.takenHeld", { count, name, held: String(held.count) })
               : t("claim.every.takenHeldOthers", { count, held: String(held.count) }),
-        undo: () => void run(!taking, async () => named(await undoEveryVisit(db, res.change))),
+        undo: () => void run(!taking, async () => sayHolder(await undoEveryVisit(db, res.change))),
         data: { "data-every-visit": taking ? "taken" : "stopped" },
       });
       return { ok: true };

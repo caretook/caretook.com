@@ -1,3 +1,4 @@
+import type { EntryRole } from "@caretook/data/domain";
 import type { EntryMemberRole } from "@caretook/data/schema";
 import type { EntryOfPeople } from "~/components/members/people/useEntryPeople";
 import type { Device } from "../../../../../../test/device";
@@ -12,7 +13,16 @@ import { page, userEvent } from "vitest/browser";
 import { useEntryPeople } from "~/components/members/people/useEntryPeople";
 import { linkMember } from "~/lib/timeline/entryMembers.sync";
 import { renderWithDevice } from "../../../../../../test/device";
-import { at, entryMember, entryNeed, fx, groupRole, newId, TEST_USER } from "../../../../../../test/fixtures";
+import {
+  at,
+  entryMember,
+  entryNeed,
+  fx,
+  groupRole,
+  newId,
+  series,
+  TEST_USER,
+} from "../../../../../../test/fixtures";
 import { found } from "../../../../../../test/found";
 import { PeopleSheet } from "./PeopleSheet";
 import { RoleStep } from "./RoleStep";
@@ -86,9 +96,9 @@ const ERROR = () => STEP()?.querySelector('[role="alert"]:not(:empty)') ?? null;
 const ROLE = (name: string) => () =>
   SHEET()?.querySelector<HTMLElement>(`button[aria-label="${fill(sheet.roles.buttonLabel, { name })}"]`) ??
   null;
-const CHIP = (role: EntryMemberRole) => () =>
+const CHIP = (role: EntryRole) => () =>
   STEP()?.querySelector<HTMLElement>(`button[data-role="${role}"]`) ?? null;
-const press = async (...pick: EntryMemberRole[]) => {
+const press = async (...pick: EntryRole[]) => {
   for (const role of pick) await userEvent.click(await found(CHIP(role)));
 };
 const save = async () => userEvent.click(await found(SUBMIT));
@@ -370,5 +380,36 @@ describe("the step for someone new", () => {
       ["driver", "Ivo Marsh"],
       ["going", "Ivo Marsh"],
     ]);
+  });
+
+  test("on a visit of a repeating event: one question for every built-in role pressed, a group's own for this visit", async () => {
+    const weekly = series({ title: "Heart check" });
+    const visit = { ...VISIT, row: { ...VISIT.row, series_id: weekly.id, series_day: "2026-11-20" } };
+    const interpreter = groupRole("Interpreter");
+    const own = customRole(interpreter.id);
+    const entry = { ...EVENT, seriesId: weekly.id };
+    const device = await openNew({ entry, who: { userId: ROSA.id }, name: "Rosa Delgado" }, [
+      weekly,
+      visit,
+      interpreter,
+    ]);
+    await press("driver", own);
+    await save();
+    await found(() => document.querySelector("dialog[open][data-need-scope=fill]"));
+    expect(await people(device)).toEqual([]);
+    await userEvent.click(page.getByRole("button", { name: words.text.need.scope.every, exact: true }));
+    await found(DONE);
+    expect((await people(device)).sort()).toEqual(
+      [
+        ["driver", ROSA.id],
+        ["going", ROSA.id],
+        [own, ROSA.id],
+      ].sort(),
+    );
+    const standing = await device.query<{ role: string }>(
+      "SELECT role FROM appointment_series_role WHERE user_id = ? ORDER BY role",
+      [ROSA.id],
+    );
+    expect(standing.map(({ role }) => role)).toEqual(["driver", "going"]);
   });
 });

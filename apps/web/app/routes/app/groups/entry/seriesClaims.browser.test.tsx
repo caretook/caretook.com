@@ -1,6 +1,7 @@
 import type { Device } from "../../../../../test/device";
 import type { Fixtures, GroupRole } from "../../../../../test/fixtures";
 
+import { ENTRY_MEMBER_UNDO_FILL_METADATA } from "@caretook/data/domain";
 import { entryMembers as words } from "@caretook/data/i18n";
 import { entryMemberId, seriesRoleId } from "@caretook/data/schema";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -235,6 +236,14 @@ test("a writer puts Judy on every visit: the standing claim, then each open visi
   await expect.poll(() => judysDays(device)).toEqual([]);
   expect(await standing(device)).toEqual([null]);
   expect(await myDays(device)).toEqual(["2026-11-27"]);
+  // Another writer may have put her on a visit too, offline: the server keeps theirs.
+  const undone = (await device.queued()).filter(
+    (w) => w.type === "timeline_entry_member" && w.op === "DELETE",
+  );
+  expect(undone.map((w) => w.metadata)).toEqual([
+    ENTRY_MEMBER_UNDO_FILL_METADATA,
+    ENTRY_MEMBER_UNDO_FILL_METADATA,
+  ]);
 });
 
 test("for this visit alone, Judy goes on it and nothing more", async () => {

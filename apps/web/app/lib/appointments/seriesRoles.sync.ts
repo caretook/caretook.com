@@ -16,6 +16,7 @@ import {
   timelineEntryNeeds,
 } from "../sync/schema";
 import { claimIn, isOpenIn } from "../timeline/entryClaims.sync";
+import { undoFillIn } from "../timeline/entryMembers.sync";
 import {
   canWrite,
   forbidden,
@@ -257,7 +258,8 @@ export const unneedEveryVisit = async (
  * claims), then `put` inserted where they're missing: the series' need, the
  * visits' needs, the standing claim, then the claims, each only where its
  * visit (in `visits`) still has the role open (`claimIn`), or on any visit in
- * `always`. The claims it made, with the visits whose role someone else holds.
+ * `always`. `undoing` an earlier put, a claim another writer made too stays
+ * theirs (`undoFillIn`). The claims it made, with the visits whose role someone else holds.
  */
 const writeRows = (
   db: SyncDb,
@@ -265,6 +267,7 @@ const writeRows = (
   drop: Rows,
   visits: ReadonlyMap<string, TimelineEntry> = new Map(),
   always: ReadonlySet<string> = new Set(),
+  undoing = false,
 ) =>
   db.drizzle.transaction(async (tx) => {
     for (const row of drop.seriesRoles)
@@ -272,9 +275,11 @@ const writeRows = (
     for (const row of drop.needs)
       await tx.delete(timelineEntryNeeds).where(eq(timelineEntryNeeds.id, row.id));
     for (const row of drop.claims ?? [])
-      await tx
-        .delete(timelineEntryMembers)
-        .where(and(eq(timelineEntryMembers.id, row.id), eq(timelineEntryMembers.claimed, 1)));
+      if (undoing) await undoFillIn(tx, row.id);
+      else
+        await tx
+          .delete(timelineEntryMembers)
+          .where(and(eq(timelineEntryMembers.id, row.id), eq(timelineEntryMembers.claimed, 1)));
     const putSeriesRoles = async (rows: readonly SeriesRoleRow[]) => {
       for (const row of rows) {
         const there = await tx
@@ -388,7 +393,7 @@ export const undoEveryVisit = async (db: SyncDb, change: EveryVisitChange): Prom
     const refused = mayTake(rows, members, standing.user_id, needing);
     if (refused) return refused;
   }
-  await writeRows(db, put, added, live, new Set(change.beside));
+  await writeRows(db, put, added, live, new Set(change.beside), true);
   return { ok: true };
 };
 

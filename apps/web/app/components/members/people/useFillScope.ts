@@ -9,6 +9,7 @@ import { entryMembers as entryMembersText } from "@caretook/data/i18n";
 import { useRef, useState } from "react";
 import { toast } from "~/components/ui";
 import { refuse } from "~/lib/core/api";
+import { textOf } from "~/lib/i18n/text";
 import { useText } from "~/lib/i18n/useText";
 import { getSync } from "~/lib/sync";
 import { readRows } from "~/lib/timeline/timeline.sync";
@@ -21,6 +22,12 @@ const everyVisit = () => import("~/lib/appointments/seriesRoles.sync");
 
 /** Runs a write as the caller's move of focus: `on` when it puts someone in, else its Undo. Whether it was stored. */
 type Move = (on: boolean, write: () => Promise<ActionResult>) => Promise<boolean>;
+
+/** An every-visit write's answer: a refusal naming who holds the role says so, in words. */
+export const sayHolder = (res: ActionResult): ActionResult => {
+  const holder = !res.ok && res.issues.find(({ path }) => path === "holder");
+  return holder ? refuse(textOf(entryMembersText)("claim.every.holder", { name: holder.message })) : res;
+};
 
 /** Someone picked for roles on every visit. */
 type Put = { roles: readonly EntryRole[]; userId: string; name: string; move?: Move };
@@ -111,11 +118,6 @@ export function useFillScope({
   const put = async ({ roles, userId, name, move = plain }: Put): Promise<ActionResult> => {
     const { putOnEveryVisit, undoEveryVisit } = await everyVisit();
     const db = getSync();
-    /** A refusal naming who holds the role says so. */
-    const named = (res: ActionResult): ActionResult => {
-      const holder = !res.ok && res.issues.find(({ path }) => path === "holder");
-      return holder ? refuse(t("claim.every.holder", { name: holder.message })) : res;
-    };
     const done: { role: EntryRole; change: EveryVisitChange }[] = [];
     let count = 0;
     let kept = 0;
@@ -125,7 +127,7 @@ export function useFillScope({
       if (!(await ensureStored())) return (result = refuse(t("add.notSaved")));
       for (const role of roles) {
         const res = await putOnEveryVisit(db, entry.id, role, userId);
-        if (!res.ok) return (result = named(res));
+        if (!res.ok) return (result = sayHolder(res));
         done.push({ role, change: res.change });
         count = Math.max(count, res.taken);
         kept += res.held.count;
@@ -145,7 +147,7 @@ export function useFillScope({
       undo: () =>
         void move(false, async () => {
           for (const { change } of [...done].reverse()) {
-            const res = named(await undoEveryVisit(db, change));
+            const res = sayHolder(await undoEveryVisit(db, change));
             if (!res.ok) return res;
           }
           return { ok: true };
