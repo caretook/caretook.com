@@ -120,11 +120,7 @@ const openPage = (name: string, { visible = true, shared = false, uploading = fa
   };
   const status = { connected: false, hasSynced: true };
   const figures: StreamFigures = {
-    openedAt: 0,
-    answered: true,
-    latestAt: null,
     pieces: 0,
-    bytes: 0,
     readingSince: null,
   };
   const statusListeners = new Set<(status: { connected: boolean }) => void>();

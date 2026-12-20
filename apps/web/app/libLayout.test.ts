@@ -28,8 +28,6 @@ const SYNC_PLUMBING = [
   "firstSync.ts",
   "firstSyncRecovery.test.ts",
   "firstSyncRecovery.ts",
-  "firstSyncTimings.test.ts",
-  "firstSyncTimings.ts",
   "index.test.ts",
   "index.ts",
   "networkError.test.ts",

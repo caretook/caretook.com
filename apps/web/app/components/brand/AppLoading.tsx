@@ -7,7 +7,6 @@ import { documentLanguage } from "~/lib/i18n/documentLanguage";
 import { useLanguage } from "~/lib/i18n/useText";
 import { startupDisplay, useStartup } from "~/lib/sync/startup";
 import { LoadingMark } from "./LoadingMark";
-import { StagingTimings } from "./StagingTimings";
 
 /** Nothing to hear: the language on screen is `useLanguage`'s, which renders again by itself. */
 const subscribe = () => () => {};
@@ -46,7 +45,6 @@ export function AppLoading() {
   return (
     <main data-app-loading="" className="grid min-h-dvh place-items-center bg-base-200 p-6 text-base-content">
       <LoadingMark {...display} />
-      <StagingTimings />
     </main>
   );
 }
