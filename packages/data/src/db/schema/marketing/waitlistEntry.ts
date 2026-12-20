@@ -5,7 +5,7 @@ import type { WaitlistSource } from "../../../domain/marketing/publicFormRules";
 import { sql } from "drizzle-orm";
 import { check, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { audits, enumCheck, id, timestamps } from "../core/columns";
-import { accessCodeSchema } from "../care-groups/accessCode";
+import { accessCodeSchema, codeState } from "../care-groups/accessCode";
 import { CARING_FOR, HEARD_FROM_MAX } from "../../../domain/marketing/publicFormRules";
 import { LANGUAGES } from "../app-shell/language";
 
@@ -55,17 +55,16 @@ export type WaitlistInviteState = (typeof WAITLIST_INVITE_STATES)[number];
 
 /**
  * The state of the invite whose access code is `code`: used once anyone
- * signed up with it (whatever came after: a used code still expires), else
- * revoked (Send again, or staff on /admin/access-codes), else expired, else
- * unused.
+ * signed up with it (a used code still expires, or may be revoked after),
+ * else the code's own state (`codeState`): revoked, expired or unused.
  */
 export const waitlistInviteState = (
-  code: { expiresAt: string | Date; revokedAt?: string | Date | null; useCount?: number | null },
+  code: Parameters<typeof codeState>[0]["code"],
   now: Date = new Date(),
 ): WaitlistInviteState => {
   if ((code.useCount ?? 0) > 0) return "used";
-  if (code.revokedAt) return "revoked";
-  return new Date(code.expiresAt).getTime() <= now.getTime() ? "expired" : "unused";
+  const state = codeState({ code, now });
+  return state === "revoked" || state === "expired" ? state : "unused";
 };
 
 export type WaitlistEntrySchema = typeof waitlistEntrySchema;
