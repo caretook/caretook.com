@@ -38,6 +38,7 @@ const UNSEEN: Record<string, string> = {
   "A link's id comes from its entry and provider": "the app makes the id",
   "A link's id comes from its tag and record": "the app makes the id",
   "A link's id comes from its entry and todo": "the app makes the id",
+  "A link's id comes from its entry and event": "the app makes the id",
   "A link's id comes from its entry, role and member": "the app makes the id",
   "A link has a member or a name": "the app makes the link",
   "Only a member can have claimed a role": "the app makes the link",

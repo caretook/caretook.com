@@ -50,6 +50,11 @@ export const ENTRY_TODO_NAMESPACE = "2fa00756-8b6f-4ca0-b198-c34baab5a7ce";
 export const entryTodoId = (entryId, todoId) =>
   uuidV5(`${entryId.toLowerCase()}:${todoId.toLowerCase()}`, ENTRY_TODO_NAMESPACE);
 
+/** packages/data's ENTRY_EVENT_NAMESPACE: a link's id comes from its entry and event, in that order. */
+export const ENTRY_EVENT_NAMESPACE = "9d5ea6b4-1117-4ad5-9bbd-d0c9d1cd6f2c";
+export const entryEventId = (entryId, eventId) =>
+  uuidV5(`${entryId.toLowerCase()}:${eventId.toLowerCase()}`, ENTRY_EVENT_NAMESPACE);
+
 /** packages/data's SYMPTOM_TYPE_NAMESPACE: a catalog row's id comes from its group and folded name. */
 export const SYMPTOM_TYPE_NAMESPACE = "b4e7c2d9-6a13-4f58-9c0e-2d8a5f1b7e36";
 /** packages/data's `symptomKey`: case and spaces folded. */
@@ -141,6 +146,7 @@ export const matrixContext = ({ tag, groupId, recipientId, userId }) => {
       entryNeed: entryNeedId(event, "driver"),
       groupRole: groupRoleId(groupId, matrixRoleName(tag)),
       seriesRole: seriesRoleId(series, "driver", null),
+      entryEvent: entryEventId(entry, event),
     },
   };
 };
@@ -547,6 +553,19 @@ export const SYNC_MATRIX = [
         ...audit(ctx),
       }),
   ),
+  // The matrix note belongs to the matrix event (both written above).
+  device(
+    "timeline_entry_event",
+    (ctx) => ctx.ids.entryEvent,
+    (ctx) =>
+      insert("timeline_entry_event", {
+        id: ctx.ids.entryEvent,
+        group_id: ctx.groupId,
+        entry_id: ctx.ids.entry,
+        event_id: ctx.ids.event,
+        ...audit(ctx),
+      }),
+  ),
 ];
 
 /**
@@ -572,6 +591,7 @@ export const cleanupSql = (ctx, recordedAt) =>
   [
     `DELETE FROM timeline_entry_provider WHERE id = '${ctx.ids.link}'`,
     `DELETE FROM timeline_entry_todo WHERE id = '${ctx.ids.entryTodo}'`,
+    `DELETE FROM timeline_entry_event WHERE id = '${ctx.ids.entryEvent}'`,
     `DELETE FROM record_tag WHERE id = '${ctx.ids.recordTag}'`,
     `DELETE FROM tag WHERE id = '${ctx.ids.tag}'`,
     `DELETE FROM timeline_entry_member WHERE id = '${ctx.ids.entryMember}'`,

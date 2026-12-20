@@ -621,6 +621,29 @@ export const timelineEntryTodos = sqliteTable(
 );
 
 /**
+ * Which events an entry belongs to: entry ↔ event links, many to many, both
+ * ends timeline entries. The id comes from the ordered pair (`entryEventId`);
+ * unlinking deletes the row. Readers join live entries at both ends.
+ */
+export const timelineEntryEvents = sqliteTable(
+  "timeline_entry_event",
+  {
+    id: text("id").primaryKey(),
+    groupId: text("group_id"),
+    entryId: text("entry_id"),
+    eventId: text("event_id"),
+    createdAt: text("created_at"),
+    updatedAt: text("updated_at"),
+    createdBy: text("created_by"),
+    updatedBy: text("updated_by"),
+  },
+  (t) => [
+    index("timeline_entry_event_entry").on(t.entryId),
+    index("timeline_entry_event_event").on(t.eventId),
+  ],
+);
+
+/**
  * A care group's shared tags (tags). The id comes from the group, the folded
  * name and a counter (`tagId`); `name_key` is the folded name. Hard deletes.
  */
@@ -870,6 +893,7 @@ export const drizzleSchema = {
   groupRoles,
   appointmentSeriesRoles,
   recipientDocuments,
+  timelineEntryEvents,
   unsavedChanges,
 };
 

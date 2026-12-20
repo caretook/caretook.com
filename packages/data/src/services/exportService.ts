@@ -37,6 +37,7 @@ import {
   symptomTypeModel,
   tagModel,
   timelineEntryMemberModel,
+  timelineEntryEventModel,
   timelineEntryNeedModel,
   timelineEntryModel,
   timelineEntryProviderModel,
@@ -121,6 +122,9 @@ export const EXPORT_SPEC = {
     }),
     timelineEntryTodoSchema: table(timelineEntryTodoModel, {
       parents: { entryId: "timelineEntrySchema", todoId: "todoSchema" },
+    }),
+    timelineEntryEventSchema: table(timelineEntryEventModel, {
+      parents: { entryId: "timelineEntrySchema", eventId: "timelineEntrySchema" },
     }),
     timelineEntryMemberSchema: table(timelineEntryMemberModel, {
       parents: { entryId: "timelineEntrySchema" },

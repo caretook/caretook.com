@@ -333,6 +333,13 @@ export default {
         entryNotFound: "Ese evento ya no está. Es posible que se haya eliminado.",
         wrongRole: "Ese papel no se puede pedir en este tipo de registro",
       },
+      entryEventService: {
+        invalid: "El vínculo con el evento no es válido",
+        entryNotFound: "Ese registro ya no está. Es posible que se haya eliminado.",
+        eventNotFound: "Ese evento ya no está. Es posible que se haya eliminado.",
+        wrongKind:
+          "Solo los signos vitales, dosis, síntomas, notas y resultados de laboratorio se pueden vincular a un evento",
+      },
       documentService: {
         invalid: "Revisa el documento e inténtalo de nuevo",
         notFound: "No encontramos el documento",

@@ -73,6 +73,26 @@ export function useTimelineMedications(
   return { medicationOf, rows };
 }
 
+/**
+ * Every medication in the group, deleted ones too: the names behind doses
+ * listed away from the timeline (an event's linked entries, the link pickers).
+ * A group has few, so one query for them all.
+ */
+export const groupEntryMedicationsQuery = (groupId: string): LocalQuery => ({
+  sql: "SELECT id, name, strength, type, deleted_at FROM medication WHERE group_id = ? ORDER BY id",
+  params: [groupId],
+});
+
+/** `groupEntryMedicationsQuery`, live, as a lookup by id for `withMedication`. */
+export function useGroupEntryMedications(groupId: string) {
+  const query = groupEntryMedicationsQuery(groupId);
+  const rows = useLiveQuery<EntryMedicationRow>(query.sql, query.params, NO_ROWS);
+  return useMemo(() => {
+    const byId = new Map(rows.map((row) => [row.id, toEntryMedication(row)]));
+    return (medicationId: string) => byId.get(medicationId);
+  }, [rows]);
+}
+
 export type DoseChoiceRow = DeviceRow<typeof medications, "id" | "name" | "strength" | "dose" | "type"> & {
   last_given: string | null;
 };

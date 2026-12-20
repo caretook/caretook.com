@@ -6,6 +6,8 @@ import { entryPath, linkTo } from "../links";
 import { defineTool, WRITE_ANNOTATIONS } from "../registry";
 import { asMember, loadGroup } from "./shared";
 import {
+  eventIdsInput,
+  eventLinkNotice,
   LAB_RESULTS_INPUT_TEXT,
   LAB_RESULTS_TEXT,
   shapeOf,
@@ -34,9 +36,10 @@ export const addLabResults = defineTool({
       "True when only the day is known: dated at the start of that day in the recipient's time zone.",
     ),
     providerIds: addLabResultsActionZSchema.shape.providerIds.describe("Ids from the provider directory."),
+    eventIds: eventIdsInput,
   }),
   annotations: WRITE_ANNOTATIONS,
-  handler: async (input, ctx) => {
+  handler: async ({ eventIds, ...input }, ctx) => {
     const loaded = await loadGroup(ctx);
     if (isError(loaded)) return loaded;
     const { timeZone } = loaded;
@@ -49,7 +52,7 @@ export const addLabResults = defineTool({
         asMember(ctx),
         ctx.groupId,
         [{ type: "addLabResults", ...input, occurredAt }],
-        { via: ctx.clientName, now: ctx.now },
+        { via: ctx.clientName, now: ctx.now, eventIds },
       ),
       "labResults",
     );
@@ -62,10 +65,11 @@ export const addLabResults = defineTool({
       text: [
         `Logged: ${input.title || entryKind.labResults} · ${time}`,
         ...(input.results ? [`${valuesAdded(input.results.length)}.`] : []),
+        ...eventLinkNotice(eventIds, false),
         url,
         `Shown as "via ${ctx.clientName}".`,
       ].join("\n"),
-      structured: { entryIds: res.ids, url, via: ctx.clientName },
+      structured: { entryIds: res.ids, ...(eventIds?.length ? { eventIds } : {}), url, via: ctx.clientName },
     };
   },
 });
