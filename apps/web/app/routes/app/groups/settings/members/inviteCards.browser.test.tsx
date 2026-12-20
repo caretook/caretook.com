@@ -56,7 +56,7 @@ const open = (width: number) =>
       "invite.copyLink": () => ({ token: "fictional-token" }),
       "joinRequest.list": () => [],
       "joinRequest.mine": () => [],
-      "me.contact": () => null,
+      "me.contactNotices": () => [],
     },
   });
 

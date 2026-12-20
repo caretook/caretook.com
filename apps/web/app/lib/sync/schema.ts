@@ -56,14 +56,18 @@ export const careGroupMembers = sqliteTable(
     role: text("role"),
     invitedBy: text("invited_by"),
     createdAt: text("created_at"),
-    // Profiles: the member's relationship to the recipient and what they
-    // share (`shared_fields`, JSON text), and the emergency list
+    // Profiles: the member's relationship to the recipient, the group's own
+    // contact details for them (`contact_phones` is JSON text; what the group
+    // sees is `member_contact_share`), and the emergency list
     // (`is_primary_contact` is 1 or 0).
     relationship: text("relationship"),
     sharedFields: text("shared_fields"),
+    contactPhones: text("contact_phones"),
+    contactEmail: text("contact_email"),
+    contactAddress: text("contact_address"),
     emergencyRank: integer("emergency_rank"),
     isPrimaryContact: integer("is_primary_contact"),
-    // When they fell off the list by no longer sharing a phone (the managers' note).
+    // When they fell off the list by having no phone left in the group (the managers' note).
     emergencyDroppedAt: text("emergency_dropped_at"),
   },
   (t) => [index("care_group_member_group").on(t.groupId), index("care_group_member_user").on(t.userId)],

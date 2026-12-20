@@ -799,6 +799,13 @@
       "when": 1797704140288,
       "tag": "0113_connector_import",
       "breakpoints": true
+    },
+    {
+      "idx": 114,
+      "version": "7",
+      "when": 1797789175856,
+      "tag": "0114_member_details",
+      "breakpoints": true
     }
   ]
 }

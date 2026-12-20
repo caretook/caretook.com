@@ -175,8 +175,11 @@ describe("careGroup.saveRecipientHome", () => {
 describe("emergency contacts", () => {
   it("are set by owners (outside contacts, order, primary), and refused to caretakers", async () => {
     const s = await setup();
-    await s.caretaker.api.me.updateContact({ phones: [PHONE] });
-    await s.caretaker.api.careGroup.updateMySharing({ groupId: s.groupId, sharedFields: ["phones"] });
+    await s.owner.api.careGroup.updateMemberDetails({
+      groupId: s.groupId,
+      userId: s.caretaker.user.id,
+      phones: [PHONE],
+    });
 
     const withRosa = await s.owner.api.careGroup.updateOutsideContacts({
       groupId: s.groupId,
@@ -218,34 +221,51 @@ describe("emergency contacts", () => {
   });
 });
 
-describe("me.contact and updateMySharing", () => {
-  it("keep the caller's details private until shared, and never return a sign-in email", async () => {
+describe("members' contact details", () => {
+  it("stay private until agreed to, and never return a sign-in email", async () => {
     const s = await setup();
-    expect(await s.caretaker.api.me.contact()).toEqual({ phones: [], contactEmail: null, address: null });
-    const saved = await s.caretaker.api.me.updateContact({ phones: [PHONE], contactEmail: "c@example.com" });
-    expect(saved).toMatchObject({
-      phones: [PHONE],
-      contactEmail: "c@example.com",
-      droppedFromEmergencyLists: [],
-    });
-
-    const sharing = await s.caretaker.api.careGroup.updateMySharing({
-      groupId: s.groupId,
-      sharedFields: ["email"],
-      relationship: "Nephew",
-    });
-    expect(sharing).toMatchObject({
-      relationship: "Nephew",
-      sharedFields: ["email"],
-      share: { phones: null, email: "c@example.com", address: null },
-    });
-    expect(JSON.stringify(sharing)).not.toContain(s.caretaker.user.email);
-
-    expect(
-      (await rejection(s.outsider.api.careGroup.updateMySharing({ groupId: s.groupId, sharedFields: [] })))
-        .code,
-    ).toBe("NOT_FOUND");
+    const { api } = s.caretaker;
+    const none = { phones: [], contactEmail: null, address: null, agreed: false };
+    expect(await api.me.contact()).toEqual(none);
+    const saved = await api.me.updateContact({ phones: [PHONE], contactEmail: "c@example.com" });
+    expect(saved).toMatchObject({ phones: [PHONE], agreed: false, droppedFromEmergencyLists: [] });
+    expect((await api.me.updateContact({ agreed: true })).agreed).toBe(true);
+    expect(await api.me.contact()).toMatchObject({ contactEmail: "c@example.com", agreed: true });
     const members = await s.viewer.api.careGroup.members({ groupId: s.groupId });
     expect(JSON.stringify(members)).not.toContain("@example.com");
+  });
+
+  it("are entered for a group by an owner, answered by the member, and refused to others", async () => {
+    const s = await setup();
+    const groupPhone = { label: "Mobile", number: "(555) 010-2002" };
+    const target = { groupId: s.groupId, userId: s.caretaker.user.id };
+    await s.caretaker.api.me.updateContact({ phones: [PHONE] });
+    const details = await s.owner.api.careGroup.updateMemberDetails({
+      ...target,
+      relationship: "Nephew",
+      phones: [groupPhone],
+    });
+    expect(details).toMatchObject({ relationship: "Nephew", share: { phones: [groupPhone] } });
+    expect(JSON.stringify(details)).not.toContain(s.caretaker.user.email);
+
+    expect(await s.caretaker.api.me.contactNotices({ groupId: s.groupId })).toEqual([
+      { field: "phones", group: [groupPhone], account: [PHONE] },
+    ]);
+    expect(
+      await s.caretaker.api.me.answerContactNotice({
+        groupId: s.groupId,
+        field: "phones",
+        choice: "leave",
+        groupValue: [groupPhone],
+      }),
+    ).toEqual({ answered: true, notices: [] });
+
+    const refusal = async (api: typeof s.viewer.api) =>
+      (await rejection(api.careGroup.updateMemberDetails({ ...target, relationship: "Son" }))).code;
+    expect(await refusal(s.viewer.api)).toBe("FORBIDDEN");
+    expect(await refusal(s.outsider.api)).toBe("NOT_FOUND");
+    expect((await rejection(s.outsider.api.me.contactNotices({ groupId: s.groupId }))).code).toBe(
+      "NOT_FOUND",
+    );
   });
 });

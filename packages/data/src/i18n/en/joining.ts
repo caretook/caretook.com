@@ -16,6 +16,8 @@ export const joining = defineNamespace("joining", {
     tryAgain: "Try again",
     sending: "Sending…",
     backToSignIn: "Back to sign in",
+    contactNote:
+      "Everyone in the group sees your name, and the contact details on your account once you've agreed to show them to your groups. Its owners and admins can also enter a phone number, email and address for you, for this group only.",
     haveAccount: "Already have a Caretook account? <signIn>Sign in</signIn>",
   },
   invite: {

@@ -368,6 +368,10 @@ describe("what never waits for an owner or admin without two-factor", () => {
     expect(await codesOf(invite.options({ groupId }))).toBe("ok");
     expect(await codesOf(joinRequest.list({ groupId }))).toBe("ok");
     expect(await codesOf(calendars.settings.update({ groupId, detailsConsent: false }))).toBe("ok");
-    expect(await codesOf(careGroup.updateMySharing({ groupId, relationship: "Sibling" }))).toBe("ok");
+    expect(
+      await codesOf(
+        careGroup.updateMemberDetails({ groupId, userId: w.u.viewer.user.id, relationship: "Sibling" }),
+      ),
+    ).toBe("ok");
   });
 });

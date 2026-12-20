@@ -7,7 +7,7 @@ import {
   outsideContactsZSchema,
 } from "./careRecipientDetails";
 import { CONTACT_LIMITS } from "../core/contactFields";
-import { memberSharingZSchema } from "./memberContactShare";
+import { memberDetailsZSchema } from "./memberContactShare";
 import { userContactUpdateZSchema } from "./userContact";
 
 /** The fields with issues, each once. */
@@ -168,17 +168,19 @@ describe("a member's contact details and sharing", () => {
     expect(userContactUpdateZSchema.safeParse({ email: "x@example.com" }).success).toBe(false);
   });
 
-  it("takes known fields only, in a fixed order, and a short relationship", () => {
-    expect(memberSharingZSchema.parse({ sharedFields: ["address", "phones", "phones"] })).toEqual({
-      sharedFields: ["phones", "address"],
+  it("takes a member's details with the account's limits, and empties as none", () => {
+    expect(memberDetailsZSchema.parse({ relationship: " ", email: "", address: "", phones: [] })).toEqual({
+      relationship: null,
+      email: null,
+      address: null,
+      phones: [],
     });
-    expect(memberSharingZSchema.safeParse({ sharedFields: ["birthday"] }).success).toBe(false);
-    expect(
-      issuePaths(
-        memberSharingZSchema.safeParse({ relationship: "x".repeat(CONTACT_LIMITS.relationship + 1) }),
-      ),
-    ).toEqual(["relationship"]);
-    expect(memberSharingZSchema.parse({ relationship: " " })).toEqual({ relationship: null });
+    const long = memberDetailsZSchema.safeParse({
+      relationship: "x".repeat(CONTACT_LIMITS.relationship + 1),
+      email: "nope",
+    });
+    expect(issuePaths(long)).toEqual(["relationship", "email"]);
+    expect(memberDetailsZSchema.safeParse({ sharedFields: ["phones"] }).success).toBe(false);
   });
 });
 

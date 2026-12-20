@@ -28,7 +28,6 @@ import {
   connectorGrantService,
   emergencyContactService,
   googleConnectionService,
-  memberSharingService,
   timelineEntryService,
   todoService,
   userContactService,
@@ -622,9 +621,11 @@ describe("careGroupMemberModel: one lock order", () => {
     const w = await matrixWorld();
     for (const who of [w.u.admin, w.u.caretaker, w.u.viewer]) {
       ok(
-        await userContactService.update(who.ctx, { phones: [{ label: "Mobile", number: "(555) 010-2299" }] }),
+        await userContactService.update(who.ctx, {
+          phones: [{ label: "Mobile", number: "(555) 010-2299" }],
+          agreed: true,
+        }),
       );
-      ok(await memberSharingService.update(who.ctx, w.groupId, { sharedFields: ["phones"] }));
     }
     // Creation order the reverse of id order, so a lock taken by creation
     // order would cross the role change's id-order lock.

@@ -1209,8 +1209,12 @@ describe("read tools", { timeout: 60_000 }, () => {
   it("event places: a member's shared address picked as a place goes out as their name, in the timeline and upcoming (B-2592)", async () => {
     const handler = handlerAt();
     const w = await world();
-    ok(await userContactService.update(w.caretaker.ctx, { address: "22 Maple Ave\nEugene, OR 97401" }));
-    ok(await memberSharingService.update(w.caretaker.ctx, w.group.id, { sharedFields: ["address"] }));
+    ok(
+      await userContactService.update(w.caretaker.ctx, {
+        address: "22 Maple Ave\nEugene, OR 97401",
+        agreed: true,
+      }),
+    );
     const places = {
       // As the place picker saves a member's address: "Name, address" on one line.
       "Lunch at Cara's": "caretaker, 22 Maple Ave, Eugene, OR 97401",
@@ -1245,8 +1249,7 @@ describe("read tools", { timeout: 60_000 }, () => {
       [w.caretaker, "7 Pine Rd, Salem, OR 97301"],
       [w.owner, "3 Elm St, Salem, OR 97301"],
     ] as const) {
-      ok(await userContactService.update(member.ctx, { address }));
-      ok(await memberSharingService.update(member.ctx, w.group.id, { sharedFields: ["address"] }));
+      ok(await userContactService.update(member.ctx, { address, agreed: true }));
     }
     const places = {
       "Street only": "7 Pine Rd",
@@ -1263,7 +1266,7 @@ describe("read tools", { timeout: 60_000 }, () => {
           place,
         }),
       );
-    ok(await memberSharingService.update(w.owner.ctx, w.group.id, { sharedFields: [] }));
+    ok(await userContactService.update(w.owner.ctx, { address: "" }));
 
     const token = await w.connect(w.viewer);
     const timeline = await callTool(handler, token, "list_timeline");
@@ -2019,11 +2022,11 @@ describe("read tools: nothing private leaves", { timeout: 60_000 }, () => {
           phones: [{ label: "Cell", number: secrets.memberPhone }],
           contactEmail: secrets.memberEmail,
           address: secrets.memberAddress,
+          agreed: true,
         }),
       );
       ok(
-        await memberSharingService.update(who.ctx, w.group.id, {
-          sharedFields: ["phones", "email", "address"],
+        await memberSharingService.updateDetails(who.ctx, w.group.id, who.user.id, {
           relationship: "Son",
         }),
       );
