@@ -75,7 +75,7 @@ describe("the summary", () => {
     expect(manage.getAttribute("href")).toBe(BAND);
 
     await userEvent.click(manage);
-    await expect.poll(device.location).toBe(BAND);
+    await expect.poll(() => device.location() + device.hash()).toBe(BAND);
     await waitUntil(bandIsTheTarget, "the Allergies band");
   });
 
@@ -108,7 +108,7 @@ describe("the old allergies URL", () => {
     "it lands a %s on the profile, at its Allergies band",
     async (role) => {
       const device = await open(`${MEDS}/list/allergies`, { role, fixtures: [world(), PENICILLIN] });
-      await expect.poll(device.location).toBe(BAND);
+      await expect.poll(() => device.location() + device.hash()).toBe(BAND);
       await waitUntil(bandIsTheTarget, "the Allergies band");
       expect(document.querySelector("[role=dialog]")).toBeNull();
     },
@@ -117,7 +117,7 @@ describe("the old allergies URL", () => {
 
 describe("the printed list", () => {
   test("at 420 in print media, the allergies are at the top, above the medications", async () => {
-    await open(`${MEDS}/print`, { width: 420, fixtures: [world(), PENICILLIN] });
+    await open(`${MEDS}/print`, { width: 420, frame: true, fixtures: [world(), PENICILLIN] });
     await waitUntil(
       () => !!document.querySelector<HTMLElement>("main [data-print-allergies]"),
       "the print block",

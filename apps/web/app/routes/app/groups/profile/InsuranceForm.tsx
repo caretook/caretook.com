@@ -39,7 +39,7 @@ export function InsuranceForm({
   const t = useText(profilePages);
   const words = useWords();
   const online = useOnline();
-  const { Form, submit, busy, result, formRef, error } = useSheetForm<PlanField>(onDone);
+  const { Form, busy, result, formRef, error } = useSheetForm<PlanField>(onDone);
   // A new plan's id, kept through a failed save, so trying again never adds it twice.
   const [id] = useState(() => plan?.id ?? crypto.randomUUID());
   const text = (
@@ -83,11 +83,7 @@ export function InsuranceForm({
       {text("phone", t("insurance.phone"), PROVIDER_LIMITS.phoneNumber, { tel: true })}
       <SheetButtons busy={busy} result={result} onCancel={onCancel} />
       {removeIntent && (
-        <RemoveRow
-          label={t("insurance.remove")}
-          disabled={busy || !online}
-          onRemove={() => submit({ intent: removeIntent })}
-        />
+        <RemoveRow label={t("insurance.remove")} disabled={busy || !online} intent={removeIntent} />
       )}
     </Form>
   );

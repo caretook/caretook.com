@@ -11,6 +11,7 @@ export const profileRoutes: RouteConfigEntry[] = [
     route("insurance/new", "routes/app/groups/profile/insurance/new/route.tsx"),
     route("insurance/:planId", "routes/app/groups/profile/insurance/edit/route.tsx"),
     route("emergency", "routes/app/groups/profile/emergency/route.tsx"),
+    route("allergies", "routes/app/groups/profile/allergies/route.tsx"),
     route("allergies/new", "routes/app/groups/profile/allergies/new/route.tsx"),
     route("allergies/:allergyId", "routes/app/groups/profile/allergies/edit/route.tsx"),
     // The recipient's conditions (conditions).

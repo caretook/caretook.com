@@ -5,6 +5,7 @@ import type { ProfileSheet } from "~/lib/profiles/urls";
 
 import { isWriterRole } from "@caretook/data/permissions";
 import * as timeline from "~/routes/app/groups/timeline/route";
+import * as oldAllergies from "./allergies/route";
 import * as editAllergy from "./allergies/edit/route";
 import * as newAllergy from "./allergies/new/route";
 import * as basics from "./basics/route";
@@ -72,6 +73,7 @@ export const PROFILE_ROUTES: DeviceRoute[] = [
       { path: `${P}/insurance/new`, module: newPlan },
       { path: `${P}/insurance/:planId`, module: editPlan },
       { path: `${P}/emergency`, module: emergency },
+      { path: `${P}/allergies`, module: oldAllergies },
       { path: `${P}/allergies/new`, module: newAllergy },
       { path: `${P}/allergies/:allergyId`, module: editAllergy },
       { path: `${P}/conditions/new`, module: newCondition },

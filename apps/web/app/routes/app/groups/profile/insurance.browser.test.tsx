@@ -117,6 +117,47 @@ describe("a plan's sheet", () => {
     await expect.poll(band).toEqual(["primary EMH-100200-01", "secondary 1EG4-TE5-MK99"]);
   });
 
+  test("Remove after changing a field closes the sheet without asking to discard the change", async () => {
+    const device = await open({ url: planUrl(MUTUAL.id) });
+    await userEvent.fill(field("planName"), "Plan N");
+    await remove();
+    await closed(device);
+    expect(document.querySelector("dialog[open]")).toBeNull();
+    expect(kept(device)).toEqual(["primary 1EG4-TE5-MK99"]);
+  });
+
+  test("a save the server took but whose sync is slow is kept: the next save starts from it", async () => {
+    let device: Device | null = null;
+    device = await open({
+      // The server keeps it; nothing syncs back.
+      api: {
+        [CALL]: (input) => {
+          device!.server.details = { ...device!.server.details, ...(input as { insurance: [] }) };
+          return null;
+        },
+      },
+    });
+    for (const [insurer, memberId] of [
+      ["Example Dental", "ED-1"],
+      ["Example Vision", "EV-1"],
+    ] as const) {
+      await userEvent.click(page.getByRole("link", { name: "Add a plan" }));
+      await userEvent.fill(field("insurer"), insurer);
+      await userEvent.fill(field("memberId"), memberId);
+      await save();
+      // The save waits out its sync first.
+      await expect.poll(device.location, { timeout: 10_000 }).toBe(PROFILE_URL);
+      await expect.poll(sheet).toBeNull();
+    }
+    const sent = device.calls.of(CALL) as { insurance: { memberId: string }[] }[];
+    expect(sent.at(-1)?.insurance.map((p) => p.memberId)).toEqual([
+      "1EG4-TE5-MK99",
+      "EMH-100200-01",
+      "ED-1",
+      "EV-1",
+    ]);
+  });
+
   test("an Undo that can't be done says why: six plans by then, or the plan gone", async () => {
     const device = await open({ url: planUrl(MUTUAL.id) });
     await remove();

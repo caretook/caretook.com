@@ -42,8 +42,33 @@ type PlansChange = { before: InsurancePlan[]; after: InsurancePlan[] };
 let turn: Promise<unknown> = Promise.resolve();
 
 /**
- * Apply `change` to the device's plans, send them and wait for them to sync
- * back. A refusal `change` or the shared checks give (for the plan `planId`)
+ * The list the server last took, by device database and group, with the device's list when it
+ * did, kept while the device's list stays that older one: a sync slower than
+ * the wait would otherwise leave the next change to start from the older
+ * list and send a plan just saved away again. Any change on the device (this
+ * save arriving, or another member's) ends it.
+ */
+const takenOn = new WeakMap<SyncDb, Map<string, { sent: InsurancePlan[]; stale: string }>>();
+const takenBy = (db: SyncDb) => {
+  const known = takenOn.get(db) ?? new Map<string, { sent: InsurancePlan[]; stale: string }>();
+  takenOn.set(db, known);
+  return known;
+};
+
+/** The list a change starts from: the device's, or the one the server took while the device hasn't moved. */
+const latestPlans = async (db: SyncDb, groupId: string) => {
+  const [row] = await loadRecipientDetailsRows(db, groupId);
+  const plans = toRecipientDetails(row).insurance;
+  const taken = takenBy(db);
+  const kept = taken.get(groupId);
+  if (kept && kept.stale === JSON.stringify(plans)) return kept.sent;
+  taken.delete(groupId);
+  return plans;
+};
+
+/**
+ * Apply `change` to the newest plans (`latestPlans`), send them and wait for
+ * them to sync back. A refusal `change` or the shared checks give (for the plan `planId`)
  * is returned with nothing sent; the call's own failure throws.
  */
 function changePlans(
@@ -52,15 +77,19 @@ function changePlans(
   change: (plans: InsurancePlan[]) => InsurancePlan[] | Refusal,
 ): Promise<PlansChange | Refusal> {
   const run = async () => {
-    const [row] = await loadRecipientDetailsRows(db, groupId);
-    const before = toRecipientDetails(row).insurance;
+    const before = await latestPlans(db, groupId);
     const changed = change(before);
     if ("ok" in changed) return changed;
     const checked = checkPlans(changed, planId);
     if (!checked.ok) return checked;
     const after = checked.data;
     await rpc.careGroup.updateRecipientDetails({ groupId, insurance: after }, { context: { forUser } });
-    await waitForRecipientDetails(db, groupId, { insurance: after });
+    const taken = takenBy(db);
+    if (await waitForRecipientDetails(db, groupId, { insurance: after })) taken.delete(groupId);
+    else {
+      const [row] = await loadRecipientDetailsRows(db, groupId);
+      taken.set(groupId, { sent: after, stale: JSON.stringify(toRecipientDetails(row).insurance) });
+    }
     return { before, after };
   };
   const result = turn.then(run);

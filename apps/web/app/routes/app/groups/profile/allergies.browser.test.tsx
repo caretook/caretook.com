@@ -115,6 +115,7 @@ describe("the section", () => {
 
   test.each([
     ["Add", appUrls.newAllergy(TEST_GROUP.id)],
+    ["the old allergies", `${PROFILE_URL}/allergies`],
     ["an allergy's", appUrls.allergy(TEST_GROUP.id, PENICILLIN.id)],
   ])("a viewer opening %s sheet lands on the profile", async (_, url) => {
     const device = await open("viewer", { url, fixtures: [PENICILLIN] });
