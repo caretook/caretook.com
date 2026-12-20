@@ -130,7 +130,7 @@ export const setTestDatabaseFile = (options: DatabaseOptions | null) => {
 
 /**
  * PowerSync's own storage, which its types keep to itself (shared-internals 1.6). Recheck on upgrade: were it
- * gone, the app would still open, unguarded, and the first-sync browser check would fail.
+ * gone, the app would still open, unguarded (`open` warns), and the first-sync browser check would fail.
  */
 const syncStepsOf = (powersync: object) =>
   (powersync as { bucketStorageAdapter?: SyncSteps }).bucketStorageAdapter;
@@ -218,6 +218,7 @@ export const open = async (userId: string): Promise<SyncDb> => {
     recordStream(window, syncs);
     const steps = syncStepsOf(powersync);
     if (steps) guardSyncSteps(steps);
+    else console.warn("PowerSync's storage isn't where it was: a page that lost the sync may still save");
   }
   const connect = () => powersync.connect(connectorFor(userId));
   holdCopy(powersync, userId, async () => {

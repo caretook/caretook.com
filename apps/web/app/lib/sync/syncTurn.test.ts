@@ -423,10 +423,27 @@ describe("a page that lost the sync", () => {
     await expect(step("line_binary")).rejects.toThrow(TurnLostError);
     await step("stop");
     expect(saved).toEqual(["line_binary", "stop"]);
+  });
 
-    back.locks.query = () => Promise.reject(new Error("can't say"));
-    await step("line_binary");
-    expect(saved).toHaveLength(3);
+  it("saves on, and warns once, while the browser can't say whose the lock is; asks again at each step", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const locks = table.managerOf("page");
+    const unknown = new Error("can't say");
+    const query = vi.spyOn(locks, "query").mockRejectedValue(unknown);
+    const steps: SyncSteps = {
+      writeTransaction: (run) => run(null as never),
+      control() {
+        return this.writeTransaction(() => Promise.resolve("saved"));
+      },
+    };
+    guardSyncSteps(steps, locks);
+    const step = () => steps.control("line_binary", null as never);
+    expect([await step(), await step()]).toEqual(["saved", "saved"]);
+    expect(warn).toHaveBeenCalledExactlyOnceWith(expect.any(String), unknown);
+    // It can again, and this page has no lock.
+    query.mockRestore();
+    await expect(step()).rejects.toThrow(TurnLostError);
+    warn.mockRestore();
   });
 
   it("letting go gives an upload in hand 2 s, then cuts it off", async () => {

@@ -178,18 +178,6 @@ const ownClientId = async (locks: LockManager): Promise<string | undefined> => {
   });
 };
 
-/** Whether the browser says this page doesn't have the stream's lock. False when it can't say. */
-const isStreamElsewhere = async (locks: LockManager, own: Promise<string | undefined>) => {
-  try {
-    const me = await own;
-    const { held } = await locks.query();
-    const mine = held?.some((lock) => lock.clientId === me && lock.name?.startsWith(LOCK_PREFIX.stream));
-    return !!me && mine === false;
-  } catch {
-    return false;
-  }
-};
-
 type Transact = <T>(run: (tx: never) => Promise<T>, options?: { timeoutMs: number }) => Promise<T>;
 /** Where PowerSync hands its core each step of the sync (shared-internals 1.6: `SqliteBucketStorage`). */
 export type SyncSteps = {
@@ -204,16 +192,30 @@ export type SyncSteps = {
  * syncing, which then drops its stream for 5 s. It asks the browser, as this
  * page may not have heard of the loss yet, and inside the step's transaction:
  * a page that takes the lock after the answer starts from the file once that
- * step is in it. Only "stop" always passes. Nothing here runs where a shared
+ * step is in it. Only "stop" always passes, and, with a warning, every step the
+ * browser can't answer for: syncing goes before guarding. Nothing here runs where a shared
  * worker syncs: the steps are the worker's.
  */
 export const guardSyncSteps = (steps: SyncSteps, locks = deviceLocks()) => {
   if (!locks) return;
   const { control } = steps;
-  let own: Promise<string | undefined> | undefined;
+  let me: string | undefined;
+  let warned = false;
+  const isStreamElsewhere = async () => {
+    try {
+      me ??= await ownClientId(locks);
+      const { held } = await locks.query();
+      if (!me || !held) throw new Error("The browser doesn't say whose the locks are");
+      return !held.some((lock) => lock.clientId === me && lock.name?.startsWith(LOCK_PREFIX.stream));
+    } catch (e) {
+      if (!warned) console.warn("Couldn't check which page syncs, so this one saves what it received", e);
+      warned = true;
+      return false;
+    }
+  };
   const writeTransaction: Transact = (run, options) =>
     steps.writeTransaction(async (tx) => {
-      if (await isStreamElsewhere(locks, (own ??= ownClientId(locks)))) throw new TurnLostError();
+      if (await isStreamElsewhere()) throw new TurnLostError();
       return run(tx);
     }, options);
   const guarded = Object.create(steps, { writeTransaction: { value: writeTransaction } }) as SyncSteps;
