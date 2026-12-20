@@ -24,7 +24,7 @@ import {
   movedRanks,
   parsePlan,
   planIssues,
-  plansKey,
+  takenAfter,
   startingPlans,
   withoutPlan,
   withPlan,
@@ -89,7 +89,7 @@ function changePlans(
     if (await waitForRecipientDetails(db, groupId, { insurance: after })) taken.delete(groupId);
     else {
       const [row] = await loadRecipientDetailsRows(db, groupId);
-      taken.set(groupId, { sent: after, stale: plansKey(toRecipientDetails(row).insurance) });
+      taken.set(groupId, takenAfter(taken.get(groupId), toRecipientDetails(row).insurance, after));
     }
     return { before, after };
   };

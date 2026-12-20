@@ -8,7 +8,7 @@ import {
   parsePlan,
   parseRecipientContact,
   planIssues,
-  plansKey,
+  takenAfter,
   startingPlans,
   withoutPlan,
   withPlan,
@@ -202,16 +202,21 @@ describe("the list's rules", () => {
   });
 });
 
-describe("startingPlans", () => {
-  it("starts from the list the server took while the device still has its older one, else from the device's", () => {
-    const old = [plan("a", "primary")];
-    const sent = [...old, plan("b", "secondary")];
-    const taken = { sent, stale: plansKey(old) };
-    expect(startingPlans(old, taken)).toBe(sent);
-    // That save arrived, or another member's change did.
-    expect(startingPlans(sent, taken)).toEqual(sent);
-    const theirs = [plan("c", "primary")];
-    expect(startingPlans(theirs, taken)).toBe(theirs);
-    expect(startingPlans(old, undefined)).toBe(old);
+describe("startingPlans and takenAfter", () => {
+  it("starts from the newest list the server took while the device shows one on the way to it, else from the device's", () => {
+    const before = [plan("a", "primary")];
+    const withB = [...before, plan("b", "secondary")];
+    const withC = [...withB, plan("c", "other")];
+    // B and then C were taken, neither shown in time.
+    const afterB = takenAfter(undefined, before, withB);
+    const afterC = takenAfter(afterB, before, withC);
+    expect(startingPlans(before, afterC)).toBe(withC);
+    // B arrives on its own: still on the way to C.
+    expect(startingPlans(withB, afterC)).toBe(withC);
+    // C arrives, or another member's change does.
+    expect(startingPlans(withC, afterC)).toBe(withC);
+    const theirs = [plan("d", "primary")];
+    expect(startingPlans(theirs, afterC)).toBe(theirs);
+    expect(startingPlans(before, undefined)).toBe(before);
   });
 });

@@ -182,16 +182,30 @@ export const withRanksBack = (plans: readonly InsurancePlan[], ranks: PlanRanks)
   return plans.map((plan) => back.get(plan.id) ?? plan);
 };
 
-/** A list the server took that this device hasn't shown yet, with the device's list when it did. */
-export type TakenPlans = { sent: InsurancePlan[]; stale: string };
+/**
+ * Lists the server took that this device hasn't shown yet: the newest
+ * (`sent`), and every list the device may show on the way to it (`known`:
+ * its own from before, and each earlier one this device sent).
+ */
+export type TakenPlans = { sent: InsurancePlan[]; known: string[] };
 
 /** A device's plans as `TakenPlans` compares them. */
 export const plansKey = (plans: readonly InsurancePlan[]) => JSON.stringify(plans);
 
 /**
- * The list a change starts from: the one the server took while the device
- * still has the list it had then, else the device's (that save arrived, or
- * another member's change did).
+ * The list a change starts from: the newest the server took while the
+ * device shows one on the way to it, else the device's (that save arrived,
+ * or another member's change did).
  */
 export const startingPlans = (device: InsurancePlan[], taken: TakenPlans | undefined): InsurancePlan[] =>
-  taken && taken.stale === plansKey(device) ? taken.sent : device;
+  taken?.known.includes(plansKey(device)) ? taken.sent : device;
+
+/** What's still on its way after the server took `sent` and the device didn't show it in time. */
+export const takenAfter = (
+  earlier: TakenPlans | undefined,
+  device: InsurancePlan[],
+  sent: InsurancePlan[],
+): TakenPlans =>
+  earlier?.known.includes(plansKey(device))
+    ? { sent, known: [...earlier.known, plansKey(earlier.sent)] }
+    : { sent, known: [plansKey(device)] };

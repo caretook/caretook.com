@@ -15,6 +15,14 @@ import { carePeriods, common } from "@caretook/data/i18n";
 import { periodTypeMeta, periodTypeText } from "~/lib/care-periods/periodDisplay";
 import { useSaveOnce } from "~/lib/core/useSaveOnce";
 import { FIELD, isFieldIssue } from "~/lib/care-periods/periodFormData";
+
+/** The fields the place region holds. */
+const PLACE_FIELDS: readonly string[] = [
+  FIELD.placeProviderId,
+  FIELD.newPlace,
+  FIELD.label,
+  FIELD.placeDetail,
+];
 import { PlacePickerField } from "./PlacePickerField";
 
 const issueFor = (issues: FieldIssue[], path: string) => issues.find((i) => i.path === path)?.message;
@@ -84,7 +92,9 @@ export function PeriodForm({
   const [dateOnlyChoice, setDateOnly] = useState(start.dateOnly);
   const dateOnly = essentials || dateOnlyChoice;
   const hasPlace = Boolean(period?.label || period?.placeDetail || start.placeProviderId);
-  const placeOpen = hasPlace || (type !== "" && type !== "home");
+  // Open, too, while one of its fields was refused, so the error shows.
+  const placeRefused = issues.some((i) => PLACE_FIELDS.includes(i.path));
+  const placeOpen = hasPlace || placeRefused || (type !== "" && type !== "home");
   // The latest start the field takes: now, as the sheet opened.
   const [max] = useState(() => new Date().toISOString());
 

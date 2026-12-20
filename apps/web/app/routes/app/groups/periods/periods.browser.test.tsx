@@ -383,6 +383,19 @@ describe("the place fields", () => {
     await expect.poll(() => place()?.inert).toBe(true);
   });
 
+  test("a place refused after switching to Home opens them again, with its error", async () => {
+    await open({ url: `${PERIODS_URL}/new` });
+    await found(place);
+    await chooseType("Hospital");
+    const long = "Lakeview Medical ".repeat(13);
+    await pickPlace(long, `Add "${long.trim()}" as a new place`);
+    await chooseType("Home");
+    await expect.poll(() => place()?.inert).toBe(true);
+    await userEvent.click(submit());
+    await expect.poll(() => place()?.inert).toBe(false);
+    expect(document.querySelector("[data-period-place] [data-picker-error]")?.textContent).toBeTruthy();
+  });
+
   test("an unpicked kind hides them too", async () => {
     await open({ url: `${PERIODS_URL}/new` });
     await found(place);
