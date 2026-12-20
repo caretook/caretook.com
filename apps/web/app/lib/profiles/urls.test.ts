@@ -12,8 +12,15 @@ describe("appUrls: profile", () => {
     expect(appUrls.profile(G, "bogus")).toBe(`/app/groups/${G}/profile`);
   });
 
-  it("has the allergies sheet over the profile", () => {
-    expect(appUrls.profileAllergies(G)).toBe(`/app/groups/${G}/profile/allergies`);
+  it("has the profile's Allergies band, and an allergy's sheets over the profile", () => {
+    expect(appUrls.profileAllergies(G)).toBe(`/app/groups/${G}/profile#allergies`);
+    expect(appUrls.newAllergy(G)).toBe(`/app/groups/${G}/profile/allergies/new`);
+    expect(appUrls.allergy(G, "a 1")).toBe(`/app/groups/${G}/profile/allergies/a%201`);
+  });
+
+  it("has an insurance plan's sheets over the profile", () => {
+    expect(appUrls.newInsurancePlan(G)).toBe(`/app/groups/${G}/profile/insurance/new`);
+    expect(appUrls.insurancePlan(G, "p 1")).toBe(`/app/groups/${G}/profile/insurance/p%201`);
   });
 
   it("encodes a condition's id", () => {

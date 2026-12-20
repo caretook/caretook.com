@@ -14,8 +14,7 @@ import { useWords } from "~/lib/i18n/useWords";
  * medication's page, read-only: "Allergies: Penicillin (hives, severe) ·
  * Sulfa", a severe one in bold, "No known allergies", or "Allergies not
  * recorded". They're managed on the profile: writers get
- * Manage, which opens the profile's allergies sheet (closing it lands on the
- * profile). Viewers get the text only.
+ * Manage, which opens the profile at its Allergies band. Viewers get the text only.
  *
  * `band`: on a banded page (a medication's) it is a `Section` of its own,
  * holding the same box; without it (the list) it looks as it always has.
@@ -68,7 +67,7 @@ export function AllergiesRegion({
       {canWrite && (
         <Button
           to={appUrls.profileAllergies(groupId)}
-          // Loaded ahead, so the profile and its sheet open offline too.
+          // Loaded ahead, so the profile opens offline too.
           prefetch="render"
           preventScrollReset
           variant={band ? "outlined" : "ghost"}

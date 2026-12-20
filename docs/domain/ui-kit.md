@@ -8,7 +8,7 @@ Rules, tests: [components](components.md).
 - `ui/tooltip`, `ui/date`, `ui/combobox`: own indexes. `DateTimeField`: the zone only when not the device's; `InlineCalendars`: one open; `onCalendarPick`: picks only. **A form's day is `ui/date`'s `DayField`** (`min`; Clear unless `required`). With either, submit asks `ui`'s `unfinishedDay(form)` first (a blank keeps the old). In a `ConfirmDialog`: `InlineCalendars`.
 - **`ui/plain`**, the light entry (no React Aria): sign-in, account, `/connect`, marketing; never `ui`.
 - **Append-only:** both indexes, `ui/styles.ts`, the gallery registry.
-- **The gallery** `/dev/ui` (web): each primitive, both themes, a `sections/` file in `registry.ts`; a new primitive (**only a repeated pattern**) adds one.
+- **The gallery** `/dev/ui` (web): each primitive, both themes, a `sections/` file in `registry.ts`; a new one (**only a repeated pattern**) too.
 
 ## Which to use
 
@@ -37,15 +37,15 @@ Rules, tests: [components](components.md).
 - `DetailHeader`: `icon`, `tone` (`primary`, `neutral`, `muted`) or `media`; `title` the `h1` (`titleProps`; wraps beside the actions); `badges` (`STATUS_TONE`), `details` (`detailsProps`), `editors`, `actions`: each a `data-region`, empty: nothing.
 - `ChipGroup`: links a `nav` (`aria-current`), buttons a `ul` (`aria-pressed`; `wrap`).
 - `ComboBox`: `options`, controlled `inputValue`, `onSelect`, `onCreate?` (last), `sections`; caller filters. `opensOn` `focus` (default; a pick closes) or `typing`; `reopenOn` reopens. `focusOnMount`. `control`: in a `Field`; `multiline`: textarea.
-- `TabNav` (`tabLook.tsx`, with `FormTabs`) (`{ label, tabs: [{ label, to, match?, current?, icon?, count?, replace? }] }`): a `nav` of links. A tab claims its path and below (`match` replaces, `current` overrides); the first claimant gets `aria-current="page"`, pending too. `count`: a badge in the name. 44px; current: a sliding underline (`useTabBar`; `label` unique per screen).
-- `FormTabs` (`{ label, tabs: [{ id, label, panel, hasContent?, error?, icon?, count? }], defaultTab? }`): hidden panels stay mounted; Essentials first, Save outside it. Tabs show filled (`hasContent`) or errored (`error`, a native `invalid` or `aria-invalid` field on its panel); `revealField(form, field?)` shows a field's tab (a fold opens on `REVEAL`), focuses it (or the first `aria-invalid`); in an effect, via `requestAnimationFrame`.
+- `TabNav` (`tabLook.tsx`, with `FormTabs`) (`{ label, tabs: [{ label, to, match?, current?, icon?, count?, replace? }] }`): a `nav` of links. A tab claims its path and below (`match` replaces, `current` overrides); the first gets `aria-current="page"`. `count`: a badge in the name. 44px; current: a sliding underline (`useTabBar`; `label` unique per screen).
+- `FormTabs` (`{ label, tabs: [{ id, label, panel, hasContent?, error?, icon?, count? }], defaultTab? }`): hidden panels stay mounted; Save outside. Tabs show filled (`hasContent`) or errored (`error`, a native `invalid` or `aria-invalid` field on its panel); `revealField(form, field?)` shows a field's tab (a fold opens on `REVEAL`) and focuses it (or the first `aria-invalid`), in a frame.
 - `Message` (`{ tone, children }`): `error` `role="alert"`, else `status`; stays mounted empty.
 - `Notice` (`{ tone, icon?, action? }`): a soft alert, its icon (or `icon`) and role (`role` overrides; `"none"` in a live region); `action`: `to` or `onAction`. `ref`: `useLostFocus(gone)`.
 - `EmptyState`: optional action; `icon`, `accent`: circle.
 - `toast({ message, action?, secondAction?, undo?, timeout?, nudge? })` → id, `dismissToast(id)`: newest 3 (1 `nudge`, small, alone); actions run once; 10 s, Undo 20 s (`null` stays), hover holds; `secondAction` ghost. Phones: room at the end (`--toast-height`).
 - `Loading` (`{ label, lines? }`): a spinner; with `lines`, a `Skeleton`.
 - `PageLoading` (`{ message, back?, onRetry?, startup? }`): `LoadingMark`, slow at 10 s.
-- `Badge` (`{ tone, icon? }`): one size, soft (`badgeClass`; dark `neutral`: `--color-neutral-soft`); `neutral`, `primary`, `success`, `warning`, `danger`, `info`. **Status tones** (`STATUS_TONE`): current, now `primary`; past, stopped `neutral`; overdue `danger`; due soon `warning`; done `success`.
+- `Badge` (`{ tone, icon? }`): one size, soft (`badgeClass`; dark `neutral`: `--color-neutral-soft`). **Status tones** (`STATUS_TONE`): current, now `primary`; past, stopped `neutral`; overdue `danger`; due soon `warning`; done `success`.
 - `SearchFilterBar`: search (`?q=`, `textFilter.ts`), Filter (the sheet), chips. It refills only when `?q=` changes; search-string changes use `useLatestSearch()`.
 
 ## Page, headings and tokens (`/app` only; marketing, print, `/admin` keep theirs)
@@ -53,9 +53,9 @@ Rules, tests: [components](components.md).
 - `Page` is a page's one `main` (`max-w-2xl`; `width="wide"` `max-w-4xl`). All `/app` pages but print, error, first sync.
 - **Section pages open with a `PageHeader`.**
 - **Heading scale** (`ui/styles.ts`): `TITLE_PAGE`, `TITLE_DAY` (days, Todos' sections), `TITLE_SECTION` (sections, cards), `TITLE_SUB`.
-- **Tokens:** `text-muted`, `text-faint` (`app.css`); text on solid `primary` is white in dark. `LINK` (`link text-primary-ink`); text and icons take `text-<tone>-ink`, never `text-<tone>`. `ui/styles.ts`: `ICON_SM`/`ICON`/`ICON_LG`, `COUNT_BADGE`, `CHOICE_BUTTON`, `CHOICE_TILE`. `no-stepper`: no arrows.
+- **Tokens:** `text-muted`, `text-faint` (`app.css`); text on solid `primary` is white in dark. `LINK` (`link text-primary-ink`); text and icons take `text-<tone>-ink`, never `text-<tone>`. `ui/styles.ts`: `ICON_SM`/`ICON`/`ICON_LG`, `COUNT_BADGE`, `CHOICE_BUTTON`, `CHOICE_TILE`.
 
 ## Bands
 
-- `Page bands` is a `main[data-bands]`, no column; every child a `Section`: a full-width band, alternating `base-200`/`base-100`, `base-300` rules between, an inner `max-w-2xl` column. A `Section`: `title` (`h2`), `id` (`data-section`), `actions`, `description`.
+- `Page bands`: a `main[data-bands]` of `Section`s, full-width bands alternating `base-200`/`base-100`, ruled, each a `max-w-2xl` column. A `Section`: `title` (`h2`), `id` (`data-section`), `anchor` (an id below the top bar), `actions`, `description`.
 - **Banded:** medication, provider, care period, to-do, profile. The first band holds `BackLink` and `DetailHeader`; **each part component is the `Section` itself**, never wrapped, with its role checks and hooks. No cards in it. Parts shared with unbanded pages take `band` (`LinkedTodos`, `AllergiesRegion`). Tests read bands with `test/bands.ts`.

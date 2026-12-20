@@ -181,7 +181,7 @@ describe("profile bands", () => {
     "[data-edit-sheet=contact]",
     "[data-add-plan]",
     "[data-edit-sheet=emergency]",
-    "[data-edit-allergies]",
+    "[data-add-allergy]",
     "[data-add-condition]",
     "[data-add-document]",
   ];

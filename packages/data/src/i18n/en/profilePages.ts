@@ -1,6 +1,6 @@
 import { defineNamespace } from "../namespace";
 
-// The profile pages: the page, its sections, its edit sheets and the allergies sheet.
+// The profile pages: the page, its sections, its edit sheets and the allergies' sheets.
 export const profilePages = defineNamespace("profilePages", {
   title: "Profile",
   noRecipient: "This care group has no care recipient yet.",
@@ -100,13 +100,12 @@ export const profilePages = defineNamespace("profilePages", {
     phone: "Phone",
   },
   allergies: {
-    title: "Allergies",
-    titleFor: "{{name}}'s allergies",
     add: "Add an allergy",
+    addFor: "Add an allergy for {{name}}",
     edit: "Edit {{substance}}",
-    remove: "Remove {{substance}}",
-    clear: "Clear",
-    notRecorded: "Nothing recorded yet. Add an allergy below, or:",
+    editFallback: "Edit allergy",
+    remove: "Remove allergy",
+    gone: "This allergy was deleted.",
     addAction: "Add allergy",
     allergicTo: "Allergic to",
     allergicToExample: "e.g. Penicillin",

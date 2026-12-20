@@ -6,6 +6,9 @@ export type ProfileSheet = (typeof PROFILE_SHEETS)[number];
 const isProfileSheet = (sheet: unknown): sheet is ProfileSheet =>
   (PROFILE_SHEETS as readonly unknown[]).includes(sheet);
 
+/** The profile's bands a link can land on: their HTML ids. */
+export const PROFILE_ANCHORS = { allergies: "allergies" } as const;
+
 export const profileUrls = {
   /**
    * The care recipient's profile (not a group section), or one of its edit
@@ -20,8 +23,13 @@ export const profileUrls = {
   /** One insurance plan's sheet over the profile: change or remove it (writers). */
   insurancePlan: (groupId: string, planId: string) =>
     `${groupHome(groupId)}/profile/insurance/${segment(planId)}`,
-  /** The allergies sheet over the profile: add, edit and remove the recipient's allergies (writers). */
-  profileAllergies: (groupId: string) => `${groupHome(groupId)}/profile/allergies`,
+  /** The profile at its Allergies band, where every member reads them and writers add and open them. */
+  profileAllergies: (groupId: string) => `${groupHome(groupId)}/profile#${PROFILE_ANCHORS.allergies}`,
+  /** The add-an-allergy sheet over the profile (writers). */
+  newAllergy: (groupId: string) => `${groupHome(groupId)}/profile/allergies/new`,
+  /** One allergy's sheet over the profile: change or remove it (writers). */
+  allergy: (groupId: string, allergyId: string) =>
+    `${groupHome(groupId)}/profile/allergies/${segment(allergyId)}`,
   /** The add-a-condition sheet over the profile (conditions). */
   newCondition: (groupId: string) => `${groupHome(groupId)}/profile/conditions/new`,
   /** One condition's sheet over the profile. */

@@ -184,7 +184,7 @@ export type Device = {
   /** The device's database, for reading what a screen wrote. */
   db: SyncDb;
   user: SessionUser;
-  /** The router's current location (pathname + search), after any navigation. */
+  /** The router's current location (pathname + search, and a `#…` when it has one), after any navigation. */
   location: () => string;
   /** The history state of the router's current location, after any navigation. */
   locationState: () => unknown;
@@ -274,7 +274,7 @@ let currentState: unknown = null;
 function LocationProbe() {
   const location = useLocation();
   useLayoutEffect(() => {
-    currentLocation = location.pathname + location.search;
+    currentLocation = location.pathname + location.search + location.hash;
     currentState = location.state as unknown;
   }, [location]);
   return null;
