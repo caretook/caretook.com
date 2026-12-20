@@ -7,13 +7,13 @@
 # Its header's magnifier is component tests (search/search.browser.test.tsx).
 apps/web/app/routes/app/layout/route.tsx sign-in session-end
 apps/web/app/routes/app/layout/UserMenu.tsx app-shell
-# Sign out's "changes haven't reached the server" dialog is component tests (layout/signOut.browser.test.tsx).
-apps/web/app/routes/app/layout/useSignOut.ts session-end
 apps/web/app/routes/app/layout/          -
 apps/web/app/routes/app/home/            first-sync
 apps/web/app/components/shell/           first-sync
 # The demo build's notice: component tests beside it.
 apps/web/app/components/shell/DemoNotice.tsx -
+# Sign out's "changes haven't reached the server" dialog is component tests (layout/signOut.browser.test.tsx).
+apps/web/app/components/shell/useSignOut.tsx session-end
 # How to install the app: component tests (setup's and welcome's browser tests).
 apps/web/app/components/install/         -
 # The problem report sheet: component tests beside it.
