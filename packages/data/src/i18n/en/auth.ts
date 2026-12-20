@@ -174,7 +174,8 @@ export const auth = defineNamespace("auth", {
     passwordsDiffer: "The two passwords don't match.",
     passwordTooShort: "Use at least 12 characters.",
     passwordBreached: "This password has appeared in a data breach. Choose a different one.",
-    verifySent: "If {{email}} still needs confirming, we've sent it a new link. It works for an hour. If it doesn't come, check your spam folder.",
+    verifySent:
+      "If {{email}} still needs confirming, we've sent it a new link. It works for an hour. If it doesn't come, check your spam folder.",
     verifyExpired: "This link has expired or was already used. Send yourself a new one.",
     emailChangeApproved:
       "You've approved the change. We've sent a link to your new address: open it to finish. It works for an hour. If it doesn't come, check your spam folder.",
