@@ -10,6 +10,7 @@ import { firstUnfinishedStep, setsUpGroup, setupOpened, setupRedirectStep } from
 import { cachedSettings, loadSettings, settingsKnown } from "~/lib/app-shell/me";
 import { onSetupPage } from "~/lib/app-shell/setupNudges";
 import { inSetupWindow } from "~/lib/app-shell/setupWindow";
+import { onDemo } from "~/lib/marketing/noindex";
 
 // A member's first open of a group: its setup pages for the person who sets
 // it up (B-670), the welcome page for anyone else who joined within the
@@ -27,6 +28,8 @@ import { inSetupWindow } from "~/lib/app-shell/setupWindow";
 // new device's first answer, at most `NETWORK_ANSWER_MS`; offline it gives up
 // at once and opens the page as asked). Unknown settings never redirect
 // (`settingsKnown`: the server's copy is in the cache).
+//
+// Never on the demo: a visitor chooses a group and sees its timeline (B-3038).
 
 /**
  * The groups this page has already redirected for, per user: when storage
@@ -53,6 +56,7 @@ export const setupRedirect = async ({
   db: SyncDb;
   group: GroupContext;
 }): Promise<string | null> => {
+  if (onDemo()) return null;
   const { id: groupId, userId, role } = group;
   const key = `${userId}:${groupId}`;
   if (request.method !== "GET" || !isGroupRoleName(role) || redirected.has(key)) return null;

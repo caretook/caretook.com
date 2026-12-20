@@ -309,6 +309,8 @@ describe("required fields (B-801)", () => {
     await userEvent.click(page.getByRole("button", { name: "Add condition" }));
     await expect.poll(() => nameInput()?.getAttribute("aria-invalid")).toBe("true");
     await expect.poll(() => document.activeElement).toBe(nameInput());
+    // Drawn refused too, as every other field is (B-3023).
+    expect(nameInput()?.classList.contains("input-error")).toBe(true);
 
     await userEvent.fill(await found(nameInput), "Asthma");
     // Leaving the field closes its list.

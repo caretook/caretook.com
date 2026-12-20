@@ -14,6 +14,7 @@ import { safeRedirect } from "~/lib/core/redirect";
 import { RichText } from "~/lib/i18n/RichText";
 import { textOf } from "~/lib/i18n/text";
 import { useText } from "~/lib/i18n/useText";
+import { onDemo } from "~/lib/marketing/noindex";
 import { AuthCard, EmailField, ErrorMessage, StatusMessage } from "../AuthCard";
 import { EmailChangeResult } from "./EmailChangeResult";
 import { checkChange, parseChange } from "./emailChangeLink";
@@ -24,7 +25,8 @@ import { checkChange, parseChange } from "./emailChangeLink";
 //   no session: the page goes on to sign-in's code step. A link whose address
 //   was confirmed already (opened twice, or by a mail scanner first) gets the
 //   same answer and makes no session, so the page asks the server whether
-//   there is one, and without one offers sign-in;
+//   there is one, and without one offers sign-in. On the demo, with a
+//   session it goes straight on to `next` (B-3038);
 // - from sign-in, when the password was right but the address isn't
 //   confirmed yet (`?email=`): Better Auth has just sent a link, and the
 //   page offers to send another;
@@ -66,7 +68,9 @@ export async function clientLoader({ request }: Route.ClientLoaderArgs) {
     if (failure) return { state: "unchecked" as const, next, email: "", failure };
     if (error) return { state: "expired" as const, next, email: "", failure: null };
     if (needsSecondFactor(data)) throw redirect(accountUrls.twoFactor(next));
-    const state = (await hasSession()) ? ("verified" as const) : ("verifiedSignedOut" as const);
+    const signedIn = await hasSession();
+    if (signedIn && onDemo()) throw redirect(next);
+    const state = signedIn ? ("verified" as const) : ("verifiedSignedOut" as const);
     return { state, next, email: "", failure: null };
   }
   return { state: "pending" as const, next, email: params.get("email")?.trim() ?? "", failure: null };

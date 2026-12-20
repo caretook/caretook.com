@@ -76,7 +76,10 @@ beforeEach(() => {
   localStorage.clear();
   forgetSetupRedirects();
 });
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+});
 
 describe("a creator's first open", () => {
   test("goes to the providers step, offline; Later opens the Timeline, and the next open stays there", async () => {
@@ -124,6 +127,15 @@ describe("a creator's first open", () => {
 });
 
 describe("opens on the Timeline", () => {
+  test("on the demo, for the person who'd set the group up (B-3038)", async () => {
+    vi.stubEnv("APP_ENV", "demo");
+    knownSettings();
+    const device = await open(TIMELINE);
+    await expect.element(page.getByText("Timeline page")).toBeVisible();
+    await device.settle();
+    expect(device.location()).toBe(TIMELINE);
+  });
+
   test("once the account has opened the group's setup (on any device)", async () => {
     knownSettings({ groupSetup: { [TEST_GROUP.id]: { opened: true } } });
     const device = await open(TIMELINE);
@@ -239,6 +251,12 @@ describe("an invited member's first open", () => {
     await expect.poll(onWelcome).not.toBeNull();
     await passThrough(device);
     await staysOnTimeline(device);
+  });
+
+  test("on the demo, no welcome first (B-3038)", async () => {
+    vi.stubEnv("APP_ENV", "demo");
+    knownSettings();
+    await staysOnTimeline(await openInvited("owner"));
   });
 
   test("a second open, in a fresh page, isn't redirected", async () => {

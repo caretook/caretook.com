@@ -241,6 +241,10 @@ describe("on the demo", () => {
   it.each<[string, Partial<SetupNudgeInput>]>([
     ["a visitor", CARETAKER],
     ["the setter, every step left", { facts: facts({ connected: false }) }],
+    [
+      "the setter, who is never sent to the setup pages",
+      { settings: { groupSetup: {}, setupDismissed: [] } },
+    ],
     ["an admin", { ...CARETAKER, role: "admin" }],
   ])("%s gets entry as they join, and no other after it", (_, over) => {
     const now = { ...over, demo: true, joinedAt: daysAgo(0) };

@@ -45,9 +45,11 @@ export function commandUrl(
   return appUrls.timeline(groupId, setDay(`?${kept}`, command.day));
 }
 
-/** Whether a command opens in a new tab here: the native app has no tabs, so it opens in place. */
-export const inNewTab = (command: QuickEntryCommand) =>
-  command.newTab && import.meta.env.BUILD_TARGET !== "native";
+/** Whether this build has tabs: the native app has none, so it opens everything in place. */
+export const hasTabs = () => import.meta.env.BUILD_TARGET !== "native";
+
+/** Whether a command opens in a new tab here. */
+export const inNewTab = (command: QuickEntryCommand) => command.newTab && hasTabs();
 
 /**
  * Run a command: open its URL in a new tab when it asks for one (and the
