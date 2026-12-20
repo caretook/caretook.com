@@ -1,4 +1,5 @@
 import { tagKey } from "@caretook/data/schema";
+import { formString } from "../core/form";
 
 // The tags picked on a form for a record that doesn't exist yet: held in the
 // form, posted in one field, and written only once the record has saved
@@ -20,8 +21,8 @@ const isHeldTag = (value: unknown): value is HeldTag =>
 
 /** The posted tags; text that isn't a list of them reads as none, and is logged. */
 export const heldTagsFromForm = (form: FormData): HeldTag[] => {
-  const text = form.get(HELD_TAGS_FIELD);
-  if (typeof text !== "string" || !text) return [];
+  const text = formString(form, HELD_TAGS_FIELD);
+  if (!text) return [];
   try {
     const parsed: unknown = JSON.parse(text);
     if (Array.isArray(parsed) && parsed.every(isHeldTag)) return parsed;
