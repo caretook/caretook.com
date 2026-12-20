@@ -43,8 +43,7 @@ export const setup = defineNamespace("setup", {
   // The profile's two sections: Allergies (its lines are the medications' and the profile's) and Conditions.
   allergies: {
     title: "Allergies",
-    edit: "Edit<hidden> allergies</hidden>",
-    add: "Add<hidden> allergies</hidden>",
+    add: "Add<hidden> an allergy</hidden>",
     clear: "Clear<hidden> No known allergies</hidden>",
   },
   conditions: {

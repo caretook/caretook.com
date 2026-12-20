@@ -8,6 +8,8 @@ type SectionProps = Omit<ComponentPropsWithoutRef<"section">, "title" | "id"> & 
   title?: string;
   /** The `data-section` hook. */
   id?: string;
+  /** The HTML id a link can land on (`#…`); the band then stops clear of the top bar. */
+  anchor?: string;
   /** Beside the heading, at the end (an Add link, a small button). */
   actions?: ReactNode;
   /** One quiet line under the heading. */
@@ -27,6 +29,7 @@ type SectionProps = Omit<ComponentPropsWithoutRef<"section">, "title" | "id"> & 
 export function Section({
   title,
   id,
+  anchor,
   actions,
   description,
   className = "",
@@ -53,9 +56,10 @@ export function Section({
     <Tag
       aria-labelledby={title ? headingId : undefined}
       data-section={id}
+      id={anchor}
       {...rest}
       data-band=""
-      className={`border-base-300 odd:bg-base-200 even:bg-base-100 py-6 not-first:border-t ${className}`.trim()}
+      className={`border-base-300 odd:bg-base-200 even:bg-base-100 py-6 not-first:border-t ${anchor ? "scroll-mt-(--app-header-h)" : ""} ${className}`.trim()}
     >
       <div className="mx-auto max-w-2xl space-y-2 px-4">
         {heading}

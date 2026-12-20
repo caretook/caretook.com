@@ -15,6 +15,8 @@ export type MenuItem = {
   /** `danger` for destructive choices (Delete). */
   tone?: "danger";
   isDisabled?: boolean;
+  /** Greyed, but it can be chosen (a member who needs a phone number first). */
+  muted?: boolean;
   /** Called when chosen. Ignored for items in a selection section (use its `onChange`). */
   onAction?: () => void;
   /** A link: an app path, navigated client-side (new tab with a modifier key). */

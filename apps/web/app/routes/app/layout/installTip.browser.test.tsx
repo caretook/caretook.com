@@ -35,7 +35,7 @@ const KNOWN = `${CACHE}:known`;
 const DISMISSED = `${CACHE}:install-tip`;
 
 const PROFILE = appUrls.profile(TEST_GROUP.id);
-const SHEET = appUrls.profileAllergies(TEST_GROUP.id);
+const SHEET = appUrls.newAllergy(TEST_GROUP.id);
 const MEDICATIONS = appUrls.medicationSchedule(TEST_GROUP.id);
 const TIMELINE_SHEET = appUrls.newSheet(TEST_GROUP.id, "symptom");
 
