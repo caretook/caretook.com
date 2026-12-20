@@ -8,6 +8,7 @@ import { useState } from "react";
 import { useFetcher } from "react-router";
 import { EASY_TILE_COUNT } from "@caretook/data/schema";
 import { Detail, Details, SaveRow, SettingsCard } from "~/components/settings";
+import { HelpPageLink } from "~/components/shell";
 import { ChoiceGroup, Field } from "~/components/ui";
 import { FIXED_TILES, recipientWords, TILE_CHOICES, tileKey, tileLabel } from "~/lib/assistant/easyTiles";
 import { useEasySetup } from "~/lib/assistant/easyMode.sync";
@@ -48,6 +49,7 @@ export function EasyTilesCard({
   return (
     <SettingsCard id="easy-tiles" title={t("details.easy.title")}>
       <p className="text-muted text-sm">{t("details.easy.about")}</p>
+      <HelpPageLink page="easyMode" />
       {editable ? (
         // Keyed on the saved choice: a synced change resets the form.
         <EasyTilesForm key={JSON.stringify(setting)} userId={userId} setting={setting} words={words} />

@@ -655,13 +655,16 @@ describe("check-body.sh", () => {
 
 describe("check-body.sh takes the help site's .mdx pages as Markdown (B-2181)", () => {
   const PAGE = "apps/docs/src/content/docs/start/welcome.mdx";
+  const GUARD = "scripts/build/planRefs.test.mjs";
+  const HELP_TESTS =
+    "apps/docs/src/lib/links.test.mjs apps/web/app/lib/app-shell/helpPages.test.ts apps/web/app/lib/app-shell/helpWords.test.ts";
   beforeAll(() => {
     mkdirSync(join(root, "apps/docs/src/content/docs/start"), { recursive: true });
     writeFileSync(join(root, PAGE), "");
   });
   afterAll(() => rmSync(join(root, "apps"), { recursive: true, force: true }));
 
-  it("a diff of apps/docs pages, Markdown beside them or not, runs Prettier on them, the guards, the lint and the docs budget", () => {
+  it("a diff of apps/docs pages, Markdown beside them or not, runs Prettier on them, the guards, the tests that read the pages, the lint and the docs budget (B-2877)", () => {
     for (const mode of ["slice", "quick"]) {
       const r = body([mode, "base"], "", {
         STUB_DIFF: `${PAGE},apps/docs/src/content/docs/start/gone.mdx,docs/x.md`,
@@ -669,10 +672,17 @@ describe("check-body.sh takes the help site's .mdx pages as Markdown (B-2181)", 
       expect(r.status).toBe(0);
       expect(r.ran).toEqual([
         `exec prettier --write --list-different ${PAGE}`,
-        "exec vitest run --project project:unit scripts/build/planRefs.test.mjs",
+        `exec vitest run --project project:unit --project server:unit --project web:unit ${GUARD} ${HELP_TESTS}`,
         "docs:budget",
       ]);
     }
+  });
+
+  it("a deleted page alone runs the tests that read the pages; a diff of .md files alone doesn't", () => {
+    const gone = body(["slice", "base"], "", { STUB_DIFF: "apps/docs/src/content/docs/start/gone.mdx" });
+    expect(gone.ran.join("\n")).toContain(HELP_TESTS);
+    const prose = body(["slice", "base"], "", { STUB_DIFF: "docs/x.md" });
+    expect(prose.ran).toContain(`exec vitest run --project project:unit ${GUARD}`);
   });
 
   it("an .mdx page beside code, or an .mdx outside apps/docs, runs the whole check", () => {

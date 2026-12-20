@@ -28,7 +28,7 @@
 #   no integration or companion test; the opening line counts those files.
 #   One whose diff is only Markdown (the help site's .mdx pages included) runs Prettier
 #   on those files, the guard tests that read Markdown by path, the check-areas lint and
-#   the docs budget, no more.
+#   the docs budget, and the tests that read the help pages when it holds one; no more.
 #   One whose diff, past its Markdown, is only under scripts/ runs, of the unit
 #   tests, only project:unit's and those importing a change (scripts_only below).
 #   One whose related integration tests are half of them or more says so.
@@ -107,13 +107,20 @@ if [[ $mode != full ]] && bundle_diff; then budget=1; fi
 # (md_guards: a plan's or area doc's name in a code comment); Prettier on those files,
 # the check-areas lint and the docs budget. A diff git can't list isn't. The help
 # site's .mdx pages (md_pattern) count as Markdown: apps/docs builds alone, outside the
-# workspace, and no app or package reads them; its own deploy builds them.
-md_only=0 md_files=() md_guards=(scripts/build/planRefs.test.mjs)
+# workspace, and its own deploy builds them. A diff that holds one, a deleted one too,
+# adds the tests that read the pages (help_guards): their links, the app's words they
+# quote and the addresses the app links to.
+md_only=0 md_files=() md_guards=(scripts/build/planRefs.test.mjs) md_projects=(--project project:unit) md_tests=""
+help_guards=(apps/docs/src/lib/links.test.mjs apps/web/app/lib/app-shell/helpPages.test.ts apps/web/app/lib/app-shell/helpWords.test.ts)
 md_pattern='\.md$|^apps/docs/.+\.mdx$'
 if [[ $mode != full ]] && md_diff=$(git diff --name-only --no-renames "$base" --) &&
   [[ -n $md_diff ]] && ! grep -qvE "$md_pattern" <<< "$md_diff"; then
   md_only=1
   while IFS= read -r f; do [[ ! -f $f ]] || md_files+=("$f"); done <<< "$md_diff"
+  if grep -q '\.mdx$' <<< "$md_diff"; then
+    md_guards+=("${help_guards[@]}") md_tests=", the tests that read the help pages"
+    md_projects+=(--project server:unit --project web:unit)
+  fi
 fi
 also=""
 ((budget == 0)) || also=", then the build budget"
@@ -260,7 +267,7 @@ if [[ $mode != full ]] && ((md_only == 0)) && code_files=$(git diff --name-only 
 fi
 if ((md_only)); then
   label=Slice; [[ $mode == slice ]] || label=Quick
-  echo "$label check against ${base:0:7}: the diff changes only Markdown, so Prettier on its ${#md_files[@]} file(s), the guard tests that read Markdown by path, the check-areas lint and the docs budget; no typecheck, lint or other test"
+  echo "$label check against ${base:0:7}: the diff changes only Markdown, so Prettier on its ${#md_files[@]} file(s), the guard tests that read Markdown by path$md_tests, the check-areas lint and the docs budget; no typecheck, lint or other test"
 else case $mode in
   slice) echo "Slice check against ${base:0:7}: typecheck, lint, format, $unit_what, $related_what, its companion tests, and the integration and component tests it adds or edits$also" ;;
   quick) echo "Quick check against ${base:0:7}: typecheck, lint, format, $unit_what, $related_what, its companion tests, and the component tests it adds or edits$also" ;;
@@ -391,7 +398,7 @@ selection=() targets=()
 if ((md_only)); then
   begin format
   ((${#md_files[@]} == 0)) || pnpm exec prettier --write --list-different "${md_files[@]}"
-  projects=(--project project:unit) targets=("${md_guards[@]}")
+  projects=("${md_projects[@]}") targets=("${md_guards[@]}")
   tests unit
   begin lint; node scripts/project/check-areas.mjs lint
   begin docs; pnpm docs:budget

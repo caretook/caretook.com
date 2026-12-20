@@ -8,6 +8,10 @@ import { useText } from "~/lib/i18n/useText";
 const LABELS = {
   invite: "helpPages.invite",
   setup: "helpPages.setup",
+  givingMedications: "helpPages.givingMedications",
+  medTimes: "helpPages.medTimes",
+  messages: "helpPages.messages",
+  easyMode: "helpPages.easyMode",
 } as const;
 
 /**
