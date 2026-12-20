@@ -51,6 +51,7 @@ import { restoreChangeSummaries } from "./changeSummaries";
 import { invalid } from "./invalid";
 import { createIfAbsent } from "./upserted";
 import { resolveRecipient } from "./medicationService";
+import { removeAll } from "./removeAll";
 
 // The care recipient's conditions. Write through here, not
 // the model: content is validated here, and adding a condition clears "No
@@ -457,6 +458,10 @@ export const remove = (ctx: ServiceContext, id: string) =>
     if (isError(visible)) return visible;
     return visible ? rejectError(ctx.authUser) : notFound();
   }, ctx);
+
+/** `remove` for many of a group's conditions at once, in one statement: all of them or none. */
+export const removeMany = (ctx: ServiceContext, groupId: string, ids: readonly string[]) =>
+  withTransaction((tx) => removeAll(recipientConditionModel, { ...ctx, tx }, groupId, ids), ctx);
 
 // ---------------------------------------------------------------------------
 // "No known conditions" (`care_recipient.no_known_conditions_at`)

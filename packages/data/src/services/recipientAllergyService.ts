@@ -22,6 +22,7 @@ import { rejectError } from "../permissions";
 import { invalid } from "./invalid";
 import { createIfAbsent } from "./upserted";
 import { resolveRecipient } from "./medicationService";
+import { removeAll } from "./removeAll";
 
 // The care recipient's allergies. Write through here, not the model: content
 // is validated here, and adding an allergy clears "No known allergies"
@@ -168,6 +169,10 @@ export const remove = (ctx: ServiceContext, id: string) =>
     if (isError(visible)) return visible;
     return visible ? rejectError(ctx.authUser) : notFound();
   }, ctx);
+
+/** `remove` for many of a group's allergies at once, in one statement: all of them or none. */
+export const removeMany = (ctx: ServiceContext, groupId: string, ids: readonly string[]) =>
+  withTransaction((tx) => removeAll(recipientAllergyModel, { ...ctx, tx }, groupId, ids), ctx);
 
 // ---------------------------------------------------------------------------
 // "No known allergies" (`care_recipient.no_known_allergies_at`)

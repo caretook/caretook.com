@@ -37,7 +37,7 @@ A member's assistant reads what they see in **the groups they tick**, writes by 
 - **A trial** (`dryRun`): the same transaction, undone by its own error (`trialRun`). `wouldAdd`, `alreadyThere` (no id on a `repeatInCall`), `refused`, `notImportedYet` (a link or med time may come later; no other fault found; a `notFound` link gets a stand-in id).
 - **`connector_import`:** made by the first call that adds; a key's `import_id` only on a record it added. `importId` joins it (row locked): its importer's, for `CONNECTOR_IMPORT_UNDO_DAYS` (30), up to `_RECORDS_MAX` (1,000 added). A trial gives none.
 - **`useOf`** (`connectorImportUse`): `gone`, `changed` since the import's times, `neededBy` a live record (an unreadable schedule needs every med time) or `free`. New foreign keys to an imported table go in `FOREIGN_KEY_USES`. `contactUsesOf`: free only if its own call saved the details last.
-- **Undo** (`connectorImportUndoService.undo`): a writer's own, any for owners and admins; one transaction, import locked, then `lockForDoses`. Deletes `free` records by their services, naming ones first, and their keys. Work on a medication's or condition's change entry keeps both (`changed`). Contacts: else `managersOnly`. Tools: `tools/imports.ts`.
+- **Undo** (`connectorImportUndoService.undo`): a writer's own, any for owners and admins; one transaction, import locked, then `lockForDoses`. Deletes `free` records (services' `removeMany`), naming ones first, and their keys. Work on a medication's or condition's change entry keeps both (`changed`). Contacts: else `managersOnly`. Tools: `tools/imports.ts`.
 
 ## `/mcp` (`packages/api/src/connectors/`)
 

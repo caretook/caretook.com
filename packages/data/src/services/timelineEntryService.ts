@@ -55,6 +55,7 @@ import {
   getById as getSymptomType,
   lockCatalog as lockSymptomCatalog,
 } from "./symptomTypeService";
+import { removeAll } from "./removeAll";
 import { buildNoteDoc, noteText } from "../domain/live-notes/noteYjs";
 import { canLogEntry } from "../domain/timeline/entryRules";
 import { FUTURE_DATE_MESSAGE, isTooFarAhead, SERVER_FUTURE_SKEW_MS } from "../domain/core/entryTiming";
@@ -405,6 +406,8 @@ export type TimelineListOptions = IncludeDeleted & {
   authorId?: string;
   cursor?: string | null;
   limit?: number;
+  /** Leave `body` as stored (null where the text is a document), for a caller that reads no text. */
+  skipDocumentText?: boolean;
 };
 
 /**
@@ -414,7 +417,7 @@ export type TimelineListOptions = IncludeDeleted & {
  */
 export const list = async (
   ctx: ServiceContext,
-  { groupId, kinds, from, to, authorId, ...opts }: TimelineListOptions,
+  { groupId, kinds, from, to, authorId, skipDocumentText, ...opts }: TimelineListOptions,
 ) => {
   const range = [
     ...(from ? [{ type: "gte" as const, value: from }] : []),
@@ -427,7 +430,7 @@ export const list = async (
     ...(range.length ? { occurredAt: { type: "and", value: range } } : {}),
   };
   const page = await timelineEntryModel.listPage({ ...ctx, ...opts, filter });
-  if (isError(page)) return page;
+  if (isError(page) || skipDocumentText) return page;
   const data = await withDocumentText(ctx, page.data);
   return isError(data) ? data : { ...page, data };
 };
@@ -1304,5 +1307,14 @@ export const remove = (ctx: ServiceContext, id: string) =>
     if (isError(res) && res.code === "baseModel:remove:nothingRemoved") return notFound();
     if (isError(res)) return res;
     const queued = await enqueueCalendarPush(tx, { entryId: id }, "entry");
+    return queued ?? res;
+  }, ctx);
+
+/** `remove` for many of a group's entries at once, in a few statements: all of them or none. */
+export const removeMany = (ctx: ServiceContext, groupId: string, ids: readonly string[]) =>
+  withTransaction(async (tx) => {
+    const res = await removeAll(timelineEntryModel, { ...ctx, tx }, groupId, ids);
+    if (isError(res)) return res;
+    const queued = await enqueueCalendarPush(tx, { entryIds: res.ids }, "entry");
     return queued ?? res;
   }, ctx);

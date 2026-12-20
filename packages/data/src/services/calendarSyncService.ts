@@ -78,6 +78,9 @@ export type SyncTarget =
   | { connectionId: string }
   | { entryId: string }
   | { todoId: string }
+  /** Many entries, or many todos, at once. */
+  | { entryIds: readonly string[] }
+  | { todoIds: readonly string[] }
   /** One member's connection in a group (their consent changed). */
   | { memberId: string; inGroup: string }
   /** Every live connection a member has, in any group (their language changed). */
@@ -103,13 +106,16 @@ const enqueueStatement = (target: SyncTarget, reason: CalendarSyncReason) => {
   if ("groupId" in target)
     return sql`${insert("group_id")} SELECT ${target.groupId}::uuid, ${audit}
       WHERE ${liveConnectionIn(sql`${target.groupId}::uuid`)} ON CONFLICT DO NOTHING`;
-  if ("entryId" in target)
+  if ("entryId" in target || "entryIds" in target) {
+    const ids = "entryId" in target ? [target.entryId] : [...target.entryIds];
     // Only appointments reach a calendar (a note never does).
     return sql`${insert("group_id")} SELECT ${timelineEntrySchema.groupId}, ${audit} FROM ${timelineEntrySchema}
-      WHERE ${timelineEntrySchema.id} = ${target.entryId} AND ${timelineEntrySchema.kind} = 'event'
+      WHERE ${timelineEntrySchema.id} = ANY(${sql.param(ids)}::uuid[]) AND ${timelineEntrySchema.kind} = 'event'
       AND ${liveConnectionIn(timelineEntrySchema.groupId)} ON CONFLICT DO NOTHING`;
+  }
+  const ids = "todoId" in target ? [target.todoId] : [...target.todoIds];
   return sql`${insert("group_id")} SELECT ${todoSchema.groupId}, ${audit} FROM ${todoSchema}
-    WHERE ${todoSchema.id} = ${target.todoId} AND ${liveConnectionIn(todoSchema.groupId)} ON CONFLICT DO NOTHING`;
+    WHERE ${todoSchema.id} = ANY(${sql.param(ids)}::uuid[]) AND ${liveConnectionIn(todoSchema.groupId)} ON CONFLICT DO NOTHING`;
 };
 
 /**
