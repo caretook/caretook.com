@@ -66,10 +66,12 @@ export const accessCode = {
 
   /**
    * Create an account and its care group from a code, in one transaction.
-   * The account isn't verified yet: the client asks for the confirmation
-   * email and sends the person to /verify-email. An address that already
-   * has an account gets the same answer (and an email instead), so the
-   * answer is only the address, never the new group's id. `forNobody`: the
+   * `verified: false`: the client asks for the confirmation email and sends
+   * the person to /verify-email. An address that already has an account gets
+   * that answer too (and an email instead), so the answer is only the address
+   * and whether it's verified, never the new group's id. `verified: true`
+   * only for a waitlist invite's code and the address it was emailed to
+   * (B-3103): the client signs straight in. `forNobody`: the
    * page was shown to nobody signed in, so it's refused under any session (an
    * input: the procedure can't see the call's header). Without it, no session
    * is looked up.
@@ -88,7 +90,7 @@ export const accessCode = {
     )
     .handler(async ({ context, input }) => {
       if (input.forNobody && (await optionalAuthUser(context))) throw new ORPCError("UNAUTHORIZED");
-      unwrap(
+      const user = unwrap(
         await signUpWithTicket(
           {
             ticket: { kind: "accessCode", code: input.code, group: input.group, legal: input.legal },
@@ -100,7 +102,7 @@ export const accessCode = {
           { clientIp: context.clientIp },
         ),
       );
-      return { email: normalizeInviteEmail(input.email) };
+      return { email: normalizeInviteEmail(input.email), verified: user.emailVerified };
     }),
 };
 

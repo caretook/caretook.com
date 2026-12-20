@@ -162,7 +162,7 @@ describe("sign-up switches", () => {
 
     await admin.api.admin.settings.set({ key: "signup.accessCodes", value: true, reason: "Resume" });
     expect(await anonymous.accessCode.preview({ code: code.code })).toMatchObject({ state: "usable" });
-    expect(await signUp(code.code, email)).toEqual({ email });
+    expect(await signUp(code.code, email)).toEqual({ email, verified: false });
   });
 
   it("refuses new invite links while links are off, and says so on an existing link", async () => {
