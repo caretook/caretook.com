@@ -89,8 +89,8 @@ const tagged = () => [
 ];
 
 describe("the list", () => {
-  test("current medications first by name, then the completed and discontinued ones; each row's form, dose, schedule and reason, how a stopped one ended, and its type's badge (none when unset)", async () => {
-    await open();
+  test("current medications first by name, then the completed and discontinued ones; each row's form, dose, schedule and reason, how a stopped one ended, and its type's badge (none when unset); a medication stopped on another device moves below the current ones; Clear all resets the filters and keeps the search text", async () => {
+    const device = await open();
     await expect.poll(() => listNames(CURRENT)).toEqual(SEEDED_CURRENT);
     await expect.poll(() => listNames(STOPPED)).toEqual(SEEDED_STOPPED);
     expect(rowText("Metformin", "summary")).toBe(`${FORM_LABELS.tablet} · 1 tablet · Morning and Evening`);
@@ -132,6 +132,31 @@ describe("the list", () => {
     expect(badge("Lisinopril")).toEqual(says("prescription"));
     expect(badge("Acetaminophen")).toEqual(says("otc"));
     expect(badge("Oxybutynin")).toBeNull();
+
+    // Another device discontinued it: the row arrives changed.
+    await device.sync({
+      ...LISINOPRIL,
+      row: { ...LISINOPRIL.row, status: "discontinued", stop_reason: "ineffective", stopped_on: dayAgo(0) },
+    });
+    await device.settle();
+    await expect
+      .poll(() => listNames(CURRENT))
+      .toEqual(SEEDED_CURRENT.filter((n) => !n.startsWith("Lisinopril")));
+    await expect.poll(() => listNames(STOPPED)).toContain("Lisinopril 10 mg");
+
+    await expect.poll(() => SEARCH()).toBeTruthy();
+    await userEvent.fill(SEARCH(), "acet");
+    await expect.poll(device.location).toBe(`${LIST}?q=acet`);
+    await choose("Current");
+    await choose("Over the counter");
+    await expect.poll(device.location).toBe(`${LIST}?q=acet&status=current&type=otc`);
+    await expect.poll(() => listNames(CURRENT)).toEqual(["Acetaminophen 500 mg"]);
+    await userEvent.click(page.getByRole("button", { name: "Clear all" }));
+    await expect.poll(device.location).toBe(`${LIST}?q=acet`);
+    await expect.poll(() => SEARCH().value).toBe("acet");
+    await expect.element(filterButton()).toHaveAccessibleName("Filter");
+    expect(chips()).toEqual([]);
+    await expect.poll(() => listNames(CURRENT)).toEqual(["Acetaminophen 500 mg"]);
   });
 
   test("search filters as it's typed (by reason too) and goes in the URL; the URL's search opens filtered", async () => {
@@ -276,43 +301,12 @@ describe("the list", () => {
     expect(chips()).toEqual(["Current", "Over the counter"]);
   });
 
-  test("Clear all resets the filters and keeps the search text", async () => {
-    const device = await open();
-    await expect.poll(() => SEARCH()).toBeTruthy();
-    await userEvent.fill(SEARCH(), "acet");
-    await expect.poll(device.location).toBe(`${LIST}?q=acet`);
-    await choose("Current");
-    await choose("Over the counter");
-    await expect.poll(device.location).toBe(`${LIST}?q=acet&status=current&type=otc`);
-    await expect.poll(() => listNames(CURRENT)).toEqual(["Acetaminophen 500 mg"]);
-    await userEvent.click(page.getByRole("button", { name: "Clear all" }));
-    await expect.poll(device.location).toBe(`${LIST}?q=acet`);
-    await expect.poll(() => SEARCH().value).toBe("acet");
-    await expect.element(filterButton()).toHaveAccessibleName("Filter");
-    expect(chips()).toEqual([]);
-    await expect.poll(() => listNames(CURRENT)).toEqual(["Acetaminophen 500 mg"]);
-  });
-
   test("a viewer sees the list with no Add medication; the header is just its title, as a writer's is", async () => {
     await open({ role: "viewer" });
     await expect.poll(() => listNames(CURRENT)).toEqual(SEEDED_CURRENT);
     expect(pageHeader()).toMatchObject({ namesRecipient: false, viewerNote: false });
     expect(pageHeader().h1).toBeTruthy();
     expect(document.querySelector<HTMLElement>("main [data-add-medication]")).toBeNull();
-  });
-
-  test("a medication stopped on another device moves below the current ones", async () => {
-    const device = await open();
-    // Another device discontinued it: the row arrives changed.
-    await device.sync({
-      ...LISINOPRIL,
-      row: { ...LISINOPRIL.row, status: "discontinued", stop_reason: "ineffective", stopped_on: dayAgo(0) },
-    });
-    await device.settle();
-    await expect
-      .poll(() => listNames(CURRENT))
-      .toEqual(SEEDED_CURRENT.filter((n) => !n.startsWith("Lisinopril")));
-    await expect.poll(() => listNames(STOPPED)).toContain("Lisinopril 10 mg");
   });
 });
 
@@ -377,7 +371,7 @@ describe("an interval medication", () => {
   const log = () =>
     document.querySelector<HTMLElement>(`main li[data-medication-id="${MORPHINE.id}"] [data-log-dose]`);
 
-  test("its row says its interval and has the scheduled Log, which opens the Dose sheet on it", async () => {
+  test("its row says its interval and has the scheduled Log, which opens the Dose sheet on it; in a narrow row, its summary never wraps between an amount's number and unit", async () => {
     const device = await open({ fixtures: [...world(), MORPHINE] });
     await expect
       .poll(() => rowText("Morphine", "summary"))
@@ -385,10 +379,9 @@ describe("an interval medication", () => {
     await userEvent.click(await found(log));
     await expect.element(page.getByRole("dialog", { name: "Log a dose" })).toBeVisible();
     expect(device.location()).toBe(appUrls.medicationListDose(GROUP, MORPHINE.id));
-  });
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(() => !document.querySelector('[role="dialog"]') && device.location()).toBe(LIST);
 
-  test("in a narrow row, its summary never wraps between an amount's number and unit", async () => {
-    await open({ fixtures: [...world(), MORPHINE] });
     const row = await found(() =>
       document.querySelector<HTMLElement>(`main li[data-medication-id="${MORPHINE.id}"]`),
     );

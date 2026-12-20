@@ -216,7 +216,7 @@ describe("a schedule by passes", () => {
 });
 
 describe("a refused slot (B-694)", () => {
-  test("an amount past its limit, saved from another tab, opens the first tab at that amount", async () => {
+  test("saved from another tab, it opens the first tab at what was refused: an amount past its limit, then the first hour of one time listed twice", async () => {
     const device = await open(LIST);
     await openAddMedication();
     await userEvent.fill(await found(() => field("name")), "Propranolol");
@@ -236,13 +236,8 @@ describe("a refused slot (B-694)", () => {
     await expect.poll(() => document.activeElement).toBe(passAmount(MORNING.id));
     expect(errorOf(`passAmount:${MORNING.id}`)).toBeTruthy();
     expect(await device.query("SELECT id FROM medication WHERE name = 'Propranolol'")).toEqual([]);
-  });
 
-  test("one time listed twice, saved from another tab, opens the first tab at the first time's hour", async () => {
-    const device = await open(LIST);
-    await openAddMedication();
-    await userEvent.fill(await found(() => field("name")), "Propranolol");
-    await userEvent.click(await scheduleType("scheduled"));
+    await userEvent.click(passBox(MORNING.id));
     for (const index of [0, 1]) {
       await userEvent.click(await found(() => FORM()?.querySelector("[data-add-time]")));
       await expect.poll(() => times().length).toBe(index + 1);

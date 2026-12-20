@@ -168,7 +168,7 @@ describe("with the other filters", () => {
 });
 
 describe("the sheet, the chip and the tabs", () => {
-  test("a choice goes in the URL with its chip, counted; the chip drops it alone, Clear all every one", async () => {
+  test("a choice goes in the URL with its chip, counted; the chip drops it alone, Clear all every one; it stays on to Past, which ignores it, and back; and to Todos and back", async () => {
     const device = await open("?kind=event");
     await choose(todoWho.unassigned);
     await expect.poll(() => chips()).toEqual(["Events", todoWho.unassigned]);
@@ -184,10 +184,8 @@ describe("the sheet, the chip and the tabs", () => {
     await expect.poll(() => device.location()).toBe(PLANNER_URL);
     await shows(ALL_EVENTS, TODOS);
     expect(chips()).toEqual([]);
-  });
 
-  test("it stays on to Past, which ignores it, and back; and to Todos and back", async () => {
-    const device = await open("?who=mine");
+    await choose(todoWho.mine);
     await shows(MY_EVENTS, [MINE, MOVE, BOXES]);
     await goTo("Past");
     await expect.poll(() => device.location()).toBe(`${PAST_URL}?who=mine`);
