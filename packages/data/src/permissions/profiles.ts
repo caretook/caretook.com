@@ -62,7 +62,14 @@ export const PROFILES_PERMISSIONS = {
   // replicated. Groups see only what's shared, through member_contact_share.
   userContactSchema: {
     ownerField: "userId",
-    create: { ...NO_ACCESS, admin: ["owned"], support: ["owned"], member: ["owned"], system: ["all"] },
+    create: {
+      ...NO_ACCESS,
+      admin: ["owned"],
+      support: ["owned"],
+      member: ["owned"],
+      system: ["all"],
+      fields: { shownToGroupsAt: SYSTEM_ONLY },
+    },
     read: { ...NO_ACCESS, admin: ["owned"], support: ["owned"], member: ["owned"], system: ["all"] },
     list: { ...NO_ACCESS, admin: ["owned"], support: ["owned"], member: ["owned"], system: ["all"] },
     update: {
@@ -71,12 +78,23 @@ export const PROFILES_PERMISSIONS = {
       support: ["owned"],
       member: ["owned"],
       system: ["all"],
-      fields: { userId: SYSTEM_ONLY },
+      fields: { userId: SYSTEM_ONLY, shownToGroupsAt: SYSTEM_ONLY },
     },
     delete: { ...NO_ACCESS, admin: ["owned"], support: ["owned"], member: ["owned"], system: ["all"] },
   },
 
-  // What each member shares with a group: read by the group, written only
+  // A member's unanswered notices that a group detail differs from their
+  // account's: read and written only by memberSharingService, for the member.
+  memberContactNoticeSchema: {
+    groupField: "groupId",
+    read: SYSTEM_ONLY_ENTRY,
+    list: SYSTEM_ONLY_ENTRY,
+    create: SYSTEM_ONLY_ENTRY,
+    update: SYSTEM_ONLY_ENTRY,
+    delete: SYSTEM_ONLY_ENTRY,
+  },
+
+  // What a group sees of each member's contact details: read by the group, written only
   // by the services that keep it in step (userContactService,
   // memberSharingService), as the system.
   memberContactShareSchema: {

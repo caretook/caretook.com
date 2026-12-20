@@ -1,9 +1,4 @@
-import {
-  careGroupService,
-  careRecipientDetailsService,
-  memberSharingService,
-  userContactService,
-} from "@caretook/data";
+import { careGroupService, careRecipientDetailsService, userContactService } from "@caretook/data";
 import { describe, expect, it } from "vitest";
 // The app's own builders (pure, no React): the link must be the path the app routes.
 import { appUrls } from "../../../../apps/web/app/lib/app-shell/appUrls";
@@ -45,8 +40,7 @@ const world = async () => {
     [owner, "555-0111"],
     [caretaker, "555-0122"],
   ] as const) {
-    ok(await userContactService.update(who.ctx, { phones: [{ label: "Cell", number }] }));
-    ok(await memberSharingService.update(who.ctx, group.id, { sharedFields: ["phones"] }));
+    ok(await userContactService.update(who.ctx, { phones: [{ label: "Cell", number }], agreed: true }));
   }
   const contacts = ok(
     await careRecipientDetailsService.updateOutsideContacts(owner.ctx, group.id, [

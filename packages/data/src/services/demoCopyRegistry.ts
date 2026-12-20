@@ -302,6 +302,7 @@ export const DEMO_COPY_REGISTRY: Readonly<Record<string, CopyRule>> = {
     candidates: link(medicationConditionId, "medication_id", "condition_id"),
   },
   medication_pass: copy(moved(["deleted_at"], { json: { timing: ["startsAt"] } })),
+  member_contact_notice: skip("unanswered notices of the template's members"),
   member_contact_share: copy(),
   note_document: {
     how: "derive",

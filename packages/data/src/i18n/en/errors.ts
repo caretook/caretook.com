@@ -203,10 +203,14 @@ export const errors = defineNamespace("errors", {
     emergencyContactService: {
       invalid: "Check the emergency contacts and try again",
       notAllowed: "Only owners and admins can change emergency contacts",
-      noPhone: "Only members who share a phone number with the group can be emergency contacts",
+      noPhone: "Only members with a phone number in the group can be emergency contacts",
     },
     userContactService: { invalid: "Check the form and try again" },
-    memberSharingService: { invalid: "Check the form and try again", notFound: "Care group not found" },
+    memberSharingService: {
+      invalid: "Check the form and try again",
+      notFound: "Care group not found",
+      notAllowed: "Only owners and admins can change another member's details",
+    },
     recipientAllergyService: {
       invalid: "The allergy is invalid",
       notFound: "Allergy not found",

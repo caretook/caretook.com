@@ -77,10 +77,12 @@ export type MemberDetailRow = Filled<
     /** When the membership was made; null until the row's new columns have synced. */
     | "created_at"
     | "invited_by"
-    /** How they're related to the recipient, and what they share (`shared_fields`, JSON text). */
+    /** How they're related to the recipient, and the group's own contact details for them (`contact_phones` is JSON text). */
     | "relationship"
-    | "shared_fields"
-    /** The emergency list: their place (null: not on it), whether they're the primary contact (1 or 0), and when they fell off it by unsharing. */
+    | "contact_phones"
+    | "contact_email"
+    | "contact_address"
+    /** The emergency list: their place (null: not on it), whether they're the primary contact (1 or 0), and when they fell off it for want of a phone. */
     | "emergency_rank"
     | "is_primary_contact"
     | "emergency_dropped_at"
@@ -90,7 +92,7 @@ export type MemberDetailRow = Filled<
   DeviceRow<typeof users, "name" | "image"> & {
     /** The inviter's name, while they're still a co-member (their profile syncs only then). */
     invited_by_name: DeviceRow<typeof users>["name"];
-    /** What they share with the group (`member_contact_share`; `phones` is JSON text); null when nothing. */
+    /** Their contact details as the group sees them (`member_contact_share`; `phones` is JSON text); null for none. */
     share_phones: DeviceRow<typeof memberContactShares>["phones"];
     share_email: DeviceRow<typeof memberContactShares>["email"];
     share_address: DeviceRow<typeof memberContactShares>["address"];
@@ -98,7 +100,7 @@ export type MemberDetailRow = Filled<
 
 export const memberDetailsQuery = (groupId: string) => ({
   sql: `SELECT m.user_id, m.role, u.name, u.image, m.created_at, m.invited_by, i.name AS invited_by_name,
-          m.relationship, m.shared_fields, m.emergency_rank, m.is_primary_contact, m.emergency_dropped_at,
+          m.relationship, m.contact_phones, m.contact_email, m.contact_address, m.emergency_rank, m.is_primary_contact, m.emergency_dropped_at,
           s.phones AS share_phones, s.email AS share_email, s.address AS share_address
         FROM care_group_member m
         LEFT JOIN "user" u ON u.id = m.user_id

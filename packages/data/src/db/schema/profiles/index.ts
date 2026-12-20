@@ -5,6 +5,7 @@ export * from "./careRecipientHomeAddress";
 export * from "./conditionChange";
 export * from "./conditionChangeText";
 export * from "./emergencyContacts";
+export * from "./memberContactNotice";
 export * from "./memberContactShare";
 export * from "./recipientAllergy";
 export * from "./recipientCondition";

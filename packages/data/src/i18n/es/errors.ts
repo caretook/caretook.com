@@ -219,13 +219,13 @@ export default {
       emergencyContactService: {
         invalid: "Revisa los contactos de emergencia y vuelve a intentarlo",
         notAllowed: "Solo los propietarios y administradores pueden cambiar los contactos de emergencia",
-        noPhone:
-          "Solo los miembros que comparten un teléfono con el grupo pueden ser contactos de emergencia",
+        noPhone: "Solo los miembros con un teléfono en el grupo pueden ser contactos de emergencia",
       },
       userContactService: { invalid: "Revisa el formulario y vuelve a intentarlo" },
       memberSharingService: {
         invalid: "Revisa el formulario y vuelve a intentarlo",
         notFound: "No encontramos el grupo de cuidado",
+        notAllowed: "Solo los propietarios y administradores pueden cambiar los datos de otro miembro",
       },
       recipientAllergyService: {
         invalid: "La alergia no es válida",
