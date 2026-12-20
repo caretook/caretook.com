@@ -108,6 +108,30 @@ describe("an instance", () => {
   });
 });
 
+describe("a confirmation that we've emailed you a link (B-3058)", () => {
+  // Each names the spam folder, where a first email from us often lands. An invite sent to someone
+  // else isn't one: its reader isn't the one opening the email.
+  const KEYS = [
+    ["auth", "messages.signInSent"],
+    ["auth", "messages.resetSent"],
+    ["auth", "messages.verifySent"],
+    ["auth", "messages.emailChangeApproved"],
+    ["joining", "verify.pending"],
+    ["joining", "verify.pendingNoEmail"],
+    ["accountSettings", "email.asked"],
+  ] as const;
+
+  it.each([["en", ENGLISH] as const, ...Object.entries(TRANSLATIONS)])(
+    "says check spam in %s",
+    (_, namespaces) => {
+      for (const [ns, key] of KEYS) {
+        const text = flat(namespaces.find((n) => n.ns === ns)?.text ?? {})[key];
+        expect(text, `${ns}:${key}`).toMatch(/spam/i);
+      }
+    },
+  );
+});
+
 describe("the invite lifetime in the invite wording", () => {
   // Each says how long an invite works for: the number comes from the caller, never the catalog.
   const KEYS = [

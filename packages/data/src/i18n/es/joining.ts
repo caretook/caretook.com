@@ -169,9 +169,9 @@ export default {
       confirmedSignedOut: "Tu dirección de correo electrónico está confirmada. Inicia sesión para continuar.",
       heading: "Confirma tu correo electrónico",
       pending:
-        "Antes de usar Caretook, confirma tu dirección de correo electrónico. Enviamos un enlace a <strong>{{email}}</strong>: ábrelo en este dispositivo.",
+        "Antes de usar Caretook, confirma tu dirección de correo electrónico. Enviamos un enlace a <strong>{{email}}</strong>: ábrelo en este dispositivo. Si no llega, revisa tu carpeta de spam.",
       pendingNoEmail:
-        "Antes de usar Caretook, confirma tu dirección de correo electrónico. Enviamos un enlace a tu correo: ábrelo en este dispositivo.",
+        "Antes de usar Caretook, confirma tu dirección de correo electrónico. Enviamos un enlace a tu correo: ábrelo en este dispositivo. Si no llega, revisa tu carpeta de spam.",
       sendNew: "Enviar un enlace nuevo",
       changeApprovedHeading: "Cambio aprobado",
       changedHeading: "Correo electrónico cambiado",
