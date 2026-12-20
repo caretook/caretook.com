@@ -295,7 +295,7 @@ test("submitsOnEnter: Enter submits its form with the list open, unless a choice
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        sent.push(String(new FormData(e.currentTarget).get("who")));
+        sent.push(new FormData(e.currentTarget).get("who") as string);
       }}
     >
       <Person onSelect={onSelect} submitsOnEnter control={{ id: "who", name: "who" }} />
