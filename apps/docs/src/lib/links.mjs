@@ -3,11 +3,44 @@
 /** A code fence or a source comment, whichever opens first: neither holds real links or headings. */
 const SKIPPED = /^[ \t]*(`{3,}|~{3,})[\s\S]*?(?:^[ \t]*\1[`~]*[ \t]*$|(?![\s\S]))|\{\/\*[\s\S]*?\*\/\}/gm;
 
-/** A Markdown link or an `href` to this site: an absolute path, or a `#part` of the same page. */
-const LINK = /(?:\]\(\s*<?|href=["'])((?:\/(?!\/)|#)[^\s)>"']*)/g;
+/** A Markdown image: its address is a file, not a page. */
+const IMAGE = /!\[[^\]]*\]\([^)]*\)/g;
 
 /**
- * The anchors Starlight gives a page's headings.
+ * A link's address in each form a page can hold: inline Markdown, a reference's definition, an `href`
+ * (a plain string, in braces or not) and a full help-site address on its own.
+ */
+const LINK = new RegExp(
+  [
+    /\]\(\s*<?(?<inline>[^\s)>]+)/,
+    /^[ \t>]*\[(?!\^)[^\]]+\]:\s*<?(?<reference>[^\s>]+)/,
+    /(?<![\w-])href\s*=\s*(?:\{\s*)?(?<quote>["'`])(?<href>(?:(?!\k<quote>|\$\{).)*)\k<quote>/,
+    /(?<bare>https?:\/\/help\.caretook\.com[^\s)\]>"'`*]*)/,
+  ]
+    .map((form) => form.source)
+    .join("|"),
+  "gm",
+);
+
+const HOST = "help.caretook.com";
+
+/** An address in a "to come" marker: a path where a word starts, not the slash inside "and/or". */
+const MARKED = /(?<=^|[\s(<`"',])\/[^\s)>`"',]*/g;
+const WELL_FORMED = /^(?:\/[a-z0-9-]+)+\/(?:#[^\s#]+)?$/;
+
+/** The versions `DeviceTabs.astro` gives a page that shows it. */
+const DEVICE_ANCHORS = ["iphone", "android"];
+
+/** @param {string} text a page without its frontmatter, comments and code fences */
+function linksOf(text) {
+  return [...text.replace(IMAGE, "").matchAll(LINK)].map(({ groups = {} }) => {
+    const { inline, reference, href, bare } = groups;
+    return inline ?? reference ?? href ?? (bare ?? "").replace(/[.,:;!?]+$/, "");
+  });
+}
+
+/**
+ * The anchors of a page: those Starlight gives its headings, and its device versions'.
  * @param {string} text a page without its frontmatter, comments and code fences
  */
 function anchorsOf(text) {
@@ -23,6 +56,7 @@ function anchorsOf(text) {
     for (let repeat = 1; anchors.has(anchor); repeat++) anchor = `${slug}-${repeat}`;
     anchors.add(anchor);
   }
+  if (/<DeviceTabs\b/.test(text)) for (const version of DEVICE_ANCHORS) anchors.add(version);
   return anchors;
 }
 
@@ -34,8 +68,25 @@ function readPage(source) {
     if (skipped.startsWith("{")) comments.push(skipped.slice(3, -3).trim());
     return "";
   });
-  const links = [...text.matchAll(LINK)].map(([, link = ""]) => link);
-  return { links, comments, anchors: anchorsOf(text) };
+  return { links: linksOf(text), comments, anchors: anchorsOf(text) };
+}
+
+/**
+ * What is wrong with a "to come" marker, if anything.
+ * @param {string} marker the comment's text
+ * @param {Map<string, unknown>} pages by address
+ */
+function markerFaults(marker, pages) {
+  const addresses = [...marker.matchAll(MARKED)].map(([address]) => address.replace(/[.:;]+$/, ""));
+  if (addresses.length === 0)
+    return [`has the marker "${marker}", which names no page: write /folder/page/.`];
+  return addresses.flatMap((address) => {
+    if (!WELL_FORMED.test(address))
+      return [`has the marker "${marker}": ${address} isn't written /folder/page/, closing slash included.`];
+    return pages.has(address.replace(/#.*/, ""))
+      ? [`marks ${address} as to come, but the page exists: turn it into a link.`]
+      : [];
+  });
 }
 
 /**
@@ -50,19 +101,20 @@ export function helpFaults(pages, promised) {
   const faults = [];
   for (const [address, page] of read) {
     for (const link of page.links) {
-      const [path = "", part] = link.split("#");
-      const target = path === "" ? page : read.get(path);
+      const url = URL.parse(link, `https://${HOST}${address}`);
+      if (url?.host !== HOST) continue;
+      const target = read.get(url.pathname);
       if (!target)
         faults.push(`${address} links to ${link}: no page has that address, closing slash included.`);
-      else if (part !== undefined && !target.anchors.has(part))
+      else if (
+        url.hash &&
+        ![...target.anchors].some((anchor) => new URL(`#${anchor}`, url).hash === url.hash)
+      )
         faults.push(`${address} links to ${link}: no heading there makes that anchor.`);
     }
     for (const comment of page.comments) {
-      if (!comment.startsWith("to come:")) continue;
-      for (const [link] of comment.matchAll(/\/[^\s,]*/g)) {
-        if (read.has(link.split("#")[0] ?? ""))
-          faults.push(`${address} marks ${link} as to come, but the page exists: turn it into a link.`);
-      }
+      if (/^to come:/i.test(comment))
+        faults.push(...markerFaults(comment, read).map((fault) => `${address} ${fault}`));
     }
   }
   for (const [address, anchors] of promised) {
