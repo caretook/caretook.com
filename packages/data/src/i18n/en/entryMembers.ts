@@ -86,6 +86,28 @@ export const entryMembers = defineNamespace("entryMembers", {
       stopped: "You stopped taking every visit: {{role}}",
     },
   },
+  // A writer putting someone in a role on a visit of a repeating event.
+  fill: {
+    // Which visits (the choices and the message are need.scope's).
+    scope: "Put {{name}} on which visits?",
+    // Another member has the role on every visit already.
+    held: "{{name}} already has {{role}} on every visit, so that role is for this visit only.",
+    // The toast after putting them on every visit (with Undo).
+    every: {
+      put_one: "{{name}} is on {{count}} visit: {{roles}}",
+      put_other: "{{name}} is on {{count}} visits: {{roles}}",
+      // Some visits were someone else's already: they stay theirs.
+      putHeld_one: "{{name}} is on {{count}} visit: {{roles}}. {{holder}} keeps {{held}}",
+      putHeld_other: "{{name}} is on {{count}} visits: {{roles}}. {{holder}} keeps {{held}}",
+      putHeldOthers_one: "{{name}} is on {{count}} visit: {{roles}}. Others keep {{held}}",
+      putHeldOthers_other: "{{name}} is on {{count}} visits: {{roles}}. Others keep {{held}}",
+      // Who has a role on every visit, beside the role; and a writer stopping it.
+      holds: "{{name}}: every visit",
+      stop: "Stop for every visit",
+      stopLabel: "Stop {{name}} for every visit: {{role}}",
+      stopped: "{{name}} no longer has every visit: {{role}}",
+    },
+  },
   // A role that one person holds (Gave, Measured).
   change: { button: "Change", label: "Change who: {{role}}" },
   reset: { button: "Reset", label: "Reset who: {{role}}" },

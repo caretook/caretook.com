@@ -3,7 +3,7 @@ import type { EntryRole } from "../domain";
 import type { HeldMember } from "../models/careGroupMember/types";
 import type { ServiceContext } from "./types";
 
-import { SYSTEM_USER } from "../constants";
+import { SYSTEM_USER, isWriterRole } from "../constants";
 import { withTransaction } from "../db";
 import { entryMemberId, entryNeedId, seriesRoleId, seriesRoleZSchema } from "../db/schema";
 import { isPastVisit } from "../db/schema/appointments/seriesEdit";
@@ -28,9 +28,9 @@ import { invalid } from "./invalid";
 // or a take and an unmark, decide one at a time. Row ids are derived
 // (`seriesRoleId`), so every write is idempotent.
 //
-// The server never takes a device's word on who holds a role: a standing
-// claim is the actor's own (`takeEveryVisit`), or a writer's copy of one the
-// series it was split from holds (`copyHolder`).
+// A standing claim is the actor's own, or one a writer gives another member
+// (`putOnEveryVisit`). A split's copy of one (`copyHolder`) is checked against
+// the series it was split from, so a stale device can't bring one back.
 
 export const schemaName = appointmentSeriesRoleModel.schemaName;
 
@@ -197,29 +197,38 @@ export const unneedEveryVisit = (ctx: ServiceContext, id: string) =>
   }, ctx);
 
 /**
- * Take a role on every visit of a series, as the actor's own standing claim.
- * Any member, whatever their role. The series is locked first, against other
- * takes and unmarks, then their membership held, then everything that decides
- * is read. The series must need the role, and nobody else hold it (`taken`,
- * naming them); the actor's own (a replay) is returned as it is.
+ * Put a member on a role on every visit of a series, as their standing claim:
+ * the actor themselves (any member, whatever their role), or another member
+ * (writers). The series is locked first, against other takes and unmarks, then
+ * the named member's membership held, then everything that decides is read. The
+ * series must need the role, and nobody else hold it (`taken`, naming them);
+ * one already theirs (a replay) is returned as it is. Someone who isn't in the
+ * group is `notMember`.
  */
-export const takeEveryVisit = (ctx: ServiceContext, input: RoleOn) =>
+export const putOnEveryVisit = (ctx: ServiceContext, input: RoleOn & { userId: string }) =>
   withTransaction(async (tx) => {
     const actor = ctx.authUser?.id.toLowerCase();
     if (!actor) return rejectError(ctx.authUser);
     const { id: given, groupId: inGroup, seriesId: onSeries, role: as } = input;
-    const parsed = parse({ id: given, groupId: inGroup, seriesId: onSeries, role: as, userId: actor });
+    const userId = input.userId.toLowerCase();
+    const parsed = parse({ id: given, groupId: inGroup, seriesId: onSeries, role: as, userId });
     if (isError(parsed)) return parsed;
+    const own = userId === actor;
 
     const series = await lockedSeries(ctx, tx, parsed.groupId, parsed.seriesId);
     if (isError(series)) return series;
+    if (!own) {
+      const actorRole = await careGroupMemberModel.getRole(series.groupId, actor, { tx });
+      if (isError(actorRole)) return actorRole;
+      if (!isWriterRole(actorRole)) return rejectError(ctx.authUser);
+    }
     // Held after the series lock, as a visit's claim holds it after the event's.
-    const held = await careGroupMemberModel.holdCurrentMember(series.groupId, actor, tx);
+    const held = await careGroupMemberModel.holdCurrentMember(series.groupId, userId, tx);
     if (isError(held)) return held;
-    if (!held) return rejectError(ctx.authUser);
+    if (!held) return own ? rejectError(ctx.authUser) : newError({ code: "seriesRoleService:notMember" });
     if (!fits(series, parsed.role)) return newError({ code: "seriesRoleService:wrongRole" });
 
-    const id = seriesRoleId(series.id, parsed.role, actor);
+    const id = seriesRoleId(series.id, parsed.role, userId);
     const existing = await rowOf(tx, id);
     if (isError(existing) || existing) return existing;
     const need = await needed(tx, series.id, parsed.role);
@@ -227,11 +236,9 @@ export const takeEveryVisit = (ctx: ServiceContext, input: RoleOn) =>
     if (!need) return newError({ code: "seriesRoleService:notNeeded" });
     const room = await makeRoom(ctx, tx, series, parsed.role);
     if (isError(room)) return room;
-    return appointmentSeriesRoleModel.holderRow(
-      { id, groupId: series.groupId, seriesId: series.id, role: parsed.role },
-      held,
-      tx,
-    );
+    const row = { id, groupId: series.groupId, seriesId: series.id, role: parsed.role };
+    if (own) return appointmentSeriesRoleModel.holderRow(row, held, tx);
+    return appointmentSeriesRoleModel.create({ ...ctx, tx, data: { ...row, userId: held } });
   }, ctx);
 
 /**

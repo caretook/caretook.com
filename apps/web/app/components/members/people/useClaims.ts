@@ -158,9 +158,13 @@ export function useClaims({
       data: { "data-role-released": role },
     });
   };
+  /** A write that fills the role read as `role` with someone, or its Undo, as one move. */
+  const fillMove = (role: EntryRole) => (claimed: boolean, run: () => Promise<ActionResult>) => {
+    setActed(true);
+    return move(`+${role}`, claimed, () => attempt(run));
+  };
   /** Put `person` (named `name`) in the open role read as `role`, with Undo. */
   const fill = (role: EntryRole, person: Filler, name: string) => {
-    setActed(true);
     return fillWithUndo({
       entryId,
       role,
@@ -168,7 +172,7 @@ export function useClaims({
       ensureStored,
       notSaved: t("add.notSaved"),
       message: t("sheet.needs.filled", { name, role: roleWord(role) }),
-      move: (claimed, run) => move(`+${role}`, claimed, () => attempt(run)),
+      move: fillMove(role),
     });
   };
   return {
@@ -180,6 +184,7 @@ export function useClaims({
     attempt,
     claim: (need: OpenNeed) => void claim(need),
     release: (role: EntryRole) => void release(role),
+    fillMove,
     fill: (role: EntryRole, person: Filler, name: string) => void fill(role, person, name),
   };
 }
