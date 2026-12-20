@@ -31,6 +31,7 @@ const ITEMS: readonly Item[] = ["food", "drink"];
  * What suggests the group's past foods, or drinks (a native `datalist`). A
  * change that makes it one of them fills in the number from last time, and a
  * change that no longer does takes that number back; a typed one is left alone.
+ * Switching Food and Drink looks a What typed here up again.
  *
  * `stored` is the entry or draft being filled in; a new one starts as a food.
  * The form remounts these fields after each save that adds (`key`), so the
@@ -59,16 +60,18 @@ export function NutritionFields({
   const calories = useFoodCalories(food, units);
   const volume = useDrinkAmount(drink?.volume, units);
   const { id: groupId } = useGroup();
-  const titles = useNutritionTitles(groupId)[item];
+  const titles = useNutritionTitles(groupId);
   const listId = useId();
-  const whatChanged = (text: string) => {
-    const past = titleTyped(titles, text);
+  // What as the person last changed it; null while it's as the form opened.
+  const [typed, setTyped] = useState<string | null>(null);
+  const suggestFor = (as: Item, text: string) => {
+    const past = titleTyped(titles[as], text);
     calories.suggest(
-      item === "food" && past?.portion && past.amount !== null
+      as === "food" && past?.portion && past.amount !== null
         ? { kcal: past.amount, portion: past.portion }
         : null,
     );
-    volume.suggest(item === "drink" ? (past?.amount ?? null) : null);
+    volume.suggest(as === "drink" ? (past?.amount ?? null) : null);
   };
 
   return (
@@ -78,7 +81,10 @@ export function NutritionFields({
         label={t("fields.item")}
         options={ITEMS.map((value) => ({ value, label: said(`item.${value}`) }))}
         value={item}
-        onChange={setItem}
+        onChange={(picked) => {
+          setItem(picked);
+          if (typed !== null) suggestFor(picked, typed);
+        }}
         error={issueForIn(words, issues, "details.item")}
       />
       {item === "food" ? (
@@ -115,7 +121,10 @@ export function NutritionFields({
             name="title"
             maxLength={TIMELINE_LIMITS.title}
             defaultValue={storedTitle ?? ""}
-            onChange={(e) => whatChanged(e.currentTarget.value)}
+            onChange={(e) => {
+              setTyped(e.currentTarget.value);
+              suggestFor(item, e.currentTarget.value);
+            }}
             list={listId}
             placeholder={item === "food" ? t("fields.whatFoodHint") : t("fields.whatDrinkHint")}
             autoComplete="off"
@@ -123,7 +132,7 @@ export function NutritionFields({
         )}
       </Field>
       <datalist id={listId}>
-        {titles.map(({ title }) => (
+        {titles[item].map(({ title }) => (
           <option key={title} value={title} />
         ))}
       </datalist>

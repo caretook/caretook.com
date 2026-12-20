@@ -173,10 +173,26 @@ describe("What suggests what the group has logged", () => {
     expect(saved.map((s) => s.volume)).toEqual([240, 240]);
   });
 
-  test("opening an entry fills nothing in", async () => {
+  test("a past drink typed before switching to Drink fills its amount", async () => {
+    await openAdd([drink("Milk", 3, 240), food("Milk", 2, "half", 100)]);
+    await expect.poll(suggestions).toEqual(["Milk"]);
+    await fill("title", "Milk");
+    await pick("Drink");
+    await expect.poll(() => value("volume")).toBe("240");
+    // And back: the food's, once it has a portion.
+    await pick("Food");
+    await pick("Ate half");
+    await expect.poll(() => value("energy")).toBe("100");
+  });
+
+  test("opening an entry fills nothing in, nor does switching its Food and Drink", async () => {
     const PLAIN = food("Soup", 1, "half");
     const device = await openEdit(PLAIN, [PLAIN, food("Soup", 5, "quarter", 80)]);
     await expect.poll(suggestions).toEqual(["Soup"]);
+    await device.settle();
+    expect(value("energy")).toBe("");
+    await pick("Drink");
+    await pick("Food");
     await device.settle();
     expect(value("energy")).toBe("");
   });
