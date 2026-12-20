@@ -124,12 +124,13 @@ export function SeriesEditSheet({
           onChange={(e) => setAllDay(e.target.checked)}
         />
         {!allDay && (
+          // Each at least TimeSelect's w-48 (Spanish "12 p.m." whole): side by side when there's room, else one a line (B-3120).
           <div className="flex flex-wrap gap-2">
             <TimeSelect
               label={event ? t("schedule.starts") : t("series.startsAt")}
               required
               name="startTime"
-              className="min-w-0 flex-1"
+              className="min-w-48 flex-1"
               value={startTime}
               onChange={setStartTime}
             />
@@ -138,7 +139,7 @@ export function SeriesEditSheet({
                 label={t("schedule.ends")}
                 name="endTime"
                 optional
-                className="min-w-0 flex-1"
+                className="min-w-48 flex-1"
                 value={endTime}
                 onChange={setEndTime}
               />
