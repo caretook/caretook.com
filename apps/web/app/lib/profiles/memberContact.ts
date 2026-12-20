@@ -8,7 +8,8 @@ import { SHARED_FIELDS } from "@caretook/data/domain";
 import { careText, labelWords, listWords, type Words } from "@caretook/data/i18n";
 import { activeWords } from "../i18n/useWords";
 import { sharedField } from "@caretook/data/labels/profiles";
-import { parseJson, parsePhones } from "./phones";
+import { parseJson } from "../core/json";
+import { parsePhones } from "./phones";
 
 // Members' contact details on a group's Members page (profiles): what each
 // member shares with the group (the synced `member_contact_share` row) as

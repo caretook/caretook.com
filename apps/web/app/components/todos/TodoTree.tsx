@@ -6,22 +6,13 @@ import type { TodoTreeNode } from "~/lib/todos/todoTreeView";
 
 import { useRef } from "react";
 import { ancestorChain } from "~/lib/todos/todoTreeView";
-import { TodoQuickAdd } from "./TodoQuickAdd";
 import { TodoRow } from "./TodoRow";
 import { guideIndent } from "./todoGuides";
 import { useStepMoves } from "./useStepMoves";
 
 type RowProps = Omit<
   Parameters<typeof TodoRow>[0],
-  | "todo"
-  | "look"
-  | "addSubtask"
-  | "subtaskAncestors"
-  | "planner"
-  | "children"
-  | "stepsLevel"
-  | "tickDelayMs"
-  | "place"
+  "todo" | "look" | "subtaskAncestors" | "planner" | "children" | "stepsLevel" | "tickDelayMs" | "place"
 >;
 
 /** What one row shows that the others don't (`rowOf`): search's marks and notes line. */
@@ -36,10 +27,9 @@ const RUN_MS = 700;
  * `todoDayTrees`) as nested `TodoRow`s in the row's `look`, a list per level,
  * each level indented to the row's text. A node marked `context` shows in
  * the `context` look, and a guide line runs from each row's tick through its
- * steps, curving in to each (`todoGuides`). With `adding`, each row that may take a subtask
- * offers one (not a context row: it's there only to place its branch): a
- * `list` row as Add subtask in its ⋯ (`subtaskAncestors`), any other its
- * compact `TodoQuickAdd`'s button. `ancestors` is the chain above the trees' top level (for a
+ * steps, curving in to each (`todoGuides`). With `adding`, each `list` row that
+ * may take a subtask offers Add step in its ⋯ (`subtaskAncestors`; not a
+ * context row: it's there only to place its branch). `ancestors` is the chain above the trees' top level (for a
  * `rootId` tree: the root and its own ancestors), so depth holds. With
  * `planner` (the Planner's days) each top row but a context one is marked a
  * Planner row (`data-planner-todo`). The `easy` look (easy mode)
@@ -76,7 +66,7 @@ export function TodoTree({
 }: {
   trees: readonly TodoTreeNode<LocalTodo>[];
   look?: Exclude<TodoRowLook, "context">;
-  /** Each row offers its quick add (writers; where a subtask may go). */
+  /** Each `list` row's ⋯ offers Add step (writers; where a subtask may go). */
   adding?: boolean;
   ancestors?: readonly QuickAddParent[];
   /** Classes for the top level's list. */
@@ -110,7 +100,7 @@ export function TodoTree({
         top && !above.length && node.todo.parentId && row.parentOf
           ? ancestorChain(node.todo, row.parentOf)
           : above;
-      const adds = adding && !node.context;
+      const adds = adding && nodeLook === "list";
       const delay = delays.get(node.todo.id);
       const underParent = !!node.todo.parentId && (!top || ancestors.length > 0);
       return (
@@ -118,19 +108,7 @@ export function TodoTree({
           key={node.todo.id}
           todo={node.todo}
           look={nodeLook}
-          subtaskAncestors={adds && nodeLook === "list" ? chain : undefined}
-          addSubtask={
-            adds && nodeLook !== "list" ? (
-              <TodoQuickAdd
-                parent={node.todo}
-                ancestors={chain}
-                link={row.link}
-                form="compact"
-                inline
-                className="mt-1"
-              />
-            ) : undefined
-          }
+          subtaskAncestors={adds ? chain : undefined}
           planner={planner && top && !node.context}
           step={under}
           easyContext={look === "easy"}

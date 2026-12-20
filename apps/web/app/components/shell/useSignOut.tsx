@@ -1,24 +1,12 @@
 import type { SyncState } from "~/lib/sync";
 
-import { frame } from "@caretook/data/i18n";
 import { useState } from "react";
 import { useSubmit } from "react-router";
-import { ConfirmDialog } from "~/components/ui";
 import { waitingReportCount } from "~/lib/app-shell/waitingReports";
 import { localCopyFate } from "~/lib/auth/localCopyRules";
 import { useWaitingCount } from "~/lib/documents/uploadOutbox";
-import { useText } from "~/lib/i18n/useText";
-import { activeWords } from "~/lib/i18n/useWords";
 import { useSyncState, useSyncStateReader } from "~/lib/sync";
-
-/** The sign-out dialog's words for `waiting` changes still on this device. */
-export const signOutWarning = (waiting: number) => {
-  const t = activeWords().of(frame);
-  return {
-    title: t("signOut.title", { count: waiting }),
-    message: t("signOut.message", { count: waiting }),
-  };
-};
+import { SignOutDialog } from "./SignOutDialog";
 
 const selectWaiting = (s: SyncState) => s.waiting;
 const selectNothing = () => 0;
@@ -34,7 +22,6 @@ const selectNothing = () => 0;
  * doesn't render again on each write.
  */
 export function useSignOut(userId: string) {
-  const t = useText(frame);
   const submit = useSubmit();
   const readSync = useSyncStateReader();
   const files = useWaitingCount();
@@ -44,7 +31,6 @@ export function useSignOut(userId: string) {
   // POST, as the old header form did (a GET link could be triggered by any page).
   const signOut = () => void submit({ userId }, { method: "post", action: "/sign-out" });
   const waiting = queued + files + reports;
-  const warning = signOutWarning(waiting);
   return {
     waiting,
     start: () => {
@@ -55,12 +41,9 @@ export function useSignOut(userId: string) {
       else signOut();
     },
     dialog: (
-      <ConfirmDialog
+      <SignOutDialog
         open={asking}
-        title={warning.title}
-        message={warning.message}
-        cancelLabel={t("signOut.stay")}
-        confirmLabel={t("signOut.anyway")}
+        waiting={waiting}
         onConfirm={() => {
           setAsking(false);
           signOut();

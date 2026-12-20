@@ -19,6 +19,7 @@ import { carePeriodsQuery, toPeriodSpans } from "~/lib/care-periods/carePeriods.
 import { readRows } from "~/lib/timeline/timeline.sync";
 import { useNow } from "~/lib/live-notes/editors.sync";
 import { PeriodList } from "~/components/care-periods";
+import { HelpPageLink } from "~/components/shell";
 import { loadPlaceRows, usePlaceChoices } from "~/lib/care-periods/placeChoices";
 
 // Shared by web + native. A group's care periods: where the recipient's care
@@ -94,6 +95,8 @@ export default function Periods({ loaderData, params }: Route.ComponentProps) {
           {group.canWrite ? t("list.empty") : t("list.emptyViewer")}
         </EmptyState>
       )}
+
+      <HelpPageLink page="carePeriods" />
 
       {/* The add sheet renders here, over the list. */}
       <Outlet />

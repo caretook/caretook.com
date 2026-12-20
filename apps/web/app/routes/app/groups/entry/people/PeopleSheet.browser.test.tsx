@@ -7,9 +7,11 @@ import { useState } from "react";
 import { beforeEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { clearToasts } from "~/components/ui";
+import { HELP_PAGES, HELP_SITE } from "~/lib/app-shell/helpSite";
 import { renderWithDevice } from "../../../../../../test/device";
 import { entryMember, fx, hoursAgo, newId, TEST_GROUP, TEST_USER } from "../../../../../../test/fixtures";
 import { found, waitUntil } from "../../../../../../test/found";
+import { pressHelpLink } from "../../../../../../test/helpLink";
 import * as entryRoute from "../route";
 import { useLiveEntry } from "../useLiveEntry";
 import { PeopleSheet } from "./PeopleSheet";
@@ -33,7 +35,9 @@ const FORMER = entryMember(VISIT.id, "phoneSupport", { userId: newId() });
 const { roles, person, remove, sheet } = words.text;
 const fill = (text: string, name: string) => text.replaceAll("{{name}}", name);
 
-function Page({ loaderData, params }: { loaderData: EntryPageData; params: { groupId: string } }) {
+type PageProps = { loaderData: EntryPageData; params: { groupId: string } };
+
+function Page({ loaderData, params, needs }: PageProps & { needs?: boolean }) {
   const entry = useLiveEntry(loaderData, params.groupId);
   const [isOpen, setOpen] = useState(false);
   const [onClose] = useState(() => () => setOpen(false));
@@ -44,6 +48,7 @@ function Page({ loaderData, params }: { loaderData: EntryPageData; params: { gro
       </button>
       <PeopleSheet
         isOpen={isOpen}
+        needs={needs}
         onClose={onClose}
         ensureStored={entry.ensureStored}
         entry={{ id: entry.entry.id, kind: entry.entry.kind, createdBy: entry.entry.createdBy }}
@@ -56,6 +61,9 @@ const module: RouteModule = {
   clientLoader: entryRoute.clientLoader,
   shouldRevalidate: entryRoute.shouldRevalidate,
 };
+
+/** The same page for an event still to come: the sheet has its Roles needed tab. */
+const needsModule: RouteModule = { ...module, default: (props: PageProps) => <Page {...props} needs /> };
 
 const OPEN = () => document.querySelector<HTMLElement>("[data-open]");
 const SHEET = () => document.querySelector<HTMLElement>('[data-sheet="panel"]');
@@ -82,9 +90,10 @@ const undo = async (name: string) => {
 const confirm = () =>
   userEvent.click(page.getByRole("dialog").getByRole("button", { name: remove.confirm, exact: true }));
 
-const open = async (...fixtures: Fixtures[]) => {
+const open = (...fixtures: Fixtures[]) => openOn(module, fixtures);
+const openOn = async (shown: RouteModule, fixtures: Fixtures[] = []) => {
   const device = await renderWithDevice({
-    route: { path: "/app/groups/:groupId/entries/:entryId", module },
+    route: { path: "/app/groups/:groupId/entries/:entryId", module: shown },
     url: `/app/groups/${TEST_GROUP.id}/entries/${VISIT.id}`,
     role: null,
     fixtures: [me("caretaker"), ROSA, fx.member({ userId: ROSA.id }), LEE, VISIT, fixtures],
@@ -121,6 +130,16 @@ describe("the list", () => {
     await focusedOn(OPEN);
     await userEvent.click(await found(OPEN));
     await shows([MAY_ROW]);
+  });
+});
+
+describe("the Roles needed tab", () => {
+  test("links to its help page, and a press leaves the sheet open", async () => {
+    await openOn(needsModule);
+    await userEvent.click(page.getByRole("tab", { name: sheet.needs.title }));
+    const link = await pressHelpLink("eventRoles");
+    expect(link.href).toBe(`${HELP_SITE}${HELP_PAGES.eventRoles}`);
+    expect(SHEET()).not.toBeNull();
   });
 });
 

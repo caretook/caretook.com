@@ -3,6 +3,7 @@ import type { TagRow, TagUseRow } from "~/lib/tags/tags.sync";
 
 import { tags as tagText } from "@caretook/data/i18n";
 import { SettingsCard, SettingsPage } from "~/components/settings";
+import { HelpPageLink } from "~/components/shell";
 import { useGroupTags, useGroupTagUses } from "~/components/tags";
 import { EmptyState, List } from "~/components/ui";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
@@ -63,6 +64,7 @@ export default function GroupTags({ loaderData }: Route.ComponentProps) {
         ) : (
           <EmptyState data-tags-empty="">{t("settings.empty")}</EmptyState>
         )}
+        <HelpPageLink page="tags" />
       </SettingsCard>
     </SettingsPage>
   );

@@ -4,6 +4,7 @@ import type { NeedsEntry } from "./useRolesNeeded";
 import { entryMembers as entryMembersText } from "@caretook/data/i18n";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useEntryPeople } from "~/components/members/people/useEntryPeople";
+import { HelpPageLink } from "~/components/shell";
 import { FormTabs, Sheet } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
 import { useText } from "~/lib/i18n/useText";
@@ -108,7 +109,10 @@ function OpenSheet({ entry, ensureStored, needs = false, tab, onClose, onUndoRef
                 id: "needs",
                 label: t("sheet.needs.title"),
                 panel: (
-                  <RolesNeeded entry={entry} ensureStored={ensureStored} onUndoRefused={onUndoRefused} />
+                  <>
+                    <RolesNeeded entry={entry} ensureStored={ensureStored} onUndoRefused={onUndoRefused} />
+                    <HelpPageLink page="eventRoles" className="mt-3" />
+                  </>
                 ),
               },
             ]}

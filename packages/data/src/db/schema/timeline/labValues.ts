@@ -1,6 +1,7 @@
 import type { TimelineEntryDetails } from "./timelineEntry";
 
 import { z } from "zod";
+import { foldText } from "../../../domain/core/foldText";
 
 // The values on a lab report (kind "labResults"), beside the entry's text: one
 // entry is one report. Client-safe: the same definitions drive the form, the
@@ -67,7 +68,7 @@ export type LabResult = z.infer<typeof labResultZSchema>;
  * What makes two names one test: case and spaces only. "sodium" and " Sodium "
  * are one; "Glucose, urine" and "Glucose" are two.
  */
-export const labTestKey = (name: string) => name.trim().replace(/\s+/g, " ").toLocaleLowerCase("en-US");
+export const labTestKey = (name: string) => foldText(name);
 
 // The rule is the list's own, so whatever takes the list (an assistant's
 // action and its tool, through the details' shape) checks it too.

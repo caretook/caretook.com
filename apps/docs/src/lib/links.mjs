@@ -7,14 +7,16 @@ const SKIPPED = /^[ \t]*(`{3,}|~{3,})[\s\S]*?(?:^[ \t]*\1[`~]*[ \t]*$|(?![\s\S])
 const IMAGE = /!\[[^\]]*\]\([^)]*\)/g;
 
 /**
- * A link's address in each form a page can hold: inline Markdown, a reference's definition, an `href`
- * (a plain string, in braces or not) and a full help-site address on its own.
+ * A link's address in each form a page can hold: inline Markdown, a reference's definition (in a quote
+ * or a list item too), an `href` (a plain string, alone in its braces or without them) and a full
+ * help-site address on its own.
  */
 const LINK = new RegExp(
   [
     /\]\(\s*<?(?<inline>[^\s)>]+)/,
-    /^[ \t>]*\[(?!\^)[^\]]+\]:\s*<?(?<reference>[^\s>]+)/,
-    /(?<![\w-])href\s*=\s*(?:\{\s*)?(?<quote>["'`])(?<href>(?:(?!\k<quote>|\$\{).)*)\k<quote>/,
+    /^(?:[ \t>]|[-*+][ \t]|\d+[.)][ \t])*\[(?!\^)[^\]]+\]:\s*<?(?<reference>[^\s>]+)/,
+    /(?<![\w-])href\s*=\s*(?<quote>["'])(?<href>(?:(?!\k<quote>).)*)\k<quote>/,
+    /(?<![\w-])href\s*=\s*\{\s*(?<mark>["'`])(?<braced>(?:(?!\k<mark>|\$\{).)*)\k<mark>\s*\}/,
     /(?<bare>https?:\/\/help\.caretook\.com[^\s)\]>"'`*]*)/,
   ]
     .map((form) => form.source)
@@ -34,8 +36,8 @@ const DEVICE_ANCHORS = ["iphone", "android"];
 /** @param {string} text a page without its frontmatter, comments and code fences */
 function linksOf(text) {
   return [...text.replace(IMAGE, "").matchAll(LINK)].map(({ groups = {} }) => {
-    const { inline, reference, href, bare } = groups;
-    return inline ?? reference ?? href ?? (bare ?? "").replace(/[.,:;!?]+$/, "");
+    const { inline, reference, href, braced, bare } = groups;
+    return inline ?? reference ?? href ?? braced ?? (bare ?? "").replace(/[.,:;!?]+$/, "");
   });
 }
 
@@ -102,7 +104,11 @@ export function helpFaults(pages, promised) {
   for (const [address, page] of read) {
     for (const link of page.links) {
       const url = URL.parse(link, `https://${HOST}${address}`);
-      if (url?.host !== HOST) continue;
+      if (!url) {
+        faults.push(`${address} links to ${link}: that address can't be read.`);
+        continue;
+      }
+      if (url.host !== HOST) continue;
       const target = read.get(url.pathname);
       if (!target)
         faults.push(`${address} links to ${link}: no page has that address, closing slash included.`);

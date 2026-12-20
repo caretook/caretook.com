@@ -99,7 +99,6 @@ export default function NewTodoSheet({ loaderData, params }: Route.ComponentProp
   const members = useAssigneeMembers(params.groupId, loaderData.memberRows);
   const links = useLinkChoices(params.groupId, loaderData.linkRows);
   const query = prefillQuery(search);
-  const dueOn = query.get(TODO_PREFILL_PARAMS.dueOn);
   return (
     <Sheet guardChanges isOpen onOpenChange={(open) => !open && close()} title={t("sheet.addTitle")}>
       <TodoForm
@@ -107,7 +106,7 @@ export default function NewTodoSheet({ loaderData, params }: Route.ComponentProp
         key={draft ? key : search}
         members={members}
         meId={group.userId}
-        dueOn={draft ? draft.dueOn : dueOn && /^\d{4}-\d{2}-\d{2}$/.test(dueOn) ? dueOn : null}
+        dueOn={draft ? draft.dueOn : query.get(TODO_PREFILL_PARAMS.dueOn)}
         prefill={
           draft ?? {
             providerId: query.get(TODO_PREFILL_PARAMS.providerId),

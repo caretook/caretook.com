@@ -3,6 +3,7 @@ import type { VisitPrepTarget } from "./useVisitPrep";
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { visitPrepSheet } from "@caretook/data/i18n";
+import { HelpPageLink } from "~/components/shell";
 import { Button, Loading, Message, Sheet, unfinishedDay } from "~/components/ui";
 import { DateTimeField } from "~/components/ui/date";
 import { appUrls } from "~/lib/app-shell/appUrls";
@@ -111,6 +112,7 @@ export function VisitPrepSheet({
         >
           {t("insert")}
         </Button>
+        <HelpPageLink page="appointment" />
       </form>
     </Sheet>
   );

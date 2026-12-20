@@ -68,8 +68,8 @@ const signOutOf = async (form: FormData, userId: string | null, hadSession: stri
     }
   }
   // Wipe the device's copy of the care data first: it may be a shared device.
-  // Changes not uploaded yet are lost: the app's Sign out (`useSignOut`) asks first when any wait (B-290);
-  // the pages outside /app don't count them.
+  // Changes not uploaded yet are lost: each Sign out asks first when any wait, the app's (`useSignOut`, B-290)
+  // and the pages' outside /app (`SignOutForm`).
   // The session's id is read first: the wipe forgets it (another tab's too, while this one waited).
   const sessionId = confirmedSessionId() ?? hadSession;
   // Its notifications end here, not in the wipe's forget list: that runs when

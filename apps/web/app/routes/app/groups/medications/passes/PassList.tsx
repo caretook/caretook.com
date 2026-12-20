@@ -10,6 +10,7 @@ import { RecordLink } from "~/components/links";
 import {
   ActionsColumn,
   MEDICATION_GLYPH,
+  MedicationIcon,
   PASS_TONE,
   PassExtraDoseWarnings,
   PassUndoStatus,
@@ -152,11 +153,8 @@ function PassRow({
       data-pass={pass.id}
       data-pass-state={today?.state}
     >
-      <span
-        aria-hidden="true"
-        className="bg-primary/15 text-primary-ink mt-0.5 grid size-8 shrink-0 place-items-center rounded-full"
-      >
-        <Clock className="size-4" />
+      <span className="mt-0.5 shrink-0">
+        <MedicationIcon glyph={Clock} />
       </span>
       <div className="min-w-0 flex-1">
         <p className="flex min-w-0 items-start justify-between gap-2">
