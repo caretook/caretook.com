@@ -15,7 +15,7 @@ import { fromLocalTimestamp } from "../timeline/timeline.sync";
 
 type FactsRow = Computed<{
   joined_at: DeviceRow<typeof careGroupMembers>["created_at"];
-  allergy_or_condition: number;
+  conditions_answered: number;
   medication: number;
   provider: number;
   care_period: number;
@@ -32,13 +32,11 @@ const FACTS_SQL = `
   SELECT
     (SELECT created_at FROM care_group_member WHERE group_id = ?1 AND user_id = ?2) AS joined_at,
     (
-      EXISTS (SELECT 1 FROM recipient_allergy WHERE group_id = ?1 AND deleted_at IS NULL)
-      OR EXISTS (SELECT 1 FROM recipient_condition WHERE group_id = ?1 AND deleted_at IS NULL)
+      EXISTS (SELECT 1 FROM recipient_condition WHERE group_id = ?1 AND deleted_at IS NULL)
       OR EXISTS (
-        SELECT 1 FROM care_recipient WHERE group_id = ?1
-        AND (no_known_allergies_at IS NOT NULL OR no_known_conditions_at IS NOT NULL)
+        SELECT 1 FROM care_recipient WHERE group_id = ?1 AND no_known_conditions_at IS NOT NULL
       )
-    ) AS allergy_or_condition,
+    ) AS conditions_answered,
     EXISTS (SELECT 1 FROM medication WHERE group_id = ?1 AND deleted_at IS NULL) AS medication,
     EXISTS (SELECT 1 FROM provider WHERE group_id = ?1 AND deleted_at IS NULL) AS provider,
     EXISTS (SELECT 1 FROM care_period WHERE group_id = ?1 AND deleted_at IS NULL) AS care_period,
@@ -83,7 +81,7 @@ const toResult = (row: FactsRow): SetupFactsResult => ({
   },
   setup: {
     hasProvider: !!row.provider,
-    hasProfileBasics: !!row.allergy_or_condition,
+    hasConditions: !!row.conditions_answered,
     hasMedication: !!row.medication,
     hasCarePeriod: !!row.care_period,
     earliestMemberId: row.earliest_member_id,

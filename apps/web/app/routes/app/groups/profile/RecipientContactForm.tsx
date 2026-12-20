@@ -42,11 +42,7 @@ export function RecipientContactForm({
 
   return (
     <fetcher.Form method="post" noValidate className="space-y-3" ref={formRef} data-contact-form="">
-      <PhoneFields
-        initial={details.phones.length ? details.phones : undefined}
-        issues={issues}
-        labelPlaceholder={t("contactForm.mobile")}
-      />
+      <PhoneFields initial={details.phones.length ? details.phones : undefined} issues={issues} />
       <Field kind="input" label={t("contactForm.email")} error={emailError}>
         {(control) => (
           <input

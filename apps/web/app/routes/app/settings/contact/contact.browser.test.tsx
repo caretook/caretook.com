@@ -11,6 +11,7 @@ import { sessionOf, switchableUser, switchSession } from "../account/sessionWorl
 import { apiCalls, refusal } from "../../../../../test/api";
 import { renderWithDevice } from "../../../../../test/device";
 import { fx, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
+import { PHONE_LABELS } from "~/lib/providers/contactActions";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { rememberGroup } from "~/lib/app-shell/lastGroup";
 import { textOf } from "~/lib/i18n/text";
@@ -44,7 +45,7 @@ const open = (api?: Record<string, (input: unknown) => unknown>) =>
   renderWithDevice({ route: ROUTES, url: URL, api });
 
 const phoneNumber = () => page.getByRole("textbox", { name: "Phone 1 number" });
-const phoneLabel = () => page.getByRole("textbox", { name: "Phone 1 label" });
+const phoneLabel = () => page.getByRole("combobox", { name: "Phone 1 label" });
 const emailBox = () => page.getByRole("textbox", { name: "Contact email" });
 const addressBox = () => page.getByRole("textbox", { name: "Address" });
 const save = () => page.getByRole("button", { name: "Save" });
@@ -61,7 +62,9 @@ describe("saving", () => {
     const calls = apiCalls();
     await open(calls.record({ "me.contact": () => EMPTY, "me.updateContact": () => ({}) }));
     await expect.element(phoneNumber()).toBeVisible();
-    await userEvent.fill(phoneLabel(), "Mobile");
+    const label = phoneLabel().element() as HTMLInputElement;
+    expect([...(label.list?.options ?? [])].map((o) => o.value)).toEqual(PHONE_LABELS);
+    await userEvent.fill(phoneLabel(), "mobile");
     await userEvent.fill(phoneNumber(), PHONE);
     await userEvent.fill(addressBox(), ADDRESS);
     await userEvent.click(save());

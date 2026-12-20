@@ -14,8 +14,8 @@ export default {
           "Médicos, clínicas, farmacias y cualquier otra persona. Los medicamentos y las visitas pueden vincularse a ellos.",
       },
       profile: {
-        label: "Alergias y afecciones",
-        title: "Alergias y afecciones",
+        label: "Afecciones",
+        title: "Afecciones",
         description: "Lo que debe saber todo el que ayuda a {{name}}.",
       },
       medications: {

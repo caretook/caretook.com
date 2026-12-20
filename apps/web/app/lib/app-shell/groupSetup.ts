@@ -17,8 +17,8 @@ export { GROUP_SETUP_STEPS, isGroupSetupStep, type GroupSetupStep } from "./grou
 export type GroupSetupFacts = Readonly<{
   /** A live provider. */
   hasProvider: boolean;
-  /** An allergy or condition is recorded, or "none known" is. */
-  hasProfileBasics: boolean;
+  /** A condition is recorded, or "No known conditions" is. */
+  hasConditions: boolean;
   /** A live medication. */
   hasMedication: boolean;
   /** A live care period. */
@@ -33,7 +33,7 @@ export type GroupSetupFacts = Readonly<{
 
 const DONE: Record<GroupSetupStep, (facts: GroupSetupFacts) => boolean> = {
   providers: (f) => f.hasProvider,
-  profile: (f) => f.hasProfileBasics,
+  profile: (f) => f.hasConditions,
   medications: (f) => f.hasMedication,
   period: (f) => f.hasCarePeriod,
 };

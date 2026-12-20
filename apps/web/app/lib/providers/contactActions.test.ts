@@ -8,6 +8,7 @@ import {
   mailtoHref,
   mapsHref,
   PHONE_LABELS,
+  phoneLabelKey,
   phoneLabelText,
   quickActions,
   rowContact,
@@ -236,5 +237,16 @@ describe("in another language", () => {
     expect(rowContact(alvarez, SPANISH).call?.caption).toBe("Consultorio");
     expect(phoneLabelText(" Sam's desk ", SPANISH)).toBe("Sam's desk");
     expect(phoneLabelText("toString", SPANISH)).toBe("toString");
+  });
+
+  it("saves a usual label's name on screen, or its English one, as its key, and any other as typed", () => {
+    for (const words of [ENGLISH, SPANISH])
+      expect(PHONE_LABELS.map((label) => phoneLabelKey(phoneLabelText(label, words), words))).toEqual(
+        PHONE_LABELS,
+      );
+    expect(phoneLabelKey(" celular ", SPANISH)).toBe("Mobile");
+    expect(phoneLabelKey("mobile", SPANISH)).toBe("Mobile");
+    expect(phoneLabelKey(" Billing ", SPANISH)).toBe("Billing");
+    expect(phoneLabelKey("", ENGLISH)).toBe("");
   });
 });

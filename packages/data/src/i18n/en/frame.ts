@@ -115,7 +115,7 @@ export const frame = defineNamespace("frame", {
   nudge: {
     help: {
       providers: "Add the providers who help with {{name}}'s care?",
-      profile: "Add {{name}}'s allergies and conditions?",
+      profile: "Add {{name}}'s conditions?",
       medications: "Add {{name}}'s medications?",
       period: "Say where {{name}}'s care is happening?",
     },

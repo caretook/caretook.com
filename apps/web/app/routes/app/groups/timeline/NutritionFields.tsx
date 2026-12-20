@@ -1,15 +1,19 @@
 import type { ReactNode } from "react";
 import type { FieldIssue } from "~/lib/core/api";
+import type { AmountShown } from "./nutritionAmounts";
 import type { NutritionDetails, Portion, UnitChoices } from "@caretook/data/schema";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { nutritionText, timelineForms } from "@caretook/data/i18n";
 import { measureUnitLabel, PORTIONS, TIMELINE_LIMITS } from "@caretook/data/schema";
 import { ChoiceGroup, Field } from "~/components/ui";
+import { useGroup } from "~/lib/app-shell/group";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
-import { amountInputValue, storedAmountName } from "./entryFormData";
+import { titleTyped, useNutritionTitles } from "~/lib/timeline/nutritionTitles.sync";
+import { storedAmountName } from "./entryFormData";
 import { amountIssue, issueForIn } from "./formIssues";
+import { useDrinkAmount, useFoodCalories } from "./nutritionAmounts";
 
 /** What each portion's box draws; its full words (`nutritionText`) name it. */
 const PORTION_SHORT: Partial<Record<Portion, string>> = { quarter: "¼", half: "½", threeQuarters: "¾" };
@@ -22,6 +26,12 @@ const ITEMS: readonly Item[] = ["food", "drink"];
  * food's portion eaten or a drink's amount, and `when`; then what it was (the
  * entry's title) and a food's estimated energy, both optional. Amounts are
  * typed in the user's `units`; entryFormData converts them back to kcal and mL.
+ * A food's energy is what was eaten, so it follows the portion.
+ *
+ * What suggests the group's past foods, or drinks (a native `datalist`). A
+ * change that makes it one of them fills in the number from last time, and a
+ * change that no longer does takes that number back; a typed one is left alone.
+ * Switching Food and Drink looks a What typed here up again.
  *
  * `stored` is the entry or draft being filled in; a new one starts as a food.
  * The form remounts these fields after each save that adds (`key`), so the
@@ -47,7 +57,22 @@ export function NutritionFields({
   const [item, setItem] = useState<Item>(stored?.item ?? "food");
   const food = stored?.item === "food" ? stored : undefined;
   const drink = stored?.item === "drink" ? stored : undefined;
-  const [portion, setPortion] = useState<Portion | null>(food?.portion ?? null);
+  const calories = useFoodCalories(food, units);
+  const volume = useDrinkAmount(drink?.volume, units);
+  const { id: groupId } = useGroup();
+  const titles = useNutritionTitles(groupId);
+  const listId = useId();
+  // What as the person last changed it; null while it's as the form opened.
+  const [typed, setTyped] = useState<string | null>(null);
+  const suggestFor = (as: Item, text: string) => {
+    const past = titleTyped(titles[as], text);
+    calories.suggest(
+      as === "food" && past?.portion && past.amount !== null
+        ? { kcal: past.amount, portion: past.portion }
+        : null,
+    );
+    volume.suggest(as === "drink" ? (past?.amount ?? null) : null);
+  };
 
   return (
     <div className="space-y-2">
@@ -56,7 +81,10 @@ export function NutritionFields({
         label={t("fields.item")}
         options={ITEMS.map((value) => ({ value, label: said(`item.${value}`) }))}
         value={item}
-        onChange={setItem}
+        onChange={(picked) => {
+          setItem(picked);
+          if (typed !== null) suggestFor(picked, typed);
+        }}
         error={issueForIn(words, issues, "details.item")}
       />
       {item === "food" ? (
@@ -70,8 +98,8 @@ export function NutritionFields({
             label: said(`portion.${value}`),
             short: value === "none" || value === "all" ? t(`portionBox.${value}`) : PORTION_SHORT[value],
           }))}
-          value={portion}
-          onChange={setPortion}
+          value={calories.portion}
+          onChange={calories.pickPortion}
           error={issueForIn(words, issues, "details.portion")}
         />
       ) : (
@@ -79,7 +107,8 @@ export function NutritionFields({
           name="volume"
           label={t("fields.amount")}
           required
-          stored={drink?.volume}
+          amount={volume.amount}
+          onType={volume.type}
           units={units}
           error={amountIssue(issues, "volume", units, words)}
         />
@@ -92,16 +121,27 @@ export function NutritionFields({
             name="title"
             maxLength={TIMELINE_LIMITS.title}
             defaultValue={storedTitle ?? ""}
+            onChange={(e) => {
+              setTyped(e.currentTarget.value);
+              suggestFor(item, e.currentTarget.value);
+            }}
+            list={listId}
             placeholder={item === "food" ? t("fields.whatFoodHint") : t("fields.whatDrinkHint")}
             autoComplete="off"
           />
         )}
       </Field>
+      <datalist id={listId}>
+        {titles[item].map(({ title }) => (
+          <option key={title} value={title} />
+        ))}
+      </datalist>
       {item === "food" && (
         <AmountField
           name="energy"
           label={t("fields.energy")}
-          stored={food?.energy}
+          amount={calories.amount}
+          onType={calories.type}
           units={units}
           error={amountIssue(issues, "energy", units, words)}
         />
@@ -112,21 +152,23 @@ export function NutritionFields({
 
 /**
  * One amount, typed in the user's unit with the unit beside it (the same
- * input as a vital's number), and the stored value it started from, so an
- * untouched amount saves unchanged.
+ * input as a vital's number), and the canonical value the form itself put
+ * there, so an amount nobody retyped saves exactly.
  */
 function AmountField({
   name,
   label,
   required,
-  stored,
+  amount,
+  onType,
   units,
   error,
 }: {
   name: "energy" | "volume";
   label: string;
   required?: boolean;
-  stored?: number | null;
+  amount: AmountShown;
+  onType: (text: string) => void;
   units: UnitChoices;
   error?: string;
 }) {
@@ -137,18 +179,20 @@ function AmountField({
           <label className={`input w-full ${error ? "input-error" : ""}`}>
             <input
               {...control}
+              className={`${control.className ?? ""} no-stepper`}
               name={name}
               type="number"
               inputMode="decimal"
               min={0}
               step="any"
-              defaultValue={amountInputValue(name, stored, units)}
+              value={amount.text}
+              onChange={(e) => onType(e.currentTarget.value)}
             />
             <span className="label">{measureUnitLabel(name, units)}</span>
           </label>
         )}
       </Field>
-      {stored != null && <input type="hidden" name={storedAmountName(name)} value={stored} />}
+      {amount.put !== null && <input type="hidden" name={storedAmountName(name)} value={amount.put} />}
     </>
   );
 }

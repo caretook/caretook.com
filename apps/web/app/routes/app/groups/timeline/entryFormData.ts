@@ -72,22 +72,31 @@ const readingsFromForm = (form: FormData, units: UnitChoices): VitalReading[] =>
 export const amountInputValue = (measure: Measure, value: number | null | undefined, units: UnitChoices) =>
   typeof value === "number" ? String(measureToDisplay(measure, value, units)) : "";
 
-/** The hidden input beside an amount's that holds the stored (canonical) value being edited. */
+/** The hidden input beside an amount's that holds the canonical value the form itself put there (stored or worked out). */
 export const storedAmountName = (name: string) => `${name}Stored`;
 
 /**
  * An amount typed in the user's unit, as the canonical value to store; null
- * when blank or not a number. Left as the edit showed it, it is the stored
+ * when blank or not a number. Left as the form showed `stored`, it is that
  * value itself, so opening and saving never drifts by a rounding ("240 mL"
  * shown as 8.1 fl oz would come back as 239.5).
  */
-const amountFromForm = (form: FormData, name: string, measure: Measure, units: UnitChoices) => {
-  const raw = formString(form, name).trim();
+export const amountFromInput = (
+  measure: Measure,
+  text: string,
+  stored: number | null,
+  units: UnitChoices,
+): number | null => {
+  const raw = text.trim();
   if (raw === "") return null;
-  const stored = formString(form, storedAmountName(name));
-  if (stored !== "" && raw === amountInputValue(measure, Number(stored), units)) return Number(stored);
+  if (stored !== null && raw === amountInputValue(measure, stored, units)) return stored;
   const value = Number(raw);
   return Number.isNaN(value) ? null : measureFromDisplay(measure, value, units);
+};
+
+const amountFromForm = (form: FormData, name: string, measure: Measure, units: UnitChoices) => {
+  const stored = formString(form, storedAmountName(name));
+  return amountFromInput(measure, formString(form, name), stored === "" ? null : Number(stored), units);
 };
 
 /**

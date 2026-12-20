@@ -50,7 +50,7 @@ export const profilePages = defineNamespace("profilePages", {
     add: "Add a plan",
     most: "{{limit}} plans is the most",
   },
-  contactForm: { mobile: "Mobile", email: "Email" },
+  contactForm: { email: "Email" },
   basicsForm: {
     name: "Name",
     preferredName: "Preferred name",

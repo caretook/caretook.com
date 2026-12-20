@@ -11,8 +11,8 @@ export const setup = defineNamespace("setup", {
       description: "Doctors, clinics, pharmacies and anyone else. Medications and visits can link to them.",
     },
     profile: {
-      label: "Allergies and conditions",
-      title: "Allergies and conditions",
+      label: "Conditions",
+      title: "Conditions",
       description: "What everyone helping {{name}} should know.",
     },
     medications: {

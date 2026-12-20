@@ -18,7 +18,7 @@ const OTHER = "2b0c4d6e-1a3f-4c5b-9d7e-000000000002";
 
 const facts = (over: Partial<GroupSetupFacts> = {}): GroupSetupFacts => ({
   hasProvider: false,
-  hasProfileBasics: false,
+  hasConditions: false,
   hasMedication: false,
   hasCarePeriod: false,
   earliestMemberId: ME,
@@ -26,7 +26,7 @@ const facts = (over: Partial<GroupSetupFacts> = {}): GroupSetupFacts => ({
 });
 const ALL_DONE = facts({
   hasProvider: true,
-  hasProfileBasics: true,
+  hasConditions: true,
   hasMedication: true,
   hasCarePeriod: true,
 });
@@ -60,23 +60,26 @@ describe("the steps", () => {
       { id: "medications", done: false },
       { id: "period", done: true },
     ]);
-    expect(
-      groupSetupSteps(facts({ hasProfileBasics: true, hasMedication: true })).map((s) => s.done),
-    ).toEqual([false, true, true, false]);
+    expect(groupSetupSteps(facts({ hasConditions: true, hasMedication: true })).map((s) => s.done)).toEqual([
+      false,
+      true,
+      true,
+      false,
+    ]);
   });
 
   it("are finished only when all four are done", () => {
     expect(groupSetupFinished(facts())).toBe(false);
-    expect(
-      groupSetupFinished(facts({ hasProvider: true, hasProfileBasics: true, hasMedication: true })),
-    ).toBe(false);
+    expect(groupSetupFinished(facts({ hasProvider: true, hasConditions: true, hasMedication: true }))).toBe(
+      false,
+    );
     expect(groupSetupFinished(ALL_DONE)).toBe(true);
   });
 
   it("start at the first one not done", () => {
     expect(firstUnfinishedStep(facts())).toBe("providers");
     expect(firstUnfinishedStep(facts({ hasProvider: true }))).toBe("profile");
-    expect(firstUnfinishedStep(facts({ hasProvider: true, hasProfileBasics: true }))).toBe("medications");
+    expect(firstUnfinishedStep(facts({ hasProvider: true, hasConditions: true }))).toBe("medications");
     expect(firstUnfinishedStep({ ...ALL_DONE, hasCarePeriod: false })).toBe("period");
     expect(firstUnfinishedStep(ALL_DONE)).toBeNull();
   });
@@ -100,7 +103,9 @@ describe("setupRedirectStep", () => {
   });
 
   it("never once the group is opened", () => {
-    expect(ask({ settings: { groupSetup: { [GROUP]: { opened: true } }, setupDismissed: [] } })).toBeNull();
+    const opened = { settings: { groupSetup: { [GROUP]: { opened: true as const } }, setupDismissed: [] } };
+    expect(ask(opened)).toBeNull();
+    expect(ask({ ...opened, facts: { ...ALL_DONE, hasConditions: false } })).toBeNull();
   });
 
   it("still for another group's opened record or retired nudges", () => {

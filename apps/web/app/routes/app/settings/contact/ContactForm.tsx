@@ -44,11 +44,7 @@ export function ContactForm({
       data-contact-form=""
     >
       <input type="hidden" name={FOR_USER_FIELD} value={userId} />
-      <PhoneFields
-        initial={contact.phones.length ? contact.phones : undefined}
-        issues={issues}
-        labelPlaceholder={t("contact.phoneLabelExample")}
-      />
+      <PhoneFields initial={contact.phones.length ? contact.phones : undefined} issues={issues} />
       <Field
         kind="input"
         label={t("contact.email")}
