@@ -81,6 +81,16 @@ export default {
     labResults: {
       title: "Resultados",
       none: "No hay resultados de esta prueba.",
+      graph: {
+        name_one: "{{test}}: {{count}} resultado, del {{from}} al {{to}}",
+        name_many: "{{test}}: {{count}} de resultados, del {{from}} al {{to}}",
+        name_other: "{{test}}: {{count}} resultados, del {{from}} al {{to}}",
+        nameIn_one: "{{test}} en {{unit}}: {{count}} resultado, del {{from}} al {{to}}",
+        nameIn_many: "{{test}} en {{unit}}: {{count}} de resultados, del {{from}} al {{to}}",
+        nameIn_other: "{{test}} en {{unit}}: {{count}} resultados, del {{from}} al {{to}}",
+        noUnit: "Sin unidad",
+        words: "Los resultados en palabras solo están en la lista.",
+      },
       add: "Agregar",
       addResults: "Agregar resultados",
       editResults: "Editar resultados",

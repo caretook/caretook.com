@@ -480,6 +480,7 @@ const SCHEMA_EXPORTS = [
   "labFlag",
   "labFlagWord",
   "labRange",
+  "labReading",
   "labResultLine",
   "labResultZSchema",
   "labResultsDetailsZSchema",

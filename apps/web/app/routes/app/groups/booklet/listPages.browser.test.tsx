@@ -32,6 +32,7 @@ import {
   visitWhen,
 } from "./pages/visitNotes";
 import { VISIT_PREP_HEADING } from "../../../../lib/appointments/visitPrep";
+import { page as labResultsPage } from "./pages/labResults";
 import { page as providersPage } from "./pages/providers";
 import { providerTypes } from "@caretook/data/labels/providers";
 import { page as contactsPage } from "./pages/contacts";
@@ -370,6 +371,19 @@ describe("visit notes page", () => {
       expect(section(quiet.id)?.querySelector("[data-visit-summary]")).toBeNull();
     });
 
+    test("a lab result since the last visit is enough for a summary", async () => {
+      const visit = fx.event({ title: "Checkup", occurredAt: at(ahead(3 * 24)) });
+      const labs = fx.labResults({
+        occurredAt: hoursAgo(48),
+        details: pgJson({ results: [{ name: "Sodium", value: 131, unit: "mmol/L" }] }),
+      });
+      await open([visit, labs]);
+      await ready();
+      expect(section(visit.id)?.querySelector("[data-visit-summary]")?.textContent).toContain(
+        "Sodium 131 mmol/L",
+      );
+    });
+
     test("with no upcoming Events, one blank sheet prints, with lines for the Event and the shared rows", async () => {
       await open([CANCELLED, FAR]);
       await ready();
@@ -380,6 +394,63 @@ describe("visit notes page", () => {
       expect(blank?.querySelectorAll("[data-visit-question]")).toHaveLength(BLANK_QUESTIONS);
       expect(blank?.querySelectorAll("[data-med-change-row]")).toHaveLength(VISIT_MED_CHANGE_ROWS);
     });
+  });
+});
+
+describe("lab results page", () => {
+  // The booklet's lab results: each test's latest result from the past 12
+  // months, by name, with its flag, range and day; every role gets it.
+
+  const DAY = 24;
+  const report = (
+    daysAgo: number,
+    results: object[],
+    rest: Parameters<typeof fx.labResults>[0] = {},
+  ): Fixture => fx.labResults({ occurredAt: hoursAgo(daysAgo * DAY), details: pgJson({ results }), ...rest });
+  const sodium = (value: number) => ({ name: "Sodium", value, unit: "mmol/L", low: 135, high: 145 });
+
+  const open = (fixtures: Fixture[], role: GroupRole = "viewer") =>
+    renderWithDevice({
+      route: { path: "/app/groups/:groupId/booklet", module: booklet },
+      url: `/app/groups/${TEST_GROUP.id}/booklet?pages=${labResultsPage.id}`,
+      role,
+      bareDevice: true,
+      fixtures: [fx.group(), fx.recipient(), fx.member({ userId: TEST_USER.id, role }), ...fixtures],
+    });
+  const sheet = () => document.querySelector(`main [data-booklet-page="${labResultsPage.id}"]`);
+  const results = () =>
+    [...(sheet()?.querySelectorAll("[data-lab-result]") ?? [])].map((row) =>
+      ["name", "value", "flag", "range", "day"].map(
+        (part) => row.querySelector(`[data-lab-part="${part}"]`)?.textContent ?? null,
+      ),
+    );
+
+  test("each test's latest result of the past 12 months, by name; a viewer gets the page", async () => {
+    await open([
+      report(90, [sodium(138), { name: "Ferritin", text: "<5" }]),
+      report(3, [sodium(131), { name: "albumin", value: 4.1 }], {
+        // All day on Jun 2 in Auckland, when it was still Jun 1 for the recipient.
+        occurredAt: at("2027-06-01T12:00:00Z"),
+        allDay: 1,
+        timeZone: "Pacific/Auckland",
+      }),
+      report(396, [{ name: "Vitamin D", value: 30 }]),
+      report(1, [sodium(150)], { deletedAt: hoursAgo(1) }),
+      report(1, [sodium(151)], { groupId: "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f9b01" }),
+    ]);
+    const range = "Normal range 135 to 145";
+    const spring = formatDate(localDate(new Date(hoursAgo(90 * DAY)), TEST_TIME_ZONE));
+    await expect.poll(results).toEqual([
+      ["albumin", "4.1", null, null, "Jun 2, 2027"],
+      ["Ferritin", "<5", null, null, spring],
+      ["Sodium", "131 mmol/L", "Low", range, "Jun 2, 2027"],
+    ]);
+  });
+
+  test("with none in the past 12 months, the empty line alone", async () => {
+    await open([report(396, [sodium(140)])]);
+    await expect.poll(() => !!sheet()?.querySelector("[data-lab-results-empty]")).toBe(true);
+    expect(results()).toEqual([]);
   });
 });
 

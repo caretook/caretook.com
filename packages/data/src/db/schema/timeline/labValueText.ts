@@ -41,9 +41,13 @@ export const labFlagWord = (
   return flag && words.of(vitalText)(`lab.${flag}`);
 };
 
-/** One result as a line: "Sodium 131 mmol/L, Low". */
-export const labResultLine = (result: LabResult, words: Words = ENGLISH): string => {
-  const line = `${result.name} ${labValue(result, words)}`;
+/** A result without its test's name: "131 mmol/L, Low". */
+export const labReading = (result: Omit<LabResult, "name">, words: Words = ENGLISH): string => {
+  const value = labValue(result, words);
   const flag = labFlagWord(result, words);
-  return flag ? `${line}, ${flag}` : line;
+  return flag ? `${value}, ${flag}` : value;
 };
+
+/** One result as a line: "Sodium 131 mmol/L, Low". */
+export const labResultLine = (result: LabResult, words: Words = ENGLISH): string =>
+  `${result.name} ${labReading(result, words)}`;
