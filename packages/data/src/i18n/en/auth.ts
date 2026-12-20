@@ -159,7 +159,7 @@ export const auth = defineNamespace("auth", {
   messages: {
     wrongPassword: "That email and password don't match an account.",
     signInSent:
-      "Check your email. If {{email}} has a Caretook account, we've sent it a sign-in link and a 6-digit code. Tap the link, or type the code here. Both work for 5 minutes.",
+      "Check your email. If {{email}} has a Caretook account, we've sent it a sign-in link and a 6-digit code. Tap the link, or type the code here. Both work for 5 minutes. If it doesn't come, check your spam folder.",
     wrongCode: "That code didn't work. Check it, or send a new one.",
     twoFactorWrongCode: "That code didn't work. Type the code your authenticator app shows now.",
     backupCodeWrong: "That backup code didn't work. Check it, or use one you haven't used before.",
@@ -167,17 +167,18 @@ export const auth = defineNamespace("auth", {
     twoFactorTooManyTries: "Too many wrong codes. Sign in again to try again.",
     linkExpired: "That sign-in link has expired or was already used. Send yourself a new one.",
     resetSent:
-      "Check your email. If {{email}} has a Caretook account, we've sent it a link to choose a new password. It works once, for an hour.",
+      "Check your email. If {{email}} has a Caretook account, we've sent it a link to choose a new password. It works once, for an hour. If it doesn't come, check your spam folder.",
     resetExpired: "This link has expired or was already used. Ask for a new one.",
     passwordChanged:
       "Your password is changed, and you're signed out everywhere else. Sign in with the new one.",
     passwordsDiffer: "The two passwords don't match.",
     passwordTooShort: "Use at least 12 characters.",
     passwordBreached: "This password has appeared in a data breach. Choose a different one.",
-    verifySent: "If {{email}} still needs confirming, we've sent it a new link. It works for an hour.",
+    verifySent:
+      "If {{email}} still needs confirming, we've sent it a new link. It works for an hour. If it doesn't come, check your spam folder.",
     verifyExpired: "This link has expired or was already used. Send yourself a new one.",
     emailChangeApproved:
-      "You've approved the change. We've sent a link to your new address: open it to finish. It works for an hour.",
+      "You've approved the change. We've sent a link to your new address: open it to finish. It works for an hour. If it doesn't come, check your spam folder.",
     emailChanged: "Your email is changed. It's now {{email}}.",
     emailChangeExpired:
       "This link has expired or was already used. You can start the change again in your account settings.",

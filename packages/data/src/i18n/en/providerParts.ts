@@ -40,6 +40,8 @@ export const providerParts = defineNamespace("providerParts", {
     number: "Phone {{number}} number",
     remove: "Remove phone {{number}}",
     labelHint: "Label",
+    // The label box's list when no usual label matches what was typed: it's kept as typed.
+    labelAsTyped: "Kept as you typed it",
     numberHint: "(555) 010-0000",
     add: "Add a phone number",
     full: "{{number}} numbers is the most",

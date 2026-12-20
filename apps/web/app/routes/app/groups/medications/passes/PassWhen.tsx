@@ -74,7 +74,7 @@ export function PassWhen({
         <TimeSelect
           label={t("passes.time")}
           name={PASS_FIELD.time}
-          className="max-w-44"
+          className="max-w-48"
           timeZone={timeZone}
           defaultValue={rule ? undefined : pass?.time}
           optional={!!rule}

@@ -1,15 +1,18 @@
+import type { FieldControl } from "~/components/ui";
 import type { FieldIssue } from "~/lib/core/api";
 
 import { providerParts } from "@caretook/data/i18n";
 import { PROVIDER_LIMITS } from "@caretook/data/schema";
 import { X } from "lucide-react";
-import { useId, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { ADD_ROW_LOOK, AddRow, Button, Field, IconButton } from "~/components/ui";
+import { ComboBox } from "~/components/ui/combobox";
 import { PHONE_FIELD } from "~/lib/core/contactForm";
 import { useMessageText } from "~/lib/i18n/errorText";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
-import { PHONE_LABELS, phoneLabelText } from "~/lib/providers/contactActions";
+import { phoneLabelText } from "~/lib/providers/contactActions";
+import { phoneLabelSuggestions } from "~/lib/providers/phoneLabels";
 
 type PhoneRow = { key: number; label: string; number: string };
 
@@ -25,8 +28,8 @@ const issueFor = (issues: FieldIssue[], path: string) => issues.find((i) => i.pa
  * `phoneLabel` and `phoneNumber`, in order; `phonesFromForm` reads them),
  * each removable, plus "Add a phone number". Each input is described by its
  * own message; the group by the message about the list (too many).
- * A label is any words; the box suggests the usual ones (a native `datalist`)
- * in the reader's language, and `phonesFromForm` saves those in English.
+ * A label is any words; the box (`PhoneLabelBox`) suggests the usual ones in
+ * the reader's language, and `phonesFromForm` saves those in English.
  */
 export function PhoneFields({
   initial,
@@ -39,7 +42,6 @@ export function PhoneFields({
   const words = useWords();
   const said = useMessageText();
   const id = useId();
-  const labelsId = `${id}-phone-labels`;
   const [phones, setPhones] = useState<PhoneRow[]>(() =>
     initial ? initial.map((p) => phoneRow(p.label, p.number)) : [phoneRow()],
   );
@@ -64,14 +66,10 @@ export function PhoneFields({
                 className="w-32 shrink-0"
               >
                 {(control) => (
-                  <input
-                    {...control}
-                    name={PHONE_FIELD.label}
-                    maxLength={PROVIDER_LIMITS.phoneLabel}
-                    defaultValue={phoneLabelText(phone.label, words)}
-                    placeholder={t("phones.labelHint")}
-                    list={labelsId}
-                    autoComplete="off"
+                  <PhoneLabelBox
+                    label={t("phones.label", { number: n })}
+                    initial={phoneLabelText(phone.label, words)}
+                    control={control}
                   />
                 )}
               </Field>
@@ -104,11 +102,6 @@ export function PhoneFields({
           );
         })}
       </ul>
-      <datalist id={labelsId}>
-        {PHONE_LABELS.map((label) => (
-          <option key={label} value={phoneLabelText(label, words)} />
-        ))}
-      </datalist>
       <AddRow ruled={phones.length > 0}>
         <div className="flex items-center gap-2">
           <Button
@@ -129,5 +122,54 @@ export function PhoneFields({
         </p>
       )}
     </fieldset>
+  );
+}
+
+/**
+ * A phone's label box: our combo box, open on focus with the usual labels,
+ * narrowed as you type, by their names or other common words ("cell" finds
+ * Mobile; `phoneLabelSuggestions`, B-3076): every one until it's typed in,
+ * whatever it holds. A pick fills in the usual label;
+ * any other text is kept as typed. Posts `phoneLabel`.
+ */
+function PhoneLabelBox({
+  label,
+  initial,
+  control,
+}: {
+  label: string;
+  initial: string;
+  control: FieldControl;
+}) {
+  const t = useText(providerParts);
+  const words = useWords();
+  const [text, setText] = useState(initial);
+  // Until typed in, the list offers every usual label, whatever the box holds (a saved or picked one).
+  const [typed, setTyped] = useState(false);
+  const options = useMemo(
+    () =>
+      phoneLabelSuggestions(typed ? text : "", words).map((key) => {
+        const shown = phoneLabelText(key, words);
+        return { id: shown, label: shown };
+      }),
+    [text, typed, words],
+  );
+  return (
+    <ComboBox
+      label={label}
+      placeholder={t("phones.labelHint")}
+      options={options}
+      inputValue={text}
+      onInputChange={(next) => {
+        setText(next);
+        setTyped(true);
+      }}
+      onSelect={(picked) => {
+        setText(picked);
+        setTyped(false);
+      }}
+      emptyText={t("phones.labelAsTyped")}
+      control={{ ...control, name: PHONE_FIELD.label, maxLength: PROVIDER_LIMITS.phoneLabel }}
+    />
   );
 }

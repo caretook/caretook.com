@@ -54,7 +54,7 @@ export default {
       current: "Correo actual",
       new: "Correo nuevo",
       asked:
-        "Revisa la bandeja de tu correo actual: hay un enlace para aprobar el cambio. Después enviaremos otro a la dirección nueva para terminar.",
+        "Revisa la bandeja de tu correo actual: hay un enlace para aprobar el cambio. Después enviaremos otro a la dirección nueva para terminar. Si no llega, revisa tu carpeta de spam.",
       same: "Ese ya es tu correo.",
       required: "Escribe tu nuevo correo electrónico.",
     },
