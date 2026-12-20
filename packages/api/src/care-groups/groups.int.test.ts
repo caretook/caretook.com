@@ -472,7 +472,7 @@ describe("access codes", () => {
       expect(await userByEmail(email)).toBeNull();
       expect(await uses()).toBe(0);
 
-      expect(await anonymous.accessCode.signUp(forNobody)).toEqual({ email });
+      expect(await anonymous.accessCode.signUp(forNobody)).toEqual({ email, verified: false });
       expect(await userByEmail(email)).not.toBeNull();
       expect(await uses()).toBe(1);
     });
