@@ -27,7 +27,7 @@ A recipient's caretakers' space: never "care circle".
   - `note_document`: read any member; create loggers (snapshot, text: `system`); update, delete `system`. `note_update`: same, no snapshot.
   - `timeline_entry_provider`, `timeline_entry_todo`, `group_role`: read any member; create, delete writers (`group_role`: create; owner, admin update)
   - `care_recipient_details`: read, create, update writers (outside contacts: owner, admin); delete `system`.
-  - `user_contact`: yourself only. `member_contact_share`: read any member; `system` writes.
+  - `user_contact`: yourself only. `member_contact_share`: read any member; `system` writes; `member_contact_notice`: `system`.
 - `system` has `all`; only it changes an id pointing at the group.
 - **Required two-factor** (`managerProcedure`, [api](api.md)): past the date, invites, join answers, roles, removing others, group settings, deleting, starting a group wait. Care records, leaving, accepting and account actions never do.
 - **Write memberships and invites through the services**:
@@ -35,8 +35,8 @@ A recipient's caretakers' space: never "care circle".
   - Only owners change owners; one stays. `updateRole`, `remove` and staff changes lock target and owners (`lockForChange`; memberships in id order), then read. **A join locks accounts, group (`lockForJoin`), then invite or request; account deletion also groups its invites, requests, mail name.**
   - Leaving, removal and demotion below manager revoke the member's waiting invites (an app's too) and links and end their app roles ([apps](apps.md)); owner to admin loses owner invites.
   - Removing or leaving runs `leaveSteps` inside: open todos keep their name as text (`keepName`); grants, calendar settings, overrides, feed go; Google disconnects. A deleted account: `keepName` off, `removeCalendar` on.
-  - **Deleting a group:** `careGroupService.remove` (owners, typed name `confirmsGroupName`; `careGroup.delete`, online). `deleteGroup` (`system`; account deletion too) revokes grants, deletes its Google calendars, skips its mail, audits `group.deleted`, hard-deletes.
-  - **Deleting an account:** only `accountDeletionService.deleteAccount` (one `system` transaction, then Google). `lastOwner`: hand over or delete each shared group (app-only members count) first; solo ones go; shared ones keep the group's records ([data-requests](../../ops/data-requests.md)). Its invites, mail, and the exact address's waitlist entry and contact messages go; cleared suppressions are blanked. `user.deleted` audited. Self-service `remove` refuses staff.
+  - **Deleting a group:** `careGroupService.remove` (owners, typed name `confirmsGroupName`; `careGroup.delete`, online). `deleteGroup` (`system`; account deletion too) revokes grants, deletes its Google calendars, audits `group.deleted`, hard-deletes.
+  - **Deleting an account:** only `accountDeletionService.deleteAccount` (one `system` transaction, then Google). `lastOwner`: hand over or delete each shared group (app-only members count) first; solo ones go; shared ones keep the group's records ([data-requests](../../ops/data-requests.md)). Its invites, mail, its exact address's waitlist entry, messages go; cleared suppressions are blanked. `user.deleted` audited. Self-service `remove` refuses staff.
   - **Export:** `exportService.forAccount`, `forGroup`, as the member; new group tables join `EXPORT_SPEC`.
   - `careGroupInviteService` (texts in `inviteRules.ts`):
     - `createEmail` needs the inviter's attestation, only owners invite owners; refuses members and a second waiting invite, replaces an expired one (7 days). `resend` rotates token, expiry. No call returns a token.
