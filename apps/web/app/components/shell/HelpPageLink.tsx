@@ -12,6 +12,10 @@ const LABELS = {
   medTimes: "helpPages.medTimes",
   messages: "helpPages.messages",
   easyMode: "helpPages.easyMode",
+  carePeriods: "helpPages.carePeriods",
+  appointment: "helpPages.appointment",
+  eventRoles: "helpPages.eventRoles",
+  tags: "helpPages.tags",
 } as const;
 
 /**

@@ -109,6 +109,10 @@ export const frame = defineNamespace("frame", {
     medTimes: "More about med times on our help site",
     messages: "More about these messages on our help site",
     easyMode: "More about Easy mode on our help site",
+    carePeriods: "More about care periods on our help site",
+    appointment: "More about preparing for a visit on our help site",
+    eventRoles: "More about roles on an event on our help site",
+    tags: "More about tags on our help site",
   },
   /** Help pressed with no connection. */
   helpOffline: "Help needs a connection. Try again when you're back online.",
