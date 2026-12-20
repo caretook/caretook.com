@@ -3017,6 +3017,13 @@ describe("a line that corrects itself", () => {
     expect(entries(line)).toEqual(expected);
   });
 
+  // Read in exponential time, these take far longer than a test may.
+  test.each(["-", ",", " "])("a long run of %j before a correction doesn't hang", (mark) => {
+    expect(entries(`pain 5 ${mark.repeat(30)}ok sorry 6`)).toEqual([
+      { symptom: "Pain", severity: 6, at: now },
+    ]);
+  });
+
   test("a bare number puts right only an amount's number, never its unit or medication", () => {
     const dose = (line: string) =>
       parse(line).map((p) => {
