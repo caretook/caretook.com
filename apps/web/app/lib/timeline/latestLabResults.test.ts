@@ -47,4 +47,21 @@ describe("latestLabResults", () => {
     expect(found(old)).toEqual([]);
     expect(found(dated("A", TO, 2), old, dated("A", "2018-05-01T08:00:00Z", 0))).toEqual([["A", 2, 1]]);
   });
+
+  it("counts an all-day report on the span's first day, though it starts at that day's midnight", () => {
+    const allDay = (name: string, occurredAt: string, timeZone: string) => ({
+      ...dated(name, occurredAt, 1),
+      allDay: true,
+      timeZone,
+    });
+    expect(
+      found(
+        allDay("Same day", "2027-01-01T00:00:00Z", "UTC"),
+        // Midnight of Jan 1 in Auckland (still Dec 31 in UTC): FROM's day in its own zone.
+        allDay("Auckland", "2026-12-31T11:00:00Z", "Pacific/Auckland"),
+        allDay("Day before", "2026-12-31T00:00:00Z", "UTC"),
+        dated("Timed, before", "2027-01-01T07:59:59Z", 1),
+      ).map(([name]) => name),
+    ).toEqual(["Same day", "Auckland"]);
+  });
 });
