@@ -419,12 +419,11 @@ export const replaceWaiting = async (
  */
 export const restoreWaiting = (stored: WaitingFile) => putWaiting(stored, wipes.length);
 
-/** `userId`'s waiting files, oldest first. */
-export const waiting = async (userId: string) => {
+/** `userId`'s waiting files (null: everyone's), oldest first. */
+export const waiting = async (userId: string | null) => {
   const db = await ready();
-  const entries = (await done(
-    db.transaction(WAITING).objectStore(WAITING).getAll(ofUser(userId)),
-  )) as WaitingFile[];
+  const whose = userId === null ? undefined : ofUser(userId);
+  const entries = (await done(db.transaction(WAITING).objectStore(WAITING).getAll(whose))) as WaitingFile[];
   return entries.sort((a, b) => a.addedAt - b.addedAt || (a.id < b.id ? -1 : 1));
 };
 
@@ -434,8 +433,8 @@ export const waitingFileKey = async (entry: WaitingFile) => openKey(await ready(
 /** `userId`'s waiting file `id`, sealed as stored, or null. */
 export const waitingFile = (userId: string, id: string) => getOne<WaitingFile>(WAITING, userId, id);
 
-/** How many files wait to upload for `userId` (confirmed ones aside); none without IndexedDB (the server). */
-export const waitingCount = async (userId: string) => {
+/** How many files wait to upload for `userId` (null: for anyone), confirmed ones aside; none without IndexedDB (the server). */
+export const waitingCount = async (userId: string | null) => {
   if (typeof indexedDB === "undefined") return 0;
   return (await waiting(userId)).filter((entry) => !entry.confirmed).length;
 };

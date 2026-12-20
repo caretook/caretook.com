@@ -58,21 +58,28 @@ export function SignOutForm({
   const [counting, setCounting] = useState(false);
   const [asking, setAsking] = useState(false);
   const [unsent, setUnsent] = useState<number | null>(0);
-  // The page may be left, or its other form sent, while the count runs: then nobody is signed out.
-  const still = useRef(false);
+  // The page may be left, or its other form sent, while the count runs: then nobody is signed out,
+  // not even once that form has its answer and the page is idle again (an answer at once never shows as busy).
+  const moved = useRef(false);
   useLayoutEffect(() => {
-    still.current = navigation.state === "idle";
+    if (navigation.state !== "idle") moved.current = true;
     return () => {
-      still.current = false;
+      moved.current = true;
     };
   }, [navigation.state]);
 
   const signOut = () => submit(form.current, { method: "post" });
   const start = async () => {
+    moved.current = false;
+    const otherSent = (event: Event) => {
+      if (event.target !== form.current) moved.current = true;
+    };
+    document.addEventListener("submit", otherSent, true);
     setCounting(true);
     const waiting = await countUnsent(userId || null);
     setCounting(false);
-    if (!still.current) return;
+    document.removeEventListener("submit", otherSent, true);
+    if (moved.current) return;
     if (waiting !== null && localCopyFate({ reason: "signOut", waiting }) !== "ask") return signOut();
     setUnsent(waiting);
     setAsking(true);

@@ -41,6 +41,13 @@ export const isOthersCopy = (userId: string) => {
  */
 export const leaving = (previous: string) => `leaving:${previous}`;
 
+/** Whose the file is, one still `leaving` its previous owner's; null for nobody, or nobody known. */
+export const copyOwner = () => {
+  const owner = readOwner();
+  const mark = leaving("");
+  return (owner?.startsWith(mark) ? owner.slice(mark.length) : owner) || null;
+};
+
 /** The next person, once the file is wholly theirs and no longer `userId`'s; null until then. */
 export const nextOwner = (userId: string) => {
   const owner = readOwner();
