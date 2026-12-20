@@ -41,7 +41,7 @@ import {
 // The profile's component tests share one fictional recipient, like the
 // seeds' Grandma Edie (profiles.mjs used her): Grandma June's basics and note,
 // her writers-only details (a home phone, email, two plans), and an
-// emergency list across members who share a phone and an outside contact.
+// emergency list across members with a phone and an outside contact.
 // The server is a small in-memory stand-in: each save updates it and syncs
 // the changed rows back, as the real sync would, so a sheet closes the way it
 // does on a phone. Only `*.browser.test.tsx` files import it.
@@ -222,6 +222,7 @@ export const rowsFor = (server: ProfileServer, role: GroupRole): Fixtures => [
       userId: m.userId,
       role: m.role,
       relationship: m.relationship,
+      contactPhones: m.phone === null ? null : JSON.stringify([{ label: "Mobile", number: m.phone }]),
       emergencyRank: m.rank,
       isPrimaryContact: m.primary ? 1 : 0,
       emergencyDroppedAt: m.droppedAt,
@@ -338,6 +339,14 @@ export const openProfile = async ({
       for (const c of server.details.outsideContacts) c.emergencyRank = rank(c.id as string);
       await push();
       return null;
+    },
+    "careGroup.updateMemberDetails": async (input) => {
+      const { userId, phones } = input as Input & { userId: string; phones: { number: string }[] };
+      const member = server.members.find((m) => m.userId === userId)!;
+      member.phone = phones[0]?.number ?? null;
+      await push();
+      const seen = { phones, email: null, address: null };
+      return { userId, relationship: member.relationship, ...seen, share: seen };
     },
     "careGroup.setPrimaryContact": async (input) => {
       const { userId } = input as Input & { userId: string | null };

@@ -23,6 +23,7 @@ import * as adminAuditService from "./adminAuditService";
 import { revokeForGroup } from "./connectorGrantService";
 import { disconnectForMember as disconnectGoogle } from "./googleConnectionService";
 import { defaultLimit as groupLimitDefault, refusal as groupLimitRefusal } from "./groupLimitService";
+import { rebuildShares } from "./memberSharingService";
 import { addDefaults as addDefaultPasses } from "./medicationPassService";
 import { addDefaults as addDefaultSymptoms } from "./symptomTypeService";
 
@@ -54,6 +55,11 @@ export const create = async (ctx: ServiceContext, { recipient, ...data }: CareGr
     const group = await careGroupModel.create({ ...ctx, tx, data });
     if (isError(group)) return group;
     if (!group) return { group: null, recipient: null };
+    // The founder's contact details show in the group at once, if they agreed to that.
+    if (ctx.authUser) {
+      const shown = await rebuildShares(tx, ctx.authUser.id, group.id);
+      if (isError(shown)) return shown;
+    }
     const symptoms = await addDefaultSymptoms(tx, group.id);
     if (symptoms) return symptoms;
 

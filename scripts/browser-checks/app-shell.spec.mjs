@@ -289,7 +289,7 @@ test("members: changes reach another device", async ({ device }) => {
   });
 
   await test.step("removed: their device loses the group's entries on the next sync, and /app says they're in no care group", async () => {
-    const remove = memberRow(M, "Jordan Ellis").locator("button");
+    const remove = memberRow(M, "Jordan Ellis").getByRole("button", { name: /^Remove/ });
     await expect(remove).toBeEnabled({ timeout: 20_000 });
     await remove.click();
     const dialog = M.locator("dialog[open]");

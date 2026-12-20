@@ -15,13 +15,18 @@ import {
   outsideFieldName,
   parseEmergencySave,
 } from "~/lib/profiles/emergencyList";
+import { issuesForRows, phonesFromForm } from "~/lib/core/contactForm";
 import { formString } from "~/lib/core/form";
 import { getGroup } from "~/lib/app-shell/group";
 import { emergencyRefs } from "~/lib/profiles/emergencyMatches";
 import { toRecipientDetails } from "~/lib/profiles/recipientDetails";
 import { rpc } from "~/lib/core/rpc";
 import { sessionContext } from "~/lib/auth/session";
-import { loadMemberDetailRows, waitForEmergencyList } from "~/lib/care-groups/members.sync";
+import {
+  loadMemberDetailRows,
+  waitForEmergencyList,
+  waitForMemberDetails,
+} from "~/lib/care-groups/members.sync";
 import { loadRecipientDetailsRows } from "~/lib/profiles/recipientDetails.sync";
 import { textOf } from "~/lib/i18n/text";
 import { failedProfileSave } from "~/lib/profiles/profileSave";
@@ -84,6 +89,34 @@ const invalid = (issues: { path: string; message: string }[]): ActionResult => (
   error: textOf(profilePages)("errors.check"),
   issues,
 });
+
+/** The inline number form's own intent: it saves at once, and leaves the sheet and its list as they are. */
+export const PHONE_INTENT = "addPhone";
+
+/** Save a member's phone numbers for this group, then wait for the device to have them, so they can be added. */
+export async function saveMemberPhones(
+  context: Readonly<RouterContextProvider>,
+  groupId: string,
+  form: FormData,
+): Promise<ProfileSaved> {
+  getGroup(context);
+  const forUser = formString(form, FOR_USER_FIELD);
+  const { phones, phoneRows } = phonesFromForm(form);
+  if (!phones.length) {
+    const message = textOf(profilePages)("emergency.phoneNeeded");
+    return { ok: false, error: message, issues: [{ path: "phones.0.number", message }] };
+  }
+  try {
+    const saved = await rpc.careGroup.updateMemberDetails(
+      { groupId, userId: formString(form, "userId"), phones },
+      { context: { forUser } },
+    );
+    await waitForMemberDetails(context.get(sessionContext).db, groupId, saved);
+    return { ok: true };
+  } catch (e) {
+    return failedProfileSave(e, forUser, (issues) => issuesForRows(issues, phoneRows));
+  }
+}
 
 /** Save the posted list (see the module comment). */
 export async function saveEmergencySheet(

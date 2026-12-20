@@ -384,6 +384,9 @@ export default function Invite({ loaderData, actionData }: Route.ComponentProps)
           <div className="space-y-1 text-sm">
             <p>{invitedLine(open.invite, words)}</p>
             <p className="text-muted">{roleMeaning(open.invite.role, words)}</p>
+            <p className="text-muted" data-contact-note="">
+              {t("form.contactNote")}
+            </p>
             <p>
               <a
                 href={`${HELP_SITE}${HELP_PAGES.invited}`}

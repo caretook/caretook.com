@@ -18,6 +18,8 @@ export default {
       tryAgain: "Intentar de nuevo",
       sending: "Enviando…",
       backToSignIn: "Volver a iniciar sesión",
+      contactNote:
+        "Todos en el grupo ven tu nombre, y los datos de contacto de tu cuenta una vez que aceptes mostrarlos a tus grupos. Sus propietarios y administradores también pueden poner un teléfono, un correo y una dirección para ti, solo para este grupo.",
       haveAccount: "¿Ya tienes una cuenta de Caretook? <signIn>Inicia sesión</signIn>",
     },
     invite: {

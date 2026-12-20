@@ -86,6 +86,10 @@ import * as userContactModel from "./userContact";
 export { userContactModel };
 export type * from "./userContact/types";
 
+import * as memberContactNoticeModel from "./memberContactNotice";
+export { memberContactNoticeModel };
+export type * from "./memberContactNotice/types";
+
 import * as memberContactShareModel from "./memberContactShare";
 export { memberContactShareModel };
 export type * from "./memberContactShare/types";

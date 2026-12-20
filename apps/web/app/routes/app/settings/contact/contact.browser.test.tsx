@@ -19,7 +19,7 @@ import { textOf } from "~/lib/i18n/text";
 // Account > Contact details (profiles-contacts.mjs's steps on the page): its
 // own subpage, the privacy line, a refused email shown on its field, what a
 // save sends, and offline. The server's rules (the sign-in email never
-// returned, each group seeing only what's shared) are profiles.int.test.ts's;
+// returned, what each group sees) are profiles.int.test.ts's;
 // what a co-member's device shows is memberSharing.browser.test.tsx.
 
 const ROUTES: DeviceRoute[] = [
@@ -31,7 +31,7 @@ const ROUTES: DeviceRoute[] = [
 ];
 const URL = "/app/settings/contact";
 
-const EMPTY = { phones: [], contactEmail: null, address: null };
+const EMPTY = { phones: [], contactEmail: null, address: null, agreed: false };
 const PHONE = "(555) 010-1942";
 const ADDRESS = "7 Check Lane";
 
@@ -70,8 +70,32 @@ describe("saving", () => {
     await userEvent.click(save());
     await expect.element(page.getByRole("status")).toBeVisible();
     expect(calls.of("me.updateContact")).toEqual([
-      { phones: [{ label: "Mobile", number: PHONE }], contactEmail: "", address: ADDRESS },
+      { phones: [{ label: "Mobile", number: PHONE }], contactEmail: "", address: ADDRESS, agreed: true },
     ]);
+  });
+
+  test("details saved before groups saw them all say so; saving them unchanged agrees, and the line goes", async () => {
+    const SAVED = { phones: [{ label: "Home", number: PHONE }], contactEmail: null, address: null };
+    const calls = apiCalls();
+    await open(
+      calls.record({
+        "me.contact": inTurn({ ...SAVED, agreed: false }, { ...SAVED, agreed: true }),
+        "me.updateContact": () => ({ ...SAVED, agreed: true }),
+      }),
+    );
+    const notShown = page.getByCss("[data-not-shown]");
+    await expect.element(notShown).toBeVisible();
+    await userEvent.click(save());
+    await expect.element(notShown).not.toBeInTheDocument();
+    expect(calls.of("me.updateContact")).toEqual([
+      { phones: SAVED.phones, contactEmail: "", address: "", agreed: true },
+    ]);
+  });
+
+  test("with nothing saved, there's nothing to say isn't shown", async () => {
+    await open({ "me.contact": () => EMPTY });
+    await expect.element(phoneNumber()).toBeVisible();
+    expect(document.querySelector("[data-not-shown]")).toBeNull();
   });
 
   test("the saved details fill the form", async () => {

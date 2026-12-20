@@ -1,6 +1,6 @@
 import { defineNamespace } from "../namespace";
 
-// The members page: members, roles, invitations, invite links, requests to join and what each member shares.
+// The members page: members, roles, invitations, invite links, requests to join and each member's details.
 // Role names and descriptions are `labels`; the attestation is `consents`.
 export const members = defineNamespace("members", {
   title: "Members",
@@ -49,12 +49,31 @@ export const members = defineNamespace("members", {
     invitedBy: "Invited by {{name}}",
     madeBy: "Made by {{name}}",
   },
-  sharing: {
-    legend: "What this group sees",
-    addContact: "Add contact details",
-    editContact: "Edit contact details",
-    related: "How you're related to {{name}}",
+  details: {
+    editLabel: "Edit {{name}}'s details",
+    editYours: "Edit your details in this group",
+    title: "{{name}}'s details",
+    titleYours: "Your details in this group",
+    related: "How {{member}} is related to {{name}}",
+    relatedYours: "How you're related to {{name}}",
     relatedHelp: "For example: daughter, neighbour, aide from Sunrise.",
+    help: "Everyone in this group sees these, and {{name}} can change them. They're for this group only. Where one is empty, the group sees the one on their account, if they show it to their groups.",
+    helpYours:
+      "Everyone in this group sees these, and its owners and admins can change them. They're for this group only. Where one is empty, the group sees the one on your account, if you show it to your groups.",
+    accountLink: "Your account's contact details",
+    email: "Contact email",
+    address: "Address",
+    check: "Check the highlighted fields.",
+  },
+  // On your own card: someone else set a detail for this group that differs from your account's. Only you see it.
+  notice: {
+    title: "{{detail}}: someone else set a different one for this group",
+    group: "In this group:",
+    account: "On your account:",
+    useAccount: "Use my account's here",
+    copy: "Copy to my account",
+    leave: "Leave it",
+    changed: "It changed in the meantime. Look again before you choose.",
   },
   invite: {
     button: "Invite by email",

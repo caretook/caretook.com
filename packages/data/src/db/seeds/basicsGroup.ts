@@ -50,7 +50,12 @@ import { addDays, localDate } from "../../domain/core/entryTiming";
 import { dayInZone } from "../../domain/core/zonedDay";
 import { encodeNoteDoc, noteDocFromText, noteText } from "../../domain/live-notes/noteYjs";
 import { SERIES_AHEAD_DAYS, seriesVisitId } from "../../domain/appointments/repeatRule";
-import { sharedContact, sharesAnything } from "../../domain/profiles/profileVisibility";
+import {
+  accountDetails,
+  groupDetails,
+  sharedContact,
+  sharesAnything,
+} from "../../domain/profiles/profileVisibility";
 
 // "Just the basics", one of the two template groups (the other is "All the
 // bells and whistles", in careGroups.ts): a quiet everyday record with gaps of
@@ -980,7 +985,12 @@ export const seed = async (now: number) => {
       .onConflictDoNothing();
     // Only for a membership made just now; the projection, as memberSharingService writes it.
     const membership = memberships.find((m) => m.userId === uid);
-    const share = sharedContact(member.contact, member.sharedFields);
+    const share = sharedContact({
+      account: accountDetails(member.contact),
+      agreed: false,
+      sharedFields: member.sharedFields,
+      group: groupDetails(null),
+    });
     if (membership && sharesAnything(share)) {
       await db
         .insert(memberContactShareSchema)

@@ -11,7 +11,7 @@ import { careText, profilePages } from "@caretook/data/i18n";
 import { CONTACT_LIMITS, DETAILS_LIMITS, PROVIDER_LIMITS } from "@caretook/data/schema";
 import { ArrowDown, ArrowUp, ListPlus, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { useFetcher } from "react-router";
+import { useFetcher, useLoaderData } from "react-router";
 import { ADD_ROW_LOOK, AddRow, Button, ChoiceGroup, EmptyState, Field, IconButton } from "~/components/ui";
 import {
   addableMembers,
@@ -23,10 +23,10 @@ import {
   moveEntry,
   movedText,
   outsideFieldName,
-  withoutPhoneText,
 } from "~/lib/profiles/emergencyList";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
+import { MemberPhoneAdd } from "./MemberPhoneAdd";
 import { SheetButtons } from "./SheetButtons";
 
 const NO_PRIMARY = "none";
@@ -37,8 +37,9 @@ type FocusTarget =
 
 /**
  * The emergency list's sheet (owners and admins): the list in order, each
- * row with Move up, Move down and Remove; members who share a phone added
- * from a menu; outside contacts (name, relationship, phone) added and edited
+ * row with Move up, Move down and Remove; members with a phone in the group
+ * added from a menu, and a number added for one without (`MemberPhoneAdd`,
+ * saved at once, the list in hand kept); outside contacts (name, relationship, phone) added and edited
  * in place; and the primary contact (a member on the list, one stored off
  * it, or none). Outside contacts not on the stored list show after it,
  * unnumbered, each with Add to the list (`offListKeys`). Every move, add
@@ -75,7 +76,35 @@ export function EmergencyForm({
   const addable = addableMembers(members, draft, words);
   const [toAdd, setToAdd] = useState("");
   const chosen = addable.find((m) => m.userId === toAdd) ?? addable[0];
-  const withoutPhone = withoutPhoneText(membersWithoutPhone(members, words), words);
+  const withoutPhone = membersWithoutPhone(members, words);
+  const { userId } = useLoaderData<{ userId: string }>();
+  const phoneFetcher = useFetcher<ActionResult>();
+  const phoneBusy = phoneFetcher.state !== "idle";
+  /** The member whose number is being added, and the results already dealt with. */
+  const [phoneFor, setPhoneFor] = useState<{ userId: string; name: string } | null>(null);
+  const [phoneHandled, setPhoneHandled] = useState<ActionResult | undefined>(undefined);
+  const phoneResult = phoneBusy || phoneFetcher.data === phoneHandled ? undefined : phoneFetcher.data;
+  const addButton = useRef<HTMLButtonElement>(null);
+  /** A member whose number is saved but not on this device yet: addable once it is. */
+  const [arriving, setArriving] = useState<{ userId: string; name: string } | null>(null);
+  const [arrived, setArrived] = useState(0);
+  if (phoneResult?.ok && phoneFor) {
+    setPhoneHandled(phoneResult);
+    setPhoneFor(null);
+    setArriving(phoneFor);
+    setAnnouncement(t("emergency.phoneOnItsWay", { name: phoneFor.name }));
+  }
+  if (arriving && addable.some((m) => m.userId === arriving.userId)) {
+    setArriving(null);
+    setArrived(arrived + 1);
+    setToAdd(arriving.userId);
+    setAnnouncement(t("emergency.phoneSaved", { name: arriving.name }));
+  }
+  // The fields went with the save: on to the button that adds the member,
+  // unless they're filling in something else by now.
+  useEffect(() => {
+    if (arrived && !document.activeElement?.matches("input, select, textarea")) addButton.current?.focus();
+  }, [arrived]);
   const outsideCount = draft.entries.filter((e) => e.kind === "outside").length;
   const outsideFull = outsideCount >= DETAILS_LIMITS.outsideContacts;
   const total = draft.entries.length;
@@ -242,15 +271,30 @@ export function EmergencyForm({
                 </select>
               )}
             </Field>
-            <Button className="mb-1" onClick={addMember} data-add-member="">
+            <Button ref={addButton} className="mb-1" onClick={addMember} data-add-member="">
               {t("emergency.add")}
             </Button>
           </div>
         )}
-        {withoutPhone && (
-          <p className="text-muted text-sm" data-without-phone="">
-            {withoutPhone}
-          </p>
+        {withoutPhone.length > 0 && (
+          <ul className="space-y-2">
+            {withoutPhone.map((member) => (
+              <MemberPhoneAdd
+                key={member.userId}
+                member={member}
+                userId={userId}
+                open={phoneFor?.userId === member.userId}
+                busy={phoneBusy}
+                result={phoneFor?.userId === member.userId ? phoneResult : undefined}
+                onOpen={() => {
+                  setPhoneHandled(phoneFetcher.data);
+                  setPhoneFor(member);
+                }}
+                onCancel={() => setPhoneFor(null)}
+                onSave={(form) => void phoneFetcher.submit(form, { method: "post" })}
+              />
+            ))}
+          </ul>
         )}
         <AddRow ruled={draft.entries.length > 0}>
           <div className="flex flex-wrap items-center gap-2">

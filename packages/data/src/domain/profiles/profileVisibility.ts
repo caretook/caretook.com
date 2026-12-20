@@ -5,11 +5,11 @@ import type { ContactValues } from "../../db/schema/profiles/userContact";
 
 import { GROUP_MANAGER_ROLES, GROUP_ROLE_NAMES, WRITER_ROLES } from "../../constants/roles";
 
-// Who sees and edits what on a recipient's profile, and what a member's
-// sharing choices show a group (profiles). Pure and client-safe: screens,
+// Who sees and edits what on a recipient's profile, and which of a member's
+// contact details a group sees (profiles). Pure and client-safe: screens,
 // services and tests all use it.
 
-/** The contact fields a member can share with a group. */
+/** A member's contact details a group can see. */
 export const SHARED_FIELDS = ["phones", "email", "address"] as const;
 
 /**
@@ -77,30 +77,79 @@ export const readableRecipientGroups = (role: Role) =>
 /** Owners and admins set the emergency order and the primary contact. */
 export const canManageEmergencyContacts = (role: Role) => !!role && MANAGERS.includes(role);
 
-/** What a member shares with one group: only the chosen fields' values, null for the rest. */
+/** Owners and admins edit any member's relationship and contact details for the group; everyone else, their own. */
+export const canEditMemberDetails = (role: Role, isSelf: boolean) =>
+  !!role && (isSelf || MANAGERS.includes(role));
+
+/** Someone's contact details, null for each they have none of: what a group sees, or one side of it. */
 export type SharedContact = {
   phones: ContactPhone[] | null;
   email: string | null;
   address: string | null;
 };
 
+/** The membership's own columns for the group's values. */
+type GroupContactColumns = {
+  contactPhones: ContactPhone[] | null;
+  contactEmail: string | null;
+  contactAddress: string | null;
+};
+
+const details = (
+  phones: ContactPhone[] | null | undefined,
+  email: string | null | undefined,
+  address: string | null | undefined,
+): SharedContact => ({
+  phones: phones?.length ? phones : null,
+  email: email || null,
+  address: address || null,
+});
+
+/** The contact details on an account. */
+export const accountDetails = (contact: ContactValues | null | undefined) =>
+  details(contact?.phones, contact?.contactEmail, contact?.address);
+
+/** The contact details a group holds for a member. */
+export const groupDetails = (membership: GroupContactColumns | null | undefined) =>
+  details(membership?.contactPhones, membership?.contactEmail, membership?.contactAddress);
+
 /**
- * What a group sees of a member's contact details, given their choices. A
- * field is shared only when chosen and filled in: an empty phone list or
- * blank address shares nothing.
+ * What a group sees of a member's contact details. Per detail: the group's own
+ * value, else the account's when the member `agreed` that their groups see it
+ * or it's among the membership's `sharedFields`, else nothing.
  */
-export const sharedContact = (
-  contact: ContactValues | null | undefined,
-  sharedFields: readonly SharedField[] | null | undefined,
-): SharedContact => {
-  const chosen = new Set(sharedFields ?? []);
-  const phones = contact?.phones ?? [];
+export const sharedContact = ({
+  account,
+  agreed,
+  sharedFields,
+  group,
+}: {
+  account: SharedContact;
+  agreed: boolean;
+  sharedFields: readonly SharedField[] | null | undefined;
+  group: SharedContact;
+}): SharedContact => {
+  const shown = (field: SharedField) => agreed || !!sharedFields?.includes(field);
   return {
-    phones: chosen.has("phones") && phones.length ? phones : null,
-    email: (chosen.has("email") && contact?.contactEmail) || null,
-    address: (chosen.has("address") && contact?.address) || null,
+    phones: group.phones ?? (shown("phones") ? account.phones : null),
+    email: group.email ?? (shown("email") ? account.email : null),
+    address: group.address ?? (shown("address") ? account.address : null),
   };
 };
+
+const digits = (phones: readonly ContactPhone[] | null) =>
+  (phones ?? []).map(({ number }) => number.replace(/\D/g, "")).join(" ");
+
+/** How a detail is compared: phones by their digits in order, email ignoring case, address ignoring spacing. */
+const comparable = (field: SharedField, contact: SharedContact) => {
+  if (field === "phones") return digits(contact.phones);
+  if (field === "email") return (contact.email ?? "").trim().toLowerCase();
+  return (contact.address ?? "").trim().replace(/\s+/g, " ");
+};
+
+/** Whether two people's entries of one detail really differ, not only in how they're written. */
+export const contactDiffers = (field: SharedField, a: SharedContact, b: SharedContact) =>
+  comparable(field, a) !== comparable(field, b);
 
 /** The fields a group actually sees, in order. */
 export const visibleSharedFields = (share: SharedContact): SharedField[] =>
@@ -112,13 +161,12 @@ export const visibleSharedFields = (share: SharedContact): SharedField[] =>
 /** Whether the share shows anything at all. */
 export const sharesAnything = (share: SharedContact) => visibleSharedFields(share).length > 0;
 
-/** Whether someone's contact details hold anything: a phone, a contact email or an address. */
-export const hasContactDetails = (contact: ContactValues) =>
-  sharesAnything(sharedContact(contact, SHARED_FIELDS));
+/** Whether someone's contact details hold anything (a phone, a contact email or an address), shown to a group or not. */
+export const hasContactDetails = (contact: ContactValues) => sharesAnything(accountDetails(contact));
 
 /**
- * Only members sharing a phone can be emergency contacts or the primary
- * contact: the list never shows someone with no number.
+ * Only members whose phone the group sees can be emergency contacts or the
+ * primary contact: the list never shows someone with no number.
  */
 export const canBeEmergencyContact = (share: SharedContact | null | undefined) =>
   !!share?.phones && share.phones.length > 0;

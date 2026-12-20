@@ -5,8 +5,9 @@ import {
   careRecipientHomeZSchema,
   emergencyContactService,
   emergencyOrderZSchema,
+  contactNoticeAnswerZSchema,
+  memberDetailsZSchema,
   memberSharingService,
-  memberSharingZSchema,
   outsideContactsZSchema,
   userContactService,
   userContactUpdateZSchema,
@@ -17,7 +18,7 @@ import { unwrap } from "../errors";
 import { authedProcedure } from "../procedures";
 
 // Profiles: the recipient's sensitive details, the emergency list, and each
-// member's own contact details and what they share with each group. Every
+// member's own contact details and the group's for them. Every
 // write is online; devices read what syncs to them. A non-member gets a 404,
 // the wrong role a 403. Nothing here returns a sign-in email.
 
@@ -87,25 +88,40 @@ export const profileCareGroup = {
       unwrap(await emergencyContactService.setPrimary(context, input.groupId, input.userId)),
     ),
 
-  /** What the caller shares with this group, and how they're related to the recipient. */
-  updateMySharing: authedProcedure
-    .input(memberSharingZSchema.extend({ groupId: id }))
+  /** A member's relationship and contact details for this group: theirs to change, and an owner's or admin's. */
+  updateMemberDetails: authedProcedure
+    .input(memberDetailsZSchema.extend({ groupId: id, userId: id }))
     .handler(async ({ context, input }) => {
-      const { groupId, ...data } = input;
-      return unwrap(await memberSharingService.update(context, groupId, data));
+      const { groupId, userId, ...data } = input;
+      return unwrap(await memberSharingService.updateDetails(context, groupId, userId, data));
     }),
 };
 
 export const profileMe = {
-  /** The caller's own contact details (phones, contact email, address). Never shared by this. */
+  /** The caller's own contact details (phones, contact email, address), and whether they agreed to show them. */
   contact: authedProcedure.handler(async ({ context }) => unwrap(await userContactService.get(context))),
 
   /**
    * Save the caller's contact details, and say whether they hold anything now
-   * (as `me.get` does). Each group sees only what the caller shares with it.
+   * (as `me.get` does). With `agreed`, every group they're in sees them.
    */
   updateContact: authedProcedure.input(userContactUpdateZSchema).handler(async ({ context, input }) => {
     const contact = unwrap(await userContactService.update(context, input));
     return { ...contact, hasContactDetails: hasContactDetails(contact) };
   }),
+
+  /** The details someone else set for the caller in this group that differ from their account's: theirs alone. */
+  contactNotices: authedProcedure
+    .input(groupInput)
+    .handler(async ({ context, input }) =>
+      unwrap(await memberSharingService.contactNotices(context, input.groupId)),
+    ),
+
+  /** Answer one of them: the account's value here, the group's on the account, or neither. */
+  answerContactNotice: authedProcedure
+    .input(contactNoticeAnswerZSchema.extend({ groupId: id }))
+    .handler(async ({ context, input }) => {
+      const { groupId, ...answer } = input;
+      return unwrap(await memberSharingService.answerContactNotice(context, groupId, answer));
+    }),
 };

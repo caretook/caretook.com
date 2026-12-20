@@ -92,7 +92,7 @@ export const emergencyContacts = defineTool({
   name: "emergency_contacts",
   title: "Emergency contacts",
   description:
-    "The care group's emergency order, first to call first: members who share a phone number with the group and, for owners', admins' and caretakers' assistants, outside contacts. Each entry is a member (user id, name) or an outside contact (id, name, relationship), and the primary contact member is flagged. Phone numbers are never shown.",
+    "The care group's emergency order, first to call first: members with a phone number in the group and, for owners', admins' and caretakers' assistants, outside contacts. Each entry is a member (user id, name) or an outside contact (id, name, relationship), and the primary contact member is flagged. Phone numbers are never shown.",
   scope: "read",
   input: z.object({}),
   annotations: READ_ANNOTATIONS,

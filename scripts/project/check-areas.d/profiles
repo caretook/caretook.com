@@ -14,13 +14,14 @@ packages/data/src/db/schema/profiles/careRecipient.ts roundtrip
 packages/data/src/db/schema/profiles/careRecipientHome.ts roundtrip
 packages/data/src/db/schema/profiles/careRecipientHomeAddress.ts roundtrip app-shell
 packages/data/src/domain/profiles/profileVisibility.ts app-shell
-# Your contact details, what each member shares and your own choices
+# Your contact details, and each member's for a group
 # (profiles slice 4) are component tests (settings/contact/contact and
 # settings/members/memberSharing .browser.test.tsx); app-shell's step 4 keeps
 # the member-share stream (a removed member's share leaves the owner's device).
 apps/web/app/routes/app/settings/contact/  -
 apps/web/app/routes/app/groups/settings/members/MembersList.tsx app-shell
-apps/web/app/routes/app/groups/settings/members/SharingForm.tsx -
+apps/web/app/routes/app/groups/settings/members/MemberDetailsForm.tsx -
+apps/web/app/routes/app/groups/settings/members/ContactNotice.tsx -
 apps/web/app/components/contact/         -
 # The recipient's conditions (conditions slice 1): the card and its sheets are
 # component tests (profile/conditions.browser.test.tsx); the suggestion list

@@ -178,6 +178,7 @@ export const EXPORT_SPEC = {
     googleOauthStateSchema: "sealed sign-in secrets",
     calendarSyncJobSchema: "a job queue",
     groupFileKeySchema: "a wrapped group key",
+    memberContactNoticeSchema: "an open one tells that the member's account holds another value",
     appInviteSchema: "invitees' addresses and tokens",
     registeredAppGroupSchema: "which apps reach the group, not care data",
     registeredAppMemberSchema: "roles in other apps, not care data",

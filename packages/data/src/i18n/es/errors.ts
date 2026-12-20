@@ -219,13 +219,13 @@ export default {
       emergencyContactService: {
         invalid: "Revisa los contactos de emergencia y vuelve a intentarlo",
         notAllowed: "Solo los propietarios y administradores pueden cambiar los contactos de emergencia",
-        noPhone:
-          "Solo los miembros que comparten un teléfono con el grupo pueden ser contactos de emergencia",
+        noPhone: "Solo los miembros con un teléfono en el grupo pueden ser contactos de emergencia",
       },
       userContactService: { invalid: "Revisa el formulario y vuelve a intentarlo" },
       memberSharingService: {
         invalid: "Revisa el formulario y vuelve a intentarlo",
         notFound: "No encontramos el grupo de cuidado",
+        notAllowed: "Solo los propietarios y administradores pueden cambiar los datos de otro miembro",
       },
       recipientAllergyService: {
         invalid: "La alergia no es válida",
@@ -490,7 +490,7 @@ export default {
       pastVisitAfter: "Una visita pasada no puede cambiar las visitas siguientes",
       tooManyPasses: "Un grupo de cuidado puede tener {{max}} rondas como máximo",
       chooseProviders: "Elige profesionales de salud de este grupo de cuidado",
-      noSharedPhone: "No comparte un número de teléfono con el grupo",
+      noSharedPhone: "No tiene número de teléfono en este grupo",
       choosePasses: "Elige rondas de este grupo de cuidado",
       choosePractice: "Elige un consultorio o una farmacia de este grupo de cuidado",
       otherEvent: "Elige otro evento de este grupo de cuidado",
