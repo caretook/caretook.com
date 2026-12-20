@@ -75,6 +75,7 @@ packages/data/src/models/timelineEntryNeed/ roundtrip
 # (groups/entry/eventLinkedEntries, components/entry/entryEvents).
 packages/data/src/db/schema/timeline/entryEvent.ts roundtrip
 apps/web/app/lib/timeline/entryEvents.sync.ts roundtrip
+apps/web/app/components/entry/EventLinkPicker.tsx -
 packages/data/src/services/entryEventService.ts roundtrip
 packages/data/src/models/timelineEntryEvent/ roundtrip
 packages/data/src/services/entryRole.ts roundtrip

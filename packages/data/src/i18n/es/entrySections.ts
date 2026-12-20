@@ -52,6 +52,32 @@ export default {
         none: "No hay tareas pendientes para vincular",
       },
     },
+    eventEntries: {
+      title: "Registros vinculados",
+      link: "Vincular un registro",
+      empty: "Todavía no hay nada vinculado a este evento.",
+      remove: "Quitar “{{name}}” de este evento",
+      removed: "Quitado de {{event}}: {{name}}",
+      picker: {
+        label: "Busca un registro para vincular",
+        placeholder: "Buscar signos vitales, dosis, síntomas, notas",
+        noMatch: "Ningún registro coincide",
+        none: "No hay registros para vincular",
+      },
+    },
+    entryEvents: {
+      title: "Eventos",
+      link: "Vincular un evento",
+      remove: "Quitar esto de “{{name}}”",
+      removed: "Quitado de {{event}}: {{name}}",
+      picker: {
+        label: "Busca un evento para vincular",
+        placeholder: "Buscar eventos",
+        noMatch: "Ningún evento coincide",
+        none: "No hay eventos para vincular",
+      },
+    },
+    linkChoice: "{{kind}} · {{day}}, {{time}}",
     labResults: {
       title: "Resultados",
       none: "No hay resultados de esta prueba.",

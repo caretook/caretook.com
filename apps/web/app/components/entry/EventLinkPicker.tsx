@@ -1,0 +1,160 @@
+import type { Words } from "@caretook/data/i18n";
+import type { UnitChoices } from "@caretook/data/schema";
+import type { TimelineEntry } from "~/lib/core/rpc";
+import type { EntryMedication } from "~/lib/medications/medicationEntries";
+import type { LinkableRow } from "~/lib/timeline/entryEvents.sync";
+import type { EntryCondition, LocalQuery } from "~/lib/timeline/timeline.sync";
+
+import { parseSearch } from "@caretook/data/domain";
+import { entries, entrySections, labelWords, timelineFilters } from "@caretook/data/i18n";
+import { entryKind } from "@caretook/data/labels/timeline";
+import { useMemo, useState, useSyncExternalStore } from "react";
+import { ComboBox } from "~/components/ui/combobox";
+import { useGroup } from "~/lib/app-shell/group";
+import { useCachedSettings } from "~/lib/app-shell/me";
+import { formatTime, localTimeZone } from "~/lib/core/format";
+import { useLanguage, useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
+import { firstLine } from "~/lib/live-notes/liveEntry";
+import {
+  entryMedication,
+  medicationEntryText,
+  medicationLabel,
+  withMedication,
+} from "~/lib/medications/medicationEntries";
+import { useGroupEntryMedications } from "~/lib/medications/medicationTimeline.sync";
+import { entryMatchCondition, searchIndexStatus, subscribeSearchIndexStatus } from "~/lib/search/search.sync";
+import { useLiveRows } from "~/lib/sync/useLiveRows";
+import { entrySummary, KIND_META } from "~/lib/timeline/entryDisplay";
+import { rowDayLabel } from "~/lib/timeline/entryLabels";
+import { toTimelineEntry } from "~/lib/timeline/timeline.sync";
+
+const NO_ROWS: LinkableRow[] = [];
+/** A condition no entry meets: nothing to search with yet. */
+const NO_MATCH: EntryCondition = { sql: "0", params: [] };
+const serverStatus = () => "preparing" as const;
+
+/**
+ * What an entry says in one line, as a choice: a dose's medication and what
+ * happened ("Lisinopril 10 mg: Given 1 tablet"), else its heading and
+ * readings ("Blood pressure 128/82 mmHg"), else its text's first line, else
+ * its kind ("Note").
+ */
+export const entryChoiceLabel = (
+  entry: TimelineEntry & { medication?: EntryMedication | null },
+  units: UnitChoices,
+  words: Words,
+) => {
+  const medication = medicationEntryText(entry, words);
+  if (medication && !medication.standalone && !medication.removed)
+    return `${medicationLabel(entryMedication(entry), words)}: ${medication.what}`;
+  const { heading, readings, body } = entrySummary(entry, units, words);
+  return (
+    [heading, ...readings].filter(Boolean).join(" · ") ||
+    firstLine(body) ||
+    labelWords({ entryKind }, entry.kind, words)
+  );
+};
+
+/**
+ * A link picker between entries and events, the same on both sides: a combo
+ * box over the entries `candidates` gives (the closest in time first, at most
+ * 20), each with its kind's icon, the entry in a line and its kind, day and
+ * time. Typing narrows them through the device's search index (while it's
+ * being prepared, it says so and lists none). The list opens on focus and
+ * stays open after a pick, for the next (`staysOpen`): Escape or leaving the
+ * field calls `onClose`. Writers only: the caller decides.
+ */
+export function EventLinkPicker({
+  label,
+  placeholder,
+  noMatch,
+  none,
+  candidates,
+  onPick,
+  onClose,
+}: {
+  label: string;
+  placeholder: string;
+  /** Typed text matches nothing. */
+  noMatch: string;
+  /** There's nothing left to link. */
+  none: string;
+  /** The live query for the choices, narrowed by `match` (on `e.id`) when there's typed text. */
+  candidates: (match: EntryCondition | null) => LocalQuery;
+  onPick: (entryId: string) => void;
+  onClose: (reason: "blur" | "escape") => void;
+}) {
+  const group = useGroup();
+  const sections = useText(entrySections);
+  const filters = useText(timelineFilters);
+  const kinds = useText(entries);
+  const words = useWords();
+  const language = useLanguage();
+  const { units } = useCachedSettings(group.userId);
+  const medicationOf = useGroupEntryMedications(group.id);
+  const status = useSyncExternalStore(subscribeSearchIndexStatus, searchIndexStatus, serverStatus);
+  const [text, setText] = useState("");
+  const typed = text.trim();
+  const match = !typed
+    ? null
+    : status === "ready"
+      ? (entryMatchCondition("e.id", group.id, parseSearch(typed)) ?? NO_MATCH)
+      : NO_MATCH;
+  const query = candidates(match);
+  // The previous choices stay up until the next arrive, so typing never flickers the list.
+  const { rows } = useLiveRows<LinkableRow>(query.sql, query.params, NO_ROWS);
+  const options = useMemo(() => {
+    const now = new Date();
+    return rows.flatMap((row) => {
+      const base = toTimelineEntry(row);
+      if (!base) return [];
+      const entry = withMedication({ ...base, body: row.text ?? null }, medicationOf);
+      const day = rowDayLabel(
+        entry.occurredAt,
+        entry.allDay ? entry.timeZone : localTimeZone(),
+        now,
+        language,
+      );
+      return [
+        {
+          id: entry.id,
+          label: entryChoiceLabel(entry, units, words),
+          description: sections("linkChoice", {
+            kind: labelWords({ entryKind }, entry.kind, words),
+            day,
+            time: entry.allDay ? kinds("row.allDay") : formatTime(entry.occurredAt, language),
+          }),
+          icon: KIND_META[entry.kind].Icon,
+        },
+      ];
+    });
+  }, [rows, medicationOf, units, words, language, sections, kinds]);
+  const emptyText =
+    typed && status === "preparing"
+      ? filters("search.preparing")
+      : typed && status === "unavailable"
+        ? filters("search.unavailable")
+        : typed
+          ? noMatch
+          : none;
+  return (
+    <div className="w-full max-w-sm" data-event-link-picker="">
+      <ComboBox
+        label={label}
+        placeholder={placeholder}
+        options={options}
+        inputValue={text}
+        onInputChange={setText}
+        onSelect={(id) => {
+          setText("");
+          onPick(id);
+        }}
+        emptyText={emptyText}
+        onClose={onClose}
+        focusOnMount
+        staysOpen
+      />
+    </div>
+  );
+}
