@@ -129,6 +129,42 @@ describe("helpFaults", () => {
   });
 });
 
+describe("a draft, held off the site", () => {
+  const DRAFT = "---\ntitle: Held\ndraft: true\n---\n\n## Part\n";
+  /** @param {string} published the page at /a/ @param {string} held the draft at /d/ */
+  const faultsWith = (published, held = DRAFT) =>
+    helpFaults(
+      new Map([
+        ["/a/", published],
+        ["/b/", "## Twice\n"],
+        ["/d/", held],
+      ]),
+      new Map(),
+    );
+
+  it("is no published page's link", () => {
+    const faults = faultsWith("[x](/d/#part)");
+    expect(faults).toHaveLength(1);
+    expect(faults[0]).toMatch(/^\/a\/ links to \/d\/#part: that page is a draft.*to come: \/d\//);
+  });
+
+  it("is named by a marker until it publishes", () => {
+    expect(faultsWith("x{/* to come: /d/ */}")).toEqual([]);
+    const published = faultsWith("x{/* to come: /d/ */}", DRAFT.replace("draft: true\n", ""));
+    expect(published).toEqual([expect.stringContaining("turn it into a link")]);
+  });
+
+  it("links to drafts and published pages that exist, and to no other", () => {
+    const held = `${DRAFT.replace("## Part", "[x](/d/#part) [y](/b/#twice)")}\n## Part\n\n[z](/c/)`;
+    expect(faultsWith("", held)).toEqual([expect.stringMatching(/^\/d\/ links to \/c\/: no page/)]);
+  });
+
+  it("keeps the anchors it was promised", () => {
+    const faults = helpFaults(new Map([["/d/", DRAFT]]), new Map([["/d/", ["gone"]]]));
+    expect(faults).toEqual([expect.stringContaining("/d/ is missing the promised anchor #gone")]);
+  });
+});
+
 describe("the help pages", () => {
   it("have no link faults", () => {
     expect(helpFaults(realPages(), PROMISED)).toEqual([]);

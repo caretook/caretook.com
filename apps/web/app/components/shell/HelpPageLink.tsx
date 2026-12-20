@@ -16,6 +16,9 @@ const LABELS = {
   appointment: "helpPages.appointment",
   eventRoles: "helpPages.eventRoles",
   tags: "helpPages.tags",
+  booklet: "helpPages.booklet",
+  asNeeded: "helpPages.asNeeded",
+  undo: "helpPages.undo",
 } as const;
 
 /**

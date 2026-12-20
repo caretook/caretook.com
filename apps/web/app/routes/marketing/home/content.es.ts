@@ -120,7 +120,8 @@ export const homeContentEs = {
     sentHeading: "Revisa tu bandeja de entrada",
     ended:
       "Tu sesión está cerrada. Es posible que la demostración se haya borrado o que tu sesión haya terminado. Escribe tu correo electrónico para abrirla de nuevo.",
-    sent: (address: string) => `Enviamos un enlace a ${address}. Ábrelo para empezar tu demostración.`,
+    sent: (address: string) =>
+      `Enviamos un enlace a ${address}. Ábrelo para empezar tu demostración. Si no llega, revisa tu carpeta de spam.`,
   },
 
   waitlist: {

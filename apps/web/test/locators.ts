@@ -32,3 +32,7 @@ export function getByCss(selector: string, { within }: { within?: Locator | Elem
   const scope = within instanceof Element ? page.elementLocator(within) : within;
   return scope.getByCss(selector);
 }
+
+/** The choices an open combo box's list offers, as shown (none while it's closed). */
+export const offered = () =>
+  [...document.querySelectorAll("[role=listbox] [role=option]")].map((o) => o.textContent?.trim() ?? "");

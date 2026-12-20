@@ -2,7 +2,6 @@ import type { NewProviderDraft, ProviderType } from "@caretook/data/schema";
 import type { ActionResult, CreateResult, FieldIssue } from "~/lib/core/api";
 import type { LocalProvider } from "~/lib/providers/providers.sync";
 
-import { Trash2 } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { useFetcher } from "react-router";
 import { common, labelWords, providerParts, providerShell } from "@caretook/data/i18n";
@@ -10,7 +9,7 @@ import { providerType } from "@caretook/data/labels/providers";
 import { PROVIDER_LIMITS } from "@caretook/data/schema";
 import { PhoneFields } from "~/components/contact";
 import { HeldTags } from "~/components/tags";
-import { Button, CheckField, ChoiceGroup, Field, FormFooter, Message, revealField } from "~/components/ui";
+import { CheckField, ChoiceGroup, Field, FormFooter, Message, revealField } from "~/components/ui";
 import { useSaveOnce } from "~/lib/core/useSaveOnce";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
@@ -33,7 +32,6 @@ export function ProviderForm({
   draft,
   onDone,
   onCancel,
-  onDelete,
 }: {
   /** Editing this provider; omit to add one. */
   provider?: LocalProvider;
@@ -45,8 +43,6 @@ export function ProviderForm({
   onDone: (id?: string) => void;
   /** Omit for no Cancel (the setup page's form stays on its page). */
   onCancel?: () => void;
-  /** Editing: asks to delete the provider. */
-  onDelete?: () => void;
 }) {
   const t = useText(providerParts);
   const shell = useText(providerShell);
@@ -233,15 +229,6 @@ export function ProviderForm({
         busy={busy}
         cancel={onCancel ? { label: tCommon("kit.cancel"), onCancel } : undefined}
       />
-
-      {/* Its own row, away from Save, as a medication's. */}
-      {onDelete && (
-        <div className="border-base-300 mt-3 border-t pt-3">
-          <Button variant="dangerQuiet" size="sm" icon={Trash2} onClick={onDelete}>
-            {t("form.delete")}
-          </Button>
-        </div>
-      )}
     </fetcher.Form>
   );
 }
