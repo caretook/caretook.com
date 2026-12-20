@@ -112,6 +112,10 @@ export default {
     helpPages: {
       invite: "Más sobre las invitaciones y los roles en nuestro sitio de ayuda (en inglés)",
       setup: "Más sobre la configuración en nuestro sitio de ayuda (en inglés)",
+      givingMedications: "Más sobre cómo registrar las dosis en nuestro sitio de ayuda (en inglés)",
+      medTimes: "Más sobre las rondas en nuestro sitio de ayuda (en inglés)",
+      messages: "Más sobre estos mensajes en nuestro sitio de ayuda (en inglés)",
+      easyMode: "Más sobre el modo fácil en nuestro sitio de ayuda (en inglés)",
     },
     helpOffline: "La ayuda necesita conexión. Vuelve a intentarlo cuando la tengas.",
     undoFailed: "No pudimos deshacerlo. Vuelve a intentarlo.",
