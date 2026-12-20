@@ -576,6 +576,9 @@ describe("the Dose sheet's + New medication", () => {
     await openDoseSheet();
     const choices = [...SHEET()!.querySelectorAll('input[name="medicationId"]')];
     expect(choices.at(-1)?.getAttribute("aria-label")).toBe("+ New medication");
+    // One option a row, however short its name.
+    const tops = choices.map((c) => c.closest("label")!.getBoundingClientRect().top);
+    expect(tops).toEqual([...new Set(tops)].sort((a, b) => a - b));
     expect(NAME()).toBeNull();
     await userEvent.click(await found(() => radio("medicationId", "+ New medication")));
     await expect.poll(NAME).toBeTruthy();

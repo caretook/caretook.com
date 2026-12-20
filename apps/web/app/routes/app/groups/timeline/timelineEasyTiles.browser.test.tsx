@@ -345,7 +345,7 @@ describe("the easy Dose sheet", () => {
     expect(Math.abs(TEST_NOW - Date.parse(saved?.data?.occurred_at as string))).toBeLessThan(120_000);
   });
 
-  test("a Med time due now has no card: its doses are buttons, none picked, in one column when a name is long", async () => {
+  test("a Med time due now has no card: its doses are buttons, none picked, one a row", async () => {
     await open({ role: "easy_helper", url: NEW_DOSE, medicines: ROUND });
     await waitUntil(() => medicineRadios().length > 0, "the medicines");
     expect(medicineRadios().filter((r) => r.value.endsWith("@08:00"))).toHaveLength(2);

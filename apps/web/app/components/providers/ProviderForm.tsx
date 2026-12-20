@@ -24,6 +24,7 @@ import { useWords } from "~/lib/i18n/useWords";
 import { PHONE_LABELS } from "~/lib/providers/contactActions";
 import { specialtySuggestions } from "~/lib/providers/specialties";
 import { FIELD, hasPractice, PROVIDER_TYPE_CHOICES } from "~/lib/providers/providerFormData";
+import { ProviderTypeIcon } from "./ProviderTypeIcon";
 
 const issueFor = (issues: FieldIssue[], path: string) => issues.find((i) => i.path === path)?.message;
 
@@ -123,7 +124,9 @@ export function ProviderForm({
                   options={PROVIDER_TYPE_CHOICES.map((value) => ({
                     value,
                     label: labelWords({ providerType }, value, words),
+                    icon: <ProviderTypeIcon decorative type={value} className="size-6" />,
                   }))}
+                  layout="grid"
                   value={type}
                   onChange={setType}
                   error={issueFor(issues, "type")}

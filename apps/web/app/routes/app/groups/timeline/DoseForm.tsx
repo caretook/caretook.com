@@ -16,6 +16,7 @@ import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { DoseMore } from "./DoseMore";
 import { asNeededPassOf, doseStatusOptions, NEW_MEDICATION_OPTION, parseDoseOption } from "./doseFormData";
+import { doseChoiceOptions } from "./doseOptionIcon";
 import { parseOccurredAt } from "./entryFormData";
 import { issueForIn } from "./formIssues";
 import { QuickAddFields } from "./QuickAddFields";
@@ -230,11 +231,11 @@ export function DoseForm(props: Props) {
               name="medicationId"
               label={t("fields.medication")}
               required
-              options={options}
+              options={doseChoiceOptions(options, easy)}
               value={choice}
               onChange={choose}
               error={missed ? t("dose.pickOne") : issueFor("details.medicationId")}
-              layout={easy ? "grid" : "row"}
+              layout="list"
               size={size}
             />
           )}

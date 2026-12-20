@@ -102,8 +102,8 @@ describe("doseSheetOptions", () => {
   const A = "aaaaaaaa-2222-4333-8444-555555555555";
   const B = "bbbbbbbb-2222-4333-8444-555555555555";
   const choices = [
-    { id: B, name: "Lisinopril", strength: "10 mg", dose: "1 tablet" },
-    { id: A, name: "Metformin", strength: "500 mg", dose: "2 tablets" },
+    { id: B, name: "Lisinopril", strength: "10 mg", dose: "1 tablet", type: null },
+    { id: A, name: "Metformin", strength: "500 mg", dose: "2 tablets", type: null },
   ];
   const slot = (id: string, time: string, state: "due" | "overdue" | "upcoming" | "given") =>
     ({ medication: { id, schedule: { type: "scheduled", slots: [] } }, time, state }) as unknown as DoseSlot;
@@ -217,7 +217,7 @@ describe("an interval slot's moment", () => {
   const A = "aaaaaaaa-2222-4333-8444-555555555555";
   const AT = "2026-11-18T16:00:00.000Z";
   const interval = { type: "interval", everyMinutes: 360, from: "given", startsAt: AT };
-  const choices = [{ id: A, name: "Fictional A", strength: null, dose: "1 tablet" }];
+  const choices = [{ id: A, name: "Fictional A", strength: null, dose: "1 tablet", type: null }];
   const overdue = { medication: { id: A, schedule: interval }, time: "08:00", state: "overdue", at: AT };
 
   it("goes with its choice, and back from the form, so the dose keys by it", () => {
@@ -410,6 +410,7 @@ describe("the rounds of a Med time", () => {
       name: id === A ? "Fictional A" : "Fictional B",
       strength: null,
       dose: "1 tablet",
+      type: null,
     }));
     const none = { medicationId: null, slot: null };
     const dueOptions = (slots: DoseSlot[], shown: string[]) =>
@@ -465,7 +466,7 @@ describe("an as-needed Med time on the Dose sheet", () => {
     med(B, "Fictional B", { type: "scheduled", slots: [{ passId: KIT }] }),
     med(C, "Fictional C", { type: "scheduled", slots: [{ passId: MORNING }] }),
   ];
-  const choices = MEDS.map(({ id, name }) => ({ id, name, strength: null, dose: "1 tablet" }));
+  const choices = MEDS.map(({ id, name }) => ({ id, name, strength: null, dose: "1 tablet", type: null }));
   /** A UTC moment on 2026-11-18 (the recipient's zone is UTC here). */
   const at = (hhmm: string) => new Date(`2026-11-18T${hhmm}:00.000Z`);
   let n = 0;
