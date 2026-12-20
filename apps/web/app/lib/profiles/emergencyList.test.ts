@@ -112,7 +112,7 @@ describe("the sheet's draft", () => {
   it("offers only members with a phone who aren't listed, and names the others", () => {
     const draft = initialDraft(members, [rosa]);
     expect(addableMembers(members, draft).map((m) => m.userId)).toEqual(["b"]);
-    expect(membersWithoutPhone(members).map((m) => m.name)).toEqual(["Cy"]);
+    expect(membersWithoutPhone(members, draft)).toEqual([{ userId: "c", name: "Cy" }]);
   });
 
   it("saves the order, the outside contacts, and a primary only while they're listed", () => {

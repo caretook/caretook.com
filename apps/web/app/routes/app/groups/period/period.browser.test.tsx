@@ -23,8 +23,8 @@ import {
   SHEET,
   submit,
   track,
-  typeRadio,
 } from "../periods/periodWorld";
+import { chosenType } from "../periods/periodType";
 
 // A care period's page (care-periods.mjs's page, notes, edit, delete and
 // removed-place steps): its details, the place with every contact action,
@@ -222,7 +222,7 @@ describe("editing from the page", () => {
     await waitUntil(() => !!FORM(), "the edit sheet");
     expect(device.location()).toBe(`${periodUrl(NOTES_STAY.id)}/edit`);
     expect(field("label")?.value).toBe("Notes stay");
-    expect(typeRadio("Other")?.checked).toBe(true);
+    expect(chosenType()).toBe("other");
 
     await userEvent.fill(await found(() => field("label")), "Notes stay edited");
     // Two hours earlier on the recipient's clock (14:00 → 12:00 in Los Angeles, 11:00 → 09:00 for a

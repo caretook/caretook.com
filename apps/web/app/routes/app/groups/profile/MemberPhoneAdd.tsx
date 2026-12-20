@@ -1,7 +1,6 @@
 import type { ActionResult } from "~/lib/core/api";
 
 import { common, profilePages } from "@caretook/data/i18n";
-import { Phone } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { PhoneFields } from "~/components/contact";
 import { Button, Message } from "~/components/ui";
@@ -11,29 +10,25 @@ import { useOnline } from "~/lib/sync/useOnline";
 import { PHONE_INTENT } from "./emergencySheet";
 
 /**
- * On the emergency sheet, a member the group has no phone for: "Add a phone
- * number" unfolds the fields in place and saves them by themselves
- * (`data-sheet-aside`: not the sheet's edit), so the list in hand stays as it
- * is. They sit inside the sheet's form, so they are read and sent from here,
- * Enter in a field included.
+ * On the emergency sheet, the phone fields for a member the group has no
+ * number for, opened by picking them in "Add a member". They save by
+ * themselves (`data-sheet-aside`: not the sheet's edit), so the list in hand
+ * stays as it is. They sit inside the sheet's form, so they are read and sent
+ * from here, Enter in a field included.
  */
 export function MemberPhoneAdd({
   member,
   userId,
-  open,
   busy,
   result,
-  onOpen,
   onCancel,
   onSave,
 }: {
   member: { userId: string; name: string };
   /** The user the sheet was shown to, whom the save is for. */
   userId: string;
-  open: boolean;
   busy: boolean;
   result: ActionResult | undefined;
-  onOpen: () => void;
   onCancel: () => void;
   onSave: (form: FormData) => void;
 }) {
@@ -42,8 +37,8 @@ export function MemberPhoneAdd({
   const online = useOnline();
   const fields = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (open) fields.current?.querySelector<HTMLElement>('input[type="tel"]')?.focus();
-  }, [open]);
+    fields.current?.querySelector<HTMLElement>('input[type="tel"]')?.focus();
+  }, []);
   useEffect(() => {
     if (result && !result.ok) fields.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
   }, [result]);
@@ -72,51 +67,33 @@ export function MemberPhoneAdd({
   });
 
   return (
-    <li data-without-phone={member.userId} data-sheet-aside="">
-      <div className="flex items-center gap-2">
-        <div className="min-w-0 flex-1">
-          <p className="truncate">{member.name}</p>
-          <p className="text-muted text-sm">{t("emergency.noPhone")}</p>
-        </div>
-        {!open && (
-          <Button
-            size="sm"
-            icon={Phone}
-            disabled={!online || busy}
-            aria-label={t("emergency.addPhoneFor", { name: member.name })}
-            onClick={onOpen}
-          >
-            {t("emergency.addPhone")}
-          </Button>
-        )}
-      </div>
-      {open && (
-        <div
-          ref={fields}
-          role="group"
-          aria-label={t("emergency.addPhoneFor", { name: member.name })}
-          className="mt-1 space-y-2"
+    <div
+      ref={fields}
+      role="group"
+      aria-label={t("emergency.addPhoneFor", { name: member.name })}
+      className="mt-3 space-y-2"
+      data-without-phone={member.userId}
+      data-sheet-aside=""
+    >
+      <p className="font-medium">{t("emergency.addPhoneFor", { name: member.name })}</p>
+      <PhoneFields initial={undefined} issues={result && !result.ok ? result.issues : []} />
+      <p className="text-muted text-sm">{t("emergency.phoneHelp", { name: member.name })}</p>
+      {result && !result.ok && <Message tone="error">{result.error}</Message>}
+      <div className="flex gap-2">
+        <Button
+          size="sm"
+          busy={busy}
+          busyLabel={actions("actions.saving")}
+          disabled={!online}
+          onClick={save}
+          data-save-phone=""
         >
-          <PhoneFields initial={undefined} issues={result && !result.ok ? result.issues : []} />
-          <p className="text-muted text-sm">{t("emergency.phoneHelp", { name: member.name })}</p>
-          {result && !result.ok && <Message tone="error">{result.error}</Message>}
-          <div className="flex gap-2">
-            <Button
-              size="sm"
-              busy={busy}
-              busyLabel={actions("actions.saving")}
-              disabled={!online}
-              onClick={save}
-              data-save-phone=""
-            >
-              {t("emergency.savePhone")}
-            </Button>
-            <Button size="sm" variant="ghost" disabled={busy} onClick={onCancel}>
-              {actions("kit.cancel")}
-            </Button>
-          </div>
-        </div>
-      )}
-    </li>
+          {t("emergency.savePhone")}
+        </Button>
+        <Button size="sm" variant="ghost" disabled={busy} onClick={onCancel}>
+          {actions("kit.cancel")}
+        </Button>
+      </div>
+    </div>
   );
 }

@@ -68,6 +68,8 @@ const openTyped = async (
   const api = { "me.get": () => ({ id: TEST_USER.id, avatar: { color: null, icon: null } }), ...options.api };
   const device = await openProfile({ user, frame: true, ...options, api });
   await userEvent.click(editLink(sheet));
+  // The emergency sheet's contact fields are folded under its line until its pencil is pressed.
+  if (sheet === "emergency") await userEvent.click(getByCss("[role=dialog] [data-edit-contact]").first());
   await userEvent.fill(typedIn(), TYPED);
   expect(device.location()).toBe(sheetUrl(sheet));
   return { device, learn };

@@ -32,6 +32,7 @@ import { installSteps as stepsOf } from "~/components/install/installCopy";
 import { textOf } from "~/lib/i18n/text";
 import * as layout from "./layout/route";
 import * as medications from "./medications/route";
+import { chooseType, chosenType } from "../periods/periodType";
 import * as period from "./period/route";
 import * as setupProfile from "./profile/route";
 import * as providers from "./providers/route";
@@ -279,14 +280,8 @@ describe("the whole flow", () => {
     // 4. A care period at a new place (the step starts on Home, date only).
     await expect.poll(device.location).toBe(`${BASE}/setup/period`);
     const periodForm = () => form("data-period-form");
-    await expect
-      .poll(() => periodForm()?.querySelector<HTMLInputElement>('input[name="type"]:checked')?.value)
-      .toBe("home");
-    await userEvent.click(
-      await found(() =>
-        periodForm()?.querySelector<HTMLInputElement>('input[name="type"][aria-label="Hospital"]'),
-      ),
-    );
+    await expect.poll(chosenType).toBe("home");
+    await chooseType("Hospital");
     await userEvent.click(
       await found(() =>
         periodForm()?.querySelector<HTMLInputElement>('[data-place-picker] input[role="combobox"]'),
@@ -299,9 +294,7 @@ describe("the whole flow", () => {
     await expect.poll(() => stepDone("period")).toBe(true);
     // The added list renders on its own query, above Next, and moves it: a press before that can miss.
     await expect.poll(() => addedList()?.textContent).toContain("Lakeview Medical");
-    await expect
-      .poll(() => periodForm()?.querySelector<HTMLInputElement>('input[name="type"]:checked')?.value)
-      .toBe("home");
+    await expect.poll(chosenType).toBe("home");
     const [made] = await device.query<{ type: string; place: string }>(
       "SELECT c.type, p.name AS place FROM care_period c JOIN provider p ON p.id = c.place_provider_id",
     );
