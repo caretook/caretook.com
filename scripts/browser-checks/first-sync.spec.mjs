@@ -18,7 +18,7 @@
 //    worker or local database, and opens /app as an iPhone: never sign-in, and
 //    synced by the time its timeline shows, with the service worker registered only
 //    after that sync. It guards that order of things only.
-// 7. Two pages of one phone, where only one can sync: the first is asleep (frozen) and
+// 7. Two pages of one phone, where only one can sync: the first is asleep (its script paused) and
 //    the second, in front, takes the sync over, and sends this device's changes alone.
 // 8. A stream that went silent while the app was away is replaced on coming back.
 //    Both run as an iPhone, which turns PowerSync's shared worker off.
@@ -288,6 +288,16 @@ const hasGroup = async (tag) =>
     `${tag}%`,
   ]));
 
+/** Whether the page itself has the lock PowerSync syncs under. */
+const holdsStream = async () => {
+  const name = `who-${crypto.randomUUID()}`;
+  return navigator.locks.request(name, async () => {
+    const { held } = await navigator.locks.query();
+    const { clientId } = held.find((lock) => lock.name === name);
+    return held.some((lock) => lock.clientId === clientId && lock.name.startsWith("streaming-sync-sync-"));
+  });
+};
+
 const isSynced = () => {
   const status = window.caretookSync?.powersync.currentStatus;
   return !!status?.connected && !!status.hasSynced;
@@ -306,13 +316,17 @@ test("the page in front takes the sync over from a sleeping one", async ({ devic
   await front.goto(first.url());
   await waitFor(front, isSynced, { timeout: 30_000 });
 
+  expect(await first.evaluate(holdsStream), "the first page has the sync").toBe(true);
+
   const uploadsOfFirst = [];
   first.on("request", (request) => {
     if (request.url().includes("/rpc/sync/upload")) uploadsOfFirst.push(request.url());
   });
   const cdp = await context.newCDPSession(first);
-  await cdp.send("Page.enable");
-  await cdp.send("Page.setWebLifecycleState", { state: "frozen" });
+  // Asleep: its script stands still, its locks stay. (`Page.setWebLifecycleState` freezes
+  // only a hidden page, and headless Chromium calls every page visible.)
+  await cdp.send("Debugger.enable");
+  await cdp.send("Debugger.pause");
   try {
     await makeGroup(laptop.page, tag);
     await test.step("a group made on another device shows on the page in front, with no reload", async () => {
@@ -322,41 +336,22 @@ test("the page in front takes the sync over from a sleeping one", async ({ devic
     });
     await test.step("a change made on the page in front reaches the server", async () => {
       await front.evaluate(async (title) => {
-        const { powersync } = window.caretookSync;
-        const group = await powersync.get(
-          "SELECT group_id, id FROM care_recipient WHERE name LIKE ? LIMIT 1",
+        const { todos } = await window.caretookModules();
+        const { group_id } = await window.caretookSync.powersync.get(
+          "SELECT group_id FROM care_recipient WHERE name LIKE ?",
           [`${title}%`],
         );
-        const at = new Date().toISOString().replace("Z", "000Z");
-        await powersync.execute(
-          `INSERT INTO timeline_entry (id, group_id, recipient_id, kind, occurred_at, title, created_at, updated_at)
-           VALUES (uuid(), ?, ?, 'note', ?, ?, ?, ?)`,
-          [group.group_id, group.id, at, title, at, at],
-        );
+        await todos.createTodo(window.caretookSync, group_id, { title });
       }, tag);
       await expect
-        .poll(() => psql(`SELECT count(*) FROM timeline_entry WHERE title = '${tag}'`), { timeout: 20_000 })
+        .poll(() => psql(`SELECT count(*) FROM todo WHERE title = '${tag}'`), { timeout: 20_000 })
         .toBe("1");
     });
     await test.step("the first page, awake again, sends nothing", async () => {
-      await cdp.send("Page.setWebLifecycleState", { state: "active" });
-      // Awake, it has learned that it lost the lock: only the page in front holds it.
-      await waitFor(
-        first,
-        async () => {
-          const { held } = await navigator.locks.query();
-          const { clientId } = held.find((lock) => lock.name.startsWith("streaming-sync-sync-")) ?? {};
-          const mine = await new Promise((resolve) => {
-            const name = `who-${crypto.randomUUID()}`;
-            void navigator.locks.request(name, async () => {
-              const all = await navigator.locks.query();
-              resolve(all.held.find((lock) => lock.name === name)?.clientId);
-            });
-          });
-          return !!clientId && clientId !== mine;
-        },
-        { message: "another page holds the stream's lock" },
-      );
+      await cdp.send("Debugger.resume");
+      // Once it answers a question it's awake, its lock events before that.
+      expect(await first.evaluate(holdsStream), "the sleeping page lost the sync").toBe(false);
+      expect(await front.evaluate(holdsStream), "the page in front has it").toBe(true);
       expect(uploadsOfFirst).toEqual([]);
     });
   } finally {
