@@ -90,8 +90,8 @@ const openSheet = async (device: Awaited<ReturnType<typeof open>>) => {
 };
 
 describe("a pass log", () => {
-  test("a round logged together is one row on the dose filter; expanding it lists each medication and what happened", async () => {
-    await open();
+  test("a round logged together is one row on the dose filter; expanding it lists each medication and what happened; a writer's has Edit, Manage tags, Copy link and Delete; a viewer's has Copy link only; Edit opens the round's pass sheet; Delete removes every dose in the round with no confirm; the toast's Undo brings them back; the pass sheet saves a status and an amount together, and the row says so; Add a medication logs it in the same round at once, a double click too; a deleted log's sheet URL is the timeline; a viewer sees the row but no sheet link; the sheet's URL is the timeline, filters kept", async () => {
+    const device = await open();
     const named = [...document.querySelectorAll("main ol > li")].filter((li) =>
       ["Qa", "Qb", "Qc"].some((n) => li.textContent?.includes(n)),
     );
@@ -105,10 +105,58 @@ describe("a pass log", () => {
     expect(lines).toEqual(expect.arrayContaining(["Qc 5 mg: Refused", "Qa 5 mg: Given 1 tablet"]));
     const list = row()!.querySelector("[data-pass-log-doses]")!;
     expect(list.querySelector("a")).toBeNull();
-  });
+    expect(actions()?.getAttribute("aria-label")).toMatch(/^Actions for Log log at /);
+    await openMenu();
+    expect(menuItems()).toEqual(["Edit", "Manage tags", "Copy link", "Delete"]);
+    await userEvent.keyboard("{Escape}");
+    await waitUntil(() => !document.querySelector("[role=menu]"), "the menu closed");
+    await openMenu();
+    await userEvent.click(page.getByRole("menuitem", { name: "Edit" }));
+    await expect.poll(() => device.location()).toBe(`${SHEET_URL}?kind=dose`);
+    await expect.poll(fieldsets).toBe(3);
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(SHEET).toBeNull();
+    const before = await authors(device);
+    expect(before.map((r) => r.id).sort()).toEqual([DA.id, DB.id, DC.id].sort());
+    await openMenu();
+    await userEvent.click(page.getByRole("menuitem", { name: "Delete" }));
+    await expect.poll(row).toBeNull();
+    expect(document.querySelector("dialog[open]")).toBeNull();
+    const gone = await logRows(device);
+    expect(gone).toHaveLength(3);
+    expect(gone.every((d) => d.live === 0)).toBe(true);
 
-  test("the pass sheet saves a status and an amount together, and the row says so", async () => {
-    const device = await open();
+    const toast = await found(REMOVED_TOAST);
+    expect(toast.textContent).toContain("Log log deleted");
+    await userEvent.click(
+      await found(() =>
+        [...(REMOVED_TOAST()?.querySelectorAll("button") ?? [])].find(
+          (b) => b.textContent?.trim() === "Undo",
+        ),
+      ),
+    );
+    await expect.poll(rowText).toBe("Log: 2 given, 1 refused");
+    const back = (await logRows(device)).filter((d) => d.live === 1);
+    expect(back).toEqual(
+      expect.arrayContaining([
+        { medicationId: QA.id, status: "given", amount: "1 tablet", live: 1 },
+        { medicationId: QB.id, status: "given", amount: "1 tablet", live: 1 },
+        { medicationId: QC.id, status: "refused", amount: "1 tablet", live: 1 },
+      ]),
+    );
+    expect(back).toHaveLength(3);
+
+    // The same rows came back (no new doses), each its author's, and the
+    // upload is their restore: a PATCH clearing deleted_at with the words the
+    // delete scrubbed, never a new PUT.
+    const ids = [DA.id, DB.id, DC.id];
+    expect(await authors(device)).toEqual(before);
+    const ops = (await device.queued()).filter((op) => ids.includes(op.id));
+    expect(ops.some((op) => op.op === "PUT")).toBe(false);
+    const undone = ops.filter((op) => op.data && "deleted_at" in op.data && op.data.deleted_at === null);
+    expect(undone.map((op) => op.id).sort()).toEqual([...ids].sort());
+    for (const op of undone)
+      expect(JSON.parse(String(op.data?.details))).toMatchObject({ amount: "1 tablet" });
     await openSheet(device);
     await userEvent.click(
       await found(() =>
@@ -131,10 +179,6 @@ describe("a pass log", () => {
         { medicationId: QB.id, status: "skipped", amount: "1 tablet", live: 1 },
       ]),
     );
-  });
-
-  test("Add a medication logs it in the same round at once, a double click too; a deleted log's sheet URL is the timeline", async () => {
-    const device = await open();
     await openSheet(device);
     const select = SHEET()!.querySelector<HTMLSelectElement>("[data-pass-log-add] select")!;
     await userEvent.selectOptions(select, QD.id);
@@ -148,6 +192,22 @@ describe("a pass log", () => {
     );
 
     await device.screen.unmount();
+
+    const viewer = await open("viewer");
+    await openMenu();
+    expect(menuItems()).toEqual(["Copy link"]);
+    await userEvent.keyboard("{Escape}");
+    await waitUntil(() => !document.querySelector("[role=menu]"), "the menu closed");
+    await expect.poll(() => row()?.querySelector('a[aria-label^="Edit"]')).toBeNull();
+    await userEvent.click(await found(() => row()?.querySelector("[data-pass-log-toggle]")));
+    await expect
+      .poll(() => row()?.querySelectorAll("[data-pass-log-doses] a[data-medication]").length)
+      .toBe(3);
+    await viewer.screen.unmount();
+    const sheet = await open("viewer", `${SHEET_URL}?kind=dose`);
+    await expect.poll(() => sheet.location()).toBe(DOSE_URL);
+    expect(SHEET()).toBeNull();
+    await sheet.screen.unmount();
 
     // A log whose doses are all deleted: its sheet's URL is the timeline.
     const deleted = [DA, DB, DC].map((d) => ({ ...d, row: { ...d.row, deleted_at: at() } }));
@@ -222,19 +282,6 @@ describe("a pass log", () => {
     expect(removed?.querySelector("a")).toBeNull();
     expect(headings.some((h) => h.textContent?.includes("(removed)"))).toBe(false);
   });
-
-  test("a viewer sees the row but no sheet link; the sheet's URL is the timeline, filters kept", async () => {
-    const device = await open("viewer");
-    await expect.poll(() => row()?.querySelector('a[aria-label^="Edit"]')).toBeNull();
-    await userEvent.click(await found(() => row()?.querySelector("[data-pass-log-toggle]")));
-    await expect
-      .poll(() => row()?.querySelectorAll("[data-pass-log-doses] a[data-medication]").length)
-      .toBe(3);
-    await device.screen.unmount();
-    const sheet = await open("viewer", `${SHEET_URL}?kind=dose`);
-    await expect.poll(() => sheet.location()).toBe(DOSE_URL);
-    expect(SHEET()).toBeNull();
-  });
 });
 
 const actions = () => row()?.querySelector<HTMLButtonElement>('button[aria-label^="Actions for"]') ?? null;
@@ -252,73 +299,6 @@ const authors = (device: { query: <T>(sql: string, p?: unknown[]) => Promise<T[]
 const REMOVED_TOAST = () => document.querySelector<HTMLElement>(`[data-pass-log-removed="${LOG}"]`);
 
 describe("a pass log's ⋯ menu", () => {
-  test("a writer's has Edit, Manage tags, Copy link and Delete; a viewer's has Copy link only", async () => {
-    const device = await open();
-    expect(actions()?.getAttribute("aria-label")).toMatch(/^Actions for Log log at /);
-    await openMenu();
-    expect(menuItems()).toEqual(["Edit", "Manage tags", "Copy link", "Delete"]);
-    await userEvent.keyboard("{Escape}");
-    await waitUntil(() => !document.querySelector("[role=menu]"), "the menu closed");
-    await device.screen.unmount();
-
-    await open("viewer");
-    await openMenu();
-    expect(menuItems()).toEqual(["Copy link"]);
-  });
-
-  test("Edit opens the round's pass sheet", async () => {
-    const device = await open();
-    await openMenu();
-    await userEvent.click(page.getByRole("menuitem", { name: "Edit" }));
-    await expect.poll(() => device.location()).toBe(`${SHEET_URL}?kind=dose`);
-    await expect.poll(fieldsets).toBe(3);
-  });
-
-  test("Delete removes every dose in the round with no confirm; the toast's Undo brings them back", async () => {
-    const device = await open();
-    const before = await authors(device);
-    expect(before.map((r) => r.id).sort()).toEqual([DA.id, DB.id, DC.id].sort());
-    await openMenu();
-    await userEvent.click(page.getByRole("menuitem", { name: "Delete" }));
-    await expect.poll(row).toBeNull();
-    expect(document.querySelector("dialog[open]")).toBeNull();
-    const gone = await logRows(device);
-    expect(gone).toHaveLength(3);
-    expect(gone.every((d) => d.live === 0)).toBe(true);
-
-    const toast = await found(REMOVED_TOAST);
-    expect(toast.textContent).toContain("Log log deleted");
-    await userEvent.click(
-      await found(() =>
-        [...(REMOVED_TOAST()?.querySelectorAll("button") ?? [])].find(
-          (b) => b.textContent?.trim() === "Undo",
-        ),
-      ),
-    );
-    await expect.poll(rowText).toBe("Log: 2 given, 1 refused");
-    const back = (await logRows(device)).filter((d) => d.live === 1);
-    expect(back).toEqual(
-      expect.arrayContaining([
-        { medicationId: QA.id, status: "given", amount: "1 tablet", live: 1 },
-        { medicationId: QB.id, status: "given", amount: "1 tablet", live: 1 },
-        { medicationId: QC.id, status: "refused", amount: "1 tablet", live: 1 },
-      ]),
-    );
-    expect(back).toHaveLength(3);
-
-    // The same rows came back (no new doses), each its author's, and the
-    // upload is their restore: a PATCH clearing deleted_at with the words the
-    // delete scrubbed, never a new PUT.
-    const ids = [DA.id, DB.id, DC.id];
-    expect(await authors(device)).toEqual(before);
-    const ops = (await device.queued()).filter((op) => ids.includes(op.id));
-    expect(ops.some((op) => op.op === "PUT")).toBe(false);
-    const undone = ops.filter((op) => op.data && "deleted_at" in op.data && op.data.deleted_at === null);
-    expect(undone.map((op) => op.id).sort()).toEqual([...ids].sort());
-    for (const op of undone)
-      expect(JSON.parse(String(op.data?.details))).toMatchObject({ amount: "1 tablet" });
-  });
-
   test("Undo puts the typed names on its doses back", async () => {
     const judy = entryMember(DA.id, "gave", { name: "Judy Lark" });
     const mark = entryMember(DB.id, "with", { name: "Mark Lark" });

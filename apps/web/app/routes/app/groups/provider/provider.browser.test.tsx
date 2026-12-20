@@ -124,7 +124,7 @@ describe("the page", () => {
     ).toBeNull();
   });
 
-  test("a clinician: both numbers and the email, her practice as a link that opens its page", async () => {
+  test('a clinician: both numbers and the email, her practice as a link that opens its page; with no links shows an empty line and no rows; whose practice is deleted (and scrubbed) elsewhere it reads "Removed provider", greyed, not a link', async () => {
     const device = await open(providerUrl(ALVAREZ.id));
     await waitUntil(
       () => !!document.querySelector<HTMLElement>("main header a[data-practice]"),
@@ -145,10 +145,9 @@ describe("the page", () => {
     await expect
       .element(page.getByRole("heading", { level: 1, name: "Westside Family Medicine" }))
       .toBeVisible();
-  });
 
-  test('a clinician with no links shows an empty line and no rows; whose practice is deleted (and scrubbed) elsewhere it reads "Removed provider", greyed, not a link', async () => {
-    const device = await open(providerUrl(ALVAREZ.id));
+    // Back on the clinician's page.
+    await back();
     await waitUntil(
       () => !!document.querySelector<HTMLElement>("main header a[data-practice]"),
       "the practice link",

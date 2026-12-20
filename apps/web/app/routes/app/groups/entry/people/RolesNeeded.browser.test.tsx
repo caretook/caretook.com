@@ -210,21 +210,6 @@ describe("filling it", () => {
     await focusedOn(REMOVE("phoneSupport", "Ivo Marsh"));
   });
 
-  test("says so with Undo, as the entry page does: Undo takes them out, and the need is open again", async () => {
-    const device = await open(NEEDS_DRIVER);
-    await openPicker("driver");
-    await userEvent.click(option("Rosa Delgado"));
-    await shows(["driver", ["Rosa Delgado"], false]);
-    const toast = page.getByRole("alertdialog", {
-      name: fill(sheet.needs.filled, { name: "Rosa Delgado", role: roles.driver }),
-    });
-    await userEvent.click(toast.getByRole("button", { name: "Undo" }));
-    await shows(["driver", [], true]);
-    expect(await people(device)).toEqual([]);
-    expect(await needIds(device)).toEqual([DRIVER_ID]);
-    await focusedOn(FILL("driver"));
-  });
-
   test("Undo pressed before the fill shows: the rows show the fill, then the Undo, and focus ends on Fill it", async () => {
     const device = await open(NEEDS_DRIVER);
     await openPicker("driver");
@@ -274,7 +259,7 @@ describe("filling it", () => {
     expect(await people(device)).toMatchObject([{ role: "going" }]);
   });
 
-  test("Escape in the picker closes it, and focus goes back to Fill it", async () => {
+  test("Escape in the picker closes it, and focus goes back to Fill it; unmarked on another device while picking: marked again, the picker is closed; the writer role lost while picking: the role back, the picker is closed; says so with Undo, as the entry page does: Undo takes them out, and the need is open again", async () => {
     const device = await open(NEEDS_DRIVER);
     await openPicker("driver");
     // The first closes the list, the second the picker.
@@ -285,6 +270,35 @@ describe("filling it", () => {
     await expect.poll(INPUT("driver")).toBeNull();
     await focusedOn(FILL("driver"));
     expect(await device.queued()).toEqual([]);
+
+    // Unmarked on another device while picking.
+    await openPicker("driver");
+    await device.unsync([NEEDS_DRIVER]);
+    await shows();
+    await device.sync([NEEDS_DRIVER]);
+    await shows(["driver", [], true]);
+    expect(INPUT("driver")()).toBeNull();
+
+    // The writer role lost while picking.
+    await openPicker("driver");
+    await become(device, "viewer");
+    await expect.poll(PANEL).toBeNull();
+    await become(device, "caretaker");
+    await shows(["driver", [], true]);
+    expect(INPUT("driver")()).toBeNull();
+
+    // Filling it says so with Undo.
+    await openPicker("driver");
+    await userEvent.click(option("Rosa Delgado"));
+    await shows(["driver", ["Rosa Delgado"], false]);
+    const toast = page.getByRole("alertdialog", {
+      name: fill(sheet.needs.filled, { name: "Rosa Delgado", role: roles.driver }),
+    });
+    await userEvent.click(toast.getByRole("button", { name: "Undo" }));
+    await shows(["driver", [], true]);
+    expect(await people(device)).toEqual([]);
+    expect(await needIds(device)).toEqual([DRIVER_ID]);
+    await focusedOn(FILL("driver"));
   });
 
   test("a former member doesn't fill it", async () => {
@@ -294,16 +308,6 @@ describe("filling it", () => {
     await userEvent.click(option("Rosa Delgado"));
     await expect.poll(FILL("driver")).toBeNull();
     await focusedOn(REMOVE("driver", "Rosa Delgado"));
-  });
-
-  test("unmarked on another device while picking: marked again, the picker is closed", async () => {
-    const device = await open(NEEDS_DRIVER);
-    await openPicker("driver");
-    await device.unsync([NEEDS_DRIVER]);
-    await shows();
-    await device.sync([NEEDS_DRIVER]);
-    await shows(["driver", [], true]);
-    expect(INPUT("driver")()).toBeNull();
   });
 });
 
@@ -419,16 +423,6 @@ describe("who sees it", () => {
     await device.sync([NEEDS_DRIVER]);
     const name = fill(sheet.needs.fillLabel, { role: roles.driver });
     await expect.element(page.getByRole("button", { name, exact: true })).toBeVisible();
-  });
-
-  test("the writer role lost while picking: the role back, the picker is closed", async () => {
-    const device = await open(NEEDS_DRIVER);
-    await openPicker("driver");
-    await become(device, "viewer");
-    await expect.poll(PANEL).toBeNull();
-    await become(device, "caretaker");
-    await shows(["driver", [], true]);
-    expect(INPUT("driver")()).toBeNull();
   });
 });
 

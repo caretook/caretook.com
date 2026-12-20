@@ -31,8 +31,8 @@
 
 ## Component tests
 
-- **Project** `web:components`: Vitest browser mode, Chromium. `*.browser.test.tsx`; `pnpm test:components` (`--changed <base>`). Defaults (`test/setup.ts`): 420×900, Los Angeles, en-US, ticking clock 2027-06-09 12:00 (`VITE_TEST_CLOCK=HH:MM`); `CARETOOK_BROWSER_UNTHROTTLED=1` uncaps frames.
-- **CI:** nine shards, a GHCR Chromium+fonts image; `component-durations.json` (unit files too; `shards.mjs refresh <run>…`); cutoffs at runner pace (≤ 1.35). **The ceiling** (`ceilings.json`) sums table seconds: a refresh shows speed-ups (tier-wide: `--pace <n> --change <sha>`) and lowers it (total + 3%); within 2% warns; over it, added seconds fail; only the user raises it. Pace: `shards.mjs pace <run>…`/`--days <n>`.
+- **Project** `web:components`: Vitest browser mode, Chromium. `*.browser.test.tsx`; `pnpm test:components` (`--changed <base>`). Defaults (`test/setup.ts`): 420×900, Los Angeles, en-US, ticking clock 2027-06-09 12:00 (`VITE_TEST_CLOCK=HH:MM`); `CARETOOK_BROWSER_UNTHROTTLED=1` uncaps frames. React's devtools work: off (`test/reactDebug.ts`).
+- **CI:** nine shards, a GHCR Chromium+fonts image; `component-durations.json` (unit files too; `shards.mjs refresh <run>…`); cutoffs at runner pace (≤ 1.35). **The ceiling** (`ceilings.json`) sums table seconds: a refresh shows speed-ups (tier-wide: `--pace <n> --change <sha>`) and lowers it (total + 3%); within 2% warns; over it, added seconds fail; only the user raises it.
 - **A second zone:** `web:components:ny` runs files importing `test/zone.ts` on a New York device (release: all files). `test/zone.ts`: worlds build the recipient's day with `recipientTime`, viewer-zone expectations with `deviceTime`, and `inSecondZone("B-n")` is the only New York skip.
 - **Primitives' tests:** `ui/primitives.browser.test.tsx`; in screens, `ui/inScreens.browser.test.tsx`.
 - **The test device** (`apps/web/test/`) is the only data source. `renderWithDevice({ route: { path, module } | element, url, role, fixtures: [fx.note(…)], width, theme, frame, api })` renders real routes on an in-memory database (`storedDatabases()`: IndexedDB), offline unless `api` answers oRPC; online-only: `connected: true`/`device.connect(bool)`. `openDevice`: database; `renderInRouter`: primitives.
@@ -52,6 +52,6 @@
   - Set a caret by `setSelectionRange`/Selection: `{Home}`/`{End}` scroll on macOS.
   - A `DeviceRoute` child on its parent's path takes an `id`.
   - Encode by `toDataURL`: `toBlob` idles ~1 s.
-  - The pointer stays: `unhover` first.
+  - Pointer stays: `unhover` first.
   - Clipped sr-only: `relative`.
   - A patched `fetch` can be answered in the next test.
