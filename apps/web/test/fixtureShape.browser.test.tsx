@@ -11,6 +11,7 @@ import {
   contactShare,
   entryMember,
   entryNeed,
+  entryEvent,
   entryTodo,
   fx,
   groupRole,
@@ -76,6 +77,7 @@ const DEFAULTS: Record<string, Fixture[]> = {
   appointment_series: [series()],
   symptom_type: [symptomType()],
   timeline_entry_todo: [entryTodo(entryId, newId())],
+  timeline_entry_event: [entryEvent(entryId, newId())],
   tag: [tag()],
   record_tag: [recordTag(tag().id, entryId)],
   timeline_entry_member: [

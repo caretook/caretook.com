@@ -13,6 +13,7 @@ import {
   changeText,
   conditionChangeText,
   doseText,
+  entryEventService,
   formatReading,
   isError,
   isKnownReading,
@@ -64,6 +65,12 @@ const input = z.object({
     .uuid()
     .optional()
     .describe("Only entries written by this member (an id from the entries' `author`)."),
+  eventId: z
+    .uuid()
+    .optional()
+    .describe(
+      "Only the vitals, doses, symptoms, notes and lab results linked to this event (an event's id), at any time: no default window.",
+    ),
   cursor: z
     .string()
     .max(512)
@@ -79,13 +86,14 @@ const input = z.object({
 
 type Author = { id: string; name: string | null };
 
-/** One entry as the assistant sees it: what happened, when, where (`place`, without the home address), who wrote it, a note's, event's or lab results' text, and its tags. */
+/** One entry as the assistant sees it: what happened, when, where (`place`, without the home address), who wrote it, a note's, event's or lab results' text, its tags and the events it belongs to. */
 const toEntry = (
   entry: TimelineEntryModel,
   place: string | null,
   timeZone: string,
   authors: Map<string, Author>,
   tags: string[],
+  eventIds: string[],
 ) => ({
   id: entry.id,
   kind: entry.kind,
@@ -102,6 +110,7 @@ const toEntry = (
   author: authors.get(entry.createdBy) ?? { id: entry.createdBy, name: null },
   via: entry.via,
   tags,
+  eventIds,
 });
 
 type Passes = readonly SchedulePass[];
@@ -206,7 +215,8 @@ const line = (
     entry.kind === "nutrition" && isNutritionDetails(entry.details) ? nutritionTitle(entry) : entry.title;
   const what = [title, change ?? dose ?? condition ?? measure, entry.text].filter(Boolean).join(": ");
   const by = entry.author.name ? ` (${entry.author.name})` : "";
-  return `- ${entry.occurredAt} ${entry.kind}${what ? ` ${what}` : ""}${by}${idSuffix(entry.id)}${relatedIds(entry, change, passes)}${tagsSuffix(entry.tags)}`;
+  const events = entry.eventIds.map((id) => idSuffix(id, "event")).join("");
+  return `- ${entry.occurredAt} ${entry.kind}${what ? ` ${what}` : ""}${by}${idSuffix(entry.id)}${relatedIds(entry, change, passes)}${events}${tagsSuffix(entry.tags)}`;
 };
 
 const authorsOf = async (ctx: ToolContext) => {
@@ -224,7 +234,7 @@ const authorsOf = async (ctx: ToolContext) => {
 export const listTimeline = defineTool({
   name: "list_timeline",
   title: "List timeline entries",
-  description: `The care group's timeline, newest first: notes, events (appointments), lab results, symptoms, vitals, doses, medication changes and condition changes, with the text of notes, events and lab results, who wrote each and its tags. The text also has lab values, in the report's own units, and vitals' readings, symptoms' severity and what was eaten and drunk, in the member's units. Filter by time range, kinds or author. At most ${TIMELINE_PAGE_MAX} a page; pass nextCursor back for more. Without from, the last ${TIMELINE_DEFAULT_DAYS} days.`,
+  description: `The care group's timeline, newest first: notes, events (appointments), lab results, symptoms, vitals, doses, medication changes and condition changes, with the text of notes, events and lab results, who wrote each, its tags and the events it belongs to. The text also has lab values, in the report's own units, and vitals' readings, symptoms' severity and what was eaten and drunk, in the member's units. Filter by time range, kinds, author, or an event (its linked entries). At most ${TIMELINE_PAGE_MAX} a page; pass nextCursor back for more. Without from, the last ${TIMELINE_DEFAULT_DAYS} days.`,
   scope: "read",
   input,
   annotations: READ_ANNOTATIONS,
@@ -234,14 +244,17 @@ export const listTimeline = defineTool({
     const authors = await authorsOf(ctx);
     if (isError(authors)) return authors;
 
-    // The default window holds across pages: pass the same filters with the cursor.
-    const from = args.from ?? new Date(ctx.now.getTime() - TIMELINE_DEFAULT_DAYS * DAY_MS).toISOString();
+    // The default window holds across pages: pass the same filters with the cursor. An event's entries have none.
+    const from =
+      args.from ??
+      (args.eventId ? undefined : new Date(ctx.now.getTime() - TIMELINE_DEFAULT_DAYS * DAY_MS).toISOString());
     const page = await timelineEntryService.list(asMember(ctx), {
       groupId: ctx.groupId,
       kinds: args.kinds,
       from,
       to: args.to,
       authorId: args.authorId,
+      linkedTo: args.eventId,
       cursor: args.cursor ?? null,
       limit: args.limit ?? TIMELINE_PAGE_MAX,
     });
@@ -256,8 +269,20 @@ export const listTimeline = defineTool({
       page.data.map((entry) => entry.place),
     );
     if (isError(places)) return places;
+    const events = await entryEventService.eventsOf(
+      asMember(ctx),
+      page.data.map((entry) => entry.id),
+    );
+    if (isError(events)) return events;
     const entries = page.data.map((entry, i) =>
-      toEntry(entry, places[i] ?? null, loaded.timeZone, authors, tagsOf(byRecord, entry.id)),
+      toEntry(
+        entry,
+        places[i] ?? null,
+        loaded.timeZone,
+        authors,
+        tagsOf(byRecord, entry.id),
+        events.get(entry.id) ?? [],
+      ),
     );
     // Only medication changes and doses need the medications and passes (deleted ones too, for their names).
     const medications = new Map<string, string>();

@@ -11,9 +11,11 @@ import { isError } from "../errors";
 import { appointmentSeriesModel, timelineEntryModel } from "../models";
 import {
   appointmentSeriesService,
+  entryEventService,
   entryProviderService,
   noteDocumentService,
   providerService,
+  seriesEditService,
   timelineEntryService,
 } from ".";
 import { seriesVisitFallbackId, seriesVisitId } from "../domain/appointments/repeatRule";
@@ -460,6 +462,35 @@ describe("appointmentSeriesService: visits", { timeout: VISITS_TIMEOUT }, () => 
       visit("2026-11-20", "2026-11-20T15:00:00.000Z", randomUUID()),
     );
     expect(codeOf(twin)).toBe("timelineEntryService:seriesDayTaken");
+  });
+
+  it("keeps a later visit an entry is linked to when the series is cancelled from here on", async () => {
+    const { u, group, input } = world();
+    const { id } = ok(
+      await appointmentSeriesService.create(u.caretaker.ctx, input({ toppedUpThrough: null }), { now: NOW }),
+    );
+    const [first, linked, other] = await visitsOf(id);
+    const note = ok(
+      await timelineEntryService.create(u.caretaker.ctx, {
+        groupId: group.id,
+        kind: "note",
+        title: "Bring the port card",
+        occurredAt: "2026-11-17T18:00:00.000Z",
+        timeZone: "America/Los_Angeles",
+      }),
+    )!;
+    const pair = { groupId: group.id, entryId: note.id, eventId: linked!.id };
+    ok(await entryEventService.link(u.caretaker.ctx, pair));
+    ok(
+      await seriesEditService.applySeriesEdit(
+        u.caretaker.ctx,
+        { visitId: first!.id, scope: "later", change: { action: "cancel", reason: null } },
+        { now: new Date("2026-11-18T09:00:00.000Z") },
+      ),
+    );
+    const after = new Map((await visitsOf(id)).map((v) => [v.id, v]));
+    expect(after.get(linked!.id)).toMatchObject({ deletedAt: null, seriesDetached: true });
+    expect(after.get(other!.id)!.deletedAt).not.toBeNull();
   });
 
   it("refuses a provider or recipient from another group, and a visit of another group's series", async () => {

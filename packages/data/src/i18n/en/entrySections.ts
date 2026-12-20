@@ -1,6 +1,6 @@
 import { defineNamespace } from "../namespace";
 
-// The entry page's sections: time, place, repeat, linked providers and todos, visit prep's entry point and sharing, and a note's photo line.
+// The entry page's sections: time, place, repeat, linked providers, todos and events, visit prep's entry point and sharing, and a note's photo line.
 export const entrySections = defineNamespace("entrySections", {
   time: {
     change: "Change when it happened",
@@ -49,9 +49,47 @@ export const entrySections = defineNamespace("entrySections", {
       none: "No open todos to link",
     },
   },
+  // An event's linked vitals, doses, symptoms, notes and lab results.
+  eventEntries: {
+    title: "Linked entries",
+    link: "Link an entry",
+    empty: "Nothing is linked to this event yet.",
+    remove: "Remove “{{name}}” from this event",
+    removed: "Removed from {{event}}: {{name}}",
+    picker: {
+      label: "Find an entry to link",
+      placeholder: "Search vitals, doses, symptoms, notes",
+      noMatch: "No entries match",
+      none: "No entries to link",
+    },
+  },
+  // The events an entry belongs to.
+  entryEvents: {
+    title: "Events",
+    link: "Link an event",
+    remove: "Remove this from “{{name}}”",
+    removed: "Removed from {{event}}: {{name}}",
+    picker: {
+      label: "Find an event to link",
+      placeholder: "Search events",
+      noMatch: "No events match",
+      none: "No events to link",
+    },
+  },
+  // Either picker's choice: what it is and when ("Vital · Yesterday, 2:00 PM").
+  linkChoice: "{{kind}} · {{day}}, {{time}}",
   labResults: {
     title: "Results",
     none: "No results for this test.",
+    // A test's page: its numbers over time, and what the drawing is called aloud.
+    graph: {
+      name_one: "{{test}}: {{count}} result, {{from}} to {{to}}",
+      name_other: "{{test}}: {{count}} results, {{from}} to {{to}}",
+      nameIn_one: "{{test}} in {{unit}}: {{count}} result, {{from}} to {{to}}",
+      nameIn_other: "{{test}} in {{unit}}: {{count}} results, {{from}} to {{to}}",
+      noUnit: "No unit",
+      words: "Results in words are only in the list.",
+    },
     add: "Add",
     addResults: "Add results",
     editResults: "Edit results",

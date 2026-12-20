@@ -260,12 +260,14 @@ export const toPlanSeries = (row: FullSeriesRow): PlanSeries | null => {
 
 type VisitRow = EntryRow & { touched: number };
 
-/** A series' visits (deleted ones too), each with whether it has notes, linked todos, people or a role it needs. */
+/** A series' visits (deleted ones too), each with whether it has notes, linked todos or entries, people or a role it needs. */
 const visitsSql = `SELECT e.*,
     (EXISTS (SELECT 1 FROM note_document d WHERE d.id = e.id AND d.text IS NOT NULL AND d.text != '')
       OR EXISTS (SELECT 1 FROM note_update u WHERE u.document_id = e.id)
       OR EXISTS (SELECT 1 FROM timeline_entry_todo l JOIN todo t ON t.id = l.todo_id
         WHERE l.entry_id = e.id AND t.deleted_at IS NULL)
+      OR EXISTS (SELECT 1 FROM timeline_entry_event l JOIN timeline_entry x ON x.id = l.entry_id
+        WHERE l.event_id = e.id AND x.deleted_at IS NULL)
       OR EXISTS (SELECT 1 FROM timeline_entry_member m WHERE m.entry_id = e.id
         AND (m.user_id IS NOT NULL OR trim(COALESCE(m.name, '')) != ''))
       OR EXISTS (SELECT 1 FROM timeline_entry_need n WHERE n.entry_id = e.id)) AS touched

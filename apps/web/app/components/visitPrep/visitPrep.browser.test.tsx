@@ -8,7 +8,16 @@ import { getByCss } from "../../../test/locators";
 import * as Y from "yjs";
 import { openTestDatabase, syncDown } from "../../../test/database";
 import { renderWithDevice } from "../../../test/device";
-import { at, flattenFixtures, fx, hoursAgo, newId, TEST_GROUP, TEST_USER } from "../../../test/fixtures";
+import {
+  at,
+  flattenFixtures,
+  fx,
+  hoursAgo,
+  newId,
+  pgJson,
+  TEST_GROUP,
+  TEST_USER,
+} from "../../../test/fixtures";
 import * as entryRoute from "../../routes/app/groups/entry/route";
 import * as providerRoute from "../../routes/app/groups/provider/route";
 import * as plannerRoute from "../../routes/app/groups/planner/route";
@@ -60,6 +69,13 @@ const REFUSED = fx.dose({
   occurredAt: hoursAgo(2 * DAY_H),
 });
 
+const sodium = (daysAgo: number, value: number, rest: Parameters<typeof fx.labResults>[0] = {}) =>
+  fx.labResults({
+    occurredAt: hoursAgo(daysAgo * DAY_H),
+    details: pgJson({ results: [{ name: "Sodium", value, unit: "mmol/L" }] }),
+    ...rest,
+  });
+
 const world = () => [
   fx.person({ name: "Ria Patel", role: "viewer" }),
   LARK,
@@ -77,6 +93,10 @@ const world = () => [
   fx.vital({ readings: [{ type: "heartRate", value: 78 }], occurredAt: hoursAgo(2 * DAY_H) }),
   LISINOPRIL,
   REFUSED,
+  sodium(1, 150, { deletedAt: hoursAgo(1) }),
+  sodium(4, 131),
+  // Long before the last visit: the result before.
+  sodium(200, 138),
 ];
 
 const open = (url: string, options: Parameters<typeof renderWithDevice>[0] = {}) =>
@@ -238,12 +258,21 @@ describe("on the appointment's page", () => {
       "Fell in the hallway",
       "Lisinopril 10 mg · 1 tablet",
       "Missed doses",
+      "Sodium 131 mmol/L",
+      "138 mmol/L",
     ])
       expect(preview).toContain(text);
     // The window's missed-dose count (the slot rules of what's due, over the window).
     expect(preview).toMatch(/Lisinopril 10 mg: \d+ missed, 1 refused \(of \d+\)/);
     // The cancelled visit, the last visit itself, and what came before it are left out; so is an empty section.
-    for (const text of ["Cough", "Follow-up", "Checkup", "Hospital and other stays", "Medication changes"])
+    for (const text of [
+      "Cough",
+      "Follow-up",
+      "Checkup",
+      "Hospital and other stays",
+      "Medication changes",
+      "150",
+    ])
       expect(preview).not.toContain(text);
 
     await insert();

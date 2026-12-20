@@ -15,6 +15,7 @@ export default {
       medications: "Medicamentos actuales",
       missed: "Dosis sin registrar",
       vitals: "Signos vitales",
+      labs: "Resultados de laboratorio",
       symptoms: "Síntomas",
       events: "Eventos",
       stays: "Hospital y otras estancias",
@@ -49,6 +50,10 @@ export default {
       types_one: "{{vital}}: una vez, tipos {{low}}–{{high}}",
       types_many: "{{vital}}: {{count}} de veces, tipos {{low}}–{{high}}",
       types_other: "{{vital}}: {{count}} veces, tipos {{low}}–{{high}}",
+    },
+    lab: {
+      latest: "{{result}} ({{date}})",
+      latestBefore: "{{result}} ({{date}}). Antes: {{before}} ({{beforeDate}})",
     },
     symptom: {
       seen_one: "{{name}}: una vez",

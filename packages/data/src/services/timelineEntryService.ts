@@ -42,6 +42,7 @@ import {
   medicationModel,
   noteDocumentModel,
   noteUpdateModel,
+  timelineEntryEventModel,
   timelineEntryMemberModel,
   timelineEntryModel,
 } from "../models";
@@ -404,6 +405,8 @@ export type TimelineListOptions = IncludeDeleted & {
   to?: string;
   /** Only entries this member wrote (`created_by`). */
   authorId?: string;
+  /** Only the entries linked to this event. */
+  linkedTo?: string;
   cursor?: string | null;
   limit?: number;
   /** Leave `body` as stored (null where the text is a document), for a caller that reads no text. */
@@ -417,8 +420,19 @@ export type TimelineListOptions = IncludeDeleted & {
  */
 export const list = async (
   ctx: ServiceContext,
-  { groupId, kinds, from, to, authorId, skipDocumentText, ...opts }: TimelineListOptions,
+  { groupId, kinds, from, to, authorId, linkedTo, skipDocumentText, ...opts }: TimelineListOptions,
 ) => {
+  // Only an event's linked entries: its links first (none in a group the actor can't see).
+  let linkedIds: string[] | null = null;
+  if (linkedTo) {
+    const links = await timelineEntryEventModel.list({
+      ...ctx,
+      filter: { groupId: { type: "eq", value: groupId }, eventId: { type: "eq", value: linkedTo } },
+    });
+    if (isError(links)) return links;
+    linkedIds = links.data.map((link) => link.entryId);
+    if (!linkedIds.length) return { data: [], nextCursor: null };
+  }
   const range = [
     ...(from ? [{ type: "gte" as const, value: from }] : []),
     ...(to ? [{ type: "lt" as const, value: to }] : []),
@@ -428,6 +442,7 @@ export const list = async (
     ...(kinds?.length ? { kind: { type: "inArray", value: kinds } } : {}),
     ...(authorId ? { createdBy: { type: "eq", value: authorId } } : {}),
     ...(range.length ? { occurredAt: { type: "and", value: range } } : {}),
+    ...(linkedIds ? { id: { type: "inArray", value: linkedIds } } : {}),
   };
   const page = await timelineEntryModel.listPage({ ...ctx, ...opts, filter });
   if (isError(page) || skipDocumentText) return page;
@@ -1068,7 +1083,8 @@ export const anotherMembersDose = (ctx: ServiceContext, id: string) =>
  *   anyone who may log one: onto a live row another member created, the first
  *   upload stands, nothing changes and the duplicate is recorded; onto a row
  *   another member deleted, it comes back as the uploader's, without the
- *   names its delete blanked (B-1277) and the members who gave it (B-1319),
+ *   names its delete blanked (B-1277), the members who gave it (B-1319) and
+ *   the events it was linked to,
  *   unless this is their own dose replayed
  *   or a retry of a recorded upload (B-627). Every
  *   accepted dose upload is recorded (B-726), and a restore also records the
@@ -1186,6 +1202,8 @@ export const upsert = (ctx: ServiceContext, input: TimelineEntryUpsertInput) =>
             if (isError(noted)) return noted;
             const removed = await timelineEntryMemberModel.removeForRelog(id, tx);
             if (isError(removed)) return removed;
+            const unlinked = await timelineEntryEventModel.removeForRelog(id, tx);
+            if (isError(unlinked)) return unlinked;
           }
           const queued = await enqueueCalendarPush(tx, { entryId: id }, "entry");
           // Made live again by this upload: as good as a create.

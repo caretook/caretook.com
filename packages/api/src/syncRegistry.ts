@@ -8,6 +8,7 @@ import {
   carePeriodService,
   entryMemberService,
   entryNeedService,
+  entryEventService,
   entryProviderService,
   entryTodoService,
   groupRoleService,
@@ -658,6 +659,8 @@ const medicationCondition = linkTable(
 );
 // Which todos a note or event links.
 const entryTodo = linkTable("timeline_entry_todo", "entry_id todo_id", entryTodoService);
+// Which events an entry belongs to.
+const entryEvent = linkTable("timeline_entry_event", "entry_id event_id", entryEventService);
 // The roles an event needs someone in: PUT marks one, DELETE unmarks it.
 const entryNeed = linkTable("timeline_entry_need", "entry_id role", {
   link: entryNeedService.need,
@@ -1034,6 +1037,7 @@ export const UPLOAD_REGISTRY: ReadonlyMap<string, UploadEntry> = new Map([
   ["timeline_entry_need", entryNeed],
   ["group_role", groupRole],
   ["appointment_series_role", seriesRole],
+  ["timeline_entry_event", entryEvent],
 ]);
 
 /** One op through its table's handler; any other table is read-only. */

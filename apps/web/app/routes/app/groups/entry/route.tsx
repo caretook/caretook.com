@@ -28,6 +28,7 @@ import { EntryCancelledBanner } from "./EntryCancelledBanner";
 import { EntryPageHeader } from "./EntryPageHeader";
 import { EntryPrintView } from "./EntryPrintView";
 import { EntryTodos } from "./EntryTodos";
+import { EventLinkedEntries } from "./EventLinkedEntries";
 import { entryTiming } from "~/lib/appointments/upcoming";
 import { entryHeading, landingField, titleState, withEventDraft, wordsKind } from "./entryPage";
 import { loadEntry } from "./loadEntry";
@@ -272,6 +273,8 @@ function EntryPage({ loaderData, params }: Route.ComponentProps) {
             {live.stored && canHaveNoteDocument(entry.kind) && (
               <EntryTodos entryId={entry.id} kind={entry.kind} />
             )}
+            {/* An event lists the vitals, doses, symptoms, notes and lab results linked to it. */}
+            {live.stored && entry.kind === "event" && <EventLinkedEntries event={entry} name={heading} />}
             {canAddPhoto && <input {...photo.input} />}
           </>
         )}

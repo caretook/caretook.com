@@ -11,6 +11,7 @@ import { dueDoses, resolveUnits } from "@caretook/data/schema";
 import { describe, expect, it } from "vitest";
 import { hasVisitPrep, visitPrepHeading, visitPrepSection, visitWindow } from "./visitPrep";
 import type { PeriodSpan } from "@caretook/data/domain";
+import type { DatedLabResult } from "../timeline/labHistory.sync";
 
 // Times are fixed in the recipient's zone, Los Angeles. Daylight saving
 // ended on Sunday, Nov 1, 2026, inside most windows here.
@@ -149,6 +150,12 @@ const data = (v: Partial<VisitPrepData> = {}): VisitPrepData => ({
   now: NOW,
   ...v,
 });
+
+const lab = (
+  occurredAt: string,
+  result: DatedLabResult["result"],
+  v: Partial<DatedLabResult> = {},
+): DatedLabResult => ({ entryId: `lab${++n}`, occurredAt, timeZone: ZONE, allDay: false, result, ...v });
 
 const texts = (lines: { text: string }[]) => lines.map((l) => l.text);
 
@@ -597,7 +604,7 @@ describe("visitPrepSection", () => {
     expect(open.at(-1)).toBe("Rehab: Nov 15 – now");
   });
 
-  it("orders its sections: medications, vitals, symptoms, events, stays", () => {
+  it("orders its sections: medications, vitals, lab results, symptoms, events, stays", () => {
     const lines = visitPrepSection(
       data({
         medications: [LISINOPRIL],
@@ -606,6 +613,7 @@ describe("visitPrepSection", () => {
           symptom("2026-11-02T17:00:00Z", "Cough"),
           entry("event", "2026-11-03T17:00:00Z", { title: "Fall" }),
         ],
+        labs: [lab("2026-11-02T17:00:00Z", { name: "Sodium", value: 140 })],
         periods: [span("rehab", "rehab", "2026-11-01T08:00:00Z", null)],
       }),
       WINDOW,
@@ -613,10 +621,47 @@ describe("visitPrepSection", () => {
     expect(lines.filter((l) => l.style === "subheading").map((l) => l.text)).toEqual([
       "Current medications",
       "Vitals",
+      "Lab results",
       "Symptoms",
       "Events",
       "Hospital and other stays",
     ]);
+  });
+
+  it("gives each test's latest result, flagged first, with the one before it from any time", () => {
+    const mmol = { unit: "mmol/L", low: 135, high: 145 };
+    const lines = visitPrepSection(
+      data({
+        labs: [
+          lab("2026-11-05T17:00:00Z", { name: "potassium", value: 4.1 }),
+          lab("2026-11-05T17:00:00Z", { name: "Albumin", text: "Normal" }),
+          // Long before the time the vitals are compared with.
+          lab("2026-08-03T17:00:00Z", { name: "sodium", value: 138, ...mmol }),
+          lab("2026-11-12T17:00:00Z", { name: "Sodium", value: 131, ...mmol }),
+          lab("2026-02-03T17:00:00Z", { name: "Sodium", value: 150, ...mmol }),
+          lab("2026-10-19T17:00:00Z", { name: "Ferritin", value: 40 }),
+        ],
+      }),
+      WINDOW,
+    );
+    expect(texts(lines).slice(1)).toEqual([
+      "Lab results",
+      "Sodium 131 mmol/L, Low (Nov 12). Before: 138 mmol/L (Aug 3)",
+      "Albumin Normal (Nov 5)",
+      "potassium 4.1 (Nov 5)",
+    ]);
+  });
+
+  it("dates an all-day report by its own zone's day", () => {
+    const allDay = { allDay: true, timeZone: "Pacific/Auckland" };
+    // Midnight on Nov 10 in Auckland, when it was still Nov 9 for the recipient.
+    const labs = [lab("2026-11-09T11:00:00Z", { name: "Sodium", value: 140 }, allDay)];
+    expect(visitPrepSection(data({ labs }), WINDOW).at(-1)?.text).toBe("Sodium 140 (Nov 10)");
+  });
+
+  it("has no lab results part when none fell in the window", () => {
+    const labs = [lab("2026-10-19T17:00:00Z", { name: "Sodium", value: 140 })];
+    expect(visitPrepSection(data({ labs }), WINDOW)).toEqual(visitPrepSection(data(), WINDOW));
   });
 });
 
