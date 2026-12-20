@@ -3,10 +3,12 @@ import type { SyncState } from "~/lib/sync";
 import { frame } from "@caretook/data/i18n";
 import { useState } from "react";
 import { useSubmit } from "react-router";
+import { ConfirmDialog } from "~/components/ui";
 import { waitingReportCount } from "~/lib/app-shell/waitingReports";
 import { localCopyFate } from "~/lib/auth/localCopyRules";
-import { activeWords } from "~/lib/i18n/useWords";
 import { useWaitingCount } from "~/lib/documents/uploadOutbox";
+import { useText } from "~/lib/i18n/useText";
+import { activeWords } from "~/lib/i18n/useWords";
 import { useSyncState, useSyncStateReader } from "~/lib/sync";
 
 /** The sign-out dialog's words for `waiting` changes still on this device. */
@@ -22,14 +24,17 @@ const selectWaiting = (s: SyncState) => s.waiting;
 const selectNothing = () => 0;
 
 /**
- * The account menu's Sign out (B-290): a POST to `/sign-out` at once, or,
- * with changes, files or problem reports waiting (`localCopyFate` says ask), a
+ * The app's one Sign out, in the account menu and Settings > Account: press it
+ * with `start`, and render `dialog`. A POST to `/sign-out` at once (B-290), or,
+ * with changes, files or problem reports waiting (`localCopyFate` says ask), the
  * dialog first: signing out wipes them with the rest of the device's copy.
- * `userId`'s reports are counted when Sign out is pressed. The upload queue
- * is read then too, and followed only while the dialog asks, so the menu
+ * The POST names `userId`, so a stale tab never ends someone else's session;
+ * their reports are counted when Sign out is pressed. The upload queue
+ * is read then too, and followed only while the dialog asks, so its screen
  * doesn't render again on each write.
  */
 export function useSignOut(userId: string) {
+  const t = useText(frame);
   const submit = useSubmit();
   const readSync = useSyncStateReader();
   const files = useWaitingCount();
@@ -37,10 +42,11 @@ export function useSignOut(userId: string) {
   const [asking, setAsking] = useState(false);
   const queued = useSyncState(asking ? selectWaiting : selectNothing) ?? 0;
   // POST, as the old header form did (a GET link could be triggered by any page).
-  const signOut = () => void submit(null, { method: "post", action: "/sign-out" });
+  const signOut = () => void submit({ userId }, { method: "post", action: "/sign-out" });
+  const waiting = queued + files + reports;
+  const warning = signOutWarning(waiting);
   return {
-    waiting: queued + files + reports,
-    asking,
+    waiting,
     start: () => {
       const kept = waitingReportCount(userId);
       setReports(kept);
@@ -48,10 +54,19 @@ export function useSignOut(userId: string) {
       if (localCopyFate({ reason: "signOut", waiting: unsent + kept }) === "ask") setAsking(true);
       else signOut();
     },
-    confirm: () => {
-      setAsking(false);
-      signOut();
-    },
-    cancel: () => setAsking(false),
+    dialog: (
+      <ConfirmDialog
+        open={asking}
+        title={warning.title}
+        message={warning.message}
+        cancelLabel={t("signOut.stay")}
+        confirmLabel={t("signOut.anyway")}
+        onConfirm={() => {
+          setAsking(false);
+          signOut();
+        }}
+        onClose={() => setAsking(false)}
+      />
+    ),
   };
 }

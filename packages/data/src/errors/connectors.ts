@@ -53,7 +53,38 @@ export const CONNECTORS_ERRORS = {
   "assistantRequestModel:lockMembership": { message: "Failed to look up the membership" },
   "connectorImportKeyModel:findKeys": { message: "Failed to look up the import keys" },
   "connectorImportKeyModel:findKey": { message: "Failed to look up the import key" },
+  "connectorImportKeyModel:keysOfImport": { message: "Failed to load the import's keys" },
+  "connectorImportKeyModel:setImport": { message: "Failed to record what the import added" },
+  "connectorImportKeyModel:removeKeysOf": { message: "Failed to remove the import keys" },
+  "connectorImportModel:lockForGroup": { message: "Failed to look up the import" },
+  "connectorImportModel:countsByKind": { message: "Failed to list the imports" },
+  // Another group's import, or another member's, reads the same as one that doesn't exist.
+  "connectorImportService:importNotFound": {
+    message: "You have no import with this id in this care group",
+    statusCode: 404,
+  },
+  "connectorImportService:importTooOld": {
+    message: "This import began too long ago to add to",
+    statusCode: 409,
+  },
+  "connectorImportService:importFull": {
+    message: "This call would take the import past the most records one import can add",
+    statusCode: 409,
+  },
+  // An import the member may not undo reads the same as one that doesn't exist.
+  "connectorImportUndoService:notFound": {
+    message: "You have no import with this id to undo in this care group",
+    statusCode: 404,
+  },
+  "connectorImportUndoService:tooOld": {
+    message: "This import began too long ago to undo",
+    statusCode: 409,
+  },
+  "connectorImportUseModel:useOf": { message: "Failed to look up what uses the imported records" },
+  "connectorImportUseModel:changeEntriesOf": { message: "Failed to look up the imported records' changes" },
   "connectorImportService:keyLost": { message: "The import key was removed while importing" },
+  // Ends a trial import's transaction, so it rolls back; `importEach` answers in its place.
+  "connectorImportService:trialRun": { message: "A trial import was undone, as it always is" },
   "careGroupService:connectorsOwnerOnly": {
     message: "Only an owner can change this care group's Assistants settings",
     statusCode: 403,
@@ -62,6 +93,11 @@ export const CONNECTORS_ERRORS = {
   "connectorTool:invalid": {
     message: "The tool's arguments are invalid",
     statusCode: 400,
+  },
+  // import_records' trial: a record naming one neither stored nor in the call, which a later call may add.
+  "connectorTool:notImportedYet": {
+    message: "Names a record that isn't in Caretook yet",
+    statusCode: 409,
   },
   // cancel_event on a note, a lab result or any other kind but an event.
   "connectorTool:onlyEvents": {

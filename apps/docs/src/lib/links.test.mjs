@@ -63,7 +63,20 @@ describe("helpFaults", () => {
     ["a link without its closing slash", "[x](/b)", "/b"],
     ["an anchor no heading makes", "[x](/b/#gone)", "/b/#gone"],
     ["a wrong anchor on its own page", "## Here\n\n[x](#there)", "#there"],
+    ["a reference to no page", "[x][y]\n\n[y]: /c/", "/c/"],
+    ["a relative link to no page", "[x](../c/)", "../c/"],
+    ["an href in braces to no page", '<a href={"/c/"}>x</a>', "/c/"],
+    ["an href in braces and single quotes to no page", "<a href={'/c/'}>x</a>", "/c/"],
+    ["an href in a plain template string to no page", "<a href={`/c/`}>x</a>", "/c/"],
+    ["a full address to no page", "[x](https://help.caretook.com/c/)", "/c/"],
+    ["a full address on its own to no page", "See https://help.caretook.com/c/.", "/c/"],
+    ["a device version on a page without them", "[x](/b/#android)", "/b/#android"],
     ["a mention still marked to come", "x{/* to come: /b/ */}", "turn it into a link"],
+    ["a capital in the marker", "x{/* To come: /b/ */}", "turn it into a link"],
+    ["a marker around a link to a page that exists", "{/* to come: - [x](/b/) */}", "turn it into a link"],
+    ["a marker with punctuation after its address", "x{/* to come: `/b/#twice`. */}", "turn it into a link"],
+    ["a marker with no address", "x{/* to come: the and/or page */}", "names no page"],
+    ["a marker without its closing slash", "x{/* to come: /c */}", "/c isn't written"],
   ])("finds %s", (_, source, named) => {
     const faults = faultsIn(source);
     expect(faults).toHaveLength(1);
@@ -77,6 +90,28 @@ describe("helpFaults", () => {
       ["/c/", ["role"]],
     ]);
     expect(faultsIn("", promised)).toEqual([expect.stringContaining("/b/ is missing")]);
+  });
+
+  it("accepts a correct link in each form", () => {
+    const source = [
+      "[x][y] [x](../b/#twice) [x](https://help.caretook.com/b/) https://help.caretook.com/b/#twice.",
+      "[y]: /b/#twice-1",
+      `<a href={"/b/"}>x</a> <a href={'/b/'}>x</a> <a href={\`/b/\`}>x</a> <a href='/b/'>x</a>`,
+    ].join("\n\n");
+    expect(faultsIn(source)).toEqual([]);
+  });
+
+  it("ignores other sites, mail, images and an href that isn't a plain string", () => {
+    const source = [
+      "[x](https://caretook.com/c/) [x](mailto:a@example.com) ![x](./c.png) [![x](/c.png)](/b/)",
+      "<a href={there}>x</a> <a href={`/c/${there}/`}>x</a>",
+    ].join("\n\n");
+    expect(faultsIn(source)).toEqual([]);
+  });
+
+  it("takes a page with device versions to have their anchors", () => {
+    const source = "[x](#android) [y](#iphone)\n\n<DeviceTabs>\n</DeviceTabs>";
+    expect(faultsIn(source)).toEqual([]);
   });
 
   it("accepts correct anchors, and ignores links in comments and code fences", () => {

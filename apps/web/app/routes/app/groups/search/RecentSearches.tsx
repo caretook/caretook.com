@@ -1,7 +1,7 @@
 import { History } from "lucide-react";
 import { search } from "@caretook/data/i18n";
 import { Link } from "react-router";
-import { TITLE_SECTION } from "~/components/ui";
+import { LIST_BOX, TITLE_SECTION } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useText } from "~/lib/i18n/useText";
 import { recordSearch, useRecentSearches } from "~/lib/search/recentSearches";
@@ -20,7 +20,7 @@ export function RecentSearches({ groupId, userId }: { groupId: string; userId: s
           <h2 id="recent-searches" className={`${TITLE_SECTION} mb-1`}>
             {t("recent.title")}
           </h2>
-          <ul className="divide-base-300 border-base-300 divide-y rounded-box border">
+          <ul className={LIST_BOX}>
             {recent.map((q) => (
               <li key={q}>
                 <Link

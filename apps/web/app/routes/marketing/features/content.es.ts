@@ -38,7 +38,7 @@ export const contentEs = {
           ],
           image: {
             name: "timeline-rows",
-            alt: "La cronología de Grandma Edie en un teléfono: una línea de hoy con una tarea vencida, algo más por vencer y su última presión arterial, y después los registros de hoy: su grupo de caminata, un plan para el día, acetaminofén administrado, rigidez en la rodilla y los medicamentos de la mañana.",
+            alt: "La cronología de Grandma Edie en un teléfono: una línea de hoy con una tarea vencida, su última presión arterial y un evento, y después los registros de hoy: un plan para el día, acetaminofén administrado, rigidez en la rodilla, los medicamentos de la mañana y el desayuno.",
           },
         },
         {

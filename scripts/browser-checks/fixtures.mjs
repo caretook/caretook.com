@@ -230,6 +230,14 @@ export async function startProxy() {
   const gated = async (port) => {
     if (gate && String(port) === gate.port) await gate.open;
   };
+  // `silence(port)`: the connections to that port open now pass nothing on any more.
+  const links = new Set();
+  const link = (port, stream) => {
+    const mine = { port: String(port || 80), silent: false };
+    links.add(mine);
+    stream.on("close", () => links.delete(mine));
+    return mine;
+  };
   const sockets = new Set();
   const track = (s) => {
     sockets.add(s);
@@ -249,7 +257,13 @@ export async function startProxy() {
       },
       (up) => {
         res.writeHead(up.statusCode, up.headers);
-        up.pipe(res);
+        // The browser learns of an answer whose first line is still to come.
+        res.flushHeaders();
+        const mine = link(url.port, res);
+        up.on("data", (chunk) => mine.silent || res.write(chunk));
+        up.on("end", () => mine.silent || res.end());
+        up.on("error", () => mine.silent || res.destroy());
+        res.on("close", () => up.destroy());
       },
     );
     upstream.on("error", () => res.destroy());
@@ -263,7 +277,11 @@ export async function startProxy() {
     const up = net.connect(Number(port) || 443, host, () => {
       socket.write("HTTP/1.1 200 Connection Established\r\n\r\n");
       if (head.length) up.write(head);
-      socket.pipe(up).pipe(socket);
+      const mine = link(port, socket);
+      socket.on("data", (chunk) => mine.silent || up.write(chunk));
+      up.on("data", (chunk) => mine.silent || socket.write(chunk));
+      socket.on("end", () => up.end());
+      up.on("end", () => mine.silent || socket.end());
     });
     track(up);
     // A tunnel is Vite's when its first request asks for a vite- protocol.
@@ -291,6 +309,10 @@ export async function startProxy() {
     release() {
       gate?.release();
       gate = null;
+    },
+    /** Every connection to `port` open now stays open and passes nothing on, as one lost while a phone slept; new ones work. */
+    silence(port) {
+      for (const open of links) if (open.port === String(port)) open.silent = true;
     },
     close: () => {
       gate?.release();

@@ -11,6 +11,7 @@ import { parseRule } from "../../../domain/appointments/repeatRule";
 import { REPEAT_NEEDS_DAY_ISSUE, TODO_LIMITS, TIME_NEEDS_DAY_ISSUE } from "../todos/todo";
 import { symptomDetailsZSchema, TIMELINE_LIMITS } from "../timeline/timelineEntry";
 import { timeZoneZSchema } from "../core/timeZone";
+import { labResultsDetailsZSchema } from "../timeline/labValues";
 import { vitalDetailsZSchema } from "../timeline/vitals";
 import { drinkDetailsZSchema, foodDetailsZSchema } from "../timeline/nutrition";
 
@@ -177,21 +178,25 @@ export type AssistantActionType = AssistantAction["type"];
 export type ActionOf<T extends AssistantActionType> = Extract<AssistantAction, { type: T }>;
 
 /**
- * Lab results that have come back, as text: the values as the report gives
- * them, with an optional title. Written like a note: the text is their live
- * document, which mentions and links each provider. All day, they start at
+ * Lab results that have come back: the report's values (the entry's details),
+ * a text or both, with an optional title. Written like a note: the text is
+ * their live document, which mentions each provider (with none it's empty, and
+ * the providers are only linked). All day, they start at
  * the start of their day in the recipient's zone. Carried out only on the
  * server (`assistantActionService.run`), so they aren't one of quick entry's
  * actions (`assistantActionZSchema`).
  */
-export const addLabResultsActionZSchema = z.strictObject({
-  type: z.literal("addLabResults"),
-  title: optionalText(TIMELINE_LIMITS.title),
-  text: z.string().trim().min(1).max(TIMELINE_LIMITS.body),
-  occurredAt,
-  allDay: z.boolean().optional(),
-  providerIds: z.array(z.uuid()).max(20).default([]),
-});
+export const addLabResultsActionZSchema = z
+  .strictObject({
+    type: z.literal("addLabResults"),
+    title: optionalText(TIMELINE_LIMITS.title),
+    text: optionalText(TIMELINE_LIMITS.body),
+    results: labResultsDetailsZSchema.shape.results.nullish(),
+    occurredAt,
+    allDay: z.boolean().optional(),
+    providerIds: z.array(z.uuid()).max(20).default([]),
+  })
+  .refine((a) => !!a.text || !!a.results, { path: ["text"], message: "Give results, a text or both" });
 export type AddLabResultsAction = z.output<typeof addLabResultsActionZSchema>;
 
 /**
@@ -256,16 +261,21 @@ export const appendToEntryActionZSchema = z
     message: `At most ${ENTRY_APPEND_LIMITS.characters.toLocaleString("en-US")} characters at a time`,
   });
 
-/** A note's or event's new title or time (at least one). */
+/**
+ * A note's, event's or lab results' new title or time, or a lab results
+ * entry's first values (at least one of the three). Whoever carries it out
+ * checks the entry takes values and has none yet.
+ */
 export const updateEntryActionZSchema = z
   .strictObject({
     type: z.literal("updateEntry"),
     entryId: z.uuid(),
     title: z.string().trim().min(1).max(TIMELINE_LIMITS.title).optional(),
     occurredAt: occurredAt.optional(),
+    results: labResultsDetailsZSchema.shape.results.optional(),
   })
-  .refine((a) => a.title !== undefined || a.occurredAt !== undefined, {
-    message: "Give a new title, a new time or both",
+  .refine((a) => a.title !== undefined || a.occurredAt !== undefined || a.results !== undefined, {
+    message: "Give a new title, a new time or results",
   });
 
 /** Every edit. */
@@ -284,18 +294,20 @@ export type EntryEditAction = z.output<typeof entryEditActionZSchema>;
 
 const conditionContent = recipientConditionContentZSchema.shape;
 
-/** A new condition: a name, active unless resolved, optionally since when, a note and who diagnosed it. */
+/** A new condition: a name, active unless resolved, optionally since when, a resolved one's end, a note and who diagnosed it. */
 export const addConditionActionZSchema = z.strictObject({
   type: z.literal("addCondition"),
   name: conditionContent.name,
   status: conditionContent.status,
   sinceYear: conditionContent.sinceYear,
   sinceMonth: conditionContent.sinceMonth,
+  endYear: conditionContent.endYear,
+  endMonth: conditionContent.endMonth,
   note: conditionContent.note,
   diagnosedById: conditionContent.diagnosedById,
 });
 
-/** A condition's new name, status, since, note or diagnosing provider (at least one; null clears an optional one). */
+/** A condition's new name, status, since, end, note or diagnosing provider (at least one; null clears an optional one). */
 export const updateConditionActionZSchema = z
   .strictObject({
     type: z.literal("updateCondition"),
@@ -309,10 +321,12 @@ export const updateConditionActionZSchema = z
     },
   );
 
-/** A condition no longer active: it moves to Past. */
+/** A condition no longer active: it moves to Past, optionally with when it ended (none keeps an end it has). */
 export const resolveConditionActionZSchema = z.strictObject({
   type: z.literal("resolveCondition"),
   conditionId: z.uuid(),
+  endYear: conditionContent.endYear,
+  endMonth: conditionContent.endMonth,
 });
 
 /** Every condition action. */

@@ -60,6 +60,7 @@ export function VitalField({
         <label className={`input w-full ${error ? "input-error" : unusual ? "input-warning" : ""}`}>
           <input
             {...control}
+            className={`${control.className ?? ""} no-stepper`}
             name={name}
             type="number"
             inputMode={field.integer ? "numeric" : "decimal"}

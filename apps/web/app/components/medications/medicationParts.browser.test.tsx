@@ -14,7 +14,11 @@ import {
   menuItem,
   OPEN_DIALOG,
   SCHEDULE,
+  ACETAMINOPHEN,
   AMOXICILLIN,
+  errorOf,
+  field,
+  submit,
   LISINOPRIL,
   MEDICATION_SQL,
   medicationUrl,
@@ -200,12 +204,12 @@ describe("medication spanish", () => {
         "Lo suspendió quien lo recetó",
         "Otro motivo",
       ]);
-      await expect.element(page.getByLabelText(/Se suspendió el/)).toBeVisible();
+      await expect.element(page.getByRole("group", { name: /Se suspendió el/ })).toBeVisible();
       await userEvent.keyboard("{Escape}");
       await waitUntil(() => !OPEN_DIALOG(), "the dialog to close");
 
       await openAction("Marcar como completado");
-      await expect.element(page.getByLabelText(/Se terminó el/)).toBeVisible();
+      await expect.element(page.getByRole("group", { name: /Se terminó el/ })).toBeVisible();
       expect(OPEN_DIALOG()?.textContent).not.toMatch(/suspend/i);
     });
   });
@@ -420,6 +424,46 @@ describe("Medication icon", () => {
       const pill = document.querySelector("[data-medication-icon] svg")!;
       const contrast = textContrast(pill);
       expect(contrast).toBeGreaterThanOrEqual(3);
+    });
+  });
+});
+
+describe("as needed limits", () => {
+  // As needed's two limits, in the add sheet on a phone.
+
+  afterEach(async () => {
+    await page.viewport(420, 900);
+  });
+
+  describe.each(["en", "es"] as const)("the two boxes in %s", (language) => {
+    test("share a row at 390 px under one help line, which a refused box keeps", async () => {
+      await page.viewport(390, 844);
+      await applyLanguage(language);
+      await renderWithDevice({
+        route: MEDICATION_ROUTES,
+        url: medicationUrls.editMedication(GROUP, ACETAMINOPHEN.id, "list"),
+        fixtures: world(),
+        role: "caretaker",
+      });
+      const most = (await found(() => field("maxPerDay"))) as HTMLInputElement;
+      const least = (await found(() => field("minHours"))) as HTMLInputElement;
+      const box = (input: HTMLInputElement) => input.getBoundingClientRect();
+      await expect.poll(() => box(most).width).toBeGreaterThan(0);
+      expect(box(least).top).toBe(box(most).top);
+      expect(box(least).left).toBeGreaterThan(box(most).right);
+
+      const described = (input: HTMLInputElement) =>
+        (input.getAttribute("aria-describedby") ?? "").split(" ").map((id) => document.getElementById(id));
+      const [help, ...others] = described(most);
+      expect(others).toEqual([]);
+      expect(help?.textContent).toBeTruthy();
+      expect(described(least)).toEqual([help]);
+
+      await userEvent.fill(most, "30");
+      await userEvent.click(submit());
+      await expect.poll(() => errorOf("maxPerDay")).toBeTruthy();
+      expect(errorOf("minHours")).toBeNull();
+      expect(described(most)).toContain(help);
     });
   });
 });

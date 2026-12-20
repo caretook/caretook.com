@@ -19,6 +19,7 @@ describe("adminSections", () => {
       "Settings",
       "Suppressions",
       "Apps",
+      "Notifications",
     ]);
   });
 

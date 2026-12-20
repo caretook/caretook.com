@@ -10,3 +10,7 @@ apps/docs/src/data/jot.json
 .claude/worktrees/
 pnpm-lock.yaml
 packages/data/src/db/migrations/
+# Risa copies these private files into a worktree; git skips them by .git/info/exclude, which Prettier doesn't read.
+/plans/*-prd.md
+/plans/*-plan.md
+/plans/*-history.md

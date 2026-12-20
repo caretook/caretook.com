@@ -1,3 +1,4 @@
+import type { MedicationType } from "@caretook/data/schema";
 import type { EntryMedication } from "./medicationEntries";
 import type { DeviceRow, medications } from "../sync/schema";
 import type { EntryFilters, LocalQuery } from "../timeline/timeline.sync";
@@ -72,12 +73,18 @@ export function useTimelineMedications(
   return { medicationOf, rows };
 }
 
-export type DoseChoiceRow = DeviceRow<typeof medications, "id" | "name" | "strength" | "dose"> & {
+export type DoseChoiceRow = DeviceRow<typeof medications, "id" | "name" | "strength" | "dose" | "type"> & {
   last_given: string | null;
 };
 
 /** A current medication the Dose sheet offers, with the dose it defaults to. */
-export type DoseChoice = { id: string; name: string; strength: string | null; dose: string | null };
+export type DoseChoice = {
+  id: string;
+  name: string;
+  strength: string | null;
+  dose: string | null;
+  type: MedicationType | null;
+};
 
 /**
  * The group's current medications (not deleted) for the Dose sheet: the
@@ -86,7 +93,7 @@ export type DoseChoice = { id: string; name: string; strength: string | null; do
  * doses, never a pass per medication (B-313).
  */
 export const doseChoicesQuery = (groupId: string): LocalQuery => ({
-  sql: `SELECT m.id, m.name, m.strength, m.dose, g.last_given
+  sql: `SELECT m.id, m.name, m.strength, m.dose, m.type, g.last_given
         FROM medication m
         LEFT JOIN (
           SELECT json_extract(e.details, '$.medicationId') AS medication_id, MAX(e.occurred_at) AS last_given
@@ -101,4 +108,10 @@ export const doseChoicesQuery = (groupId: string): LocalQuery => ({
 });
 
 export const toDoseChoices = (rows: DoseChoiceRow[]): DoseChoice[] =>
-  rows.map((row) => ({ id: row.id, name: row.name ?? "", strength: row.strength, dose: row.dose }));
+  rows.map((row) => ({
+    id: row.id,
+    name: row.name ?? "",
+    strength: row.strength,
+    dose: row.dose,
+    type: isMedicationType(row.type) ? row.type : null,
+  }));

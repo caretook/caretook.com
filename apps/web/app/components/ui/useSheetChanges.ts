@@ -19,6 +19,16 @@ export const OWN_CHANGE_MS = 300;
 const FIELDS = "input, select, textarea, [contenteditable='true']";
 
 /**
+ * What names a field between reads. A date field's parts have ids that change
+ * when it remounts, so a part goes by its field (`data-date-field`) and its type.
+ */
+function fieldName(el: HTMLElement) {
+  const dateField = el.dataset.type && el.closest<HTMLElement>("[data-date-field]")?.dataset.dateField;
+  if (dateField) return `date-part:${dateField}:${el.dataset.type}`;
+  return el.getAttribute("name") || el.id || "field";
+}
+
+/**
  * Each field's value by a stable key; a checkbox or radio is keyed by its value too.
  * `within` keeps only the fields inside that selector, with the same keys.
  */
@@ -29,7 +39,7 @@ export function readFields(root: ParentNode, within?: string): Map<string, strin
     if (el.closest("[data-sheet-aside]")) continue;
     const input = el instanceof HTMLInputElement ? el : null;
     const checkable = input?.type === "checkbox" || input?.type === "radio";
-    const base = `${el.getAttribute("name") || el.id || "field"}${checkable ? `:${input.value}` : ""}`;
+    const base = `${fieldName(el)}${checkable ? `:${input.value}` : ""}`;
     const nth = seen.get(base) ?? 0;
     seen.set(base, nth + 1);
     const value = checkable

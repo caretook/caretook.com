@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { renderWithDevice } from "../../../../../test/device";
 import {
+  allergy,
   condition,
   fx,
   recordTag,
@@ -14,9 +15,9 @@ import {
   TEST_RECIPIENT,
   TEST_USER,
 } from "../../../../../test/fixtures";
+import { heldChips, holdTags, storedTags } from "../../../../../test/heldTags";
 import { found } from "../../../../../test/found";
 import { getByCss } from "../../../../../test/locators";
-import * as profileAllergies from "../profile/allergies/route";
 import * as profileEditCondition from "../profile/conditions/edit/route";
 import * as profileNewCondition from "../profile/conditions/new/route";
 import * as profileViewCondition from "../profile/conditions/view/route";
@@ -37,8 +38,8 @@ import * as providers from "./providers/route";
 import * as step from "./step/route";
 
 // The setup pages on the test device (offline): the providers step adds and
-// lists (with tags), the whole flow (no known allergies and a condition, a
-// medication with only the essentials (no prescriber), a period at a new place,
+// lists (with tags), the whole flow (a condition, a
+// medication from the form's first screen, a period at a new place,
 // then Next to the Timeline, finished), on a phone
 // the install page between those two, Later near the top of every page, landing
 // on the Timeline with `opened` pending, an unknown step goes to the first, and anyone who doesn't
@@ -61,7 +62,6 @@ const ROUTES = [
     path: "/app/groups/:groupId/profile",
     module: profile,
     children: [
-      { path: "/app/groups/:groupId/profile/allergies", module: profileAllergies },
       { path: "/app/groups/:groupId/profile/conditions/new", module: profileNewCondition },
       { path: "/app/groups/:groupId/profile/conditions/:conditionId", module: profileViewCondition },
       { path: "/app/groups/:groupId/profile/conditions/:conditionId/edit", module: profileEditCondition },
@@ -148,8 +148,18 @@ describe("a condition's sheets", () => {
   });
 });
 
+describe("the profile step", () => {
+  test("an allergy alone doesn't have it done; No known conditions does", async () => {
+    await open(`${BASE}/setup/profile`, "owner", { fixtures: [allergy()] });
+    const none = await found(() => document.querySelector("[data-record-no-known-conditions]"));
+    expect(stepDone("profile")).toBe(false);
+    await userEvent.click(none);
+    await expect.poll(() => stepDone("profile")).toBe(true);
+  });
+});
+
 describe("the whole flow", () => {
-  test("no known allergies and a condition, a medication with only the essentials, a period at a new place; each step done, and Next finishes on the Timeline", async () => {
+  test("a condition, a medication with its prescriber and condition, a period at a new place; each step done, and Next finishes on the Timeline", async () => {
     const device = await open(SETUP, "owner");
 
     // 1. Providers: the form has no Cancel; an added provider is listed above a fresh form.
@@ -166,10 +176,14 @@ describe("the whole flow", () => {
       await found(() => form("data-provider-form")?.querySelector<HTMLInputElement>('[value="clinician"]')),
     );
     await userEvent.fill(page.getByRole("textbox", { name: "Name" }), "Dr. Imani Castellanos");
+    await holdTags({ added: ["Cardiology team"] });
     await userEvent.click(page.getByRole("button", { name: "Add provider" }));
     await expect.poll(addedList).not.toBeNull();
     await expect.element(page.getByRole("link", { name: "Dr. Imani Castellanos" })).toBeVisible();
     await expect.element(page.getByRole("textbox", { name: "Name" })).toHaveValue("");
+    // Its tags were saved with it; the fresh form holds none.
+    await expect.poll(() => addedList()?.textContent).toContain("Cardiology team");
+    expect(heldChips()).toEqual([]);
     expect(providerTypes()).toEqual(startsOnPractice);
     const providerRows = await device.query<{ name: string; type: string }>(
       "SELECT name, type FROM provider WHERE group_id = ?",
@@ -181,13 +195,13 @@ describe("the whole flow", () => {
     expect(addedList()?.compareDocumentPosition(providerForm)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     await next("profile");
 
-    // 2. Allergies and conditions, as on the Profile.
+    // 2. Conditions, as on the Profile, and no allergies.
     await expect.poll(device.location).toBe(`${BASE}/setup/profile`);
     await expect.element(page.getByRole("heading", { name: stepTitle("profile"), level: 1 })).toBeVisible();
     expect(stepDone("profile")).toBe(false);
-    await userEvent.click(await found(() => document.querySelector("[data-record-no-known]")));
-    await expect.poll(() => document.querySelector("[data-no-known-allergies]")).not.toBeNull();
-    await userEvent.click(await found(() => document.querySelector("a[data-add-condition]")));
+    const addCondition = await found(() => document.querySelector("a[data-add-condition]"));
+    expect(document.querySelector("[data-record-no-known]")).toBeNull();
+    await userEvent.click(addCondition);
     const conditionName = () =>
       document.querySelector<HTMLInputElement>(
         '[role=dialog] [data-condition-name-field] input[role="combobox"]',
@@ -210,12 +224,15 @@ describe("the whole flow", () => {
     await expect.poll(() => stepDone("profile")).toBe(true);
     await next("medications");
 
-    // 3. Medications: only the essentials (no tabs, no prescriber), a refused save focuses the name,
+    // 3. Medications: the first screen (no tabs, so no Started on), a refused save focuses the name,
     // and what's added sits above the form.
     await expect.poll(device.location).toBe(`${BASE}/setup/medications`);
     const medForm = () => form("data-medication-form");
     await found(() => medForm());
-    expect(medForm()?.querySelector('[role="tablist"], [data-provider-picker]')).toBeNull();
+    expect(medForm()?.querySelector('[role="tablist"], [name="startedOn"]')).toBeNull();
+    const pickerInput = (selector: string) => () =>
+      medForm()?.querySelector<HTMLInputElement>(`${selector} input[role="combobox"]`);
+    await found(pickerInput('[data-provider-picker="pharmacy"]'));
     await userEvent.click(page.getByRole("button", { name: "Add medication" }));
     await expect.poll(() => document.activeElement).toBe(medForm()?.querySelector('[name="name"]'));
     await userEvent.fill(
@@ -225,6 +242,13 @@ describe("the whole flow", () => {
     expect(document.querySelector("[data-form-cancel]")).toBeNull();
     // The name's suggestions close first: while open they hide the rest of the page.
     await userEvent.keyboard("{Escape}");
+    await userEvent.click(await found(pickerInput('[data-provider-picker="prescriber"]')));
+    await userEvent.keyboard("Dr. Ada Moss");
+    await userEvent.click(await found(() => option('Add "Dr. Ada Moss" as a new prescriber')));
+    await userEvent.click(await found(pickerInput("[data-conditions-picker]")));
+    await userEvent.click(await found(() => option("Long COVID")));
+    await userEvent.keyboard("{Escape}");
+    await holdTags({ picked: ["Cardiology team"] });
     await userEvent.click(page.getByRole("button", { name: "Add medication" }));
     await expect.poll(() => stepDone("medications")).toBe(true);
     await expect.element(page.getByRole("link", { name: "Sertraline" })).toBeVisible();
@@ -238,7 +262,18 @@ describe("the whole flow", () => {
       form: string | null;
       refills_left: number | null;
     }>("SELECT prescriber_id, pharmacy_id, form, refills_left FROM medication WHERE name = 'Sertraline'");
-    expect(med).toMatchObject({ prescriber_id: null, pharmacy_id: null, form: null, refills_left: null });
+    await expect
+      .poll(async () => (await storedTags(device, "medication_id")).filter((l) => !l.startsWith("null")))
+      .toEqual([expect.stringMatching(/: Cardiology team$/)]);
+    expect(med).toMatchObject({ pharmacy_id: null, form: null, refills_left: null });
+    expect(
+      await device.query(
+        `SELECT p.name AS prescriber, c.name AS condition FROM medication m
+         JOIN provider p ON p.id = m.prescriber_id
+         JOIN medication_condition mc ON mc.medication_id = m.id
+         JOIN recipient_condition c ON c.id = mc.condition_id WHERE m.name = 'Sertraline'`,
+      ),
+    ).toEqual([{ prescriber: "Dr. Ada Moss", condition: "Long COVID" }]);
     await next("period");
 
     // 4. A care period at a new place (the step starts on Home, date only).

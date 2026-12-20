@@ -18,14 +18,14 @@ import {
 } from "lucide-react";
 import { memo, useState } from "react";
 import { useReportProblem } from "~/components/problem-report";
-import { ConfirmDialog, Menu, SEPARATOR, UserAvatar } from "~/components/ui";
+import { useSignOut } from "~/components/shell";
+import { Menu, SEPARATOR, UserAvatar } from "~/components/ui";
 import { adminLink } from "~/lib/admin/adminLink";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { openHelp } from "~/lib/app-shell/helpLink";
 import { useMyAvatar } from "~/lib/app-shell/myAvatar";
 import { readTheme, setTheme } from "~/lib/app-shell/theme";
 import { useText } from "~/lib/i18n/useText";
-import { signOutWarning, useSignOut } from "./useSignOut";
 
 const THEME_ITEMS = [
   { id: "system", icon: Monitor },
@@ -67,18 +67,6 @@ export const UserMenu = memo(function UserMenu({
   );
 
   const signOut = { id: "sign-out", label: t("account.signOut"), icon: LogOut, onAction: signOutFlow.start };
-  const warning = signOutWarning(signOutFlow.waiting);
-  const dialog = (
-    <ConfirmDialog
-      open={signOutFlow.asking}
-      title={warning.title}
-      message={warning.message}
-      cancelLabel={t("signOut.stay")}
-      confirmLabel={t("signOut.anyway")}
-      onConfirm={signOutFlow.confirm}
-      onClose={signOutFlow.cancel}
-    />
-  );
   const settings = { id: "settings", label: t("account.settings"), icon: Settings, href: appUrls.settings() };
   const help = { id: "help", label: t("account.help"), icon: CircleQuestionMark, onAction: openHelp };
   const report = {
@@ -121,7 +109,7 @@ export const UserMenu = memo(function UserMenu({
         >
           <UserAvatar name={user.name} email={user.email} image={user.image} look={look} size="md" />
         </Menu>
-        {dialog}
+        {signOutFlow.dialog}
         {problem.sheet}
       </>
     );
@@ -184,7 +172,7 @@ export const UserMenu = memo(function UserMenu({
       >
         <UserAvatar name={user.name} email={user.email} image={user.image} look={look} size="md" />
       </Menu>
-      {dialog}
+      {signOutFlow.dialog}
       {problem.sheet}
     </>
   );

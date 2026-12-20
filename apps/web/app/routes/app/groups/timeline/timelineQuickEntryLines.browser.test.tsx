@@ -1,3 +1,4 @@
+import { postedDay } from "../../../../../test/dayField";
 import { renderWithDevice } from "../../../../../test/device";
 import type { DeviceRoute } from "../../../../../test/device";
 import { afterEach, describe, expect, test } from "vitest";
@@ -332,7 +333,7 @@ describe("timeline quick entry repeats", () => {
       const dialog = page.getByRole("dialog", { name: "Add a todo" });
       await expect.element(dialog).toBeVisible();
       await expect.element(dialog.getByRole("textbox", { name: "Todo" })).toHaveValue("Bins out");
-      expect(dialog.getByLabelText("Due", { exact: true }).element()).toHaveProperty("value", monday);
+      expect(postedDay("dueOn")).toBe(monday);
       await expect
         .element(dialog.getByRole("button", { name: "Repeat: Repeats weekly on Monday" }))
         .toBeInTheDocument();

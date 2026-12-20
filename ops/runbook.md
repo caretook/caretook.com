@@ -98,11 +98,13 @@ Staging only:
 
 ### Vercel only
 
-| Name                    | Value                                                                                                                                                                         |
-| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `APP_ENV`               | `staging` or `production` (GitHub derives it from the branch, Vercel needs it set)                                                                                            |
-| `DATABASE_MAX_POOL`     | optional, e.g. `5`: each function instance has its own pool (the default is 10)                                                                                               |
-| `OPENAI_APPS_CHALLENGE` | the code from OpenAI's plugin dashboard, not a secret: production only and only in Vercel, redeploy after setting it; unset, `/.well-known/openai-apps-challenge` answers 404 |
+| Name                     | Value                                                                                                                                                                         |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `APP_ENV`                | `staging` or `production` (GitHub derives it from the branch, Vercel needs it set)                                                                                            |
+| `DATABASE_MAX_POOL`      | optional, e.g. `5`: each function instance has its own pool (the default is 10)                                                                                               |
+| `PUSH_VAPID_PUBLIC_KEY`  | optional, with the private key: staff notifications ([below](#staff-notifications)); plain                                                                                    |
+| `PUSH_VAPID_PRIVATE_KEY` | the pair's private key: mark it sensitive                                                                                                                                     |
+| `OPENAI_APPS_CHALLENGE`  | the code from OpenAI's plugin dashboard, not a secret: production only and only in Vercel, redeploy after setting it; unset, `/.well-known/openai-apps-challenge` answers 404 |
 
 - **Build-time values must not be Vercel "sensitive" variables.** `vercel pull` leaves sensitive values empty, and the build reads `APP_ENV`, `APP_URL` and `VITE_POWERSYNC_URL` (prerendered pages and the client bundle). Mark the real secrets sensitive; leave those plain.
 - Never set in Vercel: `FIRST_ACCOUNT_EMAIL` (GitHub only, set for the [first account](#7-first-deploy-staff-seed) and deleted after), `MIGRATIONS_DATABASE_URL`, `SEED_USER_PASSWORD`, `VERCEL_TOKEN`, `POWERSYNC_ADMIN_TOKEN`.
@@ -319,6 +321,19 @@ The three settings are **all or none**: with none, documents stay off ("storage 
 8. **Production, later:** repeat steps 1 to 5 with a separate store, key and role trusting the production project's subject only. Never reuse staging's key.
 
 Rotating: replacing the Blob token is a new value in both places and a redeploy (existing objects stay readable only if the store is the same). Never replace `FILES_KMS_KEY_ARN` with another key while files exist: their wrapped group keys open only under the key that wrapped them.
+
+## Staff notifications
+
+Staff get a phone notification for a new problem report or invite request, from `/admin`. It needs a key pair (VAPID) in Vercel; unset, or only one half set, the feature is off and the page says so. The keys live only in Vercel, not in GitHub.
+
+Do these steps **once for production and once for the demo**, each with its own pair:
+
+1. Make a pair, from the repo root: `pnpm --filter @caretook/notifications exec web-push generate-vapid-keys`.
+2. In that environment's Vercel project (production's, or the demo's): **Settings** → **Environment Variables**, environment **Production**: add `PUSH_VAPID_PUBLIC_KEY` (the public key, plain) and `PUSH_VAPID_PRIVATE_KEY` (the private key, **sensitive**).
+3. Redeploy.
+4. On the phone, in the home-screen app: `/admin` → **Notifications** → **Turn on**, then **Send a test**.
+
+Changing a pair means each device turns notifications off and on again.
 
 ## Marketing pictures (Vercel Blob)
 

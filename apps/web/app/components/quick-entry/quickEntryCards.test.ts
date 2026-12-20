@@ -986,6 +986,32 @@ describe("withDoseWarnings", () => {
     expect(noticesOf([card(TWICE, "2026-11-19T09:50:00.000Z")], twice)).toEqual([[]]);
   });
 
+  test("says nothing of yesterday's given slot once the schedule is unknown", () => {
+    const before: DueMedication["schedule"] = { type: "scheduled", slots: [{ time: "08:00" }] };
+    const changedTo =
+      (schedule: DueMedication["schedule"]): DueAt =>
+      (when) => ({
+        ...due(when),
+        medications: [medication(CLOCK, "Lisinopril", schedule)],
+        doses: [saved("d4", CLOCK, "2026-11-18T08:05:00.000Z")],
+        changes: [
+          {
+            id: "changed",
+            occurredAt: "2026-11-19T09:00:00.000Z",
+            details: {
+              medicationId: CLOCK,
+              change: "changed",
+              before: { schedule: before },
+              after: { schedule },
+            },
+          },
+        ],
+      });
+    const yesterday = [card(CLOCK, "2026-11-18T08:30:00.000Z")];
+    expect(noticesOf(yesterday, changedTo(before))[0]).toHaveLength(1);
+    expect(noticesOf(yesterday, changedTo({ type: "unknown" }))).toEqual([[]]);
+  });
+
   test("keeps the same cards before the rows are read", () => {
     const cards = [card(CLOCK, "2026-11-19T08:30:00.000Z")];
     expect(withDoseWarnings(cards, null, now)).toBe(cards);

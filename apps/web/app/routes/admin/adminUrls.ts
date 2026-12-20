@@ -17,6 +17,7 @@ export const adminUrls = {
   waitlistExport: (search = "") => `/admin/waitlist/export${search}`,
   /** `search` is a query string from `auditSearch` ("?…" or ""). */
   audit: (search = "") => `/admin/audit${search}`,
+  notifications: () => "/admin/notifications",
   settings: () => "/admin/settings",
   /** `search` is a query string ("?…" or ""). */
   usage: (search = "") => `/admin/usage${search}`,

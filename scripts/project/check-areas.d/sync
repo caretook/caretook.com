@@ -7,6 +7,11 @@ apps/web/app/lib/sync/ownCopy.ts         sign-in first-sync session-end roundtri
 apps/web/app/lib/sync/copyHold.ts        sign-in first-sync session-end roundtrip
 apps/web/app/lib/sync/pageCache.ts       sign-in session-end app-shell
 apps/web/app/lib/sync/index.ts           first-sync roundtrip live-notes
+# Which page syncs where only one can (phones, Safari), and whose uploads go out.
+apps/web/app/lib/sync/syncTurn.ts        sign-in first-sync session-end roundtrip
+apps/web/app/lib/sync/streamRecord.ts    first-sync
+# What the turn tells the header: component-tested (syncState, notices).
+apps/web/app/lib/sync/syncStall.ts       -
 # The check after a resume: unit-tested; no browser check can stick the database.
 apps/web/app/lib/sync/resumeCheck.ts     -
 apps/web/app/lib/sync/stuckDatabase.ts   -
@@ -15,7 +20,7 @@ apps/web/app/lib/sync/deviceRow.ts       -
 apps/web/app/lib/sync/useLiveRows.ts     phase2
 # The loading screen's startup steps (B-957): unit-tested; the first sync drives them.
 apps/web/app/lib/sync/startup.ts         first-sync
-# A slow first sync's timings: shown on staging only, so no check's build has them; recordStream is unit-tested.
+# A slow first sync's timings: shown on staging only, so no check's build has them.
 apps/web/app/lib/sync/firstSyncTimings.ts first-sync
 apps/web/app/components/brand/FirstSyncTimings.tsx -
 apps/web/app/components/brand/StagingTimings.tsx -

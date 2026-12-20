@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 import { createGroup, createWorld, newYDoc, ok, typeParagraph } from "../../test/fixtures";
 import { PHRASE_CASES, PHRASE_TITLES } from "../../test/searchPhrases";
 import { getDb } from "../db";
-import { noteDocumentSchema, timelineEntrySchema } from "../db/schema";
+import { entrySearchDocument, noteDocumentSchema, timelineEntrySchema } from "../db/schema";
 import { TS_STOP_WORDS } from "../domain/search/searchStopWords";
 import { isError } from "../errors";
 import {
@@ -318,6 +318,40 @@ describe("searchService: condition changes (conditions slice 2)", () => {
     ]);
     // Only the add knew it as just "Diabetes".
     expect(await s.entryIds("diabetes -type")).toHaveLength(1);
+  });
+});
+
+describe("searchService: lab results", () => {
+  it("finds an untitled report by a test's name, and shows the names", async () => {
+    const s = await setup();
+    const details = {
+      results: [
+        { name: "Sodium", value: 139, unit: "mmol/L", low: 135, high: 145 },
+        { name: "Protéine totale", text: "Negative" },
+      ],
+    };
+    const report = await s.addEntry({ kind: "labResults", details });
+    const theirs = ok(
+      await timelineEntryService.create(s.outsider.ctx, {
+        groupId: s.otherGroup.id,
+        kind: "labResults",
+        occurredAt: "2026-10-01T10:00:00.000Z",
+        timeZone: "America/Los_Angeles",
+        details,
+      }),
+    )!;
+
+    const hits = (await s.search(s.viewer.ctx, "sodium", { scopes: ["entry"] })).entries;
+    expect(hits.map((h) => h.id)).toEqual([report.id]);
+    expect(hits[0]).toMatchObject({ title: "Sodium, Protéine totale", snippet: "Sodium, Protéine totale" });
+    expect(await s.entryIds("proteine")).toEqual([report.id]);
+    const elsewhere = await s.search(s.outsider.ctx, "sodium", { groupId: s.otherGroup.id });
+    expect(elsewhere.entries.map((h) => h.id)).toEqual([theirs.id]);
+
+    // The device's index holds the same names.
+    const source = { id: report.id, groupId: report.groupId, kind: report.kind, details: report.details };
+    expect(entrySearchDocument(source)?.title).toBe("Sodium\nProtéine totale");
+    expect(entrySearchDocument({ ...source, deletedAt: "2026-11-01" })).toBeNull();
   });
 });
 

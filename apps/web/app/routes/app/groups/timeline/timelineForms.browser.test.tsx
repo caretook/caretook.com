@@ -1,7 +1,8 @@
 import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { found } from "../../../../../test/found";
-import { at, fx, symptomType } from "../../../../../test/fixtures";
+import { at, fx, symptomType, tag } from "../../../../../test/fixtures";
+import { holdTags, storedTags } from "../../../../../test/heldTags";
 import { openTimeline, TIMELINE_URL as T, rowWith } from "./timelineWorld";
 import { renderWithDevice } from "../../../../../test/device";
 import { applyLanguage } from "~/lib/i18n/language";
@@ -312,5 +313,29 @@ describe("timeline forms", () => {
       await expect.element(page.getByRole("radio", { name: "Dada" })).toBeVisible();
       await expect.element(page.getByRole("button", { name: "Registrar dosis" })).toBeVisible();
     });
+  });
+});
+
+describe("a new entry's tags", () => {
+  const URGENT = tag("Urgent");
+
+  test.each([
+    ["new/symptom", 'input[name="symptomName"]', "Fictional ache"],
+    ["new/vital?type=heartRate", '[role=dialog] input[inputmode="numeric"]', "72"],
+    ["new/nutrition", 'input[name="title"]', "Fictional soup"],
+  ])("%s saves with a picked and a new one", async (url, field, value) => {
+    const device = await openTimeline({ url: `${T}/${url}`, role: "caretaker", fixtures: [URGENT] });
+    await userEvent.fill(await found(() => document.querySelector<HTMLInputElement>(field)), value);
+    if (url.endsWith("nutrition")) await userEvent.click(page.getByRole("radio", { name: "Ate half" }));
+    await holdTags({ picked: ["Urgent"], added: ["Follow up"] });
+    expect(await device.queued()).toEqual([]);
+    await userEvent.click(
+      await found(() => document.querySelector('[role=dialog] form button[type="submit"]')),
+    );
+    await expect.poll(() => document.querySelector("[data-sheet=panel]")).toBeNull();
+    const [entry] = await device.query<{ id: string }>("SELECT id FROM timeline_entry");
+    await expect
+      .poll(() => storedTags(device, "entry_id"))
+      .toEqual([`${entry!.id}: Follow up`, `${entry!.id}: Urgent`]);
   });
 });

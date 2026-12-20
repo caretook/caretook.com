@@ -4,6 +4,7 @@ import type { CreateResult } from "~/lib/core/api";
 
 import { medicationPages } from "@caretook/data/i18n";
 import { Outlet } from "react-router";
+import { HelpPageLink } from "~/components/shell";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { sessionContext } from "~/lib/auth/session";
 import { textOf } from "~/lib/i18n/text";
@@ -65,6 +66,7 @@ export default function MedicationSchedule({ loaderData, params }: Route.Compone
         userId={group.userId}
         canWrite={group.canWrite}
       />
+      <HelpPageLink page="givingMedications" className="mt-4" />
       {/* The add, edit and allergies sheets render here, over Schedule. */}
       <Outlet />
     </>

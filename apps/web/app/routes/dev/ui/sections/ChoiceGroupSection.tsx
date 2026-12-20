@@ -1,5 +1,6 @@
+import { House, Hospital, Pill } from "lucide-react";
 import { useState } from "react";
-import { ChoiceGroup } from "~/components/ui";
+import { ChoiceGroup, IconChip } from "~/components/ui";
 import { Example } from "../Example";
 
 const UNITS = [
@@ -12,6 +13,20 @@ const PLACES = [
   { value: "clinic", label: "Clinic" },
   { value: "rehab", label: "Rehab or skilled nursing" },
   { value: "other", label: "Other" },
+] as const;
+
+const ICON_PLACES = [
+  { value: "home", label: "Home", icon: <IconChip icon={House} accent="teal" size="sm" /> },
+  { value: "clinic", label: "Clinic", icon: <IconChip icon={Hospital} accent="indigo" size="sm" /> },
+] as const;
+
+const MEDICATIONS = [
+  { value: "a", label: "Metformin 500 mg", icon: <IconChip icon={Pill} accent="indigo" size="sm" /> },
+  {
+    value: "b",
+    label: "Budesonide and formoterol fumarate dihydrate inhaler 160 mcg/4.5 mcg",
+    icon: <IconChip icon={Pill} accent="teal" size="sm" />,
+  },
 ] as const;
 
 const SCALE = Array.from({ length: 11 }, (_, n) => ({ value: String(n), label: String(n) }));
@@ -54,6 +69,24 @@ export function ChoiceGroupSection() {
           options={PLACES}
           value={place}
           onChange={setPlace}
+        />
+      </Example>
+      <Example label="Grid with icons">
+        <ChoiceGroup
+          name="place-icons"
+          label="Where is care now?"
+          layout="grid"
+          options={ICON_PLACES}
+          defaultValue="home"
+        />
+      </Example>
+      <Example label="List: one a row, for names of any length">
+        <ChoiceGroup
+          name="medication"
+          label="Medication"
+          layout="list"
+          options={MEDICATIONS}
+          defaultValue="a"
         />
       </Example>
       <Example label="Scale: numbers, six to a row (four on a very narrow phone), with help">

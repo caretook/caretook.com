@@ -86,7 +86,7 @@ export const websiteHref = (website: string): string | null => {
 
 const textIn = (words: Words | undefined) => (words ? words.of(providerShell) : textOf(providerShell));
 
-/** The provider form's phone labels as they're saved (English), and what each is called on screen. */
+/** The usual phone labels as they're saved (English), and what each is called on screen. */
 const PHONE_LABEL_KEYS = {
   Office: "office",
   Mobile: "mobile",
@@ -97,16 +97,31 @@ const PHONE_LABEL_KEYS = {
   Fax: "fax",
 } as const;
 
-/** The labels the provider form offers, as saved. */
+/** The usual labels a phone's label box suggests, as saved. */
 export const PHONE_LABELS = Object.keys(PHONE_LABEL_KEYS) as (keyof typeof PHONE_LABEL_KEYS)[];
 
 const isPhoneLabel = (label: string): label is keyof typeof PHONE_LABEL_KEYS =>
   Object.hasOwn(PHONE_LABEL_KEYS, label);
 
-/** A saved phone label as shown: one of the form's is translated, a typed one stays as typed. */
+/** A saved phone label as shown: a usual one is translated, a typed one stays as typed. */
 export const phoneLabelText = (saved: string, words?: Words) => {
   const label = saved.trim();
   return isPhoneLabel(label) ? textIn(words)(`phone.${PHONE_LABEL_KEYS[label]}`) : label;
+};
+
+/**
+ * A typed phone label as saved, the way back from `phoneLabelText`: a usual
+ * one's name on screen (or its English one), in any case, is its English key;
+ * anything else is kept, trimmed.
+ */
+export const phoneLabelKey = (typed: string, words?: Words) => {
+  const label = typed.trim();
+  const folded = label.toLowerCase();
+  return (
+    PHONE_LABELS.find(
+      (key) => folded === key.toLowerCase() || folded === phoneLabelText(key, words).toLowerCase(),
+    ) ?? label
+  );
 };
 
 /** "Call Dr. Alvarez, office", or "Call Dr. Alvarez" for an unlabelled number. */

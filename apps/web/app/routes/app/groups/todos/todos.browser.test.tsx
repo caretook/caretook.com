@@ -7,7 +7,9 @@ import * as editSheet from "./edit/route";
 import * as newSheet from "./new/route";
 import * as todosRoute from "./route";
 import * as todoPage from "../todo/route";
+import { blankPart, dayPart, typeDay } from "../../../../../test/dayField";
 import { renderWithDevice } from "../../../../../test/device";
+import { holdTags, storedTags } from "../../../../../test/heldTags";
 import { holdTimers, shortHold } from "../../../../../test/holdTimers";
 import { LEAVE_MS, TICK_HOLD_MS } from "~/lib/core/useHold";
 import { pageHeader } from "../../../../../test/pageHeader";
@@ -593,7 +595,7 @@ describe("the todo sheets", () => {
       .element(dialog.getByRole("textbox", { name: "Todo" }))
       .toHaveAttribute("aria-required", "true");
     expect(requiredLabels(dialog.element())).toEqual(["Todo"]);
-    await expect.element(dialog.getByLabelText("Due", { exact: true })).not.toHaveAttribute("aria-required");
+    expect(dayPart("dueOn", "month")?.hasAttribute("aria-required")).toBe(false);
     await userEvent.click(dialog.getByRole("button", { name: "Add todo" }));
     await expect
       .element(dialog.getByRole("textbox", { name: "Todo" }))
@@ -602,7 +604,7 @@ describe("the todo sheets", () => {
     await userEvent.fill(dialog.getByRole("textbox", { name: "Todo" }), "Renew the bus pass");
     await userEvent.click(dialog.getByRole("combobox", { name: "Assign to" }));
     await userEvent.click(page.getByRole("option", { name: "Sam Okafor" }));
-    await userEvent.fill(dialog.getByLabelText("Due", { exact: true }), day(4));
+    await typeDay("dueOn", day(4));
     await userEvent.click(dialog.getByRole("button", { name: "Add todo" }));
 
     await expect.poll(() => titles(day(4))).toEqual(["Renew the bus pass"]);
@@ -620,7 +622,7 @@ describe("the todo sheets", () => {
     await userEvent.keyboard("Aunt May");
     await userEvent.click(page.getByRole("option", { name: 'Assign to "Aunt May" (not in the group)' }));
     await expect.element(second.getByText("Aunt May (not in the group)")).toBeInTheDocument();
-    await userEvent.fill(second.getByLabelText("Due", { exact: true }), day(2));
+    await typeDay("dueOn", day(2));
     await pickTime(
       () => document.querySelector<HTMLInputElement>('[role=dialog] input[name="dueTime"]'),
       "17:30",
@@ -656,17 +658,15 @@ describe("the todo sheets", () => {
           [id],
         )
       )[0];
-    const due = () => document.querySelector<HTMLInputElement>('[data-todo-form] input[name="dueOn"]');
     const unfinished = page.getByText(textOf(common)("kit.dayUnfinished"));
     const save = page.getByRole("button", { name: "Save" });
     /** The due date's month deleted, then Save: refused. */
     const refused = async () => {
-      (await found(due)).focus();
-      await userEvent.keyboard("{Backspace}");
+      await blankPart("dueOn", "month");
       await userEvent.click(save);
       await expect.element(unfinished).toBeVisible();
-      await expect.poll(() => document.activeElement).toBe(due());
-      expect(due()?.validity.badInput).toBe(true);
+      await expect.poll(() => document.activeElement).toBe(dayPart("dueOn", "month"));
+      expect(dayPart("dueOn", "year")?.dataset.placeholder).toBeUndefined();
       await device.settle();
       expect(await device.queued()).toEqual([]);
     };
@@ -691,10 +691,7 @@ describe("the todo sheets", () => {
         repeatId: id,
       }),
     ]);
-    (
-      await found(() => document.querySelector<HTMLInputElement>('[data-todo-form] input[name="dueOn"]'))
-    ).focus();
-    await userEvent.keyboard("{Backspace}{ArrowRight}{Backspace}{ArrowRight}{Backspace}");
+    for (const part of ["month", "day", "year"] as const) await blankPart("dueOn", part);
     await userEvent.click(page.getByRole("button", { name: "Save" }));
     await expect.poll(() => device.location()).toBe(`${LIST}?who=everyone`);
     await expect
@@ -724,4 +721,21 @@ describe("the todo sheets", () => {
     const device = await open("owner", `${LIST}/7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f7bff/edit`);
     await expect.poll(() => device.location()).toBe(LIST);
   });
+});
+
+test("a new todo's tags are saved with it", async () => {
+  const device = await open("owner", `${LIST}/new`, [...world(), tag("Errand")]);
+  await userEvent.fill(
+    await found(() => document.querySelector<HTMLInputElement>('[data-todo-form] [name="title"]')),
+    "Return the crutches",
+  );
+  await holdTags({ picked: ["Errand"], added: ["This week"] });
+  await userEvent.click(await found(() => document.querySelector('[data-todo-form] button[type="submit"]')));
+  await expect.poll(() => document.querySelector("[data-todo-form]")).toBeNull();
+  const [made] = await device.query<{ id: string }>(
+    "SELECT id FROM todo WHERE title = 'Return the crutches'",
+  );
+  await expect
+    .poll(() => storedTags(device, "todo_id"))
+    .toEqual([`${made!.id}: Errand`, `${made!.id}: This week`]);
 });

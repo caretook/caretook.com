@@ -5,7 +5,7 @@ import type { ParsedSearch } from "@caretook/data/domain";
 
 import { useMemo } from "react";
 import { TodoTree, useTodoTick } from "~/components/todos";
-import { Message } from "~/components/ui";
+import { LIST_BOX, Message } from "~/components/ui";
 import { useNow } from "~/lib/live-notes/editors.sync";
 import { searchTodoTreesQuery } from "~/lib/search/searchPage.sync";
 import { useLiveQuery } from "~/lib/sync";
@@ -85,7 +85,7 @@ export function SearchTodos({
         trees={trees}
         adding
         // The rows leave the sides to their list.
-        className="divide-base-300 border-base-300 divide-y rounded-box border px-3"
+        className={`${LIST_BOX} [&>li]:px-3`}
         rowOf={rowOf}
         now={now}
         timeZone={timeZone}

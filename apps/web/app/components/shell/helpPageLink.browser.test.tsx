@@ -8,16 +8,27 @@ import { textOf } from "~/lib/i18n/text";
 import { renderWithDevice } from "../../../test/device";
 import { fx, TEST_GROUP, TEST_USER } from "../../../test/fixtures";
 import { found } from "../../../test/found";
+import { MEDICATION_ROUTES, PASSES, SCHEDULE } from "../../routes/app/groups/medications/medicationWorld";
+import * as details from "../../routes/app/groups/settings/details/route";
 import * as settingsLayout from "../../routes/app/groups/settings/layout/route";
 import * as members from "../../routes/app/groups/settings/members/route";
 import * as install from "../../routes/app/groups/setup/install/route";
 import * as setupLayout from "../../routes/app/groups/setup/layout/route";
 import * as providers from "../../routes/app/groups/setup/providers/route";
+import * as userSettingsLayout from "../../routes/app/settings/layout/route";
+import * as notSaved from "../../routes/app/settings/not-saved/route";
 
 const SETTINGS = "/app/groups/:groupId/settings";
 const SETUP = "/app/groups/:groupId/setup";
 const ROUTES: DeviceRoute[] = [
-  { path: SETTINGS, module: settingsLayout, children: [{ path: `${SETTINGS}/members`, module: members }] },
+  {
+    path: SETTINGS,
+    module: settingsLayout,
+    children: [
+      { path: `${SETTINGS}/members`, module: members },
+      { path: `${SETTINGS}/details`, module: details },
+    ],
+  },
   {
     path: SETUP,
     module: setupLayout,
@@ -25,6 +36,14 @@ const ROUTES: DeviceRoute[] = [
       { path: `${SETUP}/providers`, module: providers },
       { path: `${SETUP}/install`, module: install },
     ],
+  },
+];
+const NOT_SAVED = "/app/settings/not-saved";
+const USER_SETTINGS: DeviceRoute[] = [
+  {
+    path: "/app/settings",
+    module: userSettingsLayout,
+    children: [{ path: NOT_SAVED, module: notSaved }],
   },
 ];
 const BASE = `/app/groups/${TEST_GROUP.id}`;
@@ -89,6 +108,18 @@ describe("the help page links", () => {
     await openSetup("providers");
     const setup = await found(() => link("setup"));
     expect(setup.href).toBe(`${HELP_SITE}${HELP_PAGES.setup}`);
+  });
+
+  // With nothing on the screen and a role that only reads: the link is there all the same.
+  test.each([
+    ["the medication Schedule tab", "givingMedications", MEDICATION_ROUTES, SCHEDULE],
+    ["the Med times tab", "medTimes", MEDICATION_ROUTES, PASSES],
+    ["Changes not saved", "messages", USER_SETTINGS, NOT_SAVED],
+    ["the Easy mode tiles card", "easyMode", ROUTES, `${BASE}/settings/details`],
+  ] as const)("%s links to its page", async (_, name, route, url) => {
+    await renderWithDevice({ route, url, role: "viewer", api: ONLINE });
+    const shown = await found(() => link(name));
+    expect(shown.href).toBe(`${HELP_SITE}${HELP_PAGES[name]}`);
   });
 
   test("the install page has no setup link", async () => {

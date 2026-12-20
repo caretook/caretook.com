@@ -6,8 +6,11 @@ import { isPassSlot, withoutPass } from "@caretook/data/schema";
 // ticked, with their amounts, and the rows of times of their own. Pure, so
 // web:unit tests it.
 
-/** A time-of-its-own row: its key stays put as rows come and go. */
-export type TimeRow = { key: number; value: string; amount: string };
+/**
+ * A time-of-its-own row: its key stays put as rows come and go. A name ("" for
+ * none) makes it a med time for the group when the medication is saved.
+ */
+export type TimeRow = { key: number; value: string; amount: string; name: string };
 
 export type InitialSlots = {
   /** Ticked live passes by id, each with its amount ("" for the usual dose). */
@@ -30,7 +33,11 @@ export function initialSlots(
 ): InitialSlots {
   const live = passes.filter((p) => !p.deletedAt);
   if (initial?.type !== "scheduled")
-    return { passes: {}, times: live.length ? [] : [{ key: 0, value: "08:00", amount: "" }], unknown: [] };
+    return {
+      passes: {},
+      times: live.length ? [] : [{ key: 0, value: "08:00", amount: "", name: "" }],
+      unknown: [],
+    };
 
   const known = new Map(passes.map((p) => [p.id, p]));
   const schedule = passes
@@ -50,7 +57,7 @@ export function initialSlots(
     passes: ticked,
     times: own
       .sort((a, b) => a.time.localeCompare(b.time))
-      .map(({ time, amount }, key) => ({ key, value: time, amount })),
+      .map(({ time, amount }, key) => ({ key, value: time, amount, name: "" })),
     unknown,
   };
 }

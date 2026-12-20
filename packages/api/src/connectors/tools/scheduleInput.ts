@@ -1,4 +1,4 @@
-import type { MedicationSchedule, MedicationScheduleInput } from "@caretook/data";
+import type { AppError, MedicationSchedule, MedicationScheduleInput } from "@caretook/data";
 
 import {
   INTERVAL_ANCHORS,
@@ -166,12 +166,38 @@ const scheduleIssues = (schedule: MedicationScheduleInput) => {
   return isError(checked) ? checked : null;
 };
 
+/** The med time names a schedule's error didn't find in the group: for our own code, never in an answer. */
+export const missingMedTimesOf = (error: AppError) =>
+  (error.meta as { missingMedTimes?: string[] } | undefined)?.missingMedTimes ?? [];
+
+/**
+ * A tool's input with each of the `missing` med times as a time of its own (one
+ * per name, none the schedule already has), to find what else is wrong with it.
+ */
+export const withStandInTimes = <T extends { schedule: z.output<typeof scheduleInput> }>(
+  input: T,
+  missing: readonly string[],
+): T => {
+  const { schedule } = input;
+  if (schedule.type !== "scheduled") return input;
+  const keys = [...new Set(missing.map(passNameKey))];
+  const taken = new Set(schedule.slots.map((s) => s.time));
+  const free = Array.from({ length: 24 }, (_, h) => `${String(h).padStart(2, "0")}:00`).filter(
+    (t) => !taken.has(t),
+  );
+  const slots = schedule.slots.map((slot) => {
+    const n = slot.medTime === undefined ? -1 : keys.indexOf(passNameKey(slot.medTime));
+    return n === -1 ? slot : { ...slot, medTime: undefined, time: free[n] };
+  });
+  return { ...input, schedule: { ...schedule, slots } };
+};
+
 type Passes = Parameters<typeof sortPasses>[0];
 
 /**
  * The tool's schedule as the stored one, the group's Med times (`passes`)
  * named by `passNameKey`, or a `connectorTool:invalid` error at the tool's
- * paths.
+ * paths (`missingMedTimesOf` tells which names it didn't find).
  */
 export const toStoredSchedule = (
   ctx: Pick<ToolContext, "now">,
@@ -189,7 +215,12 @@ export const toStoredSchedule = (
         ? [{ path: `schedule.slots.${n}.medTime`, message: `No med time called ${slot.medTime}. ${listed}` }]
         : [],
     );
-    if (issues.length) return newError({ code: "connectorTool:invalid", meta: { issues } });
+    if (issues.length) {
+      const missingMedTimes = schedule.slots.flatMap(({ medTime }) =>
+        medTime !== undefined && !named(medTime) ? [medTime] : [],
+      );
+      return newError({ code: "connectorTool:invalid", meta: { issues, missingMedTimes } });
+    }
     const scheduled: MedicationSchedule = {
       type: "scheduled",
       slots: schedule.slots.map((slot) => {

@@ -207,6 +207,88 @@ describe("adding", () => {
   });
 });
 
+describe("a condition's end", () => {
+  const END_SQL = "SELECT status, end_year, end_month FROM recipient_condition WHERE name = ?";
+  const resolvedChoice = (value: "active" | "resolved") =>
+    getByCss(`[role=dialog] form[data-condition-form] input[name="status"][value="${value}"]`);
+
+  test("editing a past one saves and corrects it; an active one's form has none", async () => {
+    const device = await open("owner", {
+      fixtures: recorded,
+      url: conditionUrl(PNEUMONIA.id),
+    });
+    const edit = async () =>
+      userEvent.click(await found(() => SHEET()?.querySelector("a[data-edit-condition]")));
+    const save = async (year: string, month: string) => {
+      await userEvent.fill(await found(() => field("endYear") as HTMLInputElement), year);
+      await userEvent.selectOptions(field("endMonth") as HTMLSelectElement, month);
+      await userEvent.click(page.getByRole("button", { name: "Save" }));
+      await expect.poll(device.location).toBe(conditionUrl(PNEUMONIA.id));
+    };
+    await edit();
+    await save("2025", "December");
+    expect(await device.query(END_SQL, ["Pneumonia"])).toEqual([
+      { status: "resolved", end_year: 2025, end_month: 12 },
+    ]);
+
+    await edit();
+    await expect.poll(() => field("endYear")?.value).toBe("2025");
+    expect(field("endMonth")?.value).toBe("12");
+    await save("2026", "January");
+    expect(await device.query(END_SQL, ["Pneumonia"])).toEqual([
+      { status: "resolved", end_year: 2026, end_month: 1 },
+    ]);
+  });
+
+  test("an active one's form has no end", async () => {
+    await open("owner", { fixtures: recorded, url: `${conditionUrl(HBP.id)}/edit` });
+    await found(FORM);
+    expect([field("endYear"), field("endMonth")]).toEqual([null, null]);
+  });
+
+  test("adding one as past stores it; switching back to Active hides it and stores none", async () => {
+    const device = await open("owner", { url: `${PROFILE_URL}/conditions/new` });
+    const add = async (name: string, status: "active" | "resolved") => {
+      await userEvent.fill(await found(nameInput), name);
+      await userEvent.keyboard("{Tab}");
+      await userEvent.click(resolvedChoice("resolved"));
+      await userEvent.fill(await found(() => field("endYear") as HTMLInputElement), "2020");
+      await userEvent.selectOptions(field("endMonth") as HTMLSelectElement, "May");
+      if (status === "active") {
+        await userEvent.click(resolvedChoice("active"));
+        await expect.poll(() => [field("endYear"), field("endMonth")]).toEqual([null, null]);
+      }
+      await userEvent.click(page.getByRole("button", { name: "Add condition" }));
+      await expect.poll(device.location).toBe(PROFILE_URL);
+    };
+
+    await add("Shingles", "resolved");
+    expect(await device.query(END_SQL, ["Shingles"])).toEqual([
+      { status: "resolved", end_year: 2020, end_month: 5 },
+    ]);
+
+    await userEvent.click(await found(() => CARD()?.querySelector("a[data-add-condition]")));
+    await add("Asthma", "active");
+    expect(await device.query(END_SQL, ["Asthma"])).toEqual([
+      { status: "active", end_year: null, end_month: null },
+    ]);
+  });
+
+  test("an end before the start is refused on the end's year", async () => {
+    const device = await open("owner", {
+      fixtures: recorded,
+      url: `${conditionUrl(PNEUMONIA.id)}/edit`,
+    });
+    await userEvent.fill(await found(() => field("endYear") as HTMLInputElement), "2024");
+    await userEvent.click(page.getByRole("button", { name: "Save" }));
+    await expect.poll(() => field("endYear")?.getAttribute("aria-invalid")).toBe("true");
+    await expect.element(page.getByText("It can't end before it started")).toBeVisible();
+    expect(await device.query(END_SQL, ["Pneumonia"])).toEqual([
+      { status: "resolved", end_year: null, end_month: null },
+    ]);
+  });
+});
+
 describe("required fields (B-801)", () => {
   test("the add form marks the name, and the year only while a month is chosen; no label says optional; a month without a year and an empty name are refused on their fields", async () => {
     const device = await open("owner", { url: `${PROFILE_URL}/conditions/new` });
@@ -227,6 +309,8 @@ describe("required fields (B-801)", () => {
     await userEvent.click(page.getByRole("button", { name: "Add condition" }));
     await expect.poll(() => nameInput()?.getAttribute("aria-invalid")).toBe("true");
     await expect.poll(() => document.activeElement).toBe(nameInput());
+    // Drawn refused too, as every other field is (B-3023).
+    expect(nameInput()?.classList.contains("input-error")).toBe(true);
 
     await userEvent.fill(await found(nameInput), "Asthma");
     // Leaving the field closes its list.

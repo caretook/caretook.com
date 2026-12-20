@@ -115,7 +115,9 @@ const doseMedicationRefusal = (groupId: string, medicationGroupId: string | unde
 /**
  * A dose's medication must be in the entry's group, as the actor sees it. A
  * deleted medication still counts: its doses stay, and a replayed upload of
- * one must still land.
+ * one must still land. The group's dose lock (`lockForDoses`) is held first, so
+ * a delete of the medication under way ends before the read, and one that
+ * starts later sees this dose.
  */
 const checkDoseMedication = async (
   ctx: ServiceContext,
@@ -124,6 +126,8 @@ const checkDoseMedication = async (
   details: TimelineEntry["details"] | undefined,
 ) => {
   if (!isDoseDetails(details)) return null;
+  const locked = await medicationModel.lockForDoses(groupId, "shared", tx);
+  if (isError(locked)) return locked;
   const medication = await medicationModel.getById(details.medicationId, {
     ...ctx,
     tx,
@@ -632,6 +636,14 @@ export const createMany = (
         ),
       ),
     ];
+    // Each group's dose lock first, as `checkDoseMedication` takes it.
+    const doseGroups = new Set(
+      parsedAll.flatMap((p) => (p.success && isDoseDetails(p.data.details) ? [p.data.groupId] : [])),
+    );
+    for (const groupId of [...doseGroups].sort()) {
+      const locked = await medicationModel.lockForDoses(groupId, "shared", tx);
+      if (isError(locked)) return locked;
+    }
     const doseMedications = medicationIds.length
       ? await medicationModel.list({
           ...ctx,
@@ -869,6 +881,12 @@ export const update = (
     if (seen.kind === "symptom") {
       const early = await checkUpdate(ctx, tx, seen, patch, now);
       if (isError(early)) return early;
+    }
+    // A dose's check takes the group's dose lock, which an import's undo holds
+    // while it removes entries: ahead of the entry's lock too.
+    if (seen.kind === "dose") {
+      const locked = await medicationModel.lockForDoses(seen.groupId, "shared", tx);
+      if (isError(locked)) return locked;
     }
     const existing = await visibleEntry(ctx, tx, id, { lock: true });
     if (isError(existing)) return existing;

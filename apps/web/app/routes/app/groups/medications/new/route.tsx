@@ -12,6 +12,7 @@ import { getGroup } from "~/lib/app-shell/group";
 import { medicationPageState } from "~/lib/medications/medicationOrigin";
 import { newMedicationGuard, sheetTab } from "~/lib/medications/medicationSheets";
 import { sessionContext } from "~/lib/auth/session";
+import { saveHeldTags } from "~/lib/tags/saveHeldTags";
 import { useText } from "~/lib/i18n/useText";
 import { useZoneNote } from "~/lib/profiles/useZoneNote";
 import { createMedication, recipientQuery } from "~/lib/medications/medications.sync";
@@ -58,12 +59,14 @@ export async function clientLoader({ request, context }: Route.ClientLoaderArgs)
 export async function clientAction({ request, context }: Route.ClientActionArgs): Promise<CreateResult> {
   const group = getGroup(context);
   const { db } = context.get(sessionContext);
-  const { input, newProviders, slotRows, conditionIds } = medicationFromForm(await request.formData());
+  const form = await request.formData();
+  const { input, added, slotRows, conditionIds } = medicationFromForm(form);
   const badConditions = await checkMedicationConditions(db, group.id, conditionIds);
   if (badConditions) return badConditions;
-  const result = await createMedication(db, group.id, input, newProviders, { requireType: true });
+  const result = await createMedication(db, group.id, input, added, { requireType: true });
   if (!result.ok) return { ...result, issues: issuesForSlotRows(result.issues, slotRows) };
   if (conditionIds.length) await setMedicationConditions(db, result.id, conditionIds);
+  await saveHeldTags(db, group.id, "medication", [result.id], form);
   return { ok: true, id: result.id };
 }
 

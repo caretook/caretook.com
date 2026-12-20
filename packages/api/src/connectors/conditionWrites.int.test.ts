@@ -20,13 +20,18 @@ import {
 // the real OAuth dance: providers set, replaced and cleared (read back through
 // recipient_profile, each save's change entry via the client), a condition
 // deleted, and the refusals: another group's condition (even one the member
-// can see there), another group's provider, a read grant. All data is fictional.
+// can see there), another group's provider, a read grant; and when a condition
+// ended, from each tool that takes it. All data is fictional.
 
 const CLIENT = "Test Claude";
 const handler = mcpHandler();
 const byId = (id: string) => ({ id: { type: "eq" as const, value: id } });
 
-type Profile = { recipient: { conditions: { id: string; managedBy: string[] }[] } };
+type Profile = {
+  recipient: {
+    conditions: { id: string; name: string; status: string; ended: string | null; managedBy: string[] }[];
+  };
+};
 
 const world = async () => {
   const owner = await createUser("owner");
@@ -117,6 +122,72 @@ describe("condition write tools", () => {
       Hypertension: "active",
     });
     expect(await w.conditionChanges()).toHaveLength(4);
+  });
+
+  it("stores when a condition ended, from each tool and an import, and the profile answers with it", async () => {
+    const w = await world();
+    const token = await w.connect();
+    const asthma = await w.condition(w.group.id, "Asthma");
+    const gout = await w.condition(w.group.id, "Gout");
+    const run = async (tool: string, args: Record<string, unknown>) => {
+      const res = await callTool(handler, token, tool, args);
+      expect(res.isError, tool).toBeFalsy();
+      return res;
+    };
+    const ended = async () =>
+      Object.fromEntries((await w.profileConditions(token)).map((c) => [c.name, [c.status, c.ended]]));
+
+    const resolved = await run("resolve_condition", { conditionId: asthma.id, endYear: 2023, endMonth: 6 });
+    expect(resolved.structuredContent).toMatchObject({ preview: { detail: "Resolved, ended June 2023" } });
+    await run("update_condition", { conditionId: gout.id, status: "resolved", endYear: 2021 });
+    await run("add_condition", { name: "Shingles", status: "resolved", sinceYear: 2019, endYear: 2020 });
+    await run("import_records", {
+      records: [
+        {
+          kind: "condition",
+          externalId: "c1",
+          name: "Pneumonia",
+          status: "resolved",
+          endYear: 2018,
+          endMonth: 2,
+        },
+      ],
+    });
+    expect(await ended()).toEqual({
+      Asthma: ["resolved", "June 2023"],
+      Gout: ["resolved", "2021"],
+      Shingles: ["resolved", "2020"],
+      Pneumonia: ["resolved", "February 2018"],
+    });
+    const { content } = await callTool(handler, token, "recipient_profile");
+    expect(JSON.stringify(content)).toContain("ended June 2023");
+
+    // Resolved again: no end named keeps the one on file; a year alone replaces it, month and all.
+    await run("resolve_condition", { conditionId: asthma.id });
+    expect((await ended()).Asthma).toEqual(["resolved", "June 2023"]);
+    await run("resolve_condition", { conditionId: asthma.id, endYear: 2022 });
+    expect((await ended()).Asthma).toEqual(["resolved", "2022"]);
+
+    await run("update_condition", { conditionId: asthma.id, status: "active" });
+    expect((await ended()).Asthma).toEqual(["active", null]);
+  });
+
+  it("refuses an end on an active condition, and a month with no year, at endYear", async () => {
+    const w = await world();
+    const token = await w.connect();
+    const asthma = await w.condition(w.group.id, "Asthma");
+    for (const [tool, args] of [
+      ["add_condition", { name: "Gout", endYear: 2023 }],
+      ["update_condition", { conditionId: asthma.id, endYear: 2023 }],
+      ["resolve_condition", { conditionId: asthma.id, endMonth: 6 }],
+    ] as const)
+      expect(await callTool(handler, token, tool, args), tool).toMatchObject({
+        isError: true,
+        structuredContent: { error: { issues: [{ path: "endYear" }] } },
+      });
+    expect(await w.profileConditions(token)).toMatchObject([
+      { name: "Asthma", status: "active", ended: null },
+    ]);
   });
 
   it("deletes a condition, which leaves recipient_profile", async () => {

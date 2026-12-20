@@ -14,8 +14,8 @@ export default {
           "Médicos, clínicas, farmacias y cualquier otra persona. Los medicamentos y las visitas pueden vincularse a ellos.",
       },
       profile: {
-        label: "Alergias y afecciones",
-        title: "Alergias y afecciones",
+        label: "Afecciones",
+        title: "Afecciones",
         description: "Lo que debe saber todo el que ayuda a {{name}}.",
       },
       medications: {
@@ -74,6 +74,7 @@ export default {
       view: {
         status: "Estado",
         since: "Desde",
+        ended: "Terminó",
         notRecorded: "Sin registrar",
         note: "Nota",
         markResolved: "Marcar como resuelta",
@@ -91,6 +92,7 @@ export default {
         nameExample: "p. ej., presión arterial alta",
         noSuggestions: "Sin sugerencias: sigue escribiendo para usar tus propias palabras",
         sinceYear: "Desde: año",
+        endYear: "Terminó: año",
         yearExample: "p. ej., 2015",
         month: "Mes",
         noMonth: "Sin mes",

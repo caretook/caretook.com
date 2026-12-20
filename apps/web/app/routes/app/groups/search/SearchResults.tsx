@@ -10,7 +10,7 @@ import { Link } from "react-router";
 import { labelWords, search as searchText } from "@caretook/data/i18n";
 import { searchKind } from "@caretook/data/labels/search";
 import { useGroupRecordTags } from "~/components/tags";
-import { LINK, TITLE_SECTION } from "~/components/ui";
+import { LINK, LIST_BOX, TITLE_SECTION } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useGroup } from "~/lib/app-shell/group";
 import { useText } from "~/lib/i18n/useText";
@@ -119,7 +119,7 @@ export function SearchResults({
               imageOf={imageOf}
             />
           ) : (
-            <ul className="divide-base-300 border-base-300 divide-y rounded-box border">
+            <ul className={LIST_BOX}>
               {section.hits.map((hit) => {
                 if (section.type === "entry") {
                   const entry = data.entries[hit.id];

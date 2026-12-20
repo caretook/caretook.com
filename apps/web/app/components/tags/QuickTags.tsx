@@ -1,17 +1,17 @@
 import type { TagTarget } from "@caretook/data/schema";
 import type { ReactNode } from "react";
-import type { TagPickerTarget } from "./TagPickerSheet";
+import type { TagPickerTarget } from "./RecordTagPickerSheet";
 import type { ManagedRecord } from "./taggable";
 
 import { tags as tagText } from "@caretook/data/i18n";
-import { TagPlus } from "lucide-react";
 import { useState } from "react";
-import { Button, FormRow, Message } from "~/components/ui";
+import { FormRow, Message } from "~/components/ui";
 import { recordAction } from "~/lib/app-shell/recentActions";
 import { useGroup } from "~/lib/app-shell/group";
 import { useText } from "~/lib/i18n/useText";
 import { getSync } from "~/lib/sync";
 import { tagRecord, untagRecord } from "~/lib/tags/tags.sync";
+import { AddTagButton } from "./AddTagButton";
 import { TagChips } from "./TagChips";
 import { taggable } from "./taggable";
 import { useLoadedRecordTags, useRecordTags } from "./useTags";
@@ -56,7 +56,7 @@ type QuickTagsProps = (
  * each chip that untags it at once (recorded on Recent actions, "Removed
  * tag: <name>" with Undo, which re-tags it with the same derived link id) and an icon-only "Add tag"
  * (lucide `TagPlus`), the chips' last item (`TagChips`' `add`),
- * opening the picker (`useTagPicker`; its
+ * (`AddTagButton`) opening the picker (`useTagPicker`; its
  * Add-new only for `canCreateTag`). Every tap is its own local write, never
  * part of a form's Save. Anyone else sees the chips alone (nothing when
  * there are none). It sits above a row's stretched
@@ -147,17 +147,7 @@ function QuickTagsView({
       toastData: { "data-tag-removed": tag.id },
     });
   };
-  const addButton = (
-    <Button
-      variant="ghost"
-      size="xs"
-      icon={TagPlus}
-      label={t("chips.add")}
-      onClick={pick}
-      aria-haspopup="dialog"
-      data-quick-tag-add=""
-    />
-  );
+  const addButton = <AddTagButton onClick={pick} />;
   const chips = (add?: ReactNode) => (
     <TagChips tags={tags} max={max} onRemove={(tag) => void remove(tag)} onMore={pick} add={add} />
   );

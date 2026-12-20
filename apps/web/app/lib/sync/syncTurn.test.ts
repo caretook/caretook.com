@@ -1,0 +1,563 @@
+import type { StreamFigures } from "./streamRecord";
+import type { SyncSteps } from "./syncTurn";
+
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createSyncStall, RECONNECT_HIDDEN_MS, TurnLostError } from "./syncStall";
+import {
+  ANSWER_WITHIN_MS,
+  ASK_AFTER_MS,
+  ASK_AGAIN_MS,
+  CHECK_EVERY_MS,
+  FINISH_UPLOAD_MS,
+  guardSyncSteps,
+  hasGivenUpTurn,
+  QUIET_AFTER_MS,
+  STALLED_AFTER_MS,
+  startUpload,
+  uploadTurn,
+  watchSyncLocks,
+  watchTurnOf,
+} from "./syncTurn";
+
+// Pages of one phone, each with its own `navigator.locks` over one table of
+// locks, one broadcast channel, and a database that asks for PowerSync's two
+// locks as `AbstractStreamingSyncImplementation` does.
+
+const STREAM = "streaming-sync-sync-caretook.sqlite";
+const UPLOAD = "streaming-sync-crud-caretook.sqlite";
+
+type LockCallback = (lock: Lock) => unknown;
+type Holder = { by: string; break: () => void };
+type Waiter = { by: string; run: () => void };
+
+/** The browser's locks: exclusive, queued, with `signal` and `steal` as browsers have them. */
+const lockTable = () => {
+  const held = new Map<string, Holder>();
+  const queues = new Map<string, Waiter[]>();
+  const next = (name: string) => queues.get(name)?.shift()?.run();
+  /** What reaches a page: kept until it wakes while it sleeps. */
+  const asleep = new Map<string, (() => void)[]>();
+  const tell = (by: string, news: () => void) => {
+    const kept = asleep.get(by);
+    if (kept) kept.push(news);
+    else news();
+  };
+  const managerOf = (by: string) =>
+    ({
+      request: (name: string, ...rest: [LockOptions, LockCallback] | [LockCallback]) =>
+        new Promise((resolve, reject) => {
+          const [options, callback] = rest.length === 1 ? [{}, rest[0]] : rest;
+          if (options.steal && options.signal) return reject(new DOMException("Both", "NotSupportedError"));
+          if (options.signal?.aborted) return reject(options.signal.reason as Error);
+          const run = () => {
+            const mine: Holder = {
+              by,
+              break: () => tell(by, () => reject(new DOMException("Stolen", "AbortError"))),
+            };
+            held.set(name, mine);
+            Promise.resolve()
+              .then(() => callback({ name, mode: "exclusive" }))
+              .then(resolve, reject)
+              .finally(() => {
+                if (held.get(name) !== mine) return;
+                held.delete(name);
+                next(name);
+              });
+          };
+          const holder = held.get(name);
+          if (options.steal) {
+            run();
+            holder?.break();
+          } else if (!holder) run();
+          else {
+            const waiter = { by, run };
+            const queue = queues.get(name) ?? [];
+            queues.set(name, [...queue, waiter]);
+            options.signal?.addEventListener("abort", () => {
+              queues.set(name, queues.get(name)?.filter((w) => w !== waiter) ?? []);
+              reject(options.signal?.reason as Error);
+            });
+          }
+        }),
+      query: () =>
+        Promise.resolve({ held: [...held].map(([name, holder]) => ({ name, clientId: holder.by })) }),
+    }) as unknown as LockManager;
+  return {
+    managerOf,
+    holder: (name: string) => held.get(name)?.by ?? null,
+    sleep: (by: string) => void asleep.set(by, []),
+    tell,
+    /** Awake again: it hears everything kept for it, the latest first with `latestFirst`. */
+    wake: async (by: string, latestFirst: boolean) => {
+      const kept = asleep.get(by) ?? [];
+      asleep.delete(by);
+      for (const news of latestFirst ? kept.reverse() : kept) {
+        news();
+        for (let i = 0; i < 20; i++) await Promise.resolve();
+      }
+    },
+  };
+};
+
+let table: ReturnType<typeof lockTable>;
+let channels: Set<{ name: string; onmessage: ((e: MessageEvent) => void) | null }>;
+let posted: unknown[];
+let stops: (() => void)[];
+
+const abortion = (signal: AbortSignal) =>
+  new Promise<void>((resolve) => signal.addEventListener("abort", () => resolve()));
+
+const openPage = (name: string, { visible = true, shared = false, uploading = false } = {}) => {
+  const locks = table.managerOf(name);
+  watchSyncLocks(locks);
+  const stall = createSyncStall();
+  const target = new EventTarget();
+  const state = {
+    visible,
+    online: true,
+    uploads: 0,
+    uploading: uploading ? new Promise<void>(() => undefined) : null,
+  };
+  const status = { connected: false, hasSynced: true };
+  const figures: StreamFigures = {
+    openedAt: 0,
+    answered: true,
+    latestAt: null,
+    pieces: 0,
+    bytes: 0,
+    readingSince: null,
+  };
+  const statusListeners = new Set<(status: { connected: boolean }) => void>();
+  const setConnected = (connected: boolean) => {
+    status.connected = connected;
+    for (const listener of statusListeners) listener({ connected });
+  };
+
+  let connection: { controller: AbortController; done: Promise<unknown> } | null = null;
+  const disconnect = vi.fn(async () => {
+    connection?.controller.abort(new Error("disconnected"));
+    await connection?.done;
+    connection = null;
+  });
+  const upload = async () => {
+    const turn = startUpload(locks)!;
+    state.uploads += 1;
+    await Promise.race([state.uploading, abortion(turn)]);
+  };
+  const connect = async () => {
+    await disconnect();
+    if (shared) return setConnected(true);
+    const controller = new AbortController();
+    const { signal } = controller;
+    const uploads = locks.request(UPLOAD, { signal }, async () => {
+      while (state.uploading && !signal.aborted && !uploadTurn(locks)!.aborted) await upload();
+    });
+    const stream = locks.request(STREAM, { signal }, async () => {
+      setConnected(true);
+      figures.readingSince = Date.now();
+      await abortion(signal);
+      figures.readingSince = null;
+      setConnected(false);
+    });
+    connection = { controller, done: Promise.allSettled([uploads, stream]) };
+  };
+  const reconnect = vi.fn(() => (hasGivenUpTurn(locks) ? Promise.resolve() : connect()));
+
+  const channel = {
+    onmessage: null as ((e: MessageEvent) => void) | null,
+    name,
+    postMessage: (data: unknown) => {
+      posted.push(data);
+      for (const other of channels)
+        if (other !== channel)
+          queueMicrotask(() => table.tell(other.name, () => other.onmessage?.({ data } as MessageEvent)));
+    },
+    close: () => void channels.delete(channel),
+  };
+  channels.add(channel);
+  const start = () => {
+    const stop = watchTurnOf({
+      db: {
+        powersync: {
+          currentStatus: status,
+          registerListener: ({ statusChanged }) => {
+            statusListeners.add(statusChanged);
+            return () => statusListeners.delete(statusChanged);
+          },
+          disconnect,
+        },
+        reconnect,
+      },
+      isTheirs: () => false,
+      page: {
+        get visibilityState() {
+          return state.visible ? ("visible" as const) : ("hidden" as const);
+        },
+        addEventListener: target.addEventListener.bind(target),
+        removeEventListener: target.removeEventListener.bind(target),
+      },
+      network: {
+        onLine: () => state.online,
+        addEventListener: target.addEventListener.bind(target),
+        removeEventListener: target.removeEventListener.bind(target),
+      },
+      channel,
+      locks,
+      stream: () => figures,
+      stall,
+    });
+    stops.push(stop);
+    return stop;
+  };
+  const stop = start();
+  const show = (shown: boolean) => {
+    state.visible = shown;
+    target.dispatchEvent(new Event("visibilitychange"));
+  };
+  void connect();
+  return {
+    state,
+    status,
+    figures,
+    stall,
+    stop,
+    reconnect,
+    disconnect,
+    locks,
+    uploadSignal: () => uploadTurn(locks)!,
+    show,
+    /** The phone puts the page to sleep: it's hidden, and hears and does nothing more. */
+    sleep: () => {
+      show(false);
+      table.sleep(name);
+    },
+    wake: (latestFirst: boolean) => table.wake(name, latestFirst),
+    goOffline: () => {
+      state.online = false;
+      target.dispatchEvent(new Event("offline"));
+    },
+    data: () => {
+      figures.pieces += 1;
+      figures.readingSince = Date.now();
+      setConnected(status.connected);
+    },
+  };
+};
+
+const wait = (ms = 0) => vi.advanceTimersByTimeAsync(ms);
+/** A page with an upload in hand (or waiting for its lock) that never gets its answer. */
+const uploadingPage = async (name: string, options?: Parameters<typeof openPage>[1]) => {
+  const page = openPage(name, { ...options, uploading: true });
+  await wait();
+  return page;
+};
+const asks = () => posted.filter((m) => (m as { type: string }).type === "ask").length;
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  table = lockTable();
+  channels = new Set();
+  posted = [];
+  stops = [];
+});
+afterEach(() => {
+  for (const stop of stops) stop();
+  vi.useRealTimers();
+});
+
+describe("the page in front asks for the sync", () => {
+  it("a hidden page lets go, and the page in front gets it", async () => {
+    const back = openPage("back", { visible: false });
+    await wait();
+    openPage("front");
+    await wait(ASK_AFTER_MS - 1);
+    expect(table.holder(STREAM)).toBe("back");
+    await wait(1);
+    expect(table.holder(STREAM)).toBe("front");
+    expect(back.disconnect).toHaveBeenCalled();
+  });
+
+  it("takes both locks from a page that doesn't answer, after 2 s", async () => {
+    const back = await uploadingPage("back");
+    back.sleep();
+    await uploadingPage("front");
+    await wait(ASK_AFTER_MS + ANSWER_WITHIN_MS - 1);
+    expect([STREAM, UPLOAD].map(table.holder)).toEqual(["back", "back"]);
+    await wait(1);
+    expect([STREAM, UPLOAD].map(table.holder)).toEqual(["front", "front"]);
+  });
+
+  it("a page in front keeps it, however often it's asked", async () => {
+    const one = openPage("one");
+    await wait();
+    openPage("other");
+    await wait(ASK_AFTER_MS + 3 * ASK_AGAIN_MS);
+    expect(asks()).toBe(4);
+    expect(table.holder(STREAM)).toBe("one");
+    expect(one.disconnect).toHaveBeenCalledOnce();
+  });
+
+  it("a hidden page with only the upload's lock lets go of it", async () => {
+    const front = openPage("front");
+    await wait();
+    await uploadingPage("back", { visible: false });
+    expect([STREAM, UPLOAD].map(table.holder)).toEqual(["front", "back"]);
+    front.state.uploading = new Promise(() => undefined);
+    void front.reconnect();
+    await wait(ASK_AFTER_MS + FINISH_UPLOAD_MS);
+    expect([STREAM, UPLOAD].map(table.holder)).toEqual(["front", "front"]);
+  });
+
+  it("a page shown again while it waits asks at once, and a page that only waited behind it stays out", async () => {
+    openPage("holder", { visible: false });
+    await wait();
+    openPage("waiter", { visible: false });
+    const front = openPage("front", { visible: false });
+    await wait(60_000);
+    expect(asks()).toBe(0);
+    front.show(true);
+    await wait();
+    expect(asks()).toBe(1);
+    expect(table.holder(STREAM)).toBe("front");
+  });
+
+  it("two pages in front of a silent holder settle on one", async () => {
+    const holder = openPage("holder");
+    await wait();
+    holder.sleep();
+    const pages = [openPage("one"), openPage("two")];
+    await wait(ASK_AFTER_MS + ANSWER_WITHIN_MS + ASK_AFTER_MS);
+    const settled = table.holder(STREAM);
+    expect(["one", "two"]).toContain(settled);
+    const reconnects = () => pages.map((p) => p.reconnect.mock.calls.length);
+    const before = reconnects();
+    await wait(3 * ASK_AGAIN_MS);
+    expect(table.holder(STREAM)).toBe(settled);
+    expect(reconnects()).toEqual(before);
+  });
+
+  it("hiding the asker cancels its ask", async () => {
+    const holder = openPage("holder");
+    await wait();
+    holder.sleep();
+    const front = openPage("front");
+    await wait(ASK_AFTER_MS);
+    expect(asks()).toBe(1);
+    front.show(false);
+    await wait(60_000);
+    expect(table.holder(STREAM)).toBe("holder");
+    expect(asks()).toBe(1);
+  });
+
+  it("a page that requests neither lock (a shared worker syncs) posts nothing and reconnects nothing", async () => {
+    const page = openPage("page", { shared: true });
+    page.figures.readingSince = Date.now();
+    await wait(2 * QUIET_AFTER_MS);
+    page.show(false);
+    page.show(true);
+    await wait(QUIET_AFTER_MS);
+    expect(posted).toEqual([]);
+    expect(page.reconnect).not.toHaveBeenCalled();
+  });
+
+  it("stopped, it leaves no timer", async () => {
+    const holder = openPage("holder");
+    await wait();
+    holder.sleep();
+    const front = openPage("front");
+    await wait(ASK_AFTER_MS + ANSWER_WITHIN_MS);
+    holder.stop();
+    front.stop();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe("a page that lost the sync", () => {
+  it.each([
+    ["the ask before the loss", false],
+    ["the loss before the ask", true],
+  ])("awake and hearing %s, sends nothing, and joins again only when shown", async (_order, latestFirst) => {
+    const back = await uploadingPage("back", { visible: false });
+    const turn = back.uploadSignal();
+    back.sleep();
+    const front = await uploadingPage("front");
+    await wait(ASK_AFTER_MS + ANSWER_WITHIN_MS);
+    expect([STREAM, UPLOAD].map(table.holder)).toEqual(["front", "front"]);
+    const { uploads } = back.state;
+    await back.wake(latestFirst);
+    expect(turn.aborted).toBe(true);
+    expect(back.status.connected).toBe(false);
+    // The first sync's recovery.
+    void back.reconnect();
+    await wait(60_000);
+    expect(table.holder(STREAM)).toBe("front");
+    expect(back.state.uploads).toBe(uploads);
+
+    front.show(false);
+    back.show(true);
+    await wait(ASK_AFTER_MS + FINISH_UPLOAD_MS);
+    expect([STREAM, UPLOAD].map(table.holder)).toEqual(["back", "back"]);
+    expect(back.uploadSignal().aborted).toBe(false);
+    expect(back.state.uploads).toBeGreaterThan(uploads);
+  });
+
+  it("saves nothing it had received, though it hasn't heard of the loss, and may still stop", async () => {
+    const back = openPage("back");
+    await wait();
+    const saved: string[] = [];
+    const steps: SyncSteps = {
+      writeTransaction: (run) => run(null as never),
+      control(step) {
+        return this.writeTransaction(() => Promise.resolve(String(saved.push(step))));
+      },
+    };
+    guardSyncSteps(steps, back.locks);
+    const step = (name: string) => steps.control(name, null as never);
+    await step("line_binary");
+    expect(saved).toEqual(["line_binary"]);
+
+    back.sleep();
+    openPage("front");
+    await wait(ASK_AFTER_MS + ANSWER_WITHIN_MS);
+    expect(table.holder(STREAM)).toBe("front");
+    await expect(step("line_binary")).rejects.toThrow(TurnLostError);
+    await step("stop");
+    expect(saved).toEqual(["line_binary", "stop"]);
+  });
+
+  it("saves on, and warns once, while the browser can't say whose the lock is; asks again at each step", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const locks = table.managerOf("page");
+    const unknown = new Error("can't say");
+    const query = vi.spyOn(locks, "query").mockRejectedValue(unknown);
+    const steps: SyncSteps = {
+      writeTransaction: (run) => run(null as never),
+      control() {
+        return this.writeTransaction(() => Promise.resolve("saved"));
+      },
+    };
+    guardSyncSteps(steps, locks);
+    const step = () => steps.control("line_binary", null as never);
+    expect([await step(), await step()]).toEqual(["saved", "saved"]);
+    expect(warn).toHaveBeenCalledExactlyOnceWith(expect.any(String), unknown);
+    // It can again, and this page has no lock.
+    query.mockRestore();
+    await expect(step()).rejects.toThrow(TurnLostError);
+    warn.mockRestore();
+  });
+
+  it("letting go gives an upload in hand 2 s, then cuts it off", async () => {
+    const back = await uploadingPage("back", { visible: false });
+    const turn = back.uploadSignal();
+    await uploadingPage("front");
+    await wait(ASK_AFTER_MS + FINISH_UPLOAD_MS - 1);
+    expect(turn.aborted).toBe(false);
+    expect([STREAM, UPLOAD].map(table.holder)).toEqual(["front", "back"]);
+    await wait(1);
+    expect(turn.aborted).toBe(true);
+    expect(table.holder(UPLOAD)).toBe("front");
+  });
+});
+
+describe("a quiet connection", () => {
+  it("is replaced when the page is shown again, though the page's timers stood still", async () => {
+    const page = openPage("page");
+    await wait();
+    page.show(false);
+    vi.setSystemTime(Date.now() + QUIET_AFTER_MS + 1);
+    page.show(true);
+    expect(page.reconnect).toHaveBeenCalledOnce();
+    expect(page.stall.get()).toEqual({ reconnecting: true, stalled: false });
+    await wait();
+    expect(page.status.connected).toBe(true);
+    expect(page.stall.get().reconnecting).toBe(false);
+  });
+
+  it("is replaced while the page is in front, at the next check past 45 s", async () => {
+    const page = openPage("page");
+    await wait(QUIET_AFTER_MS);
+    expect(page.reconnect).not.toHaveBeenCalled();
+    await wait(CHECK_EVERY_MS);
+    expect(page.reconnect).toHaveBeenCalledOnce();
+  });
+
+  it("is replaced though the status says not connected, as a page that lost the sync tells the others", async () => {
+    const page = openPage("page");
+    await wait();
+    page.status.connected = false;
+    await wait(QUIET_AFTER_MS + CHECK_EVERY_MS);
+    expect(page.reconnect).toHaveBeenCalledOnce();
+  });
+
+  it.each<[string, (page: ReturnType<typeof openPage>) => void, number]>([
+    ["after 44 s", () => undefined, 44_000],
+    ["before the first sync is done", (page) => (page.status.hasSynced = false), 60_000],
+    ["offline", (page) => page.goOffline(), 60_000],
+    ["while a piece is being saved", (page) => (page.figures.readingSince = null), 60_000],
+  ])("is left alone %s", async (_name, set, ms) => {
+    const page = openPage("page");
+    await wait();
+    set(page);
+    page.show(false);
+    vi.setSystemTime(Date.now() + ms);
+    page.show(true);
+    expect(page.reconnect).not.toHaveBeenCalled();
+  });
+});
+
+describe("a stall", () => {
+  const stalledPage = async () => {
+    const page = openPage("page");
+    await wait(QUIET_AFTER_MS + CHECK_EVERY_MS);
+    expect(page.stall.get().stalled).toBe(false);
+    await wait(QUIET_AFTER_MS + CHECK_EVERY_MS);
+    return page;
+  };
+
+  it("shows when the connection is quiet again after a reconnect, until something comes in", async () => {
+    const page = await stalledPage();
+    expect(page.stall.get().stalled).toBe(true);
+    page.data();
+    expect(page.stall.get().stalled).toBe(false);
+  });
+
+  it("is passed on to a page in front that waits", async () => {
+    const page = await stalledPage();
+    const other = openPage("other");
+    await wait(ASK_AFTER_MS);
+    expect(other.stall.get().stalled).toBe(true);
+    page.data();
+    await wait(ASK_AGAIN_MS);
+    expect(other.stall.get().stalled).toBe(false);
+  });
+
+  it("ends when the browser goes offline, and when the page is hidden", async () => {
+    const page = await stalledPage();
+    page.goOffline();
+    expect(page.stall.get().stalled).toBe(false);
+    await wait(2 * QUIET_AFTER_MS + 2 * CHECK_EVERY_MS);
+    expect(page.stall.get().stalled).toBe(false);
+  });
+
+  it("shows when a lock taken doesn't come within 10 s", async () => {
+    const holder = openPage("holder");
+    await wait();
+    holder.sleep();
+    const front = openPage("front");
+    // Its old connection never ends, so it never asks again.
+    front.disconnect.mockImplementation(() => new Promise(() => undefined));
+    await wait(ASK_AFTER_MS + ANSWER_WITHIN_MS + STALLED_AFTER_MS - 1);
+    expect(front.stall.get().stalled).toBe(false);
+    await wait(1);
+    expect(front.stall.get().stalled).toBe(true);
+  });
+});
+
+it("a reconnect is hidden for 5 s at most", async () => {
+  const stall = createSyncStall();
+  stall.startReconnect();
+  await wait(RECONNECT_HIDDEN_MS - 1);
+  expect(stall.get().reconnecting).toBe(true);
+  await wait(1);
+  expect(stall.get().reconnecting).toBe(false);
+});

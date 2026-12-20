@@ -4,8 +4,18 @@ import type { ServiceContext } from "./types";
 
 import { isWriterRole, SYSTEM_USER } from "../constants";
 import { isClash, isUniqueRefusal, withTransaction } from "../db";
+import {
+  CONNECTOR_IMPORT_RECORDS_MAX,
+  CONNECTOR_IMPORT_UNDO_DAYS,
+} from "../db/schema/connectors/connectorImportKey";
+import { DAY_MS } from "../domain/core/time";
 import { atIndex, isError, newError } from "../errors";
-import { careGroupMemberModel, connectorImportKeyModel } from "../models";
+import {
+  careGroupMemberModel,
+  connectorImportKeyModel,
+  connectorImportModel,
+  medicationModel,
+} from "../models";
 import { rejectError } from "../permissions";
 
 // An assistant's import of records into one care group, each under the id
@@ -16,6 +26,8 @@ import { rejectError } from "../permissions";
 // stores the key in one savepoint, so a refused record leaves neither and a
 // re-run picks up exactly what's missing. Keys are the system's: the actor's
 // right to write in the group is checked before any key is read.
+// What a call adds is tied to an import (connector_import), which the first
+// call that adds something makes and the same member's later calls can join.
 
 /** The key of a record another one names: its kind and the assistant's id for it. */
 export type ImportLink = { kind: ConnectorImportKind; externalId: string };
@@ -43,10 +55,31 @@ export type ImportAnswer = {
   id?: string;
   /** A known key whose record is no longer live. */
   deleted?: boolean;
+  /** In a trial: already there only as a record this same call would add, so it has no id. */
+  repeatInCall?: boolean;
   error?: AppError;
 };
 
+/** An import's answers, one per item in order, and the id of the import its added records are tied to. */
+export type ImportResult = {
+  /** Null when nothing was added and no import was joined, and always in a trial. */
+  importId: string | null;
+  answers: ImportAnswer[];
+};
+
 export type ImportOptions<T extends ImportItem> = {
+  /** The assistant's name, kept with the import this call makes. */
+  clientName: string;
+  /**
+   * The import to join, from an earlier call's answer: the member's own, begun
+   * within CONNECTOR_IMPORT_UNDO_DAYS and with room for this call's new records.
+   */
+  importId?: string;
+  /**
+   * A trial: the same import, undone at its end. It answers as the import
+   * would, but with no id of a record it wrote, since none is kept.
+   */
+  dryRun?: boolean;
   /**
    * Called as each try starts, the first one too: an import that clashed with
    * another runs again, and what `write` noted in the undone try no longer holds.
@@ -87,19 +120,49 @@ const rankOf = (kind: ConnectorImportKind) => {
 
 const compareText = (x: string, y: string) => (x < y ? -1 : x > y ? 1 : 0);
 
+/** A trial's answers: the ids of records it wrote, which its rollback takes away, left out. */
+const trialAnswers = (answers: readonly ImportAnswer[]) => {
+  const wrote = new Set(answers.filter((a) => a.outcome === "added").map((a) => keyOf(a.kind, a.id!)));
+  return answers.map(({ id, ...a }): ImportAnswer => {
+    if (id === undefined) return a;
+    if (!wrote.has(keyOf(a.kind, id))) return { ...a, id };
+    return a.outcome === "alreadyThere" ? { ...a, repeatInCall: true } : a;
+  });
+};
+
+/**
+ * The import `importId` the member may join, locked first of all, so this call
+ * and another on the same import (or its undo) run one after the other.
+ */
+const lockOwnImport = async (groupId: string, importId: string, userId: string, tx: Tx) => {
+  const joined = await connectorImportModel.lockForGroup(groupId, importId, tx);
+  if (isError(joined)) return joined;
+  if (joined?.importedBy !== userId)
+    return atIndex(newError({ code: "connectorImportService:importNotFound" }), null);
+  if (Date.parse(joined.createdAt) < Date.now() - CONNECTOR_IMPORT_UNDO_DAYS * DAY_MS)
+    return atIndex(newError({ code: "connectorImportService:importTooOld" }), null);
+  return joined;
+};
+
 /** One try of `importEach`: its whole transaction, keeping nothing outside it. */
-const tryImport = <T extends ImportItem>(
+const tryImport = async <T extends ImportItem>(
   ctx: ServiceContext,
   groupId: string,
   items: readonly T[],
-  { onStart, write, isLive }: ImportOptions<T>,
-): Promise<ImportAnswer[] | AppError> =>
-  withTransaction(async (tx) => {
+  { clientName, importId, dryRun, onStart, write, isLive }: ImportOptions<T>,
+): Promise<ImportResult | AppError> => {
+  // A trial's own end: returning an error is what rolls a transaction back and drops its after-commit work.
+  const undone = newError({ code: "connectorImportService:trialRun" });
+  let tried: ImportAnswer[] = [];
+  const res = await withTransaction(async (tx) => {
     onStart?.();
     if (!ctx.authUser) return atIndex(rejectError(ctx.authUser), null);
     const role = await careGroupMemberModel.getRole(groupId, ctx.authUser.id, { tx });
     if (isError(role)) return role;
     if (!isWriterRole(role)) return atIndex(rejectError(ctx.authUser), null);
+
+    const joined = importId ? await lockOwnImport(groupId, importId, ctx.authUser.id, tx) : undefined;
+    if (isError(joined)) return joined;
 
     const txCtx = { authUser: ctx.authUser, tx };
     const answers: ImportAnswer[] = items.map(({ kind, externalId, error }, index) =>
@@ -108,7 +171,14 @@ const tryImport = <T extends ImportItem>(
         : { index, kind, externalId, outcome: "added" },
     );
     const open = answers.filter((a) => a.outcome !== "refused");
-    if (!open.length) return answers;
+    if (!open.length) return { importId: dryRun ? null : (joined?.id ?? null), answers };
+
+    // A dose's write takes this too, but by then the import holds other records' locks, which an
+    // undo or a delete holding this one could want. Before the keys, so those an undo forgot are gone.
+    if (open.some((a) => a.kind === "dose")) {
+      const locked = await medicationModel.lockForDoses(groupId, "shared", tx);
+      if (isError(locked)) return locked;
+    }
 
     // Every key at once, the named records' too; then which known records are still live, per kind.
     const found = await connectorImportKeyModel.findKeys(
@@ -203,16 +273,47 @@ const tryImport = <T extends ImportItem>(
       known.set(key, winner);
       thereAs(a, winner);
     }
-    return answers;
+    const added = answers.filter((a) => a.outcome === "added");
+    if (joined && added.length) {
+      // Counted once written: only what this call added takes room, so one can always be sent again.
+      const tied = await connectorImportKeyModel.keysOfImport(joined.id, tx);
+      if (isError(tied)) return tied;
+      if (tied.length + added.length > CONNECTOR_IMPORT_RECORDS_MAX)
+        return atIndex(newError({ code: "connectorImportService:importFull" }), null);
+    }
+    if (dryRun) {
+      tried = trialAnswers(answers);
+      return undone;
+    }
+    if (!added.length) return { importId: joined?.id ?? null, answers };
+    const into =
+      joined ??
+      (await connectorImportModel.create({
+        authUser: SYSTEM_USER,
+        tx,
+        data: { groupId, importedBy: ctx.authUser.id, clientName },
+      }));
+    if (isError(into)) return into;
+    if (!into) return newError({ code: "baseModel:create:nothingCreated" });
+    const tiedNow = await connectorImportKeyModel.setImport(into.id, added, tx);
+    if (isError(tiedNow)) return tiedNow;
+    return { importId: into.id, answers };
   }, ctx);
+  // Only that very error stands for the answers: any other failure is one.
+  return res === undone ? { importId: null, answers: tried } : res;
+};
 
 /**
  * Import `items` into `groupId` as the member in `ctx`, in one transaction.
  * Refused as a whole (`meta.index` null) unless the member may write there.
- * Returns one answer per item, in order: `added` (written, key stored),
+ * With an `importId` it joins that import, and is refused as a whole when it
+ * can't (`importNotFound`, `importTooOld`, `importFull`); without one, a call
+ * that adds something begins an import. Only added records are tied to it.
+ * Returns the import's id and one answer per item, in order: `added` (written, key stored),
  * `alreadyThere` (a known key, or the writer's own duplicate, or a key a
  * racing run stored first; `deleted` when its record is gone) or `refused`
  * (the writer's error, `meta.index` the item's index; nothing kept).
+ * With `dryRun` it answers the same and keeps nothing at all (ImportOptions).
  *
  * Overlapping imports can still take each other's keys in opposite orders (one
  * names a record by key, the other by id, which moves the records naming it):
@@ -224,7 +325,7 @@ export const importEach = async <T extends ImportItem>(
   groupId: string,
   items: readonly T[],
   options: ImportOptions<T>,
-): Promise<ImportAnswer[] | AppError> => {
+): Promise<ImportResult | AppError> => {
   const res = await tryImport(ctx, groupId, items, options);
   return !ctx.tx && isClash(res) ? tryImport(ctx, groupId, items, options) : res;
 };

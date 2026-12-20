@@ -8,6 +8,7 @@ import { MedicationCard, MedicationForm } from "~/components/medications";
 import { Card, List, TITLE_SUB } from "~/components/ui";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { sessionContext } from "~/lib/auth/session";
+import { saveHeldTags } from "~/lib/tags/saveHeldTags";
 import { useText } from "~/lib/i18n/useText";
 import { issuesForSlotRows, medicationFromForm } from "~/lib/medications/medicationFormData";
 import { loadFormSources, useMedicationFormSources } from "~/lib/medications/medicationFormSources";
@@ -18,8 +19,8 @@ import { useLiveQuery } from "~/lib/sync";
 import { readRows } from "~/lib/timeline/timeline.sync";
 
 // Shared by web + native. The setup flow's medications step: the medication
-// form on the page (only the essentials),
-// posting here, written on the device as the list's add sheet writes it
+// form on the page (only its first screen,
+// with the providers and conditions), posting here, written on the device as the list's add sheet writes it
 // (offline too), then a fresh form; above it, what's added, live, as the
 // list shows each one.
 
@@ -37,12 +38,14 @@ export async function clientLoader({ context }: Route.ClientLoaderArgs) {
 export async function clientAction({ request, context }: Route.ClientActionArgs): Promise<CreateResult> {
   const group = getGroup(context);
   const { db } = context.get(sessionContext);
-  const { input, newProviders, slotRows, conditionIds } = medicationFromForm(await request.formData());
+  const form = await request.formData();
+  const { input, added, slotRows, conditionIds } = medicationFromForm(form);
   const badConditions = await checkMedicationConditions(db, group.id, conditionIds);
   if (badConditions) return badConditions;
-  const result = await createMedication(db, group.id, input, newProviders, { requireType: true });
+  const result = await createMedication(db, group.id, input, added, { requireType: true });
   if (!result.ok) return { ...result, issues: issuesForSlotRows(result.issues, slotRows) };
   if (conditionIds.length) await setMedicationConditions(db, result.id, conditionIds);
+  await saveHeldTags(db, group.id, "medication", [result.id], form);
   return { ok: true, id: result.id };
 }
 

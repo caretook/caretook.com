@@ -46,6 +46,8 @@ describe("doseChoicesQuery", () => {
     expect(one(sql)).toContain("m.deleted_at IS NULL AND m.status = 'current'");
     expect(one(sql)).toContain("json_extract(e.details, '$.status') = 'given'");
     expect(one(sql)).toContain("ORDER BY g.last_given IS NULL, g.last_given DESC, m.name COLLATE NOCASE");
+    // Each option's icon takes its type's color.
+    expect(one(sql)).toContain("m.type, g.last_given FROM medication m");
     expect(params).toEqual(["g1", "g1"]);
   });
 
@@ -61,8 +63,12 @@ describe("doseChoicesQuery", () => {
   it("maps rows to choices", () => {
     expect(
       toDoseChoices([
-        { id: "m1", name: "Metformin", strength: "500 mg", dose: "1 tablet", last_given: null },
+        { id: "m1", name: "Metformin", strength: "500 mg", dose: "1 tablet", type: "otc", last_given: null },
+        { id: "m2", name: "Iron", strength: null, dose: null, type: null, last_given: null },
       ]),
-    ).toEqual([{ id: "m1", name: "Metformin", strength: "500 mg", dose: "1 tablet" }]);
+    ).toEqual([
+      { id: "m1", name: "Metformin", strength: "500 mg", dose: "1 tablet", type: "otc" },
+      { id: "m2", name: "Iron", strength: null, dose: null, type: null },
+    ]);
   });
 });

@@ -21,7 +21,7 @@ import { forgetShownNudges } from "./useSetupNudges";
 import { fixClock } from "../../../../../test/found";
 import { getByCss } from "../../../../../test/locators";
 import { Link } from "react-router";
-import { allergy, fx, hoursAgo, TEST_GROUP, TEST_RECIPIENT, TEST_USER } from "../../../../../test/fixtures";
+import { condition, fx, hoursAgo, TEST_GROUP, TEST_RECIPIENT, TEST_USER } from "../../../../../test/fixtures";
 
 // The setup nudges over the group's pages (the group layout's
 // `useSetupNudges`), on the offline test device with a fake clock: the help
@@ -329,7 +329,7 @@ describe("the setup nudges", () => {
 
   test.each([
     ["providers", []],
-    ["period", [fx.provider(), allergy(), fx.medication()]],
+    ["period", [fx.provider(), condition(), fx.medication()]],
   ] as const)("help names the first unfinished step, %s, opens it and goes", async (step, fixtures) => {
     knownSettings();
     const device = await openNew({

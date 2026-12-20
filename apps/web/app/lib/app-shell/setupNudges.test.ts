@@ -25,7 +25,7 @@ const daysAgo = (days: number) => new Date(NOW - days * DAY).toISOString();
 
 const facts = (over: Partial<SetupNudgeFacts> = {}): SetupNudgeFacts => ({
   hasProvider: false,
-  hasProfileBasics: false,
+  hasConditions: false,
   hasMedication: false,
   hasCarePeriod: false,
   earliestMemberId: ME,
@@ -35,7 +35,7 @@ const facts = (over: Partial<SetupNudgeFacts> = {}): SetupNudgeFacts => ({
   hasOwnEntry: false,
   ...over,
 });
-const FLOW_DONE = { hasProvider: true, hasProfileBasics: true, hasMedication: true, hasCarePeriod: true };
+const FLOW_DONE = { hasProvider: true, hasConditions: true, hasMedication: true, hasCarePeriod: true };
 
 /** The creator of a group made yesterday, settings known, the setup pages opened, a new session. */
 const input = (over: Partial<SetupNudgeInput> = {}): SetupNudgeInput => ({
@@ -241,6 +241,10 @@ describe("on the demo", () => {
   it.each<[string, Partial<SetupNudgeInput>]>([
     ["a visitor", CARETAKER],
     ["the setter, every step left", { facts: facts({ connected: false }) }],
+    [
+      "the setter, who is never sent to the setup pages",
+      { settings: { groupSetup: {}, setupDismissed: [] } },
+    ],
     ["an admin", { ...CARETAKER, role: "admin" }],
   ])("%s gets entry as they join, and no other after it", (_, over) => {
     const now = { ...over, demo: true, joinedAt: daysAgo(0) };

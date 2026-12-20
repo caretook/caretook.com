@@ -3,6 +3,7 @@ import type { SyncDb } from "./index";
 import { Profiler, useState } from "react";
 import { afterEach, expect, test, vi } from "vitest";
 import { useSyncState } from "./index";
+import { RECONNECT_HIDDEN_MS, syncStall } from "./syncStall";
 import { setUploadFailed } from "../../../test/database";
 import { closeDevices, renderWithDevice } from "../../../test/device";
 
@@ -14,6 +15,8 @@ import { closeDevices, renderWithDevice } from "../../../test/device";
 
 afterEach(async () => {
   vi.restoreAllMocks();
+  vi.useRealTimers();
+  syncStall.endReconnect();
   await closeDevices();
 });
 
@@ -75,6 +78,22 @@ const Readers = () => {
     </>
   );
 };
+
+test("a reconnect the app makes itself doesn't read as offline, unless it lasts over 5 s", async () => {
+  const d = await renderWithDevice({ element: <Connected /> });
+  await expect.element(d.screen.getByText("connected false")).toBeVisible();
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  syncStall.startReconnect();
+  vi.advanceTimersByTime(RECONNECT_HIDDEN_MS - 1);
+  vi.useRealTimers();
+  await expect.element(d.screen.getByText("connected true")).toBeVisible();
+
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  syncStall.startReconnect();
+  vi.advanceTimersByTime(RECONNECT_HIDDEN_MS);
+  vi.useRealTimers();
+  await expect.element(d.screen.getByText("connected false")).toBeVisible();
+});
 
 /** Follows the database's status listeners and counts watches as the store opens and closes them. */
 const followSubscriptions = (db: SyncDb) => {

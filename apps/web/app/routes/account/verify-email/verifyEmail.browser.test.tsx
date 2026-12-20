@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { createRoutesStub, Outlet, useLocation } from "react-router";
@@ -20,6 +20,7 @@ const realFetch = window.fetch.bind(window);
 afterEach(() => {
   window.fetch = realFetch;
   localStorage.clear();
+  vi.unstubAllEnvs();
 });
 
 const offline = () => {
@@ -220,6 +221,17 @@ describe("a plain verification", () => {
     await continues();
     expect(signInLink().query()).toBeNull();
     expect(asks).toEqual(["live"]);
+  });
+
+  test("on the demo, with a session it goes straight on to its target; without one it offers Sign in (B-3038)", async () => {
+    vi.stubEnv("APP_ENV", "demo");
+    server(verified, TEST_USER);
+    const screen = await open("/verify-email?token=fictional-token&next=%2Fapp");
+    await expect.element(page.getByText("The app")).toBeVisible();
+    await screen.unmount();
+    server(verified);
+    await open(url);
+    await offersSignIn("/invite/fictional");
   });
 
   test("a used link opened signed out offers Sign in, keeping its target", async () => {

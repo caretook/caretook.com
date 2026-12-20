@@ -29,7 +29,7 @@ export function ConditionNameField({
   );
 
   return (
-    <Field label={t("conditions.form.name")} error={error} required>
+    <Field kind="input" label={t("conditions.form.name")} error={error} required>
       {(control) => (
         <div data-condition-name-field="">
           <ComboBox

@@ -8,14 +8,12 @@ import { common, medicationPages } from "@caretook/data/i18n";
 import { MEDICATION_PASS_LIMITS } from "@caretook/data/schema";
 import { useEffect, useRef } from "react";
 import { useFetcher } from "react-router";
-import { Field, FormFooter, Message } from "~/components/ui";
-import { useGroup } from "~/lib/app-shell/group";
-import { localTimeZone } from "~/lib/core/format";
+import { Field, FormFooter, Message, unfinishedDay } from "~/components/ui";
 import { useSaveOnce } from "~/lib/core/useSaveOnce";
 import { useText } from "~/lib/i18n/useText";
 import { changedForm, PASS_FIELD, shownInForm } from "./passActions";
 import { PassMedicationsField } from "./PassMedicationsField";
-import { PassWhen, WHEN_PATHS } from "./PassWhen";
+import { PassWhen, SHOWN_WHEN, WHEN_PATHS } from "./PassWhen";
 
 const issueFor = (issues: FieldIssue[], path: string) => issues.find((i) => i.path === path)?.message;
 
@@ -66,16 +64,17 @@ export function PassForm({
   const issues = result && !result.ok ? result.issues : [];
   const busy = fetcher.state !== "idle";
 
-  const timeZone = useGroup().recipient?.timeZone ?? localTimeZone();
   const opened = useRef<ReturnType<typeof shownInForm>>(undefined);
   useEffect(() => {
-    if (formRef.current) opened.current ??= shownInForm(new FormData(formRef.current), timeZone);
-  }, [timeZone]);
+    if (formRef.current) opened.current ??= shownInForm(new FormData(formRef.current));
+  }, []);
   const submitChanged = (event: FormEvent<HTMLFormElement>) => {
+    // Only the choice on show: a blank part under a hidden one isn't being saved.
+    if (unfinishedDay(event.currentTarget.querySelector(SHOWN_WHEN))) return event.preventDefault();
     // Adding posts the whole form, as the form itself does.
     if (!pass || !opened.current) return submitOnce()(event);
     event.preventDefault();
-    const form = changedForm(new FormData(event.currentTarget), opened.current, timeZone);
+    const form = changedForm(new FormData(event.currentTarget), opened.current);
     saveOnce(() => void fetcher.submit(form, { method: "post" }));
   };
 
@@ -84,8 +83,12 @@ export function PassForm({
     if (fetcher.state !== "idle" || !fetcher.data || handled.current === fetcher.data) return;
     handled.current = fetcher.data;
     if (fetcher.data.ok) onDone();
+    // A mark left under a hidden choice can't take focus.
     else
-      (formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]') ?? messageRef.current)?.focus();
+      (
+        formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]:not([hidden] *)') ??
+        messageRef.current
+      )?.focus();
   }, [fetcher.state, fetcher.data, onDone]);
 
   const unshown = issues.filter((i) => !SHOWN.includes(i.path));
@@ -117,7 +120,7 @@ export function PassForm({
           />
         )}
       </Field>
-      <PassWhen pass={pass} anchors={anchors} zoneNote={zoneNote} issues={issues} />
+      <PassWhen pass={pass} anchors={anchors} zoneNote={zoneNote} issues={issues} saved={!!result?.ok} />
       {pass && (
         <PassMedicationsField
           passName={pass.name}

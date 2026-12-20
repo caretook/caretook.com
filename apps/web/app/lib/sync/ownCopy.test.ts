@@ -55,7 +55,7 @@ let meanwhile: () => void;
 /** Whose account each upload reached. */
 let reached: string[];
 /** The upload's answer, when not "applied". */
-let answer: (() => Response) | null;
+let answer: (() => Response | Promise<Response>) | null;
 
 const tokenRequest = () => {
   tokenRequests++;
@@ -210,6 +210,54 @@ describe("an upload", () => {
     expect(reached).toEqual([SECOND]);
     await expect(first.upload()).rejects.toMatchObject({ status: 401 });
     expect(reached).toEqual([SECOND]);
+  });
+});
+
+describe("an upload once another page has the uploading", () => {
+  const LOCK = "streaming-sync-crud-caretook.sqlite";
+  /** PowerSync's uploading in this page: holds the lock until the returned function is called. */
+  const takeTurn = async () => {
+    let finish: () => void = () => undefined;
+    const over = new Promise<void>((resolve) => (finish = resolve));
+    await new Promise<void>((granted) => {
+      navigator.locks.request(LOCK, () => (granted(), over)).catch(() => undefined);
+    });
+    return finish;
+  };
+  /** Another page takes the lock, and is done with it at once. */
+  const loseTurn = () =>
+    (Object.getPrototypeOf(navigator.locks) as LockManager).request.call(
+      navigator.locks,
+      LOCK,
+      { steal: true },
+      () => undefined,
+    );
+
+  it("isn't sent, until the lock is this page's again", async () => {
+    const tab = await openFor(FIRST);
+    await takeTurn();
+    await loseTurn();
+    await expect(tab.upload()).rejects.toMatchObject({ name: "TurnLostError" });
+    expect(reached).toEqual([]);
+    untouched();
+    const finish = await takeTurn();
+    await tab.upload();
+    expect(reached).toEqual([FIRST]);
+    expect(complete).toHaveBeenCalledOnce();
+    finish();
+  });
+
+  it("acknowledges nothing when the lock went while the answer was on its way", async () => {
+    const tab = await openFor(FIRST);
+    await takeTurn();
+    answer = async () => {
+      await loseTurn();
+      return Response.json({ json: { results: [{ id: "e1", status: "applied" }] }, meta: [] });
+    };
+    await expect(tab.upload()).rejects.toMatchObject({ name: "TurnLostError" });
+    expect(reached).toEqual([FIRST]);
+    untouched();
+    (await takeTurn())();
   });
 });
 
