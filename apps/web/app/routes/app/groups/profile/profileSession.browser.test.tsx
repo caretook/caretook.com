@@ -1,10 +1,9 @@
 import type { Locator } from "vitest/browser";
-import type { ProfileSheet } from "~/lib/profiles/urls";
 
 import { common } from "@caretook/data/i18n";
 import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { openProfile, SAM, sheetUrl } from "./profileWorld";
+import { DETAILS, openProfile, PROFILE_URL, SAM } from "./profileWorld";
 import { OTHER_USER, sessionOf, switchableUser, switchSession } from "../../settings/account/sessionWorld";
 import { refusal } from "../../../../../test/api";
 import { TEST_USER } from "../../../../../test/fixtures";
@@ -20,9 +19,15 @@ import { getByCss } from "../../../../../test/locators";
 
 const field = (selector: string) => getByCss(`[role=dialog] ${selector}`);
 
+const PLAN = `insurance/${String(DETAILS.insurance[0]!.id)}`;
+const sheetUrl = (sheet: string) => `${PROFILE_URL}/${sheet}`;
+
 /** Each sheet: the call its save starts with, and a field with what's typed in it. */
 const SHEETS: {
-  sheet: ProfileSheet;
+  /** Its path under the profile. */
+  sheet: string;
+  /** The page's link that opens it. */
+  link?: string;
   call: string;
   typedIn: () => Locator;
   /** The one sheet that runs every way `failedProfileSave` answers. */
@@ -42,9 +47,10 @@ const SHEETS: {
     typedIn: () => field('[name="phoneLabel"]').first(),
   },
   {
-    sheet: "insurance",
+    sheet: PLAN,
+    link: `a[href$="/${PLAN}"]`,
     call: "careGroup.updateRecipientDetails",
-    typedIn: () => field('[name$=".planName"]').first(),
+    typedIn: () => field('[name="planName"]'),
   },
   {
     sheet: "emergency",
@@ -58,19 +64,17 @@ const TYPED = "Typed by the first person";
 const alert = () => page.getByRole("dialog").getByRole("alert");
 const save = () => page.getByRole("dialog").getByRole("button", { name: "Save" });
 
-const editLink = (sheet: string) =>
-  getByCss(`main a${sheet === "basics" ? "[data-edit-basics]" : `[data-edit-sheet="${sheet}"]`}`);
+const editLink = ({ sheet, link }: (typeof SHEETS)[number]) =>
+  getByCss(`main ${link ?? (sheet === "basics" ? "a[data-edit-basics]" : `a[data-edit-sheet="${sheet}"]`)}`);
 
 /** Open the sheet from the page and type in it. */
-const openTyped = async (
-  { sheet, typedIn }: (typeof SHEETS)[number],
-  options: Parameters<typeof openProfile>[0] = {},
-) => {
+const openTyped = async (which: (typeof SHEETS)[number], options: Parameters<typeof openProfile>[0] = {}) => {
+  const { sheet, typedIn } = which;
   const { user, learn } = switchableUser();
   // The device has its settings already, so no load waits for them (a refused one goes to sign-in).
   const api = { "me.get": () => ({ id: TEST_USER.id, avatar: { color: null, icon: null } }), ...options.api };
   const device = await openProfile({ user, frame: true, ...options, api });
-  await userEvent.click(editLink(sheet));
+  await userEvent.click(editLink(which));
   // The emergency sheet's contact fields are folded under its line until its pencil is pressed.
   if (sheet === "emergency") await userEvent.click(getByCss("[role=dialog] [data-edit-contact]").first());
   await userEvent.fill(typedIn(), TYPED);
@@ -124,7 +128,7 @@ describe.each(SHEETS)("the $sheet sheet, the session someone else's", (which) =>
   test("once a load learns of them, what was typed before isn't in their form", async () => {
     const { device, learn } = await openTyped(which);
     learn();
-    const link = (await editLink(which.sheet).findElement()) as HTMLElement;
+    const link = (await editLink(which).findElement()) as HTMLElement;
     link.click();
     await expect.element(which.typedIn()).not.toHaveValue(TYPED);
     expect(device.location()).toBe(sheetUrl(which.sheet));

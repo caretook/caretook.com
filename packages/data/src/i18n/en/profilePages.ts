@@ -29,7 +29,6 @@ export const profilePages = defineNamespace("profilePages", {
     note: "Edit note for helpers",
     routine: "Edit daily routine",
     contact: "Edit contact",
-    insurance: "Edit insurance",
     emergency: "Edit emergency contacts",
   },
   location: {
@@ -43,8 +42,10 @@ export const profilePages = defineNamespace("profilePages", {
   insurance: {
     memberId: "Member ID",
     groupNumber: "Group number",
-    plan: "Plan {{n}}",
-    removePlan: "Remove plan {{n}}",
+    edit: "Edit {{insurer}}",
+    remove: "Remove plan",
+    gone: "This plan was removed.",
+    addShort: "Add<hidden> a plan</hidden>",
     coverage: "Coverage",
     insurer: "Insurer",
     planName: "Plan name",
@@ -209,7 +210,11 @@ export const profilePages = defineNamespace("profilePages", {
       },
     },
   },
-  undo: { allergyDeleted: "Deleted: {{substance}}", documentRemoved: "Removed: {{name}}" },
+  undo: {
+    planDeleted: "Deleted: {{plan}}",
+    allergyDeleted: "Deleted: {{substance}}",
+    documentRemoved: "Removed: {{name}}",
+  },
   // What a save or an action says when it can't go on.
   errors: {
     check: "Check the highlighted fields.",

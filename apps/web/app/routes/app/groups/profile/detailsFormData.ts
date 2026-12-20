@@ -2,16 +2,21 @@ import type { ContactPhone, InsurancePlan, InsuranceRank } from "@caretook/data/
 import type { ActionResult, FieldIssue } from "~/lib/core/api";
 
 import { profilePages } from "@caretook/data/i18n";
-import { careRecipientDetailsUpdateZSchema, INSURANCE_RANKS } from "@caretook/data/schema";
+import {
+  careRecipientDetailsUpdateZSchema,
+  INSURANCE_RANKS,
+  insurancePlanZSchema,
+} from "@caretook/data/schema";
 import { textOf } from "~/lib/i18n/text";
 import { formString } from "../../../../lib/core/form";
 import { issuesForRows, phonesFromForm } from "../../../../lib/core/contactForm";
 
-// The Contact and Insurance sheets' forms (`profile/contact`,
-// `profile/insurance`): what they post, turned into a valid change for
+// The Contact sheet's form (`profile/contact`) and an insurance plan's
+// (`profile/insurance/…`): what they post, turned into a valid change for
 // `careGroup.updateRecipientDetails`, or an error on each field that's
-// wrong. Pure, so web:unit tests it. Both check the shared schema here, so a
-// mistake shows without a round trip; the server checks it again.
+// wrong, and the rules of the list of plans. Pure, so web:unit tests it. Both
+// check the shared schema here, so a mistake shows without a round trip; the
+// server checks it again.
 
 type Failure = Extract<ActionResult, { ok: false }>;
 const checkFields = () => textOf(profilePages)("errors.check");
@@ -56,72 +61,123 @@ export const parseRecipientContact = (
 
 // ─────────────────────────── Insurance ───────────────────────────
 
-/**
- * The Insurance sheet's names. Each plan is a row with its own key (kept as
- * rows are added and removed), posted in order as `planKey`; its fields are
- * `plan.<key>.<field>`, so a radio group per plan has its own name.
- */
-export const PLAN_KEY = "planKey";
+/** One plan's form fields, named as the plan's own. */
 export const PLAN_FIELDS = ["id", "rank", "insurer", "planName", "memberId", "groupNumber", "phone"] as const;
 export type PlanField = (typeof PLAN_FIELDS)[number];
-export const planFieldName = (key: string | number, field: PlanField) => `plan.${key}.${field}`;
+const isPlanField = (field: string): field is PlanField => (PLAN_FIELDS as readonly string[]).includes(field);
 
-/** A plan's typed fields: everything but the id and rank. */
-const TYPED: readonly PlanField[] = ["insurer", "planName", "memberId", "groupNumber", "phone"];
+/** A submitted plan, or an error on each of its fields that's wrong. */
+export const parsePlan = (form: FormData): { ok: true; data: InsurancePlan } | Failure => {
+  const parsed = insurancePlanZSchema.safeParse(
+    Object.fromEntries(PLAN_FIELDS.map((field) => [field, formString(form, field)])),
+  );
+  return parsed.success
+    ? { ok: true, data: parsed.data }
+    : { ok: false, error: checkFields(), issues: zodIssues(parsed.error.issues) };
+};
 
 /**
- * A submitted Insurance form's plans, in order, with the key of the row each
- * came from. A row with nothing typed is left out (its rank alone doesn't
- * count). A row with no id is new: the schema gives it one.
+ * Issues on a sent list (`insurance.1.memberId`) for the sheet of the plan
+ * with this id: its own move to its fields (`memberId`); one on another plan
+ * or the list has no field there, so its message is the sheet's (`general`).
  */
-export const plansFromForm = (form: FormData) => {
-  const plans: Record<string, string | undefined>[] = [];
-  const keys: string[] = [];
-  for (const key of form.getAll(PLAN_KEY)) {
-    if (typeof key !== "string") continue;
-    const read = (field: PlanField) => formString(form, planFieldName(key, field));
-    if (TYPED.every((field) => !read(field).trim())) continue;
-    plans.push({
-      id: read("id") || undefined,
-      rank: read("rank") || undefined,
-      insurer: read("insurer"),
-      planName: read("planName"),
-      memberId: read("memberId"),
-      groupNumber: read("groupNumber"),
-      phone: read("phone"),
-    });
-    keys.push(key);
+export const planIssues = (
+  issues: readonly FieldIssue[],
+  sent: readonly { id: string }[],
+  planId: string,
+) => {
+  const own: FieldIssue[] = [];
+  let general: string | undefined;
+  for (const issue of issues) {
+    const [, index, field = ""] = /^insurance\.(\d+)\.(\w+)/.exec(issue.path) ?? [];
+    if (index !== undefined && sent[Number(index)]?.id === planId && isPlanField(field))
+      own.push({ ...issue, path: field });
+    else general ??= issue.message;
   }
-  return { plans, keys };
+  return { own, general };
 };
 
 /**
- * Issues on sent plans (`insurance.1.memberId`) moved to their rows in the
- * form (`plan.<key>.memberId`); one about the list stays `insurance`.
+ * The plans as a save sends them, checked as the server checks them (its
+ * limit and its one primary and one secondary), for the sheet of `planId`.
  */
-export const issuesForPlanRows = (issues: FieldIssue[], keys: readonly string[]): FieldIssue[] =>
-  issues.map((issue) => {
-    const match = /^insurance\.(\d+)\.(\w+)/.exec(issue.path);
-    const key = match ? keys[Number(match[1])] : undefined;
-    return match && key !== undefined ? { ...issue, path: planFieldName(key, match[2] as PlanField) } : issue;
-  });
-
-/** A submitted Insurance form, as `careGroup.updateRecipientDetails` takes it (every plan). */
-export const parseInsuranceForm = (form: FormData): { ok: true; data: InsurancePlan[] } | Failure => {
-  const { plans, keys } = plansFromForm(form);
+export const checkPlans = (
+  plans: readonly InsurancePlan[],
+  planId: string,
+): { ok: true; data: InsurancePlan[] } | Failure => {
   const parsed = careRecipientDetailsUpdateZSchema.safeParse({ insurance: plans });
-  if (!parsed.success)
-    return {
-      ok: false,
-      error: checkFields(),
-      issues: issuesForPlanRows(zodIssues(parsed.error.issues), keys),
-    };
-  return { ok: true, data: parsed.data.insurance ?? [] };
+  if (parsed.success) return { ok: true, data: parsed.data.insurance ?? [] };
+  const { own, general } = planIssues(zodIssues(parsed.error.issues), plans, planId);
+  return { ok: false, error: general ?? checkFields(), issues: own };
 };
 
+// The list's rules, as pure functions: each save and each Undo applies one to
+// the newest list the device has. One plan is primary and one secondary at
+// most (the shared schema's rule); any number are other.
+
+/** `rank` if none of `plans` has it, else the next one down that's free (other always is). */
+const freeRank = (plans: readonly InsurancePlan[], rank: InsuranceRank): InsuranceRank =>
+  INSURANCE_RANKS.slice(INSURANCE_RANKS.indexOf(rank)).find(
+    (r) => r === "other" || !plans.some((plan) => plan.rank === r),
+  ) ?? "other";
+
+/** The rank a new plan starts with: primary while there's none, then secondary, then other. */
+export const nextRank = (plans: readonly InsurancePlan[]): InsuranceRank => freeRank(plans, "primary");
+
 /**
- * The rank a new plan starts with: primary while there's none, then
- * secondary, then other (one primary and one secondary at most).
+ * The list with `plan` changed (or added at the end). Made primary or
+ * secondary while another plan is, the two swap: the other takes this one's
+ * old rank, or, for a new plan, the next one down that's free.
  */
-export const nextRank = (ranks: readonly (string | undefined)[]): InsuranceRank =>
-  INSURANCE_RANKS.find((rank) => rank === "other" || !ranks.includes(rank)) ?? "other";
+export const withPlan = (plans: readonly InsurancePlan[], plan: InsurancePlan): InsurancePlan[] => {
+  const old = plans.find((p) => p.id === plan.id);
+  const next = old ? plans.map((p) => (p.id === plan.id ? plan : p)) : [...plans, plan];
+  if (plan.rank === "other") return next;
+  const displaced = plans.find((p) => p.id !== plan.id && p.rank === plan.rank);
+  if (!displaced) return next;
+  const rank =
+    old?.rank ??
+    freeRank(
+      next.filter((p) => p !== displaced),
+      plan.rank,
+    );
+  return next.map((p) => (p === displaced ? { ...p, rank } : p));
+};
+
+/** The list without a plan. The others keep their ranks. */
+export const withoutPlan = (plans: readonly InsurancePlan[], id: string): InsurancePlan[] =>
+  plans.filter((plan) => plan.id !== id);
+
+/** The list with a removed plan back, at its own rank or, taken since, the next one down that's free. */
+export const withPlanBack = (plans: readonly InsurancePlan[], plan: InsurancePlan): InsurancePlan[] => {
+  const others = withoutPlan(plans, plan.id);
+  return [...others, { ...plan, rank: freeRank(others, plan.rank) }];
+};
+
+/** Plans' ranks by id. */
+export type PlanRanks = Partial<Record<string, InsuranceRank>>;
+
+/** The ranks a save moved, as they were before it: `before`'s of every plan `after` has at another. */
+export const movedRanks = (before: readonly InsurancePlan[], after: readonly InsurancePlan[]): PlanRanks =>
+  Object.fromEntries(
+    before
+      .filter((plan) => after.some((p) => p.id === plan.id && p.rank !== plan.rank))
+      .map((plan) => [plan.id, plan.rank]),
+  );
+
+/**
+ * The list with these plans' ranks put back (an Undo of a swap). A rank a
+ * plan not among them holds by now stays its own; whoever had it takes the
+ * next one down that's free.
+ */
+export const withRanksBack = (plans: readonly InsurancePlan[], ranks: PlanRanks): InsurancePlan[] => {
+  const settled = plans.filter((plan) => ranks[plan.id] === undefined);
+  const back = new Map<string, InsurancePlan>();
+  for (const plan of plans) {
+    const rank = ranks[plan.id];
+    if (rank === undefined) continue;
+    const at = { ...plan, rank: freeRank([...settled, ...back.values()], rank) };
+    back.set(plan.id, at);
+  }
+  return plans.map((plan) => back.get(plan.id) ?? plan);
+};

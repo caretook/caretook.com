@@ -179,7 +179,7 @@ describe("profile bands", () => {
     "[data-edit-sheet=note]",
     "[data-edit-sheet=routine]",
     "[data-edit-sheet=contact]",
-    "[data-edit-sheet=insurance]",
+    "[data-add-plan]",
     "[data-edit-sheet=emergency]",
     "[data-edit-allergies]",
     "[data-add-condition]",

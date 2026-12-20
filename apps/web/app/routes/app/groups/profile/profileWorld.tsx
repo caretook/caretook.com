@@ -14,7 +14,8 @@ import * as contact from "./contact/route";
 import * as newDocument from "./documents/new/route";
 import * as viewDocument from "./documents/view/route";
 import * as emergency from "./emergency/route";
-import * as insurance from "./insurance/route";
+import * as editPlan from "./insurance/edit/route";
+import * as newPlan from "./insurance/new/route";
 import * as location from "./location/route";
 import * as print from "./print/route";
 import * as note from "./note/route";
@@ -67,7 +68,8 @@ export const PROFILE_ROUTES: DeviceRoute[] = [
       { path: `${P}/note`, module: note },
       { path: `${P}/routine`, module: routine },
       { path: `${P}/contact`, module: contact },
-      { path: `${P}/insurance`, module: insurance },
+      { path: `${P}/insurance/new`, module: newPlan },
+      { path: `${P}/insurance/:planId`, module: editPlan },
       { path: `${P}/emergency`, module: emergency },
       { path: `${P}/allergies`, module: allergies },
       { path: `${P}/conditions/new`, module: newCondition },

@@ -1,12 +1,17 @@
+import type { InsurancePlan, InsuranceRank } from "@caretook/data/schema";
+
 import { describe, expect, it } from "vitest";
 import {
-  issuesForPlanRows,
+  checkPlans,
+  movedRanks,
   nextRank,
-  parseInsuranceForm,
+  parsePlan,
   parseRecipientContact,
-  PLAN_KEY,
-  planFieldName,
-  plansFromForm,
+  planIssues,
+  withoutPlan,
+  withPlan,
+  withPlanBack,
+  withRanksBack,
 } from "./detailsFormData";
 
 const form = (entries: [string, string][]) => {
@@ -15,12 +20,26 @@ const form = (entries: [string, string][]) => {
   return data;
 };
 
-const ID = "0b6f3c1e-5d1a-4c2e-9a77-3f1d2bc00001";
-
-const plan = (key: string, fields: Partial<Record<string, string>>): [string, string][] => [
-  [PLAN_KEY, key],
-  ...Object.entries(fields).map(([field, value]): [string, string] => [`plan.${key}.${field}`, value ?? ""]),
-];
+const ids = {
+  a: "0b6f3c1e-5d1a-4c2e-9a77-3f1d2bc00001",
+  b: "0b6f3c1e-5d1a-4c2e-9a77-3f1d2bc00002",
+  c: "0b6f3c1e-5d1a-4c2e-9a77-3f1d2bc00003",
+  d: "0b6f3c1e-5d1a-4c2e-9a77-3f1d2bc00004",
+};
+type Key = keyof typeof ids;
+const plan = (key: Key, rank: InsuranceRank): InsurancePlan => ({
+  id: ids[key],
+  rank,
+  insurer: `Insurer ${key}`,
+  planName: null,
+  memberId: `M-${key}`,
+  groupNumber: null,
+  phone: null,
+});
+/** Each plan as "a:primary", in the list's order. */
+const said = (plans: readonly InsurancePlan[]) =>
+  plans.map((p) => `${Object.entries(ids).find(([, id]) => id === p.id)?.[0]}:${p.rank}`);
+const THREE = [plan("a", "primary"), plan("b", "secondary"), plan("c", "other")];
 
 describe("parseRecipientContact", () => {
   it("reads the phones (without blank rows) and email, and no address; empty clears", () => {
@@ -58,62 +77,125 @@ describe("parseRecipientContact", () => {
   });
 });
 
-describe("plansFromForm and parseInsuranceForm", () => {
-  it("reads plans in order, keeps ids, leaves out blank rows, and gives new plans an id", () => {
-    const data = form([
-      ...plan("4", { id: ID, rank: "secondary", insurer: "Medicare", memberId: "M-1", phone: "" }),
-      ...plan("7", { rank: "primary", insurer: "", memberId: "", planName: "", groupNumber: "", phone: "" }),
-      ...plan("9", { rank: "primary", insurer: " Example Mutual ", memberId: "EM-2", groupNumber: "G-5" }),
-    ]);
-    expect(plansFromForm(data).keys).toEqual(["4", "9"]);
-    const parsed = parseInsuranceForm(data);
-    expect(parsed.ok).toBe(true);
-    if (!parsed.ok) return;
-    expect(parsed.data[0]).toEqual({
-      id: ID,
-      rank: "secondary",
-      insurer: "Medicare",
-      planName: null,
-      memberId: "M-1",
-      groupNumber: null,
-      phone: null,
+describe("parsePlan", () => {
+  it("reads one plan, trimmed, its empty optional fields null", () => {
+    const parsed = parsePlan(
+      form([
+        ["id", ids.a],
+        ["rank", "secondary"],
+        ["insurer", " Example Mutual "],
+        ["memberId", "EM-2"],
+        ["planName", ""],
+        ["groupNumber", "G-5"],
+        ["phone", ""],
+      ]),
+    );
+    expect(parsed).toEqual({
+      ok: true,
+      data: {
+        id: ids.a,
+        rank: "secondary",
+        insurer: "Example Mutual",
+        planName: null,
+        memberId: "EM-2",
+        groupNumber: "G-5",
+        phone: null,
+      },
     });
-    expect(parsed.data[1]).toMatchObject({ rank: "primary", insurer: "Example Mutual", groupNumber: "G-5" });
-    expect(parsed.data[1]?.id).toMatch(/^[0-9a-f-]{36}$/);
   });
 
-  it("puts errors on the plan's own fields, by its row's key", () => {
-    const parsed = parseInsuranceForm(
+  it("puts an error on each wrong field, an empty required one too", () => {
+    const parsed = parsePlan(
       form([
-        ...plan("3", { rank: "primary", insurer: "A", memberId: "1" }),
-        ...plan("8", { rank: "primary", insurer: "B", memberId: "", phone: "no digits" }),
+        ["id", ids.a],
+        ["rank", "primary"],
+        ["phone", "no digits"],
       ]),
     );
     expect(parsed.ok).toBe(false);
-    if (parsed.ok) return;
-    expect(parsed.issues.map((i) => i.path).sort()).toEqual([
-      planFieldName(8, "memberId"),
-      planFieldName(8, "phone"),
-      planFieldName(8, "rank"),
-    ]);
-    expect(parsed.issues.find((i) => i.path.endsWith("memberId"))?.message).toBe("Enter the member ID");
-  });
-
-  it("an issue about the whole list stays on the list", () => {
-    expect(issuesForPlanRows([{ path: "insurance", message: "Too many" }], ["1"])).toEqual([
-      { path: "insurance", message: "Too many" },
-    ]);
-    expect(issuesForPlanRows([{ path: "insurance.0.insurer", message: "x" }], ["5"])).toEqual([
-      { path: "plan.5.insurer", message: "x" },
-    ]);
+    if (!parsed.ok) expect(parsed.issues.map((i) => i.path).sort()).toEqual(["insurer", "memberId", "phone"]);
   });
 });
 
-describe("nextRank", () => {
-  it("is primary, then secondary, then other", () => {
+describe("planIssues and checkPlans", () => {
+  it("an issue on the sheet's plan goes to its field; one on another plan or the list is the sheet's", () => {
+    const issues = [
+      { path: "insurance.0.insurer", message: "theirs" },
+      { path: "insurance.1.memberId", message: "ours" },
+    ];
+    expect(planIssues(issues, THREE, ids.b)).toEqual({
+      own: [{ path: "memberId", message: "ours" }],
+      general: "theirs",
+    });
+    expect(planIssues([{ path: "insurance", message: "Too many" }], THREE, ids.b)).toEqual({
+      own: [],
+      general: "Too many",
+    });
+  });
+
+  it("a seventh plan is refused with the list's message", () => {
+    const seven = Array.from({ length: 7 }, (_, i) => ({
+      ...plan("a", "other"),
+      id: ids.a.replace(/.$/, String(i)),
+    }));
+    const checked = checkPlans(seven, seven[6]!.id);
+    expect(checked).toMatchObject({ ok: false, issues: [] });
+    if (!checked.ok) expect(checked.error).toContain("6");
+  });
+});
+
+describe("the list's rules", () => {
+  it("a new plan starts primary, then secondary, then other", () => {
     expect(nextRank([])).toBe("primary");
-    expect(nextRank(["primary"])).toBe("secondary");
-    expect(nextRank(["secondary"])).toBe("primary");
-    expect(nextRank(["primary", "secondary"])).toBe("other");
+    expect(nextRank([plan("a", "primary")])).toBe("secondary");
+    expect(nextRank([plan("a", "secondary")])).toBe("primary");
+    expect(nextRank(THREE)).toBe("other");
+  });
+
+  it.each<[string, InsurancePlan[], InsurancePlan, string[]]>([
+    ["a changed plan swaps ranks", THREE, plan("b", "primary"), ["a:secondary", "b:primary", "c:other"]],
+    ["an other plan made primary", THREE, plan("c", "primary"), ["a:other", "b:secondary", "c:primary"]],
+    ["a plan made other moves none", THREE, plan("a", "other"), ["a:other", "b:secondary", "c:other"]],
+    [
+      "a new primary moves the old one to the next free rank",
+      [plan("a", "primary")],
+      plan("d", "primary"),
+      ["a:secondary", "d:primary"],
+    ],
+    [
+      "a new primary with secondary taken",
+      THREE,
+      plan("d", "primary"),
+      ["a:other", "b:secondary", "c:other", "d:primary"],
+    ],
+    [
+      "a new secondary never moves the old one up",
+      [plan("b", "secondary")],
+      plan("d", "secondary"),
+      ["b:other", "d:secondary"],
+    ],
+  ])("withPlan: %s", (_, plans, changed, after) => {
+    expect(said(withPlan(plans, changed))).toEqual(after);
+  });
+
+  it("a removed plan comes back at its own rank, or the next one down that's free", () => {
+    const rest = withoutPlan(THREE, ids.a);
+    expect(said(rest)).toEqual(["b:secondary", "c:other"]);
+    expect(said(withPlanBack(rest, THREE[0]!))).toEqual(["b:secondary", "c:other", "a:primary"]);
+    const taken = withPlan(rest, plan("d", "primary"));
+    expect(said(withPlanBack(taken, THREE[0]!))).toContain("a:other");
+    expect(said(withPlanBack([plan("d", "primary")], THREE[0]!))).toEqual(["d:primary", "a:secondary"]);
+  });
+
+  it("a swap's ranks go back, around a rank another plan took since", () => {
+    const after = withPlan(THREE, plan("b", "primary"));
+    const moved = movedRanks(THREE, after);
+    expect(moved).toEqual({ [ids.a]: "primary", [ids.b]: "secondary" });
+    expect(said(withRanksBack(after, moved))).toEqual(said(THREE));
+    // D is primary by now and keeps it, so A can't be; both others still have a rank of their own.
+    const since = withPlan(after, plan("d", "primary"));
+    const back = withRanksBack(since, moved);
+    expect(said(back)).toContain("d:primary");
+    expect(checkPlans(back, ids.a).ok).toBe(true);
   });
 });

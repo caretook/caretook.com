@@ -1,12 +1,14 @@
 import type { ActionResult } from "~/lib/core/api";
 
 import { useEffect, useRef } from "react";
-import { useFetcher } from "react-router";
+import { useFetcher, useLoaderData } from "react-router";
+import { FOR_USER_FIELD } from "~/lib/auth/refusedFor";
 
 /**
  * A profile sheet's form: its fetcher, the last save's answer, and each
  * field's error. A save calls `onDone`; a refusal puts focus on the first
- * field it's about.
+ * field it's about. `submit` posts something else than the fields (a
+ * Remove), as the user the sheet was shown to.
  */
 export function useSheetForm<Field extends string>(onDone: () => void) {
   const fetcher = useFetcher<ActionResult>();
@@ -20,5 +22,8 @@ export function useSheetForm<Field extends string>(onDone: () => void) {
   }, [result, onDone]);
   const error = (field: Field) =>
     result && !result.ok ? result.issues.find((issue) => issue.path === field)?.message : undefined;
-  return { Form: fetcher.Form, busy, result, formRef, error };
+  const { userId } = useLoaderData<{ userId: string }>();
+  const submit = (fields: Record<string, string>) =>
+    void fetcher.submit({ ...fields, [FOR_USER_FIELD]: userId }, { method: "post" });
+  return { Form: fetcher.Form, submit, busy, result, formRef, error };
 }

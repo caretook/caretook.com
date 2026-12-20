@@ -31,7 +31,6 @@ export default {
       note: "Editar nota para ayudantes",
       routine: "Editar rutina diaria",
       contact: "Editar contacto",
-      insurance: "Editar seguro",
       emergency: "Editar contactos de emergencia",
     },
     location: {
@@ -45,8 +44,10 @@ export default {
     insurance: {
       memberId: "ID de afiliado",
       groupNumber: "Número de grupo",
-      plan: "Plan {{n}}",
-      removePlan: "Quitar el plan {{n}}",
+      edit: "Editar {{insurer}}",
+      remove: "Quitar plan",
+      gone: "Se quitó este plan.",
+      addShort: "Agregar<hidden> un plan</hidden>",
       coverage: "Cobertura",
       insurer: "Aseguradora",
       planName: "Nombre del plan",
@@ -202,7 +203,11 @@ export default {
         },
       },
     },
-    undo: { allergyDeleted: "Se eliminó: {{substance}}", documentRemoved: "Se quitó: {{name}}" },
+    undo: {
+      planDeleted: "Se eliminó: {{plan}}",
+      allergyDeleted: "Se eliminó: {{substance}}",
+      documentRemoved: "Se quitó: {{name}}",
+    },
     errors: {
       check: "Revisa los campos resaltados.",
       nothingToDo: "No hay nada que hacer",

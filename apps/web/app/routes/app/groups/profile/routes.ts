@@ -8,7 +8,8 @@ export const profileRoutes: RouteConfigEntry[] = [
     route("note", "routes/app/groups/profile/note/route.tsx"),
     route("routine", "routes/app/groups/profile/routine/route.tsx"),
     route("contact", "routes/app/groups/profile/contact/route.tsx"),
-    route("insurance", "routes/app/groups/profile/insurance/route.tsx"),
+    route("insurance/new", "routes/app/groups/profile/insurance/new/route.tsx"),
+    route("insurance/:planId", "routes/app/groups/profile/insurance/edit/route.tsx"),
     route("emergency", "routes/app/groups/profile/emergency/route.tsx"),
     // The recipient's allergies (they were a medications sheet).
     route("allergies", "routes/app/groups/profile/allergies/route.tsx"),
