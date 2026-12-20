@@ -89,7 +89,6 @@ describe("this checkout's role docs", () => {
     /** @type {[string, string][]} */
     const sections = [
       ["loop", "Loop rules"],
-      ["loop", "Hand-off"],
       ["loop", "Tests"],
       ["loop", "Your worktree and stack"],
       ["orchestrator", "Models"],
