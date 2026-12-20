@@ -1,10 +1,13 @@
 import { groupHome, segment } from "../core/urls";
 
 /** The recipient's profile's edit sheets, in the order the page shows them (`…/profile/<sheet>`). */
-export const PROFILE_SHEETS = ["basics", "location", "contact", "insurance", "emergency"] as const;
+export const PROFILE_SHEETS = ["basics", "location", "note", "routine", "contact", "emergency"] as const;
 export type ProfileSheet = (typeof PROFILE_SHEETS)[number];
 const isProfileSheet = (sheet: unknown): sheet is ProfileSheet =>
   (PROFILE_SHEETS as readonly unknown[]).includes(sheet);
+
+/** The profile's bands a link can land on: their HTML ids. */
+export const PROFILE_ANCHORS = { allergies: "allergies" } as const;
 
 export const profileUrls = {
   /**
@@ -15,8 +18,18 @@ export const profileUrls = {
     `${groupHome(groupId)}/profile${isProfileSheet(sheet) ? `/${sheet}` : ""}`,
   /** The recipient's printable emergency sheet (a page, not a sheet over the profile). */
   profilePrint: (groupId: string) => `${groupHome(groupId)}/profile/print`,
-  /** The allergies sheet over the profile: add, edit and remove the recipient's allergies (writers). */
-  profileAllergies: (groupId: string) => `${groupHome(groupId)}/profile/allergies`,
+  /** The add-an-insurance-plan sheet over the profile (writers). */
+  newInsurancePlan: (groupId: string) => `${groupHome(groupId)}/profile/insurance/new`,
+  /** One insurance plan's sheet over the profile: change or remove it (writers). */
+  insurancePlan: (groupId: string, planId: string) =>
+    `${groupHome(groupId)}/profile/insurance/${segment(planId)}`,
+  /** The profile at its Allergies band, where every member reads them and writers add and open them. */
+  profileAllergies: (groupId: string) => `${groupHome(groupId)}/profile#${PROFILE_ANCHORS.allergies}`,
+  /** The add-an-allergy sheet over the profile (writers). */
+  newAllergy: (groupId: string) => `${groupHome(groupId)}/profile/allergies/new`,
+  /** One allergy's sheet over the profile: change or remove it (writers). */
+  allergy: (groupId: string, allergyId: string) =>
+    `${groupHome(groupId)}/profile/allergies/${segment(allergyId)}`,
   /** The add-a-condition sheet over the profile (conditions). */
   newCondition: (groupId: string) => `${groupHome(groupId)}/profile/conditions/new`,
   /** One condition's sheet over the profile. */

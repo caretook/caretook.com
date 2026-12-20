@@ -15,8 +15,8 @@ import { editUndoGuard } from "~/lib/app-shell/editUndo";
 import { recordProfileEdit } from "./profileUndo";
 import { canEditRecipient } from "@caretook/data/domain";
 
-// The writers' sheets over the profile (`profile/contact`, `profile/insurance`):
-// one guard and one save. A viewer (whose device has no details) lands on
+// The writers' sheets over the profile (`profile/contact`, `profile/insurance/…`):
+// one guard, and Contact's save (the plans' is `insurance/insuranceSheet.ts`). A viewer (whose device has no details) lands on
 // the profile; a writer starts from the device's copy, and saves online
 // through `careGroup.updateRecipientDetails`, with Undo (`recordProfileEdit`).
 
@@ -57,7 +57,6 @@ export async function saveDetails(
   await recordProfileEdit<SavedDetails>({
     db,
     groupId,
-    // Contact and Insurance save the same row: saves to it join one action.
     key: `care_recipient_details:${groupId}`,
     before: toRecipientDetails(row),
     after: change,

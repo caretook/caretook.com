@@ -89,6 +89,21 @@ export const markInvited = async (
   return row ? dbToModel(row) : newError({ code: "waitlistService:notFound" });
 };
 
+/**
+ * The entry whose current invite is the access code `codeId`, or null.
+ * Unscoped, as the system: sign-up reads it to tell whether the address
+ * that got the code is signing up (waitlistService.invitedAddressMatches).
+ */
+export const getByInviteCodeId = async (codeId: string, tx?: Tx) => {
+  const rows = await dbMayFail(
+    () => txOrDb(tx).select().from(t).where(eq(t.inviteCodeId, codeId)).limit(1),
+    "waitlistEntryModel:getByInviteCodeId",
+  );
+  if (isError(rows)) return rows;
+  const [row] = rows;
+  return row ? dbToModel(row) : null;
+};
+
 /** `value` as a literal ILIKE pattern: its `%`, `_` and backslash match only themselves. */
 const containsPattern = (value: string) => `%${value.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 

@@ -37,13 +37,31 @@ const draft = () =>
   [...(form()?.querySelectorAll<HTMLElement>("li[data-draft-entry]") ?? [])].map((li) =>
     li.dataset.kind === "member"
       ? li.querySelector("p")?.textContent?.trim()
-      : li.querySelector("legend")?.textContent?.trim(),
+      : li.querySelector("[data-draft-name]")?.textContent?.trim(),
   );
-/** The members the sheet says have no phone. */
-const noPhone = () =>
-  [...(form()?.querySelectorAll<HTMLElement>("[data-without-phone]") ?? [])].map(
-    (li) => li.dataset.withoutPhone,
+const entryOf = (name: string) =>
+  [...(form()?.querySelectorAll<HTMLElement>("li[data-draft-entry]") ?? [])].find(
+    (li) => li.querySelector("[data-draft-name]")?.textContent?.trim() === name,
   );
+const unfolded = (name: string) =>
+  entryOf(name)?.querySelector("[data-draft-fields]")?.hasAttribute("data-open");
+/** A menu item's second line (its description), or "" when it has none. */
+const menuText = (name: string) =>
+  [...document.querySelectorAll("[role=menuitem]")]
+    .find((i) => i.textContent?.startsWith(name))
+    ?.querySelector("span.text-muted")?.textContent ?? "";
+const menuItem = (name: string) => page.getByRole("menuitem", { name: new RegExp(`^${name}`) });
+/** The member whose phone number is being added, if any. */
+const phoneFor = () =>
+  form()?.querySelector<HTMLElement>("[data-without-phone]")?.dataset.withoutPhone ?? null;
+const openMenu = () => userEvent.click(getByCss(`${FORM} [data-add-member]`));
+/** Pick the member with no phone, which opens the fields for it. */
+const pickRita = async () => {
+  await openMenu();
+  await expect.poll(() => menuText(RITA.name)).toBe("No phone number");
+  await userEvent.click(menuItem(RITA.name));
+  await expect.poll(phoneFor).toBe(RITA.id);
+};
 const button = (label: string) => getByCss(`${FORM} button[aria-label="${label}"]`);
 const focusedName = () =>
   document.activeElement?.getAttribute("aria-label") ??
@@ -98,22 +116,24 @@ describe("the card", () => {
 });
 
 describe("the owner's sheet", () => {
-  test("the sheet lists everyone with a phone and the member without one; marks required labels; builds the list: a member removed and added back, moved up by keyboard, an outside contact refused then added, a new primary; one save", async () => {
+  test("the sheet lists everyone with a phone and offers the member without one; marks required labels; builds the list: a member removed and added back, moved up by keyboard, an outside contact refused then added, a new primary; one save", async () => {
     const device = await openProfile({ url: sheetUrl("emergency") });
     await expect.poll(draft).toEqual([ME, SAM.name, "Nora Example"]);
-    await expect.poll(() => form()?.querySelector("[data-add-member]")).toBeNull();
-    expect(noPhone()).toEqual([RITA.id]);
+    // Members on the list aren't in the menu; one with no phone is, with the reason.
+    await userEvent.click(getByCss(`${FORM} [data-add-member]`));
+    await expect.poll(() => document.querySelectorAll("[role=menuitem]").length).toBe(1);
+    await expect.poll(() => menuText(RITA.name)).toBe("No phone number");
+    await userEvent.keyboard("{Escape}");
     expect(requiredLabels(form())).toEqual(["Name", "Phone"]);
     expect(saysOptional(form())).toBe(false);
 
     // Remove Sam, then add them back from the menu: both announced.
     await userEvent.click(button(`Remove ${SAM.name} from the list`));
     await expect.poll(status).toBe(`${SAM.name} removed from the list.`);
-    const offered = [...form()!.querySelectorAll("[data-add-member-choice] option")].map(
-      (o) => o.textContent,
-    );
-    expect(offered).toEqual([SAM.name]);
     await userEvent.click(getByCss(`${FORM} [data-add-member]`));
+    await expect.poll(() => document.querySelectorAll("[role=menuitem]").length).toBe(2);
+    await expect.element(menuItem(SAM.name)).toBeEnabled();
+    await userEvent.click(menuItem(SAM.name));
     await expect.poll(status).toBe(`${SAM.name} added, 3 of 3.`);
     expect(draft()).toEqual([ME, "Nora Example", SAM.name]);
 
@@ -180,17 +200,17 @@ describe("the owner's sheet", () => {
     await userEvent.click(button(`Move ${SAM.name} up`));
     await expect.poll(draft).toEqual([SAM.name, ME, "Nora Example"]);
 
-    await userEvent.click(button(`Add a phone number for ${RITA.name}`));
+    await pickRita();
     const fields = page.getByRole("group", { name: `Add a phone number for ${RITA.name}` });
     const number = fields.getByRole("textbox", { name: "Phone 1 number" });
+    await expect.element(number).toHaveFocus();
     // Enter saves the number, not the sheet.
-    await userEvent.click(number);
     await userEvent.keyboard("{Enter}");
     await expect.element(number).toHaveAttribute("aria-invalid", "true");
     await userEvent.fill(fields.getByRole("combobox", { name: "Phone 1 label" }), "Mobile");
     await userEvent.fill(number, "(555) 010-7003");
     await userEvent.keyboard("{Enter}");
-    await expect.poll(noPhone).toEqual([]);
+    await expect.poll(phoneFor).toBeNull();
     expect(device.calls.calls).toEqual([
       {
         path: "careGroup.updateMemberDetails",
@@ -204,6 +224,8 @@ describe("the owner's sheet", () => {
     expect(draft()).toEqual([SAM.name, ME, "Nora Example"]);
     await expect.poll(() => document.activeElement?.hasAttribute("data-add-member")).toBe(true);
     await userEvent.keyboard("{Enter}");
+    await expect.poll(() => menuText(RITA.name)).toBe("");
+    await userEvent.click(menuItem(RITA.name));
     await expect.poll(draft).toEqual([SAM.name, ME, "Nora Example", RITA.name]);
     await userEvent.click(page.getByRole("button", { name: "Save", exact: true }));
     await expect.poll(device.location).toBe(`/app/groups/${TEST_GROUP.id}/profile`);
@@ -212,11 +234,12 @@ describe("the owner's sheet", () => {
 
   test("a number that syncs in while the sheet is open makes its member addable", async () => {
     const device = await openProfile({ url: sheetUrl("emergency") });
-    await expect.poll(noPhone).toEqual([RITA.id]);
+    await pickRita();
     device.server.members.find((m) => m.userId === RITA.id)!.phone = "(555) 010-7003";
     await device.sync(rowsFor(device.server, "owner"));
-    await expect.poll(noPhone).toEqual([]);
-    await userEvent.click(getByCss(`${FORM} [data-add-member]`));
+    await expect.poll(phoneFor).toBeNull();
+    await openMenu();
+    await userEvent.click(menuItem(RITA.name));
     await expect.poll(draft).toEqual([ME, SAM.name, "Nora Example", RITA.name]);
   });
 
@@ -226,7 +249,7 @@ describe("the owner's sheet", () => {
       api: { "careGroup.updateMemberDetails": () => refusal("memberSharingService:notAllowed") },
     });
     await userEvent.click(button(`Move ${SAM.name} up`));
-    await userEvent.click(button(`Add a phone number for ${RITA.name}`));
+    await pickRita();
     const fields = page.getByRole("group", { name: `Add a phone number for ${RITA.name}` });
     const number = fields.getByRole("textbox", { name: "Phone 1 number" });
     await userEvent.fill(number, "(555) 010-7003");
@@ -234,7 +257,10 @@ describe("the owner's sheet", () => {
     await expect.element(fields.getByRole("alert")).toBeVisible();
     await expect.element(number).toHaveValue("(555) 010-7003");
     expect(draft()).toEqual([SAM.name, ME, "Nora Example"]);
-    expect(noPhone()).toEqual([RITA.id]);
+    expect(phoneFor()).toBe(RITA.id);
+    await userEvent.click(fields.getByRole("button", { name: "Cancel" }));
+    await expect.poll(phoneFor).toBeNull();
+    await expect.poll(() => document.activeElement?.hasAttribute("data-add-member")).toBe(true);
   });
 
   test("with no one on the list, an outside contact off it can be added to it and saved", async () => {
@@ -274,6 +300,7 @@ describe("the owner's sheet", () => {
     device.calls.calls.length = 0;
     await userEvent.click(page.getByRole("link", { name: "Edit emergency contacts" }));
     await expect.poll(draft).toEqual([ME, SAM.name, "Theo Example", "Nora Example"]);
+    await userEvent.click(button("Edit Theo Example"));
     await userEvent.fill(
       getByCss(`${FORM} li[data-draft-entry]:nth-child(3) [data-outside-field="name"]`),
       "Theo Sample",
@@ -281,6 +308,64 @@ describe("the owner's sheet", () => {
     await userEvent.click(page.getByRole("button", { name: "Save" }));
     await expect.poll(device.location).toBe(`/app/groups/${TEST_GROUP.id}/profile`);
     expect(device.calls.calls.map((c) => c.path)).toEqual(["careGroup.updateOutsideContacts"]);
+  });
+
+  test("an outside contact is one line with its fields closed; the pencil opens and closes them; a new one opens with focus on Name; a refused save opens the one with the error", async () => {
+    const device = await openStored(() => {});
+    await expect.poll(draft).toEqual([ME, SAM.name, "Nora Example"]);
+    const line = () => entryOf("Nora Example")!;
+    expect(line().querySelector("[data-draft-relationship]")?.textContent).toBe("Neighbour");
+    expect(line().querySelector("[data-draft-phone]")?.textContent).toContain("555");
+    expect(unfolded("Nora Example")).toBe(false);
+    expect(unfolded(ME)).toBeUndefined();
+
+    const pencil = button("Edit Nora Example");
+    await expect.element(pencil).toHaveAttribute("aria-expanded", "false");
+    await userEvent.click(pencil);
+    await expect.element(pencil).toHaveAttribute("aria-expanded", "true");
+    expect(unfolded("Nora Example")).toBe(true);
+    const controls = (await pencil.findElement()).getAttribute("aria-controls")!;
+    expect(line().querySelector(`#${controls}`)).toBe(line().querySelector("[data-draft-fields]"));
+    // While it's open the line follows what is typed.
+    await userEvent.fill(
+      getByCss(`${FORM} [data-draft-entry="outside:${NORA_ID}"] [data-outside-field="name"]`),
+      "Nora Sample",
+    );
+    await expect.poll(draft).toEqual([ME, SAM.name, "Nora Sample"]);
+    await userEvent.click(button("Edit Nora Sample"));
+    expect(unfolded("Nora Sample")).toBe(false);
+
+    // A new one opens, with focus on Name; closed again with no phone, a refused save opens it on Phone.
+    await userEvent.click(getByCss(`${FORM} [data-add-outside]`));
+    await expect.poll(focusedName).toBe("name");
+    expect(unfolded("New contact")).toBe(true);
+    await userEvent.keyboard("Theo Example");
+    await userEvent.click(button("Edit Theo Example"));
+    expect(unfolded("Theo Example")).toBe(false);
+    await userEvent.click(page.getByRole("button", { name: "Save" }));
+    await expect.poll(focusedName).toBe("phone");
+    expect(unfolded("Theo Example")).toBe(true);
+    expect(unfolded("Nora Sample")).toBe(false);
+    expect(device.calls.calls).toEqual([]);
+  });
+
+  test("the member menu: a primary contact off the list is enabled and marked, a member with no phone says so, a member on the list is left out", async () => {
+    await openStored((server) => {
+      for (const m of server.members) Object.assign(m, { rank: null, primary: m.userId === SAM.id });
+      server.details.outsideContacts[0]!.emergencyRank = 1;
+    });
+    await userEvent.click(getByCss(`${FORM} [data-add-member]`));
+    await expect.element(menuItem(SAM.name)).toBeEnabled();
+    await expect.poll(() => menuText(SAM.name)).toBe("Primary contact");
+    await expect.poll(() => menuText(RITA.name)).toBe("No phone number");
+    await expect.element(menuItem(ME)).toBeEnabled();
+    await expect.poll(() => menuText(ME)).toBe("");
+    await userEvent.click(menuItem(SAM.name));
+    await expect.poll(draft).toEqual(["Nora Example", SAM.name]);
+    await userEvent.click(getByCss(`${FORM} [data-add-member]`));
+    await expect
+      .element(page.getByRole("menuitem", { name: new RegExp(`^${SAM.name}`) }))
+      .not.toBeInTheDocument();
   });
 
   test("a primary contact off the list shows as the checked choice, and None clears it", async () => {

@@ -72,7 +72,10 @@ describe("the emergency list, in English and Spanish", () => {
     expect(both((w) => addableMembers([member()], { entries: [], primaryUserId: null }, w)[0]?.name)).toEqual(
       named,
     );
-    expect(both((w) => membersWithoutPhone([member({ share_phones: null })], w)[0]?.name)).toEqual(named);
+    const none = { entries: [], primaryUserId: null };
+    expect(both((w) => membersWithoutPhone([member({ share_phones: null })], none, w)[0]?.name)).toEqual(
+      named,
+    );
     const contact = { id: "r", name: " ", relationship: "", phone: "" };
     expect(both((w) => draftName({ kind: "outside", key: "outside:r", contact }, w))).toEqual([
       "New contact",

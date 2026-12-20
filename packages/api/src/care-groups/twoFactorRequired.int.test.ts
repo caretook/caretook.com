@@ -255,7 +255,7 @@ describe("careGroup.create", () => {
       group: { recipientName: "Edith Example", timeZone: "America/Los_Angeles" },
       legal: true,
     });
-    expect(signedUp).toEqual({ email });
+    expect(signedUp).toEqual({ email, verified: false });
     const user = ok(await userService.getWhole(system, { filter: { email: { type: "eq", value: email } } }));
     const groups = ok(await careGroupService.list({ authUser: { id: user!.id, roleNames: ["member"] } }));
     expect(groups.data).toHaveLength(1);

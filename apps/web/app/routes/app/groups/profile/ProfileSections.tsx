@@ -110,7 +110,11 @@ export function NoteSection({ profile, canEdit }: { profile: RecipientProfile; c
   const t = useText(profilePages);
   if (!profile.notes && !canEdit) return null;
   return (
-    <Section id="note" title={t("sections.note")}>
+    <Section
+      id="note"
+      title={t("sections.note")}
+      actions={canEdit && <EditSheetLink groupId={profile.groupId} sheet="note" label={t("edit.note")} />}
+    >
       {profile.notes ? (
         <p className="whitespace-pre-line" data-note="">
           {profile.notes}
@@ -129,10 +133,17 @@ export function NoteSection({ profile, canEdit }: { profile: RecipientProfile; c
 export function RoutineSection({ profile, canEdit }: { profile: RecipientProfile; canEdit: boolean }) {
   const words = useWords();
   const t = words.of(profileText);
+  const pages = words.of(profilePages);
   const lines = routineLines(profile, words);
   if (!lines.length && !canEdit) return null;
   return (
-    <Section id="routine" title={t("routine.title")}>
+    <Section
+      id="routine"
+      title={t("routine.title")}
+      actions={
+        canEdit && <EditSheetLink groupId={profile.groupId} sheet="routine" label={pages("edit.routine")} />
+      }
+    >
       {lines.length ? (
         <dl className="space-y-3">
           {lines.map((line) => (
