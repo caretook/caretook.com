@@ -26,8 +26,8 @@ export function LoadingMark({ message, detail, progress }: LoadingMarkProps) {
   return (
     <div className="flex flex-col items-center gap-4">
       {import.meta.env.DEMO_BUILD ? <DemoRibbon>{mark}</DemoRibbon> : mark}
-      <p className="text-muted flex items-center gap-2">
-        <span className="loading loading-spinner loading-sm" aria-hidden="true" />
+      <p className="text-muted flex max-w-sm items-center gap-2">
+        <span className="loading loading-spinner loading-sm shrink-0" aria-hidden="true" />
         <span role="status" aria-label={message}>
           {message}
         </span>

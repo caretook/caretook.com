@@ -25,6 +25,8 @@ const SYNC_PLUMBING = [
   "copyHold.ts",
   "deviceRow.test.ts",
   "deviceRow.ts",
+  "fileLocked.test.ts",
+  "fileLocked.ts",
   "firstSync.ts",
   "firstSyncRecovery.test.ts",
   "firstSyncRecovery.ts",

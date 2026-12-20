@@ -10,6 +10,8 @@ apps/web/app/lib/sync/index.ts           first-sync roundtrip live-notes
 # Which page syncs where only one can (phones, Safari), and whose uploads go out.
 apps/web/app/lib/sync/syncTurn.ts        sign-in first-sync session-end roundtrip
 apps/web/app/lib/sync/streamRecord.ts    first-sync
+# Whether another page keeps the file locked while this one opens it: the loading screen says so.
+apps/web/app/lib/sync/fileLocked.ts      first-sync
 # What the turn tells the header: component-tested (syncState, notices).
 apps/web/app/lib/sync/syncStall.ts       -
 # The check after a resume: unit-tested; no browser check can stick the database.
