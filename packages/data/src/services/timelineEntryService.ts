@@ -405,6 +405,8 @@ export type TimelineListOptions = IncludeDeleted & {
   authorId?: string;
   cursor?: string | null;
   limit?: number;
+  /** Leave `body` as stored (null where the text is a document), for a caller that reads no text. */
+  skipDocumentText?: boolean;
 };
 
 /**
@@ -414,7 +416,7 @@ export type TimelineListOptions = IncludeDeleted & {
  */
 export const list = async (
   ctx: ServiceContext,
-  { groupId, kinds, from, to, authorId, ...opts }: TimelineListOptions,
+  { groupId, kinds, from, to, authorId, skipDocumentText, ...opts }: TimelineListOptions,
 ) => {
   const range = [
     ...(from ? [{ type: "gte" as const, value: from }] : []),
@@ -427,7 +429,7 @@ export const list = async (
     ...(range.length ? { occurredAt: { type: "and", value: range } } : {}),
   };
   const page = await timelineEntryModel.listPage({ ...ctx, ...opts, filter });
-  if (isError(page)) return page;
+  if (isError(page) || skipDocumentText) return page;
   const data = await withDocumentText(ctx, page.data);
   return isError(data) ? data : { ...page, data };
 };
