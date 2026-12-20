@@ -118,8 +118,11 @@ const MAX_FILLERS = 4;
 /** Words that say someone said the "no" after them: "she said no". */
 const SAID = new Set(["say", "says", "said", "saying"]);
 
-/** What trails off before a correction (", uh", " no"), dropped with it. */
-const TRAILING_FILLERS = /(?:[\s,:;—–-]+|\b(?:uh|um|er|oh|no|wait|sorry|so)\b)+$/i;
+/**
+ * What trails off before a correction (", uh", " no"), dropped with it. One mark at a time:
+ * a `+` inside the repeat takes exponential time on a long run of dashes.
+ */
+const TRAILING_FILLERS = /(?:[\s,:;—–-]|\b(?:uh|um|er|oh|no|wait|sorry|so)\b)+$/i;
 
 const UNITS = new Set([
   "tab",
