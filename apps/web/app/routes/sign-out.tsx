@@ -15,7 +15,7 @@ import { syncUserId } from "~/lib/sync";
 
 /**
  * Whose sign-out it is: the user the page that posted it names, else whose
- * copy this tab has open (the account menu). A page outside /app, which says
+ * copy this tab has open. A page outside /app, which says
  * where to go next, shows the cookie's account rather than the tab's: it
  * names that user, and one that doesn't is nobody's in particular (null).
  */
@@ -68,7 +68,8 @@ const signOutOf = async (form: FormData, userId: string | null, hadSession: stri
     }
   }
   // Wipe the device's copy of the care data first: it may be a shared device.
-  // Changes not uploaded yet are lost: the account menu asks first when any wait (B-290).
+  // Changes not uploaded yet are lost: the app's Sign out (`useSignOut`) asks first when any wait (B-290);
+  // the pages outside /app don't count them.
   // The session's id is read first: the wipe forgets it (another tab's too, while this one waited).
   const sessionId = confirmedSessionId() ?? hadSession;
   // Its notifications end here, not in the wipe's forget list: that runs when

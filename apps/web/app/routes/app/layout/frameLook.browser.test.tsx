@@ -7,7 +7,7 @@ import { renderWithDevice } from "../../../../test/device";
 import type { DeviceRoute } from "../../../../test/device";
 import { TEST_GROUP, TEST_RECIPIENT, TEST_USER, fx } from "../../../../test/fixtures";
 import { PROBE } from "../../../../test/probe";
-import { signOutWarning } from "./useSignOut";
+import { signOutWarning } from "~/components/shell";
 import { APP_HEADER } from "~/lib/app-shell/appHeader";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { entries } from "@caretook/data/i18n";
