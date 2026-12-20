@@ -3,6 +3,7 @@ import { page, userEvent } from "vitest/browser";
 import * as settingsLayout from "~/routes/app/groups/settings/layout/route";
 import * as members from "~/routes/app/groups/settings/members/route";
 import { TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
+import { refusal } from "../../../../../test/api";
 import { getByCss } from "../../../../../test/locators";
 import { requiredLabels, saysOptional } from "../../../../../test/required";
 import {
@@ -17,7 +18,7 @@ import {
 } from "./profileWorld";
 
 // The emergency list: the card for each role,
-// the owner's sheet (members who share a phone, outside contacts, moves by
+// the owner's sheet (members with a phone, outside contacts, moves by
 // keyboard, the primary contact, one save of three calls), a member who
 // stopped sharing their phone, and the Members page's badges. The order
 // rules are unit-tested (lib/profiles/emergencyList.test.ts); what the server
@@ -37,6 +38,11 @@ const draft = () =>
     li.dataset.kind === "member"
       ? li.querySelector("p")?.textContent?.trim()
       : li.querySelector("legend")?.textContent?.trim(),
+  );
+/** The members the sheet says have no phone. */
+const noPhone = () =>
+  [...(form()?.querySelectorAll<HTMLElement>("[data-without-phone]") ?? [])].map(
+    (li) => li.dataset.withoutPhone,
   );
 const button = (label: string) => getByCss(`${FORM} button[aria-label="${label}"]`);
 const focusedName = () =>
@@ -92,13 +98,11 @@ describe("the card", () => {
 });
 
 describe("the owner's sheet", () => {
-  test("the sheet lists everyone sharing a phone and names the member without one; marks required labels; builds the list: a member removed and added back, moved up by keyboard, an outside contact refused then added, a new primary; one save", async () => {
+  test("the sheet lists everyone with a phone and the member without one; marks required labels; builds the list: a member removed and added back, moved up by keyboard, an outside contact refused then added, a new primary; one save", async () => {
     const device = await openProfile({ url: sheetUrl("emergency") });
     await expect.poll(draft).toEqual([ME, SAM.name, "Nora Example"]);
     await expect.poll(() => form()?.querySelector("[data-add-member]")).toBeNull();
-    await expect
-      .poll(() => form()?.querySelector("[data-without-phone]")?.textContent?.trim())
-      .toBe(`${RITA.name} has no phone number in this group, so they can't be added.`);
+    expect(noPhone()).toEqual([RITA.id]);
     expect(requiredLabels(form())).toEqual(["Name", "Phone"]);
     expect(saysOptional(form())).toBe(false);
 
@@ -168,6 +172,59 @@ describe("the owner's sheet", () => {
     expect(device.calls.of("careGroup.setPrimaryContact")).toEqual([
       { groupId: TEST_GROUP.id, userId: SAM.id },
     ]);
+  });
+
+  test("a number added for a member without one lets them be added, and the order in hand stays", async () => {
+    const device = await openProfile({ url: sheetUrl("emergency") });
+    await expect.poll(draft).toEqual([ME, SAM.name, "Nora Example"]);
+    await userEvent.click(button(`Move ${SAM.name} up`));
+    await expect.poll(draft).toEqual([SAM.name, ME, "Nora Example"]);
+
+    await userEvent.click(button(`Add a phone number for ${RITA.name}`));
+    const fields = page.getByRole("group", { name: `Add a phone number for ${RITA.name}` });
+    const number = fields.getByRole("textbox", { name: "Phone 1 number" });
+    // Enter saves the number, not the sheet.
+    await userEvent.click(number);
+    await userEvent.keyboard("{Enter}");
+    await expect.element(number).toHaveAttribute("aria-invalid", "true");
+    await userEvent.fill(fields.getByRole("combobox", { name: "Phone 1 label" }), "Mobile");
+    await userEvent.fill(number, "(555) 010-7003");
+    await userEvent.keyboard("{Enter}");
+    await expect.poll(noPhone).toEqual([]);
+    expect(device.calls.calls).toEqual([
+      {
+        path: "careGroup.updateMemberDetails",
+        input: {
+          groupId: TEST_GROUP.id,
+          userId: RITA.id,
+          phones: [{ label: "Mobile", number: "(555) 010-7003" }],
+        },
+      },
+    ]);
+    expect(draft()).toEqual([SAM.name, ME, "Nora Example"]);
+    await expect.poll(() => document.activeElement?.hasAttribute("data-add-member")).toBe(true);
+    await userEvent.keyboard("{Enter}");
+    await expect.poll(draft).toEqual([SAM.name, ME, "Nora Example", RITA.name]);
+    await userEvent.click(page.getByRole("button", { name: "Save", exact: true }));
+    await expect.poll(device.location).toBe(`/app/groups/${TEST_GROUP.id}/profile`);
+    await expect.poll(emergencyNames).toEqual([SAM.name, `${ME}*`, "Nora Example", RITA.name]);
+  });
+
+  test("a number that can't be saved says so beside the fields, with what was typed and the order kept", async () => {
+    await openProfile({
+      url: sheetUrl("emergency"),
+      api: { "careGroup.updateMemberDetails": () => refusal("memberSharingService:notAllowed") },
+    });
+    await userEvent.click(button(`Move ${SAM.name} up`));
+    await userEvent.click(button(`Add a phone number for ${RITA.name}`));
+    const fields = page.getByRole("group", { name: `Add a phone number for ${RITA.name}` });
+    const number = fields.getByRole("textbox", { name: "Phone 1 number" });
+    await userEvent.fill(number, "(555) 010-7003");
+    await userEvent.click(fields.getByRole("button", { name: "Save number" }));
+    await expect.element(fields.getByRole("alert")).toBeVisible();
+    await expect.element(number).toHaveValue("(555) 010-7003");
+    expect(draft()).toEqual([SAM.name, ME, "Nora Example"]);
+    expect(noPhone()).toEqual([RITA.id]);
   });
 
   test("with no one on the list, an outside contact off it can be added to it and saved", async () => {

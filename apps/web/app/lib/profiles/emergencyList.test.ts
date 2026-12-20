@@ -16,7 +16,6 @@ import {
   moveEntry,
   movedText,
   parseEmergencySave,
-  withoutPhoneText,
 } from "./emergencyList";
 import { emergencyMatches } from "./emergencyMatches";
 
@@ -113,12 +112,7 @@ describe("the sheet's draft", () => {
   it("offers only members with a phone who aren't listed, and names the others", () => {
     const draft = initialDraft(members, [rosa]);
     expect(addableMembers(members, draft).map((m) => m.userId)).toEqual(["b"]);
-    expect(membersWithoutPhone(members)).toEqual(["Cy"]);
-    expect(withoutPhoneText(["Cy"])).toBe("Cy has no phone number in this group, so they can't be added.");
-    expect(withoutPhoneText(["Cy", "Di", "Ed"])).toBe(
-      "Cy, Di and Ed have no phone number in this group, so they can't be added.",
-    );
-    expect(withoutPhoneText([])).toBeNull();
+    expect(membersWithoutPhone(members).map((m) => m.name)).toEqual(["Cy"]);
   });
 
   it("saves the order, the outside contacts, and a primary only while they're listed", () => {
@@ -145,21 +139,8 @@ describe("the sheet's draft", () => {
   });
 });
 
-// None, one, two and four names, the dropped note, the badges and the moves are in careText.test.ts.
+// The dropped note, the badges and the moves are in careText.test.ts.
 describe("in both languages", () => {
-  it("names three members who share no phone", () => {
-    expect(withoutPhoneText(["Cy", "Di", "Ed"], SPANISH)).toBe(
-      "Cy, Di y Ed no tienen número de teléfono en este grupo, así que no se les puede agregar.",
-    );
-  });
-
-  it("joins with e before a name that starts with an i sound", () => {
-    const rest = " no tienen número de teléfono en este grupo, así que no se les puede agregar.";
-    expect(withoutPhoneText(["Ana", "Inés"], SPANISH)).toBe(`Ana e Inés${rest}`);
-    expect(withoutPhoneText(["Ana", "Cy", "Inés"], SPANISH)).toBe(`Ana, Cy e Inés${rest}`);
-    expect(withoutPhoneText(["Ana", "Inés"])).toContain("Ana and Inés have no");
-  });
-
   it("names each call and text link, and translates the form's phone labels only", () => {
     const phones = JSON.stringify([
       { label: "Mobile", number: "555 010 1234" },
