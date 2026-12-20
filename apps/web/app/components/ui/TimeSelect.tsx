@@ -103,7 +103,7 @@ export function TimeSelect({
           <select
             aria-label={t("kit.minuteOf", { label })}
             // Its own width, not the field's `w-full`: the hour takes the rest.
-            className={`${control.className.replace(/\bw-full\b/, "w-auto")} flex-none`}
+            className={`${(control.className ?? "").replace(/\bw-full\b/, "w-auto")} flex-none`}
             value={minute || "00"}
             disabled={disabled || !hour}
             onChange={(e) => change(`${hour}:${e.currentTarget.value}`)}
