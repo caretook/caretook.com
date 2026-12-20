@@ -4,6 +4,7 @@ import { render } from "vitest-browser-react";
 import { createRoutesStub, redirect } from "react-router";
 import { signOutWarning } from "~/components/shell/SignOutDialog";
 import { keepReport } from "~/lib/app-shell/waitingReports";
+import { forgetDeviceFiles, wait } from "~/lib/documents/deviceFiles";
 import { closeHandle, open, setTestDatabaseFile } from "~/lib/sync/client";
 import { TEST_GROUP, TEST_RECIPIENT, TEST_USER } from "../../../test/fixtures";
 import { SignOutForm } from "./SignOutForm";
@@ -15,8 +16,9 @@ import { SignOutForm } from "./SignOutForm";
 const OTHER_USER = "6a1f0c2e-7b3d-4e5f-8a9b-0c1d2e3f4a5b";
 const BACK = "/invite/a-token";
 
-beforeEach(() => {
+beforeEach(async () => {
   localStorage.clear();
+  await forgetDeviceFiles();
   setTestDatabaseFile({
     dbFilename: `test-sign-out-form-${crypto.randomUUID()}.sqlite`,
     enableMultiTabs: false,
@@ -99,6 +101,23 @@ describe("Sign out outside /app", () => {
     await leaveCopy(TEST_USER.id);
     localStorage.setItem("caretook:sync-owner", `leaving:${TEST_USER.id}`);
     const posts = await press();
+    await asks(1);
+    expect(posts).toEqual([]);
+  });
+
+  test("with nobody known and no copy, asks about the files a session's end left waiting", async () => {
+    await wait({
+      userId: TEST_USER.id,
+      id: crypto.randomUUID(),
+      groupId: TEST_GROUP.id,
+      mime: "application/pdf",
+      file: new Uint8Array(1),
+      preview: null,
+      fileKey: new Uint8Array(32),
+      target: { kind: "directive" },
+      name: "DNR form",
+    });
+    const posts = await press(null);
     await asks(1);
     expect(posts).toEqual([]);
   });

@@ -10,15 +10,18 @@ import { readItem } from "./storedItem";
  * open, so its file is opened to count, and only when the copy is theirs
  * (someone else's isn't this person's to be asked about). Null for a page that
  * doesn't know who it shows (no answer from the server): the copy's owner, as
- * the sign-out wipes theirs. A copy being wiped for someone else is still its
- * owner's until that's done, as it is to `takeFile` (sync/client.ts). Rejects
- * when something can't be counted.
+ * the sign-out wipes theirs; with no owner either (an ended session leaves
+ * files behind, and reports), all that waits, whoever's, as it wipes that too.
+ * A copy being wiped for someone else is still its owner's until that's done,
+ * as it is to `takeFile` (sync/client.ts). Rejects when something can't be counted.
  */
 export const unsentOnDevice = async (userId: string | null): Promise<number> => {
   // Stored as `leaving:<owner>` (sync/ownCopy.ts) during a wipe, with nothing after it for an unknown one.
   const owner = syncUserId() ?? (readItem(OWNER_KEY)?.replace(/^leaving:/, "") || null);
   const whose = userId ?? owner;
-  if (whose === null) return 0;
-  const [changes, files] = await Promise.all([owner === whose ? countWaiting() : 0, waitingCount(whose)]);
+  const [changes, files] = await Promise.all([
+    owner !== null && owner === whose ? countWaiting() : 0,
+    waitingCount(whose),
+  ]);
   return changes + files + waitingReportCount(whose);
 };
