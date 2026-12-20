@@ -5,6 +5,7 @@ import { page, userEvent } from "vitest/browser";
 import * as booklet from "../booklet/route";
 import { common, profile as profileText } from "@caretook/data/i18n";
 import { recipientDetails, fx, TEST_GROUP } from "../../../../../test/fixtures";
+import { blankPart, dayError, dayPart, postedDay } from "../../../../../test/dayField";
 import { found } from "../../../../../test/found";
 import { getByCss } from "../../../../../test/locators";
 import { textOf } from "~/lib/i18n/text";
@@ -312,7 +313,7 @@ describe("the Basics sheet", () => {
     await expect.element(page.getByRole("dialog", { name: "Edit profile" })).toBeVisible();
     await expect.element(field("name")).toHaveValue(JUNE.name);
     await expect.element(field("preferredName")).toHaveValue(JUNE.preferredName);
-    await expect.element(field("dateOfBirth")).toHaveValue(JUNE.dateOfBirth);
+    await expect.poll(() => postedDay("dateOfBirth")).toBe(JUNE.dateOfBirth);
     await expect.element(getByCss('[role=dialog] [name="codeStatus"][value="dnr"]')).toBeChecked();
     await expect.element(field("bloodType")).toHaveValue("A+");
     await expect.element(field("primaryLanguage")).toHaveValue("English");
@@ -325,7 +326,7 @@ describe("the Basics sheet", () => {
     expect(help.replaceAll("|", "")).not.toBe("");
     const unlabelled = [
       ...document.querySelectorAll<HTMLElement>(
-        "[role=dialog] input:not([type=radio], [type=hidden]), [role=dialog] select, [role=dialog] textarea",
+        "[role=dialog] input:not([type=radio], [type=hidden], [hidden], [aria-hidden] *), [role=dialog] select, [role=dialog] textarea",
       ),
     ].filter((el) => !document.querySelector(`label[for="${el.id}"]`));
     expect(unlabelled).toEqual([]);
@@ -345,30 +346,29 @@ describe("the Basics sheet", () => {
 
   test("a half-typed birthday is asked about, not sent as none: the date says so, takes focus and keeps the typed part; clearing it clears the error; finishing it saves", async () => {
     const device = await openProfile({ url: sheetUrl("basics") });
-    await expect.element(field("dateOfBirth")).toHaveValue(JUNE.dateOfBirth);
-    const birthday = field("dateOfBirth").element() as HTMLInputElement;
+    await expect.poll(() => postedDay("dateOfBirth")).toBe(JUNE.dateOfBirth);
+    const birthdayError = () => dayError("dateOfBirth");
     const save = page.getByRole("button", { name: "Save" });
     // Its month deleted.
-    birthday.focus();
-    await userEvent.keyboard("{Backspace}");
+    await blankPart("dateOfBirth", "month");
     await userEvent.click(save);
-    await expect.poll(() => errorOf(birthday)).toBe(textOf(common)("kit.dayUnfinished"));
-    await expect.element(field("dateOfBirth")).toHaveFocus();
-    expect(birthday.validity.badInput).toBe(true);
+    await expect.poll(() => birthdayError()).toBe(textOf(common)("kit.dayUnfinished"));
+    await expect.poll(() => document.activeElement).toBe(dayPart("dateOfBirth", "month"));
+    expect(dayPart("dateOfBirth", "year")?.dataset.placeholder).toBeUndefined();
     await device.settle();
     expect(device.calls.of("careGroup.updateRecipient")).toEqual([]);
-    // The rest deleted too: the browser sends no input event for it.
-    await userEvent.keyboard("{ArrowRight}{Backspace}{ArrowRight}{Backspace}");
-    await expect.poll(() => errorOf(birthday)).toBeFalsy();
+    // The rest deleted too.
+    await blankPart("dateOfBirth", "day");
+    await blankPart("dateOfBirth", "year");
+    await expect.poll(() => birthdayError()).toBeFalsy();
 
     // Only a month typed, then the day and year.
-    birthday.blur();
-    birthday.focus();
+    (await found(() => dayPart("dateOfBirth", "month"))).focus();
     await userEvent.keyboard("03");
     await userEvent.click(save);
-    await expect.poll(() => errorOf(birthday)).toBe(textOf(common)("kit.dayUnfinished"));
-    await userEvent.keyboard("{ArrowRight}021941");
-    await expect.poll(() => errorOf(birthday)).toBeFalsy();
+    await expect.poll(() => birthdayError()).toBe(textOf(common)("kit.dayUnfinished"));
+    await userEvent.keyboard("021941");
+    await expect.poll(() => birthdayError()).toBeFalsy();
     await userEvent.click(save);
     await expect.poll(device.location).toBe(PROFILE_URL);
     expect(device.calls.of("careGroup.updateRecipient")).toEqual([

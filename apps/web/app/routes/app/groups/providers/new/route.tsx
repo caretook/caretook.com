@@ -8,6 +8,7 @@ import { isPracticeType } from "@caretook/data/schema";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { providerDraftFrom } from "~/lib/assistant/quickEntryDraft";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
+import { saveHeldTags } from "~/lib/tags/saveHeldTags";
 import { useText } from "~/lib/i18n/useText";
 import { sessionContext } from "~/lib/auth/session";
 import { createProvider } from "~/lib/providers/providers.sync";
@@ -38,9 +39,11 @@ export function clientLoader({ request, context }: Route.ClientLoaderArgs) {
 export async function clientAction({ request, context }: Route.ClientActionArgs): Promise<CreateResult> {
   const group = getGroup(context);
   const { db } = context.get(sessionContext);
-  const { input, phoneRows } = providerFromForm(await request.formData());
+  const form = await request.formData();
+  const { input, phoneRows } = providerFromForm(form);
   const result = await createProvider(db, group.id, input);
   if (!result.ok) return { ...result, issues: issuesForRows(result.issues, phoneRows) };
+  await saveHeldTags(db, group.id, "provider", [result.id], form);
   return { ok: true, id: result.id };
 }
 

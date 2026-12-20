@@ -191,7 +191,7 @@ export default function EditMedicationSheet({ loaderData, params }: Route.Compon
         onCancel={() => close()}
       />
       {!gone && <MedicationTags medication={medication} />}
-      <div className="border-base-300 mt-4 border-t pt-4">
+      <div className="mt-3">
         <MedicationStatusActions
           medication={medication}
           recipientTimeZone={loaderData.recipientTimeZone}

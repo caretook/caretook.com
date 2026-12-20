@@ -10,7 +10,7 @@ import { useFittingColumns } from "./useFittingColumns";
 import { useMessageText } from "~/lib/i18n/errorText";
 
 /**
- * One option as a box (`grid`, `scale`): the label is the box, the radio covers
+ * One option as a box (`grid`, `list`, `scale`): the label is the box, the radio covers
  * it unseen (so a tap lands on the radio itself), and its text wraps rather
  * than truncates.
  */
@@ -24,6 +24,11 @@ const OPTION = {
   grid: {
     md: `${buttonClass({ size: "sm" })} min-h-10 ${GRID_OPTION}`,
     lg: `${buttonClass({ size: "lg" })} min-h-14 ${GRID_OPTION}`,
+  },
+  // The gap clears a medication icon's type pill, which hangs past its circle.
+  list: {
+    md: `${buttonClass()} min-h-11 w-full gap-3 ${GRID_OPTION}`,
+    lg: `${buttonClass({ size: "lg" })} min-h-14 w-full gap-4 ${GRID_OPTION}`,
   },
   scale: {
     md: `${buttonClass()} min-h-11 px-1 ${BOX_OPTION}`,
@@ -41,6 +46,8 @@ const OPTION = {
 
 const FIVE = "grid grid-cols-5 gap-2";
 
+const LIST = "grid grid-cols-1 gap-2";
+
 const SEVEN = "grid grid-cols-7 gap-1.5";
 
 /** Six columns, four on a screen under 360px. */
@@ -53,6 +60,7 @@ const GROUP = {
     // A word too long for even the whole width breaks (`useFittingColumns` gives it that width first).
     lg: "grid grid-cols-2 gap-2 data-[columns='1']:grid-cols-1 data-[columns='1']:wrap-anywhere",
   },
+  list: { md: LIST, lg: LIST },
   scale: { md: SCALE, lg: SCALE },
   five: { md: FIVE, lg: FIVE },
   seven: { md: SEVEN, lg: SEVEN },
@@ -83,13 +91,15 @@ type Props<T extends string> = {
   className?: string;
   /**
    * `row` (the default): joined buttons in a wrapping row, for a few short
-   * options. `grid`: two equal columns of plain text boxes, for a longer list
-   * (the care period types). `scale`: a run of numbers, each a tappable box
+   * options. `grid`: two equal columns of boxes, for a longer list (the care
+   * period and provider types). `list`: one box a row, full width, at least
+   * 44px high (56 at `lg`), for names of any length (Log a dose's
+   * medications). `scale`: a run of numbers, each a tappable box
    * at least 44px high, six to a row (four on a very narrow phone). `five`:
    * one row of five equal boxes, their text centred, at least 44px high.
    * `seven`: the same, seven of them, closer together.
    */
-  layout?: "row" | "grid" | "scale" | "five" | "seven";
+  layout?: "row" | "grid" | "list" | "scale" | "five" | "seven";
   /** A `scale`'s: shown in the grid's empty last cell, after the group (not one of its options). */
   trailing?: ReactNode;
   /**
@@ -112,7 +122,7 @@ type Props<T extends string> = {
 
 /**
  * A row of joined buttons that pick one of a few options (or, with `layout`
- * `grid`, two equal columns of them, `scale`, rows of numbers, or `five` or
+ * `grid`, two equal columns of them, `list`, one a row, `scale`, rows of numbers, or `five` or
  * `seven`, one row of that many boxes): native radios
  * (`name`, one per option, named by its label) in a `radiogroup`, so the
  * choice posts with its form and arrow keys move it. A `help` line under the
@@ -181,6 +191,12 @@ export function ChoiceGroup<T extends string>(props: Props<T>) {
         return boxed ? (
           <label key={option.value} className={OPTION[layout][size]}>
             {radio}
+            {/* On the card's own colour, so a tinted icon reads on the chosen option's fill too. */}
+            {option.icon && (
+              <span aria-hidden="true" className="bg-base-100 flex shrink-0 rounded-full">
+                {option.icon}
+              </span>
+            )}
             <span aria-hidden="true" data-choice-text="" className="min-w-0">
               {option.short ?? option.label}
             </span>

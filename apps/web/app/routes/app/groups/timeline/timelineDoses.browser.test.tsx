@@ -4,7 +4,8 @@ import type { Fixture } from "../../../../../test/fixtures";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { renderWithDevice } from "../../../../../test/device";
-import { allergy, at, fx, medicationPass, TEST_GROUP } from "../../../../../test/fixtures";
+import { holdTags, storedTags } from "../../../../../test/heldTags";
+import { allergy, at, fx, medicationPass, tag, TEST_GROUP } from "../../../../../test/fixtures";
 import { medicationChangeId } from "@caretook/data/schema";
 import { clearAddedNotice } from "~/lib/medications/addedNotice";
 import { allergyWarning } from "~/lib/medications/allergies";
@@ -545,6 +546,71 @@ describe("the Dose sheet on a fixed clock", () => {
   });
 });
 
+describe("a new dose's tags", () => {
+  const URGENT = tag("Urgent");
+  const BEDTIME = medicationPass({
+    name: "Bedtime aids",
+    time: "09:00",
+    timing: JSON.stringify({ type: "asNeeded" }),
+    sortOrder: 2,
+  });
+  const aid = (name: string) =>
+    fx.medication({
+      name,
+      dose: "1 tablet",
+      schedule: { type: "scheduled", slots: [{ passId: BEDTIME.id }] },
+    });
+
+  test("go on the dose", async () => {
+    const device = await open({
+      url: `${TIMELINE_URL}/new/dose`,
+      empty: true,
+      fixtures: [URGENT, fx.medication({ name: "Melatonin", schedule: { type: "asNeeded" } })],
+    });
+    await expect.poll(() => SHEET()?.querySelector('button[type="submit"]')).toBeTruthy();
+    await holdTags({ picked: ["Urgent"] });
+    await userEvent.click(SUBMIT());
+    await expect.poll(SHEET).toBeNull();
+    const [dose] = await doses(device);
+    await expect.poll(() => storedTags(device, "entry_id")).toEqual([`${dose!.id}: Urgent`]);
+  });
+
+  test("go on every dose of an as-needed Med time", async () => {
+    const device = await open({
+      url: `${TIMELINE_URL}/new/dose?pass=${BEDTIME.id}`,
+      empty: true,
+      fixtures: [URGENT, BEDTIME, aid("Melatonin"), aid("Fictional balm")],
+    });
+    await expect.poll(() => SHEET()?.querySelector('button[type="submit"]')).toBeTruthy();
+    await holdTags({ picked: ["Urgent"] });
+    await userEvent.click(SUBMIT());
+    await expect.poll(SHEET).toBeNull();
+    const ids = (await doses(device)).map((d) => d.id);
+    expect(ids).toHaveLength(2);
+    await expect
+      .poll(async () => (await storedTags(device, "entry_id")).sort())
+      .toEqual(ids.map((id) => `${id}: Urgent`).sort());
+  });
+
+  test("go on a new medication's dose, not on the medication", async () => {
+    const device = await open({
+      url: `${TIMELINE_URL}/new/dose`,
+      empty: true,
+      fixtures: [RECIPIENT, URGENT],
+    });
+    await userEvent.fill(
+      await found(() => SHEET()?.querySelector<HTMLInputElement>('input[name="name"]')),
+      "Ibuprofen",
+    );
+    await holdTags({ picked: ["Urgent"] });
+    await userEvent.click(SUBMIT());
+    await expect.poll(SHEET).toBeNull();
+    const [dose] = await doses(device);
+    await expect.poll(() => storedTags(device, "entry_id")).toEqual([`${dose!.id}: Urgent`]);
+    expect(await device.query("SELECT id FROM record_tag WHERE medication_id IS NOT NULL")).toEqual([]);
+  });
+});
+
 describe("the Dose sheet's + New medication", () => {
   const NEW = "new";
   const NAME = () => SHEET()!.querySelector<HTMLInputElement>('input[name="name"]');
@@ -576,6 +642,9 @@ describe("the Dose sheet's + New medication", () => {
     await openDoseSheet();
     const choices = [...SHEET()!.querySelectorAll('input[name="medicationId"]')];
     expect(choices.at(-1)?.getAttribute("aria-label")).toBe("+ New medication");
+    // One option a row, however short its name.
+    const tops = choices.map((c) => c.closest("label")!.getBoundingClientRect().top);
+    expect(tops).toEqual([...new Set(tops)].sort((a, b) => a - b));
     expect(NAME()).toBeNull();
     await userEvent.click(await found(() => radio("medicationId", "+ New medication")));
     await expect.poll(NAME).toBeTruthy();

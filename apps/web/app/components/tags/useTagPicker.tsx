@@ -1,7 +1,7 @@
-import type { TagPickerTarget } from "./TagPickerSheet";
+import type { TagPickerTarget } from "./RecordTagPickerSheet";
 
 import { useState } from "react";
-import { TagPickerSheet } from "./TagPickerSheet";
+import { RecordTagPickerSheet } from "./RecordTagPickerSheet";
 
 /**
  * "Tags" from a screen's ⋯ menus: `ask` opens the picker sheet for a
@@ -12,7 +12,7 @@ export function useTagPicker() {
   return {
     ask: (record: TagPickerTarget) => setAsking(record),
     sheet: asking && (
-      <TagPickerSheet
+      <RecordTagPickerSheet
         key={`${asking.target}:${asking.recordIds.join(",")}`}
         {...asking}
         onClose={() => setAsking(null)}

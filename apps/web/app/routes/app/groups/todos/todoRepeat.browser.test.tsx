@@ -7,6 +7,7 @@ import * as editSheet from "./edit/route";
 import * as newSheet from "./new/route";
 import * as todosRoute from "./route";
 import * as todoPage from "../todo/route";
+import { clearDay, typeDay } from "../../../../../test/dayField";
 import { renderWithDevice } from "../../../../../test/device";
 import { shortHold } from "../../../../../test/holdTimers";
 import { LEAVE_MS, TICK_HOLD_MS } from "~/lib/core/useHold";
@@ -116,7 +117,7 @@ describe("the form's Repeat", () => {
     await expect.element(repeat).toBeDisabled();
     await expect.element(repeat).toHaveAttribute("aria-describedby");
 
-    await userEvent.fill(dialog.getByLabelText("Due", { exact: true }), monday);
+    await typeDay("dueOn", monday);
     await expect.element(repeat).toBeEnabled();
     await expect.element(repeat).not.toHaveAttribute("aria-describedby");
     await userEvent.click(repeat);
@@ -130,9 +131,9 @@ describe("the form's Repeat", () => {
       .toBeInTheDocument();
 
     // Clearing the day clears the repeat; setting it again starts from none.
-    await userEvent.clear(dialog.getByLabelText("Due", { exact: true }));
+    await clearDay("dueOn");
     await expect.element(dialog.getByRole("button", { name: "Repeat: Doesn't repeat" })).toBeDisabled();
-    await userEvent.fill(dialog.getByLabelText("Due", { exact: true }), monday);
+    await typeDay("dueOn", monday);
     await userEvent.click(dialog.getByRole("button", { name: "Repeat: Doesn't repeat" }));
     await userEvent.selectOptions(sheet.getByRole("combobox", { name: "Repeat" }), "weekly");
     await userEvent.click(sheet.getByRole("button", { name: "Done" }));

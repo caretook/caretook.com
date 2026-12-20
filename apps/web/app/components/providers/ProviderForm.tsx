@@ -8,6 +8,7 @@ import { common, labelWords, providerParts, providerShell } from "@caretook/data
 import { providerType } from "@caretook/data/labels/providers";
 import { PROVIDER_LIMITS } from "@caretook/data/schema";
 import { PhoneFields } from "~/components/contact";
+import { HeldTags } from "~/components/tags";
 import {
   Button,
   CheckField,
@@ -24,6 +25,7 @@ import { useWords } from "~/lib/i18n/useWords";
 import { PHONE_LABELS } from "~/lib/providers/contactActions";
 import { specialtySuggestions } from "~/lib/providers/specialties";
 import { FIELD, hasPractice, PROVIDER_TYPE_CHOICES } from "~/lib/providers/providerFormData";
+import { ProviderTypeIcon } from "./ProviderTypeIcon";
 
 const issueFor = (issues: FieldIssue[], path: string) => issues.find((i) => i.path === path)?.message;
 
@@ -123,7 +125,9 @@ export function ProviderForm({
                   options={PROVIDER_TYPE_CHOICES.map((value) => ({
                     value,
                     label: labelWords({ providerType }, value, words),
+                    icon: <ProviderTypeIcon decorative type={value} className="size-6" />,
                   }))}
+                  layout="grid"
                   value={type}
                   onChange={setType}
                   error={issueFor(issues, "type")}
@@ -265,6 +269,8 @@ export function ProviderForm({
           },
         ]}
       />
+
+      {!provider && <HeldTags target="provider" />}
 
       {general && <Message tone="error">{general}</Message>}
 

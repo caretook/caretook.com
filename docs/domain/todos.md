@@ -50,12 +50,12 @@
 ## Screens
 
 - **The Todos tab** (`routes/app/groups/todos/`, the Planner's): no Add. Filters: Assigned to (`?who=`), Tag, Subtasks; Overdue, Today, by day, No date; Done, 20 trees a page; each a box (`LIST_BOX`).
-- **Sheets:** `todos/new`, `:todoId/edit` (`TodoForm`; `TodoLinkFields`: `LinkToBox`, chips; posts `providerId`, `medicationId`, `entryIds`; edit: `addEntryIds`/`removeEntryIds`, the assignee if changed). Close to their opener (`TODO_SHEET_STATE`; Planner Add: `PLANNER_TODO_STATE`). `todos/new` prefills from `TODO_PREFILL_PARAMS` or quick entry's state.
+- **Sheets:** `todos/new`, `:todoId/edit` (`TodoForm`; `TodoLinkFields`: `LinkToBox`, chips; posts `providerId`, `medicationId`, `entryIds`; new: `HeldTags`; edit: `addEntryIds`/`removeEntryIds`, the assignee if changed). Close to their opener (`TODO_SHEET_STATE`; Planner Add: `PLANNER_TODO_STATE`). `todos/new` prefills from `TODO_PREFILL_PARAMS` or quick entry's state.
 - **One row, one menu:** `TodoRow` (Todos and Upcoming: its `list` look, plain chips) with writers' `TodoMenu` ⋯ (Add step: `TodoQuickAdd` last; Edit, Manage tags, a step's Move up/down (`useStepMoves`), Reopen once done, Delete; not on the page: Add subtask). Assignee: `TodoAssignee`. **Trees:** `todoGuides.ts` lines; a step's claim under its text; context ticks greyed.
 - **The todo page** (`routes/app/groups/todo/`), banded: `TodoHeader` (`TodoMenu`), Details (`TodoCompletion`), Steps, Notes (`useTodoNotes`), Linked to (`LinkToBox`, Remove; deleted: `RemovedLinkRow`); missing, deleted: 404. Back: opener (`todoOrigin.ts`).
 - **Claim** (`TodoClaim`) where a row ticks and on the page: "I'll take it", my chip with ×; `fill` (page, steps, entry Todos; no lists): writers' (not easy) `FillNeed`, `TodoFillPicker` on tap. `useClaimMoves`: focus, Undo; filtered out: `focusNearTodo`/`focusNearRow`; refusals toast.
 - **The tick** (`TodoTick`, `useTodoTick`, `TickBox`): the logo draws, then a done top's steps; lists hold, fold (`useTickHold`; an entry's into Done); reopen leaves its toast (just ticked: Undo). **Easy roles:** the Planner (read-only), a todo's page (no edit or delete); tick their own, claim open ones.
-- **Link to box** (`LinkToBox`; `linkSearch.sync.ts`, pure `linkOptions.ts`): the device search index (`compareHits`), linked ones out; no type chips, a typed type word narrows. Empty or one: `linkSuggestions`. `LinkedTodos` (provider, medication), an entry's Todos: `TodoTree` (`useLinkedTodos`); a step of an unlinked parent is a top row, "Part of".
+- **Link to box** (`LinkToBox`; `linkSearch.sync.ts`, pure `linkOptions.ts`): the device search index (`compareHits`), linked ones out; a typed type word narrows. Empty or one: `linkSuggestions`. `LinkedTodos` (provider, medication), an entry's Todos: `TodoTree` (`useLinkedTodos`); a step of an unlinked parent is a top row, "Part of".
 - **An entry's Todos**: open, done trees (newest 20); add, link, Remove.
 
 ## Seeds and checks

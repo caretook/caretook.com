@@ -204,12 +204,12 @@ describe("medication spanish", () => {
         "Lo suspendió quien lo recetó",
         "Otro motivo",
       ]);
-      await expect.element(page.getByLabelText(/Se suspendió el/)).toBeVisible();
+      await expect.element(page.getByRole("group", { name: /Se suspendió el/ })).toBeVisible();
       await userEvent.keyboard("{Escape}");
       await waitUntil(() => !OPEN_DIALOG(), "the dialog to close");
 
       await openAction("Marcar como completado");
-      await expect.element(page.getByLabelText(/Se terminó el/)).toBeVisible();
+      await expect.element(page.getByRole("group", { name: /Se terminó el/ })).toBeVisible();
       expect(OPEN_DIALOG()?.textContent).not.toMatch(/suspend/i);
     });
   });

@@ -4,14 +4,15 @@ import { QuickTags } from "~/components/tags";
 import { medicationTitle } from "@caretook/data/schema";
 
 /**
- * The edit sheet's tags (`QuickTags`): the medication's chips, live,
+ * The edit sheet's Tags row (`QuickTags`): the medication's chips, live,
  * with an × each and Add tag for whoever may tag it (`canTagRecord`). Each
  * tap is its own local write, never part of the form's Save.
  */
 export function MedicationTags({ medication }: { medication: LocalMedication }) {
   return (
-    <div className="border-base-300 mt-4 border-t pt-4" data-medication-tags="">
+    <div className="mt-4" data-medication-tags="">
       <QuickTags
+        look="row"
         target="medication"
         recordId={medication.id}
         label={medicationTitle(medication)}

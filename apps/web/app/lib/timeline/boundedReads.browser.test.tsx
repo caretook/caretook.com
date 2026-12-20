@@ -21,7 +21,7 @@ const EVERY_READING = `SELECT e.id AS entry_id, e.occurred_at, r.value AS readin
   FROM timeline_entry e, json_each(e.details, '$.readings') r
   WHERE e.group_id = ? AND e.kind = 'vital' AND e.deleted_at IS NULL
   ORDER BY e.occurred_at DESC, e.id DESC`;
-const DOSES_PER_MEDICATION = `SELECT m.id, m.name, m.strength, m.dose,
+const DOSES_PER_MEDICATION = `SELECT m.id, m.name, m.strength, m.dose, m.type,
     (SELECT MAX(e.occurred_at) FROM timeline_entry e
       WHERE e.group_id = m.group_id AND e.kind = 'dose' AND e.deleted_at IS NULL
         AND json_extract(e.details, '$.status') = 'given'

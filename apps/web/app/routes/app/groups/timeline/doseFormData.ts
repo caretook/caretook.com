@@ -5,6 +5,7 @@ import type {
   DueDoses,
   DuePass,
   GivenAllWrite,
+  MedicationType,
   PassLike,
   PassTiming,
   PlannedDose,
@@ -127,6 +128,8 @@ export type DoseOption = {
   slotAt: string | null;
   /** What's given: the slot's amount, else the medication's dose. */
   dose: string | null;
+  /** The medication's type, for its icon; null for an untyped one and for what isn't one medication. */
+  type: MedicationType | null;
 };
 
 /** "+ New medication", always last: with no current medications, the only choice. */
@@ -139,6 +142,7 @@ const newMedicationChoice = (words: Words): DoseOption => ({
   slotAt: null,
   // The quick add's typed dose stands in for it (`DoseForm`).
   dose: null,
+  type: null,
 });
 
 /** A choice's value. An interval slot's has its moment too, so two at one clock time are two choices. */
@@ -199,6 +203,7 @@ const asNeededOption = (round: AsNeededRound, words: Words): DoseOption => ({
   passId: round.passId,
   slotAt: null,
   dose: null,
+  type: null,
 });
 
 /**
@@ -295,6 +300,7 @@ export function doseSheetOptions(
       passId: slot.passId ?? null,
       slotAt: slot.slotAt ?? null,
       dose: slot.amount !== undefined ? slot.amount : choice.dose,
+      type: choice.type,
     });
   };
   const addSlot = (slot: DoseSlot) =>
@@ -327,6 +333,7 @@ export function doseSheetOptions(
       passId: null,
       slotAt: null,
       dose: c.dose,
+      type: c.type,
     })),
     newMedicationChoice(words),
   ];

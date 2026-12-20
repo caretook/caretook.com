@@ -14,6 +14,7 @@ import {
   TEST_RECIPIENT,
   TEST_USER,
 } from "../../../../../test/fixtures";
+import { heldChips, holdTags, storedTags } from "../../../../../test/heldTags";
 import { found } from "../../../../../test/found";
 import { getByCss } from "../../../../../test/locators";
 import * as profileAllergies from "../profile/allergies/route";
@@ -166,10 +167,14 @@ describe("the whole flow", () => {
       await found(() => form("data-provider-form")?.querySelector<HTMLInputElement>('[value="clinician"]')),
     );
     await userEvent.fill(page.getByRole("textbox", { name: "Name" }), "Dr. Imani Castellanos");
+    await holdTags({ added: ["Cardiology team"] });
     await userEvent.click(page.getByRole("button", { name: "Add provider" }));
     await expect.poll(addedList).not.toBeNull();
     await expect.element(page.getByRole("link", { name: "Dr. Imani Castellanos" })).toBeVisible();
     await expect.element(page.getByRole("textbox", { name: "Name" })).toHaveValue("");
+    // Its tags were saved with it; the fresh form holds none.
+    await expect.poll(() => addedList()?.textContent).toContain("Cardiology team");
+    expect(heldChips()).toEqual([]);
     expect(providerTypes()).toEqual(startsOnPractice);
     const providerRows = await device.query<{ name: string; type: string }>(
       "SELECT name, type FROM provider WHERE group_id = ?",
@@ -234,6 +239,7 @@ describe("the whole flow", () => {
     await userEvent.click(await found(pickerInput("[data-conditions-picker]")));
     await userEvent.click(await found(() => option("Long COVID")));
     await userEvent.keyboard("{Escape}");
+    await holdTags({ picked: ["Cardiology team"] });
     await userEvent.click(page.getByRole("button", { name: "Add medication" }));
     await expect.poll(() => stepDone("medications")).toBe(true);
     await expect.element(page.getByRole("link", { name: "Sertraline" })).toBeVisible();
@@ -247,6 +253,9 @@ describe("the whole flow", () => {
       form: string | null;
       refills_left: number | null;
     }>("SELECT prescriber_id, pharmacy_id, form, refills_left FROM medication WHERE name = 'Sertraline'");
+    await expect
+      .poll(async () => (await storedTags(device, "medication_id")).filter((l) => !l.startsWith("null")))
+      .toEqual([expect.stringMatching(/: Cardiology team$/)]);
     expect(med).toMatchObject({ pharmacy_id: null, form: null, refills_left: null });
     expect(
       await device.query(

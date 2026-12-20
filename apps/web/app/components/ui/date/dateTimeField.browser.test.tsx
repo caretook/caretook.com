@@ -5,7 +5,7 @@ import { renderInRouter } from "../../../../test/device";
 import { localTimeZone } from "../../../lib/core/format";
 import { applyLanguage } from "../../../lib/i18n/language";
 import { textOf } from "../../../lib/i18n/text";
-import { unfinishedDay } from "../DayField";
+import { unfinishedDay } from "../unfinishedDay";
 import { DateTimeField } from "./index";
 
 /** A zone that isn't this device's. */

@@ -375,6 +375,36 @@ describe.each(LAYOUTS)("at $width, $theme", ({ width, theme }) => {
     await expect.element(input).toHaveAccessibleDescription("Say it in a few words. Name the symptom");
   });
 
+  test("ChoiceGroup with icons: each option is found by its label alone; a list is one full-width row each, and arrows move the choice", async () => {
+    const options = ["Metformin 500 mg", "Insulin glargine"].map((label) => ({
+      value: label,
+      label,
+      icon: <span>Pill</span>,
+    }));
+    await renderInRouter(
+      <ChoiceGroup
+        name="medication"
+        label="Medication"
+        layout="list"
+        options={options}
+        defaultValue="Metformin 500 mg"
+      />,
+      { width, theme },
+    );
+    await expect.element(page.getByRole("radio", { name: "Metformin 500 mg", exact: true })).toBeChecked();
+    const group = page.getByRole("radiogroup", { name: "Medication" }).element().getBoundingClientRect();
+    const rows = [...document.querySelectorAll('[role="radiogroup"] label')].map((el) =>
+      el.getBoundingClientRect(),
+    );
+    for (const row of rows) {
+      expect(row.width).toBeCloseTo(group.width, 0);
+      expect(row.height).toBeGreaterThanOrEqual(44);
+    }
+    await userEvent.click(page.getByRole("radio", { name: "Metformin 500 mg", exact: true }));
+    await userEvent.keyboard("{ArrowDown}");
+    await expect.element(page.getByRole("radio", { name: "Insulin glargine", exact: true })).toBeChecked();
+  });
+
   test("ChoiceGroup, ChipGroup and IconButton: a named radiogroup moves by arrows; chips are a nav with aria-current or a list of toggles; an icon button is named, pressed or a link", async () => {
     const onChange = vi.fn();
     const onPick = vi.fn();
