@@ -18,16 +18,19 @@ const isHeldTag = (value: unknown): value is HeldTag =>
   value !== null &&
   (("id" in value && typeof value.id === "string") || ("name" in value && typeof value.name === "string"));
 
-/** The posted tags; text that isn't a list of them reads as none. */
+/** The posted tags; text that isn't a list of them reads as none, and is logged. */
 export const heldTagsFromForm = (form: FormData): HeldTag[] => {
   const text = form.get(HELD_TAGS_FIELD);
   if (typeof text !== "string" || !text) return [];
   try {
     const parsed: unknown = JSON.parse(text);
-    return Array.isArray(parsed) && parsed.every(isHeldTag) ? parsed : [];
+    if (Array.isArray(parsed) && parsed.every(isHeldTag)) return parsed;
+    console.error("Held tags: the posted field isn't a list of tags");
   } catch {
-    return [];
+    // Not the parser's error: it quotes the field, whose names are the group's.
+    console.error("Held tags: the posted field isn't JSON");
   }
+  return [];
 };
 
 type Known = { id: string; name: string; name_key: string; color: string | null };
