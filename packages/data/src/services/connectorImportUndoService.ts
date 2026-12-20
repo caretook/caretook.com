@@ -30,8 +30,8 @@ import * as timelineEntryService from "./timelineEntryService";
 import * as todoService from "./todoService";
 
 // The undo of one import (connector_import): what it added is deleted for the
-// whole group, each record through its kind's own service as a single delete
-// is, all in one transaction. A record changed since, or that a live one
+// whole group, each kind's records at once through its own service
+// (`removeMany`), all in one transaction. A record changed since, or that a live one
 // needs, stays (connectorImportUseModel), so nobody's later work is lost. A
 // delete wipes the content, so an undo has no undo; it forgets the records'
 // keys instead, and the same import can add them again.
@@ -68,33 +68,44 @@ export type UndoableImport = {
 };
 
 type TxContext = ServiceContext & { tx: Tx };
-/** Outside contacts live in one list of the recipient's details, so they go together, not one by one. */
-type RemovedSingly = Exclude<ConnectorImportKind, "outsideContact">;
+/** Outside contacts live in one list of the recipient's details, so a save of that list removes them. */
+type RemovedByKind = Exclude<ConnectorImportKind, "outsideContact">;
 
-const REMOVE: Record<RemovedSingly, (ctx: TxContext, id: string) => Promise<unknown>> = {
-  note: timelineEntryService.remove,
-  event: timelineEntryService.remove,
-  nutrition: timelineEntryService.remove,
-  labResults: timelineEntryService.remove,
-  vitals: timelineEntryService.remove,
-  symptom: timelineEntryService.remove,
-  dose: timelineEntryService.remove,
-  todo: todoService.remove,
-  allergy: recipientAllergyService.remove,
-  carePeriod: carePeriodService.remove,
-  medication: medicationService.remove,
-  condition: recipientConditionService.remove,
-  medTime: medicationPassService.remove,
-  provider: providerService.remove,
+type RemoveMany = (ctx: TxContext, groupId: string, ids: readonly string[]) => Promise<unknown>;
+
+/** Med times go one by one: each delete rewrites schedules, and a group has few (MEDICATION_PASS_LIMITS). */
+const removeMedTimes: RemoveMany = async (ctx, _groupId, ids) => {
+  for (const id of ids) {
+    const removed = await medicationPassService.remove(ctx, id);
+    if (isError(removed)) return removed;
+  }
+  return null;
+};
+
+const REMOVE: Record<RemovedByKind, RemoveMany> = {
+  note: timelineEntryService.removeMany,
+  event: timelineEntryService.removeMany,
+  nutrition: timelineEntryService.removeMany,
+  labResults: timelineEntryService.removeMany,
+  vitals: timelineEntryService.removeMany,
+  symptom: timelineEntryService.removeMany,
+  dose: timelineEntryService.removeMany,
+  todo: todoService.removeMany,
+  allergy: recipientAllergyService.removeMany,
+  carePeriod: carePeriodService.removeMany,
+  medication: medicationService.removeMany,
+  condition: recipientConditionService.removeMany,
+  medTime: removeMedTimes,
+  provider: providerService.removeMany,
 };
 
 /** The kinds other records name, each after every kind that names it. */
-const NAMED: readonly RemovedSingly[] = ["event", "medication", "condition", "medTime", "provider"];
+const NAMED: readonly RemovedByKind[] = ["event", "medication", "condition", "medTime", "provider"];
 /** The order records go in: what names others first (todos before entries, which they can name too). */
-const REMOVE_ORDER: readonly RemovedSingly[] = [
+const REMOVE_ORDER: readonly RemovedByKind[] = [
   "todo",
   ...CONNECTOR_IMPORT_KINDS.filter(
-    (kind): kind is RemovedSingly =>
+    (kind): kind is RemovedByKind =>
       kind !== "outsideContact" && kind !== "todo" && !NAMED.some((named) => named === kind),
   ),
   ...NAMED,
@@ -200,7 +211,7 @@ const tryUndo = (ctx: ServiceContext, groupId: string, importId: string): Promis
     }
 
     /** Ask about records of one kind, now that what named them is gone, and remove the free ones. */
-    const removeFree = async (kind: RemovedSingly, ids: readonly string[]) => {
+    const removeFree = async (kind: RemovedByKind, ids: readonly string[]) => {
       const uses = await connectorImportUseModel.useOf(groupId, kind, ids, times, tx);
       if (isError(uses)) return uses;
       const freeIds = () => [...uses].filter(([, use]) => use === "free").map(([id]) => id);
@@ -215,14 +226,15 @@ const tryUndo = (ctx: ServiceContext, groupId: string, importId: string): Promis
           const use = changeUses.get(id);
           if (use === "changed" || use === "neededBy") uses.set(recordId, "changed");
         }
-        for (const { id, recordId } of changes) {
-          if (uses.get(recordId) !== "free" || changeUses.get(id) !== "free") continue;
-          const removed = await timelineEntryService.remove(txCtx, id);
-          if (isError(removed)) return removed;
-        }
+        const going = changes.filter(
+          ({ id, recordId }) => uses.get(recordId) === "free" && changeUses.get(id) === "free",
+        );
+        const goingIds = going.map((c) => c.id);
+        const removed = await timelineEntryService.removeMany(txCtx, groupId, goingIds);
+        if (isError(removed)) return removed;
       }
-      for (const id of freeIds()) {
-        const removed = await REMOVE[kind](txCtx, id);
+      if (freeIds().length) {
+        const removed = await REMOVE[kind](txCtx, groupId, freeIds());
         if (isError(removed)) return removed;
       }
       for (const [id, use] of uses) outcomes.set(id, use);

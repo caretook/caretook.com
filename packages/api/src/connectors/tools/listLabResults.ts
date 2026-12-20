@@ -79,6 +79,7 @@ export const listLabResults = defineTool({
         to: args.to,
         cursor,
         limit: ENTRY_PAGE,
+        skipDocumentText: true,
       });
       if (isError(page)) return page;
       for (const entry of page.data) {

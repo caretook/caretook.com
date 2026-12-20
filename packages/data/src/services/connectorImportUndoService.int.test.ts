@@ -3,6 +3,7 @@ import type { ConnectorImportItem, ConnectorImportUndoAnswer, ServiceContext } f
 
 import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
+import pg from "pg";
 import { describe, expect, it, vi } from "vitest";
 import { createUser, createWorld, newYDoc, ok, system, typeParagraph } from "../../test/fixtures";
 import { getDb } from "../db";
@@ -195,7 +196,7 @@ const setup = async () => {
       contacts: sorted(ok(await careRecipientDetailsService.get(ctx, groupId)).outsideContacts),
     };
   };
-  return { ...world, items, todo, contact, importItems, undo, lists };
+  return { ...world, item, items, todo, contact, importItems, undo, lists };
 };
 
 /** Each record's outcome, a kept one's reason in its place, by external id. */
@@ -427,6 +428,29 @@ describe("connectorImportUndoService.undo", () => {
     ok(await undo(ctx, importId));
     const left = await getDb().transaction((tx) => connectorImportKeyModel.findKeys(groupId, ["a", "b"], tx));
     expect(left).toEqual([]);
+  });
+
+  it("takes as many queries for many records as for a few", async () => {
+    const { groupId, u, item, importItems, undo } = await setup();
+    const { ctx } = u.caretaker;
+    const queriesToUndo = async (count: number) => {
+      const conditions = Array.from({ length: count }, (_, i) =>
+        item("condition", `${count}-${i}`, async (c) => {
+          const name = `Condition ${count}-${i}`;
+          return ok(await recipientConditionService.create(c, { groupId, name }))!.id;
+        }),
+      );
+      const { importId } = await importItems(ctx, conditions);
+      const query = vi.spyOn(pg.Client.prototype, "query");
+      try {
+        const { records } = ok(await undo(ctx, importId));
+        expect(records.filter((r) => r.outcome === "removed")).toHaveLength(count);
+        return query.mock.calls.length;
+      } finally {
+        query.mockRestore();
+      }
+    };
+    expect(await queriesToUndo(12)).toBe(await queriesToUndo(2));
   });
 
   it("runs once more after a deadlock undid it", async () => {

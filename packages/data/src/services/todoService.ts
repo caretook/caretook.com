@@ -37,6 +37,7 @@ import { invalid } from "./invalid";
 import { createIfAbsent, WROTE_NOTHING } from "./upserted";
 import { enqueue as enqueueCalendarPush } from "./calendarSyncService";
 import { copyLinks } from "./recordTagService";
+import { removeAll } from "./removeAll";
 import {
   assigneeOf,
   canCompleteTodo,
@@ -510,13 +511,13 @@ const hasOpenSubtasks = async (tx: Tx, todo: Todo) => {
  * Bounded by `MAX_TODO_DEPTH`; a deleted subtask's own subtasks were
  * deleted with it.
  */
-const liveDescendantsOf = async (tx: Tx, todo: Todo) => {
+const liveDescendantsOf = async (tx: Tx, groupId: string, todoIds: readonly string[]) => {
   const ids: string[] = [];
-  let level = [todo.id];
+  let level = [...todoIds];
   for (let depth = 1; level.length && depth < MAX_TODO_DEPTH + 1; depth++) {
     const rows = await todoModel.list({
       ...system(tx),
-      filter: { groupId: { type: "eq", value: todo.groupId }, parentId: { type: "inArray", value: level } },
+      filter: { groupId: { type: "eq", value: groupId }, parentId: { type: "inArray", value: level } },
     });
     if (isError(rows)) return rows;
     level = rows.data.map((r) => r.id);
@@ -1432,7 +1433,7 @@ export const remove = (ctx: ServiceContext, id: string) =>
     const existing = await todoModel.getById(id, { ...ctx, tx });
     if (isError(existing)) return existing;
     if (!existing) return notFound();
-    const descendants = await liveDescendantsOf(tx, existing);
+    const descendants = await liveDescendantsOf(tx, existing.groupId, [id]);
     if (isError(descendants)) return descendants;
 
     const ids = [...descendants, id];
@@ -1444,6 +1445,31 @@ export const remove = (ctx: ServiceContext, id: string) =>
       if (queued) return queued;
     }
     return (await rollUp(tx, existing.parentId)) ?? res;
+  }, ctx);
+
+/** `remove` for many of a group's todos at once, in a few statements, their subtasks too: all of them or none. */
+export const removeMany = (ctx: ServiceContext, groupId: string, ids: readonly string[]) =>
+  withTransaction(async (tx) => {
+    const asked = await todoModel.list({
+      ...ctx,
+      tx,
+      filter: { groupId: { type: "eq", value: groupId }, id: { type: "inArray", value: [...ids] } },
+    });
+    if (isError(asked)) return asked;
+    const descendants = await liveDescendantsOf(tx, groupId, ids);
+    if (isError(descendants)) return descendants;
+
+    const all = new Set([...descendants, ...ids]);
+    const res = await removeAll(todoModel, { ...ctx, tx }, groupId, [...all]);
+    if (isError(res)) return res;
+    const queued = await enqueueCalendarPush(tx, { todoIds: res.ids }, "todo");
+    if (queued) return queued;
+    for (const parentId of new Set(asked.data.map((todo) => todo.parentId))) {
+      if (!parentId || all.has(parentId)) continue;
+      const failed = await rollUp(tx, parentId);
+      if (failed) return failed;
+    }
+    return res;
   }, ctx);
 
 /**
