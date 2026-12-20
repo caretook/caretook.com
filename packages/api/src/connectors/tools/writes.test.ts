@@ -1,3 +1,4 @@
+import { assistantActionService } from "@caretook/data";
 import { describe, expect, it } from "vitest";
 import { describeTool } from "../registry";
 import {
@@ -15,6 +16,8 @@ import {
   updateCondition,
   updateEntry,
 } from "./writes";
+import { addLabResults } from "./labResults";
+import { logPastDoses } from "./logPastDoses";
 import { parseRule } from "@caretook/data/domain";
 
 // The write tools as tools/list sends them: each action's own fields minus
@@ -53,20 +56,23 @@ describe("the write tools", () => {
 
   it("take each action's fields, minus its type, with the time optional", () => {
     expect(propertiesOf(logVitals)).toEqual({
-      names: ["readings", "note", "occurredAt"],
+      names: ["readings", "note", "occurredAt", "eventIds"],
       required: ["readings"],
     });
     expect(propertiesOf(logSymptom)).toEqual({
-      names: ["name", "severity", "note", "occurredAt"],
+      names: ["name", "severity", "note", "occurredAt", "eventIds"],
       required: ["name"],
     });
     expect(propertiesOf(logDose)).toEqual({
-      names: ["medicationId", "status", "amount", "note", "occurredAt"],
+      names: ["medicationId", "status", "amount", "note", "occurredAt", "eventIds"],
       required: ["medicationId", "status"],
     });
-    expect(propertiesOf(givePass)).toEqual({ names: ["passId", "occurredAt"], required: ["passId"] });
+    expect(propertiesOf(givePass)).toEqual({
+      names: ["passId", "occurredAt", "eventIds"],
+      required: ["passId"],
+    });
     expect(propertiesOf(addNote)).toEqual({
-      names: ["title", "text", "occurredAt", "providerIds"],
+      names: ["title", "text", "occurredAt", "providerIds", "eventIds"],
       required: ["text"],
     });
     expect(propertiesOf(addEvent)).toEqual({
@@ -110,6 +116,19 @@ describe("the write tools", () => {
       names: ["conditionId", "endYear", "endMonth"],
       required: ["conditionId"],
     });
+  });
+
+  it("take the events what they add belongs to, at most EVENT_LINKS_MAX ids, kept out of the action", () => {
+    for (const tool of [logVitals, logSymptom, logDose, givePass, addNote, addLabResults, logPastDoses]) {
+      const schema = describeTool(tool).inputSchema as { properties: Record<string, unknown> };
+      expect(schema.properties.eventIds, tool.name).toMatchObject({
+        type: "array",
+        maxItems: assistantActionService.EVENT_LINKS_MAX,
+        items: { type: "string", format: "uuid" },
+      });
+    }
+    // An event's own entries can't belong to an event.
+    expect(propertiesOf(addEvent).names).not.toContain("eventIds");
   });
 
   it("limit an append to 50 lines, each a paragraph or a bullet", () => {

@@ -13,6 +13,7 @@ import { useText } from "~/lib/i18n/useText";
 import { formString } from "~/lib/core/form";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { appUrls } from "~/lib/app-shell/appUrls";
+import { EntryEvents } from "../../entry/EntryEvents";
 import { EntryFiles } from "../../entry/EntryFiles";
 import { changedPrior, recordEdit } from "~/lib/app-shell/editUndo";
 import { sessionContext } from "~/lib/auth/session";
@@ -35,7 +36,7 @@ import { Sheet } from "~/components/ui";
 import { useCloseSheet, useTimelineOutlet } from "../sheet";
 import { editSheetGuard } from "../sheetGuard";
 import { canChangeEntry, canHaveFiles } from "@caretook/data/domain";
-import { isSymptomDetails } from "@caretook/data/schema";
+import { canLinkToEvent, isSymptomDetails } from "@caretook/data/schema";
 
 // Shared by web + native. `timeline/:entryId/edit`: a symptom's, vital's,
 // nutrition entry's or dose's edit sheet, over the timeline. A note or event goes to its page; a
@@ -43,7 +44,8 @@ import { isSymptomDetails } from "@caretook/data/schema";
 // lands on the timeline. A dose's, vital's or nutrition entry's people (`EntryPeople`) and the
 // tags (`QuickTags`) sit under the form: each tap is its own local write,
 // never part of Save. A symptom's files (`EntryFiles`) sit there too, each
-// opening over the timeline. A symptom's or vital's save offers Undo (`recordEdit`).
+// opening over the timeline, and a symptom's, vital's or dose's events
+// (`EntryEvents`), each tap its own write too. A symptom's or vital's save offers Undo (`recordEdit`).
 
 export async function clientLoader({ request, params, context }: Route.ClientLoaderArgs) {
   const group = getGroup(context);
@@ -162,6 +164,11 @@ export default function EditEntrySheet({ loaderData, params }: Route.ComponentPr
             canAdd={canChangeEntry({ role: group.role, userId: group.userId, entry: now })}
             to={(id) => appUrls.symptomFile(group.id, entry.id, id, { search })}
           />
+        </div>
+      )}
+      {!gone && canLinkToEvent(entry.kind) && (
+        <div className="mt-4 empty:hidden" data-sheet-aside="" data-entry-edit-events="">
+          <EntryEvents look="sheet" key={entry.id} entry={now} />
         </div>
       )}
       {!gone && (

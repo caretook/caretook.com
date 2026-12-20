@@ -1,13 +1,17 @@
 import {
   careGroupService,
+  entryEventService,
+  getDb,
   medicationPassService,
   medicationService,
   providerService,
   recipientConditionService,
+  timelineEntryEventModel,
   timelineEntryProviderModel,
   timelineEntryService,
   timelineEntryTodoModel,
 } from "@caretook/data";
+import { addDays, dayInZone, zonedInstant } from "@caretook/data/domain";
 import { beforeAll, describe, expect, it } from "vitest";
 import { createGroup, createUser, ok } from "../../../data/test/fixtures";
 import { callTool, connectAssistant, enablePasswordSignIn, mcpHandler } from "./testing";
@@ -35,7 +39,7 @@ const fromNow = (days: number) => new Date(Date.now() + days * 86_400_000).toISO
 const world = async () => {
   const owner = await createUser("owner");
   await enablePasswordSignIn(owner.user.id);
-  const { group } = await createGroup(owner, []);
+  const { group, recipient } = await createGroup(owner, []);
   const byId = { id: { type: "eq" as const, value: group.id } };
   ok(await careGroupService.update(owner.ctx, { filter: byId, data: { connectorsEnabled: true } }));
   const writer = await connectAssistant({
@@ -47,6 +51,10 @@ const world = async () => {
   return {
     owner,
     group,
+    recipient,
+    /** Any tool, as the importer. */
+    call: (name: string, args: Record<string, unknown>) =>
+      callTool(handler, writer.tokens.access_token, name, args),
     importRecords: async (records: Record<string, unknown>[]) => {
       const res = await callTool(handler, writer.tokens.access_token, "import_records", { records });
       return res.structuredContent.records as Answer[];
@@ -222,5 +230,96 @@ describe("import_records: links by external id", { timeout: 30_000 }, () => {
     ]);
     expect(byLink).toMatchObject({ outcome: "refused", error: { code: "medicationService:badPrescriber" } });
     expect(byLink!.error).toEqual(byId!.error);
+  });
+
+  it("links entries to an event of the same call or an earlier one; not a dose already there, nor a trial's; the undo takes the links", async () => {
+    const linksOf = async (entryIds: readonly string[]) =>
+      ok(
+        await timelineEntryEventModel.list({
+          ...w.owner.ctx,
+          filter: { entryId: { type: "inArray", value: [...entryIds] } },
+        }),
+      ).data.map((l) => [l.entryId, l.eventId]);
+    const records = [
+      {
+        kind: "vitals",
+        externalId: "ev-v",
+        readings: [{ type: "heartRate", value: 112 }],
+        eventExternalIds: ["er"],
+      },
+      { kind: "event", externalId: "er", title: "ER visit", occurredAt: fromNow(-3) },
+    ];
+    const first = await w.call("import_records", { records });
+    const importId = first.structuredContent.importId as string;
+    const [vital, er] = (first.structuredContent.records as Answer[]).map((a) => a.id!);
+    expect(await linksOf([vital!])).toEqual([[vital, er]]);
+
+    const later = (
+      await w.call("import_records", {
+        importId,
+        records: [{ kind: "symptom", externalId: "ev-s", name: "Short of breath", eventExternalIds: ["er"] }],
+      })
+    ).structuredContent.records as Answer[];
+    const symptom = later[0]!.id!;
+    expect(await linksOf([symptom])).toEqual([[symptom, er]]);
+
+    // Again: nothing added, nothing linked twice.
+    const again = (await w.call("import_records", { importId, records })).structuredContent
+      .records as Answer[];
+    expect(again.map((a) => a.outcome)).toEqual(["alreadyThere", "alreadyThere"]);
+    expect(await linksOf([vital!, symptom])).toHaveLength(2);
+
+    // A trial writes nothing.
+    const entries = (await w.entries()).length;
+    const trial = await w.call("import_records", {
+      dryRun: true,
+      records: [note("ev-trial", { eventExternalIds: ["er"] })],
+    });
+    expect((trial.structuredContent.records as Answer[])[0]?.outcome).not.toBe("refused");
+    expect((await w.entries()).length).toBe(entries);
+
+    // A dose the app had before the import is taken for it, and gets no link.
+    const zone = w.recipient.timeZone;
+    const morning = (await w.medTimes()).find((p) => p.name === "Morning")!;
+    const pill = ok(
+      await medicationService.create(
+        w.owner.ctx,
+        {
+          groupId: w.group.id,
+          name: "Samplorin",
+          dose: "1 tablet",
+          type: "prescription",
+          schedule: { type: "scheduled", slots: [{ passId: morning.id }] },
+        } as never,
+        { changedAt: fromNow(-30) },
+      ),
+    )!;
+    await getDb().$client.query(`UPDATE medication SET created_at = $1 WHERE id = $2`, [
+      fromNow(-30),
+      pill.id,
+    ]);
+    // eslint-disable-next-line caretook/no-wall-clock -- the connector's own clock is real
+    const yesterday = addDays(dayInZone(new Date(), zone), -1);
+    const given = {
+      medicationId: pill.id,
+      status: "given",
+      occurredAt: zonedInstant(yesterday, morning.time, zone).toISOString(),
+    };
+    const there = (await w.call("log_dose", given)).structuredContent.entryIds![0]!;
+    const taken = (
+      await w.call("import_records", {
+        importId,
+        records: [dose("ev-d", { ...given, eventExternalIds: ["er"] })],
+      })
+    ).structuredContent.records as Answer[];
+    expect(taken[0]?.id).toBe(there);
+    expect(await linksOf([there])).toEqual([]);
+
+    // The undo takes what the import added, with its links.
+    expect((await w.call("undo_import", { importId })).isError).toBeUndefined();
+    // Gone with their entries: no read joins a deleted end.
+    expect(ok(await entryEventService.eventsOf(w.owner.ctx, [vital!, symptom])).size).toBe(0);
+    const left = new Set((await w.entries()).map((e) => e.id));
+    expect([vital, symptom, er].filter((id) => left.has(id!))).toEqual([]);
   });
 });

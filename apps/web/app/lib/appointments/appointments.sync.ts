@@ -24,11 +24,13 @@ import {
   timelineEntries,
   timelineEntryNeeds,
   timelineEntryProviders,
+  timelineEntryEvents,
   timelineEntryTodos,
   recordTags,
 } from "../sync/schema";
 import { recordTagRow } from "../tags/tags.sync";
 import { linkTimes } from "../providers/entryProviders";
+import { entryEventRow } from "../timeline/entryEvents.sync";
 import { entryMemberRow, entryMembersQuery } from "../timeline/entryMembers.sync";
 import { fitsEntry } from "../timeline/groupRoles.sync";
 import {
@@ -87,6 +89,8 @@ export type RescheduleResult = { ok: true; id: string } | Extract<ActionResult, 
  * Yjs state (devices can't write a snapshot), so the notes carry on there;
  * its live todos' links moved over, open and done (the old
  * event's link rows deleted, `entryTodoId(newId, todoId)` ones made);
+ * copies of its live linked entries' links (`entryEventRow`; the old event
+ * keeps its own);
  * copies of its tags (`recordTagRow`, derived ids; the old event keeps its own);
  * copies of the roles it needs (`entryNeedId`) and of its people
  * (`entryMemberRow`; not a blanked name; a claim stays one), flagged so one
@@ -191,6 +195,15 @@ export const rescheduleEvent = async (
       sql: `SELECT l.id, l.todo_id FROM timeline_entry_todo l
           JOIN todo t ON t.id = l.todo_id AND t.deleted_at IS NULL
           WHERE l.entry_id = ? ORDER BY l.created_at, l.id`,
+      params: [id],
+    },
+  );
+  const entryLinks = await readRows<Filled<DeviceRow<typeof timelineEntryEvents, "entry_id">, "entry_id">>(
+    db,
+    {
+      sql: `SELECT l.entry_id FROM timeline_entry_event l
+          JOIN timeline_entry x ON x.id = l.entry_id AND x.deleted_at IS NULL
+          WHERE l.event_id = ? ORDER BY l.created_at, l.id`,
       params: [id],
     },
   );
@@ -312,6 +325,9 @@ export const rescheduleEvent = async (
         todoId,
         ...audit,
       });
+    }
+    for (const { entry_id: entryId } of entryLinks) {
+      await tx.insert(timelineEntryEvents).values(entryEventRow(db, old.groupId, entryId, newId));
     }
     for (const { tag_id: tagId } of tagLinks) {
       await tx.insert(recordTags).values(recordTagRow(db, old.groupId, tagId, "entry", newId));

@@ -113,7 +113,7 @@ export const applySeriesEdit = (
       },
     });
     if (isError(rows)) return rows;
-    // Visits with notes, a live linked todo, a person or a need (the device's `visitsSql`).
+    // Visits with notes, a live linked todo or entry, a person or a need (the device's `visitsSql`).
     const touchedRows = await dbMayFail(
       () =>
         tx.execute<{ id: string }>(sql`SELECT e.id FROM timeline_entry e
@@ -122,6 +122,8 @@ export const applySeriesEdit = (
             OR EXISTS (SELECT 1 FROM note_update u WHERE u.document_id = e.id)
             OR EXISTS (SELECT 1 FROM timeline_entry_todo l JOIN todo t ON t.id = l.todo_id
               WHERE l.entry_id = e.id AND t.deleted_at IS NULL)
+            OR EXISTS (SELECT 1 FROM timeline_entry_event l JOIN timeline_entry x ON x.id = l.entry_id
+              WHERE l.event_id = e.id AND x.deleted_at IS NULL)
             OR EXISTS (SELECT 1 FROM timeline_entry_member m WHERE m.entry_id = e.id
               AND (m.user_id IS NOT NULL OR trim(COALESCE(m.name, '')) != ''))
             OR EXISTS (SELECT 1 FROM timeline_entry_need n WHERE n.entry_id = e.id))`),

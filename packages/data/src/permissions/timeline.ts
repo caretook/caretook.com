@@ -99,4 +99,16 @@ export const TIMELINE_PERMISSIONS = {
     update: SYSTEM_ONLY_ENTRY,
     delete: groupEntry(WRITERS),
   },
+
+  // Which events an entry belongs to. Any member reads; writers link and
+  // unlink (a hard delete); nothing changes a row. Write through
+  // entryEventService, which checks both ends and their kinds.
+  timelineEntryEventSchema: {
+    groupField: "groupId",
+    read: groupEntry(ANY_GROUP_ROLE),
+    list: groupEntry(ANY_GROUP_ROLE),
+    create: groupEntry(WRITERS),
+    update: SYSTEM_ONLY_ENTRY,
+    delete: groupEntry(WRITERS),
+  },
 } as const satisfies PartialPermissions;

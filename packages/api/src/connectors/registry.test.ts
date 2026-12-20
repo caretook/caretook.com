@@ -86,7 +86,16 @@ describe("the connector tools", () => {
       properties: Record<string, Record<string, unknown>>;
       required?: string[];
     };
-    expect(Object.keys(timeline.properties)).toEqual(["from", "to", "kinds", "authorId", "cursor", "limit"]);
+    expect(Object.keys(timeline.properties)).toEqual([
+      "from",
+      "to",
+      "kinds",
+      "authorId",
+      "eventId",
+      "cursor",
+      "limit",
+    ]);
+    expect(timeline.properties.eventId).toMatchObject({ type: "string", format: "uuid" });
     expect(timeline.required ?? []).toEqual([]);
     expect(timeline.properties.limit).toMatchObject({ type: "integer", minimum: 1, maximum: 50 });
     expect(timeline.properties.from).toMatchObject({ type: "string", format: "date-time" });

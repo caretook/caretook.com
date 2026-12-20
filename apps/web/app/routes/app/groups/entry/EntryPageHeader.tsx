@@ -24,6 +24,7 @@ import { isLiveEntryKind } from "~/lib/live-notes/liveEntry";
 import { useNow } from "~/lib/live-notes/editors.sync";
 import { useText } from "~/lib/i18n/useText";
 import { useVisitPrep } from "~/components/visitPrep";
+import { EntryEvents } from "./EntryEvents";
 import { EntryFiles } from "./EntryFiles";
 import { EntryLabResults } from "./EntryLabResults";
 import { EntryHeader, EntryTime } from "./EntryHeader";
@@ -54,7 +55,8 @@ const TICK_MS = 60_000;
  * for events, where it is; for lab results, the report's values; for writers on an event
  * that says the recipient moved, a care period to start; then who's on it, a
  * section each: Providers, Caretakers and (events) Roles, with the roles an
- * event still to come needs; then its Tags and Files.
+ * event still to come needs; then its Tags and Files, and a note's or lab
+ * results' Events.
  * On an upcoming series visit, the ⋯ menu's Edit, Reschedule, Cancel and
  * Delete, and a title, time or place typed here, ask Only this visit or
  * This and later visits first.
@@ -240,6 +242,10 @@ export function EntryPageHeader({
               />
               <EntryPeopleSections {...people} />
               {stored && <EntryTagsSection entryId={entry.id} createdBy={entry.createdBy} label={heading} />}
+              {/* Events before Files: the Files band stays last, right above the editor. */}
+              {stored && (entry.kind === "note" || entry.kind === "labResults") && (
+                <EntryEvents entry={entry} />
+              )}
               {stored && canHaveNoteDocument(entry.kind) && (
                 <EntryFiles entryId={entry.id} canAdd={live.canWriteText} />
               )}

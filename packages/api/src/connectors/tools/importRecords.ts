@@ -100,6 +100,8 @@ const firstEntryId = (structured: Record<string, unknown>) =>
 const idIn = (field: string) => (structured: Record<string, unknown>) =>
   (structured[field] as { id?: unknown } | undefined)?.id;
 
+/** The events an entry belongs to (a vital, symptom, dose, note or lab results). */
+const EVENT_LINK: LinkField = { field: "eventIds", names: "event", list: true };
 /** The providers an entry is with. */
 const PROVIDER_LINKS: readonly LinkField[] = [{ field: "providerIds", names: "provider", list: true }];
 
@@ -109,7 +111,7 @@ const KINDS = {
     idOf: firstEntryId,
     via: true,
     dated: true,
-    links: PROVIDER_LINKS,
+    links: [...PROVIDER_LINKS, EVENT_LINK],
     live: liveEntries,
   },
   event: { tool: addEvent, idOf: firstEntryId, via: true, links: PROVIDER_LINKS, live: liveEntries },
@@ -155,14 +157,28 @@ const KINDS = {
     ],
     live: async (ctx, ids) => idsOf(await medicationModel.list(byIds(ctx, ids))),
   },
-  vitals: { tool: logVitals, idOf: firstEntryId, via: true, dated: true, live: liveEntries },
-  symptom: { tool: logSymptom, idOf: firstEntryId, via: true, dated: true, live: liveEntries },
+  vitals: {
+    tool: logVitals,
+    idOf: firstEntryId,
+    via: true,
+    dated: true,
+    links: [EVENT_LINK],
+    live: liveEntries,
+  },
+  symptom: {
+    tool: logSymptom,
+    idOf: firstEntryId,
+    via: true,
+    dated: true,
+    links: [EVENT_LINK],
+    live: liveEntries,
+  },
   labResults: {
     tool: addLabResults,
     idOf: firstEntryId,
     via: true,
     dated: true,
-    links: PROVIDER_LINKS,
+    links: [...PROVIDER_LINKS, EVENT_LINK],
     live: liveEntries,
   },
   dose: {
@@ -170,7 +186,7 @@ const KINDS = {
     idOf: firstEntryId,
     via: true,
     dated: true,
-    links: [{ field: "medicationId", names: "medication" }],
+    links: [{ field: "medicationId", names: "medication" }, EVENT_LINK],
     live: liveEntries,
   },
   carePeriod: {
@@ -542,7 +558,7 @@ const onImportId = (error: AppError): AppError => {
 export const importRecords = defineTool({
   name: "import_records",
   title: "Import records",
-  description: `Add up to ${IMPORT_RECORDS_MAX} records in one call, of mixed kinds: ${IMPORT_KINDS.map((k) => `${k} (as ${KINDS[k].tool.name})`).join(", ")}. Use it to move a care document or a list into Caretook. Records in one call can name each other, in any order. Where a field takes a Caretook id, the same field ending in ExternalId takes your own externalId instead, from this call or an earlier one: prescriberExternalId for prescriberId, providerExternalIds for providerIds. A med time goes by its name. A record naming one that isn't there is refused. Over several calls, send what others name first: providers (practices first), med times, conditions, medications, events, then everything else. The first call that adds something answers with an importId: send it in every later call of the same import, so they count as one, of at most ${CONNECTOR_IMPORT_RECORDS_MAX} added records. undo_import takes back what an import added, for ${CONNECTOR_IMPORT_UNDO_DAYS} days from its first call. Give the date the source has. If it has none, leave it out and never guess: a timeline entry is then dated today and listed in the answer, so the member can check it, and a stopped medication's stop date stays unknown. An event needs a date. Each record has its kind, your own externalId for it and that tool's arguments, checked and added exactly as that tool would. A record whose externalId (of its kind) this care group already has is not added again: it answers "already there" with the record's id, so running the same import again, after a stop or to be sure, adds nothing twice. Each record gets its own answer, one line each, in order: added (with its id), already there (with its id), or refused with the reasons; a refused one doesn't stop the rest, so fix and send only those. A dose taken for one already logged is listed at the end, to check with the member. A dose added with a warning is listed with it: tell the member. With dryRun true the call is a trial: it checks everything the same way and answers for each record whether it would be added, is already there or would be refused, and adds nothing. A trial keeps nothing for the next call, so a record naming one from an earlier trial answers "names a record not imported yet", which is no refusal: it can be added once that one is. Before a large import, offer the member a trial and go over its answers with them. Ask the member before calling.`,
+  description: `Add up to ${IMPORT_RECORDS_MAX} records in one call, of mixed kinds: ${IMPORT_KINDS.map((k) => `${k} (as ${KINDS[k].tool.name})`).join(", ")}. Use it to move a care document or a list into Caretook. Records in one call can name each other, in any order. Where a field takes a Caretook id, the same field ending in ExternalId takes your own externalId instead, from this call or an earlier one: prescriberExternalId for prescriberId, providerExternalIds for providerIds, eventExternalIds for eventIds (the events a vital, symptom, dose, note or lab results belongs to). A med time goes by its name. A record naming one that isn't there is refused. Over several calls, send what others name first: providers (practices first), med times, conditions, medications, events, then everything else. The first call that adds something answers with an importId: send it in every later call of the same import, so they count as one, of at most ${CONNECTOR_IMPORT_RECORDS_MAX} added records. undo_import takes back what an import added, for ${CONNECTOR_IMPORT_UNDO_DAYS} days from its first call. Give the date the source has. If it has none, leave it out and never guess: a timeline entry is then dated today and listed in the answer, so the member can check it, and a stopped medication's stop date stays unknown. An event needs a date. Each record has its kind, your own externalId for it and that tool's arguments, checked and added exactly as that tool would. A record whose externalId (of its kind) this care group already has is not added again: it answers "already there" with the record's id, so running the same import again, after a stop or to be sure, adds nothing twice. Each record gets its own answer, one line each, in order: added (with its id), already there (with its id), or refused with the reasons; a refused one doesn't stop the rest, so fix and send only those. A dose taken for one already logged is listed at the end, to check with the member. A dose added with a warning is listed with it: tell the member. With dryRun true the call is a trial: it checks everything the same way and answers for each record whether it would be added, is already there or would be refused, and adds nothing. A trial keeps nothing for the next call, so a record naming one from an earlier trial answers "names a record not imported yet", which is no refusal: it can be added once that one is. Before a large import, offer the member a trial and go over its answers with them. Ask the member before calling.`,
   scope: "readWrite",
   input: z.object({
     records: z

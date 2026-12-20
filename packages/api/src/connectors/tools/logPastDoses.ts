@@ -14,6 +14,7 @@ import { z } from "zod";
 import { linkTo, timelinePath } from "../links";
 import { defineTool, WRITE_ANNOTATIONS } from "../registry";
 import { asMember, loadMembers } from "./shared";
+import { eventIdsInput, eventLinkNotice } from "./writes";
 
 // log_past_doses: a member's assistant logs a photographed
 // week of the paper dose sheet in one call, through
@@ -40,6 +41,7 @@ const input = z.object({
     .min(1)
     .max(SHEET_DOSE_MARKS_MAX)
     .describe(`The sheet's marked boxes, at most ${SHEET_DOSE_MARKS_MAX}; leave blank boxes out.`),
+  eventIds: eventIdsInput,
 });
 
 type Outcome = Awaited<ReturnType<typeof assistantActionService.logPastDoses>>;
@@ -73,6 +75,7 @@ export const logPastDoses = defineTool({
     const res: Outcome = await assistantActionService.logPastDoses(asMember(ctx), ctx.groupId, args.marks, {
       via: ctx.clientName,
       now: ctx.now,
+      eventIds: args.eventIds,
     });
     if (isError(res)) return res;
 
@@ -128,6 +131,8 @@ export const logPastDoses = defineTool({
       ...notLogged.map(
         (r) => `${slotName(r)}: not logged, ${NOT_LOGGED[r.outcome as keyof typeof NOT_LOGGED]}.`,
       ),
+      ...(args.eventIds?.length && added ? eventLinkNotice(args.eventIds, false) : []),
+      ...(args.eventIds?.length && already ? ["Doses already logged weren't linked to the event."] : []),
       url,
       ...(added ? [`Shown as "via ${ctx.clientName}".`] : []),
     ].join("\n");

@@ -21,6 +21,7 @@ import {
   recipientDocumentSchema,
   recordTagSchema,
   scheduleHasPass,
+  timelineEntryEventSchema,
   timelineEntryMemberSchema,
   timelineEntryNeedSchema,
   timelineEntryProviderSchema,
@@ -113,6 +114,17 @@ export const FOREIGN_KEY_USES: Record<ImportedTable, Record<string, ForeignKeyUs
       as: "partAndName",
       column: timelineEntryTodoSchema.entryId,
       otherEnd: { column: timelineEntryTodoSchema.todoId, table: todoSchema },
+    },
+    timeline_entry_event_entry_fk: {
+      as: "part",
+      column: timelineEntryEventSchema.entryId,
+      otherEnd: { column: timelineEntryEventSchema.eventId, table: timelineEntrySchema },
+    },
+    // A live linked entry needs its event (as a linked todo needs its entry): undo keeps the event.
+    timeline_entry_event_event_fk: {
+      as: "partAndName",
+      column: timelineEntryEventSchema.eventId,
+      otherEnd: { column: timelineEntryEventSchema.entryId, table: timelineEntrySchema },
     },
     timeline_entry_rescheduled_to_fk: { as: "name", column: timelineEntrySchema.rescheduledTo },
     group_role_entry_fk: {

@@ -1,7 +1,7 @@
 import type { ComponentProps } from "react";
 import type { ComboBoxOption } from "./index";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { renderInRouter } from "../../../../test/device";
@@ -254,4 +254,36 @@ describe("left before its list shows", () => {
     await frames();
     expect(LIST()).toBeNull();
   });
+});
+
+test("staysOpen: a pick leaves the list open for the next one, and Escape closes it", async () => {
+  const onSelect = vi.fn();
+  /** Each pick leaves the list, as a link picker's does. */
+  function Several() {
+    const [text, setText] = useState("");
+    const [picked, setPicked] = useState<string[]>([]);
+    const left = useMemo(() => OPTIONS.filter((o) => !picked.includes(o.id)), [picked]);
+    return (
+      <Person
+        staysOpen
+        inputValue={text}
+        onInputChange={setText}
+        options={left}
+        onSelect={(id) => {
+          onSelect(id);
+          setPicked((p) => [...p, id]);
+        }}
+      />
+    );
+  }
+  await renderInRouter(<Several />);
+  await userEvent.click(page.getByRole("combobox", { name: "Person" }));
+  await expect.element(option).toBeVisible();
+  await userEvent.keyboard("{ArrowDown}{Enter}");
+  await expect.poll(() => onSelect.mock.calls).toEqual([["rosa"]]);
+  await frames();
+  await expect.element(page.getByRole("option", { name: "Ivo Marsh", exact: true })).toBeVisible();
+  expect(document.activeElement).toBe(FIELD());
+  await userEvent.keyboard("{Escape}");
+  await expect.poll(LIST).toBeNull();
 });
