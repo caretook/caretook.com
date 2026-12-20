@@ -22,7 +22,7 @@ const readerOf = async (page: { fetch: typeof fetch }) => {
 afterEach(() => void vi.useRealTimers());
 
 describe("recordStream", () => {
-  it("hands on the same pieces in order, and notes how many, their size and the latest's time", async () => {
+  it("hands on the same pieces in order, and notes how many", async () => {
     const pieces = [new Uint8Array([1, 2, 3]), new Uint8Array([4]), new Uint8Array([5, 6])];
     const body = new ReadableStream<Uint8Array>({
       start(stream) {
@@ -34,7 +34,6 @@ describe("recordStream", () => {
     const { page, fetched } = recordedPage(response);
     // A second open of the database: still noted once.
     recordStream(page, SYNC_URL);
-    const before = performance.now();
     const init = { method: "POST" };
     expect(await page.fetch(STREAM_URL, init)).toBe(response);
     expect(fetched.mock.calls).toEqual([[STREAM_URL, init]]);
@@ -45,10 +44,7 @@ describe("recordStream", () => {
     for (let next = await reader.read(); !next.done; next = await reader.read()) read.push(next.value);
     expect(read).toEqual(pieces);
 
-    const figures = streamFigures(page);
-    expect(figures).toMatchObject({ answered: true, pieces: 3, bytes: 6 });
-    expect(figures.openedAt).toBeGreaterThanOrEqual(before);
-    expect(figures.latestAt).toBeGreaterThanOrEqual(figures.openedAt ?? Infinity);
+    expect(streamFigures(page).pieces).toBe(3);
   });
 
   it("passes a cancel on to the stream", async () => {
@@ -70,7 +66,7 @@ describe("recordStream", () => {
     await expect((await readerOf(page)).read()).rejects.toBe(lost);
     fetched.mockRejectedValueOnce(lost);
     await expect(page.fetch(STREAM_URL)).rejects.toBe(lost);
-    expect(streamFigures(page)).toMatchObject({ answered: false, pieces: 0 });
+    expect(streamFigures(page).pieces).toBe(0);
   });
 
   it("leaves every other request alone", async () => {
@@ -79,7 +75,7 @@ describe("recordStream", () => {
     for (const url of ["https://sync.example.com/write-checkpoint2.json", "/sync/stream", "/rpc/me"])
       expect(await page.fetch(url)).toBe(response);
     expect(Object.hasOwn(response.body ?? {}, "getReader")).toBe(false);
-    expect(streamFigures(page).openedAt).toBeNull();
+    expect(streamFigures(page)).toEqual({ pieces: 0, readingSince: null });
   });
 
   it("dates a read that waits, and none while the reader is busy with a piece", async () => {
