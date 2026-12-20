@@ -1,7 +1,8 @@
-import type { UsageSummary, WebsiteCounts } from "./usageData";
+import type { DatabaseCounts, UsageSummary, WebsiteCounts } from "./usageData";
 
 import { describe, expect, it } from "vitest";
 import { page } from "vitest/browser";
+import { capabilitiesOf } from "../../../../test/adminFixtures";
 import { openAdmin } from "../adminWorld";
 import * as usage from "./route";
 import { loadUsage } from "./usageData";
@@ -69,29 +70,99 @@ const NO_VIEWS: WebsiteCounts = {
   sources: [],
 };
 
-const openUsage = async (summary: UsageSummary, website: WebsiteCounts) => {
+const NO_ITEMS = {
+  note: 0,
+  event: 0,
+  dose: 0,
+  vital: 0,
+  symptom: 0,
+  nutrition: 0,
+  labResults: 0,
+  todo: 0,
+  medication: 0,
+  provider: 0,
+  document: 0,
+};
+
+const GROUP_ID = "6b1d3a52-1f0e-4c1a-9d0e-0a5f0c1e2b01";
+const DANA_ID = "6b1d3a52-1f0e-4c1a-9d0e-0a5f0c1e2b02";
+const SAM_ID = "6b1d3a52-1f0e-4c1a-9d0e-0a5f0c1e2b03";
+
+const DATABASE: DatabaseCounts = {
+  accountsMade: 5,
+  accountsSignedIn: 3,
+  groupsMade: 2,
+  groups: [
+    {
+      id: GROUP_ID,
+      name: "Rivera Family",
+      total: 9,
+      items: { ...NO_ITEMS, note: 4, dose: 3, todo: 2 },
+    },
+  ],
+  accounts: [
+    {
+      id: DANA_ID,
+      name: "Dana Rivera",
+      email: "dana@example.com",
+      createdAt: "2027-06-01T10:00:00.000Z",
+      lastSignInAt: "2027-06-07T15:30:00.000Z",
+    },
+    {
+      id: SAM_ID,
+      name: null,
+      email: "sam@example.com",
+      createdAt: "2027-06-02T10:00:00.000Z",
+      lastSignInAt: null,
+    },
+  ],
+};
+
+const NO_COUNTS: DatabaseCounts = {
+  accountsMade: 0,
+  accountsSignedIn: 0,
+  groupsMade: 0,
+  groups: [],
+  accounts: [],
+};
+
+const openUsage = async (
+  summary: UsageSummary,
+  website: WebsiteCounts,
+  database: DatabaseCounts = NO_COUNTS,
+  staff: "support" | "admin" = "support",
+) => {
   const asked: number[] = [];
   const askedWebsite: number[] = [];
+  const askedDatabase: number[] = [];
   const device = await openAdmin({
-    staff: "support",
+    staff,
     url: "/admin/usage",
     routes: {
       path: "/admin/usage",
       module: usage,
       loaderData: ({ url }: { url: URL }) =>
-        loadUsage(url, {
-          summary: ({ days }) => {
-            asked.push(days);
-            return Promise.resolve(summary);
+        loadUsage(
+          url,
+          {
+            summary: ({ days }) => {
+              asked.push(days);
+              return Promise.resolve(summary);
+            },
+            website: ({ days }) => {
+              askedWebsite.push(days);
+              return Promise.resolve(website);
+            },
+            database: ({ days }) => {
+              askedDatabase.push(days);
+              return Promise.resolve(database);
+            },
           },
-          website: ({ days }) => {
-            askedWebsite.push(days);
-            return Promise.resolve(website);
-          },
-        }),
+          capabilitiesOf(staff),
+        ),
     },
   });
-  return { device, asked, askedWebsite };
+  return { device, asked, askedWebsite, askedDatabase };
 };
 
 const row = (table: string, key: string) =>
@@ -150,6 +221,25 @@ describe("/admin/usage", () => {
     expect(device.location()).toBe("/admin/usage?days=7");
   });
 
+  it("shows the database's counts, each group's items and each account's sign-in", async () => {
+    const { askedDatabase } = await openUsage(EMPTY, NO_VIEWS, DATABASE);
+
+    expect(document.querySelector('[data-database="accountsMade"] dd')?.textContent).toBe("5");
+    expect(document.querySelector('[data-database="accountsSignedIn"] dd')?.textContent).toBe("3");
+    expect(document.querySelector('[data-database="groupsMade"] dd')?.textContent).toBe("2");
+    // Group, total, then notes, events, doses, vitals, symptoms, food, labs, todos, medications, providers, files.
+    expect(row("Items added by group", GROUP_ID)).toBe("Rivera Family940300002000");
+    await expect
+      .element(page.getByRole("link", { name: "Rivera Family" }))
+      .toHaveAttribute("href", `/admin/groups/${GROUP_ID}`);
+    expect(row("Accounts", DANA_ID)).toBe("Dana Riveradana@example.comJun 1, 2027Jun 7, 2027, 3:30 PM UTC");
+    expect(row("Accounts", SAM_ID)).toBe("sam@example.comJun 2, 2027Never");
+    await expect
+      .element(page.getByRole("link", { name: "sam@example.com" }))
+      .toHaveAttribute("href", `/admin/users/${SAM_ID}`);
+    expect(askedDatabase).toEqual([30]);
+  });
+
   it("shows the website's counts when the app has no usage", async () => {
     await openUsage(EMPTY, WEBSITE);
 
@@ -163,6 +253,8 @@ describe("/admin/usage", () => {
 
     await expect.element(page.getByText("No app usage in the last 30 days.")).toBeVisible();
     await expect.element(page.getByText("No website visits in the last 30 days.")).toBeVisible();
-    expect(document.querySelector("table")).toBeNull();
+    await expect.element(page.getByText("No items added in the last 30 days.")).toBeVisible();
+    expect(page.getByRole("table", { name: "Events" }).query()).toBeNull();
+    expect(page.getByRole("table", { name: "Website pages" }).query()).toBeNull();
   });
 });
