@@ -227,8 +227,8 @@ describe("/admin/usage", () => {
     expect(document.querySelector('[data-database="accountsMade"] dd')?.textContent).toBe("5");
     expect(document.querySelector('[data-database="accountsSignedIn"] dd')?.textContent).toBe("3");
     expect(document.querySelector('[data-database="groupsMade"] dd')?.textContent).toBe("2");
-    // Group, total, then notes, events, doses, vitals, symptoms, food, labs, todos, medications, providers, files.
-    expect(row("Items added by group", GROUP_ID)).toBe("Rivera Family940300002000");
+    // Group, total, then notes, symptoms, events, vitals, doses, food, labs, todos, medications, providers, files.
+    expect(row("Items added by group", GROUP_ID)).toBe("Rivera Family940003002000");
     await expect
       .element(page.getByRole("link", { name: "Rivera Family" }))
       .toHaveAttribute("href", `/admin/groups/${GROUP_ID}`);

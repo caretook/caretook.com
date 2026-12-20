@@ -5,13 +5,13 @@ import { createUser, createWorld, ok, system } from "../../test/fixtures";
 import { getDb } from "../db";
 import {
   careGroupSchema,
+  DATABASE_COUNT_KINDS,
   providerSchema,
   sessionSchema,
   timelineEntrySchema,
   todoSchema,
   userSchema,
 } from "../db/schema";
-import { DATABASE_COUNT_KINDS } from "../domain/admin";
 import { databaseCountService, providerService, timelineEntryService, todoService } from ".";
 
 // The database counts staff read on /admin/usage: accounts made and signed

@@ -1,4 +1,5 @@
-import type { DatabaseCountKind, UsageReportDays } from "../domain/admin";
+import type { DatabaseCountKind } from "../db/schema";
+import type { UsageReportDays } from "../domain/admin";
 import type { AppError } from "../errors";
 import type { ServiceContext } from "./types";
 
@@ -6,6 +7,8 @@ import { and, count, countDistinct, desc, eq, gte, inArray, lt, max, sql } from 
 import { dbMayFail, txOrDb } from "../db";
 import {
   careGroupSchema,
+  DATABASE_COUNT_ENTRY_KINDS,
+  DATABASE_COUNT_KINDS,
   medicationSchema,
   providerSchema,
   recipientDocumentSchema,
@@ -14,7 +17,6 @@ import {
   todoSchema,
   userSchema,
 } from "../db/schema";
-import { DATABASE_COUNT_ENTRY_KINDS, DATABASE_COUNT_KINDS } from "../domain/admin";
 import { DAY_MS } from "../domain/core/time";
 import { isError } from "../errors";
 import { staffRefusal } from "./staffAccess";

@@ -1,8 +1,8 @@
-import type { DatabaseCountKind } from "@caretook/data/domain";
+import type { DatabaseCountKind } from "@caretook/data/schema";
 import type { ReactNode } from "react";
 import type { UsageData } from "./usageData";
 
-import { DATABASE_COUNT_KINDS } from "@caretook/data/domain";
+import { DATABASE_COUNT_KINDS } from "@caretook/data/schema";
 import { Link } from "react-router";
 import { EmptyState, LINK } from "~/components/ui";
 import { adminDay, adminTime } from "../accountDisplay";
