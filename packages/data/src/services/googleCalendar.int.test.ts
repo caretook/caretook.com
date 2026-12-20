@@ -256,6 +256,18 @@ describe("pushing", () => {
     ok(await calendarSyncService.runDue());
   });
 
+  it("takes appointments and todos deleted many at once off the calendar", async () => {
+    const { owner, group, appointment, todo } = await setup();
+    const conn = await connect(owner, group.id);
+    expect(google.events(conn.calendarId)).toHaveLength(2);
+    ok(await timelineEntryService.removeMany(owner.ctx, group.id, [appointment.id]));
+    await settled();
+    expect(google.events(conn.calendarId)).toHaveLength(1);
+    ok(await todoService.removeMany(owner.ctx, group.id, [todo.id]));
+    await settled();
+    expect(google.events(conn.calendarId)).toEqual([]);
+  });
+
   it("marks a cancelled appointment cancelled, and removes a deleted todo", async () => {
     const { owner, group, appointment, todo } = await setup();
     const conn = await connect(owner, group.id);

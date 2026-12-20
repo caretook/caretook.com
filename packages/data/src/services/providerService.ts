@@ -17,6 +17,7 @@ import { careGroupModel, providerModel } from "../models";
 import { rejectError } from "../permissions";
 import { invalid } from "./invalid";
 import { createIfAbsent } from "./upserted";
+import { removeAll } from "./removeAll";
 
 // A care group's provider directory. Write through here, not the model:
 // this is where content is validated and the practice is checked (a
@@ -39,18 +40,18 @@ const practiceInUse = () =>
 const practiceHasProviders = () => newError({ code: "providerService:practiceHasProviders" });
 
 /**
- * Whether any live provider in the group names this one as its practice.
+ * Whether any live provider in the group names one of these as its practice.
  * Deleted ones don't count. Unpaged, so no COUNT: a practice's providers are few.
  */
 const hasLiveDependents = async (
   ctx: ServiceContext,
   tx: Tx,
-  { id, groupId }: { id: string; groupId: string },
+  { ids, groupId }: { ids: readonly string[]; groupId: string },
 ) => {
   const dependents = await providerModel.list({
     ...ctx,
     tx,
-    filter: { groupId: { type: "eq", value: groupId }, practiceId: { type: "eq", value: id } },
+    filter: { groupId: { type: "eq", value: groupId }, practiceId: { type: "inArray", value: [...ids] } },
   });
   if (isError(dependents)) return dependents;
   return dependents.data.length > 0;
@@ -66,7 +67,7 @@ const checkPracticeInUse = async (
   { id, groupId, from, to }: { id: string; groupId: string; from: string; to: string },
 ) => {
   if (!leavesPracticeTypes(from, to)) return null;
-  const inUse = await hasLiveDependents(ctx, tx, { id, groupId });
+  const inUse = await hasLiveDependents(ctx, tx, { ids: [id], groupId });
   if (isError(inUse)) return inUse;
   return inUse ? practiceInUse() : null;
 };
@@ -272,7 +273,7 @@ export const remove = (ctx: ServiceContext, id: string) =>
     if (isError(locked)) return locked;
     if (locked) {
       // Scoped to the actor: a non-member sees no dependents, and gets the 404 below.
-      const inUse = await hasLiveDependents(ctx, tx, { id, groupId: locked.groupId });
+      const inUse = await hasLiveDependents(ctx, tx, { ids: [id], groupId: locked.groupId });
       if (isError(inUse)) return inUse;
       if (inUse) return practiceHasProviders();
     }
@@ -283,4 +284,19 @@ export const remove = (ctx: ServiceContext, id: string) =>
     const visible = await providerModel.getById(id, { ...ctx, tx });
     if (isError(visible)) return visible;
     return visible ? rejectError(ctx.authUser) : notFound();
+  }, ctx);
+
+/**
+ * `remove` for many of a group's providers at once, in a few statements: all
+ * of them or none. Refused while a live provider names one as its practice,
+ * even one in the same call: remove those first.
+ */
+export const removeMany = (ctx: ServiceContext, groupId: string, ids: readonly string[]) =>
+  withTransaction(async (tx) => {
+    const locked = await providerModel.lockLiveMany(groupId, ids, tx);
+    if (isError(locked)) return locked;
+    const inUse = await hasLiveDependents(ctx, tx, { ids, groupId });
+    if (isError(inUse)) return inUse;
+    if (inUse) return practiceHasProviders();
+    return removeAll(providerModel, { ...ctx, tx }, groupId, ids);
   }, ctx);
