@@ -631,6 +631,8 @@ const STAGES = {
         directions: "NULL",
         reason: "NULL",
         started_on: "NULL",
+        // No line of its own under the name, so the refills left clear the bottom bar.
+        form: "NULL",
         refills_left: "2",
       }),
       ...untag("provider_id IS NOT NULL"),
