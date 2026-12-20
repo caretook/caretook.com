@@ -40,6 +40,10 @@ export const booklet = defineNamespace("booklet", {
       purpose:
         "For an emergency: code status, who to call, insurance, medications, allergies and the care team.",
     },
+    labResults: {
+      title: "Lab results",
+      purpose: "Each test's latest result from the past 12 months, with the report's normal range.",
+    },
     providers: {
       title: "Providers",
       purpose: "Who looks after them: each provider's specialty, phone numbers and address.",
@@ -71,6 +75,9 @@ export const booklet = defineNamespace("booklet", {
   },
   routine: {
     nothingRecorded: "Nothing recorded yet.",
+  },
+  labResults: {
+    none: "No lab results from the past 12 months.",
   },
   providers: {
     none: "No providers yet.",

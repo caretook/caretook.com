@@ -2,14 +2,13 @@ import type { LabResult } from "@caretook/data/schema";
 import type { LiveEntry } from "./useLiveEntry";
 
 import { common, entrySections } from "@caretook/data/i18n";
-import { isLabResultsDetails, labFlagWord, labRange, labValue } from "@caretook/data/schema";
+import { isLabResultsDetails } from "@caretook/data/schema";
 import { Pencil, Plus } from "lucide-react";
 import { lazy, Suspense, useState } from "react";
-import { Link } from "react-router";
-import { Button, LINK, useLostFocus } from "~/components/ui";
+import { LabResultItem } from "~/components/entry";
+import { Button, useLostFocus } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useText } from "~/lib/i18n/useText";
-import { useWords } from "~/lib/i18n/useWords";
 import { EntrySection } from "./EntrySection";
 
 // The sheet loads only when it opens.
@@ -101,8 +100,8 @@ export function EntryLabResults({
 const NO_RESULTS: LabResult[] = [];
 
 /**
- * Each value's name, value and flag word, with its printed range on a line of
- * its own. With `groupId` the names link to the test's values (not on paper).
+ * Each value as the shared `LabResultItem`. With `groupId` the names link to
+ * the test's values (not on paper).
  */
 export function LabResultList({
   details,
@@ -111,32 +110,16 @@ export function LabResultList({
   details: LiveEntry["entry"]["details"];
   groupId?: string;
 }) {
-  const words = useWords();
   if (!isLabResultsDetails(details)) return null;
   return (
     <ul className="space-y-1">
-      {details.results.map((result) => {
-        const flag = labFlagWord(result, words);
-        const range = labRange(result, words);
-        return (
-          <li key={result.name} className="break-inside-avoid">
-            <p className="flex flex-wrap gap-x-2">
-              <span>
-                {groupId ? (
-                  <Link to={appUrls.labHistory(groupId, result.name)} className={LINK}>
-                    {result.name}
-                  </Link>
-                ) : (
-                  result.name
-                )}
-              </span>
-              <span className="font-medium">{labValue(result, words)}</span>
-              {flag && <span className="font-semibold">{flag}</span>}
-            </p>
-            {range && <p className="text-muted text-sm">{range}</p>}
-          </li>
-        );
-      })}
+      {details.results.map((result) => (
+        <LabResultItem
+          key={result.name}
+          result={result}
+          to={groupId ? appUrls.labHistory(groupId, result.name) : undefined}
+        />
+      ))}
     </ul>
   );
 }

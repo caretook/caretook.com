@@ -10,8 +10,8 @@ import { parseJson } from "../core/json";
 import { useLiveQuery } from "../sync/index";
 import { fromLocalTimestamp, readRows } from "./timeline.sync";
 
-// One lab test's values over time, from the device's copy: every result on the
-// group's live lab reports, kept by the test's key (`labTestKey`), which SQL
+// Lab results over time, from the device's copy: every result on the group's
+// live lab reports, or one test's, told by its key (`labTestKey`), which SQL
 // can't work out.
 
 export type LabHistoryRow = Filled<
@@ -37,12 +37,11 @@ export const labHistoryQuery = (groupId: string): LocalQuery => ({
   params: [groupId],
 });
 
-/** The rows of `test`, in their order; a result this build can't read is skipped. */
-export const labHistoryOf = (rows: LabHistoryRow[], test: string): DatedLabResult[] => {
-  const key = labTestKey(test);
-  return rows.flatMap((row) => {
+/** Every test's results, each with its report, in the rows' order; a result this build can't read is skipped. */
+export const datedLabResults = (rows: readonly LabHistoryRow[]): DatedLabResult[] =>
+  rows.flatMap((row) => {
     const { data: result } = labResultZSchema.safeParse(parseJson(row.result));
-    if (!result || labTestKey(result.name) !== key) return [];
+    if (!result) return [];
     return [
       {
         entryId: row.id,
@@ -53,6 +52,11 @@ export const labHistoryOf = (rows: LabHistoryRow[], test: string): DatedLabResul
       },
     ];
   });
+
+/** One test's results (`datedLabResults`), in the rows' order. */
+export const labHistoryOf = (rows: readonly LabHistoryRow[], test: string): DatedLabResult[] => {
+  const key = labTestKey(test);
+  return datedLabResults(rows).filter(({ result }) => labTestKey(result.name) === key);
 };
 
 /** A loader's first read, so the page renders complete before the live query takes over. */
