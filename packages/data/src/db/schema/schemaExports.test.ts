@@ -602,6 +602,7 @@ const SCHEMA_EXPORTS = [
   "passTimingText",
   "passTimingZSchema",
   "passTitle",
+  "passkeySchema",
   "phoneNumberZSchema",
   "pickTagColor",
   "problemReportSchema",

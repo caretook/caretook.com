@@ -8,6 +8,7 @@ import { firstAccountCode } from "./templates/firstAccountCode";
 import { groupInvite } from "./templates/groupInvite";
 import { joinApproved, joinDeclined, joinRequested } from "./templates/joinRequests";
 import { ownerInvite } from "./templates/ownerInvite";
+import { passkeyChanged } from "./templates/passkeyChanged";
 import { problemReport } from "./templates/problemReport";
 import { appointmentReminder, todoDue } from "./templates/reminders";
 import { resetPassword } from "./templates/resetPassword";
@@ -46,6 +47,7 @@ export const NOTIFICATIONS = {
   firstAccountCode,
   appInvite,
   waitlistInvite,
+  passkeyChanged,
 } as const;
 
 export type Notifications = typeof NOTIFICATIONS;

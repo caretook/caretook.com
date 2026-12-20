@@ -58,6 +58,7 @@ export const SUPPRESSION_EXEMPT: readonly NotificationName[] = [
   "approveEmailChange",
   "confirmNewEmail",
   "twoFactorChanged",
+  "passkeyChanged",
   "demoFirstLink",
   "demoBackLink",
   // With no staff yet, nobody could clear the suppression.
