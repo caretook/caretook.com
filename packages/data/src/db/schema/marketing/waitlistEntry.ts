@@ -49,6 +49,25 @@ export const waitlistEntrySchema = pgTable(
 /** How long a waitlist invite's one-use access code works. */
 export const WAITLIST_INVITE_DAYS = 30;
 
+/** Where a waitlist invite stands, as staff see it on /admin/waitlist. */
+export const WAITLIST_INVITE_STATES = ["unused", "used", "expired", "revoked"] as const;
+export type WaitlistInviteState = (typeof WAITLIST_INVITE_STATES)[number];
+
+/**
+ * The state of the invite whose access code is `code`: used once anyone
+ * signed up with it (whatever came after: a used code still expires), else
+ * revoked (Send again, or staff on /admin/access-codes), else expired, else
+ * unused.
+ */
+export const waitlistInviteState = (
+  code: { expiresAt: string | Date; revokedAt?: string | Date | null; useCount?: number | null },
+  now: Date = new Date(),
+): WaitlistInviteState => {
+  if ((code.useCount ?? 0) > 0) return "used";
+  if (code.revokedAt) return "revoked";
+  return new Date(code.expiresAt).getTime() <= now.getTime() ? "expired" : "unused";
+};
+
 export type WaitlistEntrySchema = typeof waitlistEntrySchema;
 export type WaitlistEntry = InferSelectModel<WaitlistEntrySchema>;
 export type WaitlistEntryInsert = Omit<InferInsertModel<WaitlistEntrySchema>, ProtectedField>;
