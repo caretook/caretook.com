@@ -11,6 +11,7 @@ export const visitText = defineNamespace("visitText", {
     medications: "Current medications",
     missed: "Missed doses",
     vitals: "Vitals",
+    labs: "Lab results",
     symptoms: "Symptoms",
     events: "Events",
     stays: "Hospital and other stays",
@@ -36,6 +37,10 @@ export const visitText = defineNamespace("visitText", {
     type_other: "{{vital}}: {{count}} times, type {{low}}",
     types_one: "{{vital}}: once, types {{low}}–{{high}}",
     types_other: "{{vital}}: {{count}} times, types {{low}}–{{high}}",
+  },
+  lab: {
+    latest: "{{result}} ({{date}})",
+    latestBefore: "{{result}} ({{date}}). Before: {{before}} ({{beforeDate}})",
   },
   symptom: {
     seen_one: "{{name}}: once",
