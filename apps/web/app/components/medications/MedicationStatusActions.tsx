@@ -19,7 +19,6 @@ import {
   Button,
   ChoiceGroup,
   ConfirmDialog,
-  DayField,
   Field,
   Menu,
   Message,
@@ -28,6 +27,7 @@ import {
   TITLE_SECTION,
   unfinishedDay,
 } from "~/components/ui";
+import { DayField, InlineCalendars } from "~/components/ui/date";
 import { useManageTags } from "~/components/tags";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
@@ -181,14 +181,16 @@ export function MedicationStatusActions({
         stopDays.current[intent] = el;
       }}
     >
-      <DayField
-        key={opened}
-        label={label}
-        name={STATUS_FIELD.stoppedOn}
-        defaultValue={stoppedOn}
-        help={t("status.stopDayHint")}
-        onChange={setStoppedOn}
-      />
+      {/* A popover would open behind the browser's dialog. */}
+      <InlineCalendars key={opened}>
+        <DayField
+          label={label}
+          name={STATUS_FIELD.stoppedOn}
+          defaultValue={stoppedOn}
+          help={t("status.stopDayHint")}
+          onChange={setStoppedOn}
+        />
+      </InlineCalendars>
     </div>
   );
 

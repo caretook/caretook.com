@@ -5,7 +5,7 @@ Rules, tests: [components](components.md).
 ## What's in it
 
 - **Primitives** import no feature folder; **only `ui/` imports React Aria** (lint).
-- `ui/tooltip`, `ui/date`, `ui/combobox`: own indexes. `DateTimeField`: no comma; the zone only when not the device's; hours cross AM/PM; `InlineCalendars`: one open; `onCalendarPick`: picks only. **A form's day is a `DayField`.** With either, submit asks `unfinishedDay(form)` first (a blank keeps the old time).
+- `ui/tooltip`, `ui/date`, `ui/combobox`: own indexes. `DateTimeField`: the zone only when not the device's; `InlineCalendars`: one open; `onCalendarPick`: picks only. **A form's day is `ui/date`'s `DayField`** (`min`; Clear unless `required`; empty: none). With either, submit asks `ui`'s `unfinishedDay(form)` first (a blank keeps the old value). In a `ConfirmDialog`: `InlineCalendars`.
 - **`ui/plain`**, the light entry (no React Aria): sign-in, account, `/connect`, marketing; never `ui`.
 - **Append-only:** both indexes, `ui/styles.ts`, the gallery registry.
 - **The gallery** `/dev/ui` (web): each primitive, both themes, a `sections/` file in `registry.ts`; a new one (**only a repeated pattern**) adds one.
@@ -29,7 +29,7 @@ Rules, tests: [components](components.md).
 - **Accents** (`ui/accents.ts`): `ACCENTS`, `accentClass(accent | "neutral", "solid" | "soft" | "text")` over the `--color-hue-*` tokens; nothing else names one, none is a status colour. `IconChip`: `aria-hidden` unless labelled.
 - `UserAvatar` `look` beats `image`; `AvatarSpace`: empty.
 - `Field` gives its control `id`, `aria-invalid`, `aria-describedby`; a `warning` line (not invalid) if no error. `kind` (`input`, `select`, `textarea`): `<kind> w-full`, `<kind>-error` on error (`fieldControlClass`). Resting edge: `--color-field-border` (3:1; notes' box too).
-- **Required fields pass `required`** (`Field`, `ChoiceGroup`, `CheckField`, `DateTimeField`, `TimeSelect`): an `aria-hidden` `*` after the label (`text-error-ink`), `aria-required`, no native `required` (`CheckField` `nativeRequired`: consent boxes). No "(optional)".
+- **Required fields pass `required`** (`Field`, `ChoiceGroup`, `CheckField`, `DateTimeField`, `DayField`, `TimeSelect`): an `aria-hidden` `*` after the label (`text-error-ink`), `aria-required`, no native `required` (`CheckField` `nativeRequired`: consent boxes). No "(optional)".
 - `CheckField`, `ToggleField` (input props, `label`, `help?`, `error?`): a native checkbox (toggle: `role="switch"`), label beside, help and error describe it; `aria-label` replaces the label. `ChoiceGroup` `help?`: under its label; `labelAside` (`Field` too): a control beside it.
 - `Card` (`{ id?, title?, headingId?, actions? }`): `base-100`; titled, a `section` named by its `h2` (`TITLE_SECTION`), `data-section`, `actions` by the title.
 - `List` (`{ label? }`): a `ul` box with dividers (`LIST_BOX`: for own rows). `ListRow` (`{ to?, trailing? }`, `data-*` on the `li`): with `to` one stretched link, `trailing` controls above it; for `href` or `state`, hand-write it.

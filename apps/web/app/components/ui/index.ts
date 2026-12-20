@@ -163,5 +163,5 @@ export { HelpButton, HelpPanel, useHelp } from "./Help";
 export type { Help } from "./Help";
 // A form's add-a-row button: its place and its look.
 export { ADD_ROW_LOOK, AddRow } from "./AddRow";
-// A form's calendar day, and the check for a half-typed one before a save.
-export { DayField, unfinishedDay } from "./DayField";
+// The check for an unfinished date before a save (the date fields themselves are `ui/date`'s).
+export { unfinishedDay } from "./unfinishedDay";

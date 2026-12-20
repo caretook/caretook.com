@@ -7,6 +7,7 @@ import { useLocation, useNavigate } from "react-router";
 import { beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 import { fixClock, found, waitUntil } from "../../../../../test/found";
+import { blankPart, clearDay, dayError, dayPart, postedDay, typeDay } from "../../../../../test/dayField";
 import { getByCss } from "../../../../../test/locators";
 import { renderWithDevice } from "../../../../../test/device";
 import { at, condition, fx, recipientHome, TEST_GROUP, TEST_TIME_ZONE } from "../../../../../test/fixtures";
@@ -431,7 +432,7 @@ describe("editing", () => {
     await showFormTab("Details");
     expect(field("startedOn")?.value).toBe(had);
     const earlier = addDays(TODAY, -10);
-    await userEvent.fill(await found(() => field("startedOn")), earlier);
+    await typeDay("startedOn", earlier);
     const queuedBefore = (await device.queued()).length;
     await userEvent.click(submit());
     await expect.poll(() => !SHEET() && device.location()).toBe(medicationUrl(LOSARTAN.id));
@@ -446,7 +447,8 @@ describe("editing", () => {
     await openEdit(device);
     await showFormTab("Details");
     expect(field("startedOn")?.value).toBe(earlier);
-    await userEvent.fill(await found(() => field("startedOn")), "");
+    await clearDay("startedOn");
+    await expect.poll(() => field("startedOn")?.value).toBe("");
     await userEvent.click(submit());
     await expect.poll(() => !SHEET() && device.location()).toBe(medicationUrl(LOSARTAN.id));
     await device.settle();
@@ -469,9 +471,9 @@ describe("editing", () => {
     expect(await dates()).toEqual(stored);
     const refused = async (name: string) => {
       await userEvent.click(submit());
-      await expect.poll(() => errorOf(name)).toBe(textOf(common)("kit.dayUnfinished"));
-      await expect.poll(() => document.activeElement).toBe(field(name));
-      expect(field(name)?.validity.badInput).toBe(true);
+      await expect.poll(() => dayError(name)).toBe(textOf(common)("kit.dayUnfinished"));
+      await expect.poll(() => document.activeElement).toBe(dayPart(name, "month"));
+      expect(dayPart(name, "year")?.dataset.placeholder).toBeUndefined();
       await device.settle();
       expect(SHEET()).not.toBeNull();
       expect(await dates()).toEqual(stored);
@@ -481,26 +483,25 @@ describe("editing", () => {
 
     // Last filled's month deleted, then saved from another tab.
     await showFormTab("Refills");
-    (await found(() => field("lastFilledOn"))).focus();
-    await userEvent.keyboard("{Backspace}");
+    await blankPart("lastFilledOn", "month");
     await showFormTab("Essentials");
     await refused("lastFilledOn");
     expect(openFormTab()).toBe("Refills");
     expect(formTabMarker("Refills")).toBe("error");
-    // The rest deleted too: the browser sends no input event for it.
-    await userEvent.keyboard("{ArrowRight}{Backspace}{ArrowRight}{Backspace}");
-    await expect.poll(() => errorOf("lastFilledOn")).toBeNull();
+    // The rest deleted too.
+    await blankPart("lastFilledOn", "day");
+    await blankPart("lastFilledOn", "year");
+    await expect.poll(() => dayError("lastFilledOn")).toBeNull();
     await expect.poll(() => formTabMarker("Refills")).not.toBe("error");
 
     await showFormTab("Details");
-    (await found(() => field("startedOn"))).focus();
-    await userEvent.keyboard("{Backspace}");
+    await blankPart("startedOn", "month");
     await showFormTab("Essentials");
     await refused("startedOn");
     expect(openFormTab()).toBe("Details");
     expect(formTabMarker("Details")).toBe("error");
     await userEvent.keyboard("04");
-    await expect.poll(() => errorOf("startedOn")).toBeNull();
+    await expect.poll(() => dayError("startedOn")).toBeNull();
     await userEvent.click(submit());
     await expect.poll(() => !SHEET() && device.location()).toBe(medicationUrl(LOSARTAN.id));
     await device.settle();
@@ -603,7 +604,7 @@ describe("the tabs (B-694)", () => {
     await showFormTab("Details");
     await expect.poll(() => field("startedOn")?.value).toBe(TODAY);
     const later = addDays(TODAY, 3);
-    await userEvent.fill(await found(() => field("startedOn")), later);
+    await typeDay("startedOn", later);
     await showFormTab("Essentials");
     await userEvent.fill(await found(() => field("name")), "Cetirizine");
     await userEvent.click(submit());
@@ -659,16 +660,16 @@ describe("the tabs (B-694)", () => {
 
 /** The open stop dialog's date field: its value, and whether the hint describes it. */
 const stopDay = () => {
-  const input = OPEN_DIALOG()?.querySelector<HTMLInputElement>('input[name="stoppedOn"]');
-  const help = document.getElementById(input?.getAttribute("aria-describedby") ?? "");
-  return { value: input?.value, help: help?.textContent === textOf(medications)("status.stopDayHint") };
+  const described = (dayPart("stoppedOn", "month", OPEN_DIALOG)?.getAttribute("aria-describedby") ?? "")
+    .split(" ")
+    .map((id) => document.getElementById(id)?.textContent);
+  return {
+    value: postedDay("stoppedOn", OPEN_DIALOG),
+    help: described.includes(textOf(medications)("status.stopDayHint")),
+  };
 };
 /** The open stop dialog's date field's error, if it has one. */
-const stopDayError = () => {
-  const ids = OPEN_DIALOG()?.querySelector('input[name="stoppedOn"]')?.getAttribute("aria-describedby");
-  const id = ids?.split(" ").find((x) => x.endsWith("-error"));
-  return id ? (document.getElementById(id)?.textContent?.trim() ?? null) : null;
-};
+const stopDayError = () => dayError("stoppedOn", OPEN_DIALOG);
 
 describe("the status actions", () => {
   test("Discontinue marks only the reason required (B-801), with today filled in, and needs a reason; with one and a note the page says so, its entry tops the history, and the list moves it down", async () => {
@@ -764,7 +765,8 @@ describe("the status actions", () => {
   test("a cleared stop date is stored as none, and the page says the date is unknown", async () => {
     const device = await open(medicationUrl(LOSARTAN.id));
     await pageAction(TITLE, "Mark completed");
-    await userEvent.clear(await found(() => OPEN_DIALOG()?.querySelector('input[name="stoppedOn"]')));
+    await clearDay("stoppedOn", OPEN_DIALOG);
+    await expect.poll(() => postedDay("stoppedOn", OPEN_DIALOG)).toBe("");
     await userEvent.click(await found(() => dialogButton("Mark completed")));
     await expect
       .poll(() => document.querySelector("[data-medication-stopped]")?.textContent)
@@ -774,14 +776,10 @@ describe("the status actions", () => {
 
   test("a half-typed stop date is asked for, not stored as unknown, in both stop dialogs: the date says so, takes focus and keeps the typed part; clearing or finishing it clears the error", async () => {
     const device = await open(medicationUrl(LOSARTAN.id));
-    const input = () =>
-      found(() => OPEN_DIALOG()?.querySelector<HTMLInputElement>('input[name="stoppedOn"]'));
     const refused = async (action: string) => {
       await userEvent.click(await found(() => dialogButton(action)));
       await expect.poll(() => stopDayError()).toBe(textOf(common)("kit.dayUnfinished"));
-      const date = await input();
-      expect(document.activeElement).toBe(date);
-      expect(date.validity.badInput).toBe(true);
+      expect(document.activeElement?.closest("[data-day-field]")).not.toBeNull();
       await device.settle();
       expect(await medication(device, LOSARTAN.id)).toMatchObject({ status: "current" });
     };
@@ -794,22 +792,22 @@ describe("the status actions", () => {
         OPEN_DIALOG()?.querySelector<HTMLInputElement>('input[name="stopReason"][value="sideEffects"]'),
       ),
     );
-    (await input()).focus();
-    await userEvent.keyboard("{Backspace}");
+    await blankPart("stoppedOn", "month", OPEN_DIALOG);
     await refused("Discontinue");
-    // The rest deleted too: the browser sends no input event for it.
-    await userEvent.keyboard("{ArrowRight}{Backspace}{ArrowRight}{Backspace}");
+    // The rest deleted too.
+    await blankPart("stoppedOn", "day", OPEN_DIALOG);
+    await blankPart("stoppedOn", "year", OPEN_DIALOG);
     await expect.poll(() => stopDayError()).toBe(null);
     await userEvent.click(await found(() => dialogButton("Cancel")));
     await waitUntil(() => !OPEN_DIALOG(), "the dialog to close");
 
     // Only a month typed, then the day and year.
     await pageAction(TITLE, "Mark completed");
-    await userEvent.clear(await input());
-    (await input()).focus();
+    await clearDay("stoppedOn", OPEN_DIALOG);
+    (await found(() => dayPart("stoppedOn", "month", OPEN_DIALOG))).focus();
     await userEvent.keyboard("06");
     await refused("Mark completed");
-    await userEvent.keyboard("{ArrowRight}082027");
+    await userEvent.keyboard("082027");
     await expect.poll(() => stopDayError()).toBe(null);
     await userEvent.click(await found(() => dialogButton("Mark completed")));
     await expect.poll(badge).toBe(STATUS_LABELS.completed);
@@ -817,6 +815,35 @@ describe("the status actions", () => {
       status: "completed",
       stopped_on: "2027-06-08",
     });
+  });
+
+  test("in the stop dialog the calendar opens inside the dialog, where a day can be picked and saved; Escape closes the calendar, then the dialog", async () => {
+    const device = await open(medicationUrl(LOSARTAN.id));
+    const calendar = () => OPEN_DIALOG()?.querySelector('[role="application"]');
+    const openCalendar = async () => {
+      await userEvent.click(
+        await found(() =>
+          OPEN_DIALOG()?.querySelector(`button[aria-label="${textOf(common)("kit.chooseDate")}"]`),
+        ),
+      );
+      await found(calendar);
+    };
+    await pageAction(TITLE, "Mark completed");
+    await openCalendar();
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(calendar).toBeFalsy();
+    expect(OPEN_DIALOG()).toBeTruthy();
+    await userEvent.keyboard("{Escape}");
+    await waitUntil(() => !OPEN_DIALOG(), "the dialog to close");
+
+    await pageAction(TITLE, "Mark completed");
+    await openCalendar();
+    // Today has focus; the day before is one to the left.
+    await userEvent.keyboard("{ArrowLeft}{Enter}");
+    await expect.poll(() => postedDay("stoppedOn", OPEN_DIALOG)).toBe(addDays(TODAY, -1));
+    await userEvent.click(await found(() => dialogButton("Mark completed")));
+    await expect.poll(badge).toBe(STATUS_LABELS.completed);
+    expect(await medication(device, LOSARTAN.id)).toMatchObject({ stopped_on: addDays(TODAY, -1) });
   });
 });
 

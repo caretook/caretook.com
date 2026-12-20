@@ -6,6 +6,7 @@ import { repeatPreset } from "@caretook/data/labels/appointments";
 import { seriesCrossFieldIssues } from "@caretook/data/schema";
 import { nextVisits } from "@caretook/data/series";
 import { ChipGroup, ChoiceGroup, Field } from "~/components/ui";
+import { DayField } from "~/components/ui/date";
 import {
   choiceRule,
   endLabels,
@@ -52,7 +53,8 @@ export const repeatOutcome = (choice: RepeatChoice, timing: Omit<SeriesTiming, "
  * Daily, Weekly (on chosen days), Monthly (on the date, the nth weekday or the last day),
  * or Custom (every N days, weeks or months), and how it ends (never, on a
  * date, after N). A live preview says the rule in words and lists the next
- * three visits. Controlled: the caller holds the choice. Loads rrule (the
+ * three visits. Controlled: the caller holds the choice, and calls
+ * `unfinishedDay` before it keeps it (a half-typed last day). Loads rrule (the
  * preview), so pages load it only when it opens.
  */
 export function RepeatField({
@@ -170,18 +172,14 @@ export function RepeatField({
             onChange={(end) => set({ end })}
           />
           {choice.end === "on" && (
-            <Field label={t("repeat.lastDay")} kind="input">
-              {(control) => (
-                <input
-                  {...control}
-                  name="until"
-                  type="date"
-                  min={timing.startsOn}
-                  value={choice.until}
-                  onChange={(e) => set({ until: e.target.value })}
-                />
-              )}
-            </Field>
+            <DayField
+              label={t("repeat.lastDay")}
+              name="until"
+              required
+              min={timing.startsOn}
+              defaultValue={choice.until}
+              onChange={(until) => set({ until })}
+            />
           )}
           {choice.end === "after" && (
             <Field label={end.count} kind="input">

@@ -3,7 +3,7 @@ import type { PlanSeries, SeriesEditChange } from "@caretook/data/series";
 import { common, events } from "@caretook/data/i18n";
 import { ruleFrom } from "@caretook/data/series";
 import { useState } from "react";
-import { Field, FormFooter, Message, Sheet, TimeSelect, ToggleField } from "~/components/ui";
+import { Field, FormFooter, Message, Sheet, TimeSelect, ToggleField, unfinishedDay } from "~/components/ui";
 import { choiceOfRule } from "~/lib/appointments/repeatChoice";
 import { currentHourTime } from "~/lib/core/timeOfDay";
 import { useText } from "~/lib/i18n/useText";
@@ -97,7 +97,7 @@ export function SeriesEditSheet({
         data-series-edit
         onSubmit={(e) => {
           e.preventDefault();
-          save();
+          if (!unfinishedDay(e.currentTarget)) save();
         }}
       >
         <Field

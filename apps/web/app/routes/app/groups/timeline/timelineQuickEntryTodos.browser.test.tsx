@@ -2,6 +2,7 @@ import type { DeviceRoute } from "../../../../../test/device";
 
 import { afterEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import { postedDay } from "../../../../../test/dayField";
 import { renderWithDevice } from "../../../../../test/device";
 import { at, fx, TEST_GROUP, TEST_TIME_ZONE, TEST_USER } from "../../../../../test/fixtures";
 import { clearUndo } from "~/lib/medications/passUndo";
@@ -181,7 +182,7 @@ describe("quick entry adds todos", () => {
     expect(device.location()).toBe(`/app/groups/${TEST_GROUP.id}/todos/new`);
     await expect.element(dialog.getByRole("textbox", { name: "Todo" })).toHaveValue("Pick up the walker");
     await expect.element(dialog.getByText("Sam Okafor")).toBeVisible();
-    expect(dialog.getByLabelText("Due", { exact: true }).element()).toHaveProperty("value", tomorrow);
+    expect(postedDay("dueOn")).toBe(tomorrow);
     expect(document.querySelector('[role=dialog] input[name="dueTime"]')).toHaveProperty("value", "15:00");
     expect(await device.query("SELECT id FROM todo")).toEqual([]);
   });

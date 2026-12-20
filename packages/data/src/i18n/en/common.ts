@@ -12,8 +12,11 @@ export const common = defineNamespace("common", {
   kit: {
     cancel: "Cancel",
     chooseDate: "Pick a date",
+    clearDate: "Clear date",
     clearFilter: "{{label}}: clear this filter",
     close: "Close",
+    // A required date left empty.
+    dateMissing: "Choose a date.",
     // Saved with a part of a required date (and time) blank.
     dateTimeUnfinished: "Finish the date and time.",
     dateUnfinished: "Finish the date.",

@@ -6,6 +6,7 @@ import { Link, useLocation, useNavigate } from "react-router";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { cdp, page, userEvent } from "vitest/browser";
 
+import { typeDay } from "../../../test/dayField";
 import { renderInRouter, renderWithDevice } from "../../../test/device";
 import { TEST_GROUP } from "../../../test/fixtures";
 import { found } from "../../../test/found";
@@ -415,7 +416,7 @@ test("stacked sheets: the top one exits alone; the one under it then navigates; 
   const device = await renderWithDevice({ route: routes, url: `${LIST}/new`, role: "owner", fixtures: [] });
   const todo = page.getByRole("dialog", { name: "Add a todo" });
   await expect.element(todo).toBeVisible();
-  await userEvent.fill(todo.getByLabelText("Due", { exact: true }), "2027-06-14");
+  await typeDay("dueOn", "2027-06-14");
   await userEvent.click(todo.getByRole("button", { name: "Repeat: Doesn't repeat" }));
   const repeat = page.getByRole("dialog", { name: "Repeat" });
   await expect.element(repeat).toBeVisible();

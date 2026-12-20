@@ -15,7 +15,6 @@ import { MEDICATION_FORMS, MEDICATION_LIMITS } from "@caretook/data/schema";
 import { NameField } from "~/components/medications";
 import {
   ChoiceGroup,
-  DayField,
   Field,
   FormFooter,
   FormTabs,
@@ -23,6 +22,7 @@ import {
   revealField,
   unfinishedDay,
 } from "~/components/ui";
+import { DayField } from "~/components/ui/date";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { CONDITION_IDS_PATH } from "~/lib/profiles/medicationConditions.sync";

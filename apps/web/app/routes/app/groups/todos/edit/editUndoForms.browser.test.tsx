@@ -4,6 +4,7 @@ import { common, frame } from "@caretook/data/i18n";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { clearRecentActions, recentActions } from "~/lib/app-shell/recentActions";
+import { typeDay } from "../../../../../../test/dayField";
 import { renderWithDevice } from "../../../../../../test/device";
 import { fx, series, TEST_GROUP, todo } from "../../../../../../test/fixtures";
 import { fixClock, found } from "../../../../../../test/found";
@@ -66,10 +67,7 @@ describe("a todo's edit", () => {
       page.getByRole("dialog", { name: "Edit todo" }).getByRole("textbox", { name: "Todo" }),
       "Water the orchids",
     );
-    await userEvent.fill(
-      await found(() => document.querySelector<HTMLInputElement>('[name="dueOn"]')),
-      "2026-12-08",
-    );
+    await typeDay("dueOn", "2026-12-08");
     await userEvent.click(
       page.getByRole("dialog", { name: "Edit todo" }).getByRole("button", { name: "Save" }),
     );
