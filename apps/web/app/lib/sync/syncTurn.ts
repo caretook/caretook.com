@@ -7,6 +7,10 @@
 // taken over from. The page that syncs also replaces a connection that has gone
 // quiet, which PowerSync never notices.
 //
+// A page put to sleep inside a database transaction keeps the file's own lock,
+// which no page may take (the woken one would write on and break the file). So
+// a hidden page saves nothing more of what comes in, and soon stops syncing.
+//
 // Where PowerSync syncs in a shared worker (Chrome, Edge and Firefox on
 // computers), a page never requests these locks, so nothing here acts.
 import type { StreamFigures } from "./streamRecord";
@@ -32,6 +36,9 @@ export const QUIET_AFTER_MS = 45_000;
 /** How long after taking the locks one may be missing before sync counts as stuck. */
 export const STALLED_AFTER_MS = 10_000;
 
+/** How long a hidden page holds back what comes in, its own changes going out, before it stops syncing. */
+export const REST_AFTER_MS = 5_000;
+
 /**
  * PowerSync's own names for its two locks (web 2.7, shared-internals 1.6:
  * `WebStreamingSyncImplementation.obtainLock`), the database's name following.
@@ -51,6 +58,14 @@ type LockRequest = {
 };
 type LockListener = { changed: () => void; lost: () => void };
 
+/** What comes in held back while the page is hidden. */
+type Hold = {
+  /** Whether a waiting step may go on (false: this page stops syncing). */
+  ended: Promise<boolean>;
+  /** Whether the file is someone else's by now: the step then holds the earlier person's line. */
+  isTheirs: () => boolean;
+};
+
 /** What this page has of PowerSync's locks. */
 type PageLocks = {
   waits: (lock: SyncLock) => boolean;
@@ -64,6 +79,8 @@ type PageLocks = {
   upload: AbortController;
   /** Whether another page syncs in this one's place, until this one is in front again. */
   givenUp: boolean;
+  /** Each step of the sync waits for this one's end, before its transaction. */
+  hold: Hold | null;
 };
 
 const watched = new WeakMap<LockManager, PageLocks>();
@@ -97,6 +114,7 @@ export const watchSyncLocks = (locks: LockManager) => {
     listener: null,
     upload: new AbortController(),
     givenUp: false,
+    hold: null,
   };
   watched.set(locks, mine);
 
@@ -185,8 +203,15 @@ export type SyncSteps = {
   writeTransaction: Transact;
 };
 
+/** Wait out the page's hold on what comes in, however often it begins again. Refused once the sync is let go. */
+const heldBack = async (locks: LockManager) => {
+  for (let hold = pageLocks(locks)?.hold; hold; hold = pageLocks(locks)?.hold)
+    if (!(await hold.ended) || hold.isTheirs()) throw new TurnLostError();
+};
+
 /**
- * Refuse each step of a sync whose stream lock isn't this page's any more. A
+ * Hold back each step of a sync while the page is hidden (`watchTurnOf`), and
+ * refuse each whose stream lock isn't this page's any more. A
  * page that slept still has sync lines in hand when it wakes, and PowerSync
  * saves them though its stream is cut: that breaks the copy the new page is
  * syncing, which then drops its stream for 5 s. It asks the browser, as this
@@ -219,7 +244,49 @@ export const guardSyncSteps = (steps: SyncSteps, locks = deviceLocks()) => {
       return run(tx);
     }, options);
   const guarded = Object.create(steps, { writeTransaction: { value: writeTransaction } }) as SyncSteps;
-  steps.control = (step, payload) => control.call(step === "stop" ? steps : guarded, step, payload);
+  steps.control = async (step, payload) => {
+    if (step === "stop") return control.call(steps, step, payload);
+    await heldBack(locks);
+    return control.call(guarded, step, payload);
+  };
+};
+
+/** One sync of PowerSync's (shared-internals 1.6: `AbstractStreamingSyncImplementation`). */
+type OwnStatusSync = {
+  syncStatus?: { core: unknown };
+  updateSyncStatus?: (core: unknown, jsState?: unknown) => void;
+};
+/** The database that makes one for each connection (web 2.7: `WebPowerSyncDatabase`). */
+export type SyncMaker = { generateSyncStreamImplementation?: (...args: never[]) => OwnStatusSync };
+
+/**
+ * Have the page that syncs go by its own status. Every page of the app hears the
+ * syncing one's, and a page that lost the sync in its sleep still sends its
+ * "not connected" as it wakes, which would stand until this page's own next
+ * changes. PowerSync hands its own status on as a core alone, or as the present
+ * core with the page's state; one that another page sent is a new core with a
+ * state. Recheck on upgrade. Call it before anything connects.
+ */
+export const keepOwnStatus = (database: SyncMaker, locks = deviceLocks()) => {
+  if (!locks) return;
+  const moved = () =>
+    console.warn("PowerSync's status isn't where it was: the header may show another page's for a while");
+  const make = database.generateSyncStreamImplementation;
+  if (!make) return moved();
+  database.generateSyncStreamImplementation = function (...args) {
+    const sync = make.apply(this, args);
+    const update = sync.updateSyncStatus;
+    if (!update || !sync.syncStatus) {
+      moved();
+      return sync;
+    }
+    sync.updateSyncStatus = function (core, jsState) {
+      const isOthers = jsState !== undefined && core !== this.syncStatus?.core;
+      if (isOthers && pageLocks(locks)?.holds("stream")) return;
+      update.call(this, core, jsState);
+    };
+    return sync;
+  };
 };
 
 type Message =
@@ -236,6 +303,8 @@ type TurnDb = {
     disconnect: () => Promise<void>;
   };
   reconnect?: () => Promise<void>;
+  /** How many of the person's changes wait to be sent. */
+  waiting: () => Promise<number>;
 };
 
 type TurnOptions = {
@@ -260,7 +329,7 @@ const browserNetwork: NonNullable<TurnOptions["network"]> = {
     window.removeEventListener?.(type, listener),
 };
 
-type Timer = "ask" | "answer" | "taken";
+type Timer = "ask" | "answer" | "taken" | "rest";
 
 /**
  * Keeps `db` syncing while its page is in front (the top of this file).
@@ -387,6 +456,64 @@ export const watchTurnOf = ({
 
   // --- Stopping for another page -----------------------------------------------
 
+  /** Ends the hold on what comes in. Null: nothing is held. */
+  let endHold: ((goOn: boolean) => void) | null = null;
+  const startHold = () => {
+    let end: (goOn: boolean) => void = () => undefined;
+    mine.hold = { ended: new Promise<boolean>((resolve) => (end = resolve)), isTheirs };
+    endHold = (goOn) => {
+      mine.hold = null;
+      endHold = null;
+      end(goOn);
+    };
+  };
+  /** The look at what waits to be sent, under way, and whether the status changed meanwhile. */
+  let looking: { changed: boolean } | null = null;
+  /** Whether a look found changes waiting: the sync goes on, and the next status change sets the next look. */
+  let sending = false;
+
+  const mayRest = () =>
+    !inFront() &&
+    !mine.givenUp &&
+    // Between two tries to connect it has none, and a shared worker's page never.
+    (sending || SYNC_LOCKS.some((lock) => mine.holds(lock) || mine.waits(lock))) &&
+    // The first sync has its own recovery (./firstSyncRecovery).
+    !!powersync.currentStatus.hasSynced &&
+    !isTheirs();
+
+  /** A hidden page holds back what comes in, then stops syncing. Asked again whenever one of `mayRest`'s may change. */
+  const restIfHidden = (statusChanged = false) => {
+    if (looking) {
+      looking.changed ||= statusChanged;
+      return;
+    }
+    if (timers.has("rest") || (sending && !statusChanged) || !mayRest()) return;
+    if (!sending) startHold();
+    after("rest", REST_AFTER_MS, () => void look());
+  };
+  const look = async () => {
+    // What waits is someone else's by now, and so is the file: a held step is refused.
+    if (isTheirs()) return endHold?.(true);
+    const mineNow = (looking = { changed: false });
+    const none = await db.waiting().then(
+      (waiting) => waiting === 0,
+      () => false,
+    );
+    // Shown, let go or stopped meanwhile.
+    if (looking !== mineNow) return;
+    looking = null;
+    if (none && !isTheirs()) return giveUp();
+    sending = true;
+    endHold?.(true);
+    if (mineNow.changed) restIfHidden(true);
+  };
+  const endRest = (goOn: boolean) => {
+    cancel("rest");
+    looking = null;
+    sending = false;
+    endHold?.(goOn);
+  };
+
   const giveUp = () => {
     mine.givenUp = true;
     mine.forget();
@@ -395,6 +522,8 @@ export const watchTurnOf = ({
     cancel("taken");
     cutOffLater(mine.upload);
     powersync.disconnect().catch((e: unknown) => console.warn("Couldn't stop the sync", e));
+    // After the disconnect has begun, which waits for the held step: refused now, it's no error of the sync's.
+    endRest(false);
   };
   const joinAgain = () => {
     mine.givenUp = false;
@@ -420,6 +549,7 @@ export const watchTurnOf = ({
 
   mine.listener = {
     changed: () => {
+      restIfHidden();
       if (wanted().length > 0) {
         if (!answers && !timers.has("ask")) after("ask", ASK_AFTER_MS, ask);
         return;
@@ -454,8 +584,7 @@ export const watchTurnOf = ({
     noteData();
     if (!inFront() || !network.onLine() || mine.givenUp || isTheirs() || !mine.holds("stream")) return;
     // Before the first sync is done its own recovery acts (./firstSyncRecovery).
-    // Not by `connected`: a page that lost the sync tells the others its own "not connected" (PowerSync's
-    // status channel), and this page believes it until its own status next changes.
+    // Not by `connected`: PowerSync's word for it doesn't change when a stream goes quiet.
     if (!powersync.currentStatus.hasSynced || !isQuiet()) return;
     const { pieces } = stream();
     if (pieces === piecesThen) setStuck("quiet");
@@ -472,8 +601,9 @@ export const watchTurnOf = ({
       mine.take([]);
       setStuck(null);
       piecesThen = null;
-      return;
+      return restIfHidden();
     }
+    endRest(true);
     checks = setInterval(check, CHECK_EVERY_MS);
     if (mine.givenUp) return joinAgain();
     ask();
@@ -489,6 +619,7 @@ export const watchTurnOf = ({
       if (!connected) dropped = true;
       else if (dropped) stall.endReconnect();
       noteData();
+      restIfHidden(true);
     },
   });
   page.addEventListener("visibilitychange", onVisibility);
@@ -504,6 +635,7 @@ export const watchTurnOf = ({
     clearInterval(checks);
     endAsk();
     cancel("taken");
+    endRest(true);
     for (const upload of [...finishing.keys()]) cutOff(upload);
     mine.listener = null;
     mine.take([]);

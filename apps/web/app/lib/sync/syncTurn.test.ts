@@ -11,7 +11,9 @@ import {
   FINISH_UPLOAD_MS,
   guardSyncSteps,
   hasGivenUpTurn,
+  keepOwnStatus,
   QUIET_AFTER_MS,
+  REST_AFTER_MS,
   STALLED_AFTER_MS,
   startUpload,
   uploadTurn,
@@ -107,7 +109,10 @@ let stops: (() => void)[];
 const abortion = (signal: AbortSignal) =>
   new Promise<void>((resolve) => signal.addEventListener("abort", () => resolve()));
 
-const openPage = (name: string, { visible = true, shared = false, uploading = false } = {}) => {
+const openPage = (
+  name: string,
+  { visible = true, shared = false, uploading = false, hasSynced = true, waiting = 0 } = {},
+) => {
   const locks = table.managerOf(name);
   watchSyncLocks(locks);
   const stall = createSyncStall();
@@ -117,8 +122,14 @@ const openPage = (name: string, { visible = true, shared = false, uploading = fa
     online: true,
     uploads: 0,
     uploading: uploading ? new Promise<void>(() => undefined) : null,
+    /** The changes waiting to be sent: with some, a hidden page syncs on. */
+    waiting,
+    /** The file is someone else's by now. */
+    theirs: false,
+    /** The step of the sync in hand. */
+    inHand: Promise.resolve("") as Promise<unknown>,
   };
-  const status = { connected: false, hasSynced: true };
+  const status = { connected: false, hasSynced };
   const figures: StreamFigures = {
     pieces: 0,
     readingSince: null,
@@ -152,12 +163,22 @@ const openPage = (name: string, { visible = true, shared = false, uploading = fa
       setConnected(true);
       figures.readingSince = Date.now();
       await abortion(signal);
+      await state.inHand;
       figures.readingSince = null;
       setConnected(false);
     });
     connection = { controller, done: Promise.allSettled([uploads, stream]) };
   };
   const reconnect = vi.fn(() => (hasGivenUpTurn(locks) ? Promise.resolve() : connect()));
+
+  const transactions: string[] = [];
+  const steps: SyncSteps = {
+    writeTransaction: (run) => run(null as never),
+    control(step) {
+      return this.writeTransaction(() => Promise.resolve(String(transactions.push(step))));
+    },
+  };
+  guardSyncSteps(steps, locks);
 
   const channel = {
     onmessage: null as ((e: MessageEvent) => void) | null,
@@ -183,8 +204,10 @@ const openPage = (name: string, { visible = true, shared = false, uploading = fa
           disconnect,
         },
         reconnect,
+        // Never answered while the page sleeps.
+        waiting: () => new Promise((resolve) => table.tell(name, () => resolve(state.waiting))),
       },
-      isTheirs: () => false,
+      isTheirs: () => state.theirs,
       page: {
         get visibilityState() {
           return state.visible ? ("visible" as const) : ("hidden" as const);
@@ -213,6 +236,19 @@ const openPage = (name: string, { visible = true, shared = false, uploading = fa
   void connect();
   return {
     state,
+    transactions,
+    /** A line comes in; resolves to how its step ended. */
+    receive: (step = "line_binary") => {
+      const ended = steps.control(step, null as never).then(
+        () => "saved",
+        (e: unknown) => (e instanceof TurnLostError ? "refused" : e),
+      );
+      state.inHand = ended;
+      return ended;
+    },
+    connect,
+    /** A status change that says nothing new. */
+    statusChange: () => setConnected(status.connected),
     status,
     figures,
     stall,
@@ -305,10 +341,10 @@ describe("the page in front asks for the sync", () => {
   });
 
   it("a page shown again while it waits asks at once, and a page that only waited behind it stays out", async () => {
-    openPage("holder", { visible: false });
+    openPage("holder", { visible: false, waiting: 1 });
     await wait();
-    openPage("waiter", { visible: false });
-    const front = openPage("front", { visible: false });
+    openPage("waiter", { visible: false, waiting: 1 });
+    const front = openPage("front", { visible: false, waiting: 1 });
     await wait(60_000);
     expect(asks()).toBe(0);
     front.show(true);
@@ -398,7 +434,8 @@ describe("a page that lost the sync", () => {
   });
 
   it("saves nothing it had received, though it hasn't heard of the loss, and may still stop", async () => {
-    const back = openPage("back");
+    // Before its first sync is done nothing is held back, so the line gets as far as its transaction.
+    const back = openPage("back", { hasSynced: false });
     await wait();
     const saved: string[] = [];
     const steps: SyncSteps = {
@@ -452,6 +489,198 @@ describe("a page that lost the sync", () => {
     await wait(1);
     expect(turn.aborted).toBe(true);
     expect(table.holder(UPLOAD)).toBe("front");
+  });
+});
+
+describe("a page in the background", () => {
+  const held = () => [STREAM, UPLOAD].map(table.holder);
+  /** A page that syncs, then hidden, with a line come in. */
+  const hiddenPage = async (options?: Parameters<typeof openPage>[1]) => {
+    const page = await uploadingPage("page", options);
+    page.show(false);
+    const ended = vi.fn();
+    void page.receive().then(ended);
+    await wait();
+    return { page, ended };
+  };
+
+  it("saves nothing more that comes in, and after 5 s lets go of both locks, the line refused", async () => {
+    const { page, ended } = await hiddenPage();
+    page.state.uploading = null;
+    await wait(REST_AFTER_MS - 1);
+    expect(ended).not.toHaveBeenCalled();
+    expect(page.transactions).toEqual([]);
+    expect(held()).toEqual(["page", "page"]);
+    await wait(1);
+    expect(ended).toHaveBeenCalledExactlyOnceWith("refused");
+    await wait(FINISH_UPLOAD_MS);
+    expect(held()).toEqual([null, null]);
+    expect(page.transactions).toEqual([]);
+  });
+
+  it("may stop the sync meanwhile", async () => {
+    const { page } = await hiddenPage();
+    expect(await page.receive("stop")).toBe("saved");
+    expect(page.transactions).toEqual(["stop"]);
+  });
+
+  it("with changes waiting syncs on, and lets go 5 s after a later status change finds none", async () => {
+    const page = openPage("page");
+    await wait();
+    page.state.waiting = 1;
+    page.show(false);
+    const line = page.receive();
+    await wait(REST_AFTER_MS);
+    expect(await line).toBe("saved");
+    await wait(10 * REST_AFTER_MS);
+    expect(table.holder(STREAM)).toBe("page");
+    // Still one waiting at the next look too.
+    page.statusChange();
+    await wait(REST_AFTER_MS);
+    expect(table.holder(STREAM)).toBe("page");
+    page.state.waiting = 0;
+    page.statusChange();
+    expect(await page.receive()).toBe("saved");
+    await wait(REST_AFTER_MS - 1);
+    expect(table.holder(STREAM)).toBe("page");
+    await wait(1);
+    expect(table.holder(STREAM)).toBeNull();
+  });
+
+  it("shown within 5 s, saves the line and keeps its connection", async () => {
+    const { page, ended } = await hiddenPage();
+    await wait(REST_AFTER_MS - 1);
+    page.show(true);
+    await wait(REST_AFTER_MS);
+    expect(ended).toHaveBeenCalledExactlyOnceWith("saved");
+    expect(page.reconnect).not.toHaveBeenCalled();
+    expect(table.holder(STREAM)).toBe("page");
+  });
+
+  it("shown later, connects again, once", async () => {
+    const page = openPage("page");
+    await wait();
+    page.show(false);
+    await wait(60_000);
+    expect(table.holder(STREAM)).toBeNull();
+    page.show(true);
+    await wait(REST_AFTER_MS);
+    expect(page.reconnect).toHaveBeenCalledOnce();
+    expect(table.holder(STREAM)).toBe("page");
+    expect(await page.receive()).toBe("saved");
+  });
+
+  it("asked by a page in front, lets go at once, the line refused", async () => {
+    const { ended } = await hiddenPage();
+    openPage("front");
+    await wait(ASK_AFTER_MS);
+    expect(ended).toHaveBeenCalledExactlyOnceWith("refused");
+    expect(table.holder(STREAM)).toBe("front");
+  });
+
+  it("hidden between two tries to connect, rests once it has a lock again", async () => {
+    const page = openPage("page");
+    await wait();
+    await page.disconnect();
+    page.show(false);
+    await wait(REST_AFTER_MS);
+    expect(hasGivenUpTurn(page.locks)).toBe(false);
+    void page.connect();
+    await wait();
+    const line = page.receive();
+    await wait(REST_AFTER_MS);
+    expect(await line).toBe("refused");
+    expect(table.holder(STREAM)).toBeNull();
+  });
+
+  it("hidden before the watch starts, rests", async () => {
+    const { page, ended } = await hiddenPage({ visible: false });
+    await wait(REST_AFTER_MS + FINISH_UPLOAD_MS);
+    expect(ended).toHaveBeenCalledExactlyOnceWith("refused");
+    expect(held()).toEqual([null, null]);
+    expect(page.transactions).toEqual([]);
+  });
+
+  it("goes on with a first sync, and rests once that is done", async () => {
+    const page = openPage("page", { hasSynced: false });
+    await wait();
+    page.show(false);
+    await wait(10 * REST_AFTER_MS);
+    expect(await page.receive()).toBe("saved");
+    page.status.hasSynced = true;
+    page.statusChange();
+    const line = page.receive();
+    await wait(REST_AFTER_MS);
+    expect(await line).toBe("refused");
+    expect(table.holder(STREAM)).toBeNull();
+  });
+
+  it.each<[string, (page: ReturnType<typeof openPage>) => void]>([
+    ["shown", (page) => page.show(true)],
+    ["after 5 s", () => undefined],
+    ["stopped", (page) => page.stop()],
+  ])("refuses the line once the file is someone else's: %s", async (_end, end) => {
+    const { page, ended } = await hiddenPage();
+    page.state.theirs = true;
+    end(page);
+    await wait(REST_AFTER_MS);
+    expect(ended).toHaveBeenCalledExactlyOnceWith("refused");
+    expect(page.transactions).toEqual([]);
+  });
+
+  it("that requests neither lock (a shared worker syncs) keeps its connection", async () => {
+    const page = openPage("page", { shared: true });
+    await wait();
+    page.show(false);
+    page.statusChange();
+    await wait(10 * REST_AFTER_MS);
+    expect(hasGivenUpTurn(page.locks)).toBe(false);
+    expect(page.disconnect).toHaveBeenCalledOnce();
+  });
+
+  it("stopped, it leaves no timer and no waiting line", async () => {
+    const { page, ended } = await hiddenPage();
+    page.stop();
+    await wait();
+    expect(ended).toHaveBeenCalledExactlyOnceWith("saved");
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe("the status of the page that syncs", () => {
+  /** A connection as PowerSync makes one: its own status comes as a core, or as its core with a state. */
+  const syncOf = (page: ReturnType<typeof openPage>) => {
+    const sync = {
+      syncStatus: { core: { connected: true } as object, jsState: {} as unknown },
+      updateSyncStatus(core: unknown, jsState?: unknown) {
+        this.syncStatus = { core: core as object, jsState: jsState ?? this.syncStatus.jsState };
+      },
+    };
+    const database = { generateSyncStreamImplementation: () => sync };
+    keepOwnStatus(database, page.locks);
+    return database.generateSyncStreamImplementation();
+  };
+
+  it("is its own, whatever another page says", async () => {
+    const page = openPage("page");
+    await wait();
+    const sync = syncOf(page);
+    sync.updateSyncStatus({ connected: false }, {});
+    expect(sync.syncStatus.core).toEqual({ connected: true });
+    sync.updateSyncStatus(sync.syncStatus.core, { uploading: true });
+    expect(sync.syncStatus).toEqual({ core: { connected: true }, jsState: { uploading: true } });
+    sync.updateSyncStatus({ connected: false });
+    expect(sync.syncStatus.core).toEqual({ connected: false });
+  });
+
+  it("is what a page that doesn't sync shows", async () => {
+    openPage("syncs");
+    await wait();
+    const page = openPage("page");
+    await wait();
+    const sync = syncOf(page);
+    sync.updateSyncStatus({ connected: false }, {});
+    expect(sync.syncStatus.core).toEqual({ connected: false });
   });
 });
 

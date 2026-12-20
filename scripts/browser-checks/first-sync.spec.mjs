@@ -21,7 +21,9 @@
 // 7. Two pages of one phone, where only one can sync: the first is asleep (its script paused) and
 //    the second, in front, takes the sync over, and sends this device's changes alone.
 // 8. A stream that went silent while the app was away is replaced on coming back.
-//    Both run as an iPhone, which turns PowerSync's shared worker off.
+// 9. A page that goes to the background saves nothing more that comes in, sends its last change,
+//    then stops syncing, and catches up once shown.
+//    These three run as an iPhone, which turns PowerSync's shared worker off.
 //
 // Times are from pressing "Sign in", and in 6 from the page starting to load. Each
 // slow run is a new device (a new context: its own PowerSync database and shared worker).
@@ -273,8 +275,16 @@ test("a first launch already signed in", async ({ device }) => {
 
 /** Makes a care group on `page`; its recipient's name starts with `tag`. */
 async function makeGroup(page, tag) {
+  await fillGroup(page, tag);
+  await sendGroup(page);
+}
+
+async function fillGroup(page, tag) {
   await page.goto("/app/groups/new");
   await page.locator('[data-new-group-form] [name="recipientName"]').fill(`${tag} Lou Example`);
+}
+
+async function sendGroup(page) {
   await page.locator('[data-new-group-form] button[type="submit"]').click();
   await page.waitForURL((url) => /\/setup\/providers$/.test(url.pathname), { timeout: 20_000 });
 }
@@ -403,6 +413,12 @@ test("the page in front takes the sync over from a sleeping one", async ({ devic
     await test.step("a change made on the page in front reaches the server", () =>
       changeReachesServer(`${tag} one`));
     streamsOfFront.length = 0;
+    await front.evaluate(() => {
+      window.__saidOffline = 0;
+      window.caretookSync.powersync.registerListener({
+        statusChanged: ({ connected }) => (window.__saidOffline += connected ? 0 : 1),
+      });
+    });
     await test.step("the first page, awake again, sends nothing", async () => {
       await cdp.send("Debugger.resume");
       await awake;
@@ -414,12 +430,13 @@ test("the page in front takes the sync over from a sleeping one", async ({ devic
       expect(uploadsOfFirst).toEqual([]);
     });
     // What the first page had received before it slept, saved now, would break the front page's copy: that
-    // one then drops its stream and opens another 5 s later. Left out: the header may say "Offline" until
-    // the next change, as the first page's status reaches this one too (B-3068).
-    await test.step("the page in front keeps its stream, and the next group comes over it", async () => {
+    // one then drops its stream and opens another 5 s later. The first page also tells this one its own
+    // "not connected" as it stops.
+    await test.step("the page in front keeps its stream, never says offline, and the next group comes", async () => {
       await makeGroup(laptop.page, laterTag);
       await waitFor(front, hasGroup, { arg: laterTag, timeout: 10_000 });
       expect(streamsOfFront).toEqual([]);
+      expect(await front.evaluate(() => window.__saidOffline)).toBe(0);
     });
   } finally {
     deleteGroups(tag);
@@ -449,5 +466,78 @@ test("a stream that went silent while the app was away is replaced on coming bac
     expect(await page.evaluate(() => window.__sameLoad), "no reload").toBe(true);
   } finally {
     deleteGroups(tag);
+  }
+});
+
+/** Hides or shows the page as a phone does (headless Chromium calls every page visible). */
+const setVisible = (visible) => {
+  Object.defineProperty(document, "visibilityState", {
+    configurable: true,
+    get: () => (visible ? "visible" : "hidden"),
+  });
+  document.dispatchEvent(new Event("visibilitychange"));
+};
+
+/** Counts in `__savedLines` what the sync saves from here on: PowerSync's steps, but the one that stops it. */
+const countSavedLines = () => {
+  window.__savedLines = [];
+  const { database } = window.caretookSync.powersync;
+  const lock = database.writeLock.bind(database);
+  database.writeLock = (run, options) =>
+    lock((tx) => {
+      const { executeRaw } = tx;
+      tx.executeRaw = (sql, params) => {
+        if (sql.includes("powersync_control") && params?.[0] !== "stop")
+          window.__savedLines.push(params?.[0]);
+        return executeRaw.call(tx, sql, params);
+      };
+      return run(tx);
+    }, options);
+};
+
+test("a page in the background leaves the notes free, and catches up once shown", async ({ device }) => {
+  const tag = `FB${Date.now().toString(36)}`;
+  const laptop = await device("laptop");
+  await signIn(laptop.page, "member@example.com");
+  const phone = await device("phone", IPHONE);
+  const { context, page } = phone;
+  await syncsInPage(context);
+  await signIn(page, "member@example.com");
+  await waitFor(page, isSynced, { timeout: 30_000 });
+  expect(await page.evaluate(holdsStream), "the page has the sync").toBe(true);
+  await page.evaluate(() => (window.__sameLoad = true));
+  await page.evaluate(countSavedLines);
+  // Filled in first, so that it comes in while the page still has its stream.
+  await fillGroup(laptop.page, tag);
+  const savedLines = () => page.evaluate(() => window.__savedLines);
+  try {
+    await page.evaluate(async (title) => {
+      const { todos } = await window.caretookModules();
+      const { group_id } = await window.caretookSync.powersync.get(
+        "SELECT group_id FROM care_recipient ORDER BY id LIMIT 1",
+      );
+      await todos.createTodo(window.caretookSync, group_id, { title });
+    }, `${tag} one`);
+    await page.evaluate(setVisible, false);
+    const before = await savedLines();
+    await sendGroup(laptop.page);
+    await test.step("a change made just before reaches the server", () =>
+      expect
+        .poll(() => psql(`SELECT count(*) FROM todo WHERE title = '${tag} one'`), { timeout: 10_000 })
+        .toBe("1"));
+    await test.step("it stops syncing, and has saved nothing that came in", async () => {
+      await expect.poll(() => page.evaluate(holdsStream), { timeout: 10_000 }).toBe(false);
+      expect(await savedLines()).toEqual(before);
+      expect(await page.evaluate(hasGroup, tag)).toBe(false);
+    });
+    await test.step("shown again, it has the group, with no reload", async () => {
+      await page.evaluate(setVisible, true);
+      await waitFor(page, hasGroup, { arg: tag, timeout: 10_000 });
+      expect(await page.evaluate(() => window.__sameLoad), "no reload").toBe(true);
+      expect((await savedLines()).length, "the count sees what is saved").toBeGreaterThan(before.length);
+    });
+  } finally {
+    deleteGroups(tag);
+    psql(`DELETE FROM todo WHERE title LIKE '${tag}%'`);
   }
 });

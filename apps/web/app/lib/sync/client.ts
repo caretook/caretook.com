@@ -1,6 +1,6 @@
 import type { AbstractPowerSyncDatabase, PowerSyncBackendConnector } from "@powersync/web";
 import type { Computed } from "./deviceRow";
-import type { SyncSteps } from "./syncTurn";
+import type { SyncMaker, SyncSteps } from "./syncTurn";
 
 import { ORPCError } from "@orpc/client";
 import { DrizzleAppSchema, wrapPowerSyncWithDrizzle } from "@powersync/drizzle-driver";
@@ -24,9 +24,11 @@ import {
   readOwner,
   uploadFor,
 } from "./ownCopy";
+import { watchFileLocked } from "./fileLocked";
 import { releaseSyncLocksWhenCached } from "./pageCache";
+import { setStartupLocked } from "./startup";
 import { recordStream } from "./streamRecord";
-import { guardSyncSteps, hasGivenUpTurn, watchSyncLocks, watchTurnOf } from "./syncTurn";
+import { guardSyncSteps, hasGivenUpTurn, keepOwnStatus, watchSyncLocks, watchTurnOf } from "./syncTurn";
 import { dropSearchTables } from "../search/searchTables.sync";
 import { drizzleSchema, powerSyncSchema } from "./schema";
 import { uploadQueued } from "./uploader";
@@ -35,7 +37,11 @@ import { forgetUploadBookkeeping } from "./uploadTries";
 export { watchResume } from "./resumeCheck";
 
 /** Keeps the page in front syncing (./syncTurn), for a database that syncs. Returns the stop. */
-export const watchTurn = (db: SyncDb) => watchTurnOf({ db, isTheirs: () => isOthersCopy(db.userId) });
+export const watchTurn = (db: SyncDb) =>
+  watchTurnOf({
+    db: { powersync: db.powersync, reconnect: db.reconnect, waiting: () => countWaiting(db) },
+    isTheirs: () => isOthersCopy(db.userId),
+  });
 
 // The PowerSync database and its connection. Browser only: load it through
 // `openSync()` in ./index.ts, never import it statically (it starts workers).
@@ -209,7 +215,8 @@ const takeFile = async (powersync: AbstractPowerSyncDatabase, userId: string) =>
  */
 export const open = async (userId: string): Promise<SyncDb> => {
   const powersync = createDatabase();
-  await powersync.init();
+  const stopWatching = watchFileLocked({ locks: navigator.locks, tell: setStartupLocked });
+  await powersync.init().finally(stopWatching);
   await inTurn(() => takeFile(powersync, userId), FILE_TURN);
   const syncs = !testDatabase && powersyncUrl();
   if (!testDatabase && !syncs) console.warn("VITE_POWERSYNC_URL is not set: the timeline won't sync.");
@@ -219,6 +226,8 @@ export const open = async (userId: string): Promise<SyncDb> => {
     const steps = syncStepsOf(powersync);
     if (steps) guardSyncSteps(steps);
     else console.warn("PowerSync's storage isn't where it was: a page that lost the sync may still save");
+    // Its types keep the method to its subclasses.
+    keepOwnStatus(powersync as unknown as SyncMaker);
   }
   const connect = () => powersync.connect(connectorFor(userId));
   holdCopy(powersync, userId, async () => {
