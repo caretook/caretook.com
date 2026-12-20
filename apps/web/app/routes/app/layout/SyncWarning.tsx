@@ -10,16 +10,39 @@ import { useText } from "~/lib/i18n/useText";
 /** What the indicator shows of the sync state: the queue's count only offline or failing, where it's on screen. */
 export const shown = (s: SyncState) => ({
   connected: s.connected,
+  stalled: s.stalled,
   uploadFailed: s.uploadFailed,
   syncing: s.uploading || (s.downloading && !s.hasSynced),
-  waiting: !s.connected || s.uploadFailed ? s.waiting : 0,
+  waiting: !s.connected || s.stalled || s.uploadFailed ? s.waiting : 0,
   notSaved: s.notSaved,
 });
 
 export type Shown = ReturnType<typeof shown>;
 
-/** Something to warn of: offline, an upload failing, or changes the server refused. */
-export const warns = (s: Shown) => !s.connected || s.uploadFailed || s.notSaved > 0;
+/** Something to warn of: offline, nothing coming in, an upload failing, or changes the server refused. */
+export const warns = (s: Shown) => !s.connected || s.stalled || s.uploadFailed || s.notSaved > 0;
+
+/**
+ * What to say of the connection, in this order; null when all is well.
+ * `stalled` wins over not connected: a page waiting for another one to let go
+ * of the sync never reads as connected, though the device is online.
+ */
+export const useConnectionNote = ({ connected, stalled, uploadFailed, waiting }: Shown) => {
+  const t = useText(frame);
+  if (stalled || (connected && uploadFailed))
+    return {
+      alarm: true,
+      text: waiting > 0 ? t("sync.failedWaiting", { count: waiting }) : t("sync.failed"),
+      hint: uploadFailed ? t("sync.failedHint") : t("sync.stalledHint"),
+    };
+  if (!connected)
+    return {
+      alarm: false,
+      text: waiting > 0 ? t("sync.offlineWaiting", { count: waiting }) : t("sync.offline"),
+      hint: t("sync.offlineHint"),
+    };
+  return null;
+};
 
 /** "N not saved", a link to Settings → Changes not saved. */
 export function NotSavedLink({ count, onPress }: { count: number; onPress?: () => void }) {
@@ -35,7 +58,7 @@ export function NotSavedLink({ count, onPress }: { count: number; onPress?: () =
 
 /**
  * The narrow header's sync warning: one small badge, an icon (a warning when
- * an upload fails or changes weren't saved, else the offline cloud) and the
+ * sync is stuck, an upload fails or changes weren't saved, else the offline cloud) and the
  * count of changes waiting plus not saved, whose accessible name is the
  * whole text the wide header shows. A tap opens the details: the same words
  * with their hint, and the not-saved link.
@@ -43,22 +66,12 @@ export function NotSavedLink({ count, onPress }: { count: number; onPress?: () =
 export function SyncWarning({ state }: { state: Shown }) {
   const t = useText(frame);
   const { waiting, notSaved } = state;
-  const connection = !state.connected
-    ? {
-        text: waiting > 0 ? t("sync.offlineWaiting", { count: waiting }) : t("sync.offline"),
-        hint: t("sync.offlineHint"),
-      }
-    : state.uploadFailed
-      ? {
-          text: waiting > 0 ? t("sync.failedWaiting", { count: waiting }) : t("sync.failed"),
-          hint: t("sync.failedHint"),
-        }
-      : null;
+  const connection = useConnectionNote(state);
   const label = [connection?.text, notSaved > 0 ? t("sync.notSaved", { count: notSaved }) : null]
     .filter(Boolean)
     .join(" · ");
   const count = waiting + notSaved;
-  const alarm = state.uploadFailed || notSaved > 0;
+  const alarm = state.stalled || state.uploadFailed || notSaved > 0;
   return (
     <Popover
       label={label}

@@ -34,6 +34,8 @@ const s = vi.hoisted((): State => ({
 
 vi.mock("@powersync/web", () => ({
   PowerSyncDatabase: class {
+    currentStatus = {};
+    registerListener = () => () => undefined;
     init = () => Promise.resolve();
     disconnectAndClear = s.disconnectAndClear;
     disconnect = () => Promise.resolve();

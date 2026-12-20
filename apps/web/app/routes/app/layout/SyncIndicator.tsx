@@ -6,7 +6,7 @@ import { memo, useSyncExternalStore } from "react";
 import { Badge, ICON_SM } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
 import { useSyncState } from "~/lib/sync";
-import { NotSavedLink, shown, SyncWarning, warns } from "./SyncWarning";
+import { NotSavedLink, shown, SyncWarning, useConnectionNote, warns } from "./SyncWarning";
 import { useSyncFailToast } from "./useSyncFailToast";
 
 /** Wide enough for the warnings' words beside the section links (Tailwind's `lg`). */
@@ -22,7 +22,8 @@ const wideOnServer = () => true;
 /**
  * A quiet note in the header when changes aren't reaching the server yet:
  * "Offline" (they're saved on this device and sync later), with how many
- * wait, "Can't sync, retrying" (the server failed on a change, B-286), or
+ * wait, "Can't sync, retrying" (the server failed on a change, B-286, or
+ * nothing new comes in), or
  * "Syncing…". Then "N not saved" when the server refused changes,
  * a link to Settings → Changes not saved. Nothing when all is well.
  * Below `lg` the warnings are one small badge with a count that opens them
@@ -53,20 +54,12 @@ export const SyncIndicator = memo(function SyncIndicator() {
 
 function ConnectionBadge({ state }: { state: Shown }) {
   const t = useText(frame);
-  const { waiting } = state;
-  if (!state.connected)
+  const note = useConnectionNote(state);
+  if (note)
     return (
-      <span className="inline-flex" role="status" title={t("sync.offlineHint")}>
-        <Badge icon={CloudOff}>
-          {waiting > 0 ? t("sync.offlineWaiting", { count: waiting }) : t("sync.offline")}
-        </Badge>
-      </span>
-    );
-  if (state.uploadFailed)
-    return (
-      <span className="inline-flex" role="status" title={t("sync.failedHint")}>
-        <Badge tone="warning" icon={TriangleAlert}>
-          {waiting > 0 ? t("sync.failedWaiting", { count: waiting }) : t("sync.failed")}
+      <span className="inline-flex" role="status" title={note.hint}>
+        <Badge tone={note.alarm ? "warning" : undefined} icon={note.alarm ? TriangleAlert : CloudOff}>
+          {note.text}
         </Badge>
       </span>
     );

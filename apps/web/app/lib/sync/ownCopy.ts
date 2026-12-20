@@ -3,6 +3,7 @@ import type { UploadCall } from "./uploader";
 import { ORPCError } from "@orpc/client";
 import { sessionChanged } from "../auth/sessionEpoch";
 import { rpc } from "../core/rpc";
+import { refuseLostTurn, uploadTurn } from "./syncTurn";
 
 // Whose copy this tab has open, checked whenever it exchanges that copy's data
 // with the server. A stale tab keeps its handle on the device's one file while
@@ -75,14 +76,21 @@ const refuseOthersCopy = (userId: string) => {
  * `sync.upload` for the user whose copy this tab opened: named, so the server
  * refuses it under anyone else's session, and refused here when the file is
  * someone else's, before (the changes would be theirs) and after (the answer
- * would be recorded, and the queue acknowledged, in theirs).
+ * would be recorded, and the queue acknowledged, in theirs). Refused the same
+ * way once another page took the uploading over (./syncTurn), which sends
+ * whatever this one didn't get to acknowledge.
  */
 export const uploadFor =
   (userId: string): UploadCall =>
   async (input) => {
     refuseOthersCopy(userId);
-    const [answer] = await Promise.allSettled([rpc.sync.upload(input, { context: { forUser: userId } })]);
+    const turn = uploadTurn();
+    refuseLostTurn(turn);
+    const [answer] = await Promise.allSettled([
+      rpc.sync.upload(input, { context: { forUser: userId }, signal: turn }),
+    ]);
     refuseOthersCopy(userId);
+    refuseLostTurn(turn);
     if (answer.status === "rejected") throw answer.reason;
     return answer.value;
   };

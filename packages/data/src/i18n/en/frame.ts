@@ -59,6 +59,7 @@ export const frame = defineNamespace("frame", {
     failedWaiting_one: "Can't sync, retrying · {{count}} waiting",
     failedWaiting_other: "Can't sync, retrying · {{count}} waiting",
     failedHint: "The server couldn't save a change. It tries again soon.",
+    stalledHint: "Nothing new has come in for a while. Caretook keeps trying.",
     failedToast: "Changes can't sync right now. They're kept on this device, and Caretook keeps trying.",
     details: "Sync status",
     syncing: "Syncing…",

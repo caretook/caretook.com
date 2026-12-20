@@ -13,7 +13,6 @@ import { localCopyFate } from "../auth/localCopyRules";
 import { askAfterRefusal, wiping } from "../auth/session";
 import { sessionChanged } from "../auth/sessionEpoch";
 import { holdCopy, releaseCopy, startWipe, takeOverSync } from "./copyHold";
-import { recordStream, showsTimings } from "./firstSyncTimings";
 import {
   isOthersCopy,
   isTaken,
@@ -25,12 +24,17 @@ import {
   uploadFor,
 } from "./ownCopy";
 import { releaseSyncLocksWhenCached } from "./pageCache";
+import { recordStream } from "./streamRecord";
+import { hasGivenUpTurn, watchSyncLocks, watchTurnOf } from "./syncTurn";
 import { dropSearchTables } from "../search/searchTables.sync";
 import { drizzleSchema, powerSyncSchema } from "./schema";
 import { uploadQueued } from "./uploader";
 import { forgetUploadBookkeeping } from "./uploadTries";
 
 export { watchResume } from "./resumeCheck";
+
+/** Keeps the page in front syncing (./syncTurn), for a database that syncs. Returns the stop. */
+export const watchTurn = (db: SyncDb) => watchTurnOf({ db, isTheirs: () => isOthersCopy(db.userId) });
 
 // The PowerSync database and its connection. Browser only: load it through
 // `openSync()` in ./index.ts, never import it statically (it starts workers).
@@ -39,7 +43,10 @@ const AppSchema = new DrizzleAppSchema(powerSyncSchema);
 
 // A page frozen in the back/forward cache must let go of the database, or the
 // next page's never opens (see ./pageCache). Before PowerSync takes any lock.
-if (navigator.locks) releaseSyncLocksWhenCached(navigator.locks, window);
+if (navigator.locks) {
+  releaseSyncLocksWhenCached(navigator.locks, window);
+  watchSyncLocks(navigator.locks);
+}
 
 const powersyncUrl = () => import.meta.env.VITE_POWERSYNC_URL as string | undefined;
 
@@ -198,15 +205,16 @@ export const open = async (userId: string): Promise<SyncDb> => {
   await inTurn(() => takeFile(powersync, userId), FILE_TURN);
   const syncs = !testDatabase && powersyncUrl();
   if (!testDatabase && !syncs) console.warn("VITE_POWERSYNC_URL is not set: the timeline won't sync.");
-  // Before anything can connect. Staging only, for the loading screen's timings.
-  if (syncs && showsTimings(import.meta.env.APP_ENV)) recordStream(window, syncs);
+  // Before anything can connect.
+  if (syncs) recordStream(window, syncs);
   const connect = () => powersync.connect(connectorFor(userId));
   holdCopy(powersync, userId, async () => {
     if (syncs) await connect();
   });
   const db = syncDb(userId, powersync);
-  // `connect` ends the connection there is first. Not for a tab whose file is someone else's by now.
-  if (syncs) db.reconnect = async () => void (isOthersCopy(userId) || (await connect()));
+  // `connect` ends the connection there is first. Not for a tab whose file is someone else's by now,
+  // nor for a hidden page that another one took the sync over from (./syncTurn).
+  if (syncs) db.reconnect = async () => void (isOthersCopy(userId) || hasGivenUpTurn() || (await connect()));
   return db;
 };
 
