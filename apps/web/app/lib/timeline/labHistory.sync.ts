@@ -6,6 +6,7 @@ import type { LocalQuery } from "./timeline.sync";
 
 import { labResultZSchema, labTestKey } from "@caretook/data/schema";
 import { useMemo } from "react";
+import { parseJson } from "../core/json";
 import { useLiveQuery } from "../sync/index";
 import { fromLocalTimestamp, readRows } from "./timeline.sync";
 
@@ -36,19 +37,11 @@ export const labHistoryQuery = (groupId: string): LocalQuery => ({
   params: [groupId],
 });
 
-const parse = (text: string): unknown => {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return null;
-  }
-};
-
 /** The rows of `test`, in their order; a result this build can't read is skipped. */
 export const labHistoryOf = (rows: LabHistoryRow[], test: string): DatedLabResult[] => {
   const key = labTestKey(test);
   return rows.flatMap((row) => {
-    const { data: result } = labResultZSchema.safeParse(parse(row.result));
+    const { data: result } = labResultZSchema.safeParse(parseJson(row.result));
     if (!result || labTestKey(result.name) !== key) return [];
     return [
       {

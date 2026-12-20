@@ -64,6 +64,7 @@ import {
   providers,
   timelineEntries,
 } from "../sync/schema";
+import { parseJson } from "../core/json";
 import { refuse, invalid } from "../core/api";
 import { blankNames } from "../timeline/entryMemberNames.sync";
 import { newPassRow, passesQuery, toPasses } from "./passRows.sync";
@@ -174,15 +175,6 @@ export type MedicationChangeEntry = EntryBase & {
   details: MedicationChangeDetails;
 };
 export type MedicationEntry = DoseEntry | MedicationChangeEntry;
-
-const parseJson = (value: string | null): unknown => {
-  if (!value) return null;
-  try {
-    return JSON.parse(value);
-  } catch {
-    return null;
-  }
-};
 
 /** A local timeline row as a dose or a medication change, or null for anything else or malformed. */
 export const toMedicationEntry = (row: EntryRow): MedicationEntry | null => {

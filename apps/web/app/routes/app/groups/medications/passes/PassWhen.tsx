@@ -37,14 +37,11 @@ export function PassWhen({
   anchors,
   zoneNote,
   issues,
-  saved,
 }: {
   pass?: LocalPass;
   anchors: IntervalAnchors | null;
   zoneNote: string | null;
   issues: FieldIssue[];
-  /** The save went through: the sheet is about to close. */
-  saved: boolean;
 }) {
   const t = useText(medicationPages);
   const meds = useText(medications);
@@ -87,16 +84,13 @@ export function PassWhen({
         />
       </div>
       <div data-when-fields hidden={choice !== "interval"}>
-        {/* Gone once saved: an "unfinished" mark left on them hidden would read to the sheet as a refusal. */}
-        {(choice === "interval" || !saved) && (
-          <IntervalFields
-            initial={rule}
-            issuePath="timing"
-            anchors={anchors}
-            zone={timeZone ?? localTimeZone()}
-            issues={issues}
-          />
-        )}
+        <IntervalFields
+          initial={rule}
+          issuePath="timing"
+          anchors={anchors}
+          zone={timeZone ?? localTimeZone()}
+          issues={issues}
+        />
       </div>
       <div data-when-fields hidden={choice !== "asNeeded"}>
         <AsNeededFields

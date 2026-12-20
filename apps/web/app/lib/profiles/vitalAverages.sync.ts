@@ -8,6 +8,7 @@ import type { LocalQuery } from "../timeline/timeline.sync";
 import { isKnownReading } from "@caretook/data/schema";
 import { useMemo } from "react";
 import { LONGEST_WINDOW, vitalAverages, windowStart } from "./vitalAverages";
+import { parseJson } from "../core/json";
 import { useLanguage } from "../i18n/useText";
 import { useNow } from "../live-notes/editors.sync";
 import { useLiveQuery } from "../sync/index";
@@ -37,18 +38,10 @@ export const recentReadingsQuery = (groupId: string, from: Date): LocalQuery => 
   params: [groupId, toLocalTimestamp(from)],
 });
 
-const parse = (text: string): unknown => {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return null;
-  }
-};
-
 /** Rows as dated readings; unknown or unreadable readings are skipped. */
 export const toDatedReadings = (rows: RecentReadingRow[]): DatedReading[] =>
   rows.flatMap((row) => {
-    const reading = parse(row.reading) as { type?: unknown } | null;
+    const reading = parseJson(row.reading) as { type?: unknown } | null;
     if (!reading || typeof reading.type !== "string" || !isKnownReading(reading as { type: string }))
       return [];
     return [
