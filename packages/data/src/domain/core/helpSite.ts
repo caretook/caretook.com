@@ -12,4 +12,8 @@ export const HELP_PAGES = {
   setup: "/start/setup/",
   invite: "/start/invite/",
   invited: "/start/invited/",
+  givingMedications: "/everyday/giving-medications/",
+  medTimes: "/everyday/med-times/",
+  messages: "/trouble/messages/",
+  easyMode: "/easy/easy-mode/",
 } as const;

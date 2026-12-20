@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { found } from "../../../../../test/found";
+import { holdTags } from "../../../../../test/heldTags";
 import { sheetFits } from "../../../../../test/sheet";
 import { renderWithDevice } from "../../../../../test/device";
 import { recordTag, tag } from "../../../../../test/fixtures";
@@ -133,6 +134,22 @@ describe("tags on a medication", () => {
     await expect.poll(sheetChips).toBe("Heart");
     expect(await linksOf(device, METFORMIN.id)).toEqual(["Heart"]);
     expect((await device.queued()).filter((w) => w.type === "medication")).toEqual([]);
+  });
+
+  test("the add sheet's tags are saved with the medication", async () => {
+    const device = await open(`${LIST}/new`);
+    await userEvent.fill(
+      await found(() => document.querySelector<HTMLInputElement>('[data-medication-form] [name="name"]')),
+      "Fictional balm",
+    );
+    await userEvent.keyboard("{Escape}");
+    await holdTags({ picked: ["Knee"], added: ["Trial"] });
+    await userEvent.click(page.getByRole("button", { name: "Add medication" }));
+    await expect.poll(pageChips).toBe("Knee,Trial");
+    const [made] = await device.query<{ id: string }>(
+      "SELECT id FROM medication WHERE name = 'Fictional balm'",
+    );
+    expect(await linksOf(device, made?.id ?? "")).toEqual(["Knee", "Trial"]);
   });
 
   test("a writer's list row chips are plain, with no ⋯", async () => {

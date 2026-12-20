@@ -65,6 +65,7 @@ export default {
       failedWaiting_many: "No se puede sincronizar, reintentando · {{count}} en espera",
       failedWaiting_other: "No se puede sincronizar, reintentando · {{count}} en espera",
       failedHint: "El servidor no pudo guardar un cambio. Volverá a intentarlo pronto.",
+      stalledHint: "Hace rato que no llega nada nuevo. Caretook sigue intentándolo.",
       failedToast:
         "Los cambios no se pueden sincronizar ahora. Se guardan en este dispositivo y Caretook sigue intentándolo.",
       details: "Estado de la sincronización",
@@ -112,6 +113,10 @@ export default {
     helpPages: {
       invite: "Más sobre las invitaciones y los roles en nuestro sitio de ayuda (en inglés)",
       setup: "Más sobre la configuración en nuestro sitio de ayuda (en inglés)",
+      givingMedications: "Más sobre cómo registrar las dosis en nuestro sitio de ayuda (en inglés)",
+      medTimes: "Más sobre las rondas en nuestro sitio de ayuda (en inglés)",
+      messages: "Más sobre estos mensajes en nuestro sitio de ayuda (en inglés)",
+      easyMode: "Más sobre el modo fácil en nuestro sitio de ayuda (en inglés)",
     },
     helpOffline: "La ayuda necesita conexión. Vuelve a intentarlo cuando la tengas.",
     undoFailed: "No pudimos deshacerlo. Vuelve a intentarlo.",
@@ -120,7 +125,7 @@ export default {
     nudge: {
       help: {
         providers: "¿Quieres agregar a los profesionales que ayudan con el cuidado de {{name}}?",
-        profile: "¿Quieres agregar las alergias y afecciones de {{name}}?",
+        profile: "¿Quieres agregar las afecciones de {{name}}?",
         medications: "¿Quieres agregar los medicamentos de {{name}}?",
         period: "¿Quieres indicar dónde se está cuidando a {{name}}?",
       },

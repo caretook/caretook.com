@@ -160,8 +160,19 @@ export type {
   ImportItem as ConnectorImportItem,
   ImportLink as ConnectorImportLink,
   ImportOptions as ConnectorImportOptions,
+  ImportResult as ConnectorImportResult,
   ImportWritten as ConnectorImportWritten,
 } from "./connectorImportService";
+
+// Not in `services`: it deletes records of many kinds through their own services.
+import * as connectorImportUndoService from "./connectorImportUndoService";
+export { connectorImportUndoService };
+export type {
+  UndoAnswer as ConnectorImportUndoAnswer,
+  UndoKeptReason as ConnectorImportUndoKeptReason,
+  UndoResult as ConnectorImportUndoResult,
+  UndoableImport as ConnectorUndoableImport,
+} from "./connectorImportUndoService";
 
 // Not in `services`: no model of its own (assistant actions through connectors).
 import * as assistantActionService from "./assistantActionService";
@@ -297,3 +308,6 @@ export type { UsageReport } from "./usageReportService";
 import * as pageCountService from "./pageCountService";
 export { pageCountService };
 export type { PageCountReport } from "./pageCountService";
+// Not in `services`: no model behind it (the devices staff turned notifications on for, the system's only).
+import * as pushSubscriptionService from "./pushSubscriptionService";
+export { pushSubscriptionService };

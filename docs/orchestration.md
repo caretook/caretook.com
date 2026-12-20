@@ -205,6 +205,6 @@ chore(app-shell): merge dev into prd/app-shell
 
 - **"backlog is locked"**: another session is writing the backlog. Try again in a moment. A lock left by a crashed run clears itself after 30 seconds.
 - **"the commit subject isn't a Conventional Commit"**: reword it as `type(scope): description` (see [Commit messages](#commit-messages)).
-- **"dev has moved since prd/… last synced"** when landing: another PRD landed first. The orchestrator syncs and checks again ([the check gate](agents/orchestrator.md#the-check-gate)).
+- **"dev has moved since prd/… last synced"** when landing: another PRD landed first. The orchestrator syncs and checks again ([landing](agents/landing.md)).
 - **"pnpm check hasn't passed on …'s tip"**: something was committed after the last check. Ask the orchestrator to check again; docs and tooling-only commits never trip this.
 - **A stale slot** in `risa status` output: a worktree was deleted by hand. Remove the lease directory it names.

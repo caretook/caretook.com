@@ -28,7 +28,8 @@ export const screenOf = (routeId: string | undefined) => {
 
 const syncOf = (sync: SyncState | null): ProblemReportDetails["sync"] => {
   if (!sync) return { state: "unknown", waiting: 0 };
-  const { connected, uploadFailed, waiting } = sync;
+  const { connected, stalled, uploadFailed, waiting } = sync;
+  if (stalled) return { state: "failing", waiting };
   if (!connected) return { state: "offline", waiting };
   return { state: uploadFailed ? "failing" : "ok", waiting };
 };

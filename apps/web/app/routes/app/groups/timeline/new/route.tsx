@@ -9,6 +9,7 @@ import { formString } from "~/lib/core/form";
 import { entryDraftFrom } from "~/lib/assistant/quickEntryDraft";
 import { getGroup } from "~/lib/app-shell/group";
 import { sessionContext } from "~/lib/auth/session";
+import { saveHeldTags } from "~/lib/tags/saveHeldTags";
 import { createEntry } from "~/lib/timeline/timeline.sync";
 import { entryContentFromForm, parseUnits } from "../entryFormData";
 import { EntryForm } from "../EntryForm";
@@ -43,6 +44,7 @@ export function clientLoader({ request, params, context }: Route.ClientLoaderArg
 
 /**
  * The same local write as before sheets had URLs; live queries show it, and PowerSync uploads it.
+ * The tags held by the form go on it next (`saveHeldTags`).
  * The files picked with a symptom are stored here too, not by the form: the sheet may be closed by
  * now. One that can't be stored says why in a toast and on the symptom's row (`FailedFiles`, with
  * Retry or Dismiss); the symptom is saved and the rest go on.
@@ -56,7 +58,9 @@ export async function clientAction({ request, context }: Route.ClientActionArgs)
   const files = takeFiles(formString(form, "pickedFiles"));
   const entryId = crypto.randomUUID();
   const saved = await createEntry(db, group.id, entryContentFromForm(form, units), entryId);
-  if (saved.ok) for (const file of files) await attachSymptomFile(db, group.id, entryId, file);
+  if (!saved.ok) return saved;
+  await saveHeldTags(db, group.id, "entry", [entryId], form);
+  for (const file of files) await attachSymptomFile(db, group.id, entryId, file);
   return saved;
 }
 

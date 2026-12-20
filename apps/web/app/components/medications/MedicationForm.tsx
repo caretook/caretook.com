@@ -15,7 +15,6 @@ import { MEDICATION_FORMS, MEDICATION_LIMITS } from "@caretook/data/schema";
 import { NameField } from "~/components/medications";
 import {
   ChoiceGroup,
-  DayField,
   Field,
   FormFooter,
   FormTabs,
@@ -23,19 +22,17 @@ import {
   revealField,
   unfinishedDay,
 } from "~/components/ui";
-import { appUrls } from "~/lib/app-shell/appUrls";
-import { useGroup } from "~/lib/app-shell/group";
+import { HeldTags } from "~/components/tags";
+import { DayField } from "~/components/ui/date";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { CONDITION_IDS_PATH } from "~/lib/profiles/medicationConditions.sync";
 import { ConditionsField } from "./ConditionsField";
 import { useSaveOnce } from "~/lib/core/useSaveOnce";
-import { FIELD, isFieldIssue } from "~/lib/medications/medicationFormData";
+import { FIELD, isFieldIssue, issueFor } from "~/lib/medications/medicationFormData";
 import { ProviderPickerField } from "./ProviderPickerField";
-import { revealInSchedule, ScheduleFields } from "./ScheduleFields";
+import { ScheduleFields } from "./ScheduleFields";
 import { MEDICATION_TYPES } from "@caretook/data/domain";
-
-const issueFor = (issues: FieldIssue[], path: string) => issues.find((i) => i.path === path)?.message;
 
 /** A one-line text field, posting `name`. */
 function TextField({
@@ -73,7 +70,7 @@ function TextField({
 }
 
 /** The issue paths shown on the Details and Refills tabs (the rest are on Essentials). */
-const DETAILS_PATHS: readonly string[] = [FIELD.form, FIELD.directions, FIELD.reason, CONDITION_IDS_PATH];
+const DETAILS_PATHS: readonly string[] = [FIELD.form, FIELD.directions, FIELD.reason, FIELD.startedOn];
 const REFILLS_PATHS: readonly string[] = [
   FIELD.refillsLeft,
   FIELD.rxNumber,
@@ -120,7 +117,7 @@ export function MedicationForm({
   zoneNote: string | null;
   /** Editing: what Every few hours' Next dose at starts from (its loader's `loadIntervalAnchors`). */
   intervalAnchors?: IntervalAnchors | null;
-  /** Only the name, type, strength, dose and schedule: no tabs, prescriber, pharmacy, details or refills (the setup pages). */
+  /** Only the first screen, through For: no tabs, so no Details or Refills (the setup pages). */
   essentials?: boolean;
   /** After a save; adding one passes the new medication's id. The form itself never navigates. */
   onDone: (id?: string) => void;
@@ -135,7 +132,6 @@ export function MedicationForm({
   const result = fetcher.state === "idle" ? fetcher.data : undefined;
   const issues = result && !result.ok ? result.issues : [];
   const busy = fetcher.state !== "idle";
-  const { id: groupId } = useGroup();
   // The usual dose as typed: the schedule's amounts show it as their placeholder.
   const [dose, setDose] = useState(medication?.dose ?? "");
   // A new medication starts on Prescription; an old one with no type starts on none (required on save).
@@ -151,23 +147,23 @@ export function MedicationForm({
       return;
     }
     const form = formRef.current;
-    // The first field marked invalid (the times' group: its first time), else a picker with an error.
+    // The first field marked invalid, else a picker with an error. In the Times list that's the first
+    // med time, or the first added time when the message is about the times themselves.
     const invalid = form?.querySelector<HTMLElement>('[aria-invalid="true"]');
+    const addedTime =
+      !issueFor(fetcher.data.issues, "schedule.passes") && issueFor(fetcher.data.issues, "schedule.times")
+        ? invalid?.querySelector("[data-time-slot]")
+        : null;
     const target =
       invalid instanceof HTMLFieldSetElement
-        ? invalid.querySelector<HTMLElement>("input, button")
+        ? (addedTime ?? invalid).querySelector<HTMLElement>('input:not([type="hidden"]), select, button')
         : (invalid ??
           form?.querySelector<HTMLElement>(
             '[data-provider-picker]:has([data-picker-error]) input:not([type="hidden"]), [data-conditions-picker]:has([data-picker-error]) input:not([type="hidden"])',
           ));
     // On another tab, its tab opens first: on the next frame, outside this effect, where FormTabs'
-    // flushSync renders the switch before the focus (ProviderForm does the same). A slot's field
-    // is in the schedule's overlay, which opens then and takes the focus.
-    if (target)
-      requestAnimationFrame(() => {
-        revealField(form, target);
-        revealInSchedule(target);
-      });
+    // flushSync renders the switch before the focus (ProviderForm does the same).
+    if (target) requestAnimationFrame(() => revealField(form, target));
   }, [fetcher.state, fetcher.data, onDone]);
 
   const unshown = issues.filter((i) => !isFieldIssue(i.path));
@@ -181,8 +177,7 @@ export function MedicationForm({
   const detailsSaved =
     !!(medication?.form ?? draft?.form) ||
     !!(medication?.directions ?? draft?.directions) ||
-    !!medication?.reason ||
-    conditionIds.length > 0;
+    !!medication?.reason;
   const refillsSaved =
     !!medication &&
     (medication.refillsLeft !== null ||
@@ -236,35 +231,28 @@ export function MedicationForm({
         initial={medication?.schedule ?? null}
         passes={passes}
         dose={dose}
-        passesHref={appUrls.medicationPasses(groupId)}
         issues={issues}
         zoneNote={zoneNote}
         intervalAnchors={intervalAnchors}
       />
 
-      {!essentials && (
-        <>
-          <ProviderPickerField
-            kind="prescriber"
-            providers={providers}
-            initialId={medication?.prescriberId ?? null}
-            error={issueFor(issues, "prescriberId")}
-          />
-          <ProviderPickerField
-            kind="pharmacy"
-            providers={providers}
-            initialId={medication?.pharmacyId ?? null}
-            error={issueFor(issues, "pharmacyId")}
-          />
-          {/* Dates its "started" entry on the timeline; editing it later moves the entry. */}
-          <DayField
-            label={t("form.startedOn")}
-            name={FIELD.startedOn}
-            defaultValue={medication ? medication.startedOn : today}
-            error={issueFor(issues, FIELD.startedOn)}
-          />
-        </>
-      )}
+      <ProviderPickerField
+        kind="prescriber"
+        providers={providers}
+        initialId={medication?.prescriberId ?? null}
+        error={issueFor(issues, "prescriberId")}
+      />
+      <ProviderPickerField
+        kind="pharmacy"
+        providers={providers}
+        initialId={medication?.pharmacyId ?? null}
+        error={issueFor(issues, "pharmacyId")}
+      />
+      <ConditionsField
+        conditions={conditions}
+        initialIds={conditionIds}
+        error={issueFor(issues, CONDITION_IDS_PATH)}
+      />
     </div>
   );
 
@@ -296,12 +284,6 @@ export function MedicationForm({
         )}
       </Field>
 
-      <ConditionsField
-        conditions={conditions}
-        initialIds={conditionIds}
-        error={issueFor(issues, CONDITION_IDS_PATH)}
-      />
-
       <TextField
         label={t("form.reason")}
         name={FIELD.reason}
@@ -309,6 +291,14 @@ export function MedicationForm({
         max={MEDICATION_LIMITS.reason}
         issues={issues}
         placeholder={t("form.reasonHint")}
+      />
+
+      {/* Dates its "started" entry on the timeline; editing it later moves the entry. */}
+      <DayField
+        label={t("form.startedOn")}
+        name={FIELD.startedOn}
+        defaultValue={medication ? medication.startedOn : today}
+        error={issueFor(issues, FIELD.startedOn)}
       />
     </div>
   );
@@ -322,6 +312,7 @@ export function MedicationForm({
               {...control}
               type="number"
               inputMode="numeric"
+              className={`${control.className ?? ""} no-stepper`}
               name={FIELD.refillsLeft}
               min={0}
               max={MEDICATION_LIMITS.refillsMax}
@@ -395,6 +386,8 @@ export function MedicationForm({
           ]}
         />
       )}
+
+      {!medication && <HeldTags target="medication" />}
 
       {general && (
         <Message tone="error" data-form-error="">

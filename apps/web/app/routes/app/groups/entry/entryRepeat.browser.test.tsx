@@ -1,10 +1,13 @@
 import type { Device } from "../../../../../test/device";
 
+import { common } from "@caretook/data/i18n";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
+import { blankPart, dayError, dayPart, typeDay } from "../../../../../test/dayField";
 import { fixClock, found } from "../../../../../test/found";
 import { fx, series, TEST_GROUP } from "../../../../../test/fixtures";
 import { laTime, NOW, PLANNER_ROUTES } from "../planner/plannerWorld";
+import { textOf } from "~/lib/i18n/text";
 import { renderWithDevice } from "../../../../../test/device";
 
 // Repeating appointments on the test device: the repeat field and its preview in a new appointment's sheet,
@@ -150,11 +153,16 @@ describe("the repeat field", () => {
     ]);
 
     await userEvent.click(await found(() => radio("On a date")));
-    await userEvent.fill(
-      await found(() => document.querySelector<HTMLInputElement>('[data-repeat-field] input[name="until"]')),
-      "2026-11-30",
-    );
-    expect(PREVIEW_TEXT()).toBe("Every 3 days at 10:00 AM · until 30 Nov");
+    await typeDay("until", "2026-11-30");
+    await expect.poll(PREVIEW_TEXT).toBe("Every 3 days at 10:00 AM · until 30 Nov");
+
+    // Half typed, the last day isn't kept as it was: Done stays and the field asks for the rest.
+    await blankPart("until", "day");
+    // Deleted digit by digit, the day passed through one before the first: Done is aria-disabled, yet answers.
+    await userEvent.click(await found(() => sheetButton("Done")), { force: true });
+    await expect.poll(() => dayError("until")).toBe(textOf(common)("kit.dayUnfinished"));
+    await expect.poll(() => document.activeElement).toBe(dayPart("until", "day"));
+    expect(FIELD()).not.toBeNull();
 
     // Cancel keeps the draft as it was: nothing chosen, nothing written.
     await userEvent.click(await found(() => sheetButton("Cancel")));

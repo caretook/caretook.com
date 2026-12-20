@@ -4,6 +4,7 @@ import { redirect } from "react-router";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { formString } from "~/lib/core/form";
 import { safeRedirect } from "~/lib/core/redirect";
+import { endPushOnDevice } from "~/lib/admin/pushDevice";
 import { pendingEntries, readChangesKept } from "~/lib/auth/keptChanges";
 import { inTurn } from "~/lib/auth/deviceTurn";
 import { confirmedSessionId, cookieSession, signOutOnServer } from "~/lib/auth/pendingSignOut";
@@ -14,7 +15,7 @@ import { syncUserId } from "~/lib/sync";
 
 /**
  * Whose sign-out it is: the user the page that posted it names, else whose
- * copy this tab has open (the account menu). A page outside /app, which says
+ * copy this tab has open. A page outside /app, which says
  * where to go next, shows the cookie's account rather than the tab's: it
  * names that user, and one that doesn't is nobody's in particular (null).
  */
@@ -67,10 +68,13 @@ const signOutOf = async (form: FormData, userId: string | null, hadSession: stri
     }
   }
   // Wipe the device's copy of the care data first: it may be a shared device.
-  // Changes not uploaded yet are lost: the account menu asks first when any wait (B-290).
+  // Changes not uploaded yet are lost: the app's Sign out (`useSignOut`) asks first when any wait (B-290);
+  // the pages outside /app don't count them.
   // The session's id is read first: the wipe forgets it (another tab's too, while this one waited).
   const sessionId = confirmedSessionId() ?? hadSession;
-  await wipeDevice(since);
+  // Its notifications end here, not in the wipe's forget list: that runs when
+  // a sign-in lapses too, which keeps them on.
+  await Promise.all([wipeDevice(since), endPushOnDevice()]);
   // Naming nobody, the call (or its marker, later) would end whatever session
   // the cookie holds: by now that of the person who signed in meanwhile.
   if (!userId && since() !== null) return next;

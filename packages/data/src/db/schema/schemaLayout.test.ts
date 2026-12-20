@@ -29,6 +29,7 @@ const STAYS = {
     "profiles/conditionChangeText.ts",
     "timeline/nutritionText.ts",
     "timeline/vitalText.ts",
+    "timeline/labValueText.ts",
   ],
   "read by path from scripts/": ["connectors/connectorRules.ts", "timeline/symptomCatalog.ts"],
   "the @caretook/data/series entry (rrule, off the schema index)": ["appointments/series.ts"],

@@ -1,5 +1,6 @@
 import type { ContactPhone } from "@caretook/data/schema";
 import type { FieldIssue } from "./api";
+import { phoneLabelKey } from "../providers/contactActions";
 import { formString } from "./form";
 
 // Phone numbers and contact details as forms post them (`PhoneFields`, the
@@ -18,7 +19,7 @@ export type FormPhones = {
   phoneRows: number[];
 };
 
-/** The phone rows in a form, without the blank ones (no label, no number). */
+/** The phone rows in a form, without the blank ones (no label, no number), each label as it's saved. */
 export const phonesFromForm = (form: FormData): FormPhones => {
   const labels = texts(form, PHONE_FIELD.label);
   const numbers = texts(form, PHONE_FIELD.number);
@@ -27,7 +28,7 @@ export const phonesFromForm = (form: FormData): FormPhones => {
   numbers.forEach((number, row) => {
     const label = labels[row] ?? "";
     if (!label.trim() && !number.trim()) return;
-    phones.push({ label, number });
+    phones.push({ label: phoneLabelKey(label), number });
     phoneRows.push(row);
   });
   return { phones, phoneRows };

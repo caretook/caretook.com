@@ -172,6 +172,7 @@ export const EXPORT_SPEC = {
     accessCodeRedemptionSchema: "staff only",
     connectorGrantSchema: "assistant access, not care data",
     assistantRequestSchema: "bookkeeping for a request email",
+    connectorImportSchema: "the group's import bookkeeping, kept with the group",
     connectorImportKeySchema: "the group's import bookkeeping, kept with the group",
     googleCalendarConnectionSchema: "sealed Google tokens",
     googleOauthStateSchema: "sealed sign-in secrets",

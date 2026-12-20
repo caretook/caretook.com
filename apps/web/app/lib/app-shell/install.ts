@@ -45,12 +45,30 @@ const isChrome = ({ userAgent, brave, userAgentData }: InstallNav): boolean =>
   !brave &&
   (userAgentData?.brands?.some(({ brand }) => brand === "Google Chrome") ?? true);
 
-/** The way for a device as described; a Mac that passes the mobile rule is an iPad in desktop mode. */
+/** An iPhone's or iPad's, of a device that passes the mobile rule: a Mac that does is an iPad in desktop mode. */
+const isIos = ({ userAgent }: InstallNav): boolean => /iPhone|iPad|iPod|Macintosh/i.test(userAgent);
+
+const isSafari = ({ userAgent, brave }: InstallNav): boolean => SAFARI.test(userAgent) && !brave;
+
+/** An iPhone or iPad in a browser other than Safari, not the installed app: where `installWay` has no steps to give. */
+export const onIosOutsideSafari = ({
+  nav,
+  coarsePointer,
+  standalone,
+  target,
+}: Omit<InstallDevice, "hasPrompt">): boolean =>
+  target === "web" &&
+  !standalone &&
+  !nav.standalone &&
+  canDictate(nav, coarsePointer) &&
+  isIos(nav) &&
+  !isSafari(nav);
+
+/** The way for a device as described. */
 export function installWay({ nav, coarsePointer, standalone, target, hasPrompt }: InstallDevice): InstallWay {
   if (target === "native" || standalone || nav.standalone) return null;
   if (!canDictate(nav, coarsePointer)) return null;
-  if (/iPhone|iPad|iPod|Macintosh/i.test(nav.userAgent))
-    return SAFARI.test(nav.userAgent) && !nav.brave ? "ios" : null;
+  if (isIos(nav)) return isSafari(nav) ? "ios" : null;
   if (WEB_VIEW.test(nav.userAgent)) return null;
   if (hasPrompt) return "prompt";
   if (isChrome(nav)) return "chrome";

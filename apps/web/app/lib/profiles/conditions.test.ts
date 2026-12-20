@@ -4,7 +4,7 @@ import { recipientConditionContentZSchema } from "@caretook/data/schema";
 import { ENGLISH, wordsOf } from "@caretook/data/i18n";
 import { serverText } from "@caretook/data/i18n/server";
 import { describe, expect, it } from "vitest";
-import { conditionState, conditionText, monthNames, sinceText } from "./conditions";
+import { conditionState, conditionText, monthNames, sinceText, spanText } from "./conditions";
 import { sortConditions } from "@caretook/data/domain";
 
 let n = 0;
@@ -60,6 +60,33 @@ describe("the since and the summary", () => {
       conditionText(condition({ name: "Hip fracture", status: "resolved", sinceYear: 2019, sinceMonth: 3 })),
     ).toBe("Hip fracture (resolved; since March 2019)");
     expect(conditionText(condition({ name: "Asthma", note: "  " }))).toBe("Asthma");
+  });
+});
+
+describe("the span", () => {
+  const ended = { endYear: 2023, endMonth: 6 };
+  const started = { sinceYear: 2019, sinceMonth: 3 };
+  const unknown = { sinceYear: null, sinceMonth: null };
+
+  it.each([
+    ["both", { ...started, ...ended }, "March 2019 to June 2023", "de marzo de 2019 a junio de 2023"],
+    ["only an end", { ...unknown, ...ended }, "until June 2023", "hasta junio de 2023"],
+    [
+      "only a start",
+      { ...started, endYear: null, endMonth: null },
+      "since March 2019",
+      "desde marzo de 2019",
+    ],
+    ["neither", { ...unknown, endYear: null, endMonth: null }, null, null],
+  ])("with %s, in English and Spanish", (_, condition, english, spanish) => {
+    expect(spanText(condition)).toBe(english);
+    expect(spanText(condition, SPANISH)).toBe(spanish);
+  });
+
+  it("is what a resolved one's line says", () => {
+    expect(conditionText(condition({ name: "Hip fracture", status: "resolved", ...started, ...ended }))).toBe(
+      "Hip fracture (resolved; March 2019 to June 2023)",
+    );
   });
 });
 

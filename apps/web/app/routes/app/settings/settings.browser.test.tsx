@@ -87,7 +87,7 @@ describe("the settings pages", () => {
     ).toEqual(["Always", "Never"]);
   });
 
-  test("Account: the name to edit, the current email, Sign out (a POST to /sign-out), and the three legal pages", async () => {
+  test("Account: the name to edit, the current email, Sign out, and the three legal pages", async () => {
     await open("/app/settings/account");
     await expect.element(page.getByText(TEST_USER.email)).toBeVisible();
     await expect.element(page.getByRole("textbox", { name: /Your name/ })).toHaveValue(TEST_USER.name);
@@ -100,10 +100,8 @@ describe("the settings pages", () => {
     expect(document.querySelectorAll('main [data-section="password"] input[type="password"]')).toHaveLength(
       2,
     );
-    const signOut = page.getByRole("button", { name: "Sign out" }).element();
-    const form = signOut.closest("form")!;
-    expect(form.getAttribute("action")).toBe("/sign-out");
-    expect(form.getAttribute("method")).toBe("post");
+    // What it does is layout/signOut.browser.test.tsx's.
+    await expect.element(page.getByRole("button", { name: "Sign out" })).toBeVisible();
     // The three legal pages, each opening in a new tab.
     for (const { label, href } of legalLinks(import.meta.env.VITE_API_ORIGIN)) {
       const link = page.getByRole("link", { name: label, exact: true });

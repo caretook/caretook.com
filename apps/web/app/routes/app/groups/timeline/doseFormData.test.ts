@@ -102,8 +102,8 @@ describe("doseSheetOptions", () => {
   const A = "aaaaaaaa-2222-4333-8444-555555555555";
   const B = "bbbbbbbb-2222-4333-8444-555555555555";
   const choices = [
-    { id: B, name: "Lisinopril", strength: "10 mg", dose: "1 tablet" },
-    { id: A, name: "Metformin", strength: "500 mg", dose: "2 tablets" },
+    { id: B, name: "Lisinopril", strength: "10 mg", dose: "1 tablet", type: null },
+    { id: A, name: "Metformin", strength: "500 mg", dose: "2 tablets", type: null },
   ];
   const slot = (id: string, time: string, state: "due" | "overdue" | "upcoming" | "given") =>
     ({ medication: { id, schedule: { type: "scheduled", slots: [] } }, time, state }) as unknown as DoseSlot;
@@ -217,7 +217,7 @@ describe("an interval slot's moment", () => {
   const A = "aaaaaaaa-2222-4333-8444-555555555555";
   const AT = "2026-11-18T16:00:00.000Z";
   const interval = { type: "interval", everyMinutes: 360, from: "given", startsAt: AT };
-  const choices = [{ id: A, name: "Fictional A", strength: null, dose: "1 tablet" }];
+  const choices = [{ id: A, name: "Fictional A", strength: null, dose: "1 tablet", type: null }];
   const overdue = { medication: { id: A, schedule: interval }, time: "08:00", state: "overdue", at: AT };
 
   it("goes with its choice, and back from the form, so the dose keys by it", () => {
@@ -410,6 +410,7 @@ describe("the rounds of a Med time", () => {
       name: id === A ? "Fictional A" : "Fictional B",
       strength: null,
       dose: "1 tablet",
+      type: null,
     }));
     const none = { medicationId: null, slot: null };
     const dueOptions = (slots: DoseSlot[], shown: string[]) =>
@@ -465,7 +466,7 @@ describe("an as-needed Med time on the Dose sheet", () => {
     med(B, "Fictional B", { type: "scheduled", slots: [{ passId: KIT }] }),
     med(C, "Fictional C", { type: "scheduled", slots: [{ passId: MORNING }] }),
   ];
-  const choices = MEDS.map(({ id, name }) => ({ id, name, strength: null, dose: "1 tablet" }));
+  const choices = MEDS.map(({ id, name }) => ({ id, name, strength: null, dose: "1 tablet", type: null }));
   /** A UTC moment on 2026-11-18 (the recipient's zone is UTC here). */
   const at = (hhmm: string) => new Date(`2026-11-18T${hhmm}:00.000Z`);
   let n = 0;
@@ -570,6 +571,36 @@ describe("an as-needed Med time on the Dose sheet", () => {
       occurredAt: at("08:10").toISOString(),
     };
     expect(doseSheetWarnings(due, asNeeded, alone, at("08:10"))).toEqual(soon);
+  });
+
+  it("says nothing of yesterday's given slot once the schedule is unknown", () => {
+    const now = at("10:00");
+    const occurredAt = "2026-11-17T08:30:00.000Z";
+    const before: MedicationSchedule = { type: "scheduled", slots: [{ time: "08:00" }] };
+    const warnings = (schedule: MedicationSchedule) => {
+      const due = dueDoses({
+        medications: [med(A, "Fictional A", schedule)],
+        doses: [{ ...given(A, "08:05"), occurredAt: "2026-11-17T08:05:00.000Z" }],
+        changes: [
+          {
+            id: "changed",
+            occurredAt: at("09:00").toISOString(),
+            details: {
+              medicationId: A,
+              change: "changed",
+              before: { schedule: before },
+              after: { schedule },
+            },
+          },
+        ],
+        lastAnswers: [],
+        now,
+        timeZone: "UTC",
+      });
+      return doseSheetWarnings(due, [], { medicationId: A, status: "given", occurredAt }, now);
+    };
+    expect(warnings(before)).toHaveLength(1);
+    expect(warnings({ type: "unknown" })).toEqual([]);
   });
 
   it("leaves the rounds as they were with no as-needed Med time", () => {

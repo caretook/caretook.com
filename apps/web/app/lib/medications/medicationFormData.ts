@@ -9,7 +9,7 @@ import type {
   ScheduleSlot,
 } from "@caretook/data/schema";
 import type { FieldIssue } from "../core/api";
-import type { NewMedicationProviders } from "./medications.sync";
+import type { NewMedicationPass, NewWithMedication } from "./medications.sync";
 
 import {
   currentRound,
@@ -20,7 +20,7 @@ import {
   MEDICATION_FORMS,
   passKeyOf,
 } from "@caretook/data/schema";
-import { dayInZone, MEDICATION_TYPES, timeInZone, zonedInstant } from "@caretook/data/domain";
+import { dayInZone, MEDICATION_TYPES } from "@caretook/data/domain";
 
 import { formString } from "../core/form";
 
@@ -45,6 +45,8 @@ export const FIELD = {
   time: "time",
   /** A time row's amount, beside its `time` (one each per row, so they line up). */
   timeAmount: "timeAmount",
+  /** A time row's name, one per row too: a named one becomes a med time for the group. */
+  timeName: "timeName",
   maxPerDay: "maxPerDay",
   /** As needed: the least hours between doses (1–24). */
   minHours: "minHours",
@@ -52,9 +54,9 @@ export const FIELD = {
   everyHours: "everyHours",
   /** Every few hours: counted from the due time or from when given. */
   intervalFrom: "intervalFrom",
-  /** Every few hours: the next dose's moment (ISO 8601, hidden), from `nextDoseAt`. */
+  /** Every few hours: the next dose's moment (ISO 8601, hidden): the default, or `nextDoseAt`'s once changed. */
   startsAt: "startsAt",
-  /** Every few hours: the next dose as typed ("YYYY-MM-DDTHH:MM" in the recipient's zone; not read). */
+  /** Every few hours: the next dose as its date field posts it, zoned (only compared, by a Med time's edit). */
   nextDoseAt: "nextDoseAt",
   startedOn: "startedOn",
   prescriberId: "prescriberId",
@@ -94,8 +96,8 @@ export type MedicationFormInput = {
 
 export type MedicationFormData = {
   input: MedicationFormInput;
-  /** A prescriber or pharmacy to add by name, written with the medication. */
-  newProviders: NewMedicationProviders;
+  /** A prescriber or pharmacy to add by name, and new med times, written with the medication. */
+  added: NewWithMedication;
   /** Where each slot sent came from: a pass's check box, or a time row (blank rows are left out). */
   slotRows: SlotRow[];
   /** The conditions it's for (written beside the medication: `setMedicationConditions`). */
@@ -103,7 +105,7 @@ export type MedicationFormData = {
 };
 
 /** A schedule slot's place in the form. */
-export type SlotRow = { pass: string } | { time: number };
+export type SlotRow = { pass: string } | { time: number; passId?: string };
 
 /** A number field: empty is none; anything else is passed on for the schema to judge ("1.5" is refused there). */
 const number = (form: FormData, name: string) => {
@@ -120,7 +122,9 @@ const isType = (value: string): value is MedicationType =>
 /**
  * The medication in a submitted form. A scheduled medication's slots are the
  * ticked passes (each with its amount, if typed), then the time rows with a
- * time (each with its amount); blank time rows are dropped. An as-needed
+ * time (each with its amount); blank time rows are dropped. A time row with a
+ * name is a new med time (`added.passes`) and its slot names it; one with no
+ * time is kept, so the save asks for it. An as-needed
  * one's maximum and least gap, or an interval's hours, anchor and next dose (`startsAt`,
  * already a moment), is read instead, by the chosen schedule type; an unknown
  * schedule has nothing to read. A new
@@ -139,16 +143,27 @@ export const medicationFromForm = (form: FormData, current?: MedicationSchedule)
     slots.push(withAmount({ passId }, formString(form, passAmountField(passId)).trim()));
     slotRows.push({ pass: passId });
   }
+  const scheduleType = formString(form, FIELD.scheduleType);
   const amounts = form.getAll(FIELD.timeAmount);
+  // A name typed before switching to another schedule makes no med time.
+  const names = scheduleType === "scheduled" ? form.getAll(FIELD.timeName) : [];
+  const passes: NewMedicationPass[] = [];
+  const text = (value: FormDataEntryValue | undefined) => (typeof value === "string" ? value.trim() : "");
   form.getAll(FIELD.time).forEach((value, row) => {
-    const time = typeof value === "string" ? value.trim() : "";
-    if (!time) return;
-    const amount = amounts[row];
-    slots.push(withAmount({ time }, typeof amount === "string" ? amount.trim() : ""));
-    slotRows.push({ time: row });
+    const time = text(value);
+    const name = text(names[row]);
+    const amount = text(amounts[row]);
+    if (name) {
+      const passId = crypto.randomUUID();
+      passes.push({ id: passId, name, time });
+      slots.push(withAmount({ passId }, amount));
+      slotRows.push({ time: row, passId });
+    } else if (time) {
+      slots.push(withAmount({ time }, amount));
+      slotRows.push({ time: row });
+    }
   });
   const maxPerDay = number(form, FIELD.maxPerDay);
-  const scheduleType = formString(form, FIELD.scheduleType);
   const everyHours = number(form, FIELD.everyHours);
   const minHours = number(form, FIELD.minHours);
   const schedule: MedicationSchedule =
@@ -175,9 +190,10 @@ export const medicationFromForm = (form: FormData, current?: MedicationSchedule)
 
   const newPrescriber = formString(form, FIELD.newPrescriber).trim();
   const newPharmacy = formString(form, FIELD.newPharmacy).trim();
-  const newProviders: NewMedicationProviders = {
+  const added: NewWithMedication = {
     ...(newPrescriber && { prescriber: newPrescriber }),
     ...(newPharmacy && { pharmacy: newPharmacy }),
+    ...(passes.length > 0 && { passes }),
   };
   const rawForm = formString(form, FIELD.form);
   const rawType = formString(form, FIELD.type);
@@ -200,7 +216,7 @@ export const medicationFromForm = (form: FormData, current?: MedicationSchedule)
       refillsLeft: number(form, FIELD.refillsLeft),
       rxNumber: formString(form, FIELD.rxNumber),
     },
-    newProviders,
+    added,
     slotRows,
     conditionIds: [
       ...new Set(form.getAll(FIELD.conditionId).flatMap((v) => (typeof v === "string" && v ? [v] : []))),
@@ -374,29 +390,25 @@ export const nextDoseDefault = ({
   return new Date(Math.floor(now.getTime() / MINUTE) * MINUTE).toISOString();
 };
 
-/** A moment as a `datetime-local` field shows it in `timeZone` ("2027-06-09T14:00"). */
-export const zonedInputValue = (iso: string, timeZone: string) => {
-  const at = new Date(iso);
-  return Number.isNaN(at.getTime()) ? "" : `${dayInZone(at, timeZone)}T${timeInZone(at, timeZone)}`;
-};
-
-/** A `datetime-local` field's value read in `timeZone`, as ISO 8601; "" when it isn't one. */
-export const instantFromInput = (value: string, timeZone: string) => {
-  const match = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/.exec(value.trim());
-  return match ? zonedInstant(match[1]!, match[2]!, timeZone).toISOString() : "";
-};
-
 /**
  * Issues on sent slots moved to the form's fields, so they show in the right
  * place: a time row's `schedule.slots.1.time` (or `schedule.slots.1`) is
  * `schedule.times.<row>` and its amount `schedule.times.<row>.amount`; a
  * pass's amount is `schedule.passes.<passId>.amount`, anything else about a
  * pass `schedule.passes`; and the whole list's (`schedule.slots`: none, too
- * many, one twice) is `schedule.times`. Others are left as they are.
+ * many, one twice) is `schedule.times`. A new med time's `passes.<id>.name`
+ * is its row's `schedule.times.<row>.name`, and its `passes.<id>.time` the
+ * row's `schedule.times.<row>`. Others are left as they are.
  */
 export const issuesForSlotRows = (issues: FieldIssue[], slotRows: SlotRow[]): FieldIssue[] =>
   issues.map((issue) => {
     if (issue.path === "schedule.slots") return { ...issue, path: "schedule.times" };
+    const added = /^passes\.([^.]+)\.(name|time)$/.exec(issue.path);
+    if (added) {
+      const own = slotRows.find((r) => "time" in r && r.passId === added[1]);
+      if (!own || !("time" in own)) return issue;
+      return { ...issue, path: `schedule.times.${own.time}${added[2] === "name" ? ".name" : ""}` };
+    }
     const match = /^schedule\.slots\.(\d+)(?:\.(time|amount|passId))?$/.exec(issue.path);
     const row = match ? slotRows[Number(match[1])] : undefined;
     if (!match || !row) return issue;
@@ -405,6 +417,9 @@ export const issuesForSlotRows = (issues: FieldIssue[], slotRows: SlotRow[]): Fi
       return { ...issue, path: amount ? `schedule.passes.${row.pass}.amount` : "schedule.passes" };
     return { ...issue, path: `schedule.times.${row.time}${amount ? ".amount" : ""}` };
   });
+
+/** The message on the field at `path`, if it has one. */
+export const issueFor = (issues: FieldIssue[], path: string) => issues.find((i) => i.path === path)?.message;
 
 /** The fields the form shows issues on; an issue on anything else is shown above the buttons. */
 const SHOWN = new Set([
@@ -435,4 +450,4 @@ const SHOWN = new Set([
 
 /** Whether the form shows this issue on a field (a time row's or a pass's own issue included). */
 export const isFieldIssue = (path: string) =>
-  SHOWN.has(path) || /^schedule\.(times\.\d+|passes\.[^.]+)(\.amount)?$/.test(path);
+  SHOWN.has(path) || /^schedule\.(times\.\d+(\.(amount|name))?|passes\.[^.]+(\.amount)?)$/.test(path);

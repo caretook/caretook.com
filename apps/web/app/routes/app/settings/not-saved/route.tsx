@@ -2,6 +2,7 @@ import type { Route } from "./+types/route";
 
 import { settings } from "@caretook/data/i18n";
 import { SettingsCard, SettingsPage } from "~/components/settings";
+import { HelpPageLink } from "~/components/shell";
 import { Button, EmptyState, List, ListRow, Message } from "~/components/ui";
 import { sessionContext } from "~/lib/auth/session";
 import { canTryAgain } from "~/lib/app-shell/unsavedChanges";
@@ -34,6 +35,7 @@ export default function NotSavedSettings({ loaderData }: Route.ComponentProps) {
     <SettingsPage id="not-saved" title={t("pages.not-saved.label")}>
       <SettingsCard>
         <p className="text-muted text-sm">{t("notSaved.help")}</p>
+        <HelpPageLink page="messages" />
         {lines.length === 0 ? (
           <EmptyState data-not-saved-empty="">{t("notSaved.none")}</EmptyState>
         ) : (

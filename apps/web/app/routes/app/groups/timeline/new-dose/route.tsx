@@ -27,6 +27,7 @@ import {
   medicationNamesQuery,
 } from "~/lib/medications/medications.sync";
 import { toPasses } from "~/lib/medications/medicationPasses.sync";
+import { saveHeldTags } from "~/lib/tags/saveHeldTags";
 import { refuse } from "~/lib/core/api";
 import { formString } from "~/lib/core/form";
 import { doseChoicesQuery, toDoseChoices } from "~/lib/medications/medicationTimeline.sync";
@@ -91,7 +92,8 @@ export async function clientLoader({ request, params, context }: Route.ClientLoa
 /**
  * A local write; live queries show it at once, and PowerSync uploads it. A
  * new medication is written with its dose in one transaction, and offers
- * the "Added … · Add details" notice for when the sheet has closed.
+ * the "Added … · Add details" notice for when the sheet has closed. The form's
+ * tags go on the dose, or on each dose of a round (`saveHeldTags`).
  */
 export async function clientAction({ request, context }: Route.ClientActionArgs): Promise<ActionResult> {
   const group = getGroup(context);
@@ -104,15 +106,20 @@ export async function clientAction({ request, context }: Route.ClientActionArgs)
     const doses = asNeededDosesFromForm(form, rounds) ?? [];
     if (!doses.length) return refuse(textOf(timelineForms)("dose.emptyRound"));
     const result = await logDoses(db, group.id, doses);
-    return result.ok ? { ok: true } : result;
+    if (!result.ok) return result;
+    await saveHeldTags(db, group.id, "entry", result.ids, form);
+    return { ok: true };
   }
   const quickAdd = quickAddFromForm(form);
   if (!quickAdd) {
     const result = await logDose(db, group.id, doseFromForm(form));
-    return result.ok ? { ok: true } : result;
+    if (!result.ok) return result;
+    await saveHeldTags(db, group.id, "entry", [result.id], form);
+    return { ok: true };
   }
   const result = await logDoseOfNewMedication(db, group.id, quickAdd);
   if (!result.ok) return result;
+  await saveHeldTags(db, group.id, "entry", [result.doseId], form);
   offerAddedNotice({
     groupId: group.id,
     medicationId: result.id,

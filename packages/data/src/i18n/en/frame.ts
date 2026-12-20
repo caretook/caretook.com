@@ -59,6 +59,7 @@ export const frame = defineNamespace("frame", {
     failedWaiting_one: "Can't sync, retrying · {{count}} waiting",
     failedWaiting_other: "Can't sync, retrying · {{count}} waiting",
     failedHint: "The server couldn't save a change. It tries again soon.",
+    stalledHint: "Nothing new has come in for a while. Caretook keeps trying.",
     failedToast: "Changes can't sync right now. They're kept on this device, and Caretook keeps trying.",
     details: "Sync status",
     syncing: "Syncing…",
@@ -104,6 +105,10 @@ export const frame = defineNamespace("frame", {
   helpPages: {
     invite: "More about inviting and roles on our help site",
     setup: "More about setting up on our help site",
+    givingMedications: "More about logging doses on our help site",
+    medTimes: "More about med times on our help site",
+    messages: "More about these messages on our help site",
+    easyMode: "More about Easy mode on our help site",
   },
   /** Help pressed with no connection. */
   helpOffline: "Help needs a connection. Try again when you're back online.",
@@ -115,7 +120,7 @@ export const frame = defineNamespace("frame", {
   nudge: {
     help: {
       providers: "Add the providers who help with {{name}}'s care?",
-      profile: "Add {{name}}'s allergies and conditions?",
+      profile: "Add {{name}}'s conditions?",
       medications: "Add {{name}}'s medications?",
       period: "Say where {{name}}'s care is happening?",
     },

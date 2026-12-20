@@ -1,12 +1,7 @@
 import { useEffect, useState } from "react";
 import { countWaiting, getSync, isFirstSyncDone, syncUserId } from "~/lib/sync";
-import {
-  streamFigures,
-  timingsLine,
-  workerState,
-  type DatabaseAnswer,
-  type WorkerState,
-} from "~/lib/sync/firstSyncTimings";
+import { timingsLine, workerState, type DatabaseAnswer, type WorkerState } from "~/lib/sync/firstSyncTimings";
+import { streamFigures } from "~/lib/sync/streamRecord";
 
 /** How long after the page opened the line shows: a quick start never has it. */
 const SHOWS_AFTER_MS = 10_000;

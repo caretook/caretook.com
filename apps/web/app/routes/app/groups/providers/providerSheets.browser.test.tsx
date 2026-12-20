@@ -20,6 +20,7 @@ import {
 import { clearRecentActions } from "~/lib/app-shell/recentActions";
 import { installTestDatabase, type SyncDb } from "~/lib/sync";
 import { textOf } from "~/lib/i18n/text";
+import { PHONE_LABELS } from "~/lib/providers/contactActions";
 import { specialtySuggestions } from "~/lib/providers/specialties";
 import { renderWithDevice } from "../../../../../test/device";
 import { flattenFixtures, fx, TEST_USER } from "../../../../../test/fixtures";
@@ -158,17 +159,6 @@ afterEach(async () => {
   bare.clear();
 });
 
-/** The form's tabs (Essentials, More); a tab's name also carries its markers, so match the start. */
-const formTab = (name: "Essentials" | "More") =>
-  page
-    .getByRole("dialog")
-    .getByRole("tablist", { name: "Provider sections" })
-    .getByRole("tab", { name, exact: false });
-const showTab = async (name: "Essentials" | "More") => {
-  await userEvent.click(formTab(name));
-  await expect.element(formTab(name)).toHaveAttribute("aria-selected", "true");
-};
-
 /** An error message is there; its words are the schema's. */
 const SAYS = expect.stringMatching(/\S/) as unknown as string;
 
@@ -208,10 +198,8 @@ describe("adding a provider", () => {
 
     // Validation on the fields: name required, email and website shape, at most six phones (Add disabled at six; a seventh forced in is refused); focus on the first.
     await openAdd();
-    await showTab("More");
     await fill("email", "not-an-email");
     await fill("website", "not a site");
-    await showTab("Essentials");
     const add = await found(() => formButton("Add a phone number"));
     // Read before any press: a bare-text button has a see-through border too, coloured on hover, and a disabled one loses its colour.
     expect(getComputedStyle(add).borderTopColor).not.toBe("rgba(0, 0, 0, 0)");
@@ -241,7 +229,7 @@ describe("adding a provider", () => {
     await expect.poll(() => !FORM() && device.location()).toBe(PROVIDERS_URL);
   });
 
-  test("a clinician with two phones and a practice: saving opens the new provider's page, written and queued whole; Back goes to the directory, where it is, not the form; a phone's label select and Custom; a value typed on More survives and is saved; the specialty datalist follows the type", async () => {
+  test("a clinician with two phones and a practice: saving opens the new provider's page, written and queued whole; Back goes to the directory, where it is, not the form; a phone's label is a usual kind or any words; the specialty datalist follows the type", async () => {
     // From Dr. Patel's page to the directory, so Back has somewhere to go.
     const device = await open({ url: providerUrl(PATEL.id) });
     await userEvent.click(page.getByRole("link", { name: "Providers" }).first());
@@ -251,16 +239,12 @@ describe("adding a provider", () => {
 
     await fill("name", "Dr. Nadia Brooks");
     await fill("specialty", "Neurology");
-    await userEvent.selectOptions(await found(() => field<HTMLSelectElement>("phoneLabel")), "Office");
+    await fill("phoneLabel", "Office");
     await fill("phoneNumber", "(555) 010-7700");
     await addPhone();
-    await userEvent.selectOptions(
-      await found(() => field<HTMLSelectElement>("phoneLabel", 1)),
-      "After hours",
-    );
+    await fill("phoneLabel", "After hours", 1);
     await fill("phoneNumber", "(555) 010-7701", 1);
     await userEvent.selectOptions(await found(() => field<HTMLSelectElement>("practiceId")), WESTSIDE.id);
-    await showTab("More");
     await fill("email", "brooks@neuro.example");
     await fill("website", "neuro.example");
     await fill("address", "9 Elm Lane\nSpringfield");
@@ -314,24 +298,17 @@ describe("adding a provider", () => {
         await found(() => FORM()?.querySelector<HTMLInputElement>(`[name="type"][value="${type}"]`)),
       );
 
-    // A phone's label is a select: Nurse line saves as is; Custom shows a focused text box whose text saves.
+    // A phone's label is one text box suggesting the usual kinds; a kind saves as itself whatever its case, other words as typed.
     {
       await openAdd();
-      const select = await found(() => field<HTMLSelectElement>("phoneLabel"));
-      expect(select.tagName).toBe("SELECT");
-      expect(select.value).toBe("");
+      const label = await found(() => field<HTMLInputElement>("phoneLabel"));
+      expect([...(label.list?.options ?? [])].map((o) => o.value)).toEqual(PHONE_LABELS);
 
       await fill("name", "Dr. Lena Ortiz");
-      await userEvent.selectOptions(select, "Nurse line");
+      await fill("phoneLabel", "nurse line");
       await fill("phoneNumber", "(555) 010-7800");
       await addPhone();
-      await userEvent.selectOptions(await found(() => field<HTMLSelectElement>("phoneLabel", 1)), "Custom");
-      // Custom names the text box, not the select, so the row still posts one label.
-      const custom = await found(() => field<HTMLInputElement>("phoneLabel", 1));
-      expect(custom.tagName).toBe("INPUT");
-      expect(custom.maxLength).toBe(40);
-      await expect.poll(() => document.activeElement).toBe(custom);
-      await userEvent.type(custom, "Billing");
+      await fill("phoneLabel", "Billing", 1);
       await fill("phoneNumber", "(555) 010-7801", 1);
 
       await userEvent.click(submit());
@@ -343,25 +320,14 @@ describe("adding a provider", () => {
         { label: "Billing", number: "(555) 010-7801" },
       ]);
     }
-    // A value typed on More survives switching back to Essentials, Save shows on both, and it is saved.
     await toList();
+    // Primary saves with the rest.
     {
       await openAdd();
       await fill("name", "Dr. Omar Haddad");
-      await showTab("More");
-      await expect.element(submit()).toBeVisible();
-      await fill("email", "haddad@clinic.example");
       await userEvent.click(await found(() => field("isPrimary")));
-      await showTab("Essentials");
-      await expect.element(submit()).toBeVisible();
-      expect(field("email")?.value).toBe("haddad@clinic.example");
-
       await userEvent.click(submit());
-      await expect.poll(() => storedNamed(device, "Dr. Omar Haddad")).toBeDefined();
-      expect(await storedNamed(device, "Dr. Omar Haddad")).toMatchObject({
-        email: "haddad@clinic.example",
-        is_primary: 1,
-      });
+      await expect.poll(async () => (await storedNamed(device, "Dr. Omar Haddad"))?.is_primary).toBe(1);
     }
     // The specialty input is linked to a datalist of its type's suggestions, which follow the type; a value not in the list saves as typed (B-923).
     await toList();
@@ -420,7 +386,6 @@ describe("editing a provider", () => {
     expect(field<HTMLSelectElement>("practiceId")?.value).toBe(WESTSIDE.id);
     expect(field<HTMLTextAreaElement>("address")?.value).toBe("9 Elm Lane\nSpringfield");
 
-    await showTab("More");
     await userEvent.click(await found(() => field("isPrimary")));
     expect(field("isPrimary")?.checked).toBe(true);
     await userEvent.click(await found(() => field("past")));
@@ -435,7 +400,7 @@ describe("editing a provider", () => {
     await expect.poll(() => listNames("Past providers")).toContain("Dr. Nadia Brooks");
   });
 
-  test("a stored label that isn't a choice opens Custom with its text, a choice selects it, a blank one stays blank; saving keeps all three", async () => {
+  test("a stored usual label, an own one and a blank one open as they are, and saving keeps all three", async () => {
     const phones = [
       { label: "Billing", number: "(555) 010-7800" },
       { label: "Fax", number: "(555) 010-7801" },
@@ -444,17 +409,8 @@ describe("editing a provider", () => {
     const ORTIZ = fx.provider({ name: "Dr. Lena Ortiz", phones });
     const device = await open({ url: `${PROVIDERS_URL}/${ORTIZ.id}/edit`, fixtures: [directory(), ORTIZ] });
     await waitUntil(() => !!FORM(), "the edit sheet");
-    const selects = () => [...FORM()!.querySelectorAll<HTMLSelectElement>("[data-phone-label] select")];
-    expect(selects().map((s) => s.value)).toEqual(["(custom)", "Fax", ""]);
-    expect(selects()[0]?.selectedOptions[0]?.text).toBe("Custom");
-    const labels = () => [...FORM()!.querySelectorAll<HTMLInputElement>('[name="phoneLabel"]')];
-    expect(labels().map((l) => [l.tagName, l.value])).toEqual([
-      ["INPUT", "Billing"],
-      ["SELECT", "Fax"],
-      ["SELECT", ""],
-    ]);
-    // Only a pick moves focus; opening the sheet onto Custom doesn't.
-    expect(document.activeElement).not.toBe(labels()[0]);
+    const labels = [...FORM()!.querySelectorAll<HTMLInputElement>('[name="phoneLabel"]')];
+    expect(labels.map((l) => l.value)).toEqual(["Billing", "Fax", ""]);
 
     await fill("specialty", "Billing office");
     await userEvent.click(submit());
@@ -535,41 +491,65 @@ describe("editing a provider", () => {
   });
 });
 
-describe("the form's two tabs, Essentials and More (B-694)", () => {
-  const tabName = (name: "Essentials" | "More") => formTab(name).element().getAttribute("aria-label") ?? name;
+describe("the form on one page", () => {
   const KIM = fx.provider({
     name: "Dr. Mina Kim",
     specialty: "Dermatology",
     phones: [{ label: "Office", number: "(555) 010-8800" }],
     email: "kim@skin.example",
   });
-
-  test("editing a provider with an email opens on Essentials with More marked filled in; an invalid email saved from Essentials switches to More, marks it and focuses the email; nothing is written", async () => {
+  const openKim = async () => {
     const device = await open({ url: `${PROVIDERS_URL}/${KIM.id}/edit`, fixtures: [directory(), KIM] });
     await waitUntil(() => !!FORM(), "the edit sheet");
-    await expect.element(formTab("Essentials")).toHaveAttribute("aria-selected", "true");
-    expect(tabName("More")).toBe("More, filled in");
-    expect(tabName("Essentials")).toBe("Essentials");
-    await showTab("More");
-    await fill("email", "not-an-email");
-    await showTab("Essentials");
-    await userEvent.click(submit());
+    return device;
+  };
 
-    await expect.element(formTab("More")).toHaveAttribute("aria-selected", "true");
+  /** The fields Tab reaches, in order, from the type to the Delete button. */
+  const tabOrder = async () => {
+    (await found(() => FORM()?.querySelector<HTMLInputElement>('[name="type"]:checked'))).focus();
+    const last = await found(() => formButton("Delete provider"));
+    const seen: string[] = [];
+    for (let i = 0; i < 30 && document.activeElement !== last; i++) {
+      const name = document.activeElement?.getAttribute("name");
+      if (name) seen.push(name);
+      await userEvent.tab();
+    }
+    return seen;
+  };
+
+  test("Tab moves through every field in order, ending with Primary and Past, and Delete isn't beside Save", async () => {
+    await openKim();
+    expect(await tabOrder()).toEqual([
+      "type",
+      "name",
+      "specialty",
+      "practiceId",
+      "phoneLabel",
+      "phoneNumber",
+      "address",
+      "email",
+      "website",
+      "isPrimary",
+      "past",
+    ]);
+    const remove = formButton("Delete provider")!;
+    expect(document.activeElement).toBe(remove);
+    expect(submit().element().parentElement?.contains(remove)).toBe(false);
+  });
+
+  test("a refused email saves nothing and takes focus", async () => {
+    const device = await openKim();
+    await fill("email", "not-an-email");
+    await userEvent.click(submit());
     await expect.poll(() => (document.activeElement as HTMLInputElement | null)?.name).toBe("email");
     expect(fieldErrors()).toEqual({ email: SAYS });
-    await expect.poll(() => tabName("More")).toBe("More, filled in, has an error");
-    expect(SHEET()).not.toBeNull();
     expect((await stored(device, KIM.id))?.email).toBe("kim@skin.example");
     expect(await device.queued()).toEqual([]);
   });
 
-  test("a change made only on More makes the discard prompt ask, from Essentials too", async () => {
-    const device = await open({ url: `${PROVIDERS_URL}/${KIM.id}/edit`, fixtures: [directory(), KIM] });
-    await waitUntil(() => !!FORM(), "the edit sheet");
-    await showTab("More");
+  test("a change to Past alone makes the discard prompt ask", async () => {
+    const device = await openKim();
     await userEvent.click(await found(() => field("past")));
-    await showTab("Essentials");
     await userEvent.keyboard("{Escape}");
     await expect.element(page.getByRole("heading", { name: "Discard changes?" })).toBeVisible();
     expect(device.location()).toBe(`${PROVIDERS_URL}/${KIM.id}/edit`);

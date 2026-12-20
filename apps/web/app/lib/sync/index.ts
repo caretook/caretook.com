@@ -11,6 +11,7 @@ import { claimReload } from "../app-shell/staleChunk";
 import { FIRST_SYNC_RELOAD_GUARD_MS, FIRST_SYNC_RELOAD_KEY } from "./firstSyncRecovery";
 import { clearRemembered } from "./remembered";
 import { advanceStartup, resetStartup } from "./startup";
+import { isTurnLost, syncStall } from "./syncStall";
 
 export type { SyncDb };
 
@@ -28,6 +29,8 @@ let ready: SyncDb | null = null;
 let searchIndex: Promise<SearchModule> | null = null;
 /** Stops the open database's resume check (`watchOpenDatabase`). */
 let stopResumeCheck: (() => void) | null = null;
+/** Stops the open database's turn at syncing (`watchOpenDatabase`). */
+let stopTurn: (() => void) | null = null;
 /** Set by `installTestDatabase` only: whether a test device counts as synced. */
 let testFirstSyncDone: boolean | null = null;
 
@@ -112,7 +115,10 @@ export const openSync = async (userId: string): Promise<SyncDb> => {
   return current;
 };
 
-/** Checks that `db` still answers each time the page is shown again (`./resumeCheck`). */
+/**
+ * Checks that `db` still answers each time the page is shown again
+ * (`./resumeCheck`), and keeps its sync going while the page is in front (`./syncTurn`).
+ */
 const watchOpenDatabase = (db: SyncDb, client: typeof ClientModule) => {
   if (typeof document === "undefined") return;
   let storage: Storage | null = null;
@@ -131,6 +137,7 @@ const watchOpenDatabase = (db: SyncDb, client: typeof ClientModule) => {
     build: import.meta.env.BUILD_TARGET,
     reload: () => window.location.reload(),
   });
+  if (db.reconnect) stopTurn = client.watchTurn(db);
 };
 
 /**
@@ -213,6 +220,8 @@ const forgetOpen = async (): Promise<SyncDb | null> => {
   // Before the database goes: a wipe holds it, and must never end in a reload.
   stopResumeCheck?.();
   stopResumeCheck = null;
+  stopTurn?.();
+  stopTurn = null;
   current = null;
   ready = null;
   closeWatches();
@@ -430,6 +439,18 @@ export const sameRows = (a: readonly unknown[], b: readonly unknown[]): boolean 
   return true;
 };
 
+/**
+ * Log a local query's failure, unless it was only cut off: its watch is
+ * stopped (`signal`), or this tab has let go of its database (sign-out, an
+ * ended session), which a reader still on screen can outlive. `ready` says so
+ * before the database starts closing; PowerSync's own `closed` is set only
+ * after its client has begun refusing queries.
+ */
+const logQueryFailure = (db: SyncDb, signal: AbortSignal, error: unknown) => {
+  if (signal.aborted || ready !== db) return;
+  console.error("Local query failed", error);
+};
+
 const openWatch = (db: SyncDb, key: string): SharedWatch => {
   const shared: SharedWatch = { controller: new AbortController(), subscribers: new Set(), rows: null };
   const { signal } = shared.controller;
@@ -457,7 +478,7 @@ const openWatch = (db: SyncDb, key: string): SharedWatch => {
       },
       onError: (error) => {
         owedFirst.delete(first);
-        console.error("Local query failed", error);
+        logQueryFailure(db, signal, error);
       },
     },
     { signal, throttleMs: 30 },
@@ -558,13 +579,15 @@ export const useLiveQuery = <T>(sql: string, params: unknown[], initial: T[]): T
  * The header's sync state: PowerSync's connection and data flow, whether its
  * last upload failed (`uploadFailed`), how many writes wait to upload
  * (`waiting`, the upload queue) and how many lines "Changes not saved" lists
- * (`notSaved`: the local-only `unsaved_change`, one per row).
+ * (`notSaved`: the local-only `unsaved_change`, one per row). `stalled`: nothing
+ * new comes in though the device is online (`./syncTurn`), whatever `connected` says.
  */
 export type SyncState = {
   connected: boolean;
   uploading: boolean;
   downloading: boolean;
   hasSynced: boolean;
+  stalled: boolean;
   uploadFailed: boolean;
   waiting: number;
   notSaved: number;
@@ -573,11 +596,13 @@ export type SyncState = {
 type Counts = Pick<SyncState, "waiting" | "notSaved">;
 
 const toState = (s: SyncStatus, counts: Counts): SyncState => ({
-  connected: s.connected,
+  // A reconnect the app makes itself isn't "Offline".
+  connected: s.connected || syncStall.get().reconnecting,
+  stalled: syncStall.get().stalled,
   uploading: !!s.dataFlowStatus.uploading,
   downloading: !!s.dataFlowStatus.downloading,
   hasSynced: !!s.hasSynced,
-  uploadFailed: !!s.dataFlowStatus.uploadError,
+  uploadFailed: !!s.dataFlowStatus.uploadError && !isTurnLost(s.dataFlowStatus.uploadError),
   ...counts,
 });
 
@@ -602,9 +627,9 @@ const sameState = (a: SyncState, b: SyncState) =>
  * not from stale counts). The counts are watched, and read again on each
  * status change too (B-1900): a watch misses rows leaving `ps_crud` through a
  * DELETE that SQLite runs as a truncate (no WHERE), which reports no change,
- * while an upload's end always changes the status.
+ * while an upload's end always changes the status. Exported for its tests.
  */
-const createSyncStore = (source: Promise<SyncDb>): SyncStore => {
+export const createSyncStore = (source: Promise<SyncDb>): SyncStore => {
   const listeners = new Set<() => void>();
   let state: SyncState | null = null;
   let status: SyncStatus | null = null;
@@ -620,8 +645,10 @@ const createSyncStore = (source: Promise<SyncDb>): SyncStore => {
   const start = () => {
     let dispose: (() => void) | undefined;
     const controller = new AbortController();
+    const unsubscribe = syncStall.subscribe(publish);
     stop = () => {
       controller.abort();
+      unsubscribe();
       dispose?.();
     };
     void source.then(
@@ -633,7 +660,7 @@ const createSyncStore = (source: Promise<SyncDb>): SyncStore => {
           counts = { waiting: Number(row?.waiting ?? 0), notSaved: Number(row?.notSaved ?? 0) };
           publish();
         };
-        const onError = (error: unknown) => console.error("Local query failed", error);
+        const onError = (error: unknown) => logQueryFailure(db, controller.signal, error);
         status = db.powersync.currentStatus;
         publish();
         dispose = db.powersync.registerListener({

@@ -53,6 +53,10 @@ apps/web/app/lib/timeline/mentionMembers.sync.ts -
 apps/web/app/routes/app/groups/settings/symptoms/  -
 # The Roles page's screen: groups/settings/roleControls.browser.test.tsx.
 apps/web/app/routes/app/groups/settings/roles/  -
+# A lab test's values by date: component tests (groups/lab-results/labHistory.browser.test.tsx);
+# no browser check reads them.
+apps/web/app/lib/timeline/labHistory.sync.ts -
+apps/web/app/routes/app/groups/lab-results/  -
 # Directory defaults: a new file here needs no rule.
 apps/web/app/lib/timeline/               -
 # The services and models the upload switch writes these tables through

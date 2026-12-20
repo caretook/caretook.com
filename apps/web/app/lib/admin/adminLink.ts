@@ -1,11 +1,10 @@
 import { isStaff } from "@caretook/data/schema";
+import { ADMIN_PATH } from "./adminPath";
 
 // The account menu's Admin item: staff only (admin and support),
 // from the session user's global role. On the web it's a path in this app;
 // in the native build (which has no /admin) it's the web's /admin on
 // `VITE_API_ORIGIN`, opened in the browser. Pure, tested.
-
-export const ADMIN_PATH = "/admin";
 
 export type AdminLink = { kind: "path"; href: string } | { kind: "external"; href: string };
 

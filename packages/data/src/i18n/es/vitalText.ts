@@ -10,6 +10,16 @@ export default {
       bristol: "{{vital}} tipo {{type}}",
       notMeasured: "{{vital}} (sin medir)",
     },
+    lab: {
+      low: "Bajo",
+      high: "Alto",
+      abnormal: "Anormal",
+      range: "Rango normal: {{low}} a {{high}}",
+      rangeFrom: "Rango normal: {{low}} o más",
+      rangeUpTo: "Rango normal: hasta {{high}}",
+      rangeWords: "Rango normal: {{range}}",
+      more: "{{count}} más",
+    },
     when: {
       now: "Ahora",
       allDay: "{{day}} · Todo el día",

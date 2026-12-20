@@ -67,6 +67,15 @@ test("a provider's page: its hints, and nothing linked yet", async () => {
   expect(MAIN()).toContain("Profesional clínico");
 });
 
+test("the form's types are two columns on a phone, with no word cut off", async () => {
+  await open(`${PROVIDERS_URL}/new`, 390);
+  const form = await found(() => FORM());
+  const boxes = [...form.querySelectorAll<HTMLElement>('label:has(input[name="type"])')];
+  expect(boxes).toHaveLength(5);
+  expect(new Set(boxes.map((b) => Math.round(b.getBoundingClientRect().left))).size).toBe(2);
+  for (const box of boxes) expect(box.scrollWidth).toBeLessThanOrEqual(box.clientWidth);
+});
+
 test("a practice still in use: Delete is refused in the sheet, in Spanish", async () => {
   await open(`${PROVIDERS_URL}/${CLINIC.id}/edit`);
   const form = await found(() => FORM());

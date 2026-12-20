@@ -14,8 +14,12 @@ export default {
     kit: {
       cancel: "Cancelar",
       chooseDate: "Elegir una fecha",
+      clearDate: "Borrar la fecha",
       clearFilter: "{{label}}: quitar este filtro",
       close: "Cerrar",
+      dateMissing: "Elige una fecha.",
+      dateTimeUnfinished: "Completa la fecha y la hora.",
+      dateUnfinished: "Completa la fecha.",
       dayUnfinished: "Completa la fecha o bórrala.",
       discard: "Descartar",
       discardMessage: "Lo que cambiaste aquí no se guardará.",

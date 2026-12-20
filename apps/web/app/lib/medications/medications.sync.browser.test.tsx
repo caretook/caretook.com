@@ -3,7 +3,7 @@ import type { MedicationRow, RecipientRow } from "./medications.sync";
 import { doseSlotId, medicationChangeId, PASS_REWRITE_METADATA, toChangeTime } from "@caretook/data/schema";
 import { describe, expect, test } from "vitest";
 import { openDevice } from "../../../test/device";
-import { newId } from "../../../test/fixtures";
+import { medicationPass, newId } from "../../../test/fixtures";
 import {
   ACETAMINOPHEN,
   AMOXICILLIN,
@@ -64,6 +64,29 @@ const changes = async (db: Db, id: string) =>
     )
   ).map((r) => ({ ...r, details: JSON.parse(r.details) as Record<string, unknown> }));
 const row = async (db: Db, id: string) => (await readRows<MedicationRow>(db, medicationQuery(id)))[0]!;
+/** The queued uploads, each with its local transaction and flag. */
+const queued = (db: Db) =>
+  db.powersync
+    .getAll<{ tx_id: number; data: string }>("SELECT tx_id, data FROM ps_crud ORDER BY id")
+    .then((rows) =>
+      rows.map((r) => {
+        const op = JSON.parse(r.data) as {
+          op: string;
+          type: string;
+          id: string;
+          data?: Record<string, unknown>;
+          metadata?: string;
+        };
+        return {
+          tx: r.tx_id,
+          table: op.type,
+          op: op.op,
+          id: op.id,
+          data: op.data ?? {},
+          metadata: op.metadata ?? null,
+        };
+      }),
+    );
 const today = () =>
   new Intl.DateTimeFormat("en-CA", {
     timeZone: ZONE,
@@ -198,31 +221,89 @@ describe("a writer's medication", () => {
   });
 });
 
-describe("deleting a pass", () => {
-  /** The queued uploads, each with its local transaction and flag. */
-  const queued = (db: Db) =>
-    db.powersync
-      .getAll<{ tx_id: number; data: string }>("SELECT tx_id, data FROM ps_crud ORDER BY id")
-      .then((rows) =>
-        rows.map((r) => {
-          const op = JSON.parse(r.data) as {
-            op: string;
-            type: string;
-            id: string;
-            data?: Record<string, unknown>;
-            metadata?: string;
-          };
-          return {
-            tx: r.tx_id,
-            table: op.type,
-            op: op.op,
-            id: op.id,
-            data: op.data ?? {},
-            metadata: op.metadata ?? null,
-          };
-        }),
-      );
+describe("new med times added with a medication", () => {
+  const NOON = { id: newId(), name: "Noon", time: "12:00" };
+  const inNoon = { type: "scheduled" as const, slots: [{ passId: NOON.id }] };
+  const steps = async (db: Db) => {
+    const ops = await queued(db);
+    expect(new Set(ops.map((o) => o.tx)).size).toBe(1);
+    return ops.map((o) => `${o.op} ${o.table}`);
+  };
 
+  test("adding one queues the med time, the medication and its Started entry, in that order, as one write", async () => {
+    const { db } = await device();
+    const made = await createMedication(
+      db,
+      GROUP,
+      { name: "Sertraline", schedule: inNoon },
+      { passes: [NOON] },
+    );
+    expect(made.ok).toBe(true);
+    if (!made.ok) return;
+    expect(await steps(db)).toEqual(["PUT medication_pass", "PUT medication", "PUT timeline_entry"]);
+    expect((await queued(db))[0]).toMatchObject({
+      id: NOON.id,
+      data: { group_id: GROUP, recipient_id: RECIPIENT.id, name: "Noon", time: "12:00", sort_order: 2 },
+    });
+    expect(JSON.parse((await row(db, made.id)).schedule ?? "null")).toEqual(inNoon);
+  });
+
+  test("an edit queues the med time, the medication and its change entry, as one write", async () => {
+    const { db } = await device();
+    const saved = await updateMedication(db, LISINOPRIL.id, { schedule: inNoon }, { passes: [NOON] });
+    expect(saved.ok).toBe(true);
+    expect(await steps(db)).toEqual(["PUT medication_pass", "PATCH medication", "PUT timeline_entry"]);
+    expect((await changes(db, LISINOPRIL.id)).at(-1)?.details).toMatchObject({ after: { schedule: inNoon } });
+  });
+
+  const [A, B] = [newId(), newId()];
+  const six = ["One", "Two", "Three", "Four", "Five", "Six"].map((name, i) =>
+    medicationPass({ name, time: "12:00", sortOrder: i + 2 }),
+  );
+  test.each([
+    ["a name the group has", [], [{ id: A, name: " mORNING ", time: "09:00" }], [`passes.${A}.name`]],
+    [
+      "two new ones with one name",
+      [],
+      [
+        { id: A, name: "Noon", time: "12:00" },
+        { id: B, name: "noon ", time: "13:00" },
+      ],
+      [`passes.${B}.name`],
+    ],
+    [
+      "a ninth, the eighth new too",
+      six.slice(1),
+      [
+        { id: A, name: "Noon", time: "12:00" },
+        { id: B, name: "Late", time: "23:00" },
+      ],
+      [`passes.${B}.name`],
+    ],
+    ["a time it can't read", [], [{ id: A, name: "Noon", time: "noon" }], [`passes.${A}.time`]],
+  ])("refuses %s on its own field, and writes nothing", async (_what, more, passes, paths) => {
+    const { db } = await openDevice({ fixtures: [...world(), ...more], role: "caretaker" });
+    const schedule = { type: "scheduled" as const, slots: passes.map(({ id }) => ({ passId: id })) };
+    for (const refused of [
+      await createMedication(db, GROUP, { name: "Sertraline", schedule }, { passes }),
+      await updateMedication(db, LISINOPRIL.id, { schedule }, { passes }),
+    ])
+      expect(refused.ok ? [] : refused.issues.map((i) => i.path)).toEqual(paths);
+    expect(await queued(db)).toEqual([]);
+  });
+
+  test("refuses a viewer's", async () => {
+    const { db } = await device("viewer");
+    const results = [
+      await createMedication(db, GROUP, { name: "Nope", schedule: inNoon }, { passes: [NOON] }),
+      await updateMedication(db, LISINOPRIL.id, { schedule: inNoon }, { passes: [NOON] }),
+    ];
+    expect(results.map((r) => r.ok)).toEqual([false, false]);
+    expect(await queued(db)).toEqual([]);
+  });
+});
+
+describe("deleting a pass", () => {
   test("queues the pass delete and flagged schedule rewrites (B-1006); the local medications drop the pass", async () => {
     const { db } = await device();
     expect((await removePass(db, MORNING.id)).ok).toBe(true);

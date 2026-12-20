@@ -89,13 +89,16 @@ describe("this checkout's role docs", () => {
     /** @type {[string, string][]} */
     const sections = [
       ["loop", "Loop rules"],
-      ["loop", "Hand-off"],
       ["loop", "Tests"],
       ["loop", "Your worktree and stack"],
       ["orchestrator", "Models"],
       ["orchestrator", "Recovery"],
-      ["orchestrator", "The check gate"],
       ["orchestrator", "Rules across PRDs"],
+      ["landing", "The check gate"],
+      ["landing", "Docs at landing"],
+      ["landing", "This project's steps"],
+      ["check", "Browser checks"],
+      ["check", "This project's steps"],
       ["planner", "Slice fields"],
       ["planner", "What to ask"],
       ["planner", "The skeptic pass"],

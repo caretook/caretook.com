@@ -9,8 +9,6 @@ import { found, waitUntil } from "../../../../../../test/found";
 import { pickTime } from "../../../../../../test/timeSelect";
 import {
   CHANGES_SQL,
-  closeSchedule,
-  editSchedule,
   EVENING,
   field,
   FORM,
@@ -23,7 +21,6 @@ import {
   MORNING,
   PASSES,
   SHEET,
-  showFormTab,
   submit,
   world,
 } from "../medicationWorld";
@@ -77,13 +74,11 @@ describe("a medication's edit Undo", () => {
     const original = await medication(device);
     const history = await changes(device);
     await userEvent.fill(await found(() => field("strength")), "20 mg");
-    await editSchedule();
     await userEvent.click(
       await found(() =>
         FORM()?.querySelector<HTMLInputElement>(`[data-pass-slot="${EVENING.id}"] input[type="checkbox"]`),
       ),
     );
-    await closeSchedule();
     await userEvent.click(submit());
     await expect.poll(SHEET).toBeNull();
 
@@ -118,7 +113,6 @@ describe("a medication's edit Undo of what it's for", () => {
       fixtures: fixtures(),
     });
     await found(() => field("strength"));
-    await showFormTab("Details");
     await waitUntil(() => chips().length > 0, "the For chips");
     return device;
   };
@@ -143,7 +137,6 @@ describe("a medication's edit Undo of what it's for", () => {
     const original = await medication(device);
     await remove("High blood pressure");
     await expect.poll(chips).toEqual([]);
-    await showFormTab("Essentials");
     await userEvent.fill(await found(() => field("strength")), "20 mg");
     await userEvent.click(submit());
     await expect.poll(SHEET).toBeNull();

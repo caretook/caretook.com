@@ -4,6 +4,7 @@ import type { SyncDb } from "../sync/index";
 import type { Filled } from "../sync/deviceRow";
 import type { DeviceRow, medications, providers, timelineEntries, todos } from "../sync/schema";
 import type { LocalQuery } from "../timeline/timeline.sync";
+import type { HeldTag } from "./heldTags";
 
 import {
   TAG_TARGET_COLUMNS,
@@ -241,6 +242,63 @@ export const tagRecord = async (
     params: [row.id],
   });
   if (!linked) await db.drizzle.insert(recordTags).values(row);
+  return { ok: true };
+};
+
+/**
+ * Put the tags a form held (`HeldTag`) on the records it has just made: each
+ * new name becomes a tag, or the one the group has under it (`createTag`); a
+ * stored tag that's gone is skipped. `canTagRecord` is asked of each record,
+ * before any name is added. All the links are one transaction, after the
+ * records, so uploads arrive in order. No tags held: no write.
+ */
+export const tagNewRecords = async (
+  db: SyncDb,
+  groupId: string,
+  target: TagTarget,
+  recordIds: readonly string[],
+  held: readonly HeldTag[],
+): Promise<ActionResult> => {
+  if (!held.length || !recordIds.length) return { ok: true };
+  const role = (await groupFor(db, groupId))?.role;
+  const records = await readRows<DeviceRow<typeof timelineEntries, "id" | "created_by">>(db, {
+    sql: `SELECT id, created_by FROM ${TARGET_TABLES[target]}
+          WHERE group_id = ? AND id IN (SELECT value FROM json_each(?)) AND deleted_at IS NULL ORDER BY id`,
+    params: [groupId, JSON.stringify(recordIds)],
+  });
+  if (!records.length) return recordMissing;
+  if (!records.every((r) => canTagRecord(role, { target, createdBy: r.created_by }, db.userId)))
+    return forbidden;
+
+  const tagIds = new Set<string>();
+  for (const tag of held) {
+    if ("id" in tag) {
+      tagIds.add(tag.id);
+      continue;
+    }
+    const made = await createTag(db, groupId, tag.name);
+    if (!made.ok) return made;
+    tagIds.add(made.id);
+  }
+  const live = await readRows<DeviceRow<typeof tags, "id">>(db, {
+    sql: "SELECT id FROM tag WHERE group_id = ? AND id IN (SELECT value FROM json_each(?)) ORDER BY id",
+    params: [groupId, JSON.stringify([...tagIds])],
+  });
+  const rows = live.flatMap((tag) => records.map((r) => recordTagRow(db, groupId, tag.id, target, r.id)));
+  // A round logged twice in a minute is one round, its doses tagged already.
+  const linked = new Set(
+    (
+      await readRows<DeviceRow<typeof recordTags, "id">>(db, {
+        sql: "SELECT id FROM record_tag WHERE id IN (SELECT value FROM json_each(?)) ORDER BY id",
+        params: [JSON.stringify(rows.map((r) => r.id))],
+      })
+    ).map((r) => r.id),
+  );
+  const links = rows.filter((r) => !linked.has(r.id));
+  if (links.length)
+    await db.drizzle.transaction(async (tx) => {
+      await tx.insert(recordTags).values(links);
+    });
   return { ok: true };
 };
 

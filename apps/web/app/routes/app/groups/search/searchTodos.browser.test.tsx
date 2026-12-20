@@ -120,6 +120,9 @@ describe("search: todos", () => {
     const device = await open(searchUrl("insurance"));
     await showing("insurance");
     await expect.poll(sectionOrder).toEqual(["medication", "todo", "entry"]);
+    // Each section's rows sit in a filled box, as every other list's do (B-3032).
+    for (const list of document.querySelectorAll("[data-section] > ul"))
+      expect(getComputedStyle(list).backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
     // The deleted "Insurance card copy" has no document.
     expect(todoResults()).toEqual([FORM.id]);
     await expect.element(page.getByRole("heading", { name: /Todos/ })).toBeVisible();

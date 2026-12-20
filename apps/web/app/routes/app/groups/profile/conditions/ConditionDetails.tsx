@@ -14,7 +14,7 @@ import { useProfileSheetState } from "~/lib/app-shell/setupFlow";
 export type ConditionIntent = "resolve" | "reactivate" | "remove";
 
 /**
- * One condition's view: its status, since and note, for every member.
+ * One condition's view: its status, since, end (a past one) and note, for every member.
  * Writers get Edit, Resolve (or Reactivate, for a past one) and Delete,
  * which asks first, with a big warning: deleting is for a mistake and erases
  * its history's wording for everyone, resolving keeps it as history. Its
@@ -49,6 +49,10 @@ export function ConditionDetails({
   const words = useWords();
   const [confirming, setConfirming] = useState(false);
   const since = sinceDate(condition, words);
+  const ended = sinceDate(
+    { sinceYear: condition.endYear ?? null, sinceMonth: condition.endMonth ?? null },
+    words,
+  );
   const active = condition.status === "active";
 
   return (
@@ -62,6 +66,12 @@ export function ConditionDetails({
           <dt className="text-muted text-sm">{t("conditions.view.since")}</dt>
           <dd className="font-medium">{since ?? t("conditions.view.notRecorded")}</dd>
         </div>
+        {!active && (
+          <div data-condition-line="ended">
+            <dt className="text-muted text-sm">{t("conditions.view.ended")}</dt>
+            <dd className="font-medium">{ended ?? t("conditions.view.notRecorded")}</dd>
+          </div>
+        )}
         {condition.note && (
           <div className="col-span-2" data-condition-line="note">
             <dt className="text-muted text-sm">{t("conditions.view.note")}</dt>

@@ -27,6 +27,15 @@ import { useTodayCard } from "./useTodayCard";
 const VitalsIcon = KIND_META.vital.Icon;
 
 /**
+ * As many equal columns as the card's own width fits (not the window's: a side panel narrows the card), each wide
+ * enough for a reading, its unit and its age on one line (10.5rem). A narrower card gets two, half its width each,
+ * down to 8rem (a long reading's age then goes under it), then one. `auto-fill` keeps the empty columns, so a few
+ * vitals stay at the left. In rem, so large text gets fewer columns.
+ */
+const VITALS_GRID =
+  "grid gap-x-3 gap-y-1 grid-cols-[repeat(auto-fill,minmax(min(100%,clamp(8rem,50%_-_0.5rem,10.5rem)),1fr))]";
+
+/**
  * The collapsed card's line: "3 overdue" in red and "2 due soon" in orange
  * first, never cut off, then the rest, cut off with an ellipsis when it
  * doesn't fit. Nothing when there's nothing to say.
@@ -75,7 +84,7 @@ function Reading({ reading, units }: { reading: VitalReading; units: UnitChoices
  * needed this week (`TodayRoleRows`), the medications due and the todos
  * overdue (or due today), each hidden when it has nothing, each tinted by its
  * status (`todayStatus`) and ending in "See all ›" to its full view (the
- * vitals row instead shows every latest reading, two to a row, in
+ * vitals row instead shows every latest reading, in as many columns as fit, in
  * `VITAL_TYPES` order). Its header collapses it to one line ("3 overdue · 2 due soon · BP
  * 130/85 mmHg · 1 event"): collapsed on every load, a tap opening it for the
  * page view, its rows sliding open and shut (`Collapse`, the chevron turning,
@@ -137,16 +146,14 @@ export function TodayCard({
           {vitals.length > 0 && (
             <TodayRow row="vitals" status={status.vitals} Icon={VitalsIcon} iconClass="text-secondary">
               <span className="sr-only">{t("card.latestVitals")} </span>
-              {/* Values don't break, so a screen too narrow for two of them side by side gets one column, and a
-                  long value takes room from its neighbour's column instead of running into it. */}
-              <div className="grid gap-x-3 gap-y-1 min-[360px]:grid-cols-[repeat(2,minmax(min-content,1fr))]">
+              <div className={VITALS_GRID}>
                 {vitals.map(({ reading, occurredAt }) => (
                   <div
                     key={reading.type}
                     title={labelWords({ vital: vitalLabels }, reading.type, words)}
                     data-vital={reading.type}
                   >
-                    <span className="font-semibold whitespace-nowrap tabular-nums">
+                    <span className="font-semibold tabular-nums">
                       <Reading reading={reading} units={units} />
                     </span>{" "}
                     <time dateTime={occurredAt} className="text-faint inline-block text-xs">

@@ -37,7 +37,17 @@ const QUOTED: Record<string, readonly string[]> = {
       "schedule.asNeeded",
       "back.schedule",
     ),
-    ...keys("frame", "sections.medications", "account.settings", "sync.offline", "group.settings"),
+    ...keys(
+      "frame",
+      "sections.medications",
+      "sections.timeline",
+      "sections.planner",
+      "account.settings",
+      "sync.offline",
+      "group.settings",
+    ),
+    ...keys("medicationPrint", "controls.sheets.emergency"),
+    ...keys("timelineToday", "card.heading"),
     ...keys("settings", "pages.not-saved.label"),
     ...keys("common", "kit.undo"),
     ...keys("groupSettings", "pages.recent.label"),
@@ -48,7 +58,7 @@ const QUOTED: Record<string, readonly string[]> = {
     ...keys("setup", "frame.later"),
     ...keys("providerParts", "form.add"),
     ...keys("carePeriods", "form.saveNew"),
-    ...keys("medications", "allergies.none"),
+    ...keys("profile", "conditions.none"),
     ...keys("labels", "periodType.home", "role.owner"),
     ...keys("frame", "group.finishSetup", "nudge.never"),
   ],
@@ -86,9 +96,9 @@ const QUOTED: Record<string, readonly string[]> = {
       "invite.closed.expired.title",
       "invite.wrongAccountHeading",
     ),
-    ...keys("frame", "group.settings", "sections.medications"),
+    ...keys("frame", "group.settings", "sections.medications", "sections.planner", "sections.timeline"),
     ...keys("members", "title"),
-    ...keys("entryMembers", "claim.button"),
+    ...keys("entryMembers", "claim.button", "sections.needsSomeone"),
   ],
   "how/whos-who.mdx": [
     ...ROLES,
@@ -96,6 +106,125 @@ const QUOTED: Record<string, readonly string[]> = {
     ...keys("frame", "group.settings"),
     ...keys("members", "title", "roleHelp.link", "sharing.legend"),
     ...keys("entryMembers", "roles.driver"),
+  ],
+  "everyday/giving-medications.mdx": [
+    ...keys("labels", "doseStatus.given", "doseStatus.skipped", "doseStatus.refused", "entryKind.dose"),
+    ...keys(
+      "medications",
+      "dose.skipped",
+      "dose.refused",
+      "dose.double",
+      "mark.note",
+      "mark.confirm.skipped",
+      "mark.confirm.refused",
+    ),
+    ...keys("medicationText", "dose.due", "dose.overdue", "dose.missed"),
+    ...keys("medicationPages", "tabs.schedule"),
+    ...keys("timelineForms", "fields.when", "actions.logAnyway"),
+    ...keys("frame", "sections.timeline"),
+    ...keys("common", "kit.undo"),
+    ...keys("entries", "menu.delete"),
+  ],
+  "everyday/med-times.mdx": [
+    ...keys(
+      "medications",
+      "pass.givenAll",
+      "dose.refused",
+      "schedule.scheduled",
+      "schedule.interval",
+      "schedule.asNeeded",
+    ),
+    ...keys(
+      "medicationPages",
+      "tabs.passes",
+      "tabs.schedule",
+      "add",
+      "menu.pass",
+      "passes.name",
+      "passes.time",
+      "passes.add",
+    ),
+    ...keys("frame", "sections.medications", "sections.timeline"),
+    ...keys("common", "actions.edit", "actions.delete", "kit.undo"),
+    ...keys("entries", "menu.delete"),
+  ],
+  "staying-in-step/offline.mdx": [
+    ...keys(
+      "frame",
+      "sync.banner",
+      "sync.offline",
+      "sync.offlineWaiting_other",
+      "sync.syncing",
+      "sync.failed",
+      "sync.notSaved_other",
+      "account.settings",
+      "group.settings",
+      "signOut.stay",
+    ),
+    ...keys("profile", "needsConnection"),
+    ...keys("auth", "messages.offlineTooLong"),
+  ],
+  "trouble/messages.mdx": [
+    ...keys(
+      "frame",
+      "sync.failed",
+      "sync.failedToast",
+      "sync.notSaved_one",
+      "update.ready",
+      "update.reload",
+      "stuck.message",
+      "error.notFoundTitle",
+      "error.notFound",
+      "error.back",
+      "account.settings",
+      "account.report",
+      "group.settings",
+    ),
+    ...keys("settings", "pages.not-saved.label", "notSaved.tryAgain", "notSaved.dismiss"),
+    ...keys("shellPages", "unsaved.reason.failed", "unsaved.reason.notFound", "unsaved.reason.unauthorized"),
+    ...keys("profile", "needsConnection"),
+    ...keys("auth", "messages.offlineTooLong", "messages.offline"),
+    ...keys("problemReport", "question", "send"),
+  ],
+  "paper/emergency-sheet.mdx": [
+    ...keys("frame", "group.profile"),
+    ...keys("medicationPrint", "controls.print", "controls.sheets.emergency"),
+    ...keys("booklet", "setup.print"),
+    ...keys(
+      "emergencySheet",
+      "header.title",
+      "sections.basics",
+      "sections.note",
+      "sections.contact",
+      "sections.insurance",
+      "sections.emergency",
+      "sections.medications",
+      "sections.allergies",
+      "sections.conditions",
+      "sections.careTeam",
+      "emergency.primary",
+    ),
+    ...keys("providerParts", "primary"),
+    ...keys("medications", "allergies.none", "allergies.notRecorded"),
+    ...keys("profile", "basics.codeStatus"),
+    ...keys("profilePages", "emergency.addOutside"),
+  ],
+  "easy/easy-mode.mdx": [
+    ...keys("timelineToday", "now.heading", "todos.heading", "removeLast", "toggle.easy", "toggle.full"),
+    ...keys("jot", "tiles.feel.he", "tiles.medicines.he", "tiles.note.he"),
+    ...keys("settings", "pages.timeline.label", "timeline.easyMode", "timeline.easyAlways"),
+    ...keys("labels", "role.easy_helper", "role.easy_viewer", "roleGroup.easier"),
+    ...keys("frame", "sections.medications", "sections.providers", "account.settings", "group.settings"),
+    ...keys("members", "title"),
+    ...keys(
+      "groupSettings",
+      "pages.details.label",
+      "details.easy.title",
+      "details.easy.mode.learned",
+      "details.easy.mode.fixed",
+      "details.easy.mode.custom",
+    ),
+    ...keys("common", "kit.undo"),
   ],
 };
 
@@ -109,23 +238,41 @@ const english = (quoted: string): unknown => {
     );
 };
 
-/** Each bold run of a page, also without quote marks around it and a closing `.` or `:`. */
-const boldWords = (source: string) =>
-  new Set(
-    [...source.matchAll(/\*\*(.+?)\*\*/gs)].flatMap(([, run = ""]) => {
-      const bold = run.replace(/\s+/g, " ");
-      const unquoted = bold.replace(/^["“](.*)["”]$/, "$1");
-      return [bold, unquoted, unquoted.replace(/[.:]$/, "")];
+const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
+
+/**
+ * Each bold run and each heading of a page, also without a leading "The", quote
+ * marks around it and a closing `.` or `:`. The first letter's case doesn't count.
+ */
+const quotedWords = (source: string) => [
+  ...new Set(
+    [...source.matchAll(/\*\*(.+?)\*\*|^#{1,6} +([^\n]+)$/gms)].flatMap(([, bold, heading]) => {
+      const run = (bold ?? heading ?? "").replace(/\s+/g, " ").trim();
+      const unquoted = run.replace(/^["“](.*)["”]$/, "$1");
+      const bare = unquoted.replace(/[.:]$/, "");
+      return [run, unquoted, bare, bare.replace(/^The /, "")].map(lowerFirst);
     }),
-  );
+  ),
+];
+
+const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** Whether a whole quoted word is the app's text, with anything in its `{{placeholders}}`' place. */
+const isQuoted = (text: string, words: readonly string[]) => {
+  const parts = lowerFirst(text).split(/\{\{.*?\}\}/);
+  const pattern = new RegExp(`^${parts.map(escapeRegExp).join(".+")}$`);
+  return words.some((word) => pattern.test(word));
+};
 
 it.each(Object.entries(QUOTED))("%s quotes the app's words", (page, quoted) => {
   const path = fileURLToPath(new URL(`../../../../docs/src/content/docs/${page}`, import.meta.url));
-  const bold = boldWords(readFileSync(path, "utf8"));
+  const words = quotedWords(readFileSync(path, "utf8"));
   const stale = quoted.flatMap((key) => {
     const word = english(key);
-    if (typeof word === "string" && bold.has(word)) return [];
-    return [`${page} does not show ${key} (${JSON.stringify(word)}) in bold: update the page`];
+    if (typeof word === "string" && isQuoted(word, words)) return [];
+    return [
+      `${page} does not show ${key} (${JSON.stringify(word)}) in bold or as a heading: update the page`,
+    ];
   });
   expect(stale).toEqual([]);
 });

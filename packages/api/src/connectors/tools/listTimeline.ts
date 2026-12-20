@@ -16,9 +16,11 @@ import {
   formatReading,
   isError,
   isKnownReading,
+  isLabResultsDetails,
   isNutritionDetails,
   isSymptomDetails,
   isVitalDetails,
+  labResultLine,
   medicationPassService,
   medicationService,
   medicationTitle,
@@ -135,11 +137,14 @@ const doseLine = (details: DoseDetails, medications: Map<string, string>) => {
   return `${name ? `${name}: ` : ""}${doseText(details)}${note}`;
 };
 
-/** A vital's readings, a symptom's name and severity, or what was eaten or drunk, in the member's units. */
+/** A lab report's values, a vital's readings, a symptom's name and severity, or what was eaten or drunk (the last three in the member's units where they have them). */
 const measureLine = (entry: ReturnType<typeof toEntry>, units: UnitChoices | null) => {
   const { details } = entry;
   if (entry.kind === "symptom" && isSymptomDetails(details))
     return details.severity == null ? details.name : `${details.name}, severity ${details.severity}/10`;
+  // A report's units are its own, never the member's.
+  if (entry.kind === "labResults" && isLabResultsDetails(details))
+    return details.results.map((result) => labResultLine(result)).join("; ");
   // The rest read in the member's units, loaded when the page has one of these.
   if (!units) return null;
   if (entry.kind === "vital" && isVitalDetails(details))
@@ -213,13 +218,13 @@ const authorsOf = async (ctx: ToolContext) => {
 /**
  * The group's timeline, newest first, paged (at most 50): notes, events,
  * lab results, symptoms, vitals, nutrition, doses, medication changes and condition changes, with
- * the text of notes, events and lab results, and in `text` the readings, symptoms and what was
- * eaten or drunk. Defaults to the last 90 days.
+ * the text of notes, events and lab results, and in `text` the lab values, readings, symptoms and
+ * what was eaten or drunk. Defaults to the last 90 days.
  */
 export const listTimeline = defineTool({
   name: "list_timeline",
   title: "List timeline entries",
-  description: `The care group's timeline, newest first: notes, events (appointments), lab results, symptoms, vitals, doses, medication changes and condition changes, with the text of notes, events and lab results, who wrote each and its tags. The text also has vitals' readings, symptoms' severity and what was eaten and drunk, in the member's units. Filter by time range, kinds or author. At most ${TIMELINE_PAGE_MAX} a page; pass nextCursor back for more. Without from, the last ${TIMELINE_DEFAULT_DAYS} days.`,
+  description: `The care group's timeline, newest first: notes, events (appointments), lab results, symptoms, vitals, doses, medication changes and condition changes, with the text of notes, events and lab results, who wrote each and its tags. The text also has lab values, in the report's own units, and vitals' readings, symptoms' severity and what was eaten and drunk, in the member's units. Filter by time range, kinds or author. At most ${TIMELINE_PAGE_MAX} a page; pass nextCursor back for more. Without from, the last ${TIMELINE_DEFAULT_DAYS} days.`,
   scope: "read",
   input,
   annotations: READ_ANNOTATIONS,

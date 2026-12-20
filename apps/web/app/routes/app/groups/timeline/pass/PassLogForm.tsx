@@ -7,7 +7,7 @@ import { Plus } from "lucide-react";
 import { common, timelineForms } from "@caretook/data/i18n";
 import { MEDICATION_LIMITS } from "@caretook/data/schema";
 import { MedicationNameLine, type NamedMedication } from "~/components/medications";
-import { Button, ChoiceGroup, Field, FormFooter, Message } from "~/components/ui";
+import { Button, ChoiceGroup, Field, FormFooter, Message, unfinishedDay } from "~/components/ui";
 import { DateTimeField } from "~/components/ui/date";
 import { useSaveOnce } from "~/lib/core/useSaveOnce";
 import { useText } from "~/lib/i18n/useText";
@@ -65,7 +65,9 @@ export function PassLogForm({
         ref={formRef}
         className="space-y-3"
         noValidate
-        onSubmit={submitOnce()}
+        onSubmit={submitOnce((event) => {
+          if (unfinishedDay(event.currentTarget)) event.preventDefault();
+        })}
         data-pass-log-form
       >
         <input type="hidden" name="intent" value="save" />

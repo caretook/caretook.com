@@ -6,13 +6,13 @@ import { appUrls } from "~/lib/app-shell/appUrls";
 import { labelWords } from "@caretook/data/i18n";
 import { conditionStatus } from "@caretook/data/labels/conditions";
 import { useWords } from "~/lib/i18n/useWords";
-import { sinceText } from "~/lib/profiles/conditions";
+import { spanText } from "~/lib/profiles/conditions";
 import { PROFILE_SHEET_STATE } from "../profile/profileSheet";
 import type { ParsedSearch } from "@caretook/data/domain";
 import { STRETCHED, ROW, OpenName, Marked } from "./resultParts";
 
 /**
- * One of the recipient's conditions as a result: its name, since and note; a
+ * One of the recipient's conditions as a result: its name, dates and note; a
  * resolved one is marked. It opens the condition's sheet over the profile
  * (closing it comes back here).
  */
@@ -28,7 +28,7 @@ export function ConditionResultItem({
 }) {
   const words = useWords();
   const resolved = condition.status === "resolved";
-  const line = [sinceText(condition, words), condition.note].filter(Boolean).join(" · ");
+  const line = [spanText(condition, words), condition.note].filter(Boolean).join(" · ");
   return (
     <li
       className={`${ROW} hover:bg-base-200/50`}

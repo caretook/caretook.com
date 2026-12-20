@@ -52,7 +52,7 @@ export default {
       add: "Agregar un plan",
       most: "El máximo es {{limit}} planes",
     },
-    contactForm: { mobile: "Celular", email: "Correo electrónico" },
+    contactForm: { email: "Correo electrónico" },
     basicsForm: {
       name: "Nombre",
       preferredName: "Nombre preferido",

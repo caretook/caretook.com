@@ -30,6 +30,9 @@ export const CONNECTORS_PERMISSIONS = {
     delete: SYSTEM_ONLY_ENTRY,
   },
 
+  // One import an assistant ran: written and read only by the system.
+  connectorImportSchema: SYSTEM_ONLY_SCHEMA,
+
   // The id map of an assistant's import: written and read only by the
   // system, while it imports. No member reads it; no screen shows it.
   connectorImportKeySchema: SYSTEM_ONLY_SCHEMA,

@@ -4,7 +4,7 @@ import { problemReportSendZSchema } from "@caretook/data/domain";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { forgetUserData } from "~/lib/auth/forgetUserData";
-import { signOutWarning } from "~/routes/app/layout/useSignOut";
+import { signOutWarning } from "~/components/shell";
 import { renderWithDevice } from "../../../test/device";
 import { TEST_GROUP, TEST_USER } from "../../../test/fixtures";
 import { found } from "../../../test/found";

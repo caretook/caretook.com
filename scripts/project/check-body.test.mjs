@@ -57,6 +57,9 @@ const args = process.argv.slice(2);
 const line = args.filter((a) => !a.startsWith("--reporter=") && !a.startsWith("--outputFile.json=")).join(" ");
 fs.appendFileSync(process.env.STUB_CALLS, line + "\\n");
 if (process.env.STUB_FAIL && line.includes(process.env.STUB_FAIL)) process.exit(7);
+// With $STUB_ESLINT, ESLint's own script, a lint runs for real.
+if (process.env.STUB_ESLINT && args[1] === "eslint")
+  process.exit(require("node:child_process").spawnSync(process.execPath, [process.env.STUB_ESLINT, ...args.slice(2)], { stdio: "inherit" }).status);
 // A listing of web:components:ny names the files in $STUB_NY (its include list) that
 // a filter matches, by substring as Vitest's do.
 if (args.includes("list") && args.includes("web:components:ny"))
@@ -142,6 +145,7 @@ beforeAll(() => {
     "check-companions.mjs",
     "catalog-reach.mjs",
     "index-reach.mjs",
+    "lint-reach.mjs",
     "same-code.mjs",
     "changed-files.mjs",
     "int-bound.mjs",
@@ -185,6 +189,7 @@ const body = (args, fail = "", extra = {}, cwd = root) => {
       STUB_CODE: "",
       STUB_DIFF: "ops/x.sh",
       STUB_GIT: "",
+      STUB_ESLINT: "",
       RISA_CHECK_STATE: state,
       RISA_CHECK_COUNTS: "",
       ...extra,
@@ -226,12 +231,16 @@ const git = (...args) => {
   expect(r.status, r.stderr).toBe(0);
 };
 const runs = (r) => r.ran.filter((c) => !c.startsWith("exec vitest list"));
-// The three static tools run side by side, so their order is free.
+const lints = (r) => runs(r).filter((c) => c.startsWith("exec eslint"));
+// The three static tools run side by side, so their order is free. A diff with no file to
+// lint runs no ESLint.
 const afterStatic = (r) => {
   const ran = runs(r);
+  const end = 3 + lints(r).length;
   expect(ran[0]).toBe("typegen");
-  expect(ran.slice(1, 4).sort()).toEqual([TSC, ESLINT, PRETTIER].sort());
-  return ran.slice(4);
+  expect(lints(r).length).toBeLessThanOrEqual(1);
+  expect(ran.slice(1, end).sort()).toEqual([TSC, PRETTIER, ...lints(r)].sort());
+  return ran.slice(end);
 };
 
 describe("check-body.sh", () => {
@@ -254,7 +263,7 @@ describe("check-body.sh", () => {
       ["exec eslint", "lint"],
       ["exec prettier", "format"],
     ]) {
-      const r = body(["quick", "base"], tool);
+      const r = body(["quick", "base"], tool, { STUB_DIFF: "eslint.config.js" });
       expect(r.status).toBe(7);
       expect(r.step).toBe(step);
       expect(afterStatic(r)).toEqual([]);
@@ -287,6 +296,7 @@ describe("check-body.sh", () => {
     const r = body(["full", "base"]);
     expect(r.status).toBe(0);
     expect(afterStatic(r)).toEqual([ALL, "docs:budget", "build:budget"]);
+    expect(lints(r)).toEqual([ESLINT]);
   });
 
   it("a full check runs what pnpm check runs", () => {
@@ -645,13 +655,16 @@ describe("check-body.sh", () => {
 
 describe("check-body.sh takes the help site's .mdx pages as Markdown (B-2181)", () => {
   const PAGE = "apps/docs/src/content/docs/start/welcome.mdx";
+  const GUARD = "scripts/build/planRefs.test.mjs";
+  const HELP_TESTS =
+    "apps/docs/src/lib/links.test.mjs apps/web/app/lib/app-shell/helpPages.test.ts apps/web/app/lib/app-shell/helpWords.test.ts";
   beforeAll(() => {
     mkdirSync(join(root, "apps/docs/src/content/docs/start"), { recursive: true });
     writeFileSync(join(root, PAGE), "");
   });
   afterAll(() => rmSync(join(root, "apps"), { recursive: true, force: true }));
 
-  it("a diff of apps/docs pages, Markdown beside them or not, runs Prettier on them, the guards, the lint and the docs budget", () => {
+  it("a diff of apps/docs pages, Markdown beside them or not, runs Prettier on them, the guards, the tests that read the pages, the lint and the docs budget (B-2877)", () => {
     for (const mode of ["slice", "quick"]) {
       const r = body([mode, "base"], "", {
         STUB_DIFF: `${PAGE},apps/docs/src/content/docs/start/gone.mdx,docs/x.md`,
@@ -659,10 +672,17 @@ describe("check-body.sh takes the help site's .mdx pages as Markdown (B-2181)", 
       expect(r.status).toBe(0);
       expect(r.ran).toEqual([
         `exec prettier --write --list-different ${PAGE}`,
-        "exec vitest run --project project:unit scripts/build/planRefs.test.mjs",
+        `exec vitest run --project project:unit --project server:unit --project web:unit ${GUARD} ${HELP_TESTS}`,
         "docs:budget",
       ]);
     }
+  });
+
+  it("a deleted page alone runs the tests that read the pages; a diff of .md files alone doesn't", () => {
+    const gone = body(["slice", "base"], "", { STUB_DIFF: "apps/docs/src/content/docs/start/gone.mdx" });
+    expect(gone.ran.join("\n")).toContain(HELP_TESTS);
+    const prose = body(["slice", "base"], "", { STUB_DIFF: "docs/x.md" });
+    expect(prose.ran).toContain(`exec vitest run --project project:unit ${GUARD}`);
   });
 
   it("an .mdx page beside code, or an .mdx outside apps/docs, runs the whole check", () => {
@@ -1517,4 +1537,94 @@ describe("check-body.sh leaves out a rerun trigger no test can tell (B-2182)", (
       /reaches 1 of the 2 integration tests through what it changes \(apps\/web\/app\/lib\/shared\.ts\):/,
     );
   });
+});
+
+describe("the lint of a slice or quick check", () => {
+  const LIB = "apps/web/app/lib.ts";
+  const USER = "apps/web/app/user.ts";
+  const write = (file, text) => {
+    mkdirSync(join(root, file, ".."), { recursive: true });
+    writeFileSync(join(root, file), text);
+  };
+  const commit = (message) => {
+    git("add", "-A", "apps", "eslint.config.js", "tsconfig.json");
+    git("commit", "-q", "--no-gpg-sign", "-m", message);
+  };
+  const REAL = { STUB_GIT: REAL_GIT };
+  beforeAll(() => {
+    symlinkSync(join(HERE, "../../node_modules"), join(root, "node_modules"));
+    write(
+      "eslint.config.js",
+      `import tseslint from "typescript-eslint";
+export default tseslint.config({
+  files: ["apps/**/*.ts"],
+  languageOptions: { parser: tseslint.parser, parserOptions: { project: ["./tsconfig.json"], tsconfigRootDir: import.meta.dirname } },
+  plugins: { "@typescript-eslint": tseslint.plugin },
+  rules: { "@typescript-eslint/no-floating-promises": "error" },
+});
+`,
+    );
+    write(
+      "tsconfig.json",
+      JSON.stringify({ compilerOptions: { strict: true, target: "es2022", types: [] }, include: ["apps"] }),
+    );
+    write(LIB, "export const save = () => 1;\n");
+    write(USER, `import { save } from "./lib";\nsave();\n`);
+    write("apps/web/app/other.ts", "export const other = 1;\n");
+    git("init", "-q");
+    commit("base");
+    git("tag", "base");
+  });
+  beforeEach(() => {
+    git("reset", "-q", "--hard", "base");
+  });
+  afterAll(() => {
+    for (const f of [".git", "apps", "node_modules", "eslint.config.js", "tsconfig.json"])
+      rmSync(join(root, f), { recursive: true, force: true });
+  });
+
+  it("lints the diff's files and their importers, and no deleted file; a full check lints everything", () => {
+    write(LIB, "export const save = () => 2;\n");
+    rmSync(join(root, "apps/web/app/other.ts"));
+    commit("change");
+    for (const mode of ["slice", "quick"]) {
+      const r = body([mode, "base"], "", REAL);
+      expect(r.status).toBe(0);
+      expect(lints(r)).toEqual([`exec eslint --no-warn-ignored ${LIB} ${USER}`]);
+      expect(r.out).toMatch(/Linting the 1 file\(s\) the diff changes and the 1 that import/);
+    }
+    expect(lints(body(["full", "base"], "", REAL))).toEqual([ESLINT]);
+  });
+
+  it("lints everything, saying why, when the diff can't be listed, touches the config or the reader fails", () => {
+    const unlisted = body(["slice", "base"], "", { STUB_DIFF: "!" });
+    expect(lints(unlisted)).toEqual([ESLINT]);
+    expect(unlisted.out).toMatch(/Linting every file: git couldn't list the diff/);
+
+    const config = body(["slice", "base"], "", { STUB_DIFF: `${LIB},tsconfig.json` });
+    expect(lints(config)).toEqual([ESLINT]);
+    expect(config.out).toMatch(/Linting every file: the diff touches tsconfig\.json/);
+
+    const reader = join(root, "scripts/project/lint-reach.mjs");
+    writeFileSync(reader, "process.exit(1);\n");
+    const failed = body(["slice", "base"], "", { STUB_DIFF: LIB });
+    copyFileSync(join(HERE, "lint-reach.mjs"), reader);
+    expect(lints(failed)).toEqual([ESLINT]);
+    expect(failed.out).toMatch(/Linting every file: lint-reach\.mjs failed/);
+  });
+
+  it("fails at lint on an error in a changed file, and on one its new type causes in an importer", () => {
+    const real = { ...REAL, STUB_ESLINT: join(HERE, "../../node_modules/eslint/bin/eslint.js") };
+    write(LIB, "export const save = () => 1;\nPromise.resolve(1);\n");
+    commit("own");
+    const own = body(["slice", "base"], "", real);
+    expect([own.status, own.step]).toEqual([1, "lint"]);
+    expect(own.out).toMatch(/lib\.ts\s+2:1\s+error .*no-floating-promises/);
+
+    write(LIB, "export const save = () => Promise.resolve(1);\n");
+    commit("type");
+    const importer = body(["slice", "base"], "", real);
+    expect([importer.status, importer.step]).toEqual([1, "lint"]);
+    expect(importer.out).toMatch(/user\.ts\s+2:1\s+error .*no-floating-promises/);
+  }, 60_000);
 });

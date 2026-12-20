@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { fixClock, found, waitUntil } from "../../../../../test/found";
 import { fx, TEST_USER } from "../../../../../test/fixtures";
+import { heldChips, holdTags } from "../../../../../test/heldTags";
 import { requiredLabels } from "../../../../../test/required";
 import { rows, rowWith, TIMELINE_URL as T, openTimeline } from "./timelineWorld";
 
@@ -133,6 +134,18 @@ describe("the add sheet", () => {
     expect((await device.queued()).some((w) => w.id === GONE.id)).toBe(true);
     expect(rows().some((li) => li.textContent?.includes("Delete me"))).toBe(false);
   });
+});
+
+test("closing with only a new tag picked asks first; discarding leaves no tag behind", async () => {
+  const device = await openAdd();
+  await holdTags({ added: ["Follow up"] });
+  await expect.poll(heldChips).toEqual(["Follow up"]);
+  await userEvent.keyboard("{Escape}");
+  await expect.element(page.getByRole("heading", { name: "Discard changes?" })).toBeVisible();
+  await userEvent.click(page.getByRole("button", { name: "Discard" }));
+  await expect.poll(SHEET).toBeNull();
+  expect(await device.query("SELECT id FROM tag")).toEqual([]);
+  expect(await device.queued()).toEqual([]);
 });
 
 describe("When's date picker", () => {

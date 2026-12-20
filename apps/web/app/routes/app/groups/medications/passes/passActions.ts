@@ -2,7 +2,8 @@ import type { IntervalAnchor, PassTiming } from "@caretook/data/schema";
 import type { PassMedicationsChange } from "../../../../../lib/medications/medicationPasses.sync";
 
 import { formString } from "../../../../../lib/core/form";
-import { FIELD, instantFromInput } from "../../../../../lib/medications/medicationFormData";
+import { FIELD } from "../../../../../lib/medications/medicationFormData";
+import { parseOccurredAt } from "../../timeline/entryFormData";
 
 // The Passes screen's posts, read from the form: add, edit (rename or
 // retime), delete. Pure; web:unit tests it.
@@ -104,19 +105,15 @@ export const passActionFromForm = (form: FormData): PassAction | null => {
 
 /**
  * What an edit's form shows, compared by value: its name, and its choice with
- * that choice's fields. Next dose at is read in `timeZone` as a moment (what's
- * shown, not `startsAt`, an untouched interval's first dose).
+ * that choice's fields. Next dose at is the moment its field posts, which says
+ * its own zone (what's shown, not `startsAt`, an untouched interval's first dose).
  */
-export const shownInForm = (form: FormData, timeZone: string) => {
+export const shownInForm = (form: FormData) => {
   const read = (field: string) => formString(form, field).trim();
   const choice = read(PASS_FIELD.timing);
   const when =
     choice === "interval"
-      ? [
-          Number(read(FIELD.everyHours)),
-          read(FIELD.intervalFrom),
-          instantFromInput(read(FIELD.nextDoseAt), timeZone),
-        ]
+      ? [Number(read(FIELD.everyHours)), read(FIELD.intervalFrom), parseOccurredAt(read(FIELD.nextDoseAt))]
       : choice === "asNeeded"
         ? [read(FIELD.maxPerDay), read(FIELD.minHours)]
         : [read(PASS_FIELD.time)];
@@ -128,8 +125,8 @@ export const shownInForm = (form: FormData, timeZone: string) => {
  * save keeps the row's own, which another device may have changed since: the
  * name, or the time and timing together.
  */
-export const changedForm = (form: FormData, opened: ReturnType<typeof shownInForm>, timeZone: string) => {
-  const now = shownInForm(form, timeZone);
+export const changedForm = (form: FormData, opened: ReturnType<typeof shownInForm>) => {
+  const now = shownInForm(form);
   if (now.name === opened.name) form.delete(PASS_FIELD.name);
   if (now.when === opened.when) {
     form.delete(PASS_FIELD.time);

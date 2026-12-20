@@ -12,6 +12,9 @@ export default {
       remove: "Quitar la etiqueta {{name}}",
       removed: "Se quitó la etiqueta: {{name}}",
     },
+    held: {
+      notAdded: "Se guardó, pero sin sus etiquetas.",
+    },
     menu: {
       manage: "Administrar etiquetas",
     },

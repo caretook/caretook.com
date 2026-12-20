@@ -78,18 +78,18 @@ describe("the write tools", () => {
       names: ["title", "dueOn", "dueTime", "providerId", "medicationId", "eventId", "assignee", "repeat"],
       required: ["title"],
     });
-    // The edits name their entry: lines to add, or a new title or time.
+    // The edits name their entry: lines to add, or a new title, time or first values.
     expect(propertiesOf(appendToEntry)).toEqual({
       names: ["entryId", "lines"],
       required: ["entryId", "lines"],
     });
     expect(propertiesOf(updateEntry)).toEqual({
-      names: ["entryId", "title", "occurredAt"],
+      names: ["entryId", "title", "occurredAt", "results"],
       required: ["entryId"],
     });
     // Conditions: the content fields, and an id for the two that name one.
     expect(propertiesOf(addCondition)).toEqual({
-      names: ["name", "status", "sinceYear", "sinceMonth", "note", "diagnosedById"],
+      names: ["name", "status", "sinceYear", "sinceMonth", "endYear", "endMonth", "note", "diagnosedById"],
       required: ["name"],
     });
     expect(propertiesOf(updateCondition)).toEqual({
@@ -107,7 +107,7 @@ describe("the write tools", () => {
       required: ["conditionId"],
     });
     expect(propertiesOf(resolveCondition)).toEqual({
-      names: ["conditionId"],
+      names: ["conditionId", "endYear", "endMonth"],
       required: ["conditionId"],
     });
   });

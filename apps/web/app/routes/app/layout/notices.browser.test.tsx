@@ -3,6 +3,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { textOf } from "~/lib/i18n/text";
 import { stuckDatabase } from "~/lib/sync/stuckDatabase";
+import { syncStall } from "~/lib/sync/syncStall";
 import { renderWithDevice } from "../../../../test/device";
 import type { DeviceRoute } from "../../../../test/device";
 import { fx, TEST_GROUP, TEST_RECIPIENT, TEST_USER } from "../../../../test/fixtures";
@@ -90,12 +91,12 @@ describe("sync warning", () => {
   const searchLink = () => page.getByRole("link", { name: "Search this care group" });
   const failedToast = () => document.querySelector("[data-sync-failed-toast]");
 
-  const open = (width = 420) =>
+  const open = (width = 420, connected = true) =>
     renderWithDevice({
       route: [PROBE, ...ROUTES],
       url: appUrls.timeline(TEST_GROUP.id),
       frame: true,
-      connected: true,
+      connected,
       width,
     });
 
@@ -116,7 +117,10 @@ describe("sync warning", () => {
     );
   };
 
-  afterEach(() => clearToasts());
+  afterEach(() => {
+    clearToasts();
+    syncStall.setStalled(false);
+  });
 
   describe("the header's sync warning on a phone", () => {
     for (const width of [320])
@@ -146,6 +150,30 @@ describe("sync warning", () => {
         await userEvent.click(link);
         await expect.poll(() => device.location()).toBe(NOT_SAVED);
         await expect.element(details).not.toBeInTheDocument();
+      });
+
+    for (const connected of [true, false])
+      test(`stuck, ${connected ? "connected" : "not connected"}: the warning says so until it clears`, async () => {
+        const t = textOf(frame);
+        await open(420, connected);
+        await expect.element(searchLink()).toBeVisible();
+        const offline = page.getByRole("button", { name: t("sync.offline") });
+        if (connected) expect(status().querySelector("[data-sync-warning]")).toBeNull();
+        else await expect.element(offline).toBeVisible();
+
+        syncStall.setStalled(true);
+        const warning = page.getByRole("button", { name: t("sync.failed") });
+        await expect.element(warning).toBeVisible();
+        await userEvent.click(warning);
+        const details = page.getByRole("dialog", { name: t("sync.details") });
+        await expect.element(details.getByText(t("sync.stalledHint"))).toBeVisible();
+        // Only a failed upload has the toast.
+        expect(failedToast()).toBeNull();
+
+        syncStall.setStalled(false);
+        await expect.element(warning).not.toBeInTheDocument();
+        if (connected) expect(status().querySelector("[data-sync-warning]")).toBeNull();
+        else await expect.element(offline).toBeVisible();
       });
 
     test("the first failed upload shows a toast; a retry failing again doesn't", async () => {

@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 
 import { parseSearch } from "@caretook/data/domain";
 import { TodoRow } from "~/components/todos";
+import { LIST_BOX } from "~/components/ui";
 import { EntryResultItem } from "../../search/EntryResultItem";
 import { MedicationResultItem } from "../../search/MedicationResultItem";
 import { ProviderResultItem } from "../../search/ProviderResultItem";
@@ -51,10 +52,7 @@ export function TagItems({ items, context }: { items: readonly TagItem[]; contex
   return (
     <div className="space-y-2" data-tag-items="">
       {runs.map((run, i) => (
-        <ul
-          key={`${run.type}-${i}`}
-          className={`divide-base-300 border-base-300 divide-y rounded-box border ${run.type === "todo" ? "px-3" : ""}`}
-        >
+        <ul key={`${run.type}-${i}`} className={`${LIST_BOX} ${run.type === "todo" ? "[&>li]:px-3" : ""}`}>
           {run.rows}
         </ul>
       ))}

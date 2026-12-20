@@ -1,6 +1,6 @@
 {
   "name": "caretook",
-  "risaVersion": "0.27.8",
+  "risaVersion": "0.33.0",
   "pin": {
     "package": "risa"
   },
@@ -33,6 +33,9 @@
         "urgent": 160000
       }
     },
+    "check": {
+      "additions": "docs/agents/check.md"
+    },
     "coordinator": {
       "context": {
         "soft": 90000,
@@ -45,6 +48,9 @@
     },
     "inbox": {
       "additions": "docs/agents/inbox.md"
+    },
+    "landing": {
+      "additions": "docs/agents/landing.md"
     },
     "loop": {
       "additions": "docs/agents/loop.md"
@@ -92,6 +98,7 @@
     "install": "pnpm install --frozen-lockfile",
     "check": "pnpm check",
     "typecheck": "pnpm typecheck",
+    "staticCheck": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm docs:budget",
     "typegen": "pnpm typegen",
     "toolingTests": "pnpm test:tooling",
     "log": "pnpm log",
