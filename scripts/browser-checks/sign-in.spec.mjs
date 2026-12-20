@@ -9,13 +9,21 @@
 // long as the assertions take (B-161: holding /api/auth/token for a fixed 4 s
 // let a slow first sync give up and render /app's "Syncing your care groups…"
 // first, at load 88).
-import { BASE, PASSWORD, expect, test } from "./fixtures.mjs";
+import {
+  BASE,
+  PASSWORD,
+  continueToPassword,
+  expect,
+  passwordSubmit,
+  signInWithPasskey,
+  test,
+} from "./fixtures.mjs";
 
-const submitButton = (page) => page.locator('form button[type="submit"]');
+const submitButton = passwordSubmit;
 
 async function fillSignIn(page, password) {
   await page.goto("/sign-in");
-  await page.locator('input[name="email"]').fill("member@example.com");
+  await continueToPassword(page, "member@example.com");
   await page.locator('input[name="password"]').fill(password);
 }
 
@@ -93,6 +101,30 @@ test(
   },
 );
 
+// A passkey (B-3115): added in Account settings on a virtual authenticator,
+// then, signed out, the email box's "Sign in with a passkey" signs in with no
+// address, no password and no email, and the session says it was a passkey's.
+test("a passkey added in Account settings signs in from the email box", async ({ device }) => {
+  const { page, errors } = await device("passkey");
+  const verified = [];
+  page.on("response", (r) => {
+    if (new URL(r.url()).pathname === "/api/auth/passkey/verify-authentication") verified.push(r.status());
+  });
+  const sent = [];
+  page.on("request", (r) => {
+    const path = new URL(r.url()).pathname;
+    if (path === "/api/auth/sign-in/email" || path === "/api/auth/sign-in/magic-link") sent.push(path);
+  });
+  await signInWithPasskey(page, "groupadmin@example.com");
+  await test.step("the passkey signed in, with no password or email after the sign-out", async () => {
+    expect(verified).toEqual([200]);
+    // The one password sign-in is the fixture's, before the passkey was added.
+    expect(sent).toEqual(["/api/auth/sign-in/email"]);
+    await expect(page.locator('input[name="email"]')).toHaveCount(0, { timeout: 20_000 });
+  });
+  expect(errors).toEqual([]);
+});
+
 // The reader's language, with no choice made here before: the server reads
 // Accept-Language and the page the browser's list. The document's body isn't
 // asserted: the route is client-only, so the server sends only root's loading fallback.
@@ -115,7 +147,7 @@ test("sign-in is Spanish for a Spanish browser; choosing English sticks", async 
     await page.goto("/sign-in");
     await expect(heading).toHaveText("Inicia sesión en Caretook");
     await expect(page.locator("html")).toHaveAttribute("lang", "es");
-    await expect(submitButton(page)).toHaveText("Iniciar sesión");
+    await expect(page.locator('button[name="intent"][value="continue"]')).toHaveText("Continuar");
     await expect(page).toHaveTitle("Iniciar sesión · Caretook");
     // Seeing it in Spanish isn't choosing it.
     expect(await languageCookie()).toBeUndefined();

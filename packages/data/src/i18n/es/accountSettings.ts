@@ -86,6 +86,29 @@ export default {
       },
     },
     legal: { title: "Aviso legal" },
+    passkeys: {
+      title: "Llaves de acceso",
+      intro:
+        "Inicia sesión con Face ID, Touch ID o el bloqueo de pantalla de tu dispositivo, sin contraseña ni enlace por correo. Una llave de acceso cuenta como verificación en dos pasos.",
+      none: "Aún no tienes llaves de acceso.",
+      loading: "Cargando tus llaves de acceso…",
+      fallbackName: "Llave de acceso",
+      added: "Agregada: {{date}}",
+      add: "Agregar una llave de acceso",
+      adding: "Agregando…",
+      remove: "Quitar",
+      removeLabel: "Quitar {{name}}, agregada: {{date}}",
+      removeTitle: "¿Quitar esta llave de acceso?",
+      removeMessage:
+        "Ya no podrá iniciar sesión en tu cuenta. En ese dispositivo, inicia sesión con tu contraseña o con un enlace por correo.",
+      removing: "Quitando…",
+      removed: "Se quitó la llave de acceso.",
+      addedNotice:
+        "Se agregó la llave de acceso. La próxima vez, inicia sesión con ella desde el cuadro del correo.",
+      cancelled: "No se agregó ninguna llave de acceso.",
+      already: "Este dispositivo ya tiene una llave de acceso para tu cuenta.",
+      unsupported: "Este navegador no puede crear llaves de acceso.",
+    },
     twoFactor: {
       title: "Verificación en dos pasos",
       off: "Actívala para que se pida un código de una aplicación de autenticación cada vez que inicies sesión, de modo que tu contraseña sola no pueda abrir tu cuenta.",

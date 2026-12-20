@@ -15,10 +15,11 @@ import { DeleteAccountCard } from "./DeleteAccountCard";
 import { EmailCard } from "./EmailCard";
 import { ExportCard } from "~/components/export";
 import { NameCard } from "./NameCard";
+import { PasskeysCard } from "./PasskeysCard";
 import { PasswordCard } from "./PasswordCard";
 import { TwoFactorCard } from "./TwoFactorCard";
 
-// `/app/settings/account`: your avatar and name, the download of your data, your password, two-factor sign-in, your email
+// `/app/settings/account`: your avatar and name, the download of your data, your password, two-factor sign-in, your passkeys, your email
 // and changing it, Sign out (`useSignOut`, the account menu's own: it asks first when changes wait), the legal pages, and deleting the account.
 // Shared by web + native.
 
@@ -49,6 +50,7 @@ export default function AccountSettings({ loaderData }: Route.ComponentProps) {
       <StorageUsage scope="person" />
       <PasswordCard userId={userId} />
       <TwoFactorCard userId={userId} enabled={twoFactorEnabled} />
+      <PasskeysCard userId={userId} />
       <EmailCard userId={userId} email={email} />
       <SettingsCard id="sign-out">
         <Button icon={LogOut} onClick={signOut.start}>

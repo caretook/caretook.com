@@ -257,7 +257,7 @@ describe("a plain verification", () => {
     await open(url);
     await offersSignIn("/invite/fictional");
     await userEvent.click(signInLink());
-    await expect.element(page.getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
+    await expect.element(page.getByRole("button", { name: "Continue" })).toBeVisible();
     await expect
       .element(getByCss("[data-at]"))
       .toHaveAttribute("data-at", accountUrls.signIn("password", "/invite/fictional"));
@@ -274,7 +274,7 @@ describe("a plain verification", () => {
     await open(url);
     await offersSignIn("/invite/fictional");
     await userEvent.click(signInLink());
-    await expect.element(page.getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
+    await expect.element(page.getByRole("button", { name: "Continue" })).toBeVisible();
     expect(asks).toEqual(["live", "cached"]);
   });
 

@@ -2,7 +2,7 @@
 // are read from the dev mailbox (/dev/mail.json: the dev server, or a check
 // build on a localhost APP_URL). Smoke mode runs tests 1, 5 and 10. One test
 // per old step:
-//   1. "Send email" sends one email with a link and a code (B-96); the link
+//   1. "Email me a sign-in link" sends one email with a link and a code (B-96); the link
 //      signs in; an unknown email gets no mail and no account; a used link says so.
 //   2. The same email's 6-digit code, typed into the page, signs in; a wrong
 //      or expired code is refused; an unknown email gets no mail. (The
@@ -51,7 +51,17 @@
 // memberships, and test 13's group and code too), and example.com's
 // per-domain sign-up hits, so a check build's limits don't refuse its
 // sign-ups after a few runs in an hour.
-import { BASE, DEV_FAMILY, PASSWORD, expect, psql, randomIp, signIn, test } from "./fixtures.mjs";
+import {
+  BASE,
+  DEV_FAMILY,
+  PASSWORD,
+  continueToPassword,
+  expect,
+  psql,
+  randomIp,
+  signIn,
+  test,
+} from "./fixtures.mjs";
 
 const SYSTEM = "00000000-0000-0000-0000-000000000000";
 const RUN = `inv${Date.now().toString(36)}`;
@@ -306,9 +316,9 @@ test("1. sign in with an emailed link", { tag: "@smoke" }, async ({ device }) =>
   const { page: p } = await device("link");
   // The Email tab itself is a component test (sign-in.browser.test.tsx).
   await p.goto("/sign-in?with=email");
-  await expect(submit(p, "Send email")).toBeVisible();
+  await expect(submit(p, "Email me a sign-in link")).toBeVisible();
   await p.locator('input[name="email"]').fill(linkUser);
-  await doublePress(submit(p, "Send email"));
+  await doublePress(submit(p, "Email me a sign-in link"));
   await expect(status(p)).toHaveText(/^Check your email/, { timeout: 15_000 });
   await expect(p.locator('input[name="code"]')).toBeVisible();
 
@@ -339,9 +349,9 @@ test("1. sign in with an emailed link", { tag: "@smoke" }, async ({ device }) =>
   const { page: u } = await device("link-unknown");
   await test.step("an unknown email gets no mail, and no account is created", async () => {
     await u.goto("/sign-in?with=email");
-    await expect(submit(u, "Send email")).toBeVisible();
+    await expect(submit(u, "Email me a sign-in link")).toBeVisible();
     await u.locator('input[name="email"]').fill(unknown);
-    await submit(u, "Send email").click();
+    await submit(u, "Email me a sign-in link").click();
     await expect(status(u)).toHaveText(/^Check your email/, { timeout: 15_000 });
     await mailSettled(unknown);
     expect(await mailTo(unknown)).toHaveLength(0);
@@ -363,9 +373,9 @@ test("2. sign in with an emailed code", async ({ device }) => {
   const unknown = email("nobody2");
   const { page: p } = await device("code");
   await p.goto("/sign-in?with=email");
-  await expect(submit(p, "Send email")).toBeVisible();
+  await expect(submit(p, "Email me a sign-in link")).toBeVisible();
   await p.locator('input[name="email"]').fill(codeUser);
-  await doublePress(submit(p, "Send email"));
+  await doublePress(submit(p, "Email me a sign-in link"));
   await expect(status(p)).toHaveText(/^Check your email/, { timeout: 15_000 });
   await expect(p.locator('input[name="code"]')).toBeVisible();
   const mail = await waitForMail(codeUser, "signInEmail");
@@ -411,9 +421,9 @@ test("2. sign in with an emailed code", async ({ device }) => {
   const { page: e } = await device("code-expired");
   await test.step("an expired code is refused", async () => {
     await e.goto("/sign-in?with=email");
-    await expect(submit(e, "Send email")).toBeVisible();
+    await expect(submit(e, "Email me a sign-in link")).toBeVisible();
     await e.locator('input[name="email"]').fill(codeUser);
-    await submit(e, "Send email").click();
+    await submit(e, "Email me a sign-in link").click();
     await expect(e.locator('input[name="code"]')).toBeVisible({ timeout: 15_000 });
     const second = await waitForMail(codeUser, "signInEmail", 2);
     const secondCode = codeIn(second.text);
@@ -428,9 +438,9 @@ test("2. sign in with an emailed code", async ({ device }) => {
 
   await test.step("an unknown email: the same message, and no code is sent", async () => {
     await e.goto("/sign-in?with=email");
-    await expect(submit(e, "Send email")).toBeVisible();
+    await expect(submit(e, "Email me a sign-in link")).toBeVisible();
     await e.locator('input[name="email"]').fill(unknown);
-    await submit(e, "Send email").click();
+    await submit(e, "Email me a sign-in link").click();
     await expect(status(e)).toHaveText(/^Check your email/, { timeout: 15_000 });
     await mailSettled(unknown);
     expect(await mailTo(unknown)).toHaveLength(0);
@@ -470,8 +480,7 @@ test("3. reset a password by email", async ({ device }) => {
 
   await test.step("the old password stops working", async () => {
     await p.goto("/sign-in");
-    await expect(submit(p, "Sign in")).toBeVisible();
-    await p.locator('input[name="email"]').fill(resetUser);
+    await continueToPassword(p, resetUser);
     await p.locator('input[name="password"]').fill(PASSWORD);
     await submit(p, "Sign in").click();
     await expect(alert(p)).toHaveText("That email and password don't match an account.", {
