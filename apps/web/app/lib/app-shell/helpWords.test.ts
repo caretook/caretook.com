@@ -104,7 +104,8 @@ const QUOTED: Record<string, readonly string[]> = {
     ...ROLES,
     ...keys("groupPages", "new.preferred"),
     ...keys("frame", "group.settings"),
-    ...keys("members", "title", "roleHelp.link", "sharing.legend"),
+    ...keys("members", "title", "roleHelp.link"),
+    ...keys("settings", "pages.contact.label"),
     ...keys("entryMembers", "roles.driver"),
   ],
   "everyday/giving-medications.mdx": [

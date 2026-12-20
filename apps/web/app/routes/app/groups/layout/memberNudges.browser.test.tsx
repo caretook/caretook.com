@@ -12,7 +12,7 @@ import { SETUP_NUDGE_FOLLOW_UP_MS, SETUP_NUDGE_INTERVAL_MS } from "~/lib/app-she
 import { closeQuickEntry } from "~/lib/assistant/quickEntryOpen";
 import { apiCalls } from "../../../../../test/api";
 import { renderWithDevice } from "../../../../../test/device";
-import { fx, hoursAgo, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
+import { contactShare, fx, hoursAgo, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
 import { fixClock, TEST_NOW } from "../../../../../test/found";
 import { getByCss } from "../../../../../test/locators";
 import { dismissWelcomeInSettings, EARLIER_OWNER } from "../timeline/timelineWorld";
@@ -43,7 +43,6 @@ const otherGroup = [
     userId: TEST_USER.id,
     groupId: OTHER_GROUP,
     relationship: "Grandchild",
-    sharedFields: '["phones"]',
   }),
   fx.note({ groupId: OTHER_GROUP }),
 ];
@@ -156,7 +155,7 @@ describe("an invited member's nudges", () => {
 
   test("with a relationship given and an own entry logged, none", async () => {
     const { device } = await open({
-      mine: caretakerWith({ sharedFields: "[]", relationship: "Friend" }),
+      mine: caretakerWith({ relationship: "Friend" }),
       fixtures: fx.note(),
     });
     await device.settle();
@@ -164,18 +163,18 @@ describe("an invited member's nudges", () => {
   });
 
   test.each([
-    ["nothing shared", { sharedFields: "[]", relationship: null }],
-    ["a blank relationship", { sharedFields: "[]", relationship: " " }],
-    ["sharing that can't be read", { sharedFields: "[" }],
+    ["nothing given", { relationship: null }],
+    ["a blank relationship", { relationship: " " }],
   ])("with %s, contact still shows", async (_, over) => {
     await open({ mine: caretakerWith(over), fixtures: fx.note() });
     await expect.element(nudge("contact")).toBeVisible();
   });
 
-  test("details shared and an own entry logged: none, and connections are never read", async () => {
+  test("contact details the group sees and an own entry logged: none, and connections are never read", async () => {
+    const memberId = "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f1b09";
     const { device, reads } = await open({
-      mine: caretakerWith({ sharedFields: '["email"]' }),
-      fixtures: fx.note(),
+      mine: caretakerWith({ id: memberId }),
+      fixtures: [contactShare({ memberId, userId: TEST_USER.id, email: "alex@example.org" }), fx.note()],
     });
     await device.settle();
     expect(anyNudge()).toBeNull();

@@ -140,7 +140,7 @@ const forManager = async (ctx: ServiceContext, groupId: string, tx: Tx) => {
 const noPhone = (index: number) =>
   newError({
     code: "emergencyContactService:noPhone",
-    meta: { issues: [{ path: String(index), message: "Doesn't share a phone number with the group" }] },
+    meta: { issues: [{ path: String(index), message: "Has no phone number in this group" }] },
   });
 
 const notOnList = (index: number, message: string) =>

@@ -3,9 +3,13 @@ import type { SyncDb } from "../sync/index";
 import type { DeviceRow, careGroupMembers, memberContactShares, users } from "../sync/schema";
 
 import type { EmergencySave } from "../profiles/emergencyList";
+import type { SharedContact } from "@caretook/data/domain";
 import type { OutsideContact } from "@caretook/data/schema";
+import type { MemberDetails } from "../profiles/memberDetails";
 
 import { emergencyMatches } from "../profiles/emergencyMatches";
+import { memberShare } from "../profiles/memberContact";
+import { memberDetails, sameDetails } from "../profiles/memberDetails";
 import { toRecipientDetails } from "../profiles/recipientDetails";
 import { loadRecipientDetailsRows } from "../profiles/recipientDetails.sync";
 import { readRows } from "../timeline/timeline.sync";
@@ -113,6 +117,35 @@ export const memberDetailsQuery = (groupId: string) => ({
 /** The group's members with their emergency and share columns, as a loader reads them. */
 export const loadMemberDetailRows = (db: SyncDb, groupId: string) =>
   readRows<MemberDetailRow>(db, memberDetailsQuery(groupId));
+
+/** What saving a member's details answers: the group's own, and what it sees. */
+export type SavedMemberDetails = MemberDetails & { userId: string; share: SharedContact | null };
+
+/**
+ * After saving a member's details online, wait (up to `ms`) for them and what
+ * the group sees to sync back, so the page shows them when the form closes.
+ * False on a timeout (they show when they land).
+ */
+export const waitForMemberDetails = async (
+  db: SyncDb,
+  groupId: string,
+  saved: SavedMemberDetails,
+  ms = 5_000,
+): Promise<boolean> => {
+  const seen: SharedContact = saved.share ?? { phones: null, email: null, address: null };
+  const end = Date.now() + ms;
+  for (;;) {
+    const row = (await loadMemberDetailRows(db, groupId)).find((m) => m.user_id === saved.userId);
+    if (
+      row &&
+      sameDetails(memberDetails(row), saved) &&
+      sameDetails({ ...memberShare(row), relationship: null }, { ...seen, relationship: null })
+    )
+      return true;
+    if (Date.now() >= end) return false;
+    await new Promise((resolve) => setTimeout(resolve, POLL_MS));
+  }
+};
 
 /**
  * After saving the emergency list online, wait (up to `ms`) for it to sync

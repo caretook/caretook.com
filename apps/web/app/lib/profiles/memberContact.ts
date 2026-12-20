@@ -1,27 +1,15 @@
-import type { ContactValues, SharedField } from "@caretook/data/schema";
+import type { SharedField } from "@caretook/data/schema";
 import type { ContactAction } from "../providers/contactActions";
-import { formString } from "../core/form";
 
 import { callAction, mailtoHref, mapsHref, phoneLabelText, textAction } from "../providers/contactActions";
 import type { SharedContact } from "@caretook/data/domain";
-import { SHARED_FIELDS } from "@caretook/data/domain";
-import { careText, labelWords, listWords, type Words } from "@caretook/data/i18n";
+import { careText, type Words } from "@caretook/data/i18n";
 import { activeWords } from "../i18n/useWords";
-import { sharedField } from "@caretook/data/labels/profiles";
-import { parseJson } from "../core/json";
 import { parsePhones } from "./phones";
 
-// Members' contact details on a group's Members page (profiles): what each
-// member shares with the group (the synced `member_contact_share` row) as
-// links, and your own choices for the group ("What this group sees"). Pure,
-// so web:unit tests it.
-
-/** A membership's `shared_fields` (JSON text on the device): the known fields, in order. */
-export const parseSharedFields = (text: string | null | undefined): SharedField[] => {
-  const value = parseJson(text);
-  if (!Array.isArray(value)) return [];
-  return SHARED_FIELDS.filter((field) => value.some((v) => v === field));
-};
+// Members' contact details on a group's Members page (profiles): what the
+// group sees for each member (the synced `member_contact_share` row) as
+// links. Pure, so web:unit tests it.
 
 /** A member's share row's columns, as the device has them. */
 export type ShareColumns = {
@@ -30,7 +18,7 @@ export type ShareColumns = {
   share_address: string | null;
 };
 
-/** What a member shows the group, from their synced share row (none: nothing). */
+/** What the group sees for a member, from their synced share row (none: nothing). */
 export const memberShare = (row: ShareColumns): SharedContact => {
   const phones = parsePhones(row.share_phones);
   return {
@@ -40,7 +28,7 @@ export const memberShare = (row: ShareColumns): SharedContact => {
   };
 };
 
-/** One line of a member's shared details: the link, what it shows, a caption, and a text action for numbers. */
+/** One line of a member's contact details: the link, what it shows, a caption, and a text action for numbers. */
 export type MemberContactLine = {
   field: SharedField;
   action: ContactAction;
@@ -52,7 +40,8 @@ export type MemberContactLine = {
   sms: ContactAction | null;
 };
 
-const oneLine = (address: string) =>
+/** An address on one line. */
+export const oneLine = (address: string) =>
   address
     .split(/\r?\n/)
     .map((line) => line.trim())
@@ -60,7 +49,7 @@ const oneLine = (address: string) =>
     .join(", ");
 
 /**
- * A member's shared details as links: each number (call, with a text action
+ * A member's contact details as links: each number (call, with a text action
  * beside it), then the email and the address (maps). Only what makes a link.
  */
 export const memberContactLines = (
@@ -100,63 +89,4 @@ export const memberContactLines = (
       sms: null,
     });
   return lines;
-};
-
-/** One choice under "What this group sees": a field you've filled in. */
-export type SharingOption = {
-  field: SharedField;
-  label: string;
-  /** What ticking it shows ("(555) 010-1234, (555) 010-5678"). */
-  preview: string;
-  checked: boolean;
-};
-
-const hasValue = (contact: ContactValues, field: SharedField) =>
-  field === "phones"
-    ? contact.phones.length > 0
-    : field === "email"
-      ? !!contact.contactEmail?.trim()
-      : !!contact.address?.trim();
-
-const preview = (contact: ContactValues, field: SharedField) =>
-  field === "phones"
-    ? contact.phones.map((p) => p.number.trim()).join(", ")
-    : field === "email"
-      ? (contact.contactEmail ?? "").trim()
-      : oneLine(contact.address ?? "");
-
-/**
- * The choices your own row offers: only the fields you've filled in on your
- * account, each ticked when this group already sees it. Nothing is ticked
- * until you choose.
- */
-export const sharingOptions = (
-  contact: ContactValues,
-  sharedFields: readonly SharedField[],
-  words: Words = activeWords(),
-): SharingOption[] =>
-  SHARED_FIELDS.filter((field) => hasValue(contact, field)).map((field) => ({
-    field,
-    label: labelWords({ sharedField }, field, words),
-    preview: preview(contact, field),
-    checked: sharedFields.includes(field),
-  }));
-
-/** The sharing form's field names. */
-export const SHARING_FIELD = { share: "share", relationship: "relationship" } as const;
-
-/** Your choices in a submitted sharing form, as `careGroup.updateMySharing` takes them. */
-export const sharingFromForm = (form: FormData) => {
-  return {
-    sharedFields: SHARED_FIELDS.filter((field) => form.getAll(SHARING_FIELD.share).includes(field)),
-    relationship: formString(form, SHARING_FIELD.relationship),
-  };
-};
-
-/** "Shares phone numbers and address with this group", or that nothing is shared. */
-export const sharedSummary = (fields: readonly SharedField[], words: Words = activeWords()) => {
-  const t = words.of(careText);
-  if (fields.length === 0) return t("sharing.nothing");
-  const names = fields.map((field) => t(`sharing.yours.${field}`));
-  return t("sharing.summary", { fields: listWords(names, words) });
 };

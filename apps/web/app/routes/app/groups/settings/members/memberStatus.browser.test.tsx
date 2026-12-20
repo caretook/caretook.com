@@ -38,7 +38,7 @@ const ONLINE = {
   "invite.listForGroup": () => [],
   "invite.listLinks": () => [],
   "joinRequest.list": () => [],
-  "me.contact": () => ({ phones: [], contactEmail: null, address: null }),
+  "me.contactNotices": () => [],
   "careGroup.memberStatuses": () => STATUSES,
 };
 
@@ -67,7 +67,7 @@ describe("members' email confirmation", () => {
     const calls = apiCalls();
     await open(role, calls.record(ONLINE));
     await ready();
-    await expect.poll(() => calls.of("me.contact").length).toBe(1);
+    await expect.poll(() => calls.of("me.contactNotices").length).toBe(1);
     for (const id of [TEST_USER.id, NEW.id, SEEN.id]) expect(await statusOf(id)).toBeNull();
     expect(calls.of("careGroup.memberStatuses")).toEqual([]);
   });

@@ -470,7 +470,7 @@ export const errors = defineNamespace("errors", {
     pastVisitAfter: "A past visit can't change the visits after it",
     tooManyPasses: "A care group can have at most {{max}} med times",
     chooseProviders: "Choose providers in this care group",
-    noSharedPhone: "Doesn't share a phone number with the group",
+    noSharedPhone: "Has no phone number in this group",
     choosePasses: "Choose med times in this care group",
     choosePractice: "Choose a practice or pharmacy in this care group",
     otherEvent: "Choose another event in this care group",

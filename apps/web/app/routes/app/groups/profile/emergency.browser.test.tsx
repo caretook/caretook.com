@@ -61,7 +61,7 @@ describe("the card", () => {
     const notes = [...card()!.querySelectorAll("[data-emergency-dropped]")].map((n) => n.textContent?.trim());
     expect(notes).toEqual(
       role === "owner"
-        ? [`${SAM.name} stopped sharing a phone number with the group, so they're no longer on the list.`]
+        ? [`${SAM.name} no longer has a phone number in this group, so they're no longer on the list.`]
         : [],
     );
   };
@@ -98,7 +98,7 @@ describe("the owner's sheet", () => {
     await expect.poll(() => form()?.querySelector("[data-add-member]")).toBeNull();
     await expect
       .poll(() => form()?.querySelector("[data-without-phone]")?.textContent?.trim())
-      .toBe(`${RITA.name} doesn't share a phone number with the group, so they can't be added.`);
+      .toBe(`${RITA.name} has no phone number in this group, so they can't be added.`);
     expect(requiredLabels(form())).toEqual(["Name", "Phone"]);
     expect(saysOptional(form())).toBe(false);
 

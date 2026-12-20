@@ -2,7 +2,9 @@ import type { Route } from "./+types/route";
 import type { Answered } from "~/lib/auth/refusedFor";
 
 import { settings } from "@caretook/data/i18n";
+import { hasContactDetails } from "@caretook/data/domain";
 import { SettingsCard, SettingsPage } from "~/components/settings";
+import { Notice } from "~/components/ui";
 import { contactDetailsSaver } from "~/lib/app-shell/me";
 import { load, toActionResult } from "~/lib/core/api";
 import { contactFromForm, issuesForRows } from "~/lib/core/contactForm";
@@ -17,9 +19,11 @@ import { ContactForm } from "./ContactForm";
 import { loadSharingGroup, SharingLink } from "./SharingLink";
 
 // `/app/settings/contact` (profiles): your phones, a contact email and an
-// address, entered once. Each care group sees only what you choose on its
-// Members page. Shared by web + native. They aren't synced (only what you
-// share is), so the page reads and saves through the API: online only. A save also
+// address, entered once. The page says that every group you're in sees them, so
+// its save agrees to that (`agreed`); until then they show only in the groups
+// you had shared them with. A group's own details for you are on its Members
+// page. Shared by web + native. They aren't synced (only what a group sees
+// is), so the page reads and saves through the API: online only. A save also
 // keeps on this device whether there are any (it ends the contact nudge).
 
 export const meta = () => settingsMeta("contact");
@@ -50,7 +54,7 @@ export async function clientAction({ request, context }: Route.ClientActionArgs)
   const { input, phoneRows } = contactFromForm(form);
   const saved = contactDetailsSaver(forUser);
   try {
-    const contact = await rpc.me.updateContact(input, { context: { forUser } });
+    const contact = await rpc.me.updateContact({ ...input, agreed: true }, { context: { forUser } });
     // Only for whoever this device is signed in as.
     if (context.get(sessionContext).user.id === forUser) saved(contact.hasContactDetails);
     return { ok: true };
@@ -77,6 +81,11 @@ export default function ContactSettings({ loaderData }: Route.ComponentProps) {
     >
       <SettingsCard>
         <p className="text-muted text-sm">{t("contact.help")}</p>
+        {contact && !contact.agreed && hasContactDetails(contact) && (
+          <Notice tone="warning" role="none" data-not-shown="">
+            {t("contact.notShown")}
+          </Notice>
+        )}
         <SharingLink userId={userId} {...sharing} />
         {contact && <ContactForm userId={userId} contact={contact} signInEmail={signInEmail} />}
       </SettingsCard>

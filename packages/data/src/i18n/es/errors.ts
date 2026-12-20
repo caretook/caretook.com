@@ -490,7 +490,7 @@ export default {
       pastVisitAfter: "Una visita pasada no puede cambiar las visitas siguientes",
       tooManyPasses: "Un grupo de cuidado puede tener {{max}} rondas como máximo",
       chooseProviders: "Elige profesionales de salud de este grupo de cuidado",
-      noSharedPhone: "No comparte un número de teléfono con el grupo",
+      noSharedPhone: "No tiene número de teléfono en este grupo",
       choosePasses: "Elige rondas de este grupo de cuidado",
       choosePractice: "Elige un consultorio o una farmacia de este grupo de cuidado",
       otherEvent: "Elige otro evento de este grupo de cuidado",

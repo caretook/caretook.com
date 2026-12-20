@@ -19,7 +19,7 @@ export const loadSharingGroup = async (db: SyncDb, userId: string) => {
 
 /**
  * On to the Members page of the group last opened on this device, where
- * what it sees of your contact details is chosen. Only while that group is
+ * different details for that group alone are set. Only while that group is
  * yours here, and not for an easy role, which can't open Members.
  */
 export function SharingLink({

@@ -358,6 +358,9 @@ function JoinForm({
               <input {...control} type="password" name="confirm" autoComplete="new-password" required />
             )}
           </Field>
+          <p className="text-muted mt-2 text-sm" data-contact-note="">
+            {t("form.contactNote")}
+          </p>
         </div>
         <div hidden={step !== "recipient"} data-join-step="recipient">
           <NewGroupFields issues={groupIssues} />

@@ -44,7 +44,7 @@ describe("easy mode members", () => {
     "invite.listForGroup": () => [],
     "invite.listLinks": () => [],
     "joinRequest.list": () => [],
-    "me.contact": () => null,
+    "me.contactNotices": () => [],
   };
 
   const open = (role: GroupRole, api: Record<string, (input: unknown) => unknown> = {}) =>
@@ -254,7 +254,7 @@ describe("demo locks", () => {
     "invite.options": () => DEFAULT_INVITE_OPTIONS,
     "joinRequest.list": () => [],
     "joinRequest.mine": () => [],
-    "me.contact": () => null,
+    "me.contactNotices": () => [],
     "calendars.settings.get": () => ({
       groupId: TEST_GROUP.id,
       role: "owner",
@@ -446,7 +446,7 @@ describe("two factor refused", () => {
     "invite.copyLink": () => ({ token: "fictional-token" }),
     "joinRequest.list": () => [],
     "joinRequest.mine": () => [],
-    "me.contact": () => null,
+    "me.contactNotices": () => [],
   };
 
   const sheet = () => page.getByRole("dialog", { name: "New care group", exact: true });

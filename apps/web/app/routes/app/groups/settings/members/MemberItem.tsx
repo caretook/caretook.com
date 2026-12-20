@@ -1,7 +1,7 @@
-import type { ContactValues } from "@caretook/data/schema";
 import type { ActionResult } from "~/lib/core/api";
 import type { MemberDetailRow } from "~/lib/care-groups/members.sync";
 import type { memberAccess } from "../groupSettings";
+import type { ContactDifference } from "./ContactNotice";
 import type { MemberStatus } from "./memberStatus";
 
 import { careText, members } from "@caretook/data/i18n";
@@ -11,30 +11,32 @@ import { ContactLines } from "~/components/contact";
 import { MemberAvatar } from "~/components/members";
 import { Badge, Button, ListRow, Message } from "~/components/ui";
 import { emergencyBadges } from "~/lib/profiles/emergencyList";
-import { memberContactLines, memberShare, sharedSummary } from "~/lib/profiles/memberContact";
+import { memberContactLines, memberShare } from "~/lib/profiles/memberContact";
 import { useFormat } from "~/lib/i18n/useFormat";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
+import { ContactNotice } from "./ContactNotice";
 import { FOR_USER_FIELD } from "./forUser";
 import { memberHistory } from "./invites";
+import { EditMemberDetails } from "./MemberDetailsForm";
 import { memberStatusLine } from "./memberStatus";
 import { RoleOptions } from "./RoleOptions";
 import { roleName } from "./roleText";
-import { YourSharing } from "./YourSharing";
-import { visibleSharedFields } from "@caretook/data/domain";
 
 /**
  * One member's card. The identity (avatar, full name, badges, relationship,
  * history) comes first and wraps rather than cuts; the role and Leave or
- * Remove sit below it, or to its right where the card is wide enough. Your
- * own card folds "What this group sees" behind a disclosure (online), or says
- * what you share (offline).
+ * Remove sit below it, or to its right where the card is wide enough. Edit
+ * (their relationship and contact details for this group) is for those who may
+ * change them, online. Your own card says when someone else set a detail that
+ * differs from your account's.
  */
 export function MemberItem({
   member,
   userId,
   isSelf,
-  myContact,
+  editable,
+  differences,
   status,
   recipientName,
   access,
@@ -46,8 +48,10 @@ export function MemberItem({
   /** The user the page was loaded for, whom a change names. */
   userId: string;
   isSelf: boolean;
-  /** Your contact details, on your own row while online; else null (no sharing form). */
-  myContact: ContactValues | null;
+  /** Whether you may change their details (online only). */
+  editable: boolean;
+  /** Your own card: the details someone else set that differ from your account's. */
+  differences: ContactDifference[];
   /** Their email confirmation and last sign-in: owners and admins, online only; else none. */
   status: MemberStatus | undefined;
   recipientName: string;
@@ -64,8 +68,7 @@ export function MemberItem({
   const name = member.name?.trim() || t("fallbackName");
   const history = memberHistory(member, format.locale, words);
   const relationship = member.relationship?.trim();
-  const share = memberShare(member);
-  const contactLines = memberContactLines(name, share, words);
+  const contactLines = memberContactLines(name, memberShare(member), words);
   const badges = emergencyBadges(member, words);
   const primary = tc("emergency.primaryBadge");
   const fetcher = useFetcher<ActionResult>();
@@ -149,6 +152,16 @@ export function MemberItem({
                   {roleName(member.role, words)}
                 </span>
               )}
+              {editable && (
+                <EditMemberDetails
+                  member={member}
+                  name={name}
+                  userId={userId}
+                  isSelf={isSelf}
+                  recipientName={recipientName}
+                  disabled={removing}
+                />
+              )}
               {(access?.remove || access?.leave) && (
                 <Button
                   size="sm"
@@ -165,16 +178,9 @@ export function MemberItem({
           </div>
           {error && <Message tone="error">{error}</Message>}
           {contactLines.length > 0 && <ContactLines lines={contactLines} data-member-contact="" />}
-          {isSelf && !myContact && (
-            <p data-sharing-summary="" className="text-muted text-sm">
-              {sharedSummary(visibleSharedFields(share), words)}
-            </p>
-          )}
         </div>
       </div>
-      {isSelf && myContact && (
-        <YourSharing member={member} contact={myContact} recipientName={recipientName} />
-      )}
+      {differences.length > 0 && <ContactNotice userId={userId} differences={differences} />}
     </ListRow>
   );
 }

@@ -72,7 +72,7 @@ describe("notes and badges", () => {
   it("tells managers who fell off the list, until they're back on it", () => {
     const dropped = member({ user_id: "a", name: "Sam", emergency_dropped_at: "2026-11-19T10:00:00Z" });
     expect(droppedNotes([dropped])).toEqual([
-      "Sam stopped sharing a phone number with the group, so they're no longer on the list.",
+      "Sam no longer has a phone number in this group, so they're no longer on the list.",
     ]);
     expect(droppedNotes([{ ...dropped, emergency_rank: 1 }])).toEqual([]);
     expect(droppedNotes([member({ user_id: "b" })])).toEqual([]);
@@ -110,15 +110,13 @@ describe("the sheet's draft", () => {
     expect(movedText("Rosa", 2, 3)).toBe("Rosa moved to 2 of 3.");
   });
 
-  it("offers only members sharing a phone who aren't listed, and names the others", () => {
+  it("offers only members with a phone who aren't listed, and names the others", () => {
     const draft = initialDraft(members, [rosa]);
     expect(addableMembers(members, draft).map((m) => m.userId)).toEqual(["b"]);
     expect(membersWithoutPhone(members)).toEqual(["Cy"]);
-    expect(withoutPhoneText(["Cy"])).toBe(
-      "Cy doesn't share a phone number with the group, so they can't be added.",
-    );
+    expect(withoutPhoneText(["Cy"])).toBe("Cy has no phone number in this group, so they can't be added.");
     expect(withoutPhoneText(["Cy", "Di", "Ed"])).toBe(
-      "Cy, Di and Ed don't share a phone number with the group, so they can't be added.",
+      "Cy, Di and Ed have no phone number in this group, so they can't be added.",
     );
     expect(withoutPhoneText([])).toBeNull();
   });
@@ -151,15 +149,15 @@ describe("the sheet's draft", () => {
 describe("in both languages", () => {
   it("names three members who share no phone", () => {
     expect(withoutPhoneText(["Cy", "Di", "Ed"], SPANISH)).toBe(
-      "Cy, Di y Ed no comparten un número de teléfono con el grupo, así que no se les puede agregar.",
+      "Cy, Di y Ed no tienen número de teléfono en este grupo, así que no se les puede agregar.",
     );
   });
 
   it("joins with e before a name that starts with an i sound", () => {
-    const rest = " no comparten un número de teléfono con el grupo, así que no se les puede agregar.";
+    const rest = " no tienen número de teléfono en este grupo, así que no se les puede agregar.";
     expect(withoutPhoneText(["Ana", "Inés"], SPANISH)).toBe(`Ana e Inés${rest}`);
     expect(withoutPhoneText(["Ana", "Cy", "Inés"], SPANISH)).toBe(`Ana, Cy e Inés${rest}`);
-    expect(withoutPhoneText(["Ana", "Inés"])).toContain("Ana and Inés don't share");
+    expect(withoutPhoneText(["Ana", "Inés"])).toContain("Ana and Inés have no");
   });
 
   it("names each call and text link, and translates the form's phone labels only", () => {
