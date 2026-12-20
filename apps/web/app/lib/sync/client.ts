@@ -1,5 +1,6 @@
 import type { AbstractPowerSyncDatabase, PowerSyncBackendConnector } from "@powersync/web";
 import type { Computed } from "./deviceRow";
+import type { SyncSteps } from "./syncTurn";
 
 import { ORPCError } from "@orpc/client";
 import { DrizzleAppSchema, wrapPowerSyncWithDrizzle } from "@powersync/drizzle-driver";
@@ -25,7 +26,7 @@ import {
 } from "./ownCopy";
 import { releaseSyncLocksWhenCached } from "./pageCache";
 import { recordStream } from "./streamRecord";
-import { hasGivenUpTurn, watchSyncLocks, watchTurnOf } from "./syncTurn";
+import { guardSyncSteps, hasGivenUpTurn, watchSyncLocks, watchTurnOf } from "./syncTurn";
 import { dropSearchTables } from "../search/searchTables.sync";
 import { drizzleSchema, powerSyncSchema } from "./schema";
 import { uploadQueued } from "./uploader";
@@ -127,6 +128,10 @@ export const setTestDatabaseFile = (options: DatabaseOptions | null) => {
   testDatabase = options;
 };
 
+/** PowerSync's own storage, which its types keep to itself (shared-internals 1.6). Recheck on upgrade. */
+const syncStepsOf = (powersync: object) =>
+  (powersync as { bucketStorageAdapter: SyncSteps }).bucketStorageAdapter;
+
 export type SyncDb = {
   userId: string;
   powersync: AbstractPowerSyncDatabase;
@@ -206,7 +211,10 @@ export const open = async (userId: string): Promise<SyncDb> => {
   const syncs = !testDatabase && powersyncUrl();
   if (!testDatabase && !syncs) console.warn("VITE_POWERSYNC_URL is not set: the timeline won't sync.");
   // Before anything can connect.
-  if (syncs) recordStream(window, syncs);
+  if (syncs) {
+    recordStream(window, syncs);
+    guardSyncSteps(syncStepsOf(powersync));
+  }
   const connect = () => powersync.connect(connectorFor(userId));
   holdCopy(powersync, userId, async () => {
     // A page that gave its turn up joins when it's in front again (./syncTurn).

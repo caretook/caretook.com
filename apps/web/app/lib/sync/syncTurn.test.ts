@@ -1,13 +1,15 @@
 import type { StreamFigures } from "./streamRecord";
+import type { SyncSteps } from "./syncTurn";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createSyncStall, RECONNECT_HIDDEN_MS } from "./syncStall";
+import { createSyncStall, RECONNECT_HIDDEN_MS, TurnLostError } from "./syncStall";
 import {
   ANSWER_WITHIN_MS,
   ASK_AFTER_MS,
   ASK_AGAIN_MS,
   CHECK_EVERY_MS,
   FINISH_UPLOAD_MS,
+  guardSyncSteps,
   hasGivenUpTurn,
   QUIET_AFTER_MS,
   STALLED_AFTER_MS,
@@ -24,6 +26,7 @@ import {
 const STREAM = "streaming-sync-sync-caretook.sqlite";
 const UPLOAD = "streaming-sync-crud-caretook.sqlite";
 
+type LockCallback = (lock: Lock) => unknown;
 type Holder = { by: string; break: () => void };
 type Waiter = { by: string; run: () => void };
 
@@ -41,8 +44,9 @@ const lockTable = () => {
   };
   const managerOf = (by: string) =>
     ({
-      request: (name: string, options: LockOptions, callback: (lock: Lock) => unknown) =>
+      request: (name: string, ...rest: [LockOptions, LockCallback] | [LockCallback]) =>
         new Promise((resolve, reject) => {
+          const [options, callback] = rest.length === 1 ? [{}, rest[0]] : rest;
           if (options.steal && options.signal) return reject(new DOMException("Both", "NotSupportedError"));
           if (options.signal?.aborted) return reject(options.signal.reason as Error);
           const run = () => {
@@ -75,6 +79,8 @@ const lockTable = () => {
             });
           }
         }),
+      query: () =>
+        Promise.resolve({ held: [...held].map(([name, holder]) => ({ name, clientId: holder.by })) }),
     }) as unknown as LockManager;
   return {
     managerOf,
@@ -217,6 +223,7 @@ const openPage = (name: string, { visible = true, shared = false, uploading = fa
     stop,
     reconnect,
     disconnect,
+    locks,
     uploadSignal: () => uploadTurn(locks)!,
     show,
     /** The phone puts the page to sleep: it's hidden, and hears and does nothing more. */
@@ -394,6 +401,34 @@ describe("a page that lost the sync", () => {
     expect(back.state.uploads).toBeGreaterThan(uploads);
   });
 
+  it("saves nothing it had received, though it hasn't heard of the loss, and may still stop", async () => {
+    const back = openPage("back");
+    await wait();
+    const saved: string[] = [];
+    const steps: SyncSteps = {
+      writeTransaction: (run) => run(null as never),
+      control(step) {
+        return this.writeTransaction(() => Promise.resolve(String(saved.push(step))));
+      },
+    };
+    guardSyncSteps(steps, back.locks);
+    const step = (name: string) => steps.control(name, null as never);
+    await step("line_binary");
+    expect(saved).toEqual(["line_binary"]);
+
+    back.sleep();
+    openPage("front");
+    await wait(ASK_AFTER_MS + ANSWER_WITHIN_MS);
+    expect(table.holder(STREAM)).toBe("front");
+    await expect(step("line_binary")).rejects.toThrow(TurnLostError);
+    await step("stop");
+    expect(saved).toEqual(["line_binary", "stop"]);
+
+    back.locks.query = () => Promise.reject(new Error("can't say"));
+    await step("line_binary");
+    expect(saved).toHaveLength(3);
+  });
+
   it("letting go gives an upload in hand 2 s, then cuts it off", async () => {
     const back = await uploadingPage("back", { visible: false });
     const turn = back.uploadSignal();
@@ -426,6 +461,14 @@ describe("a quiet connection", () => {
     await wait(QUIET_AFTER_MS);
     expect(page.reconnect).not.toHaveBeenCalled();
     await wait(CHECK_EVERY_MS);
+    expect(page.reconnect).toHaveBeenCalledOnce();
+  });
+
+  it("is replaced though the status says not connected, as a page that lost the sync tells the others", async () => {
+    const page = openPage("page");
+    await wait();
+    page.status.connected = false;
+    await wait(QUIET_AFTER_MS + CHECK_EVERY_MS);
     expect(page.reconnect).toHaveBeenCalledOnce();
   });
 
