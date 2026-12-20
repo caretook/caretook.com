@@ -91,6 +91,7 @@ export const profilePages = defineNamespace("profilePages", {
     phoneNeeded: "Enter a phone number.",
     savePhone: "Save number",
     phoneSaved: "Number saved. You can add {{name}} to the list now.",
+    phoneOnItsWay: "Number saved. You can add {{name}} once it reaches this device.",
     newContact: "New contact added, {{position}} of {{total}}.",
     name: "Name",
     relationship: "Relationship",

@@ -4,8 +4,11 @@ import type { ActionResult } from "~/lib/core/api";
 import type { ProfileSaved } from "~/lib/profiles/profileSave";
 
 import { profilePages } from "@caretook/data/i18n";
+import { useMemo } from "react";
 import { Sheet } from "~/components/ui";
+import { memberDetailsQuery } from "~/lib/care-groups/members.sync";
 import { useText } from "~/lib/i18n/useText";
+import { useLiveQuery } from "~/lib/sync";
 import { EmergencyForm } from "../EmergencyForm";
 import { loadEmergencySheet, PHONE_INTENT, saveEmergencySheet, saveMemberPhones } from "../emergencySheet";
 import { shouldRevalidate as sheetRevalidates } from "~/lib/core/revalidate";
@@ -40,11 +43,14 @@ export const shouldRevalidate = (args: ShouldRevalidateFunctionArgs) =>
 export default function EmergencySheet({ loaderData, params }: Route.ComponentProps) {
   const close = useCloseProfileSheet(params.groupId);
   const t = useText(profilePages);
+  // Live: a number saved here that syncs back late still makes its member addable.
+  const query = useMemo(() => memberDetailsQuery(params.groupId), [params.groupId]);
+  const members = useLiveQuery(query.sql, query.params, loaderData.members);
   return (
     <Sheet guardChanges isOpen onOpenChange={(open) => !open && close()} title={t("sections.emergency")}>
       <EmergencyForm
         key={loaderData.userId}
-        members={loaderData.members}
+        members={members}
         outside={loaderData.outside}
         onDone={close}
         onCancel={close}

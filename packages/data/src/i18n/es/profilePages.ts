@@ -94,6 +94,7 @@ export default {
       phoneNeeded: "Escribe un número de teléfono.",
       savePhone: "Guardar el número",
       phoneSaved: "Número guardado. Ya puedes agregar a {{name}} a la lista.",
+      phoneOnItsWay: "Número guardado. Podrás agregar a {{name}} cuando llegue a este dispositivo.",
       newContact: "Se agregó un contacto nuevo, lugar {{position}} de {{total}}.",
       name: "Nombre",
       relationship: "Relación",

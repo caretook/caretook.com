@@ -594,6 +594,40 @@ describe("a member's details for one group", () => {
   });
 });
 
+describe("a first contact save made while its owner joins a group", () => {
+  it("is shown to that group", async () => {
+    const s = await setup();
+    const { id } = s.outsider.user;
+    // Holding their contact details makes both wait, the membership made but not committed.
+    const gate = await getDb().$client.connect();
+    const key = `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`;
+    try {
+      await gate.query("BEGIN");
+      await gate.query(key, [`user_contact:${id}`]);
+      const both = Promise.all([
+        careGroupMemberService.create(system, { groupId: s.groupId, userId: id, role: "caretaker" }),
+        userContactService.update(s.outsider.ctx, { phones: [PHONE], agreed: true }),
+      ]);
+      await vi.waitFor(
+        async () => {
+          const { rowCount } = await getDb().$client.query(
+            `SELECT 1 FROM pg_stat_activity
+             WHERE datname = current_database() AND cardinality(pg_blocking_pids(pid)) > 0`,
+          );
+          expect(rowCount).toBe(2);
+        },
+        { timeout: 10_000, interval: 10 },
+      );
+      await gate.query("ROLLBACK");
+      for (const done of await both) ok<unknown>(done);
+    } finally {
+      await gate.query("ROLLBACK").catch(() => undefined);
+      gate.release();
+    }
+    expect(await s.shareOf(id)).toMatchObject({ phones: [PHONE] });
+  });
+});
+
 describe("the notice that a group detail differs from the account's", () => {
   const start = async () => {
     const s = await setup();
@@ -702,6 +736,31 @@ describe("the notice that a group detail differs from the account's", () => {
     expect(await s.open()).toEqual([]);
     await s.set(s.admin, { phones: [{ label: "Work", number: "555 010 3003" }] });
     expect(await s.open()).toEqual(["phones"]);
+  });
+
+  it("settled on the account, stays closed for a later change of the member's own", async () => {
+    const s = await start();
+    const account = async (phones: ContactPhone[]) =>
+      ok(await userContactService.update(s.caretaker.ctx, { phones }));
+    for (const settled of [[GROUP_PHONE], []]) {
+      await account([PHONE]);
+      await s.set(s.owner, { phones: [{ label: "Work", number: "555 010 3003" }] });
+      await s.set(s.owner, { phones: [GROUP_PHONE] });
+      expect(await s.open()).toEqual(["phones"]);
+      await account(settled);
+      await account([{ label: "New", number: "555 010 4004" }]);
+      expect(await s.open()).toEqual([]);
+    }
+  });
+
+  it("left alone, stays closed when someone else only rewrites the same number", async () => {
+    const s = await start();
+    ok(await userContactService.update(s.caretaker.ctx, { phones: [PHONE] }));
+    await s.set(s.owner, { phones: [GROUP_PHONE] });
+    await s.answer("leave");
+    const digits = GROUP_PHONE.number.replace(/\D/g, "");
+    await s.set(s.admin, { phones: [{ label: "Work", number: digits }] });
+    expect(await s.open()).toEqual([]);
   });
 
   it("writes nothing for an answer to a value that has changed since", async () => {

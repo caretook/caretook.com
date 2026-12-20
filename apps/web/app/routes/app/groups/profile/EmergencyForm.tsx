@@ -85,16 +85,26 @@ export function EmergencyForm({
   const [phoneHandled, setPhoneHandled] = useState<ActionResult | undefined>(undefined);
   const phoneResult = phoneBusy || phoneFetcher.data === phoneHandled ? undefined : phoneFetcher.data;
   const addButton = useRef<HTMLButtonElement>(null);
+  /** A member whose number is saved but not on this device yet: addable once it is. */
+  const [arriving, setArriving] = useState<{ userId: string; name: string } | null>(null);
+  const [arrived, setArrived] = useState(0);
   if (phoneResult?.ok && phoneFor) {
     setPhoneHandled(phoneResult);
     setPhoneFor(null);
-    setToAdd(phoneFor.userId);
-    setAnnouncement(t("emergency.phoneSaved", { name: phoneFor.name }));
+    setArriving(phoneFor);
+    setAnnouncement(t("emergency.phoneOnItsWay", { name: phoneFor.name }));
   }
-  // The fields went with the save: on to the button that adds the member.
+  if (arriving && addable.some((m) => m.userId === arriving.userId)) {
+    setArriving(null);
+    setArrived(arrived + 1);
+    setToAdd(arriving.userId);
+    setAnnouncement(t("emergency.phoneSaved", { name: arriving.name }));
+  }
+  // The fields went with the save: on to the button that adds the member,
+  // unless they're filling in something else by now.
   useEffect(() => {
-    if (phoneHandled?.ok) addButton.current?.focus();
-  }, [phoneHandled]);
+    if (arrived && !document.activeElement?.matches("input, select, textarea")) addButton.current?.focus();
+  }, [arrived]);
   const outsideCount = draft.entries.filter((e) => e.kind === "outside").length;
   const outsideFull = outsideCount >= DETAILS_LIMITS.outsideContacts;
   const total = draft.entries.length;

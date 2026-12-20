@@ -210,6 +210,16 @@ describe("the owner's sheet", () => {
     await expect.poll(emergencyNames).toEqual([SAM.name, `${ME}*`, "Nora Example", RITA.name]);
   });
 
+  test("a number that syncs in while the sheet is open makes its member addable", async () => {
+    const device = await openProfile({ url: sheetUrl("emergency") });
+    await expect.poll(noPhone).toEqual([RITA.id]);
+    device.server.members.find((m) => m.userId === RITA.id)!.phone = "(555) 010-7003";
+    await device.sync(rowsFor(device.server, "owner"));
+    await expect.poll(noPhone).toEqual([]);
+    await userEvent.click(getByCss(`${FORM} [data-add-member]`));
+    await expect.poll(draft).toEqual([ME, SAM.name, "Nora Example", RITA.name]);
+  });
+
   test("a number that can't be saved says so beside the fields, with what was typed and the order kept", async () => {
     await openProfile({
       url: sheetUrl("emergency"),

@@ -86,9 +86,10 @@ const syncShare = async (tx: Tx, membership: CareGroupMember, { account, agreed 
 };
 
 /**
- * Lock every membership of `userId`'s groups before their contact details
- * change: the order a group's own change takes (memberships, then the account's
- * details), so the two wait on each other instead of deadlocking.
+ * Lock every membership of `userId`'s groups, then their contact details,
+ * before those details change: the order a group's own change takes
+ * (memberships, then the account's details), so the two wait on each other
+ * instead of deadlocking.
  */
 export const holdGroupsOf = async (tx: Tx, userId: string) => {
   const memberships = await careGroupMemberModel.listForUser(userId, tx);
@@ -98,13 +99,14 @@ export const holdGroupsOf = async (tx: Tx, userId: string) => {
     memberships.map((m) => m.groupId),
     tx,
   );
-  return isError(held) ? held : null;
+  return isError(held) ? held : userContactModel.lockForUser(userId, tx);
 };
 
 /**
  * Rebuild every share of `userId` (after their contact details change), or
- * only `groupId`'s (after that membership is made or changes). Returns the groups whose emergency list they left, so
- * managers can be told.
+ * only `groupId`'s (after that membership is made or changes), and close each
+ * notice with no difference left. Returns the groups whose emergency list they
+ * left, so managers can be told.
  */
 export const rebuildShares = async (tx: Tx, userId: string, groupId?: string) => {
   const account = await accountOf(userId, tx);
@@ -118,6 +120,8 @@ export const rebuildShares = async (tx: Tx, userId: string, groupId?: string) =>
     const dropped = await syncShare(tx, membership, account);
     if (isError(dropped)) return dropped;
     if (dropped) droppedFrom.push(membership.groupId);
+    const settled = await closeSettledNotices(tx, membership, account);
+    if (settled) return settled;
   }
   return droppedFrom;
 };
@@ -225,11 +229,13 @@ export const updateDetails = (
       const { account } = held;
       const open = await openNotices(tx, membership.id);
       if (isError(open)) return open;
-      const opened = changed.filter(
+      // Someone else's relabelled or reformatted value is no new one: its notice stays as it was.
+      const rewritten = changed.filter((field) => isSelf || contactDiffers(field, after, before));
+      const opened = rewritten.filter(
         (field) => !isSelf && after[field] && account[field] && contactDiffers(field, after, account),
       );
       const noticed = await saveNotices(tx, membership, [
-        ...open.filter((field) => !changed.includes(field)),
+        ...open.filter((field) => !rewritten.includes(field)),
         ...opened,
       ]);
       if (noticed) return noticed;
@@ -258,18 +264,38 @@ export type ContactNotice = {
   account: NonNullable<SharedContact[SharedField]>;
 };
 
+/** Of the `open` details, those where both values exist and differ. */
+const differing = (
+  open: readonly SharedField[],
+  membership: CareGroupMember,
+  account: SharedContact,
+): ContactNotice[] => {
+  const group = groupDetails(membership);
+  return open.flatMap((field): ContactNotice[] => {
+    const [groupValue, accountValue] = [group[field], account[field]];
+    if (!groupValue || !accountValue || !contactDiffers(field, group, account)) return [];
+    return [{ field, group: groupValue, account: accountValue }];
+  });
+};
+
 const noticesOf = async (tx: Tx, membership: CareGroupMember) => {
   const open = await openNotices(tx, membership.id);
   if (isError(open)) return open;
   if (!open.length) return [];
   const held = await accountOf(membership.userId, tx);
   if (isError(held)) return held;
-  const group = groupDetails(membership);
-  return open.flatMap((field): ContactNotice[] => {
-    const [groupValue, accountValue] = [group[field], held.account[field]];
-    if (!groupValue || !accountValue || !contactDiffers(field, group, held.account)) return [];
-    return [{ field, group: groupValue, account: accountValue }];
-  });
+  return differing(open, membership, held.account);
+};
+
+/**
+ * Close the membership's notices the member settled on their account (the
+ * same value there now, or none), so a later change of their own opens none.
+ */
+const closeSettledNotices = async (tx: Tx, membership: CareGroupMember, { account }: Account) => {
+  const open = await openNotices(tx, membership.id);
+  if (isError(open)) return open;
+  const left = differing(open, membership, account).map(({ field }) => field);
+  return left.length === open.length ? null : saveNotices(tx, membership, left);
 };
 
 /** The actor's own membership of the group, its whole list locked; not-found for a non-member. */
