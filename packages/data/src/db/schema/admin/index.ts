@@ -2,6 +2,7 @@ export * from "./accountAdmin";
 export * from "./adminAudit";
 export * from "./appSetting";
 export * from "./appSettings";
+export * from "./databaseCounts";
 export * from "./databaseEnvironment";
 export * from "./staffRules";
 export * from "./jobRun";

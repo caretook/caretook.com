@@ -293,6 +293,7 @@ export const CALL_LIMITS: Record<string, CallEntry> = {
   "admin.problemReports.setStatus": staff,
   "admin.usage.summary": staff,
   "admin.usage.website": staff,
+  "admin.usage.database": staff,
   "admin.push.setup": staff,
   "admin.push.status": staff,
   "admin.push.turnOn": staff,
