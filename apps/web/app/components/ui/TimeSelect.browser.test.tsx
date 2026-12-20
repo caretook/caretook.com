@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { renderInRouter } from "../../../test/device";
 import { currentHourTime } from "~/lib/core/timeOfDay";
+import { applyLanguage } from "~/lib/i18n/language";
 import { TimeSelect } from "./TimeSelect";
 
 // The hour-first picker: a new time is this hour at :00 in the zone it's given,
@@ -11,10 +12,42 @@ import { TimeSelect } from "./TimeSelect";
 const submitted = (form: HTMLFormElement | null) => (form ? new FormData(form).get("time") : undefined);
 const FORM = () => document.querySelector<HTMLFormElement>("form");
 const hour = () => page.getByRole("combobox", { name: "Time hour" });
+const hour0 = async () => {
+  const first = page.getByRole("combobox").first();
+  await expect.element(first).toBeInTheDocument();
+  return first;
+};
 const minute = () => page.getByRole("combobox", { name: "Time minute" });
 const minutes = () => [...minute().element().querySelectorAll("option")].map((o) => o.value);
 
+/** A select's own width: what it takes with room to spare, its longest option whole. */
+const ownWidth = (select: HTMLSelectElement) => {
+  const copy = select.cloneNode(true) as HTMLSelectElement;
+  copy.style.cssText = "position: absolute; width: auto; flex: none; min-width: 0";
+  select.parentElement!.append(copy);
+  const width = copy.getBoundingClientRect().width;
+  copy.remove();
+  return width;
+};
+
 describe("TimeSelect", () => {
+  afterEach(() => applyLanguage("en"));
+
+  test("at the narrowest a form gives it (w-48), Spanish's longest hour, '12 p.m.', shows whole (B-3090)", async () => {
+    await applyLanguage("es");
+    await renderInRouter(
+      <form>
+        <TimeSelect name="time" label="Hora" labelHidden className="w-48" defaultValue="12:00" />
+      </form>,
+    );
+    const select = (await hour0()).element() as HTMLSelectElement;
+    expect(select.selectedOptions[0]?.textContent).toBe("12 p.m.");
+    expect(select.getBoundingClientRect().width).toBeGreaterThanOrEqual(ownWidth(select));
+    // The minute takes only its own room, leaving the rest to the hour.
+    const minuteSelect = select.nextElementSibling as HTMLSelectElement;
+    expect(minuteSelect.getBoundingClientRect().width).toBeCloseTo(ownWidth(minuteSelect), 0);
+  });
+
   test("a new picker shows the current hour at :00 and offers 00, 15, 30 and 45", async () => {
     await renderInRouter(
       <form>
