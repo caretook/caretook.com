@@ -7,7 +7,7 @@
 - **Import through a folder's `index.ts`**, never a file in it or another route's. Keep heavy pieces out of light indexes.
 - **A component lives beside its route** until a second needs it (then a feature folder, `ui/`). Locally writing sheets re-export `lib/core/revalidate`'s `shouldRevalidate`. Form text: `lib/core/form`'s `formString`.
 - `components/members/people` (`EntryPeople`: sheets, a `FormRow` per role, its add on Gave's, Measured's or People's; `PeopleSummary`, `PeopleStack`, `CardPeople`). Gave, Measured replace; removing a lost name asks. `members/claim`: `ClaimControl`. Rows' and cards' people: bottom right (`entry/RowEnd`; a card's: `end`), a lone avatar under the ⋯, counts before avatars.
-- `components/todos/` (`TodoTick`, `useTodoTick`, `LinkedTodos`, `useLinkedTodos`, `TodoTreeMarks`; `TodoRow` (looks `list`, `card`, `easy`, `context`), `TodoTree` (`adding`: per-row quick add), `TodoQuickAdd` (parent, `link` or both), `LinkToBox`).
+- `components/todos/` (`TodoTick`, `useTodoTick`, `LinkedTodos`, `useLinkedTodos`, `TodoTreeMarks`; `TodoRow` (looks `list`, `card`, `easy`, `context`), `TodoTree` (`adding`: Add step in the ⋯), `TodoQuickAdd` (parent, `link` or both), `LinkToBox`).
 
 ## Rules
 
