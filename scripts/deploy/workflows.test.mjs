@@ -970,9 +970,9 @@ describe("the CodeQL workflow (B-3205)", () => {
   const text = read(".github/workflows/codeql.yml");
   const doc = parseYaml(text);
 
-  it("runs on pushes to staging and main, weekly and by hand, never on a pull request", () => {
+  it("runs on pushes to staging, main and candidates, weekly and by hand, never on a pull request", () => {
     expect(Object.keys(doc.on).sort()).toEqual(["push", "schedule", "workflow_dispatch"]);
-    expect(doc.on.push).toEqual({ branches: ["staging", "main"] });
+    expect(doc.on.push).toEqual({ branches: ["staging", "main", "ci/candidate/**"] });
     expect(doc.on.schedule).toEqual([{ cron: "41 7 * * 1" }]);
     // A dropped run could be the one with the Swift change.
     expect(doc).not.toHaveProperty("concurrency");
@@ -982,7 +982,7 @@ describe("the CodeQL workflow (B-3205)", () => {
     expect(secretsIn(text)).toEqual([]);
     expect(doc.permissions).toEqual({ contents: "read" });
     const scan = { contents: "read", "security-events": "write" };
-    expect(doc.jobs.changes.permissions).toBeUndefined();
+    expect(doc.jobs.plan.permissions).toEqual({ contents: "read", "pull-requests": "read" });
     expect(doc.jobs.analyze.permissions).toEqual(scan);
     expect(doc.jobs.swift.permissions).toEqual(scan);
   });
@@ -1011,6 +1011,41 @@ describe("the CodeQL workflow (B-3205)", () => {
     ]);
   });
 
+  it("uploads to the ref the plan job names", () => {
+    for (const job of [doc.jobs.analyze, doc.jobs.swift]) {
+      expect(job.if).toContain("needs.plan.outputs.ref != ''");
+      expect(job.steps.at(-1).with).toMatchObject({
+        ref: "${{ needs.plan.outputs.ref }}",
+        sha: "${{ github.sha }}",
+      });
+    }
+  });
+
+  describe("where the results go", () => {
+    let dir;
+    beforeEach(() => {
+      dir = mkdtempSync(join(tmpdir(), "codeql-ref-"));
+      // A gh that lists the open pull requests into staging as its --jq prints them.
+      writeFileSync(join(dir, "gh"), "#!/bin/sh\necho 'aaa 7'\necho 'bbb 8'\n", { mode: 0o755 });
+    });
+    afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+    it.each([
+      ["refs/heads/staging", "aaa", "refs/heads/staging"],
+      ["refs/heads/ci/candidate/rc-1", "bbb", "refs/pull/8/head"],
+      ["refs/heads/ci/candidate/prd-topic", "ccc", ""],
+    ])("%s at %s: %s", (ref, sha, expected) => {
+      const out = join(dir, "output");
+      const { run } = doc.jobs.plan.steps.find((s) => s.id === "ref");
+      const env = { ...process.env, PATH: `${dir}:${process.env.PATH}`, REF: ref, SHA: sha, REPO: "o/r" };
+      const result = spawnSync("bash", ["-eo", "pipefail", "-c", run], {
+        env: { ...env, GITHUB_OUTPUT: out },
+      });
+      expect(result.status).toBe(0);
+      expect(readFileSync(out, "utf8").trim()).toBe(`ref=${expected}`);
+    });
+  });
+
   describe("on a push", () => {
     let dir;
     const git = (cwd, ...args) =>
@@ -1022,7 +1057,7 @@ describe("the CodeQL workflow (B-3205)", () => {
     beforeEach(() => {
       dir = mkdtempSync(join(tmpdir(), "codeql-"));
       mkdirSync(join(dir, "origin"));
-      git(join(dir, "origin"), "init", "-q");
+      git(join(dir, "origin"), "init", "-q", "-b", "staging");
     });
     afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
@@ -1037,12 +1072,12 @@ describe("the CodeQL workflow (B-3205)", () => {
     };
 
     /** Runs the step on a shallow clone of the origin's tip, as checkout leaves it. */
-    const swiftFor = (event, before) => {
-      git(dir, "clone", "-q", "--depth=1", `file://${join(dir, "origin")}`, "clone");
+    const swiftFor = (event, before, ref = "refs/heads/staging") => {
+      git(dir, "clone", "-q", "--depth=1", "-b", ref.slice(11), `file://${join(dir, "origin")}`, "clone");
       const out = join(dir, "output");
       writeFileSync(out, "");
-      const { run } = doc.jobs.changes.steps.find((s) => s.id === "swift");
-      const env = { ...process.env, EVENT: event, BEFORE: before, GITHUB_OUTPUT: out };
+      const { run } = doc.jobs.plan.steps.find((s) => s.id === "swift");
+      const env = { ...process.env, EVENT: event, REF: ref, BEFORE: before, GITHUB_OUTPUT: out };
       expect(spawnSync("bash", ["-eo", "pipefail", "-c", run], { cwd: join(dir, "clone"), env }).status).toBe(
         0,
       );
@@ -1064,6 +1099,16 @@ describe("the CodeQL workflow (B-3205)", () => {
         expect(swiftFor("push", before)).toBe("swift=true");
       },
     );
+
+    it.each([
+      ["apps/web/app/root.tsx", "swift=false"],
+      ["pnpm-lock.yaml", "swift=true"],
+    ])("compares a candidate, always a new ref, with staging: %s, %s", (path, expected) => {
+      commit("README.md");
+      git(join(dir, "origin"), "checkout", "-q", "-b", "ci/candidate/rc-1");
+      commit(path);
+      expect(swiftFor("push", "0".repeat(40), "refs/heads/ci/candidate/rc-1")).toBe(expected);
+    });
 
     it("scans Swift on a new branch, and on a weekly or manual run", () => {
       commit("README.md");

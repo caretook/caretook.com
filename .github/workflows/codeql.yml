@@ -5,10 +5,16 @@
 # (ops/runbook.md, _CodeQL_).
 #
 # JavaScript/TypeScript, the workflows and Java are read without a build, on every
-# push to staging and main and weekly. Swift needs a macOS build, so a push runs it
-# only when the iOS project, the lockfile or this file changed; the weekly and
-# manual runs always do. No pull request starts it (the repo is public). There is
+# push to staging and main, on each release candidate and weekly. Swift needs a macOS
+# build, so a push runs it only when the iOS project, the lockfile or this file
+# changed (a candidate: from staging); the weekly and manual runs always do. There is
 # no concurrency group: a run it dropped could be the one with the Swift change.
+#
+# No pull request starts it (the repo is public). A candidate is scanned from the
+# `ci/candidate/` ref its CI runs on, and its results go to its open pull request into
+# staging: both its branches are deleted within minutes, often before a scan ends, and
+# GitHub refuses results for a branch that is gone. A `ci/candidate/` push with no such
+# pull request (a topic's own candidate run) isn't scanned.
 #
 # Secrets: none. The job's own token uploads the results.
 name: CodeQL
@@ -18,6 +24,7 @@ on:
     branches:
       - staging
       - main
+      - "ci/candidate/**"
   schedule:
     - cron: "41 7 * * 1"
   workflow_dispatch:
@@ -30,25 +37,48 @@ defaults:
     shell: bash
 
 jobs:
-  changes:
+  plan:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
     outputs:
+      ref: ${{ steps.ref.outputs.ref }}
       swift: ${{ steps.swift.outputs.swift }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - id: ref
+        name: Where the results go
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF: ${{ github.ref }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          # Empty (nothing is scanned) for a ci/candidate/ push that is no open release candidate's.
+          ref="$REF"
+          if [[ "$REF" == refs/heads/ci/candidate/* ]]; then
+            number=$(gh api "repos/$REPO/pulls?base=staging&state=open&per_page=100" \
+              --jq '.[] | "\(.head.sha) \(.number)"' | awk -v sha="$SHA" '$1 == sha && !n { n = $2 } END { print n }')
+            ref="${number:+refs/pull/$number/head}"
+          fi
+          echo "ref=$ref" | tee -a "$GITHUB_OUTPUT"
       - id: swift
         name: Does Swift need a scan
         env:
           EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
           BEFORE: ${{ github.event.before }}
         run: |
-          # Compares the push's two ends. When that can't be done (a new branch), Swift is scanned.
+          # Compares a push's two ends, a candidate with staging. When that can't be done, Swift is scanned.
+          base="$BEFORE"
+          if [[ "$REF" == refs/heads/ci/candidate/* ]]; then base=refs/heads/staging; fi
           swift=true
-          if [ "$EVENT" = "push" ] && git fetch --quiet --depth=1 origin "$BEFORE"; then
-            if git diff --quiet "$BEFORE" HEAD -- apps/web/ios pnpm-lock.yaml .github/workflows/codeql.yml; then
+          if [ "$EVENT" = "push" ] && git fetch --quiet --depth=1 origin "$base"; then
+            if git diff --quiet FETCH_HEAD HEAD -- apps/web/ios pnpm-lock.yaml .github/workflows/codeql.yml; then
               swift=false
             fi
           fi
@@ -56,6 +86,9 @@ jobs:
 
   analyze:
     name: Analyze (${{ matrix.language }})
+    needs:
+      - plan
+    if: ${{ needs.plan.outputs.ref != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -79,12 +112,14 @@ jobs:
       - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           category: "/language:${{ matrix.language }}"
+          ref: ${{ needs.plan.outputs.ref }}
+          sha: ${{ github.sha }}
 
   swift:
     name: Analyze (swift)
     needs:
-      - changes
-    if: ${{ needs.changes.outputs.swift == 'true' }}
+      - plan
+    if: ${{ needs.plan.outputs.ref != '' && needs.plan.outputs.swift == 'true' }}
     runs-on: macos-26
     timeout-minutes: 45
     permissions:
@@ -124,3 +159,5 @@ jobs:
       - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           category: "/language:swift"
+          ref: ${{ needs.plan.outputs.ref }}
+          sha: ${{ github.sha }}
