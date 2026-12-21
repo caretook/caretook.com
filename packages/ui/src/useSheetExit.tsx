@@ -24,7 +24,7 @@ import { isSamePage } from "./samePage";
 type Phase = "open" | "exiting" | "gone";
 
 /** A sheet still here this long after its exit, with no navigation under way, comes back. */
-const STILL_HERE_MS = 300;
+export const STILL_HERE_MS = 300;
 
 let openSheets: readonly string[] = [];
 const listeners = new Set<() => void>();
@@ -47,7 +47,7 @@ const changedUnder = (id: string) =>
 const animates = () => window.matchMedia("(prefers-reduced-motion: no-preference)").matches;
 
 /** The longest transition computed on the panel or the overlay around it (the one that fades), in ms. */
-function exitMs(panel: Element | null) {
+export function exitMs(panel: Element | null) {
   if (!panel) return 0;
   const overlay = panel.closest('[data-sheet="overlay"]');
   const durations = [panel, overlay].flatMap((el) =>
@@ -103,6 +103,14 @@ export function useSheetExit({
   const afterClose = useRef(false);
   /** The exit has ended and told the caller to close: the sheet is on its way out. */
   const closeSent = useRef(false);
+  /**
+   * How many of the caller's `onOpenChange(false)` calls are running. A caller
+   * whose close is a plain `navigate(url)` (a PUSH, checked by the router before
+   * `navigate` returns) would otherwise be held as if it were a link the person
+   * tapped: it would replace the link held before it, or wait out
+   * `STILL_HERE_MS`. A count, so a close inside a close still counts.
+   */
+  const ownCloses = useRef(0);
   const setPhase = useCallback((next: Phase) => {
     if (next === "open") {
       discarded.current = false;
@@ -159,15 +167,24 @@ export function useSheetExit({
       const blocker =
         held.current ?? [...(router?.state.blockers.values() ?? [])].find((b) => b.state === "blocked");
       held.current = null;
+      /** The caller's close, never held itself (`ownCloses`). */
+      const close = () => {
+        ownCloses.current++;
+        try {
+          latest.current.onOpenChange(false);
+        } finally {
+          ownCloses.current--;
+        }
+      };
       if (blocker?.state === "blocked" && closeAsked.current && heldAction.current === NavigationType.Push) {
         // Kept blocked through the close's own navigation (`NavigationHold`) and let go as the sheet leaves.
         afterClose.current = true;
         closeSent.current = true;
-        if (latest.current.isOpen) latest.current.onOpenChange(false);
+        if (latest.current.isOpen) close();
       } else if (blocker?.state === "blocked") blocker.proceed();
       else if (latest.current.isOpen) {
         closeSent.current = true;
-        latest.current.onOpenChange(false);
+        close();
       }
     }, exitMs(panelRef.current));
     return () => clearTimeout(timer);
@@ -202,6 +219,8 @@ export function useSheetExit({
   );
   const shouldHold = useCallback<BlockerFunction>(
     ({ currentLocation, nextLocation, historyAction }) => {
+      // The caller's own close is never held (`ownCloses`).
+      if (ownCloses.current > 0) return false;
       // A link tapped after the exit, while the caller's close is still under way, waits for it too.
       const closing =
         phaseRef.current === "gone" && closeSent.current && historyAction === NavigationType.Push;

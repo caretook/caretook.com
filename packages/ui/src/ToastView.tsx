@@ -127,6 +127,8 @@ function leaveToast(toast: Element) {
         )
       : undefined;
   if (next) next.focus({ preventScroll: true });
+  // Over a sheet, focus stays in it (on its dialog), so Escape and Tab still reach the sheet.
+  else if (sheet) sheet.querySelector<HTMLElement>('[role="dialog"]')?.focus({ preventScroll: true });
   else at.blur();
 }
 

@@ -142,3 +142,9 @@ export {
   UNDO_TOAST_TIMEOUT,
 } from "./toastQueue";
 export type { ToastAction, ToastOptions } from "./toastQueue";
+// A list's URL with one choice changed, the loading look, and the few data types the kit's looks draw on.
+export { withParam } from "./withParam";
+export { LoadingMark } from "./LoadingMark";
+export type { LoadingMarkProps } from "./LoadingMark";
+export { AVATAR_COLORS, AVATAR_ICONS, highlightParts, TAG_COLORS } from "./kitTypes";
+export type { AvatarColor, AvatarIcon, HighlightRange, TagColor } from "./kitTypes";

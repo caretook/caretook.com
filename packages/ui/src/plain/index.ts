@@ -62,3 +62,7 @@ export { CheckField } from "../CheckField";
 export type { CheckFieldProps } from "../CheckField";
 export { ToggleField } from "../ToggleField";
 export { ConfirmDialog } from "../ConfirmDialog";
+// A list's URL with one choice changed, and the loading look (a start-up screen's too).
+export { withParam } from "../withParam";
+export { LoadingMark } from "../LoadingMark";
+export type { LoadingMarkProps } from "../LoadingMark";
