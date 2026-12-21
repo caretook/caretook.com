@@ -128,8 +128,18 @@ const WAYS = [
 ] as const;
 
 describe.each(WAYS)("$way", ({ way, act }) => {
-  test("a changed form asks; Keep editing keeps the values, Discard closes", async () => {
-    const { location } = await openSheet();
+  // Close and a tap outside on an unchanged sheet: sheetExit.browser.test.tsx.
+  const unchangedToo = way === "Escape" || way === "Back";
+  test(`${unchangedToo ? "an unchanged form closes without asking; " : ""}a changed form asks; Keep editing keeps the values, Discard closes`, async () => {
+    const { location, screen } = await openSheet();
+    if (unchangedToo) {
+      await act();
+      await expect.poll(location).toBe("/");
+      await expect.poll(overlay).toBeNull();
+      await userEvent.click(screen.getByRole("link", { name: "Open the sheet" }));
+      await expect.element(page.getByRole("dialog", { name: "Edit" })).toBeVisible();
+      await expect.poll(() => getComputedStyle(overlay()!).opacity).toBe("1");
+    }
     await userEvent.fill(nameField(), "Changed");
     await act();
     await expect.poll(asked).toBe(true);
@@ -146,37 +156,6 @@ describe.each(WAYS)("$way", ({ way, act }) => {
     await discard();
     await expect.poll(location).toBe("/");
     await expect.poll(overlay).toBeNull();
-  });
-
-  // Close and a tap outside on an unchanged sheet: sheetExit.browser.test.tsx.
-  if (way !== "Escape" && way !== "Back") return;
-
-  test("an unchanged form closes without asking", async () => {
-    const { location } = await openSheet();
-    await act();
-    await expect.poll(location).toBe("/");
-    await expect.poll(overlay).toBeNull();
-  });
-});
-
-describe("what counts as a change", () => {
-  test("typing a value back to its start is no change; a value a sync put there before the first touch is no change", async () => {
-    const { location, screen } = await openSheet();
-    await userEvent.fill(nameField(), "Changed");
-    await userEvent.fill(nameField(), "Fictional name");
-    await userEvent.keyboard("{Escape}");
-    await expect.poll(location).toBe("/");
-    await expect.poll(overlay).toBeNull();
-
-    await userEvent.click(screen.getByRole("link", { name: "Open the sheet" }));
-    await expect.element(page.getByRole("dialog", { name: "Edit" })).toBeVisible();
-    await expect.poll(() => getComputedStyle(overlay()!).opacity).toBe("1");
-    document.querySelector<HTMLElement>("[data-sync]")?.click();
-    await expect
-      .poll(() => panel()?.querySelector<HTMLInputElement>("[name=synced]")?.value)
-      .toBe("From another device");
-    await userEvent.keyboard("{Escape}");
-    await expect.poll(location).toBe("/");
   });
 });
 
@@ -264,14 +243,30 @@ describe("a date field that remounts (B-3010)", () => {
   });
 });
 
-describe("leaving on purpose", () => {
-  test("saving a changed form closes without asking; so does a confirmed delete, a choice that saves and the form's own Cancel", async () => {
+describe("what counts as a change, and leaving on purpose", () => {
+  test("typing a value back to its start is no change; a value a sync put there before the first touch is no change; saving a changed form closes without asking; so does a confirmed delete, a choice that saves and the form's own Cancel", async () => {
     const { location, screen } = await openSheet();
     const reopen = async () => {
       await userEvent.click(screen.getByRole("link", { name: "Open the sheet" }));
       await expect.element(page.getByRole("dialog", { name: "Edit" })).toBeVisible();
       await expect.poll(() => getComputedStyle(overlay()!).opacity).toBe("1");
     };
+    await userEvent.fill(nameField(), "Changed");
+    await userEvent.fill(nameField(), "Fictional name");
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(location).toBe("/");
+    await expect.poll(overlay).toBeNull();
+
+    await reopen();
+    document.querySelector<HTMLElement>("[data-sync]")?.click();
+    await expect
+      .poll(() => panel()?.querySelector<HTMLInputElement>("[name=synced]")?.value)
+      .toBe("From another device");
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(location).toBe("/");
+    await expect.poll(overlay).toBeNull();
+
+    await reopen();
     await userEvent.fill(nameField(), "Changed");
     await userEvent.click(page.getByRole("button", { name: "Save" }));
     await expect.poll(location).toBe("/");

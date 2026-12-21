@@ -288,15 +288,19 @@ test("with reduced motion a dismissal closes in the next frame, with no transiti
 });
 
 describe("closed by navigating", () => {
-  const openRouteSheet = async (onChange?: (open: boolean) => void) => {
-    const view = await renderInRouter(<RouteHarness onChange={onChange} />);
-    await userEvent.click(view.screen.getByRole("link", { name: "Open the sheet" }));
+  /** Opens the route sheet from the page's link: a second call opens it again on the same mount. */
+  const showRouteSheet = async () => {
+    await userEvent.click(page.getByRole("link", { name: "Open the sheet" }));
     await expect.element(page.getByRole("dialog", { name: "Route sheet" })).toBeVisible();
     await expect.poll(() => getComputedStyle(overlay()!).opacity).toBe("1");
+  };
+  const openRouteSheet = async (onChange?: (open: boolean) => void) => {
+    const view = await renderInRouter(<RouteHarness onChange={onChange} />);
+    await showRouteSheet();
     return view;
   };
 
-  test("a search-only change isn't held, and the sheet stays open; a link that leaves is held for the exit, then lands; the caller isn't called", async () => {
+  test("a search-only change isn't held, and the sheet stays open; a link that leaves is held for the exit, then lands; the caller isn't called; Back is held for the exit, then lands; Escape, then Back during the exit: Back wins, the sheet is gone, the caller isn't called", async () => {
     const onChange = vi.fn();
     const { location } = await openRouteSheet(onChange);
     // A search-only change isn't held, and the sheet stays open.
@@ -309,21 +313,17 @@ describe("closed by navigating", () => {
     await expect.poll(location).toBe("/");
     await expect.poll(() => exit.removedAt).toBeDefined();
     expect((exit.removedAt ?? NaN) - (exit.exitAt ?? NaN)).toBeGreaterThanOrEqual(MOTION_MS - 20);
-    expect(onChange).not.toHaveBeenCalled();
-  });
 
-  test("Back is held for the exit, then lands", async () => {
-    const { location } = await openRouteSheet();
-    const exit = watchExit();
+    // Back is held for the exit, then lands.
+    await showRouteSheet();
+    const back = watchExit();
     await userEvent.click(page.getByRole("button", { name: "Back" }));
     await expect.poll(location).toBe("/");
-    await expect.poll(() => exit.removedAt).toBeDefined();
-    expect((exit.removedAt ?? NaN) - (exit.exitAt ?? NaN)).toBeGreaterThanOrEqual(MOTION_MS - 20);
-  });
+    await expect.poll(() => back.removedAt).toBeDefined();
+    expect((back.removedAt ?? NaN) - (back.exitAt ?? NaN)).toBeGreaterThanOrEqual(MOTION_MS - 20);
 
-  test("Escape, then Back during the exit: Back wins, the sheet is gone, the caller isn't called", async () => {
-    const onChange = vi.fn();
-    const { location } = await openRouteSheet(onChange);
+    // Escape, then Back during the exit: Back wins.
+    await showRouteSheet();
     await userEvent.keyboard("{Escape}");
     await expect.poll(() => overlay()?.hasAttribute("data-closing")).toBe(true);
     pressBack();
@@ -332,7 +332,7 @@ describe("closed by navigating", () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 
-  test("with reduced motion a navigation isn't held", async () => {
+  test("with reduced motion a navigation isn't held; Back completes in the next frame", async () => {
     await reduceMotion();
     const { location } = await openRouteSheet();
     expect(longest(await found(() => overlay()))).toBe(0);
@@ -340,11 +340,8 @@ describe("closed by navigating", () => {
     await expect.poll(location).toBe("/");
     await nextFrame();
     expect(overlay()).toBeNull();
-  });
 
-  test("with reduced motion Back completes in the next frame", async () => {
-    await reduceMotion();
-    const { location } = await openRouteSheet();
+    await showRouteSheet();
     expect(longest(await found(() => overlay()))).toBe(0);
     const exit = watchExit();
     pressBack();

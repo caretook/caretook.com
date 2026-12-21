@@ -138,22 +138,35 @@ afterEach(() => {
 });
 
 describe("shows", () => {
-  test("for the browser's prompt, with Install and Never; it goes once the app is installed, without counting as dismissed", async () => {
+  test("for the browser's prompt, with Install and Never; Install calls the prompt, isn't a dismissal, and keeps it away while the prompt is unanswered; a new prompt shows it; it goes once the app is installed, without counting as dismissed", async () => {
     device(ANDROID);
-    offerPrompt();
-    await open();
+    const { prompt } = offerPrompt();
+    const opened = await open();
     await expect.element(tip("prompt")).toBeVisible();
     await expect.element(button("install")).toBeVisible();
     await expect.element(button("never")).toBeVisible();
+    await userEvent.click(button("install"));
+    expect(prompt).toHaveBeenCalledOnce();
+    await expect.element(tip()).not.toBeInTheDocument();
+    expect(localStorage.getItem(DISMISSED)).toBeNull();
+    await go("setup");
+    await expect.poll(opened.location).toBe(SETUP);
+    await go("timeline");
+    await expect.poll(opened.location).toBe(TIMELINE);
+    await opened.settle();
+    expect(tips()).toEqual([]);
+    // A new prompt, not asked yet, shows it: only the unanswered one kept it away.
+    offerPrompt();
+    await expect.element(tip("prompt")).toBeVisible();
     // Once the app is installed it goes, without counting as dismissed.
     window.dispatchEvent(new Event("appinstalled"));
     await expect.element(tip()).not.toBeInTheDocument();
     expect(localStorage.getItem(DISMISSED)).toBeNull();
   });
 
-  test("for iOS, one line with Show me how and Never, and no Install", async () => {
+  test("for iOS, one line with Show me how and Never, and no Install; Show me how opens the steps in a sheet and counts as seen: closed, it stays away, on a remount too", async () => {
     device(IPHONE);
-    await open();
+    const first = await open();
     await expect.element(tip("ios")).toBeVisible();
     await expect
       .element(tip("ios").getByText(textOf(frame)("install.prompt"), { exact: true }))
@@ -161,6 +174,21 @@ describe("shows", () => {
     await expect.element(button("how")).toBeVisible();
     await expect.element(button("never")).toBeVisible();
     expect(button("install").elements()).toEqual([]);
+
+    await userEvent.click(button("how"));
+    const sheet = page.getByRole("dialog", { name: textOf(setup)("install.title") });
+    await expect.element(sheet).toBeVisible();
+    await expect.element(sheet.getByRole("listitem").first()).toBeVisible();
+    await expect.element(tip()).not.toBeInTheDocument();
+    expect(localStorage.getItem(DISMISSED)).not.toBeNull();
+    expect(pending()).toBeNull();
+    await userEvent.keyboard("{Escape}");
+    await expect.element(sheet).not.toBeInTheDocument();
+    await first.settle();
+    expect(tips()).toEqual([]);
+    await first.screen.unmount();
+    await open();
+    expect(tips()).toEqual([]);
   });
 
   test("on Android with no prompt, Chrome's steps, then the prompt once offered", async () => {
@@ -279,25 +307,6 @@ describe("doesn't show", () => {
 });
 
 describe("its buttons", () => {
-  test("Install calls the prompt, isn't a dismissal, and keeps it away while the prompt is unanswered", async () => {
-    device(ANDROID);
-    const { prompt } = offerPrompt();
-    const opened = await open();
-    await userEvent.click(button("install"));
-    expect(prompt).toHaveBeenCalledOnce();
-    await expect.element(tip()).not.toBeInTheDocument();
-    expect(localStorage.getItem(DISMISSED)).toBeNull();
-    await go("setup");
-    await expect.poll(opened.location).toBe(SETUP);
-    await go("timeline");
-    await expect.poll(opened.location).toBe(TIMELINE);
-    await opened.settle();
-    expect(tips()).toEqual([]);
-    // A new prompt, not asked yet, shows it: only the unanswered one kept it away.
-    offerPrompt();
-    await expect.element(tip("prompt")).toBeVisible();
-  });
-
   test("refusing the prompt Install opened counts as the x: no steps come after it", async () => {
     device(ANDROID_CHROME);
     const { answer } = offerPrompt();
@@ -324,25 +333,6 @@ describe("its buttons", () => {
     answer("accepted");
     await expect.poll(currentInstallWay).toBeNull();
     expect(localStorage.getItem(DISMISSED)).toBeNull();
-  });
-
-  test("Show me how opens the steps in a sheet and counts as seen: closed, it stays away, on a remount too", async () => {
-    device(IPHONE);
-    const first = await open();
-    await userEvent.click(button("how"));
-    const sheet = page.getByRole("dialog", { name: textOf(setup)("install.title") });
-    await expect.element(sheet).toBeVisible();
-    await expect.element(sheet.getByRole("listitem").first()).toBeVisible();
-    await expect.element(tip()).not.toBeInTheDocument();
-    expect(localStorage.getItem(DISMISSED)).not.toBeNull();
-    expect(pending()).toBeNull();
-    await userEvent.keyboard("{Escape}");
-    await expect.element(sheet).not.toBeInTheDocument();
-    await first.settle();
-    expect(tips()).toEqual([]);
-    await first.screen.unmount();
-    await open();
-    expect(tips()).toEqual([]);
   });
 
   test.each(["no-preference", "reduce"])(
