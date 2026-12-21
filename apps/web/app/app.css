@@ -107,19 +107,21 @@
 
 /* The phone tab bar (TabBar, under the /app outlet on group routes): a
    --tab-bar-bar (48px: its 2px padding leaves 44px touch targets) bar
-   floating --tab-bar-bottom above the screen's bottom edge: just
-   above the home indicator where there's a bottom safe area
-   (--tab-bar-inset, the safe area itself; the safe area already clears
-   the indicator, so a gap on top of it floated the bar too high in the
-   installed iOS app), else 0.5rem (both 4px lower than before B-2878, on the
-   user's word). In its centre gap (--tab-bar-jot-gap)
+   floating --tab-bar-bottom above the screen's bottom edge: the bottom
+   safe area (--tab-bar-inset) less --tab-bar-drop, at least 0.5rem. On iOS
+   the drop is 13px, so the bar sits 21px up on an iPhone with a home
+   indicator (a 34px inset), as other apps' bars do: the indicator's top is
+   only about 13px up, and the whole inset floated the bar too high (B-3188,
+   on the user's word). Elsewhere it is 0: Android's inset is its system
+   buttons or gesture handle, and the app draws edge to edge, so a drop would
+   put the bar over them. In its centre gap (--tab-bar-jot-gap)
    the Jot circle (--tab-bar-jot, 60px; 68px until B-2878) rises --tab-bar-jot-rise
    (9.6px: raised, not centred on the bar, on the user's word) above its top
    edge and runs about 2px past its bottom. Its height is the bar plus
    that rise, that offset below and --tab-bar-gap above: its spacer reserves
    this much at the end of the page, and anything else fixed to the bottom of
    a group screen (the toast region, below) offsets itself by it. Tests
-   simulate an inset by setting --tab-bar-inset. Its surface is light
+   simulate an inset by setting --tab-bar-inset (and --tab-bar-drop). Its surface is light
    `base-100` in light, a step off the `base-200` page under its shadow, with
    `base-content` icons (it was near-black `neutral`, B-817); dark's
    `base-100` and `neutral` sit too close to the dark page, so there it is
@@ -144,7 +146,8 @@
 :root {
   --tab-bar-gap: 0.75rem;
   --tab-bar-inset: env(safe-area-inset-bottom, 0px);
-  --tab-bar-bottom: max(0.5rem, var(--tab-bar-inset));
+  --tab-bar-drop: 0px;
+  --tab-bar-bottom: max(0.5rem, calc(var(--tab-bar-inset) - var(--tab-bar-drop)));
   --tab-bar-bar: 3rem;
   --tab-bar-jot: 3.75rem;
   --tab-bar-jot-rise: 0.6rem;
@@ -160,6 +163,12 @@
   --jot-disc: var(--color-primary);
   --jot-ink: var(--color-primary-content);
   --jot-rim: light-dark(rgb(255 255 255 / 0.9), rgb(255 255 255 / 0.3));
+}
+/* iOS only (Safari, the home-screen app, the store app's WebView): no other engine knows this property. */
+@supports (-webkit-touch-callout: none) {
+  :root {
+    --tab-bar-drop: 0.8125rem;
+  }
 }
 @utility jot-glow {
   box-shadow: 0 0 0 1.5px var(--jot-rim);
