@@ -1,5 +1,6 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
+import { nativePlatform } from "../native/platform";
 
 // Whether the quick entry sheet is open, and whether the frame offers it:
 // module state, like the toast queue, so the opener (the /app frame's header
@@ -62,6 +63,18 @@ export const holdQuickEntryField = (get: () => HTMLElement | null) => {
 };
 
 /**
+ * Run `focus` once the sheet may take it: at once, but in the iPhone app after
+ * the sheet has been drawn. Focusing the field there brings up the keyboard,
+ * which holds the page for about 300 ms, so focused first the tap showed
+ * nothing until then. Whoever focuses the opening sheet's field goes through it.
+ */
+export const afterSheetPaints = (focus: () => void) => {
+  if (nativePlatform() !== "ios") focus();
+  // The frame that draws the sheet, then the first task after it.
+  else requestAnimationFrame(() => setTimeout(focus));
+};
+
+/**
  * Open the quick entry sheet (on a group page; elsewhere nothing shows it)
  * with its field focused, the one way every opener opens it (Jot, Add an
  * entry, the keys). iOS raises the keyboard only for a `focus()` inside the
@@ -70,12 +83,21 @@ export const holdQuickEntryField = (get: () => HTMLElement | null) => {
  * before `flushSync` returns) and the field takes focus right after, still in
  * the handler. Chosen over focusing a hidden stand-in field and moving focus
  * once the sheet mounts: the field is there synchronously, so there's
- * nothing to hand over. Called again while open, it brings focus back to the
- * field (Cmd/Ctrl+K in the sheet).
+ * nothing to hand over. The iPhone app alone shows the sheet first
+ * (`afterSheetPaints`): Capacitor turns off its web view's rule about the
+ * tap's handler (`setKeyboardShouldRequireUserInteraction(false)` in its
+ * CAPBridgeViewController), so the keyboard comes up from a later focus too.
+ * Called again while open, it brings focus back to the field at once
+ * (Cmd/Ctrl+K in the sheet, a second tap).
  */
 export const openQuickEntry = () => {
+  const again = open;
   flushSync(() => setOpen(true));
-  field?.()?.focus();
+  const focus = () => {
+    if (open) field?.()?.focus();
+  };
+  if (again) focus();
+  else afterSheetPaints(focus);
 };
 /** Close the quick entry sheet. */
 export const closeQuickEntry = () => setOpen(false);
