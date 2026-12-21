@@ -3,5 +3,6 @@
 
 export * from "./contrast";
 export * from "./found";
+export * from "./motion";
 export { renderInRouter } from "./render";
 export type { RenderOptions } from "./render";
