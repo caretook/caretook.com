@@ -92,10 +92,11 @@ export const usersAdmin = {
           /** The emailed link and code work for every account. */
           emailed: true,
           twoFactor: account.twoFactorEnabled,
+          // The lasting date (B-3124), or a newer live session's.
           lastSignInAt: res.sessions.reduce<string | null>((latest, s) => {
             const at = s.createdAt.toISOString();
             return !latest || at > latest ? at : latest;
-          }, null),
+          }, optionalIso(account.lastSignInAt)),
         },
         sessions: res.sessions.map((s) => ({
           id: s.id,

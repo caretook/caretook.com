@@ -93,6 +93,8 @@ export const summary = async (
     .from(sessionSchema)
     .groupBy(sessionSchema.userId)
     .as("last_sign_in");
+  // The lasting date (B-3124: signing out and the sweep delete sessions), or a newer session's.
+  const lastSignInAt = sql<string | Date | null>`greatest(${userSchema.lastSignInAt}, ${lastSignIn.at})`;
 
   const res = await dbMayFail(
     () =>
@@ -132,11 +134,11 @@ export const summary = async (
             name: userSchema.name,
             email: userSchema.email,
             createdAt: userSchema.createdAt,
-            lastSignInAt: lastSignIn.at,
+            lastSignInAt: lastSignInAt,
           })
           .from(userSchema)
           .leftJoin(lastSignIn, eq(lastSignIn.userId, userSchema.id))
-          .orderBy(sql`${lastSignIn.at} desc nulls last`, desc(userSchema.createdAt), userSchema.id)
+          .orderBy(sql`${lastSignInAt} desc nulls last`, desc(userSchema.createdAt), userSchema.id)
           .limit(DATABASE_COUNT_ACCOUNTS_MAX),
       ]),
     "databaseCountService:summary",

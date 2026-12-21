@@ -50,6 +50,8 @@ export const AUTH_PERMISSIONS = {
         groupLimit: SYSTEM_ONLY,
         // Two-factor is turned on and off through Better Auth, as the system.
         twoFactorEnabled: SYSTEM_ONLY,
+        // Set as a session is made (auth's session hook), as the system.
+        lastSignInAt: SYSTEM_ONLY,
       },
     },
     // Members can delete their own account (a consumer-health-data requirement).

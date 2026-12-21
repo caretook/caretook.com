@@ -81,6 +81,9 @@ const appRoutes = [
 const webRoutes = [
   ...marketingRoutes,
   route("api/auth/*", "routes/api/auth.ts"),
+  // The sign-in email's link: a button, so a link preview can't use it up (B-3109).
+  // Web only, as emailed links open the site and the endpoint it goes on to is here.
+  route("sign-in-link", "routes/account/sign-in-link/route.tsx"),
   route("rpc/*", "routes/rpc.ts"),
   route("api/v1/*", "routes/apps/v1/route.ts"),
   ...notificationRoutes,

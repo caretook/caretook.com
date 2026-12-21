@@ -28,6 +28,7 @@ import {
 import { setBackgroundRunner, sharedMemorySender } from "@caretook/notifications";
 import { createGroup, createUser, ok, system } from "../../data/test/fixtures";
 import { createAuth, createAuthLimits, getAuth, getAuthUser, signUpWithTicket } from ".";
+import { recordSignIn } from "./lastSignIn";
 
 // Each test makes its own user and group, so tests never depend on each other.
 
@@ -148,6 +149,44 @@ describe("signing in", () => {
     // browser drops them) sign no one in, cookie cache or not (B-339).
     expect(await getAuthUser(headers, { live: true })).toBeNull();
     expect(await getAuthUser(headers)).toBeNull();
+  });
+
+  // B-3124: "last sign-in" outlasts signing out, which deletes the session.
+  it("records the account's last sign-in, which signing out leaves", async () => {
+    const login = await createLogin();
+    const account = async () =>
+      (
+        await getDb()
+          .select({ lastSignInAt: userSchema.lastSignInAt, updatedAt: userSchema.updatedAt })
+          .from(userSchema)
+          .where(eq(userSchema.id, login.user.id))
+      )[0];
+    const before = await account();
+    expect(before?.lastSignInAt).toBeNull();
+    const headers = cookieHeaders(await signIn(login.email));
+    const [session] = await getDb()
+      .select({ createdAt: sessionSchema.createdAt })
+      .from(sessionSchema)
+      .where(eq(sessionSchema.userId, login.user.id));
+    const signedIn = await account();
+    expect(new Date(signedIn?.lastSignInAt ?? 0).getTime()).toBe(session?.createdAt.getTime());
+    // Nothing about the profile changed.
+    expect(signedIn?.updatedAt).toBe(before?.updatedAt);
+
+    await getAuth().api.signOut({ headers });
+    expect(await account()).toEqual(signedIn);
+  });
+
+  it("keeps the later sign-in when an earlier one is recorded last", async () => {
+    const login = await createLogin();
+    const later = new Date("2042-05-10T12:00:00.000Z");
+    await recordSignIn(login.user.id, later);
+    await recordSignIn(login.user.id, new Date("2042-05-10T11:59:59.000Z"));
+    const [row] = await getDb()
+      .select({ lastSignInAt: userSchema.lastSignInAt })
+      .from(userSchema)
+      .where(eq(userSchema.id, login.user.id));
+    expect(new Date(row?.lastSignInAt ?? 0).getTime()).toBe(later.getTime());
   });
 });
 
@@ -312,8 +351,9 @@ describe("the sign-in email (link and code)", () => {
     const mail = await lastMail(login.email, "signInEmail");
     expect((await mailTo(login.email)).map((m) => m.name)).toEqual(["signInEmail"]);
     expect(codeIn(mail.text)).toMatch(/^\d{6}$/);
-    const link = linkIn(mail.text, "/api/auth/magic-link/verify");
-    expect(link.searchParams.get("callbackURL")).toBe("/app");
+    const link = linkIn(mail.text, "/sign-in-link");
+    // The app's page, whose button goes on to the endpoint (B-3109).
+    expect(link.searchParams.get("next")).toBe("/app");
     const token = link.searchParams.get("token") ?? "";
     const verified = await api().magicLinkVerify({
       query: { token },
