@@ -6,7 +6,7 @@ import { currentDevice, startPushOnDevice } from "~/lib/admin/pushDevice";
 import { rpc } from "~/lib/core/rpc";
 import { isNativeApp } from "~/lib/native/platform";
 import { markPush, pushMarked } from "~/lib/native/pushMark";
-import { nativePushDevice, nativePushPermission, startNativePush } from "~/lib/native/push";
+import { nativePushDevice, nativePushPermission, pushTokenSettled, startNativePush } from "~/lib/native/push";
 
 // Event reminders pushed to the device in hand: the phone (Apple's or
 // Google's token) in the app, the browser (a web push subscription) on the
@@ -45,6 +45,8 @@ const look = async (): Promise<Look> => {
     const device = await nativePushDevice();
     // A token that can't be read just now leaves reminders as they were.
     if (!device) return { state: pushMarked() ? "on" : "off", publicKey: null };
+    // Reading the token may have started its save: ask once that is done.
+    await pushTokenSettled();
     const { on } = await rpc.push.device.status(pushDeviceKeyOf(device));
     markPush(on);
     return { state: on ? "on" : "off", publicKey: null, device };
@@ -127,9 +129,13 @@ export function useReminderPush() {
           : await currentDevice().then((found) => found && webDevice(found)));
       // The server still sends to a device we can't name: it stays on, and the person can try again.
       if (!held) return setProblem("notSaved");
-      // First, so a token arriving meanwhile isn't registered again (keepPushToken).
+      // The mark first, so no token is saved from here on; then one already
+      // on its way (`keepPushToken`), which must not turn reminders back on.
       if (isNativeApp()) markPush(false);
+      const last = isNativeApp() ? await pushTokenSettled() : null;
       await rpc.push.device.turnOff(pushDeviceKeyOf(held));
+      if (last && last.kind !== "web" && held.kind !== "web" && last.token !== held.token)
+        await rpc.push.device.turnOff(pushDeviceKeyOf(last));
       setState("off");
     } catch {
       if (isNativeApp()) markPush(true);

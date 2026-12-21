@@ -104,6 +104,16 @@ export async function startNativePush(): Promise<NativePushStart> {
 /** The app path a tapped push opens, or null: only /app and under it. */
 export const pushTapPath = (data: unknown): string | null => pushPathIn(data, isAppPath);
 
+/** The token save under way (`keepPushToken`): resolves, never rejects, with the last device saved, or null. */
+let tokenSave: Promise<PushDeviceInput | null> = Promise.resolve(null);
+
+/**
+ * Wait out a token save already sent, so what is asked or changed next comes
+ * after it on the server; resolves with the device it last saved (its token
+ * may be newer than the one the caller holds), or null.
+ */
+export const pushTokenSettled = () => tokenSave;
+
 /**
  * Keep the server's copy of this phone's token right while reminders are on
  * (in the app only): Apple and Google change it now and then, and the old one
@@ -116,22 +126,34 @@ export function keepPushToken(save: (device: PushDeviceInput) => Promise<unknown
   let saved: string | null = null;
   let removed = false;
   let handle: { remove(): Promise<void> } | undefined;
-  const keep = async (token: string) => {
+  const keep = (token: string) => {
     if (removed || !pushMarked() || token === saved) return;
     saved = token;
-    try {
-      await save(deviceOf(token));
-    } catch (e) {
-      saved = null;
-      console.error("Couldn't save this phone's push token", errorName(e));
-    }
+    const device = deviceOf(token);
+    const before = tokenSave;
+    tokenSave = before.then(async (last) => {
+      // Turned off, or signed out, while an earlier save was under way.
+      if (!pushMarked()) {
+        saved = null;
+        return last;
+      }
+      try {
+        await save(device);
+        return device;
+      } catch (e) {
+        saved = null;
+        console.error("Couldn't save this phone's push token", errorName(e));
+        // It may have reached the server all the same: turning off covers it.
+        return device;
+      }
+    });
   };
   // `nativePushDevice` registers again; its token comes to the listener too.
   const check = async () => {
     if (pushMarked()) await nativePushDevice();
   };
   void plugin()
-    .then((push) => push.addListener("registration", ({ value }) => void keep(value)))
+    .then((push) => push.addListener("registration", ({ value }) => keep(value)))
     .then((added) => {
       if (removed) return added.remove();
       handle = added;

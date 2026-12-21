@@ -2,22 +2,11 @@ import { describe, expect, test } from "vitest";
 import { userEvent } from "vitest/browser";
 import { at, fx, recordTag, symptomType, tag, TEST_USER } from "../../../../../test/fixtures";
 import { found, waitUntil } from "../../../../../test/found";
-import * as home from "../../home/route";
-import {
-  frames,
-  openTimeline,
-  rows,
-  rowWith,
-  SAM,
-  tapAt,
-  TIMELINE_ROUTES,
-  TIMELINE_URL,
-  world,
-} from "./timelineWorld";
+import { frames, openTimeline, rows, rowWith, SAM, tapAt, TIMELINE_URL, world } from "./timelineWorld";
 
 // B-1046: an alpha tester saw the timeline paint only its Today header (and
 // sometimes the vitals line) until a scroll or a reload: after resuming the
-// app, under several filters at once, and after the logo's way back to Today.
+// app, under several filters at once, and after the header logo's way back to Today (the logo is gone; the Timeline link stands in).
 // Each path the report suspects, on the test device: the entries show as soon
 // as they're in the local database, with no scroll. None of them leaves the
 // list empty here (Chromium). The lead was WebKit not painting rows under
@@ -26,7 +15,9 @@ import {
 
 const minutesAgo = (m: number) => at(new Date(Date.now() - m * 60_000));
 const texts = () => rows().map((li) => li.textContent ?? "");
-const logo = () => document.querySelector<HTMLAnchorElement>("header a[href='/app']");
+/** The header's Timeline link (wide screens). */
+const timelineLink = () =>
+  document.querySelector<HTMLAnchorElement>(`[data-region="sections"] a[href="${TIMELINE_URL}"]`);
 /** The rows on screen, and whether each is drawn (not skipped by `content-visibility: auto`). */
 const onScreen = () =>
   rows()
@@ -100,29 +91,27 @@ describe("several filter categories at once", () => {
 });
 
 describe("back to Today from another page of the group", () => {
-  const ROUTES = [...TIMELINE_ROUTES, { path: "/app", id: "home", module: home }];
-
-  test("the logo on the timeline itself, then from an entry's page, lists its entries", async () => {
-    const device = await openTimeline({ route: ROUTES, frame: true });
+  test("the Timeline link on the timeline itself, then from an entry's page, lists its entries", async () => {
+    const device = await openTimeline({ frame: true, width: 1024 });
     await expect.poll(() => rows().length).toBeGreaterThan(0);
     const before = rows().length;
 
-    await userEvent.click(await found(logo));
+    await userEvent.click(await found(timelineLink));
     await expect.poll(() => device.location()).toBe(TIMELINE_URL);
     await device.settle();
     await expect.poll(() => rows().length).toBe(before);
 
-    // An entry's page, then the logo.
+    // An entry's page, then the link.
     await tapAt(() => rowWith("Picked up the refill.")?.querySelector("a[aria-label^='Open ']"));
     await expect.poll(() => device.location()).toMatch(/\/entries\//);
-    await userEvent.click(await found(logo));
+    await userEvent.click(await found(timelineLink));
     await expect.poll(() => device.location()).toBe(TIMELINE_URL);
     await expect.poll(() => rows().length).toBe(before);
     expect(rowWith("Picked up the refill.")).toBeTruthy();
   });
 
-  test("three pages down, the logo: Today's rows never skip rendering (`offscreenRows`), and are drawn on screen", async () => {
-    await openTimeline({ route: ROUTES, frame: true, fixtures: world(100) });
+  test("three pages down, the Timeline link: Today's rows never skip rendering (`offscreenRows`), and are drawn on screen", async () => {
+    await openTimeline({ frame: true, width: 1024, fixtures: world(100) });
     while (rows().length < 90) {
       const loaded = rows().length;
       await waitUntil(() => {
@@ -131,9 +120,9 @@ describe("back to Today from another page of the group", () => {
       }, `the page after ${loaded} rows`);
     }
 
-    await userEvent.click(await found(logo));
+    await userEvent.click(await found(timelineLink));
     // The app's `ScrollRestoration` takes a new navigation to the top; the test
-    // router has none, and the fixed header's logo needs no scroll to be tapped.
+    // router has none, and the fixed header's link needs no scroll to be tapped.
     window.scrollTo(0, 0);
     await waitUntil(() => window.scrollY === 0 && rows().length >= 90, "the top of the same window");
     await frames();

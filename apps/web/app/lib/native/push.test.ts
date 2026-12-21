@@ -54,6 +54,7 @@ import {
   nativePushDevice,
   onPushTap,
   pushTapPath,
+  pushTokenSettled,
   startNativePush,
 } from "./push";
 import { markPush, pushMarked } from "./pushMark";
@@ -165,6 +166,25 @@ describe("a phone with reminders on", () => {
     await vi.waitFor(() =>
       expect(save).toHaveBeenLastCalledWith({ kind: "fcm", token: "fictional:newer-token" }),
     );
+    stop();
+  });
+
+  it("lets turning off wait for a save already sent, and starts none after", async () => {
+    markPush(true);
+    let answer = () => {};
+    const save = vi.fn(() => new Promise<void>((resolve) => (answer = resolve)));
+    const stop = keepPushToken(save);
+    await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
+    // Another token comes, then the person turns reminders off, the first save still out.
+    tell("registration", { value: "fictional:later-token" });
+    markPush(false);
+    let settled = false;
+    const waiting = pushTokenSettled().then((last) => ((settled = true), last));
+    await settle();
+    expect(settled).toBe(false);
+    answer();
+    await expect(waiting).resolves.toEqual({ kind: "fcm", token: APNS_TOKEN });
+    expect(save).toHaveBeenCalledOnce();
     stop();
   });
 
