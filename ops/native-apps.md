@@ -76,3 +76,25 @@ A staging cut and deploy carrying the sign-in server changes, with these set on 
 | `ANDROID_CERT_SHA256` | the SHA-256 fingerprints (colon-separated hex), comma-separated if several |
 
 Universal links and App Links need a real https domain serving `/.well-known/apple-app-site-association` and `/.well-known/assetlinks.json` (each a 404 until both variables are set), so the phone build is tried against staging, not the dev server.
+
+## Hand-off c: at wave 2's start (push and the store records)
+
+Each key is shown or downloaded once: keep it in the password manager, never in the repo.
+
+1. **The APNs key** (developer.apple.com → Certificates, Identifiers & Profiles → Keys → +): name "Caretook push", tick **Apple Push Notifications service (APNs)**, environment **Sandbox & Production**, scope the team. Download the `.p8` and note its **Key ID**. One key serves cable builds (sandbox) and TestFlight and store builds (production); each device tells the server which it is.
+2. **Firebase** (console.firebase.google.com → Add project): name "Caretook", **Google Analytics off** (no analytics tool sees health data). Then:
+   - Add app → Android, package `com.caretook.app`, no nickname or SHA needed. Download `google-services.json` to `apps/web/android/app/google-services.json` on this Mac (git ignores it; the Android build applies Google's plugin only when it's there).
+   - Project settings → Service accounts → **Generate new private key**: a JSON file, for the server's FCM sends.
+3. **The store records:**
+   - App Store Connect → Apps → + New App: iOS, name **Caretook**, language English (U.S.), bundle id `com.caretook.app`, SKU `caretook-ios`, full access.
+   - Play Console → Create app: **Caretook**, English (United States), App, Free; accept the declarations. Nothing more until the first upload (part 5).
+4. **The push secrets on staging** (the Vercel staging project, marked sensitive, and the GitHub `staging` environment), all of a group or none:
+
+| Variable              | Value                                                                   |
+| --------------------- | ----------------------------------------------------------------------- |
+| `APNS_KEY_P8`         | the `.p8` file, base64: `base64 -i AuthKey_<KEYID>.p8 \| tr -d '\n'`    |
+| `APNS_KEY_ID`         | the key's ten-character Key ID                                          |
+| `APNS_TEAM_ID`        | the Team ID (hand-off a)                                                |
+| `FCM_SERVICE_ACCOUNT` | the service account JSON, base64: `base64 -i <file>.json \| tr -d '\n'` |
+
+Push reaches staging once wave 2 lands and staging deploys with these set; until then they're unused.
