@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { adminPathOf, pushNotice, windowToReuse } from "./serviceWorkerPush";
+import { pushPathOf, pushNotice, windowToReuse } from "./serviceWorkerPush";
 
 const ORIGIN = "https://caretook.com";
 
@@ -42,9 +42,17 @@ describe("pushNotice", () => {
   });
 });
 
-describe("adminPathOf", () => {
-  it.each(["/admin", "/admin/reports", "/admin/waitlist?page=2#r1"])("keeps %s", (path) => {
-    expect(adminPathOf({ path })).toBe(path);
+describe("pushPathOf", () => {
+  it.each(["/admin", "/admin/reports", "/admin/waitlist?page=2#r1", "/app", "/app/groups/g1/entries/e1"])(
+    "keeps %s",
+    (path) => {
+      expect(pushPathOf({ path })).toBe(path);
+    },
+  );
+
+  it("judges a path by where it leads", () => {
+    expect(pushPathOf({ path: "/admin/../app" })).toBe("/app");
+    expect(pushPathOf({ path: "/app/%2e%2e/sign-out" })).toBe("/admin");
   });
 
   it.each([
@@ -53,18 +61,18 @@ describe("adminPathOf", () => {
     "/\\example.com/admin",
     "//[",
     "/administrator",
-    "/admin/../app",
-    "/admin/%2e%2e/app",
-    "/app",
+    "/apps",
+    "/sign-out",
+    "/app/../sign-out",
     "",
     7,
     undefined,
   ])("opens /admin for %s", (path) => {
-    expect(adminPathOf({ path })).toBe("/admin");
+    expect(pushPathOf({ path })).toBe("/admin");
   });
 
   it("opens /admin for a notification with no data", () => {
-    expect(adminPathOf(null)).toBe("/admin");
+    expect(pushPathOf(null)).toBe("/admin");
   });
 });
 

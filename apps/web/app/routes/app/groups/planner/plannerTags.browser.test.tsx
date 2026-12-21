@@ -241,7 +241,7 @@ describe("?tag= on the Planner", () => {
     expect(offered()).toEqual(["Care home move", "Clinic", "Urgent"]);
   });
 
-  test("a writer's event card shows plain chips; its ⋯'s Manage tags tags it without opening it", async () => {
+  test("a writer's event card shows plain chips; its ⋯'s Manage tags tags it without opening it; a writer untags a todo's row through its ⋯'s Manage tags, its chips plain; the Todos row tags too", async () => {
     const device = await open(PLANNER);
     const row = `main [data-upcoming-item="${VISIT.id}"]`;
     await expect.poll(() => chipsIn(document.querySelector(row))).toBe("Care home move");
@@ -260,10 +260,7 @@ describe("?tag= on the Planner", () => {
       2,
     );
     expect(device.location()).toBe(PLANNER);
-  });
 
-  test("a writer untags a todo's row through its ⋯'s Manage tags, its chips plain; the Todos row tags too", async () => {
-    const device = await open(PLANNER);
     const card = `main [data-planner-todo="${FORMS.id}"]`;
     await expect.poll(() => chipsIn(document.querySelector(card))).toBe("Care home move");
     expect(document.querySelector(`${card} [data-tag-remove], ${card} [data-quick-tag-add]`)).toBeNull();
@@ -281,15 +278,17 @@ describe("?tag= on the Planner", () => {
     await device.screen.unmount();
 
     const todos = await open(TODOS);
-    const row = `main [data-todo="${PHARMACY.id}"]`;
-    await found(() => document.querySelector(row));
-    await userEvent.click(page.getByCss(row).getByRole("button", { name: "Actions for Call the pharmacy" }));
+    const todoRow = `main [data-todo="${PHARMACY.id}"]`;
+    await found(() => document.querySelector(todoRow));
+    await userEvent.click(
+      page.getByCss(todoRow).getByRole("button", { name: "Actions for Call the pharmacy" }),
+    );
     await userEvent.click(page.getByRole("menuitem", { name: "Manage tags" }));
     await found(() => document.querySelector("[data-tag-picker]"));
     await userEvent.click(page.getByRole("checkbox", { name: "Care home move" }));
     await todos.settle();
     await userEvent.keyboard("{Escape}");
-    await expect.poll(() => chipsIn(document.querySelector(row))).toBe("Care home move,Urgent");
+    await expect.poll(() => chipsIn(document.querySelector(todoRow))).toBe("Care home move,Urgent");
     expect(todos.location()).toBe(TODOS);
   });
 

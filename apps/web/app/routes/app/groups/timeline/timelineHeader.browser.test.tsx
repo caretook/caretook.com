@@ -14,6 +14,7 @@ import { frames, openTimeline, pressEasyMode, rows, TIMELINE_URL, world } from "
 // header instead of the page's. The + menu is on each day's heading:
 // today's adds start at now, another day's at 12:00.
 
+const easyButton = () => document.querySelector<HTMLElement>('main header button[data-easy-toggle="easy"]');
 const ready = () => waitUntil(() => rows().length > 0, "the first rows");
 const addButton = () => page.getByRole("button", { name: "Add to Today" });
 const menuItems = () => [...document.querySelectorAll('[role="menu"] [role="menuitem"]')];
@@ -70,7 +71,6 @@ describe("the heading", () => {
 });
 
 describe("the Easy mode button", () => {
-  const easyButton = () => document.querySelector<HTMLElement>('main header button[data-easy-toggle="easy"]');
   const isEasy = () => !!document.querySelector("[data-easy-timeline]");
 
   test("a caretaker's header has it beside “Timeline”, on one row and vertical center with it and 44 px tall at phone width; pressing it shows the easy view, whose “Full app” returns, and the choice survives a reload", async () => {
@@ -97,15 +97,6 @@ describe("the Easy mode button", () => {
     await waitUntil(isEasy, "the easy view after a reload");
   });
 
-  test("a viewer gets the button too, and no + button", async () => {
-    await openTimeline({ role: "viewer" });
-    await ready();
-    expect(await found(easyButton)).toBeTruthy();
-    expect(page.getByRole("button", { name: /^Add to / }).query()).toBeNull();
-    expect(dayHeaders().length).toBeGreaterThan(2);
-    expect(dayHeaders().some(plusOf)).toBe(false);
-  });
-
   test("an Easy helper, who can't toggle, has none in either view", async () => {
     await openTimeline({ role: "easy_helper" });
     await waitUntil(isEasy, "the easy view");
@@ -115,8 +106,8 @@ describe("the Easy mode button", () => {
 });
 
 describe("the + menu", () => {
-  test("a writer's + opens every add kind in the bar's order, Vitals expanding to each vital type; there's no add bar; every day heading has its own +, named for the day", async () => {
-    await openTimeline({ role: "caretaker" });
+  test("a writer's + opens every add kind in the bar's order, Vitals expanding to each vital type; there's no add bar; every day heading has its own +, named for the day; Symptom opens the add sheet over the timeline at now, a past day's at 12:00 that day; a vital type opens it with that type; Note opens the new note page", async () => {
+    const device = await openTimeline({ role: "caretaker" });
     await ready();
     expect(document.querySelector('[aria-label="Add to the timeline"]')).toBeNull();
     await userEvent.click(addButton());
@@ -161,11 +152,8 @@ describe("the + menu", () => {
     expect(headers[0] && plusOf(headers[0])?.getAttribute("aria-label")).toBe("Add to Today");
     expect(headers[1] && plusOf(headers[1])?.getAttribute("aria-label")).toBe("Add to Yesterday");
     expect(document.querySelector('main > header button[aria-label^="Add to "]')).toBeNull();
-  });
 
-  test("Symptom opens the add sheet over the timeline at now, a past day's at 12:00 that day; a vital type opens it with that type; Note opens the new note page", async () => {
-    const device = await openTimeline();
-    await ready();
+    // Symptom opens the add sheet over the timeline at now, a past day's at 12:00 that day.
     await pick("Symptom");
     await expect.element(page.getByRole("dialog", { name: "Add symptom" })).toBeVisible();
     expect(device.location()).toBe(`${TIMELINE_URL}/new/symptom`);
@@ -320,9 +308,13 @@ describe("the care period in the day headers", () => {
     expect(actionOrder(yesterday)).toEqual(["icon", "text", "plus"]);
   });
 
-  test("a viewer's day headers show icon then text, with no Change and no +", async () => {
+  test("a viewer gets the Easy mode button too, and no + button; its day headers show icon then text, with no Change and no +", async () => {
     await openTimeline({ role: "viewer", fixtures: [...world(), hospital] });
     await ready();
+    expect(await found(easyButton)).toBeTruthy();
+    expect(page.getByRole("button", { name: /^Add to / }).query()).toBeNull();
+    expect(dayHeaders().length).toBeGreaterThan(2);
+    expect(dayHeaders().some(plusOf)).toBe(false);
     for (const d of [0, 1]) {
       const h = await found(() =>
         header(daysAgo(d, 12))?.querySelector("[data-period-line]") ? header(daysAgo(d, 12)) : null,

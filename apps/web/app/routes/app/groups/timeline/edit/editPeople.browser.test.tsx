@@ -125,6 +125,18 @@ const openWatched = async (entry: { id: string }, first: string, fixtures: Fixtu
   return device;
 };
 
+const ROLES = () => inSheet(`[aria-label="${add.roles}"]`);
+const expanded = () => ADD()?.getAttribute("aria-expanded");
+const openPicker = async () => {
+  await userEvent.click(await found(ADD));
+  await userEvent.click(
+    page
+      .getByRole("list", { name: add.roles, exact: true })
+      .getByRole("button", { name: roles.with, exact: true }),
+  );
+  await focused();
+};
+
 describe("a dose", () => {
   test("Gave reads its logger, with no empty People row while it loads; Change sets it and Reset gives it back, at once; Assisted and With add and remove", async () => {
     const device = await openWatched(DOSE, roles.gave);
@@ -232,39 +244,8 @@ describe("rows", () => {
 });
 
 describe("Add a person's row", () => {
-  const ROLES = () => inSheet(`[aria-label="${add.roles}"]`);
-  const expanded = () => ADD()?.getAttribute("aria-expanded");
-  const openPicker = async () => {
-    await userEvent.click(await found(ADD));
-    await userEvent.click(
-      page
-        .getByRole("list", { name: add.roles, exact: true })
-        .getByRole("button", { name: roles.with, exact: true }),
-    );
-    await focused();
-  };
-
   test("an entry with people never shows an empty People row while it loads", async () => {
     await openWatched(FOOD, roles.with, [entryMember(FOOD.id, "with", { name: "Aunt May" })]);
-  });
-
-  test("Add closes the role choice or picker it opened, and says whether one is open", async () => {
-    const device = await open(DOSE);
-    const button = await found(ADD);
-    expect(expanded()).toBe("false");
-    await userEvent.click(button);
-    await found(ROLES);
-    expect(expanded()).toBe("true");
-    await userEvent.click(button);
-    await expect.poll(ROLES).toBeNull();
-    expect(expanded()).toBe("false");
-    await openPicker();
-    expect(expanded()).toBe("true");
-    await userEvent.click(button);
-    await device.settle();
-    expect([PICKER(), ROLES()]).toEqual([null, null]);
-    expect(expanded()).toBe("false");
-    expect(document.activeElement).toBe(ADD());
   });
 
   test.each([
@@ -293,8 +274,23 @@ describe("Add a person's row", () => {
 });
 
 describe("the sheet's own changes", () => {
-  test("people changes alone close without asking; Escape closes the picker, not the sheet", async () => {
+  test("Add closes the role choice or picker it opened, and says whether one is open; people changes alone close without asking; Escape closes the picker, not the sheet", async () => {
     const device = await open(DOSE);
+    const button = await found(ADD);
+    expect(expanded()).toBe("false");
+    await userEvent.click(button);
+    await found(ROLES);
+    expect(expanded()).toBe("true");
+    await userEvent.click(button);
+    await expect.poll(ROLES).toBeNull();
+    expect(expanded()).toBe("false");
+    await openPicker();
+    expect(expanded()).toBe("true");
+    await userEvent.click(button);
+    await device.settle();
+    expect([PICKER(), ROLES()]).toEqual([null, null]);
+    expect(expanded()).toBe("false");
+    expect(document.activeElement).toBe(ADD());
     await change("sam", "Sam Okafor");
     await shows({ gave: ["Sam Okafor"] });
     await addPerson("with", "Aunt May", typed("Aunt May"));

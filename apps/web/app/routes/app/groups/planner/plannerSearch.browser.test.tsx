@@ -96,7 +96,7 @@ afterEach(() => {
 });
 
 describe("one search and filter bar", () => {
-  test("the same bar renders on medications, providers, the Planner's three tabs and Todos, each box naming what it searches", async () => {
+  test("the same bar renders on medications, providers, the Planner's three tabs and Todos, each box naming what it searches; Upcoming filters its events and todos; switching tabs clears the text; a filtered empty list says so", async () => {
     const shapes = [];
     const placeholders: (string | undefined)[] = [];
     for (const [route, url] of [
@@ -109,17 +109,47 @@ describe("one search and filter bar", () => {
       placeholders.push(box()?.placeholder);
       await device.screen.unmount();
     }
-    for (const url of [PLANNER_URL, PAST_URL, TODOS_URL]) {
-      const device = await openPlanner({ url });
+    /** The open Planner tab's bar, below the tabs. */
+    const capture = async () => {
       await expect.element(filterButton()).toBeVisible();
-      // Below the tabs.
       const tabs = document.querySelector(TABS)!.getBoundingClientRect();
       const barTop = document.querySelector(BAR)?.getBoundingClientRect().top ?? -1;
       expect(barTop).toBeGreaterThanOrEqual(tabs.bottom);
       shapes.push(barShape());
       placeholders.push(box()?.placeholder);
-      await device.screen.unmount();
-    }
+    };
+    const device = await openPlanner({
+      extra: [todo({ title: "Fax the therapy form", dueOn: "2026-11-19" })],
+    });
+    await capture();
+    await type("therapy");
+    await expect.poll(() => listed().map((r) => r.id)).toEqual([THERAPY.id]);
+    await expect.poll(() => document.querySelectorAll("main [data-planner-todo]").length).toBe(1);
+
+    await type("zzz");
+    await expect.element(page.getByText(emptyUpcomingText("all", null, "zzz"))).toBeVisible();
+
+    await userEvent.click(tab("Past"));
+    await expect.poll(() => device.location()).toBe(PAST_URL);
+    await expect.poll(() => box()?.value).toBe("");
+    await expect.poll(() => listed().length).toBeGreaterThan(3);
+    await expect.poll(() => box()?.placeholder).toBe(textOf(planner)("filters.placeholder.past"));
+    await capture();
+
+    await type("hearing");
+    await userEvent.click(tab("Todos"));
+    await expect.poll(() => device.location()).toBe(TODOS_URL);
+    await expect.poll(() => box()?.value).toBe("");
+    await expect.element(page.getByText("Fax the therapy form")).toBeVisible();
+    await expect.poll(() => box()?.placeholder).toBe(textOf(todoPages)("filters.placeholder"));
+    await capture();
+
+    await type("nothing like it");
+    await expect.element(page.getByText(emptyTodosText("everyone", "nothing like it"))).toBeVisible();
+    await userEvent.click(tab("Upcoming"));
+    await expect.poll(() => device.location()).toBe(PLANNER_URL);
+    await expect.poll(() => box()?.value).toBe("");
+
     expect(shapes).toHaveLength(5);
     for (const shape of shapes) expect(shape).toEqual(shapes[0]);
     expect(shapes[0]).toMatchObject({
@@ -197,35 +227,6 @@ describe("the Planner's text", () => {
     await expect.element(filterButton()).toHaveAccessibleName("Filter, 1 on");
     expect(tab("Upcoming").getAttribute("href")).toBe(`${PLANNER_URL}?author=${SAM.id}`);
     await old.screen.unmount();
-  });
-
-  test("Upcoming filters its events and todos; switching tabs clears the text; a filtered empty list says so", async () => {
-    const device = await openPlanner({
-      extra: [todo({ title: "Fax the therapy form", dueOn: "2026-11-19" })],
-    });
-    await type("therapy");
-    await expect.poll(() => listed().map((r) => r.id)).toEqual([THERAPY.id]);
-    await expect.poll(() => document.querySelectorAll("main [data-planner-todo]").length).toBe(1);
-
-    await type("zzz");
-    await expect.element(page.getByText(emptyUpcomingText("all", null, "zzz"))).toBeVisible();
-
-    await userEvent.click(tab("Past"));
-    await expect.poll(() => device.location()).toBe(PAST_URL);
-    await expect.poll(() => box()?.value).toBe("");
-    await expect.poll(() => listed().length).toBeGreaterThan(3);
-
-    await type("hearing");
-    await userEvent.click(tab("Todos"));
-    await expect.poll(() => device.location()).toBe(TODOS_URL);
-    await expect.poll(() => box()?.value).toBe("");
-    await expect.element(page.getByText("Fax the therapy form")).toBeVisible();
-
-    await type("nothing like it");
-    await expect.element(page.getByText(emptyTodosText("everyone", "nothing like it"))).toBeVisible();
-    await userEvent.click(tab("Upcoming"));
-    await expect.poll(() => device.location()).toBe(PLANNER_URL);
-    await expect.poll(() => box()?.value).toBe("");
   });
 });
 

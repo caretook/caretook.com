@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { DEV_PORT, nativeEnv, parseArgs, SERVER_ORIGINS } from "./native.mjs";
+import { buildNumber, DEV_PORT, nativeEnv, parseArgs, releaseSteps, SERVER_ORIGINS } from "./native.mjs";
 
 const POWERSYNC = "https://fictional.powersync.journeyapps.com";
 
@@ -19,7 +19,6 @@ describe("native build", () => {
     expect(() => parseArgs(["web"])).toThrow("usage");
     expect(() => parseArgs(["ios", "--server", "prod"])).toThrow("--server prod");
     expect(() => parseArgs(["ios", "--server"])).toThrow("--server");
-    expect(() => parseArgs(["ios", "--release"])).toThrow("--release");
   });
 
   it("points a dev build at this Mac as each simulator sees it, with APP_ENV unset", () => {
@@ -62,5 +61,65 @@ describe("native build", () => {
     expect(() =>
       nativeEnv({ platform: "ios", server: "staging" }, { VITE_POWERSYNC_URL: "http://localhost:8080" }),
     ).toThrow("VITE_POWERSYNC_URL");
+  });
+});
+
+describe("native release build", () => {
+  const KEY = {
+    ANDROID_UPLOAD_KEYSTORE: "/fictional/upload.jks",
+    ANDROID_UPLOAD_KEYSTORE_PASSWORD: "fictional",
+    ANDROID_UPLOAD_KEY_ALIAS: "upload",
+    ANDROID_UPLOAD_KEY_PASSWORD: "fictional",
+  };
+
+  it("names its server: a missing --server, or dev, is refused", () => {
+    expect(parseArgs(["ios", "--release", "--server", "staging"])).toEqual({
+      platform: "ios",
+      server: "staging",
+      release: true,
+    });
+    expect(() => parseArgs(["ios", "--release"])).toThrow("--release needs --server");
+    expect(() => parseArgs(["android", "--server", "dev", "--release"])).toThrow("--release needs --server");
+  });
+
+  it("gives a release iPhone build Apple's production push host, and no other build", () => {
+    const env = { VITE_POWERSYNC_URL: POWERSYNC, VITE_APNS_ENVIRONMENT: "production" };
+    expect(nativeEnv({ platform: "ios", server: "staging", release: true }, env)).toMatchObject({
+      VITE_APNS_ENVIRONMENT: "production",
+    });
+    expect(nativeEnv({ platform: "ios", server: "staging" }, env)).not.toHaveProperty("VITE_APNS_ENVIRONMENT");
+    expect(nativeEnv({ platform: "ios", server: "dev" }, env)).not.toHaveProperty("VITE_APNS_ENVIRONMENT");
+    expect(nativeEnv({ platform: "android", server: "staging", release: true }, env)).not.toHaveProperty(
+      "VITE_APNS_ENVIRONMENT",
+    );
+  });
+
+  it("raises the build number each minute", () => {
+    expect(buildNumber(Date.UTC(2026, 0, 1))).toBe(0);
+    expect(buildNumber(Date.UTC(2026, 11, 21, 12, 0))).toBeLessThan(buildNumber(Date.UTC(2026, 11, 21, 12, 1)));
+    // Android's versionCode limit, far off.
+    expect(buildNumber(Date.UTC(2100, 0, 1))).toBeLessThan(2_100_000_000);
+  });
+
+  it("archives and uploads an iPhone build with its number", () => {
+    const steps = releaseSteps({ platform: "ios", number: 512, web: "/web/", env: {} });
+    expect(steps.map(([command, args]) => [command, args.at(-1)])).toEqual([
+      ["xcodebuild", "CURRENT_PROJECT_VERSION=512"],
+      ["xcodebuild", "-allowProvisioningUpdates"],
+    ]);
+    expect(steps[1][1]).toContain("ios/ExportOptions.plist");
+  });
+
+  it("bundles an Android build signed with the upload key, and refuses one without the key or push", () => {
+    expect(releaseSteps({ platform: "android", number: 512, web: "/web/", env: KEY, hasGoogleServices: true })).toEqual([
+      ["./gradlew", ["bundleRelease", "-PcaretookVersionCode=512"], "/web/android"],
+    ]);
+    const { ANDROID_UPLOAD_KEY_PASSWORD: _, ...noPassword } = KEY;
+    expect(() =>
+      releaseSteps({ platform: "android", number: 1, web: "/web/", env: noPassword, hasGoogleServices: true }),
+    ).toThrow("ANDROID_UPLOAD_KEY_PASSWORD");
+    expect(() =>
+      releaseSteps({ platform: "android", number: 1, web: "/web/", env: KEY, hasGoogleServices: false }),
+    ).toThrow("google-services.json");
   });
 });

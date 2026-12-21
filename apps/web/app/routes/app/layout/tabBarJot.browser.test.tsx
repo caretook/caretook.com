@@ -49,6 +49,14 @@ const shadows = (el: Element) => {
   });
 };
 
+/** The bar's computed background is at least 85% opaque, so list text does not read through it. */
+const expectOpaqueBar = () => {
+  const m = getComputedStyle(bar()!).backgroundColor.match(/\/\s*([\d.]+)(%?)\s*\)|,\s*([\d.]+)\s*\)$/);
+  const raw = (m ? (m[1] ?? m[3]) : undefined) ?? "1";
+  const alpha = m?.[2] ? parseFloat(raw) / 100 : parseFloat(raw);
+  expect(alpha).toBeGreaterThanOrEqual(0.85 - 0.01);
+};
+
 describe("the Jot circle", () => {
   test.each([
     // Each look once and each width once: the rim is one rule, not one per pair.
@@ -82,33 +90,28 @@ describe("the Jot circle", () => {
     },
   );
 
-  test.each(["light", "dark"] as const)(
-    "in %s the bar's computed background is at least 85% opaque, so list text does not read through it",
-    async (theme) => {
-      await open({ theme });
-      await expect.element(circle()).toBeVisible();
-      const m = getComputedStyle(bar()!).backgroundColor.match(/\/\s*([\d.]+)(%?)\s*\)|,\s*([\d.]+)\s*\)$/);
-      const raw = (m ? (m[1] ?? m[3]) : undefined) ?? "1";
-      const alpha = m?.[2] ? parseFloat(raw) / 100 : parseFloat(raw);
-      expect(alpha).toBeGreaterThanOrEqual(0.85 - 0.01);
-    },
-  );
+  test("in dark the bar's computed background is at least 85% opaque, so list text does not read through it", async () => {
+    await open({ theme: "dark" });
+    await expect.element(circle()).toBeVisible();
+    expectOpaqueBar();
+  });
 
-  test("at 420: between Timeline and Planner and Medications and Providers, raised 15.2px and whole, a 68px button named Jot that opens the Jot sheet; the corner button and a header button are not there", async () => {
+  test("at 420 in light: between Timeline and Planner and Medications and Providers, raised 9.6px and whole, a 60px button named Jot that opens the Jot sheet; the corner button and a header button are not there; the bar's computed background is at least 85% opaque, so list text does not read through it", async () => {
     await open();
     await expect.element(circle()).toBeVisible();
+    expectOpaqueBar();
     expect(barOrder()).toEqual(["Timeline", "Planner", JOT, "Medications", "Providers"]);
     const button = circle().element();
     expect(button.getAttribute("aria-haspopup")).toBe("dialog");
     expect(button.getAttribute("title")).toBe(JOT);
     const c = button.getBoundingClientRect();
     const b = bar()!.getBoundingClientRect();
-    expect(c.width).toBeCloseTo(68, 0);
-    expect(c.height).toBeCloseTo(68, 0);
-    // Raised 15.2px above the bar's top edge, and not clipped there: its top is its own.
-    expect(b.top - c.top).toBeCloseTo(15.2, 0);
-    // So over the 48px bar it runs about 5px past the bottom edge.
-    expect(c.bottom - b.bottom).toBeCloseTo(4.8, 0);
+    expect(c.width).toBeCloseTo(60, 0);
+    expect(c.height).toBeCloseTo(60, 0);
+    // Raised 9.6px above the bar's top edge, and not clipped there: its top is its own.
+    expect(b.top - c.top).toBeCloseTo(9.6, 0);
+    // So over the 48px bar it runs about 2px past the bottom edge.
+    expect(c.bottom - b.bottom).toBeCloseTo(2.4, 0);
     expect(button.contains(document.elementFromPoint(c.left + c.width / 2, c.top + 6))).toBe(true);
     // Centred between the halves.
     expect(Math.abs(c.left + c.width / 2 - (b.left + b.width / 2))).toBeLessThan(2);
@@ -129,15 +132,15 @@ describe("the Jot circle", () => {
     // ring of it (B-1657), while the button keeps its size.
     await userEvent.hover(button);
     await expect.poll(() => c.width - disc.getBoundingClientRect().width).toBeGreaterThanOrEqual(8);
-    expect(button.getBoundingClientRect().width).toBeCloseTo(68, 0);
-    expect(button.getBoundingClientRect().height).toBeCloseTo(68, 0);
+    expect(button.getBoundingClientRect().width).toBeCloseTo(60, 0);
+    expect(button.getBoundingClientRect().height).toBeCloseTo(60, 0);
     await userEvent.unhover(button);
 
     await userEvent.click(circle());
     await expect.element(page.getByRole("dialog", { name: JOT })).toBeVisible();
   });
 
-  test("at 640 a 56px Jot button fixed 24px from the lower right corner, no header button, no tab bar, and a toast near the bottom edge clears it", async () => {
+  test("at 640 a 50px Jot button fixed 24px from the lower right corner, no header button, no tab bar, and a toast near the bottom edge clears it", async () => {
     const width = 640;
     await open({ width });
     await expect.element(circle()).toBeVisible();
@@ -149,8 +152,8 @@ describe("the Jot circle", () => {
     expect(button.getAttribute("aria-haspopup")).toBe("dialog");
     expect(button.textContent?.trim(), "no text beside it").toBe("");
     const r = button.getBoundingClientRect();
-    expect(r.width).toBeCloseTo(56, 0);
-    expect(r.height).toBeCloseTo(56, 0);
+    expect(r.width).toBeCloseTo(50, 0);
+    expect(r.height).toBeCloseTo(50, 0);
     expect(document.documentElement.clientWidth - r.right).toBeCloseTo(24, 0);
     expect(innerHeight - r.bottom).toBeCloseTo(24, 0);
 
@@ -190,7 +193,14 @@ describe("the Jot circle", () => {
     await expect.poll(() => getComputedStyle(other).opacity).toBe("0");
   });
 
-  test("a Viewer at 420: no Jot tab, and the four sections fill the bar evenly", async () => {
+  test("a Viewer at 640: no fixed Jot button", async () => {
+    await open({ role: "viewer", width: 640 });
+    await expect.element(page.getByText(/· reader/)).toBeVisible();
+    expect(cornerJot(), "the corner button at 640").toBeNull();
+    expect(circle().query()).toBeNull();
+  });
+
+  test("a Viewer at 420: no Jot tab, and the four sections fill the bar evenly; a Viewer's / and Cmd/Ctrl+K open nothing", async () => {
     await open({ role: "viewer" });
     await expect.element(page.getByText(/· reader/)).toBeVisible();
     await expect.poll(() => barOrder()).toEqual(["Timeline", "Planner", "Medications", "Providers"]);
@@ -210,28 +220,17 @@ describe("the Jot circle", () => {
     expect(left).toBeCloseTo(2, 0);
     expect(right).toBeCloseTo(2, 0);
     expect(gap).toBeCloseTo(0, 0);
-  });
-
-  test("a Viewer at 640: no fixed Jot button", async () => {
-    await open({ role: "viewer", width: 640 });
-    await expect.element(page.getByText(/· reader/)).toBeVisible();
-    expect(cornerJot(), "the corner button at 640").toBeNull();
-    expect(circle().query()).toBeNull();
-  });
-
-  test("a Viewer's / and Cmd/Ctrl+K open nothing; a Caretaker's open Jot", async () => {
     const settled = () =>
       new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     const sheet = () => document.querySelector("[role=dialog] [data-quick-entry]");
-    const viewer = await open({ role: "viewer" });
-    await expect.element(page.getByText(/· reader/)).toBeVisible();
     for (const keys of ["/", "{Meta>}k{/Meta}", "{Control>}k{/Control}"]) {
       await userEvent.keyboard(keys);
       await settled();
       expect(sheet(), `${keys} as a Viewer`).toBeNull();
     }
-    await viewer.screen.unmount();
+  });
 
+  test("a Caretaker's / and Cmd/Ctrl+K open Jot", async () => {
     await open({ role: "caretaker" });
     await expect.element(circle()).toBeVisible();
     for (const keys of ["/", "{Meta>}k{/Meta}", "{Control>}k{/Control}"]) {

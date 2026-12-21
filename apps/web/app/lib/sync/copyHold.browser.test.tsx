@@ -129,7 +129,7 @@ describe("a tab whose file becomes someone else's", () => {
     expect(tab.asked()).toBe(0);
   });
 
-  test("writes nothing more there, one by one or in a transaction, while the owner does", async () => {
+  test("writes nothing more there, one by one or in a transaction, while the owner does; let go, it clears the file like any other", async () => {
     const first = await hold(FIRST, null);
     const second = await openTab(null);
     // Refused by the owner itself, before this tab has heard.
@@ -140,13 +140,7 @@ describe("a tab whose file becomes someone else's", () => {
     ).rejects.toBeInstanceOf(OthersCopyError);
     await write(second);
     expect(await titles(second)).toEqual([{ title: "Fictional" }]);
-  });
-
-  test("let go, it clears the file like any other", async () => {
-    const first = await hold(FIRST, null);
-    const second = await openTab(null);
     setOwner(SECOND);
-    await write(second);
     releaseCopy(first.db);
     await write(first);
     await first.db.disconnectAndClear();
@@ -258,12 +252,18 @@ describe("a wipe under way", () => {
     await asksAgain(other);
   });
 
-  test("writes until the file is someone else's, then nothing more", async () => {
+  test("writes until the file is someone else's, then nothing more, and doesn't leave the page for the next person: what wipes does that", async () => {
+    const replace = vi.spyOn(pageLoad, "replace").mockImplementation(() => undefined);
     const wiping = await hold(FIRST, null);
+    const release = holdPage(FIRST);
     startWipeOf(wiping);
     await write(wiping);
     localStorage.setItem(OWNER_KEY, SECOND);
     await expect(write(wiping)).rejects.toBeInstanceOf(OthersCopyError);
+    setOwner(SECOND);
+    expect(document.body.hidden).toBe(false);
+    expect(replace).not.toHaveBeenCalled();
+    release();
   });
 
   test("once let go, stops every tab's sync as it clears", async () => {
@@ -276,16 +276,5 @@ describe("a wipe under way", () => {
     // eslint-disable-next-line caretook/no-fixed-sleep -- proves nothing happens
     await new Promise((resolve) => setTimeout(resolve, 300));
     expect(wiping.asked()).toBe(before);
-  });
-
-  test("doesn't leave the page for the next person: what wipes does that", async () => {
-    const replace = vi.spyOn(pageLoad, "replace").mockImplementation(() => undefined);
-    const wiping = await hold(FIRST, null);
-    const release = holdPage(FIRST);
-    startWipeOf(wiping);
-    setOwner(SECOND);
-    expect(document.body.hidden).toBe(false);
-    expect(replace).not.toHaveBeenCalled();
-    release();
   });
 });

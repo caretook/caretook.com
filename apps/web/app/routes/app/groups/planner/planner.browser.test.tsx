@@ -114,7 +114,7 @@ afterEach(() => {
 
 describe("the header", () => {
   const G = `/app/groups/${TEST_GROUP.id}`;
-  test("four tabs, Upcoming, Past, Todos and Tags: each current on its own page, and the old chips are gone", async () => {
+  test("four tabs, Upcoming, Past, Todos and Tags: each current on its own page, and the old chips are gone; the Past tab lists past events only, newest first, cancelled ones included, no notes, one page first, scrolling to the end loads the older ones, then says so", async () => {
     const device = await openPlanner();
     const expected = (current: string) =>
       [
@@ -132,6 +132,30 @@ describe("the header", () => {
     await expect.poll(() => tabs()).toEqual(expected("Past"));
     expect(page.getByRole("navigation", { name: "Upcoming or past" }).query()).toBeNull();
     expect(pageHeader()).toEqual({ h1: "Planner", namesRecipient: false, viewerNote: false });
+
+    // The Past tab's list: past events only, newest first, cancelled ones included, no notes; one page first.
+    await expect.element(page.getByText("Hearing test")).toBeInTheDocument();
+    await expect.element(filterButton()).toHaveAccessibleName("Filter");
+    const rows = listed();
+    expect(rows.slice(0, 3).map((r) => r.id)).toEqual([BLOOD_DRAW.id, HEARING.id, PODIATRY.id]);
+    expect(rowOf(HEARING.id)).toMatchObject({ cancelled: true, struck: true });
+    expect(rowOf(PODIATRY.id)?.cancelled).toBe(true);
+    expect(rows.find((r) => r.id === PAST_NOTE.id)).toBeUndefined();
+    expect(new Set(rows.map((r) => r.kindLink))).toEqual(new Set(["Show only events"]));
+    const days = [...new Set(rows.map((r) => r.day))];
+    expect(days).toEqual([...days].sort().reverse());
+    expect(listed().length).toBeLessThan(33);
+    // Scrolled to the end on each read until the last page is in.
+    await expect
+      .poll(() => {
+        document.querySelector("[data-older-entries]")?.scrollIntoView({ block: "end" });
+        return listed().length;
+      })
+      .toBe(33);
+    expect(listed().at(-1)?.text).toContain("Older visit 29");
+    await expect
+      .poll(() => document.querySelector("[data-older-entries]")?.textContent)
+      .toContain(pastEndText());
 
     await userEvent.click(tab("Todos"));
     await expect.poll(() => device.location()).toBe(TODOS_URL);
@@ -472,40 +496,6 @@ describe("filters", () => {
   });
 });
 
-describe("the Past tab", () => {
-  test("from the Upcoming tab: past events only, newest first, cancelled ones included, no notes; the Past tab current; one page first; scrolling to the end loads the older ones, then says so", async () => {
-    const device = await openPlanner();
-    await userEvent.click(tab("Past"));
-    await expect.poll(() => device.location()).toBe(PAST_URL);
-    await expect.element(page.getByText("Hearing test")).toBeInTheDocument();
-    expect(tab("Past").getAttribute("aria-current")).toBe("page");
-    expect(tab("Upcoming").getAttribute("aria-current")).toBeNull();
-    await expect.element(filterButton()).toHaveAccessibleName("Filter");
-    const rows = listed();
-    expect(rows.slice(0, 3).map((r) => r.id)).toEqual([BLOOD_DRAW.id, HEARING.id, PODIATRY.id]);
-    expect(rowOf(HEARING.id)).toMatchObject({ cancelled: true, struck: true });
-    expect(rowOf(PODIATRY.id)?.cancelled).toBe(true);
-    expect(rows.find((r) => r.id === PAST_NOTE.id)).toBeUndefined();
-    expect(new Set(rows.map((r) => r.kindLink))).toEqual(new Set(["Show only events"]));
-    const days = [...new Set(rows.map((r) => r.day))];
-    expect(days).toEqual([...days].sort().reverse());
-
-    const first = listed().length;
-    expect(first).toBeLessThan(33);
-    // Scrolled to the end on each read until the last page is in.
-    await expect
-      .poll(() => {
-        document.querySelector("[data-older-entries]")?.scrollIntoView({ block: "end" });
-        return listed().length;
-      })
-      .toBe(33);
-    expect(listed().at(-1)?.text).toContain("Older visit 29");
-    await expect
-      .poll(() => document.querySelector("[data-older-entries]")?.textContent)
-      .toContain(pastEndText());
-  });
-});
-
 describe("a non-member", () => {
   test("another group's Planner is Not found, with nothing of it", async () => {
     await openPlanner({ role: null });
@@ -514,7 +504,7 @@ describe("a non-member", () => {
   });
 });
 
-describe("no due doses or passes", () => {
+describe("no due doses or passes, and a stored future note", () => {
   // At 10:00: a slot at 9:57 (due) and one at 10:20 (later), and a pass given today.
   const PASS = medicationPass({ name: "Rounds", time: "09:53", sortOrder: 0 });
   const DONEPEZIL = fx.medication({
@@ -529,20 +519,14 @@ describe("no due doses or passes", () => {
   });
   const GIVEN = fx.dose({ medicationId: XA.id, scheduledFor: "09:53", occurredAt: laTime(0, 9, 55) });
   const BETWEEN = fx.event({ title: "Between doses", occurredAt: laTime(0, 10, 10) });
+  const FUTURE_NOTE = fx.note({ title: "Call the pharmacy", occurredAt: laTime(1, 9), text: "Refill." });
 
-  test("the Planner lists the appointment and no dose or pass row", async () => {
-    await openPlanner({ extra: [PASS, DONEPEZIL, XA, GIVEN, BETWEEN] });
+  test("the Planner lists the appointment and no dose or pass row; a stored future note shows in no Planner row, while the appointments do", async () => {
+    await openPlanner({ extra: [PASS, DONEPEZIL, XA, GIVEN, BETWEEN, FUTURE_NOTE] });
+    await expect.poll(() => listed().length).toBeGreaterThan(0);
     expect(listed().map((r) => r.id)).toContain(BETWEEN.id);
     expect(document.querySelector("main [data-upcoming-dose]")).toBeNull();
     expect(document.querySelector("main [data-upcoming-list]")?.textContent).not.toMatch(/Donepezil|Rounds/);
-  });
-});
-
-describe("a stored future note", () => {
-  test("shows in no Planner row, while the appointments do", async () => {
-    const FUTURE_NOTE = fx.note({ title: "Call the pharmacy", occurredAt: laTime(1, 9), text: "Refill." });
-    await openPlanner({ extra: [FUTURE_NOTE] });
-    await expect.poll(() => listed().length).toBeGreaterThan(0);
     expect(listed().map((r) => r.id)).not.toContain(FUTURE_NOTE.id);
     expect(listed().map((r) => r.id)).toContain(NURSE.id);
     expect(document.body.textContent).not.toContain("Call the pharmacy");

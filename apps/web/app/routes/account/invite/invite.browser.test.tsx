@@ -171,72 +171,20 @@ test("a usable invite, signed out, links to the help page in a new tab; an expir
 });
 
 describe("an email invite, signed out", () => {
-  test("Create account makes the account through invite.signUp, signs in, and comes back to the invite", async () => {
+  test("names the group, the inviter and the role, with the invite's address locked; refused on the form, keeping what was typed: the box unticked, passwords that differ, the server's no; then Create account makes the account through invite.signUp, signs in, and comes back to the invite; joining right after goes on through the passkey offer", async () => {
     const calls = apiCalls();
+    let refuse = true;
     let session: { user: { email: string; name: string }; session: object } | null = null;
     const device = await open(
       calls.record({
         "invite.preview": () => emailInvite,
-        "invite.signUp": () => ({ verified: true }),
+        "invite.signUp": () => (refuse ? refusal("careGroupInviteService:unusable") : { verified: true }),
+        "invite.accept": () => ({ groupId: "g", status: "requested" }),
         "/api/auth/get-session": () => session,
         "/api/auth/sign-in/email": () => {
           session = { user: { email: emailInvite.email, name: "Avery Invited" }, session: {} };
           return { user: { email: emailInvite.email } };
         },
-      }),
-    );
-    await fillSignUp();
-    await userEvent.click(page.getByRole("button", { name: "Create account" }));
-    await expect.poll(() => calls.of("/api/auth/sign-in/email").length).toBe(1);
-    expect(calls.of("invite.signUp")).toEqual([
-      {
-        token: TOKEN,
-        name: "Avery Invited",
-        email: "avery.invited@example.com",
-        password: "a long fictional passphrase",
-        legal: true,
-        forNobody: true,
-      },
-    ]);
-    expect(calls.of("/api/auth/sign-in/email")).toEqual([
-      { email: "avery.invited@example.com", password: "a long fictional passphrase" },
-    ]);
-    // A changed URL is what tells a password manager the sign-up worked (B-666).
-    await expect.poll(device.location).toBe(`${PATH}?signedUp=1`);
-    // What the member sees next is still the invite's consent step.
-    await expect.poll(() => form("accept")).not.toBeNull();
-    expect(form("signUp")).toBeNull();
-  });
-
-  // B-3117: a sign-up here is a sign-in without a passkey, so joining goes on
-  // through the passkey offer; someone who signed in to get here passed it then
-  // (the signed-in tests below land on /app directly).
-  test("joining right after Create account goes on through the passkey offer", async () => {
-    let session: { user: { email: string; name: string }; session: object } | null = null;
-    const device = await open({
-      "invite.preview": () => emailInvite,
-      "invite.signUp": () => ({ verified: true }),
-      "invite.accept": () => ({ groupId: "g", status: "requested" }),
-      "/api/auth/get-session": () => session,
-      "/api/auth/sign-in/email": () => {
-        session = { user: { email: emailInvite.email, name: "Avery Invited" }, session: {} };
-        return { user: { email: emailInvite.email } };
-      },
-    });
-    await fillSignUp();
-    await userEvent.click(page.getByRole("button", { name: "Create account" }));
-    await found(() => form("accept"));
-    await userEvent.click(page.getByLabelText(labelled(CONSENT_TEXT)));
-    await userEvent.click(page.getByRole("button", { name: "Join the care group" }));
-    await expect.poll(device.location).toBe("/passkey-offer");
-  });
-
-  test("names the group, the inviter and the role, with the invite's address locked; refused on the form, keeping what was typed: the box unticked, passwords that differ, the server's no", async () => {
-    const calls = apiCalls();
-    await open(
-      calls.record({
-        "invite.preview": () => emailInvite,
-        "invite.signUp": () => refusal("careGroupInviteService:unusable"),
       }),
     );
     await expect.element(heading()).toHaveTextContent("Join Grandma Edie's care group");
@@ -287,21 +235,39 @@ describe("an email invite, signed out", () => {
     await expect.poll(() => calls.of("invite.signUp").length).toBe(1);
     await expect.element(page.getByRole("alert")).toBeVisible();
     await expect.element(field("Your name")).toHaveValue("Avery Invited");
+
+    // The server then says yes: Create account makes the account through invite.signUp, signs in, and comes back to the invite.
+    refuse = false;
+    await userEvent.click(page.getByRole("button", { name: "Create account" }));
+    await expect.poll(() => calls.of("/api/auth/sign-in/email").length).toBe(1);
+    const sent = {
+      token: TOKEN,
+      name: "Avery Invited",
+      email: "avery.invited@example.com",
+      password: "a long fictional passphrase",
+      legal: true,
+      forNobody: true,
+    };
+    expect(calls.of("invite.signUp")).toEqual([sent, sent]);
+    expect(calls.of("/api/auth/sign-in/email")).toEqual([
+      { email: "avery.invited@example.com", password: "a long fictional passphrase" },
+    ]);
+    // A changed URL is what tells a password manager the sign-up worked (B-666).
+    await expect.poll(device.location).toBe(`${PATH}?signedUp=1`);
+    // What the member sees next is still the invite's consent step.
+    await expect.poll(() => form("accept")).not.toBeNull();
+    expect(form("signUp")).toBeNull();
+
+    // B-3117: a sign-up here is a sign-in without a passkey, so joining goes on through the passkey offer
+    // (the signed-in tests below land on /app directly).
+    await userEvent.click(page.getByLabelText(labelled(CONSENT_TEXT)));
+    await userEvent.click(page.getByRole("button", { name: "Join the care group" }));
+    await expect.poll(device.location).toBe("/passkey-offer");
   });
 });
 
 describe("a link invite, signed out", () => {
-  test("takes any address, and has no Decline", async () => {
-    await open({ "invite.preview": () => linkInvite });
-    await expect.element(heading()).toHaveTextContent("Join Grandma Edie's care group");
-    await expect.element(page.getByText("Sam Okafor invited you to join as a viewer.")).toBeVisible();
-    await expect.element(field("Email")).toHaveValue("");
-    await expect.element(field("Email")).not.toHaveAttribute("readonly");
-    await expect.element(field("Email")).toHaveAccessibleDescription();
-    expect(form("decline")).toBeNull();
-  });
-
-  test("an account that isn't confirmed yet waits at /verify-email, with the invite as where to go on", async () => {
+  test("takes any address, and has no Decline; an account that isn't confirmed yet waits at /verify-email, with the invite as where to go on", async () => {
     const calls = apiCalls();
     const device = await open(
       calls.record({
@@ -310,6 +276,13 @@ describe("a link invite, signed out", () => {
         "/api/auth/send-verification-email": () => ({ status: true }),
       }),
     );
+    await expect.element(heading()).toHaveTextContent("Join Grandma Edie's care group");
+    await expect.element(page.getByText("Sam Okafor invited you to join as a viewer.")).toBeVisible();
+    await expect.element(field("Email")).toHaveValue("");
+    await expect.element(field("Email")).not.toHaveAttribute("readonly");
+    await expect.element(field("Email")).toHaveAccessibleDescription();
+    expect(form("decline")).toBeNull();
+
     await userEvent.fill(field("Email"), "joiner@example.com");
     await fillSignUp();
     await userEvent.click(page.getByRole("button", { name: "Create account" }));
@@ -323,16 +296,39 @@ describe("a link invite, signed out", () => {
 });
 
 describe("the consent form", () => {
-  test("an email invite: the inviter's confirmation and the consent, then Join", async () => {
-    await open({ "invite.preview": () => emailInvite, ...signedIn("Avery.Invited@example.com") });
+  test("an email invite: the inviter's confirmation and the consent, then Join; an account with a current acceptance isn't shown the legal box; a refusal is shown on the form, and a session that ended meanwhile goes to sign-in and back to the invite", async () => {
+    let ended = false;
+    const device = await open({
+      "invite.preview": () => emailInvite,
+      "invite.legalNeeded": () => ({ needed: false }),
+      "invite.accept": () =>
+        ended
+          ? Response.json(
+              {
+                json: { defined: false, code: "UNAUTHORIZED", status: 401, message: "No", data: {} },
+                meta: [],
+              },
+              { status: 401 },
+            )
+          : refusal("careGroupInviteService:unusable"),
+      ...signedIn("Avery.Invited@example.com"),
+    });
     await expect.element(heading()).toHaveTextContent("Join Grandma Edie's care group");
-    const consent = form("accept")!;
+    const consent = await found(() => form("accept"));
     expect(consent.querySelector("ul")).toBeNull();
     expect(consent.textContent).toContain(ATTESTATION_TEXT);
     await expect.element(page.getByLabelText(labelled(CONSENT_TEXT))).not.toBeChecked();
     await expect.element(page.getByRole("button", { name: "Join the care group" })).toBeVisible();
     expect(form("signUp")).toBeNull();
     expect(form("decline")).not.toBeNull();
+    expect(document.querySelector("[data-legal-box]")).toBeNull();
+
+    await userEvent.click(page.getByLabelText(labelled(CONSENT_TEXT)));
+    await userEvent.click(page.getByRole("button", { name: "Join the care group" }));
+    await expect.element(page.getByRole("alert")).toBeVisible();
+    ended = true;
+    await userEvent.click(page.getByRole("button", { name: "Join the care group" }));
+    await expect.poll(device.location).toBe(SIGN_IN);
   });
 
   test("a link, for any account: it says a request waits for approval, and asking goes home with the consent", async () => {
@@ -353,16 +349,6 @@ describe("the consent form", () => {
     await userEvent.click(page.getByRole("button", { name: "Ask to join" }));
     await expect.poll(device.location).toBe("/app");
     expect(calls.of("invite.accept")).toEqual([{ token: TOKEN, consent: true }]);
-  });
-
-  test("an account with a current acceptance isn't shown the legal box", async () => {
-    await open({
-      "invite.preview": () => emailInvite,
-      "invite.legalNeeded": () => ({ needed: false }),
-      ...signedIn(emailInvite.email),
-    });
-    await found(() => form("accept"));
-    expect(document.querySelector("[data-legal-box]")).toBeNull();
   });
 
   test.each([
@@ -412,30 +398,6 @@ describe("the consent form", () => {
     await userEvent.click(page.getByRole("button", { name: "Ask to join" }));
     await expect.poll(device.location).toBe("/app");
     expect(calls.of("invite.accept").at(-1)).toEqual({ token: TOKEN, consent: true, legal: true });
-  });
-
-  test("a refusal is shown on the form; a session that ended meanwhile goes to sign-in and back to the invite", async () => {
-    let ended = false;
-    const device = await open({
-      "invite.preview": () => emailInvite,
-      "invite.accept": () =>
-        ended
-          ? Response.json(
-              {
-                json: { defined: false, code: "UNAUTHORIZED", status: 401, message: "No", data: {} },
-                meta: [],
-              },
-              { status: 401 },
-            )
-          : refusal("careGroupInviteService:unusable"),
-      ...signedIn(emailInvite.email),
-    });
-    await userEvent.click(page.getByLabelText(labelled(CONSENT_TEXT)));
-    await userEvent.click(page.getByRole("button", { name: "Join the care group" }));
-    await expect.element(page.getByRole("alert")).toBeVisible();
-    ended = true;
-    await userEvent.click(page.getByRole("button", { name: "Join the care group" }));
-    await expect.poll(device.location).toBe(SIGN_IN);
   });
 });
 

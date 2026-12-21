@@ -9,7 +9,7 @@ export const todoPages = defineNamespace("todoPages", {
   },
   filters: {
     search: "Search todos",
-    placeholder: "Type to search todos",
+    placeholder: "Search todos",
     label: "Filter todos",
   },
   sheet: {

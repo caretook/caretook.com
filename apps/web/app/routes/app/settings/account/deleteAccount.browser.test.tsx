@@ -121,11 +121,14 @@ const confirmDelete = async () => {
 };
 
 describe("the Delete my account card", () => {
-  test("is the page's last card", async () => {
-    await open();
+  test("is the page's last card, and the page's Sign out names the user it was loaded for", async () => {
+    const { posts, named } = await open();
     await expect.element(deleteButton()).toBeVisible();
     const cards = [...document.querySelectorAll("main section")];
     expect(cards.at(-1)).toBe(card().element());
+    await userEvent.click(page.getByRole("button", { name: "Sign out" }));
+    await expect.poll(() => named).toEqual([TEST_USER.id]);
+    expect(posts).toEqual(["POST"]);
   });
 
   test("groups in the way are listed with links to Members, and there's no delete button", async () => {
@@ -156,9 +159,10 @@ describe("the Delete my account card", () => {
     expect(posts).toEqual([]);
   });
 
-  test("the right email, whatever its capitals, deletes the account once and then signs out", async () => {
-    const { calls, posts, named, device } = await open();
+  test("the right email, whatever its capitals, deletes the account once and then signs out; changes waiting to upload are named in the confirm, and don't stop the sign-out", async () => {
+    const { calls, posts, named, device } = await open({ waiting: 2 });
     await ask();
+    await expect.element(dialog().getByText(deleteWaiting(2))).toBeVisible();
     const typed = ` ${TEST_USER.email.toUpperCase()} `;
     await typeEmail(typed);
     await userEvent.click(confirmButton());
@@ -166,22 +170,6 @@ describe("the Delete my account card", () => {
     expect(calls.of("account.delete")).toEqual([{ confirmEmail: typed }]);
     await expect.poll(() => named).toEqual([TEST_USER.id]);
     await expect.poll(() => device.location()).toBe("/sign-out");
-  });
-
-  test("changes waiting to upload are named in the confirm, and don't stop the sign-out", async () => {
-    const { posts } = await open({ waiting: 2 });
-    await ask();
-    await expect.element(dialog().getByText(deleteWaiting(2))).toBeVisible();
-    await typeEmail(TEST_USER.email);
-    await userEvent.click(confirmButton());
-    await expect.poll(() => posts).toEqual(["POST"]);
-  });
-
-  test("the page's Sign out names the user it was loaded for", async () => {
-    const { posts, named } = await open();
-    await userEvent.click(page.getByRole("button", { name: "Sign out" }));
-    await expect.poll(() => named).toEqual([TEST_USER.id]);
-    expect(posts).toEqual(["POST"]);
   });
 
   test("a staff account's refusal shows its message and signs nobody out", async () => {

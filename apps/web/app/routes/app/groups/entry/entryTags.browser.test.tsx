@@ -104,7 +104,6 @@ describe("tags on the entry page", () => {
 
     await openPicker();
     await userEvent.click(page.getByRole("checkbox", { name: "Urgent" }));
-    await device.settle();
     await userEvent.click(page.getByRole("button", { name: "Done", exact: true }));
     await expect.poll(() => document.querySelector("[data-tag-picker]")).toBeNull();
     await expect.poll(chips).toBe("Knee");
@@ -113,7 +112,6 @@ describe("tags on the entry page", () => {
 
     await openPicker();
     await userEvent.click(page.getByRole("checkbox", { name: "Care home move" }));
-    await device.settle();
     await expect.poll(chips).toBe("Care home move,Knee");
     expect(document.querySelector('[data-region="tags"] [data-tag-more]')).toBeNull();
     await userEvent.click(page.getByRole("button", { name: "Done", exact: true }));
@@ -223,7 +221,7 @@ describe("tags on the entry page", () => {
     expect(added?.color).toBe(free);
   });
 
-  test("a chip carries its tag's color; a tag with no color is the neutral chip", async () => {
+  test("a chip carries its tag's color, and a tag with no color is the neutral chip; a viewer sees the chips and no buttons, and ⋯ has no Manage tags", async () => {
     const [color] = TAG_COLORS;
     const painted = tag("Knee", { color });
     await openEntry("viewer", [
@@ -243,10 +241,7 @@ describe("tags on the entry page", () => {
     expect(chip(URGENT.id).className).not.toMatch(/bg-avatar-/);
     expect(chip(URGENT.id).classList).toContain("badge-neutral");
     expect(chip(URGENT.id).dataset.tagColor).toBeUndefined();
-  });
 
-  test("a viewer sees the chips and no buttons, and ⋯ has no Manage tags", async () => {
-    await openEntry("viewer");
     await openSection("tags");
     await expect.poll(chips).toBe("Knee,Urgent");
     expect(tagButtons()).toEqual([]);
@@ -262,7 +257,6 @@ describe("tags on the entry page", () => {
     expect(tagButtons()).toEqual(["Remove tag Knee", "Remove tag Urgent", "Add tag"]);
     await openPicker();
     await userEvent.click(page.getByRole("checkbox", { name: "Knee" }));
-    await own.settle();
     await userEvent.click(page.getByRole("button", { name: "Done", exact: true }));
     await expect.poll(chips).toBe("Urgent");
     await own.screen.unmount();

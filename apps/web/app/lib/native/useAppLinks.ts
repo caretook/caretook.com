@@ -3,12 +3,15 @@ import { useNavigate } from "react-router";
 import { appLinkTarget } from "./appLinks";
 import { handbackCodeOf, HANDBACK_REFUSED } from "./passkeyHandback";
 import { onAppLink } from "./platform";
+import { keepPushToken, onPushTap } from "./push";
 
 /**
  * In the app (the root's, native build only): each link the app is opened by.
  * The passkey handback's return signs in and goes on where sign-in was headed;
  * a refused one goes back to sign-in, which says so. An invite, an access code
- * or an `/app` link opens that screen. Nothing on the web. The handback's
+ * or an `/app` link opens that screen, and so does a tapped reminder push. A
+ * phone with reminders on keeps its push token saved.
+ * Nothing on the web. The handback's
  * finish (with the auth client) loads only when its link comes: the root's
  * chunk stays small.
  */
@@ -27,6 +30,12 @@ export function useAppLinks() {
         });
       }),
     [navigate],
+  );
+  useEffect(() => onPushTap((path) => void navigate(path)), [navigate]);
+  // The API client loads only when there is a token to save.
+  useEffect(
+    () => keepPushToken((device) => import("../core/rpc").then(({ rpc }) => rpc.push.device.turnOn(device))),
+    [],
   );
 }
 

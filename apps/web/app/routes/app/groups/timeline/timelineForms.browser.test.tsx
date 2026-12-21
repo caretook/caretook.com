@@ -49,7 +49,6 @@ describe("entry form order", () => {
 
   describe("tab order", () => {
     test.each([
-      ["new/symptom", "[name=symptomName]", SYMPTOM],
       [`${ACHE.id}/edit`, "[name=symptomName]", SYMPTOM],
       [`${LUNCH.id}/edit`, "[name=item]:checked", FOOD],
       [`${JUICE.id}/edit`, "[name=item]:checked", DRINK],
@@ -81,8 +80,13 @@ describe("entry form order", () => {
     expect(cell.right).toBeLessThanOrEqual(box(panel).right);
   };
 
-  test("at 420px and 320px Not rated, then Clear, share the last row with 10", async () => {
+  test("new/symptom: is its own, titled and saved as a symptom, with no way to switch to vitals; its tab order; at 420px and 320px Not rated, then Clear, share the last row with 10", async () => {
     await open("new/symptom", 420);
+    const dialog = page.getByRole("dialog", { name: "Add symptom" });
+    await expect.element(dialog.getByRole("button", { name: "Add symptom", exact: true })).toBeVisible();
+    expect(dialog.getByRole("button", { name: /Vitals/ }).elements()).toHaveLength(0);
+    expect(await tabOrder("[name=symptomName]")).toEqual(SYMPTOM);
+
     const notRated = page.getByText("Not rated");
     const clear = page.getByRole("button", { name: "Clear rating" });
     await expect.element(notRated).toBeVisible();
@@ -214,13 +218,6 @@ describe("timeline forms", () => {
   const SHEET = () => document.querySelector<HTMLElement>("[role=dialog]");
 
   describe("the add sheets", () => {
-    test("a symptom's is its own: titled and saved as a symptom, with no way to switch to vitals", async () => {
-      await openTimeline({ url: `${T}/new/symptom`, role: "caretaker" });
-      const sheet = page.getByRole("dialog", { name: "Add symptom" });
-      await expect.element(sheet.getByRole("button", { name: "Add symptom", exact: true })).toBeVisible();
-      expect(sheet.getByRole("button", { name: /Vitals/ }).elements()).toHaveLength(0);
-    });
-
     test("vitals with no type yet: the menu offers a first reading; adding another keeps the one already typed, and the menu leaves out the types present; a one-number reading says its name once, and Remove takes only its own off", async () => {
       await openTimeline({ url: `${T}/new/vital`, role: "caretaker" });
       const sheet = page.getByRole("dialog", { name: "Add vitals" });

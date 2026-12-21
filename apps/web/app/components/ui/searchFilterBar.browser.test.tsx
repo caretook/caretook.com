@@ -73,7 +73,7 @@ function FixtureList() {
     <>
       <SearchFilterBar
         searchLabel="Search medications"
-        placeholder="Type to search medications"
+        placeholder="Search medications"
         value={text}
         urlQuery={urlQuery}
         onChange={setText}

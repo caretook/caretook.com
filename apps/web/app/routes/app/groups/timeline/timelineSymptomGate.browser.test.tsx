@@ -152,17 +152,7 @@ describe("the Easy feelings form", () => {
   const pickFeeling = (n: string) =>
     userEvent.click(page.getByRole("radio", { name: new RegExp(`^${n},`) }), { force: true });
 
-  test("asks about a similar name", async () => {
-    const device = await openEasy();
-    await pickFeeling("5");
-    await typeAndSave("Feverr");
-    await expect.poll(gateChoices).toEqual(["Use Fever", "Add new"]);
-    await userEvent.click(page.getByRole("button", { name: "Use Fever" }));
-    await expect.poll(SHEET).toBeNull();
-    expect(await savedSymptoms(device)).toEqual([{ name: "Fever", symptom_type_id: typeId("Fever") }]);
-  });
-
-  test("a double click on Save opens the prompt, not the photo picker it moves Add Image under; a click of its own does", async () => {
+  test("asks about a similar name; a double click on Save opens the prompt, not the photo picker it moves Add Image under; a click of its own does", async () => {
     const device = await openEasy();
     await pickFeeling("5");
     // Counts the file picker's openings, and keeps the browser's own from opening.
@@ -185,6 +175,9 @@ describe("the Easy feelings form", () => {
     expect(await savedSymptoms(device)).toEqual([]);
     await userEvent.click(addImage);
     await expect.poll(() => picks).toBe(1);
+    await userEvent.click(page.getByRole("button", { name: "Use Fever" }));
+    await expect.poll(SHEET).toBeNull();
+    expect(await savedSymptoms(device)).toEqual([{ name: "Fever", symptom_type_id: typeId("Fever") }]);
   });
 
   test('saves "Feeling" with no prompt when nothing is typed', async () => {

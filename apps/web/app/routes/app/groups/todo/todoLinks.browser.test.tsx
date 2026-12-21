@@ -104,13 +104,6 @@ describe("the todo page's links", () => {
     expect(document.querySelector("[data-link-to-box]")).toBeNull();
   });
 
-  test("a medication stopped on an unknown day says so", async () => {
-    await open(LINKED.id, [LARK, metformin({ status: "completed", stoppedOn: null }), LINKED]);
-    await expect
-      .poll(() => row("medication")?.querySelector("[data-link-stopped]")?.textContent)
-      .toBe(stoppedText({ status: "completed", stoppedOn: null, stopReason: null }));
-  });
-
   test("a deleted provider and medication read Removed item, greyed; a cancelled appointment is struck through", async () => {
     const gone = { deletedAt: when(-HOUR) };
     await open(LINKED.id, [
@@ -135,9 +128,18 @@ describe("the todo page's links", () => {
     expect(row("event")?.querySelector("[data-cancelled-label]")?.textContent).toBe("Cancelled");
   });
 
-  test("a deleted appointment's link goes quietly; offline, removeEntry keeps the todo and its link row", async () => {
-    const device = await open(LINKED.id, [LARK, VISIT, METFORMIN, LINKED, LINKED_ROW]);
+  test("a medication stopped on an unknown day says so; a deleted appointment's link goes quietly; offline, removeEntry keeps the todo and its link row", async () => {
+    const device = await open(LINKED.id, [
+      LARK,
+      VISIT,
+      metformin({ status: "completed", stoppedOn: null }),
+      LINKED,
+      LINKED_ROW,
+    ]);
     await expect.poll(() => row("event")).not.toBeNull();
+    await expect
+      .poll(() => row("medication")?.querySelector("[data-link-stopped]")?.textContent)
+      .toBe(stoppedText({ status: "completed", stoppedOn: null, stopReason: null }));
     expect((await removeEntry(device.db, VISIT.id)).ok).toBe(true);
     await expect.poll(() => row("event")).toBeNull();
     await expect
@@ -237,26 +239,10 @@ describe("the todo page's linked entries", () => {
     expect(nameIn("medication")).toBe("Removed item");
   });
 
-  test("a deleted entry drops out", async () => {
-    const device = await open(REFILL.id, TWO_LINKED);
-    await expect.poll(linkNames).toHaveLength(2);
-    await device.sync(
-      fx.note({
-        id: NOTE_ID,
-        occurredAt: when(-2 * DAY),
-        text: "Pharmacy said the refill is late",
-        deletedAt: when(-HOUR),
-      }),
-    );
-    await device.settle();
-    await expect.poll(linkNames).toEqual(["Cardiology follow-up"]);
-  });
-
-  test("a writer removes a link: the entry and the todo stay, the link row goes", async () => {
+  test("a writer removes a link: the entry and the todo stay, the link row goes; a deleted entry drops out", async () => {
     const device = await open(REFILL.id, TWO_LINKED);
     await expect.poll(linkNames).toHaveLength(2);
     await userEvent.click(page.getByRole("button", { name: "Remove link to Cardiology follow-up" }));
-    await device.settle();
     await expect.poll(linkNames).toEqual(["Pharmacy said the refill is late"]);
     const left = await device.query<{ entry_id: string }>(
       "SELECT entry_id FROM timeline_entry_todo WHERE todo_id = ?",
@@ -269,6 +255,16 @@ describe("the todo page's linked entries", () => {
     expect((await device.queued()).map((w) => `${w.op} ${w.id}`)).toEqual([
       `DELETE ${entryTodo(VISIT.id, REFILL.id).id}`,
     ]);
+
+    await device.sync(
+      fx.note({
+        id: NOTE_ID,
+        occurredAt: when(-2 * DAY),
+        text: "Pharmacy said the refill is late",
+        deletedAt: when(-HOUR),
+      }),
+    );
+    await expect.poll(linkNames).toEqual([]);
   });
 });
 

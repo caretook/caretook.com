@@ -17,6 +17,8 @@ export type PushApi = Pick<AdminApi["admin"]["push"], "status" | "turnOn" | "tur
 export type PushAnswer = {
   intent: string;
   on: boolean | null;
+  /** Whether the browser's subscription carries their event reminders too, when the server said. */
+  reminds?: boolean;
   said?: { tone: "success" | "error"; text: string };
 };
 
@@ -51,13 +53,13 @@ export const pushAction = async (form: FormData, api: PushApi): Promise<PushAnsw
   try {
     switch (intent) {
       case "status":
-        return { intent, on: (await api.status({ endpoint })).on };
+        return { intent, ...(await api.status({ endpoint })) };
       case "on": {
         const keys = { p256dh: formString(form, "p256dh"), auth: formString(form, "auth") };
         return { intent, on: (await api.turnOn({ endpoint, keys })).on };
       }
       case "off":
-        return { intent, on: (await api.turnOff({ endpoint })).on };
+        return { intent, ...(await api.turnOff({ endpoint })) };
       case "test":
         return { intent, ...TESTED[(await api.test({ endpoint })).result] };
       default:

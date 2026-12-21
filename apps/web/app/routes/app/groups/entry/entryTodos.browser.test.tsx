@@ -150,15 +150,6 @@ describe("an entry's Todos", () => {
     expect(row?.done_at).toBeNull();
   });
 
-  test("a todo opened here goes Back to this event, named so (B-2471)", async () => {
-    await open(`entries/${VISIT.id}`);
-    await userEvent.click(region().getByRole("link", { name: "Ask about the stress test" }));
-    const back = page.getByRole("link", { name: "Event" });
-    await expect.element(back).toHaveAttribute("href", url(`entries/${VISIT.id}`));
-    await userEvent.click(back);
-    await expect.element(region()).toBeInTheDocument();
-  });
-
   test("a note lists its todo too: one todo shows on two entries; unticking a done one reopens it", async () => {
     const device = await open(`entries/${NOTE.id}`, "owner", [...world(), entryTodo(NOTE.id, DONE.id)]);
     await waitUntil(() => openTitles().length === 1, "the note's todo");
@@ -173,7 +164,7 @@ describe("an entry's Todos", () => {
     expect(row?.done_at).toBeNull();
   });
 
-  test("the quick add on an event adds a linked todo (queued, todo first); Enter keeps the field for the next", async () => {
+  test("the quick add on an event adds a linked todo (queued, todo first); Enter keeps the field for the next; a todo opened here goes Back to this event, named so (B-2471)", async () => {
     const device = await open(`entries/${VISIT.id}`);
     await waitUntil(() => openTitles().length === 2, "the open todos");
     const field = region().getByRole("textbox", { name: "New todo" });
@@ -195,6 +186,13 @@ describe("an entry's Todos", () => {
     await userEvent.keyboard("Ask for a parking pass{Enter}");
     await expect.poll(openTitles).toContain("Ask for a parking pass");
     expect(device.location()).toBe(url(`entries/${VISIT.id}`));
+
+    // A todo opened here goes Back to this event, named so (B-2471).
+    await userEvent.click(region().getByRole("link", { name: "Ask about the stress test" }));
+    const back = page.getByRole("link", { name: "Event" });
+    await expect.element(back).toHaveAttribute("href", url(`entries/${VISIT.id}`));
+    await userEvent.click(back);
+    await expect.element(region()).toBeInTheDocument();
   });
 
   test("a row's Add step on a note adds a step linked to the note", async () => {
@@ -270,7 +268,7 @@ describe("an entry's Todos", () => {
     expect(sliding(MINE.id)).toBe(0);
   });
 
-  test("Link a todo: the picker offers open todos not linked here; picking links it (queued), focus back", async () => {
+  test("Link a todo: the picker offers open todos not linked here; picking links it (queued), focus back; Remove takes the link away, not the todo (queued as a DELETE), and the other entry keeps it", async () => {
     const device = await open(`entries/${NOTE.id}`);
     await waitUntil(() => openTitles().length === 1, "the note's todo");
     const linkButton = await found(() =>
@@ -295,15 +293,13 @@ describe("an entry's Todos", () => {
       `PUT timeline_entry_todo ${entryTodoId(NOTE.id, LOOSE.id)}`,
     ]);
     await expect.poll(() => document.activeElement === linkButton).toBe(true);
-  });
 
-  test("Remove takes the link away, not the todo (queued as a DELETE); the other entry keeps it", async () => {
-    const device = await open(`entries/${NOTE.id}`);
+    // Remove takes the link away, not the todo (queued as a DELETE); the other entry keeps it.
     await userEvent.click(
       page.getByRole("button", { name: "Remove “Call the pharmacy back” from this note" }),
     );
-    await expect.poll(openTitles).toEqual([]);
-    expect(await linkedTo(device, NOTE.id)).toEqual([]);
+    await expect.poll(openTitles).toEqual(["Book the ride"]);
+    expect(await linkedTo(device, NOTE.id)).toEqual([LOOSE.id]);
     expect(await linkedTo(device, VISIT.id)).toContain(MINE.id);
     const [kept] = await device.query<{ deleted_at: string | null }>(
       "SELECT deleted_at FROM todo WHERE id = ?",
@@ -311,10 +307,10 @@ describe("an entry's Todos", () => {
     );
     expect(kept).toEqual({ deleted_at: null });
     expect((await device.queued()).map((w) => `${w.op} ${w.type} ${w.id}`)).toEqual([
+      `PUT timeline_entry_todo ${entryTodoId(NOTE.id, LOOSE.id)}`,
       `DELETE timeline_entry_todo ${entryTodoId(NOTE.id, MINE.id)}`,
     ]);
     // A writer keeps the section, with its actions, to add or link again.
-    expect(SECTION()?.querySelector("[data-todo]")).toBeNull();
     await expect.element(region().getByRole("button", { name: "Link a todo" })).toBeInTheDocument();
     await expect.element(region().getByRole("textbox", { name: "New todo" })).toBeInTheDocument();
   });

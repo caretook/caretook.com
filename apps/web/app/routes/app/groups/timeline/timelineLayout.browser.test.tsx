@@ -52,8 +52,8 @@ const expectAuthorChipLast = (li: Element) => {
 // The rows' author avatars on (unset, they're off): these tests read them.
 beforeEach(() => chooseAuthorAvatars());
 
-describe("the first screen", () => {
-  test("the first entry above the fold, one page of 30, the newest day named Today or Yesterday in the browser's zone; the view toggle: cards, and the choice comes back on the next visit", async () => {
+describe("the first screen and row taps", () => {
+  test("the first entry above the fold, one page of 30, the newest day named Today or Yesterday in the browser's zone; writer, rows: the author chip is the row's last column; a note's open link is named and Enter opens it; an event's tap opens its page; a symptom its edit sheet; Escape closes it; More and Less toggle long text without opening it; ⋯ on a note is Manage tags, Print, Copy link and Delete; on cards a note opens its page and a vital's reading its edit sheet; the view toggle: cards, and the choice comes back on the next visit", async () => {
     const device = await openTimeline();
     await ready();
     expect(rows()[0]?.getBoundingClientRect().top).toBeLessThan(900);
@@ -70,18 +70,6 @@ describe("the first screen", () => {
       day === key(0) ? "Today" : "Yesterday",
     );
     expect(view()).toBe("rows");
-    await setView("Full");
-    await device.screen.unmount();
-    // The next visit reads the device's settings copy (lib/app-shell/me.ts): no server needed.
-    await openTimeline();
-    await waitUntil(() => view() === "cards", "cards on the next visit");
-  });
-});
-
-describe("row taps", () => {
-  test("writer, rows: the author chip is the row's last column; a note's open link is named and Enter opens it; an event's tap opens its page; a symptom its edit sheet; Escape closes it", async () => {
-    const device = await openTimeline();
-    await ready();
     expectAuthorChipLast(rowOf("Note")!);
     const link = rowOf("Note")!.querySelector<HTMLAnchorElement>("a")!;
     expect(link.getAttribute("aria-label")).toMatch(/^Open .+ at /);
@@ -101,32 +89,6 @@ describe("row taps", () => {
     await userEvent.keyboard("{Escape}");
     await waitUntil(() => !dialog(), "the sheet to close");
     expect(device.location()).toBe(TIMELINE_URL);
-  });
-
-  test("viewer: a symptom does nothing and its ⋯ is Copy link; a note's is Print and Copy link; the author chip is still the filter", async () => {
-    const device = await openTimeline({ role: "viewer" });
-    await ready();
-    expectAuthorChipLast(rowOf("Note")!);
-    expect(openOf(await found(() => rowOf("Symptom")))).toBeNull();
-    await tapAt(() => rowOf("Symptom")?.querySelector("p"));
-    await device.settle();
-    expect(dialog()).toBeNull();
-    expect(device.location()).toBe(TIMELINE_URL);
-    await userEvent.click(await found(() => actionsOf(rowOf("Symptom")!)));
-    await waitUntil(() => menuItems().length > 0, "the symptom's menu");
-    expect(menuItems()).toEqual(["Copy link"]);
-    await userEvent.keyboard("{Escape}");
-    await waitUntil(() => !document.querySelector("[role=menu]"));
-    await stopsMoving(() => actionsOf(rowOf("Note")!));
-    await userEvent.click(await found(() => actionsOf(rowOf("Note")!)));
-    await waitUntil(() => menuItems().length > 0, "the menu");
-    expect(menuItems()).toEqual(["Print", "Copy link"]);
-    await userEvent.keyboard("{Escape}");
-  });
-
-  test("More and Less toggle long text without opening it; ⋯ on a note is Manage tags, Print, Copy link and Delete; on cards a note opens its page and a vital's reading its edit sheet", async () => {
-    const device = await openTimeline();
-    await ready();
     await waitUntil(() => !!button("More"), "More");
     await userEvent.click(await found(() => button("More")));
     await waitUntil(() => !!button("Less"));
@@ -149,13 +111,59 @@ describe("row taps", () => {
     await ready();
     await tapAt(() => rowOf("Vitals")?.querySelector("li"));
     await waitUntil(() => !!dialog()?.textContent?.includes("Edit vitals"), "the vitals sheet");
+    await device.screen.unmount();
+    // The next visit reads the device's settings copy (lib/app-shell/me.ts): no server needed.
+    await openTimeline();
+    await waitUntil(() => view() === "cards", "cards on the next visit");
+  });
+
+  test("viewer: a symptom does nothing and its ⋯ is Copy link; a note's is Print and Copy link; the author chip is still the filter", async () => {
+    const device = await openTimeline({ role: "viewer" });
+    await ready();
+    expectAuthorChipLast(rowOf("Note")!);
+    expect(openOf(await found(() => rowOf("Symptom")))).toBeNull();
+    await tapAt(() => rowOf("Symptom")?.querySelector("p"));
+    await device.settle();
+    expect(dialog()).toBeNull();
+    expect(device.location()).toBe(TIMELINE_URL);
+    await userEvent.click(await found(() => actionsOf(rowOf("Symptom")!)));
+    await waitUntil(() => menuItems().length > 0, "the symptom's menu");
+    expect(menuItems()).toEqual(["Copy link"]);
+    await userEvent.keyboard("{Escape}");
+    await waitUntil(() => !document.querySelector("[role=menu]"));
+    await stopsMoving(() => actionsOf(rowOf("Note")!));
+    await userEvent.click(await found(() => actionsOf(rowOf("Note")!)));
+    await waitUntil(() => menuItems().length > 0, "the menu");
+    expect(menuItems()).toEqual(["Print", "Copy link"]);
+    await userEvent.keyboard("{Escape}");
   });
 });
 
-describe("day headings", () => {
-  test("a day heading stays stuck to the top while scrolling, with no row control above it", async () => {
-    await openTimeline({ fixtures: world(60) });
+describe("the wide layout and day headings", () => {
+  test("1280: the day heading spans the list and sticks; a day heading stays stuck to the top while scrolling, with no row control above it; rows and cards at 1024, 1280 and 1536, and back at 420: nothing scrolls sideways", async () => {
+    await openTimeline({ width: 1280, fixtures: world(60) });
     await ready();
+    const box = (el: Element) => el.getBoundingClientRect();
+    for (const ol of document.querySelectorAll("section > ol")) {
+      const [h, list] = [box(ol.parentElement!.querySelector("[data-day-header]")!), box(ol)];
+      expect(h.left <= list.left && h.right >= list.right).toBe(true);
+    }
+    const max = document.documentElement.scrollHeight - window.innerHeight;
+    const day = [...document.querySelectorAll("section > ol")]
+      .map((ol) => ol.parentElement!)
+      .find(
+        (s) =>
+          s.getBoundingClientRect().height > 120 &&
+          s.getBoundingClientRect().top + window.scrollY + 30 <= max,
+      )!;
+    window.scrollTo(0, day.getBoundingClientRect().top + window.scrollY + 30);
+    await frames();
+    const h = day.querySelector("[data-day-header]")!.getBoundingClientRect();
+    expect(Math.abs(h.top)).toBeLessThan(1);
+    expect(h.top - day.getBoundingClientRect().top).toBeGreaterThan(20);
+
+    window.scrollTo(0, 0);
+    await width(420);
     const probe = () => {
       const hs = [...document.querySelectorAll("section [data-day-header]")].map((h) => ({
         h,
@@ -191,13 +199,9 @@ describe("day headings", () => {
     }
     expect({ gaps, many: atTop > 3, days: seen.size > 1 }).toEqual({ gaps: [], many: true, days: true });
     expect(above).toEqual([]);
-  });
-});
+    window.scrollTo(0, 0);
+    await width(1280);
 
-describe("the wide layout", () => {
-  test("rows and cards at 1024, 1280 and 1536, and back at 420: nothing scrolls sideways", async () => {
-    await openTimeline({ width: 1280 });
-    await ready();
     for (const to of ["Condensed", "Full"] as const) {
       if (to === "Full") await setView("Full");
       for (const w of [1024, 1280, 1536, 420]) {
@@ -205,29 +209,6 @@ describe("the wide layout", () => {
         expect({ to, w, scroll: noHorizontalScroll() }).toEqual({ to, w, scroll: true });
       }
     }
-  });
-
-  test("1280: the day heading spans the list and sticks", async () => {
-    await openTimeline({ width: 1280, fixtures: world(60) });
-    await ready();
-    const box = (el: Element) => el.getBoundingClientRect();
-    for (const ol of document.querySelectorAll("section > ol")) {
-      const [h, list] = [box(ol.parentElement!.querySelector("[data-day-header]")!), box(ol)];
-      expect(h.left <= list.left && h.right >= list.right).toBe(true);
-    }
-    const max = document.documentElement.scrollHeight - window.innerHeight;
-    const day = [...document.querySelectorAll("section > ol")]
-      .map((ol) => ol.parentElement!)
-      .find(
-        (s) =>
-          s.getBoundingClientRect().height > 120 &&
-          s.getBoundingClientRect().top + window.scrollY + 30 <= max,
-      )!;
-    window.scrollTo(0, day.getBoundingClientRect().top + window.scrollY + 30);
-    await frames();
-    const h = day.querySelector("[data-day-header]")!.getBoundingClientRect();
-    expect(Math.abs(h.top)).toBeLessThan(1);
-    expect(h.top - day.getBoundingClientRect().top).toBeGreaterThan(20);
   });
 });
 
@@ -309,7 +290,7 @@ describe("the author tooltip", () => {
   const firstLink = () =>
     document.querySelector<HTMLAnchorElement>("section > ol > li:not([data-marker]) a[data-author]")!;
 
-  test("hover shows the avatar and full name as the link's description, above the sticky heading; moving away hides it; the keyboard shows and hides it too", async () => {
+  test("hover shows the avatar and full name as the link's description, above the sticky heading; moving away hides it; the keyboard shows and hides it too; a touch tap filters by the author, and shows no tooltip", async () => {
     const device = await openTimeline({ width: 1280 });
     await ready();
     const link = firstLink();
@@ -364,12 +345,8 @@ describe("the author tooltip", () => {
     await waitUntil(() => !!TIP(), "the tooltip again");
     await userEvent.keyboard("{Tab}");
     await waitUntil(() => !TIP(), "Tab away to hide it");
-  });
 
-  test("a touch tap filters by the author, and shows no tooltip", async () => {
-    const device = await openTimeline({ width: 1280 });
-    await ready();
-    const link = firstLink();
+    // A touch tap filters by the author, and shows no tooltip.
     const id = authorOf(link.closest("li")!).dataset.author;
     let seen = false;
     const watch = new MutationObserver(() => (seen ||= !!TIP()));

@@ -63,4 +63,6 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Reminder pushes (Android 13 and later ask for it). -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 </manifest>

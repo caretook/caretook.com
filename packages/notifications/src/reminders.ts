@@ -12,12 +12,15 @@ import {
   logError,
   newError,
   notificationOutboxSchema as outbox,
+  pushSubscriptionService,
   txOrDb,
   withTransaction,
 } from "@caretook/data";
+import { createHash } from "node:crypto";
 import { and, eq, gt, like } from "drizzle-orm";
 import { shareLevel } from "@caretook/data/schema";
 import { deliverSoon, notify, requeueSkipped } from "./outbox";
+import { notifyPush } from "./push/outboxPush";
 import { emailWords } from "./render";
 import { reminderUnsubscribePath } from "./templates/reminders";
 import type { ReminderItem, ReminderSend } from "@caretook/data/domain";
@@ -28,6 +31,8 @@ import {
   readReminderKey,
   REMINDER_LEADS,
   reminderKey,
+  reminderPushText,
+  reminderPushUntil,
 } from "@caretook/data/domain";
 import type { Words } from "@caretook/data/i18n";
 import { emails, ENGLISH } from "@caretook/data/i18n";
@@ -41,6 +46,10 @@ import { emails, ENGLISH } from "@caretook/data/i18n";
 // again without details and queued under its old key, while its
 // item is still ahead, unmoved, and theirs to be reminded of.
 // Delivery starts after the commit. Each is in the member's saved language.
+// An appointment's reminder is also pushed to the member's devices with
+// reminders on (a todo's isn't yet): its own row, keyed `<email's key>:push`
+// so whatever stops the email's reminders stops it too, and its words only
+// the day and time.
 // Members have no zone of their own yet, so the recipient's zone is theirs.
 
 /** How far ahead items are read: an evening-before reminder can be 31 h ahead of its item. */
@@ -50,6 +59,8 @@ export type ReminderSweepResult = {
   groups: number;
   planned: number;
   queued: number;
+  /** Of `queued`, the pushes (beside their emails). */
+  pushed: number;
   /** Reminders put aside on withdrawn consent and queued again (in `ids` too). */
   requeued: number;
   /** Sends whose data didn't render (logged, skipped). */
@@ -77,6 +88,13 @@ export const reminderEmailData = (
   };
 };
 
+/**
+ * A reminder push's tag: the same for every reminder of one item, so a newer
+ * one replaces the shown one. Short and URL-safe, as web push's topic must be;
+ * a digest, so it names nothing.
+ */
+const pushTag = (uid: string) => createHash("sha256").update(uid).digest("base64url").slice(0, 24);
+
 /** One group's items in the window, as the planner reads them (links as app paths). */
 const itemsOf = (group: ReminderGroupInputs, from: Date, to: Date): ReminderItem[] => {
   const made = new Map<string, string>();
@@ -101,6 +119,7 @@ const putAsideReminders = (tx: Tx, now: Date) =>
         .from(outbox)
         .where(
           and(
+            eq(outbox.channel, "email"),
             eq(outbox.status, "skipped"),
             eq(outbox.lastError, calendarSettingService.DETAILS_WITHDRAWN),
             like(outbox.idempotencyKey, "reminder:%"),
@@ -147,6 +166,7 @@ export const sweepReminders = async (
         groups: 0,
         planned: 0,
         queued: 0,
+        pushed: 0,
         requeued: 0,
         failed: 0,
         ids: [],
@@ -206,6 +226,10 @@ export const sweepReminders = async (
           lastRun,
         });
         summary.planned += sends.length;
+        const pushers = sends.some((send) => send.item.kind !== "todo")
+          ? await pushSubscriptionService.withReminderDevices([...members.keys()], tx)
+          : new Set<string>();
+        if (isError(pushers)) return pushers;
 
         for (const send of sends) {
           const member = members.get(send.userId);
@@ -234,6 +258,25 @@ export const sweepReminders = async (
           if (queued.created) {
             summary.queued++;
             summary.ids.push(queued.id);
+          }
+
+          if (send.item.kind === "todo" || !pushers.has(send.userId)) continue;
+          const words = reminderPushText(send.item, send.timeZone, now, emailWords(member.language));
+          const pushed = await notifyPush({
+            userId: send.userId,
+            name: "appointmentReminder",
+            ...words,
+            path: send.item.appUrl,
+            tag: pushTag(send.item.uid),
+            idempotencyKey: `${send.key}:push`,
+            expiresAt: reminderPushUntil(send.item, send.timeZone, now, send.expiresAt),
+            tx,
+          });
+          if (isError(pushed)) return pushed;
+          if (pushed.created) {
+            summary.queued++;
+            summary.pushed++;
+            summary.ids.push(pushed.id);
           }
         }
       }

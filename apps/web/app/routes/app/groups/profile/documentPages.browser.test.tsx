@@ -419,24 +419,22 @@ describe("document view", () => {
       expect(device.calls.of("documents.restore")).toEqual([{ id: PHOTO.id }]);
     });
 
-    test("a refused restore says why and keeps the file there", async () => {
-      await openProfile({
+    test("offline, the list is there and Restore waits for a connection; back online, a refused restore says why and keeps the file there", async () => {
+      const device = await openProfile({
         documents: [REMOVED],
+        connected: false,
         api: { "documents.restore": () => refusal("documentService:notFound") },
       });
       const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
       await userEvent.click(await found(toggle));
+      await expect.element(restore()).toBeDisabled();
+      expect(document.querySelector("[data-removed-files]")?.textContent).toContain(removed.offline);
+      device.connect(true);
+      await expect.element(restore()).toBeEnabled();
       await userEvent.click(restore());
       await found(() => document.querySelector("[data-removed-files] [role=alert]"));
       expect(document.querySelector("[data-removed-file]")).not.toBeNull();
       log.mockRestore();
-    });
-
-    test("offline, the list is there and Restore waits for a connection", async () => {
-      await openProfile({ documents: [REMOVED], connected: false });
-      await userEvent.click(await found(toggle));
-      await expect.element(restore()).toBeDisabled();
-      expect(document.querySelector("[data-removed-files]")?.textContent).toContain(removed.offline);
     });
 
     test.each(["caretaker", "viewer"] as const)("a %s has no such list", async (role) => {

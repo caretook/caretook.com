@@ -348,13 +348,14 @@ describe("group settings → Assistants' connect guide", () => {
     expect(guideNote("viewer")).toBeNull();
   });
 
-  test("Copy puts the address on the clipboard and says Copied; a copy that fails says to copy the address by hand, which stays shown", async () => {
+  test("a viewer gets the steps with the read-only note; Copy puts the address on the clipboard and says Copied; a copy that fails says to copy the address by hand, which stays shown", async () => {
     const written: string[] = [];
     const write = vi
       .spyOn(navigator.clipboard, "writeText")
       .mockRejectedValueOnce(new Error("NotAllowedError"))
       .mockImplementation((text) => (written.push(text), Promise.resolve()));
-    await open({ role: "caretaker", enabled: true });
+    await open({ role: "viewer", enabled: true });
+    await expect.poll(() => guideNote("viewer")).toBe(VIEWER_NOTE.group);
     await userEvent.click(page.getByRole("button", { name: "Copy", exact: true }));
     await expect.element(page.getByRole("alert").filter({ hasText: COPY_FAILED })).toBeVisible();
     expect(guideUrl()?.value).toBe(MCP_URL);
@@ -386,12 +387,6 @@ describe("group settings → Assistants' connect guide", () => {
     await expect.poll(() => guideUrl()?.value).toBe(MCP_URL);
     expect(guideNote("off")).toBeNull();
     expect(askButton().elements()).toHaveLength(0);
-  });
-
-  test("a viewer gets the steps with the read-only note", async () => {
-    await open({ role: "viewer", enabled: true });
-    await expect.poll(() => guideNote("viewer")).toBe(VIEWER_NOTE.group);
-    expect(guideUrl()?.value).toBe(MCP_URL);
   });
 });
 

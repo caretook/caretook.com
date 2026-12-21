@@ -23,6 +23,14 @@ export const connections = defineNamespace("connections", {
       unknown: "Needs a connection to show your reminders.",
       on: "Email me reminders",
       when: "When",
+      push: {
+        on: "Also notify me on this device",
+        note: "Events only, at the same times, for every group whose reminders are on. It says when, not what.",
+        blocked: "Notifications are off for Caretook in this device's settings.",
+        dismissed: "Notifications weren't allowed. Turn this on again and choose Allow.",
+        failed: "This device couldn't turn notifications on. Try again later.",
+        notSaved: "Couldn't change this. Check your connection and try again.",
+      },
     },
     feed: {
       title: "Calendar feed",

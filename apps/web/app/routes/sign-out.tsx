@@ -72,8 +72,9 @@ const signOutOf = async (form: FormData, userId: string | null, hadSession: stri
   // and the pages' outside /app (`SignOutForm`).
   // The session's id is read first: the wipe forgets it (another tab's too, while this one waited).
   const sessionId = confirmedSessionId() ?? hadSession;
-  // Its notifications end here, not in the wipe's forget list: that runs when
-  // a sign-in lapses too, which keeps them on.
+  // The browser's notifications end here, not in the wipe's forget list: that runs
+  // when a sign-in lapses too, which keeps a staff browser's on. A phone's
+  // (`endNativePush`) are in the list: they go with the sign-in.
   await Promise.all([wipeDevice(since), endPushOnDevice()]);
   // Naming nobody, the call (or its marker, later) would end whatever session
   // the cookie holds: by now that of the person who signed in meanwhile.

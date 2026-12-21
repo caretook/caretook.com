@@ -776,13 +776,7 @@ describe("contacts page", () => {
         expect(cardLefts("careTeam")).toHaveLength(1);
       };
 
-      test("from sm they are the two columns, Call first on the left, each list one column", async () => {
-        await open({ width: 1024 });
-        await expect.poll(sections).toEqual(["callFirst", "careTeam", "providers", "pharmacies"]);
-        sideBySide();
-      });
-
-      test("on a phone the care team sits below call first, and in print they are the two columns, even at a phone's width", async () => {
+      test("on a phone the care team sits below call first, and in print they are the two columns, even at a phone's width; from sm they are the two columns, Call first on the left, each list one column", async () => {
         await open();
         await expect.poll(sections).toEqual(["callFirst", "careTeam", "providers", "pharmacies"]);
         expect(box(sectionEl("careTeam")).top).toBeGreaterThanOrEqual(box(sectionEl("callFirst")).bottom);
@@ -790,6 +784,12 @@ describe("contacts page", () => {
           Math.round(box(sectionEl("callFirst")).left),
         );
         await commands.media("print");
+        sideBySide();
+        await commands.media(null);
+        await browserPage.viewport(1024, 900);
+        await expect
+          .poll(() => box(sectionEl("careTeam")).top - box(sectionEl("callFirst")).top)
+          .toBeCloseTo(0, 0);
         sideBySide();
       });
 

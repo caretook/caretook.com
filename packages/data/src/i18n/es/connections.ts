@@ -28,6 +28,14 @@ export default {
         unknown: "Se necesita conexión para mostrar tus recordatorios.",
         on: "Enviarme recordatorios por correo",
         when: "Cuándo",
+        push: {
+          on: "Avisarme también en este dispositivo",
+          note: "Solo eventos, a las mismas horas, en cada grupo con recordatorios activados. Dice cuándo, no qué.",
+          blocked: "Las notificaciones de Caretook están desactivadas en los ajustes de este dispositivo.",
+          dismissed: "No se permitieron las notificaciones. Vuelve a activarlo y elige Permitir.",
+          failed: "Este dispositivo no pudo activar las notificaciones. Inténtalo más tarde.",
+          notSaved: "No se pudo cambiar. Revisa tu conexión e inténtalo de nuevo.",
+        },
       },
       feed: {
         title: "Suscripción de calendario",

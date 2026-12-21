@@ -6,7 +6,8 @@
 // Unset, or not their shape, there is nothing to serve (404). The paths are
 // the app's (lib/native/appLinks.ts): its screens, an invite, an access code.
 
-import { APP_ID, APP_LINK_PATHS } from "~/lib/native/appLinks";
+import { APP_BUNDLE_ID } from "@caretook/data/push";
+import { APP_LINK_PATHS } from "~/lib/native/appLinks";
 
 export { androidFingerprints, appleTeamId } from "~/.server/deployEnv";
 
@@ -15,14 +16,18 @@ const APPLE_COMPONENTS = APP_LINK_PATHS.map((path) => ({ "/": path }));
 
 /** apple-app-site-association's body for `teamId`. */
 export const appSiteAssociation = (teamId: string) => ({
-  applinks: { details: [{ appIDs: [`${teamId}.${APP_ID}`], components: APPLE_COMPONENTS }] },
+  applinks: { details: [{ appIDs: [`${teamId}.${APP_BUNDLE_ID}`], components: APPLE_COMPONENTS }] },
 });
 
 /** assetlinks.json's body for `fingerprints`. */
 export const assetLinks = (fingerprints: readonly string[]) => [
   {
     relation: ["delegate_permission/common.handle_all_urls"],
-    target: { namespace: "android_app", package_name: APP_ID, sha256_cert_fingerprints: [...fingerprints] },
+    target: {
+      namespace: "android_app",
+      package_name: APP_BUNDLE_ID,
+      sha256_cert_fingerprints: [...fingerprints],
+    },
   },
 ];
 

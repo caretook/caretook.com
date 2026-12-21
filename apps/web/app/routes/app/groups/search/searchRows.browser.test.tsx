@@ -289,8 +289,30 @@ describe("search rows", () => {
       .toBe(true);
   };
 
+  const box = (el: Element) => el.getBoundingClientRect();
+  /** Where the element's text is drawn: its own box would include its padding. */
+  const textBox = (el: Element) => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    return range.getBoundingClientRect();
+  };
+  const within1px = (a: number, b: number) => expect(Math.abs(a - b)).toBeLessThanOrEqual(1);
+  /** A group's heading starts at the box's left edge, its count and links end at the right. */
+  const headingLinesUp = async (type: string) => {
+    const section = await found(() => document.querySelector(`[data-section="${type}"]`));
+    const heading = await found(() => section.querySelector("h2"));
+    const list = await found(() => heading.nextElementSibling);
+    within1px(box(heading.firstElementChild!).left, box(list).left);
+    within1px(box(heading.lastElementChild!).right, box(list).right);
+    // Only entries offer a link here: "See all N in timeline".
+    if (type === "entry") {
+      const link = await found(() => section.querySelector("[data-see-timeline]"));
+      within1px(box(link).right, box(list).right);
+    }
+  };
+
   describe("search's rows are the shared ones", () => {
-    test("an entry: kind icon, day over time, the author's avatar, no filter links, a ⋯ with Copy link and no Delete; a todo: due line, assignee chip, repeat mark, its match marked and a line from its notes, its tick; a writer's symptom opens its edit sheet", async () => {
+    test("an entry: kind icon, day over time, the author's avatar, no filter links, a ⋯ with Copy link and no Delete; a todo: due line, assignee chip, repeat mark, its match marked and a line from its notes, its tick; a writer's symptom opens its edit sheet; each group's heading starts at the box's left edge, its count and links end at the right", async () => {
       const device = await open("wrist");
       const wrist = await found(() => row(WRIST.id));
       expect(wrist.dataset.result).toBe("entry");
@@ -302,6 +324,7 @@ describe("search rows", () => {
       expect(wrist.querySelector('a[aria-label^="Show only"]')).toBeNull();
       // Its match is marked, as on the timeline.
       expect(wrist.querySelector("mark")?.textContent).toBe("Wrist");
+      await headingLinesUp("entry");
 
       await userEvent.click(await found(() => wrist.querySelector('button[aria-label^="Actions for"]')));
       await expect.element(page.getByRole("menuitem", { name: "Copy link" })).toBeVisible();
@@ -313,6 +336,7 @@ describe("search rows", () => {
       await searchFor("insurance");
       const form = await found(() => row(FORM.id));
       expect(form.dataset.result).toBe("todo");
+      await headingLinesUp("todo");
       expect(form.querySelector("[data-todo-look]")?.getAttribute("data-todo-look")).toBe("list");
       expect(form.querySelector("[data-todo-due]")?.textContent).toBe("Due tomorrow");
       expect(form.querySelector("[data-todo-assignee]")?.getAttribute("aria-label")).toBe("Sam Okafor");
@@ -348,36 +372,7 @@ describe("search rows", () => {
     });
   });
 
-  const box = (el: Element) => el.getBoundingClientRect();
-  /** Where the element's text is drawn: its own box would include its padding. */
-  const textBox = (el: Element) => {
-    const range = document.createRange();
-    range.selectNodeContents(el);
-    return range.getBoundingClientRect();
-  };
-  const within1px = (a: number, b: number) => expect(Math.abs(a - b)).toBeLessThanOrEqual(1);
-
   describe("search's headings line up with their boxes", () => {
-    test.each([
-      ["entry", "wrist"],
-      ["todo", "insurance"],
-    ])(
-      "a %s group: the heading starts at the box's left edge, its count and links end at the right",
-      async (type, q) => {
-        await open(q);
-        const section = await found(() => document.querySelector(`[data-section="${type}"]`));
-        const heading = await found(() => section.querySelector("h2"));
-        const list = await found(() => heading.nextElementSibling);
-        within1px(box(heading.firstElementChild!).left, box(list).left);
-        within1px(box(heading.lastElementChild!).right, box(list).right);
-        // Only entries offer a link here: "See all N in timeline".
-        if (type === "entry") {
-          const link = await found(() => section.querySelector("[data-see-timeline]"));
-          within1px(box(link).right, box(list).right);
-        }
-      },
-    );
-
     test("with nothing typed: the Recent searches heading and the tip start at the list's left edge", async () => {
       localStorage.setItem(`caretook:recentSearches:${TEST_USER.id}`, JSON.stringify(["wrist"]));
       await open("");
@@ -407,7 +402,7 @@ describe("search spanish", () => {
     const heading = await found(() => document.querySelector("main h1"));
     expect(heading.textContent).toBe("Búsqueda");
     const field = await found(() => document.querySelector<HTMLInputElement>("[data-search-field]"));
-    expect(field.placeholder).toContain("Busca notas");
+    expect(field.placeholder).toContain("Buscar");
     expect(document.querySelector("[data-search-tips]")?.textContent).toContain("Consejo");
 
     await userEvent.fill(field, "gardens");

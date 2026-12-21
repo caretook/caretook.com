@@ -1,7 +1,8 @@
 import type { InferInsertModel, InferSelectModel } from "drizzle-orm";
 
 import { sql } from "drizzle-orm";
-import { check, index, integer, pgTable, text, timestamp } from "drizzle-orm/pg-core";
+import { check, index, integer, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { userSchema } from "../auth/user";
 import { audits, enumCheck, id, timestamps } from "../core/columns";
 
 // Tables for @caretook/notifications (packages/notifications). Both are the
@@ -27,7 +28,14 @@ export const OUTBOX_STATUSES = [
 ] as const;
 export type OutboxStatus = (typeof OUTBOX_STATUSES)[number];
 
-// One email to send. Written by notify() in the caller's transaction, so the
+/** How a message goes: an email, or a push to each of a member's reminder devices. */
+export const OUTBOX_CHANNELS = ["email", "push"] as const;
+export type OutboxChannel = (typeof OUTBOX_CHANNELS)[number];
+
+/** Where a push opens and what it replaces on the device (`push` rows only). */
+export type OutboxPush = { path: string; tag: string };
+
+// One email or push to send. Written by notify() in the caller's transaction, so the
 // change and its email commit (or roll back) together, already rendered: a
 // later template change never alters a queued message. The idempotency key is
 // unique here and is also passed to Resend, so one message is sent once.
@@ -35,9 +43,15 @@ export const notificationOutboxSchema = pgTable(
   "notification_outbox",
   {
     id: id(),
-    // The notification's name in NOTIFICATIONS, e.g. "testMessage".
+    // The notification's name in NOTIFICATIONS, e.g. "testMessage"; a push's kind ("appointmentReminder").
     name: text("name").notNull(),
+    channel: text("channel", { enum: OUTBOX_CHANNELS }).notNull().default("email"),
+    // An email's address; a push's member id (as `recipient_user_id`).
     recipient: text("recipient").notNull(),
+    // A push's member, whose reminder devices it goes to; their account's deletion takes it.
+    recipientUserId: uuid("recipient_user_id").references(() => userSchema.id, { onDelete: "cascade" }),
+    // A push: `subject` is its title, `text` its body, `html` empty, and this where it opens.
+    push: jsonb("push").$type<OutboxPush>(),
     subject: text("subject").notNull(),
     html: text("html").notNull(),
     text: text("text").notNull(),
@@ -71,6 +85,12 @@ export const notificationOutboxSchema = pgTable(
     // Resend's webhook finds a message's row by its id.
     index("notification_outbox_provider_message_id_idx").on(t.providerMessageId),
     enumCheck("notification_outbox_status_check", t.status, OUTBOX_STATUSES),
+    enumCheck("notification_outbox_channel_check", t.channel, OUTBOX_CHANNELS),
+    check(
+      "notification_outbox_push_check",
+      sql`(${t.channel} = 'push') = (${t.recipientUserId} IS NOT NULL AND ${t.push} IS NOT NULL)`,
+    ),
+    index("notification_outbox_recipient_user_id_idx").on(t.recipientUserId),
     check("notification_outbox_attempts_check", sql`${t.attempts} >= 0`),
   ],
 );
