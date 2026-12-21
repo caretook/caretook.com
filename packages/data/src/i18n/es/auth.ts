@@ -155,6 +155,19 @@ export default {
       notNow: "Ahora no",
       cancelled: "No se configuró ninguna llave de acceso. Vuelve a intentarlo o elige Ahora no.",
     },
+    nativePasskey: {
+      title: "Iniciar sesión en la app · Caretook",
+      heading: "Inicia sesión en la app de Caretook",
+      intro: "Inicia sesión aquí con tu llave de acceso y luego volverás a la app.",
+      signIn: "Iniciar sesión con una llave de acceso",
+      signingIn: "Iniciando sesión…",
+      back: "Volver a la app de Caretook",
+      done: "Has iniciado sesión. Si la app no se abrió, toca Volver a la app de Caretook.",
+      noChallenge:
+        "Esta página solo funciona desde la app de Caretook. Abre la app y elige Iniciar sesión con una llave de acceso.",
+      refused:
+        "No se completó el inicio de sesión con la llave de acceso. Vuelve a intentarlo o continúa con tu correo.",
+    },
     agree: {
       title: "Términos de Caretook · Caretook",
       heading: "Términos de Caretook",

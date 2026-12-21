@@ -98,13 +98,15 @@ Staging only:
 
 ### Vercel only
 
-| Name                     | Value                                                                                                                                                                         |
-| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `APP_ENV`                | `staging` or `production` (GitHub derives it from the branch, Vercel needs it set)                                                                                            |
-| `DATABASE_MAX_POOL`      | optional, e.g. `5`: each function instance has its own pool (the default is 10)                                                                                               |
-| `PUSH_VAPID_PUBLIC_KEY`  | optional, with the private key: staff notifications ([below](#staff-notifications)); plain                                                                                    |
-| `PUSH_VAPID_PRIVATE_KEY` | the pair's private key: mark it sensitive                                                                                                                                     |
-| `OPENAI_APPS_CHALLENGE`  | the code from OpenAI's plugin dashboard, not a secret: production only and only in Vercel, redeploy after setting it; unset, `/.well-known/openai-apps-challenge` answers 404 |
+| Name                     | Value                                                                                                                                                                               |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `APP_ENV`                | `staging` or `production` (GitHub derives it from the branch, Vercel needs it set)                                                                                                  |
+| `DATABASE_MAX_POOL`      | optional, e.g. `5`: each function instance has its own pool (the default is 10)                                                                                                     |
+| `PUSH_VAPID_PUBLIC_KEY`  | optional, with the private key: staff notifications ([below](#staff-notifications)); plain                                                                                          |
+| `PUSH_VAPID_PRIVATE_KEY` | the pair's private key: mark it sensitive                                                                                                                                           |
+| `OPENAI_APPS_CHALLENGE`  | the code from OpenAI's plugin dashboard, not a secret: production only and only in Vercel, redeploy after setting it; unset, `/.well-known/openai-apps-challenge` answers 404       |
+| `APPLE_TEAM_ID`          | optional, with `ANDROID_CERT_SHA256` (both or neither): the Apple Developer team id, not a secret; serves `/.well-known/apple-app-site-association` ([native apps](native-apps.md)) |
+| `ANDROID_CERT_SHA256`    | the Android signing keys' SHA-256 fingerprints, comma-separated, not secret; serves `/.well-known/assetlinks.json`                                                                  |
 
 - **Build-time values must not be Vercel "sensitive" variables.** `vercel pull` leaves sensitive values empty, and the build reads `APP_ENV`, `APP_URL` and `VITE_POWERSYNC_URL` (prerendered pages and the client bundle). Mark the real secrets sensitive; leave those plain.
 - Never set in Vercel: `FIRST_ACCOUNT_EMAIL` (GitHub only, set for the [first account](#7-first-deploy-staff-seed) and deleted after), `MIGRATIONS_DATABASE_URL`, `SEED_USER_PASSWORD`, `VERCEL_TOKEN`, `POWERSYNC_ADMIN_TOKEN`.

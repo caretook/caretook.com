@@ -7,6 +7,8 @@ import {
   DEV_CLIENT_IP_KEY,
   NATIVE_APP_ORIGINS,
   nativeAppOrigins,
+  TWO_FACTOR_HEADER,
+  withAuthCors,
 } from "./host";
 
 describe("nativeAppOrigins", () => {
@@ -100,5 +102,84 @@ describe("clientIpKey", () => {
     }
     expect(DEV_CLIENT_IP_KEY).not.toBe("unknown");
     expect(logged).not.toHaveBeenCalled();
+  });
+});
+
+describe("withAuthCors", () => {
+  const APP = "capacitor://localhost";
+  const handle = withAuthCors(
+    () => Promise.resolve(new Response("{}", { status: 200, headers: { "set-auth-token": "signed.t" } })),
+    () => [APP],
+  );
+  const request = (origin: string | null, method = "GET") =>
+    new Request("https://caretook.example/api/auth/get-session", {
+      method,
+      headers: origin ? { origin, "access-control-request-method": "GET" } : {},
+    });
+
+  it("answers an allowed origin's preflight itself", async () => {
+    const response = await handle(request(APP, "OPTIONS"));
+    expect(response.status).toBe(204);
+    expect(response.headers.get("access-control-allow-origin")).toBe(APP);
+    expect(response.headers.get("access-control-allow-credentials")).toBe("true");
+    expect(response.headers.get("access-control-allow-headers")).toContain("authorization");
+  });
+
+  it("lets an allowed origin read the response and its bearer token", async () => {
+    const response = await handle(request(APP));
+    expect(response.headers.get("access-control-allow-origin")).toBe(APP);
+    expect(response.headers.get("access-control-expose-headers")).toContain("set-auth-token");
+    expect(response.headers.get("set-auth-token")).toBe("signed.t");
+  });
+
+  it("lets the app send the user a call is for and its two-factor challenge", async () => {
+    const allowed = (await handle(request(APP, "OPTIONS"))).headers.get("access-control-allow-headers") ?? "";
+    expect(allowed).toContain("x-caretook-user");
+    expect(allowed).toContain(TWO_FACTOR_HEADER);
+  });
+
+  describe("the two-factor challenge", () => {
+    const seen: Request[] = [];
+    const challenged = withAuthCors(
+      (req) => {
+        seen.push(req);
+        const headers = new Headers();
+        headers.append(
+          "set-cookie",
+          "__Secure-better-auth.two_factor=key.sig%3D; Path=/; HttpOnly; Secure; SameSite=Lax",
+        );
+        return Promise.resolve(new Response("{}", { status: 200, headers }));
+      },
+      () => [APP],
+    );
+    const sending = (origin: string, value: string) =>
+      new Request("https://caretook.example/api/auth/two-factor/verify-totp", {
+        method: "POST",
+        headers: { origin, cookie: "other=1", [TWO_FACTOR_HEADER]: value },
+        body: "{}",
+      });
+
+    it("goes to the app in a header it may read, and comes back as the cookie", async () => {
+      const response = await challenged(sending(APP, "__Secure-better-auth.two_factor=key.sig%3D"));
+      expect(response.headers.get(TWO_FACTOR_HEADER)).toBe("__Secure-better-auth.two_factor=key.sig%3D");
+      expect(response.headers.get("access-control-expose-headers")).toContain(TWO_FACTOR_HEADER);
+      expect(seen.at(-1)?.headers.get("cookie")).toBe("other=1; __Secure-better-auth.two_factor=key.sig%3D");
+    });
+
+    it("never carries another cookie, or anything from an origin not allowed", async () => {
+      for (const value of ["better-auth.session_token=stolen", "better-auth.two_factor=a; session_token=b"]) {
+        await challenged(sending(APP, value));
+        expect(seen.at(-1)?.headers.get("cookie"), value).toBe("other=1");
+      }
+      await challenged(sending("https://elsewhere.example", "better-auth.two_factor=a"));
+      expect(seen.at(-1)?.headers.get("cookie")).toBe("other=1");
+    });
+  });
+
+  it("adds nothing for another origin, or a request with none", async () => {
+    for (const origin of ["https://elsewhere.example", null]) {
+      const response = await handle(request(origin));
+      expect(response.headers.get("access-control-allow-origin"), String(origin)).toBeNull();
+    }
   });
 });

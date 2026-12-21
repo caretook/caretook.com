@@ -388,6 +388,9 @@ export const CALL_LIMITS: Record<string, CallEntry> = {
   "/api/auth/passkey/delete-passkey": { ...authSession(), kind: "email-sending" },
   "/api/auth/passkey/generate-authenticate-options": authPublic(),
   "/api/auth/passkey/verify-authentication": authPublic(),
+  // The native app's passkey handback: the page's session mints a one-time code, the app redeems it.
+  "/api/auth/native-handback/mint": authSession(),
+  "/api/auth/native-handback/redeem": authPublic(),
   "/api/auth/get-session": authSession(),
   "/api/auth/sign-out": authSession(),
   "/api/auth/verify-password": authSession(),
@@ -458,6 +461,17 @@ export const CALL_LIMITS: Record<string, CallEntry> = {
     limits: [],
     unlimited: "one environment variable, no database work",
   },
+  // The phones' app link files.
+  "/.well-known/apple-app-site-association": {
+    kind: "public",
+    limits: [],
+    unlimited: "one environment variable, no database work",
+  },
+  "/.well-known/assetlinks.json": {
+    kind: "public",
+    limits: [],
+    unlimited: "one environment variable, no database work",
+  },
   "/api/v1/*": { kind: "connector", limits: ["appApi.ip", "appApi.grant"] },
   "/api/page-count": { kind: "public", limits: ["pageCount.ip"] },
   "/api/calendar/:file": { kind: "public", limits: ["feed.ip", "feed.token"] },
@@ -498,6 +512,12 @@ export const CALL_LIMITS: Record<string, CallEntry> = {
     kind: "public",
     limits: [],
     unlimited: "a client-only page: no server loader or action; its form goes to magic-link/verify",
+  },
+  // The native app's passkey handback page; its calls are passkey sign-in's and native-handback/mint, listed above.
+  "/native/passkey": {
+    kind: "public",
+    limits: [],
+    unlimited: "a client-only page: no server loader or action",
   },
   "/dev/*": { kind: "public", limits: [], unlimited: "a 404 in production" },
 };
