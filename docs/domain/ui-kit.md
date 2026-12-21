@@ -1,30 +1,31 @@
-# The UI kit (`apps/web/app/components/ui/`)
+# The UI kit (`packages/ui`, through `apps/web/app/components/ui/`)
 
 Rules, tests: [components](components.md).
 
 ## What's in it
 
-- **Primitives** import no feature folder; **only `ui/` imports React Aria** (lint).
-- `ui/tooltip`, `ui/date`, `ui/combobox`: own indexes. `DateTimeField`: the zone only when not the device's; `InlineCalendars`: one open; `onCalendarPick`: picks only. **A form's day is `ui/date`'s `DayField`** (`min`; Clear unless `required`). With either, submit asks `ui`'s `unfinishedDay(form)` first (a blank keeps the old). In a `ConfirmDialog`: `InlineCalendars`.
+- **`@caretook/ui`** (`packages/ui`): primitives, `theme.css`, test aids; no app import (`boundary.test.ts`). **Screens import `~/components/ui`**, its re-export.
+- **Primitives** import no feature folder; **only the kit and `ui/` import React Aria** (lint).
+- `ui/tooltip`, `ui/date`, `ui/combobox`: own indexes. `DateTimeField`: the zone only when not the device's; `InlineCalendars`: one open. **A form's day is `ui/date`'s `DayField`** (`min`; Clear unless `required`). With either, submit asks `ui`'s `unfinishedDay(form)` first (a blank keeps the old). In a `ConfirmDialog`: `InlineCalendars`.
 - **`ui/plain`**, the light entry (no React Aria): sign-in, account, `/connect`, marketing; never `ui`.
-- **Append-only:** both indexes, `ui/styles.ts`, the gallery registry.
-- **The gallery** `/dev/ui` (web): each primitive, both themes, a `sections/` file in `registry.ts`; a new one (**only a repeated pattern**) too.
+- **Append-only:** the indexes, `styles.ts`, the gallery registry.
+- **The gallery** `/dev/ui` (web): each primitive, both themes, a `sections/` file in `registry.ts`; new ones only for a repeated pattern.
 
 ## Which to use
 
-- **Every labelled form control is a `Field`** (`kind` owns the control's classes; only `ChoiceGroup` callers style one); checkboxes and switches are `CheckField` and `ToggleField`; a card a `Card`, a list box a `List` of `ListRow`s; one of a few a `ChoiceGroup` (radios; a joined row, `layout`: `"grid"` two columns, `"list"` one a row, `"scale"` numbers (`trailing` last), `"five"`, `"seven"`: boxes, drawing an option's decorative `icon`, then `short`; `size="lg"`: easy mode; `value` nullable); **every button a `Button`** (icon only: `icon`, required `label`; `IconButton`: ghost `sm`); a form's end a `FormFooter`, its add-a-row button `AddRow`; a sheet's row under Save a `FormRow`; a back link a `BackLink`; an expander a `Chevron` and `Collapse`. Not a `Button`: nav, inline and row links, expand toggles, `Menu` parts, tabs, chips, form controls, avatars.
+- **Every labelled form control is a `Field`** (`kind` owns the control's classes; only `ChoiceGroup` callers style one); checkboxes and switches are `CheckField` and `ToggleField`; a card a `Card`, a list box a `List` of `ListRow`s; one of a few a `ChoiceGroup` (radios, a joined row; `layout`: `"grid"`, `"list"`, `"scale"` (`trailing` last), `"five"`, `"seven"`; an option's `icon`, then `short`; `size="lg"`: easy mode; `value` nullable); **every button a `Button`** (icon only: `icon` and `label`; `IconButton`: ghost `sm`); a form's end a `FormFooter`, add-a-row `AddRow`; a sheet's row below Save `FormRow`; a back link a `BackLink`; expanders `Chevron`, `Collapse`. Not a `Button`: links, expand toggles, `Menu` parts, tabs, chips, form controls, avatars.
 - **Messages:** an error or status line `Message`, a box `Notice`, a "No … yet." line `EmptyState`, a wait `Loading` (page: `PageLoading`), a `Badge`.
 
 ## Contracts
 
-- `Button`: `variant` (default `secondary`), `size`, `shape`, `block` (`buttonClass.ts`); `icon` (square unless shaped); `pressed` (toggle look; `outlined`: its off look), `expanded`, `controls`; `busy`+`busyLabel` (disabled, `aria-busy`); type `button`. Dark: default, `OUTLINED` a step above the card (`--color-quiet-btn`, `--quiet-outlined`/`-border`). An `aria-disabled` one keeps focus; its handler ignores it. `to`: a router link; `href`: a plain `<a>`. `buttonClass` (pure) underlies `TOOL_CIRCLE`, chips, the date field, `Menu`'s trigger. `OUTLINED`: filled on hover and press; ghosts: `GHOST_FILL` (base-300 `--btn-bg`; an own `bg-` wins); non-`btn`s: `GHOST_BG`. `IconButton`/`Menu` `hitArea`: 44px.
+- `Button`: `variant` (default `secondary`), `size`, `shape`, `block` (`buttonClass.ts`); `icon` (square unless shaped); `pressed` (toggle; `outlined`: its off look), `expanded`, `controls`; `busy`+`busyLabel` (disabled, `aria-busy`); `type=button`. Dark: default, `OUTLINED` a step above the card (`--color-quiet-btn`, `--quiet-*`). `aria-disabled` keeps focus; its handler ignores it. `to`: router link; `href`: plain `<a>`. `buttonClass` (pure) underlies `TOOL_CIRCLE`, chips, date field, `Menu` trigger. `OUTLINED`: filled on hover and press; ghosts: `GHOST_FILL` (base-300; an own `bg-` wins); non-`btn`s: `GHOST_BG`. `hitArea` (`IconButton`, `Menu`): 44px.
 - `Menu`'s trigger: a `buttonClass` look, `className` only outer classes; `scrollable`: 320px `maxHeight`; `MenuStub` till a press mounts it (`EntryMenu`); one column, ≤ 100vw−1.5rem; `Popover`'s a look or a string. Nav link: `navLinkClass`. Solid `danger`: a confirm, a delete-only form, overdue Given all.
 - `FormFooter` (forms only): Cancel (`{ label, to }` or `{ label, onCancel }`) then submit (`submitLabel`, `busy`, `busyLabel`, `submitDisabled`, `danger`, `size`); right or `align="start"`; `status` slot.
 - `ConfirmDialog`/`useShowModal`: `confirmVariant` `danger` (default) or `primary`; waits out an open menu; `busy`: nothing closes it; ignores a late close. `TypedConfirmDialog` (`ui/typed`, not the shell) adds `typed` (`{ label, matches, inputMode?, name? }`): confirm waits for `matches`; `onConfirm(text)`.
 - `ChoiceDialog` (up to 3 `choices`, `onChoose(id)`): `ConfirmDialog`'s rules; stacked, then Cancel.
 - `PageHeader` `icon`, `accent`: soft title chip. `add`: a `label` and `to`, `onPress` or `items` (`menuLabel`); a primary `sm` icon `+` after `actions`.
-- `Chevron` (`open`, `closed` `right`|`down`). `Collapse` (`open`, `id`, `axis` `block`|`inline`): closed: inert, hidden, mounted; the toggle keeps `aria-expanded`/`aria-controls`. `ScrollFade`: capped flex.
-- `Sheet` is full screen below `sm`, centred from it, above the tab bar (`placement="center"`: a card below the top inset, above the keyboard), on a blurred tint; title (or `titleButton`), Close in a 44px band; `SHEET_BLEED`: centred padding (44px; `inset="narrow"`: 16px below `sm`); focus: in at mount, back to the opener. Dismissals play the exit (`useSheetExit`). The topmost sheet holds a path change for the exit (not search, hash, a submission, reduced motion, `isSamePage`); a save plays it on its caller's navigation. `guardChanges`: a changed form asks "Discard changes?" on those or Back, not on save.
+- `Chevron` (`open`; `closed`: `right`|`down`). `Collapse` (`open`, `id`, `axis` `block`|`inline`): closed: inert, hidden, mounted; the toggle keeps `aria-expanded`/`aria-controls`. `ScrollFade`: capped flex.
+- `Sheet` is full screen below `sm`, centred from it, above the tab bar (`placement="center"`: a card under the top inset, over a keyboard), on a blurred tint; title (or `titleButton`), Close in a 44px band; `SHEET_BLEED`: centred padding (44px; `inset="narrow"`: 16px under `sm`); focus: in at mount, back to the opener. Dismissals play the exit (`useSheetExit`). The topmost sheet holds a path change for the exit (not search, hash, a submission, reduced motion, `isSamePage`); a save plays it on its caller's move. `guardChanges`: a changed form asks "Discard changes?" on those or Back, not on save.
 - 🟡 **Never a modal over a sheet**, but a confirm or the tag picker. Help (`useHelp`, `HelpButton`, `HelpPanel`): unfolds in a `Sheet` (`inPlace`: Jot's), else a dialog.
 - **Accents** (`ui/accents.ts`): `ACCENTS`, `accentClass(accent | "neutral", "solid" | "soft" | "text")` over the `--color-hue-*` tokens; nothing else names one, none is a status colour. `IconChip`: `aria-hidden` unless labelled.
 - `UserAvatar` `look` beats `image`; `AvatarSpace`: empty.
