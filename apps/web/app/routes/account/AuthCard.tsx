@@ -25,7 +25,10 @@ import { common } from "@caretook/data/i18n";
 function SiteHeader({ waitlist }: { waitlist: boolean }) {
   if (import.meta.env.BUILD_TARGET === "native") return null;
   return (
-    <div className="contents text-lg [@media(display-mode:standalone)]:hidden" data-site-header>
+    <div
+      className="contents text-lg [@media(display-mode:standalone)]:hidden [[data-native-app]_&]:hidden"
+      data-site-header
+    >
       <SkipLink />
       <MarketingHeader waitlist={waitlist} />
     </div>

@@ -93,6 +93,10 @@
     overscroll-behavior-y: none;
   }
 }
+/* The iPhone and Android apps (entry.client.tsx): their web view says display-mode browser. */
+:root[data-native-app]:has([data-app-header]) {
+  overscroll-behavior-y: none;
+}
 
 /* A day's sticky heading band (DayHeader): the page's own colour, opaque,
    so rows scroll under it unseen. Borderless and window-wide: the shadow

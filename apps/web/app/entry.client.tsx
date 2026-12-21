@@ -40,8 +40,11 @@ const start = () =>
 // The browser can offer its install prompt before the page is up, so it is caught from the start.
 if (import.meta.env.BUILD_TARGET === "web") watchInstall(window);
 // Loaded in the native build only: a static import stays in the web's entry, unused.
-if (import.meta.env.BUILD_TARGET === "native")
+if (import.meta.env.BUILD_TARGET === "native") {
+  // The app's web view reports display-mode browser: CSS for the installed app reads this too (B-3189).
+  document.documentElement.dataset.nativeApp = "";
   void import("./lib/native/platform").then(({ installNativeLinks }) => installNativeLinks());
+}
 
 // A public page follows the browser's language (B-1776): the prerendered file is replaced by its
 // other-language address before anything starts. Only the page list is read, no page content.

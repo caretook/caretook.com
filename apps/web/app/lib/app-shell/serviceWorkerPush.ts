@@ -1,8 +1,10 @@
 // What the service worker shows for a push and where a tap on it goes, pure so
-// it's unit-tested without a browser. It imports only a constant, so the worker stays small.
-// Pushes are for staff only, so a tap only ever opens a page under /admin.
+// it's unit-tested without a browser. It imports only ./pushPath.ts, so the worker stays small.
+// Staff pushes open a page under /admin, a member's reminders one under /app;
+// a tap opens nothing else.
 
 import { ADMIN_PATH } from "../admin/adminPath";
+import { isAdminPath, isAppPath, pushPathIn } from "./pushPath";
 
 /** Shown when a push can't be read: a browser may withdraw permission from a site that shows nothing. */
 const PLAIN_TITLE = "Caretook";
@@ -29,8 +31,6 @@ const parsed = (text: string): unknown => {
 const textOr = (value: unknown, fallback: string) =>
   typeof value === "string" && value !== "" ? value : fallback;
 
-const isAdminPath = (pathname: string) => pathname === ADMIN_PATH || pathname.startsWith(`${ADMIN_PATH}/`);
-
 /** The notice for a push's text, `{ title, body, path, tag }` as JSON; a plain one when it isn't that. */
 export function pushNotice(text: string): PushNotice {
   const message = fieldsOf(parsed(text));
@@ -44,25 +44,14 @@ export function pushNotice(text: string): PushNotice {
       tag: textOr(tag, "caretook"),
       renotify: true,
       icon: "/icons/icon-192.png",
-      data: { path: adminPathOf({ path }) },
+      data: { path: pushPathOf({ path }) },
     },
   };
 }
 
-/** The page a notification's data opens: its path when that is /admin or under it, else /admin. */
-export function adminPathOf(data: unknown): string {
-  const { path } = fieldsOf(data);
-  if (typeof path !== "string" || !path.startsWith("/")) return ADMIN_PATH;
-  // Read as the browser would, so `//host`, `/\host` and `..` are judged by where they lead.
-  const base = "https://caretook.invalid";
-  try {
-    const url = new URL(path, base);
-    if (url.origin === base && isAdminPath(url.pathname)) return url.pathname + url.search + url.hash;
-  } catch {
-    // Not an address (`URL.canParse` is missing on iOS 16, which has push).
-  }
-  return ADMIN_PATH;
-}
+/** The page a notification's data opens: its path when that is /admin, /app or under them, else /admin. */
+export const pushPathOf = (data: unknown): string =>
+  pushPathIn(data, (pathname) => isAdminPath(pathname) || isAppPath(pathname)) ?? ADMIN_PATH;
 
 /**
  * An open window of ours already in /admin, else undefined. Never one showing the app, where a

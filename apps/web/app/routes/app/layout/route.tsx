@@ -70,7 +70,7 @@ export async function clientLoader({ context }: Route.ClientLoaderArgs) {
  * The frame around every /app screen. Its regions are fixed; later slices and
  * PRDs fill them (through the components named below), never restructure them:
  *
- * - header `group` (left): the Caretook link, then `GroupMenu` on group routes,
+ * - header `group` (left): `GroupMenu` on group routes, else a title linking home,
  *   then `status`: `SyncIndicator`, right after the group menu (or the link),
  *   at every width, so its badges coming and going move nothing else (the
  *   group menu's name truncates for them when the header is tight);

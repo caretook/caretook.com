@@ -19,7 +19,7 @@ import { LayoutChunk, layoutChunk, startChunk } from "./layoutChunk";
 import { NO_GROUPS } from "./useFrameGroup";
 
 /** What a group is called in the header: its recipient (preferred name first), then the group's name. */
-const displayName = (group: MyGroup) => group.recipient?.displayName || group.name;
+export const displayName = (group: MyGroup) => group.recipient?.displayName || group.name;
 
 const NO_SETUP: SetupMenu = { items: [], destinations: () => [] };
 
@@ -42,6 +42,9 @@ startChunk(loadPeriod);
  * unfinished one, whatever nudge they turned off), "<Name>'s profile", "Care
  * periods", "Print care booklet" (the whole booklet; not for the easy roles,
  * whom the booklet turns away) and "Group settings" (last).
+ *
+ * It leads the header, its name on the page's gutter (its padding and border
+ * pulled back) and a little larger than a button's; on the demo it follows the logo.
  *
  * With a care period, the button shows the current period's type icon after
  * the name (the period's name as its text and hover hint).
@@ -117,7 +120,7 @@ export function GroupMenu({ groupId, rows }: { groupId: string; rows: GroupRow[]
         variant="ghost"
         size="sm"
         hitArea
-        className="min-w-0 shrink gap-1 px-2 font-semibold"
+        className={`min-w-0 shrink gap-1 px-2 font-semibold ${import.meta.env.DEMO_BUILD ? "" : "-ml-[calc(0.5rem+1px)] text-base"}`}
         placement="bottom start"
         width="lg"
         items={[

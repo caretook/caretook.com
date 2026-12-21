@@ -16,7 +16,7 @@ export const contentEs = {
       "Qué datos de salud del consumidor recopila Caretook, para qué, con quién se comparten y cómo ejercer tus derechos según la ley My Health My Data Act de Washington.",
   },
   heading: "Aviso de privacidad sobre datos de salud del consumidor",
-  lastUpdated: "2026-12-20",
+  lastUpdated: "2026-12-21",
   draft: false,
   intro: [
     "Caretook está hecho para guardar información de salud de alguien a quien cuidas. La ley My Health My Data Act de Washington, y leyes similares de otros estados, dan a las personas derechos específicos sobre ese tipo de información. Este aviso explica cómo funcionan esos derechos en Caretook.",
@@ -103,7 +103,7 @@ export const contentEs = {
       id: "sharing",
       heading: "Con quién los compartimos",
       summary:
-        "Con las personas de tu grupo de cuidado, los proveedores de servicios que hacen funcionar Caretook por nosotros, y los calendarios o asistentes de IA que los miembros decidan conectar. Otros los reciben solo en los pocos casos que se indican aquí. Nunca vendemos datos de salud.",
+        "Con las personas de tu grupo de cuidado, los proveedores de servicios que hacen funcionar Caretook por nosotros, los calendarios o asistentes de IA que los miembros decidan conectar, y el servicio que entrega las notificaciones a un dispositivo donde un miembro las active. Otros los reciben solo en los pocos casos que se indican aquí. Nunca vendemos datos de salud.",
       formal: [
         "Categorías de destinatarios con quienes compartimos datos de salud del consumidor:",
         {
@@ -113,6 +113,7 @@ export const contentEs = {
             "Google, o la empresa de otra app de calendario, cuando un miembro conecta ese calendario.",
             "El proveedor de un asistente de IA, cuando un miembro lo conecta (consulta [Cómo conectar tu propio asistente de IA](#own-assistant)).",
             "Los proveedores de servicios (encargados del tratamiento) que hacen funcionar el Servicio en nuestro nombre, que se nombran más abajo.",
+            "Apple, Google o la empresa de un navegador, cuando un miembro activa las notificaciones en un dispositivo: el recordatorio de cada evento pasa por el servicio que entrega las notificaciones de ese dispositivo. La notificación de un teléfono solo dice que hay un evento y cuándo; la de un navegador va cifrada para que su servicio de notificaciones no pueda leerla. Estos servicios no son nuestros encargados del tratamiento y funcionan bajo sus propios términos (consulta nuestra [Política de privacidad](/es/privacy#sharing)).",
             "Google Maps, cuando alguien toca una dirección para verla en un mapa: su dispositivo abre Google Maps con esa dirección.",
             "Las autoridades del gobierno y otros, si lo exige la ley, una citación o una orden judicial, o cuando creemos de buena fe que es necesario para proteger la seguridad de alguien.",
             "Otra empresa, si Caretook participa en una fusión, una adquisición o una venta de activos, como se describe en nuestra [Política de privacidad](/es/privacy#sharing).",

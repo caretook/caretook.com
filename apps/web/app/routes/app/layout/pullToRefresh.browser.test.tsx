@@ -295,4 +295,23 @@ describe("pull to refresh in the installed app", () => {
       expect(document.documentElement.classList.contains(PULL_SURFACE)).toBe(false);
     });
   }
+
+  // B-3189: the iPhone and Android apps' web view says display-mode browser, yet it is the installed app.
+  test("the native app pulls to refresh too, and its web view's own bounce is off", async () => {
+    displayMode(false);
+    vi.stubEnv("BUILD_TARGET", "native");
+    document.documentElement.dataset.nativeApp = "";
+    restores.push(() => {
+      vi.unstubAllEnvs();
+      delete document.documentElement.dataset.nativeApp;
+    });
+    const reload = stubReload();
+    const added = vi.spyOn(window, "addEventListener");
+    restores.push(() => added.mockRestore());
+    await show();
+    await vi.waitFor(() => expect(added.mock.calls.map(([type]) => type)).toContain("touchstart"));
+    expect(getComputedStyle(document.documentElement).overscrollBehaviorY).toBe("none");
+    drag(pullTarget(), 300);
+    await expect.poll(() => reload.mock.calls.length).toBe(1);
+  });
 });

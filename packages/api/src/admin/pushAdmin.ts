@@ -1,7 +1,7 @@
 import { logError, newError, pushSubscriptionService } from "@caretook/data";
 import { isDemoEnv } from "@caretook/data/deployedEnvs";
 import { staffDeviceZSchema, staffPushMessage } from "@caretook/data/domain";
-import { pushFailureCause, pushKeys, sendPush } from "@caretook/notifications";
+import { pushFailureCause, pushKeys, sendWebPush, webDeviceOf } from "@caretook/notifications";
 import { unwrap } from "../errors";
 import { staffProcedure } from "../procedures";
 
@@ -17,11 +17,12 @@ export const pushAdmin = {
     publicKey: pushKeys()?.publicKey ?? null,
   })),
 
-  /** Whether notifications are on for the caller's device at `endpoint`. */
+  /** Whether notifications are on for the caller's device at `endpoint`; `reminds`: their event reminders use it too. */
   status: staffProcedure("problemReports.handle")
     .input(endpointZSchema)
     .handler(async ({ context, input }) => ({
       on: unwrap(await pushSubscriptionService.find(context, input.endpoint)) !== null,
+      reminds: unwrap(await pushSubscriptionService.alsoReminds(context, input.endpoint)),
     })),
 
   turnOn: staffProcedure("problemReports.handle")
@@ -35,7 +36,10 @@ export const pushAdmin = {
     .input(endpointZSchema)
     .handler(async ({ context, input }) => {
       unwrap(await pushSubscriptionService.turnOff(context, input.endpoint));
-      return { on: false };
+      return {
+        on: false,
+        reminds: unwrap(await pushSubscriptionService.alsoReminds(context, input.endpoint)),
+      };
     }),
 
   /** Send the test notification; `off` without keys or such a device. A dead device is removed; why a send failed is only logged. */
@@ -43,10 +47,11 @@ export const pushAdmin = {
     .input(endpointZSchema)
     .handler(async ({ context, input }) => {
       const device = unwrap(await pushSubscriptionService.find(context, input.endpoint));
+      const web = device && webDeviceOf(device);
       const keys = pushKeys();
-      if (!device || !keys) return { result: "off" as const };
+      if (!device || !web || !keys) return { result: "off" as const };
       const message = staffPushMessage("test", { demo: isDemoEnv(process.env.APP_ENV) });
-      const answer = await sendPush(device, message, { keys });
+      const answer = await sendWebPush(web, message, { keys });
       if (answer.result === "gone") unwrap(await pushSubscriptionService.drop(device.id));
       if (answer.result === "failed")
         logError(

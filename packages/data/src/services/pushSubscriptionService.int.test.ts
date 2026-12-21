@@ -5,7 +5,7 @@ import { eq } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
 import { createUser, ok, system } from "../../test/fixtures";
 import { getDb, withTransaction } from "../db";
-import { pushSubscriptionSchema } from "../db/schema";
+import { pushSubscriptionSchema, sessionSchema } from "../db/schema";
 import { isError } from "../errors";
 import { accountDeletionService, pushSubscriptionService } from ".";
 
@@ -30,7 +30,7 @@ const NOW = Date.parse("2026-12-01T12:00:00Z");
 /** Told up to 10 minutes before NOW. */
 const TOLD = Date.parse("2026-12-01T11:50:00Z");
 
-const { turnOn, turnOff, find, drop } = pushSubscriptionService;
+const { turnOn, turnOff, find, drop, alsoReminds } = pushSubscriptionService;
 const rowsAt = (endpoint: string) =>
   getDb().select().from(pushSubscriptionSchema).where(eq(pushSubscriptionSchema.endpoint, endpoint));
 const codeOf = (res: unknown) => (isError(res) ? res.code : "ok");
@@ -108,5 +108,125 @@ describe("pushSubscriptionService", () => {
       ),
     );
     expect(await rowsAt(device.endpoint)).toEqual([]);
+  });
+});
+
+describe("a member's devices, for event reminders", () => {
+  const { register, reminderStatus, turnOffReminders, reminderDevicesOf, withReminderDevices } =
+    pushSubscriptionService;
+
+  /** A member signed in: a real session row, so a device can go with it. */
+  const signedIn = async (person: Person) => {
+    const sessionId = randomUUID();
+    await getDb()
+      .insert(sessionSchema)
+      .values({
+        id: sessionId,
+        userId: person.user.id,
+        token: `fictional-${sessionId}`,
+        expiresAt: new Date("2099-01-01T00:00:00Z"),
+      });
+    return { sessionId, ctx: { authUser: { ...person.ctx.authUser, sessionId } } };
+  };
+  const iPhone = () => ({
+    kind: "apns" as const,
+    token: randomUUID().replaceAll("-", "").repeat(2),
+    environment: "sandbox" as const,
+  });
+  const android = () => ({ kind: "fcm" as const, token: `fictional:${randomUUID()}${"x".repeat(40)}` });
+  const browser = () => ({ kind: "web" as const, ...madeUpDevice() });
+  const keyOf = (d: { kind: "apns" | "fcm"; token: string }) => ({ kind: d.kind, token: d.token });
+
+  it("turns reminders on for a browser, an Android phone and an iPhone, and off again", async () => {
+    const member = await createUser("push-reminders");
+    const { ctx } = await signedIn(member);
+    const phone = iPhone();
+    const other = android();
+    const web = browser();
+    for (const d of [phone, other, web]) ok(await register(ctx, d));
+    expect(ok(await reminderStatus(ctx, keyOf(phone)))).toBe(true);
+    expect(ok(await reminderStatus(ctx, { kind: "web", endpoint: web.endpoint }))).toBe(true);
+    const devices = ok(await reminderDevicesOf(member.user.id));
+    expect(devices.map((d) => d.kind).sort()).toEqual(["apns", "fcm", "web"]);
+    expect(devices.find((d) => d.kind === "apns")).toMatchObject({
+      token: phone.token,
+      apnsEnvironment: "sandbox",
+    });
+
+    expect(await turnOffReminders(ctx, keyOf(phone))).toBeNull();
+    expect(ok(await reminderStatus(ctx, keyOf(phone)))).toBe(false);
+    expect(ok(await reminderDevicesOf(member.user.id))).toHaveLength(2);
+    expect(ok(await withReminderDevices([member.user.id, admin.user.id]))).toEqual(new Set([member.user.id]));
+  });
+
+  it("removes a device when the sign-in that turned it on ends", async () => {
+    const member = await createUser("push-signout");
+    const { ctx, sessionId } = await signedIn(member);
+    ok(await register(ctx, android()));
+    await getDb().delete(sessionSchema).where(eq(sessionSchema.id, sessionId));
+    expect(ok(await reminderDevicesOf(member.user.id))).toEqual([]);
+  });
+
+  it("never shows or changes another's device; one turned on again is the new person's alone", async () => {
+    const first = await signedIn(await createUser("push-first"));
+    const secondPerson = await createUser("push-second");
+    const second = await signedIn(secondPerson);
+    const phone = iPhone();
+    ok(await register(first.ctx, phone));
+    expect(ok(await reminderStatus(second.ctx, keyOf(phone)))).toBe(false);
+    expect(await turnOffReminders(second.ctx, keyOf(phone))).toBeNull();
+    expect(ok(await reminderStatus(first.ctx, keyOf(phone)))).toBe(true);
+
+    ok(await register(second.ctx, phone));
+    expect(ok(await reminderStatus(first.ctx, keyOf(phone)))).toBe(false);
+    const rows = await getDb()
+      .select()
+      .from(pushSubscriptionSchema)
+      .where(eq(pushSubscriptionSchema.token, phone.token));
+    expect(rows).toMatchObject([{ userId: secondPerson.user.id, sessionId: second.sessionId, staff: false }]);
+  });
+
+  it("keeps a browser that is both a staff device and a reminder device until both are off", async () => {
+    const { ctx } = await signedIn(admin);
+    const web = browser();
+    ok(await turnOn(admin.ctx, web));
+    ok(await register(ctx, web));
+    expect(await rowsAt(web.endpoint)).toMatchObject([{ staff: true, reminders: true }]);
+    expect(await turnOff(admin.ctx, web.endpoint)).toBeNull();
+    expect(await find(admin.ctx, web.endpoint)).toBeNull();
+    expect(ok(await reminderStatus(ctx, { kind: "web", endpoint: web.endpoint }))).toBe(true);
+    expect(ok(await alsoReminds(admin.ctx, web.endpoint))).toBe(true);
+    expect(await turnOffReminders(ctx, { kind: "web", endpoint: web.endpoint })).toBeNull();
+    expect(ok(await alsoReminds(admin.ctx, web.endpoint))).toBe(false);
+    expect(await rowsAt(web.endpoint)).toEqual([]);
+  });
+
+  it("keeps a staff device when the sign-in that turned reminders on it ends, whichever came first", async () => {
+    const endSignIn = (sessionId: string) =>
+      getDb().delete(sessionSchema).where(eq(sessionSchema.id, sessionId));
+    const [staffFirst, remindersFirst, staffOff] = [browser(), browser(), browser()];
+    const { ctx, sessionId } = await signedIn(admin);
+    ok(await turnOn(ctx, staffFirst));
+    ok(await register(ctx, staffFirst));
+    ok(await register(ctx, remindersFirst));
+    ok(await turnOn(ctx, remindersFirst));
+    // Staff notifications ended: a reminder device alone, tied to the sign-in again.
+    ok(await turnOn(ctx, staffOff));
+    ok(await register(ctx, staffOff));
+    expect(await turnOff(ctx, staffOff.endpoint)).toBeNull();
+    await endSignIn(sessionId);
+    expect(await rowsAt(staffFirst.endpoint)).toHaveLength(1);
+    expect(await rowsAt(remindersFirst.endpoint)).toHaveLength(1);
+    expect(await rowsAt(staffOff.endpoint)).toEqual([]);
+  });
+
+  it("refuses someone signed out, a call with no sign-in to tie it to, and a malformed token", async () => {
+    const member = await createUser("push-refused");
+    expect(codeOf(await register({ authUser: null }, android()))).toBe("permissions:unauthenticated");
+    expect(codeOf(await register(member.ctx, android()))).toBe("pushSubscriptionService:invalid");
+    const { ctx } = await signedIn(member);
+    expect(codeOf(await register(ctx, { kind: "apns", token: "not-hex", environment: "sandbox" }))).toBe(
+      "pushSubscriptionService:invalid",
+    );
   });
 });

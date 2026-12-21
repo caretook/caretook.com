@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import { APP_HEADER } from "~/lib/app-shell/appHeader";
 import { renderWithDevice } from "../../../../test/device";
@@ -6,8 +6,8 @@ import { fx, TEST_GROUP, TEST_USER } from "../../../../test/fixtures";
 import { PROBE } from "../../../../test/probe";
 
 // B-848: across the medium widths (the header's section links show from
-// `sm`, 640px; icons only below `lg`), the links never run into the Caretook
-// link, the group menu or the account menu, every link stays on screen, and a
+// `sm`, 640px; icons only below `lg`), the links never run into the
+// group menu or the account menu, every link stays on screen, and a
 // long recipient name truncates in the group menu instead of pushing them.
 
 /** A second group whose recipient has a long name. */
@@ -65,13 +65,11 @@ describe("the header at medium widths", () => {
           "Providers",
         ]);
         const group = groupButton().element().getBoundingClientRect();
-        const brand = header().querySelector('[data-region="group"] a')!.getBoundingClientRect();
         const user = userButton().element().getBoundingClientRect();
         const viewport = document.documentElement.clientWidth;
         for (const link of links) {
           const r = link.getBoundingClientRect();
           const name = link.textContent?.trim();
-          expect(intersects(r, brand), `${name} and the Caretook link`).toBe(false);
           expect(intersects(r, group), `${name} and the group menu`).toBe(false);
           expect(intersects(r, user), `${name} and the account menu`).toBe(false);
           expect(r.left, `${name} on screen`).toBeGreaterThanOrEqual(0);
@@ -79,7 +77,6 @@ describe("the header at medium widths", () => {
           // Icons only below `lg`, labelled from it.
           expect(r.width, `${name}'s width`).toSatisfy((w: number) => (width < 1024 ? w < 48 : w > 60));
         }
-        expect(group.left, "the group menu after the Caretook link").toBeGreaterThanOrEqual(brand.right);
         expect(group.right, "the group menu before the links").toBeLessThanOrEqual(
           links[0]!.getBoundingClientRect().left,
         );
@@ -87,6 +84,70 @@ describe("the header at medium widths", () => {
         expect(user.right).toBeLessThanOrEqual(viewport);
         expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(viewport);
       });
+});
+
+// B-3192: the header is an app's bar: no logo, the group menu leading on the
+// page's gutter, or a plain title where there is no menu. The demo keeps its logo.
+
+describe("what leads the header", () => {
+  const logo = () => header().querySelector("[data-logo]");
+  const home = () => header().querySelector<HTMLAnchorElement>('[data-region="group"] > a');
+  const open = async (
+    role: "owner" | "easy_helper",
+    fixtures = [fx.group()],
+    groupId: string = TEST_GROUP.id,
+  ) => {
+    await renderWithDevice({
+      route: PROBE,
+      url: `/app/groups/${groupId}/timeline`,
+      frame: true,
+      width: 390,
+      role,
+      fixtures,
+    });
+    await expect.element(userButton()).toBeVisible();
+  };
+  afterEach(() => void vi.unstubAllEnvs());
+
+  test("the group menu, its name on the 16px gutter", async () => {
+    await open("owner");
+    await expect.element(groupButton()).toBeVisible();
+    expect(logo()).toBeNull();
+    expect(home()).toBeNull();
+    const name = groupButton().element().querySelector(".truncate");
+    expect(name?.getBoundingClientRect().left).toBeCloseTo(16, 0);
+  });
+
+  test("with no group menu, the group's name as a plain title, linking home", async () => {
+    await open("easy_helper");
+    await expect.poll(() => home()?.textContent).toBe("Grandma June");
+    expect(logo()).toBeNull();
+    expect(home()?.getAttribute("href")).toBe("/app");
+  });
+
+  test("on the demo the logo stays, and fits a phone beside a long name, Ask to join and the rest", async () => {
+    vi.stubEnv("DEMO_BUILD", "true");
+    await open("owner", longGroup, LONG.id);
+    await expect.element(groupButton()).toBeVisible();
+    await expect.poll(() => logo()?.checkVisibility()).toBe(true);
+    const shown = [...header().querySelectorAll("a, button")]
+      .filter((el) => el.checkVisibility() && !el.closest("dialog"))
+      .map((el) => ({
+        name: el.getAttribute("aria-label") ?? el.textContent,
+        box: el.getBoundingClientRect(),
+      }));
+    const overlaps = shown.flatMap((a, i) =>
+      shown
+        .slice(i + 1)
+        .flatMap((b) =>
+          intersects(a.box, b.box)
+            ? [`${a.name} ${JSON.stringify(a.box)} / ${b.name} ${JSON.stringify(b.box)}`]
+            : [],
+        ),
+    );
+    expect(overlaps).toEqual([]);
+    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(document.documentElement.clientWidth);
+  });
 });
 
 // B-1143: search, the group menu and the account menu each take a tap at

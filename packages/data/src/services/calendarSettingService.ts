@@ -152,6 +152,8 @@ const stopQueuedReminders = async (
         and(
           or(inArray(outbox.status, ["pending", "sending"]), putAside),
           like(outbox.idempotencyKey, `reminder:${userId ?? "%"}:${groupId}:%`),
+          // A push never holds details, so withdrawn consent leaves it be.
+          because === DETAILS_WITHDRAWN ? eq(outbox.channel, "email") : undefined,
         ),
       );
     return true;

@@ -13,7 +13,8 @@ android {
     defaultConfig {
         applicationId "com.caretook.app"
         minSdkVersion rootProject.ext.minSdkVersion
-        versionCode 1
+        // A release's build number (scripts/build/native.mjs --release), else 1.
+        versionCode((project.findProperty('caretookVersionCode') ?: '1') as Integer)
         versionName "1.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
@@ -22,8 +23,21 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    // The upload key, from env and never the repo (ops/native-apps.md); Play App Signing re-signs.
+    signingConfigs {
+        release {
+            def keystore = System.getenv('ANDROID_UPLOAD_KEYSTORE')
+            if (keystore) {
+                storeFile file(keystore)
+                storePassword System.getenv('ANDROID_UPLOAD_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('ANDROID_UPLOAD_KEY_ALIAS')
+                keyPassword System.getenv('ANDROID_UPLOAD_KEY_PASSWORD')
+            }
+        }
+    }
     buildTypes {
         release {
+            if (System.getenv('ANDROID_UPLOAD_KEYSTORE')) signingConfig signingConfigs.release
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }

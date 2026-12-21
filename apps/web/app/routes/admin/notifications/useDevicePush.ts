@@ -1,7 +1,7 @@
 import type { StaffDevice } from "@caretook/data/domain";
 import type { PushAnswer } from "./notificationsData";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useFetcher } from "react-router";
 import { currentDevice, endPushOnDevice, startPushOnDevice } from "~/lib/admin/pushDevice";
 import { installWay, onIosOutsideSafari, STANDALONE_QUERY } from "~/lib/app-shell/install";
@@ -69,9 +69,15 @@ export function useDevicePush(publicKey: string | null) {
     if (publicKey) void lookAtBrowser().then(keep);
   }, [publicKey, keep]);
 
-  // The server keeps no such device now, so the browser's subscription has no use.
+  // The browser's one subscription also carries their event reminders, when those are on (the server says).
+  const reminds = useRef(false);
+
+  // The server keeps no such device now, so the browser's subscription has no use, but for event reminders.
   useEffect(() => {
-    if (answer && (answer.intent === "on" || answer.intent === "off") && !answer.on) void endPushOnDevice();
+    if (!answer) return;
+    if (answer.reminds !== undefined) reminds.current = answer.reminds;
+    const ended = (answer.intent === "on" || answer.intent === "off") && !answer.on;
+    if (ended && !reminds.current) void endPushOnDevice();
   }, [answer]);
 
   const device = found !== null && typeof found === "object" ? found.device : null;
@@ -80,6 +86,8 @@ export function useDevicePush(publicKey: string | null) {
   const turnOn = async () => {
     if (!publicKey) return;
     setProblem(null);
+    // A new subscription would leave event reminders on a dead address.
+    if (device && reminds.current) return void send("on", device);
     setStarting(true);
     const started = await startPushOnDevice(publicKey);
     if ("device" in started) {

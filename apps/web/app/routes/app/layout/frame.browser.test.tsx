@@ -292,11 +292,6 @@ describe("the group menu and the last group", () => {
     await userEvent.keyboard("{Escape}");
     await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
 
-    // The Caretook link goes to /app, which opens the last group.
-    await userEvent.click(page.getByRole("link", { name: "Caretook" }));
-    await expect.poll(device.location).toBe(timelineUrl(LOU.id));
-    await expect.element(page.getByText("Stiff back")).toBeVisible();
-
     await userEvent.click(groupButton());
     await userEvent.click(page.getByRole("menuitem", { name: "Group settings" }));
     await expect.poll(device.location).toBe(`/app/groups/${LOU.id}/settings`);
@@ -412,14 +407,13 @@ describe("the floating tab bar", () => {
       .find(Boolean);
   const headerAndLinks = async () => {
     await expect.element(userButton()).toBeVisible();
-    const brand = header().querySelector('[data-region="group"] a')!;
+    const group = groupButton().element();
     const avatar = userButton().element();
     const mid = (el: Element) => {
       const r = el.getBoundingClientRect();
       return r.top + r.height / 2;
     };
-    expect(brand.querySelector('[data-logo-part="name"]')?.textContent).toBe("Caretook");
-    expect(Math.abs(mid(brand) - mid(avatar))).toBeLessThan(4);
+    expect(Math.abs(mid(group) - mid(avatar))).toBeLessThan(4);
     expect(header().getBoundingClientRect().height).toBeLessThanOrEqual(72);
     await expect.poll(() => header().querySelector('[data-region="status"] [role="status"]')).not.toBeNull();
     expect(avatar.getBoundingClientRect().right).toBeLessThanOrEqual(document.documentElement.clientWidth);
@@ -563,7 +557,7 @@ describe("the floating tab bar", () => {
 
   // Headless Chromium has no safe area, so the inset is simulated through
   // `--tab-bar-inset` (app.css reads `env(safe-area-inset-bottom)` into it).
-  test("at 420: the header has Caretook, sync status and the avatar (the initials) on one row, nothing overflowing, the regions in order; icon links named by their sections (with the same title), each at least 44 px, the bar clear of the window's edges; with no inset and with a 34px inset (an iPhone's home indicator) the bar sits just above it, the spacer following; then the links split the bar into equal full-height sections, the current one on a pill with a tint and a focus ring, the bar 48px and translucent over a blur, a toast above it (dropping to the edge while the keyboard hides the bar), and the pill slides to a tapped section", async () => {
+  test("at 420: the header has the group menu, sync status and the avatar (the initials) on one row, nothing overflowing, the regions in order; icon links named by their sections (with the same title), each at least 44 px, the bar clear of the window's edges; with no inset and with a 34px inset (an iPhone's home indicator) the bar sits just above it, the spacer following; then the links split the bar into equal full-height sections, the current one on a pill with a tint and a focus ring, the bar 48px and translucent over a blur, a toast above it (dropping to the edge while the keyboard hides the bar), and the pill slides to a tapped section", async () => {
     await open();
     await headerAndLinks();
     await splitAndPill();
