@@ -51,12 +51,21 @@ export const GHOST_FILL = [
 ].join(" ");
 
 /**
+ * The pressed fill, from the moment a finger lands: `base-300`, for a control
+ * with a surface of its own to fill (a tab, a quiet button). A colour, not
+ * movement, so it shows under reduced motion too.
+ */
+export const PRESS_BG = "active:bg-base-300";
+/** The pressed fill laid over what's there: a link stretched over its row, a tab of the phone's tab bar. */
+export const PRESS_OVER = "active:bg-base-content/10";
+
+/**
  * The same fill for a control that isn't a `btn` (an expand toggle, a chip,
  * the Jot circle), which has no `--btn-bg`: its background on hover, keyboard
  * focus and press is `base-300`, as a ghost button's is, so every quiet
  * control shows one hover look on the page and on a card.
  */
-export const GHOST_BG = ["hover:bg-base-300", "focus-visible:bg-base-300", "active:bg-base-300"].join(" ");
+export const GHOST_BG = ["hover:bg-base-300", "focus-visible:bg-base-300", PRESS_BG].join(" ");
 
 /**
  * The outlined rest look (a toggle off, an unselected chip, the list tools'

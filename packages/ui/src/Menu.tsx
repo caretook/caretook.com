@@ -43,7 +43,7 @@ const LABEL = "min-w-0 flex-1 break-words";
 const SCROLL_MAX_HEIGHT = 320;
 // Without its inline padding: px-3, or pl-9 (a group's items, under its label).
 const ITEM =
-  "rounded-field flex cursor-pointer items-center gap-2 py-2 outline-none data-[focused]:bg-base-200 data-[disabled]:cursor-default data-[disabled]:opacity-50";
+  "rounded-field flex cursor-pointer items-center gap-2 py-2 outline-none data-[focused]:bg-base-200 data-[pressed]:bg-base-300 data-[disabled]:cursor-default data-[disabled]:opacity-50";
 
 /**
  * A button that opens a menu (React Aria: tap or Enter/Space/arrows to

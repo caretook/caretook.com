@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { userEvent } from "vitest/browser";
+import { heldLook } from "@caretook/ui/test";
 import { found, waitUntil } from "../../../test/found";
 import { fx, hoursAgo } from "../../../test/fixtures";
 import { openTimeline, rows, rowWith, SAM } from "../../routes/app/groups/timeline/timelineWorld";
@@ -128,5 +129,16 @@ describe("a row's ⋯ before its first press", () => {
       await closeMenu();
       expect(focused(), text).toBe(actionsOf(text));
     }
+  });
+});
+
+describe("an entry held down", () => {
+  test("its row looks pressed before anything opens", async () => {
+    await openTimeline({ role: "caretaker", fixtures: [SAM, MINE, SAMS] });
+    await waitUntil(() => rows().length === 2, "two rows");
+    const { rest, held } = await heldLook(
+      await found(() => rowWith("Dizzy")?.querySelector("[data-entry-open]")),
+    );
+    expect(held.backgroundColor).not.toBe(rest.backgroundColor);
   });
 });

@@ -17,6 +17,8 @@ import { ROW_CHIPS } from "~/lib/tags/tagPicker";
 type DataHooks = { [attr: `data-${string}`]: string | undefined };
 type CardTag = { id: string; name: string; color?: string | null };
 
+/** A row that opens: a quiet fill on hover, deeper while its name (stretched over it) is pressed. */
+const OPENS = "hover:bg-base-200/50 has-[[data-provider-name]:active]:bg-base-300/60";
 const STRETCHED =
   "outline-none before:absolute before:inset-0 focus-visible:before:outline-2 focus-visible:before:-outline-offset-2";
 /**
@@ -117,7 +119,7 @@ export function ProviderCard({
     // `has-[>*>*]`: the badges and tags hold something.
     return (
       <ListRow
-        className={`hover:bg-base-200/50 relative isolate grid grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center ${ROW_HIT_AREAS}`}
+        className={`${OPENS} relative isolate grid grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center ${ROW_HIT_AREAS}`}
         data-provider-id={provider.id}
         data-condensed=""
         {...data}
@@ -175,7 +177,7 @@ export function ProviderCard({
   const detailText = [typeLabel, provider.specialty, practiceName].filter(Boolean).join(" · ");
   return (
     <ListRow
-      className="hover:bg-base-200/50 relative isolate flex items-start gap-3"
+      className={`${OPENS} relative isolate flex items-start gap-3`}
       data-provider-id={provider.id}
       {...data}
     >

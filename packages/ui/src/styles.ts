@@ -46,8 +46,8 @@ export const TITLE_SECTION = "text-base font-semibold";
 export const TITLE_DAY = "text-lg font-semibold";
 /** A sub-heading inside a section. */
 export const TITLE_SUB = "text-sm font-semibold";
-/** The one inline link style (primary, lifted in dark to keep 4.5:1; underlined, never a button). */
-export const LINK = "link text-primary-ink";
+/** The one inline link style (primary, lifted in dark to keep 4.5:1; underlined, never a button); it fades while pressed. */
+export const LINK = "link text-primary-ink active:opacity-60";
 export const ICON_SM = "size-3.5";
 export const ICON = "size-4";
 export const ICON_LG = "size-5";

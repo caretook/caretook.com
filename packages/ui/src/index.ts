@@ -91,6 +91,8 @@ export { ScrollFade } from "./ScrollFade";
 // The ghost fill for a quiet control that isn't a `Button` (expand toggles, chips), and the badge look
 // for a chip that is itself a button.
 export { GHOST_BG } from "./buttonClass";
+// The pressed fills for a control the kit doesn't draw (a tab bar, a link stretched over its row).
+export { PRESS_BG, PRESS_OVER } from "./buttonClass";
 export { badgeClass } from "./badgeClass";
 // A form's row under Save: title, content, control.
 export { FormRow } from "./FormRow";

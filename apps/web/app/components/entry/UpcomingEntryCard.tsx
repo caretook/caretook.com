@@ -5,7 +5,7 @@ import { entries } from "@caretook/data/i18n";
 import { memo } from "react";
 import { Link } from "react-router";
 import { RecordLink } from "~/components/links";
-import { Badge, STATUS_TONE } from "~/components/ui";
+import { Badge, PRESS_OVER, STATUS_TONE } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { entryTiming } from "~/lib/appointments/upcoming";
 import { cancelledLabel, nowLabel, timeRange, upcomingTitle } from "~/lib/appointments/upcomingLabels";
@@ -98,7 +98,7 @@ export const UpcomingEntryCard = memo(function UpcomingEntryCard({
       <Link
         to={appUrls.entry(entry.groupId, entry.id)}
         state={openState}
-        className="hover:bg-base-content/5 focus-visible:outline-primary absolute inset-0 cursor-pointer rounded-[inherit] focus-visible:-outline-offset-2 focus-visible:outline-2"
+        className={`${PRESS_OVER} hover:bg-base-content/5 focus-visible:outline-primary absolute inset-0 cursor-pointer rounded-[inherit] focus-visible:-outline-offset-2 focus-visible:outline-2`}
         aria-label={t(cancelled ? "card.openCancelled" : "card.open", { title, when })}
       />
       {readOnly ? <KindIcon kind={entry.kind} size="sm" /> : <KindFilterLink kind={entry.kind} size="sm" />}

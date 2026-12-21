@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import { heldLook } from "@caretook/ui/test";
 import { renderWithDevice, renderInRouter } from "../../../test/device";
 import { shortHold } from "../../../test/holdTimers";
 import { LEAVE_MS, TICK_HOLD_MS } from "~/lib/core/useHold";
@@ -323,6 +324,31 @@ describe("Tick box", () => {
       expect(open?.querySelector("[data-tick-mark]")).toBeNull();
       expect(open?.hasAttribute("data-drawing")).toBe(false);
     });
+  });
+});
+
+describe("a tick box held down", () => {
+  test("fills, by itself or by its label, ticked or not; a disabled one doesn't", async () => {
+    await renderInRouter(
+      <>
+        {[false, true].map((checked) => (
+          <label key={String(checked)} data-label="">
+            <TickBox checked={checked} onChange={() => undefined} /> {checked ? "Ticked" : "Open"} dose
+          </label>
+        ))}
+        <TickBox aria-label="Not mine" checked={false} disabled readOnly />
+      </>,
+    );
+    const fills = async (el: Element, box: Element = el) => {
+      const { rest, held } = await heldLook(el, box);
+      return rest.backgroundColor !== held.backgroundColor;
+    };
+    for (const name of ["Open dose", "Ticked dose"]) {
+      const box = page.getByRole("checkbox", { name }).element();
+      expect(await fills(box), name).toBe(true);
+      expect(await fills(box.closest("label")!, box), `${name}, by its label`).toBe(true);
+    }
+    expect(await fills(page.getByRole("checkbox", { name: "Not mine" }).element())).toBe(false);
   });
 });
 

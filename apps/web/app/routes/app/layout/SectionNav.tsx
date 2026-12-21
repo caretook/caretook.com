@@ -6,7 +6,7 @@ import type { FrameSection } from "~/lib/app-shell/groupSections";
 import { memo, useState } from "react";
 import { frame } from "@caretook/data/i18n";
 import { Link, useNavigation } from "react-router";
-import { ICON, navLinkClass } from "~/components/ui";
+import { ICON, navLinkClass, PRESS_OVER } from "~/components/ui";
 import { GROUP_SECTIONS, isTabBarHidden, sectionCurrent } from "~/lib/app-shell/groupSections";
 import { useKeyboardOpen } from "~/lib/app-shell/keyboard";
 import { useInSetupFlow } from "~/lib/app-shell/setupFlow";
@@ -86,7 +86,8 @@ export const SectionNav = memo(function SectionNav({
  * motion. The clip that keeps a pill in its half is the half's
  * (`overflow-hidden`), not the bar's, so the raised circle isn't cut off. The
  * links round like the pill, so the focus ring, drawn inside the link in the
- * bar's content colour, follows it. Each link is named by its section
+ * bar's content colour, follows it; pressed, a link fills the tint's shape at
+ * once (`PRESS_OVER`, clipped to its content box), before the pill moves. Each link is named by its section
  * (`aria-label`, and the same `title`). It's fixed, so it also renders a
  * spacer of `--tab-bar-height` (the bar, the circle's rise, its gap and its
  * bottom offset) in the page flow: the last thing on any group screen scrolls
@@ -192,7 +193,7 @@ function TabBarHalf({
             aria-current={current}
             aria-label={t(`sections.${section.id}`)}
             title={t(`sections.${section.id}`)}
-            className={`relative flex min-w-11 flex-1 items-center justify-center rounded-full focus-visible:-outline-offset-2! focus-visible:outline-(--tab-bar-content)! ${
+            className={`relative flex min-w-11 flex-1 items-center justify-center rounded-full bg-clip-content p-1 ${PRESS_OVER} focus-visible:-outline-offset-2! focus-visible:outline-(--tab-bar-content)! ${
               current ? "text-(--nav-current-ink)" : "text-(--tab-bar-content)/75"
             }`}
           >
