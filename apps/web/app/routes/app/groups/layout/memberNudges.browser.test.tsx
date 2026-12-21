@@ -119,8 +119,19 @@ afterEach(async () => {
 });
 
 describe("an invited member's nudges", () => {
-  test("a caretaker gets contact, whatever they share elsewhere; Open reaches your contact details", async () => {
+  test("a caretaker gets contact, whatever they share elsewhere, fitting a 320 px phone with its buttons in reach; Open reaches your contact details", async () => {
+    const width = 320;
     const { device } = await open({ fixtures: [otherGroup, fx.note()] });
+    await page.viewport(width, 800);
+    await expect.element(nudge("contact")).toBeVisible();
+    const box = nudge("contact").element().getBoundingClientRect();
+    expect(box.left).toBeGreaterThanOrEqual(0);
+    expect(box.right).toBeLessThanOrEqual(width);
+    for (const b of nudge("contact").getByRole("button").elements()) {
+      const r = b.getBoundingClientRect();
+      expect(r.left).toBeGreaterThanOrEqual(box.left);
+      expect(r.right).toBeLessThanOrEqual(box.right);
+    }
     await userEvent.click(nudge("contact").getByRole("button", { name: "Open" }));
     await expect.poll(device.location).toBe(appUrls.settings("contact"));
     await expect.element(page.getByText("Contact page")).toBeVisible();
@@ -307,20 +318,5 @@ describe("an invited member's nudges", () => {
   test("dismissed long ago, before there were nudges: they get them", async () => {
     await open({ mine: caretakerWith({ createdAt: hoursAgo((SETUP_WINDOW_DAYS + 1) * 24) }) });
     await expect.element(nudge("entry")).toBeVisible();
-  });
-
-  test("the contact nudge fits a 320 px phone, its buttons in reach", async () => {
-    const width = 320;
-    await open({ fixtures: fx.note() });
-    await page.viewport(width, 800);
-    await expect.element(nudge("contact")).toBeVisible();
-    const box = nudge("contact").element().getBoundingClientRect();
-    expect(box.left).toBeGreaterThanOrEqual(0);
-    expect(box.right).toBeLessThanOrEqual(width);
-    for (const b of nudge("contact").getByRole("button").elements()) {
-      const r = b.getBoundingClientRect();
-      expect(r.left).toBeGreaterThanOrEqual(box.left);
-      expect(r.right).toBeLessThanOrEqual(box.right);
-    }
   });
 });

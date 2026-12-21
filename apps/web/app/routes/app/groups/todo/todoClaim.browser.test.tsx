@@ -141,7 +141,7 @@ describe("focus", () => {
     await focused(X);
   });
 
-  test("moved elsewhere meanwhile, it stays there", async () => {
+  test("moved elsewhere meanwhile, it stays there; Undo once it's done changes nothing, and focus stays by who has it", async () => {
     const device = await open();
     const control = await found(CLAIM);
     const back = await found(() => document.querySelector<HTMLElement>("main a[href]"));
@@ -150,11 +150,7 @@ describe("focus", () => {
     await found(X);
     await device.settle();
     expect(document.activeElement === back).toBe(true);
-  });
 
-  test("Undo once it's done changes nothing, and focus stays by who has it", async () => {
-    const device = await open();
-    await userEvent.click(claimButton());
     await userEvent.click(await found(DONE));
     await waitUntil(() => REGION() && !CHIP() && !CLAIM(), "the done todo shown");
     await undo(claim.claimed);

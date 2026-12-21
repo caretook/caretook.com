@@ -187,20 +187,6 @@ describe("the 404s", () => {
 });
 
 describe("the notes", () => {
-  test("a writer's first change makes the period's document (subject carePeriod)", async () => {
-    const device = await open(periodUrl(NOTES_STAY.id));
-    await waitUntil(onPage(NOTES_STAY.id), "the page");
-    await waitUntil(() => pageState().editable === "true", "an editable editor");
-    expect(await device.query("SELECT id FROM note_document WHERE id = ?", [NOTES_STAY.id])).toEqual([]);
-    await userEvent.click(getByCss("main .ProseMirror"));
-    await userEvent.keyboard("Bring the discharge papers");
-    await expect
-      .poll(() =>
-        device.query("SELECT subject, care_period_id FROM note_document WHERE id = ?", [NOTES_STAY.id]),
-      )
-      .toEqual([{ subject: "carePeriod", care_period_id: NOTES_STAY.id }]);
-  });
-
   test("a viewer reads the notes read-only, with no Edit or Delete", async () => {
     const doc = fx.document({ ownerId: NOTES_STAY.id, subject: "carePeriod", text: "Visiting 2-8pm" });
     await open(periodUrl(NOTES_STAY.id), { role: "viewer", fixtures: [...fixtures(), doc] });
@@ -215,9 +201,26 @@ describe("the notes", () => {
 });
 
 describe("editing from the page", () => {
-  test("Edit opens the sheet filled from the period; a new label and an earlier start save back to the page, and the period before now ends at it", async () => {
+  test("a writer's first change makes the period's document (subject carePeriod); a period deleted on another device: the page before it shows its end extended to the next one's start; Edit opens the sheet filled from the period; a new label and an earlier start save back to the page, and the period before now ends at it", async () => {
     const device = await open(periodUrl(NOTES_STAY.id));
     await waitUntil(onPage(NOTES_STAY.id), "the page");
+    await waitUntil(() => pageState().editable === "true", "an editable editor");
+    expect(await device.query("SELECT id FROM note_document WHERE id = ?", [NOTES_STAY.id])).toEqual([]);
+    await userEvent.click(getByCss("main .ProseMirror"));
+    await userEvent.keyboard("Bring the discharge papers");
+    await expect
+      .poll(() =>
+        device.query("SELECT subject, care_period_id FROM note_document WHERE id = ?", [NOTES_STAY.id]),
+      )
+      .toEqual([{ subject: "carePeriod", care_period_id: NOTES_STAY.id }]);
+
+    expect(pageState().next).toMatch(/^Next period: Hospital, /);
+    await device.sync({ ...GONE_STAY, row: { ...GONE_STAY.row, deleted_at: at() } });
+    await device.settle();
+    // The period after GONE_STAY is the current Home, from 15:30 five days back.
+    expect(pageState().end).toMatch(shownAt(daysAgo(5, 15, 30)));
+    expect(pageState().next).toMatch(/^Next period: Home, /);
+
     await userEvent.click(getByCss("main a[data-edit-period]"));
     await waitUntil(() => !!FORM(), "the edit sheet");
     expect(device.location()).toBe(`${periodUrl(NOTES_STAY.id)}/edit`);
@@ -387,17 +390,6 @@ describe("deleting", () => {
 
   /** GONE_STAY as another device's delete brings it. */
   const gone = () => ({ ...GONE_STAY, row: { ...GONE_STAY.row, deleted_at: at() } });
-
-  test("a period deleted on another device: the page before it shows its end extended to the next one's start", async () => {
-    const device = await open(periodUrl(NOTES_STAY.id));
-    await waitUntil(onPage(NOTES_STAY.id), "the page");
-    expect(pageState().next).toMatch(/^Next period: Hospital, /);
-    await device.sync(gone());
-    await device.settle();
-    // The period after GONE_STAY is the current Home, from 15:30 five days back.
-    expect(pageState().end).toMatch(shownAt(daysAgo(5, 15, 30)));
-    expect(pageState().next).toMatch(/^Next period: Home, /);
-  });
 
   const menu = () => document.querySelector<HTMLElement>('main header button[aria-label^="Actions for"]');
   const TAKEN: [string, () => Promise<unknown>][] = [
