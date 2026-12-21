@@ -244,6 +244,26 @@ describe("checkBudget: lazy-only modules", () => {
   });
 });
 
+describe("checkBudget: slow selectors", () => {
+  const { forbiddenCss } = JSON.parse(readFileSync(new URL("./budget.json", import.meta.url), "utf8"));
+
+  it("refuses a :has() on a child's place, nested or flat, spaced or not", () => {
+    for (const text of [
+      ".alert{display:grid;&:has(>:nth-child(2)){grid-template-columns:auto}}",
+      ".alert:has( > :nth-child(3)) { display: grid; }",
+    ]) {
+      const found = checkBudget({ ...listing(), styles: { "assets/root.css": text } }, { ...budget, forbiddenCss });
+      expect(found, text).toEqual([{ kind: "css", file: "assets/root.css", pattern: ":has(>:nth-child(" }]);
+      expect(formatViolation(found[0])).toContain("assets/root.css");
+    }
+  });
+
+  it("passes another :has()", () => {
+    const styles = { "assets/root.css": ".row:has(>a:active){color:red}" };
+    expect(checkBudget({ ...listing(), styles }, { ...budget, forbiddenCss })).toEqual([]);
+  });
+});
+
 describe("packageOf", () => {
   it("names the package, scoped or not, or keeps our own path", () => {
     expect(packageOf("/r/node_modules/.pnpm/p/node_modules/@tiptap/core/dist/a.js")).toBe("@tiptap/core");

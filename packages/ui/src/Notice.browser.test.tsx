@@ -57,4 +57,37 @@ describe("Notice", () => {
     await userEvent.click(screen.getByRole("link", { name: "Open settings" }));
     await expect.poll(location).toBe("/settings");
   });
+
+  test("icon, text and action keep their places on one row, on narrow phones too, however long the text", async () => {
+    const long = "Changes wait for a connection, and go to everyone in the group once there is one again.";
+    const action = { label: "Try again", onAction: () => undefined };
+    for (const width of [320, 420]) {
+      const { screen } = await renderInRouter(
+        <div className="p-4">
+          <Notice data-notice="">Saved.</Notice>
+          <Notice data-notice="">{long}</Notice>
+          <Notice data-notice="" action={action}>
+            Saved.
+          </Notice>
+          <Notice data-notice="" action={action}>
+            {long}
+          </Notice>
+        </div>,
+        { width },
+      );
+      await expect.element(screen.getByText("Saved.").first()).toBeVisible();
+      for (const notice of document.querySelectorAll("[data-notice]")) {
+        const outer = notice.getBoundingClientRect();
+        const boxes = [...notice.children].map((el) => el.getBoundingClientRect());
+        for (const [i, box] of boxes.entries()) {
+          expect(box.top).toBeLessThan(boxes[0]!.bottom);
+          expect(box.left).toBeGreaterThan(i ? boxes[i - 1]!.right : outer.left);
+          expect(box.right).toBeLessThan(outer.right);
+        }
+        // The text takes the room there is, so an action sits at the end.
+        expect(outer.right - boxes.at(-1)!.right).toBeLessThan(20);
+      }
+      await screen.unmount();
+    }
+  });
 });

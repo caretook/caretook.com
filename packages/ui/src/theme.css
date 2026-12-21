@@ -10,8 +10,10 @@
 @source "./";
 @source not "./**/*.test.{ts,tsx}";
 
-/* daisyUI themes follow the device: light by default, dark when preferred. */
+/* daisyUI themes follow the device: light by default, dark when preferred.
+   Its `alert` is left out: the kit has its own, below. */
 @plugin "daisyui" {
+  exclude: alert;
   themes:
     light --default,
     dark --prefersdark;
@@ -88,6 +90,59 @@
 @theme inline {
   --color-quiet-outlined: var(--quiet-outlined);
   --color-quiet-border: var(--quiet-border);
+}
+/* Notices and toasts: daisyUI 5.8.1's `alert`, under its class names and in
+   its layers (so utilities win), but laid out as a flex row. daisyUI's is a
+   grid whose columns it picks by `:has(> :nth-child(…))`, and while a page's
+   styles hold that selector Safari's engine rechecks it for every element
+   added or removed: 70 to 200 ms of a main screen's opening. The build budget
+   refuses the selector (`forbiddenCss`, scripts/build/budget.json). */
+@layer utilities.daisyui.l1.l2.l3 {
+  .alert {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    border: var(--border) solid var(--alert-border-color, var(--color-base-200));
+    border-radius: var(--radius-box);
+    padding: 0.75rem 1rem;
+    background-color: var(--alert-color, var(--color-base-200));
+    color: var(--color-base-content);
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    text-align: start;
+  }
+}
+@layer utilities.daisyui.l1.l2 {
+  .alert-info {
+    --alert-color: var(--color-info);
+    color: var(--color-info-content);
+  }
+  .alert-success {
+    --alert-color: var(--color-success);
+    color: var(--color-success-content);
+  }
+  .alert-warning {
+    --alert-color: var(--color-warning);
+    color: var(--color-warning-content);
+  }
+  .alert-error {
+    --alert-color: var(--color-error);
+    color: var(--color-error-content);
+  }
+  :is(.alert-info, .alert-success, .alert-warning, .alert-error) {
+    --alert-border-color: var(--alert-color);
+  }
+}
+@layer utilities.daisyui.l1 {
+  .alert-soft {
+    --alert-border-color: color-mix(
+      in oklab,
+      var(--alert-color, var(--color-base-content)) 10%,
+      var(--color-base-100)
+    );
+    background: color-mix(in oklab, var(--alert-color, var(--color-base-content)) 8%, var(--color-base-100));
+    color: var(--alert-color, var(--color-base-content));
+  }
 }
 /* Change only the resting edge in daisyUI's base layer. Ghost, disabled
    and validation variants keep their own colours in higher layers. */
