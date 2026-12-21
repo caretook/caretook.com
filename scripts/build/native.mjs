@@ -69,7 +69,8 @@ export function parseArgs(argv) {
  * caller's). Throws when staging or production has no `VITE_POWERSYNC_URL`.
  */
 export function nativeEnv({ platform, server, port }, env = process.env) {
-  const build = { ...env, BUILD_TARGET: "native" };
+  // NATIVE_SERVER: for capacitor.config.ts (`cap sync` reads it), which lets only a dev build call plain http.
+  const build = { ...env, BUILD_TARGET: "native", NATIVE_SERVER: server };
   if (server === "dev") {
     const host = DEV_HOSTS[platform];
     delete build.APP_ENV;

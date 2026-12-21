@@ -26,6 +26,8 @@ describe("native build", () => {
     const ios = nativeEnv({ platform: "ios", server: "dev" }, { APP_ENV: "staging" });
     expect(ios).toMatchObject({
       BUILD_TARGET: "native",
+      // capacitor.config.ts lets only this build call plain http (Android's mixed content).
+      NATIVE_SERVER: "dev",
       VITE_API_ORIGIN: `http://localhost:${DEV_PORT}`,
       VITE_POWERSYNC_URL: "http://localhost:8080",
     });
@@ -49,6 +51,7 @@ describe("native build", () => {
         VITE_API_ORIGIN: SERVER_ORIGINS[server],
         VITE_POWERSYNC_URL: POWERSYNC,
         APP_ENV: server,
+        NATIVE_SERVER: server,
       });
     }
     expect(SERVER_ORIGINS.production).toBe("https://caretook.com");

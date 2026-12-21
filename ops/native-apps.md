@@ -7,14 +7,17 @@ How the iPhone and Android apps are built, run on simulators and a phone, and se
 
 ## What this Mac needs
 
-| Tool           | Version                                                  | Why                                             |
-| -------------- | -------------------------------------------------------- | ----------------------------------------------- |
-| Xcode          | 26 or later, signed in to the team (Settings → Accounts) | the iOS project, simulators, a phone by cable   |
-| CocoaPods      | not needed                                               | the iOS project uses Swift Package Manager      |
-| Android Studio | current (2025.x or later; it bundles JDK 21)             | Capacitor 9 needs JDK 21, Android SDK 37, AGP 9 |
-| Android SDK    | platform 37, build-tools, an emulator image (API 30+)    | installed from Android Studio's SDK Manager     |
+| Tool           | Version                                                  | Why                                                                         |
+| -------------- | -------------------------------------------------------- | --------------------------------------------------------------------------- |
+| Xcode          | 26 or later, signed in to the team (Settings → Accounts) | the iOS project, simulators, a phone by cable                               |
+| CocoaPods      | not needed                                               | the iOS project uses Swift Package Manager                                  |
+| Android Studio | current (2026.2 bundles JDK 25, which runs Gradle)       | Android SDK 37, AGP 9, the emulator                                         |
+| JDK 21         | Temurin 21: `brew install --cask temurin@21` (password)  | Capacitor 9's plugins compile with a Java 21 toolchain (`jvmToolchain(21)`) |
+| Android SDK    | platform 37, build-tools, an emulator image (API 30+)    | installed from Android Studio's SDK Manager                                 |
 
-Gradle finds the JDK through `JAVA_HOME`; with Android Studio's bundled one: `export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"`.
+Gradle runs on `JAVA_HOME` (Android Studio's bundled one: `export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"`) and finds the installed JDK 21 for the plugins' toolchain by itself.
+
+`android/gradle.properties` sets `android.r8.proguardAndroidTxt.disallowed=false`: `@powersync/capacitor` 0.10.3's own Gradle file names `proguard-android.txt`, which AGP 9 refuses; its release build doesn't minify, so nothing changes. Drop it once the plugin is fixed.
 
 ## Building
 

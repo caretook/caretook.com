@@ -15,6 +15,9 @@ const config: CapacitorConfig = {
     contentInset: "never",
   },
   android: {
+    // Only a build against the dev server on this Mac (`--server dev`, scripts/build/native.mjs):
+    // the app's https://localhost page calls its plain http. Any other build stays https only.
+    allowMixedContent: process.env.NATIVE_SERVER === "dev",
     // Gradle's own output only; the release build signs it (ops/native-apps.md).
     buildOptions: { releaseType: "AAB" },
   },
