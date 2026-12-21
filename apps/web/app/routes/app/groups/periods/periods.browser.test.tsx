@@ -38,7 +38,7 @@ import {
 import { chooseType, chosenType, TYPE_TRIGGER } from "./periodType";
 import { dayInZone, FUTURE_DATE_MESSAGE, startOfDay } from "@caretook/data/domain";
 import { OTHER_NEEDS_LABEL_ISSUE } from "@caretook/data/schema";
-import { textContrast } from "../../../../../test/contrast";
+import { textContrast } from "@caretook/ui/test";
 
 // The periods page and its add sheet (care-periods.mjs's list, add, earlier,
 // offline, tie and viewer steps): the track newest first with Now, adding

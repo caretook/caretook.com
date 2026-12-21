@@ -3,11 +3,9 @@ import type { FoldContext } from "./FilterFold";
 import type { FilterNoun, FilterSheetOption, FilterSheetSection, FilterState } from "../filterModel";
 
 import { useState } from "react";
-import { Button } from "../Button";
+import { Button, Sheet, ToggleField } from "@caretook/ui";
 import { FilterFold } from "./FilterFold";
 import { clearAll, foldedSummary, sectionsOn } from "../filterModel";
-import { Sheet } from "../Sheet";
-import { ToggleField } from "../ToggleField";
 import { common } from "@caretook/data/i18n";
 import { useText } from "~/lib/i18n/useText";
 

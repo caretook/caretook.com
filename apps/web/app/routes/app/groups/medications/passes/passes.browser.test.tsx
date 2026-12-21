@@ -38,7 +38,7 @@ import { textOf } from "~/lib/i18n/text";
 import { activeWords } from "~/lib/i18n/useWords";
 import { applyLanguage } from "~/lib/i18n/language";
 import { PASS_REWRITE_METADATA, passOtherSlotsIssue, passTimingText } from "@caretook/data/schema";
-import { textContrast } from "../../../../../../test/contrast";
+import { textContrast } from "@caretook/ui/test";
 
 // The Passes tab (B-424; medications.mjs's passes steps): the group's passes
 // in order with the medications in each, under the Medications header; a

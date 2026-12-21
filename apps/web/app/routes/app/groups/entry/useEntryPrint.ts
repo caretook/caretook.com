@@ -4,6 +4,7 @@ import type { NoteDocParts, NoteDocRow } from "~/lib/live-notes/notes.sync";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { PRINT_PARAM } from "~/lib/live-notes/urls";
+import { canPrint } from "~/lib/native/platform";
 import { useLiveQuery } from "~/lib/sync";
 import {
   documentPreviewQuery,
@@ -71,7 +72,7 @@ export function usePrintOnOpen(ready: boolean) {
     // After the page has laid out its print view.
     const timer = setTimeout(() => {
       done.current = true;
-      window.print();
+      if (canPrint()) window.print();
       const search = new URLSearchParams(location.search);
       search.delete(PRINT_PARAM);
       const rest = search.toString();

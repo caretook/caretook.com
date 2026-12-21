@@ -1,8 +1,8 @@
-import type { Rgba } from "../../../../test/contrast";
+import type { Rgba } from "@caretook/ui/test";
 
 import { afterEach, expect, test, vi } from "vitest";
 import { commands, userEvent } from "vitest/browser";
-import { over, ratio, rgba, surfaceOf, textContrast } from "../../../../test/contrast";
+import { over, ratio, rgba, surfaceOf, textContrast } from "@caretook/ui/test";
 import { homeContentEs } from "../home/content.es";
 import { contentEs as featuresEs } from "../features/content.es";
 import { layoutContentEs } from "../layout/content.es";

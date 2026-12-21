@@ -4,7 +4,7 @@ import { JOT } from "~/components/quick-entry/quickEntryCopy";
 import { Button, clearToasts, toast } from "~/components/ui";
 import { SETUP_FLOW_STATE } from "~/lib/app-shell/setupFlow";
 import { closeQuickEntry } from "~/lib/assistant/quickEntryOpen";
-import { rgba } from "../../../../test/contrast";
+import { rgba } from "@caretook/ui/test";
 import { renderInRouter, renderWithDevice } from "../../../../test/device";
 import { fx, TEST_GROUP } from "../../../../test/fixtures";
 import { expectGhostHover } from "../../../../test/ghostHover";

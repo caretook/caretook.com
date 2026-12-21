@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { createRoutesStub, useLocation } from "react-router";
@@ -10,6 +10,16 @@ import * as appLayout from "./app/layout/route";
 import * as offer from "./account/passkey-offer/route";
 import * as signIn from "./sign-in";
 import { getByCss } from "../../test/locators";
+import { HANDBACK_REFUSED } from "~/lib/native/passkeyHandback";
+
+// The system browser the app opens the passkey handback in (lib/native).
+const systemBrowser = vi.hoisted(() => ({ opened: [] as string[] }));
+vi.mock("@capacitor/browser", () => ({
+  Browser: {
+    open: ({ url }: { url: string }) => Promise.resolve(void systemBrowser.opened.push(url)),
+    close: () => Promise.resolve(),
+  },
+}));
 import { labelled } from "../../test/required";
 
 // B-130: a session check the server rate-limits twice, on a device with
@@ -570,6 +580,43 @@ describe("passkey sign-in", () => {
     expect(asked).toBe(0);
   });
 
+  // The page moved on and back while the autofill's verify is on its way (its
+  // effect ran again): the button still joins that sign-in (B-3139).
+  test("the button joins the autofill's sign-in after the email step was left and come back to", async () => {
+    let asked = 0;
+    let autofills = 0;
+    device({
+      // The first autofill picks a passkey; the one started on coming back waits.
+      autofill: () => (autofills++ === 0 ? Promise.resolve(assertion()) : new Promise(() => undefined)),
+      picked: () => {
+        asked++;
+        return Promise.resolve(assertion());
+      },
+    });
+    server();
+    const answer = window.fetch.bind(window);
+    let verifies = 0;
+    let release = () => undefined as void;
+    const held = new Promise<void>((r) => (release = r));
+    window.fetch = async (input, init) => {
+      if (new URL(new Request(input, init).url).pathname === "/api/auth/passkey/verify-authentication") {
+        verifies++;
+        await held;
+      }
+      return answer(input, init);
+    };
+    await open(accountUrls.signIn("password", TO));
+    await expect.poll(() => verifies).toBe(1);
+    await toPassword();
+    await userEvent.click(page.getByRole("link", { name: "Use another email" }));
+    await expect.poll(() => autofills).toBe(2);
+    await userEvent.click(page.getByRole("button", { name: "Sign in with a passkey" }));
+    release();
+    await expect.element(getByCss("[data-landed]")).toHaveTextContent(TO);
+    expect(verifies).toBe(1);
+    expect(asked).toBe(0);
+  });
+
   // The other order: the button pressed first, the autofill's passkey picked
   // while the button's ceremony runs (the button's call cancels the autofill's
   // only if nothing is picked yet). Still one sign-in.
@@ -723,5 +770,70 @@ describe("the passkey offer after sign-in", () => {
     await userEvent.click(page.getByRole("button", { name: "Email me a sign-in link" }));
     await expect.element(page.getByRole("textbox", { name: "Code" })).toBeVisible();
     expect(sent[0]?.callbackURL).toBe(accountUrls.passkeyOffer(TO));
+  });
+});
+
+// In the app, whose origin can't use passkeys: the button opens the handback
+// page on the web origin in the system browser, with a fresh challenge, and
+// the WebView asks for no passkey itself (lib/native/passkeySignIn).
+describe("passkey sign-in in the app", () => {
+  const API = "https://caretook.example";
+  const realGet = navigator.credentials.get.bind(navigator.credentials);
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+    Object.defineProperty(navigator.credentials, "get", { value: realGet, configurable: true });
+    systemBrowser.opened.length = 0;
+    sessionStorage.clear();
+  });
+
+  const inTheApp = () => {
+    vi.stubEnv("BUILD_TARGET", "native");
+    vi.stubEnv("VITE_API_ORIGIN", API);
+    vi.stubGlobal("Capacitor", { isNativePlatform: () => true, getPlatform: () => "ios" });
+    const ceremonies: unknown[] = [];
+    Object.defineProperty(navigator.credentials, "get", {
+      configurable: true,
+      value: (options: unknown) => {
+        ceremonies.push(options);
+        return new Promise(() => undefined);
+      },
+    });
+    return ceremonies;
+  };
+
+  test("the button opens the handback page in the system browser, with a challenge and no ceremony here", async () => {
+    const ceremonies = inTheApp();
+    sessionAnswers(() => Response.json(null));
+    await open(accountUrls.signIn("password", "/landed/groups/g-1"));
+    await userEvent.click(page.getByRole("button", { name: "Sign in with a passkey" }));
+    await expect.poll(() => systemBrowser.opened.length).toBe(1);
+    const opened = new URL(systemBrowser.opened[0]!);
+    expect(`${opened.origin}${opened.pathname}`).toBe(`${API}/native/passkey`);
+    expect(opened.searchParams.get("challenge")).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    // The verifier stays here, for the return; only its hash left.
+    const started = JSON.parse(sessionStorage.getItem("caretook:passkey-handback") ?? "{}") as {
+      verifier?: string;
+    };
+    expect(started.verifier).toBeTruthy();
+    expect(systemBrowser.opened[0]).not.toContain(started.verifier!);
+    expect(ceremonies).toEqual([]);
+    await expect.element(page.getByRole("button", { name: "Sign in with a passkey" })).toBeEnabled();
+  });
+
+  test("a refused handback sends the app back to sign-in, which says so", async () => {
+    inTheApp();
+    sessionAnswers(() => Response.json(null));
+    const Stub = createRoutesStub([
+      {
+        path: "/sign-in",
+        loader: signIn.clientLoader as never,
+        action: signIn.clientAction as never,
+        Component: signIn.default as never,
+      },
+    ]);
+    await render(<Stub initialEntries={[{ pathname: "/sign-in", state: HANDBACK_REFUSED }]} />);
+    await expect.element(page.getByRole("alert")).toBeVisible();
   });
 });

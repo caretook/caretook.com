@@ -3,7 +3,7 @@ import type { Fixture, GroupRole } from "../../../../../test/fixtures";
 
 import { afterEach, describe, expect, test } from "vitest";
 import { cdp, page, userEvent } from "vitest/browser";
-import { rgba, textContrast } from "../../../../../test/contrast";
+import { rgba, textContrast } from "@caretook/ui/test";
 import { renderWithDevice } from "../../../../../test/device";
 import { holdTags, storedTags } from "../../../../../test/heldTags";
 import { fx, hoursAgo, medicationPass, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";

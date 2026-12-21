@@ -299,7 +299,7 @@ describe("required fields (B-801)", () => {
     await expect.poll(() => field("sinceYear")?.hasAttribute("aria-required")).toBe(false);
 
     await userEvent.selectOptions(await found(() => field("sinceMonth") as HTMLSelectElement), "June");
-    await expect.poll(() => requiredLabels(FORM())).toEqual(["Condition", "Since: year"]);
+    await expect.poll(() => requiredLabels(FORM())).toEqual(["Condition", "Year started"]);
     await expect.poll(() => field("sinceYear")?.getAttribute("aria-required")).toBe("true");
 
     await userEvent.selectOptions(field("sinceMonth") as HTMLSelectElement, "No month");
@@ -323,7 +323,7 @@ describe("required fields (B-801)", () => {
   test("editing one with a month starts with the year marked", async () => {
     await open("owner", { url: `${PROFILE_URL}/conditions/${PNEUMONIA.id}/edit`, fixtures: recorded });
     await found(FORM);
-    await expect.poll(() => requiredLabels(FORM())).toEqual(["Condition", "Since: year"]);
+    await expect.poll(() => requiredLabels(FORM())).toEqual(["Condition", "Year started"]);
   });
 });
 

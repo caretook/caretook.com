@@ -6,7 +6,7 @@ import type { Route } from "./+types/sign-in";
 
 import { auth } from "@caretook/data/i18n";
 import { useEffect } from "react";
-import { Form, Link, redirect, useNavigate, useNavigation } from "react-router";
+import { Form, Link, redirect, useLocation, useNavigate, useNavigation } from "react-router";
 import { Button, Field, LINK } from "~/components/ui/plain";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { HELP_PAGES, HELP_SITE } from "~/lib/app-shell/helpSite";
@@ -36,6 +36,8 @@ import { textOf } from "~/lib/i18n/text";
 import { useLanguage, useText } from "~/lib/i18n/useText";
 import { safeRedirect } from "~/lib/core/redirect";
 import { rpc } from "~/lib/core/rpc";
+import { handbackRefused } from "~/lib/native/passkeyHandback";
+import { isNativeApp } from "~/lib/native/platform";
 import { AuthCard, EmailField, ErrorMessage, StatusMessage } from "./account/AuthCard";
 import { TwoFactorStep } from "./account/TwoFactorStep";
 import { DEMO_START, DemoStart, sendDemoStart } from "./marketing/home/DemoStart";
@@ -161,6 +163,8 @@ const passkeySignedIn = (userId: string, redirectTo: string) => {
  * autofill having failed, goes on alone.
  */
 let autofillSignIn: Promise<string | null> | undefined;
+/** Autofill verifies on their way: `autofillSignIn` holds the answer until they land (B-3139). */
+let autofillVerifying = 0;
 
 /** The button's verify request: answered by the autofill's sign-in, if that signed in. */
 const unlessAutofillSignedIn = async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -168,8 +172,18 @@ const unlessAutofillSignedIn = async (input: RequestInfo | URL, init?: RequestIn
   return userId ? Response.json({ user: { id: userId } }) : fetch(input, init);
 };
 
-/** Signs in with a passkey the person picks (the button): on to `redirectTo`, or why not. */
+/**
+ * Signs in with a passkey the person picks (the button): on to `redirectTo`, or why not.
+ * In the app, whose origin can't use passkeys, the system browser does it on
+ * the web origin and hands the session back (lib/native/passkeySignIn): the
+ * page stays as it is until the app is opened by the return link.
+ */
 async function signInWithPasskey(redirectTo: string): Promise<ActionData> {
+  if (isNativeApp()) {
+    const { startPasskeySignIn } = await import("~/lib/native/passkeySignIn");
+    await startPasskeySignIn(redirectTo, import.meta.env.VITE_API_ORIGIN ?? "");
+    return { intent: "passkey" };
+  }
   // Signed in by the autofill already (which goes on itself): no second ceremony.
   if (await autofillSignIn) throw redirect(redirectTo);
   if (!passkeysSupported()) return { intent: "passkey", error: "passkeyUnsupported" };
@@ -291,19 +305,23 @@ export async function clientAction({ request }: Route.ClientActionArgs): Promise
 function usePasskeyAutofill(active: boolean, restart: unknown, redirectTo: string) {
   const navigate = useNavigate();
   useEffect(() => {
-    // A new page, or a new try after an answer: no sign-in of this one's yet.
-    autofillSignIn = undefined;
+    // A new page, or a new try after an answer: no sign-in of this one's yet. A
+    // verify still on its way stays, or the button would sign in a second time (B-3139).
+    if (autofillVerifying === 0) autofillSignIn = undefined;
     if (!active) return;
     void (async () => {
       if (!(await passkeyAutofillSupported())) return;
       let ended: (userId: string | null) => void = () => undefined;
       let userId: string | null = null;
+      let verifying = false;
       try {
         const { data } = await authClient.signIn
           .passkey({
             autoFill: true,
             fetchOptions: {
               onRequest: () => {
+                verifying = true;
+                autofillVerifying++;
                 autofillSignIn = new Promise((resolve) => (ended = resolve));
               },
             },
@@ -311,6 +329,7 @@ function usePasskeyAutofill(active: boolean, restart: unknown, redirectTo: strin
           .catch(unreached);
         userId = passkeyUserId(data);
       } finally {
+        if (verifying) autofillVerifying--;
         ended(userId);
       }
       if (!userId) return;
@@ -348,11 +367,18 @@ export default function SignIn({ loaderData, actionData: answer }: Route.Compone
   const sent = actionData?.intent === "email" && actionData.sentTo ? actionData : undefined;
   const typed = !sent && actionData?.step === "password" ? actionData.email : undefined;
   const step: Step | "code" = sent ? "code" : typed ? "password" : "email";
+  // A passkey handback the app was sent back from, refused (lib/native).
+  const refusedHandback = handbackRefused(useLocation().state) && !actionData;
   const errorFor = (intent: ActionData["intent"]) =>
-    actionData?.intent === intent && actionData.error ? t(`messages.${actionData.error}`) : null;
+    actionData?.intent === intent && actionData.error
+      ? t(`messages.${actionData.error}`)
+      : intent === "passkey" && refusedHandback
+        ? t("nativePasskey.refused")
+        : null;
 
+  // Not in the app: its WebView can't use passkeys, so they offer none as the box fills.
   usePasskeyAutofill(
-    !import.meta.env.DEMO_BUILD && !twoFactor && !passkeyStep && step === "email",
+    !import.meta.env.DEMO_BUILD && !twoFactor && !passkeyStep && step === "email" && !isNativeApp(),
     actionData,
     redirectTo,
   );

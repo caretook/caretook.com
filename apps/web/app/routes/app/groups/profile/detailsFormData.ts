@@ -1,5 +1,6 @@
 import type { ContactPhone, InsurancePlan, InsuranceRank } from "@caretook/data/schema";
 import type { ActionResult, FieldIssue } from "~/lib/core/api";
+import type { TakenPlans } from "~/lib/profiles/takenPlans";
 
 import { profilePages } from "@caretook/data/i18n";
 import {
@@ -181,13 +182,6 @@ export const withRanksBack = (plans: readonly InsurancePlan[], ranks: PlanRanks)
   }
   return plans.map((plan) => back.get(plan.id) ?? plan);
 };
-
-/**
- * Lists the server took that this device hasn't shown yet: the newest
- * (`sent`), and every list the device may show on the way to it (`known`:
- * its own from before, and each earlier one this device sent).
- */
-export type TakenPlans = { sent: InsurancePlan[]; known: string[] };
 
 /** A device's plans as `TakenPlans` compares them. */
 export const plansKey = (plans: readonly InsurancePlan[]) => JSON.stringify(plans);

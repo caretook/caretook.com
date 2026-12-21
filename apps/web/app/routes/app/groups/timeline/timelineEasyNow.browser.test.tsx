@@ -20,7 +20,7 @@ import { clearUndo } from "~/lib/medications/passUndo";
 import { forgetRecentLines, recordLine } from "~/lib/assistant/recentLines";
 import * as timeline from "./route";
 import { chooseEasyMode } from "./timelineWorld";
-import { textContrast } from "../../../../../test/contrast";
+import { textContrast } from "@caretook/ui/test";
 import { found, waitUntil } from "../../../../../test/found";
 import { addDays, localDate, dayInZone, timeInZone } from "@caretook/data/domain";
 

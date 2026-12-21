@@ -154,6 +154,19 @@ export const auth = defineNamespace("auth", {
     notNow: "Not now",
     cancelled: "No passkey was set up. Try again, or choose Not now.",
   },
+  // The passkey handback page (web only): the app's passkey sign-in, in the phone's browser.
+  nativePasskey: {
+    title: "Sign in to the app · Caretook",
+    heading: "Sign in to the Caretook app",
+    intro: "Sign in with your passkey here, then you’ll go back to the app.",
+    signIn: "Sign in with a passkey",
+    signingIn: "Signing in…",
+    back: "Back to the Caretook app",
+    done: "You’re signed in. If the app didn’t open, tap Back to the Caretook app.",
+    noChallenge:
+      "This page only works from the Caretook app. Open the app and choose Sign in with a passkey.",
+    refused: "That passkey sign-in didn’t finish. Try again, or continue with your email.",
+  },
   agree: {
     title: "Caretook’s terms · Caretook",
     heading: "Caretook’s terms",

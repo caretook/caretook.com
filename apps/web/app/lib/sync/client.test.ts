@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import type * as SyncTurn from "./syncTurn";
+
 import { clear, closeKept, open } from "./client";
 import { closeSync, openSync } from "./index";
 import { inTurn } from "../auth/deviceTurn";
@@ -32,7 +34,40 @@ vi.mock("@powersync/drizzle-driver", () => ({
   wrapPowerSyncWithDrizzle: () => ({}),
 }));
 vi.mock("./schema", () => ({ drizzleSchema: {}, powerSyncSchema: {} }));
-vi.mock("./pageCache", () => ({ releaseSyncLocksWhenCached: () => undefined }));
+// The page's lock watching, which the module starts as it loads, on the web only.
+const lockWatch = vi.hoisted(() => ({ cached: vi.fn(), locks: vi.fn() }));
+vi.mock("./pageCache", () => ({ releaseSyncLocksWhenCached: lockWatch.cached }));
+vi.mock("./syncTurn", async (original) => ({
+  ...(await original<typeof SyncTurn>()),
+  watchSyncLocks: lockWatch.locks,
+}));
+// The native SDK's class, faked like the web's: each instance says which it is.
+const opened = vi.hoisted(() => ({ classes: [] as string[] }));
+vi.mock("@powersync/capacitor", () => ({
+  PowerSyncDatabase: class {
+    constructor() {
+      opened.classes.push("native");
+    }
+    init = () => Promise.resolve();
+    disconnectAndClear = () => Promise.resolve();
+    connect = () => Promise.resolve();
+    disconnect = () => Promise.resolve();
+    close = () => Promise.resolve();
+    execute = () => Promise.resolve();
+  },
+}));
+// The app's lifecycle: the listeners, called by the test.
+const lifecycle = vi.hoisted(() => ({ resume: [] as (() => void)[], pause: [] as (() => void)[] }));
+vi.mock("../native/platform", () => ({
+  onResume: (fn: () => void) => {
+    lifecycle.resume.push(fn);
+    return () => lifecycle.resume.splice(lifecycle.resume.indexOf(fn), 1);
+  },
+  onPause: (fn: () => void) => {
+    lifecycle.pause.push(fn);
+    return () => lifecycle.pause.splice(lifecycle.pause.indexOf(fn), 1);
+  },
+}));
 vi.mock("../search/searchTables.sync", () => ({ dropSearchTables: () => Promise.resolve() }));
 vi.mock("../auth/auth-client", () => ({ authClient: {} }));
 vi.mock("../core/rpc", () => ({ rpc: {} }));
@@ -504,5 +539,74 @@ describe("the file's turn", () => {
     expect(owner()).toBe("u2");
     expect(await clear(db, ["u2"])).toBe(true);
     expect(owner()).toBeNull();
+  });
+});
+
+// The native app: PowerSync's native SDK, one page, so none of the web's lock
+// watching between pages; the sync made anew as the app comes back, and the
+// waiting changes sent as it goes.
+describe("in the native app", () => {
+  /** The module as the native build (or the web's) loads it. */
+  const load = async (target: "native" | "web") => {
+    vi.resetModules();
+    vi.stubEnv("BUILD_TARGET", target);
+    // Web Locks that grant at once, with none held.
+    vi.stubGlobal("navigator", {
+      locks: {
+        request: (_name: string, _options: unknown, granted: () => unknown) => Promise.resolve(granted()),
+        query: () => Promise.resolve({ held: [], pending: [] }),
+      },
+    });
+    vi.stubGlobal("window", {});
+    vi.stubGlobal("localStorage", memoryStorage());
+    lockWatch.cached.mockClear();
+    lockWatch.locks.mockClear();
+    opened.classes.length = 0;
+    return import("./client");
+  };
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+    lifecycle.resume.length = 0;
+    lifecycle.pause.length = 0;
+  });
+
+  it("opens the native SDK's database, and watches no page's locks", async () => {
+    const client = await load("native");
+    await client.open("u1");
+    expect(opened.classes).toEqual(["native"]);
+    expect(lockWatch.cached).not.toHaveBeenCalled();
+    expect(lockWatch.locks).not.toHaveBeenCalled();
+  });
+
+  it("on the web, opens the web's database and watches the page's locks", async () => {
+    const client = await load("web");
+    await client.open("u1");
+    expect(opened.classes).toEqual([]);
+    expect(lockWatch.cached).toHaveBeenCalledTimes(1);
+    expect(lockWatch.locks).toHaveBeenCalledTimes(1);
+  });
+
+  it("reconnects as the app comes back and uploads as it goes, until stopped", async () => {
+    const client = await load("native");
+    const reconnect = vi.fn(() => Promise.resolve());
+    const triggerCrudUpload = vi.fn();
+    const db = { userId: "u1", powersync: { syncStreamImplementation: { triggerCrudUpload } }, reconnect };
+    const stop = client.watchTurn(db as never);
+    lifecycle.resume.forEach((fn) => fn());
+    lifecycle.pause.forEach((fn) => fn());
+    expect(reconnect).toHaveBeenCalledTimes(1);
+    expect(triggerCrudUpload).toHaveBeenCalledTimes(1);
+    stop();
+    expect(lifecycle.resume).toEqual([]);
+    expect(lifecycle.pause).toEqual([]);
+  });
+
+  it("sends nothing on a pause before the sync has connected", async () => {
+    const client = await load("native");
+    const stop = client.watchTurn({ userId: "u1", powersync: {}, reconnect: undefined } as never);
+    expect(() => lifecycle.pause.forEach((fn) => fn())).not.toThrow();
+    stop();
   });
 });

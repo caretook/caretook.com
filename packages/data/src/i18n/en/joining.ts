@@ -158,6 +158,12 @@ export const joining = defineNamespace("joining", {
     send: "Email me a link",
     sendAnother: "Send another link",
   },
+  link: {
+    title: "Sign in · Caretook",
+    heading: "Sign in to Caretook",
+    tap: "Tap Continue to use your link.",
+    continue: "Continue",
+  },
   verify: {
     title: "Confirm your email · Caretook",
     confirmedHeading: "Email confirmed",

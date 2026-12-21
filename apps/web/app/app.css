@@ -1,149 +1,6 @@
 @import "tailwindcss";
-
-/* daisyUI themes follow the device: light by default, dark when preferred. */
-@plugin "daisyui" {
-  themes:
-    light --default,
-    dark --prefersdark;
-}
-
-/* Surfaces, tuned so sections read apart (stock daisyUI puts dark's three
-   bases within 4% lightness, borders darker than the cards they edge).
-   The app's convention: base-200 is the page (`body`), base-100 a card on
-   it, base-300 a card's border and divider and a quiet fill. Only the bases
-   change, dark's `primary-content`, and `--depth` (flat buttons, below); every
-   other token stays daisyUI's. */
-@plugin "daisyui/theme" {
-  name: "light";
-  default: true;
-  --depth: 0;
-  --color-base-100: oklch(100% 0 0);
-  --color-base-200: oklch(96.5% 0.007 255);
-  --color-base-300: oklch(89.5% 0.012 255);
-}
-/* Dark (ui-kit-3): lifted to a soft indigo-grey (hue 270, toward the brand
-   indigo) with clear steps: page 23%, card 30% (1.23:1 on the page), border
-   and quiet fill 40% (1.48:1 on a card). Text on solid `primary` is white:
-   daisyUI's tinted `primary-content` (96%) is 4.13:1 there, and white is the
-   only step that keeps 4.5:1 with room to spare without moving `primary`
-   (a component test). */
-@plugin "daisyui/theme" {
-  name: "dark";
-  prefersdark: true;
-  --depth: 0;
-  --color-base-100: oklch(30% 0.022 270);
-  --color-base-200: oklch(23% 0.02 270);
-  --color-base-300: oklch(40% 0.025 270);
-  --color-primary-content: oklch(100% 0 0);
-}
-
-/* The field fill (ui-kit-3): every text box (daisyUI's `input`, `select`,
-   `textarea`, in the kit or not) is a shallow well a little darker than the
-   page in both themes, so it never matches the page, a card, a sheet or a
-   band it sits on. daisyUI paints a box with `base-100`, so the box takes the
-   fill as its own `base-100`: its states keep working (a ghost input stays
-   transparent; a focused ghost takes the fill). A disabled box keeps
-   daisyUI's `base-200` and faded text, with a `base-300` edge so it still
-   reads as a box on the page. Placeholders (daisyUI's are half the text
-   colour, under 4.5:1) take `text-faint`'s tone. White in print. Quick
-   entry's box is a `textarea` like any other; the notes editor is none, so
-   its frame and toolbar take `--color-field` by hand (LiveNotesEditor). */
-:root {
-  --color-field-border: light-dark(oklch(59% 0.02 255), oklch(68% 0.025 270));
-  --color-field: light-dark(oklch(94% 0.01 255), oklch(18% 0.018 270));
-  /* Dark's quiet buttons (decisions 22 and 28): the one fill the secondary and
-     outlined buttons rest on there, a step lighter than a card, so they read
-     as buttons rather than as holes or bare text. Each look keeps its own
-     light fill. */
-  --color-quiet-dark: oklch(36% 0.024 270);
-}
-/* The quiet fills, set once and read everywhere: the secondary (default)
-   button's, and the outlined button's fill and edge (`OUTLINED`; in dark the
-   edge shows on a card, 1.5:1 or more). Per themed element, so a nested
-   `data-theme` resolves its own bases. */
-:root,
-[data-theme] {
-  --color-quiet-btn: light-dark(var(--color-base-200), var(--color-quiet-dark));
-  --quiet-outlined: light-dark(var(--color-base-100), var(--color-quiet-dark));
-  --quiet-border: light-dark(var(--color-base-300), oklch(50% 0.025 270));
-}
-/* daisyUI draws a button with no colour of its own (rest, hover, press, edge)
-   from `base-200`, so that button takes the quiet fill as its `base-200`. */
-.btn:where(
-  :not(.btn-ghost, .btn-outline, .btn-soft, .btn-link, .btn-primary, .btn-neutral, .btn-error, .btn-warning)
-) {
-  --color-base-200: var(--color-quiet-btn);
-}
-/* `bg-quiet-outlined` and `border-quiet-border` read them where they're used. */
-@theme inline {
-  --color-quiet-outlined: var(--quiet-outlined);
-  --color-quiet-border: var(--quiet-border);
-}
-/* Change only the resting edge in daisyUI's base layer. Ghost, disabled
-   and validation variants keep their own colours in higher layers. */
-@layer utilities.daisyui.l1.l2.l3 {
-  :is(.input, .select, .textarea):not(:focus-within) {
-    --input-color: var(--color-field-border);
-  }
-}
-:is(.input, .select, .textarea) {
-  --color-base-100: var(--color-field);
-}
-:is(.input, .select, .textarea):is(:disabled, [disabled]),
-fieldset:disabled :is(.input, .select, .textarea) {
-  border-color: var(--color-base-300);
-}
-:is(.input, .textarea):not(:disabled)::placeholder,
-.input:not(:disabled) input::placeholder {
-  color: color-mix(in oklab, var(--color-base-content) 62%, transparent);
-  opacity: 1;
-}
-
-/* Coloured text (ui-kit-3): a status colour as text, shifted until it keeps
-   4.5:1 on the page, a card, a field, a quiet fill and its own soft tint:
-   toward black in light (daisyUI's amber, green, blue and red are light
-   colours), toward white in dark. `text-<tone>-ink`; the kit's coloured
-   lines (`LINK`, a field's error and warning, `Message`, `Badge`) use them.
-   Fills and daisyUI's status tokens are unchanged. */
-@theme inline {
-  --color-primary-ink: light-dark(var(--color-primary), color-mix(in oklab, var(--color-primary) 50%, white));
-  --color-error-ink: light-dark(
-    color-mix(in oklab, var(--color-error) 70%, black),
-    color-mix(in oklab, var(--color-error) 65%, white)
-  );
-  --color-warning-ink: light-dark(color-mix(in oklab, var(--color-warning) 55%, black), var(--color-warning));
-  --color-success-ink: light-dark(
-    color-mix(in oklab, var(--color-success) 60%, black),
-    color-mix(in oklab, var(--color-success) 95%, white)
-  );
-  --color-info-ink: light-dark(
-    color-mix(in oklab, var(--color-info) 60%, black),
-    color-mix(in oklab, var(--color-info) 80%, white)
-  );
-  --color-neutral-ink: light-dark(var(--color-neutral), var(--color-base-content));
-}
-
-/* The neutral soft grey (`base-content` at 10%, stored here once): the neutral
-   soft icon chip's fill, and in dark the fill of a grey badge, the header's
-   offline mark and a plain chip, a step lighter than whatever they sit on. */
-@theme inline {
-  --color-neutral-soft: color-mix(in oklab, var(--color-base-content) 10%, transparent);
-  --color-list-chip: light-dark(var(--color-base-100), var(--color-neutral-soft));
-}
-
-/* A grey badge is daisyUI's soft neutral badge in light; in dark it takes the
-   neutral soft grey with no edge. Written twice: a device in dark with no
-   stored theme, and a stored dark theme. */
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme]) .badge-soft.badge-neutral {
-    background-color: var(--color-neutral-soft);
-    border-color: transparent;
-  }
-}
-[data-theme="dark"] .badge-soft.badge-neutral {
-  background-color: var(--color-neutral-soft);
-  border-color: transparent;
-}
+/* The kit's theme and tokens first (packages/ui/src/theme.css); the app's own below. */
+@import "@caretook/ui/theme.css";
 
 /* The typeface (B-415): Atkinson Hyperlegible Next, one variable family for
    the whole site (app, marketing, /admin, print), from our own origin
@@ -179,7 +36,9 @@ fieldset:disabled :is(.input, .select, .textarea) {
    keeps a scrolled-to element clear of it. What eases (not under reduce
    motion) is --app-header-squeeze, registered so it can, and 0 at the full
    height, so the header and the headings under it move together and a header
-   that has just appeared doesn't grow in. */
+   that has just appeared doesn't grow in. Under a notch or status bar (the
+   store app, a home-screen app; `viewport-fit=cover`) the header reaches up
+   behind it and grows by its inset, so the headings under it clear it too (B-325). */
 @property --app-header-squeeze {
   syntax: "<length>";
   inherits: true;
@@ -189,7 +48,7 @@ fieldset:disabled :is(.input, .select, .textarea) {
   --app-header-h: 0px;
 }
 :root:has([data-app-header]) {
-  --app-header-h: calc(4rem - var(--app-header-squeeze));
+  --app-header-h: calc(4rem - var(--app-header-squeeze) + env(safe-area-inset-top, 0px));
   scroll-padding-top: var(--app-header-h);
 }
 :root:has([data-app-header][data-compact]) {
@@ -246,15 +105,6 @@ fieldset:disabled :is(.input, .select, .textarea) {
   clip-path: inset(0 -100vmax);
 }
 
-/* React Aria marks state with data attributes; Tailwind v4 styles them as
-   data-[focused]:…, data-[selected]:… without a plugin. */
-
-/* Keyboard focus is always visible (WCAG 2.4.7). */
-:where(button, a, input, textarea, select, [role="menuitem"], [role="spinbutton"]):focus-visible {
-  outline: 2px solid var(--color-primary);
-  outline-offset: 2px;
-}
-
 /* The phone tab bar (TabBar, under the /app outlet on group routes): a
    --tab-bar-bar (48px: its 2px padding leaves 44px touch targets) bar
    floating --tab-bar-bottom above the screen's bottom edge: just
@@ -276,20 +126,9 @@ fieldset:disabled :is(.input, .select, .textarea) {
    `backdrop-filter` is supported (85% of the surface in both themes, so list
    text no longer reads through it, B-2091), else solid (B-803).
 
-   The current section (B-1129), in the bar and the header (`navLinkClass`):
-   a tint of `primary` (--nav-current-fill: 20% in light, 40% in dark), not
-   solid `primary`, under a deeper `primary` in light and a lighter one in
-   dark (--nav-current-ink). Its shares of `primary` are tokens of their own
-   (--nav-current-share-light, -dark).
-
-   The toast (`ui/ToastView`) takes a softer tint: --toast-fill is a fixed
-   16% (light) and 34% (dark) of `primary` mixed into the bar's surface, opaque, since a toast
-   floats over content (in dark that surface, `base-300`, stands out more than
-   `base-100`). Its text is `base-content`, stronger on it than the nav's ink.
-   In dark a solid `primary` button is under 3:1 on it, so the toast rings
-   each primary action (--toast-ring, the nav's ink; none in light, where the
-   fills keep 3:1, and never on a second action, a ghost button), and focus
-   inside it takes the same ink in dark.
+   The current section (B-1129), in the bar and the header (`navLinkClass`),
+   takes the kit's `--nav-current-*` tint, and the toast the kit's
+   `--toast-fill` over `--toast-surface`, set here to the bar's own surface.
 
    Jot's mark (`JotIcon`, on `JotButton` in the bar and in the corner from
    `sm`): a `primary` disc (--jot-disc), a pale `primary` squiggle
@@ -299,11 +138,7 @@ fieldset:disabled :is(.input, .select, .textarea) {
    focus and press, so the button's ghost fill shows around it.
 
    Buttons are flat: both themes set daisyUI's `--depth` to 0, so no button
-   has a lift, shading or coloured shadow.
-
-   Every `ui/Sheet`'s overlay (--sheet-scrim) dims the page with a dark tint
-   of `primary` (35% of it mixed into black, at 45%) over a light blur
-   (`backdrop-blur-sm`, where supported), not plain black. */
+   has a lift, shading or coloured shadow. */
 :root {
   --tab-bar-gap: 0.75rem;
   --tab-bar-inset: env(safe-area-inset-bottom, 0px);
@@ -318,22 +153,8 @@ fieldset:disabled :is(.input, .select, .textarea) {
   --tab-bar-surface: light-dark(var(--color-base-100), var(--color-base-300));
   --tab-bar-content: var(--color-base-content);
   --tab-bar-glass: var(--tab-bar-surface);
-  --nav-current-share-light: 20%;
-  --nav-current-share-dark: 40%;
-  --nav-current-fill: light-dark(
-    color-mix(in oklab, var(--color-primary) var(--nav-current-share-light), transparent),
-    color-mix(in oklab, var(--color-primary) var(--nav-current-share-dark), transparent)
-  );
-  --nav-current-ink: light-dark(
-    color-mix(in oklab, var(--color-primary) 85%, black),
-    color-mix(in oklab, var(--color-primary) 22%, white)
-  );
-  --toast-fill: light-dark(
-    color-mix(in oklab, var(--color-primary) 16%, var(--tab-bar-surface)),
-    color-mix(in oklab, var(--color-primary) 34%, var(--tab-bar-surface))
-  );
-  --toast-edge: color-mix(in oklab, var(--color-primary) 40%, var(--toast-fill));
-  --toast-ring: light-dark(transparent, var(--nav-current-ink));
+  /* The toast's surface is the bar's (the kit's --toast-surface). */
+  --toast-surface: var(--tab-bar-surface);
   --jot-disc: var(--color-primary);
   --jot-squiggle: light-dark(
     color-mix(in oklab, var(--color-primary) 25%, white),
@@ -341,7 +162,6 @@ fieldset:disabled :is(.input, .select, .textarea) {
   );
   --jot-pen: var(--color-primary-content);
   --jot-rim: light-dark(rgb(255 255 255 / 0.9), rgb(255 255 255 / 0.3));
-  --sheet-scrim: color-mix(in oklab, color-mix(in oklab, var(--color-primary) 35%, black) 45%, transparent);
 }
 @utility jot-glow {
   box-shadow: 0 0 0 1.5px var(--jot-rim);
@@ -365,13 +185,6 @@ fieldset:disabled :is(.input, .select, .textarea) {
 @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
   :root {
     --tab-bar-glass: color-mix(in oklab, var(--tab-bar-surface) 85%, transparent);
-  }
-}
-
-/* A fade in (`Toast`). */
-@keyframes fade-in {
-  from {
-    opacity: 0;
   }
 }
 
@@ -413,35 +226,6 @@ body:has([data-page-loading-startup="steady"]) {
   }
 }
 
-/* The toast region (`ui/Toast`): bottom, centred. A small gap above the
-   bottom edge and its safe area; on phones while the tab bar shows (group
-   routes, no keyboard), that gap above the Jot circle, which rises
-   --tab-bar-jot-rise over the bar's top (a centred toast spans it); lifted
-   over the on-screen keyboard where the browser overlays it
-   (`--toast-keyboard`, from the visual viewport; it covers the safe area, and
-   the bar and the corner Jot button hide then, B-664). From `sm` its width
-   stops short of the corner Jot button (`JotButton`: 56px, 1.5rem in from the
-   right) on both sides, so it never needs to rise over it.
-
-   It sat too high (B-1139): on phones it was offset by the whole
-   --tab-bar-height, the page spacer's reserve, which adds --tab-bar-gap above
-   the circle, plus another 1rem; from `sm` it rose over the corner Jot
-   button's full height while it showed, though a centred toast only meets
-   that button when it is wide. */
-[data-toast-region] {
-  /* A stack taller than half the visible area (three long ones, the keyboard
-     up) scrolls, never under the screen's top. The padding is room inside the
-     scroller for shadows and focus rings; the margin takes it back. */
-  padding: 0.5rem;
-  margin-bottom: -0.5rem;
-  max-width: calc(100vw - 1rem);
-  max-height: max(6rem, calc((100dvh - var(--toast-keyboard, 0px) - var(--toast-panned, 0px)) / 2 - 1rem));
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  bottom: calc(
-    1rem + max(env(safe-area-inset-bottom, 0px), var(--toast-keyboard, 0px)) + var(--offline-lift, 0px)
-  );
-}
 @media (width < 40rem) {
   body:has([data-tab-bar]:not([data-keyboard-open])) [data-toast-region] {
     bottom: calc(
@@ -487,66 +271,17 @@ body:has([data-page-loading-startup="steady"]) {
   }
 }
 
-/* Over an open sheet (`z-50`), the toast rises above it; a menu opened there
-   (React Aria's own, far higher) stays above the toast (B-1325). */
-body:has([data-sheet="overlay"]) [data-toast-region] {
-  z-index: 60;
-}
-
-/* The room a toast takes at a page's end (B-1266): on phones, while one
-   shows, the body gets enough padding for the page's last control to scroll
-   0.5rem above it, and the same is kept clear when focus or a script scrolls
-   something into view. --toast-height is the stack's (ToastView measures
-   it); the rest is its offset from the bottom, above, without the keyboard
-   (the visual viewport pans past that), less what the tab bar's spacer
-   already reserves (--tab-bar-height: the same but for its --tab-bar-gap).
-   At the end of the page, so nothing on screen moves as it comes. */
+/* The room a toast takes at a page's end (B-1266), with the tab bar: the
+   kit's room (theme.css) less what the tab bar's spacer already reserves
+   (--tab-bar-height: the same but for its --tab-bar-gap). */
 @media screen and (width < 40rem) {
-  :root:has([data-toast-region]) {
-    --toast-room: calc(
-      var(--toast-height, 0px) + 1.5rem + env(safe-area-inset-bottom, 0px) + var(--offline-lift, 0px)
-    );
-    scroll-padding-bottom: var(--toast-room);
-  }
   :root:has([data-toast-region]):has([data-tab-bar]) {
     --toast-room: calc(var(--toast-height, 0px) + 1rem - var(--tab-bar-gap) + var(--offline-lift, 0px));
     scroll-padding-bottom: calc(var(--toast-room) + var(--tab-bar-height));
   }
-  body:has([data-toast-region]) {
-    padding-bottom: var(--toast-room);
-    /* A full sheet fills the screen and scrolls itself; with the tab bar under
-       it, the toast still sits above the bar's place. */
-    --sheet-toast-room: var(--toast-room);
-  }
+  /* With the tab bar under a full sheet, the toast still sits above the bar's place. */
   body:has([data-toast-region]):has([data-tab-bar]) {
     --sheet-toast-room: calc(var(--toast-room) + var(--tab-bar-height));
-  }
-  body:has([data-toast-region]) [data-placement="full"] > [data-sheet="panel"] {
-    padding-bottom: var(--sheet-toast-room);
-    scroll-padding-bottom: var(--sheet-toast-room);
-  }
-  /* A centred sheet stays where it is unless the toasts would cover it: then
-     it moves up, and shrinks (it scrolls inside) to what's left. The two
-     spacers share the space round it; the lower is at least the toasts' room,
-     less the overlay's own padding, which already clears the keyboard. */
-  body:has([data-toast-region]) [data-sheet="overlay"][data-placement="center"] {
-    --center-toast-room: calc(
-      var(--toast-height, 0px) + 0.5rem + min(1rem, env(safe-area-inset-bottom, 0px)) +
-        var(--offline-lift, 0px)
-    );
-    flex-direction: column;
-    &::before,
-    &::after {
-      content: "";
-      flex: 1 1 0;
-    }
-    &::after {
-      min-height: var(--center-toast-room);
-    }
-    > [data-sheet="panel"] {
-      min-height: 0;
-      flex-shrink: 1;
-    }
   }
   body:has([data-toast-region]):has([data-tab-bar]:not([data-keyboard-open]))
     [data-sheet="overlay"][data-placement="center"] {
@@ -556,7 +291,6 @@ body:has([data-sheet="overlay"]) [data-toast-region] {
     );
   }
 }
-
 /* The room the offline strip takes at a page's end (B-1575), the way a
    toast's is taken above, at every width: while it shows, the body gets
    enough padding for the page's last control to scroll 0.5rem above it (and
@@ -590,11 +324,6 @@ body:has([data-sheet="overlay"]) [data-toast-region] {
       var(--offline-height, 0px) + var(--toast-height, 0px) + 2.5rem + env(safe-area-inset-bottom, 0px)
     );
   }
-}
-
-/* Keyboard focus in a toast: solid `primary` is too close to its dark fill. */
-[data-toast] :focus-visible {
-  outline-color: light-dark(var(--color-primary), var(--nav-current-ink));
 }
 
 /* Live notes (Tiptap). Tailwind's reset removes heading and list styles;
@@ -678,6 +407,12 @@ body:has([data-sheet="overlay"]) [data-toast-region] {
   }
 }
 
+/* A whole page's padding (the root error page), clear of the status bar in the app (the top safe area; 0 elsewhere). */
+@utility p-page {
+  padding: 1.5rem;
+  padding-top: calc(1.5rem + env(safe-area-inset-top, 0px));
+}
+
 /* A number box without its up and down arrows. */
 @utility no-stepper {
   appearance: textfield;
@@ -686,257 +421,6 @@ body:has([data-sheet="overlay"]) [data-toast-region] {
     appearance: none;
     margin: 0;
   }
-}
-
-/* Secondary text (ui-kit): two tones of the content colour. `text-muted` is
-   for supporting copy, `text-faint` for the quietest (timestamps, hints). Both
-   keep 4.5:1 on base-200 and base-100 in both themes (a component test). */
-@utility text-muted {
-  color: color-mix(in oklab, var(--color-base-content) 70%, transparent);
-}
-@utility text-faint {
-  color: color-mix(in oklab, var(--color-base-content) 62%, transparent);
-}
-
-/* Motion (ui-kit-2; timings B-613): short and quiet. Two durations and one
-   ease-out curve: `--motion-fast` (120 ms) for feedback (buttons, rows,
-   hover), `--motion` (240 ms) for everything that opens or closes (overlays,
-   `Collapse` and the `Chevron` that turns with it), and `--motion-exit`
-   (150 ms) for a sheet, menu or popover closing. Fades, colour changes,
-   turns and small slides only, no bounce, no scale above 1. Every rule that animates sits under `no-preference`, and
-   under "reduce motion" nothing moves at all (daisyUI's own 0.2s on `.btn`
-   is switched off too). `Chevron` takes `motion-turn`, `ListRow` and other
-   hover surfaces `motion-colors`, a link with a button's feel that isn't a
-   `.btn` (an entry's kind and author filters) `motion-press`; `Collapse` is
-   the `[data-collapse]` rules. */
-:root {
-  --motion-fast: 120ms;
-  --motion: 240ms;
-  --motion-exit: 150ms;
-  --motion-ease: cubic-bezier(0.2, 0, 0, 1);
-}
-
-/* Collapse: a one-cell grid whose track slides from 0fr to 1fr (block:
-   height; inline: width). Closed, the region is hidden (out of the
-   accessibility tree, no focus); the cell clips its content while it moves
-   and lets it show (focus rings) once open and settled. */
-[data-collapse] {
-  display: grid;
-  grid-template-rows: 0fr;
-  visibility: hidden;
-}
-[data-collapse][data-open] {
-  grid-template-rows: 1fr;
-  visibility: visible;
-}
-[data-collapse="inline"] {
-  grid-template-rows: none;
-  grid-template-columns: 0fr;
-}
-[data-collapse="inline"][data-open] {
-  grid-template-columns: 1fr;
-}
-[data-collapse] > * {
-  min-width: 0;
-  min-height: 0;
-  overflow: hidden;
-}
-[data-collapse][data-open][data-settled] > * {
-  overflow: visible;
-}
-
-@utility motion-colors {
-  @media (prefers-reduced-motion: no-preference) {
-    transition-property: color, background-color, border-color;
-    transition-duration: var(--motion-fast);
-    transition-timing-function: var(--motion-ease);
-  }
-}
-@utility motion-press {
-  @media (prefers-reduced-motion: no-preference) {
-    transition-property: color, background-color, border-color, box-shadow, scale;
-    transition-duration: var(--motion-fast);
-    transition-timing-function: var(--motion-ease);
-    &:active {
-      scale: 0.97;
-    }
-  }
-}
-@utility motion-tab-label {
-  @media (prefers-reduced-motion: no-preference) {
-    transition:
-      font-weight var(--motion) var(--motion-ease),
-      color var(--motion) var(--motion-ease);
-  }
-}
-@utility motion-turn {
-  @media (prefers-reduced-motion: no-preference) {
-    transition-property: rotate, transform;
-    transition-duration: var(--motion);
-    transition-timing-function: var(--motion-ease);
-  }
-}
-
-/* daisyUI takes the pointer from an `aria-disabled` button, so a press landed
-   on what's behind it and could move the focus off it. A `<button>` takes the
-   press (its handler ignores it) and shows no hover or press: daisyUI's layers
-   keep its colours, and these are what they leave (a ghost's `GHOST_FILL` and
-   a toggle's `OUTLINED` fill are utilities). A link would still go, so links
-   stay as daisyUI has them. */
-button.btn[aria-disabled="true"]:not(:disabled) {
-  pointer-events: auto;
-  cursor: default;
-  translate: none;
-  &.btn-ghost {
-    --btn-bg: transparent;
-  }
-  &.bg-quiet-outlined {
-    background-color: var(--quiet-outlined);
-  }
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  /* Buttons: colours follow hover quickly; a press sinks them a little. */
-  .btn {
-    transition-property: color, background-color, border-color, box-shadow, translate, scale;
-    transition-duration: var(--motion-fast);
-    transition-timing-function: var(--motion-ease);
-  }
-  .btn:active:not(:disabled, [aria-disabled="true"]) {
-    scale: 0.97;
-  }
-  /* Closing keeps the region visible until it has slid shut; opening shows it at once. */
-  [data-collapse] {
-    transition:
-      grid-template-rows var(--motion) var(--motion-ease),
-      grid-template-columns var(--motion) var(--motion-ease),
-      visibility var(--motion);
-  }
-  [data-collapse][data-open] {
-    transition-property: grid-template-rows, grid-template-columns;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .btn {
-    transition: none;
-  }
-  [data-collapse][data-open] > * {
-    overflow: visible;
-  }
-}
-
-/* The current tab's underline (`ui/tabLook.tsx`) slides from the tab that
-   was current: it starts moved and stretched over that tab (`useTabBar` sets
-   how far, `--tab-pill-x`, and how wide, `--tab-pill-scale`) and ends on its
-   own. A transform, so it runs off the main thread; on `--motion-fast`, like
-   the tab's colour. A negative delay carries on a slide begun on another
-   page's bar. */
-@keyframes tab-pill {
-  from {
-    transform: translateX(var(--tab-pill-x)) scaleX(var(--tab-pill-scale));
-  }
-}
-@media (prefers-reduced-motion: no-preference) {
-  [data-tab-pill][data-slide] {
-    animation: tab-pill var(--motion-fast) var(--motion-ease) var(--tab-pill-delay) backwards;
-  }
-}
-
-/* Overlay motion (ui-kit-3): menus and popovers (`motion-overlay`), toasts
-   (`ToastRegion`'s `[data-toast]`) and every native modal dialog with its dimming
-   (`.modal`, daisyUI's own 0.3s fade and grow re-timed) fade in and out on
-   `--motion` (menus and popovers out on `--motion-exit`), with no scale. Under "reduce motion" nothing animates and each
-   closes at once. Tooltips are not here; `Sheet` has its own rules at the
-   end. */
-@keyframes fade-out {
-  to {
-    opacity: 0;
-  }
-}
-.modal-box {
-  scale: 1;
-}
-/* A transition, not keyframes: React Aria ends the entry at once and the
-   fade runs as `data-entering` goes (an entry animation it waits on can
-   strand a menu in its entering state, unfocused); it waits for the exit's
-   fade before unmounting. */
-@utility motion-overlay {
-  @media (prefers-reduced-motion: no-preference) {
-    transition: opacity var(--motion) var(--motion-ease);
-    &[data-entering],
-    &[data-exiting] {
-      opacity: 0;
-    }
-    /* Closing is quicker than opening, and takes no taps: one reaches what's under it. */
-    &[data-exiting] {
-      transition-duration: var(--motion-exit);
-      pointer-events: none;
-    }
-    /* React Aria's inline hiding until the panel is placed: no fade to it. It
-       cancels such a fade on reveal, and a close waiting on that one would
-       never unmount, leaving an invisible panel that takes taps (B-547). */
-    &[style*="clip-path"] {
-      transition: none;
-    }
-  }
-}
-@media (prefers-reduced-motion: no-preference) {
-  [data-toast] {
-    animation: fade-in var(--motion) var(--motion-ease);
-  }
-  [data-toast][data-exiting] {
-    animation: fade-out var(--motion) var(--motion-ease) forwards;
-  }
-  .modal {
-    transition:
-      overlay var(--motion) allow-discrete,
-      visibility var(--motion) allow-discrete,
-      background-color var(--motion) var(--motion-ease),
-      opacity var(--motion) var(--motion-ease);
-  }
-  .modal[open] {
-    transition:
-      visibility 0s allow-discrete,
-      background-color var(--motion) var(--motion-ease),
-      opacity var(--motion) var(--motion-ease);
-  }
-  .modal-box {
-    transition: opacity var(--motion) var(--motion-ease);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .modal,
-  .modal-box {
-    transition: none;
-  }
-}
-
-/* Accents (ui-kit-3): six hues for sections and kinds of entry, in the gaps
-   between the status colours (error 13, warning 84, success 163, info 233),
-   so a colour never implies urgency. Each has a solid, a tint and a text
-   colour per theme; the solids share one content colour. Dark tints sit a
-   notch dim (35%, low chroma) so a name beside them is the brightest text.
-   Only `ui/accents.ts` names these. */
-@theme inline {
-  --color-hue-content: light-dark(oklch(100% 0 0), oklch(22% 0.02 270));
-  --color-hue-indigo: light-dark(oklch(50% 0.13 277), oklch(76% 0.12 277));
-  --color-hue-indigo-tint: light-dark(oklch(93% 0.04 277), oklch(35% 0.05 277));
-  --color-hue-indigo-ink: light-dark(oklch(42% 0.13 277), oklch(86% 0.09 277));
-  --color-hue-teal: light-dark(oklch(50% 0.09 195), oklch(76% 0.11 195));
-  --color-hue-teal-tint: light-dark(oklch(93% 0.04 195), oklch(35% 0.05 195));
-  --color-hue-teal-ink: light-dark(oklch(42% 0.08 195), oklch(86% 0.09 195));
-  --color-hue-orange: light-dark(oklch(52% 0.14 50), oklch(76% 0.13 50));
-  --color-hue-orange-tint: light-dark(oklch(93% 0.04 50), oklch(35% 0.05 50));
-  --color-hue-orange-ink: light-dark(oklch(42% 0.12 50), oklch(86% 0.09 50));
-  --color-hue-lime: light-dark(oklch(50% 0.12 125), oklch(76% 0.15 125));
-  --color-hue-lime-tint: light-dark(oklch(93% 0.06 125), oklch(35% 0.05 125));
-  --color-hue-lime-ink: light-dark(oklch(42% 0.1 125), oklch(86% 0.12 125));
-  --color-hue-plum: light-dark(oklch(50% 0.14 312), oklch(76% 0.12 312));
-  --color-hue-plum-tint: light-dark(oklch(93% 0.04 312), oklch(35% 0.05 312));
-  --color-hue-plum-ink: light-dark(oklch(42% 0.13 312), oklch(86% 0.09 312));
-  --color-hue-pink: light-dark(oklch(52% 0.16 345), oklch(76% 0.13 345));
-  --color-hue-pink-tint: light-dark(oklch(93% 0.04 345), oklch(35% 0.05 345));
-  --color-hue-pink-ink: light-dark(oklch(42% 0.14 345), oklch(86% 0.09 345));
 }
 
 /* Avatar colors (member-avatars): ten hues at the midpoints between the status
@@ -956,27 +440,6 @@ button.btn[aria-disabled="true"]:not(:disabled) {
   --color-avatar-violet: light-dark(oklch(50% 0.14 295), oklch(72% 0.085 295));
   --color-avatar-orchid: light-dark(oklch(50% 0.14 329), oklch(72% 0.085 329));
   --color-avatar-rose: light-dark(oklch(50% 0.14 359), oklch(72% 0.085 359));
-}
-
-/* Sheet (ui-kit-3): the overlay fades in on `--motion` and out on
-   `--motion-exit` (the dimming and the sheet with it); the panel doesn't move
-   (B-613). Closing, it takes no taps: one reaches what's under it. Transitions, not
-   keyframes (see `motion-overlay`). `data-closing` is `useSheetExit`'s exit, played while the
-   caller still has the sheet open; `data-exiting` is React Aria's, set during
-   that exit too and when a caller closes it directly. */
-@media (prefers-reduced-motion: no-preference) {
-  [data-sheet="overlay"] {
-    transition: opacity var(--motion) var(--motion-ease);
-  }
-  [data-sheet="overlay"]:is([data-entering], [data-exiting], [data-closing]) {
-    opacity: 0;
-  }
-  /* Closing is quicker than opening (the centred card's height follows on
-     `--motion` too, so its exit, which `useSheetExit` reads, is retimed). */
-  [data-sheet]:is([data-exiting], [data-closing]) {
-    transition-duration: var(--motion-exit);
-    pointer-events: none;
-  }
 }
 
 /* A marketing app picture (`Screenshot`) in the theme the page shows: its

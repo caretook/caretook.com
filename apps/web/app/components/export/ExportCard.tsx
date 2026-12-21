@@ -55,9 +55,9 @@ export function ExportCard(
       const context = { context: { forUser: userId } };
       if (props.scope === "group") {
         const content = await rpc.careGroup.export({ groupId: props.groupId }, context);
-        saveJson(exportFileName({ groupName: props.groupName }), content);
+        await saveJson(exportFileName({ groupName: props.groupName }), content);
       } else {
-        saveJson(exportFileName(), await rpc.account.export(undefined, context));
+        await saveJson(exportFileName(), await rpc.account.export(undefined, context));
       }
       setResult({ ok: true });
     } catch (e) {

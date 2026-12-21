@@ -99,13 +99,6 @@ export function DocumentForm({ onDone, onCancel }: { onDone: () => void; onCance
         error={issue("kind")}
         required
       />
-      <AudienceField
-        name="audience"
-        choices={choices}
-        value={audience}
-        onChange={setPicked}
-        error={issue("audience")}
-      />
       <Field kind="input" label={t("documents.sheet.name")} error={issue("name")} required>
         {(control) => (
           <input
@@ -122,6 +115,13 @@ export function DocumentForm({ onDone, onCancel }: { onDone: () => void; onCance
           />
         )}
       </Field>
+      <AudienceField
+        name="audience"
+        choices={choices}
+        value={audience}
+        onChange={setPicked}
+        error={issue("audience")}
+      />
       <SheetButtons busy={busy} result={result} onCancel={onCancel} worksOffline />
     </fetcher.Form>
   );

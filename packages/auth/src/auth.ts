@@ -35,6 +35,7 @@ import {
   LOCAL_AUTH_ORIGIN,
 } from "./connectors";
 import { firstDemoSignIn } from "./demoFirstSignIn";
+import { recordSignIn } from "./lastSignIn";
 import { isDisabledEmail, isDisabledUser, noSession, wrongCode, wrongPassword } from "./disabled";
 import { blankOldAddress, refuseTakenAddress } from "./emailChange";
 import {
@@ -47,6 +48,7 @@ import {
 import { allowedOrigins, clientIpHeader, clientIpKey, clientIpOf } from "./host";
 import { addressKey, AUTH_LIMITS, CONNECTOR_IP_LIMIT, createAuthLimits, sessionKey } from "./limits";
 import { readsLiveSession } from "./liveSession";
+import { nativeHandback } from "./nativeHandback";
 import { refuseOtherUser } from "./namedUser";
 import { passkeyNotice, passkeySessionFlag, refuseRegistrationSession } from "./passkeys";
 import { disconnectAssistants, endAssistantsAfter } from "./sessionsEnded";
@@ -357,8 +359,12 @@ export const createAuth = ({
             if (await isDisabledUser(session.userId)) throw wrongPassword();
             return passkeySessionFlag(session, ctx);
           },
-          // On the demo, the first session makes the person's copies (demoFirstSignIn.ts).
-          after: (session) => firstDemoSignIn(session.userId),
+          // The account's lasting last sign-in (lastSignIn.ts); on the demo, the
+          // first session makes the person's copies (demoFirstSignIn.ts).
+          after: async (session) => {
+            await recordSignIn(session.userId, session.createdAt);
+            await firstDemoSignIn(session.userId);
+          },
         },
       },
       // An address change's confirmation is the only update it acts on (emailChange.ts).
@@ -445,6 +451,9 @@ export const createAuth = ({
       // accepted, never the raw one stored in the session table (B-330): a
       // copy of that table is no account takeover without the secret.
       bearer({ requireSignature: true }),
+      // The passkey handback for the native app (nativeHandback.ts): the
+      // session a passkey signed in on the web origin, handed to the app.
+      nativeHandback(),
       // Passkeys (WebAuthn), added in Account settings, for signing in from
       // the email box. The relying party id and origin come from `baseURL`.
       // Discoverable (the email box's autofill finds them) and verified

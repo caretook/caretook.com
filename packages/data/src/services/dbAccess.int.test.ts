@@ -78,7 +78,9 @@ describe("dbAccessService", () => {
     const now = new Date();
     const res = ok(await dbAccessService.grant({ ...WHY, email: user.email, hours: 2, password, now }));
     made.add(res.role);
-    expect(res.role).toMatch(/^staff_db_access_[a-z0-9]+_example_com_[0-9a-f]{8}$/);
+    // The fixture's long email is cut to fit Postgres's 63 characters (B-3140).
+    expect(res.role).toMatch(/^staff_db_access_[a-z0-9_]+_[0-9a-f]{8}$/);
+    expect(res.role.length).toBeLessThanOrEqual(63);
 
     const row = await roleRow(res.role);
     expect(row?.rolcanlogin).toBe(true);

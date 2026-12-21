@@ -10,7 +10,7 @@ import type {
 import { X } from "lucide-react";
 import { useRef } from "react";
 import { AvatarStack } from "./AvatarStack";
-import { Button } from "./Button";
+import { Button } from "@caretook/ui";
 import { activeChips, clearAll, sectionsOn, toggle } from "./filterModel";
 import { toast } from "./toastQueue";
 import { common } from "@caretook/data/i18n";

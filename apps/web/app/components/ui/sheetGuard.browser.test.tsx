@@ -8,7 +8,7 @@ import { found } from "../../../test/found";
 import { pickTime } from "../../../test/timeSelect";
 import { DateTimeField } from "./date";
 import { ChoiceDialog, ConfirmDialog, Sheet, TimeSelect } from "./index";
-import { OWN_CHANGE_MS } from "./useSheetChanges";
+import { OWN_CHANGE_MS } from "@caretook/ui";
 
 // A sheet that edits data asks before it throws changes away (B-316): any way
 // out but a save or the form's own Cancel, once the form differs from its start.

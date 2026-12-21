@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { cdp, userEvent } from "vitest/browser";
 
-import { textContrast } from "../../../../test/contrast";
+import { textContrast } from "@caretook/ui/test";
 import { found, stopsMoving } from "../../../../test/found";
 import { content as features } from "../features/content";
 import { address, goBack, goTo, openMarketing } from "../marketingWorld";

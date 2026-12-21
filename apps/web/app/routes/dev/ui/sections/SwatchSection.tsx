@@ -1,7 +1,7 @@
 import { CircleOff } from "lucide-react";
 import { useState } from "react";
 import { avatarColorClass, Swatch, SwatchGroup } from "~/components/ui";
-import { Example } from "../Example";
+import { Example } from "@caretook/ui/gallery";
 
 const COLORS = ["coral", "jade", "sky", "violet"] as const;
 

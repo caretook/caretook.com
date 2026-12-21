@@ -9,6 +9,8 @@ import { describe, expect, it } from "vitest";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const appDir = resolve(here, "../../..");
+/** The kit's source: `@caretook/ui` and its entries are walked like local modules. */
+const kitDir = resolve(appDir, "../../../packages/ui/src");
 const ENTRY = join(here, "index.ts");
 
 const SPECIFIER = /(?:import|export)\s[^"';]*?from\s*["']([^"']+)["']|import\s*\(?\s*["']([^"']+)["']/g;
@@ -25,7 +27,9 @@ const resolveLocal = (from: string, spec: string): string | null => {
     ? join(appDir, spec.slice(2))
     : spec.startsWith(".")
       ? resolve(dirname(from), spec)
-      : null;
+      : spec === "@caretook/ui" || spec.startsWith("@caretook/ui/")
+        ? join(kitDir, spec.slice("@caretook/ui".length))
+        : null;
   if (!base) return null;
   const candidates = [base, `${base}.ts`, `${base}.tsx`, join(base, "index.ts"), join(base, "index.tsx")];
   const found = candidates.find((c) => existsSync(c) && statSync(c).isFile());

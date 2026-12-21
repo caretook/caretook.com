@@ -65,6 +65,24 @@ describe("latestLabResults", () => {
       ).map(([name]) => name),
     ).toEqual(["Same day", "Auckland"]);
   });
+
+  it("reads the span's first day in the recipient's zone when given (B-3102)", () => {
+    // A visit at 23:00 on Dec 31 in Los Angeles: already Jan 1 in UTC.
+    const visit = "2027-01-01T07:00:00.000Z";
+    const allDay = (name: string, occurredAt: string) => ({
+      ...dated(name, occurredAt, 1),
+      allDay: true,
+    });
+    const reports = [
+      allDay("Visit day", "2026-12-31T00:00:00Z"),
+      allDay("Day before", "2026-12-30T00:00:00Z"),
+    ];
+    const names = (dayZone?: string) =>
+      latestLabResults(reports, { from: visit, to: TO, dayZone }).map(({ latest }) => latest.result.name);
+    expect(names("America/Los_Angeles")).toEqual(["Visit day"]);
+    // Without one, the report's own zone: there the visit is on Jan 1.
+    expect(names()).toEqual([]);
+  });
 });
 
 describe("latestYearByName", () => {

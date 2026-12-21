@@ -13,7 +13,7 @@ import * as home from "~/routes/app/home/route";
 import * as settingsIndex from "~/routes/app/settings/index/route";
 import * as settingsLayout from "~/routes/app/settings/layout/route";
 import * as units from "~/routes/app/settings/units/route";
-import { over, ratio, rgba, surfaceContrast, surfaceOf, textContrast } from "../../../../test/contrast";
+import { over, ratio, rgba, surfaceContrast, surfaceOf, textContrast } from "@caretook/ui/test";
 import { renderWithDevice } from "../../../../test/device";
 import { realMotion } from "../../../../test/motion";
 import { fx, hoursAgo, TEST_GROUP, TEST_USER } from "../../../../test/fixtures";
