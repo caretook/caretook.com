@@ -6,6 +6,10 @@
   "sideEffects": [
     "*.css"
   ],
+  "files": [
+    "src",
+    "test"
+  ],
   "exports": {
     ".": "./src/index.ts",
     "./plain": "./src/plain/index.ts",
