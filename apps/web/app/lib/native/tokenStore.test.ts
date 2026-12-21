@@ -82,6 +82,24 @@ describe("tokenStore", () => {
     expect(keychain.get).toHaveBeenCalledTimes(1);
   });
 
+  it("reports a keychain that fails, and reads it again next time instead of staying signed out", async () => {
+    runAs("ios");
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    keychain.items.set("caretook.session-token", "signed.token");
+    keychain.get.mockRejectedValueOnce(new Error("errSecInteractionNotAllowed"));
+    expect(await tokenStore.get()).toBeNull();
+    expect(logged).toHaveBeenCalledTimes(1);
+    expect(await tokenStore.get()).toBe("signed.token");
+
+    keychain.remove.mockRejectedValueOnce(new Error("errSecInteractionNotAllowed"));
+    await tokenStore.clear();
+    expect(logged).toHaveBeenCalledTimes(2);
+    // Nothing stored isn't a failure.
+    keychain.items.clear();
+    await tokenStore.clear();
+    expect(logged).toHaveBeenCalledTimes(2);
+  });
+
   it("holds nothing on the web, where the session is the cookie", async () => {
     runAs("web");
     await tokenStore.set("signed.token");

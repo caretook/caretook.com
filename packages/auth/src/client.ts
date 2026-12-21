@@ -1,6 +1,7 @@
 import { passkeyClient } from "@better-auth/passkey/client";
 import { createAuthClient } from "better-auth/client";
 import { emailOTPClient, jwtClient, magicLinkClient, twoFactorClient } from "better-auth/client/plugins";
+import { TWO_FACTOR_HEADER } from "./twoFactorHeader";
 
 /**
  * Where the native app keeps its session: Better Auth's signed token, which
@@ -18,13 +19,25 @@ export type SessionTokens = {
  * carries `Authorization: Bearer <token>`, and a token the server sends back
  * (a sign-in, a refreshed session) is kept.
  */
-export const createCaretookAuthClient = (baseURL?: string, tokens?: SessionTokens) =>
-  createAuthClient({
+export const createCaretookAuthClient = (baseURL?: string, tokens?: SessionTokens) => {
+  // The native app's two-factor challenge (host.ts `TWO_FACTOR_HEADER`), held for
+  // the run only, like the web's ten-minute cookie it stands for.
+  let challenge: string | null = null;
+  const native = (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+    const headers = new Headers(init?.headers);
+    if (challenge) headers.set(TWO_FACTOR_HEADER, challenge);
+    return fetch(input, { ...init, headers }).then((response) => {
+      const issued = response.headers.get(TWO_FACTOR_HEADER);
+      if (issued !== null) challenge = issued.slice(issued.indexOf("=") + 1) ? issued : null;
+      return response;
+    });
+  };
+  return createAuthClient({
     ...(baseURL ? { baseURL } : {}),
     fetchOptions: {
       // The global fetch at each request, not at creation (Better Auth's
       // default), so a component test's stubbed network reaches it too.
-      customFetchImpl: (input, init) => fetch(input, init),
+      customFetchImpl: tokens ? native : (input, init) => fetch(input, init),
       ...(tokens && {
         auth: { type: "Bearer" as const, token: async () => (await tokens.get()) ?? undefined },
         onSuccess: async ({ response }: { response: Response }) => {
@@ -36,5 +49,6 @@ export const createCaretookAuthClient = (baseURL?: string, tokens?: SessionToken
     // No `onTwoFactorRedirect`: the sign-in page reads `twoFactorRedirect` itself.
     plugins: [jwtClient(), magicLinkClient(), emailOTPClient(), twoFactorClient(), passkeyClient()],
   });
+};
 
 export type CaretookAuthClient = ReturnType<typeof createCaretookAuthClient>;

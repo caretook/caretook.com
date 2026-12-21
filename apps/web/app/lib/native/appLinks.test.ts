@@ -1,6 +1,7 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-import { appLinkTarget } from "./appLinks";
+import { APP_LINK_PATHS, appLinkTarget } from "./appLinks";
 
 describe("appLinkTarget", () => {
   it("opens the app's screens, an invite and an access code in the app, keeping query and hash", () => {
@@ -24,5 +25,18 @@ describe("appLinkTarget", () => {
       "com.caretook.app://native/return?code=x",
     ])
       expect(appLinkTarget(new URL(url)), url).toBeNull();
+  });
+});
+
+describe("the Android manifest's App Links filter", () => {
+  it("names the same paths as the one list (by hand: XML can't import it)", () => {
+    const manifest = readFileSync(
+      new URL("../../../android/app/src/main/AndroidManifest.xml", import.meta.url),
+      "utf8",
+    );
+    const named = [...manifest.matchAll(/android:(path|pathPrefix)="([^"]+)"/g)].map(([, kind, path]) =>
+      kind === "pathPrefix" ? `${path}*` : path,
+    );
+    expect(named.sort()).toEqual([...APP_LINK_PATHS].sort());
   });
 });

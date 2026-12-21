@@ -44,7 +44,8 @@ async function closeBrowser() {
   try {
     const { Browser } = await import("@capacitor/browser");
     await Browser.close();
-  } catch {
-    // Already closed.
+  } catch (error) {
+    // Already closed (the person closed it, or Android's went as the app opened) is the usual case.
+    console.warn("Passkey sign-in: the system browser didn't close", error);
   }
 }

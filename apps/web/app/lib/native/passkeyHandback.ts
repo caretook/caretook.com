@@ -7,8 +7,10 @@
 //
 // The return link and its parsing are pure, for the page (web) and the app.
 
+import { APP_ID } from "./appLinks";
+
 /** The app's URL scheme (Info.plist's CFBundleURLTypes, Android's intent filter): its bundle id. */
-export const APP_SCHEME = "com.caretook.app";
+export const APP_SCHEME = APP_ID;
 
 /** The handback page's path on the web origin (web only). */
 export const HANDBACK_PAGE = "/native/passkey";

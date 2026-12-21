@@ -43,6 +43,7 @@ import {
   onResume,
   openExternal,
   saveFile,
+  cacheFileName,
 } from "./platform";
 
 /** Let the dynamic imports and their listeners settle. */
@@ -160,6 +161,16 @@ describe("saveFile", () => {
     },
   );
 
+  it("writes a name with a slash or a reserved mark as one file in the cache", async () => {
+    runAs("ios");
+    await saveFile("Visit 12/21: notes?.pdf", blob());
+    expect(plugins.writeFile).toHaveBeenCalledWith(
+      expect.objectContaining({ path: "Visit 12-21- notes-.pdf" }),
+    );
+    expect(cacheFileName("../..")).toBe("-..");
+    expect(cacheFileName("  ")).toBe("file");
+  });
+
   it("takes a closed share sheet as done, and passes other failures on", async () => {
     runAs("ios");
     plugins.share.mockRejectedValueOnce(new Error("Share canceled"));
@@ -221,12 +232,14 @@ describe("onAppLink", () => {
     async (platform) => {
       runAs(platform);
       plugins.launchUrl = "https://caretook.com/invite/abc";
+      const logged = vi.spyOn(console, "error").mockImplementation(() => {});
       const opened: string[] = [];
       const stop = onAppLink((url) => opened.push(url.pathname));
       await settle();
       plugins.listeners.get("appUrlOpen")!({ url: "https://caretook.com/app/groups/g1" });
       plugins.listeners.get("appUrlOpen")!({ url: "not a url" });
       expect(opened).toEqual(["/invite/abc", "/app/groups/g1"]);
+      expect(logged).toHaveBeenCalledTimes(1);
       stop();
       expect(plugins.removed).toEqual(["appUrlOpen"]);
     },

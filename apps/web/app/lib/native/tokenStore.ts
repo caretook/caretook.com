@@ -10,6 +10,11 @@ import { isNativeApp } from "./platform";
 /** The token's key in secure storage. */
 const KEY = "caretook.session-token";
 
+/** The plugin's rejection for a key it doesn't hold, the same on iOS and Android (0.15.0). */
+const NOT_STORED = "Item with given key does not exist";
+
+const notStored = (error: unknown) => (error as Error | undefined)?.message === NOT_STORED;
+
 /** undefined: not read yet. */
 let cached: string | null | undefined;
 
@@ -27,9 +32,15 @@ async function get(): Promise<string | null> {
   if (cached !== undefined) return cached;
   try {
     cached = (await (await loadPlugin()).SecureStoragePlugin.get({ key: KEY })).value || null;
-  } catch {
-    // The plugin throws for a key it doesn't hold.
-    cached = null;
+  } catch (error) {
+    if (notStored(error)) {
+      cached = null;
+    } else {
+      // A keychain or keystore that can't be read: signed out for this request,
+      // read again on the next (nothing cached).
+      console.error("Token store: couldn't read the session token", error);
+      return null;
+    }
   }
   return cached;
 }
@@ -47,8 +58,9 @@ async function clear(): Promise<void> {
   cached = null;
   try {
     await (await loadPlugin()).SecureStoragePlugin.remove({ key: KEY });
-  } catch {
-    // Nothing stored: nothing to remove.
+  } catch (error) {
+    // Nothing stored is nothing to remove; any other failure leaves the token on the device.
+    if (!notStored(error)) console.error("Token store: couldn't remove the session token", error);
   }
 }
 

@@ -56,6 +56,18 @@ async function base64Of(blob: Blob): Promise<string> {
 const URL_KEPT_MS = 60_000;
 
 /**
+ * A display name as one file in the app's cache: no folder separators, control
+ * characters or reserved marks (a document named "Visit 12/21" would
+ * otherwise be a path into a folder that doesn't exist), no leading dot.
+ */
+export const cacheFileName = (name: string) =>
+  [...name]
+    .map((c) => (c < " " || c === "\x7f" || '/\\:*?"<>|'.includes(c) ? "-" : c))
+    .join("")
+    .trim()
+    .replace(/^\.+/, "") || "file";
+
+/**
  * Hand a file to the person: the share sheet in the app (save to Files, send,
  * open in another app), written first to the app's cache; a download on the web.
  */
@@ -74,7 +86,7 @@ export async function saveFile(name: string, blob: Blob): Promise<void> {
     import("@capacitor/share"),
   ]);
   const { uri } = await Filesystem.writeFile({
-    path: name,
+    path: cacheFileName(name),
     data: await base64Of(blob),
     directory: Directory.Cache,
   });
@@ -129,11 +141,14 @@ export function onAppLink(fn: (url: URL) => void): Unlisten {
   let remove: (() => Promise<void>) | undefined;
   const deliver = (url: string | undefined) => {
     if (removed || !url) return;
+    let parsed: URL;
     try {
-      fn(new URL(url));
-    } catch {
-      // Not a URL: nothing to open.
+      parsed = new URL(url);
+    } catch (error) {
+      console.error("App link: not a URL, nothing to open", url, error);
+      return;
     }
+    fn(parsed);
   };
   void import("@capacitor/app").then(async ({ App }) => {
     const handle = await App.addListener("appUrlOpen", (event) => deliver(event.url));

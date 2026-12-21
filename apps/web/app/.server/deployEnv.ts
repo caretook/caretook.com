@@ -116,6 +116,27 @@ export const isDeployTarget = (value: string | undefined): value is DeployTarget
 
 const value = (env: Env, name: string) => env[name]?.trim() ?? "";
 
+const TEAM_ID = /^[A-Z0-9]{10}$/;
+const FINGERPRINT = /^([0-9A-F]{2}:){31}[0-9A-F]{2}$/;
+
+/**
+ * The Apple team id (`APPLE_TEAM_ID`), or null when unset or not one. The
+ * check below and the app link files (routes/web/wellKnown.ts) both read it here.
+ */
+export const appleTeamId = (env: Env = process.env) => {
+  const id = value(env, "APPLE_TEAM_ID");
+  return id && TEAM_ID.test(id) ? id : null;
+};
+
+/** The Android signing fingerprints (`ANDROID_CERT_SHA256`, upper case), or null when unset or any isn't one. */
+export const androidFingerprints = (env: Env = process.env) => {
+  const list = value(env, "ANDROID_CERT_SHA256")
+    .split(",")
+    .map((print) => print.trim().toUpperCase())
+    .filter(Boolean);
+  return list.length > 0 && list.every((print) => FINGERPRINT.test(print)) ? list : null;
+};
+
 const parseUrl = (raw: string): URL | undefined => {
   try {
     return new URL(raw);
@@ -292,14 +313,9 @@ export function checkDeployEnv(
   if (appLinksSet.length === 1)
     for (const name of APP_LINK_VARIABLES)
       if (!has(name)) problem(name, "is not set (the app link files need both or neither)");
-  if (has("APPLE_TEAM_ID") && !/^[A-Z0-9]{10}$/.test(value(env, "APPLE_TEAM_ID")))
+  if (has("APPLE_TEAM_ID") && appleTeamId(env) === null)
     problem("APPLE_TEAM_ID", "must be the ten-character Apple team id");
-  if (
-    has("ANDROID_CERT_SHA256") &&
-    !value(env, "ANDROID_CERT_SHA256")
-      .split(",")
-      .every((print) => /^([0-9A-F]{2}:){31}[0-9A-F]{2}$/i.test(print.trim()))
-  )
+  if (has("ANDROID_CERT_SHA256") && androidFingerprints(env) === null)
     problem("ANDROID_CERT_SHA256", "must be SHA-256 fingerprints (AB:CD:…), comma-separated");
 
   // The seed's accounts on a public staging or demo need a secret password.

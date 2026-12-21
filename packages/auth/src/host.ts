@@ -6,6 +6,9 @@
 
 import { logError } from "@caretook/data";
 import { getAuthConfig } from "./config";
+import { TWO_FACTOR_HEADER } from "./twoFactorHeader";
+
+export { TWO_FACTOR_HEADER };
 
 type Env = Record<string, string | undefined>;
 
@@ -29,14 +32,40 @@ export const allowedOrigins = (env: Env = process.env): string[] => [
   ...getAuthConfig(env).trustedOrigins,
 ];
 
-/** The headers a native app's request to /api/auth may send (Better Auth's client, the bearer token). */
-const AUTH_REQUEST_HEADERS = "content-type, authorization";
+/** The two-factor cookie's name, whatever prefix the deploy gives it (`better-auth.two_factor`, `__Secure-…`). */
+const TWO_FACTOR_COOKIE = /^(?:__Secure-)?[\w.-]*\btwo_factor$/;
+
+/** A `name=value` the app sent back: the two-factor cookie and nothing else (no `;`, no second cookie). */
+const twoFactorPair = (value: string | null) => {
+  const pair = value?.trim();
+  if (!pair || /[;,\s]/.test(pair)) return null;
+  const eq = pair.indexOf("=");
+  return eq > 0 && TWO_FACTOR_COOKIE.test(pair.slice(0, eq)) ? pair : null;
+};
+
+/** The two-factor cookie a response sets, as `name=value` (an empty value when it clears it), or null. */
+const twoFactorSet = (headers: Headers) => {
+  for (const line of headers.getSetCookie()) {
+    const pair = line.split(";")[0]?.trim() ?? "";
+    const eq = pair.indexOf("=");
+    if (eq > 0 && TWO_FACTOR_COOKIE.test(pair.slice(0, eq))) return pair;
+  }
+  return null;
+};
+
+/**
+ * The headers a native app's request to /api/auth may send: Better Auth's
+ * client, the bearer token, the user a call is for (`x-caretook-user`, as on
+ * /rpc) and the two-factor challenge.
+ */
+const AUTH_REQUEST_HEADERS = `content-type, authorization, x-caretook-user, ${TWO_FACTOR_HEADER}`;
 
 /**
  * Cross-origin answers for /api/auth (the native app; `allowed`, from
  * `allowedOrigins`): a preflight from an allowed origin is answered here; any
  * other response to one gets its CORS headers, with `set-auth-token` exposed
- * so the app can keep its bearer token. Another origin's request goes on
+ * so the app can keep its bearer token, and the two-factor challenge carried
+ * both ways in `TWO_FACTOR_HEADER`. Another origin's request goes on
  * untouched, and the browser keeps the answer from it.
  */
 export const withAuthCors =
@@ -60,10 +89,21 @@ export const withAuthCors =
           "access-control-max-age": "600",
         },
       });
-    const response = await handle(request);
+    const challenge = twoFactorPair(request.headers.get(TWO_FACTOR_HEADER));
+    let forwarded = request;
+    if (challenge) {
+      const withCookie = new Headers(request.headers);
+      const cookie = withCookie.get("cookie");
+      withCookie.set("cookie", cookie ? `${cookie}; ${challenge}` : challenge);
+      withCookie.delete(TWO_FACTOR_HEADER);
+      forwarded = new Request(request, { headers: withCookie });
+    }
+    const response = await handle(forwarded);
     const headers = new Headers(response.headers);
     for (const [name, value] of Object.entries(cors)) headers.set(name, value);
-    headers.set("access-control-expose-headers", "set-auth-token");
+    const issued = twoFactorSet(response.headers);
+    if (issued !== null) headers.set(TWO_FACTOR_HEADER, issued);
+    headers.set("access-control-expose-headers", `set-auth-token, ${TWO_FACTOR_HEADER}`);
     return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
   };
 
