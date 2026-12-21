@@ -11,6 +11,7 @@ import { forgetToggles } from "../assistant/easyModeToggle";
 import { clearRecentActions } from "../app-shell/recentActions";
 import { forgetDeviceFiles } from "../documents/deviceFiles";
 import { forgetGroupKeys } from "../documents/groupKey";
+import { forgetTakenPlans } from "../profiles/takenPlans";
 import { forgetUsageQueue } from "../usage-analytics/usage";
 import { clearChangesKept, pendingEntries } from "./keptChanges";
 
@@ -21,7 +22,8 @@ import { clearChangesKept, pendingEntries } from "./keptChanges";
  * tips panel, easy-mode toggles, and the usage events waiting to be sent
  * (`forgetUsageQueue`, everyone's, whatever `keepPending` says); and, in memory, the recent actions and what
  * their Undos keep (`clearRecentActions`), and the groups' file keys
- * (`forgetGroupKeys`); and, in IndexedDB, the device's kept and waiting files
+ * (`forgetGroupKeys`); in sessionStorage and memory, the insurance plans the
+ * server took ahead of the device's copy (`forgetTakenPlans`); and, in IndexedDB, the device's kept and waiting files
  * (`forgetDeviceFiles`, started here, its failure logged). Sign-out runs it (`wipeDevice`), and so does opening
  * the local database for a different user (`open` in lib/sync/client.ts), so
  * the next person on a shared device sees none of it (B-317).
@@ -56,6 +58,7 @@ export const forgetUserData = ({ keepPending }: { keepPending?: true | { of: str
   forgetUsageQueue();
   clearRecentActions();
   forgetGroupKeys();
+  forgetTakenPlans();
   const files = forgetDeviceFiles({ keepWaiting: keepPending }).catch((e: unknown) =>
     console.error("forgetDeviceFiles failed", e),
   );

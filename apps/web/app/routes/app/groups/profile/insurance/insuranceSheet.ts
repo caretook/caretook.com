@@ -3,7 +3,7 @@ import type { RouterContextProvider } from "react-router";
 import type { Refusal } from "~/lib/core/api";
 import type { ProfileSaved } from "~/lib/profiles/profileSave";
 import type { SyncDb } from "~/lib/sync";
-import type { PlanRanks, TakenPlans } from "../detailsFormData";
+import type { PlanRanks } from "../detailsFormData";
 
 import { frame, profilePages } from "@caretook/data/i18n";
 import { DETAILS_LIMITS } from "@caretook/data/schema";
@@ -19,6 +19,7 @@ import { textOf } from "~/lib/i18n/text";
 import { failedProfileSave, failedSaveText } from "~/lib/profiles/profileSave";
 import { planTitle, toRecipientDetails } from "~/lib/profiles/recipientDetails";
 import { loadRecipientDetailsRows, waitForRecipientDetails } from "~/lib/profiles/recipientDetails.sync";
+import { keepTakenPlans, takenPlans } from "~/lib/profiles/takenPlans";
 import {
   checkPlans,
   movedRanks,
@@ -44,26 +45,18 @@ type PlansChange = { before: InsurancePlan[]; after: InsurancePlan[] };
 let turn: Promise<unknown> = Promise.resolve();
 
 /**
- * The list the server last took, by device database and group, with the device's list when it
- * did, kept while the device's list stays that older one: a sync slower than
- * the wait would otherwise leave the next change to start from the older
- * list and send a plan just saved away again. Any change on the device (this
- * save arriving, or another member's) ends it.
+ * The list a change starts from: the device's, or the one the server last
+ * took while the device's list stays an older one (`takenPlans`, which
+ * outlives a reload, B-3111): a sync slower than the wait would otherwise
+ * leave the next change to start from the older list and send a plan just
+ * saved away again. Any change on the device (that save arriving, or another
+ * member's) ends it.
  */
-const takenOn = new WeakMap<SyncDb, Map<string, TakenPlans>>();
-const takenBy = (db: SyncDb) => {
-  const known = takenOn.get(db) ?? new Map<string, TakenPlans>();
-  takenOn.set(db, known);
-  return known;
-};
-
-/** The list a change starts from: the device's, or the one the server took while the device hasn't moved. */
-const latestPlans = async (db: SyncDb, groupId: string) => {
+const latestPlans = async (db: SyncDb, groupId: string, forUser: string) => {
   const [row] = await loadRecipientDetailsRows(db, groupId);
   const plans = toRecipientDetails(row).insurance;
-  const taken = takenBy(db);
-  const start = startingPlans(plans, taken.get(groupId));
-  if (start === plans) taken.delete(groupId);
+  const start = startingPlans(plans, takenPlans(forUser, groupId));
+  if (start === plans) keepTakenPlans(forUser, groupId, undefined);
   return start;
 };
 
@@ -78,18 +71,19 @@ function changePlans(
   change: (plans: InsurancePlan[]) => InsurancePlan[] | Refusal,
 ): Promise<PlansChange | Refusal> {
   const run = async () => {
-    const before = await latestPlans(db, groupId);
+    const before = await latestPlans(db, groupId, forUser);
     const changed = change(before);
     if ("ok" in changed) return changed;
     const checked = checkPlans(changed, planId);
     if (!checked.ok) return checked;
     const after = checked.data;
     await rpc.careGroup.updateRecipientDetails({ groupId, insurance: after }, { context: { forUser } });
-    const taken = takenBy(db);
-    if (await waitForRecipientDetails(db, groupId, { insurance: after })) taken.delete(groupId);
+    if (await waitForRecipientDetails(db, groupId, { insurance: after }))
+      keepTakenPlans(forUser, groupId, undefined);
     else {
       const [row] = await loadRecipientDetailsRows(db, groupId);
-      taken.set(groupId, takenAfter(taken.get(groupId), toRecipientDetails(row).insurance, after));
+      const earlier = takenPlans(forUser, groupId);
+      keepTakenPlans(forUser, groupId, takenAfter(earlier, toRecipientDetails(row).insurance, after));
     }
     return { before, after };
   };

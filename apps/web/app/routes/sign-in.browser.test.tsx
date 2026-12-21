@@ -570,6 +570,43 @@ describe("passkey sign-in", () => {
     expect(asked).toBe(0);
   });
 
+  // The page moved on and back while the autofill's verify is on its way (its
+  // effect ran again): the button still joins that sign-in (B-3139).
+  test("the button joins the autofill's sign-in after the email step was left and come back to", async () => {
+    let asked = 0;
+    let autofills = 0;
+    device({
+      // The first autofill picks a passkey; the one started on coming back waits.
+      autofill: () => (autofills++ === 0 ? Promise.resolve(assertion()) : new Promise(() => undefined)),
+      picked: () => {
+        asked++;
+        return Promise.resolve(assertion());
+      },
+    });
+    server();
+    const answer = window.fetch.bind(window);
+    let verifies = 0;
+    let release = () => undefined as void;
+    const held = new Promise<void>((r) => (release = r));
+    window.fetch = async (input, init) => {
+      if (new URL(new Request(input, init).url).pathname === "/api/auth/passkey/verify-authentication") {
+        verifies++;
+        await held;
+      }
+      return answer(input, init);
+    };
+    await open(accountUrls.signIn("password", TO));
+    await expect.poll(() => verifies).toBe(1);
+    await toPassword();
+    await userEvent.click(page.getByRole("link", { name: "Use another email" }));
+    await expect.poll(() => autofills).toBe(2);
+    await userEvent.click(page.getByRole("button", { name: "Sign in with a passkey" }));
+    release();
+    await expect.element(getByCss("[data-landed]")).toHaveTextContent(TO);
+    expect(verifies).toBe(1);
+    expect(asked).toBe(0);
+  });
+
   // The other order: the button pressed first, the autofill's passkey picked
   // while the button's ceremony runs (the button's call cancels the autofill's
   // only if nothing is picked yet). Still one sign-in.
