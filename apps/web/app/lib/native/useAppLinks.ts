@@ -1,15 +1,16 @@
 import { useEffect } from "react";
 import { useNavigate } from "react-router";
 import { appLinkTarget } from "./appLinks";
-import { HANDBACK_REFUSED } from "./passkeyHandback";
-import { finishPasskeySignIn } from "./passkeySignIn";
+import { handbackCodeOf, HANDBACK_REFUSED } from "./passkeyHandback";
 import { onAppLink } from "./platform";
 
 /**
  * In the app (the root's, native build only): each link the app is opened by.
  * The passkey handback's return signs in and goes on where sign-in was headed;
  * a refused one goes back to sign-in, which says so. An invite, an access code
- * or an `/app` link opens that screen. Nothing on the web.
+ * or an `/app` link opens that screen. Nothing on the web. The handback's
+ * finish (with the auth client) loads only when its link comes: the root's
+ * chunk stays small.
  */
 export function useAppLinks() {
   const navigate = useNavigate();
@@ -18,11 +19,19 @@ export function useAppLinks() {
       onAppLink((url) => {
         const target = appLinkTarget(url);
         if (target) return void navigate(target);
-        void finishPasskeySignIn(url).then((finished) => {
+        if (!handbackCodeOf(url)) return;
+        void import("./passkeySignIn").then(async ({ finishPasskeySignIn }) => {
+          const finished = await finishPasskeySignIn(url);
           if (finished.ok) return navigate(finished.redirectTo, { replace: true });
           if (finished.refused) return navigate("/sign-in", { state: HANDBACK_REFUSED });
         });
       }),
     [navigate],
   );
+}
+
+/** `useAppLinks` as the root's component (loaded lazily there: root.tsx). */
+export function AppLinks() {
+  useAppLinks();
+  return null;
 }

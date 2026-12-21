@@ -1,5 +1,5 @@
 import { common } from "@caretook/data/i18n";
-import { useEffect } from "react";
+import { lazy, Suspense, useEffect } from "react";
 import {
   isRouteErrorResponse,
   Links,
@@ -23,7 +23,6 @@ import { useLanguage, useText } from "./lib/i18n/useText";
 import { AppLoading } from "./components/brand";
 import { AppKit } from "./components/ui/AppKit";
 import { SupportHelp } from "./components/support";
-import { useAppLinks } from "./lib/native/useAppLinks";
 
 export const links: Route.LinksFunction = () => [
   { rel: "stylesheet", href: stylesheet },
@@ -91,14 +90,25 @@ export function Layout({ children }: { children: React.ReactNode }) {
   );
 }
 
-export default function App() {
-  return import.meta.env.BUILD_TARGET === "native" ? <NativeApp /> : <Outlet />;
-}
+/**
+ * The store app's links it is opened by (lib/native): loaded in the native build
+ * only, so the web's root chunk carries none of it (a static import would stay).
+ */
+const AppLinks =
+  import.meta.env.BUILD_TARGET === "native"
+    ? lazy(() => import("./lib/native/useAppLinks").then(({ AppLinks }) => ({ default: AppLinks })))
+    : null;
 
-/** The store app's root: the links it is opened by (lib/native). */
-function NativeApp() {
-  useAppLinks();
-  return <Outlet />;
+export default function App() {
+  if (import.meta.env.BUILD_TARGET !== "native" || !AppLinks) return <Outlet />;
+  return (
+    <>
+      <Suspense fallback={null}>
+        <AppLinks />
+      </Suspense>
+      <Outlet />
+    </>
+  );
 }
 
 // Shown while the app starts (both targets: the server's /app page, the
