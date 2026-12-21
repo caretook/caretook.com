@@ -35,7 +35,7 @@ const parse = (raw: string | null): TakenPlans | undefined => {
     if (!Array.isArray(known) || !known.every((k) => typeof k === "string")) return undefined;
     if (!insurancePlansZSchema.safeParse(sent).success) return undefined;
     // The list as it was stored, not as the schema reads it: `known` compares it by its text.
-    return { sent: sent as InsurancePlan[], known: known as string[] };
+    return { sent: sent as InsurancePlan[], known };
   } catch {
     return undefined;
   }
