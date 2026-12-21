@@ -86,6 +86,14 @@ export const STORAGE_VARIABLES = [
   "FILES_AWS_ROLE_ARN",
 ] as const;
 
+/**
+ * The app link group (store-apps: routes/web/wellKnown.ts), set in Vercel
+ * only, read at run time: the Apple team id and the Android signing keys'
+ * fingerprints. All or none: none serves no app link files, one alone opens
+ * links on one platform only.
+ */
+export const APP_LINK_VARIABLES = ["APPLE_TEAM_ID", "ANDROID_CERT_SHA256"] as const;
+
 /** Every variable this check knows (the deploy workflows' secrets are checked against it). */
 export const DEPLOY_ENV_VARIABLES: readonly string[] = [
   ...REQUIRED,
@@ -278,6 +286,21 @@ export function checkDeployEnv(
   if (storageSet.length > 0 && storageSet.length < STORAGE_VARIABLES.length)
     for (const name of STORAGE_VARIABLES)
       if (!has(name)) problem(name, "is not set (documents storage needs all of them or none)");
+
+  // The app link files: both or neither, each its shape.
+  const appLinksSet = APP_LINK_VARIABLES.filter(has);
+  if (appLinksSet.length === 1)
+    for (const name of APP_LINK_VARIABLES)
+      if (!has(name)) problem(name, "is not set (the app link files need both or neither)");
+  if (has("APPLE_TEAM_ID") && !/^[A-Z0-9]{10}$/.test(value(env, "APPLE_TEAM_ID")))
+    problem("APPLE_TEAM_ID", "must be the ten-character Apple team id");
+  if (
+    has("ANDROID_CERT_SHA256") &&
+    !value(env, "ANDROID_CERT_SHA256")
+      .split(",")
+      .every((print) => /^([0-9A-F]{2}:){31}[0-9A-F]{2}$/i.test(print.trim()))
+  )
+    problem("ANDROID_CERT_SHA256", "must be SHA-256 fingerprints (AB:CD:…), comma-separated");
 
   // The seed's accounts on a public staging or demo need a secret password.
   if ((target === "staging" || target === "demo") && has("SEED_USER_PASSWORD")) {

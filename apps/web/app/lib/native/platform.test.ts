@@ -9,11 +9,11 @@ const plugins = vi.hoisted(() => {
     listeners,
     removed,
     launchUrl: undefined as string | undefined,
-    browserOpen: vi.fn(async (_options: { url: string }) => {}),
-    writeFile: vi.fn(async (_options: { path: string; data: string; directory: string }) => ({
-      uri: "file:///cache/caretook-export.json",
-    })),
-    share: vi.fn(async (_options: { title?: string; files?: string[] }) => ({})),
+    browserOpen: vi.fn((_options: { url: string }) => Promise.resolve()),
+    writeFile: vi.fn((_options: { path: string; data: string; directory: string }) =>
+      Promise.resolve({ uri: "file:///cache/caretook-export.json" }),
+    ),
+    share: vi.fn((_options: { title?: string; files?: string[] }) => Promise.resolve({})),
   };
 });
 
@@ -25,11 +25,11 @@ vi.mock("@capacitor/filesystem", () => ({
 vi.mock("@capacitor/share", () => ({ Share: { share: plugins.share } }));
 vi.mock("@capacitor/app", () => ({
   App: {
-    addListener: async (event: string, fn: (e?: { url?: string }) => void) => {
+    addListener: (event: string, fn: (e?: { url?: string }) => void) => {
       plugins.listeners.set(event, fn);
-      return { remove: async () => void plugins.removed.push(event) };
+      return Promise.resolve({ remove: () => Promise.resolve(void plugins.removed.push(event)) });
     },
-    getLaunchUrl: async () => (plugins.launchUrl ? { url: plugins.launchUrl } : undefined),
+    getLaunchUrl: () => Promise.resolve(plugins.launchUrl ? { url: plugins.launchUrl } : undefined),
   },
 }));
 

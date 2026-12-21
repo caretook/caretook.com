@@ -7,6 +7,7 @@ import {
   DEV_CLIENT_IP_KEY,
   NATIVE_APP_ORIGINS,
   nativeAppOrigins,
+  withAuthCors,
 } from "./host";
 
 describe("nativeAppOrigins", () => {
@@ -100,5 +101,40 @@ describe("clientIpKey", () => {
     }
     expect(DEV_CLIENT_IP_KEY).not.toBe("unknown");
     expect(logged).not.toHaveBeenCalled();
+  });
+});
+
+describe("withAuthCors", () => {
+  const APP = "capacitor://localhost";
+  const handle = withAuthCors(
+    () => Promise.resolve(new Response("{}", { status: 200, headers: { "set-auth-token": "signed.t" } })),
+    () => [APP],
+  );
+  const request = (origin: string | null, method = "GET") =>
+    new Request("https://caretook.example/api/auth/get-session", {
+      method,
+      headers: origin ? { origin, "access-control-request-method": "GET" } : {},
+    });
+
+  it("answers an allowed origin's preflight itself", async () => {
+    const response = await handle(request(APP, "OPTIONS"));
+    expect(response.status).toBe(204);
+    expect(response.headers.get("access-control-allow-origin")).toBe(APP);
+    expect(response.headers.get("access-control-allow-credentials")).toBe("true");
+    expect(response.headers.get("access-control-allow-headers")).toContain("authorization");
+  });
+
+  it("lets an allowed origin read the response and its bearer token", async () => {
+    const response = await handle(request(APP));
+    expect(response.headers.get("access-control-allow-origin")).toBe(APP);
+    expect(response.headers.get("access-control-expose-headers")).toBe("set-auth-token");
+    expect(response.headers.get("set-auth-token")).toBe("signed.t");
+  });
+
+  it("adds nothing for another origin, or a request with none", async () => {
+    for (const origin of ["https://elsewhere.example", null]) {
+      const response = await handle(request(origin));
+      expect(response.headers.get("access-control-allow-origin"), String(origin)).toBeNull();
+    }
   });
 });

@@ -23,6 +23,7 @@ import { useLanguage, useText } from "./lib/i18n/useText";
 import { AppLoading } from "./components/brand";
 import { AppKit } from "./components/ui/AppKit";
 import { SupportHelp } from "./components/support";
+import { useAppLinks } from "./lib/native/useAppLinks";
 
 export const links: Route.LinksFunction = () => [
   { rel: "stylesheet", href: stylesheet },
@@ -91,6 +92,12 @@ export function Layout({ children }: { children: React.ReactNode }) {
 }
 
 export default function App() {
+  return import.meta.env.BUILD_TARGET === "native" ? <NativeApp /> : <Outlet />;
+}
+
+/** The store app's root: the links it is opened by (lib/native). */
+function NativeApp() {
+  useAppLinks();
   return <Outlet />;
 }
 

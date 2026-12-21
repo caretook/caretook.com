@@ -11,9 +11,8 @@ const config: CapacitorConfig = {
   webDir: "build/native/client",
   ios: {
     scheme: "capacitor",
+    // The edge swipes through history are set on the WebView (ios/App/App/CapacitorView.swift).
     contentInset: "never",
-    // Swipe from the edge to go back (and forward) through history.
-    allowsBackForwardNavigationGestures: true,
   },
   android: {
     // Gradle's own output only; the release build signs it (ops/native-apps.md).

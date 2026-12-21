@@ -26,9 +26,20 @@ Gradle finds the JDK through `JAVA_HOME`; with Android Studio's bundled one: `ex
 
 Then open the project: `pnpm --filter @caretook/web exec cap open ios` (Xcode) or `cap open android` (Android Studio), pick a simulator or the phone, and run.
 
+## Sign-in in the app
+
+Email code, link and password work as on the web, against whichever server the build names. How it differs (store-apps; the auth side is [auth](../docs/domain/auth.md)):
+
+- **The session is a bearer token**, never a cookie: the client sends it and keeps each `set-auth-token` (`createCaretookAuthClient`'s `tokens`; `lib/native/tokenStore.ts`: the Keychain or Keystore through `capacitor-secure-storage-plugin`); `/rpc` sends it too (`lib/core/rpc.ts`). Sign-out forgets it only once the server has ended the session, so an offline sign-out finishes later.
+- **CORS:** `/api/auth` answers the app's origins itself (`packages/auth/src/host.ts`'s `withAuthCors`, only with `NATIVE_APP_ORIGINS=1`), exposing `set-auth-token`. The dev server leaves CORS to the app (`server.cors: false` in `vite.config.ts`).
+- **Passkeys hand back** (`packages/auth/src/nativeHandback.ts`), since the app's origin can't use them. The app opens `/native/passkey?challenge=` (web only) in the system browser with a PKCE S256 challenge and keeps the verifier. The page signs in with a passkey; `POST /api/auth/native-handback/mint` (its session) keeps a one-time code bound to the challenge for 3 minutes, and the page sends the app `com.caretook.app://native/return?code=`. The app's `POST /api/auth/native-handback/redeem` (code, verifier) consumes the code, checks the verifier and answers with the page's session as a bearer token.
+  - A custom scheme, not a universal link: iOS opens no universal link from a page on its own domain. The verifier makes a code another app catches useless. Not Better Auth's `oneTimeToken` plugin: it binds no challenge.
+  - Mint needs a full session, so two-factor's gate is already behind it. It works on a simulator against the dev server (its passkeys are `localhost`'s).
+- **Universal links and App Links** open `/app`, `/invite/…` and `/join` in the app (`lib/native/appLinks.ts`). The site serves `/.well-known/apple-app-site-association` and `/.well-known/assetlinks.json` from `APPLE_TEAM_ID` and `ANDROID_CERT_SHA256` (both or neither; else 404: `routes/web/wellKnown.ts`), so they need a deployed site.
+
 ## Running on a phone by cable
 
-- **iPhone:** in Xcode, the App target → Signing & Capabilities → Team: the Caretook team (hand-off a). Plug in the phone, trust the Mac, turn on Developer Mode (Settings → Privacy & Security), pick it in Xcode's device menu and run. A development build signs with the team's development certificate; Associated Domains (universal links, the passkey handback) need the team's App ID, not a free personal team.
+- **iPhone:** in Xcode, the App target → Signing & Capabilities → Team: the Caretook team (hand-off a). Plug in the phone, trust the Mac, turn on Developer Mode (Settings → Privacy & Security), pick it in Xcode's device menu and run. A development build signs with the team's development certificate; Associated Domains (universal links) need the team's App ID, not a free personal team.
 - **Android:** turn on Developer options and USB debugging, plug in, accept the Mac's key, pick the phone in Android Studio and run. A debug build signs with `~/.android/debug.keystore`.
 
 ## Hand-off a: before wave 1's sign-in checks
@@ -50,4 +61,4 @@ A staging cut and deploy carrying the sign-in server changes, with these set on 
 | `APPLE_TEAM_ID`       | the Team ID from hand-off a                                                |
 | `ANDROID_CERT_SHA256` | the SHA-256 fingerprints (colon-separated hex), comma-separated if several |
 
-Universal links and App Links need a real https domain serving `/.well-known/apple-app-site-association` and `/.well-known/assetlinks.json`, so the phone build signs in against staging, not the dev server.
+Universal links and App Links need a real https domain serving `/.well-known/apple-app-site-association` and `/.well-known/assetlinks.json` (each a 404 until both variables are set), so the phone build is tried against staging, not the dev server.

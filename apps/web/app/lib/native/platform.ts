@@ -91,7 +91,8 @@ function appListener(event: "resume" | "pause", fn: () => void): Unlisten {
   let removed = false;
   let remove: (() => Promise<void>) | undefined;
   void import("@capacitor/app").then(async ({ App }) => {
-    const handle = await App.addListener(event, fn);
+    const handle =
+      event === "resume" ? await App.addListener("resume", fn) : await App.addListener("pause", fn);
     if (removed) void handle.remove();
     else remove = () => handle.remove();
   });

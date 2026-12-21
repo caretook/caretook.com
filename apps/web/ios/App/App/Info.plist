@@ -6,6 +6,18 @@
 	<string>en</string>
 	<key>CFBundleDisplayName</key>
         <string>Caretook</string>
+	<!-- The passkey handback's return (com.caretook.app://native/return; lib/native/passkeyHandback.ts). -->
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>com.caretook.app</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>com.caretook.app</string>
+			</array>
+		</dict>
+	</array>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>

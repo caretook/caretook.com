@@ -29,6 +29,44 @@ export const allowedOrigins = (env: Env = process.env): string[] => [
   ...getAuthConfig(env).trustedOrigins,
 ];
 
+/** The headers a native app's request to /api/auth may send (Better Auth's client, the bearer token). */
+const AUTH_REQUEST_HEADERS = "content-type, authorization";
+
+/**
+ * Cross-origin answers for /api/auth (the native app; `allowed`, from
+ * `allowedOrigins`): a preflight from an allowed origin is answered here; any
+ * other response to one gets its CORS headers, with `set-auth-token` exposed
+ * so the app can keep its bearer token. Another origin's request goes on
+ * untouched, and the browser keeps the answer from it.
+ */
+export const withAuthCors =
+  (handle: (request: Request) => Promise<Response>, allowed: () => readonly string[]) =>
+  async (request: Request): Promise<Response> => {
+    const origin = request.headers.get("origin");
+    const ok = origin !== null && allowed().includes(origin);
+    if (!ok) return handle(request);
+    const cors = {
+      "access-control-allow-origin": origin,
+      "access-control-allow-credentials": "true",
+      vary: "Origin",
+    };
+    if (request.method === "OPTIONS")
+      return new Response(null, {
+        status: 204,
+        headers: {
+          ...cors,
+          "access-control-allow-methods": "GET, POST",
+          "access-control-allow-headers": AUTH_REQUEST_HEADERS,
+          "access-control-max-age": "600",
+        },
+      });
+    const response = await handle(request);
+    const headers = new Headers(response.headers);
+    for (const [name, value] of Object.entries(cors)) headers.set(name, value);
+    headers.set("access-control-expose-headers", "set-auth-token");
+    return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+  };
+
 /**
  * The one header the host sets to the client's address (`CLIENT_IP_HEADER`,
  * lower-cased; `x-vercel-forwarded-for` on Vercel, which a client can't

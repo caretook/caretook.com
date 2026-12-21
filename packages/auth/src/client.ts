@@ -3,16 +3,36 @@ import { createAuthClient } from "better-auth/client";
 import { emailOTPClient, jwtClient, magicLinkClient, twoFactorClient } from "better-auth/client/plugins";
 
 /**
- * Browser auth client. On the web it uses same-origin cookies; pass
- * `baseURL` (the web server's origin) from the native app, which will also
- * need bearer-token storage when Capacitor lands.
+ * Where the native app keeps its session: Better Auth's signed token, which
+ * the bearer plugin sends as `set-auth-token` (cookies don't cross from the
+ * app's origin to the API's).
  */
-export const createCaretookAuthClient = (baseURL?: string) =>
+export type SessionTokens = {
+  get: () => Promise<string | null>;
+  set: (token: string) => Promise<void>;
+};
+
+/**
+ * Browser auth client. On the web it uses same-origin cookies; the native app
+ * passes `baseURL` (the web server's origin) and `tokens`: each request then
+ * carries `Authorization: Bearer <token>`, and a token the server sends back
+ * (a sign-in, a refreshed session) is kept.
+ */
+export const createCaretookAuthClient = (baseURL?: string, tokens?: SessionTokens) =>
   createAuthClient({
     ...(baseURL ? { baseURL } : {}),
-    // The global fetch at each request, not at creation (Better Auth's
-    // default), so a component test's stubbed network reaches it too.
-    fetchOptions: { customFetchImpl: (input, init) => fetch(input, init) },
+    fetchOptions: {
+      // The global fetch at each request, not at creation (Better Auth's
+      // default), so a component test's stubbed network reaches it too.
+      customFetchImpl: (input, init) => fetch(input, init),
+      ...(tokens && {
+        auth: { type: "Bearer" as const, token: async () => (await tokens.get()) ?? undefined },
+        onSuccess: async ({ response }: { response: Response }) => {
+          const token = response.headers.get("set-auth-token");
+          if (token) await tokens.set(token);
+        },
+      }),
+    },
     // No `onTwoFactorRedirect`: the sign-in page reads `twoFactorRedirect` itself.
     plugins: [jwtClient(), magicLinkClient(), emailOTPClient(), twoFactorClient(), passkeyClient()],
   });
