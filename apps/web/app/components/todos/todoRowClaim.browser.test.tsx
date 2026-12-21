@@ -198,8 +198,18 @@ test("Fill it's Undo on an event's Todos leaves it with whoever another device g
   expect(await who(device)).toBe(SAM.id);
 });
 
-/** A row on its own, Judy's or nobody's. */
-const show = (
+type RowOptions = {
+  assigneeId?: string | null;
+  assigneeName?: string | null;
+  claimed?: number;
+  ticks?: boolean;
+  name?: string;
+  tags?: { id: string; name: string }[];
+  fill?: boolean;
+};
+
+/** A row, Judy's or nobody's, as `of` (the fixture's own id unless given). */
+const rowFor = (
   look: TodoRowLook,
   {
     assigneeId = null,
@@ -209,21 +219,15 @@ const show = (
     name = "Judy Marsh",
     tags,
     fill,
-  }: {
-    assigneeId?: string | null;
-    assigneeName?: string | null;
-    claimed?: number;
-    ticks?: boolean;
-    name?: string;
-    tags?: { id: string; name: string }[];
-    fill?: boolean;
-  } = {},
+  }: RowOptions = {},
+  of: string = FREE.id,
 ) => {
   const [local] = toTodos([
-    { ...FREE.row, assignee_id: assigneeId, assignee_name: assigneeName, claimed } as never,
+    { ...FREE.row, id: of, assignee_id: assigneeId, assignee_name: assigneeName, claimed } as never,
   ]);
   const row: ReactNode = local && (
     <TodoRow
+      key={of}
       todo={local}
       look={look}
       nameOf={() => name}
@@ -235,43 +239,62 @@ const show = (
       fill={fill}
     />
   );
-  return renderWithDevice({
-    element: <ul>{row}</ul>,
+  return row;
+};
+
+const renderRows = (rows: ReactNode) =>
+  renderWithDevice({
+    element: <ul>{rows}</ul>,
     url: url("todos"),
     role: "caretaker",
     width: 360,
     fixtures: [JUDY],
   });
-};
+
+/** A row on its own, Judy's or nobody's. */
+const show = (look: TodoRowLook, options: RowOptions = {}) => renderRows(rowFor(look, options));
+
+/** Several rows in one list, the nth with the id `id(30 + n)`. */
+const showAll = (rows: (RowOptions & { look: TodoRowLook })[]) =>
+  renderRows(rows.map(({ look, ...options }, n) => rowFor(look, options, id(30 + n))));
 
 describe("a row", () => {
-  test.each<[TodoRowLook, boolean]>([
-    ["list", true],
-    ["list", false],
-    ["context", true],
-    ["easy", true],
-  ])("in the %s look, ticks %s: the control only in a ticking list", async (look, ticks) => {
-    await show(look, { ticks });
-    await found(() => ROW());
-    const shown = ticks && look === "list";
-    expect(!!CLAIM()).toBe(shown);
-    expect(!!ROW()?.querySelector("[data-todo-assignee]")).toBe(!shown && look !== "easy");
+  test("in the list look, ticking or not, the context look and the easy look: the control only in a ticking list", async () => {
+    const looks: [TodoRowLook, boolean][] = [
+      ["list", true],
+      ["list", false],
+      ["context", true],
+      ["easy", true],
+    ];
+    await showAll(looks.map(([look, ticks]) => ({ look, ticks })));
+    for (const [n, [look, ticks]] of looks.entries()) {
+      const of = id(30 + n);
+      await found(() => ROW(of));
+      const shown = ticks && look === "list";
+      expect(!!CLAIM(of), `${look}, ticks ${ticks}`).toBe(shown);
+      expect(!!ROW(of)?.querySelector("[data-todo-assignee]"), `${look}, ticks ${ticks}`).toBe(
+        !shown && look !== "easy",
+      );
+    }
   });
 
-  test.each([
-    ["a member", { assigneeId: id(1) }, "member", "JM"],
-    ["a typed name", { assigneeName: "Aunt May" }, "name", "AM"],
-  ])("%s shows as an avatar named for them, not a name badge", async (_, who, type, initials) => {
-    await show("list", { ...who, name: "Judy Marsh" });
-    const avatar = await found(() => ROW()?.querySelector<HTMLElement>("[data-todo-assignee]"));
-    const name = type === "member" ? "Judy Marsh" : "Aunt May";
-    expect(avatar.dataset.todoAssignee).toBe(type);
-    expect(avatar.getAttribute("role")).toBe("img");
-    expect(avatar.getAttribute("aria-label")).toBe(name);
-    expect(avatar.title).toBe(name);
-    expect(avatar.textContent).toBe(initials);
-    // A typed name is nobody in the group: the neutral disc.
-    expect(!!avatar.querySelector("[data-avatar-neutral]")).toBe(type === "name");
+  test("a member and a typed name show as an avatar named for them, not a name badge", async () => {
+    const whos = [
+      ["a member", { assigneeId: id(1) }, "member", "JM"],
+      ["a typed name", { assigneeName: "Aunt May" }, "name", "AM"],
+    ] as const;
+    await showAll(whos.map(([, who]) => ({ look: "list", ...who, name: "Judy Marsh" })));
+    for (const [n, [what, , type, initials]] of whos.entries()) {
+      const avatar = await found(() => ROW(id(30 + n))?.querySelector<HTMLElement>("[data-todo-assignee]"));
+      const name = type === "member" ? "Judy Marsh" : "Aunt May";
+      expect(avatar.dataset.todoAssignee, what).toBe(type);
+      expect(avatar.getAttribute("role")).toBe("img");
+      expect(avatar.getAttribute("aria-label")).toBe(name);
+      expect(avatar.title).toBe(name);
+      expect(avatar.textContent).toBe(initials);
+      // A typed name is nobody in the group: the neutral disc.
+      expect(!!avatar.querySelector("[data-avatar-neutral]")).toBe(type === "name");
+    }
   });
 
   const JUDYS = { assigneeId: id(1) };
@@ -284,20 +307,32 @@ describe("a row", () => {
     if (!el) throw new Error(`the row lacks ${css}`);
     return el.getBoundingClientRect();
   };
-  /** Judy's row, her avatar under the ⋯: what a claim's row is measured against. */
+  /** Judy's row's height and title width, her avatar under the ⋯: what a claim's row is measured against. */
+  const sizes = new Map<string, { height: number; title: number }>();
+  const sizeKey = (tags?: { id: string; name: string }[]) => JSON.stringify(tags ?? null);
+  const sizeOf = (row: HTMLElement) => ({
+    height: row.getBoundingClientRect().height,
+    title: boxIn("[data-todo-title]").width,
+  });
+  /** The same, from a row on its own once per set of tags (the rows are the same on every measure). */
   const avatarRow = async (tags?: { id: string; name: string }[]) => {
+    const known = sizes.get(sizeKey(tags));
+    if (known) return known;
     const { screen } = await show("list", { ...JUDYS, tags });
     const row = await found(() => ROW());
     await found(() => row.querySelector("[data-todo-assignee]"));
-    const size = { height: row.getBoundingClientRect().height, title: boxIn("[data-todo-title]").width };
+    const size = sizeOf(row);
+    sizes.set(sizeKey(tags), size);
     await screen.unmount();
     return size;
   };
 
   test("Judy's, her avatar sits at the row's bottom right, under the ⋯", async () => {
-    await show("list", { ...JUDYS, tags: [{ id: id(20), name: "Errands" }] });
+    const errands = [{ id: id(20), name: "Errands" }];
+    await show("list", { ...JUDYS, tags: errands });
     const row = await found(() => ROW());
     await found(() => row.querySelector("[data-todo-assignee]"));
+    sizes.set(sizeKey(errands), sizeOf(row));
     const e = boxIn("[data-todo-assignee]");
     const m = boxIn("[data-todo-menu]");
     const text = ["[data-todo-title]", "[data-todo-due]", "[data-tag-chip]"].map(boxIn);

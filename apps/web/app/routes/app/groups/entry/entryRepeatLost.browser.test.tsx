@@ -83,7 +83,7 @@ beforeEach(() => fixClock(NOW));
 afterEach(() => vi.useRealTimers());
 
 describe("made an Easy helper with a repeat picked", () => {
-  test("the page says it won't repeat, and the title being typed saves a single event", async () => {
+  test("the page says it won't repeat, and the title being typed saves a single event; the notice still shows after the save, reads in Spanish, and goes when put away", async () => {
     const device = await openDraft();
     await typeIn(TITLE, "Hair");
     await become(device, "easy_helper");
@@ -96,7 +96,10 @@ describe("made an Easy helper with a repeat picked", () => {
     await userEvent.keyboard("cut{Enter}");
     await savedAsOne(device, { title: "Haircut" });
 
-    // It still says so, until it's put away.
+    // It still says so (in Spanish when the language is), until it's put away.
+    await applyLanguage("es");
+    await expect.poll(() => LOST()?.textContent).toContain("no se repetirá");
+    expect(LOST()?.querySelector("button")?.textContent).toBe("Aceptar");
     await userEvent.click(await found(() => LOST()?.querySelector("button")));
     await expect.poll(LOST).toBeNull();
   });
@@ -114,20 +117,15 @@ describe("made an Easy helper with a repeat picked", () => {
     expect(LOST()).toBeNull();
   });
 
-  test("text typed after saves a single event, its text kept", async () => {
+  test("text typed after saves a single event, its text kept; a place typed after saves it too", async () => {
     const device = await openDraft();
     await become(device, "easy_helper");
     await typeIn(EDITOR, "Bring a blanket");
     await savedAsOne(device, { title: "Event" });
-    expect(EDITOR()?.textContent).toContain("Bring a blanket");
-    await expect.poll(async () => (await device.queued()).map((op) => op.type)).toContain("note_update");
-  });
-
-  test("a place typed after saves a single event", async () => {
-    const device = await openDraft();
-    await become(device, "easy_helper");
     await typeIn(PLACE, "Room 2{Enter}");
     await savedAsOne(device, { title: "Event", place: "Room 2" });
+    expect(EDITOR()?.textContent).toContain("Bring a blanket");
+    await expect.poll(async () => (await device.queued()).map((op) => op.type)).toContain("note_update");
   });
 
   test("the role back after the save: one event, whose Repeat says it doesn't", async () => {
@@ -153,15 +151,6 @@ describe("made an Easy helper with a repeat picked", () => {
     expect((await events(device)).length).toBeGreaterThan(1);
     expect((await events(device)).every((e) => e.series_id)).toBe(true);
     expect(LOST()).toBeNull();
-  });
-
-  test("the notice reads in Spanish", async () => {
-    const device = await openDraft();
-    await applyLanguage("es");
-    await become(device, "easy_helper");
-    const lost = await found(LOST);
-    expect(lost.textContent).toContain("no se repetirá");
-    expect(lost.querySelector("button")?.textContent).toBe("Aceptar");
   });
 });
 

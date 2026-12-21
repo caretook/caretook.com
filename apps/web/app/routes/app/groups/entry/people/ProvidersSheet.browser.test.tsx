@@ -257,19 +257,12 @@ describe("a draft's provider, as it's saved", () => {
   };
   const ON = ["clinician:Dr. Sandra Lee"];
 
-  test("taken off and left off: the save doesn't link it", async () => {
+  test("taken off and left off: the save doesn't link it; the draft saved before Undo: Undo links it", async () => {
     const device = await openDraft();
     expect(await live.current?.ensureStored()).toBe(true);
     await device.settle();
     expect(await linked(device)).toEqual([]);
     expect(rows()).toEqual([]);
-  });
-
-  test("the draft saved before Undo: Undo links it", async () => {
-    const device = await openDraft();
-    expect(await live.current?.ensureStored()).toBe(true);
-    await device.settle();
-    expect(await linked(device)).toEqual([]);
     await undo("Dr. Sandra Lee");
     await expect.poll(() => linked(device)).toEqual(ON);
     await shows(["Dr. Sandra Lee"]);

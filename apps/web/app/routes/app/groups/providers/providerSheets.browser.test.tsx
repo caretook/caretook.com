@@ -401,9 +401,8 @@ describe("editing a provider", () => {
     await expect.poll(() => !SHEET() && device.location()).toBe(PROVIDERS_URL);
     await expect.poll(async () => (await stored(device, BROOKS.id))?.status).toBe("past");
     expect((await stored(device, BROOKS.id))?.is_primary).toBe(0);
-    await device.settle();
-    expect(listNames("Current providers")).not.toContain("Dr. Nadia Brooks");
     await expect.poll(() => listNames("Past providers")).toContain("Dr. Nadia Brooks");
+    expect(listNames("Current providers")).not.toContain("Dr. Nadia Brooks");
   });
 
   test("a stored usual label, an own one and a blank one open as they are, and saving keeps all three", async () => {
@@ -443,8 +442,7 @@ describe("editing a provider", () => {
     await expect.poll(async () => (await stored(device, BROOKS.id))?.deleted_at).not.toBeNull();
     // Scrubbed here as the server scrubs it.
     expect(await stored(device, BROOKS.id)).toMatchObject({ name: "", phones: "[]", practice_id: null });
-    await device.settle();
-    expect(listNames("Current providers")).not.toContain("Dr. Nadia Brooks");
+    await expect.poll(() => listNames("Current providers")).not.toContain("Dr. Nadia Brooks");
     expect(await device.queued()).toEqual([
       expect.objectContaining({ op: "PATCH", type: "provider", id: BROOKS.id }),
     ]);
@@ -523,8 +521,8 @@ describe("the form on one page", () => {
     return seen;
   };
 
-  test("Tab moves through every field in order, ending with Primary and Past; Delete isn't beside Save and comes after Tags (B-3095)", async () => {
-    await openKim();
+  test("Tab moves through every field in order, ending with Primary and Past; Delete isn't beside Save and comes after Tags (B-3095); a refused email saves nothing and takes focus", async () => {
+    const device = await openKim();
     expect(await tabOrder()).toEqual([
       "type",
       "name",
@@ -543,10 +541,7 @@ describe("the form on one page", () => {
     expect(submit().element().parentElement?.contains(remove)).toBe(false);
     const tags = document.querySelector("[role=dialog] [data-provider-edit-tags]")!;
     expect(tags.compareDocumentPosition(remove) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  });
 
-  test("a refused email saves nothing and takes focus", async () => {
-    const device = await openKim();
     await fill("email", "not-an-email");
     await userEvent.click(submit());
     await expect.poll(() => (document.activeElement as HTMLInputElement | null)?.name).toBe("email");

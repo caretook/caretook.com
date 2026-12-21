@@ -79,8 +79,15 @@ const width = 420;
 const wide = 1280;
 
 describe("a link into the page", () => {
-  test("a group link scrolls smoothly to its group; a target that takes focus gets it", async () => {
+  test("under reduced motion a group link is instant; with motion again it scrolls smoothly to its group; a target that takes focus gets it", async () => {
+    await motion("reduce");
     await openMarketing("/features", { width: wide, scrolls: true });
+    await choose(groupLink);
+    await expect.poll(() => calls).toEqual(["auto"]);
+    await at(lastGroup);
+    window.scrollTo(0, 0);
+    await expect.poll(() => window.scrollY).toBe(0);
+    await motion("no-preference");
     // Where the page is at each scroll event, to see it on the way.
     const seen: number[] = [];
     const note = () => seen.push(window.scrollY);
@@ -95,14 +102,6 @@ describe("a link into the page", () => {
     ).not.toEqual([]);
     await goTo("/features#main");
     await expect.poll(() => document.activeElement?.id).toBe("main");
-  });
-
-  test("under reduced motion it is instant", async () => {
-    await motion("reduce");
-    await openMarketing("/features", { width: wide, scrolls: true });
-    await choose(groupLink);
-    await expect.poll(() => calls).toEqual(["auto"]);
-    await at(lastGroup);
   });
 
   test("from another page it arrives with nothing animated, and Back returns to where the page was", async () => {

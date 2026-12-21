@@ -43,12 +43,20 @@ const ROUTES: DeviceRoute[] = [
   },
 ];
 
-const open = (url: string, width?: number) => renderWithDevice({ route: ROUTES, url, width });
+const open = (url: string, width?: number, api?: Record<string, (input: unknown) => unknown>) =>
+  renderWithDevice({ route: ROUTES, url, width, api });
+
+// The session gone: the server answers 401, and the change is kept as offline.
+const signedOut = () => refusal("permissions:unauthenticated");
+const goneApi = { "me.updatePreferences": signedOut };
+const gonePending = () =>
+  JSON.parse(localStorage.getItem(`caretook:settings-pending:${TEST_USER.id}`) ?? "null") as unknown;
+const pendingLine = () => page.getByRole("status").filter({ hasText: settingsText.text.saved.pending });
 
 // One width: what these pages hold doesn't change with it (the frame by width is settingsFrame.browser.test.tsx's).
 describe("the settings pages", () => {
-  test("Units: five named choices, one unit chosen in each; an arrow key moves the choice", async () => {
-    await open("/app/settings/units");
+  test("Units: five named choices, one unit chosen in each; an arrow key moves the choice; with the session gone, a saved change is pending on the device, with no error", async () => {
+    await open("/app/settings/units", undefined, goneApi);
     await expect.element(page.getByRole("heading", { name: "Units", level: 1 })).toBeVisible();
     const names = ["Temperature", "Weight", "Blood sugar", "Fluid volume", "Food energy"];
     expect(page.getByRole("radiogroup").elements()).toHaveLength(names.length);
@@ -65,10 +73,16 @@ describe("the settings pages", () => {
     const after = radios.findIndex((r) => r.checked);
     expect(after).not.toBe(before);
     expect(after).toBeGreaterThanOrEqual(0);
+
+    await userEvent.click(getByCss('input[name="temperature"][value="c"]'));
+    await userEvent.click(page.getByRole("button", { name: "Save", exact: true }));
+    await expect.element(pendingLine()).toBeVisible();
+    expect(page.getByRole("alert").elements()).toHaveLength(0);
+    expect(gonePending()).toMatchObject({ units: { temperature: "c" } });
   });
 
-  test("Timeline layout: the layout, named by the page's heading (Condensed or Full), then easy mode", async () => {
-    await open("/app/settings/timeline");
+  test("Timeline layout: the layout, named by the page's heading (Condensed or Full), then easy mode; with the session gone, a chosen layout is pending on the device, with no error", async () => {
+    await open("/app/settings/timeline", undefined, goneApi);
     const group = page.getByRole("radiogroup", { name: "Timeline layout" });
     await expect.element(group).toBeVisible();
     expect(
@@ -85,6 +99,11 @@ describe("the settings pages", () => {
         .elements()
         .map((r) => r.getAttribute("aria-label")),
     ).toEqual(["Always", "Never"]);
+
+    await userEvent.click(getByCss('input[name="timelineView"][value="cards"]'));
+    await expect.element(pendingLine()).toBeVisible();
+    expect(page.getByRole("alert").elements()).toHaveLength(0);
+    expect(gonePending()).toEqual({ timelineView: "cards" });
   });
 
   test("Account: the name to edit, the current email, Sign out, and the three legal pages", async () => {
@@ -311,31 +330,5 @@ describe("offline: a change is pending on the device and applies at once", () =>
     await renderWithDevice({ route: TIMELINE_ROUTES, url: TIMELINE_URL, fixtures: world() });
     await expect.poll(view).toBe("cards");
     expect(pending()?.timelineView).toBe("cards");
-  });
-});
-
-// The session gone: the server answers 401, and the change is kept as offline.
-describe("with the session gone: a change is pending on the device, with no error", () => {
-  const signedOut = () => refusal("permissions:unauthenticated");
-  const api = { "me.updatePreferences": signedOut };
-  const pending = () =>
-    JSON.parse(localStorage.getItem(`caretook:settings-pending:${TEST_USER.id}`) ?? "null") as unknown;
-  const pendingLine = () => page.getByRole("status").filter({ hasText: settingsText.text.saved.pending });
-
-  test("Units", async () => {
-    await renderWithDevice({ route: ROUTES, url: "/app/settings/units", api });
-    await userEvent.click(getByCss('input[name="temperature"][value="c"]'));
-    await userEvent.click(page.getByRole("button", { name: "Save", exact: true }));
-    await expect.element(pendingLine()).toBeVisible();
-    expect(page.getByRole("alert").elements()).toHaveLength(0);
-    expect(pending()).toMatchObject({ units: { temperature: "c" } });
-  });
-
-  test("Timeline layout", async () => {
-    await renderWithDevice({ route: ROUTES, url: "/app/settings/timeline", api });
-    await userEvent.click(getByCss('input[name="timelineView"][value="cards"]'));
-    await expect.element(pendingLine()).toBeVisible();
-    expect(page.getByRole("alert").elements()).toHaveLength(0);
-    expect(pending()).toEqual({ timelineView: "cards" });
   });
 });

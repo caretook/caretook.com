@@ -204,21 +204,14 @@ describe("adding a period", () => {
     });
   });
 
-  test("the Add sheet names the recipient's City, State in its zone note", async () => {
-    await open({
+  test("the Add sheet names the recipient's City, State in its zone note; Cancel and Back each close it onto the list, writing nothing; the device refuses a future start, on startedAt", async () => {
+    const device = await open({
       fixtures: [
         ...track(),
         fx.recipient({ timeZone: "America/Chicago" }),
         recipientHome({ city: "Springfield", state: "IL" }),
       ],
     });
-    await userEvent.click(await found(ADD));
-    await waitUntil(() => !!FORM(), "the add sheet");
-    await expect.poll(() => FORM()?.textContent).toContain("Times are in Springfield, IL time");
-  });
-
-  test("Cancel and Back each close it onto the list, writing nothing", async () => {
-    const device = await open();
     const closes: [string, () => Promise<void>][] = [
       ["Cancel", () => userEvent.click(formButton("Cancel"))],
       ["Back", () => Promise.resolve(back())],
@@ -228,9 +221,21 @@ describe("adding a period", () => {
       await waitUntil(() => !!ADD(), `Add before ${how}`);
       await userEvent.click(await found(ADD));
       await waitUntil(() => !!FORM(), `the sheet before ${how}`);
+      if (how === "Cancel")
+        await expect.poll(() => FORM()?.textContent).toContain("Times are in Springfield, IL time");
       await close();
       await expect.poll(() => !SHEET() && device.location(), { message: how }).toBe(PERIODS_URL);
     }
+    expect(await device.queued()).toEqual([]);
+
+    const future = await createCarePeriod(device.db, GROUP, {
+      type: "home",
+      startedAt: new Date(Date.now() + 86_400_000).toISOString(),
+    });
+    expect(future).toMatchObject({
+      ok: false,
+      issues: [{ path: "startedAt", message: FUTURE_DATE_MESSAGE }],
+    });
     expect(await device.queued()).toEqual([]);
   });
 
@@ -266,8 +271,12 @@ describe("adding a period", () => {
     expect(rows[i + 1]?.dates).toContain(`until ${dayOf(start)}`);
   });
 
-  test("a start with a blank part isn't saved as the earlier one: the field says so", async () => {
+  test("the edit sheet chooses the period's type and keeps its footer names: Cancel and Save changes; a start with a blank part isn't saved as the earlier one: the field says so", async () => {
     await open({ url: `${PERIODS_URL}/${REHAB.id}/edit` });
+    await found(TYPE_TRIGGER);
+    await expect.element(formButton("Save changes")).toHaveAttribute("type", "submit");
+    await expect.element(formButton("Cancel")).toBeVisible();
+    expect(chosenType()).toBe("rehab");
     const part = await found(() =>
       document.querySelector<HTMLElement>(
         '[data-period-form] [data-period-start] [role="spinbutton"][data-type="day"]',
@@ -359,14 +368,6 @@ describe("the type choice", () => {
     await userEvent.click(trigger);
     await expect.element(page.getByRole("menuitemradio", { name: "Hospital", exact: true })).toBeChecked();
   });
-
-  test("the edit sheet chooses the period's type and keeps its footer names: Cancel and Save changes", async () => {
-    await open({ url: `${PERIODS_URL}/${REHAB.id}/edit` });
-    await found(TYPE_TRIGGER);
-    await expect.element(formButton("Save changes")).toHaveAttribute("type", "submit");
-    await expect.element(formButton("Cancel")).toBeVisible();
-    expect(chosenType()).toBe("rehab");
-  });
 });
 
 // The place, unit and room fold away for Home (or no pick yet) unless the period has them.
@@ -383,9 +384,10 @@ describe("the place fields", () => {
     await expect.poll(() => place()?.inert).toBe(true);
   });
 
-  test("a place refused after switching to Home opens them again, with its error", async () => {
+  test("an unpicked kind hides them; a place refused after switching to Home opens them again, with its error", async () => {
     await open({ url: `${PERIODS_URL}/new` });
     await found(place);
+    expect(place()?.inert).toBe(true);
     await chooseType("Hospital");
     const long = "Lakeview Medical ".repeat(13);
     await pickPlace(long, `Add "${long.trim()}" as a new place`);
@@ -394,12 +396,6 @@ describe("the place fields", () => {
     await userEvent.click(submit());
     await expect.poll(() => place()?.inert).toBe(false);
     expect(document.querySelector("[data-period-place] [data-picker-error]")?.textContent).toBeTruthy();
-  });
-
-  test("an unpicked kind hides them too", async () => {
-    await open({ url: `${PERIODS_URL}/new` });
-    await found(place);
-    expect(place()?.inert).toBe(true);
   });
 
   test("editing the hospital stay, which has a unit and room, shows them; a Home with none hides them", async () => {
@@ -453,22 +449,12 @@ describe("required fields (B-801)", () => {
   });
 });
 
-describe("the device's writes", () => {
-  test("refuses a future start, on startedAt", async () => {
-    const device = await open();
-    const future = await createCarePeriod(device.db, GROUP, {
-      type: "home",
-      startedAt: new Date(Date.now() + 86_400_000).toISOString(),
-    });
-    expect(future).toMatchObject({
-      ok: false,
-      issues: [{ path: "startedAt", message: FUTURE_DATE_MESSAGE }],
-    });
-    expect(await device.queued()).toEqual([]);
-  });
-
-  test("a viewer's device refuses every write", async () => {
+describe("a viewer", () => {
+  test("sees the list without Add period; the viewer's device refuses every write", async () => {
     const device = await open({ role: "viewer" });
+    expect(listRows()).toHaveLength(5);
+    expect(ADD()).toBeNull();
+    await expect.element(page.getByText(/You can view this list/)).toBeVisible();
     const results = [
       await createCarePeriod(device.db, GROUP, { type: "home", startedAt: new Date().toISOString() }),
       await updateCarePeriod(device.db, HOSPITAL.id, { label: "Nope" }),
@@ -476,15 +462,6 @@ describe("the device's writes", () => {
     ];
     expect(results.map((r) => r.ok)).toEqual([false, false, false]);
     expect(await device.queued()).toEqual([]);
-  });
-});
-
-describe("a viewer", () => {
-  test("sees the list without Add period", async () => {
-    await open({ role: "viewer" });
-    expect(listRows()).toHaveLength(5);
-    expect(ADD()).toBeNull();
-    await expect.element(page.getByText(/You can view this list/)).toBeVisible();
   });
 
   test.each([
@@ -549,12 +526,13 @@ const rowOf = (f: ReturnType<typeof fx.period>) => {
   };
 };
 
-test.each(["light", "dark"] as const)(
-  "a period's icon reads at 3:1 on what it sits on (%s)",
-  async (theme) => {
-    await open({ theme });
-    const icon = await found(() => document.querySelector("[data-period-list] a [data-icon-chip] > svg"));
-    const contrast = textContrast(icon);
-    expect(contrast).toBeGreaterThanOrEqual(3);
-  },
-);
+test("a period's icon reads at 3:1 on what it sits on, light and dark", async () => {
+  await open({ theme: "light" });
+  const icon = await found(() => document.querySelector("[data-period-list] a [data-icon-chip] > svg"));
+  const light = getComputedStyle(icon).color;
+  expect(textContrast(icon)).toBeGreaterThanOrEqual(3);
+  document.documentElement.dataset.theme = "dark";
+  await expect.poll(() => getComputedStyle(icon).color).not.toBe(light);
+  await expect.poll(() => icon.getAnimations({ subtree: true }).length).toBe(0);
+  expect(textContrast(icon)).toBeGreaterThanOrEqual(3);
+});

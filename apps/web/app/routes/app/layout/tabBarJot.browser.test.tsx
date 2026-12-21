@@ -49,6 +49,14 @@ const shadows = (el: Element) => {
   });
 };
 
+/** The bar's computed background is at least 85% opaque, so list text does not read through it. */
+const expectOpaqueBar = () => {
+  const m = getComputedStyle(bar()!).backgroundColor.match(/\/\s*([\d.]+)(%?)\s*\)|,\s*([\d.]+)\s*\)$/);
+  const raw = (m ? (m[1] ?? m[3]) : undefined) ?? "1";
+  const alpha = m?.[2] ? parseFloat(raw) / 100 : parseFloat(raw);
+  expect(alpha).toBeGreaterThanOrEqual(0.85 - 0.01);
+};
+
 describe("the Jot circle", () => {
   test.each([
     // Each look once and each width once: the rim is one rule, not one per pair.
@@ -82,21 +90,16 @@ describe("the Jot circle", () => {
     },
   );
 
-  test.each(["light", "dark"] as const)(
-    "in %s the bar's computed background is at least 85% opaque, so list text does not read through it",
-    async (theme) => {
-      await open({ theme });
-      await expect.element(circle()).toBeVisible();
-      const m = getComputedStyle(bar()!).backgroundColor.match(/\/\s*([\d.]+)(%?)\s*\)|,\s*([\d.]+)\s*\)$/);
-      const raw = (m ? (m[1] ?? m[3]) : undefined) ?? "1";
-      const alpha = m?.[2] ? parseFloat(raw) / 100 : parseFloat(raw);
-      expect(alpha).toBeGreaterThanOrEqual(0.85 - 0.01);
-    },
-  );
+  test("in dark the bar's computed background is at least 85% opaque, so list text does not read through it", async () => {
+    await open({ theme: "dark" });
+    await expect.element(circle()).toBeVisible();
+    expectOpaqueBar();
+  });
 
-  test("at 420: between Timeline and Planner and Medications and Providers, raised 9.6px and whole, a 60px button named Jot that opens the Jot sheet; the corner button and a header button are not there", async () => {
+  test("at 420 in light: between Timeline and Planner and Medications and Providers, raised 9.6px and whole, a 60px button named Jot that opens the Jot sheet; the corner button and a header button are not there; the bar's computed background is at least 85% opaque, so list text does not read through it", async () => {
     await open();
     await expect.element(circle()).toBeVisible();
+    expectOpaqueBar();
     expect(barOrder()).toEqual(["Timeline", "Planner", JOT, "Medications", "Providers"]);
     const button = circle().element();
     expect(button.getAttribute("aria-haspopup")).toBe("dialog");
@@ -190,7 +193,14 @@ describe("the Jot circle", () => {
     await expect.poll(() => getComputedStyle(other).opacity).toBe("0");
   });
 
-  test("a Viewer at 420: no Jot tab, and the four sections fill the bar evenly", async () => {
+  test("a Viewer at 640: no fixed Jot button", async () => {
+    await open({ role: "viewer", width: 640 });
+    await expect.element(page.getByText(/· reader/)).toBeVisible();
+    expect(cornerJot(), "the corner button at 640").toBeNull();
+    expect(circle().query()).toBeNull();
+  });
+
+  test("a Viewer at 420: no Jot tab, and the four sections fill the bar evenly; a Viewer's / and Cmd/Ctrl+K open nothing", async () => {
     await open({ role: "viewer" });
     await expect.element(page.getByText(/· reader/)).toBeVisible();
     await expect.poll(() => barOrder()).toEqual(["Timeline", "Planner", "Medications", "Providers"]);
@@ -210,28 +220,17 @@ describe("the Jot circle", () => {
     expect(left).toBeCloseTo(2, 0);
     expect(right).toBeCloseTo(2, 0);
     expect(gap).toBeCloseTo(0, 0);
-  });
-
-  test("a Viewer at 640: no fixed Jot button", async () => {
-    await open({ role: "viewer", width: 640 });
-    await expect.element(page.getByText(/· reader/)).toBeVisible();
-    expect(cornerJot(), "the corner button at 640").toBeNull();
-    expect(circle().query()).toBeNull();
-  });
-
-  test("a Viewer's / and Cmd/Ctrl+K open nothing; a Caretaker's open Jot", async () => {
     const settled = () =>
       new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     const sheet = () => document.querySelector("[role=dialog] [data-quick-entry]");
-    const viewer = await open({ role: "viewer" });
-    await expect.element(page.getByText(/· reader/)).toBeVisible();
     for (const keys of ["/", "{Meta>}k{/Meta}", "{Control>}k{/Control}"]) {
       await userEvent.keyboard(keys);
       await settled();
       expect(sheet(), `${keys} as a Viewer`).toBeNull();
     }
-    await viewer.screen.unmount();
+  });
 
+  test("a Caretaker's / and Cmd/Ctrl+K open Jot", async () => {
     await open({ role: "caretaker" });
     await expect.element(circle()).toBeVisible();
     for (const keys of ["/", "{Meta>}k{/Meta}", "{Control>}k{/Control}"]) {

@@ -533,19 +533,10 @@ describe("the todo list", () => {
     await expect.poll(TOAST).toBeNull();
   });
 
-  test("Done lists finished todos newest first; unticking one reopens it", async () => {
-    await open("owner", `${LIST}?who=everyone`);
-    await expect.poll(() => titles("done")).toEqual(["Book the eye exam"]);
-    await expect.element(page.getByText("Done by Sam Okafor · today")).toBeInTheDocument();
-    await userEvent.click(page.getByRole("checkbox", { name: "Reopen “Book the eye exam”" }));
-    await expect.poll(() => titles("undated")).toEqual(["Book the eye exam", "Sort the batteries"]);
-    // The Done list is its own query, so it can still be catching up.
-    await expect.poll(() => titles("done")).toEqual([]);
-  });
-
-  test("the filter's Status Done lists only the done todos, first on the page, and a second tap brings the open ones back", async () => {
+  test("Done lists finished todos newest first, and the filter's Status Done lists only them, first on the page, a second tap bringing the open ones back; unticking one reopens it", async () => {
     const device = await open();
     await expect.poll(() => titles("done")).toEqual(["Book the eye exam"]);
+    await expect.element(page.getByText("Done by Sam Okafor · today")).toBeInTheDocument();
 
     await openFilters();
     await userEvent.click(choice("Done"));
@@ -558,6 +549,12 @@ describe("the todo list", () => {
     await userEvent.click(choice("Done"));
     await expect.poll(() => device.location()).toBe(LIST);
     await expect.poll(() => openTitles().length).toBe(5);
+    await userEvent.keyboard("{Escape}");
+
+    await userEvent.click(page.getByRole("checkbox", { name: "Reopen “Book the eye exam”" }));
+    await expect.poll(() => titles("undated")).toEqual(["Book the eye exam", "Sort the batteries"]);
+    // The Done list is its own query, so it can still be catching up.
+    await expect.poll(() => titles("done")).toEqual([]);
   });
 
   test("a viewer sees ticks only on their own todos and no Add, under the same header; a row opens the todo's page and its way back keeps the chip", async () => {
@@ -699,16 +696,24 @@ describe("the todo sheets", () => {
       .toEqual([{ due_on: null, repeat_rule: null }]);
   });
 
-  test("a todo added on the list filtered to Done comes back to a list that shows it, keeping the other filters", async () => {
-    const device = await open("owner", `${LIST}?who=everyone&status=done`);
+  test("a todo added on the list filtered to Done comes back to a list that shows it, keeping the other filters; a new todo's tags are saved with it", async () => {
+    const device = await open("owner", `${LIST}?who=everyone&status=done`, [...world(), tag("Errand")]);
     await expect.poll(() => titles("done")).toEqual(["Book the eye exam"]);
     await addTodo();
     const dialog = page.getByRole("dialog", { name: "Add a todo" });
-    await userEvent.fill(dialog.getByRole("textbox", { name: "Todo" }), "Water the plants");
+    await userEvent.fill(dialog.getByRole("textbox", { name: "Todo" }), "Return the crutches");
+    await holdTags({ picked: ["Errand"], added: ["This week"] });
     await userEvent.click(dialog.getByRole("button", { name: "Add todo" }));
 
     await expect.poll(() => device.location()).toBe(`${LIST}?who=everyone`);
-    await expect.poll(() => titles("undated")).toContain("Water the plants");
+    await expect.poll(() => titles("undated")).toContain("Return the crutches");
+    await expect.poll(() => document.querySelector("[data-todo-form]")).toBeNull();
+    const [made] = await device.query<{ id: string }>(
+      "SELECT id FROM todo WHERE title = 'Return the crutches'",
+    );
+    await expect
+      .poll(() => storedTags(device, "todo_id"))
+      .toEqual([`${made!.id}: Errand`, `${made!.id}: This week`]);
   });
 
   test("guards: a viewer's add sheet and a missing todo's edit sheet go to the list", async () => {
@@ -721,21 +726,4 @@ describe("the todo sheets", () => {
     const device = await open("owner", `${LIST}/7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f7bff/edit`);
     await expect.poll(() => device.location()).toBe(LIST);
   });
-});
-
-test("a new todo's tags are saved with it", async () => {
-  const device = await open("owner", `${LIST}/new`, [...world(), tag("Errand")]);
-  await userEvent.fill(
-    await found(() => document.querySelector<HTMLInputElement>('[data-todo-form] [name="title"]')),
-    "Return the crutches",
-  );
-  await holdTags({ picked: ["Errand"], added: ["This week"] });
-  await userEvent.click(await found(() => document.querySelector('[data-todo-form] button[type="submit"]')));
-  await expect.poll(() => document.querySelector("[data-todo-form]")).toBeNull();
-  const [made] = await device.query<{ id: string }>(
-    "SELECT id FROM todo WHERE title = 'Return the crutches'",
-  );
-  await expect
-    .poll(() => storedTags(device, "todo_id"))
-    .toEqual([`${made!.id}: Errand`, `${made!.id}: This week`]);
 });

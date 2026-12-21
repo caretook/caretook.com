@@ -208,11 +208,13 @@ describe("off-screen rows", () => {
   const threePages = async () => {
     const device = await openTimeline({ fixtures: world(130) });
     await waitUntil(() => rows().length > 0);
+    // Today's list before the older pages load in: paging keeps the same one (B-1046).
+    const today = dayLists()[0];
     await loadRows(90);
     await waitUntil(() => status()?.textContent !== LOADING, "the third page");
     await device.settle();
     expect(rows().length).toBeGreaterThanOrEqual(90);
-    return device;
+    return { device, today };
   };
   const cv = (li: Element) => getComputedStyle(li).contentVisibility;
 
@@ -220,30 +222,19 @@ describe("off-screen rows", () => {
     ...document.querySelectorAll<HTMLOListElement>('section[aria-labelledby="timeline-heading"] ol'),
   ];
 
-  test("Today's rows carry no content-visibility after an older page loads in (B-1046)", async () => {
-    await openTimeline({ fixtures: world(130) });
-    await waitUntil(() => rows().length > 0);
-    const today = dayLists()[0]!;
-    expect(today.children.length).toBe(TODAY_COUNT);
-    await loadRows(60);
-    await waitUntil(() => status()?.textContent !== LOADING, "the second page");
-    await frames();
-    // Today is past the newest page now, and an older day is settled: Today's rows still aren't.
-    expect(dayLists().some((ol) => [...ol.children].every((li) => cv(li) === "auto"))).toBe(true);
-    expect(dayLists()[0]).toBe(today);
-    expect([...today.children].map(cv)).toEqual(Array(TODAY_COUNT).fill("visible"));
-  });
-
-  test("three pages down: rows carry content-visibility: auto, except Today's and the days holding the newest page, every row remembering its size; a row's sheet and back keeps the same scroll position and pages; a skipped row stays in the DOM and the accessibility tree; the next page still loads", async () => {
-    const device = await threePages();
+  test("three pages down: Today's rows carry no content-visibility once older pages have loaded in (B-1046), and rows carry content-visibility: auto, except Today's and the days holding the newest page, every row remembering its size; a row's sheet and back keeps the same scroll position and pages; a skipped row stays in the DOM and the accessibility tree; the next page still loads", async () => {
+    const { device, today } = await threePages();
     const all = rows();
     const lists = dayLists();
+    expect(lists[0]).toBe(today);
     const skipping = lists.filter((ol) => [...ol.children].every((li) => cv(li) === "auto"));
     const drawn = lists.filter((ol) => [...ol.children].every((li) => cv(li) === "visible"));
     // Every day is one or the other: Today first (drawn), then the settled ones, the newest page's days last.
     expect(skipping.length + drawn.length).toBe(lists.length);
     expect(skipping.length).toBeGreaterThan(0);
     expect(drawn[0]).toBe(lists[0]);
+    const todayRows = [...(lists[0]?.children ?? [])];
+    expect(todayRows.map(cv)).toEqual(Array(TODAY_COUNT).fill("visible"));
     expect(lists.slice(1, 1 + skipping.length)).toEqual(skipping);
     const drawnRows = drawn.slice(1).reduce((n, ol) => n + ol.children.length, 0);
     expect(drawnRows).toBeGreaterThanOrEqual(30);

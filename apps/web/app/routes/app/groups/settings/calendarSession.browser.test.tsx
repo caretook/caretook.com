@@ -181,28 +181,21 @@ describe.each(CHANGES)("$what, the session someone else's", ({ call, every, feed
   });
 });
 
-test("once a load finds them, the feed link made for the first person is gone", async () => {
+test("once a load finds them, the feed link made for the first person is gone, and the first person's Google calendar is gone while theirs is read", async () => {
   let on = false;
-  const { learn } = await open(false, {
+  let theirs = false;
+  const { calls, learn } = await open(false, {
     "calendars.settings.get": () => settings(on),
     "calendars.feed.create": () => ((on = true), { url: FEED_URL }),
+    "calendars.google.status": () => (theirs ? new Promise(() => undefined) : CONNECTED),
   });
   await press("Create calendar feed");
   await expect.element(getByCss("[data-feed-link]")).toBeVisible();
+  theirs = true;
   learn();
   await userEvent.click(page.getByCss("nav[data-settings-nav] a[href$='/calendar']"));
   await expect.element(getByCss("[data-feed-active]")).toBeVisible();
   expect(document.body.innerHTML).not.toContain(FEED_URL);
-});
-
-test("once a load finds them, the first person's Google calendar is gone while theirs is read", async () => {
-  let theirs = false;
-  const { calls, learn } = await open(false, {
-    "calendars.google.status": () => (theirs ? new Promise(() => undefined) : CONNECTED),
-  });
-  theirs = true;
-  learn();
-  await userEvent.click(page.getByCss("nav[data-settings-nav] a[href$='/calendar']"));
   await expect.poll(() => calls.of("calendars.google.status")).toHaveLength(2);
   await expect.element(getByCss("[data-google-connected]")).not.toBeInTheDocument();
 });

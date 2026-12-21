@@ -94,18 +94,15 @@ beforeEach(() => fixClock(NOW));
 afterEach(() => vi.useRealTimers());
 
 describe.each(["caretaker", "viewer"] as const)("Remind me, a %s", (role) => {
-  test("is in the menu before Print, for an upcoming appointment only", async () => {
-    await openPlanner({ role, api: server().api });
+  test("is in the menu before Print, for an upcoming appointment only; shows the member's settings on Use my settings, and saves a mute", async () => {
+    const s = server({ mode: "default" });
+    await openPlanner({ role, api: s.api });
     await rowMenu(CARDIOLOGY.id);
     const items = menuItems();
     expect(items).toContain("Remind me");
     expect(items.indexOf("Remind me")).toBe(items.indexOf("Print") - 1);
-  });
-
-  test("shows the member's settings on Use my settings, and saves a mute", async () => {
-    const s = server({ mode: "default" });
-    await openPlanner({ role, api: s.api });
-    await openSheet();
+    await userEvent.click(menuItem("Remind me"));
+    await found(() => document.querySelector("[data-remind-sheet], [data-remind-offline]"));
     await expect.element(radio("Use my settings")).toBeChecked();
     expect(SUMMARY()).toBe(remindSummary({ mode: "default" }, settings()));
 
@@ -122,22 +119,7 @@ describe.each(["caretaker", "viewer"] as const)("Remind me, a %s", (role) => {
 // A viewer's own reminders go through the same sheet; the rest is checked once, for a caretaker.
 describe("Remind me, the sheet", () => {
   const role = "caretaker" as const;
-  test("Also remind me adds leads to the settings (up to three) and saves them", async () => {
-    const s = server();
-    await openPlanner({ role, api: s.api });
-    await openSheet();
-    await userEvent.click(radio("Also remind me"));
-    expect(document.querySelector("[data-remind-leads]")).not.toBeNull();
-    await expect.element(page.getByRole("button", { name: "Save" })).toBeDisabled();
-    await userEvent.click(page.getByRole("checkbox", { name: "30 min before" }));
-    expect(SUMMARY()).toBe(remindSummary({ mode: "extra", leads: [30] }, settings()));
-    await userEvent.click(page.getByRole("button", { name: "Save" }));
-    await expect
-      .poll(() => s.calls.of("calendars.overrides.set"))
-      .toEqual([{ groupId: TEST_GROUP.id, entryId: CARDIOLOGY.id, choice: { mode: "extra", leads: [30] } }]);
-  });
-
-  test("opens on a saved choice, and Use my settings clears it", async () => {
+  test("opens on a saved choice, and Use my settings clears it; Also remind me adds leads to the settings (up to three) and saves them", async () => {
     const s = server({ mode: "extra", leads: [120] });
     await openPlanner({ role, api: s.api });
     await openSheet();
@@ -148,6 +130,21 @@ describe("Remind me, the sheet", () => {
     await expect
       .poll(() => s.calls.of("calendars.overrides.set"))
       .toEqual([{ groupId: TEST_GROUP.id, entryId: CARDIOLOGY.id, choice: { mode: "default" } }]);
+    await expect.poll(SHEET).toBeNull();
+
+    await openSheet();
+    await userEvent.click(radio("Also remind me"));
+    expect(document.querySelector("[data-remind-leads]")).not.toBeNull();
+    await expect.element(page.getByRole("button", { name: "Save" })).toBeDisabled();
+    await userEvent.click(page.getByRole("checkbox", { name: "30 min before" }));
+    expect(SUMMARY()).toBe(remindSummary({ mode: "extra", leads: [30] }, settings()));
+    await userEvent.click(page.getByRole("button", { name: "Save" }));
+    await expect
+      .poll(() => s.calls.of("calendars.overrides.set"))
+      .toEqual([
+        { groupId: TEST_GROUP.id, entryId: CARDIOLOGY.id, choice: { mode: "default" } },
+        { groupId: TEST_GROUP.id, entryId: CARDIOLOGY.id, choice: { mode: "extra", leads: [30] } },
+      ]);
   });
 
   test("says reminders are off when the member's are", async () => {

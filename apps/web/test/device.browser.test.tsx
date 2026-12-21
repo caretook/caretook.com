@@ -54,30 +54,28 @@ function Ticker() {
 }
 
 describe("the test device", () => {
-  test("fixtures reach a route's live query: a document's text, a symptom, a co-member's entry", async () => {
+  test("fixtures reach a route's live query: a document's text, a symptom, a co-member's entry; a local write updates the screen and queues an upload; rows synced down appear without a reload", async () => {
     const sam = fx.person({ name: "Sam Okafor", role: "caretaker" });
-    const { screen } = await open({
+    const note = fx.note({ text: "Walked to the mailbox" });
+    const device = await open({
       fixtures: [
         sam,
         fx.note({ text: "Slept through the night", createdBy: sam.id }),
         fx.symptom({ name: "Dizzy when standing", severity: 4 }),
       ],
     });
+    const { screen } = device;
     await expect.element(screen.getByText("Dizzy when standing")).toBeVisible();
     // A data- hook through getByCss, retried until it's there.
     await expect
       .element(getByCss('li[data-kind="note"]'))
       .toHaveTextContent("Slept through the night · by Sam Okafor");
-  });
-
-  test("a local write updates the screen and queues an upload; rows synced down appear without a reload", async () => {
-    const note = fx.note({ text: "Walked to the mailbox" });
-    const device = await open({ fixtures: [note] });
-    await expect.element(device.screen.getByText("Walked to the mailbox")).toBeVisible();
+    await device.sync(note);
+    await expect.element(screen.getByText("Walked to the mailbox")).toBeVisible();
     expect((await createEntry(device.db, TEST_GROUP.id, SORE_KNEE)).ok).toBe(true);
-    await expect.element(device.screen.getByText("Sore knee")).toBeVisible();
+    await expect.element(screen.getByText("Sore knee")).toBeVisible();
     await removeEntry(device.db, note.id);
-    await expect.element(device.screen.getByText("Walked to the mailbox")).not.toBeInTheDocument();
+    await expect.element(screen.getByText("Walked to the mailbox")).not.toBeInTheDocument();
     // A new symptom name joins the group's catalog in the same write.
     expect((await device.queued()).map((w) => [w.op, w.type])).toEqual([
       ["PUT", "symptom_type"],
@@ -86,7 +84,7 @@ describe("the test device", () => {
     ]);
 
     await device.sync(fx.note({ text: "Pharmacy called back" }));
-    await expect.element(device.screen.getByText("Pharmacy called back")).toBeVisible();
+    await expect.element(screen.getByText("Pharmacy called back")).toBeVisible();
   });
 
   test("the next device's database, opened ahead while this one runs, is a new and empty one", async () => {
@@ -224,7 +222,7 @@ describe("server-loaded routes", () => {
 });
 
 describe("settle", () => {
-  test("a stored write: missing from the screen straight after it, there once settled", async () => {
+  test("a stored write: missing from the screen straight after it, there once settled; after sync() and unsync(): the screen has caught up", async () => {
     const device = await open({ fixtures: [fx.note({ text: "Ate lunch" })] });
     await expect.element(device.screen.getByText("Ate lunch")).toBeVisible();
     await device.settle();
@@ -233,11 +231,8 @@ describe("settle", () => {
     expect(device.screen.getByText("Sore knee").query()).toBeNull();
     await device.settle();
     expect(device.screen.getByText("Sore knee").query()).not.toBeNull();
-  });
 
-  test("after sync() and unsync(): the screen has caught up", async () => {
     const note = fx.note({ text: "Pharmacy called back" });
-    const device = await open();
     await device.sync(note);
     expect(device.screen.getByText("Pharmacy called back").query()).toBeNull();
     await device.settle();

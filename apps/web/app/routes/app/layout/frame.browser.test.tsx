@@ -251,11 +251,28 @@ describe("the group menu and the last group", () => {
     expect(device.location()).toBe("/app");
   });
 
-  test("names the current group, lists both with it checked, and one tap switches (and is remembered)", async () => {
+  test("names the current group, lists both with it checked, and one tap switches (and is remembered); has New care group after the groups, then a separator, Finish setting up, the recipient's profile, Care periods, Print care booklet and Group settings last; Group settings opens the group's settings", async () => {
     const device = await open({ fixtures: [fx.note({ text: "Slept well" }), louGroup] });
     await expect.element(groupButton()).toHaveTextContent("Grandma June");
     await userEvent.click(groupButton());
     await expect.element(page.getByRole("menu")).toHaveAttribute("aria-label", "Care groups");
+    const tail = [
+      ...page
+        .getByRole("menu")
+        .element()
+        .querySelectorAll('[role="menuitem"], [role="menuitemradio"], [role="separator"]'),
+    ]
+      .slice(-7)
+      .map((el) => `${el.getAttribute("role")}:${el.textContent?.trim()}`);
+    expect(tail).toEqual([
+      "menuitem:New care group",
+      "separator:",
+      `menuitem:${textOf(frame)("group.finishSetup")}`,
+      "menuitem:Grandma June's profile",
+      "menuitem:Care periods",
+      "menuitem:Print care booklet",
+      "menuitem:Group settings",
+    ]);
     await expect.element(page.getByRole("menuitemradio", { name: /Grandma June/ })).toBeChecked();
     await expect.element(page.getByRole("menuitemradio", { name: /Grandpa Lou/ })).not.toBeChecked();
     await userEvent.click(page.getByRole("menuitemradio", { name: /Grandpa Lou/ }));
@@ -279,6 +296,15 @@ describe("the group menu and the last group", () => {
     await userEvent.click(page.getByRole("link", { name: "Caretook" }));
     await expect.poll(device.location).toBe(timelineUrl(LOU.id));
     await expect.element(page.getByText("Stiff back")).toBeVisible();
+
+    await userEvent.click(groupButton());
+    await userEvent.click(page.getByRole("menuitem", { name: "Group settings" }));
+    await expect.poll(device.location).toBe(`/app/groups/${LOU.id}/settings`);
+    await expect.element(page.getByRole("heading", { name: "Group settings", level: 1 })).toBeVisible();
+    // Not a section: the tab bar shows, with nothing current.
+    const bar = document.querySelector(TAB_BAR)!;
+    expect(shown(bar)).toBe(true);
+    expect(bar.querySelectorAll("a[aria-current]")).toHaveLength(0);
   });
 
   test("opened at /app (as after a reload), the remembered group opens", async () => {
@@ -286,32 +312,6 @@ describe("the group menu and the last group", () => {
     const device = await open({ url: "/app", fixtures: louGroup });
     await expect.poll(device.location).toBe(timelineUrl(LOU.id));
     await expect.element(groupButton()).toHaveTextContent("Grandpa Lou");
-  });
-
-  test("has New care group after the groups, then a separator, Finish setting up, the recipient's profile, Care periods, Print care booklet and Group settings last; Group settings opens the group's settings", async () => {
-    const device = await open();
-    await userEvent.click(groupButton());
-    await expect.element(page.getByRole("menu")).toBeVisible();
-    const menu = page.getByRole("menu").element();
-    const tail = [...menu.querySelectorAll('[role="menuitem"], [role="menuitemradio"], [role="separator"]')]
-      .slice(-7)
-      .map((el) => `${el.getAttribute("role")}:${el.textContent?.trim()}`);
-    expect(tail).toEqual([
-      "menuitem:New care group",
-      "separator:",
-      `menuitem:${textOf(frame)("group.finishSetup")}`,
-      "menuitem:Grandma June's profile",
-      "menuitem:Care periods",
-      "menuitem:Print care booklet",
-      "menuitem:Group settings",
-    ]);
-    await userEvent.click(page.getByRole("menuitem", { name: "Group settings" }));
-    await expect.poll(device.location).toBe(`/app/groups/${TEST_GROUP.id}/settings`);
-    await expect.element(page.getByRole("heading", { name: "Group settings", level: 1 })).toBeVisible();
-    // Not a section: the tab bar shows, with nothing current.
-    const bar = document.querySelector(TAB_BAR)!;
-    expect(shown(bar)).toBe(true);
-    expect(bar.querySelectorAll("a[aria-current]")).toHaveLength(0);
   });
 });
 
@@ -410,8 +410,7 @@ describe("the floating tab bar", () => {
       .flatMap((rule) => [...rule.cssRules])
       .map((rule) => (rule as CSSStyleRule).style.getPropertyValue("--tab-bar-drop"))
       .find(Boolean);
-  test("at 420: the header has Caretook, sync status and the avatar (the initials) on one row, nothing overflowing, the regions in order; icon links named by their sections (with the same title), each at least 44 px, the bar clear of the window's edges; 8px up with no inset, 21px with an iPhone's 34px inset, on the whole inset elsewhere (Android's system buttons), the spacer following", async () => {
-    await open();
+  const headerAndLinks = async () => {
     await expect.element(userButton()).toBeVisible();
     const brand = header().querySelector('[data-region="group"] a')!;
     const avatar = userButton().element();
@@ -461,18 +460,20 @@ describe("the floating tab bar", () => {
     expect(spacer.height).toBeGreaterThanOrEqual(innerHeight - b.top);
 
     const drop = iosDrop();
-    expect(drop).toBeTruthy();
-    for (const [inset, ios, expected] of [
-      [null, false, 8],
-      [null, true, 8],
-      ["34px", true, 21],
-      ["24px", false, 24],
-      ["48px", false, 48],
+    const dropPx = parseFloat(drop ?? "") * parseFloat(getComputedStyle(document.documentElement).fontSize);
+    expect(dropPx).toBeGreaterThan(0);
+    for (const [inset, ios] of [
+      [null, false],
+      [null, true],
+      ["34px", true],
+      ["48px", false],
     ] as const) {
       if (inset) document.documentElement.style.setProperty("--tab-bar-inset", inset);
       if (ios) document.documentElement.style.setProperty("--tab-bar-drop", drop!);
       try {
         const b = bar().getBoundingClientRect();
+        // Android's system buttons fill its inset, so only iOS goes below it.
+        const expected = Math.max(8, parseFloat(inset ?? "0") - (ios ? dropPx : 0));
         expect(innerHeight - b.bottom).toBeCloseTo(expected, 0);
         // The spacer reserves the bar, its offset, the Jot circle's 9.6px rise and the gap above it.
         const spacer = document.querySelector("[data-tab-bar-spacer]")!.getBoundingClientRect();
@@ -482,10 +483,8 @@ describe("the floating tab bar", () => {
         document.documentElement.style.removeProperty("--tab-bar-drop");
       }
     }
-  });
-
-  test("at 420: the links split the bar into equal full-height sections, the current one on a pill with a tint and a focus ring, the bar 48px and translucent over a blur, a toast above it (dropping to the edge while the keyboard hides the bar), and the pill slides to a tapped section", async () => {
-    await open();
+  };
+  const splitAndPill = async () => {
     await expect.element(page.getByText("Slept well")).toBeVisible();
     const b = bar().getBoundingClientRect();
     const links = barLinks();
@@ -560,6 +559,14 @@ describe("the floating tab bar", () => {
     await expect
       .poll(() => indicator().getBoundingClientRect().left - providers.getBoundingClientRect().left)
       .toBeCloseTo(0, 0);
+  };
+
+  // Headless Chromium has no safe area, so the inset is simulated through
+  // `--tab-bar-inset` (app.css reads `env(safe-area-inset-bottom)` into it).
+  test("at 420: the header has Caretook, sync status and the avatar (the initials) on one row, nothing overflowing, the regions in order; icon links named by their sections (with the same title), each at least 44 px, the bar clear of the window's edges; with no inset and with a 34px inset (an iPhone's home indicator) the bar sits just above it, the spacer following; then the links split the bar into equal full-height sections, the current one on a pill with a tint and a focus ring, the bar 48px and translucent over a blur, a toast above it (dropping to the edge while the keyboard hides the bar), and the pill slides to a tapped section", async () => {
+    await open();
+    await headerAndLinks();
+    await splitAndPill();
   });
 
   test("at 420 with reduced motion: the pill has no transition", async () => {

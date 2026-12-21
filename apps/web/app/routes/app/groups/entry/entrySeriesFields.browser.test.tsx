@@ -111,13 +111,6 @@ describe("an Easy helper", () => {
   });
 });
 
-test("a writer's series visit keeps the fields, and asks the scope", async () => {
-  await open(VISIT.id, "caretaker");
-  expect(fields()).toEqual(ALL);
-  await typeIn(TITLE, " again{Enter}");
-  await found(SCOPE);
-});
-
 describe("changed while the page is open", () => {
   test("their event joins a series mid-title: text now, nothing written, and the page says so", async () => {
     const device = await open(SINGLE.id);
@@ -134,7 +127,7 @@ describe("changed while the page is open", () => {
     await expect.poll(LOST).toBeNull();
   });
 
-  test("mid-place and with the time open, neither is written either", async () => {
+  test("mid-place and with the time open, neither is written either; typing in the notes as the event joins a series keeps the cursor there", async () => {
     const device = await open(SINGLE.id);
     await typeIn(PLACE, "0");
     await device.sync(repeats(SINGLE));
@@ -160,10 +153,11 @@ describe("changed while the page is open", () => {
     expect(fields()).toEqual(NONE);
     await found(LOST);
     expect(await device.queued()).toEqual([]);
-  });
 
-  test("typing in the notes as the event joins a series keeps the cursor there", async () => {
-    const device = await open(SINGLE.id);
+    // Detached again, then the notes: typing there as the event joins a series keeps the cursor there.
+    await device.sync({ ...detached, row: { ...detached.row, series_detached: 1 } });
+    await device.settle();
+    expect(fields()).toEqual(ALL);
     await userEvent.click(await found(EDITOR));
     await device.sync(repeats(SINGLE));
     await device.settle();
@@ -172,8 +166,9 @@ describe("changed while the page is open", () => {
     expect(document.activeElement === EDITOR()).toBe(true);
   });
 
-  test("a caretaker asked the scope becomes an Easy helper: the question and the change go, and the page says so", async () => {
+  test("a writer's series visit keeps the fields, and asks the scope; a caretaker asked the scope becomes an Easy helper: the question and the change go, and the page says so; deleted elsewhere, a page says only that", async () => {
     const device = await open(VISIT.id, "caretaker");
+    expect(fields()).toEqual(ALL);
     await typeIn(TITLE, " again{Enter}");
     await found(SCOPE);
     await device.sync(me("easy_helper"));
@@ -190,10 +185,7 @@ describe("changed while the page is open", () => {
     expect(TITLE()?.value).toBe("Dialysis");
     expect(SCOPE()).toBeNull();
     expect(LOST()).toBeNull();
-  });
 
-  test("deleted elsewhere, a page says only that", async () => {
-    const device = await open(VISIT.id, "caretaker");
     await device.unsync([VISIT]);
     await device.settle();
     expect(LOST()).toBeNull();

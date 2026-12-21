@@ -79,9 +79,14 @@ const notFound = () => page.getByRole("heading", { level: 1, name: "Not found" }
 const mainText = () => document.querySelector<HTMLElement>("main")?.innerText ?? "";
 
 describe("the page", () => {
-  test("a practice: its Primary star, type and specialty, every contact action (each number with its label, the address in maps, the website), and its notes, writable", async () => {
-    await open(providerUrl(WESTSIDE.id), { role: "caretaker" });
+  test("a practice: its Primary star, type and specialty, every contact action (each number with its label, the address in maps, the website), and its notes, writable; others writing (synced from their devices) show as avatars, never yourself; Edit opens the directory's sheet, filled in; Cancel goes back to the page", async () => {
+    const device = await open(providerUrl(WESTSIDE.id), { role: "caretaker" });
+    const avatars = () =>
+      [...document.querySelectorAll<HTMLElement>('main header [data-region="editors"] [data-person]')].map(
+        (el) => el.dataset.person,
+      );
     await waitUntil(() => !!NOTES()?.textContent?.includes("level 2"), "the notes");
+    expect(avatars()).toEqual([]);
     expect(pageHeader()).toMatchObject({
       h1: "Westside Family Medicine",
       badges: [],
@@ -122,6 +127,35 @@ describe("the page", () => {
     expect(
       document.querySelector("main header [data-quick-tag-add], main header [data-tag-remove]"),
     ).toBeNull();
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(menuItems).toEqual([]);
+
+    await device.sync(
+      fx.document({
+        ownerId: WESTSIDE.id,
+        subject: "provider",
+        text: "Park on level 2 of the garage; ask for Rosa at the front desk.",
+        editors: JSON.stringify({ [SAM.id]: at(), [TEST_USER.id]: at() }),
+      }),
+    );
+    await expect.poll(avatars).toEqual([SAM.id]);
+    await openActions();
+    await userEvent.click(page.getByRole("menuitem", { name: "Edit" }));
+    await waitUntil(() => !!FORM(), "the edit sheet");
+    expect(device.location()).toBe(`${providerUrl(WESTSIDE.id)}/edit`);
+    await expect
+      .poll(() => FORM()?.querySelector<HTMLInputElement>('[name="name"]')?.value)
+      .toBe("Westside Family Medicine");
+    await userEvent.click(await found(() => formButton("Cancel")));
+    await expect.poll(() => !SHEET() && device.location()).toBe(providerUrl(WESTSIDE.id));
+    await expect
+      .element(page.getByRole("heading", { level: 1, name: "Westside Family Medicine" }))
+      .toBeVisible();
+    // Cancel went back: the page before it is the start.
+    // The navigation's promise settles once it's done (at once when there's nothing to go back to).
+    await back();
+    await device.settle();
+    expect(device.location()).toBe(providerUrl(WESTSIDE.id));
   });
 
   test('a clinician: both numbers and the email, her practice as a link that opens its page; with no links shows an empty line and no rows; whose practice is deleted (and scrubbed) elsewhere it reads "Removed provider", greyed, not a link', async () => {
@@ -159,7 +193,6 @@ describe("the page", () => {
     await device.sync(
       fx.provider({ id: WESTSIDE.id, type: "practice", name: "", specialty: null, deletedAt: at() }),
     );
-    await device.settle();
     await waitUntil(
       () => !document.querySelector<HTMLElement>("main header a[data-practice]"),
       "the practice unlinked",
@@ -170,43 +203,6 @@ describe("the page", () => {
     expect(
       pageHeader().details?.startsWith(`Clinician · Internal medicine · ${shellText.text.removedProvider}`),
     ).toBe(true);
-  });
-
-  test("others writing (synced from their devices) show as avatars, never yourself; Edit opens the directory's sheet, filled in; Cancel goes back to the page", async () => {
-    const device = await open(providerUrl(WESTSIDE.id));
-    const avatars = () =>
-      [...document.querySelectorAll<HTMLElement>('main header [data-region="editors"] [data-person]')].map(
-        (el) => el.dataset.person,
-      );
-    await waitUntil(() => !!NOTES()?.textContent?.includes("level 2"));
-    expect(avatars()).toEqual([]);
-    await device.sync(
-      fx.document({
-        ownerId: WESTSIDE.id,
-        subject: "provider",
-        text: "Park on level 2 of the garage; ask for Rosa at the front desk.",
-        editors: JSON.stringify({ [SAM.id]: at(), [TEST_USER.id]: at() }),
-      }),
-    );
-    await device.settle();
-    expect(avatars()).toEqual([SAM.id]);
-    await openActions();
-    await userEvent.click(page.getByRole("menuitem", { name: "Edit" }));
-    await waitUntil(() => !!FORM(), "the edit sheet");
-    expect(device.location()).toBe(`${providerUrl(WESTSIDE.id)}/edit`);
-    await expect
-      .poll(() => FORM()?.querySelector<HTMLInputElement>('[name="name"]')?.value)
-      .toBe("Westside Family Medicine");
-    await userEvent.click(await found(() => formButton("Cancel")));
-    await expect.poll(() => !SHEET() && device.location()).toBe(providerUrl(WESTSIDE.id));
-    await expect
-      .element(page.getByRole("heading", { level: 1, name: "Westside Family Medicine" }))
-      .toBeVisible();
-    // Cancel went back: the page before it is the start.
-    // The navigation's promise settles once it's done (at once when there's nothing to go back to).
-    await back();
-    await device.settle();
-    expect(device.location()).toBe(providerUrl(WESTSIDE.id));
   });
 
   test("the linked entries, newest first; a tap opens the entry", async () => {
@@ -353,12 +349,9 @@ describe("Copy to another group", () => {
     await userEvent.click(await found(() => dialogButton("Copy")));
     await expect.poll(STATUS).toBe(copiedTo("Lou Lindqvist"));
     await expect.poll(DIALOG).toBeNull();
-    await device.settle();
-    expect(await secondNames(device.db)).toEqual([
-      "Dr. Elena Alvarez",
-      "Dr. Grace Lindqvist",
-      "Westside Family Medicine",
-    ]);
+    await expect
+      .poll(() => secondNames(device.db))
+      .toEqual(["Dr. Elena Alvarez", "Dr. Grace Lindqvist", "Westside Family Medicine"]);
   });
 
   test("a provider already in the other group says so and copies nothing", async () => {

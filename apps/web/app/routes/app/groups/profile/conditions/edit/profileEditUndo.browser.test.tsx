@@ -214,8 +214,18 @@ describe("a tag's rename and color", () => {
     await waitUntil(() => !document.querySelector("[data-tag-editor]"), "the editor to close");
   };
 
-  test("Saved: <name> with Undo, which puts the old name back; a rename's Undo fails when another tag took the old name since", async () => {
+  test("a color change's Undo puts the old color back; picks while the toast is up are one action; Saved: <name> with Undo, which puts the old name back; a rename's Undo fails when another tag took the old name since", async () => {
     const device = await open();
+    await userEvent.click(await rowButton("data-tag-recolor"));
+    await userEvent.click(page.getByTitle(tagText.text.settings.color.sky, { exact: true }));
+    await expect.poll(() => stored(device)).toEqual({ name: "Urgent", color: "sky" });
+    await userEvent.click(page.getByTitle(tagText.text.settings.color.violet, { exact: true }));
+    await expect.poll(() => stored(device)).toEqual({ name: "Urgent", color: "violet" });
+    await expect.element(undo(savedAs("Urgent"))).toBeVisible();
+    expect(labels()).toEqual([savedAs("Urgent")]);
+    await userEvent.click(undo(savedAs("Urgent")));
+    await expect.poll(() => stored(device)).toEqual({ name: "Urgent", color: "coral" });
+
     await rename("Urgent", "Pressing");
     await expect.element(undo(savedAs("Pressing"))).toBeVisible();
     expect(await stored(device)).toEqual({ name: "Pressing", color: "coral" });
@@ -228,18 +238,5 @@ describe("a tag's rename and color", () => {
     await userEvent.click(undo(savedAs("Pressing")));
     await expect.element(toast(frame.text.undoFailed)).toBeVisible();
     expect(await stored(device)).toEqual({ name: "Pressing", color: "coral" });
-  });
-
-  test("a color change's Undo puts the old color back; picks while the toast is up are one action", async () => {
-    const device = await open();
-    await userEvent.click(await rowButton("data-tag-recolor"));
-    await userEvent.click(page.getByTitle(tagText.text.settings.color.sky, { exact: true }));
-    await expect.poll(() => stored(device)).toEqual({ name: "Urgent", color: "sky" });
-    await userEvent.click(page.getByTitle(tagText.text.settings.color.violet, { exact: true }));
-    await expect.poll(() => stored(device)).toEqual({ name: "Urgent", color: "violet" });
-    await expect.element(undo(savedAs("Urgent"))).toBeVisible();
-    expect(labels()).toEqual([savedAs("Urgent")]);
-    await userEvent.click(undo(savedAs("Urgent")));
-    await expect.poll(() => stored(device)).toEqual({ name: "Urgent", color: "coral" });
   });
 });

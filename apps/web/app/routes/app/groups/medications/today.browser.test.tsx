@@ -137,8 +137,21 @@ afterEach(() => {
 });
 
 describe("times of their own", () => {
-  test("both slots due; one tap on Given logs the slot now with the medication's dose, queued; Skipped… asks for a note, then marks the slot skipped with it", async () => {
-    const device = await open([DONEPEZIL]);
+  test("both slots due; one tap on Given logs the slot now with the medication's dose, queued; Skipped… asks for a note, then marks the slot skipped with it; a log the device refuses shows its error on the row, and no toast", async () => {
+    // A dose longer than a dose may be (made elsewhere): its Given can't be written.
+    const LONG = fx.medication({
+      name: "Donepezil",
+      dose: "1 tablet ".repeat(20),
+      schedule: { type: "scheduled", slots: [{ time: T1 }] },
+    });
+    const device = await open([DONEPEZIL, LONG]);
+    await userEvent.click(await found(() => slot(LONG.id, T1)?.querySelector("[data-give]")));
+    await expect
+      .poll(() => slot(LONG.id, T1)?.querySelector('[role="alert"]')?.textContent ?? "")
+      .not.toBe("");
+    expect(slotState(LONG.id, T1)).toBe("due");
+    expect(await doses(device)).toHaveLength(0);
+    expect(TOAST()).toBeNull();
     expect(slotState(DONEPEZIL.id, T1)).toBe("due");
     expect(slotState(DONEPEZIL.id, T2)).toBe("due");
     // Its state pill sits at the card's bottom right, under its Give (B-2501).
@@ -182,23 +195,6 @@ describe("times of their own", () => {
     await expect.element(undoToast("Donepezil marked skipped")).toBeVisible();
   });
 
-  test("a log the device refuses shows its error on the row, and no toast", async () => {
-    // A dose longer than a dose may be (made elsewhere): its Given can't be written.
-    const LONG = fx.medication({
-      name: "Donepezil",
-      dose: "1 tablet ".repeat(20),
-      schedule: { type: "scheduled", slots: [{ time: T1 }] },
-    });
-    const device = await open([LONG]);
-    await userEvent.click(await found(() => slot(LONG.id, T1)?.querySelector("[data-give]")));
-    await expect
-      .poll(() => slot(LONG.id, T1)?.querySelector('[role="alert"]')?.textContent ?? "")
-      .not.toBe("");
-    expect(slotState(LONG.id, T1)).toBe("due");
-    expect(await doses(device)).toHaveLength(0);
-    expect(TOAST()).toBeNull();
-  });
-
   test("with the recipient in another zone, her slots are read in her zone, and Today says whose times they are", async () => {
     // Noon in Chicago, a zone apart from either test zone: a slot at 11:57 her time is due now.
     fixClock(new Date("2027-06-09T17:00:00Z"));
@@ -214,14 +210,6 @@ describe("times of their own", () => {
     const chicago = scheduleZoneNote("America/Chicago", deviceZone()) ?? "";
     expect(chicago).toBeTruthy();
     await expect.poll(() => TODAY()?.textContent).toContain(chicago);
-  });
-
-  test("a viewer sees Today and each slot's state, with no logging controls", async () => {
-    await open([DONEPEZIL, ONDANSETRON, ROUNDS, XA], "viewer");
-    expect(slotState(DONEPEZIL.id, T1)).toBe("due");
-    await expect.poll(() => TODAY()?.querySelector("[data-as-needed]")).toBeTruthy();
-    // A pass's expand isn't a logging control.
-    await expect.poll(() => TODAY()?.querySelectorAll("button:not([data-pass-expand])")).toHaveLength(0);
   });
 });
 
@@ -391,6 +379,23 @@ describe("an as-needed Med time", () => {
     expect(await doses(device)).toHaveLength(3);
   });
 
+  test("a viewer sees Today and each slot's state, the group and its rows, and each pass's state, with no logging controls, Given all, Given, Log or ⋯", async () => {
+    await open([DONEPEZIL, ...kitWorld, ROUNDS, ROUND_2, XA, YB, ZC, WD], "viewer");
+    expect(slotState(DONEPEZIL.id, T1)).toBe("due");
+    await expect.poll(group).toBeTruthy();
+    expect(rowIn(group(), KIT_A.id)).toBeTruthy();
+    await expect.poll(() => TODAY()?.querySelector("[data-as-needed]")).toBeTruthy();
+    expect(cardState(ROUND_2.id)).toBe("due");
+    for (const id of [ROUNDS.id, ROUND_2.id])
+      expect(
+        card(id)?.querySelectorAll("[data-given-all], [data-give], [aria-label^='More for']"),
+      ).toHaveLength(0);
+    expect(document.querySelector<HTMLElement>("[data-pass-undo]")).toBeNull();
+    expect(TODAY()?.querySelectorAll("[data-given-all], [data-log-as-needed]")).toHaveLength(0);
+    // A pass's expand isn't a logging control.
+    await expect.poll(() => TODAY()?.querySelectorAll("button:not([data-pass-expand])")).toHaveLength(0);
+  });
+
   test.each(["en", "es"] as const)(
     "Given all twice in one minute says the round was already given, in the reader's language (%s, B-1459)",
     async (language) => {
@@ -419,25 +424,18 @@ describe("an as-needed Med time", () => {
       expect(await doses(device)).toHaveLength(1);
     },
   );
-
-  test("a viewer sees the group and its rows, with no Given all or Log", async () => {
-    await open(kitWorld, "viewer");
-    await expect.poll(group).toBeTruthy();
-    expect(rowIn(group(), KIT_A.id)).toBeTruthy();
-    expect(TODAY()?.querySelectorAll("[data-given-all], [data-log-as-needed]")).toHaveLength(0);
-  });
 });
 
 describe("passes", () => {
   const passWorld = [ROUNDS, ROUND_2, XA, YB, ZC, WD];
 
-  test("a pass's expander shows and hides its medications, and says which it is; Today groups by pass: its name, Due and Given all for writers; a slot in it shows the pass's amount; a pass and a medication at a time of its own at the same time share one time header (B-2494)", async () => {
+  test("a pass's expander shows and hides its medications, and says which it is; Today groups by pass: its name, Due and Given all for writers; a slot in it shows the pass's amount; a pass and a medication at a time of its own at the same time share one time header (B-2494); Given all logs every open medication in one round with each slot's amount, offers Undo; Undo removes exactly those doses; Refused… in a pass, and a dose from another device with who logged it; Given all then logs only what's open, in the same round", async () => {
     const OWN = fx.medication({
       name: "Vb",
       dose: "1 tablet",
       schedule: { type: "scheduled", slots: [{ time: R1 }] },
     });
-    await open([...passWorld, OWN]);
+    const device = await open([...passWorld, OWN]);
     const button = await found(() => card(ROUNDS.id)?.querySelector<HTMLElement>("[data-pass-expand]"));
     const row = () => slot(XA.id, R1, card(ROUNDS.id));
     const shown = () => row()?.checkVisibility({ visibilityProperty: true });
@@ -483,10 +481,7 @@ describe("passes", () => {
     expect(blocks[0]?.contains(slot(OWN.id, R1))).toBe(true);
     // Every pass sits under its time's header too.
     expect(card(ROUND_2.id)?.closest<HTMLElement>("[data-slot-time]")?.dataset.slotTime).toBe(clockAt(-4));
-  });
 
-  test("Given all logs every open medication in one round with each slot's amount, offers Undo; Undo removes exactly those doses", async () => {
-    const device = await open(passWorld);
     await userEvent.click(await found(() => card(ROUNDS.id)?.querySelector("[data-given-all]")));
     await expect.poll(() => cardState(ROUNDS.id)).toBe("done");
     await expect.element(undoToast("Rounds logged")).toBeVisible();
@@ -511,10 +506,8 @@ describe("passes", () => {
       "SELECT count(*) AS n FROM timeline_entry WHERE kind = 'dose' AND deleted_at IS NOT NULL",
     );
     expect(all[0]?.n).toBe(3);
-  });
 
-  test("Refused… in a pass, and a dose from another device with who logged it; Given all then logs only what's open, in the same round", async () => {
-    const device = await open(passWorld);
+    const writtenBefore = (await device.queued()).filter((w) => w.type === "timeline_entry").length;
     await expand(ROUNDS.id);
     await mark(slot(YB.id, R1)!, "Refused…", "Spat it out");
     await expect.poll(() => slotState(YB.id, R1)).toBe("refused");
@@ -563,7 +556,7 @@ describe("passes", () => {
     expect(new Set(after.map((d) => d.passLogId)).size).toBe(1);
     // Only Zc's is this device's new write (Sam's came by sync).
     const queued = (await device.queued()).filter((w) => w.type === "timeline_entry");
-    expect(queued).toHaveLength(2);
+    expect(queued).toHaveLength(writtenBefore + 2);
   });
 
   test("Given all, Undo, then Given on one slot shows that slot given once; two single Given taps in one pass share one round; a pass slot's Given logs the dose with its pass and amount; once the pass moves, that dose still answers its slot", async () => {
@@ -708,16 +701,6 @@ describe("passes", () => {
       .toEqual([line("Morning", "08:00"), line("Evening", "20:00")]);
     expect(TODAY()?.querySelectorAll("[data-slot], [data-pass], [data-missed]")).toHaveLength(0);
   });
-
-  test("a viewer sees each pass's state, with no Given all, Given or ⋯", async () => {
-    await open(passWorld, "viewer");
-    expect(cardState(ROUND_2.id)).toBe("due");
-    for (const id of [ROUNDS.id, ROUND_2.id])
-      expect(
-        card(id)?.querySelectorAll("[data-given-all], [data-give], [aria-label^='More for']"),
-      ).toHaveLength(0);
-    expect(document.querySelector<HTMLElement>("[data-pass-undo]")).toBeNull();
-  });
 });
 
 describe("every few hours", () => {
@@ -742,7 +725,7 @@ describe("every few hours", () => {
       state: row.querySelector<HTMLElement>("[data-slot-state]")?.dataset.slotState,
     }));
 
-  test("shows the dose due now and only its next one, not the day laid out ahead; one added an hour ago that starts in two days has no dose today, its started entry dated at the add", async () => {
+  test("shows the dose due now and only its next one, not the day laid out ahead; one added an hour ago that starts in two days has no dose today, its started entry dated at the add; Given logs the due one; the next comes due an interval after it was given", async () => {
     const added = clockMoment(-60);
     const later = fx.medication({
       name: "Later",
@@ -754,7 +737,7 @@ describe("every few hours", () => {
       schedule: { type: "interval", everyMinutes: 240, from: "due", startsAt: added },
     });
     const start = fx.medicationChange({ medicationId: later.id, occurredAt: added });
-    await open([MORPHINE, later, start]);
+    const device = await open([MORPHINE, later, start, LORAZEPAM]);
     await expect
       .poll(() => slotTimes(MORPHINE.id))
       .toEqual([
@@ -762,10 +745,8 @@ describe("every few hours", () => {
         { time: clockAt(4 * 60 - 5), state: "upcoming" },
       ]);
     expect(slotTimes(later.id)).toEqual([]);
-  });
 
-  test("Given logs the due one; the next comes due an interval after it was given", async () => {
-    const device = await open([LORAZEPAM]);
+    // Given logs the due one; the next comes due an interval after it was given.
     await expect.poll(() => slotTimes(LORAZEPAM.id)).toEqual([{ time: clockAt(-5), state: "due" }]);
     await userEvent.click(await found(() => slot(LORAZEPAM.id, clockAt(-5))?.querySelector("[data-give]")));
     await expect.poll(() => slotState(LORAZEPAM.id, clockAt(-5))).toBe("given");

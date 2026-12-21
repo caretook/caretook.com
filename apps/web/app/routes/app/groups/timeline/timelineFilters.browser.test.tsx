@@ -148,7 +148,6 @@ describe("the kind icon", () => {
     await userEvent.keyboard("{Enter}");
     await expect.poll(() => device.location()).toBe(`${TIMELINE_URL}?kind=note`);
     await expect.poll(rowKinds).toBe("Note: ");
-    await device.settle();
 
     const li = await found(() => rowOf("Note"));
     const author = authorOf(li).dataset.author;
@@ -297,17 +296,61 @@ describe("the Filter button and its sheet", () => {
     expect(rows().length).toBe(3);
   });
 
-  test("a When preset and a care period narrow without a search", async () => {
+  test("two tags show the entries carrying either; Logged by lists the members; Involved the members and the group's typed names, and a typed name shows its entries; a When preset and a care period narrow without a search", async () => {
+    const urgent = tag("Urgent");
+    const knee = tag("Knee");
+    const robin = entryMember(PRIMARY_VISIT.id, "going", { name: "Robin Lowe" });
     const days = (d: number) => hoursAgo(24 * d);
     const tenDays = fx.note({ occurredAt: days(10), text: "Ten days back" });
     const fortyDays = fx.note({ occurredAt: days(40), text: "Forty days back" });
     const rehab = fx.period({ type: "rehab", startedAt: days(45) });
     const home = fx.period({ type: "home", startedAt: days(35) });
-    const device = await openTimeline({ fixtures: [world(10), tenDays, fortyDays, rehab, home] });
+    const device = await openTimeline({
+      fixtures: [
+        world(10),
+        urgent,
+        knee,
+        recordTag(urgent.id, LONG_NOTE.id),
+        recordTag(knee.id, SAM_SYMPTOM.id),
+        robin,
+        tenDays,
+        fortyDays,
+        rehab,
+        home,
+      ],
+    });
     await waitUntil(() => rows().length > 0);
     await openFilters();
-    await unfold("when");
+    await unfold("tag");
+    await userEvent.click(await found(() => sheetChip("Tag", "Knee")));
+    await expect.poll(() => rows().length).toBe(1);
+    await userEvent.click(await found(() => sheetChip("Tag", "Urgent")));
+    await expect.poll(() => device.location()).toBe(`${TIMELINE_URL}?tag=${knee.id}&tag=${urgent.id}`);
+    await expect.poll(() => rows().length).toBe(2);
+    expect(rowWith("Dizzy when standing")).toBeDefined();
+    await userEvent.click(await found(clearAllButton));
+    await expect.poll(() => device.location()).toBe(TIMELINE_URL);
 
+    await unfold("author");
+    await expect.poll(() => labels("Logged by")).toEqual(expect.arrayContaining([SAM_NAME, TEST_USER.name]));
+    await unfold("with");
+    await expect
+      .poll(() => labels("Involved"))
+      .toEqual(expect.arrayContaining([SAM_NAME, TEST_USER.name, "Robin Lowe"]));
+
+    // A typed name rides in the URL folded, as it matches.
+    await userEvent.click(await found(() => sheetChip("Involved", "Robin Lowe")));
+    await expect.poll(() => device.location()).toBe(`${TIMELINE_URL}?with=robin+lowe`);
+    await expect.poll(() => rows().length).toBe(1);
+    expect(rows()[0]?.textContent).toContain(PRIMARY_VISIT.row.title as string);
+
+    await userEvent.click(await found(() => sheetChip("Logged by", SAM_NAME)));
+    await expect.poll(() => device.location()).toBe(`${TIMELINE_URL}?author=${SAM.id}&with=robin+lowe`);
+    expect(rows().length).toBe(1);
+    await userEvent.click(await found(clearAllButton));
+    await expect.poll(() => device.location()).toBe(TIMELINE_URL);
+
+    await unfold("when");
     await userEvent.click(await found(() => sheetChip("When", "Last 7 days")));
     await expect.poll(() => device.location()).toBe(`${TIMELINE_URL}?when=7d`);
     await expect.poll(() => !!rowWith("Ten days back")).toBe(false);
@@ -325,52 +368,6 @@ describe("the Filter button and its sheet", () => {
     await expect
       .poll(() => rows().map((li) => !!li.textContent?.includes("Forty days back")))
       .toEqual([true]);
-  });
-
-  test("Logged by lists the members; Involved the members and the group's typed names, and a typed name shows its entries", async () => {
-    const robin = entryMember(PRIMARY_VISIT.id, "going", { name: "Robin Lowe" });
-    const device = await openTimeline({ fixtures: [world(10), robin] });
-    await waitUntil(() => rows().length > 0);
-    await openFilters();
-    await unfold("author");
-    await expect.poll(() => labels("Logged by")).toEqual(expect.arrayContaining([SAM_NAME, TEST_USER.name]));
-    await unfold("with");
-    await expect
-      .poll(() => labels("Involved"))
-      .toEqual(expect.arrayContaining([SAM_NAME, TEST_USER.name, "Robin Lowe"]));
-
-    // A typed name rides in the URL folded, as it matches.
-    await userEvent.click(await found(() => sheetChip("Involved", "Robin Lowe")));
-    await expect.poll(() => device.location()).toBe(`${TIMELINE_URL}?with=robin+lowe`);
-    await expect.poll(() => rows().length).toBe(1);
-    expect(rows()[0]?.textContent).toContain(PRIMARY_VISIT.row.title as string);
-
-    await userEvent.click(await found(() => sheetChip("Logged by", SAM_NAME)));
-    await expect.poll(() => device.location()).toBe(`${TIMELINE_URL}?author=${SAM.id}&with=robin+lowe`);
-    expect(rows().length).toBe(1);
-  });
-
-  test("two tags show the entries carrying either", async () => {
-    const urgent = tag("Urgent");
-    const knee = tag("Knee");
-    const device = await openTimeline({
-      fixtures: [
-        world(10),
-        urgent,
-        knee,
-        recordTag(urgent.id, LONG_NOTE.id),
-        recordTag(knee.id, SAM_SYMPTOM.id),
-      ],
-    });
-    await waitUntil(() => rows().length > 0);
-    await openFilters();
-    await unfold("tag");
-    await userEvent.click(await found(() => sheetChip("Tag", "Knee")));
-    await expect.poll(() => rows().length).toBe(1);
-    await userEvent.click(await found(() => sheetChip("Tag", "Urgent")));
-    await expect.poll(() => device.location()).toBe(`${TIMELINE_URL}?tag=${knee.id}&tag=${urgent.id}`);
-    await expect.poll(() => rows().length).toBe(2);
-    expect(rowWith("Dizzy when standing")).toBeDefined();
   });
 
   test("an old ?kind=symptom&symptom=… link opens with those chips on; the footer's count is the rows the timeline lists, before and after a change", async () => {

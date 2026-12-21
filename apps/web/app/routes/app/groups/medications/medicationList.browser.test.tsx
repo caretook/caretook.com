@@ -300,14 +300,6 @@ describe("the list", () => {
     await expect.poll(() => listNames(CURRENT)).toEqual(["Acetaminophen 500 mg"]);
     expect(chips()).toEqual(["Current", "Over the counter"]);
   });
-
-  test("a viewer sees the list with no Add medication; the header is just its title, as a writer's is", async () => {
-    await open({ role: "viewer" });
-    await expect.poll(() => listNames(CURRENT)).toEqual(SEEDED_CURRENT);
-    expect(pageHeader()).toMatchObject({ namesRecipient: false, viewerNote: false });
-    expect(pageHeader().h1).toBeTruthy();
-    expect(document.querySelector<HTMLElement>("main [data-add-medication]")).toBeNull();
-  });
 });
 
 describe("Log on a scheduled medication", () => {
@@ -318,8 +310,11 @@ describe("Log on a scheduled medication", () => {
   const lisinoprilDoses = async (device: { query: <T>(sql: string) => Promise<T[]> }) =>
     (await device.query<{ medicationId: string }>(DOSES_SQL)).filter((d) => d.medicationId === LISINOPRIL.id);
 
-  test("opens the Dose sheet on it over the list (search kept); Cancel and Escape close back onto the list", async () => {
-    const device = await open({ url: `${LIST}?q=lis` });
+  test("opened from a bookmark, it closes onto the list, search kept; the Dose sheet opens on it over the list (search kept); Cancel and Escape close back onto the list", async () => {
+    const device = await open({ url: appUrls.medicationListDose(GROUP, LISINOPRIL.id, "?q=lis") });
+    await expect.element(SHEET()).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(() => !SHEET_OPEN() && device.location()).toBe(`${LIST}?q=lis`);
     for (const close of [
       () => userEvent.click(SHEET().getByRole("button", { name: "Cancel" })),
       () => userEvent.keyboard("{Escape}"),
@@ -346,17 +341,14 @@ describe("Log on a scheduled medication", () => {
     await expect.poll(() => listNames(CURRENT)).toEqual(SEEDED_CURRENT);
   });
 
-  test("opened from a bookmark, it closes onto the list, search kept", async () => {
-    const device = await open({ url: appUrls.medicationListDose(GROUP, LISINOPRIL.id, "?q=lis") });
-    await expect.element(SHEET()).toBeVisible();
-    await userEvent.keyboard("{Escape}");
-    await expect.poll(() => !SHEET_OPEN() && device.location()).toBe(`${LIST}?q=lis`);
-  });
-
-  test("a viewer opening it gets the list", async () => {
+  test("a viewer opening it gets the list, with no Add medication and a header that is just its title, as a writer's is", async () => {
     const device = await open({ role: "viewer", url: appUrls.medicationListDose(GROUP, LISINOPRIL.id) });
     await expect.poll(() => device.location()).toBe(LIST);
     expect(SHEET_OPEN()).toBe(false);
+    await expect.poll(() => listNames(CURRENT)).toEqual(SEEDED_CURRENT);
+    expect(pageHeader()).toMatchObject({ namesRecipient: false, viewerNote: false });
+    expect(pageHeader().h1).toBeTruthy();
+    expect(document.querySelector<HTMLElement>("main [data-add-medication]")).toBeNull();
   });
 });
 

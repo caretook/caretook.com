@@ -203,8 +203,16 @@ describe("the scope dialog in Upcoming", () => {
 
   // Delete, only this visit and this and later: "Undo of a This and later delete"'s first and last tests.
 
-  test("Cancel, only this visit: the reason, then that visit cancelled and detached", async () => {
+  test("the repeat mark sits beside the time, on its one line; Cancel, only this visit: the reason, then that visit cancelled and detached; Cancel, this and later: this visit cancelled, later ones gone, the series ended", async () => {
     const device = await openPlanner({ extra: SERIES });
+    const when = (await found(() => itemEl(MON_23.id))).querySelector("[data-when]")?.getBoundingClientRect();
+    const mark = itemEl(MON_23.id)
+      ?.querySelector("[data-when-line] [data-repeat-mark]")
+      ?.getBoundingClientRect();
+    expect(mark?.left).toBeGreaterThanOrEqual(when?.right ?? Infinity);
+    expect(mark?.top).toBeLessThan(when?.bottom ?? 0);
+    expect(mark?.bottom).toBeGreaterThan(when?.top ?? Infinity);
+
     await rowMenu(FRI_20.id);
     await pick("Cancel event", "Only this visit");
     await confirmReason("Clinic closed");
@@ -217,14 +225,10 @@ describe("the scope dialog in Upcoming", () => {
         series_id: DIALYSIS.id,
       });
     expect((await entry(device, MON_23.id)).cancelled_at).toBeNull();
-  });
 
-  test("Cancel, this and later: this visit cancelled, later ones gone, the series ended", async () => {
-    const device = await openPlanner({ extra: SERIES });
     await rowMenu(WED_25.id);
     await pick("Cancel event", "This and later visits");
     await confirmReason("PT finished");
-    await device.settle();
     await expect
       .poll(async () => (await ruleOf(device, DIALYSIS.id)).rule)
       .toBe("FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,WE,FR;UNTIL=20261124");
@@ -301,18 +305,6 @@ describe("the scope dialog in Upcoming", () => {
       .poll(() => itemEl(MON_23.id)?.querySelector("[data-when]")?.textContent ?? "")
       // In the viewer's zone: 7:00 AM here, 10:00 AM in New York.
       .toMatch(new RegExp(`^${deviceTime("2026-11-23T15:00:00Z")}`));
-  });
-});
-
-describe("the card's time line", () => {
-  test("the repeat mark sits beside the time, on its one line", async () => {
-    await openPlanner({ extra: SERIES });
-    const row = await found(() => itemEl(MON_23.id));
-    const time = row.querySelector("[data-when]")?.getBoundingClientRect();
-    const mark = row.querySelector("[data-when-line] [data-repeat-mark]")?.getBoundingClientRect();
-    expect(mark?.left).toBeGreaterThanOrEqual(time?.right ?? Infinity);
-    expect(mark?.top).toBeLessThan(time?.bottom ?? 0);
-    expect(mark?.bottom).toBeGreaterThan(time?.top ?? Infinity);
   });
 });
 
