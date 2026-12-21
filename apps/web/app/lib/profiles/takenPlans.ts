@@ -1,7 +1,5 @@
 import type { InsurancePlan } from "@caretook/data/schema";
 
-import { insurancePlansZSchema } from "@caretook/data/schema";
-
 // The insurance plans the server took while this device's copy still shows an
 // older list (insuranceSheet.ts's `latestPlans`), per user and group. Kept in
 // sessionStorage as well as in memory, so a reload while the sync is still
@@ -25,6 +23,9 @@ const storageKey = (userId: string, groupId: string) => `${PREFIX}${userId}:${gr
 
 const inMemory = new Map<string, TakenPlans>();
 
+const isPlanLike = (plan: unknown) =>
+  typeof plan === "object" && plan !== null && typeof (plan as { id?: unknown }).id === "string";
+
 /** A stored record, if it is one: anything else (an older shape, a hand edit) is none. */
 const parse = (raw: string | null): TakenPlans | undefined => {
   if (!raw) return undefined;
@@ -33,7 +34,9 @@ const parse = (raw: string | null): TakenPlans | undefined => {
     if (typeof value !== "object" || value === null) return undefined;
     const { sent, known } = value as Partial<Record<keyof TakenPlans, unknown>>;
     if (!Array.isArray(known) || !known.every((k) => typeof k === "string")) return undefined;
-    if (!insurancePlansZSchema.safeParse(sent).success) return undefined;
+    // A shape check, not the plans' schema: the forget list loads this module on
+    // every page, and the schema would bring the server's table code into the app.
+    if (!Array.isArray(sent) || !sent.every(isPlanLike)) return undefined;
     // The list as it was stored, not as the schema reads it: `known` compares it by its text.
     return { sent: sent as InsurancePlan[], known };
   } catch {

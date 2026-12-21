@@ -79,7 +79,7 @@ describe("takenPlans", () => {
       storage.setItem(key, raw);
       expect(takenPlans("u-1", "g-1")).toBeUndefined();
     }
-    storage.setItem(key, JSON.stringify({ sent: [{ ...sent[0], id: "x" }], known: [] }));
+    storage.setItem(key, JSON.stringify({ sent: [{ ...sent[0], id: 7 }], known: [] }));
     expect(takenPlans("u-1", "g-1")).toBeUndefined();
   });
 
