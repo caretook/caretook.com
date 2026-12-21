@@ -207,10 +207,12 @@ describe("the owner's sheet", () => {
     // Enter saves the number, not the sheet.
     await userEvent.keyboard("{Enter}");
     await expect.element(number).toHaveAttribute("aria-invalid", "true");
-    await userEvent.fill(fields.getByRole("combobox", { name: "Phone 1 label" }), "Mobile");
-    // Its suggestions close; the sheet stays.
-    await userEvent.keyboard("{Escape}");
     await userEvent.fill(number, "(555) 010-7003");
+    // Enter in the label box, its suggestions open, saves the number too, never the sheet (B-3122).
+    await userEvent.fill(fields.getByRole("combobox", { name: "Phone 1 label" }), "Mobile");
+    await expect
+      .element(fields.getByRole("combobox", { name: "Phone 1 label" }))
+      .toHaveAttribute("aria-expanded", "true");
     await userEvent.keyboard("{Enter}");
     await expect.poll(phoneFor).toBeNull();
     expect(device.calls.calls).toEqual([
