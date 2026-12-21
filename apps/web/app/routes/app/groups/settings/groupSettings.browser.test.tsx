@@ -2,7 +2,7 @@ import type { DeviceRoute } from "../../../../../test/device";
 import type { GroupRole } from "../../../../../test/fixtures";
 
 import { GROUP_ROLES } from "@caretook/data/permissions";
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { describe, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { EXPORT_OFFLINE } from "~/components/export";
 import * as timeline from "~/routes/app/groups/timeline/route";
@@ -76,6 +76,9 @@ const open = ({
     connected: online,
   });
 
+/** The export card's button. */
+const EXPORT_BUTTON = () =>
+  page.getByRole("region", { name: "Download this care group's data" }).getByRole("button");
 const section = (id: string) => document.querySelector(`main [data-section="${id}"]`);
 const controls = (el: Element | null) =>
   el?.querySelectorAll("input:not([type=hidden]), select, button").length;
@@ -147,72 +150,42 @@ describe("Details", () => {
     expect(section("care-recipient")?.textContent).toContain("America/Los Angeles");
     expect(document.querySelectorAll("main select")).toHaveLength(0);
     expect(locationLink()).toBe(LOCATION_HREF);
+    await expect.element(EXPORT_BUTTON()).toBeEnabled();
   });
 
-  test("a caretaker: the group's name is read-only, with no controls; the profile is linked; a synced rename shows without a reload", async () => {
-    const caretaker = await open({ url: DETAILS, role: "caretaker" });
-    await expect.element(page.getByText(TEST_GROUP.name)).toBeVisible();
-    expect(controls(section("group-details"))).toBe(0);
-    expect(document.querySelector("main [data-profile-note] a")?.getAttribute("href")).toBe(
-      `/app/groups/${TEST_GROUP.id}/profile`,
-    );
-    // The rename comes back through sync; the read-only view follows it live.
-    await caretaker.sync(fx.group({ name: "Moreno Family Care" }));
-    await expect.element(page.getByText("Moreno Family Care")).toBeVisible();
-  });
-
-  test("a viewer: the time zone is read-only text, with no link to Location", async () => {
-    await open({ url: DETAILS, role: "viewer" });
-    await expect.element(page.getByText("America/Los Angeles")).toBeVisible();
-    expect(locationLink()).toBeNull();
-    expect(document.querySelectorAll("main select")).toHaveLength(0);
-    expect(controls(section("group-details"))).toBe(0);
-  });
-
-  test("offline: read-only from the device, with the notice, and nothing to save with", async () => {
-    await open({ url: DETAILS, online: false });
-    // The page's notice (the export card has its own note).
-    await expect
-      .element(page.getByCss('main [data-needs-connection]:not([data-section="export"] *)'))
-      .toBeVisible();
-    expect(section("group-details")?.textContent).toContain(TEST_GROUP.name);
-    expect(section("care-recipient")?.textContent).toContain("America/Los Angeles");
-    expect(locationLink()).toBeNull();
-    // The one control left is the export card's button, off with its reason.
-    const button = page.getByRole("region", { name: "Download this care group's data" }).getByRole("button");
-    expect(document.querySelectorAll("main input, main select, main button, main form")).toHaveLength(1);
-    await expect.element(button).toBeDisabled();
-    await expect.element(button).toHaveAccessibleDescription(EXPORT_OFFLINE);
-  });
-});
-
-describe("Download this care group's data", () => {
-  let saved: { name: string; blob: Promise<Blob> }[] = [];
-  beforeEach(() => {
-    saved = [];
-    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
-      saved.push({ name: this.download, blob: fetch(this.href).then((r) => r.blob()) });
-    });
-  });
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-  const FILE = { format: "caretook-export", version: 1, exportedAt: "2027-06-10T04:30:00.000Z", groups: [] };
-  const BUTTON = () =>
-    page.getByRole("region", { name: "Download this care group's data" }).getByRole("button");
-
-  test("a member's Download makes one careGroup.export call for this group, saves its answer under the group's name, and says so", async () => {
+  test("a caretaker: the group's name is read-only, with no controls; the profile is linked; a synced rename shows without a reload; Download makes one careGroup.export call for this group, saves its answer under the group's name, and says so", async () => {
     // 9:30 PM on the device, already tomorrow in UTC.
     fixClock(new Date(2027, 5, 9, 21, 30));
+    const saved: { name: string; blob: Promise<Blob> }[] = [];
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      saved.push({ name: this.download, blob: fetch(this.href).then((r) => r.blob()) });
+    });
+    onTestFinished(() => click.mockRestore());
+    const FILE = {
+      format: "caretook-export",
+      version: 1,
+      exportedAt: "2027-06-10T04:30:00.000Z",
+      groups: [],
+    };
     const calls = apiCalls();
-    const device = await open({
+    const caretaker = await open({
       url: DETAILS,
       role: "caretaker",
       api: calls.record({ "careGroup.export": () => FILE, "account.export": () => FILE }),
     });
-    await device.sync(fx.group({ name: "Familia Peña / Ríos" }));
+    await expect.element(page.getByText(TEST_GROUP.name)).toBeVisible();
+    expect(controls(section("group-details"))).toBe(0);
+    expect(section("delete-group")).toBeNull();
+    expect(document.querySelector("main [data-profile-note] a")?.getAttribute("href")).toBe(
+      `/app/groups/${TEST_GROUP.id}/profile`,
+    );
+    // The rename comes back through sync; the read-only view follows it live.
+    await caretaker.sync(fx.group({ name: "Familia Peña / Ríos" }));
     await expect.element(page.getByText("Familia Peña / Ríos")).toBeVisible();
-    await userEvent.click(BUTTON());
+    await expect.element(EXPORT_BUTTON()).toBeEnabled();
+    await userEvent.click(EXPORT_BUTTON());
     await expect.element(page.getByCss('[data-section="export"] [role="status"]')).toBeVisible();
     expect(calls.of("careGroup.export")).toEqual([{ groupId: TEST_GROUP.id }]);
     expect(calls.of("account.export")).toEqual([]);
@@ -221,12 +194,32 @@ describe("Download this care group's data", () => {
     expect(JSON.parse(await (await file.blob).text())).toEqual(FILE);
   });
 
-  test("every role that opens the settings sees the card with its button enabled", async () => {
-    for (const role of ["owner", "admin", "caretaker", "viewer"] as const) {
-      const device = await open({ url: DETAILS, role });
-      await expect.element(BUTTON()).toBeEnabled();
-      await device.screen.unmount();
-    }
+  test("a viewer: the time zone is read-only text, with no link to Location, no Delete card and the export button enabled", async () => {
+    await open({ url: DETAILS, role: "viewer" });
+    await expect.element(page.getByText("America/Los Angeles")).toBeVisible();
+    expect(locationLink()).toBeNull();
+    expect(document.querySelectorAll("main select")).toHaveLength(0);
+    expect(controls(section("group-details"))).toBe(0);
+    expect(section("delete-group")).toBeNull();
+    await expect.element(EXPORT_BUTTON()).toBeEnabled();
+  });
+
+  test("offline: read-only from the device, with the notice, and nothing to save with; the Delete card has no button", async () => {
+    await open({ url: DETAILS, online: false });
+    // The page's notice (the export card has its own note).
+    await expect
+      .element(page.getByCss('main [data-needs-connection]:not([data-section="export"] *)'))
+      .toBeVisible();
+    expect(section("group-details")?.textContent).toContain(TEST_GROUP.name);
+    expect(section("care-recipient")?.textContent).toContain("America/Los Angeles");
+    expect(locationLink()).toBeNull();
+    // Owners' Delete card is there, with no button.
+    expect(controls(section("delete-group"))).toBe(0);
+    // The one control left is the export card's button, off with its reason.
+    const button = page.getByRole("region", { name: "Download this care group's data" }).getByRole("button");
+    expect(document.querySelectorAll("main input, main select, main button, main form")).toHaveLength(1);
+    await expect.element(button).toBeDisabled();
+    await expect.element(button).toHaveAccessibleDescription(EXPORT_OFFLINE);
   });
 });
 
@@ -237,16 +230,11 @@ describe("Delete care group", () => {
   const confirmButton = () => dialog()!.querySelector<HTMLButtonElement>("[data-form-cancel]")!;
   const typeName = () => page.getByRole("textbox", { name: `Type ${TEST_GROUP.name} to confirm` });
 
-  test("only owners get the card; offline it has no button", async () => {
-    for (const role of ["admin", "caretaker", "viewer"] as const) {
-      const device = await open({ url: DETAILS, role });
-      await expect.poll(() => section("group-details")).not.toBeNull();
-      expect(section("delete-group")).toBeNull();
-      await device.screen.unmount();
-    }
-    await open({ url: DETAILS, online: false });
-    await expect.poll(() => section("delete-group")).not.toBeNull();
-    expect(controls(section("delete-group"))).toBe(0);
+  test("an admin gets no card, and the export button enabled", async () => {
+    await open({ url: DETAILS, role: "admin" });
+    await expect.poll(() => section("group-details")).not.toBeNull();
+    expect(section("delete-group")).toBeNull();
+    await expect.element(EXPORT_BUTTON()).toBeEnabled();
   });
 
   test("Delete stays disabled until the name matches; a refusal shows the server's reason; a later yes takes the group from the device, then /app", async () => {

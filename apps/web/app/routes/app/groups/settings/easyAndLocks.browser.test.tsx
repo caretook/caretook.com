@@ -193,10 +193,11 @@ describe("easy tiles", () => {
         .toEqual([{ groupId: TEST_GROUP.id, easyTiles: { mode: "fixed" } }]);
     });
 
-    test("a caretaker reads the choice, and follows another device's change", async () => {
+    test("a caretaker reads the choice, and follows another device's change, and sees no Who sees new files card", async () => {
       const device = await open({ role: "caretaker", api: {} });
       await expect.poll(shown).toEqual(["Tiles: Learned from use"]);
       expect(card().getByRole("radio").elements()).toHaveLength(0);
+      expect(page.getByRole("region", { name: "Who sees new files" }).elements()).toHaveLength(0);
       await device.sync(
         fx.group({
           easyTiles: JSON.stringify({
@@ -215,7 +216,7 @@ describe("easy tiles", () => {
         .toEqual(["Tiles: Pick four", "Picked: A note about her day, Her medicines, How she feels, Weight"]);
     });
 
-    test("offline, an owner reads it too", async () => {
+    test("offline, an owner reads it too, and sees the Who sees new files levels read-only", async () => {
       await open({ easyTiles: { mode: "fixed" } });
       await expect
         .poll(shown)
@@ -224,6 +225,10 @@ describe("easy tiles", () => {
           "Shown: How she feels, Blood pressure, Her medicines, A note about her day",
         ]);
       expect(card().getByRole("button", { name: "Save" }).elements()).toHaveLength(0);
+      const files = page.getByRole("region", { name: "Who sees new files" });
+      await expect.element(files.getByText("Writers and above")).toBeVisible();
+      await expect.element(files.getByText("Everyone")).toBeVisible();
+      expect(files.element().querySelectorAll("input, button, form")).toHaveLength(0);
     });
   });
 });
@@ -378,19 +383,6 @@ describe("file audience", () => {
           { groupId: TEST_GROUP.id, documentAudience: "admins" },
           { groupId: TEST_GROUP.id, documentAudience: "writers" },
         ]);
-    });
-
-    test("a caretaker sees no card", async () => {
-      await open({ role: "caretaker", api: {} });
-      await expect.element(page.getByRole("region", { name: "Easy mode tiles" })).toBeVisible();
-      expect(card().elements()).toHaveLength(0);
-    });
-
-    test("offline, an owner sees the two levels read-only", async () => {
-      await open();
-      await expect.element(card().getByText("Writers and above")).toBeVisible();
-      await expect.element(card().getByText("Everyone")).toBeVisible();
-      expect(card().element().querySelectorAll("input, button, form")).toHaveLength(0);
     });
   });
 });

@@ -127,14 +127,19 @@ describe("medication delete", () => {
   const WARNING = () => OPEN_DIALOG()?.querySelector("[data-medication-delete-warning]");
 
   describe("a medication's Delete confirm", () => {
-    test("a current one: the warning, and stopping it instead", async () => {
-      await open(LISINOPRIL.id);
+    test("a current one: the warning, and stopping it instead; Cancel deletes nothing", async () => {
+      const device = await open(LISINOPRIL.id);
       const dialog = await openDelete("Lisinopril 10 mg");
       expect(dialog.textContent).toContain("comes off the medication list and Today for everyone");
       expect(dialog.textContent).toContain("mark it completed or discontinue it instead");
       expect(WARNING()?.textContent).toContain("Its history's wording is erased for everyone.");
       expect(WARNING()?.textContent).toContain("its doses stay");
       expect(WARNING()?.textContent).toContain("only on this device, and only until the app reloads");
+      await userEvent.click(await found(() => dialogButton("Cancel")));
+      await waitUntil(() => !OPEN_DIALOG(), "the dialog to close");
+      await device.settle();
+      const [row] = await device.query<{ deleted_at: string | null }>(MEDICATION_SQL, [LISINOPRIL.id]);
+      expect(row).toMatchObject({ deleted_at: null });
     });
 
     test("a stopped one: the warning, without stopping it instead", async () => {
@@ -143,16 +148,6 @@ describe("medication delete", () => {
       expect(dialog.textContent).toContain("comes off the medication list for everyone");
       expect(dialog.textContent).not.toContain("instead");
       expect(WARNING()?.textContent).toContain("Its history's wording is erased for everyone.");
-    });
-
-    test("Cancel deletes nothing", async () => {
-      const device = await open(LISINOPRIL.id);
-      await openDelete("Lisinopril 10 mg");
-      await userEvent.click(await found(() => dialogButton("Cancel")));
-      await waitUntil(() => !OPEN_DIALOG(), "the dialog to close");
-      await device.settle();
-      const [row] = await device.query<{ deleted_at: string | null }>(MEDICATION_SQL, [LISINOPRIL.id]);
-      expect(row).toMatchObject({ deleted_at: null });
     });
   });
 });
@@ -270,7 +265,7 @@ describe("undo toast", () => {
       await expect.poll(() => deleted(device, "dose")).toEqual([true]);
     });
 
-    test("an offer shown as a line, and it, each stay beside the other", async () => {
+    test("an offer shown as a line, and it, each stay beside the other; the toasts go when the recent actions are cleared (sign-out)", async () => {
       const { device } = await open();
       offerUndo({ groupId: TEST_GROUP.id, label: "Morning logged", doseIds: ["x"], place: "quickEntry" });
       await expect.element(page.getByText("Morning logged")).toBeVisible();
@@ -280,15 +275,8 @@ describe("undo toast", () => {
       await userEvent.click(undoButton());
       await expect.poll(() => deleted(device, "dose")).toEqual([true]);
       await expect.element(page.getByText("Morning logged")).toBeVisible();
-    });
-
-    test("its time up and no newer offer (hover held it), it stays and its Undo works", async () => {
-      const { device, key } = await open();
-      endUndo(key);
-      await device.settle();
-      expect(toasts().map((el) => el.hasAttribute("data-exiting"))).toEqual([false]);
-      await userEvent.click(undoButton());
-      await expect.poll(() => deleted(device, "dose")).toEqual([true]);
+      clearRecentActions();
+      await expect.poll(() => toasts()).toEqual([]);
     });
 
     test("two doses' toasts show together; each Undo takes back only its own", async () => {
@@ -311,8 +299,11 @@ describe("undo toast", () => {
       await expect.poll(async () => (await gone()).sort()).toEqual([DOSE.id, second.id].sort());
     });
 
-    test("a dose's, then a quick entry line's: each Undo takes back only its own rows", async () => {
-      const { device } = await open();
+    test("its time up and no newer offer (hover held it), it stays; a dose's, then a quick entry line's: each Undo takes back only its own rows", async () => {
+      const { device, key } = await open();
+      endUndo(key);
+      await device.settle();
+      expect(toasts().map((el) => el.hasAttribute("data-exiting"))).toEqual([false]);
       const note = fx.note({ text: "Slept well" });
       await device.sync(note);
       offerUndoToast(TEST_GROUP.id, "Saved", [], [note.id]);
@@ -351,12 +342,6 @@ describe("undo toast", () => {
         );
       await expect.poll(() => toasts()).toEqual([]);
       expect([isOffered(line), isOffered(key)]).toEqual([false, true]);
-    });
-
-    test("goes when the recent actions are cleared (sign-out)", async () => {
-      await open();
-      clearRecentActions();
-      await expect.poll(() => toasts()).toEqual([]);
     });
   });
 });

@@ -196,30 +196,26 @@ describe("scrolling newer from a day", () => {
     expect(landed.getBoundingClientRect().top).toBeLessThan(0);
   });
 
-  test("the show newer entries button is primary and as wide as the list", async () => {
-    await openTimeline({ fixtures: history(12), query: `?day=${key(10)}` });
+  test("the show newer entries button is primary and as wide as the list; reaching today brings the Today heading back", async () => {
+    const fixtures = [
+      ...history(12),
+      fx.note({ occurredAt: at(new Date(Date.now() - 60_000)), text: "Now" }),
+    ];
+    await openTimeline({ fixtures, query: `?day=${key(10)}` });
     const btn = await found(newerButton);
     const list = document.querySelector("section[aria-labelledby='timeline-heading']")!;
     expect(btn.classList.contains("btn-primary")).toBe(true);
     expect(Math.round(btn.getBoundingClientRect().width)).toBe(
       Math.round(list.getBoundingClientRect().width),
     );
-  });
-
-  test("reaching today brings the Today heading back", async () => {
-    const fixtures = [
-      ...history(12),
-      fx.note({ occurredAt: at(new Date(Date.now() - 60_000)), text: "Now" }),
-    ];
-    await openTimeline({ fixtures, query: `?day=${key(10)}` });
     await found(() => document.getElementById(`day-${key(10)}`));
     expect(document.getElementById(`day-${key(0)}`)).toBeNull();
-    (await found(newerButton)).click();
+    btn.click();
     await waitUntil(() => headingIds()[0] === `day-${key(0)}`, "today's heading");
     expect(rowWith("Now")).toBeTruthy();
     expect(document.querySelector("[data-newer-entries]")).toBeNull();
-    const list = document.querySelector("section[aria-labelledby='timeline-heading']")!;
-    await expect.poll(() => getComputedStyle(list).overflowAnchor).toBe("auto");
+    const after = document.querySelector("section[aria-labelledby='timeline-heading']")!;
+    await expect.poll(() => getComputedStyle(after).overflowAnchor).toBe("auto");
   });
 
   test("a day before the first entry shows the oldest day under its notice", async () => {

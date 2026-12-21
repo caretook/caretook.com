@@ -93,10 +93,44 @@ const row = (id = "inv-1") =>
 
 const asked = () => document.querySelector("dialog[open]") !== null;
 const close = () => userEvent.click(page.getByRole("button", { name: "Close" }));
+const discard = () => userEvent.click(page.getByRole("button", { name: "Discard" }));
+const linkButton = () => page.getByRole("button", { name: "Create a link" });
+const linkSheet = () => document.querySelector<HTMLElement>("[data-link-sheet]");
+const roleValue = (root: HTMLElement | null) =>
+  root?.querySelector<HTMLSelectElement>('select[name="role"]')?.value;
+// The sheet's own ? (owners also have one above the members list).
+const help = () => getByCss("form [data-role-help]");
+const panel = () => document.querySelector<HTMLElement>("form [data-role-guide]");
+
+/** The ? beside Role shows every role in the sheet, with no dialog; a second press hides them. */
+const unfoldsEveryRole = async () => {
+  await userEvent.click(help());
+  await expect.element(help()).toHaveAttribute("aria-expanded", "true");
+  for (const role of GROUP_ROLES) {
+    const entry = getByCss(`form [data-role-guide-role="${role.name}"]`);
+    await expect.element(entry.getByText(role.label, { exact: true })).toBeVisible();
+    await expect.element(entry.getByText(role.description, { exact: true })).toBeVisible();
+    expect(entry.element().textContent).toContain(`Sees: ${role.sees}`);
+    expect(entry.element().textContent).toContain(`Changes: ${role.changes}`);
+  }
+  // Nothing opened over the sheet.
+  expect(document.querySelector("dialog[open]")).toBeNull();
+  await userEvent.click(help());
+  await expect.element(help()).toHaveAttribute("aria-expanded", "false");
+  await expect.poll(() => panel()?.checkVisibility({ visibilityProperty: true })).toBe(false);
+};
 
 describe("the Invite by email sheet", () => {
-  test("opens with an email, a role and the inviter's confirmation, offers an owner every role, grouped and described", async () => {
-    await open();
+  test("opens with an email, a role and the inviter's confirmation, offers an owner every role, grouped and described; unchanged closes without asking, a changed form asks and Discard closes, and the next open starts fresh and asks again; a refusal from the server is shown in the sheet, which stays open; Send invitation calls invite.createEmail with the role, the attestation and the language, closes without asking, and says to whom; beside Role in both invite sheets, the ? shows every role in place and the untouched sheet closes without asking; Create a link: unchanged closes without asking, a changed form asks, Discard closes, the next open starts fresh, and a successful create closes without asking (B-603, B-677)", async () => {
+    const calls = apiCalls();
+    let refuse = true;
+    await open({
+      api: calls.record({
+        "invite.createEmail": () =>
+          refuse ? refusal("careGroupInviteService:alreadyInvited") : { email: "avery.invited@example.com" },
+        "invite.createLink": () => ({ id: "link-1" }),
+      }),
+    });
     // With none waiting, the Pending list is there and empty.
     await expect.element(getByCss("[data-pending-invites]")).toBeVisible();
     expect(document.querySelector("[data-pending-invites] li[data-invite]")).toBeNull();
@@ -124,18 +158,48 @@ describe("the Invite by email sheet", () => {
     await expect.element(select).toHaveAccessibleDescription(describes("easy_helper"));
     await userEvent.selectOptions(select, "easy_viewer");
     await expect.element(select).toHaveAccessibleDescription(describes("easy_viewer"));
-  });
+    // The role changed alone asks too.
+    await close();
+    await expect.poll(asked).toBe(true);
+    await discard();
+    await expect.poll(sheet).toBeNull();
 
-  test("Send invitation calls invite.createEmail with the role, the attestation and the language, closes without asking, and says to whom", async () => {
-    const calls = apiCalls();
-    await open({
-      api: calls.record({ "invite.createEmail": () => ({ email: "avery.invited@example.com" }) }),
-    });
     await userEvent.click(inviteButton());
+    await close();
+    await expect.poll(sheet).toBeNull();
+    expect(asked()).toBe(false);
+
+    await userEvent.click(inviteButton());
+    await userEvent.fill(page.getByLabelText(labelled("Email")), "avery.invited@example.com");
+    await userEvent.selectOptions(page.getByLabelText("Role"), "viewer");
+    await close();
+    await expect.poll(asked).toBe(true);
+    await discard();
+    await expect.poll(sheet).toBeNull();
+
+    await userEvent.click(inviteButton());
+    await expect.element(page.getByLabelText(labelled("Email"))).toHaveValue("");
+    await expect.poll(() => roleValue(sheet())).toBe("caretaker");
+    await userEvent.fill(page.getByLabelText(labelled("Email")), "avery.invited@example.com");
+    await close();
+    await expect.poll(asked).toBe(true);
+    await discard();
+    await expect.poll(sheet).toBeNull();
+
+    // A refusal from the server is shown in the sheet, which stays open.
+    await userEvent.click(inviteButton());
+    await userEvent.fill(page.getByLabelText(labelled("Email")), "avery.invited@example.com");
+    await userEvent.click(page.getByLabelText(labelled(ATTESTATION_TEXT)));
+    await userEvent.click(page.getByRole("button", { name: "Send invitation" }));
+    await expect.element(page.getByRole("alert")).toBeVisible();
+    expect(sheet()).not.toBeNull();
+    await expect.element(page.getByLabelText(labelled("Email"))).toHaveValue("avery.invited@example.com");
+
+    // Then the send: the role help open, a viewer, the email trimmed.
+    refuse = false;
     await userEvent.click(getByCss("form [data-role-help]"));
     await userEvent.fill(page.getByLabelText(labelled("Email")), "  avery.invited@example.com ");
     await userEvent.selectOptions(page.getByLabelText("Role"), "viewer");
-    await userEvent.click(page.getByLabelText(labelled(ATTESTATION_TEXT)));
     await userEvent.click(page.getByRole("button", { name: "Send invitation" }));
     await expect
       .poll(() => [...document.querySelectorAll('[role="status"]')].map((el) => el.textContent).join(" "))
@@ -144,6 +208,13 @@ describe("the Invite by email sheet", () => {
     // A successful send asks nothing before closing (B-603).
     expect(asked()).toBe(false);
     expect(calls.of("invite.createEmail")).toEqual([
+      {
+        groupId: TEST_GROUP.id,
+        email: "avery.invited@example.com",
+        role: "caretaker",
+        attested: true,
+        language: "en",
+      },
       {
         groupId: TEST_GROUP.id,
         email: "avery.invited@example.com",
@@ -156,17 +227,46 @@ describe("the Invite by email sheet", () => {
     // Sent with the role help open: the next sheet starts folded.
     await userEvent.click(inviteButton());
     await expect.element(getByCss("form [data-role-help]")).toHaveAttribute("aria-expanded", "false");
-  });
 
-  test("a refusal from the server is shown in the sheet, which stays open", async () => {
-    await open({ api: { "invite.createEmail": () => refusal("careGroupInviteService:alreadyInvited") } });
-    await userEvent.click(inviteButton());
-    await userEvent.fill(page.getByLabelText(labelled("Email")), "avery.invited@example.com");
-    await userEvent.click(page.getByLabelText(labelled(ATTESTATION_TEXT)));
-    await userEvent.click(page.getByRole("button", { name: "Send invitation" }));
-    await expect.element(page.getByRole("alert")).toBeVisible();
-    expect(sheet()).not.toBeNull();
-    await expect.element(page.getByLabelText(labelled("Email"))).toHaveValue("avery.invited@example.com");
+    await expect.element(help()).toBeVisible();
+    const label = document.querySelector<HTMLSelectElement>('form select[name="role"]')!.labels[0]!;
+    // The ? sits beside the label: nearer it than the row's far edge.
+    const mark = help().element().getBoundingClientRect();
+    const gap = mark.left - label.getBoundingClientRect().right;
+    expect(gap).toBeGreaterThanOrEqual(0);
+    expect(gap).toBeLessThan(label.parentElement!.getBoundingClientRect().right - mark.right);
+    await unfoldsEveryRole();
+    await close();
+    await expect.poll(sheet).toBeNull();
+
+    await userEvent.click(page.getByRole("button", { name: "Create a link" }));
+    await unfoldsEveryRole();
+    await close();
+    await expect.poll(() => document.querySelector("[data-link-sheet]")).toBeNull();
+    expect(document.querySelector("dialog[open]")).toBeNull();
+
+    await userEvent.click(linkButton());
+    await close();
+    await expect.poll(linkSheet).toBeNull();
+    expect(asked()).toBe(false);
+
+    await userEvent.click(linkButton());
+    await userEvent.selectOptions(page.getByLabelText("Role"), "caretaker");
+    await close();
+    await expect.poll(asked).toBe(true);
+    await discard();
+    await expect.poll(linkSheet).toBeNull();
+
+    await userEvent.click(linkButton());
+    await expect.poll(() => roleValue(linkSheet())).toBe("viewer");
+    await userEvent.selectOptions(page.getByLabelText("Role"), "caretaker");
+    await userEvent.click(getByCss("form [data-role-help]"));
+    await userEvent.click(page.getByRole("button", { name: "Create link", exact: true }));
+    await expect.poll(linkSheet).toBeNull();
+    expect(asked()).toBe(false);
+    // Made with the role help open: the next sheet starts folded.
+    await userEvent.click(linkButton());
+    await expect.element(getByCss("form [data-role-help]")).toHaveAttribute("aria-expanded", "false");
   });
 });
 
@@ -202,7 +302,7 @@ describe("the sheet asked for in the address (?invite=1)", () => {
     await atRest(device);
   });
 
-  test("arriving while the page is up opens it, each time; Back doesn't", async () => {
+  test("arriving while the page is up opens it, each time; Back doesn't; from the setup flow (state), the mark stays while the sheet is open, then closing clears it", async () => {
     const { router, routes } = withRouter();
     const device = await open({ url: `${MEMBERS}?from=test`, routes });
     await atRest(device);
@@ -216,12 +316,8 @@ describe("the sheet asked for in the address (?invite=1)", () => {
     await router.go?.(-2);
     await expect.poll(device.location).toBe(`${MEMBERS}?from=test`);
     await atRest(device);
-  });
 
-  test("from the setup flow (state), the mark stays while the sheet is open, then closing clears it; offline it is cleared at once", async () => {
-    const { router, routes } = withRouter();
-    const device = await open({ url: MEMBERS, routes });
-    await atRest(device);
+    // From the setup flow (state), the mark stays while the sheet is open, then closing clears it.
     await router.go?.(ASKED, { state: { setupFlow: true } });
     await expect.poll(sheet).not.toBeNull();
     await expect.poll(device.location).toBe(MEMBERS);
@@ -230,8 +326,9 @@ describe("the sheet asked for in the address (?invite=1)", () => {
     await expect.poll(sheet).toBeNull();
     await expect.poll(device.locationState).toBeNull();
     expect(device.location()).toBe(MEMBERS);
-    await device.screen.unmount();
+  });
 
+  test("from the setup flow (state), offline the mark is cleared at once, and sending the invitation clears it too", async () => {
     const offline = withRouter();
     const dev = await open({ url: MEMBERS, routes: offline.routes, online: false });
     await offline.router.go?.(ASKED, { state: { setupFlow: true } });
@@ -360,9 +457,11 @@ describe("who sees the invite controls", () => {
 });
 
 describe("Pending invitations", () => {
-  test("each shows the address, role and sender: a waiting one when it expires, an expired one sent again, a declined one when, with no actions", async () => {
+  test("each shows the address, role and sender: a waiting one when it expires, an expired one sent again, a declined one when, with no actions; Resend: refused, the server's message on that invite; then a new link went out. Revoke asks first, naming the address; cancelling does nothing, confirming calls invite.revoke", async () => {
+    const calls = apiCalls();
+    let refuse = true;
     await open({
-      api: {
+      api: calls.record({
         "invite.listForGroup": () => [
           invite(),
           invite({
@@ -379,7 +478,10 @@ describe("Pending invitations", () => {
             respondedAt: "2026-11-18T20:00:00Z",
           }),
         ],
-      },
+        "invite.resend": () =>
+          refuse ? refusal("careGroupInviteService:notFound") : { email: "avery.invited@example.com" },
+        "invite.revoke": () => ({}),
+      }),
     });
     await expect.element(page.getByText("avery.invited@example.com")).toBeVisible();
     await expect
@@ -395,19 +497,7 @@ describe("Pending invitations", () => {
 
     await expect.element(page.getByText(/Declined Nov 18, 2026 · Sent by Sam Okafor/)).toBeVisible();
     await expect.poll(() => row("inv-3")?.querySelectorAll("button")).toHaveLength(0);
-  });
 
-  test("Resend: refused, the server's message on that invite; then a new link went out. Revoke asks first, naming the address; cancelling does nothing, confirming calls invite.revoke", async () => {
-    const calls = apiCalls();
-    let refuse = true;
-    await open({
-      api: calls.record({
-        "invite.listForGroup": () => [invite()],
-        "invite.resend": () =>
-          refuse ? refusal("careGroupInviteService:notFound") : { email: "avery.invited@example.com" },
-        "invite.revoke": () => ({}),
-      }),
-    });
     const resend = page.getByRole("button", { name: "Resend the invitation to avery.invited@example.com" });
     await userEvent.click(resend);
     await expect.element(page.getByRole("alert")).toBeVisible();
@@ -430,107 +520,5 @@ describe("Pending invitations", () => {
     await expect.poll(dialog).not.toBeNull();
     await userEvent.click(page.getByRole("button", { name: "Revoke", exact: true }));
     await expect.poll(() => calls.of("invite.revoke")).toEqual([{ id: "inv-1" }]);
-  });
-});
-
-describe("the invite sheets ask before losing changes (B-603)", () => {
-  const discard = () => userEvent.click(page.getByRole("button", { name: "Discard" }));
-  const linkButton = () => page.getByRole("button", { name: "Create a link" });
-  const linkSheet = () => document.querySelector<HTMLElement>("[data-link-sheet]");
-  const roleValue = (root: HTMLElement | null) =>
-    root?.querySelector<HTMLSelectElement>('select[name="role"]')?.value;
-
-  test("Invite by email: unchanged closes without asking; a changed form asks, Discard closes, and the next open starts fresh and asks again", async () => {
-    await open();
-    await userEvent.click(inviteButton());
-    await close();
-    await expect.poll(sheet).toBeNull();
-    expect(asked()).toBe(false);
-
-    await userEvent.click(inviteButton());
-    await userEvent.fill(page.getByLabelText(labelled("Email")), "avery.invited@example.com");
-    await userEvent.selectOptions(page.getByLabelText("Role"), "viewer");
-    await close();
-    await expect.poll(asked).toBe(true);
-    await discard();
-    await expect.poll(sheet).toBeNull();
-
-    await userEvent.click(inviteButton());
-    await expect.element(page.getByLabelText(labelled("Email"))).toHaveValue("");
-    await expect.poll(() => roleValue(sheet())).toBe("caretaker");
-    await userEvent.fill(page.getByLabelText(labelled("Email")), "avery.invited@example.com");
-    await close();
-    await expect.poll(asked).toBe(true);
-  });
-
-  test("Create a link: unchanged closes without asking; a changed form asks, Discard closes, the next open starts fresh, and a successful create closes without asking", async () => {
-    await open({ api: { "invite.createLink": () => ({ id: "link-1" }) } });
-    await userEvent.click(linkButton());
-    await close();
-    await expect.poll(linkSheet).toBeNull();
-    expect(asked()).toBe(false);
-
-    await userEvent.click(linkButton());
-    await userEvent.selectOptions(page.getByLabelText("Role"), "caretaker");
-    await close();
-    await expect.poll(asked).toBe(true);
-    await discard();
-    await expect.poll(linkSheet).toBeNull();
-
-    await userEvent.click(linkButton());
-    await expect.poll(() => roleValue(linkSheet())).toBe("viewer");
-    await userEvent.selectOptions(page.getByLabelText("Role"), "caretaker");
-    await userEvent.click(getByCss("form [data-role-help]"));
-    await userEvent.click(page.getByRole("button", { name: "Create link", exact: true }));
-    await expect.poll(linkSheet).toBeNull();
-    expect(asked()).toBe(false);
-    // Made with the role help open: the next sheet starts folded.
-    await userEvent.click(linkButton());
-    await expect.element(getByCss("form [data-role-help]")).toHaveAttribute("aria-expanded", "false");
-  });
-});
-
-describe("What can each role do? (B-677)", () => {
-  // The sheet's own ? (owners also have one above the members list).
-  const help = () => getByCss("form [data-role-help]");
-  const panel = () => document.querySelector<HTMLElement>("form [data-role-guide]");
-
-  /** The ? beside Role shows every role in the sheet, with no dialog; a second press hides them. */
-  const unfoldsEveryRole = async () => {
-    await userEvent.click(help());
-    await expect.element(help()).toHaveAttribute("aria-expanded", "true");
-    for (const role of GROUP_ROLES) {
-      const entry = getByCss(`form [data-role-guide-role="${role.name}"]`);
-      await expect.element(entry.getByText(role.label, { exact: true })).toBeVisible();
-      await expect.element(entry.getByText(role.description, { exact: true })).toBeVisible();
-      expect(entry.element().textContent).toContain(`Sees: ${role.sees}`);
-      expect(entry.element().textContent).toContain(`Changes: ${role.changes}`);
-    }
-    // Nothing opened over the sheet.
-    expect(document.querySelector("dialog[open]")).toBeNull();
-    await userEvent.click(help());
-    await expect.element(help()).toHaveAttribute("aria-expanded", "false");
-    await expect.poll(() => panel()?.checkVisibility({ visibilityProperty: true })).toBe(false);
-  };
-
-  test("beside Role in both invite sheets, the ? shows every role in place; the untouched sheet closes without asking", async () => {
-    await open();
-    await userEvent.click(inviteButton());
-    await expect.element(help()).toBeVisible();
-    const label = document.querySelector<HTMLSelectElement>('form select[name="role"]')!.labels[0]!;
-    // The ? sits beside the label: nearer it than the row's far edge.
-    const mark = help().element().getBoundingClientRect();
-    const gap = mark.left - label.getBoundingClientRect().right;
-    expect(gap).toBeGreaterThanOrEqual(0);
-    expect(gap).toBeLessThan(label.parentElement!.getBoundingClientRect().right - mark.right);
-    await unfoldsEveryRole();
-    await close();
-    await expect.poll(sheet).toBeNull();
-
-    await userEvent.click(page.getByRole("button", { name: "Create a link" }));
-    await unfoldsEveryRole();
-    await close();
-    await expect.poll(() => document.querySelector("[data-link-sheet]")).toBeNull();
-    expect(document.querySelector("dialog[open]")).toBeNull();
   });
 });

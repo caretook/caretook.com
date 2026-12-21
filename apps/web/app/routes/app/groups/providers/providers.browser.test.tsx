@@ -188,31 +188,32 @@ describe("the directory", () => {
     await expect.element(filterButton()).toHaveAccessibleName("Filter, 1 on");
   });
 
-  test("the sheet opens as a card with Type and Tag, each type and tag a choice, no All; a tag on no provider isn't offered, a tag only on a past provider is", async () => {
+  test("the sheet opens as a card with Type and Tag, each type and tag a choice, no All; a tag on no provider isn't offered, a tag only on a past provider is; with a type on, a tag only on another type isn't offered, and every type in use still is", async () => {
     const unused = tag("Unused");
     const retired = tag("Retired");
+    const pharmacyOnly = tag("Pharmacy only");
     await open({
-      fixtures: [...tagged(), unused, retired, recordTag(retired.id, WHITFORD.id, "providerId")],
+      fixtures: [
+        ...tagged(),
+        unused,
+        retired,
+        recordTag(retired.id, WHITFORD.id, "providerId"),
+        pharmacyOnly,
+        recordTag(pharmacyOnly.id, CORNERSTONE.id, "providerId"),
+      ],
     });
     await openFilterSheet();
     expect(document.querySelector('[data-sheet="overlay"]')?.getAttribute("data-placement")).toBe("center");
     expect(sheetSections()).toEqual([
       ["Type", ["Clinicians", "Practices", "Pharmacies", "Other"]],
-      ["Tag", ["Care home move", "Heart", "Retired"]],
+      ["Tag", ["Care home move", "Heart", "Pharmacy only", "Retired"]],
     ]);
     expect(filterSheet().getByRole("button", { name: /^All/ }).query()).toBeNull();
-  });
-
-  test("with a type on, a tag only on another type isn't offered, and every type in use still is", async () => {
-    const pharmacyOnly = tag("Pharmacy only");
-    await open({
-      url: `${PROVIDERS_URL}?type=clinician`,
-      fixtures: [...tagged(), pharmacyOnly, recordTag(pharmacyOnly.id, CORNERSTONE.id, "providerId")],
-    });
-    await openFilterSheet();
-    expect(sheetSections()).toEqual([
+    // With a type on, a tag only on another type isn't offered, and every type in use still is.
+    await userEvent.click(filterSheet().getByRole("button", { name: "Clinicians", exact: true }));
+    await expect.poll(sheetSections).toEqual([
       ["Type", ["Clinicians", "Practices", "Pharmacies", "Other"]],
-      ["Tag", ["Care home move", "Heart"]],
+      ["Tag", ["Care home move", "Heart", "Retired"]],
     ]);
   });
 
@@ -412,9 +413,15 @@ describe("who sees what", () => {
       .toEqual({ h1: "Providers", namesRecipient: false, viewerNote: false });
   });
 
-  test("a viewer sees the same list with no Add, the header just “Providers” as a writer's is; its header Print opens the care booklet with Providers, Care team contacts and Visit notes ticked", async () => {
-    const device = await open({ role: "viewer", route: [...PROVIDER_ROUTES, BOOKLET_ROUTE] });
+  test("a viewer sees the same list with no Add, the header just “Providers” as a writer's is; its header Print opens the care booklet with Providers, Care team contacts and Visit notes ticked; a viewer's …/:id/edit is the list, with no form", async () => {
+    const device = await open({
+      role: "viewer",
+      route: [...PROVIDER_ROUTES, BOOKLET_ROUTE],
+      url: `${PROVIDERS_URL}/${PATEL.id}/edit`,
+    });
+    await expect.poll(() => device.location()).toBe(PROVIDERS_URL);
     await expect.poll(() => listNames("Current providers")).toEqual(CURRENT_NAMES);
+    expect(FORM()).toBeNull();
     await expect
       .poll(() => pageHeader())
       .toEqual({ h1: "Providers", namesRecipient: false, viewerNote: false });
@@ -429,17 +436,10 @@ describe("who sees what", () => {
     await expect.poll(ticked).toEqual(["providers", "contacts", "visit-notes"]);
   });
 
-  test("a viewer's …/providers/new and …/:id/edit are the list (search kept), with no form", async () => {
+  test("a viewer's …/providers/new is the list (search kept), with no form", async () => {
     const device = await open({ role: "viewer", url: `${PROVIDERS_URL}/new?type=pharmacy` });
     await expect.poll(() => device.location()).toBe(`${PROVIDERS_URL}?type=pharmacy`);
     expect(FORM()).toBeNull();
-    await device.screen.unmount();
-
-    const edit = await open({ role: "viewer", url: `${PROVIDERS_URL}/${PATEL.id}/edit` });
-    await expect.poll(() => edit.location()).toBe(PROVIDERS_URL);
-    await waitUntil(() => listNames("Current providers").length > 0);
-    expect(FORM()).toBeNull();
-    await expect.poll(() => listNames("Current providers")).toEqual(CURRENT_NAMES);
   });
 
   test("a non-member's …/providers?q=cardio is Not found, naming no one", async () => {

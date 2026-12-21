@@ -51,17 +51,6 @@ const openEdit = async () => {
 };
 
 describe("adding", () => {
-  test("a tapped 0 is saved as 0, and the row says so", async () => {
-    const device = await openAdd();
-    await userEvent.fill(await found(nameField), "Fictional ache");
-    await userEvent.click(number(0));
-    await save();
-    await expect
-      .poll(() => rowWith("Fictional ache")?.querySelector("[data-severity]")?.textContent)
-      .toBe("0/10");
-    expect(await severityOf(device, "Fictional ache")).toBe(0);
-  });
-
   test("a form that stays open after a save starts unrated again, and an untouched scale saves no severity", async () => {
     const device = await renderWithDevice({
       route: {
@@ -128,8 +117,8 @@ describe("editing a symptom rated 7", () => {
 });
 
 describe("the layout and colors", () => {
-  test("at 320px nothing scrolls sideways and each number is at least 44px high", async () => {
-    await openAdd({ width: 320 });
+  test("at 320px nothing scrolls sideways and each number is at least 44px high; a tapped 0 is saved as 0, and the row says so", async () => {
+    const device = await openAdd({ width: 320 });
     await userEvent.click(number(10));
     const panel = await found(sheet);
     expect(panel.scrollWidth).toBeLessThanOrEqual(panel.clientWidth);
@@ -139,6 +128,14 @@ describe("the layout and colors", () => {
     );
     expect(heights).toHaveLength(11);
     expect(Math.min(...heights)).toBeGreaterThanOrEqual(44);
+
+    await userEvent.fill(await found(nameField), "Fictional ache");
+    await userEvent.click(number(0));
+    await save();
+    await expect
+      .poll(() => rowWith("Fictional ache")?.querySelector("[data-severity]")?.textContent)
+      .toBe("0/10");
+    expect(await severityOf(device, "Fictional ache")).toBe(0);
   });
 
   test.each(["light", "dark"] as const)(

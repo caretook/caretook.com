@@ -383,7 +383,7 @@ describe("planner spanish", () => {
     clearRecentActions();
   });
 
-  test("a day heading, a repeat mark and the tick's undo message are Spanish", async () => {
+  test("a day heading, a repeat mark and the tick's undo message are Spanish; an empty Upcoming under a search names it in Spanish", async () => {
     await openPlanner({ extra: [DIALYSIS, VISIT, MINE] });
     const headings = () => [...document.querySelectorAll("[data-day] h3")].map((h) => h.textContent);
     await expect.poll(headings).toContain("Hoy");
@@ -395,10 +395,8 @@ describe("planner spanish", () => {
     const toast = page.getByRole("alertdialog", { name: "Hecha: Pick up the walker" });
     await expect.element(toast).toBeInTheDocument();
     await expect.element(toast.getByRole("button", { name: "Deshacer" })).toBeInTheDocument();
-  });
 
-  test("an empty Upcoming under a search names it in Spanish", async () => {
-    await openPlanner({ url: `${PLANNER_URL}?q=zzz` });
+    await userEvent.fill(page.getByRole("searchbox"), "zzz");
     await expect.poll(MAIN).toContain("No hay eventos ni tareas próximos que coincidan con “zzz”.");
   });
 

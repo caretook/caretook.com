@@ -118,8 +118,7 @@ describe("the card", () => {
     await expect.poll(() => card().none).toBe(true);
     expect(CARD()?.querySelectorAll("button, a")).toHaveLength(0);
     await device.sync(fx.recipient({ ...JUNE, noKnownConditionsAt: null }));
-    await device.settle();
-    expect(card()).toMatchObject({ notRecorded: true, add: false, noKnownButton: false });
+    await expect.poll(() => card()).toMatchObject({ notRecorded: true, add: false, noKnownButton: false });
   });
 });
 
@@ -274,11 +273,13 @@ describe("a condition's end", () => {
     ]);
   });
 
-  test("an end before the start is refused on the end's year", async () => {
+  test("editing one with a month starts with the year marked; an end before the start is refused on the end's year", async () => {
     const device = await open("owner", {
       fixtures: recorded,
       url: `${conditionUrl(PNEUMONIA.id)}/edit`,
     });
+    await found(FORM);
+    await expect.poll(() => requiredLabels(FORM())).toEqual(["Condition", "Year started"]);
     await userEvent.fill(await found(() => field("endYear") as HTMLInputElement), "2024");
     await userEvent.click(page.getByRole("button", { name: "Save" }));
     await expect.poll(() => field("endYear")?.getAttribute("aria-invalid")).toBe("true");
@@ -318,12 +319,6 @@ describe("required fields (B-801)", () => {
     await userEvent.click(page.getByRole("button", { name: "Add condition" }));
     await expect.poll(() => field("sinceYear")?.getAttribute("aria-invalid")).toBe("true");
     expect(await device.query(ROWS_SQL)).toEqual([]);
-  });
-
-  test("editing one with a month starts with the year marked", async () => {
-    await open("owner", { url: `${PROFILE_URL}/conditions/${PNEUMONIA.id}/edit`, fixtures: recorded });
-    await found(FORM);
-    await expect.poll(() => requiredLabels(FORM())).toEqual(["Condition", "Year started"]);
   });
 });
 

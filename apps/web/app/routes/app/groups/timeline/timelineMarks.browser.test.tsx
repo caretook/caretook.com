@@ -457,7 +457,7 @@ describe("timeline via", () => {
   beforeEach(() => chooseAuthorAvatars());
 
   describe("the via tag", () => {
-    test("rows: on entries added through an assistant, and not on others", async () => {
+    test("rows: on entries added through an assistant, and not on others; cards: under the text as on rows, and not on others", async () => {
       await openTimeline({ fixtures });
       await waitUntil(() => rows().length === 3, "three rows");
       expect(tagOf("Walked to the mailbox")?.textContent).toBe("via Claude");
@@ -466,11 +466,7 @@ describe("timeline via", () => {
       expect(tagOf("Sore knee")).toBeNull();
       // Still the member's entry: the author chip is unchanged.
       expect(rowWith("71")?.querySelector("a[data-author]")?.getAttribute("data-author")).toBe(SAM.id);
-    });
 
-    test("cards: under the text as on rows, and not on others", async () => {
-      await openTimeline({ fixtures });
-      await waitUntil(() => rows().length === 3, "three rows");
       await setView("Full");
       await waitUntil(() => !!tagOf("Walked to the mailbox"), "the card's tag");
       const card = rowWith("Walked to the mailbox")!;

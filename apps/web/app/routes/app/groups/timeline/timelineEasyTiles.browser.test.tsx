@@ -84,7 +84,7 @@ const queuedEntries = async (device: Awaited<ReturnType<typeof open>>) =>
 const FIXED = ["How she feels", "Blood pressure", "Her medicines", "A note about her day"];
 
 describe("which tiles", () => {
-  test("a new group's are learned: the fixed set until something is logged, two by two, and a member sees no hint or link; How she feels: the 0–10 face scale, saved as a symptom named Feeling", async () => {
+  test("a new group's are learned: the fixed set until something is logged, two by two, and a member sees no hint or link; How she feels: the 0–10 face scale, saved as a symptom named Feeling; a vital: only that type's fields, saved as a vital; her medicines: the Dose sheet, saved as a dose", async () => {
     const device = await open();
     await ready();
     expect(tileLabels()).toEqual(FIXED);
@@ -117,6 +117,29 @@ describe("which tiles", () => {
     expect(saved?.data).toMatchObject({ kind: "symptom" });
     expect(JSON.parse(saved?.data?.details as string)).toEqual({ name: "Feeling", severity: 4 });
     await waitUntil(() => !document.querySelector('[role="dialog"]'), "the sheet to close");
+
+    await userEvent.click(page.getByRole("link", { name: "Blood pressure" }));
+    const vitalSheet = page.getByRole("dialog", { name: "Blood pressure" });
+    await expect.element(vitalSheet).toBeVisible();
+    expect(vitalSheet.getByRole("button", { name: "Add another reading" }).elements()).toHaveLength(0);
+    await userEvent.fill(vitalSheet.getByRole("spinbutton", { name: /Systolic/ }), "128");
+    await userEvent.fill(vitalSheet.getByRole("spinbutton", { name: /Diastolic/ }), "82");
+    await userEvent.click(vitalSheet.getByRole("button", { name: "Add to timeline" }));
+    await expect.poll(async () => (await queuedEntries(device)).length).toBe(2);
+    const vital = (await queuedEntries(device)).find((w) => w.data?.kind === "vital");
+    expect(JSON.parse(vital?.data?.details as string)).toEqual({
+      readings: [{ type: "bloodPressure", systolic: 128, diastolic: 82 }],
+    });
+    await waitUntil(() => !document.querySelector('[role="dialog"]'), "the vital sheet to close");
+
+    await userEvent.click(page.getByRole("link", { name: "Her medicines" }));
+    const doseSheet = page.getByRole("dialog", { name: "Log a dose" });
+    await expect.element(doseSheet).toBeVisible();
+    await pick(METFORMIN.id);
+    await userEvent.click(doseSheet.getByRole("button", { name: /^Log (dose|anyway)$/ }));
+    await expect.poll(async () => (await queuedEntries(device)).length).toBe(3);
+    const dose = (await queuedEntries(device)).find((w) => w.data?.kind === "dose");
+    expect(JSON.parse(dose?.data?.details as string)).toMatchObject({ medicationId: METFORMIN.id });
   });
 
   test("learned from the last 30 days: the most-logged first, padded with the fixed set", async () => {
@@ -257,38 +280,6 @@ describe("each tile's sheet saves an entry, offline", () => {
       expect(face && rgba(getComputedStyle(face).stroke), "the face").toEqual(token("primary-content"));
     });
   });
-
-  test("a vital: only that type's fields, saved as a vital", async () => {
-    const device = await open();
-    await ready();
-    await userEvent.click(page.getByRole("link", { name: "Blood pressure" }));
-    const sheet = page.getByRole("dialog", { name: "Blood pressure" });
-    await expect.element(sheet).toBeVisible();
-    expect(sheet.getByRole("button", { name: "Add another reading" }).elements()).toHaveLength(0);
-    await userEvent.fill(sheet.getByRole("spinbutton", { name: /Systolic/ }), "128");
-    await userEvent.fill(sheet.getByRole("spinbutton", { name: /Diastolic/ }), "82");
-    await userEvent.click(sheet.getByRole("button", { name: "Add to timeline" }));
-
-    await expect.poll(async () => (await queuedEntries(device)).length).toBe(1);
-    const [saved] = await queuedEntries(device);
-    expect(JSON.parse(saved?.data?.details as string)).toEqual({
-      readings: [{ type: "bloodPressure", systolic: 128, diastolic: 82 }],
-    });
-  });
-
-  test("her medicines: the Dose sheet, saved as a dose", async () => {
-    const device = await open();
-    await ready();
-    await userEvent.click(page.getByRole("link", { name: "Her medicines" }));
-    const sheet = page.getByRole("dialog", { name: "Log a dose" });
-    await expect.element(sheet).toBeVisible();
-    await pick(METFORMIN.id);
-    await userEvent.click(sheet.getByRole("button", { name: /^Log (dose|anyway)$/ }));
-    await expect.poll(async () => (await queuedEntries(device)).length).toBe(1);
-    const [saved] = await queuedEntries(device);
-    expect(saved?.data).toMatchObject({ kind: "dose" });
-    expect(JSON.parse(saved?.data?.details as string)).toMatchObject({ medicationId: METFORMIN.id });
-  });
 });
 
 describe("the easy Dose sheet", () => {
@@ -305,7 +296,7 @@ describe("the easy Dose sheet", () => {
   const ROUND = [MORNING, inMorning("Donepezil"), inMorning("Fictional Hydrochlorothiazide Extended")];
   const roundCards = () => document.querySelectorAll('[role="dialog"] [data-dose-passes] [data-pass]');
 
-  test("starts with no medicine picked, even the only one; Log asks for one and writes nothing, then logs the one picked, given now, its usual amount", async () => {
+  test("starts with no medicine picked, even the only one; Log asks for one and writes nothing, then logs the one picked, given now, its usual amount; the dose takes tags", async () => {
     const device = await open({ role: "easy_helper" });
     await ready();
     await userEvent.click(page.getByRole("link", { name: "Her medicines" }));
@@ -330,6 +321,7 @@ describe("the easy Dose sheet", () => {
 
     await pick(METFORMIN.id);
     await expect.element(group).not.toHaveAttribute("aria-invalid");
+    await holdTags({ added: ["Follow up"] });
     await log();
     await expect.poll(async () => (await queuedEntries(device)).length).toBe(1);
     const [saved] = await queuedEntries(device);
@@ -339,17 +331,7 @@ describe("the easy Dose sheet", () => {
       amount: "1 tablet",
     });
     expect(Math.abs(TEST_NOW - Date.parse(saved?.data?.occurred_at as string))).toBeLessThan(120_000);
-  });
-
-  test("an Easy helper's dose takes tags", async () => {
-    const device = await open({ role: "easy_helper", url: NEW_DOSE });
-    await waitUntil(() => medicineRadios().length > 0, "the medicines");
-    await pick(METFORMIN.id);
-    await holdTags({ added: ["Follow up"] });
-    await log();
-    await expect.poll(async () => (await queuedEntries(device)).length).toBe(1);
-    const [saved] = await queuedEntries(device);
-    await expect.poll(() => storedTags(device, "entry_id")).toEqual([`${saved!.id}: Follow up`]);
+    await expect.poll(() => storedTags(device, "entry_id")).toEqual([`${saved?.id}: Follow up`]);
   });
 
   test("a Med time due now has no card: its doses are buttons, none picked, one a row", async () => {
