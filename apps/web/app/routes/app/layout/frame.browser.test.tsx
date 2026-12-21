@@ -452,7 +452,7 @@ describe("the floating tab bar", () => {
     expect(spacer.height).toBeGreaterThanOrEqual(innerHeight - b.top);
 
     for (const [inset, expected] of [
-      [null, 12],
+      [null, 8],
       ["34px", 34],
     ] as const) {
       if (inset) document.documentElement.style.setProperty("--tab-bar-inset", inset);
@@ -460,16 +460,16 @@ describe("the floating tab bar", () => {
         const b = bar().getBoundingClientRect();
         const offset = innerHeight - b.bottom;
         if (inset) {
-          // The inset plus at most 8px, not the full gap on top of it.
+          // The inset plus at most 8px, not a gap on top of it.
           expect(offset).toBeGreaterThanOrEqual(expected);
           expect(offset).toBeLessThanOrEqual(expected + 8);
         } else {
-          // Today's 12px gap.
+          // An 8px gap.
           expect(offset).toBeCloseTo(expected, 0);
         }
-        // The spacer reserves the bar, its offset, the Jot circle's 15.2px rise and the gap above it.
+        // The spacer reserves the bar, its offset, the Jot circle's 9.6px rise and the gap above it.
         const spacer = document.querySelector("[data-tab-bar-spacer]")!.getBoundingClientRect();
-        expect(spacer.height).toBeCloseTo(innerHeight - b.top + 15.2 + 12, 0);
+        expect(spacer.height).toBeCloseTo(innerHeight - b.top + 9.6 + 12, 0);
       } finally {
         document.documentElement.style.removeProperty("--tab-bar-inset");
       }

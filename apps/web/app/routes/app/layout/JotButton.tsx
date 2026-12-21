@@ -20,7 +20,7 @@ import { openQuickEntry, warmQuickEntry } from "~/lib/assistant/quickEntryOpen";
  *   control, and the disc shrinks so the fill shows as a ring around it
  *   (`jot-ring`, app.css: a rule there, not classes here, keeps the app
  *   bundle under its budget); at rest the disc fills it.
- * - `corner`: from `sm`, fixed lower right (`data-jot-corner`, 56px,
+ * - `corner`: from `sm`, fixed lower right (`data-jot-corner`, 50px,
  *   1.5rem in plus the safe area), under modals (`z-40`). It hides while the
  *   on-screen keyboard is open (`useKeyboardOpen`), like the tab bar.
  *   Toasts stop short of it, beside it (app.css). In a group's setup flow
@@ -58,7 +58,7 @@ export const JotButton = memo(function JotButton({
       inert={hidden}
       className={`jot-glow flex items-center justify-center rounded-full focus-visible:outline-offset-3! focus-visible:outline-base-content! motion-safe:transition-transform motion-safe:duration-(--motion) motion-safe:ease-(--motion-ease) ${
         corner
-          ? `fixed right-[calc(1.5rem+env(safe-area-inset-right,0px))] bottom-[calc(1.5rem+env(safe-area-inset-bottom,0px))] z-40 size-14 max-sm:hidden print:hidden ${
+          ? `fixed right-[calc(1.5rem+env(safe-area-inset-right,0px))] bottom-[calc(1.5rem+env(safe-area-inset-bottom,0px))] z-40 size-12.5 max-sm:hidden print:hidden ${
               hidden ? "translate-y-[calc(100%+3rem)]" : "motion-safe:hover:scale-105"
             }`
           : `jot-ring size-(--tab-bar-jot) ${GHOST_BG}`
