@@ -402,7 +402,7 @@ describe("search spanish", () => {
     const heading = await found(() => document.querySelector("main h1"));
     expect(heading.textContent).toBe("Búsqueda");
     const field = await found(() => document.querySelector<HTMLInputElement>("[data-search-field]"));
-    expect(field.placeholder).toContain("Busca notas");
+    expect(field.placeholder).toContain("Buscar");
     expect(document.querySelector("[data-search-tips]")?.textContent).toContain("Consejo");
 
     await userEvent.fill(field, "gardens");

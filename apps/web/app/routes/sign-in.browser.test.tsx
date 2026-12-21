@@ -5,6 +5,7 @@ import { createRoutesStub, useLocation } from "react-router";
 import { HELP_PAGES, HELP_SITE } from "~/lib/app-shell/helpSite";
 import { accountUrls } from "~/lib/auth/accountUrls";
 import { authMessages } from "~/lib/auth/authMessages";
+import { applyLanguage } from "~/lib/i18n/language";
 import { BACKUP_CODE_ASK, TWO_FACTOR_ASK } from "./account/TwoFactorStep";
 import * as appLayout from "./app/layout/route";
 import * as offer from "./account/passkey-offer/route";
@@ -29,8 +30,9 @@ import { labelled } from "../../test/required";
 
 const realFetch = window.fetch.bind(window);
 
-afterEach(() => {
+afterEach(async () => {
   window.fetch = realFetch;
+  await applyLanguage("en");
 });
 
 const sessionAnswers = (answer: () => Response) => {
@@ -142,6 +144,29 @@ describe("the ways to sign in", () => {
       expect(new Set(kept)).toEqual(new Set([to]));
       await userEvent.click(page.getByRole("link", { name: "Use another email" }));
       await expect.element(page.getByRole("button", { name: "Continue" })).toBeVisible();
+    }
+  });
+
+  test("on a phone the other-email link has its own line under the address, and a long address wraps inside the page, in Spanish too", async () => {
+    await page.viewport(390, 844);
+    await open("/sign-in");
+    for (const email of ["robin@example.test", `${"robin.long.address".repeat(3)}@example.test`]) {
+      await toPassword(email);
+      for (const language of ["en", "es"] as const) {
+        await applyLanguage(language);
+        const link = page.getByRole("link", {
+          name: language === "en" ? "Use another email" : "Usar otro correo",
+        });
+        await expect.element(link).toBeVisible();
+        const address = link.element().previousElementSibling!;
+        expect(address.textContent).toContain(email);
+        expect(link.element().getBoundingClientRect().top).toBeGreaterThanOrEqual(
+          address.getBoundingClientRect().bottom,
+        );
+        expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth);
+      }
+      await applyLanguage("en");
+      await userEvent.click(page.getByRole("link", { name: "Use another email" }));
     }
   });
 

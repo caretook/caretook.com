@@ -31,7 +31,7 @@ type NamedTag = { id: string; name: string; color?: string | null };
 
 /**
  * The filter row, in the list pages' order (`SearchFilterBar`): the search
- * field ("Type to search timeline", always open, filling the room), the icon-only
+ * field ("Search timeline", always open, filling the room), the icon-only
  * Filter button (its badge the sections with a choice on, `sectionsOn`;
  * named "Filter" or "Filter, N on"), which opens the shared `FilterSheet`
  * (`TimelineFilterSheet`), the date button (`TimelineDayPicker`), then the
