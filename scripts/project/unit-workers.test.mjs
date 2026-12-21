@@ -9,7 +9,7 @@ import config, { unitWorkers } from "../../vitest.config.ts";
 const projects = /** @type {any} */ (config).test.projects;
 const byName = new Map(projects.map((p) => [p.test.name, p.test]));
 
-const UNIT = ["data:unit", "web:unit", "notifications:unit", "server:unit", "project:unit"];
+const UNIT = ["data:unit", "web:unit", "notifications:unit", "ui:unit", "server:unit", "project:unit"];
 const TOOLING = ["project:tooling", "tooling:browser"];
 
 describe("unitWorkers", () => {

@@ -6,7 +6,7 @@ import type { MessageTone } from "./Message";
 import { CircleAlert, CircleCheck, Info, TriangleAlert } from "lucide-react";
 import { useContext, useEffect, useRef } from "react";
 import { UNSAFE_DataRouterContext, useFetchers, useLocation } from "react-router";
-import { Button } from "./Button";
+import { Button } from "@caretook/ui/plain";
 import { toneRole } from "./Message";
 
 /** A notice's one action: a link, or a callback. */

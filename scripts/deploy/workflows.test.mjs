@@ -244,7 +244,9 @@ describe("the deploy workflows", () => {
     expect(run("chromium")).toBe(INSTALL_CHROMIUM);
     expect(job.container).toBe(IN_IMAGE);
     // Both zones' component projects: the second zone every day for its screens (B-372).
-    expect(run("test")).toContain(`--project web:components --project web:components:ny --shard=${n}/9`);
+    expect(run("test")).toContain(
+      `--project web:components --project web:components:ny --project ui:components --shard=${n}/9`,
+    );
     expect(run("test")).toContain(`--outputFile.json=ci-results/components-${n}.json`);
     expect(run("report")).toContain(`ci-results/components-${n}.json`);
   });

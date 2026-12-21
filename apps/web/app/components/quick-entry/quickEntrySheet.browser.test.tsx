@@ -5,7 +5,7 @@ import { page, userEvent } from "vitest/browser";
 import { clearUndo } from "~/lib/medications/passUndo";
 import * as settingsIndex from "~/routes/app/settings/index/route";
 import * as settingsLayout from "~/routes/app/settings/layout/route";
-import { rgba } from "../../../test/contrast";
+import { rgba } from "@caretook/ui/test";
 import { renderWithDevice } from "../../../test/device";
 import { waitUntil } from "../../../test/found";
 import { fx, TEST_GROUP } from "../../../test/fixtures";

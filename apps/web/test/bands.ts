@@ -1,7 +1,7 @@
 // A banded page (ui-kit's `Page bands` and its `Section`s) as a test reads it:
 // each band's name in order, and whether their surfaces alternate.
 
-import { rgba } from "./contrast";
+import { rgba } from "@caretook/ui/test";
 
 /** The page's bands, in order. */
 export const bandsOf = () => [...document.querySelectorAll<HTMLElement>("main[data-bands] > [data-band]")];

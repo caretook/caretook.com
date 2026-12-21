@@ -10,7 +10,7 @@ import { at, fx, hoursAgo, todo, TEST_GROUP, TEST_TIME_ZONE, TEST_USER } from ".
 import { clearTodoUndo } from "~/lib/todos/todoUndo";
 import * as timeline from "./route";
 import { chooseEasyMode } from "./timelineWorld";
-import { textContrast } from "../../../../../test/contrast";
+import { textContrast } from "@caretook/ui/test";
 import { found, waitUntil } from "../../../../../test/found";
 import { addDays, localDate } from "@caretook/data/domain";
 

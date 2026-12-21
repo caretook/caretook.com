@@ -4,10 +4,7 @@ import { createContext, useCallback, useContext, useId, useRef, useState } from 
 import { CircleQuestionMark } from "lucide-react";
 import { common } from "@caretook/data/i18n";
 import { useText } from "~/lib/i18n/useText";
-import { Button } from "./Button";
-import { Collapse } from "./Collapse";
-import { IconButton } from "./IconButton";
-import { useShowModal } from "./useShowModal";
+import { Button, Collapse, IconButton, useShowModal } from "@caretook/ui";
 
 type DataHooks = { [attr: `data-${string}`]: string | undefined };
 

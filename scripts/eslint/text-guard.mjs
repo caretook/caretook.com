@@ -3,9 +3,10 @@
 // people read, so their words come from the catalogs. It says nothing inside an ALL_CAPS variable, so don't
 // name a component so. Seeds are outside these globs (packages/data); tests and test worlds are skipped too.
 
-/** The guarded files: the whole web app and the emails' templates. A new folder is under the guard at once. */
+/** The guarded files: the whole web app, the UI kit and the emails' templates. A new folder is under the guard at once. */
 export const TRANSLATED_FILES = [
   "apps/web/app/**/*.{ts,tsx}",
+  "packages/ui/src/**/*.{ts,tsx}",
   "packages/notifications/src/templates/**/*.tsx",
 ];
 
@@ -15,6 +16,7 @@ export const UNTRANSLATED = [
   { path: "apps/web/app/lib/admin/**", reason: "the staff area" },
   { path: "apps/web/app/routes/dev/**", reason: "dev routes" },
   { path: "packages/notifications/src/templates/contactMessage.tsx", reason: "mail to the team (staff)" },
+  { path: "packages/ui/src/kit.tsx", reason: "the kit's English defaults, which an app replaces" },
 ];
 
 /** Tests and the component tests' worlds. */

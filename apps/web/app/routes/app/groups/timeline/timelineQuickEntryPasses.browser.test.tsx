@@ -2,7 +2,7 @@ import type { DeviceRoute } from "../../../../../test/device";
 
 import { afterEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { surfaceOf } from "../../../../../test/contrast";
+import { surfaceOf } from "@caretook/ui/test";
 import { renderWithDevice } from "../../../../../test/device";
 import { fx, medicationPass, pgJson, TEST_GROUP, TEST_TIME_ZONE } from "../../../../../test/fixtures";
 import { DEFAULT_UNITS, doseSlotId, passRoundId } from "@caretook/data/schema";

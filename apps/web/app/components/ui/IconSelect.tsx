@@ -2,7 +2,7 @@ import type { LucideIcon } from "lucide-react";
 
 import { ChevronDown } from "lucide-react";
 import { Field } from "./Field";
-import { Menu } from "./Menu";
+import { Menu } from "@caretook/ui";
 
 export type IconOption = { value: string; label: string; icon: LucideIcon };
 

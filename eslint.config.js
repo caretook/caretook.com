@@ -55,7 +55,7 @@ export default defineConfig(
   },
 
   {
-    files: ["apps/web/**/*.{ts,tsx}"],
+    files: ["apps/web/**/*.{ts,tsx}", "packages/ui/**/*.{ts,tsx}"],
     // jsx-a11y 6.10 declares ESLint ≤9 as its peer; it runs on 10 (checked by `pnpm lint`).
     extends: [reactHooks.configs.flat.recommended, jsxA11y.flatConfigs.recommended],
     languageOptions: { globals: globals.browser },
@@ -76,7 +76,13 @@ export default defineConfig(
   // The component-test harness's rules (scripts/eslint/plugin.mjs). A real exception carries
   // `// eslint-disable-next-line caretook/<rule> -- <reason>`.
   {
-    files: ["apps/web/**/*.browser.test.tsx", "apps/web/test/**", "apps/web/**/*World.tsx"],
+    files: [
+      "apps/web/**/*.browser.test.tsx",
+      "apps/web/test/**",
+      "apps/web/**/*World.tsx",
+      "packages/ui/**/*.browser.test.tsx",
+      "packages/ui/test/**",
+    ],
     plugins: { caretook },
     rules: {
       "caretook/no-call-timeout": "error",
@@ -86,7 +92,7 @@ export default defineConfig(
     },
   },
 
-  // The kit's guard: React Aria only in ui/, no hand-written kit classes (lists: scripts/eslint/kit-guard.mjs).
+  // The kit's guard: React Aria only in the kit (packages/ui) and ui/, no hand-written kit classes (lists: scripts/eslint/kit-guard.mjs).
   ...kitGuard,
 
   // The role guard: no role-name comparisons outside the role module (lists: scripts/eslint/role-guard.mjs).

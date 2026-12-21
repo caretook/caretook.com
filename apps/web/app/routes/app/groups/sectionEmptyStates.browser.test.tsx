@@ -4,7 +4,7 @@ import { describe, expect, test } from "vitest";
 import { page } from "vitest/browser";
 import { accentClass } from "~/components/ui";
 import { sectionAccent } from "~/lib/app-shell/sectionAccents";
-import { rgba } from "../../../../test/contrast";
+import { rgba } from "@caretook/ui/test";
 import { renderWithDevice } from "../../../../test/device";
 import { at, TEST_USER, todo } from "../../../../test/fixtures";
 import { found } from "../../../../test/found";

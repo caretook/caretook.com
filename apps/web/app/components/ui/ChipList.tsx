@@ -3,7 +3,7 @@ import type { To } from "react-router";
 
 import { X } from "lucide-react";
 import { Link } from "react-router";
-import { buttonClass } from "./buttonClass";
+import { buttonClass } from "@caretook/ui";
 import { common } from "@caretook/data/i18n";
 import { useText } from "~/lib/i18n/useText";
 

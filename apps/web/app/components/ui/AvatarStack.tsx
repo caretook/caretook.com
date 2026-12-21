@@ -1,6 +1,6 @@
 import type { AvatarLook, AvatarSize } from "./UserAvatar";
 
-import { splitStack } from "./stack";
+import { splitStack } from "@caretook/ui";
 import { MoreAvatar, UserAvatar } from "./UserAvatar";
 
 export type StackPerson = {

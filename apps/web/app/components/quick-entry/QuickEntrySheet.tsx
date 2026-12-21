@@ -19,7 +19,7 @@ import { QuickEntryTitleButton } from "./QuickEntryHelpRow";
 import { useQuickEntryAsk } from "./QuickEntryTips";
 import { JOT } from "./quickEntryCopy";
 import { focusWhenThere, useQuickEntryShortcut } from "./useQuickEntryShortcut";
-import { isSamePage } from "~/lib/core/samePage";
+import { isSamePage } from "@caretook/ui";
 import { useQuickEntryReads } from "./useQuickEntryReads";
 import { useQuickEntryWarm } from "./useQuickEntryWarm";
 import { useOpeningTapGuard } from "./useOpeningTapGuard";

@@ -442,7 +442,7 @@ export const rules = {
 /** @type {import("eslint").ESLint.Plugin} */
 const plugin = { meta: { name: "caretook" }, rules };
 
-/** React Aria stays inside `ui/`, and kit classes stay out of swept areas. For eslint.config.js. */
+/** React Aria stays inside the kit and `ui/`, and kit classes stay out of swept areas. For eslint.config.js. */
 export const kitGuard = [
   {
     files: ["apps/web/app/**/*.{ts,tsx}"],
@@ -469,7 +469,8 @@ export const kitGuard = [
                 "@react-aria/*",
                 "@react-stately/*",
               ],
-              message: "Only components/ui imports React Aria: use the kit (docs/domain/ui-kit.md).",
+              message:
+                "Only the kit (packages/ui) and components/ui import React Aria: use the kit (docs/domain/ui-kit.md).",
             },
           ],
         },

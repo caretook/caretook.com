@@ -3,7 +3,7 @@ import { afterEach, describe, expect, test } from "vitest";
 import { cdp, userEvent } from "vitest/browser";
 
 import { getByCss } from "../../../test/locators";
-import { over, ratio, rgba, surfaceOf, textContrast } from "../../../test/contrast";
+import { over, ratio, rgba, surfaceOf, textContrast } from "@caretook/ui/test";
 import { renderInRouter } from "../../../test/device";
 import { LogoMark } from "../brand/Logo";
 import { JotIcon } from "../quick-entry/JotIcon";

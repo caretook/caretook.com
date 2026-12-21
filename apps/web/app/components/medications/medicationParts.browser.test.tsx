@@ -41,7 +41,7 @@ import type { ConditionState } from "~/lib/profiles/conditions";
 import { render } from "vitest-browser-react";
 import { PrintAllergies } from "./PrintAllergies";
 import { PrintConditions } from "./PrintConditions";
-import { textContrast } from "../../../test/contrast";
+import { textContrast } from "@caretook/ui/test";
 import { MedicationIcon } from "./MedicationIcon";
 
 describe("dose slot menu", () => {
