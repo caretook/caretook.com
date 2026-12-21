@@ -4,6 +4,7 @@
 
 import type { ReactNode } from "react";
 
+import { useLayoutEffect } from "react";
 import { createRoutesStub, useLocation } from "react-router";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-react";
@@ -15,7 +16,9 @@ let currentLocation = "/";
 /** Keeps the router's location for `location()`. */
 function LocationProbe() {
   const { pathname, search, hash } = useLocation();
-  currentLocation = `${pathname}${search}${hash}`;
+  useLayoutEffect(() => {
+    currentLocation = `${pathname}${search}${hash}`;
+  }, [pathname, search, hash]);
   return null;
 }
 
