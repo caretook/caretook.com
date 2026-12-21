@@ -94,7 +94,7 @@ describe("the Jot circle", () => {
     },
   );
 
-  test("at 420: between Timeline and Planner and Medications and Providers, raised 15.2px and whole, a 68px button named Jot that opens the Jot sheet; the corner button and a header button are not there", async () => {
+  test("at 420: between Timeline and Planner and Medications and Providers, raised 9.6px and whole, a 60px button named Jot that opens the Jot sheet; the corner button and a header button are not there", async () => {
     await open();
     await expect.element(circle()).toBeVisible();
     expect(barOrder()).toEqual(["Timeline", "Planner", JOT, "Medications", "Providers"]);
@@ -103,12 +103,12 @@ describe("the Jot circle", () => {
     expect(button.getAttribute("title")).toBe(JOT);
     const c = button.getBoundingClientRect();
     const b = bar()!.getBoundingClientRect();
-    expect(c.width).toBeCloseTo(68, 0);
-    expect(c.height).toBeCloseTo(68, 0);
-    // Raised 15.2px above the bar's top edge, and not clipped there: its top is its own.
-    expect(b.top - c.top).toBeCloseTo(15.2, 0);
-    // So over the 48px bar it runs about 5px past the bottom edge.
-    expect(c.bottom - b.bottom).toBeCloseTo(4.8, 0);
+    expect(c.width).toBeCloseTo(60, 0);
+    expect(c.height).toBeCloseTo(60, 0);
+    // Raised 9.6px above the bar's top edge, and not clipped there: its top is its own.
+    expect(b.top - c.top).toBeCloseTo(9.6, 0);
+    // So over the 48px bar it runs about 2px past the bottom edge.
+    expect(c.bottom - b.bottom).toBeCloseTo(2.4, 0);
     expect(button.contains(document.elementFromPoint(c.left + c.width / 2, c.top + 6))).toBe(true);
     // Centred between the halves.
     expect(Math.abs(c.left + c.width / 2 - (b.left + b.width / 2))).toBeLessThan(2);
@@ -129,15 +129,15 @@ describe("the Jot circle", () => {
     // ring of it (B-1657), while the button keeps its size.
     await userEvent.hover(button);
     await expect.poll(() => c.width - disc.getBoundingClientRect().width).toBeGreaterThanOrEqual(8);
-    expect(button.getBoundingClientRect().width).toBeCloseTo(68, 0);
-    expect(button.getBoundingClientRect().height).toBeCloseTo(68, 0);
+    expect(button.getBoundingClientRect().width).toBeCloseTo(60, 0);
+    expect(button.getBoundingClientRect().height).toBeCloseTo(60, 0);
     await userEvent.unhover(button);
 
     await userEvent.click(circle());
     await expect.element(page.getByRole("dialog", { name: JOT })).toBeVisible();
   });
 
-  test("at 640 a 56px Jot button fixed 24px from the lower right corner, no header button, no tab bar, and a toast near the bottom edge clears it", async () => {
+  test("at 640 a 50px Jot button fixed 24px from the lower right corner, no header button, no tab bar, and a toast near the bottom edge clears it", async () => {
     const width = 640;
     await open({ width });
     await expect.element(circle()).toBeVisible();
@@ -149,8 +149,8 @@ describe("the Jot circle", () => {
     expect(button.getAttribute("aria-haspopup")).toBe("dialog");
     expect(button.textContent?.trim(), "no text beside it").toBe("");
     const r = button.getBoundingClientRect();
-    expect(r.width).toBeCloseTo(56, 0);
-    expect(r.height).toBeCloseTo(56, 0);
+    expect(r.width).toBeCloseTo(50, 0);
+    expect(r.height).toBeCloseTo(50, 0);
     expect(document.documentElement.clientWidth - r.right).toBeCloseTo(24, 0);
     expect(innerHeight - r.bottom).toBeCloseTo(24, 0);
 

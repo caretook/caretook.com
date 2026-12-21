@@ -109,11 +109,13 @@
    --tab-bar-bar (48px: its 2px padding leaves 44px touch targets) bar
    floating --tab-bar-bottom above the screen's bottom edge: just
    above the home indicator where there's a bottom safe area
-   (--tab-bar-inset, the safe area plus 0.25rem; the safe area already clears
-   the indicator, so the full gap on top of it floated the bar too high in the
-   installed iOS app), else --tab-bar-gap. In its centre gap (--tab-bar-jot-gap)
-   the Jot circle (--tab-bar-jot, 68px) rises --tab-bar-jot-rise (15.2px) above
-   its top edge and runs about 5px past its bottom. Its height is the bar plus
+   (--tab-bar-inset, the safe area itself; the safe area already clears
+   the indicator, so a gap on top of it floated the bar too high in the
+   installed iOS app), else 0.5rem (both 4px lower than before B-2878, on the
+   user's word). In its centre gap (--tab-bar-jot-gap)
+   the Jot circle (--tab-bar-jot, 60px; 68px until B-2878) rises --tab-bar-jot-rise
+   (9.6px: raised, not centred on the bar, on the user's word) above its top
+   edge and runs about 2px past its bottom. Its height is the bar plus
    that rise, that offset below and --tab-bar-gap above: its spacer reserves
    this much at the end of the page, and anything else fixed to the bottom of
    a group screen (the toast region, below) offsets itself by it. Tests
@@ -131,8 +133,8 @@
    `--toast-fill` over `--toast-surface`, set here to the bar's own surface.
 
    Jot's mark (`JotIcon`, on `JotButton` in the bar and in the corner from
-   `sm`): a `primary` disc (--jot-disc), a pale `primary` squiggle
-   (--jot-squiggle), a `primary-content` pen (--jot-pen); `jot-glow` gives the
+   `sm`): a `primary` disc (--jot-disc) lettered "jot" in `primary-content`
+   (--jot-ink); `jot-glow` gives the
    button a 1.5px white rim (--jot-rim: 90% in light, 30% in dark) and no
    coloured shadow. In the bar (`jot-ring`) the disc shrinks to 85% on hover,
    focus and press, so the button's ghost fill shows around it.
@@ -142,11 +144,11 @@
 :root {
   --tab-bar-gap: 0.75rem;
   --tab-bar-inset: env(safe-area-inset-bottom, 0px);
-  --tab-bar-bottom: max(var(--tab-bar-gap), calc(var(--tab-bar-inset) + 0.25rem));
+  --tab-bar-bottom: max(0.5rem, var(--tab-bar-inset));
   --tab-bar-bar: 3rem;
-  --tab-bar-jot: 4.25rem;
-  --tab-bar-jot-rise: 0.95rem;
-  --tab-bar-jot-gap: 4.75rem;
+  --tab-bar-jot: 3.75rem;
+  --tab-bar-jot-rise: 0.6rem;
+  --tab-bar-jot-gap: 4.25rem;
   --tab-bar-height: calc(
     var(--tab-bar-bar) + var(--tab-bar-jot-rise) + var(--tab-bar-gap) + var(--tab-bar-bottom)
   );
@@ -156,11 +158,7 @@
   /* The toast's surface is the bar's (the kit's --toast-surface). */
   --toast-surface: var(--tab-bar-surface);
   --jot-disc: var(--color-primary);
-  --jot-squiggle: light-dark(
-    color-mix(in oklab, var(--color-primary) 25%, white),
-    color-mix(in oklab, var(--color-primary) 30%, white)
-  );
-  --jot-pen: var(--color-primary-content);
+  --jot-ink: var(--color-primary-content);
   --jot-rim: light-dark(rgb(255 255 255 / 0.9), rgb(255 255 255 / 0.3));
 }
 @utility jot-glow {
@@ -236,7 +234,7 @@ body:has([data-page-loading-startup="steady"]) {
 }
 @media (width >= 40rem) {
   [data-toast-region] {
-    max-width: calc(100vw - 2 * (1.5rem + 3.5rem + env(safe-area-inset-right, 0px)));
+    max-width: calc(100vw - 2 * (1.5rem + 3.125rem + env(safe-area-inset-right, 0px)));
   }
 }
 
@@ -244,7 +242,7 @@ body:has([data-page-loading-startup="steady"]) {
    toast, so it never covers the header or a page's title. A gap above the
    bottom edge and its safe area; on phones while the tab bar shows, that gap
    above the Jot circle; from `sm` level with the corner Jot button
-   (`JotButton`: 56px, 1.5rem in from the right and bottom), its sides
+   (`JotButton`: 50px, 1.5rem in from the right and bottom), its sides
    stopping short of it with a 0.5rem gap.
 
    While it shows, a toast sits 0.5rem above it (--offline-lift: its height,
@@ -264,7 +262,7 @@ body:has([data-page-loading-startup="steady"]) {
 @media (width >= 40rem) {
   [data-offline-banner] {
     bottom: calc(1.5rem + env(safe-area-inset-bottom, 0px));
-    padding-inline: calc(1.5rem + 3.5rem + 0.5rem + env(safe-area-inset-right, 0px));
+    padding-inline: calc(1.5rem + 3.125rem + 0.5rem + env(safe-area-inset-right, 0px));
   }
   :root:has([data-offline-strip]) {
     --offline-lift: calc(var(--offline-height, 0px) + 1rem);
