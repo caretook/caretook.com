@@ -29,3 +29,7 @@ Email code, link and password work as on the web, against whichever server the b
 - **The background** (`watchApp`, in place of the sync turn): the connection is made anew as the app comes back (`onResume`), and what waits to upload is sent as it goes (`onPause`; iOS gives a few seconds). No background sync.
 - **Android's adapter returns rows only for a statement starting `select`** through `execute`; reads go through `getAll` (Drizzle's `all`, `useLiveQuery`, the `WITH RECURSIVE` reads) or start with `select`. Keep it so.
 - **Not encrypted** until PowerSync's native SDK encrypts (`iosIsEncryption`/`androidIsEncryption` off in `capacitor.config.ts`; B-145 stays open). So on iOS the file is in `Library/CapacitorDatabase` (`iosDatabaseLocation`), which the plugin excludes from iCloud backup, not `Documents` (its default, backed up); the Android project keeps it out of Auto Backup too.
+
+## Push
+
+- **`lib/native/push.ts`** (`@capacitor/push-notifications`, native build only): an iPhone's token is Apple's own (no Firebase on iOS; `AppDelegate.swift` hands it to the plugin), lower-cased, with its APNs host from the build (`VITE_APNS_ENVIRONMENT=production` in a release, else `sandbox`); an Android phone's is FCM's and needs `google-services.json` (git-ignored; without it registering fails and the switch says so). Permission is asked only when a member turns reminders on ("Also notify me on this device", `useReminderPush`); a tap opens the push's `/app` path (`onPushTap`, in `useAppLinks`). Server side: [notifications](notifications.md).
