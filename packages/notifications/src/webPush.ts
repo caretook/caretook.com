@@ -12,6 +12,16 @@ export type PushKeys = { publicKey: string; privateKey: string };
 /** One device's push address and message keys, as its browser gave them. */
 export type PushDevice = { endpoint: string; p256dh: string; auth: string };
 
+/** A row's browser address and keys, or null for a phone (staff devices are always browsers). */
+export const webDeviceOf = (row: {
+  endpoint: string | null;
+  p256dh: string | null;
+  auth: string | null;
+}): PushDevice | null =>
+  row.endpoint && row.p256dh && row.auth
+    ? { endpoint: row.endpoint, p256dh: row.p256dh, auth: row.auth }
+    : null;
+
 /** What the service worker shows. `tag` also tells the push service which kind to keep the newest of. */
 export type PushMessage = { title: string; body: string; path: string; tag: string };
 
@@ -62,7 +72,7 @@ class SendAgent extends Agent {
  * Send one message to one device. Never throws and never logs: a failure's
  * error holds the device's push address. `gone` means the address is dead.
  */
-export const sendPush = async (
+export const sendWebPush = async (
   device: PushDevice,
   message: PushMessage,
   { keys, send = sendNotification }: { keys: PushKeys; send?: typeof sendNotification },

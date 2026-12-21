@@ -15,6 +15,7 @@
     "./language": "./src/db/schema/app-shell/language.ts",
     "./pageSources": "./src/domain/admin/pageSources.ts",
     "./deployedEnvs": "./src/utils/deployedEnvs.ts",
+    "./push": "./src/constants/push.ts",
     "./series": "./src/db/schema/appointments/series.ts",
     "./noteDocumentKinds": "./src/db/schema/live-notes/noteDocumentKinds.ts"
   },

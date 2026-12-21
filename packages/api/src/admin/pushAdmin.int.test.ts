@@ -8,10 +8,10 @@ import { clientFor, codeOf } from "../testing";
 // admin.push.*: staff only, each on their own devices, and no answer holds a
 // device's address or keys. The sender is mocked: nothing reaches a push service.
 
-const sendPush = vi.hoisted(() => vi.fn<typeof Notifications.sendPush>());
+const sendWebPush = vi.hoisted(() => vi.fn<typeof Notifications.sendWebPush>());
 vi.mock("@caretook/notifications", async (original) => ({
   ...(await original<typeof Notifications>()),
-  sendPush,
+  sendWebPush,
 }));
 
 const PUBLIC_KEY = "made-up-public-key";
@@ -26,7 +26,7 @@ const staffApi = async (role: "admin" | "support") =>
   clientFor((await createUser(`push-${role}`, role)).ctx.authUser).admin.push;
 
 beforeEach(() => {
-  sendPush.mockReset().mockResolvedValue({ result: "sent" });
+  sendWebPush.mockReset().mockResolvedValue({ result: "sent" });
   vi.stubEnv("PUSH_VAPID_PUBLIC_KEY", PUBLIC_KEY);
   vi.stubEnv("PUSH_VAPID_PRIVATE_KEY", PRIVATE_KEY);
 });
@@ -50,7 +50,7 @@ describe("admin.push", () => {
         await api.status({ endpoint }),
       ];
       expect(answers).toEqual([{ on: true }, { on: true }, { result: "sent" }, { on: false }, { on: false }]);
-      expect(sendPush).toHaveBeenCalledExactlyOnceWith(
+      expect(sendWebPush).toHaveBeenCalledExactlyOnceWith(
         expect.objectContaining({ endpoint, p256dh: device.keys.p256dh, auth: device.keys.auth }),
         expect.objectContaining({ tag: "test" }),
         { keys: { publicKey: PUBLIC_KEY, privateKey: PRIVATE_KEY } },
@@ -72,7 +72,7 @@ describe("admin.push", () => {
     ])
       expect(await codeOf(call())).toBe("FORBIDDEN");
     expect(await codeOf(clientFor(null).admin.push.turnOn(device))).toBe("UNAUTHORIZED");
-    expect(sendPush).not.toHaveBeenCalled();
+    expect(sendWebPush).not.toHaveBeenCalled();
   });
 
   it("keeps another's device out of reach: off, and nothing sent", async () => {
@@ -85,7 +85,7 @@ describe("admin.push", () => {
     expect(await other.status({ endpoint })).toEqual({ on: false });
     expect(await other.test({ endpoint })).toEqual({ result: "off" });
     await other.turnOff({ endpoint });
-    expect(sendPush).not.toHaveBeenCalled();
+    expect(sendWebPush).not.toHaveBeenCalled();
     expect(await owner.status({ endpoint })).toEqual({ on: true });
   });
 
@@ -101,7 +101,7 @@ describe("admin.push", () => {
       [{ result: "failed", reason: "network" }, "network"],
     ] as const) {
       errors.mockClear();
-      sendPush.mockResolvedValue(failure);
+      sendWebPush.mockResolvedValue(failure);
       expect(await api.test({ endpoint })).toEqual({ result: "failed" });
       expect(errors).toHaveBeenCalledTimes(1);
       const logged = String(errors.mock.calls[0]?.[0]);
@@ -110,7 +110,7 @@ describe("admin.push", () => {
     }
     expect(await api.status({ endpoint })).toEqual({ on: true });
 
-    sendPush.mockResolvedValue({ result: "gone" });
+    sendWebPush.mockResolvedValue({ result: "gone" });
     expect(await api.test({ endpoint })).toEqual({ result: "gone" });
     expect(await api.status({ endpoint })).toEqual({ on: false });
   });
@@ -123,6 +123,6 @@ describe("admin.push", () => {
 
     expect(await api.setup()).toEqual({ publicKey: null });
     expect(await api.test({ endpoint: device.endpoint })).toEqual({ result: "off" });
-    expect(sendPush).not.toHaveBeenCalled();
+    expect(sendWebPush).not.toHaveBeenCalled();
   });
 });

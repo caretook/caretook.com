@@ -179,3 +179,37 @@ export const calendarText = (
     description: lines.join("\n"),
   };
 };
+
+/** A reminder push's words: a fixed title and only when, never what. */
+export type ReminderPushText = { title: string; body: string };
+
+/** The local day after `day` ("2026-11-19" → "2026-11-20"). */
+const nextDay = (day: string) => {
+  const [y, m, d] = day.split("-").map(Number);
+  return new Date(Date.UTC(y!, m! - 1, d! + 1)).toISOString().slice(0, 10);
+};
+
+/**
+ * What a reminder says on a lock screen, in `timeZone` at `now`: "Event today
+ * at 3:00 PM", "Event tomorrow at 9:00 AM", "Event today" (all day). Never a
+ * title, place, name or provider, whatever the member shares: anyone near the
+ * phone can read it, and Apple's and Google's push services carry it. The
+ * details are a tap away.
+ */
+export const reminderPushText = (
+  item: Pick<CalendarItem, "start" | "allDay">,
+  timeZone: string,
+  now: Date,
+  words: Words = ENGLISH,
+): ReminderPushText => {
+  const t = words.of(calendar);
+  // An all-day item's start is its date at midnight UTC.
+  const day = item.allDay ? item.start.slice(0, 10) : localDate(item.start, timeZone);
+  const today = localDate(now.toISOString(), timeZone);
+  const which = day === today ? "today" : day === nextDay(today) ? "tomorrow" : "on";
+  const time = item.allDay ? "" : withPeriod(clock(item.start, timeZone, words));
+  const body = item.allDay
+    ? t(`push.${which}AllDay`, { day: dayText(day, words) })
+    : t(`push.${which}`, { day: dayText(day, words), time });
+  return { title: t("push.title"), body };
+};

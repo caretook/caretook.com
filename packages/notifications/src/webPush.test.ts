@@ -3,7 +3,7 @@ import { once } from "node:events";
 import { createServer, type AddressInfo, type Socket } from "node:net";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { generateVAPIDKeys } from "web-push";
-import { pushKeys, sendPush } from "./webPush";
+import { pushKeys, sendWebPush } from "./webPush";
 
 const keys = { publicKey: "test-public", privateKey: "test-private" };
 const device = { endpoint: "https://push.example.com/device-1", p256dh: "test-p256dh", auth: "test-auth" };
@@ -45,12 +45,12 @@ describe("pushKeys", () => {
   });
 });
 
-describe("sendPush", () => {
+describe("sendWebPush", () => {
   it("sends the message as JSON with the delivery options", async () => {
     vi.stubEnv("APP_URL", "https://app.example.com");
     const send = sends();
 
-    await expect(sendPush(device, message, { keys, send })).resolves.toEqual({ result: "sent" });
+    await expect(sendWebPush(device, message, { keys, send })).resolves.toEqual({ result: "sent" });
 
     expect(send).toHaveBeenCalledWith(
       { endpoint: device.endpoint, keys: { p256dh: device.p256dh, auth: device.auth } },
@@ -69,7 +69,7 @@ describe("sendPush", () => {
     vi.stubEnv("APP_URL", "http://localhost:5173");
     const send = sends();
 
-    await sendPush(device, message, { keys, send });
+    await sendWebPush(device, message, { keys, send });
 
     expect(send).toHaveBeenCalledWith(
       expect.anything(),
@@ -82,7 +82,7 @@ describe("sendPush", () => {
     vi.stubEnv("MAIL_SENDER", "carrier-pigeon");
     const send = sends();
 
-    await expect(sendPush(device, message, { keys, send })).resolves.toEqual({
+    await expect(sendWebPush(device, message, { keys, send })).resolves.toEqual({
       result: "failed",
       reason: "config",
     });
@@ -92,13 +92,13 @@ describe("sendPush", () => {
   it.each([404, 410])("calls a device gone on %i", async (statusCode) => {
     const send = failsWith(Object.assign(new Error("refused"), { statusCode }));
 
-    await expect(sendPush(device, message, { keys, send })).resolves.toEqual({ result: "gone" });
+    await expect(sendWebPush(device, message, { keys, send })).resolves.toEqual({ result: "gone" });
   });
 
   it.each([403, 500])("fails with the status on %i", async (statusCode) => {
     const send = failsWith(Object.assign(new Error("refused"), { statusCode }));
 
-    await expect(sendPush(device, message, { keys, send })).resolves.toEqual({
+    await expect(sendWebPush(device, message, { keys, send })).resolves.toEqual({
       result: "failed",
       status: statusCode,
     });
@@ -109,7 +109,7 @@ describe("sendPush", () => {
     const connected = vi.fn();
     server.on("connection", connected);
 
-    await expect(sendPush(localDevice(port), message, { keys })).resolves.toStrictEqual({
+    await expect(sendWebPush(localDevice(port), message, { keys })).resolves.toStrictEqual({
       result: "failed",
       reason: "config",
     });
@@ -122,7 +122,9 @@ describe("sendPush", () => {
     server.close();
     await once(server, "close");
 
-    await expect(sendPush(localDevice(port), message, { keys: generateVAPIDKeys() })).resolves.toStrictEqual({
+    await expect(
+      sendWebPush(localDevice(port), message, { keys: generateVAPIDKeys() }),
+    ).resolves.toStrictEqual({
       result: "failed",
       reason: "network",
     });
@@ -132,7 +134,7 @@ describe("sendPush", () => {
     const { server, port } = await silentServer();
     const connection = once(server, "connection") as Promise<[Socket]>;
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    const sending = sendPush(localDevice(port), message, { keys: generateVAPIDKeys() });
+    const sending = sendWebPush(localDevice(port), message, { keys: generateVAPIDKeys() });
     const [socket] = await connection;
     socket.on("error", () => {});
     socket.resume();
@@ -148,7 +150,7 @@ describe("sendPush", () => {
   it("fails at ten seconds when the send never settles", async () => {
     vi.useFakeTimers();
     const settled = vi.fn();
-    void sendPush(device, message, { keys, send: () => new Promise(() => {}) }).then(settled);
+    void sendWebPush(device, message, { keys, send: () => new Promise(() => {}) }).then(settled);
 
     await vi.advanceTimersByTimeAsync(9_999);
     expect(settled).not.toHaveBeenCalled();

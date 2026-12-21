@@ -27,4 +27,14 @@ export const calendar = defineNamespace("calendar", {
     providers: "With {{names}}",
     link: "Open in Caretook: {{url}}",
   },
+  // A reminder on a lock screen: when, never what (no title, place or name).
+  push: {
+    title: "Caretook reminder",
+    today: "Event today at {{time}}",
+    tomorrow: "Event tomorrow at {{time}}",
+    on: "Event {{day}} at {{time}}",
+    todayAllDay: "Event today",
+    tomorrowAllDay: "Event tomorrow",
+    onAllDay: "Event {{day}}",
+  },
 });

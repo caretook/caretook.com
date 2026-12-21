@@ -2,7 +2,7 @@ import type { CalendarItem } from "./calendarItems";
 
 import { describe, expect, it } from "vitest";
 import { CALENDAR_ITEM_KINDS, calendarItems } from "./calendarItems";
-import { calendarText, calendarWhen } from "./calendarText";
+import { calendarText, calendarWhen, reminderPushText } from "./calendarText";
 import { serverWords } from "../../i18n/server";
 
 // calendarText: generic by default, details only at the
@@ -218,5 +218,37 @@ describe("calendarText, in the member's language", () => {
     expect(calendarWhen(late, LA, es)).toBe("jue, 19 nov 10:00 p.m. – vie, 20 nov 1:00 a.m. PST");
     const days = item({ allDay: true, start: "2026-11-19", end: "2026-11-21" });
     expect(calendarWhen(days, LA, es)).toBe("jue, 19 nov – vie, 20 nov · Todo el día");
+  });
+});
+
+describe("reminderPushText: the lock screen says when, never what", () => {
+  // 9:00 AM in Los Angeles on Thu 19 Nov is 17:00 UTC.
+  const event = item();
+  const evening = new Date("2026-11-19T02:00:00Z"); // Wed 18 Nov, 6 PM in LA
+  const morning = new Date("2026-11-19T15:00:00Z"); // Thu 19 Nov, 7 AM in LA
+
+  it("names the day and the time in the member's zone, and nothing of the event", () => {
+    expect(reminderPushText(event, LA, morning)).toEqual({
+      title: "Caretook reminder",
+      body: "Event today at 9:00 AM",
+    });
+    expect(reminderPushText(event, LA, evening).body).toBe("Event tomorrow at 9:00 AM");
+    expect(reminderPushText(event, "America/New_York", morning).body).toBe("Event today at 12:00 PM");
+    expect(reminderPushText(event, LA, new Date("2026-11-16T15:00:00Z")).body).toBe(
+      "Event Thu, Nov 19 at 9:00 AM",
+    );
+    const all = JSON.stringify(reminderPushText(event, LA, morning));
+    for (const secret of ["Dialysis", "Riverside", "Rivera", "Edie"]) expect(all).not.toContain(secret);
+  });
+
+  it("gives an all-day event's day alone, and writes Spanish", () => {
+    const allDay = item({ allDay: true, start: "2026-11-19", end: "2026-11-20" });
+    expect(reminderPushText(allDay, LA, evening).body).toBe("Event tomorrow");
+    expect(reminderPushText(allDay, LA, morning).body).toBe("Event today");
+    const es = serverWords("es");
+    expect(reminderPushText(event, LA, evening, es)).toEqual({
+      title: "Recordatorio de Caretook",
+      body: "Evento mañana, 9:00 a.m.",
+    });
   });
 });

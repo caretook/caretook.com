@@ -50,5 +50,6 @@ export const getAuthUser = async (
     twoFactorEnabled: facts.twoFactorEnabled,
     hasPasskey: facts.hasPasskey,
     passkeySignIn: facts.passkeySignIn,
+    sessionId: session.session.id,
   };
 };

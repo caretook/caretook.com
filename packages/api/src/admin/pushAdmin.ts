@@ -1,7 +1,7 @@
 import { logError, newError, pushSubscriptionService } from "@caretook/data";
 import { isDemoEnv } from "@caretook/data/deployedEnvs";
 import { staffDeviceZSchema, staffPushMessage } from "@caretook/data/domain";
-import { pushFailureCause, pushKeys, sendPush } from "@caretook/notifications";
+import { pushFailureCause, pushKeys, sendWebPush, webDeviceOf } from "@caretook/notifications";
 import { unwrap } from "../errors";
 import { staffProcedure } from "../procedures";
 
@@ -43,10 +43,11 @@ export const pushAdmin = {
     .input(endpointZSchema)
     .handler(async ({ context, input }) => {
       const device = unwrap(await pushSubscriptionService.find(context, input.endpoint));
+      const web = device && webDeviceOf(device);
       const keys = pushKeys();
-      if (!device || !keys) return { result: "off" as const };
+      if (!device || !web || !keys) return { result: "off" as const };
       const message = staffPushMessage("test", { demo: isDemoEnv(process.env.APP_ENV) });
-      const answer = await sendPush(device, message, { keys });
+      const answer = await sendWebPush(web, message, { keys });
       if (answer.result === "gone") unwrap(await pushSubscriptionService.drop(device.id));
       if (answer.result === "failed")
         logError(

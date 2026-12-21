@@ -30,5 +30,14 @@ export default {
       providers: "Con {{names}}",
       link: "Abrir en Caretook: {{url}}",
     },
+    push: {
+      title: "Recordatorio de Caretook",
+      today: "Evento hoy, {{time}}",
+      tomorrow: "Evento mañana, {{time}}",
+      on: "Evento el {{day}}, {{time}}",
+      todayAllDay: "Evento hoy",
+      tomorrowAllDay: "Evento mañana",
+      onAllDay: "Evento el {{day}}",
+    },
   },
 } satisfies Translation<typeof calendar>;
