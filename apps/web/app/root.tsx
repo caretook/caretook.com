@@ -1,5 +1,5 @@
 import { common } from "@caretook/data/i18n";
-import { useEffect } from "react";
+import { lazy, Suspense, useEffect } from "react";
 import {
   isRouteErrorResponse,
   Links,
@@ -90,8 +90,25 @@ export function Layout({ children }: { children: React.ReactNode }) {
   );
 }
 
+/**
+ * The store app's links it is opened by (lib/native): loaded in the native build
+ * only, so the web's root chunk carries none of it (a static import would stay).
+ */
+const AppLinks =
+  import.meta.env.BUILD_TARGET === "native"
+    ? lazy(() => import("./lib/native/useAppLinks").then(({ AppLinks }) => ({ default: AppLinks })))
+    : null;
+
 export default function App() {
-  return <Outlet />;
+  if (import.meta.env.BUILD_TARGET !== "native" || !AppLinks) return <Outlet />;
+  return (
+    <>
+      <Suspense fallback={null}>
+        <AppLinks />
+      </Suspense>
+      <Outlet />
+    </>
+  );
 }
 
 // Shown while the app starts (both targets: the server's /app page, the
@@ -116,7 +133,7 @@ export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
     details = error.message;
   }
   return (
-    <main className="mx-auto max-w-xl p-6">
+    <main className="mx-auto max-w-xl p-page">
       <h1 className="text-2xl font-semibold">{message}</h1>
       <p className="mt-2">{details}</p>
       {!missing && <SupportHelp className="mt-2" />}

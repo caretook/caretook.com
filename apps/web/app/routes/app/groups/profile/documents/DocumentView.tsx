@@ -15,6 +15,7 @@ import { keptByDefault, setKept, useKept } from "~/lib/documents/keptFiles";
 import { openDocument } from "~/lib/documents/openDocument";
 import { updateDocument } from "~/lib/documents/updateDocument";
 import { useText } from "~/lib/i18n/useText";
+import { isNativeApp, saveFile } from "~/lib/native/platform";
 import { failedSaveText } from "~/lib/profiles/profileSave";
 
 /**
@@ -81,7 +82,8 @@ export async function changeAudience(
 
 /**
  * One document's view: its kind, then a photo shown in the sheet, or a PDF
- * behind Open, which hands it to the phone's own viewer in a new tab. The PDF
+ * behind Open, which hands it to the phone's own viewer in a new tab (in the
+ * app, to the share sheet: a WebView can't open a blob in a tab). The PDF
  * is decrypted when the sheet opens, so the tap opens it at once (a tab opened
  * after a wait is blocked as a pop-up). A photo marked disturbing shows the
  * warning in its place until Show. Whoever may remove it renames it (its
@@ -144,9 +146,19 @@ export function DocumentView({
       ) : pdf ? (
         <div className="bg-base-300/40 flex flex-col items-center gap-3 rounded-lg p-6">
           <FileText className="text-faint size-10" aria-hidden="true" />
-          <Button variant="primary" href={opened.url} target="_blank" data-open-document="">
-            {t("documents.view.open")}
-          </Button>
+          {isNativeApp() ? (
+            <Button
+              variant="primary"
+              onClick={() => void sharePdf(opened.url, document.name)}
+              data-open-document=""
+            >
+              {t("documents.view.open")}
+            </Button>
+          ) : (
+            <Button variant="primary" href={opened.url} target="_blank" data-open-document="">
+              {t("documents.view.open")}
+            </Button>
+          )}
         </div>
       ) : (
         <ShownUnlessMarked reason={reason}>
@@ -201,6 +213,16 @@ export function DocumentView({
       </div>
     </div>
   );
+}
+
+/** In the app: the opened PDF to the share sheet, under its name with `.pdf`. */
+async function sharePdf(url: string, name: string) {
+  try {
+    const blob = await (await fetch(url)).blob();
+    await saveFile(/\.pdf$/i.test(name) ? name : `${name}.pdf`, blob);
+  } catch (error) {
+    console.error("Couldn't hand the document to the share sheet", error);
+  }
 }
 
 function KindLabel({ kind }: { kind: LocalDocument["kind"] }) {

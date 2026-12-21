@@ -178,6 +178,20 @@ describe("checkDeployEnv", () => {
       expect(variables(target, { NATIVE_APP_ORIGINS: bad }), bad).toEqual(["NATIVE_APP_ORIGINS"]);
   });
 
+  it.each(TARGETS)("takes the app link group both or neither, each its shape (%s)", (target) => {
+    // Fictional: a made-up team id and fingerprint.
+    const print = Array.from({ length: 32 }, () => "AB").join(":");
+    expect(
+      variables(target, { APPLE_TEAM_ID: "AB12CD34EF", ANDROID_CERT_SHA256: `${print}, ${print}` }),
+    ).toEqual([]);
+    expect(variables(target, { APPLE_TEAM_ID: "AB12CD34EF" })).toEqual(["ANDROID_CERT_SHA256"]);
+    expect(variables(target, { ANDROID_CERT_SHA256: print })).toEqual(["APPLE_TEAM_ID"]);
+    expect(variables(target, { APPLE_TEAM_ID: "ab12", ANDROID_CERT_SHA256: "AB:CD" })).toEqual([
+      "APPLE_TEAM_ID",
+      "ANDROID_CERT_SHA256",
+    ]);
+  });
+
   it.each(TARGETS)("needs APP_ENV to name the target (%s)", (target) => {
     const other = target === "production" ? "staging" : "production";
     expect(variables(target, { APP_ENV: other })).toContain("APP_ENV");

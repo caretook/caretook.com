@@ -20,6 +20,9 @@ export default defineConfig(
     ".postgres/",
     ".loops/",
     ".claude/worktrees/",
+    // The native projects (Capacitor's, with the web build copied in).
+    "apps/web/ios/",
+    "apps/web/android/",
     // Type-aware rule tests' fixtures, each folder with its own tsconfig.
     "scripts/eslint/fixtures/",
   ]),

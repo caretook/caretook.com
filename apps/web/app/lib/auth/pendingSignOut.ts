@@ -1,3 +1,4 @@
+import { tokenStore } from "../native/tokenStore";
 import { authClient } from "./auth-client";
 import { NETWORK_ANSWER_MS, sessionOutcome, withTimeout } from "./sessionRules";
 import { PENDING_KEY, signOutPending } from "./signOutMarks";
@@ -52,8 +53,16 @@ const setPending = (pending: false | Whose) =>
  * answered with anything but a server error (a 4xx means there's no session
  * left to end); `kept` when the session isn't `userId`'s, whom the call names
  * (a 401: a sign-out with no session isn't one); `unreached` offline or on a 5xx.
+ * Once ended, the native app forgets its bearer token; until then (offline) it
+ * keeps it, which finishing the sign-out later needs.
  */
 const tellServer = async (userId: string | null): Promise<"ended" | "kept" | "unreached"> => {
+  const told = await askServer(userId);
+  if (told === "ended") await tokenStore.clear();
+  return told;
+};
+
+const askServer = async (userId: string | null): Promise<"ended" | "kept" | "unreached"> => {
   try {
     const { error } = await authClient.signOut(
       // forUser.ts's header: importing it would add a chunk to the app shell's list.

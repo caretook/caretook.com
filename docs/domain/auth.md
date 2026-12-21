@@ -3,7 +3,7 @@
 - **Tables:** it adopts our `user`; `session`/`account`/`verification`/`jwks` live in `db/schema/auth/auth.ts`. Unlike ours: **no audits**, **date-mode timestamps**, `system`-only permissions.
 - **Ids and extra fields:** ids come from `generateId: "uuid"`; `role`, `createdBy`, `updatedBy` are `additionalFields` with `input: false`, defaulting to `SYSTEM_USER`.
 - **Settings:** `emailAndPassword` (`disableSignUp: true`, 12+ characters); no telemetry; `trustedOrigins` = `allowedOrigins()` (`host.ts`: `AUTH_TRUSTED_ORIGINS`, plus Capacitor's only with `NATIVE_APP_ORIGINS=1`); `advanced.ipAddress.ipAddressHeaders` = `[CLIENT_IP_HEADER]` if set, else `x-forwarded-for`.
-- **Plugins:** `bearer({ requireSignature: true })` (native; signed `set-auth-token` only), and `jwt()`: 15-minute EdDSA tokens with `sub` and `role`, JWKS at `/api/auth/jwks`, `aud` = `POWERSYNC_URL`. `oauthProvider` serves connectors' OAuth ([connectors](connectors.md)).
+- **Plugins:** `bearer({ requireSignature: true })`, `nativeHandback()` ([native](native.md#sign-in), signed `set-auth-token`), and `jwt()`: 15-minute EdDSA tokens with `sub` and `role`, JWKS at `/api/auth/jwks`, `aud` = `POWERSYNC_URL`. `oauthProvider` serves connectors' OAuth ([connectors](connectors.md)).
 - **Secrets and key rotation** ([runbook](../../ops/runbook.md)):
   - jwt keeps each private key in `jwks`, encrypted with the current secret; it signs with the newest live key, or a new one.
   - `BETTER_AUTH_SECRETS` (`<version>:<secret>,…`, current first; `parseAuthSecrets`, checked by `checkDeployEnv`) is Better Auth's versioned list, each still decrypting; `BETTER_AUTH_SECRET` stays for old data.
@@ -29,7 +29,6 @@
 - ✅ **Two-factor** (B-85; [required](api.md) past a date): `twoFactor`, authenticator and backup codes, never email, no trusted devices. The plugin gates passwords; **every other path making a session goes in `twoFactorGate.ts`'s `GATED_PATHS`** (email code, link, verification), swapping it for a challenge. `twoFactor` stays first in `plugins` (after bearer, a challenge leaks a `set-auth-token`). Staging reset keeps `two_factor`; access, sync omit it. `twoFactorStepUrl` copies `accountUrls.twoFactor`: change both. On or off emails `twoFactorChanged` (`twoFactorNotice.ts`; on needs a new session id).
 - ✅ **Passkeys** (B-3115–7, `passkeys.ts`; web only): discoverable, verified; registering makes no session; `update-passkey` off. Sign-in is email-first: a passkey from the box, else the password step for any address (B-67). `signed_in_with_passkey`: set by `verify-authentication`, kept by a same-user replacement. Ungated; counts as two-factor. Changes mail `passkeyChanged`. `passkeyDevice.ts`'s mark skips `/passkey-offer` (after other sign-ins).
 - ✅ **Changing your email** (`emailChange.ts`): the old inbox approves, the new confirms; sessions stay. `refuseTakenAddress` (before `/verify-email`) checks the token before any lookup; a taken address or disabled account: expired. Confirming keeps the session (gate skips it) and blanks the old address's cleared suppressions. The sender checks aliases; an unverified account's sends nothing.
-- ❓ Before launch: native bearer storage, `VITE_API_ORIGIN`.
 
 ## The session cookie cache (B-140, B-339)
 

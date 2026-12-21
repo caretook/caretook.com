@@ -279,7 +279,7 @@ describe("a condition's end", () => {
       url: `${conditionUrl(PNEUMONIA.id)}/edit`,
     });
     await found(FORM);
-    await expect.poll(() => requiredLabels(FORM())).toEqual(["Condition", "Since: year"]);
+    await expect.poll(() => requiredLabels(FORM())).toEqual(["Condition", "Year started"]);
     await userEvent.fill(await found(() => field("endYear") as HTMLInputElement), "2024");
     await userEvent.click(page.getByRole("button", { name: "Save" }));
     await expect.poll(() => field("endYear")?.getAttribute("aria-invalid")).toBe("true");
@@ -300,7 +300,7 @@ describe("required fields (B-801)", () => {
     await expect.poll(() => field("sinceYear")?.hasAttribute("aria-required")).toBe(false);
 
     await userEvent.selectOptions(await found(() => field("sinceMonth") as HTMLSelectElement), "June");
-    await expect.poll(() => requiredLabels(FORM())).toEqual(["Condition", "Since: year"]);
+    await expect.poll(() => requiredLabels(FORM())).toEqual(["Condition", "Year started"]);
     await expect.poll(() => field("sinceYear")?.getAttribute("aria-required")).toBe("true");
 
     await userEvent.selectOptions(field("sinceMonth") as HTMLSelectElement, "No month");
