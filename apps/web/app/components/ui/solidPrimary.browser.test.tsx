@@ -113,8 +113,11 @@ const measure = async () => {
     measured.push([`logo stroke ${i + 1}`, ratio(stroke(path), fill('[data-probe="logo"] rect')), ICON]);
   }
   const disc = fill("[data-jot-icon] circle");
-  measured.push(["Jot pen", ratio(fill("[data-jot-icon] g"), disc), ICON]);
-  measured.push(["Jot squiggle", ratio(stroke(el("[data-jot-icon] > path")), disc), ICON]);
+  // The lettering is one filled group; its paths inherit the group's fill.
+  measured.push(["Jot lettering", ratio(fill("[data-jot-icon] g"), disc), ICON]);
+  for (const path of el("[data-jot-icon] g").querySelectorAll("path")) {
+    expect(rgba(getComputedStyle(path).fill), "a Jot letter's fill").toEqual(fill("[data-jot-icon] g"));
+  }
 
   // The pull indicator, faded until it's pulled far enough.
   const chip = el('[data-probe="chip"]');

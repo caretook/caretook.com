@@ -129,8 +129,8 @@
    `--toast-fill` over `--toast-surface`, set here to the bar's own surface.
 
    Jot's mark (`JotIcon`, on `JotButton` in the bar and in the corner from
-   `sm`): a `primary` disc (--jot-disc), a pale `primary` squiggle
-   (--jot-squiggle), a `primary-content` pen (--jot-pen); `jot-glow` gives the
+   `sm`): a `primary` disc (--jot-disc) lettered "jot" in `primary-content`
+   (--jot-ink); `jot-glow` gives the
    button a 1.5px white rim (--jot-rim: 90% in light, 30% in dark) and no
    coloured shadow. In the bar (`jot-ring`) the disc shrinks to 85% on hover,
    focus and press, so the button's ghost fill shows around it.
@@ -154,11 +154,7 @@
   /* The toast's surface is the bar's (the kit's --toast-surface). */
   --toast-surface: var(--tab-bar-surface);
   --jot-disc: var(--color-primary);
-  --jot-squiggle: light-dark(
-    color-mix(in oklab, var(--color-primary) 25%, white),
-    color-mix(in oklab, var(--color-primary) 30%, white)
-  );
-  --jot-pen: var(--color-primary-content);
+  --jot-ink: var(--color-primary-content);
   --jot-rim: light-dark(rgb(255 255 255 / 0.9), rgb(255 255 255 / 0.3));
 }
 @utility jot-glow {
