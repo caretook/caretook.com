@@ -10,6 +10,9 @@
     ".": "./src/index.ts",
     "./plain": "./src/plain/index.ts",
     "./tooltip": "./src/tooltip/index.ts",
+    "./typed": "./src/typed/index.ts",
+    "./combobox": "./src/combobox/index.ts",
+    "./date": "./src/date/index.ts",
     "./theme.css": "./src/theme.css",
     "./test": "./test/index.ts",
     "./test/*": "./test/*.ts"

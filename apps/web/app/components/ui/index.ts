@@ -2,11 +2,10 @@
 // The date field is its own folder (`ui/date`), so its calendar code loads only where it's used;
 // the filter sheet too (`ui/filters`), so it loads only when opened, and the combo box (`ui/combobox`).
 export * from "@caretook/ui";
+// The app's one kit provider: its words, error text and locale.
+export { AppKit } from "./AppKit";
 export { AvatarStack } from "./AvatarStack";
 export type { StackPerson } from "./AvatarStack";
-export { ChoiceGroup } from "./ChoiceGroup";
-export { ConfirmDialog } from "./ConfirmDialog";
-export { Field } from "./Field";
 /** The filter sheet's model: sections of toggle chips and their pure rules. */
 export {
   activeChips,
@@ -29,19 +28,9 @@ export type {
 /** The filters on, under a list's tools: removable chips with Undo, and the result line. */
 export { ActiveFilters } from "./ActiveFilters";
 export type { ActiveExtraChip, FilterChange } from "./ActiveFilters";
-export { Sheet } from "./Sheet";
 export { AvatarSpace, UserAvatar } from "./UserAvatar";
-export { ChipList } from "./ChipList";
-export type { ListChip } from "./ChipList";
 export { Highlight, MARK_CLASS } from "./Highlight";
 export { ViaTag } from "./ViaTag";
-export { Message } from "./Message";
-export type { MessageTone } from "./Message";
-export { Notice, useLostFocus } from "./Notice";
-export type { NoticeAction } from "./Notice";
-export { CheckField } from "./CheckField";
-export type { CheckFieldProps } from "./CheckField";
-export { ToggleField } from "./ToggleField";
 // The hour-first time picker.
 export { TimeSelect } from "./TimeSelect";
 // The chosen colors' classes and the icons' glyphs.
@@ -49,8 +38,7 @@ export { avatarColorClass, avatarIconGlyph } from "./avatarLook";
 // Every list page's search and filter bar.
 export { SearchFilterBar } from "./SearchFilterBar";
 export type { SearchFilterBarProps } from "./SearchFilterBar";
-// The shared toast queue (B-669); the region mounts once in the /app layout.
-export { ToastRegion } from "./Toast";
+// The kit's toast queue, its Undo in the app's words (B-669); the region mounts once in the /app layout.
 export {
   clearToasts,
   dismissToast,
@@ -70,8 +58,3 @@ export { readListChoices, writeListChoices } from "./filterModel";
 export type { ListChoiceSpec } from "./filterModel";
 export { SheetFilterBar } from "./SheetFilterBar";
 export type { ListExtraChip, ListFilterSheet } from "./SheetFilterBar";
-// The one help control: the ? and what it opens.
-export { HelpButton, HelpPanel, useHelp } from "./Help";
-export type { Help } from "./Help";
-export { IconSelect } from "./IconSelect";
-export type { IconOption } from "./IconSelect";

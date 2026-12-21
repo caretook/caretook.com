@@ -109,3 +109,35 @@ export { TAB_UNDERLINE, useTabSlide } from "./tabLook";
 export { BLANK_PART, hasUnfinishedPart, UNFINISHED } from "./unfinishedDay";
 export { useFittingColumns } from "./useFittingColumns";
 export { OWN_CHANGE_MS, useSheetChanges } from "./useSheetChanges";
+// The primitives with words (the kit's words: `KitProvider`).
+export { ChoiceGroup } from "./ChoiceGroup";
+export { ConfirmDialog } from "./ConfirmDialog";
+export { Field } from "./Field";
+export { Sheet } from "./Sheet";
+export { ChipList } from "./ChipList";
+export type { ListChip } from "./ChipList";
+export { Message } from "./Message";
+export type { MessageTone } from "./Message";
+export { Notice, useLostFocus } from "./Notice";
+export type { NoticeAction } from "./Notice";
+export { CheckField } from "./CheckField";
+export type { CheckFieldProps } from "./CheckField";
+export { ToggleField } from "./ToggleField";
+// The one help control: the ? and what it opens.
+export { HelpButton, HelpPanel, useHelp } from "./Help";
+export type { Help } from "./Help";
+export { IconSelect } from "./IconSelect";
+export type { IconOption } from "./IconSelect";
+// The toast queue; its region mounts once in an app's frame.
+export { ToastRegion } from "./Toast";
+export {
+  clearToasts,
+  dismissToast,
+  isExiting,
+  MAX_TOASTS,
+  queue,
+  toast,
+  TOAST_TIMEOUT,
+  UNDO_TOAST_TIMEOUT,
+} from "./toastQueue";
+export type { ToastAction, ToastOptions } from "./toastQueue";

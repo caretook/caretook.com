@@ -10,7 +10,7 @@ import { Profiler, useLayoutEffect } from "react";
 import { createRoutesStub, Outlet, RouterContextProvider, useLocation } from "react-router";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-react";
-import { ToastRegion } from "~/components/ui";
+import { AppKit, ToastRegion } from "~/components/ui";
 import { cacheSessionUser, cachedSessionUser, sessionChecksDone, sessionContext } from "~/lib/auth/session";
 import { withTimeout } from "~/lib/auth/sessionRules";
 import { installTestDatabase } from "~/lib/sync";
@@ -531,17 +531,19 @@ export const renderWithDevice = async (options: DeviceOptions): Promise<Device> 
   // Every commit counted, for settle.
   const screen = await render(
     <Profiler id="device" onRender={noteCommit}>
-      <Stub
-        initialEntries={[
-          options.state === undefined
-            ? url
-            : {
-                pathname: url.split("?")[0],
-                search: url.includes("?") ? `?${url.split("?")[1]}` : "",
-                state: options.state,
-              },
-        ]}
-      />
+      <AppKit>
+        <Stub
+          initialEntries={[
+            options.state === undefined
+              ? url
+              : {
+                  pathname: url.split("?")[0],
+                  search: url.includes("?") ? `?${url.split("?")[1]}` : "",
+                  state: options.state,
+                },
+          ]}
+        />
+      </AppKit>
     </Profiler>,
   );
   const { settle: settles = true } = options;
@@ -621,7 +623,11 @@ export const renderInRouter = async (
     },
   ]);
   currentLocation = url;
-  const screen = await render(<Stub initialEntries={[url]} />);
+  const screen = await render(
+    <AppKit>
+      <Stub initialEntries={[url]} />
+    </AppKit>,
+  );
   return { screen, location: () => currentLocation };
 };
 

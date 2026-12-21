@@ -1,3 +1,2 @@
-// The confirm that waits for a typed text, for the few deletes that can't be undone.
-// Apart from ui/'s index, so its field loads only on the routes that use it, not with the /app shell.
-export { TypedConfirmDialog } from "./TypedConfirmDialog";
+// The confirm that waits for a typed text, from the kit (its own entry, so its field loads only where it is used).
+export * from "@caretook/ui/typed";

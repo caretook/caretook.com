@@ -9,12 +9,54 @@ import type { ReactNode } from "react";
 import { createContext, useContext, useMemo } from "react";
 
 /** The kit's built-in words, in English: an app passes its own for any of them. */
-export const KIT_WORDS = {
+export const KIT_WORDS: KitWords = {
   close: "Close",
   cancel: "Cancel",
+  done: "Done",
+  dismiss: "Dismiss",
+  undo: "Undo",
+  remove: (label) => `Remove ${label}`,
+  discard: "Discard",
+  discardTitle: "Discard changes?",
+  discardMessage: "What you changed here won't be saved.",
+  keepEditing: "Keep editing",
+  noMatches: "No matches",
+  chooseDate: "Pick a date",
+  clearDate: "Clear date",
+  dateMissing: "Choose a date.",
+  dayUnfinished: "Finish the date, or clear it.",
+  previousMonth: "Previous month",
+  nextMonth: "Next month",
 };
 
-export type KitWords = typeof KIT_WORDS;
+export type KitWords = {
+  close: string;
+  cancel: string;
+  /** Closes a panel that has nothing to save (the help panel). */
+  done: string;
+  /** A toast's x. */
+  dismiss: string;
+  /** A toast's Undo. */
+  undo: string;
+  /** A removable chip's x, named for its chip. */
+  remove: (label: string) => string;
+  /** The sheet's question when it closes with changes. */
+  discard: string;
+  discardTitle: string;
+  discardMessage: string;
+  keepEditing: string;
+  /** A combo box's list with nothing that matches. */
+  noMatches: string;
+  /** The date field's calendar button, its clear button, and its messages. */
+  chooseDate: string;
+  clearDate: string;
+  /** A required date left empty. */
+  dateMissing: string;
+  /** Saved with only part of a day typed. */
+  dayUnfinished: string;
+  previousMonth: string;
+  nextMonth: string;
+};
 
 /** How an error a field or a message was given reads on screen (a string's translation). */
 export type ErrorText = (message: string) => string;
