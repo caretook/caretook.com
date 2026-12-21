@@ -5,13 +5,18 @@ import { renderInRouter } from "../test/render";
 import { LoadingMark } from "./index";
 
 // The loading look: the step's words as a polite status, a detail that isn't announced, a labelled
-// progress bar only when given, and the app's mark in place of the plain one.
+// progress bar only when given, and the app's mark.
 
 describe("LoadingMark", () => {
   test("shows the step as a status, a hidden detail and a labelled bar only when given", async () => {
     await renderInRouter(
       <>
-        <LoadingMark message="Getting your lists…" detail="40%" progress={{ value: 60, label: "Starting" }} />
+        <LoadingMark
+          message="Getting your lists…"
+          detail="40%"
+          progress={{ value: 60, label: "Starting" }}
+          mark={<span data-own-mark="">Mark</span>}
+        />
         <LoadingMark message="Getting the page…" mark={<span data-own-mark="">Mark</span>} />
       </>,
     );
@@ -23,8 +28,7 @@ describe("LoadingMark", () => {
     await expect.element(page.getByRole("progressbar", { name: "Starting" })).toHaveAttribute("value", "60");
     await expect.element(page.getByRole("status", { name: "Getting the page…" })).toBeInTheDocument();
     expect(document.querySelectorAll("progress")).toHaveLength(1);
-    // The plain mark on the first, the app's own on the second.
-    expect(document.querySelectorAll("svg rect.fill-primary")).toHaveLength(1);
-    expect(document.querySelectorAll("[data-own-mark]")).toHaveLength(1);
+    // The app's mark over each.
+    expect(document.querySelectorAll("[data-own-mark]")).toHaveLength(2);
   });
 });

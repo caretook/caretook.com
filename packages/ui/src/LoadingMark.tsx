@@ -7,16 +7,9 @@ export type LoadingMarkProps = {
   detail?: string;
   /** A progress bar under the message (value of 100), named by `label`; none without it. */
   progress?: { value: number; label: string };
-  /** The app's mark over the spinner (its logo, `size-16`); unset, a rounded square in the primary color. */
-  mark?: ReactNode;
+  /** The app's mark over the spinner: its logo, `size-16` (an app with none: a rounded square, `fill-primary`). */
+  mark: ReactNode;
 };
-
-/** The mark an app with no logo of its own shows. */
-const PLAIN_MARK = (
-  <svg viewBox="0 0 64 64" aria-hidden="true" className="size-16">
-    <rect width="64" height="64" rx="14" className="fill-primary" />
-  </svg>
-);
 
 /**
  * The loading look for an app's start-up screen and full-page loads: the
@@ -26,7 +19,7 @@ const PLAIN_MARK = (
  * tokens, so it renders before any script runs; its container's CSS fades it
  * in and drops the spinner and the bar under reduced motion.
  */
-export function LoadingMark({ message, detail, progress, mark = PLAIN_MARK }: LoadingMarkProps) {
+export function LoadingMark({ message, detail, progress, mark }: LoadingMarkProps) {
   return (
     <div className="flex flex-col items-center gap-4">
       {mark}
