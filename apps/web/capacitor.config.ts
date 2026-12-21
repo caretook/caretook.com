@@ -22,6 +22,9 @@ const config: CapacitorConfig = {
   plugins: {
     PushNotifications: { presentationOptions: ["alert", "sound"] },
     CapacitorSQLite: {
+      // The device copy (PowerSync's native SDK) in Library, which the plugin excludes from
+      // iCloud backup, not Documents (its default, backed up): it isn't encrypted yet (B-145).
+      iosDatabaseLocation: "Library/CapacitorDatabase",
       iosIsEncryption: false,
       androidIsEncryption: false,
     },

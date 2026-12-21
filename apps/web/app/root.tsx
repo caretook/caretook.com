@@ -133,7 +133,8 @@ export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
     details = error.message;
   }
   return (
-    <main className="mx-auto max-w-xl p-6">
+    // Clear of the status bar in the app (the top safe area; 0 elsewhere).
+    <main className="mx-auto max-w-xl p-6 pt-[calc(1.5rem+env(safe-area-inset-top,0px))]">
       <h1 className="text-2xl font-semibold">{message}</h1>
       <p className="mt-2">{details}</p>
       {!missing && <SupportHelp className="mt-2" />}

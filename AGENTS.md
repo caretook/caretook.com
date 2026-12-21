@@ -25,11 +25,11 @@ Codex, on PRs into `dev`: review code, not docs prose. Codex and slices check th
 
 ## Product and stack
 
-Caretook: mobile-first tools for caretakers: a timeline (real-time **and** offline sync is a hard requirement), medications, providers, calendars; later AI, Capacitor.
+Caretook: mobile-first tools for caretakers: a timeline (real-time **and** offline sync is a hard requirement), medications, providers, calendars; later AI.
 
 - ✅ **TypeScript 5.9**, types inferred end to end (no codegen). **pnpm 12.21.0** workspaces on **Node 24**. pnpm settings only in `pnpm-workspace.yaml` (no `.npmrc`; unknown keys fail); keep `minimumReleaseAge` (wait a day for a new package); build scripts need `allowBuilds` (only `esbuild`).
 - ✅ **ESLint 10** (type-aware; `jsx-a11y` as is, not the `-x` fork without the user), **Prettier 3** (width 110), **Vitest 5** projects ([loop](docs/agents/loop.md#tests)).
-- ✅ **React Router 8.5.1** (framework mode), Vite 8, **Tailwind v4 + daisyUI 5**, **React Aria Components** only where HTML falls short and only in `ui/`, `lucide-react`; native elements first (`<dialog>` for confirms); **Drizzle 0.45**, Zod 4, **oRPC 1.16.2**, **Better Auth 1.7.25**, **PowerSync** web 2.7.0, **Yjs 13.6.33**, **Tiptap 3.34.0**, **rrule 2.8.1**, **i18next 27.2.10**, **react-i18next 18.0.3**, **ical-generator 11.1.4**, **@googleapis/calendar 20.2.0**, **google-auth-library 11.3.4** (last three server only).
+- ✅ **React Router 8.5.1** (framework mode), Vite 8, **Tailwind v4 + daisyUI 5**, **React Aria Components** only where HTML falls short and only in `ui/`, `lucide-react`; native elements first (`<dialog>` for confirms); **Drizzle 0.45**, Zod 4, **oRPC 1.16.2**, **Better Auth 1.7.25**, **PowerSync** web 2.7.2, **Yjs 13.6.33**, **Tiptap 3.34.0**, **rrule 2.8.1**, **i18next 27.2.10**, **react-i18next 18.0.3**, **ical-generator 11.1.4**, **@googleapis/calendar 20.2.0**, **google-auth-library 11.3.4** (last three server only).
 - ✅ Playwright, print CSS, Capacitor 9. 🟡 The Vercel AI SDK.
 
 ## Architecture
@@ -41,7 +41,7 @@ Caretook: mobile-first tools for caretakers: a timeline (real-time **and** offli
 
 ## Compliance
 
-✅ **Outside HIPAA scope** (no BAAs or covered entities). The FTC Health Breach Notification Rule and state laws (Washington's MHMDA) apply: no ad or analytics tools that see health data; consent before sharing; user data deletion ([group data](docs/domain/care-groups.md) is the group's); encryption at rest (native: SQLCipher; B-145); AI vendors that don't retain or train on our data.
+✅ **Outside HIPAA scope** (no BAAs or covered entities). The FTC Health Breach Notification Rule and state laws (Washington's MHMDA) apply: no ad or analytics tools that see health data; consent before sharing; user data deletion ([group data](docs/domain/care-groups.md) is the group's); encryption at rest (native: none until PowerSync can, B-145); AI vendors that don't retain or train on our data.
 
 ## Commands
 

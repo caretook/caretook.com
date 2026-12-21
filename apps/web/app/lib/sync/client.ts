@@ -12,6 +12,7 @@ import { clearChangesKept } from "../auth/keptChanges";
 import { writeKept } from "../auth/keptMark";
 import { localCopyFate } from "../auth/localCopyRules";
 import { askAfterRefusal, wiping } from "../auth/session";
+import { onPause, onResume } from "../native/platform";
 import { sessionChanged } from "../auth/sessionEpoch";
 import { holdCopy, releaseCopy, startWipe, takeOverSync } from "./copyHold";
 import {
@@ -36,12 +37,42 @@ import { forgetUploadBookkeeping } from "./uploadTries";
 
 export { watchResume } from "./resumeCheck";
 
-/** Keeps the page in front syncing (./syncTurn), for a database that syncs. Returns the stop. */
+/**
+ * Keeps the page in front syncing (./syncTurn), for a database that syncs.
+ * Returns the stop. The native app has one page and no locks to share:
+ * it reconnects as it comes back (`watchApp`).
+ */
 export const watchTurn = (db: SyncDb) =>
-  watchTurnOf({
-    db: { powersync: db.powersync, reconnect: db.reconnect, waiting: () => countWaiting(db) },
-    isTheirs: () => isOthersCopy(db.userId),
-  });
+  import.meta.env.BUILD_TARGET === "native"
+    ? watchApp(db)
+    : watchTurnOf({
+        db: { powersync: db.powersync, reconnect: db.reconnect, waiting: () => countWaiting(db) },
+        isTheirs: () => isOthersCopy(db.userId),
+      });
+
+/**
+ * PowerSync's sync of a database (`BasePowerSyncDatabase.syncStreamImplementation`,
+ * shared-internals 1.6), which the type `AbstractPowerSyncDatabase` leaves out;
+ * none until it connects. Recheck on upgrade: were it gone, the pause would send nothing early.
+ */
+const uploaderOf = (powersync: object) =>
+  (powersync as { syncStreamImplementation?: { triggerCrudUpload(): void } | null }).syncStreamImplementation;
+
+/**
+ * The native app's sync across the background: the connection made anew as the
+ * app comes back (the phone may have dropped it while it slept), and what waits
+ * to upload sent as it goes (it has a few seconds before it sleeps; no
+ * background sync). Returns the stop.
+ */
+export const watchApp = (db: SyncDb) => {
+  const stops = [
+    onResume(
+      () => void db.reconnect?.().catch((e: unknown) => console.warn("Couldn't reconnect the sync", e)),
+    ),
+    onPause(() => uploaderOf(db.powersync)?.triggerCrudUpload()),
+  ];
+  return () => stops.forEach((stop) => stop());
+};
 
 // The PowerSync database and its connection. Browser only: load it through
 // `openSync()` in ./index.ts, never import it statically (it starts workers).
@@ -50,7 +81,8 @@ const AppSchema = new DrizzleAppSchema(powerSyncSchema);
 
 // A page frozen in the back/forward cache must let go of the database, or the
 // next page's never opens (see ./pageCache). Before PowerSync takes any lock.
-if (navigator.locks) {
+// Not in the native app: one page, and PowerSync's native SDK takes no Web Locks.
+if (navigator.locks && import.meta.env.BUILD_TARGET !== "native") {
   releaseSyncLocksWhenCached(navigator.locks, window);
   watchSyncLocks(navigator.locks);
 }
@@ -117,12 +149,30 @@ type DatabaseOptions = { dbFilename: string; enableMultiTabs?: boolean; useWebWo
 /** Component tests only (`setTestDatabaseFile`): a file of their own, in the page, never connected. */
 let testDatabase: DatabaseOptions | null = null;
 
-const createDatabase = () =>
-  new PowerSyncDatabase({
+/**
+ * PowerSync's class for this build: on the web, the browser's SQLite (in
+ * IndexedDB or OPFS); in the native app, the phone's (`@powersync/capacitor`,
+ * loaded only in the native build, so the web's never carries it). Same schema,
+ * same file name.
+ */
+let databaseClass: Promise<typeof PowerSyncDatabase> | undefined;
+const loadDatabaseClass = () =>
+  (databaseClass ??=
+    import.meta.env.BUILD_TARGET === "native"
+      ? // The native class extends the web one (same options and methods).
+        import("@powersync/capacitor").then(({ PowerSyncDatabase: Native }) => Native)
+      : Promise.resolve(PowerSyncDatabase));
+
+const createDatabase = async () =>
+  new (await loadDatabaseClass())({
     schema: AppSchema,
     // One file per device. Only one user's data is ever in it: see `open`.
     database: testDatabase ?? { dbFilename: DB_FILENAME },
   });
+
+/** The file's turn (`FILE_TURN`), but in the native app: its one page needs none. */
+const inFileTurn = <T>(run: () => Promise<T>) =>
+  import.meta.env.BUILD_TARGET === "native" ? run() : inTurn(run, FILE_TURN);
 
 /**
  * The test seam (component tests only): `open`, `closeKept` and `clear` use
@@ -214,14 +264,18 @@ const takeFile = async (powersync: AbstractPowerSyncDatabase, userId: string) =>
  * but kept those for them (auth/keptChanges.ts).
  */
 export const open = async (userId: string): Promise<SyncDb> => {
-  const powersync = createDatabase();
-  const stopWatching = watchFileLocked({ locks: navigator.locks, file: DB_FILENAME, tell: setStartupLocked });
+  const powersync = await createDatabase();
+  // Web Locks on the file: the web's worker's, never the native SDK's.
+  const stopWatching =
+    import.meta.env.BUILD_TARGET === "native"
+      ? () => undefined
+      : watchFileLocked({ locks: navigator.locks, file: DB_FILENAME, tell: setStartupLocked });
   await powersync.init().finally(stopWatching);
-  await inTurn(() => takeFile(powersync, userId), FILE_TURN);
+  await inFileTurn(() => takeFile(powersync, userId));
   const syncs = !testDatabase && powersyncUrl();
   if (!testDatabase && !syncs) console.warn("VITE_POWERSYNC_URL is not set: the timeline won't sync.");
-  // Before anything can connect.
-  if (syncs) {
+  // Before anything can connect. Each guards a page against another page's sync (./syncTurn): the web's only.
+  if (syncs && import.meta.env.BUILD_TARGET !== "native") {
     recordStream(window, syncs);
     const steps = syncStepsOf(powersync);
     if (steps) guardSyncSteps(steps);
@@ -249,7 +303,7 @@ const syncDb = (userId: string, powersync: AbstractPowerSyncDatabase): SyncDb =>
 
 /** How many changes wait to upload (PowerSync's queue), on `db` or, with none open, the device's file. */
 export const countWaiting = async (db: SyncDb | null): Promise<number> => {
-  const powersync = db?.powersync ?? createDatabase();
+  const powersync = db?.powersync ?? (await createDatabase());
   try {
     const row = await powersync.get<Computed<{ n: number }>>("SELECT count(*) AS n FROM ps_crud");
     return Number(row.n);
@@ -302,7 +356,7 @@ const deleteOpfsFile = () =>
  * (`FILE_TURN`); without Web Locks, one between them still loses its rows.
  */
 export const clear = async (db: SyncDb | null, whose = wiping.whose ?? [readOwner()]): Promise<boolean> => {
-  const powersync = db?.powersync ?? createDatabase();
+  const powersync = db?.powersync ?? (await createDatabase());
   const taken = () => isTaken(whose);
   const spare = () => letGo(powersync).then(() => false);
   startWipe(powersync, taken);
@@ -313,7 +367,7 @@ export const clear = async (db: SyncDb | null, whose = wiping.whose ?? [readOwne
   await powersync.init();
   if (taken()) return spare();
   await dropSearchTables(powersync).catch((e: unknown) => console.warn("Couldn't drop the search index", e));
-  return inTurn(async () => {
+  return inFileTurn(async () => {
     if (taken()) return spare();
     // From here the file goes, and with it every connection.
     releaseCopy(powersync);
@@ -325,5 +379,5 @@ export const clear = async (db: SyncDb | null, whose = wiping.whose ?? [readOwne
     writeKept(null);
     await deleteOpfsFile();
     return true;
-  }, FILE_TURN);
+  });
 };

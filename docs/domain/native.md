@@ -20,3 +20,11 @@ Email code, link and password work as on the web, against whichever server the b
   - A custom scheme, not a universal link: iOS opens no universal link from a page on its own domain. The verifier makes a code another app catches useless. Not Better Auth's `oneTimeToken` plugin: it binds no challenge.
   - Mint needs a full session, so two-factor's gate is already behind it.
 - **Universal links and App Links** open `/app`, `/invite/…` and `/join` in the app (`lib/native/appLinks.ts`). The site serves `/.well-known/apple-app-site-association` and `/.well-known/assetlinks.json` from `APPLE_TEAM_ID` and `ANDROID_CERT_SHA256` (both or neither; else 404: `routes/web/wellKnown.ts`), so they need a deployed site.
+
+## Device copy
+
+- **PowerSync's native SDK** (`@powersync/capacitor`, beta, on `@capacitor-community/sqlite`): the phone's SQLite, not the browser's. `lib/sync/client.ts` loads its class only in the native build (the web's bundle never carries it); same schema, same file name, same owner rules.
+- **No page locks:** the app is one page, so none of the web's lock work runs there (`releaseSyncLocksWhenCached`, `watchSyncLocks`, the file's turn, `watchFileLocked`, the sync turn and its guards).
+- **The background** (`watchApp`, in place of the sync turn): the connection is made anew as the app comes back (`onResume`), and what waits to upload is sent as it goes (`onPause`; iOS gives a few seconds). No background sync.
+- **Android's adapter returns rows only for a statement starting `select`** through `execute`; reads go through `getAll` (Drizzle's `all`, `useLiveQuery`, the `WITH RECURSIVE` reads) or start with `select`. Keep it so.
+- **Not encrypted** until PowerSync's native SDK encrypts (`iosIsEncryption`/`androidIsEncryption` off in `capacitor.config.ts`; B-145 stays open). So on iOS the file is in `Library/CapacitorDatabase` (`iosDatabaseLocation`), which the plugin excludes from iCloud backup, not `Documents` (its default, backed up); the Android project keeps it out of Auto Backup too.
