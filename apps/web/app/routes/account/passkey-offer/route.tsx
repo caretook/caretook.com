@@ -34,9 +34,11 @@ export const meta = () => [
   { name: "robots", content: "noindex" },
 ];
 
+// No `import.meta.env` in clientLoader: React Router's route-chunk split then
+// emits an empty clientLoader chunk, and a client-side hop here never ends.
+// The native check is platformPasskeySupported's.
 export async function clientLoader({ request }: Route.ClientLoaderArgs) {
   const next = safeRedirect(new URL(request.url).searchParams.get("next"));
-  if (import.meta.env.BUILD_TARGET === "native") throw redirect(next);
   const { data } = await authClient.getSession().catch(() => ({ data: null }));
   const userId = data?.user.id;
   if (!userId || passkeyHere(userId) || !(await platformPasskeySupported())) throw redirect(next);

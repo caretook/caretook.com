@@ -33,7 +33,8 @@ export const passkeyAutofillSupported = async () => {
 
 /** Whether this device can make a passkey of its own (Face ID, Touch ID, Windows Hello). */
 export const platformPasskeySupported = async () => {
-  if (!passkeysSupported()) return false;
+  // Passkeys are web only: the native app makes none (B-3115).
+  if (import.meta.env.BUILD_TARGET === "native" || !passkeysSupported()) return false;
   try {
     return await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable();
   } catch {
