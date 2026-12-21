@@ -189,41 +189,24 @@ describe("Jot's usage events", () => {
     holdsNone("bp");
   });
 
-  test("Jot closed while its save's write runs tracks only jot.saved once the write finishes; Jot closed while Edit's write for a note runs tracks only jot.editOpened once that write finishes", async () => {
+  test("Jot closed while its save's write runs tracks only jot.saved once the write finishes", async () => {
     const device = await open();
     const { drizzle } = device.db;
     const real = drizzle.transaction.bind(drizzle);
-    /** The next write waits for the returned `release`. */
-    const hold = () => {
-      let release = () => {};
-      const held = new Promise<void>((resolve) => (release = resolve));
-      const write = vi.spyOn(drizzle, "transaction").mockImplementationOnce(async (run, config) => {
-        await held;
-        return real(run, config);
-      });
-      const from = write.mock.calls.length;
-      return { begun: () => write.mock.calls.length > from, release };
-    };
-    const saving = hold();
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const write = vi.spyOn(drizzle, "transaction").mockImplementationOnce(async (run, config) => {
+      await held;
+      return real(run, config);
+    });
     await type("bp 120/80", ["vital"]);
     await submit();
-    await waitUntil(() => saving.begun(), "the save's write");
+    await waitUntil(() => write.mock.calls.length === 1, "the save's write");
     closeQuickEntry();
     await waitUntil(() => !sheetOpen(), "the sheet to close");
-    saving.release();
+    release();
     await expect.poll(() => named("jot.saved")).toHaveLength(1);
     expect(tracked().map(([name]) => name)).toEqual(["jot.saved"]);
-
-    await reopen();
-    const editing = hold();
-    await type("the garden looked lovely", ["note"]);
-    await userEvent.click(sheet().getByRole("button", { name: 'Edit "the garden looked lovely"' }));
-    await waitUntil(() => editing.begun(), "the note's write");
-    closeQuickEntry();
-    await waitUntil(() => !sheetOpen(), "the sheet to close");
-    editing.release();
-    await expect.poll(() => named("jot.editOpened")).toHaveLength(1);
-    expect(tracked().map(([name]) => name)).toEqual(["jot.saved", "jot.editOpened"]);
   });
 
   test("a save whose write throws, then Jot closed with the line still typed, is one jot.abandoned", async () => {
@@ -253,6 +236,26 @@ describe("Jot's usage events", () => {
     } finally {
       window.removeEventListener("unhandledrejection", onUnhandled);
     }
+  });
+
+  test("Jot closed while Edit's write for a note runs tracks only jot.editOpened once the write finishes", async () => {
+    const device = await open();
+    const { drizzle } = device.db;
+    const real = drizzle.transaction.bind(drizzle);
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const write = vi.spyOn(drizzle, "transaction").mockImplementationOnce(async (run, config) => {
+      await held;
+      return real(run, config);
+    });
+    await type("the garden looked lovely", ["note"]);
+    await userEvent.click(sheet().getByRole("button", { name: 'Edit "the garden looked lovely"' }));
+    await waitUntil(() => write.mock.calls.length === 1, "the note's write");
+    closeQuickEntry();
+    await waitUntil(() => !sheetOpen(), "the sheet to close");
+    release();
+    await expect.poll(() => named("jot.editOpened")).toHaveLength(1);
+    expect(tracked().map(([name]) => name)).toEqual(["jot.editOpened"]);
   });
 
   test("closing the sheet empty tracks nothing; a go-to line tracks jot.command and nothing else", async () => {
