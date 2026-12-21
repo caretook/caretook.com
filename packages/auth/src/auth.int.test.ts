@@ -312,8 +312,9 @@ describe("the sign-in email (link and code)", () => {
     const mail = await lastMail(login.email, "signInEmail");
     expect((await mailTo(login.email)).map((m) => m.name)).toEqual(["signInEmail"]);
     expect(codeIn(mail.text)).toMatch(/^\d{6}$/);
-    const link = linkIn(mail.text, "/api/auth/magic-link/verify");
-    expect(link.searchParams.get("callbackURL")).toBe("/app");
+    const link = linkIn(mail.text, "/sign-in-link");
+    // The app's page, whose button goes on to the endpoint (B-3109).
+    expect(link.searchParams.get("next")).toBe("/app");
     const token = link.searchParams.get("token") ?? "";
     const verified = await api().magicLinkVerify({
       query: { token },

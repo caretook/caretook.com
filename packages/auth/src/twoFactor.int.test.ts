@@ -176,7 +176,7 @@ const signInEmail = async (email: string, callbackURL: string) => {
   const { text } = await lastMail(email, "signInEmail");
   return {
     code: text.match(/^\s*(\d{6})\s*$/m)?.[1] ?? "",
-    token: linkIn(text, "/api/auth/magic-link/verify").searchParams.get("token") ?? "",
+    token: linkIn(text, "/sign-in-link").searchParams.get("token") ?? "",
   };
 };
 

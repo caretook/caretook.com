@@ -65,6 +65,8 @@ const appRoutes = [
   // Signed-out account pages, reached from emailed links and from sign-in.
   route("reset-password", "routes/account/reset-password/route.tsx"),
   route("verify-email", "routes/account/verify-email/route.tsx"),
+  // The sign-in email's link: a button, so a link preview can't use it up (B-3109).
+  route("sign-in-link", "routes/account/sign-in-link/route.tsx"),
   // An emailed invite's link: sign up or sign in, agree, join (or decline).
   route("invite/:token", "routes/account/invite/route.tsx"),
   // A staff access code's link (or QR): an account and a new care group.

@@ -208,10 +208,10 @@ describe("the registry", () => {
     const signIn = await render("signInEmail");
     const [magic] = extractLinks(signIn.html);
     const url = new URL(magic ?? "");
-    expect(`${url.origin}${url.pathname}`).toBe(`${APP_URL}/api/auth/magic-link/verify`);
+    // The app's page with the button, never the endpoint a preview's fetch would use up (B-3109).
+    expect(`${url.origin}${url.pathname}`).toBe(`${APP_URL}/sign-in-link`);
     expect(url.searchParams.get("token")).toBe("magicTokenABC");
-    expect(url.searchParams.get("callbackURL")).toBe("/app/groups/x/timeline");
-    expect(url.searchParams.get("errorCallbackURL")).toBe("/sign-in?with=email&expired=1");
+    expect(url.searchParams.get("next")).toBe("/app/groups/x/timeline");
     // One email, both ways in: the link and the code, in HTML and plain text.
     expect(signIn.html).toContain("135790");
     expect(signIn.text).toContain("135790");
@@ -362,7 +362,7 @@ describe("the demo's mail kinds", () => {
 
   it.each([
     ["demoFirstLink", "/verify-email", "next"],
-    ["demoBackLink", "/api/auth/magic-link/verify", "callbackURL"],
+    ["demoBackLink", "/sign-in-link", "next"],
   ] as const)("%s carries one link, to %s, that lands in /app", async (name, path, landing) => {
     const out = await renderNotification(name, SAMPLES[name], ctx);
     if ("code" in out) throw new Error(String(out.code));
