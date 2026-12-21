@@ -18,6 +18,9 @@ export default {
       signingInAs: "Inicias sesión como {{email}}",
       otherEmail: "Usar otro correo",
       sendEmail: "Envíame un enlace para iniciar sesión",
+      passkeyStep:
+        "Esta página pide iniciar sesión con una llave de acceso. Inicia sesión con la tuya para continuar.",
+      backToApp: "Volver a Caretook",
       sending: "Enviando…",
       code: "Código",
       resend: "Enviar un enlace y un código nuevos",

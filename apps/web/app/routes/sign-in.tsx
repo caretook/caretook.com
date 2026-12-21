@@ -8,6 +8,7 @@ import { auth } from "@caretook/data/i18n";
 import { useEffect } from "react";
 import { Form, Link, redirect, useNavigate, useNavigation } from "react-router";
 import { Button, Field, LINK } from "~/components/ui/plain";
+import { appUrls } from "~/lib/app-shell/appUrls";
 import { preloadLanding } from "~/lib/app-shell/preloadRoutes";
 import { accountUrls, parseSignInMethod, parseTwoFactorEnd } from "~/lib/auth/accountUrls";
 import { authClient } from "~/lib/auth/auth-client";
@@ -104,7 +105,10 @@ export async function clientLoader({ request }: Route.ClientLoaderArgs) {
     finished === "pending" || finished === "signedOut"
       ? { data: null }
       : await authClient.getSession().catch(() => ({ data: null }));
-  if (data) throw redirect(redirectTo);
+  // The passkey step is for someone signed in already (/admin sends staff
+  // here to sign in again with theirs): skipping ahead would loop with /admin.
+  const passkeyStep = params.get("step") === "passkey";
+  if (data && !passkeyStep) throw redirect(redirectTo);
   return {
     redirectTo,
     app: await app,
@@ -118,6 +122,7 @@ export async function clientLoader({ request }: Route.ClientLoaderArgs) {
     // A session check rate-limited twice, with nobody cached (lib/auth/session, B-130).
     rateLimited: params.get("reason") === "rate-limited",
     twoFactor: params.get("step") === "two-factor",
+    passkeyStep,
     twoFactorEnded: parseTwoFactorEnd(params.get("reason")),
   };
 }
@@ -289,6 +294,7 @@ export default function SignIn({ loaderData, actionData: answer }: Route.Compone
     rateLimited,
     twoFactor,
     twoFactorEnded,
+    passkeyStep,
   } = loaderData;
   const t = useText(auth);
   const language = useLanguage();
@@ -306,7 +312,11 @@ export default function SignIn({ loaderData, actionData: answer }: Route.Compone
   const errorFor = (intent: ActionData["intent"]) =>
     actionData?.intent === intent && actionData.error ? t(`messages.${actionData.error}`) : null;
 
-  usePasskeyAutofill(!import.meta.env.DEMO_BUILD && !twoFactor && step === "email", actionData, redirectTo);
+  usePasskeyAutofill(
+    !import.meta.env.DEMO_BUILD && !twoFactor && !passkeyStep && step === "email",
+    actionData,
+    redirectTo,
+  );
 
   if (twoFactor)
     return (
@@ -321,6 +331,27 @@ export default function SignIn({ loaderData, actionData: answer }: Route.Compone
           busy={busy}
           onSubmit={submitOnce}
         />
+      </AuthCard>
+    );
+
+  // The passkey alone, then on to where it was asked for (never through the offer).
+  if (passkeyStep)
+    return (
+      <AuthCard title={t("signIn.heading")} app={app ?? undefined}>
+        <p className="text-center">{t("signIn.passkeyStep")}</p>
+        <Form method="post" onSubmit={submitOnce} className="space-y-1">
+          <input type="hidden" name="intent" value="passkey" />
+          <input type="hidden" name="redirectTo" value={redirectTo} />
+          {errorFor("passkey") && <ErrorMessage>{errorFor("passkey")}</ErrorMessage>}
+          <Button type="submit" variant="primary" block busy={busy} busyLabel={t("signIn.submitting")}>
+            {t("signIn.passkey")}
+          </Button>
+        </Form>
+        <p className="text-center text-sm">
+          <Link to={appUrls.home()} className={LINK}>
+            {t("signIn.backToApp")}
+          </Link>
+        </p>
       </AuthCard>
     );
 

@@ -56,6 +56,10 @@ describe("the two-factor step", () => {
       "/sign-in?step=two-factor&redirectTo=%2Fapp%2Fsettings",
     );
     expect(accountUrls.twoFactor("//evil.example")).toBe("/sign-in?step=two-factor");
+    expect(accountUrls.passkeyStep("/admin/users?q=a")).toBe(
+      "/sign-in?step=passkey&redirectTo=%2Fadmin%2Fusers%3Fq%3Da",
+    );
+    expect(accountUrls.passkeyStep("//evil.example")).toBe("/sign-in?step=passkey");
     expect(accountUrls.twoFactorEnded("expired", "/app/settings")).toBe(
       "/sign-in?reason=two-factor-expired&redirectTo=%2Fapp%2Fsettings",
     );

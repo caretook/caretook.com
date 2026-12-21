@@ -1,5 +1,6 @@
 import type { Route } from "./+types/route";
 
+import { isStaff } from "@caretook/data/schema";
 import { accountSettings, consents, settings } from "@caretook/data/i18n";
 import { ExternalLink, LogOut } from "lucide-react";
 import { StorageUsage } from "~/components/documents/StorageUsage";
@@ -32,11 +33,12 @@ export function clientLoader({ context }: Route.ClientLoaderArgs) {
     name: user.name,
     email: user.email,
     twoFactorEnabled: user.twoFactorEnabled === true,
+    staff: isStaff([user.role ?? ""]),
   };
 }
 
 export default function AccountSettings({ loaderData }: Route.ComponentProps) {
-  const { userId, name, email, twoFactorEnabled } = loaderData;
+  const { userId, name, email, twoFactorEnabled, staff } = loaderData;
   const t = useText(accountSettings);
   const ts = useText(settings);
   const tc = useText(consents);
@@ -50,7 +52,7 @@ export default function AccountSettings({ loaderData }: Route.ComponentProps) {
       <StorageUsage scope="person" />
       <PasswordCard userId={userId} />
       <TwoFactorCard userId={userId} enabled={twoFactorEnabled} />
-      <PasskeysCard userId={userId} />
+      <PasskeysCard userId={userId} staff={staff} />
       <EmailCard userId={userId} email={email} />
       <SettingsCard id="sign-out">
         <Button icon={LogOut} onClick={signOut.start}>

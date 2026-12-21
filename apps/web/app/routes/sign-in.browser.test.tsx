@@ -459,12 +459,12 @@ describe("passkey sign-in", () => {
     });
   };
 
-  const server = () => {
+  const server = (session: unknown = null) => {
     const paths: string[] = [];
     window.fetch = (input, init) => {
       const { pathname } = new URL(new Request(input, init).url);
       paths.push(pathname);
-      if (pathname === "/api/auth/get-session") return Promise.resolve(Response.json(null));
+      if (pathname === "/api/auth/get-session") return Promise.resolve(Response.json(session));
       if (pathname === "/api/auth/passkey/generate-authenticate-options")
         return Promise.resolve(
           Response.json({ challenge: "Y2hhbGxlbmdl", rpId: "localhost", userVerification: "required" }),
@@ -492,6 +492,23 @@ describe("passkey sign-in", () => {
     server();
     await open(accountUrls.signIn("password", TO));
     await expect.element(getByCss("[data-landed]")).toHaveTextContent(TO);
+  });
+
+  // /admin sends staff signed in another way here (B-3116): signed in already,
+  // the page must stay, or /admin and /sign-in would bounce forever.
+  test("the passkey step stays for a signed-in visitor, asks for the passkey alone and returns", async () => {
+    device({ picked: () => Promise.resolve(assertion()) });
+    const paths = server({
+      session: { id: "s-0", userId: "u-1" },
+      user: { id: "u-1", email: "robin@example.test", emailVerified: true },
+    });
+    await open(accountUrls.passkeyStep("/landed/admin/users"));
+    await expect.element(page.getByRole("button", { name: "Sign in with a passkey" })).toBeVisible();
+    expect(page.getByRole("textbox", { name: "Email" }).elements()).toHaveLength(0);
+    // No autofill ceremony here: only the button's.
+    expect(paths).not.toContain("/api/auth/passkey/generate-authenticate-options");
+    await userEvent.click(page.getByRole("button", { name: "Sign in with a passkey" }));
+    await expect.element(getByCss("[data-landed]")).toHaveTextContent("/landed/admin/users");
   });
 
   test("a cancelled passkey stays on the email step, saying so", async () => {

@@ -87,6 +87,8 @@ export const accountSettings = defineNamespace("accountSettings", {
     intro:
       "Sign in with Face ID, Touch ID or your device's screen lock, with no password or emailed link. A passkey counts as two-factor.",
     none: "No passkeys yet.",
+    staffNeeded:
+      "As Caretook staff, you need a passkey to open the admin pages: add one here, then sign in with it.",
     loading: "Loading your passkeys…",
     fallbackName: "Passkey",
     added: "Added {{date}}",

@@ -40,6 +40,12 @@ export const accountUrls = {
   /** The second step, the authenticator's code (the server sends an emailed link's sign-in here too). */
   twoFactor: (redirectTo?: string | null) =>
     `/sign-in${searchString({ step: "two-factor", redirectTo: nextParam(redirectTo) })}`,
+  /**
+   * Sign-in's passkey step: the passkey alone, for someone signed in another
+   * way whom /admin asks to sign in with theirs (B-3116), then on to `redirectTo`.
+   */
+  passkeyStep: (redirectTo?: string | null) =>
+    `/sign-in${searchString({ step: "passkey", redirectTo: nextParam(redirectTo) })}`,
   /** Back to the password form when the second step has ended. */
   twoFactorEnded: (end: TwoFactorEnd, redirectTo?: string | null) =>
     `/sign-in${searchString({ reason: `two-factor-${end}`, redirectTo: nextParam(redirectTo) })}`,

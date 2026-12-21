@@ -59,10 +59,11 @@ const addFailure = (error: { status?: number; code?: string; message?: string })
  * a confirm, as removing a device is: the row is gone from the server, and
  * the device can't add the same one back. Adding marks this device as
  * holding one (the offer after sign-in skips it); an empty list clears the
- * mark. Adding or removing emails the account (the server's). Needs a
- * connection.
+ * mark. Adding or removing emails the account (the server's). Staff with
+ * none are told /admin needs one (B-3116; by role alone, from the session).
+ * Needs a connection.
  */
-export function PasskeysCard({ userId }: { userId: string }) {
+export function PasskeysCard({ userId, staff = false }: { userId: string; staff?: boolean }) {
   const t = useText(accountSettings);
   const format = useFormat();
   const [rows, setRows] = useState<PasskeyRow[] | null>(null);
@@ -142,6 +143,7 @@ export function PasskeysCard({ userId }: { userId: string }) {
         <p>{t("passkeys.intro")}</p>
         {rows === null && !error && <Message>{t("passkeys.loading")}</Message>}
         {rows && rows.length === 0 && <EmptyState>{t("passkeys.none")}</EmptyState>}
+        {staff && rows?.length === 0 && <Message tone="warning">{t("passkeys.staffNeeded")}</Message>}
         {rows && rows.length > 0 && (
           <List>
             {rows.map((row) => {

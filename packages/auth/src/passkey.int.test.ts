@@ -12,7 +12,7 @@ import {
 } from "@caretook/data";
 import { setBackgroundRunner } from "@caretook/notifications";
 import { createUser } from "../../data/test/fixtures";
-import { getAuth } from ".";
+import { getAuth, getAuthUser } from ".";
 
 // Passkeys against Better Auth's own plugin (@better-auth/passkey 1.7.25),
 // every request through the handler as a browser sends it. A software
@@ -333,7 +333,7 @@ describe("signing in with a passkey", () => {
     expect((await register(device, authenticator)).status).toBe(200);
     await getDb()
       .update(userSchema)
-      .set({ disabledAt: new Date().toISOString() })
+      .set({ disabledAt: "2026-01-01T12:00:00.000Z" })
       .where(eq(userSchema.id, id));
 
     const phone = new Device();
@@ -369,6 +369,24 @@ describe("signing in with a passkey", () => {
     });
     expect(changed.status).toBe(200);
     expect(await flagOf(phone)).toBe(true);
+  });
+});
+
+describe("the session's auth facts", () => {
+  it("say whether the account has a passkey and whether this session was a passkey's", async () => {
+    const { device } = await signedIn();
+    const facts = async (d: Device) => {
+      const user = await getAuthUser(d.headers(), { live: true });
+      if (!user || "code" in user) throw new Error("no auth user");
+      return { hasPasskey: user.hasPasskey, passkeySignIn: user.passkeySignIn };
+    };
+    expect(await facts(device)).toEqual({ hasPasskey: false, passkeySignIn: false });
+    const authenticator = new Authenticator();
+    expect((await register(device, authenticator)).status).toBe(200);
+    expect(await facts(device)).toEqual({ hasPasskey: true, passkeySignIn: false });
+    const phone = new Device();
+    expect((await passkeySignIn(phone, authenticator)).status).toBe(200);
+    expect(await facts(phone)).toEqual({ hasPasskey: true, passkeySignIn: true });
   });
 });
 

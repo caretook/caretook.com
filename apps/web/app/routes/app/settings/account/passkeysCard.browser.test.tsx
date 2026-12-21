@@ -68,8 +68,14 @@ const authServer = (rows: Row[]) => {
   return server;
 };
 
-const open = (server: ReturnType<typeof authServer>) =>
-  renderWithDevice({ route: ROUTES, url: URL, user: { ...TEST_USER }, api: server.api, connected: true });
+const open = (server: ReturnType<typeof authServer>, role: string | null = null) =>
+  renderWithDevice({
+    route: ROUTES,
+    url: URL,
+    user: { ...TEST_USER, role },
+    api: server.api,
+    connected: true,
+  });
 
 const card = () => page.getByRole("region", { name: "Passkeys" });
 const shownRows = () => document.querySelectorAll("[data-passkey]");
@@ -159,5 +165,19 @@ describe("the Passkeys card", () => {
     expect(server.log).toEqual(["delete pk-1"]);
     // The last one gone, this device holds none.
     expect(localStorage.getItem(MARK)).toBeNull();
+  });
+
+  const staffNeeded = () => card().getByText(/you need a passkey to open the admin pages/);
+
+  test("tells staff with none that /admin needs one", async () => {
+    await open(authServer([]), "support");
+    await expect.element(card().getByText("No passkeys yet.")).toBeVisible();
+    await expect.element(staffNeeded()).toBeVisible();
+  });
+
+  test("tells a member with none nothing of /admin", async () => {
+    await open(authServer([]));
+    await expect.element(card().getByText("No passkeys yet.")).toBeVisible();
+    expect(staffNeeded().elements()).toHaveLength(0);
   });
 });

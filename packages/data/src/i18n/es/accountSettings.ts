@@ -91,6 +91,8 @@ export default {
       intro:
         "Inicia sesión con Face ID, Touch ID o el bloqueo de pantalla de tu dispositivo, sin contraseña ni enlace por correo. Una llave de acceso cuenta como verificación en dos pasos.",
       none: "Aún no tienes llaves de acceso.",
+      staffNeeded:
+        "Como parte del equipo de Caretook, necesitas una llave de acceso para abrir las páginas de administración: agrega una aquí y luego inicia sesión con ella.",
       loading: "Cargando tus llaves de acceso…",
       fallbackName: "Llave de acceso",
       added: "Agregada: {{date}}",
