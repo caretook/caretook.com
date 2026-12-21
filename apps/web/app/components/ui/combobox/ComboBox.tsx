@@ -87,7 +87,7 @@ const ICON_ITEM = "grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3";
  * `submitsOnEnter` is for a free-text field in a form whose list only
  * suggests (a phone's label): Enter with no choice highlighted submits the
  * form, as a plain input does, though the list is open (React Aria would
- * only close it). B-3122.
+ * only close it): through its default button, so not while that is disabled. B-3122.
  */
 export function ComboBox({
   label,
@@ -192,7 +192,7 @@ export function ComboBox({
       const shown = box?.getAttribute("aria-expanded") === "true";
       const highlighted = box?.getAttribute("aria-activedescendant");
       if (submitsOnEnter && e.key === "Enter" && shown && !highlighted && !e.nativeEvent.isComposing)
-        box?.form?.requestSubmit();
+        if (box?.form) submitByEnter(box.form);
     },
   };
 
@@ -273,6 +273,21 @@ export function ComboBox({
       </AriaPopover>
     </AriaComboBox>
   );
+}
+
+/**
+ * Enter's implicit submission, as the browser makes it: through the form's
+ * default button (its first submit button), and none while that is disabled
+ * (a busy or offline Save), so nothing is sent twice.
+ */
+function submitByEnter(form: HTMLFormElement) {
+  const button = [...form.elements].find(
+    (el): el is HTMLButtonElement | HTMLInputElement =>
+      (el instanceof HTMLButtonElement || el instanceof HTMLInputElement) &&
+      (el.type === "submit" || el.type === "image"),
+  );
+  if (!button) form.requestSubmit();
+  else if (!button.disabled) form.requestSubmit(button);
 }
 
 /**

@@ -311,3 +311,25 @@ test("submitsOnEnter: Enter submits its form with the list open, unless a choice
   await userEvent.keyboard("{Enter}");
   await expect.poll(() => sent).toEqual(["Aunt Bea"]);
 });
+
+test("submitsOnEnter: while the form's Save is disabled (busy, offline), Enter sends nothing", async () => {
+  const sent = vi.fn();
+  await renderInRouter(
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        sent();
+      }}
+    >
+      <Person submitsOnEnter control={{ id: "who", name: "who" }} />
+      <button type="submit" disabled>
+        Save
+      </button>
+    </form>,
+  );
+  await userEvent.fill(page.getByRole("combobox", { name: "Person" }), "Aunt Bea");
+  await expect.element(page.getByRole("listbox")).toBeVisible();
+  await userEvent.keyboard("{Enter}");
+  await frames();
+  expect(sent).not.toHaveBeenCalled();
+});
