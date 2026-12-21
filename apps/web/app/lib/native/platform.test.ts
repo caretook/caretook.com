@@ -1,0 +1,330 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+// The Capacitor plugins, mocked: each records what the app asked of it.
+const plugins = vi.hoisted(() => {
+  type Listener = (event?: { url?: string }) => void;
+  const listeners = new Map<string, Listener>();
+  const removed: string[] = [];
+  return {
+    listeners,
+    removed,
+    launchUrl: undefined as string | undefined,
+    browserOpen: vi.fn((_options: { url: string }) => Promise.resolve()),
+    // The app's cache: the paths written and not yet deleted.
+    cache: new Set<string>(),
+    writeFile: vi.fn((options: { path: string; data: string; directory: string; recursive?: boolean }) => {
+      plugins.cache.add(options.path);
+      return Promise.resolve({ uri: `file:///cache/${options.path}` });
+    }),
+    rmdir: vi.fn(({ path }: { path: string }) => {
+      const inside = [...plugins.cache].filter((p) => p.startsWith(`${path}/`));
+      if (inside.length === 0) return Promise.reject(new Error("Folder does not exist."));
+      for (const p of inside) plugins.cache.delete(p);
+      return Promise.resolve();
+    }),
+    stat: vi.fn(({ path }: { path: string }) =>
+      [...plugins.cache].some((p) => p.startsWith(`${path}/`))
+        ? Promise.resolve({})
+        : Promise.reject(new Error("File does not exist")),
+    ),
+    share: vi.fn((_options: { title?: string; files?: string[] }) => Promise.resolve({})),
+  };
+});
+
+vi.mock("@capacitor/browser", () => ({ Browser: { open: plugins.browserOpen } }));
+vi.mock("@capacitor/filesystem", () => ({
+  Directory: { Cache: "CACHE" },
+  Filesystem: { writeFile: plugins.writeFile, rmdir: plugins.rmdir, stat: plugins.stat },
+}));
+vi.mock("@capacitor/share", () => ({ Share: { share: plugins.share } }));
+vi.mock("@capacitor/app", () => ({
+  App: {
+    addListener: (event: string, fn: (e?: { url?: string }) => void) => {
+      plugins.listeners.set(event, fn);
+      return Promise.resolve({ remove: () => Promise.resolve(void plugins.removed.push(event)) });
+    },
+    getLaunchUrl: () => Promise.resolve(plugins.launchUrl ? { url: plugins.launchUrl } : undefined),
+  },
+}));
+
+import {
+  canPrint,
+  installNativeLinks,
+  isNativeApp,
+  nativePlatform,
+  onAppLink,
+  onPause,
+  onResume,
+  openExternal,
+  saveFile,
+  cacheFileName,
+  forgetSharedFiles,
+} from "./platform";
+
+/** Let the dynamic imports and their listeners settle. */
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+/** A minimal document: visibility and its listeners, and an `a` the web download clicks. */
+function fakeDocument() {
+  const listeners = new Map<string, Set<(event: unknown) => void>>();
+  const clicked: { href: string; download: string }[] = [];
+  return {
+    visibilityState: "visible" as DocumentVisibilityState,
+    clicked,
+    addEventListener: (type: string, fn: (event: unknown) => void) => {
+      if (!listeners.has(type)) listeners.set(type, new Set());
+      listeners.get(type)!.add(fn);
+    },
+    removeEventListener: (type: string, fn: (event: unknown) => void) => listeners.get(type)?.delete(fn),
+    dispatch: (type: string, event: unknown = {}) => listeners.get(type)?.forEach((fn) => fn(event)),
+    createElement: () => {
+      const link = {
+        href: "",
+        download: "",
+        click: () => clicked.push({ href: link.href, download: link.download }),
+      };
+      return link;
+    },
+  };
+}
+
+let doc: ReturnType<typeof fakeDocument>;
+const windowOpen = vi.fn();
+
+/** Run as `platform`: the native build in Capacitor on a phone, or the web. */
+function runAs(platform: "ios" | "android" | "web") {
+  vi.stubEnv("BUILD_TARGET", platform === "web" ? "web" : "native");
+  vi.stubGlobal(
+    "Capacitor",
+    platform === "web" ? undefined : { isNativePlatform: () => true, getPlatform: () => platform },
+  );
+}
+
+beforeEach(() => {
+  doc = fakeDocument();
+  vi.stubGlobal("document", doc);
+  vi.stubGlobal("window", {
+    open: windowOpen,
+    location: { href: "capacitor://localhost/app", origin: "capacitor://localhost" },
+  });
+  vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: () => "blob:x", revokeObjectURL: () => {} }));
+  plugins.listeners.clear();
+  plugins.cache.clear();
+  plugins.removed.length = 0;
+  plugins.launchUrl = undefined;
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  vi.clearAllMocks();
+});
+
+describe("which platform", () => {
+  it.each(["ios", "android"] as const)("is the app on %s", (platform) => {
+    runAs(platform);
+    expect(isNativeApp()).toBe(true);
+    expect(nativePlatform()).toBe(platform);
+    expect(canPrint()).toBe(false);
+  });
+
+  it("is the web on the web build, and for the native build in a browser", () => {
+    runAs("web");
+    expect([isNativeApp(), nativePlatform(), canPrint()]).toEqual([false, "web", true]);
+    vi.stubEnv("BUILD_TARGET", "native");
+    expect(isNativeApp()).toBe(false);
+    // A web build never counts as the app, whatever the page holds.
+    vi.stubEnv("BUILD_TARGET", "web");
+    vi.stubGlobal("Capacitor", { isNativePlatform: () => true, getPlatform: () => "ios" });
+    expect(isNativeApp()).toBe(false);
+  });
+});
+
+describe("openExternal", () => {
+  it.each(["ios", "android"] as const)("opens the in-app browser on %s", async (platform) => {
+    runAs(platform);
+    await openExternal("https://help.caretook.com/");
+    expect(plugins.browserOpen).toHaveBeenCalledWith({ url: "https://help.caretook.com/" });
+    expect(windowOpen).not.toHaveBeenCalled();
+  });
+
+  it("opens a new tab on the web", async () => {
+    runAs("web");
+    await openExternal("https://help.caretook.com/");
+    expect(windowOpen).toHaveBeenCalledWith("https://help.caretook.com/", "_blank", "noopener,noreferrer");
+    expect(plugins.browserOpen).not.toHaveBeenCalled();
+  });
+});
+
+describe("saveFile", () => {
+  const blob = () => new Blob(['{"a":1}'], { type: "application/json" });
+
+  it.each(["ios", "android"] as const)(
+    "writes to the cache and opens the share sheet on %s",
+    async (platform) => {
+      runAs(platform);
+      await saveFile("caretook-export.json", blob());
+      expect(plugins.writeFile).toHaveBeenCalledWith({
+        path: "shared/caretook-export.json",
+        data: btoa('{"a":1}'),
+        directory: "CACHE",
+        recursive: true,
+      });
+      expect(plugins.share).toHaveBeenCalledWith({
+        title: "caretook-export.json",
+        files: ["file:///cache/shared/caretook-export.json"],
+      });
+      expect(doc.clicked).toEqual([]);
+    },
+  );
+
+  it("writes a name with a slash or a reserved mark as one file in the cache", async () => {
+    runAs("ios");
+    await saveFile("Visit 12/21: notes?.pdf", blob());
+    expect(plugins.writeFile).toHaveBeenCalledWith(
+      expect.objectContaining({ path: "shared/Visit 12-21- notes-.pdf" }),
+    );
+    expect(cacheFileName("../..")).toBe("-..");
+    expect(cacheFileName("  ")).toBe("file");
+  });
+
+  it("keeps one shared file at a time, and none once the device is wiped", async () => {
+    runAs("android");
+    await saveFile("export.json", blob());
+    await saveFile("Visit notes.pdf", blob());
+    expect([...plugins.cache]).toEqual(["shared/Visit notes.pdf"]);
+    await forgetSharedFiles();
+    expect(plugins.cache.size).toBe(0);
+    // Nothing to delete isn't a failure; a folder that won't go is.
+    await expect(forgetSharedFiles()).resolves.toBeUndefined();
+    plugins.cache.add("shared/locked.pdf");
+    plugins.rmdir.mockRejectedValueOnce(new Error("Permission denied"));
+    await expect(forgetSharedFiles()).rejects.toThrow("Permission denied");
+  });
+
+  it("takes a closed share sheet as done, and passes other failures on", async () => {
+    runAs("ios");
+    plugins.share.mockRejectedValueOnce(new Error("Share canceled"));
+    await expect(saveFile("a.json", blob())).resolves.toBeUndefined();
+    plugins.share.mockRejectedValueOnce(new Error("No files"));
+    await expect(saveFile("a.json", blob())).rejects.toThrow("No files");
+  });
+
+  it("downloads through a link on the web", async () => {
+    runAs("web");
+    await saveFile("caretook-export.json", blob());
+    expect(doc.clicked).toEqual([{ href: "blob:x", download: "caretook-export.json" }]);
+    expect(plugins.writeFile).not.toHaveBeenCalled();
+  });
+});
+
+describe("onResume and onPause", () => {
+  it.each(["ios", "android"] as const)("follow the app's own events on %s", async (platform) => {
+    runAs(platform);
+    const resumed = vi.fn();
+    const paused = vi.fn();
+    const stopResume = onResume(resumed);
+    const stopPause = onPause(paused);
+    await settle();
+    plugins.listeners.get("resume")!();
+    plugins.listeners.get("pause")!();
+    expect([resumed.mock.calls.length, paused.mock.calls.length]).toEqual([1, 1]);
+    stopResume();
+    stopPause();
+    expect(plugins.removed.sort()).toEqual(["pause", "resume"]);
+  });
+
+  it("removes a listener stopped before the plugin had loaded", async () => {
+    runAs("android");
+    onResume(() => {})();
+    await settle();
+    expect(plugins.removed).toEqual(["resume"]);
+  });
+
+  it("follow the page's visibility on the web", () => {
+    runAs("web");
+    const resumed = vi.fn();
+    const paused = vi.fn();
+    const stop = [onResume(resumed), onPause(paused)];
+    doc.visibilityState = "hidden";
+    doc.dispatch("visibilitychange");
+    doc.visibilityState = "visible";
+    doc.dispatch("visibilitychange");
+    expect([resumed.mock.calls.length, paused.mock.calls.length]).toEqual([1, 1]);
+    stop.forEach((fn) => fn());
+    doc.dispatch("visibilitychange");
+    expect(resumed).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("onAppLink", () => {
+  it.each(["ios", "android"] as const)(
+    "hands on the launch link and each later one on %s",
+    async (platform) => {
+      runAs(platform);
+      plugins.launchUrl = "https://caretook.com/invite/abc";
+      const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+      const opened: string[] = [];
+      const stop = onAppLink((url) => opened.push(url.pathname));
+      await settle();
+      plugins.listeners.get("appUrlOpen")!({ url: "https://caretook.com/app/groups/g1" });
+      plugins.listeners.get("appUrlOpen")!({ url: "not a url" });
+      expect(opened).toEqual(["/invite/abc", "/app/groups/g1"]);
+      expect(logged).toHaveBeenCalledTimes(1);
+      stop();
+      expect(plugins.removed).toEqual(["appUrlOpen"]);
+    },
+  );
+
+  it("does nothing on the web", async () => {
+    runAs("web");
+    const fn = vi.fn();
+    onAppLink(fn)();
+    await settle();
+    expect(plugins.listeners.size).toBe(0);
+  });
+});
+
+describe("installNativeLinks", () => {
+  /** A click on an `a` with these attributes. */
+  const click = (link: { href: string; target?: string; download?: boolean }) => {
+    const anchor = {
+      href: new URL(link.href, "capacitor://localhost/app").href,
+      target: link.target ?? "",
+      hasAttribute: (name: string) => name === "download" && !!link.download,
+    };
+    const event = {
+      button: 0,
+      defaultPrevented: false,
+      target: { closest: () => anchor },
+      preventDefault: vi.fn(),
+    };
+    doc.dispatch("click", event);
+    return event.preventDefault.mock.calls.length > 0;
+  };
+
+  it("opens links to other origins in the in-app browser, and leaves the rest alone", async () => {
+    runAs("ios");
+    const stop = installNativeLinks(doc as unknown as Document);
+    expect(click({ href: "https://help.caretook.com/guide", target: "_blank" })).toBe(true);
+    expect(click({ href: "https://calendar.google.com/x" })).toBe(true);
+    expect(click({ href: "/app/groups/g1" })).toBe(false);
+    expect(click({ href: "tel:+15555550100" })).toBe(false);
+    expect(click({ href: "mailto:someone@example.com" })).toBe(false);
+    expect(click({ href: "blob:capacitor://localhost/1", target: "_blank" })).toBe(false);
+    expect(click({ href: "https://caretook.com/x", download: true })).toBe(false);
+    await settle();
+    expect(plugins.browserOpen.mock.calls.map(([options]) => options.url)).toEqual([
+      "https://help.caretook.com/guide",
+      "https://calendar.google.com/x",
+    ]);
+    stop();
+    expect(click({ href: "https://help.caretook.com/" })).toBe(false);
+  });
+
+  it("installs nothing on the web", () => {
+    runAs("web");
+    installNativeLinks(doc as unknown as Document);
+    expect(click({ href: "https://help.caretook.com/", target: "_blank" })).toBe(false);
+  });
+});

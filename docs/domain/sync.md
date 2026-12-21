@@ -18,12 +18,12 @@
   - **Results**, one per op: `applied`; `rejected` (a 4xx rolls it back: that op its code, the rest `sync:writeRefused` + `refusedId`; the loop goes on); `failed` (`sync:failed`, a throw: at the write's first op; then a database probe: a 200 and stop, or a 500, no try counted). `40P01`/`40001` retries the write once. A NUL → `sync:invalid`.
   - **Statement budget** (`syncStatements.int.test.ts`): provider PATCH 5, ten ops 32. `inline` specs skip the savepoint: only if `remove` writes nothing before `notFound`.
 - **Timestamps:** `…T21:45:25.229000Z`; local writes match (`toLocalTimestamp`).
-- **Device:** `apps/web/app/lib/sync/`; queries and local writes: `lib/<area>/<name>.sync.ts` (guard: `libLayout.test.ts`). Local writes: Zod schemas, check `canWrite`/`canLog`, refuse by `refuse`/`invalid`, write changed columns (`core/changedColumns.ts`, JSON by value; read by `json.ts`).
+- **Device:** `apps/web/app/lib/sync/`; queries and local writes: `lib/<area>/<name>.sync.ts`. Local writes: Zod schemas, check `canWrite`/`canLog`, refuse by `refuse`/`invalid`, write changed columns (`core/changedColumns.ts`, JSON by value; read by `json.ts`).
   - **One save, one transaction:** every multi-row `*.sync.ts` save, ≤ `SYNC_WRITE_LIMIT` (1000, `@caretook/data/domain`) ops.
   - **Raw reads** (lints): `DeviceRow` rows; lists ORDER BY unless one row.
   - `schema.ts`: Drizzle sqlite tables; `LOCAL_ONLY_TABLES` (never synced, cleared with the copy): `unsaved_change`.
   - `uploader.ts` (`uploadQueued`) sends whole writes (`write`: the entry's `transactionId`): ≤ 100 ops, or one write ≤ the limit; one over goes 100 at a time, no `write`. A refused write's ops go in `unsaved_change` (a multi-op write shares `line_key` `write:<id>`; `:taken` also toasts: `takenNotice.ts`). A `failed` write: acked up to it, tries on its first entry (`uploadTries.ts`); 5 over ≥ 2 min sets it aside whole. A whole-request 400 resends write by write. "Changes not saved": a line per `line_key`; Try again resends it whole (`retryUnsaved`).
-  - Uploads: while open. `client.ts`: database, connector, **lazy**.
+  - Uploads: while open. `client.ts`: database ([native](native.md#device-copy)), connector, **lazy**.
     - One user's data per device (owner: localStorage); another's wipes it.
     - Wipe (`wipeTables`): `disconnectAndClear`, `uploadTries` keys, `VACUUM`, **keeps the IndexedDB file** (a blocked delete blocks opens); OPFS goes. `closeKept` closes without clearing (`caretook:sync-kept`, never another's).
     - `fetchCredentials` calls `/api/auth/token`. A 401 (it or an upload) asks about the session (`askAfterRefusal`): only signed out rechecks.

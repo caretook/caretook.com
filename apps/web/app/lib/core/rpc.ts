@@ -6,6 +6,7 @@ import { RPCLink } from "@orpc/client/fetch";
 import { SimpleCsrfProtectionLinkPlugin } from "@orpc/client/plugins";
 import { noteError } from "../app-shell/recentErrors";
 import { sessionChanged } from "../auth/sessionEpoch";
+import { tokenStore } from "../native/tokenStore";
 import { isNetworkError } from "../sync/networkError";
 
 /**
@@ -24,8 +25,9 @@ const link = new RPCLink<RpcContext>({
   url: () => `${import.meta.env.VITE_API_ORIGIN || window.location.origin}/rpc`,
   // Checked by packages/api's handler.ts, which allows it across origins.
   headers: ({ context }) => (context.forUser === undefined ? {} : { "x-caretook-user": context.forUser }),
-  // Sends the session cookie. The native app will add a bearer token here.
+  // Sends the session cookie, and in the native app its bearer token (lib/native/tokenStore).
   fetch: async (request, init, { context }) => {
+    for (const [name, value] of Object.entries(await tokenStore.header())) request.headers.set(name, value);
     const response = await fetch(request, { ...init, credentials: "include" });
     // The session may be someone else's: the next check asks the server. On this page's
     // old answer, a load sent to sign-in would be sent back, refused and sent there again.

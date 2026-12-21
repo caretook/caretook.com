@@ -21,6 +21,7 @@ import { entries } from "@caretook/data/i18n";
 import { useManageTags } from "~/components/tags";
 import { Menu, MenuStub } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
+import { canPrint } from "~/lib/native/platform";
 import { entryActionItems } from "./entryActionItems";
 
 /**
@@ -192,7 +193,8 @@ export function EntryActions({
     canManageCaretakers: !!onManageCaretakers,
     canPrepare: !!onPrepare,
     canRemind: !!onRemind,
-    canPrint: !!(onPrint || printHref),
+    // Not in the app: a WebView has no print (lib/native).
+    canPrint: canPrint() && !!(onPrint || printHref),
     canCopyLink: !!onCopyLink,
     canDelete: !!onDelete,
   }).flatMap((action) => {

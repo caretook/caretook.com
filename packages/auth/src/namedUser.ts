@@ -3,7 +3,7 @@ import type { HookContext } from "./twoFactorGate";
 import { noSession } from "./disabled";
 
 /** The user a call is for, as on /rpc (packages/api handler.ts; the web app's `lib/auth/forUser.ts` sends it here). */
-const USER_HEADER = "x-caretook-user";
+export const USER_HEADER = "x-caretook-user";
 
 /**
  * The name of no one: the page was shown signed out. Never a user's id, which

@@ -48,6 +48,7 @@ import {
 import { allowedOrigins, clientIpHeader, clientIpKey, clientIpOf } from "./host";
 import { addressKey, AUTH_LIMITS, CONNECTOR_IP_LIMIT, createAuthLimits, sessionKey } from "./limits";
 import { readsLiveSession } from "./liveSession";
+import { nativeHandback } from "./nativeHandback";
 import { refuseOtherUser } from "./namedUser";
 import { passkeyNotice, passkeySessionFlag, refuseRegistrationSession } from "./passkeys";
 import { disconnectAssistants, endAssistantsAfter } from "./sessionsEnded";
@@ -450,6 +451,9 @@ export const createAuth = ({
       // accepted, never the raw one stored in the session table (B-330): a
       // copy of that table is no account takeover without the secret.
       bearer({ requireSignature: true }),
+      // The passkey handback for the native app (nativeHandback.ts): the
+      // session a passkey signed in on the web origin, handed to the app.
+      nativeHandback(),
       // Passkeys (WebAuthn), added in Account settings, for signing in from
       // the email box. The relying party id and origin come from `baseURL`.
       // Discoverable (the email box's autofill finds them) and verified

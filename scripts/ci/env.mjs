@@ -67,6 +67,8 @@ export const BUILD_UNSET = {
   WEB_BUILD_DIR: "set by `build:budget` itself, for its own build",
   WEB_PORT: "the dev server's",
   OPENAI_APPS_CHALLENGE: "read at run time only: production's code for OpenAI's domain check",
+  APPLE_TEAM_ID: "read at run time only: the app link files of a deployed site",
+  ANDROID_CERT_SHA256: "read at run time only: the app link files of a deployed site",
   VITE_CACHE_DIR: "a second dev server's own pre-bundle cache; builds don't pre-bundle",
 };
 

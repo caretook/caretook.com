@@ -10,6 +10,8 @@
     "dev": "pnpm --filter @caretook/web dev",
     "build": "pnpm -r build",
     "build:native": "pnpm --filter @caretook/web build:native",
+    "native:ios": "node scripts/build/native.mjs ios",
+    "native:android": "node scripts/build/native.mjs android",
     "typecheck": "pnpm -r --no-bail --no-sort typecheck",
     "typegen": "pnpm --filter @caretook/web typegen",
     "lint": "pnpm typegen && NODE_OPTIONS=\"${NODE_OPTIONS:+$NODE_OPTIONS }--max-old-space-size=8192\" eslint .",
