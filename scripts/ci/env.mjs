@@ -70,6 +70,8 @@ export const BUILD_UNSET = {
   APPLE_TEAM_ID: "read at run time only: the app link files of a deployed site",
   ANDROID_CERT_SHA256: "read at run time only: the app link files of a deployed site",
   VITE_CACHE_DIR: "a second dev server's own pre-bundle cache; builds don't pre-bundle",
+  VITE_APNS_ENVIRONMENT:
+    "the native app's release builds only (scripts/build/native.mjs --release); the web never reads a push token",
 };
 
 /**
