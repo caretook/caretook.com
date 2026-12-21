@@ -9,6 +9,7 @@ import { useEffect } from "react";
 import { Form, Link, redirect, useNavigate, useNavigation } from "react-router";
 import { Button, Field, LINK } from "~/components/ui/plain";
 import { appUrls } from "~/lib/app-shell/appUrls";
+import { HELP_PAGES, HELP_SITE } from "~/lib/app-shell/helpSite";
 import { preloadLanding } from "~/lib/app-shell/preloadRoutes";
 import { accountUrls, parseSignInMethod, parseTwoFactorEnd } from "~/lib/auth/accountUrls";
 import { authClient } from "~/lib/auth/auth-client";
@@ -333,6 +334,7 @@ export default function SignIn({ loaderData, actionData: answer }: Route.Compone
           busy={busy}
           onSubmit={submitOnce}
         />
+        <SignInHelp />
       </AuthCard>
     );
 
@@ -560,6 +562,28 @@ export default function SignIn({ loaderData, actionData: answer }: Route.Compone
           />
         </p>
       )}
+      <SignInHelp />
     </AuthCard>
+  );
+}
+
+/**
+ * The help site's sign-in trouble page, on both ways in and the two-factor step. A
+ * light page, so a plain link, not `HelpPageLink`, which loads the full UI kit.
+ */
+function SignInHelp() {
+  const t = useText(auth);
+  return (
+    <p className="text-center text-sm">
+      <a
+        href={`${HELP_SITE}${HELP_PAGES.signIn}`}
+        target="_blank"
+        rel="noreferrer"
+        className={LINK}
+        data-sign-in-help=""
+      >
+        {t("signIn.help")}
+      </a>
+    </p>
   );
 }

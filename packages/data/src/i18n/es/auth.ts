@@ -26,6 +26,7 @@ export default {
       resend: "Enviar un enlace y un código nuevos",
       inviteOnly:
         "Por ahora, Caretook es solo por invitación. ¿Aún no tienes cuenta? <ask>Pide unirte</ask>.",
+      help: "Más sobre los problemas para iniciar sesión en nuestro sitio de ayuda (en inglés)",
     },
     appBrand: {
       account: "Esta es una cuenta de Caretook. También sirve en Caretook.",

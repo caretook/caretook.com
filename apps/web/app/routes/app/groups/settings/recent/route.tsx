@@ -3,6 +3,7 @@ import type { RecentAction } from "~/lib/app-shell/recentActions";
 import { common, groupSettings } from "@caretook/data/i18n";
 import { useSyncExternalStore } from "react";
 import { SettingsCard, SettingsPage } from "~/components/settings";
+import { HelpPageLink } from "~/components/shell";
 import { Button, EmptyState, List, ListRow } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
 import { pageTitle } from "~/lib/app-shell/pageTitle";
@@ -91,6 +92,7 @@ export default function GroupRecentActions() {
         ) : (
           <EmptyState data-recent-empty="">{t("recent.empty")}</EmptyState>
         )}
+        <HelpPageLink page="undo" />
       </SettingsCard>
     </SettingsPage>
   );

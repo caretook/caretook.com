@@ -21,6 +21,7 @@ export const auth = defineNamespace("auth", {
     code: "Code",
     resend: "Send a new link and code",
     inviteOnly: "Caretook is invitation-only for now. No account yet? <ask>Ask to join</ask>.",
+    help: "More about sign-in trouble on our help site",
   },
   appBrand: {
     account: "This is a Caretook account. It works in Caretook too.",

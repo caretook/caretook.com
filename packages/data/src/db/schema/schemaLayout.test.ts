@@ -10,6 +10,7 @@ import { describe, expect, it } from "vitest";
 const STAYS = {
   // The domain may import only types from the schema, so these stay while they need its values.
   "needs a schema value": [
+    "admin/databaseCounts.ts",
     "appointments/seriesEdit.ts",
     "assistant/quickEntry.ts",
     "assistant/quickEntryGuide.ts",

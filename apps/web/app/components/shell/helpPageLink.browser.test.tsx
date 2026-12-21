@@ -9,10 +9,12 @@ import { renderWithDevice } from "../../../test/device";
 import { fx, TEST_GROUP, TEST_USER } from "../../../test/fixtures";
 import { found } from "../../../test/found";
 import { MEDICATION_ROUTES, PASSES, SCHEDULE } from "../../routes/app/groups/medications/medicationWorld";
+import * as booklet from "../../routes/app/groups/booklet/route";
 import * as periods from "../../routes/app/groups/periods/route";
 import * as details from "../../routes/app/groups/settings/details/route";
 import * as settingsLayout from "../../routes/app/groups/settings/layout/route";
 import * as members from "../../routes/app/groups/settings/members/route";
+import * as recent from "../../routes/app/groups/settings/recent/route";
 import * as roles from "../../routes/app/groups/settings/roles/route";
 import * as tags from "../../routes/app/groups/settings/tags/route";
 import * as install from "../../routes/app/groups/setup/install/route";
@@ -32,6 +34,7 @@ const ROUTES: DeviceRoute[] = [
       { path: `${SETTINGS}/details`, module: details },
       { path: `${SETTINGS}/roles`, module: roles },
       { path: `${SETTINGS}/tags`, module: tags },
+      { path: `${SETTINGS}/recent`, module: recent },
     ],
   },
   {
@@ -44,6 +47,7 @@ const ROUTES: DeviceRoute[] = [
   },
 ];
 const PERIODS: DeviceRoute[] = [{ path: "/app/groups/:groupId/periods", module: periods }];
+const BOOKLET: DeviceRoute[] = [{ path: "/app/groups/:groupId/booklet", module: booklet }];
 const NOT_SAVED = "/app/settings/not-saved";
 const USER_SETTINGS: DeviceRoute[] = [
   {
@@ -125,6 +129,8 @@ describe("the help page links", () => {
     ["the Care periods page", "carePeriods", PERIODS, `${BASE}/periods`],
     ["Group settings' Roles", "eventRoles", ROUTES, `${BASE}/settings/roles`],
     ["Group settings' Tags", "tags", ROUTES, `${BASE}/settings/tags`],
+    ["the Print care booklet page", "booklet", BOOKLET, `${BASE}/booklet`],
+    ["Recent actions, with nothing in it", "undo", ROUTES, `${BASE}/settings/recent`],
   ] as const)("%s links to its page", async (_, name, route, url) => {
     await renderWithDevice({ route, url, role: "viewer", api: ONLINE });
     const shown = await found(() => link(name));

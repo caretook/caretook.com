@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { createRoutesStub, useLocation } from "react-router";
+import { HELP_PAGES, HELP_SITE } from "~/lib/app-shell/helpSite";
 import { accountUrls } from "~/lib/auth/accountUrls";
 import { authMessages } from "~/lib/auth/authMessages";
 import { BACKUP_CODE_ASK, TWO_FACTOR_ASK } from "./account/TwoFactorStep";
@@ -51,6 +52,13 @@ const toPassword = async (email = "robin@example.test") => {
   await expect.element(page.getByLabelText(labelled("Password"))).toBeVisible();
 };
 
+/** The sign-in trouble page's link: in a new tab, since the page stays where it is. */
+const expectHelpLink = async () => {
+  const help = getByCss("a[data-sign-in-help]");
+  await expect.element(help).toHaveAttribute("href", `${HELP_SITE}${HELP_PAGES.signIn}`);
+  await expect.element(help).toHaveAttribute("target", "_blank");
+};
+
 const open = async (url: string) => {
   const Stub = createRoutesStub([
     {
@@ -90,7 +98,7 @@ describe("a rate-limited session check", () => {
 
 describe("the ways to sign in", () => {
   // Email first: step one asks the server nothing, so every address gets the same step two.
-  test("step one is the email box and a passkey button; Continue shows the password with the link under it, the same for any address, keeping where to go", async () => {
+  test("step one is the email box, a passkey button and the sign-in help; Continue shows the password with the link under it, the same for any address, keeping where to go", async () => {
     const asked: string[] = [];
     window.fetch = (input, init) => {
       const { pathname } = new URL(new Request(input, init).url);
@@ -105,6 +113,7 @@ describe("the ways to sign in", () => {
       .element(page.getByRole("textbox", { name: "Email" }))
       .toHaveAttribute("autocomplete", "username webauthn");
     expect(page.getByRole("status").elements()).toHaveLength(0);
+    await expectHelpLink();
     expect(page.getByLabelText(labelled("Password")).elements()).toHaveLength(0);
     for (const email of ["robin@example.test", "nobody-here@example.test"]) {
       const before = asked.filter((p) => p !== "/api/auth/passkey/generate-authenticate-options").length;
@@ -315,10 +324,11 @@ describe("two-factor sign-in", () => {
     expect(auth.paths()).toContain("/api/auth/sign-in/email-otp");
   });
 
-  test("an emailed link's ?step=two-factor&redirectTo=… opens on the step and lands there", async () => {
+  test("an emailed link's ?step=two-factor&redirectTo=… opens on the step, with the sign-in help, and lands there", async () => {
     server();
     await open(accountUrls.twoFactor(TO));
     await expect.element(codeBox()).toBeVisible();
+    await expectHelpLink();
     await userEvent.fill(codeBox(), RIGHT_CODE);
     await userEvent.click(page.getByRole("button", { name: "Sign in" }));
     await expect.element(landed()).toHaveTextContent(TO);
