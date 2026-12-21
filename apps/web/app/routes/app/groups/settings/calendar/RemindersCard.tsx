@@ -4,6 +4,7 @@ import { connections } from "@caretook/data/i18n";
 import { useId } from "react";
 import { SettingsCard } from "~/components/settings";
 import { CheckField, ToggleField } from "~/components/ui";
+import { FIELD_LABEL } from "~/components/ui/styles";
 import { CalendarSaveLine } from "./CalendarSaveLine";
 import { leadChoices, leadsCapNote, withLead } from "~/lib/calendars/reminderChoices";
 import { useText } from "~/lib/i18n/useText";
@@ -40,7 +41,7 @@ export function RemindersCard({ groupId, userId, settings }: CalendarCardProps) 
           />
           {settings.remindersOn && (
             <fieldset className="flex flex-col gap-2" aria-describedby={capId} data-reminder-leads="">
-              <legend className="mb-1 text-sm font-medium">{t("calendar.reminders.when")}</legend>
+              <legend className={FIELD_LABEL}>{t("calendar.reminders.when")}</legend>
               {leadChoices(leads, words).map((choice) => (
                 <CheckField
                   key={choice.lead}
