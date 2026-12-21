@@ -2,7 +2,7 @@ import type { ShouldRevalidateFunctionArgs } from "react-router";
 import type { Route } from "./+types/route";
 
 import { joining } from "@caretook/data/i18n";
-import { Form, Link, redirect, useNavigation } from "react-router";
+import { Form, Link, redirect, useLocation, useNavigation } from "react-router";
 import { Button, LINK } from "~/components/ui/plain";
 import { accountUrls } from "~/lib/auth/accountUrls";
 import { authClient } from "~/lib/auth/auth-client";
@@ -20,7 +20,9 @@ import { EmailChangeResult } from "./EmailChangeResult";
 import { checkChange, parseChange } from "./emailChangeLink";
 
 // Shared by web + native: client-only. Three ways in:
-// - from the emailed link (`?token=`): the token is checked at once, which
+// - from the emailed link (`?token=`): first a Continue button (B-3109), so
+//   a link preview or a scanner that runs the page never uses the link; its
+//   tap adds `tapped=1`, and only then is the token checked, which
 //   confirms the address and signs the user in. With two-factor on it makes
 //   no session: the page goes on to sign-in's code step. A link whose address
 //   was confirmed already (opened twice, or by a mail scanner first) gets the
@@ -34,8 +36,12 @@ import { checkChange, parseChange } from "./emailChangeLink";
 //   current inbox's approves it (nothing changes yet, and a second link goes
 //   to the new address), the new inbox's confirms it, and the address moves.
 //   Neither link can be sent again from here: the change starts in settings.
+//   They wait for the same tap.
 // An unverified account never reaches /app: Better Auth refuses its
 // password sign-in, and lib/auth/session.ts sends any such session here.
+
+/** The search param the Continue button adds: the link is checked only once it's there. */
+const TAPPED = "tapped";
 
 export function meta({}: Route.MetaArgs) {
   return [{ title: textOf(joining)("verify.title") }];
@@ -60,6 +66,8 @@ export async function clientLoader({ request }: Route.ClientLoaderArgs) {
   const next = safeRedirect(params.get("next"));
   const token = params.get("token");
   const change = parseChange(params.get("change"));
+  if (token && params.get(TAPPED) !== "1")
+    return { state: "ready" as const, next, email: "", failure: null, change: Boolean(change) };
   if (token && change) return checkChange(change, token);
   if (token) {
     const { data, error } = await authClient.verifyEmail({ query: { token } }).catch(unreached);
@@ -113,6 +121,20 @@ function Verification({ loaderData, actionData }: VerificationProps) {
   const t = useText(joining);
   const busy = useNavigation().state !== "idle";
   const submitOnce = useSubmitOnce();
+  const { pathname, search } = useLocation();
+
+  if (state === "ready") {
+    const tapped = new URLSearchParams(search);
+    tapped.set(TAPPED, "1");
+    return (
+      <AuthCard title={loaderData.change ? t("verify.changeHeading") : t("verify.heading")}>
+        <p className="text-sm">{t("link.tap")}</p>
+        <Button to={`${pathname}?${tapped.toString()}`} replace variant="primary" block>
+          {t("link.continue")}
+        </Button>
+      </AuthCard>
+    );
+  }
 
   if (state === "verified") {
     return (

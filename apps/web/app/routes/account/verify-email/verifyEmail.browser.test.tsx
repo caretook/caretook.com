@@ -41,7 +41,17 @@ function At() {
   );
 }
 
-const open = (url: string) => {
+/** The emailed link's Continue, which alone checks it (B-3109). */
+const tapContinue = () => userEvent.click(page.getByRole("link", { name: "Continue", exact: true }));
+
+/** Opens `url`; an emailed link's (`?token=`) is then tapped on, as a person does. */
+const open = async (url: string) => {
+  const screen = await openUntapped(url);
+  if (new URLSearchParams(url.split("?")[1]).has("token")) await tapContinue();
+  return screen;
+};
+
+const openUntapped = (url: string) => {
   const Stub = createRoutesStub([
     {
       Component: At,
@@ -346,5 +356,22 @@ describe("a plain verification", () => {
     server(expired);
     await open("/verify-email?token=fictional-token&change=other");
     await expect.element(page.getByRole("alert")).toHaveTextContent(authMessages.verifyExpired);
+  });
+});
+
+// B-3109: a link preview, or a mail scanner that runs the page, opens the
+// link but never taps; only the tap checks it.
+describe("an emailed link waits for a tap", () => {
+  test.each([
+    ["a verification", "/verify-email?token=fictional-token&next=%2Fapp", "Confirm your email"],
+    ["an email change", "/verify-email?token=fictional-token&change=confirm", "Change your email"],
+  ])("%s checks nothing until Continue is tapped", async (_, url, heading) => {
+    const tokens = server(expired);
+    await openUntapped(url);
+    await expect.element(page.getByRole("heading", { level: 1, name: heading })).toBeVisible();
+    expect(tokens).toEqual([]);
+    await tapContinue();
+    await expect.element(page.getByRole("alert")).toBeVisible();
+    expect(tokens).toEqual(["fictional-token"]);
   });
 });

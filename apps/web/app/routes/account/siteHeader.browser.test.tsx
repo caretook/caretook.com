@@ -8,9 +8,10 @@ import * as signIn from "../sign-in";
 import * as invite from "./invite/route";
 import * as join from "./join/route";
 import * as resetPassword from "./reset-password/route";
+import * as signInLink from "./sign-in-link/route";
 import * as verifyEmail from "./verify-email/route";
 
-// The marketing header over the five signed-out account pages: in a browser
+// The marketing header over the six signed-out account pages: in a browser
 // only (not the installed app, not the native build), above a card centered
 // in what's left of the screen.
 
@@ -18,6 +19,7 @@ const PAGES: [name: string, path: string, module: DeviceRoute["module"], url: st
   ["sign-in", "/sign-in", signIn, "/sign-in"],
   ["reset password", "/reset-password", resetPassword, "/reset-password"],
   ["verify email", "/verify-email", verifyEmail, "/verify-email?email=rose.example@example.com"],
+  ["sign-in link", "/sign-in-link", signInLink, "/sign-in-link?token=fictional-token"],
   ["invite", "/invite/:token", invite, "/invite/tok-fictional"],
   ["join", "/join/:code", join, "/join/CARE-DEMO-0001"],
 ];

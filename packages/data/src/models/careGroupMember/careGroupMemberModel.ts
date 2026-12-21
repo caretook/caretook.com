@@ -279,13 +279,17 @@ export const accountStatuses = async (groupId: string, actorId: string | null, o
         .select({
           userId: m.userId,
           emailVerified: userSchema.emailVerified,
-          lastSignInAt: max(sessionSchema.createdAt),
+          // The lasting date (B-3124: signing out deletes sessions), or a newer session's.
+          lastSignInAt:
+            sql<Date | null>`greatest(${userSchema.lastSignInAt}, ${max(sessionSchema.createdAt)})`.mapWith(
+              (at: string | Date) => new Date(at),
+            ),
         })
         .from(m)
         .innerJoin(userSchema, eq(userSchema.id, m.userId))
         .leftJoin(sessionSchema, eq(sessionSchema.userId, m.userId))
         .where(and(eq(m.groupId, groupId), actorManages))
-        .groupBy(m.userId, userSchema.emailVerified),
+        .groupBy(m.userId, userSchema.emailVerified, userSchema.lastSignInAt),
     "careGroupMemberModel:accountStatuses",
   );
 };

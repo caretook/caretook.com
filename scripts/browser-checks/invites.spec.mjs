@@ -203,6 +203,17 @@ const alert = (page) => page.locator('[role="alert"]').first();
 const heading = (page) => page.locator("main h1").first();
 const pathOf = (link) => new URL(link).pathname;
 const pathAndSearch = (link) => new URL(link).pathname + new URL(link).search;
+/**
+ * Opens an emailed one-time link as a person does: the page, then its Continue,
+ * which alone uses the link (B-3109: a link preview fetches it and never taps).
+ */
+const openEmailed = async (page, link) => {
+  await page.goto(pathAndSearch(link));
+  await page
+    .locator("main a, main button")
+    .filter({ hasText: exact("Continue") })
+    .click({ timeout: 15_000 });
+};
 
 /** Signed in and on /app, not the sign-in form. */
 const expectOnApp = async (page, timeout = 45_000) => {
@@ -323,7 +334,7 @@ test("1. sign in with an emailed link", { tag: "@smoke" }, async ({ device }) =>
   await expect(p.locator('input[name="code"]')).toBeVisible();
 
   const mail = await waitForMail(linkUser, "signInEmail");
-  const link = mail.links.find((l) => l.includes("/api/auth/magic-link/verify"));
+  const link = mail.links.find((l) => l.includes("/sign-in-link?token="));
   await test.step("the form says to check the email, and shows a code box", async () => {
     expect(await status(p).textContent()).toContain(linkUser);
   });
@@ -342,7 +353,7 @@ test("1. sign in with an emailed link", { tag: "@smoke" }, async ({ device }) =>
   });
 
   await test.step("the emailed link signs in and lands on /app", async () => {
-    await p.goto(pathAndSearch(link));
+    await openEmailed(p, link);
     await expectOnApp(p);
   });
 
@@ -360,7 +371,7 @@ test("1. sign in with an emailed link", { tag: "@smoke" }, async ({ device }) =>
 
   // The link works once: a second use goes back to sign-in and says so.
   await test.step("a used link is refused with a plain message, and doesn't sign in", async () => {
-    await u.goto(pathAndSearch(link));
+    await openEmailed(u, link);
     await u.waitForURL((url) => url.pathname === "/sign-in", { timeout: 15_000 });
     await expect(alert(u)).toContainText("expired or was already used", { timeout: 15_000 });
     expect(await isOnApp(u)).toBe(false);
@@ -559,7 +570,7 @@ test("4. an unverified account is held at verification", async ({ device }) => {
   const link = latest.links.find((l) => l.includes("/verify-email?token="));
   await test.step("the verification link is on APP_URL, and confirms the email", async () => {
     expect(link?.startsWith(`${BASE}/`), link).toBe(true);
-    await p.goto(pathAndSearch(link));
+    await openEmailed(p, link);
     await expect(heading(p)).toHaveText("Email confirmed", { timeout: 15_000 });
     expect(psql(`SELECT email_verified FROM "user" WHERE email = '${unverifiedUser}'`)).toBe("t");
   });
@@ -898,7 +909,7 @@ test("10. a link: sign up through it, ask to join, approved", { tag: "@smoke" },
   await test.step("the confirmation link signs them in and brings them back to the link", async () => {
     const verify = await waitForMail(joiner, "verifyEmail");
     const verifyLink = verify.links.find((l) => l.includes("/verify-email?token="));
-    await p.goto(pathAndSearch(verifyLink));
+    await openEmailed(p, verifyLink);
     await expect(heading(p)).toHaveText("Email confirmed", { timeout: 20_000 });
     await mainLink(p, "Continue to Caretook").click();
     await p.waitForURL((u) => u.pathname === path, { timeout: 30_000 });
@@ -1091,7 +1102,7 @@ test("13. /join: sign up with a code, confirm, the new group opens; a closed cod
   await test.step("the confirmed link opens the new group on its setup pages; Later reaches its timeline", async () => {
     const mail = await waitForMail(joiner, "verifyEmail");
     const link = mail.links.find((l) => l.includes("/verify-email?token="));
-    await p.goto(pathAndSearch(link));
+    await openEmailed(p, link);
     await expect(heading(p)).toHaveText("Email confirmed", { timeout: 20_000 });
     await mainLink(p, "Continue to Caretook").click();
     await p.waitForURL((u) => /\/setup\/providers$/.test(u.pathname), { timeout: 45_000 });

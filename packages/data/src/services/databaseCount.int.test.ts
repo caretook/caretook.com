@@ -113,4 +113,23 @@ describe("databaseCountService.summary", () => {
     const order = after.accounts.map((a) => a.id);
     expect(order.indexOf(caretaker.user.id)).toBeLessThan(order.indexOf(owner.user.id));
   });
+
+  // B-3124: signing out and the session sweep delete sessions; the lasting date stays.
+  it("reads an account's last sign-in after its sessions are gone, or a newer session's", async () => {
+    const signedOut = await createUser("signed-out");
+    const newer = await createUser("newer-session");
+    const lastSignIn = (userId: string, daysAgo: number) =>
+      getDb()
+        .update(userSchema)
+        .set({ lastSignInAt: at(daysAgo) })
+        .where(eq(userSchema.id, userId));
+    await lastSignIn(signedOut.user.id, 4);
+    await lastSignIn(newer.user.id, 6);
+    await signIn(newer.user.id, 3);
+
+    const { accounts } = await report();
+    const account = (id: string) => accounts.find((a) => a.id === id);
+    expect(account(signedOut.user.id)).toMatchObject({ lastSignInAt: at(4) });
+    expect(account(newer.user.id)).toMatchObject({ lastSignInAt: at(3) });
+  });
 });
