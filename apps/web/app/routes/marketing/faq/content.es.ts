@@ -194,7 +194,7 @@ export const contentEs = {
         {
           question: "¿Podemos sacar nuestros registros?",
           answer: [
-            "Sí. Puedes exportar los registros de un grupo de cuidado como un archivo JSON, un formato estándar que otros programas pueden leer, para guardarlo o llevarlo a otro lugar, cuando quieras. Las fotos y los documentos aparecen en una lista en el archivo, pero no se incluyen.",
+            "Sí. Puedes exportar los registros de un grupo de cuidado como un archivo JSON, un formato estándar que otros programas pueden leer, para guardarlo o llevarlo a otro lugar, cuando quieras. Cada uno puede además obtener su propia copia, con su cuenta y todo lo que puede ver, desde Descargar mis datos en Configuración, también como un archivo JSON. Las fotos y los documentos aparecen en una lista en los archivos, pero no se incluyen.",
           ],
         },
         {

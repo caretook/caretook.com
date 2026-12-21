@@ -195,7 +195,7 @@ export const content = {
         {
           question: "Can we get our records out?",
           answer: [
-            "Yes. You can export a care group's records as a JSON file, a standard format other programs can read, to keep or take elsewhere, at any time. Photos and documents are listed in it, not included.",
+            "Yes. You can export a care group's records as a JSON file, a standard format other programs can read, to keep or take elsewhere, at any time. Each of you can also get your own copy, with your account and everything you can see, from Download my data in Settings, as a JSON file too. Photos and documents are listed in them, not included.",
           ],
         },
         {
