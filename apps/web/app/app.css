@@ -407,6 +407,12 @@ body:has([data-page-loading-startup="steady"]) {
   }
 }
 
+/* A whole page's padding (the root error page), clear of the status bar in the app (the top safe area; 0 elsewhere). */
+@utility p-page {
+  padding: 1.5rem;
+  padding-top: calc(1.5rem + env(safe-area-inset-top, 0px));
+}
+
 /* A number box without its up and down arrows. */
 @utility no-stepper {
   appearance: textfield;
