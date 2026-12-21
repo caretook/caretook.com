@@ -100,3 +100,10 @@ Each key is shown or downloaded once: keep it in the password manager, never in 
 | `FCM_SERVICE_ACCOUNT` | the service account JSON, base64: `base64 -i <file>.json \| tr -d '\n'` |
 
 Push reaches staging once wave 2 lands and staging deploys with these set; until then they're unused.
+
+## Test tracks: TestFlight and Play internal testing
+
+Release builds go against staging (`--server staging`): testers use fictional groups only, never real care data. `--release` refuses a missing `--server`, and each release's build number is higher than the last (minutes since 2026). It needs hand-off c's store records.
+
+- **iPhone:** `VITE_POWERSYNC_URL=<staging's> pnpm native:ios --release --server staging` archives and uploads to App Store Connect (`ios/ExportOptions.plist`; Xcode's signed-in account, automatic signing; the token's push host is production). After processing (about 15 minutes) the build is in App Store Connect → TestFlight: add an **Internal Testing** group, add testers by Apple ID, tick the build. Testers install TestFlight and accept the email. Encryption is declared exempt (HTTPS only, `ITSAppUsesNonExemptEncryption`), so there's no question per build.
+- **Android:** once, make an upload key and keep it (and its passwords) in the password manager: `keytool -genkeypair -v -keystore ~/caretook-upload.jks -alias upload -keyalg RSA -keysize 4096 -validity 10000`. Then, with `ANDROID_UPLOAD_KEYSTORE` (its path), `ANDROID_UPLOAD_KEYSTORE_PASSWORD`, `ANDROID_UPLOAD_KEY_ALIAS` (`upload`) and `ANDROID_UPLOAD_KEY_PASSWORD` in the shell: `VITE_POWERSYNC_URL=<staging's> pnpm native:android --release --server staging` makes `apps/web/android/app/build/outputs/bundle/release/app-release.aab` (it refuses without the key or `google-services.json`). Play Console → Test and release → Testing → **Internal testing** → Create release: accept **Play App Signing**, upload the bundle, save and roll out; under Testers make a list of tester emails and send them the opt-in link. Then add Play's app-signing key's SHA-256 (Setup → App signing) to staging's `ANDROID_CERT_SHA256`, comma-separated beside the debug one, so App Links open the installed build.
