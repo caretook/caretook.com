@@ -74,6 +74,17 @@ describe("pnpm ui:tag", () => {
   });
 });
 
+describe("pnpm ui:tag with origin out of reach", () => {
+  it("refuses, naming git's error, rather than tag on what it last fetched", () => {
+    const { work } = repo();
+    git(work, "remote", "set-url", "origin", join(work, "..", "gone.git"));
+    const said = [];
+    expect(main(["--push"], work, (line) => said.push(line))).toBe(1);
+    expect(said.join("\n")).toMatch(/refused: git fetch origin main failed: .+/);
+    expect(git(work, "tag", "--list")).toBe("");
+  });
+});
+
 describe("the kit's package", () => {
   it("packs with every export it names", () => {
     const out = mkdtempSync(join(tmpdir(), "ui-pack-"));

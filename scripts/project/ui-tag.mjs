@@ -7,7 +7,8 @@
 //
 // The version is `packages/ui/package.json`'s; raise it there (a change on
 // `dev` that reaches `main` with a release) before tagging. Refuses when HEAD
-// isn't on `origin/main` or the tag already exists.
+// isn't on `origin/main`, the tag already exists, or git can't say either
+// (offline, no access): it never tags on what it last fetched.
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -31,33 +32,62 @@ export function planTag({ version, onMain, tagExists }) {
   return { ok: true, tag };
 }
 
-/** Git in `repo`; its trimmed output, or null when it fails. */
+/**
+ * Git in `repo`: its trimmed output and exit code, and on a failure what git said.
+ * @returns {{ ok: boolean, code: number | null, out: string, error: string }}
+ */
 const git = (repo, args) => {
   try {
-    return execFileSync("git", ["-C", repo, ...args], {
+    const out = execFileSync("git", ["-C", repo, ...args], {
       encoding: "utf8",
-      stdio: ["ignore", "pipe", "ignore"],
+      stdio: ["ignore", "pipe", "pipe"],
     }).trim();
-  } catch {
-    return null;
+    return { ok: true, code: 0, out, error: "" };
+  } catch (e) {
+    const error = String(e.stderr || e.message || e).trim();
+    return { ok: false, code: typeof e.status === "number" ? e.status : null, out: "", error };
   }
 };
 
-/** The kit's version and what git says about HEAD and the tag, in `repo`. */
+/** Git couldn't answer a question the tag depends on. */
+class GitFailed extends Error {}
+
+/** A git step's output; on a failure, `GitFailed` naming the step and git's words. */
+const must = (result, step) => {
+  if (!result.ok) throw new GitFailed(`${step} failed: ${result.error || `exit ${result.code}`}`);
+  return result.out;
+};
+
+/**
+ * The kit's version and what git says about HEAD and the tag, in `repo`. A
+ * fetch, an ancestry check or a look at origin's tags that fails throws
+ * `GitFailed`: stale facts could tag an unreleased commit, or a version
+ * origin already has.
+ */
 export function readState(repo = ROOT) {
   const { version } = JSON.parse(readFileSync(join(repo, "packages/ui/package.json"), "utf8"));
-  git(repo, ["fetch", "--quiet", "--tags", "origin", "main"]);
-  const onMain = git(repo, ["merge-base", "--is-ancestor", "HEAD", "origin/main"]) !== null;
-  const tagExists =
-    git(repo, ["rev-parse", "--verify", "--quiet", `refs/tags/${tagFor(version)}`]) !== null ||
-    Boolean(git(repo, ["ls-remote", "--tags", "origin", `refs/tags/${tagFor(version)}`]));
-  return { version, onMain, tagExists };
+  const ref = `refs/tags/${tagFor(version)}`;
+  must(git(repo, ["fetch", "--quiet", "--tags", "origin", "main"]), "git fetch origin main");
+  // Exit 1 means "not an ancestor"; any other failure is git failing.
+  const ancestor = git(repo, ["merge-base", "--is-ancestor", "HEAD", "origin/main"]);
+  if (!ancestor.ok && ancestor.code !== 1) must(ancestor, "git merge-base HEAD origin/main");
+  const remote = must(git(repo, ["ls-remote", "--tags", "origin", ref]), "git ls-remote origin");
+  const local = git(repo, ["rev-parse", "--verify", "--quiet", ref]).ok;
+  return { version, onMain: ancestor.ok, tagExists: local || remote !== "" };
 }
 
 /** Run it: the exit code. */
 export function main(argv = process.argv.slice(2), repo = ROOT, log = console.log) {
   const push = argv.includes("--push");
-  const plan = planTag(readState(repo));
+  let state;
+  try {
+    state = readState(repo);
+  } catch (e) {
+    if (!(e instanceof GitFailed)) throw e;
+    log(`ui:tag refused: ${e.message}`);
+    return 1;
+  }
+  const plan = planTag(state);
   if (!plan.ok) {
     log(`ui:tag refused: ${plan.why}`);
     return 1;
@@ -66,12 +96,16 @@ export function main(argv = process.argv.slice(2), repo = ROOT, log = console.lo
     log(`ui:tag would create ${plan.tag} on HEAD and push it; run with --push to do it`);
     return 0;
   }
-  if (git(repo, ["tag", "-a", plan.tag, "-m", `UI kit ${plan.tag}`]) === null) {
-    log(`ui:tag: creating ${plan.tag} failed`);
+  const made = git(repo, ["tag", "-a", plan.tag, "-m", `UI kit ${plan.tag}`]);
+  if (!made.ok) {
+    log(`ui:tag: creating ${plan.tag} failed: ${made.error}`);
     return 1;
   }
-  if (git(repo, ["push", "origin", `refs/tags/${plan.tag}`]) === null) {
-    log(`ui:tag: pushing ${plan.tag} failed (it exists locally: \`git push origin ${plan.tag}\`)`);
+  const pushed = git(repo, ["push", "origin", `refs/tags/${plan.tag}`]);
+  if (!pushed.ok) {
+    log(
+      `ui:tag: pushing ${plan.tag} failed: ${pushed.error} (it exists locally: \`git push origin ${plan.tag}\`)`,
+    );
     return 1;
   }
   log(`ui:tag: pushed ${plan.tag}`);
