@@ -152,6 +152,16 @@ test("a normal sign-in, a reload, a sheet's URL and a new group", { tag: "@smoke
     await page.goto(`${path}/new/vital?kind=vital&type=heartRate`);
     await expect(dialog.locator('input[name="vital.0.type"]')).toHaveValue("heartRate", { timeout: 20_000 });
   });
+  await test.step("a mistyped sheet URL loaded as a page is the timeline, filters kept, with no error", async () => {
+    const before = errors.length;
+    await page.goto(`${path}/new/food?kind=vital`);
+    await page.waitForURL((url) => url.pathname === path && url.search === "?kind=vital", {
+      timeout: 20_000,
+    });
+    await expect(page.locator("main ol").first()).toBeVisible({ timeout: 20_000 });
+    await expect(dialog).toHaveCount(0);
+    expect(errors.slice(before)).toEqual([]);
+  });
 
   // A new care group: careGroup.create on the server, then the group syncs
   // into this device and opens on its setup pages (the creator's first open);
