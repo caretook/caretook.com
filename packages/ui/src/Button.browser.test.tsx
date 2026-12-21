@@ -3,12 +3,37 @@ import { useState } from "react";
 import { afterEach, describe, expect, test } from "vitest";
 import { cdp, userEvent } from "vitest/browser";
 
+import { textContrast } from "../test/contrast";
 import { renderInRouter } from "../test/render";
 import { Button, IconButton, Menu } from "./index";
 
 const classSet = (el: Element) => [...el.classList].sort();
 
 describe("Button", () => {
+  test.each(["light", "dark"] as const)(
+    "in %s variant link is a button that reads as a link: it acts, and its text clears 4.5:1 on the page and a card",
+    async (theme) => {
+      let clicks = 0;
+      const { screen } = await renderInRouter(
+        <>
+          {(["bg-base-200", "bg-base-100"] as const).map((surface) => (
+            <div key={surface} className={`${surface} p-2`}>
+              <Button variant="link" onClick={() => clicks++}>
+                Type instead
+              </Button>
+            </div>
+          ))}
+        </>,
+        { theme },
+      );
+      const links = screen.getByRole("button", { name: "Type instead" });
+      await expect.element(links.first()).toHaveAttribute("type", "button");
+      await userEvent.click(links.first());
+      expect(clicks).toBe(1);
+      for (const el of links.elements()) expect(textContrast(el)).toBeGreaterThanOrEqual(4.5);
+    },
+  );
+
   test("busy disables it and shows the busy label, or keeps its text without one", async () => {
     const { screen } = await renderInRouter(
       <>

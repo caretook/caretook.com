@@ -16,7 +16,8 @@ export const UNTRANSLATED = [
   { path: "apps/web/app/lib/admin/**", reason: "the staff area" },
   { path: "apps/web/app/routes/dev/**", reason: "dev routes" },
   { path: "packages/notifications/src/templates/contactMessage.tsx", reason: "mail to the team (staff)" },
-  { path: "packages/ui/src/kit.tsx", reason: "the kit's English defaults, which an app replaces" },
+  { path: "packages/ui/src/gallery/**", reason: "the kit's dev gallery" },
+  { path: "packages/ui/src/kitWords.ts", reason: "the kit's English defaults, which an app replaces" },
 ];
 
 /** Tests and the component tests' worlds. */

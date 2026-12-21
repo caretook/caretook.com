@@ -1,12 +1,11 @@
 import type { ReactNode } from "react";
 import type { ActionChip } from "@caretook/ui";
-import { Chevron, ChipGroup, Collapse, ICON_SM, TITLE_SUB } from "@caretook/ui";
+import { Chevron, ChipGroup, Collapse, Field, ICON_SM, TITLE_SUB } from "@caretook/ui";
 import type { FilterSheetOption, FilterSheetSection, FilterState } from "../filterModel";
 
 import { Check } from "lucide-react";
 import { useId } from "react";
 import { AvatarStack } from "../AvatarStack";
-import { Field } from "../Field";
 import { foldedSummary, toggle } from "../filterModel";
 import { UserAvatar } from "../UserAvatar";
 import { common } from "@caretook/data/i18n";

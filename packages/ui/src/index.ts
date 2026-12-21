@@ -1,7 +1,8 @@
 // The kit's main entry: every primitive. `@caretook/ui/plain` is the light one
 // (no React Aria); `tooltip` has its own.
 
-export { KIT_WORDS, KitProvider, useErrorText, useKitText } from "./kit";
+export { KitProvider, useErrorText } from "./kit";
+export { KIT_WORDS, useKitText } from "./kitWords";
 export type { ErrorText, KitSettings, KitWords } from "./kit";
 export { useViewportInsets } from "./viewport";
 export type { ViewportInsets } from "./viewport";
@@ -109,3 +110,41 @@ export { TAB_UNDERLINE, useTabSlide } from "./tabLook";
 export { BLANK_PART, hasUnfinishedPart, UNFINISHED } from "./unfinishedDay";
 export { useFittingColumns } from "./useFittingColumns";
 export { OWN_CHANGE_MS, useSheetChanges } from "./useSheetChanges";
+// The primitives with words (the kit's words: `KitProvider`).
+export { ChoiceGroup } from "./ChoiceGroup";
+export { ConfirmDialog } from "./ConfirmDialog";
+export { Field } from "./Field";
+export { Sheet } from "./Sheet";
+export { ChipList } from "./ChipList";
+export type { ListChip } from "./ChipList";
+export { Message } from "./Message";
+export type { MessageTone } from "./Message";
+export { Notice, useLostFocus } from "./Notice";
+export type { NoticeAction } from "./Notice";
+export { CheckField } from "./CheckField";
+export type { CheckFieldProps } from "./CheckField";
+export { ToggleField } from "./ToggleField";
+// The one help control: the ? and what it opens.
+export { HelpButton, HelpPanel, useHelp } from "./Help";
+export type { Help } from "./Help";
+export { IconSelect } from "./IconSelect";
+export type { IconOption } from "./IconSelect";
+// The toast queue; its region mounts once in an app's frame.
+export { ToastRegion } from "./Toast";
+export {
+  clearToasts,
+  dismissToast,
+  isExiting,
+  MAX_TOASTS,
+  queue,
+  toast,
+  TOAST_TIMEOUT,
+  UNDO_TOAST_TIMEOUT,
+} from "./toastQueue";
+export type { ToastAction, ToastOptions } from "./toastQueue";
+// A list's URL with one choice changed, the loading look, and the few data types the kit's looks draw on.
+export { withParam } from "./withParam";
+export { LoadingMark } from "./LoadingMark";
+export type { LoadingMarkProps } from "./LoadingMark";
+export { AVATAR_COLORS, AVATAR_ICONS, highlightParts, TAG_COLORS } from "./kitTypes";
+export type { AvatarColor, AvatarIcon, HighlightRange, TagColor } from "./kitTypes";

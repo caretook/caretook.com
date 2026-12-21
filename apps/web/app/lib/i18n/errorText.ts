@@ -1,9 +1,11 @@
 import type { Language } from "@caretook/data/language";
 
-import { useCallback } from "react";
 import { common, SOURCE_LANGUAGE } from "@caretook/data/i18n";
-import { activeLanguage, activeText, textOf, translateMessage } from "./text";
-import { useLanguage } from "./useText";
+import { messageText } from "./messageText";
+import { activeLanguage, activeText, textOf } from "./text";
+
+// Apart, so the root (the kit's provider) loads only these.
+export { messageText, useMessageText } from "./messageText";
 
 // Errors as people read them. Services and schemas speak English; another
 // language's words are in `errors`, which loads with that language, its English
@@ -14,10 +16,6 @@ type Say = (key: string, values?: Record<string, string>) => string;
 
 /** The namespace's own words; its English registers with the translation (`applyLanguage`). */
 const words = (language: Language) => activeText().getFixedT(language, "errors") as unknown as Say;
-
-/** A message a schema or a service wrote, in `language`; one the catalog doesn't know stays as it is. */
-export const messageText = (message: string, language: Language = activeLanguage()): string =>
-  translateMessage?.(activeText(), message, language) ?? message;
 
 type ApiError = { status?: number; message?: string; data?: unknown };
 
@@ -38,13 +36,4 @@ export const errorText = (e: unknown, language: Language = activeLanguage()): st
     if (activeText().exists(key, { ns: "errors", lng: language })) return words(language)(key);
   }
   return messageText(message, language);
-};
-
-/** `messageText` in the language on screen: what the kit's fields and messages show an error through. */
-export const useMessageText = () => {
-  const language = useLanguage();
-  return useCallback(
-    <T>(message: T) => (typeof message === "string" ? messageText(message, language) : message),
-    [language],
-  );
 };

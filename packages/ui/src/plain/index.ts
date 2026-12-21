@@ -3,6 +3,10 @@
 // pages import these from here instead. Nothing here may import React Aria.
 export type { FieldControl } from "../fieldIds";
 export { IconButton } from "../IconButton";
+// The kit's setup: its words and error text (an app sets them once at its root).
+export { KitProvider, useErrorText } from "../kit";
+export { KIT_WORDS, useKitText } from "../kitWords";
+export type { ErrorText, KitSettings, KitWords } from "../kit";
 // ui-kit (later slices append below, one block each; nothing here may import React Aria).
 export { Button } from "../Button";
 export type { ButtonSize, ButtonVariant } from "../buttonClass";
@@ -47,3 +51,18 @@ export { fieldControl, fieldControlClass } from "../fieldIds";
 export { RequiredLabel } from "../Required";
 export { CHOICE_BUTTON, FIELD_ERROR, FIELD_HELP, FIELD_LABEL, FIELD_WARNING } from "../styles";
 export { useFittingColumns } from "../useFittingColumns";
+// The plain fields, messages and the confirm dialog (a native <dialog>).
+export { Field } from "../Field";
+export { ChoiceGroup } from "../ChoiceGroup";
+export { Message } from "../Message";
+export type { MessageTone } from "../Message";
+export { Notice } from "../Notice";
+export type { NoticeAction } from "../Notice";
+export { CheckField } from "../CheckField";
+export type { CheckFieldProps } from "../CheckField";
+export { ToggleField } from "../ToggleField";
+export { ConfirmDialog } from "../ConfirmDialog";
+// A list's URL with one choice changed, and the loading look (a start-up screen's too).
+export { withParam } from "../withParam";
+export { LoadingMark } from "../LoadingMark";
+export type { LoadingMarkProps } from "../LoadingMark";

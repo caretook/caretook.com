@@ -21,6 +21,7 @@ import { THEME_SCRIPT } from "./lib/app-shell/theme";
 import { documentLanguage } from "./lib/i18n/documentLanguage";
 import { useLanguage, useText } from "./lib/i18n/useText";
 import { AppLoading } from "./components/brand";
+import { AppKit } from "./components/ui/AppKit";
 import { SupportHelp } from "./components/support";
 
 export const links: Route.LinksFunction = () => [
@@ -80,7 +81,8 @@ export function Layout({ children }: { children: React.ReactNode }) {
         <Links nonce="" />
       </head>
       <body className="min-h-dvh bg-base-200 text-base-content">
-        {children}
+        {/* The kit's words, error text and locale, for every page. */}
+        <AppKit>{children}</AppKit>
         <ScrollRestoration nonce={nonce} />
         <Scripts nonce={nonce} />
       </body>

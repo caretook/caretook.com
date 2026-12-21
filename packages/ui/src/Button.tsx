@@ -1,16 +1,26 @@
 import type { LucideIcon } from "lucide-react";
 import type { ButtonHTMLAttributes, ReactNode, Ref } from "react";
 import type { LinkProps } from "react-router";
-import type { ButtonLook, ButtonSize } from "./buttonClass";
+import type { ButtonLook, ButtonSize, ButtonVariant } from "./buttonClass";
 
 import { Link } from "react-router";
 import { buttonClass, TEXT_ICON } from "./buttonClass";
-import { COUNT_BADGE } from "./styles";
+import { COUNT_BADGE, HIT_AREA, LINK } from "./styles";
 
-type Look = Pick<ButtonLook, "variant" | "size" | "shape" | "block"> & {
-  /** Classes for the outer element (a margin, `grow`, `join-item`), never its look. */
-  className?: string;
-};
+/** Classes for the outer element (a margin, `grow`, `join-item`), never its look. */
+type Outer = { className?: string };
+
+/** One of `buttonClass`'s looks. */
+type ButtonLookProps = Pick<ButtonLook, "size" | "shape" | "block"> & { variant?: ButtonVariant };
+
+/**
+ * The inline link look (`LINK`) with the kit's hit area, for an in-page step
+ * that reads as a link: none of a button's own classes, so no size, shape or
+ * `block` (an icon keeps the default size, `md`).
+ */
+type LinkLookProps = { variant: "link"; size?: never; shape?: never; block?: never };
+
+type Look = (ButtonLookProps | LinkLookProps) & Outer;
 
 /** Text (with an optional leading icon), or an icon alone with a required `label`. */
 type Content =
@@ -44,8 +54,15 @@ type NotALink = {
   "aria-label"?: string;
 };
 
-type AsButton = Look &
+type AsButton = Outer &
   Content &
+  (
+    | ({
+        /** A toggle (`aria-pressed`): filled when on, outlined when off; it replaces the variant. */
+        pressed?: boolean;
+      } & ButtonLookProps)
+    | ({ pressed?: never } & LinkLookProps)
+  ) &
   Omit<
     ButtonHTMLAttributes<HTMLButtonElement>,
     "className" | "children" | "style" | "type" | "aria-pressed" | "aria-expanded" | "aria-controls"
@@ -56,8 +73,6 @@ type AsButton = Look &
     busy?: boolean;
     /** What it says while busy ("Saving…"). */
     busyLabel?: string;
-    /** A toggle (`aria-pressed`): filled when on, outlined when off; it replaces the variant. */
-    pressed?: boolean;
     /** A disclosure's state: what it shows is open (`aria-expanded`). */
     expanded?: boolean;
     /** The id of what it shows or hides (`aria-controls`). */
@@ -91,7 +106,8 @@ const ONLY_ICON: Record<ButtonSize, string> = { lg: "size-6", md: "size-6", sm: 
 
 /**
  * The one button, in one of the kit's looks (`buttonClass`: `variant`, `size`,
- * `shape`, `block`). Text, an `icon` and text, or an `icon` alone with a
+ * `shape`, `block`), or `variant="link"`: the inline link look for a step that
+ * reads as a link. Text, an `icon` and text, or an `icon` alone with a
  * required `label` (its accessible name and tooltip; the box is `square`
  * unless a `shape` is given). With `to` it's a router link that looks the same
  * (and takes `replace`, `state`, `prefetch`, `preventScrollReset`); with `href`, a plain `<a>` for a
@@ -106,7 +122,9 @@ export function Button(props: ButtonProps) {
   const iconOnly = label !== undefined;
   const pressed = props.to === undefined && props.href === undefined ? props.pressed : undefined;
   const look = [
-    buttonClass({ variant, size, block, shape: shape ?? (iconOnly ? "square" : undefined), pressed }),
+    variant === "link"
+      ? `${LINK} ${HIT_AREA}`
+      : buttonClass({ variant, size, block, shape: shape ?? (iconOnly ? "square" : undefined), pressed }),
     count === undefined ? "" : "relative",
     className,
   ]
