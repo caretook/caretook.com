@@ -8,7 +8,7 @@
 import type { QueuedToast } from "react-aria-components";
 
 import { UNSTABLE_ToastQueue as ToastQueue } from "react-aria-components";
-import { KIT_WORDS } from "./kit";
+import { KIT_WORDS } from "./kitWords";
 
 /** The most toasts shown at once (one fading out isn't counted). */
 export const MAX_TOASTS = 3;

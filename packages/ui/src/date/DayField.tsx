@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { useState } from "react";
 import { DateFieldFrame } from "./DateFieldFrame";
 import { dayOf } from "./dayOf";
-import { useKitText } from "../kit";
+import { useKitText } from "../kitWords";
 
 /**
  * A calendar day in a form ("YYYY-MM-DD", or "" for none): `DateTimeField`'s

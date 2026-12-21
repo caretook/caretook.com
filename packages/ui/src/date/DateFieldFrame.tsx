@@ -37,7 +37,8 @@ import { buttonClass } from "../buttonClass";
 import { FIELD_ERROR, FIELD_HELP, FIELD_LABEL } from "../styles";
 import { PopoverPanel } from "../Popover";
 import { RequiredLabel } from "../Required";
-import { useErrorText, useKitText } from "../kit";
+import { useErrorText, useKitLocale } from "../kit";
+import { useKitText } from "../kitWords";
 
 /** The field's and the calendar's icon-only buttons. */
 const ICON_BUTTON = buttonClass({ variant: "ghost", size: "sm", shape: "square" });
@@ -164,8 +165,9 @@ export function DateFieldFrame<T extends DateValue>({
 }) {
   const words = useKitText();
   const said = useErrorText();
-  // The app's locale, from React Aria's `I18nProvider` above (the app's kit provider sets it).
-  const { locale } = useLocale();
+  // The app's locale (`KitProvider`), else React Aria's.
+  const ariaLocale = useLocale().locale;
+  const locale = useKitLocale() ?? ariaLocale;
   // Inline (inside InlineCalendars), the group holds which field's calendar is open.
   const inline = useContext(InlineCalendarsContext);
   const setOpenId = inline?.setOpenId;

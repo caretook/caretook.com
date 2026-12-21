@@ -1,34 +1,16 @@
 // The kit's setup: the words its components say (Close, Cancel, …) and how a
 // field or message turns an error into text. An app sets them once, at its
 // root, with `KitProvider`; a component with none above it (one rendered alone
-// in a test) says the English below. The locale (dates, numbers) is React
-// Aria's `I18nProvider`, which the app sets beside this one.
+// in a test) says the English (kitWords.ts, which a root that only sets the
+// provider never loads). The locale its date fields write in is
+// the app's `locale` here, else React Aria's (an `I18nProvider` above, else the
+// browser's): here, so an app's root sets it without loading React Aria.
 
 import type { ReactNode } from "react";
 
 import { createContext, useContext, useMemo } from "react";
 
-/** The kit's built-in words, in English: an app passes its own for any of them. */
-export const KIT_WORDS: KitWords = {
-  close: "Close",
-  cancel: "Cancel",
-  done: "Done",
-  dismiss: "Dismiss",
-  undo: "Undo",
-  remove: (label) => `Remove ${label}`,
-  discard: "Discard",
-  discardTitle: "Discard changes?",
-  discardMessage: "What you changed here won't be saved.",
-  keepEditing: "Keep editing",
-  noMatches: "No matches",
-  chooseDate: "Pick a date",
-  clearDate: "Clear date",
-  dateMissing: "Choose a date.",
-  dayUnfinished: "Finish the date, or clear it.",
-  previousMonth: "Previous month",
-  nextMonth: "Next month",
-};
-
+/** The kit's built-in words (`KIT_WORDS`, kitWords.ts, in English). */
 export type KitWords = {
   close: string;
   cancel: string;
@@ -66,26 +48,25 @@ export type KitSettings = {
   words?: Partial<KitWords>;
   /** An error message as people read it; unset, as it was given. */
   errorText?: ErrorText;
+  /** The locale the date fields write in (`en-US`); unset, React Aria's. */
+  locale?: string;
 };
 
-type Kit = { words: KitWords; errorText: ErrorText };
+type Kit = { words?: Partial<KitWords>; errorText: ErrorText; locale?: string };
 
 const asGiven: ErrorText = (message) => message;
-const ENGLISH: Kit = { words: KIT_WORDS, errorText: asGiven };
+const ENGLISH: Kit = { errorText: asGiven };
 
 const KitContext = createContext<Kit>(ENGLISH);
 
 /** The app's kit settings for everything inside. */
-export function KitProvider({ words, errorText, children }: KitSettings & { children: ReactNode }) {
-  const kit = useMemo(
-    () => ({ words: { ...KIT_WORDS, ...words }, errorText: errorText ?? asGiven }),
-    [words, errorText],
-  );
+export function KitProvider({ words, errorText, locale, children }: KitSettings & { children: ReactNode }) {
+  const kit = useMemo(() => ({ words, errorText: errorText ?? asGiven, locale }), [words, errorText, locale]);
   return <KitContext value={kit}>{children}</KitContext>;
 }
 
-/** The kit's words, the app's where it gave them. */
-export const useKitText = (): KitWords => useContext(KitContext).words;
+/** The words the app gave, for `useKitText` (kitWords.ts), which fills in the rest. */
+export const useGivenWords = (): Partial<KitWords> | undefined => useContext(KitContext).words;
 
 /** An error as people read it: a string through the app's `errorText`, anything else as it is. */
 export const useErrorText = () => {
@@ -97,3 +78,6 @@ export const useErrorText = () => {
     [errorText],
   );
 };
+
+/** The app's locale for the kit's date fields, if it gave one. */
+export const useKitLocale = (): string | undefined => useContext(KitContext).locale;

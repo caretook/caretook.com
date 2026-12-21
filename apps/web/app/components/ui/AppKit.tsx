@@ -1,24 +1,25 @@
 // The app's one kit provider: the kit's built-in words from the app's catalog
 // (`common.kit`, `common.actions`), its fields' errors through the app's
-// error text, and React Aria's locale for its date fields, all in the language
-// on screen. The root and the test harness (test/device.tsx) both set it, so
+// error text, and the locale its date fields write in, all in the language on
+// screen. No React Aria here: the root loads it, and React Aria stays off the
+// first load. The root and the test harness (test/device.tsx) both set it, so
 // tests and the pseudo-language check see the catalog's words.
 
 import type { ReactNode } from "react";
-import type { KitWords } from "@caretook/ui";
+import type { KitWords } from "@caretook/ui/plain";
 
 import { useMemo } from "react";
-import { I18nProvider } from "react-aria-components";
-import { KitProvider } from "@caretook/ui";
+import { KitProvider } from "@caretook/ui/plain";
 import { common } from "@caretook/data/i18n";
-import { useMessageText } from "~/lib/i18n/errorText";
-import { useFormat } from "~/lib/i18n/useFormat";
-import { useText } from "~/lib/i18n/useText";
+import { useMessageText } from "~/lib/i18n/messageText";
+import { localeFor } from "~/lib/i18n/locale";
+import { useLanguage, useText } from "~/lib/i18n/useText";
 
 export function AppKit({ children }: { children: ReactNode }) {
   const t = useText(common);
   const errorText = useMessageText();
-  const { locale } = useFormat();
+  // `localeFor`, not `useFormat`: the root loads this, and the format helpers bring the domain package.
+  const locale = localeFor(useLanguage());
   const words = useMemo<KitWords>(
     () => ({
       close: t("kit.close"),
@@ -42,10 +43,8 @@ export function AppKit({ children }: { children: ReactNode }) {
     [t],
   );
   return (
-    <I18nProvider locale={locale}>
-      <KitProvider words={words} errorText={errorText}>
-        {children}
-      </KitProvider>
-    </I18nProvider>
+    <KitProvider words={words} errorText={errorText} locale={locale}>
+      {children}
+    </KitProvider>
   );
 }

@@ -24,7 +24,7 @@ import {
   setOnHide,
   subscribeExit,
 } from "./toastQueue";
-import { useKitText } from "./kit";
+import { useKitText } from "./kitWords";
 
 /**
  * The toast region itself, loaded on demand by `ToastRegion` (Toast.tsx) so

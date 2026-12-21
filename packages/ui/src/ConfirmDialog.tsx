@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { useId, useRef } from "react";
 import { Button } from "./Button";
 import { useShowModal } from "./useShowModal";
-import { useKitText } from "./kit";
+import { useKitText } from "./kitWords";
 
 /**
  * A native modal <dialog>: the browser handles Escape, the inert background

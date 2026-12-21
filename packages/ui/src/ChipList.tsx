@@ -4,7 +4,7 @@ import type { To } from "react-router";
 import { X } from "lucide-react";
 import { Link } from "react-router";
 import { buttonClass } from "./buttonClass";
-import { useKitText } from "./kit";
+import { useKitText } from "./kitWords";
 
 /**
  * A chip that stands for something (a linked provider): a link to it, or

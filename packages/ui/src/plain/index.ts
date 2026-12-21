@@ -3,6 +3,10 @@
 // pages import these from here instead. Nothing here may import React Aria.
 export type { FieldControl } from "../fieldIds";
 export { IconButton } from "../IconButton";
+// The kit's setup: its words and error text (an app sets them once at its root).
+export { KitProvider, useErrorText } from "../kit";
+export { KIT_WORDS, useKitText } from "../kitWords";
+export type { ErrorText, KitSettings, KitWords } from "../kit";
 // ui-kit (later slices append below, one block each; nothing here may import React Aria).
 export { Button } from "../Button";
 export type { ButtonSize, ButtonVariant } from "../buttonClass";

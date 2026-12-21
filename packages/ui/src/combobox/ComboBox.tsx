@@ -17,7 +17,7 @@ import {
   useContextProps,
 } from "react-aria-components";
 import { SURFACE } from "../styles";
-import { useKitText } from "../kit";
+import { useKitText } from "../kitWords";
 
 /** One choice in a combo box: `description` is a second, dimmer line; `icon` says what it is (decorative). */
 export type ComboBoxOption = { id: string; label: string; description?: string; icon?: LucideIcon };

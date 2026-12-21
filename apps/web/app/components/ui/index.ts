@@ -2,8 +2,6 @@
 // The date field is its own folder (`ui/date`), so its calendar code loads only where it's used;
 // the filter sheet too (`ui/filters`), so it loads only when opened, and the combo box (`ui/combobox`).
 export * from "@caretook/ui";
-// The app's one kit provider: its words, error text and locale.
-export { AppKit } from "./AppKit";
 export { AvatarStack } from "./AvatarStack";
 export type { StackPerson } from "./AvatarStack";
 /** The filter sheet's model: sections of toggle chips and their pure rules. */

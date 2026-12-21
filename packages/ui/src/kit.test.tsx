@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { KitProvider, useErrorText, useKitText } from "./kit";
+import { KitProvider, useErrorText } from "./kit";
+import { useKitText } from "./kitWords";
 
 function Said({ error }: { error: unknown }) {
   const words = useKitText();

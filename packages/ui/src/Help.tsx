@@ -6,7 +6,7 @@ import { Button } from "./Button";
 import { Collapse } from "./Collapse";
 import { IconButton } from "./IconButton";
 import { useShowModal } from "./useShowModal";
-import { useKitText } from "./kit";
+import { useKitText } from "./kitWords";
 
 type DataHooks = { [attr: `data-${string}`]: string | undefined };
 

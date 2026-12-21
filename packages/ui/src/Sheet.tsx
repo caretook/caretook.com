@@ -9,7 +9,7 @@ import { useViewportInsets } from "./viewport";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { InSheet } from "./Help";
 import { NavigationHold, useSheetExit } from "./useSheetExit";
-import { useKitText } from "./kit";
+import { useKitText } from "./kitWords";
 
 /** What had focus as the sheet mounted. A menu item is gone by the close, so its menu's trigger instead. */
 function findOpener() {
