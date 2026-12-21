@@ -1,5 +1,5 @@
 import { ViaTag } from "~/components/ui";
-import { Example } from "../Example";
+import { Example } from "@caretook/ui/gallery";
 
 export function ViaTagSection() {
   return (
