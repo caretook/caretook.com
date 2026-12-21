@@ -89,6 +89,7 @@ const SAMPLES: { [N in keyof typeof NOTIFICATIONS]: Parameters<typeof renderNoti
   demoBackLink: { token: "magicTokenDEMO" },
   firstAccountCode: { code: "CARE-7K3M-Q9TD" },
   waitlistInvite: { code: "CARE-7K3M-Q9TD", firstName: "Robin" },
+  passkeyChanged: { name: "Avery", change: "added", supportEmail: "support@example.com" },
 };
 
 // Notifications whose email carries no link.
@@ -660,6 +661,39 @@ describe("twoFactorChanged", () => {
   it("carries no secret and reaches a suppressed address", () => {
     expect(NOTIFICATIONS.twoFactorChanged).not.toMatchObject({ sensitive: true });
     expect(SUPPRESSION_EXEMPT).toContain("twoFactorChanged");
+  });
+});
+
+describe("passkeyChanged", () => {
+  const sample = SAMPLES.passkeyChanged;
+  const changes = ["added", "removed"] as const;
+  const render = async (data: typeof sample) => {
+    const out = await renderNotification("passkeyChanged", data, ctx);
+    if ("code" in out) throw new Error(String(out.code));
+    return out;
+  };
+
+  it("gives each change its own subject and body", async () => {
+    const outs = await Promise.all(changes.map((change) => render({ ...sample, change })));
+    expect(new Set(outs.map((o) => o.subject)).size).toBe(changes.length);
+    expect(new Set(outs.map((o) => o.text)).size).toBe(changes.length);
+  });
+
+  it.each(changes)("%s links only to the account settings and names the support address", async (change) => {
+    const out = await render({ ...sample, change });
+    const link = `${APP_URL}/app/settings/account`;
+    expect(extractLinks(out.html)).toEqual([link]);
+    for (const body of [out.html, out.text]) expect(body).toContain(sample.supportEmail);
+  });
+
+  it("refuses an unknown change", async () => {
+    const out = await renderNotification("passkeyChanged", { ...sample, change: "renamed" as never }, ctx);
+    expect(out).toMatchObject({ code: "notify:invalidData", meta: { issues: [{ path: "change" }] } });
+  });
+
+  it("carries no secret and reaches a suppressed address", () => {
+    expect(NOTIFICATIONS.passkeyChanged).not.toMatchObject({ sensitive: true });
+    expect(SUPPRESSION_EXEMPT).toContain("passkeyChanged");
   });
 });
 

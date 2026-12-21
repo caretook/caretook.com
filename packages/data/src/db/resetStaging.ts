@@ -58,6 +58,7 @@ export const KEPT_TABLES: readonly string[] = [
   "session",
   "jwks",
   "two_factor",
+  "passkey",
   "app_setting",
   "email_suppression",
   "oauth_resource",

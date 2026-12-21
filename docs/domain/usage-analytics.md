@@ -25,7 +25,7 @@ Counts read from the tables themselves (no device records anything, no flag), so
 - **The service** (`databaseCountService.summary`, staff with `usage.read`; `admin.usage.database`, the same periods): accounts made, accounts signed in (a session row made in the period) and groups made; each group that added anything, by name, with its items added by kind (`DATABASE_COUNT_KINDS`, `db/schema/admin/databaseCounts.ts`: the timeline's kinds a person writes, then todos, medications, providers and files; medication and condition changes aren't counted), most first, at most `DATABASE_COUNT_GROUPS_MAX`; and every account's created date and last sign-in (latest first, at most `DATABASE_COUNT_ACCOUNTS_MAX`). Counts only (`count(*)`), one grouped query per table, never an item's words.
 - **A sign-in** is a session row's `created_at`, as on a group's Members page: signing out or a session's expiry deletes the row, so an account whose sessions have all gone shows none.
 - **Cost:** `created_at` has no index on the item tables, so each is read once per report; fine at today's size. An index is a migration (a follow-up, when the tables grow).
-- **The page:** _Accounts and groups_, _Items added by group_ and _Accounts_ on `/admin/usage`, under the app's summary; a group or account links to its admin page for staff who may open it.
+- **The page:** _Accounts and groups_, _Items added by group_ and _Accounts_ on `/admin/usage`, under the app's summary; a group or account links to its admin page for staff who may open it. The last two are `UsageTable` `stack`: a `List` while the card is under 42rem (a phone), a table above.
 
 ## Adding an event
 

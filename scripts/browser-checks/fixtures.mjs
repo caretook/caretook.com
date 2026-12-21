@@ -110,6 +110,75 @@ export async function openDevFamily(page, { timeout = 45_000 } = {}) {
 }
 
 /**
+ * Sign-in's step one (B-3115): the address, then Continue (it asks the server
+ * nothing) to step two, the password, which waits unfilled. By attributes, so
+ * it works in any language.
+ */
+export async function continueToPassword(page, email) {
+  await page.locator('input[name="email"]').fill(email);
+  await page.locator('button[name="intent"][value="continue"]').click();
+  await page.locator('input[name="password"]').waitFor();
+}
+
+/** Step two's Sign in button (the password form's, not the email link's under it). */
+export const passwordSubmit = (page) =>
+  page.locator('form:has(input[name="password"]) button[type="submit"]');
+
+/** Step one's "Sign in with a passkey" button. */
+export const passkeyButton = (page) => page.locator('form:has(input[name="intent"][value="passkey"]) button');
+
+/**
+ * A platform authenticator on `page`'s browser (Chrome's virtual one, by CDP):
+ * Face ID or Touch ID that always says yes. Headless Chromium has none
+ * otherwise, so the passkey offer after sign-in skips itself everywhere else.
+ */
+export async function addVirtualAuthenticator(page) {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("WebAuthn.enable");
+  const { authenticatorId } = await cdp.send("WebAuthn.addVirtualAuthenticator", {
+    options: {
+      protocol: "ctap2",
+      transport: "internal",
+      hasResidentKey: true,
+      hasUserVerification: true,
+      isUserVerified: true,
+      automaticPresenceSimulation: true,
+    },
+  });
+  return { cdp, authenticatorId };
+}
+
+/**
+ * A passkey sign-in, as staff need for /admin: signs in by password, adds a
+ * passkey in Account settings on a virtual authenticator (the account's old
+ * ones removed first, so each run starts with none), signs out, then signs in
+ * with it from the email box. Lands on /app, like `signIn` with `home`.
+ */
+export async function signInWithPasskey(page, email, password = PASSWORD) {
+  psql(
+    `DELETE FROM passkey WHERE user_id = (SELECT id FROM "user" WHERE lower(email) = lower('${email.replaceAll("'", "''")}'))`,
+  );
+  await signIn(page, email, password, { home: true });
+  const authenticator = await addVirtualAuthenticator(page);
+  await page.goto("/app/settings/account");
+  await page.locator('[data-section="passkeys"]').getByRole("button", { name: "Add a passkey" }).click();
+  await expect(page.locator("[data-passkey]")).toHaveCount(1, { timeout: 15_000 });
+  await signOut(page);
+  await page.waitForURL((url) => url.pathname === "/sign-in", { timeout: 15_000 });
+  // The email box's autofill asks for a passkey at once, and the virtual
+  // authenticator answers it unasked: that sign-in or the button's, whichever.
+  const landed = () => page.waitForURL((url) => url.pathname.startsWith("/app"), { timeout: 45_000 });
+  await Promise.race([
+    landed(),
+    passkeyButton(page)
+      .click({ timeout: 10_000 })
+      .catch(() => undefined),
+  ]);
+  await landed();
+  return authenticator;
+}
+
+/**
  * Sign in through the form; then, unless `home`, go on from the group list to
  * All the bells and whistles. A 401 from the sync token endpoint leaves the device local-only
  * (no first sync), so it retries once, with a log line.
@@ -123,9 +192,9 @@ export async function signIn(page, email, password = PASSWORD, { home = false } 
   page.on("response", watch);
   const submit = async () => {
     await page.goto("/sign-in");
-    await page.locator('input[name="email"]').fill(email);
+    await continueToPassword(page, email);
     await page.locator('input[name="password"]').fill(password);
-    await page.locator('form button[type="submit"]').click();
+    await passwordSubmit(page).click();
     // The first /app load (PowerSync, cold modules) can be slow on a busy machine.
     await page.waitForURL((url) => url.pathname.startsWith("/app"), { timeout: 45_000 });
   };

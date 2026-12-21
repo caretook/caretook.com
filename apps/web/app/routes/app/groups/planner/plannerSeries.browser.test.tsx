@@ -272,6 +272,12 @@ describe("the scope dialog in Upcoming", () => {
       "Every Mon, Wed, Fri at 6:00 AM",
     );
 
+    // Each time has TimeSelect's room (w-48), so Spanish "12 p.m." shows whole (B-3120).
+    const room = (name: string) =>
+      field(name).closest("[data-time-select]")?.getBoundingClientRect().width ?? 0;
+    expect(room("startTime")).toBeGreaterThanOrEqual(192);
+    expect(room("endTime")).toBeGreaterThanOrEqual(192);
+
     await pickTime(() => field("startTime"), "07:00");
     await pickTime(() => field("endTime"), "11:00");
     await userEvent.click(getByCss("[data-series-edit] button").filter({ hasText: /^Save$/ }));

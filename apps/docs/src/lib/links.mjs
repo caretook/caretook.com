@@ -9,7 +9,8 @@ const IMAGE = /!\[[^\]]*\]\([^)]*\)/g;
 /**
  * A link's address in each form a page can hold: inline Markdown, a reference's definition (in a quote
  * or a list item too), an `href` (a plain string, alone in its braces or without them) and a full
- * help-site address on its own.
+ * help-site address on its own. Any other `href` expression is matched only to be skipped, so a full
+ * address inside it (`href={"https://help.caretook.com/c/" + y}`) isn't read as one on its own.
  */
 const LINK = new RegExp(
   [
@@ -17,6 +18,7 @@ const LINK = new RegExp(
     /^(?:[ \t>]|[-*+][ \t]|\d+[.)][ \t])*\[(?!\^)[^\]]+\]:\s*<?(?<reference>[^\s>]+)/,
     /(?<![\w-])href\s*=\s*(?<quote>["'])(?<href>(?:(?!\k<quote>).)*)\k<quote>/,
     /(?<![\w-])href\s*=\s*\{\s*(?<mark>["'`])(?<braced>(?:(?!\k<mark>|\$\{).)*)\k<mark>\s*\}/,
+    /(?<expression>(?<![\w-])href\s*=\s*\{[^}]*\})/,
     /(?<bare>https?:\/\/help\.caretook\.com[^\s)\]>"'`*]*)/,
   ]
     .map((form) => form.source)
@@ -35,9 +37,10 @@ const DEVICE_ANCHORS = ["iphone", "android"];
 
 /** @param {string} text a page without its frontmatter, comments and code fences */
 function linksOf(text) {
-  return [...text.replace(IMAGE, "").matchAll(LINK)].map(({ groups = {} }) => {
-    const { inline, reference, href, braced, bare } = groups;
-    return inline ?? reference ?? href ?? braced ?? (bare ?? "").replace(/[.,:;!?]+$/, "");
+  return [...text.replace(IMAGE, "").matchAll(LINK)].flatMap(({ groups = {} }) => {
+    const { inline, reference, href, braced, expression, bare } = groups;
+    if (expression !== undefined) return [];
+    return [inline ?? reference ?? href ?? braced ?? (bare ?? "").replace(/[.,:;!?]+$/, "")];
   });
 }
 

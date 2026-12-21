@@ -7,7 +7,9 @@ import type { WhenRange } from "~/lib/timeline/timelineFilterQuery.sync";
 
 import { timeline } from "@caretook/data/i18n";
 import { activeTag } from "@caretook/data/schema";
-import { Outlet, PrefetchPageLinks } from "react-router";
+import { Outlet, PrefetchPageLinks, useRevalidator } from "react-router";
+import { useEffect } from "react";
+import { AppLoading } from "~/components/brand";
 import { Page } from "~/components/ui";
 import { useGroupTags } from "~/components/tags";
 import { appUrls } from "~/lib/app-shell/appUrls";
@@ -180,7 +182,25 @@ export function shouldRevalidate({
   return defaultShouldRevalidate;
 }
 
-export default function Timeline({ loaderData, params }: Route.ComponentProps) {
+/**
+ * A sheet URL that turns into the timeline on a full page load (an unknown kind, a viewer's sheet)
+ * leaves the timeline with no data: its first load is dropped with the sheet's redirect, and
+ * `shouldRevalidate` skips a change of sheet. So it loads once more, showing the app's loading
+ * screen meanwhile (B-3096).
+ */
+export default function Timeline(props: Route.ComponentProps) {
+  const loaderData = props.loaderData as Route.ComponentProps["loaderData"] | null;
+  if (!loaderData) return <ReloadTimeline />;
+  return <TimelineScreen {...props} />;
+}
+
+function ReloadTimeline() {
+  const { revalidate } = useRevalidator();
+  useEffect(() => void revalidate(), [revalidate]);
+  return <AppLoading />;
+}
+
+function TimelineScreen({ loaderData, params }: Route.ComponentProps) {
   const { userId, kind, author, q, vital, symptoms, day } = loaderData;
   const { groupId } = params;
   // The loader's settings come from the cache; a background refresh publishes any change.
