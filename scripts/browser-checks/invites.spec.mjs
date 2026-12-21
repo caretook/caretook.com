@@ -453,6 +453,8 @@ test("3. reset a password by email", async ({ device }) => {
   const unknown = email("nobody3");
   const { page: p } = await device("reset");
   await p.goto("/sign-in");
+  // Forgot password? sits under the password step, as on every address.
+  await continueToPassword(p, resetUser);
   await mainLink(p, "Forgot password?").click();
   await p.waitForURL((u) => u.pathname === "/reset-password");
   await expect(submit(p, "Email me a link")).toBeVisible();
@@ -521,8 +523,8 @@ test("4. an unverified account is held at verification", async ({ device }) => {
   const unverifiedUser = createAccount("unverified", { verified: false });
   const { page: p } = await device("unverified");
   await p.goto("/sign-in");
+  await continueToPassword(p, unverifiedUser);
   await expect(submit(p, "Sign in")).toBeVisible();
-  await p.locator('input[name="email"]').fill(unverifiedUser);
   await p.locator('input[name="password"]').fill(PASSWORD);
   await submit(p, "Sign in").click();
 
@@ -660,8 +662,8 @@ test("6-7. an existing account joins; another account is refused; decline", asyn
     await p.goto(pathOf(link));
     await mainLink(p, "Sign in").click();
     await p.waitForURL((u) => u.pathname === "/sign-in");
+    await continueToPassword(p, existing);
     await expect(submit(p, "Sign in")).toBeVisible();
-    await p.locator('input[name="email"]').fill(existing);
     await p.locator('input[name="password"]').fill(PASSWORD);
     await submit(p, "Sign in").click();
     await p.waitForURL((u) => u.pathname === pathOf(link), { timeout: 30_000 });

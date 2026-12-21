@@ -165,8 +165,16 @@ export async function signInWithPasskey(page, email, password = PASSWORD) {
   await expect(page.locator("[data-passkey]")).toHaveCount(1, { timeout: 15_000 });
   await signOut(page);
   await page.waitForURL((url) => url.pathname === "/sign-in", { timeout: 15_000 });
-  await passkeyButton(page).click();
-  await page.waitForURL((url) => url.pathname.startsWith("/app"), { timeout: 45_000 });
+  // The email box's autofill asks for a passkey at once, and the virtual
+  // authenticator answers it unasked: that sign-in or the button's, whichever.
+  const landed = () => page.waitForURL((url) => url.pathname.startsWith("/app"), { timeout: 45_000 });
+  await Promise.race([
+    landed(),
+    passkeyButton(page)
+      .click({ timeout: 10_000 })
+      .catch(() => undefined),
+  ]);
+  await landed();
   return authenticator;
 }
 

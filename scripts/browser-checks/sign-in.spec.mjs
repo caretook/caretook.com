@@ -102,8 +102,9 @@ test(
 );
 
 // A passkey (B-3115): added in Account settings on a virtual authenticator,
-// then, signed out, the email box's "Sign in with a passkey" signs in with no
-// address, no password and no email, and the session says it was a passkey's.
+// then, signed out, the email box's passkey (its autofill, which the virtual
+// authenticator answers unasked, or its button) signs in with no address, no
+// password and no email.
 test("a passkey added in Account settings signs in from the email box", async ({ device }) => {
   const { page, errors } = await device("passkey");
   const verified = [];
