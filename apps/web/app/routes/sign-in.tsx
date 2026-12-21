@@ -496,12 +496,16 @@ export default function SignIn({ loaderData, actionData: answer }: Route.Compone
 
       {step === "password" && typed && (
         <div className="space-y-3">
-          <p className="text-center text-sm">
-            {t("signIn.signingInAs", { email: typed })}{" "}
-            <Link to={accountUrls.signIn(method, redirectTo)} replace className={LINK}>
+          <div className="text-center text-sm">
+            <p className="wrap-anywhere">{t("signIn.signingInAs", { email: typed })}</p>
+            <Link
+              to={accountUrls.signIn(method, redirectTo)}
+              replace
+              className={`${LINK} inline-flex min-h-11 items-center`}
+            >
               {t("signIn.otherEmail")}
             </Link>
-          </p>
+          </div>
           <Form method="post" onSubmit={submitOnce} className="space-y-1">
             <input type="hidden" name="intent" value="password" />
             {hidden("password")}
