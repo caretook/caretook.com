@@ -34,9 +34,12 @@ const issueFor = (issues: FieldIssue[], path: string) => issues.find((i) => i.pa
 export function PhoneFields({
   initial,
   issues,
+  enterSubmits = true,
 }: {
   initial: readonly { label: string; number: string }[] | undefined;
   issues: FieldIssue[];
+  /** Enter in a label box submits the form; false where the caller handles Enter itself (`MemberPhoneAdd`). */
+  enterSubmits?: boolean;
 }) {
   const t = useText(providerParts);
   const words = useWords();
@@ -67,6 +70,7 @@ export function PhoneFields({
               >
                 {(control) => (
                   <PhoneLabelBox
+                    submits={enterSubmits}
                     label={t("phones.label", { number: n })}
                     initial={phoneLabelText(phone.label, words)}
                     control={control}
@@ -131,13 +135,15 @@ export function PhoneFields({
  * Mobile; `phoneLabelSuggestions`, B-3076): every one until it's typed in,
  * whatever it holds. A pick fills in the usual label;
  * any other text is kept as typed. Enter with nothing highlighted submits
- * the form, as the plain input it replaced did (B-3122). Posts `phoneLabel`.
+ * the form, as the plain input it replaced did (B-3122), unless `submits` is false. Posts `phoneLabel`.
  */
 function PhoneLabelBox({
+  submits,
   label,
   initial,
   control,
 }: {
+  submits: boolean;
   label: string;
   initial: string;
   control: FieldControl;
@@ -170,7 +176,7 @@ function PhoneLabelBox({
         setTyped(false);
       }}
       emptyText={t("phones.labelAsTyped")}
-      submitsOnEnter
+      submitsOnEnter={submits}
       control={{ ...control, name: PHONE_FIELD.label, maxLength: PROVIDER_LIMITS.phoneLabel }}
     />
   );
