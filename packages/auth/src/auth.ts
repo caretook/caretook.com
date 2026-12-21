@@ -35,6 +35,7 @@ import {
   LOCAL_AUTH_ORIGIN,
 } from "./connectors";
 import { firstDemoSignIn } from "./demoFirstSignIn";
+import { recordSignIn } from "./lastSignIn";
 import { isDisabledEmail, isDisabledUser, noSession, wrongCode, wrongPassword } from "./disabled";
 import { blankOldAddress, refuseTakenAddress } from "./emailChange";
 import {
@@ -357,8 +358,12 @@ export const createAuth = ({
             if (await isDisabledUser(session.userId)) throw wrongPassword();
             return passkeySessionFlag(session, ctx);
           },
-          // On the demo, the first session makes the person's copies (demoFirstSignIn.ts).
-          after: (session) => firstDemoSignIn(session.userId),
+          // The account's lasting last sign-in (lastSignIn.ts); on the demo, the
+          // first session makes the person's copies (demoFirstSignIn.ts).
+          after: async (session) => {
+            await recordSignIn(session.userId, session.createdAt);
+            await firstDemoSignIn(session.userId);
+          },
         },
       },
       // An address change's confirmation is the only update it acts on (emailChange.ts).

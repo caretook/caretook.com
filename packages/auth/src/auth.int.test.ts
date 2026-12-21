@@ -149,6 +149,32 @@ describe("signing in", () => {
     expect(await getAuthUser(headers, { live: true })).toBeNull();
     expect(await getAuthUser(headers)).toBeNull();
   });
+
+  // B-3124: "last sign-in" outlasts signing out, which deletes the session.
+  it("records the account's last sign-in, which signing out leaves", async () => {
+    const login = await createLogin();
+    const account = async () =>
+      (
+        await getDb()
+          .select({ lastSignInAt: userSchema.lastSignInAt, updatedAt: userSchema.updatedAt })
+          .from(userSchema)
+          .where(eq(userSchema.id, login.user.id))
+      )[0];
+    const before = await account();
+    expect(before?.lastSignInAt).toBeNull();
+    const headers = cookieHeaders(await signIn(login.email));
+    const [session] = await getDb()
+      .select({ createdAt: sessionSchema.createdAt })
+      .from(sessionSchema)
+      .where(eq(sessionSchema.userId, login.user.id));
+    const signedIn = await account();
+    expect(new Date(signedIn?.lastSignInAt ?? 0).getTime()).toBe(session?.createdAt.getTime());
+    // Nothing about the profile changed.
+    expect(signedIn?.updatedAt).toBe(before?.updatedAt);
+
+    await getAuth().api.signOut({ headers });
+    expect(await account()).toEqual(signedIn);
+  });
 });
 
 describe("accounts", () => {
