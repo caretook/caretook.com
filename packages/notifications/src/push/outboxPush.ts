@@ -35,7 +35,7 @@ export type PushNotice = {
   tag: string;
   /** Unique per message: a second with the same key queues nothing. */
   idempotencyKey: string;
-  /** ISO: from then it is skipped as expired. */
+  /** ISO: from then it is skipped as expired, and a push service holds it no longer. */
   expiresAt?: string;
   tx?: Tx;
 };
@@ -88,7 +88,7 @@ export const deliverPushRow = async (
   const message = { title: row.subject, body: row.text, path: row.push.path, tag: row.push.tag };
   const answers = await Promise.all(
     devices.map(async (device) => {
-      const answer = await sendPushTo(device, message, services);
+      const answer = await sendPushTo(device, message, services, { expiresAt: row.expiresAt });
       if (answer.result === "gone") {
         const dropped = await pushSubscriptionService.drop(device.id);
         if (isError(dropped)) return { result: "failed" as const, reason: "network" as const };

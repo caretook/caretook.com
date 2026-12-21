@@ -165,6 +165,7 @@ describe("the one-query lookup", () => {
       twoFactorEnabled: false,
       hasPasskey: false,
       passkeySignIn: false,
+      sessionId: expect.any(String) as unknown,
     };
     expect(await getAuthUser(cookies.headers())).toEqual(expected);
     expect(await getAuthUser(cookies.headers(), { live: true })).toEqual(expected);
@@ -180,6 +181,7 @@ describe("the one-query lookup", () => {
       twoFactorEnabled: false,
       hasPasskey: false,
       passkeySignIn: false,
+      sessionId: expect.any(String) as unknown,
     });
 
     // Read live even while the session is in the cookie cache.

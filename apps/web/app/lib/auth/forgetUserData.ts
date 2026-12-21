@@ -24,7 +24,7 @@ import { clearChangesKept, pendingEntries } from "./keptChanges";
  * their Undos keep (`clearRecentActions`), and the groups' file keys
  * (`forgetGroupKeys`); in sessionStorage and memory, the insurance plans the
  * server took ahead of the device's copy (`forgetTakenPlans`); and, in IndexedDB, the device's kept and waiting files
- * (`forgetDeviceFiles`, started here, its failure logged), and in the app the files handed to the share sheet (`forgetSharedFiles`). Sign-out runs it (`wipeDevice`), and so does opening
+ * (`forgetDeviceFiles`, started here, its failure logged), and in the app the files handed to the share sheet (`forgetSharedFiles`) and the phone's push token (`endNativePush`). Sign-out runs it (`wipeDevice`), and so does opening
  * the local database for a different user (`open` in lib/sync/client.ts), so
  * the next person on a shared device sees none of it (B-317).
  *
@@ -62,13 +62,16 @@ export const forgetUserData = ({ keepPending }: { keepPending?: true | { of: str
   let files = forgetDeviceFiles({ keepWaiting: keepPending }).catch((e: unknown) =>
     console.error("forgetDeviceFiles failed", e),
   );
-  // The app's shared exports and documents (lib/native); the web build drops this.
+  // The app's shared exports and documents, and its pushes (lib/native); the web build drops this.
   if (import.meta.env.BUILD_TARGET === "native")
     files = Promise.all([
       files,
       import("../native/platform")
         .then(({ forgetSharedFiles }) => forgetSharedFiles())
         .catch((e: unknown) => console.error("forgetSharedFiles failed", e)),
+      import("../native/push")
+        .then(({ endNativePush }) => endNativePush())
+        .catch((e: unknown) => console.error("endNativePush failed", e)),
     ]).then(() => undefined);
   if (!keepPending) clearChangesKept();
   try {

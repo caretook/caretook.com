@@ -49,7 +49,13 @@ describe("admin.push", () => {
         await api.turnOff({ endpoint }),
         await api.status({ endpoint }),
       ];
-      expect(answers).toEqual([{ on: true }, { on: true }, { result: "sent" }, { on: false }, { on: false }]);
+      expect(answers).toEqual([
+        { on: true },
+        { on: true, reminds: false },
+        { result: "sent" },
+        { on: false, reminds: false },
+        { on: false, reminds: false },
+      ]);
       expect(sendWebPush).toHaveBeenCalledExactlyOnceWith(
         expect.objectContaining({ endpoint, p256dh: device.keys.p256dh, auth: device.keys.auth }),
         expect.objectContaining({ tag: "test" }),
@@ -82,11 +88,11 @@ describe("admin.push", () => {
     const { endpoint } = device;
     await owner.turnOn(device);
 
-    expect(await other.status({ endpoint })).toEqual({ on: false });
+    expect(await other.status({ endpoint })).toEqual({ on: false, reminds: false });
     expect(await other.test({ endpoint })).toEqual({ result: "off" });
     await other.turnOff({ endpoint });
     expect(sendWebPush).not.toHaveBeenCalled();
-    expect(await owner.status({ endpoint })).toEqual({ on: true });
+    expect(await owner.status({ endpoint })).toEqual({ on: true, reminds: false });
   });
 
   it("drops a gone device, and keeps one that only failed, logging why and answering only that it did", async () => {
@@ -108,11 +114,11 @@ describe("admin.push", () => {
       expect(logged).toContain(cause);
       expect(logged).not.toContain(endpoint);
     }
-    expect(await api.status({ endpoint })).toEqual({ on: true });
+    expect(await api.status({ endpoint })).toEqual({ on: true, reminds: false });
 
     sendWebPush.mockResolvedValue({ result: "gone" });
     expect(await api.test({ endpoint })).toEqual({ result: "gone" });
-    expect(await api.status({ endpoint })).toEqual({ on: false });
+    expect(await api.status({ endpoint })).toEqual({ on: false, reminds: false });
   });
 
   it("is off without keys, sending nothing", async () => {

@@ -1,7 +1,9 @@
 import type { PushDeviceInput } from "@caretook/data/domain";
 import type { Unlisten } from "./platform";
 
-import { isNativeApp, nativePlatform } from "./platform";
+import { isAppPath, pushPathIn } from "../app-shell/pushPath";
+import { isNativeApp, nativePlatform, onResume } from "./platform";
+import { markPush, pushMarked } from "./pushMark";
 
 // Push on the phone: the token Apple or Google gives this install, and the
 // tap on a reminder. Only the native build reaches the plugin (a dynamic
@@ -66,13 +68,18 @@ export async function nativePushDevice(): Promise<PushDeviceInput | null> {
   }
 }
 
-/** Whether the phone has refused notifications for good (only Settings can change it). */
-export async function nativePushBlocked(): Promise<boolean> {
-  if (!isNativeApp()) return false;
+/**
+ * What the phone says of notifications, without asking the person: allowed,
+ * refused for good (only Settings can change it), not asked yet, or unknown
+ * (it couldn't be read; logged).
+ */
+export async function nativePushPermission(): Promise<"allowed" | "blocked" | "notAsked" | "unknown"> {
   try {
-    return (await (await plugin()).checkPermissions()).receive === "denied";
-  } catch {
-    return false;
+    const { receive } = await (await plugin()).checkPermissions();
+    return receive === "granted" ? "allowed" : receive === "denied" ? "blocked" : "notAsked";
+  } catch (e) {
+    console.error("Couldn't read this phone's notification permission", errorName(e));
+    return "unknown";
   }
 }
 
@@ -95,18 +102,65 @@ export async function startNativePush(): Promise<NativePushStart> {
 }
 
 /** The app path a tapped push opens, or null: only /app and under it. */
-export const pushTapPath = (data: unknown): string | null => {
-  const path = typeof data === "object" && data !== null ? (data as { path?: unknown }).path : undefined;
-  if (typeof path !== "string" || !path.startsWith("/")) return null;
-  const base = "https://caretook.invalid";
+export const pushTapPath = (data: unknown): string | null => pushPathIn(data, isAppPath);
+
+/**
+ * Keep the server's copy of this phone's token right while reminders are on
+ * (in the app only): Apple and Google change it now and then, and the old one
+ * then reaches nothing. `save` is called with the device when the app starts,
+ * and later only when the token is a new one or the last save failed (tried
+ * again each time the app comes back to the front). Never asks the person.
+ */
+export function keepPushToken(save: (device: PushDeviceInput) => Promise<unknown>): Unlisten {
+  if (!isNativeApp()) return () => {};
+  let saved: string | null = null;
+  let removed = false;
+  let handle: { remove(): Promise<void> } | undefined;
+  const keep = async (token: string) => {
+    if (removed || !pushMarked() || token === saved) return;
+    saved = token;
+    try {
+      await save(deviceOf(token));
+    } catch (e) {
+      saved = null;
+      console.error("Couldn't save this phone's push token", errorName(e));
+    }
+  };
+  // `nativePushDevice` registers again; its token comes to the listener too.
+  const check = async () => {
+    if (pushMarked()) await nativePushDevice();
+  };
+  void plugin()
+    .then((push) => push.addListener("registration", ({ value }) => void keep(value)))
+    .then((added) => {
+      if (removed) return added.remove();
+      handle = added;
+      return check();
+    })
+    .catch((e: unknown) => console.error("Couldn't listen for this phone's push token", errorName(e)));
+  const stop = onResume(() => void check());
+  return () => {
+    removed = true;
+    stop();
+    void handle?.remove();
+  };
+}
+
+/**
+ * End this phone's pushes without the server (sign-out, which may be offline):
+ * its token is given up, so nothing sent to it shows. Only where reminders
+ * were turned on: an Android build without google-services.json can't be
+ * asked. Never throws.
+ */
+export async function endNativePush(): Promise<void> {
+  if (!isNativeApp() || !pushMarked()) return;
+  markPush(false);
   try {
-    const url = new URL(path, base);
-    const inApp = url.pathname === "/app" || url.pathname.startsWith("/app/");
-    return url.origin === base && inApp ? url.pathname + url.search + url.hash : null;
-  } catch {
-    return null;
+    await (await plugin()).unregister();
+  } catch (e) {
+    console.error("Couldn't end push on this phone", errorName(e));
   }
-};
+}
 
 /** Call `fn` with the app path of each push tapped (in the app only). */
 export function onPushTap(fn: (path: string) => void): Unlisten {

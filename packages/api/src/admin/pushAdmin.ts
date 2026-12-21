@@ -17,11 +17,12 @@ export const pushAdmin = {
     publicKey: pushKeys()?.publicKey ?? null,
   })),
 
-  /** Whether notifications are on for the caller's device at `endpoint`. */
+  /** Whether notifications are on for the caller's device at `endpoint`; `reminds`: their event reminders use it too. */
   status: staffProcedure("problemReports.handle")
     .input(endpointZSchema)
     .handler(async ({ context, input }) => ({
       on: unwrap(await pushSubscriptionService.find(context, input.endpoint)) !== null,
+      reminds: unwrap(await pushSubscriptionService.alsoReminds(context, input.endpoint)),
     })),
 
   turnOn: staffProcedure("problemReports.handle")
@@ -35,7 +36,10 @@ export const pushAdmin = {
     .input(endpointZSchema)
     .handler(async ({ context, input }) => {
       unwrap(await pushSubscriptionService.turnOff(context, input.endpoint));
-      return { on: false };
+      return {
+        on: false,
+        reminds: unwrap(await pushSubscriptionService.alsoReminds(context, input.endpoint)),
+      };
     }),
 
   /** Send the test notification; `off` without keys or such a device. A dead device is removed; why a send failed is only logged. */

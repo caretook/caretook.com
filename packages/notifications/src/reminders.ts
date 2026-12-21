@@ -32,6 +32,7 @@ import {
   REMINDER_LEADS,
   reminderKey,
   reminderPushText,
+  reminderPushUntil,
 } from "@caretook/data/domain";
 import type { Words } from "@caretook/data/i18n";
 import { emails, ENGLISH } from "@caretook/data/i18n";
@@ -268,7 +269,7 @@ export const sweepReminders = async (
             path: send.item.appUrl,
             tag: pushTag(send.item.uid),
             idempotencyKey: `${send.key}:push`,
-            expiresAt: send.expiresAt,
+            expiresAt: reminderPushUntil(send.item, send.timeZone, now, send.expiresAt),
             tx,
           });
           if (isError(pushed)) return pushed;

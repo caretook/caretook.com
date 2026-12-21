@@ -272,6 +272,7 @@ const DOMAIN_EXPORTS = [
   "recentEditors",
   "reminderKey",
   "reminderPushText",
+  "reminderPushUntil",
   "reminderSendAt",
   "repeatColumnsFor",
   "repeatEnd",

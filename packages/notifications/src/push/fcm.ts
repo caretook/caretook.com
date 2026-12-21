@@ -1,6 +1,8 @@
 import type { PushMessage, PushResult } from "../webPush";
 
+import { logError } from "@caretook/data";
 import { createPrivateKey, sign } from "node:crypto";
+import { holdSeconds } from "../webPush";
 
 // Firebase Cloud Messaging's HTTP v1 API, for Android phones only (an iPhone
 // goes to Apple straight). Authorised by an OAuth token for our Firebase
@@ -12,18 +14,23 @@ import { createPrivateKey, sign } from "node:crypto";
 /** The service account's fields we use, from the JSON key file Firebase gives. */
 export type FcmAccount = { projectId: string; clientEmail: string; privateKey: string };
 
-/** The service account from env: `FCM_SERVICE_ACCOUNT` (the JSON key file, base64). Null when unset or unreadable, which means Android push is off. */
+/** The service account from env: `FCM_SERVICE_ACCOUNT` (the JSON key file, base64). Null when unset, or unreadable (logged, never its text), which means Android push is off. */
 export const fcmAccount = (env: NodeJS.ProcessEnv = process.env): FcmAccount | null => {
   const encoded = env.FCM_SERVICE_ACCOUNT?.trim();
   if (!encoded) return null;
+  const unreadable = () => {
+    logError("push: FCM_SERVICE_ACCOUNT is set but isn't a service account's JSON in base64", "config");
+    return null;
+  };
   try {
     const parsed = JSON.parse(Buffer.from(encoded, "base64").toString("utf8")) as Record<string, unknown>;
     const { project_id: projectId, client_email: clientEmail, private_key: privateKey } = parsed;
     if (typeof projectId !== "string" || typeof clientEmail !== "string" || typeof privateKey !== "string")
-      return null;
+      return unreadable();
     return { projectId, clientEmail, privateKey };
   } catch {
-    return null;
+    // The parser's message could hold part of the key.
+    return unreadable();
   }
 };
 
@@ -32,8 +39,6 @@ const SCOPE = "https://www.googleapis.com/auth/firebase.messaging";
 const ASSERTION_SECONDS = 3600;
 /** A token is renewed this long before Google says it ends. */
 const RENEW_EARLY_MS = 5 * 60 * 1000;
-/** How long FCM holds a message for a phone it can't reach. */
-const TTL = "86400s";
 const TIMEOUT_MS = 10_000;
 
 const base64url = (data: Buffer | string) => Buffer.from(data).toString("base64url");
@@ -88,14 +93,14 @@ export const forgetFcmAccessToken = () => {
   held = null;
 };
 
-/** The v1 message for `message` to the phone `token`. */
-export const fcmBody = (token: string, message: PushMessage) => ({
+/** The v1 message for `message` to the phone `token`, held for one FCM can't reach until `expiresAt`. */
+export const fcmBody = (token: string, message: PushMessage, expiresAt?: string | null) => ({
   message: {
     token,
     notification: { title: message.title, body: message.body },
     data: { path: message.path },
     android: {
-      ttl: TTL,
+      ttl: `${holdSeconds(expiresAt)}s`,
       priority: "high",
       // A newer message with the same tag replaces the shown one.
       collapse_key: message.tag,
@@ -129,7 +134,7 @@ const isTimeout = (error: unknown) =>
 export const sendFcm = async (
   token: string,
   message: PushMessage,
-  { account, send = fetch }: { account: FcmAccount; send?: Fetch },
+  { account, send = fetch, expiresAt }: { account: FcmAccount; send?: Fetch; expiresAt?: string | null },
 ): Promise<PushResult> => {
   let access: string;
   try {
@@ -141,7 +146,7 @@ export const sendFcm = async (
     const response = await send(`https://fcm.googleapis.com/v1/projects/${account.projectId}/messages:send`, {
       method: "POST",
       headers: { authorization: `Bearer ${access}`, "content-type": "application/json" },
-      body: JSON.stringify(fcmBody(token, message)),
+      body: JSON.stringify(fcmBody(token, message, expiresAt)),
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
     return fcmResult(response.status, await response.text());

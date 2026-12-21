@@ -61,6 +61,8 @@ export const turnOn = async (
     p256dh: keys.p256dh,
     auth: keys.auth,
     staff: true,
+    // A staff device is the account's: it outlives the sign-in, so no session's end may take it.
+    sessionId: null,
     problemReportsToldAt: toldAt,
     inviteRequestsToldAt: toldAt,
     updatedBy: userId,
@@ -83,16 +85,12 @@ export const turnOn = async (
 
 /**
  * A device turned on again by someone else (signed in on the same browser or
- * phone) becomes theirs, with nothing the last owner turned on: `flag` and the
- * sign-in stay only when it is the same person's.
+ * phone) becomes theirs, with nothing the last owner turned on: `flag` stays
+ * only when it is the same person's.
  */
-const sameOwnerKeeps = (userId: string, flag: "staff" | "reminders") => {
-  const same = sql`${device.userId} = ${userId}`;
-  return {
-    [flag]: sql`CASE WHEN ${same} THEN ${device[flag]} ELSE false END`,
-    sessionId: sql`CASE WHEN ${same} THEN ${device.sessionId} ELSE NULL END`,
-  };
-};
+const sameOwnerKeeps = (userId: string, flag: "staff" | "reminders") => ({
+  [flag]: sql`CASE WHEN ${device.userId} = ${userId} THEN ${device[flag]} ELSE false END`,
+});
 
 /** The caller's own device by its key, as a condition. */
 const ownDevice = (userId: string, key: PushDeviceKey) =>
@@ -101,7 +99,10 @@ const ownDevice = (userId: string, key: PushDeviceKey) =>
     key.kind === "web" ? eq(device.endpoint, key.endpoint) : eq(device.token, key.token),
   );
 
-/** Turn `flag` off on the caller's device at `key`, and delete it once nothing is on. */
+/**
+ * Turn `flag` off on the caller's device at `key`, and delete it once nothing
+ * is on. With only reminders left, it goes with this sign-in again (`register`).
+ */
 const turnFlagOff = async (
   ctx: ServiceContext,
   userId: string,
@@ -112,7 +113,11 @@ const turnFlagOff = async (
     const db = txOrDb(ctx.tx);
     await db
       .update(device)
-      .set({ [flag]: false, updatedBy: userId })
+      .set({
+        [flag]: false,
+        ...(flag === "staff" ? { sessionId: ctx.authUser?.sessionId ?? null } : {}),
+        updatedBy: userId,
+      })
       .where(ownDevice(userId, key));
     await db
       .delete(device)
@@ -126,6 +131,24 @@ export const turnOff = async (ctx: ServiceContext, endpoint: string): Promise<nu
   const userId = callerId(ctx);
   if (isError(userId)) return userId;
   return turnFlagOff(ctx, userId, { kind: "web", endpoint }, "staff");
+};
+
+/**
+ * Staff: whether the caller's own browser at `endpoint` is also told of their
+ * event reminders, so its subscription must stay when staff notifications end.
+ */
+export const alsoReminds = async (ctx: ServiceContext, endpoint: string): Promise<boolean | AppError> => {
+  const userId = callerId(ctx);
+  if (isError(userId)) return userId;
+  const rows = await dbMayFail(
+    () =>
+      txOrDb(ctx.tx)
+        .select({ id: device.id })
+        .from(device)
+        .where(and(ownDevice(userId, { kind: "web", endpoint }), eq(device.reminders, true))),
+    "pushSubscriptionService:query",
+  );
+  return isError(rows) ? rows : rows.length > 0;
 };
 
 /** Staff: the caller's own staff device at `endpoint`, or null. For the server only: it holds the address and keys. */
@@ -248,8 +271,9 @@ const memberOf = (ctx: ServiceContext): { userId: string; sessionId: string } | 
 /**
  * Member: turn event reminders on for the device the caller holds (a browser,
  * an Android phone, an iPhone), tied to this sign-in: signing out on it, or
- * the session ending any way, removes it. One row per address or token: one
- * someone else turned on becomes the caller's.
+ * the session ending any way, removes it. A browser that is their staff device
+ * too isn't tied: it stays the account's, as staff devices are. One row per
+ * address or token: one someone else turned on becomes the caller's.
  */
 export const register = async (
   ctx: ServiceContext,
@@ -273,7 +297,12 @@ export const register = async (
         .values({ ...row, ...address, kind: given.kind, createdBy: userId })
         .onConflictDoUpdate({
           target: given.kind === "web" ? device.endpoint : device.token,
-          set: { ...address, ...row, ...sameOwnerKeeps(userId, "staff"), sessionId },
+          set: {
+            ...address,
+            ...row,
+            ...sameOwnerKeeps(userId, "staff"),
+            sessionId: sql`CASE WHEN ${device.userId} = ${userId} AND ${device.staff} THEN NULL ELSE ${sessionId}::uuid END`,
+          },
         })
         .returning({ id: device.id }),
     "pushSubscriptionService:query",

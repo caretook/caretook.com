@@ -18,7 +18,8 @@ import {
   networkOrOffline,
   precache,
 } from "./serviceWorkerCaches";
-import { isAdminPath, pushNotice, pushPathOf, type PushOptions, windowToReuse } from "./serviceWorkerPush";
+import { isAdminPath } from "./pushPath";
+import { pushNotice, pushPathOf, type PushOptions, windowToReuse } from "./serviceWorkerPush";
 import { isLanguageMessage, routeRequest, SHELL_PATH, SKIP_WAITING } from "./serviceWorkerRoutes";
 
 declare const __PRECACHE__: string[];

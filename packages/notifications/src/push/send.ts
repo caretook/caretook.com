@@ -44,27 +44,39 @@ export const pushServices = (env: NodeJS.ProcessEnv = process.env): PushServices
 
 const CONFIG: PushResult = { result: "failed", reason: "config" };
 
-/** Send `message` to `device` through its service. Never throws and never logs. */
+/**
+ * Send `message` to `device` through its service, which holds it for a device
+ * it can't reach until `expiresAt` (a day at most). Never throws and never logs.
+ */
 export const sendPushTo = (
   device: PushTarget,
   message: PushMessage,
   services: PushServices,
+  { expiresAt }: { expiresAt?: string | null } = {},
 ): Promise<PushResult> => {
   const via = services.transports ?? {};
   switch (device.kind) {
     case "web": {
       const { endpoint, p256dh, auth } = device;
       if (!services.web || !endpoint || !p256dh || !auth) return Promise.resolve(CONFIG);
-      return sendWebPush({ endpoint, p256dh, auth }, message, { keys: services.web, send: via.webPush });
+      return sendWebPush({ endpoint, p256dh, auth }, message, {
+        keys: services.web,
+        send: via.webPush,
+        expiresAt,
+      });
     }
     case "apns": {
       const { token, apnsEnvironment: environment } = device;
       if (!services.apns || !token || !environment) return Promise.resolve(CONFIG);
-      return sendApns({ token, environment }, message, { key: services.apns, transport: via.apns });
+      return sendApns({ token, environment }, message, {
+        key: services.apns,
+        transport: via.apns,
+        expiresAt,
+      });
     }
     case "fcm": {
       if (!services.fcm || !device.token) return Promise.resolve(CONFIG);
-      return sendFcm(device.token, message, { account: services.fcm, send: via.fetch });
+      return sendFcm(device.token, message, { account: services.fcm, send: via.fetch, expiresAt });
     }
   }
 };

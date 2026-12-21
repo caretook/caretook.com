@@ -15,8 +15,8 @@ const toldAt = (name: string) =>
 // an Android phone (FCM) or an iPhone (APNs). Staff turn a device on for
 // problem reports and invite requests (`staff`); a member for event reminders
 // (`reminders`); one browser can be both. A device belongs to its account and
-// goes with it; one a member turned on also goes when the sign-in that turned
-// it on ends (`session_id`), so a phone signed out of stops getting pushes.
+// goes with it; one only a member's reminders use also goes when the sign-in that turned
+// them on ends (`session_id`), so a phone signed out of stops getting pushes.
 // Whoever holds its address and keys, or its token (and our keys), can notify
 // it, so the table is the system's only: reached through
 // pushSubscriptionService, kept out of personal database access, never
@@ -41,7 +41,7 @@ export const pushSubscriptionSchema = pgTable(
     // What it is told of: staff notifications, a member's event reminders.
     staff: boolean("staff").notNull().default(false),
     reminders: boolean("reminders").notNull().default(false),
-    // The sign-in that turned reminders on; its end removes the device. Null for staff devices.
+    // The sign-in that turned reminders on; its end removes the device. Null for a staff device, reminders on it or not.
     sessionId: uuid("session_id").references(() => sessionSchema.id, { onDelete: "cascade" }),
     // For each kind of notification, the time up to which the device has been told.
     problemReportsToldAt: toldAt("problem_reports_told_at"),

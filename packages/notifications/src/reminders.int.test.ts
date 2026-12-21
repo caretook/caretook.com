@@ -25,7 +25,7 @@ import { generateKeyPairSync, randomUUID } from "node:crypto";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createGroup, createUser, ok, system } from "../../data/test/fixtures";
-import { deliverDue, notify } from "./outbox";
+import { deliverDue, notify, purgeSent } from "./outbox";
 import { NO_PUSH_DEVICES } from "./push/outboxPush";
 import { handleReminderUnsubscribe, sweepReminders } from "./reminders";
 import { createMemorySender } from "./senders";
@@ -714,6 +714,31 @@ describe("reminder pushes", { timeout: 30_000 }, () => {
     const { ids } = await pushSweep(HOUR_BEFORE, push);
     expect((await pushRows(ids)).map((r) => [r.status, r.lastError])).toEqual([["skipped", NO_PUSH_DEVICES]]);
     expect(ok(await pushSubscriptionService.reminderDevicesOf(ana.user.id))).toEqual([]);
+  });
+
+  it("skips a push whose words have stopped being true, and purges it like an email", async () => {
+    const { ana, remindersOn, addAppointment } = await setup();
+    await remindersOn(ana, { reminderLeads: [60] });
+    await addAppointment();
+    await phoneOf(ana);
+    const res = await sweepReminders(HOUR_BEFORE, { deliver: false });
+    if (isError(res)) throw new Error(String(res.code));
+    const [row] = await pushRows(res.ids);
+    expect(Date.parse(row!.expiresAt!)).toBe(NINE.getTime());
+    await getDb()
+      .update(outbox)
+      .set({ expiresAt: sql`now() - interval '1 second'` })
+      .where(eq(outbox.id, row!.id));
+    const { apns, push } = services();
+    ok(await deliverDue({ ids: [row!.id], sender: createMemorySender(), push }));
+    expect(apns).not.toHaveBeenCalled();
+    expect(await pushRows([row!.id])).toMatchObject([{ status: "skipped", lastError: "expired" }]);
+    await getDb()
+      .update(outbox)
+      .set({ sentAt: sql`now() - interval '31 days'` })
+      .where(eq(outbox.id, row!.id));
+    ok(await purgeSent());
+    expect(await pushRows([row!.id])).toEqual([]);
   });
 
   it("stops a queued push with the email when the member turns reminders off", async () => {

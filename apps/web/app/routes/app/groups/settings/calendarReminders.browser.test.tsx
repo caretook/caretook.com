@@ -198,6 +198,35 @@ describe("the Reminders card's push switch", () => {
     expect(server.calls.of("push.device.turnOff")).toEqual([{ kind: "web", endpoint: ENDPOINT }]);
   });
 
+  test("asks permission on the press, then turns reminders on for the new subscription", async () => {
+    const state = { permission: "default" as NotificationPermission, subscribed: false };
+    vi.spyOn(Notification, "permission", "get").mockImplementation(() => state.permission);
+    const ask = vi.spyOn(Notification, "requestPermission").mockImplementation(() => {
+      state.permission = "granted";
+      return Promise.resolve("granted");
+    });
+    const subscription = { toJSON: () => ({ endpoint: ENDPOINT, keys: KEYS }) };
+    const registration = {
+      pushManager: {
+        getSubscription: () => Promise.resolve(state.subscribed ? subscription : null),
+        subscribe: () => {
+          state.subscribed = true;
+          return Promise.resolve(subscription);
+        },
+      },
+    } as unknown as ServiceWorkerRegistration;
+    vi.spyOn(navigator.serviceWorker, "getRegistration").mockResolvedValue(registration);
+    vi.spyOn(navigator.serviceWorker, "ready", "get").mockReturnValue(Promise.resolve(registration));
+    const { server, api } = pushServer(false);
+    await open({ api });
+    await expect.element(pushSwitch()).not.toBeChecked();
+    expect(ask).not.toHaveBeenCalled();
+    await userEvent.click(pushSwitch());
+    await expect.element(pushSwitch()).toBeChecked();
+    expect(ask).toHaveBeenCalledOnce();
+    expect(server.calls.of("push.device.turnOn")).toEqual([{ kind: "web", endpoint: ENDPOINT, keys: KEYS }]);
+  });
+
   test("says so, and can't be turned on, when the browser refused notifications", async () => {
     browser("denied");
     const { api } = pushServer(false);

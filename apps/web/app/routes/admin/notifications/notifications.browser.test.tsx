@@ -65,12 +65,19 @@ const open = async ({
   publicKey = PUBLIC_KEY,
   tested = "sent",
   refuseOn = false,
-}: { stored?: string[]; publicKey?: string | null; tested?: TestResult; refuseOn?: boolean } = {}) => {
+  reminds = false,
+}: {
+  stored?: string[];
+  publicKey?: string | null;
+  tested?: TestResult;
+  refuseOn?: boolean;
+  reminds?: boolean;
+} = {}) => {
   const devices = new Set(stored);
   const calls = apiCalls();
   const at = (input: unknown) => (input as { endpoint: string }).endpoint;
   const handlers = calls.record({
-    status: (input) => ({ on: devices.has(at(input)) }),
+    status: (input) => ({ on: devices.has(at(input)), reminds }),
     turnOn: (input) => {
       if (refuseOn) throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Not now" });
       devices.add(at(input));
@@ -78,7 +85,7 @@ const open = async ({
     },
     turnOff: (input) => {
       devices.delete(at(input));
-      return { on: false };
+      return { on: false, reminds };
     },
     test: () => ({ result: tested }),
   });
@@ -177,6 +184,19 @@ describe("/admin/notifications", () => {
     await expect.element(said()).toHaveRole("alert");
     await showsState("off");
     await expect.poll(push.address).toBeNull();
+  });
+
+  it("keeps the browser's subscription, turning off and on again, while event reminders use it", async () => {
+    const push = fakePush({ subscribed: true, permission: "granted" });
+    const { button, devices } = await open({ stored: [addressOf(1)], reminds: true });
+    await showsState("on");
+    await userEvent.click(button("Turn off"));
+    await showsState("off");
+    expect(push.address()).toBe(addressOf(1));
+    await userEvent.click(button("Turn on"));
+    await showsState("on");
+    expect(push.address()).toBe(addressOf(1));
+    expect([...devices]).toEqual([addressOf(1)]);
   });
 
   it("says how to allow notifications once refused, and looks again when asked", async () => {

@@ -135,7 +135,10 @@ describe("FCM", () => {
     expect(fcmAccount({ FCM_SERVICE_ACCOUNT: Buffer.from(JSON.stringify(file)).toString("base64") })).toEqual(
       account,
     );
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
     expect(fcmAccount({ FCM_SERVICE_ACCOUNT: "bm90IGpzb24=" })).toBeNull();
+    expect(logged).toHaveBeenCalledOnce();
+    logged.mockRestore();
     expect(fcmAccount({})).toBeNull();
   });
 
@@ -241,6 +244,44 @@ describe("sendPushTo", () => {
     expect(webPush).toHaveBeenCalledOnce();
     expect(apnsTransport).toHaveBeenCalledOnce();
     expect(fetch.mock.calls.filter(([url]) => String(url).includes("messages:send"))).toHaveLength(1);
+  });
+
+  it("asks each service to hold the message no longer than it is true", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.parse("2026-12-01T12:00:00Z") });
+    try {
+      const webPush = vi.fn().mockResolvedValue({});
+      const apnsTransport = vi.fn<ApnsTransport>().mockResolvedValue({ status: 200, body: "" });
+      const bodies: string[] = [];
+      const fetch = (url: string, init: { body: string }) => {
+        bodies.push(init.body);
+        return Promise.resolve(
+          new Response(url.includes("oauth2") ? '{"access_token":"a","expires_in":3600}' : "{}"),
+        );
+      };
+      const services = {
+        web: { publicKey: "fictional-public", privateKey: "fictional-private" },
+        apns,
+        fcm: account,
+        transports: { webPush, apns: apnsTransport, fetch },
+      };
+      const expiresAt = "2026-12-01T12:30:00Z";
+      const web = { endpoint: "https://fcm.googleapis.com/fcm/send/fictional", p256dh: "p", auth: "a" };
+      await sendPushTo({ ...row, ...web, kind: "web" }, message, services, { expiresAt });
+      await sendPushTo(
+        { ...row, kind: "apns", token: APNS_TOKEN, apnsEnvironment: "production" },
+        message,
+        services,
+        { expiresAt },
+      );
+      await sendPushTo({ ...row, kind: "fcm", token: FCM_TOKEN }, message, services, { expiresAt });
+      expect(webPush.mock.calls[0]![2]).toMatchObject({ TTL: 1800 });
+      expect(apnsTransport.mock.calls[0]![0].headers["apns-expiration"]).toBe(
+        String(Date.parse(expiresAt) / 1000),
+      );
+      expect(JSON.parse(bodies.at(-1)!)).toMatchObject({ message: { android: { ttl: "1800s" } } });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("fails, keeping the device, where its service has no keys", async () => {

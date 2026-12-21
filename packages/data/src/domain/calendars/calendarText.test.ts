@@ -2,7 +2,7 @@ import type { CalendarItem } from "./calendarItems";
 
 import { describe, expect, it } from "vitest";
 import { CALENDAR_ITEM_KINDS, calendarItems } from "./calendarItems";
-import { calendarText, calendarWhen, reminderPushText } from "./calendarText";
+import { calendarText, calendarWhen, reminderPushText, reminderPushUntil } from "./calendarText";
 import { serverWords } from "../../i18n/server";
 
 // calendarText: generic by default, details only at the
@@ -239,6 +239,15 @@ describe("reminderPushText: the lock screen says when, never what", () => {
     );
     const all = JSON.stringify(reminderPushText(event, LA, morning));
     for (const secret of ["Dialysis", "Riverside", "Rivera", "Edie"]) expect(all).not.toContain(secret);
+  });
+
+  it("is true until the local midnight that makes its day wrong, and never past the event's start", () => {
+    const start = event.start;
+    // "tomorrow", the evening before: midnight in LA is 08:00 UTC.
+    expect(reminderPushUntil(event, LA, evening, start)).toBe("2026-11-19T08:00:00.000Z");
+    expect(reminderPushUntil(event, LA, morning, start)).toBe(start);
+    // Named by its date, it stays true.
+    expect(reminderPushUntil(event, LA, new Date("2026-11-16T15:00:00Z"), start)).toBe(start);
   });
 
   it("gives an all-day event's day alone, and writes Spanish", () => {

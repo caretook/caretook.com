@@ -3,7 +3,7 @@ import { once } from "node:events";
 import { createServer, type AddressInfo, type Socket } from "node:net";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { generateVAPIDKeys } from "web-push";
-import { pushKeys, sendWebPush } from "./webPush";
+import { holdSeconds, pushKeys, sendWebPush } from "./webPush";
 
 const keys = { publicKey: "test-public", privateKey: "test-private" };
 const device = { endpoint: "https://push.example.com/device-1", p256dh: "test-p256dh", auth: "test-auth" };
@@ -42,6 +42,16 @@ describe("pushKeys", () => {
       publicKey: "a",
       privateKey: "b",
     });
+  });
+});
+
+describe("holdSeconds", () => {
+  it("holds a message until it expires, a day at most and with no expiry", () => {
+    const now = Date.parse("2026-12-01T12:00:00Z");
+    expect(holdSeconds("2026-12-01T13:00:00Z", now)).toBe(3600);
+    expect(holdSeconds("2026-12-05T12:00:00Z", now)).toBe(86400);
+    expect(holdSeconds("2026-12-01T11:00:00Z", now)).toBe(0);
+    expect(holdSeconds(null, now)).toBe(86400);
   });
 });
 

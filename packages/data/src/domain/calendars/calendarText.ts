@@ -3,6 +3,7 @@ import type { ShareLevel } from "../../db/schema/calendars/calendarRules";
 import type { Words } from "../../i18n/words";
 
 import { localDate } from "../core/entryTiming";
+import { startOfDay } from "../core/zonedDay";
 import { localTime } from "../todos/todoRules";
 import { calendar } from "../../i18n/en/calendar";
 import { localeOf, SOURCE_LANGUAGE } from "../../i18n/namespace";
@@ -189,6 +190,32 @@ const nextDay = (day: string) => {
   return new Date(Date.UTC(y!, m! - 1, d! + 1)).toISOString().slice(0, 10);
 };
 
+/** The day a reminder's item is on in `timeZone`, and how it is named at `now`: today, tomorrow, or by its date. */
+const pushDay = (item: Pick<CalendarItem, "start" | "allDay">, timeZone: string, now: Date) => {
+  // An all-day item's start is its date at midnight UTC.
+  const day = item.allDay ? item.start.slice(0, 10) : localDate(item.start, timeZone);
+  const today = localDate(now.toISOString(), timeZone);
+  const tomorrow = nextDay(today);
+  return { day, tomorrow, which: day === today ? "today" : day === tomorrow ? "tomorrow" : "on" } as const;
+};
+
+/**
+ * Until when a reminder's words written at `now` are true (ISO): "today" and
+ * "tomorrow" stop at the local midnight after, and none outlives `expiresAt`
+ * (the event's start). A phone that comes back later must not show them.
+ */
+export const reminderPushUntil = (
+  item: Pick<CalendarItem, "start" | "allDay">,
+  timeZone: string,
+  now: Date,
+  expiresAt: string,
+): string => {
+  const { which, tomorrow } = pushDay(item, timeZone, now);
+  if (which === "on") return expiresAt;
+  const midnight = startOfDay(tomorrow, timeZone);
+  return midnight.getTime() < Date.parse(expiresAt) ? midnight.toISOString() : expiresAt;
+};
+
 /**
  * What a reminder says on a lock screen, in `timeZone` at `now`: "Event today
  * at 3:00 PM", "Event tomorrow at 9:00 AM", "Event today" (all day). Never a
@@ -203,10 +230,7 @@ export const reminderPushText = (
   words: Words = ENGLISH,
 ): ReminderPushText => {
   const t = words.of(calendar);
-  // An all-day item's start is its date at midnight UTC.
-  const day = item.allDay ? item.start.slice(0, 10) : localDate(item.start, timeZone);
-  const today = localDate(now.toISOString(), timeZone);
-  const which = day === today ? "today" : day === nextDay(today) ? "tomorrow" : "on";
+  const { day, which } = pushDay(item, timeZone, now);
   const time = item.allDay ? "" : withPeriod(clock(item.start, timeZone, words));
   const body = item.allDay
     ? t(`push.${which}AllDay`, { day: dayText(day, words) })

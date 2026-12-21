@@ -6,8 +6,18 @@ const plugin = vi.hoisted(() => ({
   receive: "prompt",
   afterAsking: "granted",
   token: null as string | null,
-  listeners: new Map<string, (event: unknown) => void>(),
+  listeners: new Map<string, Set<(event: unknown) => void>>(),
+  unregistered: 0,
   removed: [] as string[],
+}));
+const appResume = vi.hoisted(() => ({ fn: null as (() => void) | null }));
+vi.mock("@capacitor/app", () => ({
+  App: {
+    addListener: (_event: string, fn: () => void) => {
+      appResume.fn = fn;
+      return Promise.resolve({ remove: () => Promise.resolve() });
+    },
+  },
 }));
 vi.mock("@capacitor/push-notifications", () => ({
   PushNotifications: {
@@ -17,22 +27,42 @@ vi.mock("@capacitor/push-notifications", () => ({
       return Promise.resolve({ receive: plugin.receive });
     },
     addListener: (event: string, fn: (event: unknown) => void) => {
-      plugin.listeners.set(event, fn);
-      return Promise.resolve({ remove: () => Promise.resolve(void plugin.removed.push(event)) });
+      const fns = plugin.listeners.get(event) ?? new Set();
+      plugin.listeners.set(event, fns.add(fn));
+      return Promise.resolve({
+        remove: () => {
+          fns.delete(fn);
+          plugin.removed.push(event);
+          return Promise.resolve();
+        },
+      });
     },
+    unregister: () => Promise.resolve(void plugin.unregistered++),
     register: () => {
       const answer = plugin.token
-        ? () => plugin.listeners.get("registration")?.({ value: plugin.token })
-        : () => plugin.listeners.get("registrationError")?.({ error: "no Firebase" });
+        ? () => tell("registration", { value: plugin.token })
+        : () => tell("registrationError", { error: "no Firebase" });
       setTimeout(answer, 0);
       return Promise.resolve();
     },
   },
 }));
 
-import { nativePushDevice, onPushTap, pushTapPath, startNativePush } from "./push";
+import {
+  endNativePush,
+  keepPushToken,
+  nativePushDevice,
+  onPushTap,
+  pushTapPath,
+  startNativePush,
+} from "./push";
+import { markPush, pushMarked } from "./pushMark";
 
 const APNS_TOKEN = "AB12".repeat(16);
+/** The phone tells the app's listeners of `event`. */
+function tell(event: string, value: unknown) {
+  for (const fn of plugin.listeners.get(event) ?? []) fn(value);
+}
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 const asPhone = (platform: "ios" | "android") => {
@@ -41,7 +71,13 @@ const asPhone = (platform: "ios" | "android") => {
 };
 
 beforeEach(() => {
-  Object.assign(plugin, { receive: "prompt", afterAsking: "granted", token: APNS_TOKEN, removed: [] });
+  Object.assign(plugin, {
+    receive: "prompt",
+    afterAsking: "granted",
+    token: APNS_TOKEN,
+    removed: [],
+    unregistered: 0,
+  });
   plugin.listeners.clear();
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
@@ -96,6 +132,58 @@ describe("nativePushDevice", () => {
   });
 });
 
+describe("a phone with reminders on", () => {
+  // No page here: a stand-in for its storage.
+  beforeEach(() => {
+    const kept = new Map<string, string>();
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => kept.get(key) ?? null,
+      setItem: (key: string, value: string) => void kept.set(key, value),
+      removeItem: (key: string) => void kept.delete(key),
+    });
+    asPhone("android");
+    plugin.receive = "granted";
+  });
+
+  it("saves its token when the app starts, and again only when it changes or the save failed", async () => {
+    markPush(true);
+    const save = vi.fn().mockResolvedValue({ on: true });
+    const stop = keepPushToken(save);
+    await vi.waitFor(() => expect(save).toHaveBeenCalledExactlyOnceWith({ kind: "fcm", token: APNS_TOKEN }));
+    save.mockRejectedValueOnce(new Error("offline"));
+    tell("registration", { value: "fictional:new-token" });
+    await settle();
+    tell("registration", { value: "fictional:new-token" });
+    await settle();
+    tell("registration", { value: "fictional:new-token" });
+    await settle();
+    expect(save).toHaveBeenCalledTimes(3);
+    expect(save).toHaveBeenLastCalledWith({ kind: "fcm", token: "fictional:new-token" });
+    // Back from the background, the phone is asked for its token again.
+    plugin.token = "fictional:newer-token";
+    appResume.fn?.();
+    await vi.waitFor(() =>
+      expect(save).toHaveBeenLastCalledWith({ kind: "fcm", token: "fictional:newer-token" }),
+    );
+    stop();
+  });
+
+  it("registers nothing where reminders are off, and gives its token up when the person signs out", async () => {
+    const save = vi.fn();
+    const stop = keepPushToken(save);
+    await settle();
+    tell("registration", { value: "fictional:other" });
+    expect(save).not.toHaveBeenCalled();
+    await endNativePush();
+    expect(plugin.unregistered).toBe(0);
+    markPush(true);
+    await endNativePush();
+    expect(plugin.unregistered).toBe(1);
+    expect(pushMarked()).toBe(false);
+    stop();
+  });
+});
+
 describe("a tapped push", () => {
   it.each([
     ["/app/groups/g1/entries/e1", "/app/groups/g1/entries/e1"],
@@ -114,9 +202,7 @@ describe("a tapped push", () => {
     const opened: string[] = [];
     const stop = onPushTap((path) => opened.push(path));
     await settle();
-    plugin.listeners.get("pushNotificationActionPerformed")?.({
-      notification: { data: { path: "/app/groups/g1" } },
-    });
+    tell("pushNotificationActionPerformed", { notification: { data: { path: "/app/groups/g1" } } });
     expect(opened).toEqual(["/app/groups/g1"]);
     stop();
     await settle();

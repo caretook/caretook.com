@@ -4,6 +4,7 @@ import type { PushMessage, PushResult } from "../webPush";
 import { APP_BUNDLE_ID } from "@caretook/data/push";
 import { createPrivateKey, sign } from "node:crypto";
 import { connect } from "node:http2";
+import { holdSeconds } from "../webPush";
 
 // Apple's push service, straight (no Firebase in the iPhone's path): one
 // HTTP/2 request per message to the host the device's token belongs to,
@@ -29,8 +30,6 @@ export const APNS_HOSTS: Record<ApnsEnvironment, string> = {
 
 /** A signed token is used this long: Apple refuses one older than an hour, and one renewed too often. */
 const TOKEN_USE_MS = 50 * 60 * 1000;
-/** How long Apple holds a message for a phone it can't reach. */
-const TTL_SECONDS = 24 * 60 * 60;
 const TIMEOUT_MS = 10_000;
 
 const base64url = (data: Buffer | string) => Buffer.from(data).toString("base64url");
@@ -61,12 +60,12 @@ export const forgetApnsAuthToken = () => {
 /** One request to Apple: where, which headers, what body. */
 export type ApnsRequest = { origin: string; path: string; headers: Record<string, string>; body: string };
 
-/** The request for `message` to the device `token` on `environment`'s host. */
+/** The request for `message` to the device `token` on `environment`'s host, held for an unreachable phone until `expiresAt`. */
 export const apnsRequest = (
   device: { token: string; environment: ApnsEnvironment },
   message: PushMessage,
   authToken: string,
-  now = Date.now(),
+  { expiresAt, now = Date.now() }: { expiresAt?: string | null; now?: number } = {},
 ): ApnsRequest => ({
   origin: APNS_HOSTS[device.environment],
   path: `/3/device/${device.token}`,
@@ -75,7 +74,7 @@ export const apnsRequest = (
     "apns-topic": APP_BUNDLE_ID,
     "apns-push-type": "alert",
     "apns-priority": "10",
-    "apns-expiration": String(Math.floor(now / 1000) + TTL_SECONDS),
+    "apns-expiration": String(Math.floor(now / 1000) + holdSeconds(expiresAt, now)),
     // A newer message with the same tag replaces the shown one.
     "apns-collapse-id": message.tag.slice(0, 64),
     "content-type": "application/json",
@@ -140,7 +139,11 @@ const http2Transport: ApnsTransport = (request) =>
 export const sendApns = async (
   device: { token: string; environment: ApnsEnvironment },
   message: PushMessage,
-  { key, transport = http2Transport }: { key: ApnsKey; transport?: ApnsTransport },
+  {
+    key,
+    transport = http2Transport,
+    expiresAt,
+  }: { key: ApnsKey; transport?: ApnsTransport; expiresAt?: string | null },
 ): Promise<PushResult> => {
   let authToken: string;
   try {
@@ -149,7 +152,7 @@ export const sendApns = async (
     return { result: "failed", reason: "config" };
   }
   try {
-    const { status, body } = await transport(apnsRequest(device, message, authToken));
+    const { status, body } = await transport(apnsRequest(device, message, authToken, { expiresAt }));
     return apnsResult(status, body);
   } catch (error) {
     return {

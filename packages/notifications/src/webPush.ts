@@ -47,8 +47,15 @@ export const pushKeys = (env: NodeJS.ProcessEnv = process.env): PushKeys | null 
   return publicKey && privateKey ? { publicKey, privateKey } : null;
 };
 
-/** How long the push service holds a message for a device it can't reach. */
-const TTL_SECONDS = 24 * 60 * 60;
+/** The longest any push service holds a message for a device it can't reach. */
+const MAX_HOLD_SECONDS = 24 * 60 * 60;
+
+/** How long a push service may hold a message: to `expiresAt` (ISO), when it stops being true, a day at most. */
+export const holdSeconds = (expiresAt: string | null | undefined, now = Date.now()) =>
+  expiresAt
+    ? Math.min(MAX_HOLD_SECONDS, Math.max(0, Math.floor((Date.parse(expiresAt) - now) / 1000)))
+    : MAX_HOLD_SECONDS;
+
 const TIMEOUT_MS = 10_000;
 // web-push throws on an http subject, which every local build's APP_URL is.
 const FALLBACK_SUBJECT = "mailto:support@example.com";
@@ -75,7 +82,11 @@ class SendAgent extends Agent {
 export const sendWebPush = async (
   device: PushDevice,
   message: PushMessage,
-  { keys, send = sendNotification }: { keys: PushKeys; send?: typeof sendNotification },
+  {
+    keys,
+    send = sendNotification,
+    expiresAt,
+  }: { keys: PushKeys; send?: typeof sendNotification; expiresAt?: string | null },
 ): Promise<PushResult> => {
   let deadline: ReturnType<typeof setTimeout> | undefined;
   const agent = new SendAgent();
@@ -85,7 +96,7 @@ export const sendWebPush = async (
       { endpoint: device.endpoint, keys: { p256dh: device.p256dh, auth: device.auth } },
       JSON.stringify(message),
       {
-        TTL: TTL_SECONDS,
+        TTL: holdSeconds(expiresAt),
         urgency: "high",
         topic: message.tag,
         agent,

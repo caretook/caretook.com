@@ -30,7 +30,7 @@ const NOW = Date.parse("2026-12-01T12:00:00Z");
 /** Told up to 10 minutes before NOW. */
 const TOLD = Date.parse("2026-12-01T11:50:00Z");
 
-const { turnOn, turnOff, find, drop } = pushSubscriptionService;
+const { turnOn, turnOff, find, drop, alsoReminds } = pushSubscriptionService;
 const rowsAt = (endpoint: string) =>
   getDb().select().from(pushSubscriptionSchema).where(eq(pushSubscriptionSchema.endpoint, endpoint));
 const codeOf = (res: unknown) => (isError(res) ? res.code : "ok");
@@ -195,8 +195,29 @@ describe("a member's devices, for event reminders", () => {
     expect(await turnOff(admin.ctx, web.endpoint)).toBeNull();
     expect(await find(admin.ctx, web.endpoint)).toBeNull();
     expect(ok(await reminderStatus(ctx, { kind: "web", endpoint: web.endpoint }))).toBe(true);
+    expect(ok(await alsoReminds(admin.ctx, web.endpoint))).toBe(true);
     expect(await turnOffReminders(ctx, { kind: "web", endpoint: web.endpoint })).toBeNull();
+    expect(ok(await alsoReminds(admin.ctx, web.endpoint))).toBe(false);
     expect(await rowsAt(web.endpoint)).toEqual([]);
+  });
+
+  it("keeps a staff device when the sign-in that turned reminders on it ends, whichever came first", async () => {
+    const endSignIn = (sessionId: string) =>
+      getDb().delete(sessionSchema).where(eq(sessionSchema.id, sessionId));
+    const [staffFirst, remindersFirst, staffOff] = [browser(), browser(), browser()];
+    const { ctx, sessionId } = await signedIn(admin);
+    ok(await turnOn(ctx, staffFirst));
+    ok(await register(ctx, staffFirst));
+    ok(await register(ctx, remindersFirst));
+    ok(await turnOn(ctx, remindersFirst));
+    // Staff notifications ended: a reminder device alone, tied to the sign-in again.
+    ok(await turnOn(ctx, staffOff));
+    ok(await register(ctx, staffOff));
+    expect(await turnOff(ctx, staffOff.endpoint)).toBeNull();
+    await endSignIn(sessionId);
+    expect(await rowsAt(staffFirst.endpoint)).toHaveLength(1);
+    expect(await rowsAt(remindersFirst.endpoint)).toHaveLength(1);
+    expect(await rowsAt(staffOff.endpoint)).toEqual([]);
   });
 
   it("refuses someone signed out, a call with no sign-in to tie it to, and a malformed token", async () => {
