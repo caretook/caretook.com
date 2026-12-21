@@ -111,8 +111,8 @@
    the indicator, so the full gap on top of it floated the bar too high in the
    installed iOS app), else --tab-bar-gap. In its centre gap (--tab-bar-jot-gap)
    the Jot circle (--tab-bar-jot, 60px; 68px until B-2878) rises --tab-bar-jot-rise
-   (11.2px) above its top edge and runs about 1px past its bottom (its centre
-   where the 68px circle's was). Its height is the bar plus
+   (9.6px: raised, not centred on the bar, on the user's word) above its top
+   edge and runs about 2px past its bottom. Its height is the bar plus
    that rise, that offset below and --tab-bar-gap above: its spacer reserves
    this much at the end of the page, and anything else fixed to the bottom of
    a group screen (the toast region, below) offsets itself by it. Tests
@@ -144,7 +144,7 @@
   --tab-bar-bottom: max(var(--tab-bar-gap), calc(var(--tab-bar-inset) + 0.25rem));
   --tab-bar-bar: 3rem;
   --tab-bar-jot: 3.75rem;
-  --tab-bar-jot-rise: 0.7rem;
+  --tab-bar-jot-rise: 0.6rem;
   --tab-bar-jot-gap: 4.25rem;
   --tab-bar-height: calc(
     var(--tab-bar-bar) + var(--tab-bar-jot-rise) + var(--tab-bar-gap) + var(--tab-bar-bottom)

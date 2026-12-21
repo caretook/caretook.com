@@ -361,7 +361,7 @@ describe("update notice", () => {
       const circle = rect("[data-tab-bar-jot]");
       expect(bar?.height, "the tab bar").toBeGreaterThan(0);
       const t = notice.element().getBoundingClientRect();
-      // The circle rises 11.2px over the bar's top; the toast clears it by a small gap.
+      // The circle rises 9.6px over the bar's top; the toast clears it by a small gap.
       expect(t.bottom).toBeLessThanOrEqual(circle?.top ?? 0);
       expect((bar?.top ?? 0) - t.bottom).toBeGreaterThan(0);
       expect((bar?.top ?? 0) - t.bottom).toBeLessThanOrEqual(24);
