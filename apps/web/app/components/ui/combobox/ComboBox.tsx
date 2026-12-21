@@ -278,7 +278,8 @@ export function ComboBox({
 /**
  * Enter's implicit submission, as the browser makes it: through the form's
  * default button (its first submit button), and none while that is disabled
- * (a busy or offline Save), so nothing is sent twice.
+ * (a busy or offline Save, or one in a disabled fieldset), so nothing is sent
+ * twice.
  */
 function submitByEnter(form: HTMLFormElement) {
   const button = [...form.elements].find(
@@ -287,7 +288,7 @@ function submitByEnter(form: HTMLFormElement) {
       (el.type === "submit" || el.type === "image"),
   );
   if (!button) form.requestSubmit();
-  else if (!button.disabled) form.requestSubmit(button);
+  else if (!button.matches(":disabled")) form.requestSubmit(button);
 }
 
 /**
