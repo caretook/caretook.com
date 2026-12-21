@@ -141,14 +141,21 @@ describe("the Todos tab's trees", () => {
     await expect.element(page.getByRole("alertdialog", { name: "Done: Plan the birthday" })).toBeVisible();
   });
 
-  test("Mine shows viewer@'s subtask under its parent, a context row; they may tick it, see no +, and their last subtask's tick offers no Mark done", async () => {
-    await open("viewer", `${LIST}?who=mine`);
+  test("Mine shows viewer@'s subtask under its parent, a context row; they may tick it, see no +, and their last subtask's tick offers no Mark done; a reader sees no move actions: no ⋯ on any step", async () => {
+    await renderWithDevice({
+      route: ROUTES,
+      url: `${LIST}?who=mine`,
+      role: "viewer",
+      fixtures: [...world(), todo({ id: id(8), title: "Buy the candles", parentId: id(6) })],
+    });
     await expect.element(page.getByText("Order the cake")).toBeVisible();
 
     expect(titles(OPEN_SECTIONS)).toEqual(["Plan the birthday", "Order the cake"]);
     expect(document.querySelector("[data-todo-part-of]")).toBeNull();
     await expect.element(page.getByRole("checkbox", { name: "Mark “Order the cake” done" })).toBeEnabled();
     expect(document.querySelector("[data-todo-quick-add]")).toBeNull();
+    // A reader sees no move actions: no ⋯ on any step.
+    expect(document.querySelector("main [data-todo-menu]")).toBeNull();
   });
 
   test("a parent's tick runs down its steps, each later than the one above; held done in place, the tree is marked to fold, then leaves (B-2427)", async () => {
@@ -226,12 +233,6 @@ describe("a step's Move up and Move down", () => {
     await userEvent.click(actions("Order the cake"));
     await userEvent.click(page.getByRole("menuitem", { name: "Move down" }));
     await expect.poll(steps).toEqual(["Buy the candles", "Order the cake"]);
-  });
-
-  test("a reader sees no move actions: no ⋯ on any step", async () => {
-    await renderWithDevice({ route: ROUTES, url: LIST, role: "viewer", fixtures: withCandles() });
-    await expect.element(page.getByText("Buy the candles")).toBeVisible();
-    expect(document.querySelector("main [data-todo-menu]")).toBeNull();
   });
 });
 

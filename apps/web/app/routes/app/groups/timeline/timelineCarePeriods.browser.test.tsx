@@ -132,8 +132,8 @@ describe("today's line", () => {
     expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth);
   });
 
-  test("the + rests with an outlined button's fill and edge, not the primary fill", async () => {
-    await open();
+  test("the + rests with an outlined button's fill and edge, not the primary fill; the line opens its period", async () => {
+    const device = await open();
     await ready();
     const plus = await found(() =>
       document.querySelector<HTMLElement>('main [data-day-header] button[aria-label="Add to Today"]'),
@@ -153,6 +153,10 @@ describe("today's line", () => {
     // The button's own transition fades its fill in.
     await expect.poll(() => look(plus)).toEqual(probe("outlined"));
     expect(look(plus).backgroundColor).not.toBe(probe("primary").backgroundColor);
+
+    await userEvent.click(await found(() => document.querySelector("main [data-period-current]")));
+    await expect.poll(device.location).toBe(periodUrl(HOME_NOW.id));
+    await waitUntil(() => !!document.querySelector("main[data-period-page]"), "the period page");
   });
 
   // The two extremes: a phone in the Full view, a desktop in the Condensed one.
@@ -182,14 +186,6 @@ describe("today's line", () => {
       expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth);
     },
   );
-
-  test("the line opens its period", async () => {
-    const device = await open();
-    await ready();
-    await userEvent.click(await found(() => document.querySelector("main [data-period-current]")));
-    await expect.poll(device.location).toBe(periodUrl(HOME_NOW.id));
-    await waitUntil(() => !!document.querySelector("main[data-period-page]"), "the period page");
-  });
 });
 
 describe("the markers", () => {

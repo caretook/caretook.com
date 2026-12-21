@@ -309,7 +309,7 @@ describe("once a load learns of them, nothing the first person had open is left 
   });
 
   test("and what's done then is done as them", async () => {
-    const { device, learn } = await open({ url: ASSISTANTS });
+    const { learn } = await open({ url: ASSISTANTS });
     const shown = userMenu();
     learn();
     await again("assistants");
@@ -323,6 +323,5 @@ describe("once a load learns of them, nothing the first person had open is left 
     };
     await userEvent.click(readOnly());
     await expect.poll(() => named).toEqual([OTHER_USER.id]);
-    await device.settle();
   });
 });

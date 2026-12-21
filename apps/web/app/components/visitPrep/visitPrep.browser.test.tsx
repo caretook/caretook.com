@@ -360,9 +360,12 @@ describe("on the appointment's page", () => {
       await previewReady();
     };
 
-    test("a moved start asks and Discard closes; Insert after moving closes without asking", async () => {
+    test("the sheet links to its help page, and a press leaves it open; a moved start asks and Discard closes; Insert after moving closes without asking", async () => {
       await open(entryPath(APPT.id), { role: "caretaker" });
       await openPrep();
+      const link = await pressHelpLink("appointment");
+      expect(link.href).toBe(`${HELP_SITE}${HELP_PAGES.appointment}`);
+      expect(SHEET()).not.toBeNull();
       await moveStart();
       await close();
       await expect.poll(asked).toBe(true);
@@ -375,15 +378,6 @@ describe("on the appointment's page", () => {
       await insert();
       expect(asked()).toBe(false);
     });
-  });
-
-  test("the sheet links to its help page, and a press leaves it open", async () => {
-    await open(entryPath(APPT.id), { role: "caretaker" });
-    await prepareHere();
-    await previewReady();
-    const link = await pressHelpLink("appointment");
-    expect(link.href).toBe(`${HELP_SITE}${HELP_PAGES.appointment}`);
-    expect(SHEET()).not.toBeNull();
   });
 
   test("no Prepare for a viewer", async () => {

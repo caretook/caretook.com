@@ -123,14 +123,6 @@ test("taking Driver on every visit: each upcoming open visit, the standing claim
   ]);
 });
 
-test("giving back one visit frees that visit only: the standing claim and the other visits stay", async () => {
-  const device = await open([MY_EVERY, mine(VISIT.id), mine(NEXT.id)]);
-  const chip = `[data-people-role=driver] [data-chip="${entryMemberId(VISIT.id, "driver", TEST_USER.id.toLowerCase())}"] button`;
-  await userEvent.click(await found(() => document.querySelector<HTMLElement>(chip)));
-  await expect.poll(() => myDays(device)).toEqual(["2026-11-23"]);
-  expect(await standing(device)).toContain(TEST_USER.id.toLowerCase());
-});
-
 test("Stop taking every visit frees the upcoming visits and ends the standing claim; Undo puts them back", async () => {
   const device = await open([MY_EVERY, mine(PAST.id), mine(VISIT.id), mine(NEXT.id)]);
   await userEvent.click(page.getByRole("button", { name: claim.every.stop }));
@@ -143,8 +135,13 @@ test("Stop taking every visit frees the upcoming visits and ends the standing cl
   expect(await standing(device)).toContain(TEST_USER.id.toLowerCase());
 });
 
-test("Undo of a stop once Judy has taken every visit since is refused with her name, and puts nothing back", async () => {
+test("giving back one visit frees that visit only: the standing claim and the other visits stay; Undo of a stop once Judy has taken every visit since is refused with her name, and puts nothing back", async () => {
   const device = await open([MY_EVERY, mine(VISIT.id), mine(NEXT.id)]);
+  const chip = `[data-people-role=driver] [data-chip="${entryMemberId(VISIT.id, "driver", TEST_USER.id.toLowerCase())}"] button`;
+  await userEvent.click(await found(() => document.querySelector<HTMLElement>(chip)));
+  await expect.poll(() => myDays(device)).toEqual(["2026-11-23"]);
+  expect(await standing(device)).toContain(TEST_USER.id.toLowerCase());
+  await found(() => document.querySelector("[data-every-visit-mine=driver]"));
   await userEvent.click(page.getByRole("button", { name: claim.every.stop }));
   await expect.poll(() => standing(device)).toEqual([null]);
   await device.sync([seriesRole(DIALYSIS.id, "driver", { userId: JUDY.id })]);
@@ -196,12 +193,25 @@ test("a standing Driver who gave this visit back, its need then unmarked, stops 
   await found(() => document.querySelector("[data-region=caretakers] [data-every-visit-mine=driver]"));
 });
 
-test("a second member taking every visit is told who has it, and nothing is written", async () => {
+test("a second member taking every visit is told who has it, and nothing is written; where Judy has every visit, putting another on it is for this visit alone, and says so", async () => {
   const device = await open([seriesRole(DIALYSIS.id, "driver", { userId: JUDY.id })]);
   await takeEvery();
   await expect.element(page.getByText(fill(claim.every.holder, { name: JUDY_NAME }))).toBeVisible();
   expect(await myDays(device)).toEqual([]);
   expect(await standing(device)).not.toContain(TEST_USER.id.toLowerCase());
+
+  const me = fx.user({ id: "0c4d7a12-6e3b-4f58-9a27-1b8e5d3f6c40", name: "Theo Okafor" });
+  await device.sync([me, fx.member({ userId: me.id })]);
+  await userEvent.click(
+    await found(() => document.querySelector<HTMLElement>("[data-open-need=driver] [data-fill-need]")),
+  );
+  await userEvent.click(page.getByRole("option", { name: "Theo Okafor", exact: true }));
+  const dialog = await found(() => document.querySelector("dialog[open][data-need-scope=fill]"));
+  expect(dialog.textContent).toContain(fill(putting.held, { name: JUDY_NAME, role: roles.driver }));
+  expect(page.getByRole("button", { name: need.scope.every, exact: true }).query()).toBeNull();
+  await userEvent.click(page.getByRole("button", { name: need.scope.only, exact: true }));
+  await expect.poll(() => myDays(device, me.id)).toEqual(["2026-11-20"]);
+  expect(await standing(device)).not.toContain(me.id);
 });
 
 /** Fill the open Driver with Judy, and answer which visits. */
@@ -303,20 +313,4 @@ test("a viewer sees who has every visit, with no button", async () => {
   const line = await found(() => document.querySelector("[data-every-visit-holder=driver]"));
   expect(line.textContent).toContain(fill(putting.every.holds, { name: JUDY_NAME }));
   expect(line.querySelector("button")).toBeNull();
-});
-
-test("where Judy has every visit, putting another on it is for this visit alone, and says so", async () => {
-  const device = await open([JUDYS_EVERY]);
-  const me = fx.user({ id: "0c4d7a12-6e3b-4f58-9a27-1b8e5d3f6c40", name: "Theo Okafor" });
-  await device.sync([me, fx.member({ userId: me.id })]);
-  await userEvent.click(
-    await found(() => document.querySelector<HTMLElement>("[data-open-need=driver] [data-fill-need]")),
-  );
-  await userEvent.click(page.getByRole("option", { name: "Theo Okafor", exact: true }));
-  const dialog = await found(() => document.querySelector("dialog[open][data-need-scope=fill]"));
-  expect(dialog.textContent).toContain(fill(putting.held, { name: JUDY_NAME, role: roles.driver }));
-  expect(page.getByRole("button", { name: need.scope.every, exact: true }).query()).toBeNull();
-  await userEvent.click(page.getByRole("button", { name: need.scope.only, exact: true }));
-  await expect.poll(() => myDays(device, me.id)).toEqual(["2026-11-20"]);
-  expect(await standing(device)).not.toContain(me.id);
 });

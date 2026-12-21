@@ -64,6 +64,9 @@ const DB = roundDose(QB, "given");
 const DC = roundDose(QC, "refused");
 const ROUND = [LOG_PASS, QA, QB, QC, QD, DA, DB, DC];
 
+const JUDY = entryMember(DA.id, "gave", { name: "Judy Lark" });
+const MARK = entryMember(DB.id, "with", { name: "Mark Lark" });
+
 const DOSE_URL = `${TIMELINE_URL}?kind=dose`;
 const SHEET_URL = `${TIMELINE_URL}/pass/${LOG}/edit`;
 const row = () => document.querySelector<HTMLElement>(`main [data-pass-log="${LOG}"]`);
@@ -77,8 +80,12 @@ const logRows = (device: { query: <T>(sql: string, p?: unknown[]) => Promise<T[]
     [LOG],
   );
 
-const open = async (role: "caretaker" | "viewer" = "caretaker", url = DOSE_URL) => {
-  const device = await renderWithDevice({ route: ROUTES, url, role, fixtures: ROUND });
+const open = async (
+  role: "caretaker" | "viewer" = "caretaker",
+  url = DOSE_URL,
+  fixtures: Fixture[] = ROUND,
+) => {
+  const device = await renderWithDevice({ route: ROUTES, url, role, fixtures });
   if (url === DOSE_URL) await expect.poll(rowText).toBe("Log: 2 given, 1 refused");
   return device;
 };
@@ -90,8 +97,13 @@ const openSheet = async (device: Awaited<ReturnType<typeof open>>) => {
 };
 
 describe("a pass log", () => {
-  test("a round logged together is one row on the dose filter; expanding it lists each medication and what happened; a writer's has Edit, Manage tags, Copy link and Delete; a viewer's has Copy link only; Edit opens the round's pass sheet; Delete removes every dose in the round with no confirm; the toast's Undo brings them back; the pass sheet saves a status and an amount together, and the row says so; Add a medication logs it in the same round at once, a double click too; a deleted log's sheet URL is the timeline; a viewer sees the row but no sheet link; the sheet's URL is the timeline, filters kept", async () => {
-    const device = await open();
+  test("a round logged together is one row on the dose filter; expanding it lists each medication and what happened; a writer's has Edit, Manage tags, Copy link and Delete; a viewer's has Copy link only; Edit opens the round's pass sheet; Delete removes every dose in the round with no confirm; the toast's Undo brings them back; the pass sheet saves a status and an amount together, and the row says so; Add a medication logs it in the same round at once, a double click too; a deleted log's sheet URL is the timeline; a viewer sees the row but no sheet link; the sheet's URL is the timeline, filters kept; Undo of a delete puts the typed names on its doses back", async () => {
+    const device = await open("caretaker", DOSE_URL, [...ROUND, JUDY, MARK]);
+    const nameOps = async () =>
+      (await device.queued())
+        .filter((op) => op.id === JUDY.id || op.id === MARK.id)
+        .map((op) => ({ op: op.op, id: op.id, data: op.data }));
+    const patch = (id: string, name: string) => ({ op: "PATCH", id, data: { name } });
     const named = [...document.querySelectorAll("main ol > li")].filter((li) =>
       ["Qa", "Qb", "Qc"].some((n) => li.textContent?.includes(n)),
     );
@@ -125,6 +137,9 @@ describe("a pass log", () => {
     const gone = await logRows(device);
     expect(gone).toHaveLength(3);
     expect(gone.every((d) => d.live === 0)).toBe(true);
+    const blanked = [patch(JUDY.id, ""), patch(MARK.id, "")];
+    expect(await nameOps()).toHaveLength(2);
+    expect(await nameOps()).toEqual(expect.arrayContaining(blanked));
 
     const toast = await found(REMOVED_TOAST);
     expect(toast.textContent).toContain("Log log deleted");
@@ -145,6 +160,10 @@ describe("a pass log", () => {
       ]),
     );
     expect(back).toHaveLength(3);
+    expect(await nameOps()).toHaveLength(4);
+    expect(await nameOps()).toEqual(
+      expect.arrayContaining([...blanked, patch(JUDY.id, "Judy Lark"), patch(MARK.id, "Mark Lark")]),
+    );
 
     // The same rows came back (no new doses), each its author's, and the
     // upload is their restore: a PATCH clearing deleted_at with the words the
@@ -220,7 +239,9 @@ describe("a pass log", () => {
     expect(SHEET()).toBeNull();
   });
 
-  test("each dose is headed by its medication's link; a note shows open, else folds, and saving it folded changes nothing", async () => {
+  test("a deleted medication in the round reads Removed medication, in the row and on the sheet; each dose is headed by its medication's link; a note shows open, else folds, and saving it folded changes nothing", async () => {
+    // Scrubbed as a delete leaves it: no name or strength.
+    const gone = { ...QC, row: { ...QC.row, name: "", strength: null, deleted_at: at() } };
     const noted = {
       ...DB,
       row: { ...DB.row, details: String(DB.row.details).replace("{", '{"note":"Took it with food",') },
@@ -228,8 +249,13 @@ describe("a pass log", () => {
     const device = await renderWithDevice({
       route: ROUTES,
       url: DOSE_URL,
-      fixtures: [LOG_PASS, QA, QB, QC, QD, DA, noted, DC],
+      fixtures: [LOG_PASS, QA, QB, gone, QD, DA, noted, DC],
     });
+    await expect.poll(rowText).toBe("Log: 2 given, 1 refused");
+    await userEvent.click(await found(() => row()?.querySelector("[data-pass-log-toggle]")));
+    await expect
+      .poll(() => [...row()!.querySelectorAll("[data-pass-log-doses] li")].map((li) => li.textContent))
+      .toContain("Removed medication: Refused");
     // Parsed: a save may write the same details with its keys in another order.
     const stored = async () =>
       (
@@ -244,6 +270,11 @@ describe("a pass log", () => {
     expect(first.querySelector("h3 a")?.getAttribute("href")).toContain(`/medications/${QA.id}`);
     expect(second.querySelector("textarea")?.value).toBe("Took it with food");
     expect(first.querySelector("textarea")).toBeNull();
+    const headings = [...FORM()!.querySelectorAll("fieldset[data-pass-dose] h3")];
+    const removed = headings.find((h) => h.textContent === "Removed medication");
+    expect(removed).toBeDefined();
+    expect(removed?.querySelector("a")).toBeNull();
+    expect(headings.some((h) => h.textContent?.includes("(removed)"))).toBe(false);
     const sheet = SHEET()!;
     expect(
       [...sheet.querySelectorAll("button")].filter((b) =>
@@ -260,27 +291,6 @@ describe("a pass log", () => {
     await openSheet(device);
     await userEvent.click(await found(() => dose(DA.id).querySelector<HTMLElement>("[data-pass-add-note]")));
     await expect.poll(() => document.activeElement).toBe(dose(DA.id).querySelector("textarea"));
-  });
-
-  test("a deleted medication in the round reads Removed medication, in the row and on the sheet", async () => {
-    // Scrubbed as a delete leaves it: no name or strength.
-    const gone = { ...QC, row: { ...QC.row, name: "", strength: null, deleted_at: at() } };
-    const device = await renderWithDevice({
-      route: ROUTES,
-      url: DOSE_URL,
-      fixtures: [LOG_PASS, QA, QB, gone, QD, DA, DB, DC],
-    });
-    await expect.poll(rowText).toBe("Log: 2 given, 1 refused");
-    await userEvent.click(await found(() => row()?.querySelector("[data-pass-log-toggle]")));
-    await expect
-      .poll(() => [...row()!.querySelectorAll("[data-pass-log-doses] li")].map((li) => li.textContent))
-      .toContain("Removed medication: Refused");
-    await openSheet(device);
-    const headings = [...FORM()!.querySelectorAll("fieldset[data-pass-dose] h3")];
-    const removed = headings.find((h) => h.textContent === "Removed medication");
-    expect(removed).toBeDefined();
-    expect(removed?.querySelector("a")).toBeNull();
-    expect(headings.some((h) => h.textContent?.includes("(removed)"))).toBe(false);
   });
 });
 
@@ -299,37 +309,6 @@ const authors = (device: { query: <T>(sql: string, p?: unknown[]) => Promise<T[]
 const REMOVED_TOAST = () => document.querySelector<HTMLElement>(`[data-pass-log-removed="${LOG}"]`);
 
 describe("a pass log's ⋯ menu", () => {
-  test("Undo puts the typed names on its doses back", async () => {
-    const judy = entryMember(DA.id, "gave", { name: "Judy Lark" });
-    const mark = entryMember(DB.id, "with", { name: "Mark Lark" });
-    const device = await renderWithDevice({ route: ROUTES, url: DOSE_URL, fixtures: [...ROUND, judy, mark] });
-    await expect.poll(rowText).toBe("Log: 2 given, 1 refused");
-    const nameOps = async () =>
-      (await device.queued())
-        .filter((op) => op.id === judy.id || op.id === mark.id)
-        .map((op) => ({ op: op.op, id: op.id, data: op.data }));
-    const patch = (id: string, name: string) => ({ op: "PATCH", id, data: { name } });
-    await openMenu();
-    await userEvent.click(page.getByRole("menuitem", { name: "Delete" }));
-    await expect.poll(row).toBeNull();
-    const blanked = [patch(judy.id, ""), patch(mark.id, "")];
-    expect(await nameOps()).toHaveLength(2);
-    expect(await nameOps()).toEqual(expect.arrayContaining(blanked));
-
-    await userEvent.click(
-      await found(() =>
-        [...(REMOVED_TOAST()?.querySelectorAll("button") ?? [])].find(
-          (b) => b.textContent?.trim() === "Undo",
-        ),
-      ),
-    );
-    await expect.poll(rowText).toBe("Log: 2 given, 1 refused");
-    expect(await nameOps()).toHaveLength(4);
-    expect(await nameOps()).toEqual(
-      expect.arrayContaining([...blanked, patch(judy.id, "Judy Lark"), patch(mark.id, "Mark Lark")]),
-    );
-  });
-
   test("under a filter that shows part of the round, Delete still removes every dose in it, and Undo brings them all back", async () => {
     const AM = tag("Morning");
     const device = await renderWithDevice({
