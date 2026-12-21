@@ -142,6 +142,17 @@ export const auth = defineNamespace("auth", {
     },
   },
   // Caretook's terms, asked once of an account made through an app, before anything else in Caretook.
+  // After a sign-in without a passkey, on a device that can make one (B-3117).
+  passkeyOffer: {
+    title: "Set up a passkey · Caretook",
+    heading: "Sign in faster next time",
+    intro:
+      "Set up a passkey on this device to sign in with Face ID, Touch ID or your screen lock: no password, no emailed link.",
+    setUp: "Set up passkey",
+    settingUp: "Setting up…",
+    notNow: "Not now",
+    cancelled: "No passkey was set up. Try again, or choose Not now.",
+  },
   agree: {
     title: "Caretook’s terms · Caretook",
     heading: "Caretook’s terms",

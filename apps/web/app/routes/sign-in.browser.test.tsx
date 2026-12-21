@@ -6,6 +6,7 @@ import { accountUrls } from "~/lib/auth/accountUrls";
 import { authMessages } from "~/lib/auth/authMessages";
 import { BACKUP_CODE_ASK, TWO_FACTOR_ASK } from "./account/TwoFactorStep";
 import * as appLayout from "./app/layout/route";
+import * as offer from "./account/passkey-offer/route";
 import * as signIn from "./sign-in";
 import { getByCss } from "../../test/locators";
 import { labelled } from "../../test/required";
@@ -59,6 +60,12 @@ const open = async (url: string) => {
       Component: () => <p>The app</p>,
     },
     { path: "/landed/*", Component: Landed },
+    {
+      path: "/passkey-offer",
+      loader: offer.clientLoader as never,
+      action: offer.clientAction as never,
+      Component: offer.default as never,
+    },
     {
       path: "/sign-in",
       loader: signIn.clientLoader as never,
@@ -434,8 +441,11 @@ describe("passkey sign-in", () => {
   });
   const realGet = navigator.credentials.get.bind(navigator.credentials);
   const realAutofill = PublicKeyCredential.isConditionalMediationAvailable.bind(PublicKeyCredential);
+  const realPlatform =
+    PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable.bind(PublicKeyCredential);
 
   afterEach(() => {
+    PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable = realPlatform;
     Object.defineProperty(navigator.credentials, "get", { value: realGet, configurable: true });
     PublicKeyCredential.isConditionalMediationAvailable = realAutofill;
     localStorage.clear();
@@ -448,6 +458,8 @@ describe("passkey sign-in", () => {
    */
   const device = ({ picked, autofill }: { picked?: () => Promise<unknown>; autofill?: boolean }) => {
     PublicKeyCredential.isConditionalMediationAvailable = () => Promise.resolve(true);
+    // A device that could make a passkey: a passkey sign-in still never passes the offer.
+    PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable = () => Promise.resolve(true);
     Object.defineProperty(navigator.credentials, "get", {
       configurable: true,
       value: (options: CredentialRequestOptions) =>
@@ -459,12 +471,25 @@ describe("passkey sign-in", () => {
     });
   };
 
+  /**
+   * The auth server: `session` answers get-session before a passkey signs in,
+   * and a passkey's session after, so the offer would show if it came there.
+   */
   const server = (session: unknown = null) => {
     const paths: string[] = [];
+    let signedIn = false;
     window.fetch = (input, init) => {
       const { pathname } = new URL(new Request(input, init).url);
       paths.push(pathname);
-      if (pathname === "/api/auth/get-session") return Promise.resolve(Response.json(session));
+      if (pathname === "/api/auth/get-session")
+        return Promise.resolve(
+          Response.json(
+            signedIn
+              ? { session: { id: "s-1", userId: "u-1" }, user: { id: "u-1", email: "robin@example.test" } }
+              : session,
+          ),
+        );
+      if (pathname === "/api/auth/passkey/verify-authentication") signedIn = true;
       if (pathname === "/api/auth/passkey/generate-authenticate-options")
         return Promise.resolve(
           Response.json({ challenge: "Y2hhbGxlbmdl", rpId: "localhost", userVerification: "required" }),
@@ -540,5 +565,84 @@ describe("older links", () => {
     await userEvent.click(page.getByRole("button", { name: "Email me a sign-in link" }));
     await expect.element(page.getByRole("textbox", { name: "Code" })).toBeVisible();
     expect(sent).toMatchObject([{ email: "robin@example.test" }]);
+  });
+});
+
+// After a sign-in without a passkey, on to the offer with where it was going
+// (B-3117); a passkey sign-in never is. The offer itself is
+// passkey-offer/passkeyOffer.browser.test.tsx: here the device can make a
+// passkey and holds none, so it shows.
+describe("the passkey offer after sign-in", () => {
+  const TO = "/landed/groups/g-1/planner";
+  const realPlatform =
+    PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable.bind(PublicKeyCredential);
+  afterEach(() => {
+    PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable = realPlatform;
+  });
+
+  const server = () => {
+    let signedIn = false;
+    const user = { id: "u-offer", email: "robin@example.test", emailVerified: true };
+    window.fetch = (input, init) => {
+      const { pathname } = new URL(new Request(input, init).url);
+      if (pathname === "/api/auth/get-session")
+        return Promise.resolve(
+          Response.json(signedIn ? { session: { id: "s-1", userId: user.id }, user } : null),
+        );
+      if (pathname === "/api/auth/sign-in/email" || pathname === "/api/auth/sign-in/email-otp") {
+        signedIn = true;
+        return Promise.resolve(Response.json({ token: "token-fictional", user }));
+      }
+      if (pathname === "/api/auth/sign-in/magic-link")
+        return Promise.resolve(Response.json({ status: true }));
+      return realFetch(input, init);
+    };
+  };
+
+  const offered = async () => {
+    await expect.element(getByCss("[data-passkey-offer]")).toBeVisible();
+    await expect.element(page.getByRole("link", { name: "Not now" })).toHaveAttribute("href", TO);
+  };
+
+  test("a password sign-in goes to the offer, which goes on to redirectTo", async () => {
+    PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable = () => Promise.resolve(true);
+    server();
+    await open(accountUrls.signIn("password", TO));
+    await toPassword();
+    await userEvent.fill(page.getByLabelText(labelled("Password")), "a fictional password");
+    await userEvent.click(page.getByRole("button", { name: "Sign in", exact: true }));
+    await offered();
+    await userEvent.click(page.getByRole("link", { name: "Not now" }));
+    await expect.element(getByCss("[data-landed]")).toHaveTextContent(TO);
+  });
+
+  test("so does a code sign-in", async () => {
+    PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable = () => Promise.resolve(true);
+    server();
+    await open(accountUrls.signIn("email", TO));
+    await userEvent.fill(page.getByRole("textbox", { name: "Email" }), "robin@example.test");
+    await userEvent.click(page.getByRole("button", { name: "Email me a sign-in link" }));
+    await userEvent.fill(page.getByRole("textbox", { name: "Code" }), "246802");
+    await userEvent.click(page.getByRole("button", { name: "Sign in" }));
+    await offered();
+  });
+
+  test("the emailed link lands on the offer too, carrying redirectTo", async () => {
+    const sent: { callbackURL?: string }[] = [];
+    window.fetch = async (input, init) => {
+      const request = new Request(input, init);
+      const { pathname } = new URL(request.url);
+      if (pathname === "/api/auth/get-session") return Response.json(null);
+      if (pathname === "/api/auth/sign-in/magic-link") {
+        sent.push((await request.json()) as { callbackURL?: string });
+        return Response.json({ status: true });
+      }
+      return realFetch(input, init);
+    };
+    await open(accountUrls.signIn("email", TO));
+    await userEvent.fill(page.getByRole("textbox", { name: "Email" }), "robin@example.test");
+    await userEvent.click(page.getByRole("button", { name: "Email me a sign-in link" }));
+    await expect.element(page.getByRole("textbox", { name: "Code" })).toBeVisible();
+    expect(sent[0]?.callbackURL).toBe(accountUrls.passkeyOffer(TO));
   });
 });

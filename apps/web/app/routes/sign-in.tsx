@@ -180,7 +180,7 @@ async function finishTwoFactor(
   if (error) return { intent, error: requestFailureKey(error) ?? wrong };
   sessionChanged();
   preloadLanding(redirectTo);
-  throw redirect(redirectTo);
+  throw redirect(accountUrls.passkeyOffer(redirectTo));
 }
 
 export async function clientAction({ request }: Route.ClientActionArgs): Promise<ActionData | DemoStartData> {
@@ -213,7 +213,8 @@ export async function clientAction({ request }: Route.ClientActionArgs): Promise
     const { error } = await authClient.signIn
       .magicLink({
         email,
-        callbackURL: redirectTo,
+        // Through the passkey offer, like every sign-in without a passkey (B-3117).
+        callbackURL: accountUrls.passkeyOffer(redirectTo),
         errorCallbackURL: accountUrls.magicLinkError(),
       })
       .catch(unreached);
@@ -230,7 +231,7 @@ export async function clientAction({ request }: Route.ClientActionArgs): Promise
     if (needsSecondFactor(data)) throw redirect(accountUrls.twoFactor(redirectTo));
     sessionChanged();
     preloadLanding(redirectTo);
-    throw redirect(redirectTo);
+    throw redirect(accountUrls.passkeyOffer(redirectTo));
   }
 
   const { data, error } = await authClient.signIn
@@ -256,7 +257,8 @@ export async function clientAction({ request }: Route.ClientActionArgs): Promise
   sessionChanged();
   // The screen it lands on loads its chunks together, not one round at a time (B-764).
   preloadLanding(redirectTo);
-  throw redirect(redirectTo);
+  // Through the passkey offer, which goes straight on where there's nothing to offer (B-3117).
+  throw redirect(accountUrls.passkeyOffer(redirectTo));
 }
 
 /**

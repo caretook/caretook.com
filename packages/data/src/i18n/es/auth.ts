@@ -144,6 +144,16 @@ export default {
         invalid: "No funcionó. Vuelve a cargar la página e inténtalo de nuevo.",
       },
     },
+    passkeyOffer: {
+      title: "Configura una llave de acceso · Caretook",
+      heading: "Inicia sesión más rápido la próxima vez",
+      intro:
+        "Configura una llave de acceso en este dispositivo para iniciar sesión con Face ID, Touch ID o el bloqueo de pantalla: sin contraseña ni enlace por correo.",
+      setUp: "Configurar llave de acceso",
+      settingUp: "Configurando…",
+      notNow: "Ahora no",
+      cancelled: "No se configuró ninguna llave de acceso. Vuelve a intentarlo o elige Ahora no.",
+    },
     agree: {
       title: "Términos de Caretook · Caretook",
       heading: "Términos de Caretook",

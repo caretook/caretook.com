@@ -60,6 +60,13 @@ describe("the two-factor step", () => {
       "/sign-in?step=passkey&redirectTo=%2Fadmin%2Fusers%3Fq%3Da",
     );
     expect(accountUrls.passkeyStep("//evil.example")).toBe("/sign-in?step=passkey");
+    expect(accountUrls.passkeyOffer("/app/groups/g-1")).toBe("/passkey-offer?next=%2Fapp%2Fgroups%2Fg-1");
+    expect(accountUrls.passkeyOffer("/app")).toBe("/passkey-offer");
+    expect(accountUrls.passkeyOffer("https://evil.example")).toBe("/passkey-offer");
+    // An offer already wraps once: a link through the two-factor step carries it.
+    const offer = accountUrls.passkeyOffer("/app/groups/g-1");
+    expect(accountUrls.passkeyOffer(offer)).toBe(offer);
+    expect(accountUrls.passkeyOffer("/passkey-offer")).toBe("/passkey-offer");
     expect(accountUrls.twoFactorEnded("expired", "/app/settings")).toBe(
       "/sign-in?reason=two-factor-expired&redirectTo=%2Fapp%2Fsettings",
     );
