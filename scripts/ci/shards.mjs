@@ -20,6 +20,10 @@
 // runners then raise the table, and fast ones lower it (and the ceiling below, which
 // never rises again), with only the median to even them out.
 //
+// `refresh --changed-since <commit> <run-id>…` books a prune (B-3052): the files whose tests
+// changed since <commit> are left out of their shard's pace, so their speed-up isn't read as a
+// fast runner's (which would raise every untouched file) and stays in their own seconds.
+//
 // `refresh --pace <n> --change <commit>` books such a change without the runners' noise
 // (B-2640): the refresh as always, but <n>, the suite's pace since the change (0.95: 5%
 // faster), isn't taken for the component shards' runners', so it stays in their seconds. The pace is measured, never chosen.
@@ -443,25 +447,33 @@ function shardLogs(cmd, runId, io) {
  */
 
 /**
- * The refresh's arguments: its run ids and `--no-pace`, or `--pace <n> --change <commit>`
+ * The refresh's arguments: its run ids and `--no-pace` or `--changed-since <commit>`, or `--pace <n> --change <commit>`
  * alone (`change`: it finds its runs itself). Any other flag is refused.
  * @param {string[]} args
- * @returns {{ runIds: string[], noPace: boolean, change: { pace: number, commit: string } | null }}
+ * @returns {{ runIds: string[], noPace: boolean, change: { pace: number, commit: string } | null, changedSince: string | null }}
  */
 export function refreshArgs(args) {
   /** @type {string[]} */ const runIds = [];
   /** @type {Record<string, string>} */ const given = {};
   let noPace = false;
+  /** @type {string | null} */ let changedSince = null;
   for (let i = 0; i < args.length; i++) {
     if (args[i] === "--no-pace") noPace = true;
     else if (args[i] === "--pace" || args[i] === "--change") given[args[i]] = args[++i] ?? "";
+    else if (args[i] === "--changed-since") changedSince = args[++i] ?? "";
     else if (args[i].startsWith("-"))
       throw new Error(
-        `shards refresh: unknown flag ${args[i]} (it takes --no-pace, or --pace <n> --change <commit>)`,
+        `shards refresh: unknown flag ${args[i]} (it takes --no-pace, --changed-since <commit>, or --pace <n> --change <commit>)`,
       );
     else runIds.push(args[i]);
   }
-  if (!Object.keys(given).length) return { runIds, noPace, change: null };
+  if (changedSince !== null) {
+    if (noPace || Object.keys(given).length)
+      throw new Error("shards refresh: --changed-since goes with run ids alone, not --no-pace or --pace");
+    if (!/^[0-9a-f]{7,40}$/.test(changedSince))
+      throw new Error(`shards refresh: --changed-since takes a commit, not ${JSON.stringify(changedSince)}`);
+  }
+  if (!Object.keys(given).length) return { runIds, noPace, change: null, changedSince };
   const { "--pace": pace, "--change": commit } = given;
   if (pace === undefined || commit === undefined)
     throw new Error("shards refresh: --pace <n> and --change <commit> go together");
@@ -471,7 +483,7 @@ export function refreshArgs(args) {
     throw new Error(`shards refresh: --pace takes a number between 0 and 1, not ${JSON.stringify(pace)}`);
   if (!/^[0-9a-f]{7,40}$/.test(commit))
     throw new Error(`shards refresh: --change takes a commit, not ${JSON.stringify(commit)}`);
-  return { runIds, noPace, change: { pace: Number(pace), commit } };
+  return { runIds, noPace, change: { pace: Number(pace), commit }, changedSince };
 }
 
 /**
@@ -490,9 +502,11 @@ export function refreshArgs(args) {
  *   inTree?: (project: string, file: string) => boolean,
  *   ceiling?: CeilingIo,
  * }} io
- * @param {{ noPace?: boolean, suite?: number }} [options]
+ * `paceSkip` names files left out of their shard's pace (`--changed-since`: those whose tests
+ * changed since a commit, as a prune's): their own speed-up isn't the runner's, so it stays theirs.
+ * @param {{ noPace?: boolean, suite?: number, paceSkip?: (project: string, file: string) => boolean }} [options]
  */
-export function refresh(runIds, io, { noPace = false, suite = 1 } = {}) {
+export function refresh(runIds, io, { noPace = false, suite = 1, paceSkip } = {}) {
   const ids = checkRunIds("refresh", runIds);
   const previous = io.ceiling?.previous() ?? {};
   if (noPace) io.log("--no-pace: every shard's pace is taken as 1, so a slow or fast runner is booked too");
@@ -502,7 +516,8 @@ export function refresh(runIds, io, { noPace = false, suite = 1 } = {}) {
     if (shortfall.length) partial.push(`${runId} (${shortfall.join(", ")})`);
     const rows = logs.flatMap((j) => {
       const found = parseShardLog(j.text);
-      const pace = noPace ? 1 : refreshPace(found, previous, COMPONENT_JOB.test(j.name) ? suite : 1);
+      const paced = paceSkip ? found.filter((r) => !paceSkip(r.project, r.file)) : found;
+      const pace = noPace ? 1 : refreshPace(paced, previous, COMPONENT_JOB.test(j.name) ? suite : 1);
       io.log(
         `${runId} ${j.name}: ${found.length} files, ${Math.round(found.reduce((s, r) => s + r.seconds, 0))} s in all, pace ${thousandths(pace)}`,
       );
@@ -1017,7 +1032,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   else if (cmd === "census")
     console.log(JSON.stringify(census(args, { gh, log: (line) => console.error(line) }), null, 2));
   else {
-    const { runIds, noPace, change } = refreshArgs(args);
+    const { runIds, noPace, change, changedSince } = refreshArgs(args);
     const io = {
       gh,
       write: (/** @type {string} */ text) => writeFileSync(DURATIONS_FILE, text),
@@ -1032,7 +1047,18 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
       },
     };
     const git = (/** @type {string[]} */ ...args) => execFileSync("git", args, { encoding: "utf8" }).trim();
-    if (!change) refresh(runIds, io, { noPace });
+    if (changedSince) {
+      // The test files changed since the commit, from the repo's root, as `git diff` names them.
+      const changed = new Set(
+        git("diff", "--name-only", `${changedSince}...HEAD`).split("\n").filter(Boolean),
+      );
+      const paceSkip = (/** @type {string} */ project, /** @type {string} */ file) =>
+        changed.has(join(Object.hasOwn(PROJECT_ROOTS, project) ? PROJECT_ROOTS[project] : ".", file));
+      io.log(
+        `--changed-since ${changedSince}: ${changed.size} changed file(s) left out of their shards' pace`,
+      );
+      refresh(runIds, io, { paceSkip });
+    } else if (!change) refresh(runIds, io, { noPace });
     else {
       git("rev-parse", "--verify", "--quiet", `${change.commit}^{commit}`); // an unknown commit stops it here
       refreshChange(change, {
