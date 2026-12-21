@@ -19,6 +19,7 @@ import {
 } from "../db/schema";
 import { DAY_MS } from "../domain/core/time";
 import { isError } from "../errors";
+import { logSkip } from "../logging";
 import { staffRefusal } from "./staffAccess";
 
 // The database counts staff read on /admin/usage (`usage.read`): accounts
@@ -181,6 +182,9 @@ export const summary = async (
     : [];
   if (isError(names)) return names;
   const nameOf = new Map(names.map((g) => [g.id, g.name]));
+  // A counted group with no row (deleted between the two reads) shows a blank name; say so in the log.
+  for (const g of busiest)
+    if (!nameOf.has(g.id)) logSkip("databaseCountService: a counted group has no name", { groupId: g.id });
 
   return {
     accountsMade: made?.n ?? 0,
