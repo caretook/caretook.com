@@ -2,11 +2,11 @@
 
 `routes/app/layout/route.tsx` (a hot file): fixed regions:
 
-- header `group` (left): Caretook link, `GroupMenu` on group and account settings routes, then `status`: `SyncIndicator` ("Offline · N waiting"; "N not saved" links there), after them (no shift);
-- header `search`: search; `waitlist` (demo): `DemoWaitlist`; toast once, after 10 min use (`useDemoWaitlistNudge`);
+- header `group` (left): `GroupMenu` on group and settings routes, else a title to `/app` (logo: demo only), then `status`: `SyncIndicator` ("Offline · N waiting"; "N not saved" links there), after them (no shift);
+- header `search`: search; `waitlist` (demo): `DemoWaitlist`; one toast after 10 min (`useDemoWaitlistNudge`);
 - header `sections` (`sm`+): `SectionNav`; `user`: `UserMenu`;
 - **Undo:** one store, `recentActions.ts` (`quiet`: no toast; `prompt`: after the label; toast 20 s, kept 30 min, 20/group; cleared by `forgetUserData`). Deletes act at once; only your own returns (`restoreOwnDelete`). Edits: `editUndo.ts` `recordEdit` ("Saved: <name>"; writes changed fields back; saves join) on record, group, profile saves (`profileUndo.ts`), online ones behind `editUndoGuard`; none for a zone-only change; restores clamped subtasks, conditions. **Recent actions** (group settings; no easy roles) lists them with Undo.
-- under the header: `DemoNotice` (demo, no dismiss), `Announcement`, `TwoFactorNotice` (lazy); `OfflineBanner` (`useSyncState`): a kit `Notice`, fixed at the bottom clear of the tab bar and Jot, `z-30`; no page shift; page-end room from its measured `--offline-height`, toasts above it; grace 10 s offline, 30 s unsynced, 90 s on dev;
+- under the header: `DemoNotice` (demo, no dismiss), `Announcement`, `TwoFactorNotice` (lazy); `OfflineBanner` (`useSyncState`): a kit `Notice`, fixed at the bottom clear of the tab bar and Jot, `z-30`; page-end room from its measured `--offline-height`, toasts above it; grace 10 s offline, 30 s unsynced, 90 s on dev;
 - the outlet, then `TabBar` (phones), corner Jot (`sm`+, group routes), `ToastRegion`; `useUpdateNotice`: new version · Reload; `StuckNotice`: `stuckDatabase` · Reload. A save answered 401 loads nothing.
 - **Our terms** (`layout/termsGate.ts`, after the session; `startSettings`): owed (`termsOwed`: cached, in memory, or fetched by `NETWORK_ANSWER_MS`) goes to `/agree` if its code loads: before `next()` if known, else after.
 - **Starting up:** `root.tsx`'s `HydrateFallback` is `brand/AppLoading` (hidden 300 ms; step and bar from `lib/sync/startup.ts`).

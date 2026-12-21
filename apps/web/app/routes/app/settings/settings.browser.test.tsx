@@ -160,9 +160,9 @@ describe("the timeline layout: Settings and the timeline's toggle change one pre
     await expect.element(layout()).toBeVisible();
     expect(device.location()).toBe("/app/settings/timeline");
   };
-  /** The timeline through the header's Caretook link (one group, so /app opens it). */
+  /** The timeline through the frame's own link to it. */
   const openTimelineFromHeader = async (device: Awaited<ReturnType<typeof openOn>>) => {
-    await userEvent.click(getByCss('header [data-region="group"] a[href="/app"]'));
+    await userEvent.click(page.getByRole("link", { name: "Timeline", exact: true }));
     await expect.poll(device.location).toBe(TIMELINE_URL);
     await expect.poll(view).toBeDefined();
   };
