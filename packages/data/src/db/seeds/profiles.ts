@@ -12,7 +12,12 @@ import {
   userSchema,
 } from "../schema";
 import { DEV_GROUP_ID, DEV_RECIPIENT_ID } from "./careGroups";
-import { sharedContact, sharesAnything } from "../../domain/profiles/profileVisibility";
+import {
+  accountDetails,
+  groupDetails,
+  sharedContact,
+  sharesAnything,
+} from "../../domain/profiles/profileVisibility";
 
 // Profiles for "All the bells and whistles": Grandma Edie's basics, note for helpers and
 // daily routine, her contact details and two insurance plans, an outside
@@ -185,7 +190,12 @@ export const seed = async () => {
         .where(eq(careGroupMemberSchema.id, membership.id));
 
       // The projection, as memberSharingService would write it.
-      const share = sharedContact(member.contact, member.sharedFields);
+      const share = sharedContact({
+        account: accountDetails(member.contact),
+        agreed: false,
+        sharedFields: member.sharedFields,
+        group: groupDetails(null),
+      });
       if (sharesAnything(share)) {
         await db
           .insert(memberContactShareSchema)

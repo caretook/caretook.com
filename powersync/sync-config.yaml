@@ -37,12 +37,14 @@ streams:
       # `connectors_read_only`: the owners' read-only choice for assistants (assistant-access).
       - SELECT id, name, easy_tiles, created_at, updated_at, created_by, updated_by, connectors_enabled, details_outside_allowed, connectors_read_only, document_audience, entry_file_audience FROM care_group WHERE id IN my_groups
       # `invited_by` and `created_at`: who invited each member and when they joined (the Members page).
-      # `relationship` and `shared_fields`: the member's own sharing choices;
+      # `relationship`, and the group's own contact details for the member (`contact_*`);
+      # `shared_fields`: what it sees of their account's, for older app versions;
       # `emergency_rank` and `is_primary_contact`: the emergency list's badges;
       # `emergency_dropped_at`: the managers' note when someone fell off it.
       - >-
         SELECT id, group_id, user_id, role, invited_by, created_at,
         relationship, shared_fields, emergency_rank, is_primary_contact, emergency_dropped_at,
+        contact_phones, contact_email, contact_address,
         updated_at, created_by, updated_by
         FROM care_group_member WHERE group_id IN my_groups
       # `time_zone`: a medication's schedule times are in the recipient's zone.
@@ -167,6 +169,10 @@ streams:
       - >-
         SELECT id, group_id, entry_id, todo_id, created_at, updated_at, created_by, updated_by
         FROM timeline_entry_todo WHERE group_id IN my_groups
+      # Which events an entry belongs to: entry ↔ event links (hard deletes).
+      - >-
+        SELECT id, group_id, entry_id, event_id, created_at, updated_at, created_by, updated_by
+        FROM timeline_entry_event WHERE group_id IN my_groups
       # The group's shared tags, and which records carry them (tags; hard deletes).
       - >-
         SELECT id, group_id, name, name_key, created_at, updated_at, created_by, updated_by, color

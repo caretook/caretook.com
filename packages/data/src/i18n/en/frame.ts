@@ -49,6 +49,11 @@ export const frame = defineNamespace("frame", {
     message_other: "Sign out and lose them?",
     stay: "Stay signed in",
     anyway: "Sign out anyway",
+    // When the device's copy couldn't be opened to count them.
+    uncounted: {
+      title: "We couldn't check for unsent changes",
+      message: "Some changes on this device may not have reached the server. Sign out and lose them?",
+    },
   },
   sync: {
     offline: "Offline",
@@ -109,6 +114,13 @@ export const frame = defineNamespace("frame", {
     medTimes: "More about med times on our help site",
     messages: "More about these messages on our help site",
     easyMode: "More about Easy mode on our help site",
+    carePeriods: "More about care periods on our help site",
+    appointment: "More about preparing for a visit on our help site",
+    eventRoles: "More about roles on an event on our help site",
+    tags: "More about tags on our help site",
+    booklet: "More about the care booklet on our help site",
+    asNeeded: "More about as-needed medications on our help site",
+    undo: "More about Undo and Recent actions on our help site",
   },
   /** Help pressed with no connection. */
   helpOffline: "Help needs a connection. Try again when you're back online.",

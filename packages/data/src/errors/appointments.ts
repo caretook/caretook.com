@@ -71,6 +71,10 @@ export const APPOINTMENTS_ERRORS = {
     message: "That role can't be needed on every visit",
     statusCode: 400,
   },
+  "seriesRoleService:notMember": {
+    message: "That person isn't in this care group",
+    statusCode: 400,
+  },
   "seriesRoleService:notNeeded": {
     message: "Nobody is needed for this on every visit anymore",
     statusCode: 409,

@@ -80,9 +80,13 @@ const alertsIn = (root: Element | null) =>
     ]),
   );
 
+/** A field marked invalid that the person can see: one a form keeps hidden (another choice's) holds up no save. */
+const hasMarkedField = (form: Element | null) =>
+  [...(form?.querySelectorAll('[aria-invalid="true"]') ?? [])].some((field) => !field.closest("[hidden]"));
+
 /** It didn't go through: its form has a marked field, or an alert in the sheet has something new to say. */
 const wasRefused = (panel: Element | null, { form, alerts }: Submitted) =>
-  form?.querySelector('[aria-invalid="true"]') != null ||
+  hasMarkedField(form) ||
   [...alertsIn(panel)].some(([alert, text]) => text !== "" && alerts.get(alert) !== text);
 
 /** A form's starting values, the values last read, and the fields the person changed. */

@@ -42,12 +42,19 @@ export const PROFILES_ERRORS = {
     statusCode: 403,
   },
   "emergencyContactService:noPhone": {
-    message: "Only members who share a phone number with the group can be emergency contacts",
+    message: "Only members with a phone number in the group can be emergency contacts",
     statusCode: 409,
   },
   "userContactService:invalid": {
     message: "Check the form and try again",
     statusCode: 400,
+  },
+  "userContactModel:holdForUser": {
+    message: "Failed to read the contact details",
+  },
+  "memberSharingService:notAllowed": {
+    message: "Only owners and admins can change another member's details",
+    statusCode: 403,
   },
   "memberSharingService:invalid": {
     message: "Check the form and try again",

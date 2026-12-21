@@ -75,6 +75,7 @@ import {
 } from "../models";
 import { rejectError } from "../permissions";
 import { invalid } from "./invalid";
+import * as entryEventService from "./entryEventService";
 import * as entryProviderService from "./entryProviderService";
 import * as entryTodoService from "./entryTodoService";
 import * as noteDocumentService from "./noteDocumentService";
@@ -123,7 +124,16 @@ export type RunOptions = {
   via: string;
   /** The server's clock (tests pin it). */
   now?: Date;
+  /**
+   * Events every entry the batch adds is linked to (a connector's, never an
+   * uploaded action's): live events of the group, at most `EVENT_LINKS_MAX`.
+   * A dose already logged is left as it was, unlinked.
+   */
+  eventIds?: readonly string[];
 };
+
+/** The most events a batch's entries are linked to. */
+export const EVENT_LINKS_MAX = 10;
 
 export type RunResult = {
   /** Every entry (and todo) written, in order (a pass writes one per medication). */
@@ -1062,6 +1072,37 @@ const openBatch = async (
   };
 };
 
+/** A refusal of the batch's `eventIds`, naming it. */
+const eventIdsRefusal = (message: string) =>
+  atIndex(invalid("assistantActionService:invalid", [{ path: ["eventIds"], message }]), null);
+
+/** `entryEventService`'s refusals of an event, which `eventIdsRefusal` words; any other error stays as it is. */
+const EVENT_REFUSALS = new Set([
+  "entryEventService:eventNotFound",
+  "entryEventService:wrongKind",
+  "entryEventService:immutable",
+]);
+
+/**
+ * `RunOptions.eventIds` for a batch, `run`'s and `logPastDoses`'s: in its
+ * transaction, the events are checked once, before anything is written (live
+ * events of the group the member can see, at most `EVENT_LINKS_MAX`; else a
+ * refusal naming `eventIds`), and the function it returns links the entries
+ * the batch added to each of them (`entryEventService.linkIn`).
+ */
+const eventLinker = async (ctx: ServiceContext, tx: Tx, groupId: string, eventIds?: readonly string[]) => {
+  const events = [...new Set(eventIds ?? [])];
+  if (events.length > EVENT_LINKS_MAX) return eventIdsRefusal(`At most ${EVENT_LINKS_MAX} events`);
+  const refused = await entryEventService.checkEvents(ctx, tx, groupId, events);
+  if (refused)
+    return EVENT_REFUSALS.has(refused.code) ? eventIdsRefusal(refused.message) : atIndex(refused, null);
+  return async (entryIds: readonly string[]) => {
+    if (!events.length || !entryIds.length) return null;
+    const linked = await entryEventService.linkIn(ctx, tx, { groupId, entryIds, eventIds: events });
+    return isError(linked) ? atIndex(linked, null) : null;
+  };
+};
+
 /** Whether an action, not parsed yet, writes doses. */
 const writesDoses = (action: unknown) =>
   typeof action === "object" &&
@@ -1077,18 +1118,22 @@ const writesDoses = (action: unknown) =>
  * recipient) with nothing written. Entries are dated in the recipient's
  * zone; an event carries its own. With a dose among them, the group's dose
  * lock (`lockForDoses`) is held before anything is read, so a medication being
- * deleted is gone by the time a dose chooses it.
+ * deleted is gone by the time a dose chooses it. With `eventIds`, every entry
+ * it adds is linked to those events (`eventLinker`); edits, conditions and
+ * todos aren't entries it adds.
  */
 export const run = (
   ctx: ServiceContext,
   groupId: string,
   actions: readonly unknown[],
-  { via, now = new Date() }: RunOptions,
+  { via, now = new Date(), eventIds }: RunOptions,
 ): Promise<RunResult | AppError> =>
   withTransaction(async (tx): Promise<RunResult | AppError> => {
     const inTx = { ...ctx, tx };
     const setting = await openBatch(ctx, tx, groupId, now);
     if (isError(setting)) return setting;
+    const linkEvents = await eventLinker(inTx, tx, groupId, eventIds);
+    if (isError(linkEvents)) return linkEvents;
     if (!actions.length) return { ids: [], byAction: [], alreadyLogged: [] };
     if (actions.some(writesDoses)) {
       const locked = await medicationModel.lockForDoses(groupId, "shared", tx);
@@ -1111,6 +1156,8 @@ export const run = (
 
     const byAction: string[][] = [];
     const alreadyLogged: string[] = [];
+    /** The entries written, for `eventIds`. */
+    const added: string[] = [];
     for (const plan of plans) {
       if ("edit" in plan) {
         const id = await writeEdit(inTx, setting, plan.edit);
@@ -1149,6 +1196,7 @@ export const run = (
         if (isError(created)) return atIndex(created, plan.index);
         if (created.length !== plain.length) return atIndex(rejectError(ctx.authUser), plan.index);
         byAction.push(created.map((entry) => entry.id));
+        added.push(...created.map((entry) => entry.id));
         continue;
       }
       const ids: string[] = [];
@@ -1161,9 +1209,12 @@ export const run = (
         const id = await writeEntry(inTx, row, via);
         if (isError(id)) return atIndex(id, plan.index);
         ids.push(id);
+        added.push(id);
       }
       byAction.push(ids);
     }
+    const linked = await linkEvents(added);
+    if (linked) return linked;
     return { ids: byAction.flat(), byAction, alreadyLogged };
   }, ctx);
 
@@ -1204,19 +1255,22 @@ const daysFrom = (a: string, b: string) =>
  * its id (`doseSlotIdFor`, as `log_dose` gives it), is locked in sorted order
  * before the doses are read, so two simultaneous sheets add each slot once.
  * The group's dose lock (`lockForDoses`) comes before all of it, so a
- * medication being deleted has no slot. A
+ * medication being deleted has no slot. With `eventIds`, each dose added is
+ * linked to those events (`eventLinker`); one already logged isn't. A
  * malformed batch, a viewer or a group without a recipient writes nothing.
  */
 export const logPastDoses = (
   ctx: ServiceContext,
   groupId: string,
   marks: unknown,
-  { via, now = new Date() }: RunOptions,
+  { via, now = new Date(), eventIds }: RunOptions,
 ): Promise<LogPastDosesResult | AppError> =>
   withTransaction(async (tx): Promise<LogPastDosesResult | AppError> => {
     const inTx = { ...ctx, tx };
     const setting = await openBatch(ctx, tx, groupId, now);
     if (isError(setting)) return setting;
+    const linkEvents = await eventLinker(inTx, tx, groupId, eventIds);
+    if (isError(linkEvents)) return linkEvents;
     const parsed = sheetMarksZSchema.safeParse(marks);
     if (!parsed.success) return atIndex(invalid("assistantActionService:invalid", parsed.error), null);
     const sheet = parsed.data;
@@ -1413,6 +1467,10 @@ export const logPastDoses = (
       if (isError(written)) return atIndex(written, i);
       results.push({ outcome: "add", entryId: written, passId: slot.passId });
     }
+    const linked = await linkEvents(
+      results.flatMap((r) => (r.outcome === "add" && r.entryId ? [r.entryId] : [])),
+    );
+    if (linked) return linked;
     return { results };
   }, ctx);
 

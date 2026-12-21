@@ -4,6 +4,7 @@ import type { ProtectedField } from "../core/columns";
 import { sql } from "drizzle-orm";
 import { boolean, check, foreignKey, index, pgTable, text, uuid } from "drizzle-orm/pg-core";
 import { z } from "zod";
+import { foldText, singleSpaced } from "../../../domain/core/foldText";
 import { uuidV5 } from "../../../domain/core/uuidV5";
 import { careGroupSchema } from "../care-groups/careGroup";
 import { audits, enumCheck, timestamps } from "../core/columns";
@@ -32,10 +33,10 @@ export const GROUP_ROLE_LIMITS = { name: 40 } as const;
 export const GROUP_ROLE_NAMESPACE = "5c4a9ddd-00c0-4a4e-ac01-f88342547086";
 
 /** A name as stored and shown: trimmed, with runs of spaces made one. */
-export const roleName = (name: string) => name.trim().replace(/\s+/g, " ");
+export const roleName = (name: string) => singleSpaced(name);
 
 /** What makes two names one role: case and spaces only. */
-export const roleKey = (name: string) => roleName(name).toLocaleLowerCase("en-US");
+export const roleKey = (name: string) => foldText(name);
 
 /** A role's row id: the version 5 UUID of its group and key. Case-insensitive in the group id. */
 export const groupRoleId = (groupId: string, name: string) =>

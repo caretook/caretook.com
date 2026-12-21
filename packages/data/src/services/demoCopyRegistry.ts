@@ -5,6 +5,7 @@ import {
   conditionChangeId,
   conditionManagerId,
   doseSlotId,
+  entryEventId,
   entryMemberId,
   entryNeedId,
   entryProviderId,
@@ -302,6 +303,7 @@ export const DEMO_COPY_REGISTRY: Readonly<Record<string, CopyRule>> = {
     candidates: link(medicationConditionId, "medication_id", "condition_id"),
   },
   medication_pass: copy(moved(["deleted_at"], { json: { timing: ["startsAt"] } })),
+  member_contact_notice: skip("unanswered notices of the template's members"),
   member_contact_share: copy(),
   note_document: {
     how: "derive",
@@ -405,6 +407,12 @@ export const DEMO_COPY_REGISTRY: Readonly<Record<string, CopyRule>> = {
     dates: moved(),
     derivation: "entryTodoId(entry, todo)",
     candidates: link(entryTodoId, "entry_id", "todo_id"),
+  },
+  timeline_entry_event: {
+    how: "derive",
+    dates: moved(),
+    derivation: "entryEventId(entry, event)",
+    candidates: link(entryEventId, "entry_id", "event_id"),
   },
   todo: {
     how: "derive",

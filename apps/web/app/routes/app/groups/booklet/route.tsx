@@ -5,6 +5,7 @@ import { booklet } from "@caretook/data/i18n";
 import { Printer } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
+import { HelpPageLink } from "~/components/shell";
 import { BackLink, Button, CheckField, EmptyState, TITLE_PAGE, TITLE_SECTION } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
@@ -130,6 +131,10 @@ export default function Booklet({ loaderData, params }: Route.ComponentProps) {
         >
           {t("setup.print")}
         </Button>
+        {/* On its own line, under Print: both are inline. */}
+        <div>
+          <HelpPageLink page="booklet" />
+        </div>
       </div>
       {!anyTicked && <EmptyState>{t("setup.nonePicked")}</EmptyState>}
       {ticked.map(({ page }, i) => (

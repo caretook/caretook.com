@@ -44,6 +44,8 @@ export default {
     },
     links: {
       title: "Vinculada con",
+      boxLabel: "Vincular con",
+      boxPlaceholder: "Profesional de salud, medicamento, nota o evento",
       provider: "Profesional de salud",
       medication: "Medicamento",
       chosenProvider: "Profesional de salud elegido",

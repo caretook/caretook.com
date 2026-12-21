@@ -45,6 +45,20 @@ describe("admin.usage.summary", () => {
   });
 });
 
+describe("admin.usage.database", () => {
+  it("is for support and admin, for 7, 30 or 90 days only", async () => {
+    const member = await createUser("counts-api-member");
+    const support = await createUser("counts-api-support", "support");
+
+    expect(await codeOf(clientFor(null).admin.usage.database({ days: 7 }))).toBe("UNAUTHORIZED");
+    expect(await codeOf(clientFor(member.ctx.authUser).admin.usage.database({ days: 7 }))).toBe("FORBIDDEN");
+    const counts = await clientFor(support.ctx.authUser).admin.usage.database({ days: 30 });
+    expect(counts.accounts.some((a) => a.id === support.user.id)).toBe(true);
+    const fourteen = clientFor(support.ctx.authUser).admin.usage.database({ days: 14 as 7 });
+    expect(await codeOf(fourteen)).toBe("BAD_REQUEST");
+  });
+});
+
 describe("usageReportService.summary", () => {
   it("counts people and groups once, per day with zeros, and pages by screen, within the period", async () => {
     const NOW = Date.parse("2040-03-10T12:00:00.000Z");

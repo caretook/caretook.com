@@ -1,7 +1,7 @@
 import type { Provider, Tx } from "../../db";
 import type { QuerySelectArgs } from "../base/queryHelpers";
 
-import { and, eq, isNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import { dbMayFail } from "../../db";
 import { providerSchema } from "../../db/schema";
 import { isError } from "../../errors";
@@ -54,4 +54,20 @@ export const lockLive = async (id: string, tx: Tx, strength: "update" | "share")
   );
   if (isError(rows)) return rows;
   return rows[0] ?? null;
+};
+
+/** Lock a group's live providers `ids` for the rest of `tx`, as `lockLive`'s `update` does one, in id order. */
+export const lockLiveMany = async (groupId: string, ids: readonly string[], tx: Tx) => {
+  const t = providerSchema;
+  const rows = await dbMayFail(
+    () =>
+      tx
+        .select({ id: t.id })
+        .from(t)
+        .where(and(eq(t.groupId, groupId), inArray(t.id, [...ids]), isNull(t.deletedAt)))
+        .orderBy(asc(t.id))
+        .for("update"),
+    "providerModel:lock",
+  );
+  return isError(rows) ? rows : null;
 };

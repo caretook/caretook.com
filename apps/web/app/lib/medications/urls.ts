@@ -43,7 +43,7 @@ export const medicationUrls = {
   medicationPasses: (groupId: string) => `${medicationsBase(groupId)}/passes`,
   /** The add-pass sheet, over the Passes tab (writers, while the group has room for one). */
   newPass: (groupId: string) => `${medicationsBase(groupId)}/passes/new`,
-  /** The old allergies sheet over a tab: it redirects to the profile's (`profileAllergies`). */
+  /** The old allergies sheet over a tab: it redirects to the profile's Allergies band (`profileAllergies`). */
   medicationAllergies: (groupId: string, tab: MedicationTab, search?: Search) =>
     `${medicationsBase(groupId)}/${tab}/allergies${searchString(search)}`,
   /** The weekly bedside sheet, starting on `start` ("YYYY-MM-DD"; none is this week). */

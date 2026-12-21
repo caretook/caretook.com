@@ -69,6 +69,7 @@ export const FIXTURE_SCHEMAS: Readonly<Record<string, Shape>> = {
   timeline_entry_need: { schema: server.entryNeedZSchema, reads: "input" },
   group_role: { schema: server.groupRoleAddZSchema, reads: "input" },
   appointment_series_role: { schema: server.seriesRoleZSchema, reads: "input" },
+  timeline_entry_event: { schema: server.entryEventLinkZSchema, reads: "input" },
 };
 
 /** Synced tables with no server schema for their rows, each with why. */

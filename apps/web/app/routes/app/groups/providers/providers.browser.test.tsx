@@ -85,8 +85,8 @@ const tagged = () => [
 ];
 
 describe("the directory", () => {
-  test("lists primary first, then current by name; past providers show below under their label, with no expand step; Condensed by default with the specialty and one contact action", async () => {
-    await open();
+  test("lists primary first, then current by name; past providers show below under their label, with no expand step; Condensed by default with the specialty and one contact action; search by specialty (or one matching only a past provider) filters as you type and goes in the URL, with no empty message; a reload (a fresh load of that URL) keeps the box and the list", async () => {
+    const device = await open();
     await expect.poll(() => document.querySelector<HTMLElement>("main h1")?.textContent).toBe("Providers");
     await expect.poll(() => listNames("Current providers")).toEqual(CURRENT_NAMES);
     await expect.poll(() => listNames("Past providers")).toEqual(["Dr. Alan Whitford"]);
@@ -110,10 +110,7 @@ describe("the directory", () => {
     // Each row has at most one contact action.
     for (const row of providerRows())
       expect(row.querySelectorAll("[data-contact-actions] a").length).toBeLessThanOrEqual(1);
-  });
 
-  test("search by specialty (or one matching only a past provider) filters as you type and goes in the URL, with no empty message; a reload (a fresh load of that URL) keeps the box and the list", async () => {
-    const device = await open();
     const box = await found(SEARCH);
     await userEvent.type(box, "ortho");
     await expect.poll(() => listNames("Past providers")).toEqual(["Dr. Alan Whitford"]);
@@ -407,25 +404,21 @@ describe("a row is one target, with Full's contact line above it (B-422, B-940)"
 });
 
 describe("who sees what", () => {
-  test("a writer gets Add provider; a viewer sees the same list with no Add; the header is just “Providers” for both", async () => {
-    const device = await open({ role: "caretaker" });
+  test("a writer gets Add provider; the header is just “Providers”", async () => {
+    await open({ role: "caretaker" });
     await expect.poll(() => ADD_PROVIDER()?.getAttribute("aria-label")).toBe("Add provider");
     await expect
       .poll(() => pageHeader())
       .toEqual({ h1: "Providers", namesRecipient: false, viewerNote: false });
-    await device.screen.unmount();
+  });
 
-    await open({ role: "viewer" });
+  test("a viewer sees the same list with no Add, the header just “Providers” as a writer's is; its header Print opens the care booklet with Providers, Care team contacts and Visit notes ticked", async () => {
+    const device = await open({ role: "viewer", route: [...PROVIDER_ROUTES, BOOKLET_ROUTE] });
     await expect.poll(() => listNames("Current providers")).toEqual(CURRENT_NAMES);
     await expect
       .poll(() => pageHeader())
       .toEqual({ h1: "Providers", namesRecipient: false, viewerNote: false });
     expect(ADD_PROVIDER()).toBeNull();
-  });
-
-  test("a viewer's header Print opens the care booklet with Providers, Care team contacts and Visit notes ticked", async () => {
-    const device = await open({ role: "viewer", route: [...PROVIDER_ROUTES, BOOKLET_ROUTE] });
-    await expect.poll(() => listNames("Current providers")).toEqual(CURRENT_NAMES);
     await userEvent.click(page.getByRole("link", { name: "Print", exact: true }));
     const booklet = `/app/groups/${GROUP}/booklet?pages=providers,contacts,visit-notes`;
     await expect.poll(() => device.location()).toBe(booklet);

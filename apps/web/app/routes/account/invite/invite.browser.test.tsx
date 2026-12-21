@@ -170,29 +170,6 @@ test("a usable invite, signed out, links to the help page in a new tab; an expir
 });
 
 describe("an email invite, signed out", () => {
-  test("names the group, the inviter and the role, with the invite's address locked", async () => {
-    await open({ "invite.preview": () => emailInvite });
-    await expect.element(heading()).toHaveTextContent("Join Grandma Edie's care group");
-    await expect.element(page.getByText(invitedLine(emailInvite))).toBeVisible();
-    await expect.element(page.getByText(String(roleMeaning("caretaker")))).toBeVisible();
-    const email = field("Email");
-    await expect.element(email).toHaveValue("avery.invited@example.com");
-    await expect.element(email).toHaveAttribute("readonly");
-    await expect.element(page.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", SIGN_IN);
-    expect(form("decline")).not.toBeNull();
-    // A password manager can read the form: username, new password, one form, a real submit (B-666).
-    await expect.element(email).toHaveAttribute("autocomplete", "username");
-    await expect.element(field("Password")).toHaveAttribute("autocomplete", "new-password");
-    await expect.element(field("Password again")).toHaveAttribute("autocomplete", "new-password");
-    const signUp = form("signUp");
-    for (const name of ["email", "password", "confirm"]) {
-      expect(signUp?.querySelector(`input[name="${name}"]`)).not.toBeNull();
-    }
-    expect(signUp?.querySelector('button[type="submit"]')).toBe(
-      page.getByRole("button", { name: "Create account" }).element(),
-    );
-  });
-
   test("Create account makes the account through invite.signUp, signs in, and comes back to the invite", async () => {
     const calls = apiCalls();
     let session: { user: { email: string; name: string }; session: object } | null = null;
@@ -230,7 +207,7 @@ describe("an email invite, signed out", () => {
     expect(form("signUp")).toBeNull();
   });
 
-  test("refused on the form, keeping what was typed: the box unticked, passwords that differ, the server's no", async () => {
+  test("names the group, the inviter and the role, with the invite's address locked; refused on the form, keeping what was typed: the box unticked, passwords that differ, the server's no", async () => {
     const calls = apiCalls();
     await open(
       calls.record({
@@ -238,6 +215,26 @@ describe("an email invite, signed out", () => {
         "invite.signUp": () => refusal("careGroupInviteService:unusable"),
       }),
     );
+    await expect.element(heading()).toHaveTextContent("Join Grandma Edie's care group");
+    await expect.element(page.getByText(invitedLine(emailInvite))).toBeVisible();
+    await expect.element(page.getByText(String(roleMeaning("caretaker")))).toBeVisible();
+    const email = field("Email");
+    await expect.element(email).toHaveValue("avery.invited@example.com");
+    await expect.element(email).toHaveAttribute("readonly");
+    await expect.element(page.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", SIGN_IN);
+    expect(form("decline")).not.toBeNull();
+    // A password manager can read the form: username, new password, one form, a real submit (B-666).
+    await expect.element(email).toHaveAttribute("autocomplete", "username");
+    await expect.element(field("Password")).toHaveAttribute("autocomplete", "new-password");
+    await expect.element(field("Password again")).toHaveAttribute("autocomplete", "new-password");
+    const signUp = form("signUp");
+    for (const name of ["email", "password", "confirm"]) {
+      expect(signUp?.querySelector(`input[name="${name}"]`)).not.toBeNull();
+    }
+    expect(signUp?.querySelector('button[type="submit"]')).toBe(
+      page.getByRole("button", { name: "Create account" }).element(),
+    );
+
     await userEvent.fill(field("Your name"), "Avery Invited");
     await userEvent.fill(field("Password"), "a long fictional passphrase");
     await userEvent.fill(field("Password again"), "a different passphrase");

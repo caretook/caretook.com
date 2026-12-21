@@ -7,6 +7,7 @@ import {
   isWriterRole,
 } from "../../../constants/roles";
 import { AVATAR_COLORS } from "../app-shell/avatar";
+import { foldText, singleSpaced } from "../../../domain/core/foldText";
 import { uuidV5 } from "../../../domain/core/uuidV5";
 
 // The tags' pure rules, client-safe: the one place that folds a
@@ -30,10 +31,10 @@ export const TAG_NAME_MAX = 40;
 export const TAG_COUNTER_LIMIT = 1000;
 
 /** A name as stored and shown: trimmed, with runs of spaces made one. */
-export const tagName = (name: string) => name.trim().replace(/\s+/g, " ");
+export const tagName = (name: string) => singleSpaced(name);
 
 /** What makes two names one tag: case and spaces only ("urgent" and "Urgent " are one). */
-export const tagKey = (name: string) => tagName(name).toLocaleLowerCase("en-US");
+export const tagKey = (name: string) => foldText(name);
 
 /**
  * A tag's id: the version 5 UUID of its group, its key and a counter. The

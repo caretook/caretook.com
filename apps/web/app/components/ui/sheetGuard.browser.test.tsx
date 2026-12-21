@@ -160,16 +160,17 @@ describe.each(WAYS)("$way", ({ way, act }) => {
 });
 
 describe("what counts as a change", () => {
-  test("typing a value back to its start is no change", async () => {
-    const { location } = await openSheet();
+  test("typing a value back to its start is no change; a value a sync put there before the first touch is no change", async () => {
+    const { location, screen } = await openSheet();
     await userEvent.fill(nameField(), "Changed");
     await userEvent.fill(nameField(), "Fictional name");
     await userEvent.keyboard("{Escape}");
     await expect.poll(location).toBe("/");
-  });
+    await expect.poll(overlay).toBeNull();
 
-  test("a value a sync put there before the first touch is no change", async () => {
-    const { location } = await openSheet();
+    await userEvent.click(screen.getByRole("link", { name: "Open the sheet" }));
+    await expect.element(page.getByRole("dialog", { name: "Edit" })).toBeVisible();
+    await expect.poll(() => getComputedStyle(overlay()!).opacity).toBe("1");
     document.querySelector<HTMLElement>("[data-sync]")?.click();
     await expect
       .poll(() => panel()?.querySelector<HTMLInputElement>("[name=synced]")?.value)
@@ -264,37 +265,36 @@ describe("a date field that remounts (B-3010)", () => {
 });
 
 describe("leaving on purpose", () => {
-  test("saving a changed form closes without asking", async () => {
-    const { location } = await openSheet();
+  test("saving a changed form closes without asking; so does a confirmed delete, a choice that saves and the form's own Cancel", async () => {
+    const { location, screen } = await openSheet();
+    const reopen = async () => {
+      await userEvent.click(screen.getByRole("link", { name: "Open the sheet" }));
+      await expect.element(page.getByRole("dialog", { name: "Edit" })).toBeVisible();
+      await expect.poll(() => getComputedStyle(overlay()!).opacity).toBe("1");
+    };
     await userEvent.fill(nameField(), "Changed");
     await userEvent.click(page.getByRole("button", { name: "Save" }));
     await expect.poll(location).toBe("/");
     await expect.poll(overlay).toBeNull();
     expect(asked()).toBe(false);
-  });
 
-  test("a confirmed delete closes a changed form without asking again", async () => {
-    const { location } = await openSheet();
+    await reopen();
     await userEvent.fill(nameField(), "Changed");
     await userEvent.click(page.getByRole("button", { name: "Delete" }));
     await userEvent.click(page.getByRole("button", { name: "Yes, delete" }));
     await expect.poll(location).toBe("/");
     await expect.poll(overlay).toBeNull();
     expect(asked()).toBe(false);
-  });
 
-  test("a choice that saves closes a changed form without asking", async () => {
-    const { location } = await openSheet();
+    await reopen();
     await userEvent.fill(nameField(), "Changed");
     await userEvent.click(page.getByRole("button", { name: "Save series" }));
     await userEvent.click(page.getByRole("button", { name: "All visits" }));
     await expect.poll(location).toBe("/");
     await expect.poll(overlay).toBeNull();
     expect(asked()).toBe(false);
-  });
 
-  test("the form's own Cancel closes without asking", async () => {
-    const { location } = await openSheet();
+    await reopen();
     await userEvent.fill(nameField(), "Changed");
     await userEvent.click(page.getByRole("button", { name: "Cancel" }));
     await expect.poll(location).toBe("/");

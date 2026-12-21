@@ -45,12 +45,12 @@ const FACTS_SQL = `
       ORDER BY created_at, id LIMIT 1
     ) AS earliest_member_id,
     EXISTS (SELECT 1 FROM care_group_member WHERE group_id = ?1 AND user_id <> ?2) AS others,
-    EXISTS (
-      SELECT 1 FROM care_group_member WHERE group_id = ?1 AND user_id = ?2
-      AND (
-        TRIM(COALESCE(relationship, '')) <> ''
-        OR CASE WHEN json_valid(shared_fields) THEN json_array_length(shared_fields) > 0 ELSE 0 END
+    (
+      EXISTS (
+        SELECT 1 FROM care_group_member WHERE group_id = ?1 AND user_id = ?2
+        AND TRIM(COALESCE(relationship, '')) <> ''
       )
+      OR EXISTS (SELECT 1 FROM member_contact_share WHERE group_id = ?1 AND user_id = ?2)
     ) AS has_contact,
     EXISTS (
       SELECT 1 FROM timeline_entry

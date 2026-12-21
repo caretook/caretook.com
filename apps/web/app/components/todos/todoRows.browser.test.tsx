@@ -13,14 +13,12 @@ import { getByCss } from "../../../test/locators";
 import { TodoTree } from "./TodoTree";
 import { todoTrees } from "~/lib/todos/todoTreeView";
 import { useState, Profiler } from "react";
-import type { ReactNode } from "react";
 import { TickBox } from "./TickBox";
 import { TodoRow } from "./TodoRow";
 import type { TodoRowLook } from "./TodoRow";
 import { membersQuery } from "~/lib/timeline/timeline.sync";
 import type { MemberRow } from "~/lib/timeline/timeline.sync";
 import { waitUntil } from "../../../test/found";
-import { TodoQuickAdd } from "./TodoQuickAdd";
 
 describe("todo tick failure", () => {
   // A tick or Undo whose local write throws (B-527): the person is told, no
@@ -362,14 +360,13 @@ describe("todo row", () => {
     claimed: false,
   };
 
-  const show = (look: TodoRowLook, addSubtask?: ReactNode, todo: LocalTodo = MOVE) =>
+  const show = (look: TodoRowLook) =>
     renderWithDevice({
       element: (
         <ul>
           <TodoRow
-            todo={todo}
+            todo={MOVE}
             look={look}
-            addSubtask={addSubtask}
             nameOf={() => "Sam Okafor"}
             now={Date.now()}
             timeZone={TEST_TIME_ZONE}
@@ -398,49 +395,6 @@ describe("todo row", () => {
       await expect
         .element(row.getByRole("checkbox", { name: `Mark “${MOVE.title}” done` }))
         .toBeInTheDocument();
-    });
-
-    const LONG: LocalTodo = {
-      ...MOVE,
-      title: "Get ready for the move to the new flat across town, with the boxes, the van and the keys",
-    };
-    const quickAdd = (todo: LocalTodo) => (
-      <TodoQuickAdd parent={todo} form="compact" inline className="mt-1" />
-    );
-    const opener = (todo: LocalTodo) => `Add a step to ${todo.title}`;
-    const must = <T,>(el: T | null | undefined, what: string): T => {
-      if (!el) throw new Error(`No ${what}`);
-      return el;
-    };
-
-    test("in the easy look puts the add-subtask button at the end of the title's line", async () => {
-      await show("easy", quickAdd(LONG), LONG);
-      const row = getByCss(`[data-todo="${ID}"]`);
-      const button = row.getByRole("button", { name: opener(LONG) });
-      await expect.element(button).toBeVisible();
-      const line = must(button.element().closest("[data-todo-title-line]"), "title line");
-      const title = must(line.querySelector("[data-todo-title]"), "title");
-      expect(title.textContent).toBe(LONG.title);
-      // The same line as the title, after it.
-      expect(title.parentElement).toBe(line);
-      expect(title.compareDocumentPosition(button.element()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-      // Right-aligned, beside the title (which wraps before it), at its first line's height.
-      const box = button.element().getBoundingClientRect();
-      const text = title.getBoundingClientRect();
-      expect(box.left).toBeGreaterThanOrEqual(text.right);
-      expect(Math.round(box.right)).toBe(Math.round(line.getBoundingClientRect().right));
-      expect(box.top).toBeLessThan(text.top + 16);
-      expect(text.height).toBeGreaterThan(box.height);
-      // Opened, its field takes the line below, the row's text width.
-      await userEvent.click(button);
-      const field = page.getByRole("textbox", { name: "New step" });
-      await expect.element(field).toHaveFocus();
-      const form = must(field.element().closest("form"), "form");
-      expect(form.parentElement?.parentElement).toBe(line);
-      expect(form.getBoundingClientRect().top).toBeGreaterThanOrEqual(text.bottom);
-      expect(Math.round(form.getBoundingClientRect().width)).toBe(
-        Math.round(line.getBoundingClientRect().width),
-      );
     });
   });
 

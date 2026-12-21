@@ -31,8 +31,8 @@ export const CARE_GROUPS_PERMISSIONS = {
     groupField: "groupId",
     read: groupEntry(ANY_GROUP_ROLE),
     list: groupEntry(ANY_GROUP_ROLE),
-    // Sharing (relationship, shared fields) is the member's own and the
-    // emergency list (rank, primary contact) the managers', but both need
+    // The relationship and contact details are the member's and the managers',
+    // the shared fields the member's and the emergency list (rank, primary contact) the managers', but both need
     // rules the map can't express: memberSharingService and
     // emergencyContactService check them and write as the system.
     create: {
@@ -41,6 +41,9 @@ export const CARE_GROUPS_PERMISSIONS = {
         invitedBy: SYSTEM_ONLY,
         relationship: SYSTEM_ONLY,
         sharedFields: SYSTEM_ONLY,
+        contactPhones: SYSTEM_ONLY,
+        contactEmail: SYSTEM_ONLY,
+        contactAddress: SYSTEM_ONLY,
         emergencyRank: SYSTEM_ONLY,
         isPrimaryContact: SYSTEM_ONLY,
         emergencyDroppedAt: SYSTEM_ONLY,
@@ -55,6 +58,9 @@ export const CARE_GROUPS_PERMISSIONS = {
         invitedBy: SYSTEM_ONLY,
         relationship: SYSTEM_ONLY,
         sharedFields: SYSTEM_ONLY,
+        contactPhones: SYSTEM_ONLY,
+        contactEmail: SYSTEM_ONLY,
+        contactAddress: SYSTEM_ONLY,
         emergencyRank: SYSTEM_ONLY,
         isPrimaryContact: SYSTEM_ONLY,
         emergencyDroppedAt: SYSTEM_ONLY,

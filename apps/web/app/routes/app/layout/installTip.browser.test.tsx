@@ -35,7 +35,7 @@ const KNOWN = `${CACHE}:known`;
 const DISMISSED = `${CACHE}:install-tip`;
 
 const PROFILE = appUrls.profile(TEST_GROUP.id);
-const SHEET = appUrls.profileAllergies(TEST_GROUP.id);
+const SHEET = appUrls.newAllergy(TEST_GROUP.id);
 const MEDICATIONS = appUrls.medicationSchedule(TEST_GROUP.id);
 const TIMELINE_SHEET = appUrls.newSheet(TEST_GROUP.id, "symptom");
 
@@ -232,7 +232,7 @@ describe("doesn't show", () => {
     expect(localStorage.getItem(DISMISSED)).toBeNull();
   });
 
-  test("over a sheet opened from a setup page, and over the profile and Medications; it comes back on the timeline", async () => {
+  test("over a sheet opened from a setup page, over the profile and Medications, and over a sheet on the timeline; it comes back on the timeline", async () => {
     device(IPHONE);
     const opened = await open();
     await expect.element(tip()).toBeVisible();
@@ -258,9 +258,14 @@ describe("doesn't show", () => {
     await go("timeline");
     await expect.element(tip()).toBeVisible();
     expect(localStorage.getItem(DISMISSED)).toBeNull();
-    // A sheet over the timeline keeps it.
+    // A sheet over the timeline puts it away, so it doesn't cover the form's Cancel and Add (B-3092);
+    // that isn't a dismissal, and Back to the timeline brings it back.
     await go("timelineSheet");
     await expect.poll(opened.location).toBe(TIMELINE_SHEET);
+    await expect.element(tip()).not.toBeInTheDocument();
+    expect(localStorage.getItem(DISMISSED)).toBeNull();
+    document.querySelector<HTMLElement>("[data-back]")?.click();
+    await expect.poll(opened.location).toBe(TIMELINE);
     await expect.element(tip()).toBeVisible();
   });
 

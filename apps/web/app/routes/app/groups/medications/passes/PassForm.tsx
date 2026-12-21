@@ -120,7 +120,7 @@ export function PassForm({
           />
         )}
       </Field>
-      <PassWhen pass={pass} anchors={anchors} zoneNote={zoneNote} issues={issues} saved={!!result?.ok} />
+      <PassWhen pass={pass} anchors={anchors} zoneNote={zoneNote} issues={issues} />
       {pass && (
         <PassMedicationsField
           passName={pass.name}

@@ -1,21 +1,21 @@
 import type { DeviceRoute } from "../../../../../../test/device";
-import type { Fixture } from "../../../../../../test/fixtures";
+import type { Fixture, GroupRole } from "../../../../../../test/fixtures";
 
+import { ORPCError } from "@orpc/client";
 import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import * as contactSettings from "../../../settings/contact/route";
 import * as settingsLayout from "../../../settings/layout/route";
 import * as groupSettingsLayout from "../layout/route";
 import * as members from "./route";
-import { apiCalls } from "../../../../../../test/api";
+import { apiCalls, refusal } from "../../../../../../test/api";
 import { renderWithDevice } from "../../../../../../test/device";
 import { contactShare, fx, TEST_GROUP, TEST_USER } from "../../../../../../test/fixtures";
 import { found } from "../../../../../../test/found";
 
-// Members' contact details on the Members page (profiles-contacts.mjs's
-// steps): your own row's "What this group sees" (from your Contact details,
-// online only), what you choose sending, and what co-members share showing as
-// call and text links, never an unshared field nor a sign-in email. The
+// Members' contact details on the Members page: who may edit a member's for
+// this group and what a save sends, the notice on your own card, and what the
+// group sees showing as call and text links, never a sign-in email. The
 // co-member's device is the test device here, with the share rows arriving by
 // `sync` and leaving by `unsync`; the stream's own rule (a member who leaves
 // takes their share off the group's devices) is app-shell.mjs's.
@@ -45,16 +45,19 @@ const ONLINE = {
   "invite.listForGroup": () => [],
   "invite.listLinks": () => [],
   "joinRequest.list": () => [],
-  "me.contact": () => ({ phones: [], contactEmail: null, address: null }),
+  "me.contactNotices": () => [],
 };
-const FILLED = { phones: [{ label: "Mobile", number: PHONE }], contactEmail: null, address: ADDRESS };
 
 /** The device, with the co-member in the group (`shared`: and what they share). */
-const open = (api?: Record<string, (input: unknown) => unknown>, shared?: Fixture[]) =>
+const open = (
+  api?: Record<string, (input: unknown) => unknown>,
+  shared?: Fixture[],
+  role: GroupRole = "caretaker",
+) =>
   renderWithDevice({
     route: ROUTES,
     url: MEMBERS,
-    role: "caretaker",
+    role,
     fixtures: [CT, shared ?? ctMember()],
     api: api && { ...ONLINE, ...api },
   });
@@ -62,22 +65,13 @@ const open = (api?: Record<string, (input: unknown) => unknown>, shared?: Fixtur
 const rowOf = (userId: string) => document.querySelector<HTMLElement>(`main li[data-member="${userId}"]`);
 const text = (userId: string) => rowOf(userId)?.textContent ?? "";
 const ready = () => expect.poll(() => document.querySelectorAll("main li[data-member]").length).toBe(2);
-const sharing = () => document.querySelector<HTMLElement>("main [data-sharing-form]");
-const boxes = () =>
-  [...(sharing()?.querySelectorAll<HTMLInputElement>('input[type="checkbox"]') ?? [])].map(
-    (b) => `${b.value}:${b.checked}`,
-  );
-
-/** Your own card's "What this group sees" starts folded: open it. */
-const unfold = async () => {
-  const toggle = page.getByRole("button", { name: "What this group sees" });
-  await userEvent.click(toggle);
-  await expect.element(toggle).toHaveAttribute("aria-expanded", "true");
-};
-
+const editOf = (userId: string) => rowOf(userId)?.querySelector<HTMLElement>("[data-edit-details]") ?? null;
+const sheet = () => page.getByRole("dialog");
+const relationship = () => sheet().getByRole("textbox", { name: /^How / });
+const save = () => userEvent.click(sheet().getByRole("button", { name: "Save", exact: true }));
 /** The co-member shares their phone, and says how they're related. */
 const sharedPhone = [
-  ctMember({ relationship: RELATIONSHIP, sharedFields: '["phones"]' }),
+  ctMember({ relationship: RELATIONSHIP }),
   contactShare({
     memberId: CT_MEMBERSHIP,
     userId: CT.id,
@@ -85,73 +79,150 @@ const sharedPhone = [
   }),
 ];
 
-describe("your own row", () => {
-  test("folded under what you share, it opens and closes; it offers what's filled in (not the empty email), nothing ticked, names the relationship for the recipient, and sharing phones sends the choice and the relationship", async () => {
+describe("editing a member's details for the group", () => {
+  test("an owner edits another member's: the group's own values fill it, and only what changed is sent; the card shows it, and the sheet closes", async () => {
     const calls = apiCalls();
+    const push: { sync?: (...rows: Fixture[]) => Promise<void> } = {};
+    const own = { contactPhones: JSON.stringify([{ label: "Mobile", number: PHONE }]) };
     const device = await open(
-      calls.record({ "me.contact": () => FILLED, "careGroup.updateMySharing": () => ({}) }),
-    );
-    await ready();
-    const toggle = page.getByRole("button", { name: "What this group sees" });
-    await expect.element(toggle).toHaveAttribute("aria-expanded", "false");
-    const own = await found(() => rowOf(TEST_USER.id));
-    expect(own.querySelector("[data-sharing-summary]")?.textContent).toBeTruthy();
-    expect(sharing()?.closest("[inert]")).not.toBeNull();
-    await unfold();
-    await expect.poll(() => sharing()?.closest("[inert]") ?? null).toBeNull();
-    expect(own.querySelector("[data-sharing-summary]")).toBeNull();
-    await userEvent.click(toggle);
-    await expect.element(toggle).toHaveAttribute("aria-expanded", "false");
-    await expect.poll(() => sharing()?.closest("[inert]") ?? null).not.toBeNull();
-
-    await unfold();
-    await expect.poll(boxes).toEqual(["phones:false", "address:false"]);
-    const labels = [...sharing()!.querySelectorAll("li")].map((l) => l.textContent ?? "");
-    expect(labels[0]).toContain(PHONE);
-    expect(labels[1]).toContain(ADDRESS);
-    await userEvent.click(page.getByRole("checkbox", { name: /Phone numbers/ }));
-    await userEvent.fill(
-      page.getByRole("textbox", { name: "How you're related to Grandma June" }),
-      RELATIONSHIP,
-    );
-    await userEvent.click(page.getByRole("button", { name: "Save" }));
-    await expect.element(page.getByRole("status")).toBeVisible();
-    expect(calls.of("careGroup.updateMySharing")).toEqual([
-      { groupId: TEST_GROUP.id, sharedFields: ["phones"], relationship: RELATIONSHIP },
-    ]);
-
-    // It syncs back onto your own membership, and the form shows it ticked.
-    const [mine] = await device.query<{ id: string }>("SELECT id FROM care_group_member WHERE user_id = ?", [
-      TEST_USER.id,
-    ]);
-    await device.sync(
-      fx.member({
-        id: mine!.id,
-        userId: TEST_USER.id,
-        role: "caretaker",
-        relationship: RELATIONSHIP,
-        sharedFields: '["phones"]',
+      calls.record({
+        "careGroup.updateMemberDetails": async () => {
+          const phones = [{ label: "Mobile", number: PHONE_2 }];
+          await push.sync?.(
+            ctMember({ relationship: RELATIONSHIP, contactPhones: JSON.stringify(phones) }),
+            contactShare({ memberId: CT_MEMBERSHIP, userId: CT.id, phones }),
+          );
+          const seen = { phones, email: null, address: null };
+          return { userId: CT.id, relationship: RELATIONSHIP, ...seen, share: seen };
+        },
       }),
+      [
+        ctMember({ relationship: RELATIONSHIP, ...own }),
+        // The group sees the account's address too: it isn't the group's, so it isn't in the form.
+        contactShare({
+          memberId: CT_MEMBERSHIP,
+          userId: CT.id,
+          phones: [{ label: "Mobile", number: PHONE }],
+          address: ADDRESS,
+        }),
+      ],
+      "owner",
     );
-    await device.settle();
-    expect(boxes()).toEqual(["phones:true", "address:false"]);
+    push.sync = (...rows) => device.sync(rows);
+    await ready();
+    await userEvent.click(page.getByRole("button", { name: "Edit Dev Caretaker's details" }));
+    await expect.element(relationship()).toHaveValue(RELATIONSHIP);
+    const number = sheet().getByRole("textbox", { name: "Phone 1 number" });
+    await expect.element(number).toHaveValue(PHONE);
+    await expect.element(sheet().getByRole("textbox", { name: "Address" })).toHaveValue("");
+    await userEvent.fill(number, PHONE_2);
+    await save();
+    await expect.element(sheet()).not.toBeInTheDocument();
+    expect(calls.of("careGroup.updateMemberDetails")).toEqual([
+      { groupId: TEST_GROUP.id, userId: CT.id, phones: [{ label: "Mobile", number: PHONE_2 }] },
+    ]);
+    await expect.poll(() => text(CT.id)).toContain(PHONE_2);
   });
 
-  test("with nothing entered: no choices, and a link to Contact details that opens it", async () => {
-    const device = await open({});
+  test("a caretaker edits only their own", async () => {
+    const calls = apiCalls();
+    await open(
+      calls.record({
+        "careGroup.updateMemberDetails": () => refusal("memberSharingService:notAllowed"),
+      }),
+    );
     await ready();
-    await unfold();
-    await expect.poll(() => !!sharing()?.querySelector("[data-no-contact]")).toBe(true);
-    expect(boxes()).toEqual([]);
-    expect((await found(() => rowOf(TEST_USER.id))).querySelector("[data-member-contact]")).toBeNull();
-    await userEvent.click(page.getByRole("link", { name: "Add contact details" }));
-    await expect.poll(device.location).toBe("/app/settings/contact");
-    await expect.element(page.getByRole("heading", { name: "Contact details", level: 1 })).toBeVisible();
+    await expect.poll(() => editOf(TEST_USER.id)).not.toBeNull();
+    expect(editOf(CT.id)).toBeNull();
+    await userEvent.click(page.getByRole("button", { name: "Edit your details in this group" }));
+    await userEvent.fill(relationship(), "Daughter");
+    await save();
+    // A refusal says so in the sheet, with what was typed kept.
+    await expect.element(sheet().getByRole("alert")).toBeVisible();
+    await expect.element(relationship()).toHaveValue("Daughter");
+    expect(calls.of("careGroup.updateMemberDetails")).toEqual([
+      { groupId: TEST_GROUP.id, userId: TEST_USER.id, relationship: "Daughter" },
+    ]);
+  });
+
+  test("a refused number is marked on its own row", async () => {
+    await open({
+      "careGroup.updateMemberDetails": () => {
+        throw new ORPCError("BAD_REQUEST", {
+          message: "Check the details",
+          data: { issues: [{ path: ["phones", 0, "number"], message: "Enter a phone number" }] },
+        });
+      },
+    });
+    await ready();
+    await userEvent.click(page.getByRole("button", { name: "Edit your details in this group" }));
+    const number = sheet().getByRole("textbox", { name: "Phone 1 number" });
+    await userEvent.fill(number, "call me");
+    await save();
+    await expect.element(number).toHaveAttribute("aria-invalid", "true");
   });
 });
 
-describe("what a co-member shares", () => {
-  test("their phone (call and text) and relationship; never the unshared address, nor anyone's sign-in email; a changed number follows the sync, without a reload", async () => {
+describe("a detail someone else set that differs from your account's", () => {
+  const PHONES = [{ label: "Mobile", number: PHONE }];
+  const DIFFERENCES = [
+    { field: "phones", group: PHONES, account: [{ label: "Mobile", number: PHONE_2 }] },
+    { field: "address", group: ADDRESS, account: "9 Other Street" },
+  ];
+
+  test.each([
+    ["Use my account's here", "account"],
+    ["Copy to my account", "copy"],
+    ["Leave it", "leave"],
+  ])("%s answers for that detail, with the value it showed, and its notice goes", async (name, choice) => {
+    const calls = apiCalls();
+    let left = DIFFERENCES;
+    await open(
+      calls.record({
+        "me.contactNotices": () => left,
+        "me.answerContactNotice": () => {
+          left = left.slice(1);
+          return { answered: true, notices: left };
+        },
+      }),
+    );
+    const phones = page.getByCss('[data-contact-notice="phones"]');
+    await expect.element(phones.getByText(PHONE, { exact: true })).toBeVisible();
+    await expect.element(phones.getByText(PHONE_2, { exact: true })).toBeVisible();
+    expect(rowOf(TEST_USER.id)?.querySelectorAll("[data-contact-notice]")).toHaveLength(2);
+    expect(rowOf(CT.id)?.querySelector("[data-contact-notice]")).toBeNull();
+    await userEvent.click(phones.getByRole("button", { name }));
+    await expect.element(phones).not.toBeInTheDocument();
+    await expect.element(page.getByCss('[data-contact-notice="address"]')).toBeVisible();
+    expect(calls.of("me.answerContactNotice")).toEqual([
+      { groupId: TEST_GROUP.id, field: "phones", choice, groupValue: PHONES },
+    ]);
+  });
+
+  test("an answer to a value that changed meanwhile is refused, and the new value shows", async () => {
+    let now = PHONE;
+    await open({
+      "me.contactNotices": () => [{ ...DIFFERENCES[0], group: [{ label: "", number: now }] }],
+      "me.answerContactNotice": () => {
+        now = "(555) 010-1777";
+        return { answered: false, notices: [] };
+      },
+    });
+    const phones = page.getByCss('[data-contact-notice="phones"]');
+    await userEvent.click(phones.getByRole("button", { name: "Leave it" }));
+    await expect.element(page.getByRole("alert")).toBeVisible();
+    await expect.element(phones.getByText("(555) 010-1777", { exact: true })).toBeVisible();
+  });
+
+  test("the page is whole when they can't be read", async () => {
+    await open({ "me.contactNotices": () => refusal("permissions:unauthorized") });
+    await ready();
+    expect(document.querySelector("[data-contact-notice]")).toBeNull();
+  });
+});
+
+describe("what the group sees of a co-member", () => {
+  test("their phone (call and text) and relationship; never what the group doesn't see, nor anyone's sign-in email; a changed number follows the sync, without a reload", async () => {
     const device = await open({}, sharedPhone);
     await ready();
     const row = rowOf(CT.id)!;
@@ -181,31 +252,21 @@ describe("what a co-member shares", () => {
     expect(text(CT.id)).not.toContain(PHONE);
   });
 
-  test("offline they still read; your own row says what you share, with no form", async () => {
-    const device = await open(undefined, sharedPhone);
+  test("offline they still read, with nothing to edit", async () => {
+    await open(undefined, sharedPhone);
     await ready();
-    const [mine] = await device.query<{ id: string }>("SELECT id FROM care_group_member WHERE user_id = ?", [
-      TEST_USER.id,
-    ]);
-    await device.sync(
-      fx.member({ id: mine!.id, userId: TEST_USER.id, role: "caretaker", sharedFields: '["phones"]' }),
-    );
-    await device.settle();
     expect(text(CT.id)).toContain(PHONE);
     expect(text(CT.id)).toContain(RELATIONSHIP);
-    expect(sharing()).toBeNull();
-    expect(
-      (await found(() => rowOf(TEST_USER.id))).querySelector("[data-sharing-summary]")?.textContent,
-    ).toBeTruthy();
+    expect(document.querySelector("[data-edit-details]")).toBeNull();
     expect(document.querySelector("[data-needs-connection]")).not.toBeNull();
   });
 
-  test("unsharing takes the phone off the row after sync; the relationship stays", async () => {
+  test("a phone the group no longer sees leaves the row after sync; the relationship stays", async () => {
     const device = await open({}, sharedPhone);
     await ready();
     await expect.poll(() => text(CT.id)).toContain(PHONE);
     await device.sync([
-      ctMember({ relationship: RELATIONSHIP, sharedFields: "[]" }),
+      ctMember({ relationship: RELATIONSHIP }),
       contactShare({ memberId: CT_MEMBERSHIP, userId: CT.id, phones: [] }),
     ]);
     await device.settle();

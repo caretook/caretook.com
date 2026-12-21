@@ -10,10 +10,10 @@ import { useWords } from "~/lib/i18n/useWords";
 import { EditSheetLink } from "./DetailsSections";
 
 // The writers' Emergency contacts section: the group's one
-// ordered list across members (the phones they share) and outside contacts,
+// ordered list across members (the phones the group has for them) and outside contacts,
 // the primary contact marked. Owners and admins get Edit (the
 // `profile/emergency` sheet) and a note when someone fell off the list by
-// no longer sharing a phone.
+// no longer having a phone in the group.
 
 export function EmergencySection({
   groupId,

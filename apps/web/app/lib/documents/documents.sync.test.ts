@@ -10,9 +10,11 @@ import type { LocalQuery } from "../timeline/timeline.sync";
 import {
   documentsQuery,
   entryFilesQuery,
+  removedDocumentsQuery,
   symptomFilesQuery,
   toDocument,
   toDocuments,
+  toRemovedDocuments,
 } from "./documents.sync";
 
 // The device's documents read from its local copy (the device schema's table
@@ -182,5 +184,27 @@ describe("documents on the device", () => {
     expect(toDocument(row({ group_id: null }))).toBeNull();
     expect(toDocument(row({ wrapped_key: null }))).toBeNull();
     expect(toDocument(row({ mime: "image/heic" }))).toBeNull();
+  });
+
+  it("lists the removed files of the profile, or of one entry, that are inside the 30 days and theirs to see", () => {
+    const gone = (day: string) => ({ deleted_at: `2026-11-${day}T08:00:00.000000Z`, updated_by: "sam" });
+    const now = Date.parse("2026-12-01T09:00:00.000Z");
+    const rows = [
+      row({ id: "live" }),
+      row({ id: "older", ...gone("02") }),
+      row({ id: "past", ...gone("01") }),
+      row({ id: "admins", audience: "admins", ...gone("20") }),
+      row({ id: "pending", state: "pending", ...gone("20") }),
+      row({ id: "on", kind: "entry", entry_id: "e1", ...gone("20") }),
+      row({ id: "other", kind: "entry", entry_id: "e2", ...gone("20") }),
+      row({ id: "elsewhere", group_id: "g2", ...gone("20") }),
+    ];
+    const ids = (entryId: string | null, role: "owner" | "caretaker" = "owner") =>
+      toRemovedDocuments(device(rows, removedDocumentsQuery("g1", entryId)), role, now).map((d) => d.id);
+    expect(ids(null)).toEqual(["admins", "older"]);
+    expect(ids(null, "caretaker")).toEqual(["older"]);
+    expect(ids("e1")).toEqual(["on"]);
+    const [first] = toRemovedDocuments(device(rows, removedDocumentsQuery("g1", "e1")), "owner", now);
+    expect(first).toMatchObject({ removedBy: "sam", removedAt: "2026-11-20T08:00:00.000Z" });
   });
 });

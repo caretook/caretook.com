@@ -230,8 +230,9 @@ export const SHEET = () => document.querySelector<HTMLElement>("[role=dialog]");
 export const FORM = () => document.querySelector<HTMLFormElement>("[role=dialog] [data-provider-form]");
 export const field = <T extends HTMLElement = HTMLInputElement>(name: string, n = 0) =>
   FORM()?.querySelectorAll<T>(`[name="${name}"]`)[n] ?? null;
+/** A button in the sheet: the form's, or Delete under the Tags row. */
 export const formButton = (text: string) =>
-  [...(FORM()?.querySelectorAll<HTMLButtonElement>("button") ?? [])].find((b) =>
+  [...(FORM()?.closest("[role=dialog]")?.querySelectorAll<HTMLButtonElement>("button") ?? [])].find((b) =>
     b.textContent?.includes(text),
   );
 /** The sheet's Save, as a locator. */

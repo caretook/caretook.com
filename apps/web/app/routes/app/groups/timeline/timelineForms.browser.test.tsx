@@ -51,7 +51,6 @@ describe("entry form order", () => {
     test.each([
       ["new/symptom", "[name=symptomName]", SYMPTOM],
       [`${ACHE.id}/edit`, "[name=symptomName]", SYMPTOM],
-      ["new/nutrition", "[name=item]:checked", FOOD],
       [`${LUNCH.id}/edit`, "[name=item]:checked", FOOD],
       [`${JUICE.id}/edit`, "[name=item]:checked", DRINK],
     ])("%s", async (url, first, order) => {
@@ -59,8 +58,9 @@ describe("entry form order", () => {
       expect(await tabOrder(first)).toEqual(order);
     });
 
-    test("a new drink", async () => {
+    test("new/nutrition, and once it's a drink", async () => {
       await open("new/nutrition");
+      expect(await tabOrder("[name=item]:checked")).toEqual(FOOD);
       await userEvent.click(page.getByRole("radio", { name: "Drink" }));
       expect(await tabOrder("[name=item]:checked")).toEqual(DRINK);
     });
@@ -81,14 +81,19 @@ describe("entry form order", () => {
     expect(cell.right).toBeLessThanOrEqual(box(panel).right);
   };
 
-  test.each([420, 320])("at %ipx Not rated, then Clear, share the last row with 10", async (width) => {
-    await open("new/symptom", width);
-    await expect.element(page.getByText("Not rated")).toBeVisible();
-    expectInLastCell(page.getByText("Not rated").element());
+  test("at 420px and 320px Not rated, then Clear, share the last row with 10", async () => {
+    await open("new/symptom", 420);
+    const notRated = page.getByText("Not rated");
+    const clear = page.getByRole("button", { name: "Clear rating" });
+    await expect.element(notRated).toBeVisible();
+    expectInLastCell(notRated.element());
+    await page.viewport(320, 900);
+    expectInLastCell(notRated.element());
 
     await userEvent.click(page.getByRole("radio", { name: "10", exact: true }));
-    const clear = page.getByRole("button", { name: "Clear rating" });
     await expect.element(clear).toBeVisible();
+    expectInLastCell(clear.element());
+    await page.viewport(420, 900);
     expectInLastCell(clear.element());
   });
 });
@@ -104,8 +109,8 @@ describe("portion boxes", () => {
   const open = () => openTimeline({ url: `${T}/new/nutrition`, role: "caretaker", fixtures: [], width: 320 });
 
   describe("the portion boxes", () => {
-    test("at 320px five short boxes share one row, each at least 44px high and named in full", async () => {
-      await open();
+    test("at 320px five short boxes share one row, each at least 44px high and named in full; a tapped one saves its portion, and the row says it in full", async () => {
+      const device = await open();
       await expect.element(radio("Ate half")).toBeInTheDocument();
       const boxes = NAMES.map(boxOf);
       expect(boxes.map((box) => box.textContent)).toEqual(["None", "¼", "½", "¾", "All"]);
@@ -115,10 +120,7 @@ describe("portion boxes", () => {
       for (const box of boxes) expect(box.scrollWidth).toBeLessThanOrEqual(box.clientWidth);
       const panel = sheet()!;
       expect(panel.scrollWidth).toBeLessThanOrEqual(panel.clientWidth);
-    });
 
-    test("a tapped box saves its portion, and the row says it in full", async () => {
-      const device = await open();
       await userEvent.fill(
         await found(() => document.querySelector<HTMLInputElement>('input[name="title"]')),
         "Fictional soup",
@@ -168,38 +170,40 @@ describe("Bristol boxes", () => {
     ).toEqual([{ bristol: saved }]);
   });
 
-  test("the ? sits beside its label, nearer it than the row's far edge", async () => {
-    await open();
-    const help = page.getByRole("button", { name: "About the Bristol scale" });
-    await expect.element(help).toBeVisible();
-    const named = document.querySelector('[data-layout="seven"]')!.getAttribute("aria-labelledby")!;
-    const label = document.getElementById(named)!;
-    const mark = help.element().getBoundingClientRect();
-    const gap = mark.left - label.getBoundingClientRect().right;
-    expect(gap).toBeGreaterThanOrEqual(0);
-    expect(gap).toBeLessThan(label.parentElement!.getBoundingClientRect().right - mark.right);
-  });
-
-  test.each([420, 320])("at %ipx one row of seven, and the ? unfolds the scale in place", async (width) => {
-    await open(width);
+  test("at 420px and 320px one row of seven; the ? sits beside its label, nearer it than the row's far edge, and unfolds the scale in place", async () => {
+    await open(420);
     await expect.element(radio(/^Type 7:/)).toBeInTheDocument();
     const panel = document.querySelector<HTMLElement>("[data-sheet=panel]")!;
-    const rects = boxes();
-    expect(rects).toHaveLength(7);
-    expect(new Set(rects.map((r) => r.top)).size).toBe(1);
-    expect(Math.min(...rects.map((r) => r.height))).toBeGreaterThanOrEqual(44);
-    expect(panel.scrollWidth).toBeLessThanOrEqual(panel.clientWidth);
-
     const help = page.getByRole("button", { name: "About the Bristol scale" });
+    const scale = page.getByRole("group", { name: "About the Bristol scale" });
+    const named = document.querySelector('[data-layout="seven"]')!.getAttribute("aria-labelledby")!;
+    const label = document.getElementById(named)!;
     /** Where the boxes sit under the ?, whatever the sheet itself does. */
     const offset = () => boxes()[0]!.top - help.element().getBoundingClientRect().top;
-    const before = offset();
-    const dialogs = document.querySelectorAll("dialog[open]").length;
-    await userEvent.click(help);
-    await expect.element(help).toHaveAttribute("aria-expanded", "true");
-    await expect.element(page.getByRole("group", { name: "About the Bristol scale" })).toBeVisible();
-    expect(document.querySelectorAll("dialog[open]")).toHaveLength(dialogs);
-    expect(offset()).toBe(before);
+
+    for (const width of [420, 320]) {
+      await page.viewport(width, 900);
+      const rects = boxes();
+      expect(rects).toHaveLength(7);
+      expect(new Set(rects.map((r) => r.top)).size).toBe(1);
+      expect(Math.min(...rects.map((r) => r.height))).toBeGreaterThanOrEqual(44);
+      expect(panel.scrollWidth).toBeLessThanOrEqual(panel.clientWidth);
+
+      const mark = help.element().getBoundingClientRect();
+      const gap = mark.left - label.getBoundingClientRect().right;
+      expect(gap).toBeGreaterThanOrEqual(0);
+      expect(gap).toBeLessThan(label.parentElement!.getBoundingClientRect().right - mark.right);
+
+      const before = offset();
+      const dialogs = document.querySelectorAll("dialog[open]").length;
+      await userEvent.click(help);
+      await expect.element(help).toHaveAttribute("aria-expanded", "true");
+      await expect.element(scale).toBeVisible();
+      expect(document.querySelectorAll("dialog[open]")).toHaveLength(dialogs);
+      expect(offset()).toBe(before);
+      await userEvent.click(help);
+      await expect.element(help).toHaveAttribute("aria-expanded", "false");
+    }
   });
 });
 
@@ -217,12 +221,14 @@ describe("timeline forms", () => {
       expect(sheet.getByRole("button", { name: /Vitals/ }).elements()).toHaveLength(0);
     });
 
-    test("vitals: adding a reading keeps the one already typed, and the menu leaves out the types present", async () => {
-      await openTimeline({ url: `${T}/new/vital?type=heartRate`, role: "caretaker" });
+    test("vitals with no type yet: the menu offers a first reading; adding another keeps the one already typed, and the menu leaves out the types present; a one-number reading says its name once, and Remove takes only its own off", async () => {
+      await openTimeline({ url: `${T}/new/vital`, role: "caretaker" });
       const sheet = page.getByRole("dialog", { name: "Add vitals" });
       const heartRate = sheet.getByRole("spinbutton", { name: /Heart rate/ });
       const another = sheet.getByRole("button", { name: "Add another reading" });
       const item = (name: string) => page.getByRole("menuitem", { name, exact: true });
+      await userEvent.click(sheet.getByRole("button", { name: "Add a reading" }));
+      await userEvent.click(item("Heart rate"));
       await userEvent.fill(heartRate, "72");
       await userEvent.click(another);
       await expect.element(item("Temperature")).toBeVisible();
@@ -234,14 +240,8 @@ describe("timeline forms", () => {
       await expect.element(item("Temperature")).toBeVisible();
       expect(item("Heart rate").elements()).toHaveLength(0);
       expect(item("Blood pressure").elements()).toHaveLength(0);
-    });
 
-    test("vitals: a one-number reading says its name once, and Remove takes only its own off", async () => {
-      await openTimeline({ url: `${T}/new/vital?type=heartRate`, role: "caretaker" });
-      const sheet = page.getByRole("dialog", { name: "Add vitals" });
-      await userEvent.click(sheet.getByRole("button", { name: "Add another reading" }));
-      await userEvent.click(page.getByRole("menuitem", { name: "Urine output", exact: true }));
-      const heartRate = sheet.getByRole("spinbutton", { name: /Heart rate/ });
+      await userEvent.click(item("Urine output"));
       const urine = sheet.getByRole("spinbutton", { name: /Urine output/ });
       await expect.element(urine).toBeVisible();
 
@@ -266,14 +266,6 @@ describe("timeline forms", () => {
       await userEvent.click(sheet.getByRole("button", { name: "Remove heart rate" }));
       await expect.poll(() => heartRate.elements()).toHaveLength(0);
       await expect.element(urine).toHaveValue(300);
-    });
-
-    test("vitals with no type yet: the menu offers a first reading", async () => {
-      await openTimeline({ url: `${T}/new/vital`, role: "caretaker" });
-      const sheet = page.getByRole("dialog", { name: "Add vitals" });
-      await userEvent.click(sheet.getByRole("button", { name: "Add a reading" }));
-      await userEvent.click(page.getByRole("menuitem", { name: "Heart rate", exact: true }));
-      await expect.element(sheet.getByRole("button", { name: "Add another reading" })).toBeVisible();
     });
   });
 

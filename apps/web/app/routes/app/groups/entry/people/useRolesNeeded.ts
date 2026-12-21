@@ -12,6 +12,7 @@ import { useState } from "react";
 import { useClaimMoves } from "~/components/members/claim";
 import { fillWithUndo } from "~/components/members/people/fillRole";
 import { isLost } from "~/components/members/people/isLost";
+import { useFillScope } from "~/components/members/people/useFillScope";
 import { useEntryPeople } from "~/components/members/people/useEntryPeople";
 import { toast } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
@@ -68,7 +69,8 @@ type Pending = { role: CustomRole; id: string; name: string; entry_id: string | 
  * unticking a built-in role asks first (`asking`): only this visit, or every
  * visit (the series' row and each upcoming visit's need, `needEveryVisit`),
  * which says so with Undo of the whole write. A group's own role marks this
- * visit alone, as the server takes only built-in roles on every visit.
+ * visit alone, as the server takes only built-in roles on every visit. Putting
+ * a member in a role there asks the same (`fillScope`, `useFillScope`).
  */
 export function useRolesNeeded(
   entry: NeedsEntry,
@@ -213,26 +215,37 @@ export function useRolesNeeded(
     })();
     return named.role;
   };
-  /** Put `person` in `role`, with Undo (`fillWithUndo`, as the entry page's Needs someone does). */
-  const fill = (role: EntryRole, person: Filler) =>
-    void fillWithUndo({
+  const scopes = useFillScope({
+    entry,
+    members,
+    ensureStored,
+    roleWord: (role) => roleText(role, names, words),
+    nameOfMember,
+  });
+  const fillMove = (role: EntryRole) => (claimed: boolean, run: () => Promise<ActionResult>) =>
+    move(`+${role}`, claimed, async () => {
+      const res = report(await run());
+      // An Undo once the panel is gone: nothing here can say so.
+      if (!res.ok && !region.current) onUndoRefused?.(res.error);
+      return res;
+    });
+  /** Put `person` in `role`, on this visit or every one, with Undo (as the entry page's Needs someone does). */
+  const fill = async (role: EntryRole, person: Filler) => {
+    const name = "userId" in person ? nameOfMember(person.userId) : person.name;
+    const every = await scopes.ask([role], person, name);
+    if (!every) return;
+    if (every.length && "userId" in person)
+      return void (await scopes.put({ roles: every, userId: person.userId, name, move: fillMove(role) }));
+    await fillWithUndo({
       entryId: entry.id,
       role,
       person,
       ensureStored,
       notSaved: t("add.notSaved"),
-      message: t("sheet.needs.filled", {
-        name: "userId" in person ? nameOfMember(person.userId) : person.name,
-        role: roleText(role, names, words),
-      }),
-      move: (claimed, run) =>
-        move(`+${role}`, claimed, async () => {
-          const res = report(await run());
-          // An Undo once the panel is gone: nothing here can say so.
-          if (!res.ok && !region.current) onUndoRefused?.(res.error);
-          return res;
-        }),
+      message: t("sheet.needs.filled", { name, role: roleText(role, names, words) }),
+      move: fillMove(role),
     });
+  };
   const takeOut = async ({ role, name, person }: Confirming) => {
     const theirs = rows.filter(({ id }) => person.linkIds.includes(id));
     const key: MoveKey = `${role}:${person.linkIds[0] ?? ""}`;
@@ -288,7 +301,9 @@ export function useRolesNeeded(
     },
     stopAsking: () => setAsking(null),
     name,
-    fill,
+    fill: (role: EntryRole, person: Filler) => void fill(role, person),
+    /** The question which visits someone put in a role is for. */
+    fillScope: scopes.dialog,
     remove,
     confirming,
     confirmOpen,

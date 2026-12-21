@@ -203,10 +203,14 @@ export const errors = defineNamespace("errors", {
     emergencyContactService: {
       invalid: "Check the emergency contacts and try again",
       notAllowed: "Only owners and admins can change emergency contacts",
-      noPhone: "Only members who share a phone number with the group can be emergency contacts",
+      noPhone: "Only members with a phone number in the group can be emergency contacts",
     },
     userContactService: { invalid: "Check the form and try again" },
-    memberSharingService: { invalid: "Check the form and try again", notFound: "Care group not found" },
+    memberSharingService: {
+      invalid: "Check the form and try again",
+      notFound: "Care group not found",
+      notAllowed: "Only owners and admins can change another member's details",
+    },
     recipientAllergyService: {
       invalid: "The allergy is invalid",
       notFound: "Allergy not found",
@@ -299,6 +303,7 @@ export const errors = defineNamespace("errors", {
       invalid: "The role on every visit is invalid",
       notFound: "That repeating event is gone. It may have been deleted.",
       wrongRole: "That role can't be needed on every visit",
+      notMember: "That person isn't in this care group",
       notNeeded: "Nobody is needed for this on every visit anymore",
       taken: "Someone else already has this on every visit",
       notCopied: "That person doesn't have this on the repeating event it was copied from",
@@ -308,6 +313,12 @@ export const errors = defineNamespace("errors", {
       invalid: "The need on the event is invalid",
       entryNotFound: "That event is gone. It may have been deleted.",
       wrongRole: "That role can't be needed on this kind of entry",
+    },
+    entryEventService: {
+      invalid: "The link to the event is invalid",
+      entryNotFound: "That entry is gone. It may have been deleted.",
+      eventNotFound: "That event is gone. It may have been deleted.",
+      wrongKind: "Only vitals, doses, symptoms, notes and lab results can be linked to an event",
     },
     documentService: {
       invalid: "Check the document and try again",
@@ -466,7 +477,7 @@ export const errors = defineNamespace("errors", {
     pastVisitAfter: "A past visit can't change the visits after it",
     tooManyPasses: "A care group can have at most {{max}} med times",
     chooseProviders: "Choose providers in this care group",
-    noSharedPhone: "Doesn't share a phone number with the group",
+    noSharedPhone: "Has no phone number in this group",
     choosePasses: "Choose med times in this care group",
     choosePractice: "Choose a practice or pharmacy in this care group",
     otherEvent: "Choose another event in this care group",

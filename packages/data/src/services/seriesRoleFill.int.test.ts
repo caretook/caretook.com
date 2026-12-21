@@ -78,7 +78,8 @@ const setup = async () => {
     ok(await seriesRoleService.needEveryVisit(u.caretaker.ctx, { groupId, seriesId, role }));
     if (taker)
       ok(
-        await seriesRoleService.takeEveryVisit(taker.ctx, {
+        await seriesRoleService.putOnEveryVisit(taker.ctx, {
+          userId: taker.user.id,
           groupId,
           seriesId,
           role,
@@ -219,7 +220,8 @@ describe("new visits come filled", () => {
       }),
     );
     ok(
-      await seriesRoleService.takeEveryVisit(w.u.viewer.ctx, {
+      await seriesRoleService.putOnEveryVisit(w.u.viewer.ctx, {
+        userId: w.u.viewer.user.id,
         groupId: w.groupId,
         seriesId: id,
         role: "driver",

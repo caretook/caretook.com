@@ -11,3 +11,4 @@ export * from "./symptomType";
 export * from "./groupRole";
 export * from "./entryMember";
 export * from "./entryNeed";
+export * from "./entryEvent";

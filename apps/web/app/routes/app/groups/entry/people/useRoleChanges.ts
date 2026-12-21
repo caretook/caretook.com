@@ -1,13 +1,15 @@
 import type { CustomRole, EntryRole } from "@caretook/data/domain";
 import type { ActionResult } from "~/lib/core/api";
-import type { EntryOfPeople, useEntryPeople } from "~/components/members/people/useEntryPeople";
+import type { useEntryPeople } from "~/components/members/people/useEntryPeople";
 import type { Someone } from "./peopleList";
 import type { Pressed } from "./roleChanges";
+import type { NeedsEntry } from "./useRolesNeeded";
 
 import { customRole } from "@caretook/data/domain";
 import { entryMembers as entryMembersText } from "@caretook/data/i18n";
 import { groupRoleId, hereOnlyRoleId } from "@caretook/data/schema";
 import { useState } from "react";
+import { useFillScope } from "~/components/members/people/useFillScope";
 import { useGroup } from "~/lib/app-shell/group";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
@@ -19,7 +21,7 @@ import { heldRoles, roleChanges, rolesOffered, rolesPicked } from "./roleChanges
 
 type People = Pick<
   ReturnType<typeof useEntryPeople>,
-  "roles" | "needed" | "groupRoles" | "hiddenRoles" | "roleNames"
+  "roles" | "needed" | "groupRoles" | "hiddenRoles" | "roleNames" | "members" | "nameOfMember"
 >;
 
 /**
@@ -43,18 +45,25 @@ type Pending = { role: CustomRole; id: string; name: string; entry_id: string | 
  * roles come from `useEntryPeople`, already narrowed to this entry's
  * (`rolesOnEntry`).
  *
+ * On a visit of a repeating event, a save that puts a member in built-in roles
+ * asks once for all of them which visits (`useFillScope`; `fillScope` is its
+ * dialog); Cancel writes nothing. Unpicking a role is this visit alone.
+ *
  * Only what was pressed here is kept over the roles as they are now, so a role
  * given or taken elsewhere meanwhile shows, and isn't undone by the save.
  */
 export function useRoleChanges({
   entry,
   who,
-  people: { roles: byRole, needed, groupRoles, hiddenRoles, roleNames },
+  name: whoName,
+  people: { roles: byRole, needed, groupRoles, hiddenRoles, roleNames, members, nameOfMember },
   ensureStored,
   onSaved,
 }: {
-  entry: EntryOfPeople;
+  entry: NeedsEntry;
   who: Someone;
+  /** Their name, as the question and its toast say it. */
+  name: string;
   people: People;
   /** Saves a draft; resolves true once the entry is stored. */
   ensureStored: () => Promise<boolean>;
@@ -89,12 +98,16 @@ export function useRoleChanges({
   const picked = rolesPicked(offered, pressed, held);
   const names = new Map([...roleNames, ...pending.map(({ id, name }) => [id, name] as const)]);
 
-  const write = async (): Promise<ActionResult> => {
+  const roleWord = (role: EntryRole) => roleText(role, names, words);
+  const scopes = useFillScope({ entry, members, ensureStored, roleWord, nameOfMember });
+
+  /** The save: `every` are the roles linked for every visit, the rest for this one. */
+  const write = async (every: readonly EntryRole[]): Promise<ActionResult> => {
     const { link, unlink } = roleChanges(held, picked);
     if (!link.length && !unlink.length) return { ok: true };
     if (!(await ensureStored())) return { ok: false, error: t("add.notSaved"), issues: [] };
     const db = getSync();
-    for (const role of link) {
+    for (const role of link.filter((one) => !every.includes(one))) {
       const named = pending.find((one) => one.role === role);
       if (named && !groupRoles.some(({ id }) => id === named.id)) {
         const res = await addGroupRole(db, {
@@ -107,6 +120,10 @@ export function useRoleChanges({
       const res = await linkMember(db, entry.id, role, who);
       if (!res.ok) return res;
     }
+    if (every.length && "userId" in who) {
+      const res = await scopes.put({ roles: every, userId: who.userId, name: whoName });
+      if (!res.ok) return res;
+    }
     return unlinkMember(db, unlink);
   };
 
@@ -117,7 +134,9 @@ export function useRoleChanges({
     busy,
     error,
     /** A role's words, a pending one's name too. */
-    roleWord: (role: EntryRole) => roleText(role, names, words),
+    roleWord,
+    /** The question which visits the roles are for. */
+    fillScope: scopes.dialog,
     toggle: (role: EntryRole) => {
       if (!busy) setPressed(new Map(pressed).set(role, !picked.includes(role)));
     },
@@ -151,8 +170,10 @@ export function useRoleChanges({
       return role;
     },
     save: async () => {
+      const every = await scopes.ask(roleChanges(held, picked).link, who, whoName);
+      if (!every) return;
       setBusy(true);
-      const res = await write();
+      const res = await write(every);
       setBusy(false);
       setError(res.ok ? null : res.error);
       if (res.ok) onSaved();

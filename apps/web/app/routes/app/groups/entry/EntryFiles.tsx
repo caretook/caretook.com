@@ -6,6 +6,7 @@ import { useMemo, useRef, useState } from "react";
 import { useLocation } from "react-router";
 import { DocumentList } from "~/components/documents/DocumentsSection";
 import { FileStack } from "~/components/documents/FileStack";
+import { RemovedFiles, useRemovedFiles } from "~/components/documents/RemovedFiles";
 import { Button, ownPress } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useGroup } from "~/lib/app-shell/group";
@@ -32,6 +33,8 @@ import { useAddEntryFile } from "./useAddEntryFile";
  * gets Add (offline too: the file waits) and Retry on a refused one, and the band shows for them even with no
  * files: then it's no disclosure, just "None" and the compact Add on its
  * right. On a form's sheet the band takes `EntrySection`'s `sheet` look.
+ * After it, owners and admins have the files removed from it lately
+ * (`RemovedFiles`), while its files may change.
  */
 export function EntryFiles({
   entryId,
@@ -58,7 +61,9 @@ export function EntryFiles({
   const picker = useFilePicker(entryId);
   const { returned, leaving } = useReturnFromFile(group, entryId);
   const any = files.length > 0 || waiting.length > 0;
-  if (!any && !canAdd && !bare) return null;
+  const removedFiles = useRemovedFiles(group.id, entryId);
+  const removed = mayChange && <RemovedFiles files={removedFiles} />;
+  if (!any && !canAdd && !bare) return removed || null;
   const add = (compact: boolean) => (
     <div className="flex items-center gap-2" data-add-file="">
       {picker.input}
@@ -80,31 +85,35 @@ export function EntryFiles({
         ) : (
           <p className="text-faint text-sm">{members("sections.none")}</p>
         )}
+        {removed}
       </div>
     );
   return (
-    <EntrySection
-      region="files"
-      look={look}
-      title={t("files.title")}
-      empty={!any}
-      showEmpty={canAdd}
-      action={canAdd && add(true)}
-      defaultOpen={returned}
-      summary={files.length ? <FileStack files={files} /> : undefined}
-    >
-      {canAdd && add(false)}
-      {any && (
-        <DocumentList
-          documents={files}
-          waiting={waiting}
-          mayRetry={canAdd}
-          to={(file) => to?.(file.id) ?? appUrls.entryFile(group.id, entryId, file.id)}
-          state={ENTRY_FILE_STATE}
-          onOpen={leaving}
-        />
-      )}
-    </EntrySection>
+    <>
+      <EntrySection
+        region="files"
+        look={look}
+        title={t("files.title")}
+        empty={!any}
+        showEmpty={canAdd}
+        action={canAdd && add(true)}
+        defaultOpen={returned}
+        summary={files.length ? <FileStack files={files} /> : undefined}
+      >
+        {canAdd && add(false)}
+        {any && (
+          <DocumentList
+            documents={files}
+            waiting={waiting}
+            mayRetry={canAdd}
+            to={(file) => to?.(file.id) ?? appUrls.entryFile(group.id, entryId, file.id)}
+            state={ENTRY_FILE_STATE}
+            onOpen={leaving}
+          />
+        )}
+      </EntrySection>
+      {removed}
+    </>
   );
 }
 

@@ -9,7 +9,7 @@ import { useMessageText } from "~/lib/i18n/errorText";
 /** What a check or toggle field takes: the input's own props, but not its type or look. */
 export type CheckFieldProps = Omit<
   ComponentPropsWithoutRef<"input">,
-  "type" | "role" | "className" | "id"
+  "type" | "role" | "className" | "id" | "size"
 > & {
   label: ReactNode;
   /** A line under the label, the control's description. */
@@ -23,6 +23,8 @@ export type CheckFieldProps = Omit<
    * validates (the account forms' consent boxes, which must block the submit).
    */
   nativeRequired?: boolean;
+  /** `sm`: a compact line (a small box, small text), for a minor option beside other words. */
+  size?: "sm";
   /** Classes for the outer element (a margin), never its look. */
   className?: string;
   /** Data hooks (`data-*`), on the input. */
@@ -35,6 +37,7 @@ export type CheckFieldProps = Omit<
  * both describing the control. An `aria-label` names the control instead (the
  * visible label is then hidden from screen readers, so it isn't read twice).
  * `required` puts a `*` after the label and `aria-required` on the input.
+ * `size="sm"`: a small box and small text, centred on one line.
  */
 export function CheckField(props: CheckFieldProps) {
   return <CheckRow {...props} look="checkbox" />;
@@ -48,6 +51,7 @@ export function CheckRow({
   required,
   nativeRequired,
   className = "",
+  size,
   look,
   "aria-describedby": describedBy,
   ...input
@@ -57,7 +61,11 @@ export function CheckRow({
   const control = fieldControl(id, { help: !!help, error: !!error, required });
   const describers = [control["aria-describedby"], describedBy].filter(Boolean).join(" ") || undefined;
   return (
-    <div className={`grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 gap-y-0.5 ${className}`.trim()}>
+    <div
+      className={`grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5 ${
+        size === "sm" ? "min-h-8 items-center text-sm" : "items-start"
+      } ${className}`.trim()}
+    >
       <input
         {...input}
         {...control}
@@ -65,7 +73,7 @@ export function CheckRow({
         required={(required && nativeRequired) || undefined}
         type="checkbox"
         role={look === "toggle" ? "switch" : undefined}
-        className={`${look} peer`}
+        className={`${look} ${size === "sm" ? (look === "toggle" ? "toggle-sm" : "checkbox-sm") : ""} peer`}
       />
       <label
         htmlFor={id}

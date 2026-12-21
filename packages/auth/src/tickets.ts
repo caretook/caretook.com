@@ -22,6 +22,7 @@ import {
   registeredAppService,
   SYSTEM_USER,
   userModel,
+  waitlistService,
   withTransaction,
 } from "@caretook/data";
 import { getAuth } from "./auth";
@@ -275,17 +276,22 @@ const recordInviteSignUp = async (userId: string) => {
 };
 
 /**
- * An access code's sign-up: in one transaction, the account (not yet
- * verified: the code doesn't prove the address, so the person confirms it
- * by email before using the app), its password, and the code's redemption,
- * which creates their care group with them as its owner, and their legal
- * acceptance. Any refusal (a used-up code, a bad group) leaves nothing behind.
+ * An access code's sign-up: in one transaction, the account, its password,
+ * and the code's redemption, which creates their care group with them as its
+ * owner, and their legal acceptance. Any refusal (a used-up code, a bad
+ * group) leaves nothing behind. The account starts unverified (a staff code
+ * doesn't prove the address: the person confirms it by email before using
+ * the app), except with a waitlist invite's code and the inbox it was
+ * emailed to (`waitlistService.invitedAddressMatches`, B-3103): that mail
+ * proved the address, so it starts verified and signs straight in.
  *
  * An address that already has an account answers like a new one (`id:
  * null`, no `groupId`), so a code can't be used to find out who has an
  * account: nothing is created, the code's use count stays, and the account's
  * owner gets an email saying to sign in and choose New care group. A refused
- * code or group is refused the same way for both.
+ * code or group is refused the same way for both. (A waitlist invite's own
+ * address answers a new account as verified, an existing one as not: only
+ * whoever reads that inbox, which gets the email, can tell them apart.)
  */
 const signUpWithAccessCode = async (
   {
@@ -323,7 +329,9 @@ const signUpWithAccessCode = async (
     if (isError(existing)) return existing;
     if (existing) return { existing };
 
-    const user = await createAccount(tx, { email: address, name, emailVerified: false, hash });
+    const emailVerified = await waitlistService.invitedAddressMatches(tx, { code: ticket.code, address });
+    if (isError(emailVerified)) return emailVerified;
+    const user = await createAccount(tx, { email: address, name, emailVerified, hash });
     if (isError(user)) return user;
 
     const redeemed = await accessCodeService.redeem(tx, {
@@ -334,7 +342,7 @@ const signUpWithAccessCode = async (
     if (isError(redeemed)) return redeemed;
     const accepted = await legalAcceptanceService.record(tx, { userId: user.id, source: "access_code" });
     if (isError(accepted)) return accepted;
-    return { id: user.id, email: user.email, emailVerified: false, groupId: redeemed.groupId };
+    return { id: user.id, email: user.email, emailVerified, groupId: redeemed.groupId };
   });
   if (isError(result)) {
     if (!isInboxTaken(result)) return result;

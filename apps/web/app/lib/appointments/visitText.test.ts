@@ -205,6 +205,27 @@ describe("vitals, in English and Spanish", () => {
   });
 });
 
+describe("lab results, in English and Spanish", () => {
+  const sodium = (occurredAt: string, value: number) => ({
+    entryId: occurredAt,
+    occurredAt,
+    timeZone: ZONE,
+    allDay: false,
+    result: { name: "Sodio", value, unit: "mmol/L", low: 135 },
+  });
+
+  it("read with and without the result before", () => {
+    expect(lines({ labs: [sodium(DURING, 131.5)] })).toEqual([
+      ["Lab results", "Sodio 131.5 mmol/L, Low (Nov 2)"],
+      ["Resultados de laboratorio", "Sodio 131.5 mmol/L, Bajo (2 nov)"],
+    ]);
+    expect(line({ labs: [sodium(DURING, 138), sodium(BEFORE, 131)] })).toEqual([
+      "Sodio 138 mmol/L (Nov 2). Before: 131 mmol/L, Low (Oct 1)",
+      "Sodio 138 mmol/L (2 nov). Antes: 131 mmol/L, Bajo (1 oct)",
+    ]);
+  });
+});
+
 describe("symptoms, in English and Spanish", () => {
   const seen = (count: number, severity: number | null, known: boolean) =>
     line({

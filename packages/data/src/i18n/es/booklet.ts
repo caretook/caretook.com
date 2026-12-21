@@ -44,6 +44,11 @@ export default {
         purpose:
           "Para una emergencia: estado de código, a quién llamar, seguro, medicamentos, alergias y el equipo de cuidado.",
       },
+      labResults: {
+        title: "Resultados de laboratorio",
+        purpose:
+          "El último resultado de cada prueba en los últimos 12 meses, con el rango normal del informe.",
+      },
       providers: {
         title: "Profesionales de salud",
         purpose: "Quién lo atiende: la especialidad, los teléfonos y la dirección de cada profesional.",
@@ -75,6 +80,9 @@ export default {
     },
     routine: {
       nothingRecorded: "Todavía no hay nada registrado.",
+    },
+    labResults: {
+      none: "No hay resultados de laboratorio de los últimos 12 meses.",
     },
     providers: {
       none: "Todavía no hay profesionales de salud.",

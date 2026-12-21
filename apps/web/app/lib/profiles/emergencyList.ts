@@ -1,7 +1,7 @@
 import type { ContactPhone, EmergencyRef, OutsideContact, OutsideContactInput } from "@caretook/data/schema";
 import type { MemberContactLine } from "./memberContact";
 
-import { careText, ENGLISH, listWords, type Words } from "@caretook/data/i18n";
+import { careText, ENGLISH, type Words } from "@caretook/data/i18n";
 import { emergencyRefKey } from "@caretook/data/schema";
 import { activeWords } from "../i18n/useWords";
 import { callAction, phoneLabelText, textAction } from "../providers/contactActions";
@@ -98,7 +98,7 @@ export const emergencyPhoneLines = (
 
 /**
  * The managers' note: members who fell off the list because they stopped
- * sharing a phone, until a manager saves the list again (or they're back on it).
+ * with a phone in the group, until a manager saves the list again (or they're back on it).
  */
 export const droppedNotes = (
   members: readonly EmergencyMemberRow[],
@@ -181,7 +181,7 @@ export const moveEntry = <T>(entries: readonly T[], index: number, delta: -1 | 1
 export const movedText = (name: string, position: number, total: number, words: Words = activeWords()) =>
   words.of(careText)("emergency.moved", { name, position, total });
 
-/** Members who can be added: sharing a phone, and not on the draft yet, by name. */
+/** Members who can be added: with a phone in the group, and not on the draft yet, by name. */
 export const addableMembers = (
   members: readonly EmergencyMemberRow[],
   draft: EmergencyDraft,
@@ -194,18 +194,18 @@ export const addableMembers = (
     .sort((a, b) => a.name.localeCompare(b.name));
 };
 
-/** Members who can't be added because they share no phone, by name. */
-export const membersWithoutPhone = (members: readonly EmergencyMemberRow[], words: Words = activeWords()) =>
-  members
-    .filter((m) => parsePhones(m.share_phones).length === 0)
-    .map((m) => memberName(m.name, words))
-    .sort((a, b) => a.localeCompare(b));
-
-/** "Sam and Lee don't share a phone number with the group, so they can't be added." */
-export const withoutPhoneText = (names: readonly string[], words: Words = activeWords()) =>
-  names.length === 0
-    ? null
-    : words.of(careText)("emergency.withoutPhone", { count: names.length, names: listWords(names, words) });
+/** Members not on the draft whom the group has no phone for, by name: a number first, then they can be added. */
+export const membersWithoutPhone = (
+  members: readonly EmergencyMemberRow[],
+  draft: EmergencyDraft,
+  words: Words = activeWords(),
+) => {
+  const listed = new Set(draft.entries.flatMap((e) => (e.kind === "member" ? [e.userId] : [])));
+  return members
+    .filter((m) => !listed.has(m.user_id) && parsePhones(m.share_phones).length === 0)
+    .map((m) => ({ userId: m.user_id, name: memberName(m.name, words) }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+};
 
 /** What the sheet posts (as JSON): the outside contacts, the order, and the primary contact. */
 export type EmergencySave = {

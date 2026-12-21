@@ -255,7 +255,7 @@ describe("careGroup.create", () => {
       group: { recipientName: "Edith Example", timeZone: "America/Los_Angeles" },
       legal: true,
     });
-    expect(signedUp).toEqual({ email });
+    expect(signedUp).toEqual({ email, verified: false });
     const user = ok(await userService.getWhole(system, { filter: { email: { type: "eq", value: email } } }));
     const groups = ok(await careGroupService.list({ authUser: { id: user!.id, roleNames: ["member"] } }));
     expect(groups.data).toHaveLength(1);
@@ -368,6 +368,10 @@ describe("what never waits for an owner or admin without two-factor", () => {
     expect(await codesOf(invite.options({ groupId }))).toBe("ok");
     expect(await codesOf(joinRequest.list({ groupId }))).toBe("ok");
     expect(await codesOf(calendars.settings.update({ groupId, detailsConsent: false }))).toBe("ok");
-    expect(await codesOf(careGroup.updateMySharing({ groupId, relationship: "Sibling" }))).toBe("ok");
+    expect(
+      await codesOf(
+        careGroup.updateMemberDetails({ groupId, userId: w.u.viewer.user.id, relationship: "Sibling" }),
+      ),
+    ).toBe("ok");
   });
 });

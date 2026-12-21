@@ -3,12 +3,17 @@ import {
   careRecipientDetailsUpdateZSchema,
   careRecipientProfileZSchema,
   emergencyOrder,
-  memberSharingZSchema,
+  memberDetailsZSchema,
   outsideContactsZSchema,
   userContactUpdateZSchema,
 } from "../schema";
 import { OUTSIDE_CONTACTS, RECIPIENT_BASICS, RECIPIENT_DETAILS, SEED_MEMBERS } from "./profiles";
-import { canBeEmergencyContact, sharedContact } from "../../domain/profiles/profileVisibility";
+import {
+  accountDetails,
+  canBeEmergencyContact,
+  groupDetails,
+  sharedContact,
+} from "../../domain/profiles/profileVisibility";
 
 // Seeds write straight to the tables, skipping the services' validation, so
 // check them against the same rules the API enforces.
@@ -21,18 +26,23 @@ describe("profile seeds", () => {
     expect(outsideContactsZSchema.parse(contacts)).toEqual(contacts);
   });
 
-  it("are valid member contact details and sharing choices", () => {
+  it("are valid member contact details and relationships", () => {
     for (const member of SEED_MEMBERS) {
       expect(userContactUpdateZSchema.parse(member.contact)).toEqual(member.contact);
-      expect(
-        memberSharingZSchema.parse({ sharedFields: member.sharedFields, relationship: member.relationship }),
-      ).toEqual({ sharedFields: member.sharedFields, relationship: member.relationship });
+      const details = { relationship: member.relationship };
+      expect(memberDetailsZSchema.parse(details)).toEqual(details);
     }
   });
 
   it("only put members who share a phone on the emergency list, ranked 1…n", () => {
     for (const member of SEED_MEMBERS.filter((m) => m.emergencyRank !== null || m.isPrimaryContact)) {
-      expect(canBeEmergencyContact(sharedContact(member.contact, member.sharedFields))).toBe(true);
+      const share = sharedContact({
+        account: accountDetails(member.contact),
+        agreed: false,
+        sharedFields: member.sharedFields,
+        group: groupDetails(null),
+      });
+      expect(canBeEmergencyContact(share)).toBe(true);
     }
     expect(SEED_MEMBERS.filter((m) => m.isPrimaryContact)).toHaveLength(1);
     const order = emergencyOrder(

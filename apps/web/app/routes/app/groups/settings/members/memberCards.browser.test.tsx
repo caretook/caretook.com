@@ -41,11 +41,7 @@ const ONLINE = {
   "invite.listForGroup": () => [],
   "invite.listLinks": () => [],
   "joinRequest.list": () => [],
-  "me.contact": () => ({
-    phones: [{ label: "Mobile", number: "(555) 010-1942" }],
-    contactEmail: null,
-    address: null,
-  }),
+  "me.contactNotices": () => [],
 };
 
 const open = (width: number, api: Record<string, (input: unknown) => unknown> = {}) =>
@@ -96,14 +92,13 @@ describe.each([
   });
 });
 
-test("on the new card: role change, Remove, your own sharing form opens and saves, and Leave", async () => {
+test("on the new card: role change, Remove and Leave", async () => {
   const calls = apiCalls();
   await open(
     360,
     calls.record({
       "careGroup.changeRole": () => null,
       "careGroup.removeMember": () => null,
-      "careGroup.updateMySharing": () => ({}),
     }),
   );
   await ready();
@@ -118,16 +113,6 @@ test("on the new card: role change, Remove, your own sharing form opens and save
   await expect
     .poll(() => calls.of("careGroup.removeMember"))
     .toEqual([{ groupId: TEST_GROUP.id, userId: SAM.id }]);
-
-  const toggle = page.getByRole("button", { name: "What this group sees" });
-  await expect.element(toggle).toHaveAttribute("aria-expanded", "false");
-  await userEvent.click(toggle);
-  await userEvent.click(page.getByRole("checkbox", { name: /Phone numbers/ }));
-  await userEvent.click(page.getByRole("button", { name: "Save" }));
-  await expect.element(page.getByRole("status")).toBeVisible();
-  expect(calls.of("careGroup.updateMySharing")).toEqual([
-    { groupId: TEST_GROUP.id, sharedFields: ["phones"], relationship: "" },
-  ]);
 
   // Leaving waits for the membership to sync away, which it doesn't here: the request is enough.
   await userEvent.click(page.getByRole("button", { name: "Leave this care group" }));

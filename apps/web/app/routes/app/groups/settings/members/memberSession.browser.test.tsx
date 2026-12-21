@@ -10,7 +10,7 @@ import { fx, TEST_GROUP, TEST_USER } from "../../../../../../test/fixtures";
 import * as settingsLayout from "../layout/route";
 import * as members from "./route";
 
-// The Members page's roles, sharing, removing and leaving when the cookie is
+// The Members page's roles, details, removing and leaving when the cookie is
 // someone else's and this tab still shows the first person (they signed in
 // from another tab): nothing is read or changed as them, nothing claims it
 // was, and what was typed stays. (Invites and links: inviteSession.)
@@ -49,12 +49,12 @@ const ANSWERS: Api = {
     link: { defaultDays: 7, maxDays: 30, maxUses: 50 },
   }),
   "joinRequest.list": () => [],
-  "me.contact": () => ({ phones: [], contactEmail: null, address: null }),
+  "me.contactNotices": () => [],
   "careGroup.changeRole": () => null,
-  "careGroup.updateMySharing": () => null,
+  "careGroup.updateMemberDetails": () => null,
   "careGroup.removeMember": () => null,
 };
-const READS = ["careGroup.recipient", "careGroup.memberStatuses", "me.contact"];
+const READS = ["careGroup.recipient", "careGroup.memberStatuses", "me.contactNotices"];
 
 const role = () => page.getByRole("combobox", { name: "Role for Dev Caretaker" });
 const relationship = () => page.getByRole("textbox", { name: /^How you're related to/ });
@@ -85,16 +85,16 @@ const CHANGES: Change[] = [
     kept: () => expect.element(role()).toHaveValue("caretaker"),
   },
   {
-    what: "what the group sees",
+    what: "your details",
     every: true,
-    call: "careGroup.updateMySharing",
+    call: "careGroup.updateMemberDetails",
     prepare: async () => {
-      await userEvent.click(page.getByRole("button", { name: "What this group sees" }));
+      await userEvent.click(page.getByRole("button", { name: "Edit your details in this group" }));
       await userEvent.fill(relationship(), TYPED);
     },
     send: () =>
       userEvent.click(
-        page.getByCss("[data-sharing-form]").getByRole("button", { name: "Save", exact: true }),
+        page.getByCss("[data-member-details]").getByRole("button", { name: "Save", exact: true }),
       ),
     kept: () => expect.element(relationship()).toHaveValue(TYPED),
   },
@@ -205,7 +205,7 @@ describe("a load", () => {
   // The session may switch between the page's first read and the rest.
   // Each is refused in its own right, not only kept from being sent by the first.
   test("that switches after its first read doesn't read the rest as them", async () => {
-    const rest = ["careGroup.memberStatuses", "me.contact"];
+    const rest = ["careGroup.memberStatuses", "me.contactNotices"];
     let switching = false;
     let world: ReturnType<typeof switchSession> | undefined;
     const { device, calls } = await open({
@@ -224,14 +224,19 @@ describe("a load", () => {
 
   test("once it learns of them, what was typed before isn't in their page", async () => {
     const { learn } = await open();
-    await userEvent.click(page.getByRole("button", { name: "What this group sees" }));
+    await userEvent.click(page.getByRole("button", { name: "Edit your details in this group" }));
     await userEvent.fill(relationship(), TYPED);
     learn();
-    await openAgain();
+    // The open sheet covers the nav, so its link is pressed from script.
+    document.querySelector<HTMLElement>("nav[data-settings-nav] a[href$='/members']")!.click();
     await expect
       .poll(() => document.querySelector(`li[data-member="${OTHER_USER.id}"]`)?.textContent)
       .toContain("(you)");
-    expect([...document.querySelectorAll("input")].map(({ value }) => value)).not.toContain(TYPED);
+    expect(
+      [...document.querySelectorAll("input, textarea")]
+        .map((el) => el as HTMLInputElement)
+        .map(({ value }) => value),
+    ).not.toContain(TYPED);
   });
 
   test.each(["permissions:unauthorized", "careGroupMemberService:notFound"] as const)(

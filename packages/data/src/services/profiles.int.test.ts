@@ -1,3 +1,5 @@
+import type { ContactPhone, SharedField } from "../db";
+
 import { describe, expect, it, vi } from "vitest";
 import { createGroup, createWorld, ok, system } from "../../test/fixtures";
 import { getDb } from "../db";
@@ -5,6 +7,7 @@ import { isError } from "../errors";
 import {
   careGroupMemberModel,
   careRecipientDetailsModel,
+  memberContactNoticeModel,
   memberContactShareModel,
   userContactModel,
 } from "../models";
@@ -24,6 +27,7 @@ import {
 const codeOf = (res: unknown) => (isError(res) ? res.code : "ok");
 
 const PHONE = { label: "Mobile", number: "(555) 010-1001" };
+const GROUP_PHONE = { label: "Mobile", number: "(555) 010-2002" };
 
 const setup = async () => {
   const {
@@ -41,19 +45,32 @@ const setup = async () => {
     if (!m) throw new Error("no membership");
     return m;
   };
-  const shareOf = async (userId: string) =>
+  const shareOf = async (userId: string, inGroup = groupId) =>
     ok(
       await memberContactShareModel.get({
         ...system,
-        filter: { groupId: { type: "eq", value: groupId }, userId: { type: "eq", value: userId } },
+        filter: { groupId: { type: "eq", value: inGroup }, userId: { type: "eq", value: userId } },
       }),
     );
   /** A member who shares a phone with the group. */
   const sharePhone = async (who: { ctx: typeof owner.ctx }) => {
-    ok(await userContactService.update(who.ctx, { phones: [PHONE] }));
-    ok(await memberSharingService.update(who.ctx, groupId, { sharedFields: ["phones"] }));
+    ok(await userContactService.update(who.ctx, { phones: [PHONE], agreed: true }));
   };
-  return { owner, admin, caretaker, viewer, outsider, groupId, membership, shareOf, sharePhone };
+  /** What someone chose to show the group before agreeing was one answer for all their groups. */
+  const ticked = async (who: typeof owner, sharedFields: SharedField[], inGroup = groupId) => {
+    ok(
+      await careGroupMemberModel.update({
+        ...system,
+        filter: {
+          groupId: { type: "eq", value: inGroup },
+          userId: { type: "eq", value: who.user.id },
+        },
+        data: { sharedFields },
+      }),
+    );
+    ok(await userContactService.update(who.ctx, {}));
+  };
+  return { ticked, owner, admin, caretaker, viewer, outsider, groupId, membership, shareOf, sharePhone };
 };
 
 describe("the recipient's basics", () => {
@@ -305,7 +322,7 @@ describe("the emergency list", () => {
   it("only takes members who share a phone, and real outside contacts", async () => {
     const s = await setup();
     ok(await userContactService.update(s.caretaker.ctx, { phones: [PHONE], contactEmail: "c@example.com" }));
-    ok(await memberSharingService.update(s.caretaker.ctx, s.groupId, { sharedFields: ["email"] }));
+    await s.ticked(s.caretaker, ["email"]);
     expect(
       codeOf(
         await emergencyContactService.setOrder(s.owner.ctx, s.groupId, [
@@ -369,9 +386,13 @@ describe("the emergency list", () => {
     expect(isError(second)).toBe(true);
   });
 
-  it("drops a member who stops sharing a phone (rank and primary), and says so", async () => {
+  it("drops a member left with no phone in the group (rank and primary), and says so", async () => {
     const s = await setup();
-    await s.sharePhone(s.caretaker);
+    ok(
+      await memberSharingService.updateDetails(s.owner.ctx, s.groupId, s.caretaker.user.id, {
+        phones: [PHONE],
+      }),
+    );
     await s.sharePhone(s.admin);
     const rosa = { id: crypto.randomUUID(), name: "Rosa", phone: "555 010 4410" };
     ok(await careRecipientDetailsService.updateOutsideContacts(s.owner.ctx, s.groupId, [rosa]));
@@ -384,8 +405,11 @@ describe("the emergency list", () => {
     );
     ok(await emergencyContactService.setPrimary(s.owner.ctx, s.groupId, s.caretaker.user.id));
 
-    const unshared = ok(await memberSharingService.update(s.caretaker.ctx, s.groupId, { sharedFields: [] }));
-    expect(unshared.droppedFromEmergencyList).toBe(true);
+    // The group's own number went, and the account has none to show instead.
+    const cleared = ok(
+      await memberSharingService.updateDetails(s.owner.ctx, s.groupId, s.caretaker.user.id, { phones: [] }),
+    );
+    expect(cleared.droppedFromEmergencyList).toBe(true);
     const caretaker = await s.membership(s.caretaker.user.id);
     expect([caretaker.emergencyRank, caretaker.isPrimaryContact]).toEqual([null, false]);
     // Managers' note: when they fell off, until a manager saves the list again.
@@ -396,8 +420,8 @@ describe("the emergency list", () => {
     expect(details.outsideContacts[0]?.emergencyRank).toBe(2);
 
     // Clearing the phone itself on the account does the same.
-    const cleared = ok(await userContactService.update(s.admin.ctx, { phones: [] }));
-    expect(cleared.droppedFromEmergencyLists).toEqual([s.groupId]);
+    const emptied = ok(await userContactService.update(s.admin.ctx, { phones: [] }));
+    expect(emptied.droppedFromEmergencyLists).toEqual([s.groupId]);
     expect((await s.membership(s.admin.user.id)).emergencyRank).toBeNull();
     expect((await s.membership(s.admin.user.id)).emergencyDroppedAt).not.toBeNull();
 
@@ -417,6 +441,7 @@ describe("members' contact details", () => {
       phones: [],
       contactEmail: null,
       address: null,
+      agreed: false,
     });
     for (const who of [s.owner, s.viewer]) {
       const rows = ok(await userContactModel.list({ ...who.ctx, filter: {} }));
@@ -424,67 +449,56 @@ describe("members' contact details", () => {
     }
   });
 
-  it("reach a group only as shared: nothing by default, chosen fields only", async () => {
-    const s = await setup();
-    ok(
-      await userContactService.update(s.caretaker.ctx, {
-        phones: [PHONE],
-        contactEmail: "c@example.com",
-        address: "1 Example Way",
-      }),
-    );
-    expect(await s.shareOf(s.caretaker.user.id)).toBeNull();
-
-    const saved = ok(
-      await memberSharingService.update(s.caretaker.ctx, s.groupId, {
-        sharedFields: ["phones", "email"],
-        relationship: "Daughter",
-      }),
-    );
-    expect(saved).toMatchObject({ relationship: "Daughter", sharedFields: ["phones", "email"] });
-
-    // Every member of the group reads it, the viewer included.
-    const share = ok(
-      await memberContactShareModel.get({
-        ...s.viewer.ctx,
-        filter: { userId: { type: "eq", value: s.caretaker.user.id } },
-      }),
-    );
-    expect(share).toMatchObject({ phones: [PHONE], email: "c@example.com", address: null });
-    // An outsider doesn't.
-    expect(
-      ok(
-        await memberContactShareModel.get({
-          ...s.outsider.ctx,
-          filter: { userId: { type: "eq", value: s.caretaker.user.id } },
-        }),
-      ),
-    ).toBeNull();
-  });
-
-  it("follow contact changes in every group, and per-group choices", async () => {
+  it("stay hidden from a group until their owner agrees, but for what they showed it before", async () => {
     const s = await setup();
     const { group: other } = await createGroup(s.owner, [{ user: s.caretaker.user, role: "caretaker" }]);
-    ok(await userContactService.update(s.caretaker.ctx, { phones: [PHONE], address: "Old Street" }));
-    ok(await memberSharingService.update(s.caretaker.ctx, s.groupId, { sharedFields: ["address"] }));
-    ok(await memberSharingService.update(s.caretaker.ctx, other.id, { sharedFields: ["phones"] }));
+    const account = { phones: [PHONE], contactEmail: "c@example.com", address: "Old Street" };
+    expect(ok(await userContactService.update(s.caretaker.ctx, account)).agreed).toBe(false);
+    expect(await s.shareOf(s.caretaker.user.id)).toBeNull();
 
+    await s.ticked(s.caretaker, ["address"]);
+    expect(await s.shareOf(s.caretaker.user.id)).toMatchObject({ address: "Old Street", phones: null });
+    // A later change follows where it's shown, and shows nothing more.
     ok(await userContactService.update(s.caretaker.ctx, { address: "New Street" }));
     expect(await s.shareOf(s.caretaker.user.id)).toMatchObject({ address: "New Street", phones: null });
-    const otherShare = ok(
-      await memberContactShareModel.get({
-        ...system,
-        filter: {
-          groupId: { type: "eq", value: other.id },
-          userId: { type: "eq", value: s.caretaker.user.id },
-        },
-      }),
-    );
-    expect(otherShare).toMatchObject({ phones: [PHONE], address: null });
+    expect(await s.shareOf(s.caretaker.user.id, other.id)).toBeNull();
 
-    // Unsharing removes the row.
-    ok(await memberSharingService.update(s.caretaker.ctx, s.groupId, { sharedFields: [] }));
-    expect(await s.shareOf(s.caretaker.user.id)).toBeNull();
+    // Agreeing, with nothing else changed, shows all of it to every group.
+    expect(ok(await userContactService.update(s.caretaker.ctx, { agreed: true })).agreed).toBe(true);
+    for (const groupId of [s.groupId, other.id])
+      expect(await s.shareOf(s.caretaker.user.id, groupId)).toMatchObject({
+        phones: [PHONE],
+        email: "c@example.com",
+        address: "New Street",
+      });
+    // Every member reads it, the viewer included; an outsider doesn't.
+    const read = async (who: typeof s.viewer) =>
+      ok(
+        await memberContactShareModel.get({
+          ...who.ctx,
+          filter: {
+            groupId: { type: "eq", value: s.groupId },
+            userId: { type: "eq", value: s.caretaker.user.id },
+          },
+        }),
+      );
+    expect(await read(s.viewer)).toMatchObject({ phones: [PHONE] });
+    expect(await read(s.outsider)).toBeNull();
+  });
+
+  it("show in a group joined or started later only once agreed to", async () => {
+    const s = await setup();
+    await s.sharePhone(s.caretaker);
+    ok(await userContactService.update(s.viewer.ctx, { phones: [PHONE] }));
+    const { group: later } = await createGroup(s.owner, [
+      { user: s.caretaker.user, role: "caretaker" },
+      { user: s.viewer.user, role: "viewer" },
+    ]);
+    expect(await s.shareOf(s.caretaker.user.id, later.id)).toMatchObject({ phones: [PHONE] });
+    expect(await s.shareOf(s.viewer.user.id, later.id)).toBeNull();
+
+    const { group: started } = await createGroup(s.caretaker, []);
+    expect(await s.shareOf(s.caretaker.user.id, started.id)).toMatchObject({ phones: [PHONE] });
   });
 
   it("disappear from a group when the member leaves, or is removed", async () => {
@@ -501,21 +515,261 @@ describe("members' contact details", () => {
     expect(await s.shareOf(s.viewer.user.id)).toBeNull();
   });
 
-  it("can't be shared with a group you're not in, or for someone else", async () => {
+  it("take the group's own with them when the member leaves", async () => {
     const s = await setup();
-    expect(
-      codeOf(await memberSharingService.update(s.outsider.ctx, s.groupId, { sharedFields: ["phones"] })),
-    ).toBe("memberSharingService:notFound");
-    // Managers can't set another member's choices through the model either.
-    const caretaker = await s.membership(s.caretaker.user.id);
+    const { id } = s.caretaker.user;
+    ok(await userContactService.update(s.caretaker.ctx, { phones: [PHONE] }));
+    ok(await memberSharingService.updateDetails(s.owner.ctx, s.groupId, id, { phones: [GROUP_PHONE] }));
+    const membership = await s.membership(id);
+    ok(await careGroupMemberService.leave(s.caretaker.ctx, s.groupId));
+    expect(await s.shareOf(id)).toBeNull();
+    expect(ok(await memberContactNoticeModel.getById(membership.id, system))).toBeNull();
+
+    ok(
+      await careGroupMemberService.create(s.owner.ctx, { groupId: s.groupId, userId: id, role: "caretaker" }),
+    );
+    expect(await s.membership(id)).toMatchObject({ contactPhones: null, relationship: null });
+    expect(await s.shareOf(id)).toBeNull();
+  });
+});
+
+describe("a member's details for one group", () => {
+  const details = (s: Awaited<ReturnType<typeof setup>>, who: { ctx: typeof s.owner.ctx }, input: object) =>
+    memberSharingService.updateDetails(who.ctx, s.groupId, s.caretaker.user.id, input);
+
+  it("are written by owners, admins and the member, and win over the account's in that group alone", async () => {
+    const s = await setup();
+    const { group: other } = await createGroup(s.owner, [{ user: s.caretaker.user, role: "caretaker" }]);
+    await s.sharePhone(s.caretaker);
+
+    const saved = ok(await details(s, s.owner, { relationship: "Son", phones: [GROUP_PHONE] }));
+    expect(saved).toMatchObject({ relationship: "Son", phones: [GROUP_PHONE], email: null });
+    expect(await s.shareOf(s.caretaker.user.id)).toMatchObject({ phones: [GROUP_PHONE] });
+    expect(await s.shareOf(s.caretaker.user.id, other.id)).toMatchObject({ phones: [PHONE] });
+    expect(ok(await userContactService.get(s.caretaker.ctx)).phones).toEqual([PHONE]);
+
+    ok(await details(s, s.admin, { address: "1 Example Way" }));
+    ok(await details(s, s.caretaker, { relationship: "Nephew", email: "c@example.com" }));
+    expect(await s.membership(s.caretaker.user.id)).toMatchObject({
+      relationship: "Nephew",
+      contactPhones: [GROUP_PHONE],
+      contactEmail: "c@example.com",
+      contactAddress: "1 Example Way",
+    });
+
+    // Removed, the account's shows again.
+    expect(ok(await details(s, s.admin, { phones: [] })).share).toMatchObject({ phones: [PHONE] });
+  });
+
+  it("are refused to caretakers and viewers, and not-found outside the group", async () => {
+    const s = await setup();
+    const of = (who: { ctx: typeof s.owner.ctx }, userId: string) =>
+      memberSharingService.updateDetails(who.ctx, s.groupId, userId, { relationship: "Son" });
+    expect(codeOf(await of(s.caretaker, s.viewer.user.id))).toBe("memberSharingService:notAllowed");
+    expect(codeOf(await of(s.viewer, s.owner.user.id))).toBe("memberSharingService:notAllowed");
+    expect(codeOf(await of(s.outsider, s.viewer.user.id))).toBe("memberSharingService:notFound");
+    expect(codeOf(await of(s.outsider, s.outsider.user.id))).toBe("memberSharingService:notFound");
+    expect(codeOf(await of(s.owner, s.outsider.user.id))).toBe("memberSharingService:notFound");
+    // Nor around the service.
     expect(
       codeOf(
         await careGroupMemberModel.update({
           ...s.owner.ctx,
-          filter: { id: { type: "eq", value: caretaker.id } },
-          data: { sharedFields: ["phones"] },
+          filter: { userId: { type: "eq", value: s.viewer.user.id } },
+          data: { contactEmail: "v@example.com" },
         }),
       ),
     ).toBe("permissions:fieldUnauthorized");
+  });
+
+  it("make a member with no number of their own an emergency contact", async () => {
+    const s = await setup();
+    ok(await details(s, s.owner, { phones: [GROUP_PHONE] }));
+    ok(
+      await emergencyContactService.setOrder(s.owner.ctx, s.groupId, [
+        { kind: "member", userId: s.caretaker.user.id },
+      ]),
+    );
+    expect((await s.membership(s.caretaker.user.id)).emergencyRank).toBe(1);
+  });
+});
+
+describe("a first contact save made while its owner joins a group", () => {
+  it("is shown to that group", async () => {
+    const s = await setup();
+    const { id } = s.outsider.user;
+    // Holding their contact details makes both wait, the membership made but not committed.
+    const gate = await getDb().$client.connect();
+    const key = `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`;
+    try {
+      await gate.query("BEGIN");
+      await gate.query(key, [`user_contact:${id}`]);
+      const both = Promise.all([
+        careGroupMemberService.create(system, { groupId: s.groupId, userId: id, role: "caretaker" }),
+        userContactService.update(s.outsider.ctx, { phones: [PHONE], agreed: true }),
+      ]);
+      await vi.waitFor(
+        async () => {
+          const { rowCount } = await getDb().$client.query(
+            `SELECT 1 FROM pg_stat_activity
+             WHERE datname = current_database() AND cardinality(pg_blocking_pids(pid)) > 0`,
+          );
+          expect(rowCount).toBe(2);
+        },
+        { timeout: 10_000, interval: 10 },
+      );
+      await gate.query("ROLLBACK");
+      for (const done of await both) ok<unknown>(done);
+    } finally {
+      await gate.query("ROLLBACK").catch(() => undefined);
+      gate.release();
+    }
+    expect(await s.shareOf(id)).toMatchObject({ phones: [PHONE] });
+  });
+});
+
+describe("the notice that a group detail differs from the account's", () => {
+  const start = async () => {
+    const s = await setup();
+    const { id } = s.caretaker.user;
+    const set = async (who: { ctx: typeof s.owner.ctx }, input: object) =>
+      ok(await memberSharingService.updateDetails(who.ctx, s.groupId, id, input));
+    const open = async (groupId = s.groupId) =>
+      ok(await memberSharingService.contactNotices(s.caretaker.ctx, groupId)).map((n) => n.field);
+    const answer = async (choice: "account" | "copy" | "leave", groupValue: ContactPhone[] = [GROUP_PHONE]) =>
+      ok(
+        await memberSharingService.answerContactNotice(s.caretaker.ctx, s.groupId, {
+          field: "phones",
+          choice,
+          groupValue,
+        }),
+      );
+    return { ...s, id, set, open, answer };
+  };
+
+  it("opens for someone else's different value, not for the member's own, and tells nobody else", async () => {
+    const s = await start();
+    ok(await userContactService.update(s.caretaker.ctx, { phones: [PHONE], contactEmail: "c@example.com" }));
+    await s.set(s.caretaker, { phones: [GROUP_PHONE] });
+    expect(await s.open()).toEqual([]);
+
+    const told = await s.set(s.owner, { phones: [{ label: "Work", number: "555 010 3003" }] });
+    expect(ok(await memberSharingService.contactNotices(s.caretaker.ctx, s.groupId))).toEqual([
+      { field: "phones", group: [{ label: "Work", number: "555 010 3003" }], account: [PHONE] },
+    ]);
+    // The owner's own answer and reads say nothing of the hidden account.
+    expect(JSON.stringify(told)).not.toContain(PHONE.number);
+    expect(Object.keys(told).sort()).toEqual(
+      [
+        "address",
+        "droppedFromEmergencyList",
+        "email",
+        "groupId",
+        "phones",
+        "relationship",
+        "share",
+        "userId",
+      ].sort(),
+    );
+    expect(ok(await memberSharingService.contactNotices(s.owner.ctx, s.groupId))).toEqual([]);
+    expect(isError(await memberContactNoticeModel.list({ ...s.owner.ctx, filter: {} }))).toBe(true);
+
+    // The member's own change answers it.
+    await s.set(s.caretaker, { phones: [GROUP_PHONE] });
+    expect(await s.open()).toEqual([]);
+    // A removed value too.
+    await s.set(s.admin, { email: "other@example.com" });
+    expect(await s.open()).toEqual(["email"]);
+    await s.set(s.admin, { email: "" });
+    expect(await s.open()).toEqual([]);
+  });
+
+  it("doesn't open for an account that was empty or the same then and changed later", async () => {
+    const s = await start();
+    await s.set(s.owner, { phones: [GROUP_PHONE], email: "C@example.com" });
+    ok(await userContactService.update(s.caretaker.ctx, { phones: [PHONE], contactEmail: "c@example.com" }));
+    expect(await s.open()).toEqual([]);
+    await s.set(s.owner, { email: "c@example.com" });
+    ok(await userContactService.update(s.caretaker.ctx, { contactEmail: "new@example.com" }));
+    // Saving the same again changes nothing.
+    await s.set(s.owner, { phones: [GROUP_PHONE], email: "c@example.com" });
+    expect(await s.open()).toEqual([]);
+  });
+
+  it("answered with the account's, shows it in this group from then on", async () => {
+    const s = await start();
+    const { group: other } = await createGroup(s.owner, [{ user: s.caretaker.user, role: "caretaker" }]);
+    ok(await userContactService.update(s.caretaker.ctx, { phones: [PHONE], contactEmail: "c@example.com" }));
+    await s.set(s.owner, { phones: [GROUP_PHONE] });
+    expect(await s.answer("account")).toEqual({ answered: true, notices: [] });
+    expect((await s.membership(s.id)).contactPhones).toBeNull();
+    expect(await s.shareOf(s.id)).toMatchObject({ phones: [PHONE], email: null });
+    expect(await s.shareOf(s.id, other.id)).toBeNull();
+  });
+
+  it("answered by copying, changes the account without showing it to a group that couldn't see it", async () => {
+    const s = await start();
+    const { group: other } = await createGroup(s.owner, [{ user: s.caretaker.user, role: "caretaker" }]);
+    const { group: seeing } = await createGroup(s.owner, [{ user: s.caretaker.user, role: "caretaker" }]);
+    ok(await userContactService.update(s.caretaker.ctx, { phones: [PHONE] }));
+    await s.ticked(s.caretaker, ["phones"], seeing.id);
+    await s.set(s.owner, { phones: [GROUP_PHONE] });
+    expect((await s.answer("copy")).answered).toBe(true);
+    expect(ok(await userContactService.get(s.caretaker.ctx))).toMatchObject({
+      phones: [GROUP_PHONE],
+      agreed: false,
+    });
+    expect(await s.shareOf(s.id, other.id)).toBeNull();
+    expect(await s.shareOf(s.id, seeing.id)).toMatchObject({ phones: [GROUP_PHONE] });
+  });
+
+  it("left alone, stays closed until someone else changes the group's value again", async () => {
+    const s = await start();
+    ok(await userContactService.update(s.caretaker.ctx, { phones: [PHONE] }));
+    await s.set(s.owner, { phones: [GROUP_PHONE] });
+    expect((await s.answer("leave")).answered).toBe(true);
+    ok(
+      await userContactService.update(s.caretaker.ctx, {
+        phones: [{ label: "New", number: "555 010 4004" }],
+      }),
+    );
+    expect(await s.open()).toEqual([]);
+    await s.set(s.admin, { phones: [{ label: "Work", number: "555 010 3003" }] });
+    expect(await s.open()).toEqual(["phones"]);
+  });
+
+  it("settled on the account, stays closed for a later change of the member's own", async () => {
+    const s = await start();
+    const account = async (phones: ContactPhone[]) =>
+      ok(await userContactService.update(s.caretaker.ctx, { phones }));
+    for (const settled of [[GROUP_PHONE], []]) {
+      await account([PHONE]);
+      await s.set(s.owner, { phones: [{ label: "Work", number: "555 010 3003" }] });
+      await s.set(s.owner, { phones: [GROUP_PHONE] });
+      expect(await s.open()).toEqual(["phones"]);
+      await account(settled);
+      await account([{ label: "New", number: "555 010 4004" }]);
+      expect(await s.open()).toEqual([]);
+    }
+  });
+
+  it("left alone, stays closed when someone else only rewrites the same number", async () => {
+    const s = await start();
+    ok(await userContactService.update(s.caretaker.ctx, { phones: [PHONE] }));
+    await s.set(s.owner, { phones: [GROUP_PHONE] });
+    await s.answer("leave");
+    const digits = GROUP_PHONE.number.replace(/\D/g, "");
+    await s.set(s.admin, { phones: [{ label: "Work", number: digits }] });
+    expect(await s.open()).toEqual([]);
+  });
+
+  it("writes nothing for an answer to a value that has changed since", async () => {
+    const s = await start();
+    ok(await userContactService.update(s.caretaker.ctx, { phones: [PHONE] }));
+    await s.set(s.owner, { phones: [{ label: "Work", number: "555 010 3003" }] });
+    const stale = await s.answer("copy", [GROUP_PHONE]);
+    expect(stale).toMatchObject({ answered: false, notices: [{ group: [{ number: "555 010 3003" }] }] });
+    expect(ok(await userContactService.get(s.caretaker.ctx)).phones).toEqual([PHONE]);
+    expect(await s.open()).toEqual(["phones"]);
   });
 });

@@ -66,7 +66,7 @@ const READS: Api = {
   }),
   "invite.copyLink": () => ({ token: "fictional-token" }),
   "joinRequest.list": () => [REQUEST],
-  "me.contact": () => null,
+  "me.contactNotices": () => [],
 };
 const WRITES: Api = {
   "invite.createEmail": () => ({ email: EMAIL }),

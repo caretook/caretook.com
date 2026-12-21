@@ -163,4 +163,28 @@ export const TIMELINE_ERRORS = {
     message: "Couldn't put the role's name back",
     statusCode: 500,
   },
+  "timelineEntryEventModel:removeForRelog": {
+    message: "Couldn't take the deleted dose's events off it",
+    statusCode: 500,
+  },
+  "entryEventService:invalid": {
+    message: "The link to the event is invalid",
+    statusCode: 400,
+  },
+  "entryEventService:entryNotFound": {
+    message: "That entry is gone. It may have been deleted.",
+    statusCode: 404,
+  },
+  "entryEventService:eventNotFound": {
+    message: "That event is gone. It may have been deleted.",
+    statusCode: 404,
+  },
+  "entryEventService:wrongKind": {
+    message: "Only vitals, doses, symptoms, notes and lab results can be linked to an event",
+    statusCode: 400,
+  },
+  "entryEventService:immutable": {
+    message: "A link's entry and event must be in its care group",
+    statusCode: 400,
+  },
 } as const;

@@ -64,8 +64,8 @@ const ROUTES: DeviceRoute[] = [
   },
 ];
 
-const open = (api: Record<string, (input: unknown) => unknown>, code = CODE) =>
-  renderWithDevice({ route: ROUTES, url: `/join/${code}`, role: null, api });
+const open = (api: Record<string, (input: unknown) => unknown>, code = CODE, more: DeviceRoute[] = []) =>
+  renderWithDevice({ route: [...ROUTES, ...more], url: `/join/${code}`, role: null, api });
 
 const serverError = () =>
   Response.json(
@@ -149,7 +149,7 @@ describe("/join/:code", () => {
     const device = await open(
       calls.record({
         ...usable,
-        "accessCode.signUp": () => ({ email: "rose.example@example.com" }),
+        "accessCode.signUp": () => ({ email: "rose.example@example.com", verified: false }),
         "/api/auth/send-verification-email": () => ({ status: true }),
       }),
     );
@@ -220,9 +220,48 @@ describe("/join/:code", () => {
     ]);
   });
 
+  test("a waitlist invite's verified account signs straight in and opens /app, with no confirmation email (B-3103)", async () => {
+    const calls = apiCalls();
+    const device = await open(
+      calls.record({
+        ...usable,
+        "accessCode.signUp": () => ({ email: "rose.example@example.com", verified: true }),
+        "/api/auth/sign-in/email": () => ({ user: { email: "rose.example@example.com" } }),
+      }),
+    );
+    await fillAccount();
+    await userEvent.fill(field("Their name"), "Rose Example");
+    await userEvent.click(legalBox());
+    await userEvent.click(page.getByRole("button", { name: "Create care group" }));
+    await expect.poll(device.location).toBe("/app");
+    expect(calls.of("/api/auth/sign-in/email")).toEqual([
+      { email: "rose.example@example.com", password: "a long fictional passphrase" },
+    ]);
+    expect(calls.of("/api/auth/send-verification-email")).toEqual([]);
+  });
+
+  test("a verified account whose sign-in is refused goes to the sign-in page", async () => {
+    const calls = apiCalls();
+    const device = await open(
+      calls.record({
+        ...usable,
+        "accessCode.signUp": () => ({ email: "rose.example@example.com", verified: true }),
+        "/api/auth/sign-in/email": () => Response.json({ code: "UNAUTHORIZED" }, { status: 401 }),
+      }),
+      undefined,
+      [{ path: "/sign-in", module: { default: () => <h1>Sign in</h1> } }],
+    );
+    await fillAccount();
+    await userEvent.fill(field("Their name"), "Rose Example");
+    await userEvent.click(legalBox());
+    await userEvent.click(page.getByRole("button", { name: "Create care group" }));
+    await expect.poll(device.location).toBe("/sign-in");
+    expect(calls.of("/api/auth/send-verification-email")).toEqual([]);
+  });
+
   test("refused, the form stays: without the box, passwords that differ, then a code used up meanwhile", async () => {
     const calls = apiCalls();
-    let signUp: () => unknown = () => ({ email: "x@example.com" });
+    let signUp: () => unknown = () => ({ email: "x@example.com", verified: false });
     const device = await open(calls.record({ ...usable, "accessCode.signUp": () => signUp() }));
     const create = () => userEvent.click(page.getByRole("button", { name: "Create care group" }));
 
@@ -284,7 +323,7 @@ describe("Create care group on a stale tab, someone signed in since the page was
     const world = { session: () => null as unknown, preview: usable["accessCode.preview"] as () => unknown };
     const device = await open(
       calls.record({
-        "accessCode.signUp": () => ({ email: "rose.example@example.com" }),
+        "accessCode.signUp": () => ({ email: "rose.example@example.com", verified: false }),
         "/api/auth/send-verification-email": () => ({ status: true }),
         "accessCode.preview": () => world.preview(),
         "/api/auth/get-session": () => world.session(),

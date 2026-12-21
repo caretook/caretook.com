@@ -53,7 +53,7 @@ const ONLINE = {
   "invite.listLinks": () => [],
   "joinRequest.list": () => [],
   "joinRequest.mine": () => [],
-  "me.contact": () => null,
+  "me.contactNotices": () => [],
 };
 
 const open = ({
@@ -310,7 +310,7 @@ describe("Members", () => {
         const role = select
           ? `${select.selectedOptions[0]?.textContent?.trim()}*`
           : li.querySelector("[data-role]")?.textContent?.trim();
-        const button = li.querySelector("button")?.textContent?.trim();
+        const button = li.querySelector("button:not([data-edit-details])")?.textContent?.trim();
         return `${li.querySelector("p")?.textContent?.trim()}:${role}${button ? `:${button}` : ""}`;
       })
       .join(",");
@@ -380,10 +380,13 @@ describe("Members", () => {
       ),
     ).toEqual([
       "Role for Alex Moreno",
+      "Edit your details in this group",
       "Leave this care group",
       "Role for Sam Okafor",
+      "Edit Sam Okafor's details",
       "Remove Sam Okafor",
       "Role for Rita Okafor",
+      "Edit Rita Okafor's details",
       "Remove Rita Okafor",
     ]);
     // Sign-in emails never show (only shared contact details do).
@@ -553,7 +556,7 @@ describe("Members", () => {
     await ready();
     expect(listed()).toBe("Sam Okafor:Caretaker,Alex Moreno (you):Viewer:Leave,Rita Okafor:Viewer");
     const live = [...document.querySelectorAll("main input, main select, main button")].filter(
-      (el) => !el.closest("dialog:not([open])") && !el.closest("[data-sharing-form], [data-sharing-toggle]"),
+      (el) => !el.closest("dialog:not([open])") && !el.closest("[data-edit-details]"),
     );
     expect(live.map((el) => el.textContent?.trim())).toEqual(["Leave"]);
 
