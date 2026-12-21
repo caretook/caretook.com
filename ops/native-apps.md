@@ -90,7 +90,7 @@ Each key is shown or downloaded once: keep it in the password manager, never in 
 3. **The store records:**
    - App Store Connect → Apps → + New App: iOS, name **Caretook**, language English (U.S.), bundle id `com.caretook.app`, SKU `caretook-ios`, full access.
    - Play Console → Create app: **Caretook**, English (United States), App, Free; accept the declarations. Nothing more until the first upload (part 5).
-4. **The push secrets on staging** (the Vercel staging project, marked sensitive, and the GitHub `staging` environment), all of a group or none:
+4. **The push secrets on staging** (the Vercel staging project only, marked sensitive: no workflow reads them), all of a group or none:
 
 | Variable              | Value                                                                   |
 | --------------------- | ----------------------------------------------------------------------- |
