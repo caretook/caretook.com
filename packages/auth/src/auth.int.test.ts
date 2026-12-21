@@ -28,6 +28,7 @@ import {
 import { setBackgroundRunner, sharedMemorySender } from "@caretook/notifications";
 import { createGroup, createUser, ok, system } from "../../data/test/fixtures";
 import { createAuth, createAuthLimits, getAuth, getAuthUser, signUpWithTicket } from ".";
+import { recordSignIn } from "./lastSignIn";
 
 // Each test makes its own user and group, so tests never depend on each other.
 
@@ -174,6 +175,18 @@ describe("signing in", () => {
 
     await getAuth().api.signOut({ headers });
     expect(await account()).toEqual(signedIn);
+  });
+
+  it("keeps the later sign-in when an earlier one is recorded last", async () => {
+    const login = await createLogin();
+    const later = new Date("2042-05-10T12:00:00.000Z");
+    await recordSignIn(login.user.id, later);
+    await recordSignIn(login.user.id, new Date("2042-05-10T11:59:59.000Z"));
+    const [row] = await getDb()
+      .select({ lastSignInAt: userSchema.lastSignInAt })
+      .from(userSchema)
+      .where(eq(userSchema.id, login.user.id));
+    expect(new Date(row?.lastSignInAt ?? 0).getTime()).toBe(later.getTime());
   });
 });
 

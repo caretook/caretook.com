@@ -13,7 +13,11 @@ export const recordSignIn = async (userId: string, at: Date): Promise<void> => {
   try {
     await getDb()
       .update(userSchema)
-      .set({ lastSignInAt: at.toISOString(), updatedAt: sql`${userSchema.updatedAt}` })
+      // Two sign-ins at once keep the later, whichever writes last.
+      .set({
+        lastSignInAt: sql`greatest(${userSchema.lastSignInAt}, ${at.toISOString()}::timestamptz)`,
+        updatedAt: sql`${userSchema.updatedAt}`,
+      })
       .where(eq(userSchema.id, userId));
   } catch (error) {
     logError("auth: last sign-in not recorded", error, { actorId: userId });

@@ -9,7 +9,8 @@ import { textOf } from "~/lib/i18n/text";
 import { useText } from "~/lib/i18n/useText";
 import { AuthCard } from "../AuthCard";
 
-// Shared by web + native: client-only. Where the sign-in email's link (and the
+// Web only (emailed links open the site, and the CSP's `form-action 'self'`
+// would refuse the native app's form to another origin): client-only. Where the sign-in email's link (and the
 // demo's back link) lands (B-3109): a button, and only its tap goes on to
 // Better Auth's `/magic-link/verify`, which uses the one-time token, signs in
 // and redirects (to `next`, sign-in's code step with two-factor on, or back to
@@ -27,8 +28,8 @@ export function clientLoader({ request }: Route.ClientLoaderArgs) {
   return { token: params.get("token") ?? "", next: safeRedirect(params.get("next")) };
 }
 
-/** Better Auth's endpoint: same-origin on the web; the native app's points at the web server. */
-const VERIFY = `${import.meta.env.VITE_API_ORIGIN || ""}/api/auth/magic-link/verify`;
+/** Better Auth's endpoint, on this origin. */
+const VERIFY = "/api/auth/magic-link/verify";
 
 export default function SignInLink({ loaderData }: Route.ComponentProps) {
   const { token, next } = loaderData;
