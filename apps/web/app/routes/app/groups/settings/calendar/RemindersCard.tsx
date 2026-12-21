@@ -7,6 +7,7 @@ import { CheckField, ToggleField } from "~/components/ui";
 import { FIELD_LABEL } from "~/components/ui/styles";
 import { CalendarSaveLine } from "./CalendarSaveLine";
 import { leadChoices, leadsCapNote, withLead } from "~/lib/calendars/reminderChoices";
+import { useReminderPush } from "~/lib/calendars/useReminderPush";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { useCalendarSave } from "./useCalendarSave";
@@ -16,6 +17,9 @@ import { useCalendarSave } from "./useCalendarSave";
  * (the preset is the evening before and 1 h before), with a note that
  * todos reach their assignee. The member's own, viewers included; saved as
  * soon as it's changed, and kept on this device offline (useCalendarSave).
+ * While they're on, a switch also pushes events' reminders to the device in
+ * hand (useReminderPush): the device's, so it covers every group, and shown
+ * only where the device can.
  */
 export function RemindersCard({ groupId, userId, settings }: CalendarCardProps) {
   const t = useText(connections);
@@ -23,6 +27,7 @@ export function RemindersCard({ groupId, userId, settings }: CalendarCardProps) 
   const { status, save } = useCalendarSave(userId, groupId);
   const capId = useId();
   const leads = settings?.reminderLeads ?? [];
+  const push = useReminderPush();
 
   return (
     <SettingsCard id="reminders" title={t("calendar.reminders.title")}>
@@ -39,6 +44,19 @@ export function RemindersCard({ groupId, userId, settings }: CalendarCardProps) 
             data-reminders-on=""
             onChange={(event) => save({ remindersOn: event.target.checked })}
           />
+          {settings.remindersOn && push.state !== "hidden" && push.state !== "checking" && (
+            <ToggleField
+              label={t("calendar.reminders.push.on")}
+              checked={push.state === "on"}
+              disabled={push.busy || push.state === "blocked"}
+              help={t(
+                push.state === "blocked" ? "calendar.reminders.push.blocked" : "calendar.reminders.push.note",
+              )}
+              error={push.problem ? t(`calendar.reminders.push.${push.problem}`) : undefined}
+              data-reminders-push=""
+              onChange={(event) => (event.target.checked ? push.turnOn() : push.turnOff())}
+            />
+          )}
           {settings.remindersOn && (
             <fieldset className="flex flex-col gap-2" aria-describedby={capId} data-reminder-leads="">
               <legend className={FIELD_LABEL}>{t("calendar.reminders.when")}</legend>

@@ -18,7 +18,7 @@ import {
   networkOrOffline,
   precache,
 } from "./serviceWorkerCaches";
-import { adminPathOf, pushNotice, type PushOptions, windowToReuse } from "./serviceWorkerPush";
+import { isAdminPath, pushNotice, pushPathOf, type PushOptions, windowToReuse } from "./serviceWorkerPush";
 import { isLanguageMessage, routeRequest, SHELL_PATH, SKIP_WAITING } from "./serviceWorkerRoutes";
 
 declare const __PRECACHE__: string[];
@@ -82,7 +82,13 @@ worker.addEventListener("push", (event) => {
 
 worker.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  event.waitUntil(openAdmin(adminPathOf(event.notification.data)));
+  const path = pushPathOf(event.notification.data);
+  // A reminder's page in a new window: an open /app one may hold a half-written note.
+  event.waitUntil(
+    isAdminPath(new URL(path, worker.location.origin).pathname)
+      ? openAdmin(path)
+      : worker.clients.openWindow(path),
+  );
 });
 
 async function openAdmin(path: string) {

@@ -3,7 +3,7 @@ import type { GroupRole } from "../../../../../test/fixtures";
 import type { CalendarChange, CalendarSettings } from "~/lib/calendars/calendarSettings";
 
 import { DETAILS_CONSENT_VERSION } from "@caretook/data/schema";
-import { beforeEach, describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { forgetCalendarSettings, withChange } from "~/lib/calendars/calendarSettings";
 import { connections } from "@caretook/data/i18n";
@@ -142,6 +142,70 @@ describe("the Reminders card", () => {
     await open({});
     await found(() => card()?.querySelector("[data-reminders-unknown]"));
     await expect.poll(() => card()?.querySelector("[data-reminders-on]")).toBeNull();
+  });
+});
+
+// The push switch on the device in hand: here a browser, whose subscription
+// and permission are stand-ins (the address is made up). Sending is the
+// server's, in the integration tests.
+describe("the Reminders card's push switch", () => {
+  const pushSwitch = () => page.getByRole("switch", { name: "Also notify me on this device" });
+  const ENDPOINT = "https://fcm.googleapis.com/fcm/send/fictional-device";
+  const KEYS = { p256dh: "B".repeat(87), auth: "B".repeat(22) };
+
+  /** The browser's permission, and a subscription it already holds. */
+  const browser = (permission: NotificationPermission) => {
+    vi.spyOn(Notification, "permission", "get").mockReturnValue(permission);
+    vi.spyOn(navigator.serviceWorker, "getRegistration").mockResolvedValue({
+      pushManager: {
+        getSubscription: () => Promise.resolve({ toJSON: () => ({ endpoint: ENDPOINT, keys: KEYS }) }),
+      },
+    } as unknown as ServiceWorkerRegistration);
+  };
+  const pushServer = (on: boolean) => {
+    const server = calendarServer("caretaker", { remindersOn: true });
+    const device = { on };
+    const api = {
+      ...server.api,
+      ...server.calls.record({
+        "push.device.setup": () => ({ publicKey: "fictional-public-key" }),
+        "push.device.status": () => ({ on: device.on }),
+        "push.device.turnOn": () => ((device.on = true), { on: true }),
+        "push.device.turnOff": () => ((device.on = false), { on: false }),
+      }),
+    };
+    return { server, api };
+  };
+  afterEach(() => vi.restoreAllMocks());
+
+  test("is hidden where this device can't be notified", async () => {
+    const server = calendarServer("caretaker", { remindersOn: true });
+    await open({ api: server.api });
+    await expect.element(onSwitch()).toBeChecked();
+    expect(document.querySelector("main [data-reminders-push]")).toBeNull();
+  });
+
+  test("turns reminders on for this browser with its subscription, and off again", async () => {
+    browser("granted");
+    const { server, api } = pushServer(false);
+    await open({ api });
+    await expect.element(pushSwitch()).not.toBeChecked();
+    await userEvent.click(pushSwitch());
+    await expect.element(pushSwitch()).toBeChecked();
+    expect(server.calls.of("push.device.turnOn")).toEqual([{ kind: "web", endpoint: ENDPOINT, keys: KEYS }]);
+    await userEvent.click(pushSwitch());
+    await expect.element(pushSwitch()).not.toBeChecked();
+    expect(server.calls.of("push.device.turnOff")).toEqual([{ kind: "web", endpoint: ENDPOINT }]);
+  });
+
+  test("says so, and can't be turned on, when the browser refused notifications", async () => {
+    browser("denied");
+    const { api } = pushServer(false);
+    await open({ api });
+    await expect.element(pushSwitch()).toBeDisabled();
+    await expect
+      .element(page.getByText("Notifications are off for Caretook in this device's settings."))
+      .toBeVisible();
   });
 });
 

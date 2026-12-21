@@ -4,8 +4,12 @@
 // passkey handback's return (./passkeyHandback.ts). Everything else stays in
 // the browser.
 
-/** The app's bundle id and Android package, which is its URL scheme too. */
-export { APP_BUNDLE_ID as APP_ID } from "@caretook/data/push";
+/**
+ * The app's bundle id and Android package, which is its URL scheme too. The
+ * server's copy is `APP_BUNDLE_ID` (the APNs topic); a test holds them equal.
+ * capacitor.config.ts names it for the CLI.
+ */
+export const APP_ID = "com.caretook.app";
 
 /**
  * The paths the app opens, the one list: exact paths, and `/*` for everything

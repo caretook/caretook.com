@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-import { APP_LINK_PATHS, appLinkTarget } from "./appLinks";
+import { APP_BUNDLE_ID } from "@caretook/data/push";
+import { APP_ID, APP_LINK_PATHS, appLinkTarget } from "./appLinks";
 
 describe("appLinkTarget", () => {
   it("opens the app's screens, an invite and an access code in the app, keeping query and hash", () => {
@@ -39,4 +40,8 @@ describe("the Android manifest's App Links filter", () => {
     );
     expect(named.sort()).toEqual([...APP_LINK_PATHS].sort());
   });
+});
+
+it("names the app as the server's push sender does (its APNs topic)", () => {
+  expect(APP_ID).toBe(APP_BUNDLE_ID);
 });
