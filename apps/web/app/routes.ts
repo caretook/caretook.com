@@ -73,6 +73,8 @@ const appRoutes = [
   route("join", "routes/account/join/code/route.tsx"),
   // Caretook's terms, before anything else, for an account made through an app that owes them.
   route("agree", "routes/account/agree/route.tsx"),
+  // The passkey offer after a sign-in without one (B-3117).
+  route("passkey-offer", "routes/account/passkey-offer/route.tsx"),
 ];
 
 // Web-only: marketing, auth callbacks, anything needing server loaders.

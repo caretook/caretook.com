@@ -1,5 +1,6 @@
 import type { Route } from "./+types/route";
 
+import { isStaff } from "@caretook/data/schema";
 import { accountSettings, consents, settings } from "@caretook/data/i18n";
 import { ExternalLink, LogOut } from "lucide-react";
 import { StorageUsage } from "~/components/documents/StorageUsage";
@@ -15,10 +16,11 @@ import { DeleteAccountCard } from "./DeleteAccountCard";
 import { EmailCard } from "./EmailCard";
 import { ExportCard } from "~/components/export";
 import { NameCard } from "./NameCard";
+import { PasskeysCard } from "./PasskeysCard";
 import { PasswordCard } from "./PasswordCard";
 import { TwoFactorCard } from "./TwoFactorCard";
 
-// `/app/settings/account`: your avatar and name, the download of your data, your password, two-factor sign-in, your email
+// `/app/settings/account`: your avatar and name, the download of your data, your password, two-factor sign-in, your passkeys, your email
 // and changing it, Sign out (`useSignOut`, the account menu's own: it asks first when changes wait), the legal pages, and deleting the account.
 // Shared by web + native.
 
@@ -31,11 +33,12 @@ export function clientLoader({ context }: Route.ClientLoaderArgs) {
     name: user.name,
     email: user.email,
     twoFactorEnabled: user.twoFactorEnabled === true,
+    staff: isStaff([user.role ?? ""]),
   };
 }
 
 export default function AccountSettings({ loaderData }: Route.ComponentProps) {
-  const { userId, name, email, twoFactorEnabled } = loaderData;
+  const { userId, name, email, twoFactorEnabled, staff } = loaderData;
   const t = useText(accountSettings);
   const ts = useText(settings);
   const tc = useText(consents);
@@ -49,6 +52,7 @@ export default function AccountSettings({ loaderData }: Route.ComponentProps) {
       <StorageUsage scope="person" />
       <PasswordCard userId={userId} />
       <TwoFactorCard userId={userId} enabled={twoFactorEnabled} />
+      <PasskeysCard userId={userId} staff={staff} />
       <EmailCard userId={userId} email={email} />
       <SettingsCard id="sign-out">
         <Button icon={LogOut} onClick={signOut.start}>

@@ -299,6 +299,7 @@ const DOMAIN_EXPORTS = [
   "sortConditions",
   "spamVerdict",
   "staffDeviceZSchema",
+  "staffPasskeyNeed",
   "staffPushDue",
   "staffPushKinds",
   "staffPushMessage",

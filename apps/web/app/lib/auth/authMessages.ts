@@ -99,6 +99,15 @@ export const authMessages = {
   get failed() {
     return said("failed");
   },
+  get passkeyCancelled() {
+    return said("passkeyCancelled");
+  },
+  get passkeyUnsupported() {
+    return said("passkeyUnsupported");
+  },
+  get passkeyFailed() {
+    return said("passkeyFailed");
+  },
 };
 
 /**
@@ -138,6 +147,25 @@ export const unreached = (e: unknown) => {
     statusText: "",
   };
   return { data: null, error };
+};
+
+/**
+ * What a passkey ceremony's failure says. The browser's own (no status, or
+ * the plugin client's 400 for a cancel, an abort or no matching passkey)
+ * says none was used; the server's (a passkey it no longer has, one that
+ * didn't verify, a disabled account) says it didn't work, the same for each.
+ * Offline and rate limits keep their own.
+ */
+export const passkeyFailureKey = (error: AuthError): PlainAuthMessage | null => {
+  if (!error) return null;
+  if (error.code === "AUTH_CANCELLED" || error.code?.startsWith("ERROR_")) return "passkeyCancelled";
+  return requestFailureKey(error) ?? "passkeyFailed";
+};
+
+/** The signed-in user's id in a passkey sign-in's answer, or null. */
+export const passkeyUserId = (data: unknown) => {
+  const user = (data as { user?: { id?: unknown } } | null | undefined)?.user;
+  return typeof user?.id === "string" ? user.id : null;
 };
 
 /** Better Auth's answer to a password sign-in for an unverified account. */

@@ -102,7 +102,14 @@ export function AuthCard({
 }
 
 /** An email field (the same on every account form). */
-export function EmailField({ defaultValue }: { defaultValue?: string }) {
+export function EmailField({
+  defaultValue,
+  autoComplete = "email",
+}: {
+  defaultValue?: string;
+  /** `username webauthn` where the box also offers this device's passkeys (sign-in). */
+  autoComplete?: string;
+}) {
   const t = useText(auth);
   return (
     <Field kind="input" label={t("signIn.email")} required>
@@ -111,7 +118,7 @@ export function EmailField({ defaultValue }: { defaultValue?: string }) {
           {...control}
           type="email"
           name="email"
-          autoComplete="email"
+          autoComplete={autoComplete}
           defaultValue={defaultValue}
           required
         />

@@ -3,6 +3,7 @@ import type { CreateSignInCode } from "./emails";
 import type { AuthLimits } from "./limits";
 import type { LiveUser } from "./namedUser";
 
+import { passkey } from "@better-auth/passkey";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { APIError, createAuthMiddleware } from "better-auth/api";
@@ -13,6 +14,7 @@ import {
   JWKS_GRACE_SECONDS,
   jwksSchema,
   newError,
+  passkeySchema,
   rateLimitSchema,
   sessionSchema,
   SYSTEM_USER,
@@ -46,6 +48,7 @@ import { allowedOrigins, clientIpHeader, clientIpKey, clientIpOf } from "./host"
 import { addressKey, AUTH_LIMITS, CONNECTOR_IP_LIMIT, createAuthLimits, sessionKey } from "./limits";
 import { readsLiveSession } from "./liveSession";
 import { refuseOtherUser } from "./namedUser";
+import { passkeyNotice, passkeySessionFlag, refuseRegistrationSession } from "./passkeys";
 import { disconnectAssistants, endAssistantsAfter } from "./sessionsEnded";
 import { owesCaretookTerms } from "./terms";
 import { twoFactorGate } from "./twoFactorGate";
@@ -107,6 +110,10 @@ const UNUSED_USER_PATHS = ["/update-user"];
 // The two-factor plugin's email second factor: the authenticator app (or a
 // backup code) is the only second factor, so an inbox alone never signs in.
 const UNUSED_TWO_FACTOR_PATHS = ["/two-factor/send-otp", "/two-factor/verify-otp"];
+
+// The passkey plugin's rename: Account settings lists a passkey by its
+// authenticator's name and the date it was added, and never renames one.
+const UNUSED_PASSKEY_PATHS = ["/passkey/update-passkey"];
 
 /**
  * Our per-address limits on the sign-in email and code sign-in (limits.ts).
@@ -214,7 +221,8 @@ const refuseTrustedDevice = (path: string, body: unknown) =>
  * known from a breach is refused (breachedPassword.ts). A password
  * change ends the other sessions, and a second factor never trusts the device
  * (above). An address change's link whose new address was taken meanwhile is
- * an expired one (emailChange.ts). An assistant's registration drops the
+ * an expired one (emailChange.ts). Adding a passkey never makes a session
+ * (passkeys.ts). An assistant's registration drops the
  * identity scopes it asked for (connectors.ts). Sign-in counts toward our limits
  * and refuses a disabled account (above).
  */
@@ -228,11 +236,13 @@ const beforeHooks = (limits: AuthLimits, liveUser: LiveUser, breachCheck: Breach
     if (changePassword) return { context: { body: changePassword } };
     const verify = refuseTrustedDevice(ctx.path, ctx.body);
     if (verify) return { context: { body: verify } };
+    const registration = refuseRegistrationSession(ctx.path, ctx.body);
+    if (registration) return { context: { body: registration } };
     const expired = await refuseTakenAddress(ctx);
     if (expired) return { context: { query: expired } };
     await limitRegistration(limits, ctx.path, ctx.headers);
-    const registration = connectorRegistrationBody(ctx.path, ctx.body);
-    if (registration) return { context: { body: registration } };
+    const connectorRegistration = connectorRegistrationBody(ctx.path, ctx.body);
+    if (connectorRegistration) return { context: { body: connectorRegistration } };
     const answer = await limitSignIn(limits, ctx.path, ctx.body);
     if (answer) return ctx.json(answer);
     await refuseDisabledSignIn(ctx.path, ctx.body, (password) => ctx.context.password.hash(password));
@@ -240,8 +250,8 @@ const beforeHooks = (limits: AuthLimits, liveUser: LiveUser, breachCheck: Breach
 
 /**
  * After every endpoint: ending other or all sessions ends the account's
- * assistants too (sessionsEnded.ts), turning two-factor on or off emails the
- * account (twoFactorNotice.ts), and a session made by a way in the
+ * assistants too (sessionsEnded.ts), turning two-factor on or off and adding
+ * or removing a passkey email the account (twoFactorNotice.ts, passkeys.ts), and a session made by a way in the
  * two-factor plugin doesn't gate becomes a two-factor challenge
  * (twoFactorGate.ts). Before the plugins' after hooks, so the bearer plugin
  * never sees a gated session's cookie.
@@ -249,6 +259,7 @@ const beforeHooks = (limits: AuthLimits, liveUser: LiveUser, breachCheck: Breach
 const afterHooks = createAuthMiddleware(async (ctx) => {
   await endAssistantsAfter(ctx);
   twoFactorNotice(ctx);
+  passkeyNotice(ctx);
   return twoFactorGate(ctx);
 });
 
@@ -308,6 +319,7 @@ export const createAuth = ({
         jwks: jwksSchema,
         rateLimit: rateLimitSchema,
         twoFactor: twoFactorSchema,
+        passkey: passkeySchema,
         ...connectorAuthSchema,
       },
     }),
@@ -331,16 +343,19 @@ export const createAuth = ({
       ...UNUSED_OTP_PATHS,
       ...UNUSED_USER_PATHS,
       ...UNUSED_TWO_FACTOR_PATHS,
+      ...UNUSED_PASSKEY_PATHS,
       ...CONNECTOR_DISABLED_PATHS,
     ],
     hooks: { before: beforeHooks(limits, (headers) => liveUser(headers), breachCheck), after: afterHooks },
     // A disabled account never gets a session, by any path (password, link,
-    // code, verification's auto sign-in): the answer is a wrong password's.
+    // code, verification's auto sign-in, a passkey): the answer is a wrong
+    // password's. A passkey sign-in's session says so (passkeys.ts).
     databaseHooks: {
       session: {
         create: {
-          before: async (session) => {
+          before: async (session, ctx) => {
             if (await isDisabledUser(session.userId)) throw wrongPassword();
+            return passkeySessionFlag(session, ctx);
           },
           // On the demo, the first session makes the person's copies (demoFirstSignIn.ts).
           after: (session) => firstDemoSignIn(session.userId),
@@ -360,7 +375,15 @@ export const createAuth = ({
     // (B-339), so a session revoked elsewhere is refused on the next /rpc
     // call. Staff procedures, /token (above) and the app's own session check
     // also bypass the cache. See docs/domain/auth.md.
-    session: { freshAge: 0, cookieCache: { enabled: true, maxAge: 180 } },
+    // The passkey plugin's registration needs a fresh session too: every live one is.
+    session: {
+      freshAge: 0,
+      cookieCache: { enabled: true, maxAge: 180 },
+      additionalFields: {
+        // Set only by the session hook above, never from a request.
+        signedInWithPasskey: { type: "boolean", input: false, required: false, defaultValue: false },
+      },
+    },
     // Accounts come only from invitations, never from
     // public sign-up. An unverified account can't sign in with a password:
     // it gets a fresh verification email and EMAIL_NOT_VERIFIED instead.
@@ -422,6 +445,18 @@ export const createAuth = ({
       // accepted, never the raw one stored in the session table (B-330): a
       // copy of that table is no account takeover without the secret.
       bearer({ requireSignature: true }),
+      // Passkeys (WebAuthn), added in Account settings, for signing in from
+      // the email box. The relying party id and origin come from `baseURL`.
+      // Discoverable (the email box's autofill finds them) and verified
+      // (Face ID, Touch ID or the device's PIN), which makes a passkey
+      // sign-in two-factor: its session is never gated (twoFactorGate.ts).
+      // Better Auth's own per-IP limit covers its paths; ours, per address,
+      // don't (a passkey sign-in sends none). A disabled account is refused
+      // by the session hook above.
+      passkey({
+        rpName: "Caretook",
+        authenticatorSelection: { residentKey: "required", userVerification: "required" },
+      }),
       // "Send email": one email with the link and a code
       // (B-96), existing accounts only.
       magicLink({
