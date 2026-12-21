@@ -463,10 +463,16 @@ describe("passkey sign-in", () => {
 
   /**
    * The device: `picked` answers the button's (modal) ceremony; `autofill`, the
-   * email box's (conditional) one, which otherwise never settles, as when
-   * nobody picks a passkey there.
+   * email box's (conditional) one (at once, or when its promise settles), which
+   * otherwise never settles, as when nobody picks a passkey there.
    */
-  const device = ({ picked, autofill }: { picked?: () => Promise<unknown>; autofill?: boolean }) => {
+  const device = ({
+    picked,
+    autofill,
+  }: {
+    picked?: () => Promise<unknown>;
+    autofill?: boolean | (() => Promise<unknown>);
+  }) => {
     PublicKeyCredential.isConditionalMediationAvailable = () => Promise.resolve(true);
     // A device that could make a passkey: a passkey sign-in still never passes the offer.
     PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable = () => Promise.resolve(true);
@@ -474,9 +480,11 @@ describe("passkey sign-in", () => {
       configurable: true,
       value: (options: CredentialRequestOptions) =>
         options.mediation === "conditional"
-          ? autofill
-            ? Promise.resolve(assertion())
-            : new Promise(() => undefined)
+          ? typeof autofill === "function"
+            ? autofill()
+            : autofill
+              ? Promise.resolve(assertion())
+              : new Promise(() => undefined)
           : (picked?.() ?? Promise.reject(new DOMException("cancelled", "NotAllowedError"))),
     });
   };
@@ -527,6 +535,67 @@ describe("passkey sign-in", () => {
     server();
     await open(accountUrls.signIn("password", TO));
     await expect.element(getByCss("[data-landed]")).toHaveTextContent(TO);
+  });
+
+  // The autofill's passkey picked and its sign-in on the way, a press of the
+  // button signs in once, not twice (B-3137): it never asks for a passkey again.
+  test("the button pressed while the autofill's passkey signs in joins that sign-in", async () => {
+    let asked = 0;
+    device({
+      autofill: true,
+      picked: () => {
+        asked++;
+        return Promise.resolve(assertion());
+      },
+    });
+    server();
+    const answer = window.fetch.bind(window);
+    // The autofill's verify, held until the button has been pressed.
+    let verifies = 0;
+    let release = () => undefined as void;
+    const held = new Promise<void>((r) => (release = r));
+    window.fetch = async (input, init) => {
+      if (new URL(new Request(input, init).url).pathname === "/api/auth/passkey/verify-authentication") {
+        verifies++;
+        await held;
+      }
+      return answer(input, init);
+    };
+    await open(accountUrls.signIn("password", TO));
+    await expect.poll(() => verifies).toBe(1);
+    await userEvent.click(page.getByRole("button", { name: "Sign in with a passkey" }));
+    release();
+    await expect.element(getByCss("[data-landed]")).toHaveTextContent(TO);
+    expect(verifies).toBe(1);
+    expect(asked).toBe(0);
+  });
+
+  // The other order: the button pressed first, the autofill's passkey picked
+  // while the button's ceremony runs (the button's call cancels the autofill's
+  // only if nothing is picked yet). Still one sign-in.
+  test("the autofill's passkey picked during the button's ceremony: one sign-in", async () => {
+    let pick = () => undefined as void;
+    const autofillPicked = new Promise<unknown>((r) => (pick = () => r(assertion())));
+    let answerButton = () => undefined as void;
+    const buttonPicked = new Promise<unknown>((r) => (answerButton = () => r(assertion())));
+    let asked = 0;
+    device({
+      autofill: () => autofillPicked,
+      picked: () => {
+        asked++;
+        return buttonPicked;
+      },
+    });
+    const paths = server();
+    const verifies = () => paths.filter((p) => p === "/api/auth/passkey/verify-authentication");
+    await open(accountUrls.signIn("password", TO));
+    await userEvent.click(page.getByRole("button", { name: "Sign in with a passkey" }));
+    await expect.poll(() => asked).toBe(1);
+    pick();
+    await expect.poll(verifies).toHaveLength(1);
+    answerButton();
+    await expect.element(getByCss("[data-landed]")).toHaveTextContent(TO);
+    expect(verifies()).toHaveLength(1);
   });
 
   // /admin sends staff signed in another way here (B-3116): signed in already,
