@@ -32,9 +32,9 @@ export const calendar = defineNamespace("calendar", {
     title: "Caretook reminder",
     today: "Event today at {{time}}",
     tomorrow: "Event tomorrow at {{time}}",
-    on: "Event {{day}} at {{time}}",
+    on: "Event on {{day}} at {{time}}",
     todayAllDay: "Event today",
     tomorrowAllDay: "Event tomorrow",
-    onAllDay: "Event {{day}}",
+    onAllDay: "Event on {{day}}",
   },
 });

@@ -4,6 +4,7 @@ import type { NotificationDefinition } from "./define";
 import type { NotificationName } from "./registry";
 import type { NotificationData } from "./render";
 import type { Sender } from "./senders";
+import type { PushServices } from "./push/send";
 
 import {
   EXPIRED_ERROR,
@@ -35,6 +36,8 @@ import { linkBuilder } from "./links";
 import { NOTIFICATIONS } from "./registry";
 import { renderNotification } from "./render";
 import { getSender } from "./senders";
+import { deliverPushRow } from "./push/outboxPush";
+import { pushServices } from "./push/send";
 
 /** A message is marked failed after this many attempts. */
 export const MAX_ATTEMPTS = 8;
@@ -444,9 +447,14 @@ export const deliverDue = async ({
   limit = BATCH_LIMIT,
   ids,
   sender,
-}: { limit?: number; ids?: readonly string[]; sender?: Sender } = {}): Promise<
-  DeliverySummary | AppError
-> => {
+  push,
+}: {
+  limit?: number;
+  ids?: readonly string[];
+  sender?: Sender;
+  /** The push services (tests); from env by default. */
+  push?: PushServices;
+} = {}): Promise<DeliverySummary | AppError> => {
   const claimed = await dbMayFail(() => claim(Math.min(limit, BATCH_LIMIT), ids), "notify:deliver");
   if (isError(claimed)) return claimed;
 
@@ -468,8 +476,9 @@ export const deliverDue = async ({
   // Suppressed addresses (a hard bounce or a complaint), checked once for the batch.
   const exempt = (name: string) => SUPPRESSION_EXEMPT.some((n) => n === name);
   const suppressed = await emailSuppressionService.suppressedAmong(
-    claimed.filter((row) => !exempt(row.name)).map((row) => row.recipient),
+    claimed.filter((row) => row.channel === "email" && !exempt(row.name)).map((row) => row.recipient),
   );
+  let services = push;
   if (isError(suppressed)) logError("mail: couldn't read the suppressions", suppressed);
 
   // An UPDATE returns rows in no set order: send the first due first.
@@ -485,6 +494,10 @@ export const deliverDue = async ({
         result = { status: "error", error: "Couldn't read the message again" };
       } else if (current.dead) {
         result = { status: "skipped", reason: EXPIRED_ERROR };
+      } else if (row.channel === "push") {
+        // A push goes to the member's devices, not an inbox: no suppression.
+        services ??= pushServices();
+        result = await deliverPushRow(current.row, services);
       } else if (exempt(row.name)) {
         result = await via.send(messageOf(current.row, config));
       } else if (isError(suppressed)) {

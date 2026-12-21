@@ -235,7 +235,7 @@ describe("reminderPushText: the lock screen says when, never what", () => {
     expect(reminderPushText(event, LA, evening).body).toBe("Event tomorrow at 9:00 AM");
     expect(reminderPushText(event, "America/New_York", morning).body).toBe("Event today at 12:00 PM");
     expect(reminderPushText(event, LA, new Date("2026-11-16T15:00:00Z")).body).toBe(
-      "Event Thu, Nov 19 at 9:00 AM",
+      "Event on Thu, Nov 19 at 9:00 AM",
     );
     const all = JSON.stringify(reminderPushText(event, LA, morning));
     for (const secret of ["Dialysis", "Riverside", "Rivera", "Edie"]) expect(all).not.toContain(secret);
