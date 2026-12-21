@@ -126,7 +126,7 @@
 
    The current section (B-1129), in the bar and the header (`navLinkClass`),
    takes the kit's `--nav-current-*` tint, and the toast the kit's
-   `--toast-fill` over `--toast-surface`, the bar's own surface (theme.css).
+   `--toast-fill` over `--toast-surface`, set here to the bar's own surface.
 
    Jot's mark (`JotIcon`, on `JotButton` in the bar and in the corner from
    `sm`): a `primary` disc (--jot-disc), a pale `primary` squiggle
@@ -151,6 +151,8 @@
   --tab-bar-surface: light-dark(var(--color-base-100), var(--color-base-300));
   --tab-bar-content: var(--color-base-content);
   --tab-bar-glass: var(--tab-bar-surface);
+  /* The toast's surface is the bar's (the kit's --toast-surface). */
+  --toast-surface: var(--tab-bar-surface);
   --jot-disc: var(--color-primary);
   --jot-squiggle: light-dark(
     color-mix(in oklab, var(--color-primary) 25%, white),

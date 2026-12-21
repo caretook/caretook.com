@@ -103,8 +103,8 @@ describe("a long menu", () => {
 
 describe("on a phone", () => {
   test("a ⋯ at the screen's right edge opens a menu inside the screen, its long item whole inside it", async () => {
-    // A provider page's ⋯ and its longest item.
-    const label = "Copy to another group";
+    // A ⋯ with a long item.
+    const label = "Move this record to another list";
     await renderInRouter(
       <div className="flex justify-end p-4">
         <Menu

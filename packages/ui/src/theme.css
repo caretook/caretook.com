@@ -172,7 +172,8 @@ fieldset:disabled :is(.input, .select, .textarea) {
 
    The toast (`ToastView`) takes a softer tint: --toast-fill is a fixed 16%
    (light) and 34% (dark) of `primary` mixed into --toast-surface (`base-100`
-   in light, `base-300` in dark, which stands out more there), opaque, since a
+   in light, `base-300` in dark, which stands out more there; an app may set
+   it to a bar's surface of its own), opaque, since a
    toast floats over content. Its text is `base-content`, stronger on it than
    the nav's ink. In dark a solid `primary` button is under 3:1 on it, so the
    toast rings each primary action (--toast-ring, the nav's ink; none in light,
