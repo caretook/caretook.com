@@ -6,8 +6,8 @@
 
 export const LEGAL_VERSIONS = {
   terms: "2026-12-17",
-  privacy: "2026-12-20",
-  healthDataPrivacy: "2026-12-20",
+  privacy: "2026-12-21",
+  healthDataPrivacy: "2026-12-21",
   wording: "2026-11-23",
 } as const;
 

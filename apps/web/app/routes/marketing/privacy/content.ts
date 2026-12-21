@@ -16,7 +16,7 @@ export const content = {
       "How Caretook collects, uses and protects your information and your family's health information, and the choices you have.",
   },
   heading: "Privacy policy",
-  lastUpdated: "2026-12-20",
+  lastUpdated: "2026-12-21",
   draft: false,
   intro: [
     "Caretook helps a family keep track of someone's care. That means you trust us with health information about a person you love. This policy explains what we collect, why, who can see it, and what you can do about it.",
@@ -75,6 +75,7 @@ export const content = {
             "The IP address and browser of each sign-in session. We keep them until the session ends or the account is deleted, and our staff can see them. We also keep an IP address for about an hour to limit abuse.",
             "Connection logs: our web host and our sync service record technical information when your device connects (such as IP address, browser type and request times), used for security and to keep the Service running. They are kept for up to 30 days.",
             "Visits to our public pages: we count how many times each page is opened each day, in each language, how many of those visits came from outside our site, and the name of the website that sent them (such as google.com, never the full address). We keep only these daily totals. They use no cookies, store nothing on your device and hold nothing that says who you are, such as an IP address. We count them ourselves, with no analytics company.",
+            "If you turn on notifications on a device, the address and keys its browser gives us, or the token Apple or Google gives our app on your phone, so we can send that device its reminders. We keep it until you turn them off there, you sign out on that device, or the device's push service tells us it no longer works.",
             "On your device, the app keeps a copy of your care groups' records so it works offline, and remembers small things such as your theme and recent searches. Signing out deletes the offline copy from that device, along with any changes not sent yet, after a warning. If your session ends another way while changes are waiting to be sent, the copy stays on the device for you for up to 30 days, and is cleared the next time the app opens after that. The words of a problem report you write without a connection, never a picture, also wait on your device until they are sent or you discard them, and the same rules apply to them.",
           ],
         },
@@ -104,7 +105,7 @@ export const content = {
       id: "sharing",
       heading: "Who can see your information",
       summary:
-        "The people in your care group, the service providers that run Caretook for us, and the calendars or AI assistants that members choose to connect. If you give through our Support page, Stripe processes the payment (see [Supporting Caretook](#supporting)). No one else, unless the law requires it. We never sell your information.",
+        "The people in your care group, the service providers that run Caretook for us, the calendars or AI assistants that members choose to connect, and the service that delivers notifications to a device where you turn them on. If you give through our Support page, Stripe processes the payment (see [Supporting Caretook](#supporting)). No one else, unless the law requires it. We never sell your information.",
       formal: [
         { subheading: "Your care group" },
         "Care records are shared with the members of the care group they belong to, according to each member's role (owner, admin, caretaker, viewer, or an easier version of the last two). Only owners, admins and caretakers see the contact details, insurance and outside emergency contacts of the person being cared for, and ID and insurance documents. Co-members can see your name, your picture and your contact details: the ones entered for that group, or else the ones on your account once you have agreed to show them to your groups; owners and admins can also see whether you confirmed your email address and when you last signed in. If you are invited by email, or ask to join through a link, the group's owners and admins can see your email address; when you ask to join, we also email it to them. Care groups are invitation-only, and an invitation is how information in a group is shared with a new person. Before someone agrees to anything, an invitation shows them the name of the person being cared for. Please see [Consent before sharing](#consent).",
@@ -114,6 +115,8 @@ export const content = {
         "While Google is connected, an event deleted in Caretook is removed there too. Deleting your account or the care group removes Caretook's whole calendar from Google; if Google can't be reached, we keep trying for up to 7 days. Disconnecting, leaving a group or being removed from it leaves the calendar in Google until you delete it there. We can't reach a calendar whose access has already ended, or take back what a calendar app has already fetched from a feed.",
         { subheading: "An AI assistant you connect" },
         "If you choose to connect your own AI assistant, the information you can see in the groups you connect it to is sent to the AI vendor you chose. See [Connecting your own AI assistant](#own-assistant).",
+        { subheading: "Notifications on your devices" },
+        "Notifications are off unless you turn them on for a device. If you do, each reminder of an event goes through the service that delivers notifications to that device: Apple's for an iPhone, Google's (Firebase Cloud Messaging) for an Android phone, or the push service of your browser's maker (such as Google, Apple or Mozilla) for a browser. A browser's message is encrypted, so its push service can't read it. On a phone, Apple or Google can read the notification, so it says only that there is an event and when (such as \"Event today at 9:00 AM\"): never the name of the person being cared for, a title, a place or a provider. These services also see the device's address and when each message is sent. They are not our service providers: they work under their own terms, not a contract with us. Notifications stop on a device when you turn them off there or sign out on it.",
         { subheading: "Service providers" },
         "We use service providers to host the Service, store and sync data, send email, and run the AI tools our staff may use. We use them only to run the Service. Each handles information under its own published terms. Our current service providers are:",
         {

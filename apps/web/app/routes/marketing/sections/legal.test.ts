@@ -258,6 +258,39 @@ describe("accessibility statement", () => {
   });
 });
 
+describe("notifications on a member's devices", () => {
+  const sharing = (page: LegalPageContent) => page.sections.find((s) => s.id === "sharing");
+  const passages = (page: LegalPageContent) =>
+    (sharing(page)?.formal ?? []).flatMap((b) => (typeof b === "string" ? [b] : "list" in b ? b.list : []));
+
+  it.each([
+    ["privacy", privacy],
+    ["health-data-privacy", healthData],
+  ] as const)(
+    "%s names Apple's, Google's and browsers' push services apart from contracted providers",
+    (_, page) => {
+      const push = passages(page).filter((t) => /notifications/.test(t) && /Apple/.test(t));
+      expect(push.length).toBeGreaterThan(0);
+      for (const text of push) {
+        expect(text).toMatch(/encrypted/);
+        expect(text).toMatch(/own terms/);
+        expect(text).not.toMatch(/written contracts|on our behalf/);
+      }
+      expect(sharing(page)?.summary).toMatch(/notifications/);
+    },
+  );
+
+  it("the privacy policy says a phone's notification holds only when, with its own subheading before the providers", () => {
+    const formal = sharing(privacy)?.formal ?? [];
+    const heading = (name: string) =>
+      formal.findIndex((b) => typeof b !== "string" && "subheading" in b && b.subheading === name);
+    expect(heading("Notifications on your devices")).toBeGreaterThan(-1);
+    expect(heading("Notifications on your devices")).toBeLessThan(heading("Service providers"));
+    const text = formal[heading("Notifications on your devices") + 1];
+    expect(text).toMatch(/never the name of the person being cared for, a title, a place or a provider/);
+  });
+});
+
 describe("inlineParts", () => {
   it("splits internal links out and leaves placeholders as text", () => {
     expect(inlineParts("Write to [privacy email] or see [the policy](/privacy#deletion).")).toEqual([

@@ -17,7 +17,7 @@ export const content = {
       "What consumer health data Caretook collects, why, who it's shared with, and how to use your rights under Washington's My Health My Data Act.",
   },
   heading: "Consumer health data privacy notice",
-  lastUpdated: "2026-12-20",
+  lastUpdated: "2026-12-21",
   draft: false,
   intro: [
     "Caretook is built to hold health information about someone you care for. Washington's My Health My Data Act, and similar laws in other states, give people specific rights over that kind of information. This notice explains how those rights work at Caretook.",
@@ -104,7 +104,7 @@ export const content = {
       id: "sharing",
       heading: "Who we share it with",
       summary:
-        "With the people in your care group, the service providers that run Caretook for us, and the calendars or AI assistants that members choose to connect. Others get it only in the few cases listed here. We never sell health data.",
+        "With the people in your care group, the service providers that run Caretook for us, the calendars or AI assistants that members choose to connect, and the service that delivers notifications to a device where a member turns them on. Others get it only in the few cases listed here. We never sell health data.",
       formal: [
         "Categories of recipients with whom we share consumer health data:",
         {
@@ -114,6 +114,7 @@ export const content = {
             "Google, or the company behind another calendar app, when a member connects that calendar.",
             "The vendor of an AI assistant, when a member connects it (see [Connecting your own AI assistant](#own-assistant)).",
             "Service providers (processors) that run the Service on our behalf, named below.",
+            "Apple, Google or a browser's maker, when a member turns on notifications for a device: each event's reminder goes through the service that delivers that device's notifications. A phone's notification says only that there is an event and when; a browser's is encrypted so its push service can't read it. These services are not our processors and work under their own terms (see our [Privacy policy](/privacy#sharing)).",
             "Google Maps, when someone taps an address to see it on a map: their device opens Google Maps with that address.",
             "Government authorities and others, if required by law, subpoena or court order, or when we believe in good faith that it is necessary to protect someone's safety.",
             "Another company, if Caretook is involved in a merger, acquisition or sale of assets, as described in our [Privacy policy](/privacy#sharing).",

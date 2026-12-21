@@ -27,7 +27,9 @@ Gradle runs on `JAVA_HOME` (Android Studio's bundled one: `export JAVA_HOME="/Ap
 - `--server staging`: the API is `https://staging.caretook.com`, `APP_ENV=staging` (test tracks; testers use fictional groups only).
 - `--server production`: `https://caretook.com`, `APP_ENV=production`, so unfinished features stay hidden (store builds).
 
-Then open the project: `pnpm --filter @caretook/web exec cap open ios` (Xcode) or `cap open android` (Android Studio), pick a simulator or the phone, and run.
+Staging and production also need that instance's PowerSync URL, which isn't in the repo: `VITE_POWERSYNC_URL=https://….powersync.journeyapps.com pnpm native:ios --server staging`. Copy it from the PowerSync dashboard (the instance's URL) or from the Vercel project's environment variables (`VITE_POWERSYNC_URL`, plain). The build refuses without it.
+
+**Build before you open the project**, every time you start in a checkout (a fresh one, or after a pull): the build writes what Xcode and Gradle read (the SPA, `cap sync`'s package list). Opened first, Xcode says "Missing package product 'CapApp-SPM'" and Android Studio misses the plugins; build, then reopen. Then open it: `pnpm --filter @caretook/web exec cap open ios` (Xcode) or `cap open android` (Android Studio), pick a simulator or the phone, and run.
 
 ### Android from the command line
 
