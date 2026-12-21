@@ -493,5 +493,11 @@ export const CALL_LIMITS: Record<string, CallEntry> = {
   "/api/webhooks/resend": { kind: "webhook", limits: ["secret.webhook"] },
   // The staff pages' loaders call the admin procedures in process.
   "/admin/*": { kind: "staff", limits: ["user.default"] },
+  // The sign-in email's link page (B-3109); its Continue goes to /api/auth/magic-link/verify, listed above.
+  "/sign-in-link": {
+    kind: "public",
+    limits: [],
+    unlimited: "a client-only page: no server loader or action; its form goes to magic-link/verify",
+  },
   "/dev/*": { kind: "public", limits: [], unlimited: "a 404 in production" },
 };
