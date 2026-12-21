@@ -29,6 +29,24 @@ Gradle runs on `JAVA_HOME` (Android Studio's bundled one: `export JAVA_HOME="/Ap
 
 Then open the project: `pnpm --filter @caretook/web exec cap open ios` (Xcode) or `cap open android` (Android Studio), pick a simulator or the phone, and run.
 
+### Android from the command line
+
+Against a dev server started with `NATIVE_APP_ORIGINS=1 pnpm dev` (a worktree's own port: `--port` names it):
+
+```sh
+node scripts/build/native.mjs android --server dev --port <port>
+cd apps/web/android
+JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home" ANDROID_HOME=~/Library/Android/sdk ./gradlew assembleDebug
+~/Library/Android/sdk/emulator/emulator -avd <avd> -no-window -no-audio &   # or start it from Device Manager
+~/Library/Android/sdk/platform-tools/adb install -r -g app/build/outputs/apk/debug/app-debug.apk
+```
+
+- **`-g` matters:** Android 17 (API 37) blocks an app from private addresses (the emulator's `10.0.2.2`) unless it holds `ACCESS_LOCAL_NETWORK`. The debug manifest (`app/src/debug/AndroidManifest.xml`) declares it with the cleartext config for `10.0.2.2`; `-g` grants it at install. Release builds have neither.
+- **Mixed content:** the app's page is `https://localhost` and the dev server is plain http, so `--server dev` sets `android.allowMixedContent` (only then).
+- **Inspecting the WebView:** debug builds expose it to `chrome://inspect`, or by hand: `adb forward tcp:9333 localabstract:webview_devtools_remote_$(adb shell pidof com.caretook.app)`, then `http://localhost:9333/json` lists the page's DevTools socket.
+- **Offline:** `adb shell svc wifi disable` and `svc data disable` (then `enable`).
+- **Backup:** `adb shell bmgr backupnow com.caretook.app` answers "Backup is not allowed" (the device copy isn't encrypted yet, B-145).
+
 ## Sign-in in the app
 
 Email code, link and password work as on the web, against whichever server the build names. A passkey opens the system browser on that server and comes back to the app; it works on a simulator against the dev server (its passkeys are `localhost`'s). Universal links and App Links need a deployed site (hand-off b). How it works: [native](../docs/domain/native.md).
