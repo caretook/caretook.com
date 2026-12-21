@@ -312,24 +312,40 @@ test("submitsOnEnter: Enter submits its form with the list open, unless a choice
   await expect.poll(() => sent).toEqual(["Aunt Bea"]);
 });
 
-test("submitsOnEnter: while the form's Save is disabled (busy, offline), Enter sends nothing", async () => {
-  const sent = vi.fn();
-  await renderInRouter(
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        sent();
-      }}
-    >
-      <Person submitsOnEnter control={{ id: "who", name: "who" }} />
-      <button type="submit" disabled>
-        Save
-      </button>
-    </form>,
-  );
-  await userEvent.fill(page.getByRole("combobox", { name: "Person" }), "Aunt Bea");
-  await expect.element(page.getByRole("listbox")).toBeVisible();
-  await userEvent.keyboard("{Enter}");
-  await frames();
-  expect(sent).not.toHaveBeenCalled();
-});
+const SAVE = (
+  <button type="submit" disabled>
+    Save
+  </button>
+);
+
+// B-3132: a Save disabled only by its fieldset is disabled too.
+test.each([
+  ["its own", SAVE],
+  [
+    "its fieldset's",
+    <fieldset disabled key="fieldset">
+      <button type="submit">Save</button>
+    </fieldset>,
+  ],
+])(
+  "submitsOnEnter: while the form's Save is disabled (busy, offline; %s), Enter sends nothing",
+  async (_, save) => {
+    const sent = vi.fn();
+    await renderInRouter(
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          sent();
+        }}
+      >
+        <Person submitsOnEnter control={{ id: "who", name: "who" }} />
+        {save}
+      </form>,
+    );
+    await userEvent.fill(page.getByRole("combobox", { name: "Person" }), "Aunt Bea");
+    await expect.element(page.getByRole("listbox")).toBeVisible();
+    await userEvent.keyboard("{Enter}");
+    await frames();
+    expect(sent).not.toHaveBeenCalled();
+  },
+);
