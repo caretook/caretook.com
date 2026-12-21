@@ -6,7 +6,7 @@ export const providers = defineNamespace("providers", {
   directory: {
     add: "Add provider",
     search: "Search providers",
-    placeholder: "Type to search providers",
+    placeholder: "Search providers",
     filter: "Filter providers",
     type: "Type",
     tag: "Tag",

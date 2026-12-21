@@ -6,7 +6,7 @@ export const search = defineNamespace("search", {
   title: "Search",
   field: {
     label: "Search {{name}}",
-    placeholder: "Search notes, providers, medications, todos…",
+    placeholder: "Search everything",
   },
   status: {
     unavailable: "Search isn't available on this device right now.",

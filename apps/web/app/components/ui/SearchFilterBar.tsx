@@ -16,7 +16,7 @@ const isFromSearchBox = (state: unknown) =>
 type SearchBarProps = {
   /** The search box's accessible name ("Search medications"). */
   searchLabel: string;
-  /** What the empty box says, naming what it searches ("Type to search medications"). */
+  /** What the empty box says, naming what it searches ("Search medications"). */
   placeholder: string;
   /** What the box shows (the caller filters by it as it's typed). */
   value: string;
@@ -38,7 +38,7 @@ export type SearchFilterBarProps = SearchBarProps & {
 
 /**
  * Every list page's search and filter bar (the timeline keeps its own): a
- * search box (its placeholder naming what it searches, "Type to search
+ * search box (its placeholder naming what it searches, "Search
  * medications") filling a row, then the Filter button, then any `trailing`
  * control (as the timeline's row), and the chips of the filters on beneath. What's typed filters the list
  * at once (`onChange`) and is written to `?q=` (replacing the entry, so Back
