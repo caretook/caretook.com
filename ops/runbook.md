@@ -39,6 +39,7 @@ The demo is a third environment (`demo`, below): its own database on staging's N
   - `risa ci blame` compares a `file` or `brake` verdict with dev's tip and exits 0 all dev's, 2 some the branch's, 5 unknown (an infra, truncated or flaky dev result, a quarantined test that didn't pass on dev, or a named test in a file dev couldn't load stays unknown). `risa ci file` files flakes.
   - Filing keeps a `[ci-key <key>]` in the item's first note. `backlog ci-file` is one locked commit, never amended, pushed without force. A dev brake posts one notice, withdrawn by a later blame that passes its key. Done items' quarantine entries leave on any write and in `risa tidy`.
   - A dev commit changing only the brake list or the quarantine isn't drift and keeps a check pass; a branch changing only a list still needs a check.
+- **CodeQL** (`.github/workflows/codeql.yml`; its alerts are under Security → Code scanning): JavaScript/TypeScript, the workflows and Java on every push to `staging` and `main` and weekly, without a build. Swift, which needs a macOS build with the packages installed, only when `apps/web/ios`, the lockfile or the workflow changes, and weekly. It never runs on a pull request, so a finding shows after the merge into `staging`. [GitHub's default setup must stay off](#1-github).
 - Vercel's own Git deploys are off (`apps/web/vercel.json`: `git.deploymentEnabled: false`). The app's deploy Action is the only way the app's code goes live. The help site is the exception: Vercel deploys it from Git, `staging` and `main` only ([The docs site](#the-docs-site)). There are no per-PR previews.
 - Tool versions: the Vercel and PowerSync CLIs are pinned in `tools/deploy/package.json` (its own pnpm settings, `minimumReleaseAge` kept) and the deploy jobs install them from its lockfile. Node comes from `.nvmrc`, pnpm from `package.json`'s `packageManager`.
 
@@ -119,7 +120,7 @@ Staging only:
 
 ### 1. GitHub
 
-0. **The plan:** environments, environment secrets and rulesets need a **public** repository on GitHub Free, or GitHub Team for a private one. `caretook/caretook.com` is **public** (org on Free). So nothing secret is ever committed, and no workflow may run on `pull_request` or `pull_request_target` (forks could then reach the Actions); every workflow is `push` to `staging`/`main` or `workflow_dispatch`.
+0. **The plan:** environments, environment secrets and rulesets need a **public** repository on GitHub Free, or GitHub Team for a private one. `caretook/caretook.com` is **public** (org on Free). So nothing secret is ever committed, and no workflow may run on `pull_request` or `pull_request_target` (forks could then reach the Actions); every workflow is `push` to `staging`/`main` (CI: to `ci/**`), a `schedule` or `workflow_dispatch`.
 1. Make the repository visible to `gh` (`gh auth login`, `gh repo view` works). If it says "not found", the token lacks the org: `gh auth refresh -h github.com -s repo,admin:org`.
 2. **Environments** (Settings → Environments): `staging` and `production`.
    - Deployment branches: `staging` only for `staging`, `main` only for `production` and [`demo`](#the-demo). This also limits the manual Actions to those branches' code.
@@ -130,6 +131,7 @@ Staging only:
    4c. **Codex** (ChatGPT's GitHub connector, bot `chatgpt-codex-connector`) auto-reviews every PR into `dev` and each push to it; `risa review` reads its verdict, and AGENTS.md's _Review guidelines_ steer it.
 5. Actions settings: default workflow permissions read-only; artifact and log retention 7 days; fork PR workflows need approval for all outside contributors.
    - **Run logs are public** (public repo) for those 7 days. Secrets are masked, but a manual Action's inputs print: never put health details or anyone else's address in one, and delete a run that shows a staff email (`gh run delete <id>`) until B-183 masks the inputs.
+   - **CodeQL** (Settings → Advanced Security → Code scanning): GitHub's **default setup stays off**, since `codeql.yml` does the scanning and GitHub refuses a workflow's uploads while default setup is on. **The switch, once** (the user's step, B-3205): just before `codeql.yml` first reaches `staging`, turn it off with `gh api -X PATCH repos/caretook/caretook.com/code-scanning/default-setup -f state=not-configured`; once merged, check that the CodeQL run on `staging` is green in all four languages (`gh run list --workflow codeql.yml`; if it ran too early, `gh workflow run codeql.yml --ref staging`).
 6. Org security: **require two-factor** for members (Settings → Authentication security; the web UI only, the API ignores it).
 
 ### 2. Neon (Postgres)

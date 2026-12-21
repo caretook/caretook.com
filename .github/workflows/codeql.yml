@@ -1,0 +1,126 @@
+# CodeQL (B-3205): GitHub's code scanning, set up here and not by GitHub's
+# "default setup", which builds Swift without a pnpm install: the iOS project's
+# Package.swift takes its packages from node_modules, so that build can't pass.
+# While default setup is on, GitHub refuses this workflow's uploads
+# (ops/runbook.md, _CodeQL_).
+#
+# JavaScript/TypeScript, the workflows and Java are read without a build, on every
+# push to staging and main and weekly. Swift needs a macOS build, so a push runs it
+# only when the iOS project, the lockfile or this file changed; the weekly and
+# manual runs always do. No pull request starts it (the repo is public). There is
+# no concurrency group: a run it dropped could be the one with the Swift change.
+#
+# Secrets: none. The job's own token uploads the results.
+name: CodeQL
+
+on:
+  push:
+    branches:
+      - staging
+      - main
+  schedule:
+    - cron: "41 7 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      swift: ${{ steps.swift.outputs.swift }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: swift
+        name: Does Swift need a scan
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          # Compares the push's two ends. When that can't be done (a new branch), Swift is scanned.
+          swift=true
+          if [ "$EVENT" = "push" ] && git fetch --quiet --depth=1 origin "$BEFORE"; then
+            if git diff --quiet "$BEFORE" HEAD -- apps/web/ios pnpm-lock.yaml .github/workflows/codeql.yml; then
+              swift=false
+            fi
+          fi
+          echo "swift=$swift" | tee -a "$GITHUB_OUTPUT"
+
+  analyze:
+    name: Analyze (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        language:
+          - javascript-typescript
+          - actions
+          - java-kotlin
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          category: "/language:${{ matrix.language }}"
+
+  swift:
+    name: Analyze (swift)
+    needs:
+      - changes
+    if: ${{ needs.changes.outputs.swift == 'true' }}
+    runs-on: macos-26
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      security-events: write
+    env:
+      # One simulator architecture, unsigned: nothing here is ever run or shipped.
+      XCODE_ARGS: >-
+        -project ios/App/App.xcodeproj -configuration Debug -derivedDataPath build/codeql
+        ARCHS=arm64 CODE_SIGNING_ALLOWED=NO COMPILATION_CACHE_ENABLE_CACHING=NO
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - id: sync
+        name: Prepare the iOS project
+        working-directory: apps/web
+        # `cap sync` points the plugins' packages at node_modules; the scan needs no real web build.
+        run: |
+          mkdir -p build/native/client
+          echo '<!doctype html><title>stub</title>' > build/native/client/index.html
+          pnpm exec cap sync ios
+      # Before CodeQL starts watching, so only our own Swift is scanned, not the packages'.
+      - id: packages
+        name: Build the packages
+        working-directory: apps/web
+        run: xcodebuild build -scheme CapApp-SPM -destination 'generic/platform=iOS Simulator' $XCODE_ARGS
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          languages: swift
+          build-mode: manual
+      - id: app
+        name: Build the app
+        working-directory: apps/web
+        run: xcodebuild build -scheme App -destination 'generic/platform=iOS Simulator' $XCODE_ARGS
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          category: "/language:swift"
