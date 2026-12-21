@@ -1,8 +1,7 @@
 import type { ReactNode } from "react";
 
 import { useId, useRef } from "react";
-import { Button } from "./Button";
-import { useShowModal } from "./useShowModal";
+import { Button, useShowModal } from "@caretook/ui/plain";
 import { common } from "@caretook/data/i18n";
 import { useText } from "~/lib/i18n/useText";
 

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { renderInRouter } from "../../../test/device";
+import { renderInRouter } from "../test/render";
 import { Chevron } from "./index";
 
 const turn = (el: Element) => getComputedStyle(el).rotate;

@@ -4,8 +4,8 @@ import { useNavigate } from "react-router";
 import { afterEach, describe, expect, test } from "vitest";
 import { cdp, page, userEvent } from "vitest/browser";
 
-import { rgba } from "@caretook/ui/test";
-import { renderInRouter } from "../../../test/device";
+import { rgba } from "../test";
+import { renderInRouter } from "../test/render";
 import { FormTabs, TabNav } from "./index";
 
 // TabNav's per-tab fields (icon, count, current, replace), its sideways

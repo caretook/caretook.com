@@ -1,9 +1,7 @@
 import type { ComponentPropsWithoutRef, ReactNode } from "react";
 
 import { useId } from "react";
-import { fieldControl } from "./fieldIds";
-import { RequiredLabel } from "./Required";
-import { FIELD_ERROR } from "./styles";
+import { FIELD_ERROR, fieldControl, RequiredLabel } from "@caretook/ui/plain";
 import { useMessageText } from "~/lib/i18n/errorText";
 
 /** What a check or toggle field takes: the input's own props, but not its type or look. */

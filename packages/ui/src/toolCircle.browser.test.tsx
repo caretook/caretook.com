@@ -2,7 +2,7 @@ import { Search } from "lucide-react";
 import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
-import { renderInRouter } from "../../../test/device";
+import { renderInRouter } from "../test/render";
 import { ChipGroup, CIRCLE, IconButton } from "./index";
 
 // The list tools' outlined circle and the unselected chip show hover and

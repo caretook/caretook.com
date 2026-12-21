@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
-import { renderInRouter } from "../../../test/device";
+import { renderInRouter } from "../test/render";
 import { FormTabs, revealField } from "./index";
 
 // FormTabs: the page tabs' look as a tablist whose panels switch in place.

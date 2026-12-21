@@ -1,7 +1,7 @@
 import { describe, expect, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
-import { renderInRouter } from "../../../test/device";
+import { renderInRouter } from "../test/render";
 import { Button, List, ListRow } from "./index";
 
 describe("List", () => {

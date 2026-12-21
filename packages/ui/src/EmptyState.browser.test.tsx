@@ -2,8 +2,8 @@ import { Stethoscope } from "lucide-react";
 import { describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
-import { renderInRouter } from "../../../test/device";
-import { found } from "../../../test/found";
+import { renderInRouter } from "../test/render";
+import { found } from "../test/found";
 import { EmptyState } from "./index";
 
 describe("EmptyState", () => {

@@ -10,7 +10,7 @@ type DataHooks = { [attr: `data-${string}`]: string | undefined };
  * Closed, its content stays mounted but is out of the accessibility tree and
  * can't take focus. The toggle is the caller's: it carries `aria-expanded`
  * and `aria-controls` (this region's `id`). `className` (a margin, a flex
- * share) and `data-*` hooks go on the region. The rules are `app.css`'s
+ * share) and `data-*` hooks go on the region. The rules are `theme.css`'s
  * `[data-collapse]`.
  */
 export function Collapse({

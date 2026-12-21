@@ -6,5 +6,16 @@ import { defineConfig } from "vite";
 export default defineConfig({
   plugins: [tailwindcss()],
   resolve: { dedupe: ["react", "react-dom"] },
-  optimizeDeps: { include: ["@internationalized/date"] },
+  // Pre-bundled up front, so the first test file doesn't re-optimize and reload mid-run.
+  optimizeDeps: {
+    include: [
+      "react",
+      "react-dom",
+      "react-dom/client",
+      "react-router",
+      "react-aria-components",
+      "lucide-react",
+      "@internationalized/date",
+    ],
+  },
 });

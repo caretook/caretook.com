@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { LoadingMark } from "~/components/brand";
 import { appUrls } from "~/lib/app-shell/appUrls";
-import { Button } from "./Button";
+import { Button } from "@caretook/ui";
 import { common } from "@caretook/data/i18n";
 import { useText } from "~/lib/i18n/useText";
 

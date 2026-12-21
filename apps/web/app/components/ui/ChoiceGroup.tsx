@@ -1,12 +1,17 @@
 import type { ReactNode } from "react";
-import type { ChoiceOption } from "./choices";
+import type { ChoiceOption } from "@caretook/ui/plain";
+import {
+  buttonClass,
+  CHOICE_BUTTON,
+  FIELD_ERROR,
+  FIELD_HELP,
+  FIELD_LABEL,
+  fieldControl,
+  RequiredLabel,
+  useFittingColumns,
+} from "@caretook/ui/plain";
 
 import { useId, useRef } from "react";
-import { fieldControl } from "./fieldIds";
-import { buttonClass } from "./buttonClass";
-import { RequiredLabel } from "./Required";
-import { CHOICE_BUTTON, FIELD_ERROR, FIELD_HELP, FIELD_LABEL } from "./styles";
-import { useFittingColumns } from "./useFittingColumns";
 import { useMessageText } from "~/lib/i18n/errorText";
 
 /**

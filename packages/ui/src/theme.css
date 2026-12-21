@@ -210,7 +210,7 @@ fieldset:disabled :is(.input, .select, .textarea) {
   }
 }
 
-/* The toast region (`ui/Toast`): bottom, centred. A small gap above the
+/* The toast region (`ToastView`): bottom, centred. A small gap above the
    bottom edge and its safe area; on phones while the tab bar shows (group
    routes, no keyboard), that gap above the Jot circle, which rises
    --tab-bar-jot-rise over the bar's top (a centred toast spans it); lifted
@@ -436,7 +436,7 @@ button.btn[aria-disabled="true"]:not(:disabled) {
   }
 }
 
-/* The current tab's underline (`ui/tabLook.tsx`) slides from the tab that
+/* The current tab's underline (`tabLook.tsx`) slides from the tab that
    was current: it starts moved and stretched over that tab (`useTabBar` sets
    how far, `--tab-pill-x`, and how wide, `--tab-pill-scale`) and ends on its
    own. A transform, so it runs off the main thread; on `--motion-fast`, like
@@ -527,7 +527,7 @@ button.btn[aria-disabled="true"]:not(:disabled) {
    so a colour never implies urgency. Each has a solid, a tint and a text
    colour per theme; the solids share one content colour. Dark tints sit a
    notch dim (35%, low chroma) so a name beside them is the brightest text.
-   Only `ui/accents.ts` names these. */
+   Only `accents.ts` names these. */
 @theme inline {
   --color-hue-content: light-dark(oklch(100% 0 0), oklch(22% 0.02 270));
   --color-hue-indigo: light-dark(oklch(50% 0.13 277), oklch(76% 0.12 277));

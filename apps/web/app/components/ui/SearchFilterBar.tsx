@@ -5,7 +5,7 @@ import { Search } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { SheetFilterBar } from "./SheetFilterBar";
-import { useLatestSearch } from "./useLatestSearch";
+import { useLatestSearch } from "@caretook/ui";
 
 /** Navigation state that marks a URL change as the search box's own. */
 const FROM_SEARCH_BOX = { listSearchBox: true } as const;

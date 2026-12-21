@@ -1,4 +1,4 @@
-import type { BadgeTone } from "./badgeClass";
+import type { BadgeTone } from "@caretook/ui";
 import type { MessageTone } from "./Message";
 
 import { describe, expect, test } from "vitest";

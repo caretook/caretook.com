@@ -4,7 +4,7 @@ import { useState } from "react";
 import { describe, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
-import { renderInRouter } from "../../../test/device";
+import { renderInRouter } from "../test/render";
 import { ChoiceDialog, Menu } from "./index";
 
 // ChoiceDialog: a question with two or three answers, on

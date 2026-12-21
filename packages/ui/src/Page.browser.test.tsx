@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { renderInRouter } from "../../../test/device";
+import { renderInRouter } from "../test/render";
 import { Page, PageHeader } from "./index";
 
 describe("Page", () => {

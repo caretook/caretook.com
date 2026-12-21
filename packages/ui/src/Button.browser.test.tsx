@@ -3,7 +3,7 @@ import { useState } from "react";
 import { afterEach, describe, expect, test } from "vitest";
 import { cdp, userEvent } from "vitest/browser";
 
-import { renderInRouter } from "../../../test/device";
+import { renderInRouter } from "../test/render";
 import { Button, IconButton, Menu } from "./index";
 
 const classSet = (el: Element) => [...el.classList].sort();

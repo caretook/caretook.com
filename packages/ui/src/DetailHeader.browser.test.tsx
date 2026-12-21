@@ -1,7 +1,7 @@
 import { Pill } from "lucide-react";
 import { describe, expect, test } from "vitest";
 
-import { renderInRouter } from "../../../test/device";
+import { renderInRouter } from "../test/render";
 import { Badge, DetailHeader } from "./index";
 
 const region = (name: string) => document.querySelector<HTMLElement>(`header [data-region="${name}"]`);

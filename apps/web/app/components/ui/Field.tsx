@@ -1,10 +1,16 @@
 import type { ReactNode } from "react";
-import type { FieldControl, FieldKind } from "./fieldIds";
+import type { FieldControl, FieldKind } from "@caretook/ui/plain";
+import {
+  FIELD_ERROR,
+  FIELD_HELP,
+  FIELD_LABEL,
+  FIELD_WARNING,
+  fieldControl,
+  fieldControlClass,
+  RequiredLabel,
+} from "@caretook/ui/plain";
 
 import { useId } from "react";
-import { fieldControl, fieldControlClass } from "./fieldIds";
-import { RequiredLabel } from "./Required";
-import { FIELD_ERROR, FIELD_HELP, FIELD_LABEL, FIELD_WARNING } from "./styles";
 import { useMessageText } from "~/lib/i18n/errorText";
 
 /**

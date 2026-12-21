@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
-import { rgba } from "@caretook/ui/test";
-import { renderInRouter } from "../../../test/device";
+import { rgba } from "../test";
+import { renderInRouter } from "../test/render";
 import { Page, Section } from "./index";
 
 const bg = (el: Element) => rgba(getComputedStyle(el).backgroundColor).join();

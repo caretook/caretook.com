@@ -73,7 +73,7 @@ export const TAB_UNDERLINE =
  * The current tab's underline: along its foot, over the bar's hairline, in
  * primary. It is a child of the tab, so it scrolls and resizes
  * with it and is in the server's page; `useTabBar` starts its slide
- * (`[data-tab-pill]` in app.css).
+ * (`[data-tab-pill]` in theme.css).
  */
 function TabPill() {
   return <span aria-hidden="true" data-tab-pill className={`${TAB_UNDERLINE} bottom-0 bg-primary`} />;

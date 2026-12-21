@@ -2,8 +2,8 @@ import { Pill, Printer } from "lucide-react";
 import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
-import { renderInRouter } from "../../../test/device";
-import { found } from "../../../test/found";
+import { renderInRouter } from "../test/render";
+import { found } from "../test/found";
 import { Button, PageHeader } from "./index";
 
 const controls = () => [...document.querySelectorAll<HTMLElement>("header a, header button")];

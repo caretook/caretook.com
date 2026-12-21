@@ -1,9 +1,8 @@
-import { importText } from "@caretook/data/i18n";
 import { Copy, Ellipsis, EllipsisVertical, Plus } from "lucide-react";
 import { describe, expect, onTestFinished, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
-import { renderInRouter } from "../../../test/device";
+import { renderInRouter } from "../test/render";
 import { buttonClass } from "./buttonClass";
 import { Menu } from "./index";
 
@@ -105,7 +104,7 @@ describe("a long menu", () => {
 describe("on a phone", () => {
   test("a ⋯ at the screen's right edge opens a menu inside the screen, its long item whole inside it", async () => {
     // A provider page's ⋯ and its longest item.
-    const label = importText.text.copy.action;
+    const label = "Copy to another group";
     await renderInRouter(
       <div className="flex justify-end p-4">
         <Menu

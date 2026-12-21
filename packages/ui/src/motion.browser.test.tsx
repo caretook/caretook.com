@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "vitest";
 import { cdp } from "vitest/browser";
 
-import { renderInRouter } from "../../../test/device";
+import { renderInRouter } from "../test/render";
 import { Button, Chevron, Collapse, List, ListRow } from "./index";
 
 // The kit's motion on what moves: under "reduce motion" nothing has a transition or
