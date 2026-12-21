@@ -14,3 +14,8 @@ apps/web/app/components/members/         -
 apps/web/app/components/links/           -
 # The label-above-value facts: the medication page's and profile's component tests cover them.
 apps/web/app/components/facts/           -
+# What decides how fast a tap answers: the kit's styles and its pressed looks.
+packages/ui/src/theme.css                ui tap-speed
+packages/ui/src/buttonClass.ts           ui tap-speed
+packages/ui/src/tabLook.tsx              ui tap-speed
+packages/ui/src/Menu.tsx                 ui tap-speed

@@ -15,7 +15,9 @@
 #                converging, offline then reconnect, invites and email, the CSP
 #                and the check build). no: still runnable, by name or through
 #                --changed, but out of the suite until its screens move to
-#                component tests (one backlog item per check).
+#                component tests (one backlog item per check). tap-speed stays
+#                out for good: it judges tenths of a second, which a shared CI
+#                runner can't time.
 #
 # check          cap  never-exits  e2e
 phase2            120  no           yes
@@ -29,3 +31,4 @@ session-end       120  no           yes
 invites           270  no           yes
 ui                120  no           yes
 marketing         120  no           yes
+tap-speed         900  no           no

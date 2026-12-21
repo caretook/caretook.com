@@ -1,0 +1,100 @@
+{
+  "about": "The most each tap may take, ms, as the median of its runs. response: from the finger landing to the first visible change. settled, for the four main screens: from the finger lifting to the screen showing its first screenful. Both checks (tap-speed.spec.mjs, tap-speed-app.mjs) fail a tap that is over twice. A limit is raised only on the user's answer.",
+  "taps": {
+    "tab: Planner": {
+      "response": 100,
+      "settled": 250
+    },
+    "tab: Medications": {
+      "response": 100,
+      "settled": 250
+    },
+    "tab: Providers": {
+      "response": 100,
+      "settled": 250
+    },
+    "tab: Timeline": {
+      "response": 100,
+      "settled": 250
+    },
+    "header: Planner": {
+      "response": 100,
+      "settled": 250
+    },
+    "header: Medications": {
+      "response": 100,
+      "settled": 250
+    },
+    "header: Providers": {
+      "response": 100,
+      "settled": 250
+    },
+    "header: Timeline": {
+      "response": 100,
+      "settled": 250
+    },
+    "open an entry": {
+      "response": 100
+    },
+    "back from an entry": {
+      "response": 100
+    },
+    "open a todo": {
+      "response": 100
+    },
+    "back from a todo": {
+      "response": 100
+    },
+    "open a medication": {
+      "response": 100
+    },
+    "back from a medication": {
+      "response": 100
+    },
+    "open a provider": {
+      "response": 100
+    },
+    "back from a provider": {
+      "response": 100
+    },
+    "a page's tab": {
+      "response": 100
+    },
+    "tick a todo": {
+      "response": 100
+    },
+    "log a dose": {
+      "response": 100
+    },
+    "Jot: open": {
+      "response": 100
+    },
+    "Jot: save": {
+      "response": 100
+    },
+    "Jot: undo": {
+      "response": 100
+    },
+    "a row's menu": {
+      "response": 100
+    },
+    "a menu item: the add sheet": {
+      "response": 100
+    },
+    "save a form": {
+      "response": 100
+    },
+    "search": {
+      "response": 100
+    },
+    "a filter": {
+      "response": 100
+    },
+    "a day": {
+      "response": 100
+    },
+    "another care group": {
+      "response": 100
+    }
+  }
+}

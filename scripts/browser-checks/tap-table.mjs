@@ -1,0 +1,51 @@
+// The tap checks' numbers, as one row a tap, and their limits (tap-speed.spec.mjs, tap-speed-app.mjs).
+import { readFileSync } from "node:fs";
+
+const { taps: LIMITS } = JSON.parse(readFileSync(new URL("./tap-limits.json", import.meta.url), "utf8"));
+
+export const median = (list) => {
+  const sorted = [...list].sort((a, b) => a - b);
+  const mid = sorted.length >> 1;
+  return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+};
+
+const stat = (list) =>
+  list.length ? { median: Math.round(median(list)), min: Math.min(...list), max: Math.max(...list) } : null;
+
+/** A tap's runs (`window.__tap.result()`) as its row. */
+export function summary(name, runs) {
+  const of = (pick) => stat(runs.map(pick).filter((n) => n !== undefined));
+  const marks = [...new Set(runs.flatMap((run) => Object.keys(run.marks ?? {})))];
+  return {
+    name,
+    response: of((run) => run.response),
+    settled: of((run) => run.settled),
+    gap: of((run) => run.gap),
+    marks: Object.fromEntries(marks.map((key) => [key, of((run) => run.marks[key])])),
+  };
+}
+
+const cell = (s) => (s ? `${s.median} (${Math.round(s.min)}-${Math.round(s.max)})` : "none");
+
+/** The rows as a Markdown table: medians, with the range, in ms. */
+export function table(engine, rows, load) {
+  const lines = rows.map((row) => {
+    const more = Object.entries(row.marks).map(([key, s]) => `${key} ${cell(s)}`);
+    return `| ${row.name} | ${cell(row.response)} | ${cell(row.settled)} | ${cell(row.gap)} | ${more.join("; ")} |`;
+  });
+  return [
+    `${engine}, load ${load.toFixed(1)}; ms, median (range)`,
+    "| tap | response, from the press | settled, from the release | longest gap | also |",
+    "|---|---|---|---|---|",
+    ...lines,
+  ].join("\n");
+}
+
+/** What a row's medians are over (`tap-limits.json`), as sentences; empty when it keeps its limits. */
+export function overLimits(row) {
+  const limits = LIMITS[row.name];
+  if (!limits) return [`${row.name}: no limit in tap-limits.json`];
+  return Object.entries(limits)
+    .filter(([key, limit]) => !row[key] || row[key].median > limit)
+    .map(([key, limit]) => `${row.name}: ${key} ${row[key]?.median ?? "never"} ms, over ${limit}`);
+}
