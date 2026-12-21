@@ -45,9 +45,9 @@ export const contentEs = {
           id: "quick-entry",
           label: "Jot",
           // Differs from the English on purpose: outside English, Jot saves one plain note (`jotMode`).
-          heading: "Anótalo con Jot, escrito o hablado",
+          heading: "Anótalo con Jot, como lo dirías",
           paragraphs: [
-            "Escrito o hablado, todo va en un mismo cuadro. Jot lo guarda como una nota en español.",
+            "Escribe una línea, o díctala con tu teléfono, y todo va en un mismo cuadro. Jot lo guarda como una nota en español.",
           ],
           image: {
             name: "quick-entry",
