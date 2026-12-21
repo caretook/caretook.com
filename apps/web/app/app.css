@@ -107,9 +107,10 @@
    --tab-bar-bar (48px: its 2px padding leaves 44px touch targets) bar
    floating --tab-bar-bottom above the screen's bottom edge: just
    above the home indicator where there's a bottom safe area
-   (--tab-bar-inset, the safe area plus 0.25rem; the safe area already clears
-   the indicator, so the full gap on top of it floated the bar too high in the
-   installed iOS app), else --tab-bar-gap. In its centre gap (--tab-bar-jot-gap)
+   (--tab-bar-inset, the safe area itself; the safe area already clears
+   the indicator, so a gap on top of it floated the bar too high in the
+   installed iOS app), else 0.5rem (both 4px lower than before B-2878, on the
+   user's word). In its centre gap (--tab-bar-jot-gap)
    the Jot circle (--tab-bar-jot, 60px; 68px until B-2878) rises --tab-bar-jot-rise
    (9.6px: raised, not centred on the bar, on the user's word) above its top
    edge and runs about 2px past its bottom. Its height is the bar plus
@@ -141,7 +142,7 @@
 :root {
   --tab-bar-gap: 0.75rem;
   --tab-bar-inset: env(safe-area-inset-bottom, 0px);
-  --tab-bar-bottom: max(var(--tab-bar-gap), calc(var(--tab-bar-inset) + 0.25rem));
+  --tab-bar-bottom: max(0.5rem, var(--tab-bar-inset));
   --tab-bar-bar: 3rem;
   --tab-bar-jot: 3.75rem;
   --tab-bar-jot-rise: 0.6rem;
