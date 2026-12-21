@@ -84,10 +84,10 @@ const webRoutes = [
   // The sign-in email's link: a button, so a link preview can't use it up (B-3109).
   // Web only, as emailed links open the site and the endpoint it goes on to is here.
   route("sign-in-link", "routes/account/sign-in-link/route.tsx"),
-  // The app's passkey sign-in, in the phone's browser on this origin (store-apps): web only,
+  // The app's passkey sign-in, in the phone's browser on this origin: web only,
   // as the app's own origin can't use passkeys.
   route("native/passkey", "routes/account/native-passkey/route.tsx"),
-  // The phones' files for opening our links in the app (store-apps; routes/web/wellKnown.ts).
+  // The phones' files for opening our links in the app (routes/web/wellKnown.ts).
   route(".well-known/apple-app-site-association", "routes/web/apple-app-site-association.ts"),
   route(".well-known/assetlinks.json", "routes/web/assetlinks.ts"),
   route("rpc/*", "routes/rpc.ts"),

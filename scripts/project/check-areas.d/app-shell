@@ -84,7 +84,7 @@ apps/web/app/routes/app/groups/welcome/  invites
 # The device's settings through the server (me.updatePreferences): layout-offline's
 # layout change reaching the server.
 packages/api/src/app-shell/me.ts         layout-offline
-# The native app (store-apps): its Xcode project and Capacitor's
+# The native app: its Xcode project and Capacitor's
 # config run only in the app, which no browser check opens (ops/native-apps.md:
 # simulators by hand). lib/native's web fallbacks are unit-tested
 # (platform.test.ts); its app-only paths (the app links, the token, the

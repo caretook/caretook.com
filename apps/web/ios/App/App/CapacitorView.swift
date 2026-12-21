@@ -10,7 +10,7 @@ public struct CapacitorView: UIViewControllerRepresentable {
 }
 
 /// The app's WebView, with the edge swipes that go back and forward through
-/// its history, as a native app's back gesture does (store-apps).
+/// its history, as a native app's back gesture does.
 class CaretookViewController: CAPBridgeViewController {
     override func capacitorDidLoad() {
         super.capacitorDidLoad()

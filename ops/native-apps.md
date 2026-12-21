@@ -1,6 +1,6 @@
 # The native apps: building, running and the console steps
 
-How the iPhone and Android apps are built, run on simulators and a phone, and set up in Apple's and Google's consoles (topic store-apps). The apps are Capacitor 9 wrapped around the native build (`BUILD_TARGET=native`, a static SPA in `apps/web/build/native/client`); the projects live in `apps/web/ios/` and `apps/web/android/`, the config in `apps/web/capacitor.config.ts`.
+How the iPhone and Android apps are built, run on simulators and a phone, and set up in Apple's and Google's consoles. The apps are Capacitor 9 wrapped around the native build (`BUILD_TARGET=native`, a static SPA in `apps/web/build/native/client`); the projects live in `apps/web/ios/` and `apps/web/android/`, the config in `apps/web/capacitor.config.ts`.
 
 - **Bundle id:** `com.caretook.app` on both (permanent once an app record exists).
 - **No secret goes in this folder or the repo**: signing keys, the APNs key and Firebase's service account stay in the owner's keychain, password manager or the deploy's secrets. Values here are placeholders: `<…>`.
@@ -28,14 +28,7 @@ Then open the project: `pnpm --filter @caretook/web exec cap open ios` (Xcode) o
 
 ## Sign-in in the app
 
-Email code, link and password work as on the web, against whichever server the build names. How it differs (store-apps; the auth side is [auth](../docs/domain/auth.md)):
-
-- **The session is a bearer token**, never a cookie: the client sends it and keeps each `set-auth-token` (`createCaretookAuthClient`'s `tokens`; `lib/native/tokenStore.ts`: the Keychain or Keystore through `capacitor-secure-storage-plugin`); `/rpc` sends it too (`lib/core/rpc.ts`). Sign-out forgets it only once the server has ended the session, so an offline sign-out finishes later.
-- **CORS:** `/api/auth` answers the app's origins itself (`packages/auth/src/host.ts`'s `withAuthCors`, only with `NATIVE_APP_ORIGINS=1`), exposing `set-auth-token`. The dev server leaves CORS to the app (`server.cors: false` in `vite.config.ts`).
-- **Passkeys hand back** (`packages/auth/src/nativeHandback.ts`), since the app's origin can't use them. The app opens `/native/passkey?challenge=` (web only) in the system browser with a PKCE S256 challenge and keeps the verifier. The page signs in with a passkey; `POST /api/auth/native-handback/mint` (its session) keeps a one-time code bound to the challenge for 3 minutes, and the page sends the app `com.caretook.app://native/return?code=`. The app's `POST /api/auth/native-handback/redeem` (code, verifier) consumes the code, checks the verifier and answers with the page's session as a bearer token.
-  - A custom scheme, not a universal link: iOS opens no universal link from a page on its own domain. The verifier makes a code another app catches useless. Not Better Auth's `oneTimeToken` plugin: it binds no challenge.
-  - Mint needs a full session, so two-factor's gate is already behind it. It works on a simulator against the dev server (its passkeys are `localhost`'s).
-- **Universal links and App Links** open `/app`, `/invite/…` and `/join` in the app (`lib/native/appLinks.ts`). The site serves `/.well-known/apple-app-site-association` and `/.well-known/assetlinks.json` from `APPLE_TEAM_ID` and `ANDROID_CERT_SHA256` (both or neither; else 404: `routes/web/wellKnown.ts`), so they need a deployed site.
+Email code, link and password work as on the web, against whichever server the build names. A passkey opens the system browser on that server and comes back to the app; it works on a simulator against the dev server (its passkeys are `localhost`'s). Universal links and App Links need a deployed site (hand-off b). How it works: [native](../docs/domain/native.md).
 
 ## Running on a phone by cable
 

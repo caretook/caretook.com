@@ -2,7 +2,7 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<!-- Push (store-apps part 4); Xcode's signing sets production for TestFlight and the store. -->
+	<!-- Push; Xcode's signing sets production for TestFlight and the store. -->
 	<key>aps-environment</key>
 	<string>development</string>
 	<!-- Universal links: /app/*, /invite/*, /join/* and the sign-in handback (apple-app-site-association). -->

@@ -13,7 +13,7 @@ import { useText } from "~/lib/i18n/useText";
 import { handbackReturnUrl } from "~/lib/native/passkeyHandback";
 import { AuthCard, ErrorMessage, StatusMessage } from "../AuthCard";
 
-// `/native/passkey?challenge=`: the app's passkey sign-in (store-apps), web
+// `/native/passkey?challenge=`: the app's passkey sign-in, web
 // only, client-only. The app opens it in the phone's browser, since passkeys
 // can't run on the app's own origin. The person signs in with their passkey
 // (a press: browsers ask a passkey only after one), the server keeps a

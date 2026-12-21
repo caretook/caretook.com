@@ -1,4 +1,4 @@
-// The one place that knows the app runs in Capacitor (store-apps). Screens
+// The one place that knows the app runs in Capacitor. Screens
 // call these; none imports `@capacitor/*` itself. Each has a web fallback,
 // today's behaviour: a new tab, a download link, the page's visibility.
 //

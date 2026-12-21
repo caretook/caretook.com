@@ -154,7 +154,7 @@ export const auth = defineNamespace("auth", {
     notNow: "Not now",
     cancelled: "No passkey was set up. Try again, or choose Not now.",
   },
-  // The passkey handback page (web only): the app's passkey sign-in, in the phone's browser (store-apps).
+  // The passkey handback page (web only): the app's passkey sign-in, in the phone's browser.
   nativePasskey: {
     title: "Sign in to the app · Caretook",
     heading: "Sign in to the Caretook app",

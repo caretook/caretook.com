@@ -3,7 +3,7 @@
 - **Tables:** it adopts our `user`; `session`/`account`/`verification`/`jwks` live in `db/schema/auth/auth.ts`. Unlike ours: **no audits**, **date-mode timestamps**, `system`-only permissions.
 - **Ids and extra fields:** ids come from `generateId: "uuid"`; `role`, `createdBy`, `updatedBy` are `additionalFields` with `input: false`, defaulting to `SYSTEM_USER`.
 - **Settings:** `emailAndPassword` (`disableSignUp: true`, 12+ characters); no telemetry; `trustedOrigins` = `allowedOrigins()` (`host.ts`: `AUTH_TRUSTED_ORIGINS`, plus Capacitor's only with `NATIVE_APP_ORIGINS=1`); `advanced.ipAddress.ipAddressHeaders` = `[CLIENT_IP_HEADER]` if set, else `x-forwarded-for`.
-- **Plugins:** `bearer({ requireSignature: true })`, `nativeHandback()` ([native](../../ops/native-apps.md#sign-in-in-the-app), signed `set-auth-token`), and `jwt()`: 15-minute EdDSA tokens with `sub` and `role`, JWKS at `/api/auth/jwks`, `aud` = `POWERSYNC_URL`. `oauthProvider` serves connectors' OAuth ([connectors](connectors.md)).
+- **Plugins:** `bearer({ requireSignature: true })`, `nativeHandback()` ([native](native.md#sign-in), signed `set-auth-token`), and `jwt()`: 15-minute EdDSA tokens with `sub` and `role`, JWKS at `/api/auth/jwks`, `aud` = `POWERSYNC_URL`. `oauthProvider` serves connectors' OAuth ([connectors](connectors.md)).
 - **Secrets and key rotation** ([runbook](../../ops/runbook.md)):
   - jwt keeps each private key in `jwks`, encrypted with the current secret; it signs with the newest live key, or a new one.
   - `BETTER_AUTH_SECRETS` (`<version>:<secret>,…`, current first; `parseAuthSecrets`, checked by `checkDeployEnv`) is Better Auth's versioned list, each still decrypting; `BETTER_AUTH_SECRET` stays for old data.

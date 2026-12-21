@@ -1,4 +1,4 @@
-// Passkey sign-in in the app (store-apps; the server half is
+// Passkey sign-in in the app (the server half is
 // packages/auth/src/nativeHandback.ts). A passkey can't run on the app's own
 // origin, so the app opens the handback page on the web origin in the system
 // browser; the person signs in there, and the page sends the app back a

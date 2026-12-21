@@ -1,4 +1,4 @@
-// The links that open the app (store-apps): the universal links and App Links
+// The links that open the app: the universal links and App Links
 // on our web origin that the app can show itself (apple-app-site-association
 // and assetlinks.json name the same paths: routes/web/wellKnown.ts), and the
 // passkey handback's return (./passkeyHandback.ts). Everything else stays in

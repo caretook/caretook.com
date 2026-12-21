@@ -1,4 +1,4 @@
-// The passkey handback (store-apps): a passkey can't sign in on the app's own
+// The passkey handback: a passkey can't sign in on the app's own
 // origin (capacitor://localhost isn't our domain), so the app opens the
 // handback page on the web origin in the system browser, the person signs in
 // with their passkey there, and the session comes back to the app.

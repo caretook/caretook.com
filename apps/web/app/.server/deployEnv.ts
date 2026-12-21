@@ -87,7 +87,7 @@ export const STORAGE_VARIABLES = [
 ] as const;
 
 /**
- * The app link group (store-apps: routes/web/wellKnown.ts), set in Vercel
+ * The app link group (routes/web/wellKnown.ts), set in Vercel
  * only, read at run time: the Apple team id and the Android signing keys'
  * fingerprints. All or none: none serves no app link files, one alone opens
  * links on one platform only.

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Build a native app (store-apps): the native SPA (`BUILD_TARGET=native`)
+// Build a native app: the native SPA (`BUILD_TARGET=native`)
 // built against one server, then copied into the Capacitor project (`cap sync`).
 //
 //   node scripts/build/native.mjs <ios|android> [--server dev|staging|production] [--port <n>]

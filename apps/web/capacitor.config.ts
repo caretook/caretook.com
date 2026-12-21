@@ -1,6 +1,6 @@
 import type { CapacitorConfig } from "@capacitor/cli";
 
-// The native apps (store-apps): Capacitor wraps the static native build
+// The native apps: Capacitor wraps the static native build
 // (`BUILD_TARGET=native`, build/native/client). The WebView origins must stay
 // `capacitor://localhost` (iOS) and `https://localhost` (Android): the server
 // trusts exactly those (NATIVE_APP_ORIGINS in packages/auth/src/host.ts).

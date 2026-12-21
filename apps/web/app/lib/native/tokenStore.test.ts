@@ -22,8 +22,18 @@ const keychain = vi.hoisted(() => {
   };
 });
 
+// As Capacitor's proxy does, it answers any property, `then` too, with a call
+// to the native side that rejects, so resolving a promise to it fails.
 vi.mock("capacitor-secure-storage-plugin", () => ({
-  SecureStoragePlugin: { get: keychain.get, set: keychain.set, remove: keychain.remove },
+  SecureStoragePlugin: new Proxy(
+    { get: keychain.get, set: keychain.set, remove: keychain.remove },
+    {
+      get: (target, name: string) =>
+        name in target
+          ? target[name as keyof typeof target]
+          : () => Promise.reject(new Error(`"SecureStoragePlugin.${name}()" is not implemented on ios`)),
+    },
+  ),
 }));
 
 import { resetTokenCache, tokenStore } from "./tokenStore";

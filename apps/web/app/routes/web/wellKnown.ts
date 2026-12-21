@@ -1,4 +1,4 @@
-// The files that let the phones open our links in the app (store-apps): Apple's
+// The files that let the phones open our links in the app: Apple's
 // apple-app-site-association (universal links) and Android's assetlinks.json
 // (App Links), served from env on each request: `APPLE_TEAM_ID` (ten
 // characters, public: it is in the file) and `ANDROID_CERT_SHA256` (the app's

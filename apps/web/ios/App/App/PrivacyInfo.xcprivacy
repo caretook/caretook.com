@@ -5,7 +5,7 @@
 	<!-- The app's privacy manifest. No tracking and no tracking domains: no ad or
 	     analytics tools see health data (AGENTS.md, Compliance). The collected data
 	     is the account and the group's care records, for the app's own use, linked
-	     to the account. The App Store's privacy form is store-apps-live's. -->
+	     to the account. The App Store's privacy form is filled at the store listing. -->
 	<key>NSPrivacyTracking</key>
 	<false/>
 	<key>NSPrivacyTrackingDomains</key>
