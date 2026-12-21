@@ -161,6 +161,8 @@ const passkeySignedIn = (userId: string, redirectTo: string) => {
  * autofill having failed, goes on alone.
  */
 let autofillSignIn: Promise<string | null> | undefined;
+/** Autofill verifies on their way: `autofillSignIn` holds the answer until they land (B-3139). */
+let autofillVerifying = 0;
 
 /** The button's verify request: answered by the autofill's sign-in, if that signed in. */
 const unlessAutofillSignedIn = async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -291,19 +293,23 @@ export async function clientAction({ request }: Route.ClientActionArgs): Promise
 function usePasskeyAutofill(active: boolean, restart: unknown, redirectTo: string) {
   const navigate = useNavigate();
   useEffect(() => {
-    // A new page, or a new try after an answer: no sign-in of this one's yet.
-    autofillSignIn = undefined;
+    // A new page, or a new try after an answer: no sign-in of this one's yet. A
+    // verify still on its way stays, or the button would sign in a second time (B-3139).
+    if (autofillVerifying === 0) autofillSignIn = undefined;
     if (!active) return;
     void (async () => {
       if (!(await passkeyAutofillSupported())) return;
       let ended: (userId: string | null) => void = () => undefined;
       let userId: string | null = null;
+      let verifying = false;
       try {
         const { data } = await authClient.signIn
           .passkey({
             autoFill: true,
             fetchOptions: {
               onRequest: () => {
+                verifying = true;
+                autofillVerifying++;
                 autofillSignIn = new Promise((resolve) => (ended = resolve));
               },
             },
@@ -311,6 +317,7 @@ function usePasskeyAutofill(active: boolean, restart: unknown, redirectTo: strin
           .catch(unreached);
         userId = passkeyUserId(data);
       } finally {
+        if (verifying) autofillVerifying--;
         ended(userId);
       }
       if (!userId) return;
