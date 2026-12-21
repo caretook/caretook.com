@@ -142,7 +142,7 @@ const pressAndStay = async (button: HTMLElement | undefined, view: string | unde
 };
 
 describe.each([420, 1280])("home's tour at %i", (width) => {
-  test("every view is in the page; a click slides to its view, and the round buttons, a scroll and a new width each end on one", async () => {
+  test("every view is in the page; a click slides to its view, and the round buttons, a scroll and a new width each end on one; one live region is rendered, and a switch, Next and a swipe each change what it says", async () => {
     await openMarketing("/", { width });
     await shows(ids[0]);
     expect(panels(tour.id).map((p) => p.dataset.view)).toEqual(ids);
@@ -189,8 +189,30 @@ describe.each([420, 1280])("home's tour at %i", (width) => {
       await pressAndStay(button, ids[at]);
       await besidePicture(tour.id);
     }
+
+    // One live region, the same element throughout (a new one would come in with its words and say nothing).
+    const regions = () =>
+      [...section(tour.id).querySelectorAll<HTMLElement>("[aria-live=polite]")].filter((el) =>
+        el.checkVisibility(),
+      );
+    const [region] = regions();
+    // The phone's says only the view's name: its text is in its panel, right there.
+    const says = async (at: number) => {
+      const view = tour.views[at];
+      await expect.poll(() => region?.textContent).toBe(width === 420 ? view?.label : view?.body.join(""));
+      expect(regions()).toEqual([region]);
+    };
+    await says(1);
+    switches(tour.id)[2]?.click();
+    await says(2);
+    steps(tour.id)[1]?.click();
+    await says(3);
+    await shows(ids[3]);
     await motion("no-preference");
     // A swipe: a finger on the track, then its scroll.
+    swipeTo(tour.id, 1);
+    await shows(ids[1]);
+    await says(1);
     swipeTo(tour.id, 2);
     await shows(ids[2]);
     expect(window.scrollY, "the page stays").toBe(scrollY);
@@ -203,56 +225,6 @@ describe.each([420, 1280])("home's tour at %i", (width) => {
       await besidePicture(tour.id);
     }
   });
-
-  test("one live region is rendered, and a switch, Next and a swipe each change what it says", async () => {
-    await motion("reduce");
-    await openMarketing("/", { width });
-    const regions = () =>
-      [...section(tour.id).querySelectorAll<HTMLElement>("[aria-live=polite]")].filter((el) =>
-        el.checkVisibility(),
-      );
-    const [region] = regions();
-    // The phone's says only the view's name: its text is in its panel, right there.
-    const says = async (at: number) => {
-      const view = tour.views[at];
-      await expect.poll(() => region?.textContent).toBe(width === 420 ? view?.label : view?.body.join(""));
-      // The same element throughout: a new one would come in with its words and say nothing.
-      expect(regions()).toEqual([region]);
-    };
-    await says(0);
-    switches(tour.id)[2]?.click();
-    await says(2);
-    steps(tour.id)[1]?.click();
-    await says(3);
-    await shows(ids[3]);
-    swipeTo(tour.id, 1);
-    await says(1);
-  });
-});
-
-test("the switches' keys move the focus and the view, round the ends, and the page stays", async () => {
-  await motion("reduce");
-  await openMarketing("/", { width: 420 });
-  await shows(ids[0]);
-  section(tour.id).scrollIntoView({ block: "center" });
-  const { scrollY } = window;
-  const buttons = switches(tour.id);
-  buttons[0]?.focus({ preventScroll: true });
-  for (const [key, at] of [
-    ["End", last],
-    ["End", last],
-    ["ArrowRight", 0],
-    ["Home", 0],
-    ["ArrowLeft", last],
-    ["ArrowLeft", last - 1],
-    ["Home", 0],
-    ["ArrowRight", 1],
-  ] as const) {
-    await userEvent.keyboard(`{${key}}`);
-    expect(document.activeElement, key).toBe(buttons[at]);
-    await shows(ids[at]);
-  }
-  expect(window.scrollY).toBe(scrollY);
 });
 
 // Real slides, at one width: a place on the track is counted in its widths, whatever they are.
@@ -437,7 +409,7 @@ test("the round buttons stand clear of, and halfway up, Features' pictures, and 
   await beside(helpers, "booklet");
 });
 
-test("the pressed switch's underline, the app tabs' own, slides from the switch pressed before", async () => {
+test("the pressed switch's underline, the app tabs' own, slides from the switch pressed before; under reduced motion a change is there at once", async () => {
   await openMarketing("/", { width: 1280 });
   await shows(ids[0]);
   const underline = () => section(tour.id).querySelectorAll<HTMLElement>("[data-tab-pill]");
@@ -460,27 +432,23 @@ test("the pressed switch's underline, the app tabs' own, slides from the switch 
   const to = switches(tour.id)[2]!.getBoundingClientRect();
   expect(pill.getBoundingClientRect().left).toBeCloseTo(to.left, 0);
   expect(pill.getBoundingClientRect().width).toBeCloseTo(to.width, 0);
-});
 
-test("under reduced motion a change is there at once", async () => {
   await motion("reduce");
-  await openMarketing("/", { width: 1280 });
   const el = track(tour.id);
-  await shows(ids[0]);
   await expect.poll(() => copies(tour.id)).toHaveLength(2);
   const [first, second] = panels(tour.id);
   const left = (panel?: HTMLElement) =>
     (panel?.getBoundingClientRect().left ?? NaN) - el.getBoundingClientRect().left;
   switches(tour.id)[1]?.click();
   expect(left(second)).toBe(0);
-  const underline = await found(() => switches(tour.id)[1]?.querySelector<HTMLElement>("[data-tab-pill]"));
-  expect(getComputedStyle(underline).animationName).toBe("none");
+  const reducedPill = await found(() => switches(tour.id)[1]?.querySelector<HTMLElement>("[data-tab-pill]"));
+  expect(getComputedStyle(reducedPill).animationName).toBe("none");
   switches(tour.id)[last]?.click();
   steps(tour.id)[1]?.click();
   expect(left(first), "round the end too").toBe(0);
 });
 
-test("the first HTML holds each view once; the script adds a copy at each end, hidden, and the first view still shows", async () => {
+test("the first HTML holds each view once; the script adds a copy at each end, hidden, and the first view still shows; the switches' keys move the focus and the view, round the ends, and the page stays", async () => {
   const Page = createRoutesStub([
     {
       path: "/",
@@ -501,6 +469,27 @@ test("the first HTML holds each view once; the script adds a copy at each end, h
     expect([copy.inert, copy.ariaHidden]).toEqual([true, "true"]);
     expect(copy.id || copy.querySelector("[id], h1, h2, h3, h4, h5, h6")).toBeNull();
   }
+
+  await motion("reduce");
+  section(tour.id).scrollIntoView({ block: "center" });
+  const { scrollY } = window;
+  const buttons = switches(tour.id);
+  buttons[0]?.focus({ preventScroll: true });
+  for (const [key, at] of [
+    ["End", last],
+    ["End", last],
+    ["ArrowRight", 0],
+    ["Home", 0],
+    ["ArrowLeft", last],
+    ["ArrowLeft", last - 1],
+    ["Home", 0],
+    ["ArrowRight", 1],
+  ] as const) {
+    await userEvent.keyboard(`{${key}}`);
+    expect(document.activeElement, key).toBe(buttons[at]);
+    await shows(ids[at]);
+  }
+  expect(window.scrollY).toBe(scrollY);
 });
 
 // The Features page's layout, which the address opens.

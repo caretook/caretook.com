@@ -145,7 +145,7 @@ describe("the demo's waitlist nudge", () => {
     expect(up()).toBeNull();
   });
 
-  test("waits for a sheet to close, and one opened over it sends it back to wait", async () => {
+  test("waits for a sheet to close, and one opened over it sends it back to wait; the header button, pressed while it's up, ends it", async () => {
     await open();
     const sheet = page.getByRole("dialog", { name: "Probe sheet" });
     const openSheet = async () => {
@@ -168,12 +168,6 @@ describe("the demo's waitlist nudge", () => {
     await expect.element(nudge()).not.toBeInTheDocument();
     await closeSheet();
     use(2_000);
-    await expect.element(nudge()).toBeVisible();
-  });
-
-  test("the header button, pressed while it's up, ends it", async () => {
-    await open();
-    use(NUDGE_AFTER_MS + 2_000);
     await expect.element(nudge()).toBeVisible();
     await userEvent.click(page.getByRole("banner").getByRole("button", { name: EN.join }));
     await expect.element(nudge()).not.toBeInTheDocument();

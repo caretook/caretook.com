@@ -195,7 +195,7 @@ describe("a photo picked while logging a symptom", () => {
       .toBe("swelling.jpg:waiting");
   });
 
-  test("a text file picked beside a photo is refused at once, named with its reason; the rest is kept", async () => {
+  test("a text file picked beside a photo is refused at once, named with its reason; the rest is kept; two files refused while both are checked are both named", async () => {
     const { device } = await open();
     await nameIt("Fictional bruise");
     await pick(await photo("bruise.jpg"));
@@ -208,19 +208,7 @@ describe("a photo picked while logging a symptom", () => {
     );
     expect(await entries(device)).toEqual([]);
 
-    // The next pick clears the line; saving writes the symptom with the photo alone.
-    await pick(await photo("elbow.jpg"));
-    expect(refusedLine()).toBe("");
-    await userEvent.click(page.getByRole("button", { name: "Remove elbow.jpg" }));
-    await save();
-    expect(await entries(device)).toMatchObject([{ kind: "symptom" }]);
-    await expect.poll(async () => (await waiting(TEST_USER.id)).map((f) => f.name)).toEqual(["bruise.jpg"]);
-    expect(notices()).toEqual([]);
-  });
-
-  test("two files refused while both are checked are both named", async () => {
-    await open();
-    await pick(await photo("bruise.jpg"));
+    // Two files refused while both are checked are both named.
     await choose(textFile(), hugePdf());
     await expect
       .poll(() =>
@@ -233,6 +221,15 @@ describe("a photo picked while logging a symptom", () => {
         ]),
       );
     expect(picked()).toEqual(["bruise.jpg"]);
+
+    // The next pick clears the line; saving writes the symptom with the photo alone.
+    await pick(await photo("elbow.jpg"));
+    expect(refusedLine()).toBe("");
+    await userEvent.click(page.getByRole("button", { name: "Remove elbow.jpg" }));
+    await save();
+    expect(await entries(device)).toMatchObject([{ kind: "symptom" }]);
+    await expect.poll(async () => (await waiting(TEST_USER.id)).map((f) => f.name)).toEqual(["bruise.jpg"]);
+    expect(notices()).toEqual([]);
   });
 
   test("a file that can't be read when picked is kept for the save, and the failed check is logged", async () => {

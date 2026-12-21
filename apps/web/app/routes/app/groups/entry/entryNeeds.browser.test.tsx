@@ -1,6 +1,5 @@
 import type { EntryMemberRole } from "@caretook/data/schema";
 import type { Device } from "../../../../../test/device";
-import type { GroupRole } from "../../../../../test/fixtures";
 import type { Route } from "./+types/route";
 
 import { entryMembers as words } from "@caretook/data/i18n";
@@ -115,21 +114,17 @@ describe("what fills a need", () => {
 
 describe("who may", () => {
   test.each(["viewer", "easy_helper", "easy_viewer"] as const)(
-    "%s: an open need with nobody on the event, and only its claim (no Fill it)",
+    "%s: an open need with nobody on the event, and only its claim (no Fill it); the writes are refused",
     async (role) => {
-      await open({ role, fixtures: [NEEDS_DRIVER] });
+      const device = await open({ role, fixtures: [NEEDS_DRIVER] });
       await shows("driver");
       expect(inPeople("button:not([data-claim]), input")).toEqual([]);
+      expect((await addNeed(device.db, VISIT.id, "with")).ok).toBe(false);
+      expect((await removeNeed(device.db, VISIT.id, "driver")).ok).toBe(false);
+      expect(await needIds(device)).toEqual([DRIVER_ID]);
+      expect(await queued(device)).toEqual([]);
     },
   );
-
-  test.each<GroupRole>(["viewer", "easy_helper"])("%s: the writes are refused", async (role) => {
-    const device = await open({ role, fixtures: [NEEDS_DRIVER] });
-    expect((await addNeed(device.db, VISIT.id, "with")).ok).toBe(false);
-    expect((await removeNeed(device.db, VISIT.id, "driver")).ok).toBe(false);
-    expect(await needIds(device)).toEqual([DRIVER_ID]);
-    expect(await queued(device)).toEqual([]);
-  });
 
   test("a writer who becomes a viewer keeps the need", async () => {
     const ME = fx.member({ userId: TEST_USER.id, role: "caretaker" });
@@ -165,16 +160,7 @@ describe("a writer filling one", () => {
 });
 
 describe("the writes", () => {
-  test("marking twice at once is one row; unmarking one that's gone is fine", async () => {
-    const device = await open();
-    const both = await Promise.all([1, 2].map(() => addNeed(device.db, VISIT.id, "driver")));
-    expect(both).toEqual([1, 2].map(() => ({ ok: true, id: DRIVER_ID })));
-    expect(await queued(device)).toEqual([`PUT ${DRIVER_ID}`]);
-    expect(await removeNeed(device.db, VISIT.id, "driver")).toEqual({ ok: true });
-    expect(await removeNeed(device.db, VISIT.id, "driver")).toEqual({ ok: true });
-  });
-
-  test("only an event's roles, and only on a live event", async () => {
+  test("only an event's roles, and only on a live event; marking twice at once is one row; unmarking one that's gone is fine", async () => {
     const note = fx.note({ text: "Quiet morning" });
     const gone = fx.event({ occurredAt: hoursAhead(24), deletedAt: hoursAgo(1) });
     const device = await open({ fixtures: [note, gone] });
@@ -182,6 +168,11 @@ describe("the writes", () => {
     expect((await addNeed(device.db, VISIT.id, "gave")).ok).toBe(false);
     expect((await addNeed(device.db, gone.id, "driver")).ok).toBe(false);
     expect(await queued(device)).toEqual([]);
+    const both = await Promise.all([1, 2].map(() => addNeed(device.db, VISIT.id, "driver")));
+    expect(both).toEqual([1, 2].map(() => ({ ok: true, id: DRIVER_ID })));
+    expect(await queued(device)).toEqual([`PUT ${DRIVER_ID}`]);
+    expect(await removeNeed(device.db, VISIT.id, "driver")).toEqual({ ok: true });
+    expect(await removeNeed(device.db, VISIT.id, "driver")).toEqual({ ok: true });
   });
 });
 

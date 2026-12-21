@@ -93,9 +93,9 @@ const DELETE = `DELETE ${MINE}`;
 
 describe("taking it and giving it back", () => {
   test.each<GroupRole>(["viewer", "caretaker"])(
-    "%s: their chip with an x, which opens it again",
+    "%s: their chip with an x, which opens it again; each open role has its own",
     async (role) => {
-      const device = await open({ role, fixtures: [NEEDS_DRIVER] });
+      const device = await open({ role, fixtures: [NEEDS_DRIVER, entryNeed(VISIT.id, "with")] });
       await userEvent.click(claimButton());
       await found(X);
       expect(CLAIM()).toBeNull();
@@ -109,17 +109,15 @@ describe("taking it and giving it back", () => {
       expect(await rowsOf(device)).toEqual([]);
       expect(await queued(device)).toEqual([PUT, DELETE]);
       await expect.element(toastOf(claim.released)).toBeVisible();
+
+      // Another open role, taken on its own: the driver's stays open.
+      await userEvent.click(claimButton("going"));
+      const id = entryMemberId(VISIT.id, "with", TEST_USER.id);
+      await found(() => CARETAKERS()?.querySelector(`[data-people-role=going] [data-chip="${id}"] button`));
+      await expect.element(claimButton("driver")).toBeVisible();
+      expect(await rowsOf(device)).toEqual([{ id, claimed: 1 }]);
     },
   );
-
-  test("each open role has its own", async () => {
-    const device = await open({ role: "viewer", fixtures: [NEEDS_DRIVER, entryNeed(VISIT.id, "with")] });
-    await userEvent.click(claimButton("going"));
-    const id = entryMemberId(VISIT.id, "with", TEST_USER.id);
-    await found(() => CARETAKERS()?.querySelector(`[data-people-role=going] [data-chip="${id}"] button`));
-    await expect.element(claimButton("driver")).toBeVisible();
-    expect(await rowsOf(device)).toEqual([{ id, claimed: 1 }]);
-  });
 });
 
 describe("a group's own role", () => {
@@ -411,16 +409,7 @@ describe("whose x", () => {
     },
   );
 
-  test("a viewer gives back their own claim on a past event", async () => {
-    const past = fx.event({ title: "Heart check", occurredAt: hoursAgo(5) });
-    const mine = entryMember(past.id, "driver", { userId: TEST_USER.id }, { claimed: 1 });
-    await open({ role: "viewer", fixtures: [past, mine] }, past.id);
-    (await found(() => X(mine.id))).click();
-    await found(() => (CHIP(mine.id) ? null : CARETAKERS()));
-    expect(CLAIM()).toBeNull();
-  });
-
-  test("a writer's own claim beside a row they were given, the need since unmarked: only the claim goes", async () => {
+  test("a writer's own claim beside a row they were given, the need since unmarked: only the claim goes; put back, a row that was no claim is none", async () => {
     const claimed = entryMember(VISIT.id, "with", { userId: TEST_USER.id }, { claimed: 1 });
     const given = entryMember(VISIT.id, "going", { userId: TEST_USER.id });
     const device = await open({ fixtures: [claimed, given] });
@@ -429,10 +418,8 @@ describe("whose x", () => {
     await userEvent.click(await found(() => chip()?.querySelector("button")));
     await found(() => (chip()?.querySelector("button") ? null : chip()));
     expect(await rowsOf(device)).toEqual([{ id: given.id, claimed: 0 }]);
-  });
 
-  test("put back, a row that was no claim is none", async () => {
-    const device = await open();
+    // Put back, a row that was no claim is none.
     const row = {
       id: MINE,
       entry_id: VISIT.id,
@@ -442,7 +429,7 @@ describe("whose x", () => {
       claimed: null,
     };
     expect(await restoreMember(device.db, VISIT.id, [row])).toEqual({ ok: true });
-    expect(await rowsOf(device)).toEqual([{ id: MINE, claimed: 0 }]);
+    expect(await rowsOf(device)).toContainEqual({ id: MINE, claimed: 0 });
   });
 });
 
@@ -465,11 +452,15 @@ describe("what's open", () => {
     await found(CLAIM);
   });
 
-  test("a past event has no claim", async () => {
+  test("a past event has no claim, and a viewer still gives back their own claim on it", async () => {
     const past = fx.event({ title: "Heart check", occurredAt: hoursAgo(5) });
     const link = entryMember(past.id, "with", { name: "Aunt May" });
-    await open({ role: "viewer", fixtures: [past, entryNeed(past.id, "driver"), link] }, past.id);
+    const mine = entryMember(past.id, "driver", { userId: TEST_USER.id }, { claimed: 1 });
+    await open({ role: "viewer", fixtures: [past, entryNeed(past.id, "driver"), link, mine] }, past.id);
     await found(() => CARETAKERS()?.querySelector(`[data-chip="${link.id}"]`));
+    expect(CLAIM()).toBeNull();
+    (await found(() => X(mine.id))).click();
+    await found(() => (CHIP(mine.id) ? null : CARETAKERS()));
     expect(CLAIM()).toBeNull();
   });
 });

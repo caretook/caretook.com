@@ -279,7 +279,7 @@ test("a database that won't close doesn't keep the page", async () => {
   closing.mockRestore();
 });
 
-test("the same person signed in again: the page stays, and so does what's typed", async () => {
+test("the same person signed in again: the page stays, and so does what's typed; the same person offline: the page stays", async () => {
   await userEvent.fill(page.getByLabelText("Draft"), "Fictional unsaved text");
   server = { user: FIRST, session: "s2" };
   confirmedAgo(16);
@@ -290,13 +290,11 @@ test("the same person signed in again: the page stays, and so does what's typed"
   await expect.element(page.getByLabelText("Draft")).toHaveValue("Fictional unsaved text");
   expect(load).not.toHaveBeenCalled();
   expect(db.powersync.closed).toBe(false);
-});
-
-test("the same person, offline: the page stays", async () => {
+  // Then the same person with the server out of reach: the page stays too.
   server = "offline";
   confirmedAgo(16);
   await go("Go planner");
-  await expect.poll(() => ranAs).toEqual(["planner:first"]);
+  await expect.poll(() => ranAs).toEqual(["timeline:first", "planner:first"]);
   expect(load).not.toHaveBeenCalled();
 });
 
@@ -534,7 +532,7 @@ describe("another tab makes the file someone else's while this page is still loa
     await expectStayed();
   });
 
-  test("the error page instead of the frame: it stays, showing nobody", async () => {
+  test("the error page instead of the frame, and a page with no frame: each stays, showing nobody", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     localStorage.setItem(OWNER_KEY, SECOND.id);
     sessionChanged();
@@ -542,9 +540,7 @@ describe("another tab makes the file someone else's while this page is still loa
     await expect.element(page.getByRole("link").first()).toBeVisible();
     expect(load).not.toHaveBeenCalled();
     expect(document.body.hidden).toBe(false);
-  });
-
-  test("a page with no frame: it stays", async () => {
+    await cleanup();
     setOwner(SECOND.id);
     await open("/sign-in");
     await expect.element(page.getByRole("link", { name: "Open the app" })).toBeVisible();
