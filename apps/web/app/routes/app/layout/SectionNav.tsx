@@ -67,8 +67,8 @@ export const SectionNav = memo(function SectionNav({
 /**
  * The phone tab bar under the outlet (hidden on the entry page): a thin
  * rounded bar (`--tab-bar-bar`, 48px) floating clear of the screen's edges,
- * `--tab-bar-bottom` up (just above the home indicator where there's a bottom
- * safe area, `app.css`), on a translucent surface of its own over a strong
+ * `--tab-bar-bottom` up (the bottom safe area, less 13px on iOS, where that
+ * still clears the home indicator, `app.css`), on a translucent surface of its own over a strong
  * blur (`--tab-bar-glass`, over `--tab-bar-surface`: light `base-100` in
  * light, `base-300` in dark; solid where `backdrop-filter` isn't supported).
  * The group's sections split in two halves (`data-tab-bar-half`): the first

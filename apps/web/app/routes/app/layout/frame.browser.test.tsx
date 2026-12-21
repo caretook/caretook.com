@@ -400,8 +400,17 @@ describe("the floating tab bar", () => {
   const indicator = () => bar().querySelector<HTMLElement>("[data-tab-bar-indicator][data-current]")!;
 
   // Headless Chromium has no safe area, so the inset is simulated through
-  // `--tab-bar-inset` (app.css reads `env(safe-area-inset-bottom)` into it).
-  test("at 420: the header has Caretook, sync status and the avatar (the initials) on one row, nothing overflowing, the regions in order; icon links named by their sections (with the same title), each at least 44 px, the bar clear of the window's edges; with no inset and with a 34px inset (an iPhone's home indicator) the bar sits just above it, the spacer following", async () => {
+  // `--tab-bar-inset` (app.css reads `env(safe-area-inset-bottom)` into it),
+  // and iOS's drop is read from its `@supports` rule, which Chromium parses but doesn't apply.
+  const iosDrop = () =>
+    [...document.styleSheets]
+      .flatMap((sheet) => [...sheet.cssRules])
+      .filter((rule) => rule instanceof CSSSupportsRule)
+      .filter((rule) => rule.conditionText.includes("-webkit-touch-callout"))
+      .flatMap((rule) => [...rule.cssRules])
+      .map((rule) => (rule as CSSStyleRule).style.getPropertyValue("--tab-bar-drop"))
+      .find(Boolean);
+  test("at 420: the header has Caretook, sync status and the avatar (the initials) on one row, nothing overflowing, the regions in order; icon links named by their sections (with the same title), each at least 44 px, the bar clear of the window's edges; 8px up with no inset, 21px with an iPhone's 34px inset, on the whole inset elsewhere (Android's system buttons), the spacer following", async () => {
     await open();
     await expect.element(userButton()).toBeVisible();
     const brand = header().querySelector('[data-region="group"] a')!;
@@ -451,27 +460,26 @@ describe("the floating tab bar", () => {
     const spacer = document.querySelector("[data-tab-bar-spacer]")!.getBoundingClientRect();
     expect(spacer.height).toBeGreaterThanOrEqual(innerHeight - b.top);
 
-    for (const [inset, expected] of [
-      [null, 8],
-      ["34px", 34],
+    const drop = iosDrop();
+    expect(drop).toBeTruthy();
+    for (const [inset, ios, expected] of [
+      [null, false, 8],
+      [null, true, 8],
+      ["34px", true, 21],
+      ["24px", false, 24],
+      ["48px", false, 48],
     ] as const) {
       if (inset) document.documentElement.style.setProperty("--tab-bar-inset", inset);
+      if (ios) document.documentElement.style.setProperty("--tab-bar-drop", drop!);
       try {
         const b = bar().getBoundingClientRect();
-        const offset = innerHeight - b.bottom;
-        if (inset) {
-          // The inset plus at most 8px, not a gap on top of it.
-          expect(offset).toBeGreaterThanOrEqual(expected);
-          expect(offset).toBeLessThanOrEqual(expected + 8);
-        } else {
-          // An 8px gap.
-          expect(offset).toBeCloseTo(expected, 0);
-        }
+        expect(innerHeight - b.bottom).toBeCloseTo(expected, 0);
         // The spacer reserves the bar, its offset, the Jot circle's 9.6px rise and the gap above it.
         const spacer = document.querySelector("[data-tab-bar-spacer]")!.getBoundingClientRect();
         expect(spacer.height).toBeCloseTo(innerHeight - b.top + 9.6 + 12, 0);
       } finally {
         document.documentElement.style.removeProperty("--tab-bar-inset");
+        document.documentElement.style.removeProperty("--tab-bar-drop");
       }
     }
   });
