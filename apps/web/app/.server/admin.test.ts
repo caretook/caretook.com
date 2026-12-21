@@ -44,7 +44,7 @@ beforeEach(() => {
 describe("requireStaff", () => {
   it("sends staff with no passkey to add one in Account settings", async () => {
     auth.user = staff({});
-    expect(await outcome()).toBe("/app/settings/account#passkeys");
+    expect(await outcome()).toBe("/app/settings/account#passkeys-heading");
   });
 
   it("sends staff with a passkey, signed in another way, to sign in with it and come back", async () => {

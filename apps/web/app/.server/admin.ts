@@ -48,7 +48,7 @@ export const requireStaff = async (request: Request, capability?: StaffCapabilit
   // loaded at /admin must not come to show the app.
   if (await needsTwoFactor(authUser)) throw redirectDocument(appUrls.settings("account"));
   const passkey = staffPasskeyNeedFor(authUser);
-  if (passkey === "add") throw redirectDocument(`${appUrls.settings("account")}#passkeys`);
+  if (passkey === "add") throw redirectDocument(`${appUrls.settings("account")}#passkeys-heading`);
   if (passkey === "sign-in") {
     const { pathname, search } = new URL(request.url);
     throw redirectDocument(accountUrls.passkeyStep(pathname + search));

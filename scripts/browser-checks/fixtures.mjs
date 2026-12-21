@@ -161,7 +161,7 @@ export async function signInWithPasskey(page, email, password = PASSWORD) {
   await signIn(page, email, password, { home: true });
   const authenticator = await addVirtualAuthenticator(page);
   await page.goto("/app/settings/account");
-  await page.locator("#passkeys button", { hasText: "Add a passkey" }).click();
+  await page.locator('[data-section="passkeys"]').getByRole("button", { name: "Add a passkey" }).click();
   await expect(page.locator("[data-passkey]")).toHaveCount(1, { timeout: 15_000 });
   await signOut(page);
   await page.waitForURL((url) => url.pathname === "/sign-in", { timeout: 15_000 });
