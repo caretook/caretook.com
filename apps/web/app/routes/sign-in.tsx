@@ -153,10 +153,29 @@ const passkeySignedIn = (userId: string, redirectTo: string) => {
   preloadLanding(redirectTo);
 };
 
+/**
+ * This page's autofill sign-in, from its passkey's pick (its verify request)
+ * on: the account it signed in, or null. A press of the button before it lands
+ * would sign in a second time (B-3137), so the button never sends its own
+ * verify once one is on its way: it takes the autofill's answer, or, the
+ * autofill having failed, goes on alone.
+ */
+let autofillSignIn: Promise<string | null> | undefined;
+
+/** The button's verify request: answered by the autofill's sign-in, if that signed in. */
+const unlessAutofillSignedIn = async (input: RequestInfo | URL, init?: RequestInit) => {
+  const userId = await autofillSignIn;
+  return userId ? Response.json({ user: { id: userId } }) : fetch(input, init);
+};
+
 /** Signs in with a passkey the person picks (the button): on to `redirectTo`, or why not. */
 async function signInWithPasskey(redirectTo: string): Promise<ActionData> {
+  // Signed in by the autofill already (which goes on itself): no second ceremony.
+  if (await autofillSignIn) throw redirect(redirectTo);
   if (!passkeysSupported()) return { intent: "passkey", error: "passkeyUnsupported" };
-  const { data, error } = await authClient.signIn.passkey().catch(unreached);
+  const { data, error } = await authClient.signIn
+    .passkey({ fetchOptions: { customFetchImpl: unlessAutofillSignedIn } })
+    .catch(unreached);
   const userId = passkeyUserId(data);
   if (error || !userId) return { intent: "passkey", error: passkeyFailureKey(error) ?? "passkeyFailed" };
   passkeySignedIn(userId, redirectTo);
@@ -272,11 +291,28 @@ export async function clientAction({ request }: Route.ClientActionArgs): Promise
 function usePasskeyAutofill(active: boolean, restart: unknown, redirectTo: string) {
   const navigate = useNavigate();
   useEffect(() => {
+    // A new page, or a new try after an answer: no sign-in of this one's yet.
+    autofillSignIn = undefined;
     if (!active) return;
     void (async () => {
       if (!(await passkeyAutofillSupported())) return;
-      const { data } = await authClient.signIn.passkey({ autoFill: true }).catch(unreached);
-      const userId = passkeyUserId(data);
+      let ended: (userId: string | null) => void = () => undefined;
+      let userId: string | null = null;
+      try {
+        const { data } = await authClient.signIn
+          .passkey({
+            autoFill: true,
+            fetchOptions: {
+              onRequest: () => {
+                autofillSignIn = new Promise((resolve) => (ended = resolve));
+              },
+            },
+          })
+          .catch(unreached);
+        userId = passkeyUserId(data);
+      } finally {
+        ended(userId);
+      }
       if (!userId) return;
       passkeySignedIn(userId, redirectTo);
       await navigate(redirectTo, { replace: true });
