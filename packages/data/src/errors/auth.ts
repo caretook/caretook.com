@@ -39,6 +39,11 @@ export const AUTH_ERRORS = {
     message: "Agree to Caretook's terms to do this",
     statusCode: 403,
   },
+  // Staff work needs a session signed in with a passkey (staffPasskeyRule.ts).
+  "passkey:required": {
+    message: "Sign in with a passkey to do this. Add one in your account settings first",
+    statusCode: 403,
+  },
   "authKeys:failed": {
     message: "Failed to rotate the JWT signing keys",
   },

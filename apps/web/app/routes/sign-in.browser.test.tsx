@@ -7,6 +7,7 @@ import { accountUrls } from "~/lib/auth/accountUrls";
 import { authMessages } from "~/lib/auth/authMessages";
 import { BACKUP_CODE_ASK, TWO_FACTOR_ASK } from "./account/TwoFactorStep";
 import * as appLayout from "./app/layout/route";
+import * as offer from "./account/passkey-offer/route";
 import * as signIn from "./sign-in";
 import { getByCss } from "../../test/locators";
 import { labelled } from "../../test/required";
@@ -44,6 +45,13 @@ function Landed() {
   return <p data-landed="">{useLocation().pathname}</p>;
 }
 
+/** Step one: the address, then Continue to the password. */
+const toPassword = async (email = "robin@example.test") => {
+  await userEvent.fill(page.getByRole("textbox", { name: "Email" }), email);
+  await userEvent.click(page.getByRole("button", { name: "Continue" }));
+  await expect.element(page.getByLabelText(labelled("Password"))).toBeVisible();
+};
+
 /** The sign-in trouble page's link: in a new tab, since the page stays where it is. */
 const expectHelpLink = async () => {
   const help = getByCss("a[data-sign-in-help]");
@@ -61,6 +69,12 @@ const open = async (url: string) => {
     },
     { path: "/landed/*", Component: Landed },
     {
+      path: "/passkey-offer",
+      loader: offer.clientLoader as never,
+      action: offer.clientAction as never,
+      Component: offer.default as never,
+    },
+    {
       path: "/sign-in",
       loader: signIn.clientLoader as never,
       action: signIn.clientAction as never,
@@ -76,43 +90,68 @@ describe("a rate-limited session check", () => {
     const asked = sessionAnswers(tooMany);
     await open("/app");
     await expect.element(page.getByRole("status")).toHaveTextContent(authMessages.sessionRateLimited);
-    await expect.element(page.getByRole("button", { name: "Sign in" })).toBeVisible();
+    await expect.element(page.getByRole("button", { name: "Continue" })).toBeVisible();
     // /app asked twice (a retry after the first 429), then sign-in once.
     expect(asked).toHaveLength(3);
   });
 });
 
 describe("the ways to sign in", () => {
-  // One plain sign-in page checks the message-free page, the tabs, the Email form's bare look, the kept
-  // destination across ways and the Forgot password link.
-  test("a plain sign-in page shows no rate-limit message, has Password and Email tabs, keeps where to go across them, and links to Forgot password? and the sign-in help", async () => {
-    sessionAnswers(() => Response.json(null));
+  // Email first: step one asks the server nothing, so every address gets the same step two.
+  test("step one is the email box, a passkey button and the sign-in help; Continue shows the password with the link under it, the same for any address, keeping where to go", async () => {
+    const asked: string[] = [];
+    window.fetch = (input, init) => {
+      const { pathname } = new URL(new Request(input, init).url);
+      if (pathname === "/api/auth/get-session") return Promise.resolve(Response.json(null));
+      if (pathname.startsWith("/api/auth/")) asked.push(pathname);
+      return realFetch(input, init);
+    };
     const to = "/app/groups/g-1/planner";
     await open(`/sign-in?redirectTo=${encodeURIComponent(to)}`);
-    await expect.element(page.getByRole("button", { name: "Sign in" })).toBeVisible();
+    await expect.element(page.getByRole("button", { name: "Sign in with a passkey" })).toBeVisible();
+    await expect
+      .element(page.getByRole("textbox", { name: "Email" }))
+      .toHaveAttribute("autocomplete", "username webauthn");
     expect(page.getByRole("status").elements()).toHaveLength(0);
-    await expect
-      .element(page.getByRole("link", { name: "Forgot password?" }))
-      .toHaveAttribute("href", "/reset-password");
-    const nav = page.getByRole("navigation", { name: "Ways to sign in" });
-    await expect.element(nav.getByRole("link", { name: "Password" })).toHaveAttribute("aria-current", "page");
-    await expect
-      .element(nav.getByRole("link", { name: "Email", exact: true }))
-      .not.toHaveAttribute("aria-current");
-    await userEvent.click(nav.getByRole("link", { name: "Email", exact: true }));
-    await expect.element(page.getByRole("button", { name: "Send email" })).toBeVisible();
-    await expect
-      .element(nav.getByRole("link", { name: "Email", exact: true }))
-      .toHaveAttribute("aria-current", "page");
     await expectHelpLink();
-    const form = page.getByRole("button", { name: "Send email" }).element().closest("form")!;
-    expect(form.querySelector("p")).toBeNull();
-    const kept = () => document.querySelector<HTMLInputElement>('input[name="redirectTo"]')?.value;
-    expect(kept()).toBe(to);
-    await userEvent.click(nav.getByRole("link", { name: "Password" }));
-    await expect.element(page.getByRole("button", { name: "Sign in" })).toBeVisible();
-    expect(kept()).toBe(to);
-    await expect.element(nav.getByRole("link", { name: "Password" })).toHaveAttribute("aria-current", "page");
+    expect(page.getByLabelText(labelled("Password")).elements()).toHaveLength(0);
+    for (const email of ["robin@example.test", "nobody-here@example.test"]) {
+      const before = asked.filter((p) => p !== "/api/auth/passkey/generate-authenticate-options").length;
+      await toPassword(email);
+      expect(asked.filter((p) => p !== "/api/auth/passkey/generate-authenticate-options").length).toBe(
+        before,
+      );
+      await expect.element(page.getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
+      await expect.element(page.getByRole("button", { name: "Email me a sign-in link" })).toBeVisible();
+      await expect
+        .element(page.getByRole("link", { name: "Forgot password?" }))
+        .toHaveAttribute("href", "/reset-password");
+      const kept = [...document.querySelectorAll<HTMLInputElement>('input[name="redirectTo"]')].map(
+        (i) => i.value,
+      );
+      expect(new Set(kept)).toEqual(new Set([to]));
+      await userEvent.click(page.getByRole("link", { name: "Use another email" }));
+      await expect.element(page.getByRole("button", { name: "Continue" })).toBeVisible();
+    }
+  });
+
+  test("Email me a sign-in link under the password sends the link and code to that address", async () => {
+    const sent: unknown[] = [];
+    window.fetch = async (input, init) => {
+      const request = new Request(input, init);
+      const { pathname } = new URL(request.url);
+      if (pathname === "/api/auth/get-session") return Response.json(null);
+      if (pathname === "/api/auth/sign-in/magic-link") {
+        sent.push(await request.json());
+        return Response.json({ status: true });
+      }
+      return realFetch(input, init);
+    };
+    await open("/sign-in");
+    await toPassword("robin@example.test");
+    await userEvent.click(page.getByRole("button", { name: "Email me a sign-in link" }));
+    await expect.element(page.getByRole("textbox", { name: "Code" })).toBeVisible();
+    expect(sent).toMatchObject([{ email: "robin@example.test" }]);
   });
 
   // The server's 401 for a wrong password (sign-in.mjs's old second test).
@@ -130,11 +169,11 @@ describe("the ways to sign in", () => {
       return realFetch(input, init);
     };
     const { container } = await open("/sign-in");
-    await userEvent.fill(page.getByRole("textbox", { name: "Email" }), "robin@example.test");
+    await toPassword();
     await userEvent.fill(page.getByLabelText(labelled("Password")), "not-the-password-1234");
-    await userEvent.click(page.getByRole("button", { name: "Sign in" }));
+    await userEvent.click(page.getByRole("button", { name: "Sign in", exact: true }));
     await expect.element(page.getByRole("alert")).toHaveTextContent(authMessages.wrongPassword);
-    await expect.element(page.getByRole("button", { name: "Sign in" })).toBeEnabled();
+    await expect.element(page.getByRole("button", { name: "Sign in", exact: true })).toBeEnabled();
     expect(container.textContent).not.toContain("The app");
   });
 });
@@ -152,7 +191,7 @@ describe("someone sent by their assistant", () => {
     }
     for (const url of ["/sign-in?redirectTo=%2Fapp", "/sign-in"]) {
       const screen = await open(url);
-      await expect.element(page.getByRole("button", { name: "Sign in" })).toBeVisible();
+      await expect.element(page.getByRole("button", { name: "Continue" })).toBeVisible();
       expect(line()).toBeNull();
       await screen.unmount();
     }
@@ -180,27 +219,27 @@ describe("offline", () => {
   test("a password sign-in says so and keeps the form", async () => {
     offline();
     await open("/sign-in");
-    await userEvent.fill(page.getByRole("textbox", { name: "Email" }), "robin@example.test");
+    await toPassword();
     await userEvent.fill(page.getByLabelText(labelled("Password")), "a fictional password");
-    await userEvent.click(page.getByRole("button", { name: "Sign in" }));
+    await userEvent.click(page.getByRole("button", { name: "Sign in", exact: true }));
     await saysOffline();
-    await expect.element(page.getByRole("button", { name: "Sign in" })).toBeEnabled();
+    await expect.element(page.getByRole("button", { name: "Sign in", exact: true })).toBeEnabled();
   });
 
   test("sending a sign-in email says so and keeps the form", async () => {
     offline();
     await open("/sign-in?with=email");
     await userEvent.fill(page.getByRole("textbox", { name: "Email" }), "robin@example.test");
-    await userEvent.click(page.getByRole("button", { name: "Send email" }));
+    await userEvent.click(page.getByRole("button", { name: "Email me a sign-in link" }));
     await saysOffline();
-    await expect.element(page.getByRole("button", { name: "Send email" })).toBeEnabled();
+    await expect.element(page.getByRole("button", { name: "Email me a sign-in link" })).toBeEnabled();
   });
 
   test("a code sign-in says so and keeps the code form", async () => {
     offline({ "/api/auth/sign-in/magic-link": () => Response.json({ status: true }) });
     await open("/sign-in?with=email");
     await userEvent.fill(page.getByRole("textbox", { name: "Email" }), "robin@example.test");
-    await userEvent.click(page.getByRole("button", { name: "Send email" }));
+    await userEvent.click(page.getByRole("button", { name: "Email me a sign-in link" }));
     await userEvent.fill(page.getByRole("textbox", { name: "Code" }), "123456");
     await userEvent.click(page.getByRole("button", { name: "Sign in" }));
     await saysOffline();
@@ -248,9 +287,9 @@ describe("two-factor sign-in", () => {
   };
 
   const signInWithPassword = async () => {
-    await userEvent.fill(page.getByRole("textbox", { name: "Email" }), "robin@example.com");
+    await toPassword("robin@example.com");
     await userEvent.fill(page.getByLabelText(labelled("Password")), "a fictional password");
-    await userEvent.click(page.getByRole("button", { name: "Sign in" }));
+    await userEvent.click(page.getByRole("button", { name: "Sign in", exact: true }));
   };
   const codeBox = () => page.getByRole("textbox", { name: "Authenticator code" });
   const landed = () => getByCss("[data-landed]");
@@ -275,7 +314,7 @@ describe("two-factor sign-in", () => {
     const auth = server();
     await open(accountUrls.signIn("email", TO));
     await userEvent.fill(page.getByRole("textbox", { name: "Email" }), "robin@example.com");
-    await userEvent.click(page.getByRole("button", { name: "Send email" }));
+    await userEvent.click(page.getByRole("button", { name: "Email me a sign-in link" }));
     await userEvent.fill(page.getByRole("textbox", { name: "Code" }), "246802");
     await userEvent.click(page.getByRole("button", { name: "Sign in" }));
     await expect.element(codeBox()).toBeVisible();
@@ -331,7 +370,7 @@ describe("two-factor sign-in", () => {
     await userEvent.fill(codeBox(), RIGHT_CODE);
     await userEvent.click(page.getByRole("button", { name: "Sign in" }));
     await expect.element(page.getByRole("alert")).toHaveTextContent(authMessages.twoFactorExpired);
-    await expect.element(page.getByLabelText(labelled("Password"))).toBeVisible();
+    await expect.element(page.getByRole("textbox", { name: "Email" })).toBeVisible();
     const kept = () => document.querySelector<HTMLInputElement>('input[name="redirectTo"]')?.value;
     expect(kept()).toBe(TO);
   });
@@ -343,7 +382,7 @@ describe("two-factor sign-in", () => {
     await userEvent.fill(page.getByRole("textbox", { name: "Backup code" }), BACKUP);
     await userEvent.click(page.getByRole("button", { name: "Sign in" }));
     await expect.element(page.getByRole("alert")).toHaveTextContent(authMessages.twoFactorTooManyTries);
-    await expect.element(page.getByLabelText(labelled("Password"))).toBeVisible();
+    await expect.element(page.getByRole("textbox", { name: "Email" })).toBeVisible();
   });
 
   // Better Auth locks the second step after 10 wrong codes in a row, and
@@ -383,10 +422,237 @@ describe("two-factor sign-in", () => {
     const auth = server({ twoFactor: false });
     await open(accountUrls.signIn("email", TO));
     await userEvent.fill(page.getByRole("textbox", { name: "Email" }), "robin@example.com");
-    await userEvent.click(page.getByRole("button", { name: "Send email" }));
+    await userEvent.click(page.getByRole("button", { name: "Email me a sign-in link" }));
     await userEvent.fill(page.getByRole("textbox", { name: "Code" }), "246802");
     await userEvent.click(page.getByRole("button", { name: "Sign in" }));
     await expect.element(landed()).toHaveTextContent(TO);
     expect(auth.paths().some((path) => path.startsWith("/api/auth/two-factor/"))).toBe(false);
+  });
+});
+
+// A passkey from the email box: the browser's WebAuthn call is stubbed with
+// an answer the server stub accepts; the ceremony's checks are the plugin's
+// (packages/auth's passkey.int.test.ts).
+describe("passkey sign-in", () => {
+  const TO = "/landed/groups/g-1/planner";
+  const bytes = (text: string) => new TextEncoder().encode(text).buffer;
+  const assertion = () => ({
+    id: "Y3JlZGVudGlhbA",
+    rawId: bytes("credential"),
+    type: "public-key",
+    authenticatorAttachment: "platform",
+    response: {
+      clientDataJSON: bytes("{}"),
+      authenticatorData: bytes("data"),
+      signature: bytes("signature"),
+      userHandle: bytes("user"),
+    },
+    getClientExtensionResults: () => ({}),
+  });
+  const realGet = navigator.credentials.get.bind(navigator.credentials);
+  const realAutofill = PublicKeyCredential.isConditionalMediationAvailable.bind(PublicKeyCredential);
+  const realPlatform =
+    PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable.bind(PublicKeyCredential);
+
+  afterEach(() => {
+    PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable = realPlatform;
+    Object.defineProperty(navigator.credentials, "get", { value: realGet, configurable: true });
+    PublicKeyCredential.isConditionalMediationAvailable = realAutofill;
+    localStorage.clear();
+  });
+
+  /**
+   * The device: `picked` answers the button's (modal) ceremony; `autofill`, the
+   * email box's (conditional) one, which otherwise never settles, as when
+   * nobody picks a passkey there.
+   */
+  const device = ({ picked, autofill }: { picked?: () => Promise<unknown>; autofill?: boolean }) => {
+    PublicKeyCredential.isConditionalMediationAvailable = () => Promise.resolve(true);
+    // A device that could make a passkey: a passkey sign-in still never passes the offer.
+    PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable = () => Promise.resolve(true);
+    Object.defineProperty(navigator.credentials, "get", {
+      configurable: true,
+      value: (options: CredentialRequestOptions) =>
+        options.mediation === "conditional"
+          ? autofill
+            ? Promise.resolve(assertion())
+            : new Promise(() => undefined)
+          : (picked?.() ?? Promise.reject(new DOMException("cancelled", "NotAllowedError"))),
+    });
+  };
+
+  /**
+   * The auth server: `session` answers get-session before a passkey signs in,
+   * and a passkey's session after, so the offer would show if it came there.
+   */
+  const server = (session: unknown = null) => {
+    const paths: string[] = [];
+    let signedIn = false;
+    window.fetch = (input, init) => {
+      const { pathname } = new URL(new Request(input, init).url);
+      paths.push(pathname);
+      if (pathname === "/api/auth/get-session")
+        return Promise.resolve(
+          Response.json(
+            signedIn
+              ? { session: { id: "s-1", userId: "u-1" }, user: { id: "u-1", email: "robin@example.test" } }
+              : session,
+          ),
+        );
+      if (pathname === "/api/auth/passkey/verify-authentication") signedIn = true;
+      if (pathname === "/api/auth/passkey/generate-authenticate-options")
+        return Promise.resolve(
+          Response.json({ challenge: "Y2hhbGxlbmdl", rpId: "localhost", userVerification: "required" }),
+        );
+      if (pathname === "/api/auth/passkey/verify-authentication")
+        return Promise.resolve(Response.json({ session: { id: "s-1" }, user: { id: "u-1" } }));
+      return realFetch(input, init);
+    };
+    return paths;
+  };
+
+  test("the button signs in with no address and lands on redirectTo, marking this device", async () => {
+    device({ picked: () => Promise.resolve(assertion()) });
+    const paths = server();
+    await open(accountUrls.signIn("password", TO));
+    await userEvent.click(page.getByRole("button", { name: "Sign in with a passkey" }));
+    await expect.element(getByCss("[data-landed]")).toHaveTextContent(TO);
+    expect(paths).toContain("/api/auth/passkey/verify-authentication");
+    expect(paths).not.toContain("/api/auth/sign-in/email");
+    expect(localStorage.getItem("caretook:passkeyHere:u-1")).toBe("1");
+  });
+
+  test("a passkey picked from the email box's autofill signs in too", async () => {
+    device({ autofill: true });
+    server();
+    await open(accountUrls.signIn("password", TO));
+    await expect.element(getByCss("[data-landed]")).toHaveTextContent(TO);
+  });
+
+  // /admin sends staff signed in another way here (B-3116): signed in already,
+  // the page must stay, or /admin and /sign-in would bounce forever.
+  test("the passkey step stays for a signed-in visitor, asks for the passkey alone and returns", async () => {
+    device({ picked: () => Promise.resolve(assertion()) });
+    const paths = server({
+      session: { id: "s-0", userId: "u-1" },
+      user: { id: "u-1", email: "robin@example.test", emailVerified: true },
+    });
+    await open(accountUrls.passkeyStep("/landed/admin/users"));
+    await expect.element(page.getByRole("button", { name: "Sign in with a passkey" })).toBeVisible();
+    expect(page.getByRole("textbox", { name: "Email" }).elements()).toHaveLength(0);
+    // No autofill ceremony here: only the button's.
+    expect(paths).not.toContain("/api/auth/passkey/generate-authenticate-options");
+    await userEvent.click(page.getByRole("button", { name: "Sign in with a passkey" }));
+    await expect.element(getByCss("[data-landed]")).toHaveTextContent("/landed/admin/users");
+  });
+
+  test("a cancelled passkey stays on the email step, saying so", async () => {
+    device({});
+    const paths = server();
+    await open(accountUrls.signIn("password", TO));
+    await userEvent.click(page.getByRole("button", { name: "Sign in with a passkey" }));
+    await expect.element(page.getByRole("alert")).toHaveTextContent(authMessages.passkeyCancelled);
+    await expect.element(page.getByRole("textbox", { name: "Email" })).toBeVisible();
+    expect(paths).not.toContain("/api/auth/passkey/verify-authentication");
+  });
+});
+
+describe("older links", () => {
+  test("?with=email still opens the email way: step one sends the link and code at once", async () => {
+    const sent: unknown[] = [];
+    window.fetch = async (input, init) => {
+      const request = new Request(input, init);
+      const { pathname } = new URL(request.url);
+      if (pathname === "/api/auth/get-session") return Response.json(null);
+      if (pathname === "/api/auth/sign-in/magic-link") {
+        sent.push(await request.json());
+        return Response.json({ status: true });
+      }
+      return realFetch(input, init);
+    };
+    await open("/sign-in?with=link");
+    await userEvent.fill(page.getByRole("textbox", { name: "Email" }), "robin@example.test");
+    await userEvent.click(page.getByRole("button", { name: "Email me a sign-in link" }));
+    await expect.element(page.getByRole("textbox", { name: "Code" })).toBeVisible();
+    expect(sent).toMatchObject([{ email: "robin@example.test" }]);
+  });
+});
+
+// After a sign-in without a passkey, on to the offer with where it was going
+// (B-3117); a passkey sign-in never is. The offer itself is
+// passkey-offer/passkeyOffer.browser.test.tsx: here the device can make a
+// passkey and holds none, so it shows.
+describe("the passkey offer after sign-in", () => {
+  const TO = "/landed/groups/g-1/planner";
+  const realPlatform =
+    PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable.bind(PublicKeyCredential);
+  afterEach(() => {
+    PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable = realPlatform;
+  });
+
+  const server = () => {
+    let signedIn = false;
+    const user = { id: "u-offer", email: "robin@example.test", emailVerified: true };
+    window.fetch = (input, init) => {
+      const { pathname } = new URL(new Request(input, init).url);
+      if (pathname === "/api/auth/get-session")
+        return Promise.resolve(
+          Response.json(signedIn ? { session: { id: "s-1", userId: user.id }, user } : null),
+        );
+      if (pathname === "/api/auth/sign-in/email" || pathname === "/api/auth/sign-in/email-otp") {
+        signedIn = true;
+        return Promise.resolve(Response.json({ token: "token-fictional", user }));
+      }
+      if (pathname === "/api/auth/sign-in/magic-link")
+        return Promise.resolve(Response.json({ status: true }));
+      return realFetch(input, init);
+    };
+  };
+
+  const offered = async () => {
+    await expect.element(getByCss("[data-passkey-offer]")).toBeVisible();
+    await expect.element(page.getByRole("link", { name: "Not now" })).toHaveAttribute("href", TO);
+  };
+
+  test("a password sign-in goes to the offer, which goes on to redirectTo", async () => {
+    PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable = () => Promise.resolve(true);
+    server();
+    await open(accountUrls.signIn("password", TO));
+    await toPassword();
+    await userEvent.fill(page.getByLabelText(labelled("Password")), "a fictional password");
+    await userEvent.click(page.getByRole("button", { name: "Sign in", exact: true }));
+    await offered();
+    await userEvent.click(page.getByRole("link", { name: "Not now" }));
+    await expect.element(getByCss("[data-landed]")).toHaveTextContent(TO);
+  });
+
+  test("so does a code sign-in", async () => {
+    PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable = () => Promise.resolve(true);
+    server();
+    await open(accountUrls.signIn("email", TO));
+    await userEvent.fill(page.getByRole("textbox", { name: "Email" }), "robin@example.test");
+    await userEvent.click(page.getByRole("button", { name: "Email me a sign-in link" }));
+    await userEvent.fill(page.getByRole("textbox", { name: "Code" }), "246802");
+    await userEvent.click(page.getByRole("button", { name: "Sign in" }));
+    await offered();
+  });
+
+  test("the emailed link lands on the offer too, carrying redirectTo", async () => {
+    const sent: { callbackURL?: string }[] = [];
+    window.fetch = async (input, init) => {
+      const request = new Request(input, init);
+      const { pathname } = new URL(request.url);
+      if (pathname === "/api/auth/get-session") return Response.json(null);
+      if (pathname === "/api/auth/sign-in/magic-link") {
+        sent.push((await request.json()) as { callbackURL?: string });
+        return Response.json({ status: true });
+      }
+      return realFetch(input, init);
+    };
+    await open(accountUrls.signIn("email", TO));
+    await userEvent.fill(page.getByRole("textbox", { name: "Email" }), "robin@example.test");
+    await userEvent.click(page.getByRole("button", { name: "Email me a sign-in link" }));
+    await expect.element(page.getByRole("textbox", { name: "Code" })).toBeVisible();
+    expect(sent[0]?.callbackURL).toBe(accountUrls.passkeyOffer(TO));
   });
 });

@@ -74,6 +74,8 @@ describe("signing in", () => {
       roleNames: ["member"],
       groupRoles: { [login.group.id]: "owner" },
       twoFactorEnabled: false,
+      hasPasskey: false,
+      passkeySignIn: false,
     });
   });
 
@@ -89,6 +91,8 @@ describe("signing in", () => {
       roleNames: ["member"],
       groupRoles: { [login.group.id]: "owner" },
       twoFactorEnabled: true,
+      hasPasskey: false,
+      passkeySignIn: false,
     });
 
     await setTwoFactor(false);

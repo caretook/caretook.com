@@ -5,13 +5,16 @@ import type { DemoStartData } from "./marketing/home/DemoStart";
 import type { Route } from "./+types/sign-in";
 
 import { auth } from "@caretook/data/i18n";
-import { Form, Link, redirect, useNavigation } from "react-router";
-import { Button, Field, LINK, TabNav } from "~/components/ui/plain";
+import { useEffect } from "react";
+import { Form, Link, redirect, useNavigate, useNavigation } from "react-router";
+import { Button, Field, LINK } from "~/components/ui/plain";
+import { appUrls } from "~/lib/app-shell/appUrls";
 import { HELP_PAGES, HELP_SITE } from "~/lib/app-shell/helpSite";
 import { preloadLanding } from "~/lib/app-shell/preloadRoutes";
 import { accountUrls, parseSignInMethod, parseTwoFactorEnd } from "~/lib/auth/accountUrls";
 import { authClient } from "~/lib/auth/auth-client";
 import { expireKeptCopy } from "~/lib/auth/keptCopy";
+import { markPasskeyHere, passkeyAutofillSupported, passkeysSupported } from "~/lib/auth/passkeyDevice";
 import { finishPendingSignOut } from "~/lib/auth/pendingSignOut";
 import { sessionChanged } from "~/lib/auth/sessionEpoch";
 import {
@@ -19,6 +22,8 @@ import {
   isUnverified,
   needsSecondFactor,
   normalizeCode,
+  passkeyFailureKey,
+  passkeyUserId,
   requestFailureKey,
   twoFactorEnd,
   twoFactorEndKey,
@@ -38,14 +43,20 @@ import { waitlistPath } from "./marketing/site/pages";
 
 // Shared by web + native: client-only, like every /app route.
 //
-// Two ways in, chosen by `?with=`: a password (the default), or `email`: one
-// email with a sign-in link and a 6-digit code (B-96), so the code works when
-// the email is opened on another device. Every message about an
-// address is the same whether or not it has an account (lib/auth/authMessages).
-// Each submit button stays disabled while any navigation is busy, so nothing
-// can be sent twice (B-1).
+// Email first (B-3115). Step one is the email box, which offers this device's
+// passkeys as it fills (the browser's passkey autofill, `username webauthn`),
+// beside a "Sign in with a passkey" button: either signs in with no email and
+// no code. Continue goes to step two, the same for every address (B-67; it
+// asks the server nothing): the password, with "Email me a sign-in link"
+// under it: one email with a link and a 6-digit code (B-96), so the code works
+// when the email is opened on another device. `?with=email` (older links, an
+// expired link's return) makes step one's button send that email at once.
+// Every message about an address is the same whether or not it has an
+// account (lib/auth/authMessages). Each submit button stays disabled while
+// any navigation is busy, so nothing can be sent twice (B-1).
 //
-// With two-factor on, either way answers `twoFactorRedirect` instead of a
+// A passkey sign-in is two-factor itself: it is never asked for a code (the
+// server leaves its session alone). With two-factor on, a password or code answers `twoFactorRedirect` instead of a
 // session, and the page moves to its second step (`?step=two-factor`, where
 // the server also sends an emailed link): the authenticator's code or a backup
 // code. A step that has ended (10 minutes, or its tries) starts over here.
@@ -95,7 +106,10 @@ export async function clientLoader({ request }: Route.ClientLoaderArgs) {
     finished === "pending" || finished === "signedOut"
       ? { data: null }
       : await authClient.getSession().catch(() => ({ data: null }));
-  if (data) throw redirect(redirectTo);
+  // The passkey step is for someone signed in already (/admin sends staff
+  // here to sign in again with theirs): skipping ahead would loop with /admin.
+  const passkeyStep = params.get("step") === "passkey";
+  if (data && !passkeyStep) throw redirect(redirectTo);
   return {
     redirectTo,
     app: await app,
@@ -109,17 +123,45 @@ export async function clientLoader({ request }: Route.ClientLoaderArgs) {
     // A session check rate-limited twice, with nobody cached (lib/auth/session, B-130).
     rateLimited: params.get("reason") === "rate-limited",
     twoFactor: params.get("step") === "two-factor",
+    passkeyStep,
     twoFactorEnded: parseTwoFactorEnd(params.get("reason")),
   };
 }
 
-type ActionData = { intent: SignInMethod | TwoFactorIntent; sentTo?: string; error?: PlainAuthMessage };
+/** Where sign-in is: the email box, or the password (and the link) for the address in it. */
+type Step = "email" | "password";
+
+type ActionData = {
+  intent: SignInMethod | TwoFactorIntent | "passkey";
+  /** The step the answer belongs on, and its address. */
+  step?: Step;
+  email?: string;
+  sentTo?: string;
+  error?: PlainAuthMessage;
+};
 
 const TWO_FACTOR_INTENTS: readonly string[] = [
   "two-factor-totp",
   "two-factor-backup",
 ] satisfies TwoFactorIntent[];
 const isTwoFactorIntent = (intent: string): intent is TwoFactorIntent => TWO_FACTOR_INTENTS.includes(intent);
+
+/** A passkey sign-in's end: the device holds this account's passkey, and the session is new. */
+const passkeySignedIn = (userId: string, redirectTo: string) => {
+  sessionChanged();
+  markPasskeyHere(userId);
+  preloadLanding(redirectTo);
+};
+
+/** Signs in with a passkey the person picks (the button): on to `redirectTo`, or why not. */
+async function signInWithPasskey(redirectTo: string): Promise<ActionData> {
+  if (!passkeysSupported()) return { intent: "passkey", error: "passkeyUnsupported" };
+  const { data, error } = await authClient.signIn.passkey().catch(unreached);
+  const userId = passkeyUserId(data);
+  if (error || !userId) return { intent: "passkey", error: passkeyFailureKey(error) ?? "passkeyFailed" };
+  passkeySignedIn(userId, redirectTo);
+  throw redirect(redirectTo);
+}
 
 /** Finishes the second step with the authenticator's code or a backup code. */
 async function finishTwoFactor(
@@ -139,7 +181,7 @@ async function finishTwoFactor(
   if (error) return { intent, error: requestFailureKey(error) ?? wrong };
   sessionChanged();
   preloadLanding(redirectTo);
-  throw redirect(redirectTo);
+  throw redirect(accountUrls.passkeyOffer(redirectTo));
 }
 
 export async function clientAction({ request }: Route.ClientActionArgs): Promise<ActionData | DemoStartData> {
@@ -147,18 +189,23 @@ export async function clientAction({ request }: Route.ClientActionArgs): Promise
   const intent = formString(form, "intent");
   const email = formString(form, "email").trim();
   const redirectTo = safeRedirect(formString(form, "redirectTo"));
+  const step: Step = formString(form, "step") === "password" ? "password" : "email";
+  // Step one's Continue: on to the password, asking the server nothing, so
+  // every address gets the same next step (B-67).
+  if (intent === "continue") return { intent: "password", step: "password", email };
   // An offline sign-out's server half goes first: while it's owed, the next
   // session check would end the new session too. It fails only offline.
   if ((await finishPendingSignOut()) === "pending") {
     if (isTwoFactorIntent(intent)) return { intent, error: "offline" };
     if (import.meta.env.DEMO_BUILD && intent === DEMO_START) return { refusal: { said: "offline" } };
-    return {
-      intent: intent === "send-email" || intent === "code" ? "email" : "password",
-      error: "offline",
-    };
+    if (intent === "passkey") return { intent, error: "offline" };
+    if (intent === "code") return { intent: "email", sentTo: email, error: "offline" };
+    return { intent: intent === "send-email" ? "email" : "password", step, email, error: "offline" };
   }
 
   if (isTwoFactorIntent(intent)) return finishTwoFactor(intent, formString(form, "code"), redirectTo);
+
+  if (intent === "passkey") return signInWithPasskey(redirectTo);
 
   if (import.meta.env.DEMO_BUILD && intent === DEMO_START) return sendDemoStart(form);
 
@@ -167,12 +214,13 @@ export async function clientAction({ request }: Route.ClientActionArgs): Promise
     const { error } = await authClient.signIn
       .magicLink({
         email,
-        callbackURL: redirectTo,
+        // Through the passkey offer, like every sign-in without a passkey (B-3117).
+        callbackURL: accountUrls.passkeyOffer(redirectTo),
         errorCallbackURL: accountUrls.magicLinkError(),
       })
       .catch(unreached);
     const failure = requestFailureKey(error);
-    return failure ? { intent: "email", error: failure } : { intent: "email", sentTo: email };
+    return failure ? { intent: "email", step, email, error: failure } : { intent: "email", sentTo: email };
   }
 
   if (intent === "code") {
@@ -184,7 +232,7 @@ export async function clientAction({ request }: Route.ClientActionArgs): Promise
     if (needsSecondFactor(data)) throw redirect(accountUrls.twoFactor(redirectTo));
     sessionChanged();
     preloadLanding(redirectTo);
-    throw redirect(redirectTo);
+    throw redirect(accountUrls.passkeyOffer(redirectTo));
   }
 
   const { data, error } = await authClient.signIn
@@ -199,15 +247,42 @@ export async function clientAction({ request }: Route.ClientActionArgs): Promise
   // has just emailed a new link. Nobody gets here without the password.
   if (isUnverified(error)) throw redirect(accountUrls.verifyEmail(email, redirectTo));
   // One message for every other failure: don't reveal which emails have accounts.
-  if (error) return { intent: "password", error: requestFailureKey(error) ?? "wrongPassword" };
+  if (error)
+    return {
+      intent: "password",
+      step: "password",
+      email,
+      error: requestFailureKey(error) ?? "wrongPassword",
+    };
   if (needsSecondFactor(data)) throw redirect(accountUrls.twoFactor(redirectTo));
   sessionChanged();
   // The screen it lands on loads its chunks together, not one round at a time (B-764).
   preloadLanding(redirectTo);
-  throw redirect(redirectTo);
+  // Through the passkey offer, which goes straight on where there's nothing to offer (B-3117).
+  throw redirect(accountUrls.passkeyOffer(redirectTo));
 }
 
-const METHODS: readonly SignInMethod[] = ["password", "email"];
+/**
+ * The email box's passkey autofill: while step one shows, the browser offers
+ * this device's passkeys as the box fills (no request it can't make: a
+ * browser without it does nothing). A passkey picked there signs in and goes
+ * on, wherever the page has moved since; a cancel or an abort (the button
+ * starts its own ceremony) is nothing.
+ */
+function usePasskeyAutofill(active: boolean, restart: unknown, redirectTo: string) {
+  const navigate = useNavigate();
+  useEffect(() => {
+    if (!active) return;
+    void (async () => {
+      if (!(await passkeyAutofillSupported())) return;
+      const { data } = await authClient.signIn.passkey({ autoFill: true }).catch(unreached);
+      const userId = passkeyUserId(data);
+      if (!userId) return;
+      passkeySignedIn(userId, redirectTo);
+      await navigate(redirectTo, { replace: true });
+    })();
+  }, [active, restart, redirectTo, navigate]);
+}
 
 export default function SignIn({ loaderData, actionData: answer }: Route.ComponentProps) {
   // The start form reads its own answer.
@@ -222,6 +297,7 @@ export default function SignIn({ loaderData, actionData: answer }: Route.Compone
     rateLimited,
     twoFactor,
     twoFactorEnded,
+    passkeyStep,
   } = loaderData;
   const t = useText(auth);
   const language = useLanguage();
@@ -233,7 +309,17 @@ export default function SignIn({ loaderData, actionData: answer }: Route.Compone
   const submitOnce = useSubmitOnce();
   const busy = navigation.state !== "idle";
   const busyIntent = busy ? formString(navigation.formData ?? new FormData(), "intent") : "";
-  const result = actionData?.intent === method ? actionData : undefined;
+  const sent = actionData?.intent === "email" && actionData.sentTo ? actionData : undefined;
+  const typed = !sent && actionData?.step === "password" ? actionData.email : undefined;
+  const step: Step | "code" = sent ? "code" : typed ? "password" : "email";
+  const errorFor = (intent: ActionData["intent"]) =>
+    actionData?.intent === intent && actionData.error ? t(`messages.${actionData.error}`) : null;
+
+  usePasskeyAutofill(
+    !import.meta.env.DEMO_BUILD && !twoFactor && !passkeyStep && step === "email",
+    actionData,
+    redirectTo,
+  );
 
   if (twoFactor)
     return (
@@ -252,6 +338,27 @@ export default function SignIn({ loaderData, actionData: answer }: Route.Compone
       </AuthCard>
     );
 
+  // The passkey alone, then on to where it was asked for (never through the offer).
+  if (passkeyStep)
+    return (
+      <AuthCard title={t("signIn.heading")} app={app ?? undefined}>
+        <p className="text-center">{t("signIn.passkeyStep")}</p>
+        <Form method="post" onSubmit={submitOnce} className="space-y-1">
+          <input type="hidden" name="intent" value="passkey" />
+          <input type="hidden" name="redirectTo" value={redirectTo} />
+          {errorFor("passkey") && <ErrorMessage>{errorFor("passkey")}</ErrorMessage>}
+          <Button type="submit" variant="primary" block busy={busy} busyLabel={t("signIn.submitting")}>
+            {t("signIn.passkey")}
+          </Button>
+        </Form>
+        <p className="text-center text-sm">
+          <Link to={appUrls.home()} className={LINK}>
+            {t("signIn.backToApp")}
+          </Link>
+        </p>
+      </AuthCard>
+    );
+
   if (import.meta.env.DEMO_BUILD) {
     const failed = twoFactorEnded
       ? twoFactorEndKey[twoFactorEnded]
@@ -267,6 +374,13 @@ export default function SignIn({ loaderData, actionData: answer }: Route.Compone
     );
   }
 
+  const hidden = (s: Step) => (
+    <>
+      <input type="hidden" name="redirectTo" value={redirectTo} />
+      <input type="hidden" name="step" value={s} />
+    </>
+  );
+
   return (
     <AuthCard
       title={t("signIn.heading")}
@@ -276,72 +390,118 @@ export default function SignIn({ loaderData, actionData: answer }: Route.Compone
       {offlineTooLong && <StatusMessage>{t("messages.offlineTooLong")}</StatusMessage>}
       {rateLimited && <StatusMessage>{t("messages.sessionRateLimited")}</StatusMessage>}
       {twoFactorEnded && <ErrorMessage>{t(`messages.${twoFactorEndKey[twoFactorEnded]}`)}</ErrorMessage>}
-      <TabNav
-        label={t("signIn.ways")}
-        className="mx-auto"
-        tabs={METHODS.map((m) => ({
-          label: t(`signIn.${m}`),
-          to: accountUrls.signIn(m, redirectTo),
-          current: m === method,
-          replace: true,
-        }))}
-      />
 
-      {method === "password" && (
-        <Form method="post" onSubmit={submitOnce} className="space-y-1">
-          <input type="hidden" name="intent" value="password" />
-          <input type="hidden" name="redirectTo" value={redirectTo} />
-          <EmailField />
-          <Field kind="input" label={t("signIn.password")} required>
-            {(control) => (
-              <input {...control} type="password" name="password" autoComplete="current-password" required />
+      {step === "email" && (
+        <div className="space-y-3">
+          <Form method="post" onSubmit={submitOnce} className="space-y-1">
+            {hidden("email")}
+            {method === "email" && linkExpired && !actionData && (
+              <ErrorMessage>{t("messages.linkExpired")}</ErrorMessage>
             )}
-          </Field>
-          {result?.error && <ErrorMessage>{t(`messages.${result.error}`)}</ErrorMessage>}
-          <Button
-            type="submit"
-            variant="primary"
-            block
-            className="mt-2"
-            busy={busy}
-            busyLabel={t("signIn.submitting")}
-          >
-            {t("signIn.submit")}
-          </Button>
-          <p className="pt-2 text-center text-sm">
+            <EmailField defaultValue={actionData?.email} autoComplete="username webauthn" />
+            {errorFor("email") && <ErrorMessage>{errorFor("email")}</ErrorMessage>}
+            <Button
+              type="submit"
+              name="intent"
+              value={method === "email" ? "send-email" : "continue"}
+              variant="primary"
+              block
+              className="mt-2"
+              busy={busy && busyIntent !== "passkey"}
+              disabled={busy}
+              busyLabel={method === "email" ? t("signIn.sending") : undefined}
+            >
+              {method === "email" ? t("signIn.sendEmail") : t("signIn.continue")}
+            </Button>
+          </Form>
+          <Form method="post" onSubmit={submitOnce} className="space-y-1">
+            <input type="hidden" name="intent" value="passkey" />
+            {hidden("email")}
+            {errorFor("passkey") && <ErrorMessage>{errorFor("passkey")}</ErrorMessage>}
+            <Button
+              type="submit"
+              variant="ghost"
+              block
+              busy={busy && busyIntent === "passkey"}
+              disabled={busy}
+              busyLabel={t("signIn.submitting")}
+            >
+              {t("signIn.passkey")}
+            </Button>
+          </Form>
+        </div>
+      )}
+
+      {step === "password" && typed && (
+        <div className="space-y-3">
+          <p className="text-center text-sm">
+            {t("signIn.signingInAs", { email: typed })}{" "}
+            <Link to={accountUrls.signIn(method, redirectTo)} replace className={LINK}>
+              {t("signIn.otherEmail")}
+            </Link>
+          </p>
+          <Form method="post" onSubmit={submitOnce} className="space-y-1">
+            <input type="hidden" name="intent" value="password" />
+            {hidden("password")}
+            {/* The address, for the form and for password managers. */}
+            <input type="email" name="email" value={typed} autoComplete="username" readOnly hidden />
+            <Field kind="input" label={t("signIn.password")} required>
+              {(control) => (
+                <input
+                  {...control}
+                  type="password"
+                  name="password"
+                  autoComplete="current-password"
+                  // The password is the one thing to type next.
+                  // eslint-disable-next-line jsx-a11y/no-autofocus
+                  autoFocus
+                  required
+                />
+              )}
+            </Field>
+            {errorFor("password") && <ErrorMessage>{errorFor("password")}</ErrorMessage>}
+            <Button
+              type="submit"
+              variant="primary"
+              block
+              className="mt-2"
+              busy={busy && busyIntent === "password"}
+              disabled={busy}
+              busyLabel={t("signIn.submitting")}
+            >
+              {t("signIn.submit")}
+            </Button>
+          </Form>
+          <Form method="post" onSubmit={submitOnce} className="space-y-1 text-center">
+            <input type="hidden" name="intent" value="send-email" />
+            {hidden("password")}
+            <input type="hidden" name="email" value={typed} />
+            {errorFor("email") && <ErrorMessage>{errorFor("email")}</ErrorMessage>}
+            <Button
+              type="submit"
+              variant="ghost"
+              block
+              busy={busy && busyIntent === "send-email"}
+              disabled={busy}
+              busyLabel={t("signIn.sending")}
+            >
+              {t("signIn.sendEmail")}
+            </Button>
+          </Form>
+          <p className="text-center text-sm">
             <Link to={accountUrls.resetPassword()} className={LINK}>
               {t("signIn.forgot")}
             </Link>
           </p>
-        </Form>
+        </div>
       )}
 
-      {method === "email" && !result?.sentTo && (
-        <Form method="post" onSubmit={submitOnce} className="space-y-1">
-          <input type="hidden" name="intent" value="send-email" />
-          <input type="hidden" name="redirectTo" value={redirectTo} />
-          {linkExpired && !result && <ErrorMessage>{t("messages.linkExpired")}</ErrorMessage>}
-          <EmailField />
-          {result?.error && <ErrorMessage>{t(`messages.${result.error}`)}</ErrorMessage>}
-          <Button
-            type="submit"
-            variant="primary"
-            block
-            className="mt-2"
-            busy={busy}
-            busyLabel={t("signIn.sending")}
-          >
-            {t("signIn.sendEmail")}
-          </Button>
-        </Form>
-      )}
-
-      {method === "email" && result?.sentTo && (
+      {step === "code" && sent?.sentTo && (
         <div className="space-y-3">
-          <StatusMessage>{t("messages.signInSent", { email: result.sentTo })}</StatusMessage>
+          <StatusMessage>{t("messages.signInSent", { email: sent.sentTo })}</StatusMessage>
           <Form method="post" onSubmit={submitOnce} className="space-y-1">
             <input type="hidden" name="intent" value="code" />
-            <input type="hidden" name="email" value={result.sentTo} />
+            <input type="hidden" name="email" value={sent.sentTo} />
             <input type="hidden" name="redirectTo" value={redirectTo} />
             <Field kind="input" label={t("signIn.code")} required>
               {(control) => (
@@ -360,7 +520,7 @@ export default function SignIn({ loaderData, actionData: answer }: Route.Compone
                 />
               )}
             </Field>
-            {result.error && <ErrorMessage>{t(`messages.${result.error}`)}</ErrorMessage>}
+            {sent.error && <ErrorMessage>{t(`messages.${sent.error}`)}</ErrorMessage>}
             <Button
               type="submit"
               variant="primary"
@@ -375,7 +535,7 @@ export default function SignIn({ loaderData, actionData: answer }: Route.Compone
           </Form>
           <Form method="post" onSubmit={submitOnce} className="text-center">
             <input type="hidden" name="intent" value="send-email" />
-            <input type="hidden" name="email" value={result.sentTo} />
+            <input type="hidden" name="email" value={sent.sentTo} />
             <input type="hidden" name="redirectTo" value={redirectTo} />
             <Button
               type="submit"

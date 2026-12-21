@@ -67,6 +67,10 @@ const signIn = async (email: string) => {
   return cookies;
 };
 
+/** Staff signed in with a passkey, as /admin needs (B-3116): their sessions say so. */
+const passkeySessions = (userId: string) =>
+  query(`update session set signed_in_with_passkey = true where user_id = $1`, [userId]);
+
 const rpc = createRpcHandler({ prefix: "/rpc" });
 
 /** The /rpc mount point's lookup (apps/web routes/rpc.ts), counting its calls. */
@@ -115,6 +119,7 @@ describe("the lazy AuthUser", () => {
   it("an authed procedure resolves it once per request, a staff one once and live", async () => {
     const staff = await createLogin("admin");
     const cookies = await signIn(staff.user.email);
+    await passkeySessions(staff.user.id);
     const getSession = vi.spyOn(getAuth().api, "getSession");
 
     const me = await call(cookies.headers(), "me/get");
@@ -158,6 +163,8 @@ describe("the one-query lookup", () => {
       roleNames: ["member"],
       groupRoles: { [own.id]: "owner", [theirs.id]: "viewer" },
       twoFactorEnabled: false,
+      hasPasskey: false,
+      passkeySignIn: false,
     };
     expect(await getAuthUser(cookies.headers())).toEqual(expected);
     expect(await getAuthUser(cookies.headers(), { live: true })).toEqual(expected);
@@ -171,6 +178,8 @@ describe("the one-query lookup", () => {
       roleNames: ["member"],
       groupRoles: {},
       twoFactorEnabled: false,
+      hasPasskey: false,
+      passkeySignIn: false,
     });
 
     // Read live even while the session is in the cookie cache.
@@ -218,6 +227,7 @@ describe("the session cookie cache", () => {
   it("a revoked session can't call a staff procedure or mint a sync token, at once", async () => {
     const staff = await createLogin("admin");
     const cookies = await signIn(staff.user.email);
+    await passkeySessions(staff.user.id);
     expect((await call(cookies.headers(), "admin/accessCode/list")).status).toBe(200);
     expect((await token(cookies.headers())).status).toBe(200);
 

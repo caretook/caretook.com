@@ -83,6 +83,8 @@ export const AUTH_PERMISSIONS = {
 
   twoFactorSchema: SYSTEM_ONLY_SCHEMA,
 
+  passkeySchema: SYSTEM_ONLY_SCHEMA,
+
   // The OAuth provider plugin's tables, likewise.
   oauthClientSchema: SYSTEM_ONLY_SCHEMA,
 

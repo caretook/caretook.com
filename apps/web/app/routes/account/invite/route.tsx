@@ -301,13 +301,17 @@ export async function clientAction({ request, params }: Route.ClientActionArgs):
       if (isLegalRequired(e)) return { intent, legalIssue: LEGAL_REQUIRED_MESSAGE };
       return { intent, error: apiFailure(e) };
     }
+    // Just signed up on this page (B-666's URL): on through the passkey offer
+    // (B-3117). Someone who signed in to get here passed it then.
+    const signedUp = new URL(request.url).searchParams.has("signedUp");
+    const onward = (to: string) => (signedUp ? accountUrls.passkeyOffer(to) : to);
     // Asked to join (a link): home says it's waiting, and shows the group once approved.
-    if (joined.status === "requested") throw redirect(appUrls.home());
+    if (joined.status === "requested") throw redirect(onward(appUrls.home()));
     // Open the group once its membership has reached this device; until
     // then (a slow sync), the group list.
     const { user, db } = await requireSession(request);
     const here = await waitForMembership(db, { groupId: joined.groupId, userId: user.id });
-    throw redirect(here ? appUrls.groupHome(joined.groupId) : appUrls.home());
+    throw redirect(onward(here ? appUrls.groupHome(joined.groupId) : appUrls.home()));
   }
 
   return { intent, error: authMessages.failed };

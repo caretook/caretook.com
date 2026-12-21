@@ -3,7 +3,7 @@ import type { IpLimitName, IpLimits, UserLimitName, UserLimits } from "./rateLim
 
 import { appSettingService, countServerError, isError, logError, newError, staffCan } from "@caretook/data";
 import { owesCaretookTerms } from "@caretook/auth";
-import { twoFactorRequirement } from "@caretook/data/domain";
+import { staffPasskeyNeed, twoFactorRequirement } from "@caretook/data/domain";
 import { inBackground } from "@caretook/notifications";
 import { ORPCError, os } from "@orpc/server";
 import { toORPCError, unwrap } from "./errors";
@@ -237,6 +237,18 @@ export const ensureTwoFactor = async (authUser: AuthUser, opts: { asManager?: bo
 };
 
 /**
+ * What /admin asks of `authUser`'s session (staffPasskeyRule.ts): nothing, a
+ * passkey added in Account settings, or signing in again with one. In force
+ * from landing, with no date (a2839). /admin's door asks it too.
+ */
+export const staffPasskeyNeedFor = (authUser: AuthUser) => staffPasskeyNeed(authUser);
+
+/** Throws `passkey:required` (a 403) unless `staffPasskeyNeedFor` asks nothing. */
+export const ensureStaffPasskey = (authUser: AuthUser) => {
+  if (staffPasskeyNeedFor(authUser) !== "none") throw toORPCError(newError({ code: "passkey:required" }));
+};
+
+/**
  * Throws `legal:required` (a 403) while `authUser` owes Caretook's terms: an
  * account made through an app's invite that hasn't agreed to them yet
  * (`owesCaretookTerms`). A failed read throws as a server error.
@@ -272,7 +284,9 @@ export const limitedManagerProcedure = (name: Exclude<UserLimitName, "default">)
  * an admin-only capability. The session is read live, never from the
  * cookie cache (B-140), so a revoked staff session is refused at once.
  * Once two-factor sign-in is required, staff without it are refused
- * (`twoFactor:required`); anyone without the capability still gets the plain 403.
+ * (`twoFactor:required`), and so are staff whose session wasn't signed in
+ * with a passkey (`passkey:required`, B-3116); anyone without the capability
+ * still gets the plain 403.
  * Within the per-IP ceiling and the per-user default limit, like every
  * signed-in procedure.
  */
@@ -283,6 +297,7 @@ export const staffProcedure = (capability: StaffCapability) =>
       if (!authUser) throw new ORPCError("UNAUTHORIZED");
       if (!staffCan(authUser.roleNames, capability)) throw new ORPCError("FORBIDDEN");
       await ensureTwoFactor(authUser);
+      ensureStaffPasskey(authUser);
       return next({ context: { authUser } });
     })
     .use(perUser("default"));

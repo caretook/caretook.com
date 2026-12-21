@@ -28,7 +28,18 @@
 // Times are from pressing "Sign in", and in 6 from the page starting to load. Each
 // slow run is a new device (a new context: its own PowerSync database and shared worker).
 import { readFileSync } from "node:fs";
-import { BASE, PASSWORD, expect, psql, randomIp, signIn, test, waitFor } from "./fixtures.mjs";
+import {
+  BASE,
+  PASSWORD,
+  continueToPassword,
+  expect,
+  passwordSubmit,
+  psql,
+  randomIp,
+  signIn,
+  test,
+  waitFor,
+} from "./fixtures.mjs";
 
 // PowerSync's URL as the app sees it (apps/web/.env), so the proxy knows which traffic to hold.
 const webEnv = (() => {
@@ -86,7 +97,7 @@ const caretakerGroup = () =>
 
 async function signInTimed(page, { redirectTo, hold, proxy, ready = READY.timeline } = {}) {
   await page.goto(redirectTo ? `/sign-in?redirectTo=${encodeURIComponent(redirectTo)}` : "/sign-in");
-  await page.locator('input[name="email"]').fill("caretaker@example.com");
+  await continueToPassword(page, "caretaker@example.com");
   await page.locator('input[name="password"]').fill(PASSWORD);
   await page.evaluate(`window.__ready = ${JSON.stringify(ready)}`);
   await page.evaluate(RECORDER);
@@ -94,7 +105,7 @@ async function signInTimed(page, { redirectTo, hold, proxy, ready = READY.timeli
     proxy.hold(PS_PORT);
     setTimeout(() => proxy.release(), HOLD_MS);
   }
-  await page.locator('form button[type="submit"]').click();
+  await passwordSubmit(page).click();
   return waitForFirstRow(page);
 }
 

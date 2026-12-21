@@ -19,3 +19,4 @@ Read this before writing Spanish. Append terms; never redefine one.
 | settings · account               | configuración · cuenta                                    |
 | sign in · sign out               | iniciar sesión · cerrar sesión                            |
 | two-factor sign-in · backup code | verificación en dos pasos · código de respaldo            |
+| passkey                          | llave de acceso                                           |

@@ -51,6 +51,7 @@ const ROUTES: DeviceRoute[] = [
   { path: "/sign-in", module: stubPage("Sign in") },
   { path: "/sign-out", module: signOutRoute },
   { path: "/app", id: "home", module: stubPage("Your care groups") },
+  { path: "/passkey-offer", module: stubPage("Set up a passkey") },
 ];
 
 const emailInvite = {
@@ -205,6 +206,29 @@ describe("an email invite, signed out", () => {
     // What the member sees next is still the invite's consent step.
     await expect.poll(() => form("accept")).not.toBeNull();
     expect(form("signUp")).toBeNull();
+  });
+
+  // B-3117: a sign-up here is a sign-in without a passkey, so joining goes on
+  // through the passkey offer; someone who signed in to get here passed it then
+  // (the signed-in tests below land on /app directly).
+  test("joining right after Create account goes on through the passkey offer", async () => {
+    let session: { user: { email: string; name: string }; session: object } | null = null;
+    const device = await open({
+      "invite.preview": () => emailInvite,
+      "invite.signUp": () => ({ verified: true }),
+      "invite.accept": () => ({ groupId: "g", status: "requested" }),
+      "/api/auth/get-session": () => session,
+      "/api/auth/sign-in/email": () => {
+        session = { user: { email: emailInvite.email, name: "Avery Invited" }, session: {} };
+        return { user: { email: emailInvite.email } };
+      },
+    });
+    await fillSignUp();
+    await userEvent.click(page.getByRole("button", { name: "Create account" }));
+    await found(() => form("accept"));
+    await userEvent.click(page.getByLabelText(labelled(CONSENT_TEXT)));
+    await userEvent.click(page.getByRole("button", { name: "Join the care group" }));
+    await expect.poll(device.location).toBe("/passkey-offer");
   });
 
   test("names the group, the inviter and the role, with the invite's address locked; refused on the form, keeping what was typed: the box unticked, passwords that differ, the server's no", async () => {
