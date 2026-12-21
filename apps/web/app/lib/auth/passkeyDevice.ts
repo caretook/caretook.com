@@ -26,7 +26,9 @@ export const passkeyAutofillSupported = async () => {
   if (!passkeysSupported()) return false;
   try {
     return (await PublicKeyCredential.isConditionalMediationAvailable?.()) === true;
-  } catch {
+  } catch (error) {
+    // The browser broke its own check: no autofill, said once here.
+    console.warn("Couldn't ask whether this browser offers passkeys as you type", error);
     return false;
   }
 };
@@ -37,7 +39,9 @@ export const platformPasskeySupported = async () => {
   if (import.meta.env.BUILD_TARGET === "native" || !passkeysSupported()) return false;
   try {
     return await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable();
-  } catch {
+  } catch (error) {
+    // The browser broke its own check: no passkey offer, said once here.
+    console.warn("Couldn't ask whether this device can make a passkey", error);
     return false;
   }
 };

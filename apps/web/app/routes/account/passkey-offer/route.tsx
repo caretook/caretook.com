@@ -13,6 +13,7 @@ import {
 } from "~/lib/auth/authMessages";
 import { markPasskeyHere, passkeyHere, platformPasskeySupported } from "~/lib/auth/passkeyDevice";
 import { useSubmitOnce } from "~/lib/auth/useSubmitOnce";
+import { whoseSession } from "~/lib/auth/whoseSession";
 import { formString } from "~/lib/core/form";
 import { safeRedirect } from "~/lib/core/redirect";
 import { textOf } from "~/lib/i18n/text";
@@ -39,7 +40,9 @@ export const meta = () => [
 // The native check is platformPasskeySupported's.
 export async function clientLoader({ request }: Route.ClientLoaderArgs) {
   const next = safeRedirect(new URL(request.url).searchParams.get("next"));
-  const { data } = await authClient.getSession().catch(() => ({ data: null }));
+  const { data, error } = await authClient.getSession().catch(unreached);
+  // The offer is a nicety: with no answer (offline, a 429 or 5xx) it goes on, but says why.
+  if (error) console.warn("Couldn't check who is signed in, so no passkey offer", error);
   const userId = data?.user.id;
   if (!userId || passkeyHere(userId) || !(await platformPasskeySupported())) throw redirect(next);
   return { userId, next };
@@ -51,6 +54,13 @@ export async function clientAction({ request }: Route.ClientActionArgs): Promise
   const form = await request.formData();
   const next = safeRedirect(formString(form, "next"));
   const userId = formString(form, "userId");
+  // The passkey goes on the session's account: only the one the page was
+  // shown to. Someone else signed in since (another tab): the page asks again
+  // for them; nobody: on to `next`, which asks who.
+  const session = await whoseSession(userId);
+  if (session === "another") throw redirect(request.url);
+  if (session === "nobody") throw redirect(next);
+  if (session === "unknown") return { error: authMessages.offline };
   const result = await authClient.passkey.addPasskey().catch(unreached);
   const error: AuthError = result.error;
   // This device holds one already: nothing to set up.

@@ -47,8 +47,12 @@ const open = (url: string) => {
 };
 
 /** The device and the server: who is signed in, whether a passkey can be made here, and what adding one answers. */
+/** Who the server's session is now: changed by a test to sign someone else in from "another tab". */
+let sessionUser: typeof USER | null = null;
+
 const world = ({ signedIn = true, platform = true, made = true } = {}) => {
   const sent: string[] = [];
+  sessionUser = signedIn ? USER : null;
   PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable = () => Promise.resolve(platform);
   const bytes = (text: string) => new TextEncoder().encode(text).buffer;
   Object.defineProperty(navigator.credentials, "create", {
@@ -69,7 +73,9 @@ const world = ({ signedIn = true, platform = true, made = true } = {}) => {
     const { pathname } = new URL(new Request(input, init).url);
     if (pathname === "/api/auth/get-session")
       return Promise.resolve(
-        Response.json(signedIn ? { session: { id: "s-1", userId: USER.id }, user: USER } : null),
+        Response.json(
+          sessionUser ? { session: { id: "s-1", userId: sessionUser.id }, user: sessionUser } : null,
+        ),
       );
     if (pathname === "/api/auth/passkey/generate-register-options") {
       sent.push("options");
@@ -111,6 +117,18 @@ describe("the passkey offer", () => {
     await expect.element(landed()).toHaveTextContent(TO);
     expect(sent).toEqual(["options", "verify"]);
     expect(localStorage.getItem(MARK)).toBe("1");
+  });
+
+  // Codex, B-3117: the passkey goes on the session's account, so it must be the one the page showed.
+  test("someone else signed in since: no passkey is made, and the page asks again for them", async () => {
+    const sent = world();
+    await open(accountUrls.passkeyOffer(TO));
+    await expect.element(shown()).toBeVisible();
+    sessionUser = { id: "u-other", email: "sam@example.test", emailVerified: true };
+    await userEvent.click(page.getByRole("button", { name: "Set up passkey" }));
+    await expect.poll(() => getByCss('input[name="userId"]').element().getAttribute("value")).toBe("u-other");
+    expect(sent).toEqual([]);
+    expect(localStorage.getItem(MARK)).toBeNull();
   });
 
   test("a cancel stays, saying so", async () => {
