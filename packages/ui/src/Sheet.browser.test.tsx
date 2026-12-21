@@ -8,6 +8,8 @@ import { Button, KitProvider, Sheet, toast, ToastRegion } from "./index";
 // The sheet's own words come from the app (`KitProvider`); alone it says the kit's English. A toast
 // over it hands focus back to it.
 
+const useFrench = () => ({ words: { close: "Fermer" } });
+
 test("alone, the sheet's close button says the kit's English", async () => {
   await renderInRouter(
     <Sheet isOpen title="Alone" onOpenChange={() => {}}>
@@ -21,7 +23,7 @@ test("alone, the sheet's close button says the kit's English", async () => {
 
 test("under KitProvider the close button takes the app's word", async () => {
   await renderInRouter(
-    <KitProvider words={{ close: "Fermer" }}>
+    <KitProvider useSettings={useFrench}>
       <Sheet isOpen title="Translated" onOpenChange={() => {}}>
         <p>Plain</p>
       </Sheet>

@@ -1,10 +1,12 @@
-// The kit's setup: the words its components say (Close, Cancel, …) and how a
-// field or message turns an error into text. An app sets them once, at its
-// root, with `KitProvider`; a component with none above it (one rendered alone
-// in a test) says the English (kitWords.ts, which a root that only sets the
-// provider never loads). The locale its date fields write in is
-// the app's `locale` here, else React Aria's (an `I18nProvider` above, else the
-// browser's): here, so an app's root sets it without loading React Aria.
+// The kit's setup: the words its components say (Close, Cancel, …), how a
+// field or message turns an error into text, and the locale its date fields
+// write in. An app gives them once, at its root, as a hook (`KitProvider`'s
+// `useSettings`) that each kit component calls where it renders, so they follow
+// a language set below the root (a page of its own language). A component with
+// none above it (one rendered alone in a test) says the English (kitWords.ts,
+// which a root that only sets the provider never loads), and its date fields
+// write in React Aria's locale (an `I18nProvider` above, else the browser's):
+// the locale is here so an app's root sets it without loading React Aria.
 
 import type { ReactNode } from "react";
 
@@ -52,25 +54,34 @@ export type KitSettings = {
   locale?: string;
 };
 
-type Kit = { words?: Partial<KitWords>; errorText: ErrorText; locale?: string };
-
 const asGiven: ErrorText = (message) => message;
-const ENGLISH: Kit = { errorText: asGiven };
+const english = (): KitSettings => ({});
 
-const KitContext = createContext<Kit>(ENGLISH);
+const KitContext = createContext(english);
 
-/** The app's kit settings for everything inside. */
-export function KitProvider({ words, errorText, locale, children }: KitSettings & { children: ReactNode }) {
-  const kit = useMemo(() => ({ words, errorText: errorText ?? asGiven, locale }), [words, errorText, locale]);
-  return <KitContext value={kit}>{children}</KitContext>;
+/**
+ * The app's kit settings for everything inside: `useSettings`, a hook defined
+ * once (outside any component), which each kit component calls where it renders.
+ */
+export function KitProvider({
+  useSettings,
+  children,
+}: {
+  useSettings: () => KitSettings;
+  children: ReactNode;
+}) {
+  return <KitContext value={useSettings}>{children}</KitContext>;
 }
 
+/** The settings where a kit component renders. */
+const useKit = (): KitSettings => useContext(KitContext)();
+
 /** The words the app gave, for `useKitText` (kitWords.ts), which fills in the rest. */
-export const useGivenWords = (): Partial<KitWords> | undefined => useContext(KitContext).words;
+export const useGivenWords = (): Partial<KitWords> | undefined => useKit().words;
 
 /** An error as people read it: a string through the app's `errorText`, anything else as it is. */
 export const useErrorText = () => {
-  const { errorText } = useContext(KitContext);
+  const errorText = useKit().errorText ?? asGiven;
   return useMemo(
     () =>
       <T,>(message: T): T | string =>
@@ -80,4 +91,4 @@ export const useErrorText = () => {
 };
 
 /** The app's locale for the kit's date fields, if it gave one. */
-export const useKitLocale = (): string | undefined => useContext(KitContext).locale;
+export const useKitLocale = (): string | undefined => useKit().locale;

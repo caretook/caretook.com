@@ -1,12 +1,12 @@
 // The app's one kit provider: the kit's built-in words from the app's catalog
 // (`common.kit`, `common.actions`), its fields' errors through the app's
-// error text, and the locale its date fields write in, all in the language on
-// screen. No React Aria here: the root loads it, and React Aria stays off the
+// error text, and the locale its date fields write in, each in the language
+// where a kit component renders. No React Aria here: the root loads it, and it stays off the
 // first load. The root and the test harness (test/device.tsx) both set it, so
 // tests and the pseudo-language check see the catalog's words.
 
 import type { ReactNode } from "react";
-import type { KitWords } from "@caretook/ui/plain";
+import type { KitSettings, KitWords } from "@caretook/ui/plain";
 
 import { useMemo } from "react";
 import { KitProvider } from "@caretook/ui/plain";
@@ -15,7 +15,8 @@ import { useMessageText } from "~/lib/i18n/messageText";
 import { localeFor } from "~/lib/i18n/locale";
 import { useLanguage, useText } from "~/lib/i18n/useText";
 
-export function AppKit({ children }: { children: ReactNode }) {
+/** The kit's settings where a kit component renders, in the language there (a page may set its own). */
+function useAppKit(): KitSettings {
   const t = useText(common);
   const errorText = useMessageText();
   // `localeFor`, not `useFormat`: the root loads this, and the format helpers bring the domain package.
@@ -42,9 +43,9 @@ export function AppKit({ children }: { children: ReactNode }) {
     }),
     [t],
   );
-  return (
-    <KitProvider words={words} errorText={errorText} locale={locale}>
-      {children}
-    </KitProvider>
-  );
+  return { words, errorText, locale };
+}
+
+export function AppKit({ children }: { children: ReactNode }) {
+  return <KitProvider useSettings={useAppKit}>{children}</KitProvider>;
 }

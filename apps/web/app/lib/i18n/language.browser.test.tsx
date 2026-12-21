@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { Field } from "~/components/ui/plain";
+import { AppKit } from "~/components/ui/AppKit";
 import { cacheSettings, forgetSettings } from "~/lib/app-shell/me";
 import { AuthCard } from "~/routes/account/AuthCard";
 import * as signIn from "~/routes/sign-in";
@@ -95,7 +96,12 @@ describe("sign-in in Spanish", () => {
       </AuthCard>
     );
     const Stub = createRoutesStub([{ path: "/sign-in", Component: Form }]);
-    await render(<Stub initialEntries={["/sign-in"]} />);
+    // The root's kit settings (`AppKit`), as on the real page.
+    await render(
+      <AppKit>
+        <Stub initialEntries={["/sign-in"]} />
+      </AppKit>,
+    );
     await expect
       .element(page.getByRole("textbox", { name: "Zone" }))
       .toHaveAccessibleDescription("Zona horaria desconocida");

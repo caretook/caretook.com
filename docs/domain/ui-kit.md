@@ -5,7 +5,7 @@ Rules, tests: [components](components.md).
 ## What's in it
 
 - **`@caretook/ui`** (`packages/ui`): primitives, `theme.css`, `./test`, `./gallery`; no app import (`boundary.test.ts`), nothing one app's. **Screens import `~/components/ui`**: the kit and the app's parts (avatars, filters, `TimeSelect`, `DateTimeField`, the toasts' Undo word, …).
-- **Words:** built-in words (`KitWords`) and error text come from `KitProvider` (English: `kitWords.ts`); `AppKit` (root, `test/device.tsx`) gives `common.kit`'s, `useMessageText`, the date `locale`; no React Aria (root budget).
+- **Words:** `KitWords`, error text, date `locale` from `KitProvider` (English: `kitWords.ts`); `AppKit` (root, `test/device.tsx`) passes `useSettings`, a hook each part calls where it renders (a page's language); no React Aria.
 - **Theme:** an app's CSS: `tailwindcss`, `@caretook/ui/theme.css`, `@source` the kit's `src`.
 - **Versions:** `packages/ui/package.json`'s `version`, raised for another app; on a released `main` commit `pnpm ui:tag --push` tags `ui-v<version>`. Another app: `"@caretook/ui": "github:caretook/caretook.com#ui-v<version>&path:packages/ui"`, the same peer pins, `ssr.noExternal: ["@caretook/ui"]`.
 - **Primitives** import no feature folder; **only the kit and `ui/` import React Aria** (lint).
