@@ -6,6 +6,7 @@
 // at build, so dev and native builds drop the registration altogether.
 // A failed chunk after a deploy reloads to where the person was going, once
 // (lib/app-shell/staleChunk.ts, B-735); not on native, whose chunks ship inside.
+// In the store app, links to other origins open in the in-app browser (lib/native).
 import { startTransition, StrictMode } from "react";
 import { hydrateRoot } from "react-dom/client";
 import { I18nextProvider } from "react-i18next";
@@ -17,6 +18,7 @@ import { installTurn } from "./lib/app-shell/serviceWorkerTurn";
 import { watchStaleChunks } from "./lib/app-shell/staleChunk";
 import { startLanguage } from "./lib/i18n/language";
 import { deviceText } from "./lib/i18n/text";
+import { installNativeLinks } from "./lib/native/platform";
 import { sourceOf, startArrival, takeArrival, withArrival } from "./lib/marketing/arrival";
 import { browserPage } from "./routes/marketing/site/browserPage";
 import { pageAt } from "./routes/marketing/site/pages";
@@ -38,6 +40,7 @@ const start = () =>
 
 // The browser can offer its install prompt before the page is up, so it is caught from the start.
 if (import.meta.env.BUILD_TARGET === "web") watchInstall(window);
+if (import.meta.env.BUILD_TARGET === "native") installNativeLinks();
 
 // A public page follows the browser's language (B-1776): the prerendered file is replaced by its
 // other-language address before anything starts. Only the page list is read, no page content.

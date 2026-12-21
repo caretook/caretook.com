@@ -165,6 +165,10 @@ export default defineConfig({
   server: {
     host: "127.0.0.1",
     allowedHosts: ["host.docker.internal"],
+    // The app answers CORS itself (/rpc, /api/auth: the native app's origins, with
+    // credentials). Vite's own would answer every preflight first, allowing only
+    // http(s) localhost, so the native app couldn't call a dev server (store-apps).
+    cors: false,
     ...(process.env.WEB_PORT && { port: Number(process.env.WEB_PORT), strictPort: true }),
   },
   // PowerSync runs SQLite (WASM) in web workers. Pre-bundling breaks the

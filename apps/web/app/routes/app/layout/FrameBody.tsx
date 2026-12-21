@@ -63,13 +63,18 @@ export const FrameHeader = memo(function FrameHeader({
   return (
     <>
       {/* The header's full height in the page's flow, before it, so the announcement stays right after the header. */}
-      <div aria-hidden="true" className="h-16 print:hidden" data-app-header-space="" />
+      <div
+        aria-hidden="true"
+        className="h-[calc(4rem+env(safe-area-inset-top,0px))] print:hidden"
+        data-app-header-space=""
+      />
       {/* The phone's 16px gutter up to `lg`: at 640 the section links and search need the room (headerFit). */}
-      {/* Fixed (z-40: over the page's sticky headings and the offline strip, under sheets) at --app-header-h. */}
+      {/* Fixed (z-40: over the page's sticky headings and the offline strip, under sheets) at --app-header-h; */}
+      {/* its top padding is the notch's inset (app.css). */}
       <header
         data-app-header=""
         data-compact={compact ? "" : undefined}
-        className="navbar fixed inset-x-0 top-0 z-40 h-(--app-header-h) min-h-(--app-header-h) gap-2 border-b border-base-300 bg-base-100/95 px-4 py-0 backdrop-blur lg:px-6 print:hidden"
+        className="navbar fixed inset-x-0 top-0 z-40 h-(--app-header-h) min-h-(--app-header-h) gap-2 border-b border-base-300 bg-base-100/95 px-4 pt-[env(safe-area-inset-top,0px)] pb-0 backdrop-blur lg:px-6 print:hidden"
       >
         <div data-region="group" className="flex min-w-0 flex-1 items-center gap-2">
           <Link

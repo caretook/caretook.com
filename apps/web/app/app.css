@@ -36,7 +36,9 @@
    keeps a scrolled-to element clear of it. What eases (not under reduce
    motion) is --app-header-squeeze, registered so it can, and 0 at the full
    height, so the header and the headings under it move together and a header
-   that has just appeared doesn't grow in. */
+   that has just appeared doesn't grow in. Under a notch or status bar (the
+   store app, a home-screen app; `viewport-fit=cover`) the header reaches up
+   behind it and grows by its inset, so the headings under it clear it too (B-325). */
 @property --app-header-squeeze {
   syntax: "<length>";
   inherits: true;
@@ -46,7 +48,7 @@
   --app-header-h: 0px;
 }
 :root:has([data-app-header]) {
-  --app-header-h: calc(4rem - var(--app-header-squeeze));
+  --app-header-h: calc(4rem - var(--app-header-squeeze) + env(safe-area-inset-top, 0px));
   scroll-padding-top: var(--app-header-h);
 }
 :root:has([data-app-header][data-compact]) {
