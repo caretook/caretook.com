@@ -6,6 +6,8 @@
 
 import { logError } from "@caretook/data";
 import { getAuthConfig } from "./config";
+import { USER_HEADER } from "./namedUser";
+import { twoFactorPlugin } from "./twoFactorGate";
 import { TWO_FACTOR_HEADER } from "./twoFactorHeader";
 
 export { TWO_FACTOR_HEADER };
@@ -32,8 +34,8 @@ export const allowedOrigins = (env: Env = process.env): string[] => [
   ...getAuthConfig(env).trustedOrigins,
 ];
 
-/** The two-factor cookie's name, whatever prefix the deploy gives it (`better-auth.two_factor`, `__Secure-…`). */
-const TWO_FACTOR_COOKIE = /^(?:__Secure-)?[\w.-]*\btwo_factor$/;
+/** The two-factor cookie's name (the plugin's, `twoFactorPlugin.cookie`), whatever prefix the deploy gives it (`better-auth.`, `__Secure-…`). */
+const TWO_FACTOR_COOKIE = new RegExp(`^(?:__Secure-)?[\\w.-]*\\b${twoFactorPlugin.cookie}$`);
 
 /** A `name=value` the app sent back: the two-factor cookie and nothing else (no `;`, no second cookie). */
 const twoFactorPair = (value: string | null) => {
@@ -55,10 +57,10 @@ const twoFactorSet = (headers: Headers) => {
 
 /**
  * The headers a native app's request to /api/auth may send: Better Auth's
- * client, the bearer token, the user a call is for (`x-caretook-user`, as on
+ * client, the bearer token, the user a call is for (`USER_HEADER`, as on
  * /rpc) and the two-factor challenge.
  */
-const AUTH_REQUEST_HEADERS = `content-type, authorization, x-caretook-user, ${TWO_FACTOR_HEADER}`;
+const AUTH_REQUEST_HEADERS = `content-type, authorization, ${USER_HEADER}, ${TWO_FACTOR_HEADER}`;
 
 /**
  * Cross-origin answers for /api/auth (the native app; `allowed`, from

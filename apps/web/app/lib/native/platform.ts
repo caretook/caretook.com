@@ -67,9 +67,33 @@ export const cacheFileName = (name: string) =>
     .trim()
     .replace(/^\.+/, "") || "file";
 
+/** The app cache's folder for files handed to the share sheet (an export, a document). */
+const SHARED_FOLDER = "shared";
+
+/**
+ * Delete the files handed to the share sheet: before each new one, and on every
+ * device wipe (`forgetUserData`: sign-out, account deletion), so no copy of an
+ * export or a document outlives them. Nothing on the web, where a download is
+ * the person's own file.
+ */
+export async function forgetSharedFiles(): Promise<void> {
+  if (!isNativeApp()) return;
+  const { Directory, Filesystem } = await import("@capacitor/filesystem");
+  try {
+    await Filesystem.rmdir({ path: SHARED_FOLDER, directory: Directory.Cache, recursive: true });
+  } catch (error) {
+    // No folder yet is nothing to delete; anything else leaves files behind.
+    const exists = await Filesystem.stat({ path: SHARED_FOLDER, directory: Directory.Cache }).then(
+      () => true,
+      () => false,
+    );
+    if (exists) throw error;
+  }
+}
+
 /**
  * Hand a file to the person: the share sheet in the app (save to Files, send,
- * open in another app), written first to the app's cache; a download on the web.
+ * open in another app), written first to the app's cache (`forgetSharedFiles`); a download on the web.
  */
 export async function saveFile(name: string, blob: Blob): Promise<void> {
   if (!isNativeApp()) {
@@ -85,10 +109,13 @@ export async function saveFile(name: string, blob: Blob): Promise<void> {
     import("@capacitor/filesystem"),
     import("@capacitor/share"),
   ]);
+  // One shared file at a time: the last one goes before the next is written.
+  await forgetSharedFiles();
   const { uri } = await Filesystem.writeFile({
-    path: cacheFileName(name),
+    path: `${SHARED_FOLDER}/${cacheFileName(name)}`,
     data: await base64Of(blob),
     directory: Directory.Cache,
+    recursive: true,
   });
   try {
     await Share.share({ title: name, files: [uri] });
