@@ -52,9 +52,9 @@ export const content = {
         {
           id: "quick-entry",
           label: "Jot",
-          heading: "Jot it down, typed or spoken",
+          heading: "Jot it down the way you’d say it",
           paragraphs: [
-            "Typed or spoken, it all goes in one box. Jot sorts the vital reading, the symptom, and the note into the right records for you to check.",
+            "Type a line, or use your phone’s dictation, and it all goes in one box. Jot sorts the vital reading, the symptom, and the note into the right records for you to check.",
           ],
           image: {
             name: "quick-entry",

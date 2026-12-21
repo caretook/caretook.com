@@ -180,6 +180,12 @@ export const content = {
             "Yes. Notes and appointments are written together: everyone sees each other's words appear, and nothing anyone types is lost, even if one of you was offline.",
           ],
         },
+        {
+          question: "Can our appointments show up in my own calendar?",
+          answer: [
+            "Yes. Each of you can turn on a private calendar feed, a standard iCal link that Apple Calendar, Google Calendar and Outlook can subscribe to. It shows the group's appointments, and todos with a due day. You can also get reminder emails before each appointment.",
+          ],
+        },
       ],
     },
     {
@@ -189,7 +195,7 @@ export const content = {
         {
           question: "Can we get our records out?",
           answer: [
-            "Yes. You can export a care group's records as a file to keep or take elsewhere, at any time. Photos and documents are listed in it, not included.",
+            "Yes. You can export a care group's records as a JSON file, a standard format other programs can read, to keep or take elsewhere, at any time. Photos and documents are listed in it, not included.",
           ],
         },
         {

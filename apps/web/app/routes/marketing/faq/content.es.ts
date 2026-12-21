@@ -179,6 +179,12 @@ export const contentEs = {
             "Sí. Las notas y las citas se escriben en conjunto: todos ven aparecer las palabras de los demás, y nada de lo que alguien escribe se pierde, aunque alguien estuviera sin conexión.",
           ],
         },
+        {
+          question: "¿Pueden aparecer nuestras citas en mi propio calendario?",
+          answer: [
+            "Sí. Cada uno puede activar un enlace de calendario privado, un enlace iCal estándar al que pueden suscribirse Apple Calendar, Google Calendar y Outlook. Muestra las citas del grupo y las tareas con fecha. También puedes recibir recordatorios por correo antes de cada cita.",
+          ],
+        },
       ],
     },
     {
@@ -188,7 +194,7 @@ export const contentEs = {
         {
           question: "¿Podemos sacar nuestros registros?",
           answer: [
-            "Sí. Puedes exportar los registros de un grupo de cuidado como un archivo, para guardarlo o llevarlo a otro lugar, cuando quieras. Las fotos y los documentos aparecen en una lista en el archivo, pero no se incluyen.",
+            "Sí. Puedes exportar los registros de un grupo de cuidado como un archivo JSON, un formato estándar que otros programas pueden leer, para guardarlo o llevarlo a otro lugar, cuando quieras. Las fotos y los documentos aparecen en una lista en el archivo, pero no se incluyen.",
           ],
         },
         {
