@@ -20,9 +20,13 @@ export const ok = <T>(value: T): Exclude<T, { code: unknown; isTSError?: unknown
   return value as never;
 };
 
-/** A new member account with a unique @example.com email. */
+/**
+ * A new member account with a unique @example.com email. The whole UUID, not a
+ * piece: every world makes an `owner`, so a suite run makes thousands of one
+ * label, and 8 hex characters collided on `user_email_unique` (B-3140).
+ */
 export const createUser = async (label: string, role: "admin" | "support" | "member" = "member") => {
-  const email = `${label}-${randomUUID().slice(0, 8)}@example.com`;
+  const email = `${label}-${randomUUID().replaceAll("-", "")}@example.com`;
   const user = ok(await userService.create(system, { email, name: label, role }));
   if (!user) throw new Error("Fixture failed: user not readable");
   // Staff act from a passkey sign-in, as /admin needs (B-3116); passkeyRequired.int.test.ts
