@@ -3,7 +3,7 @@ import type { ComponentProps, CSSProperties, ReactNode } from "react";
 import { X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Dialog, Heading, Modal, ModalOverlay } from "react-aria-components";
-import { useViewportInsets } from "~/lib/app-shell/keyboard";
+import { useViewportInsets } from "@caretook/ui";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { InSheet } from "./Help";
 import { IconButton } from "./IconButton";

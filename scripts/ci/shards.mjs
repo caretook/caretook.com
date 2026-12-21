@@ -88,12 +88,14 @@ export const PROJECT_ROOTS = /** @type {Record<string, string>} */ ({
   "data:unit": "packages/data",
   "web:unit": "apps/web",
   "notifications:unit": "packages/notifications",
+  "ui:unit": "packages/ui",
   "server:unit": ".",
   "project:unit": "scripts",
   "project:tooling": "scripts",
   "tooling:browser": "scripts",
   "web:components": "apps/web",
   "web:components:ny": "apps/web",
+  "ui:components": "packages/ui",
   integration: ".",
 });
 const REPO = fileURLToPath(new URL("../..", import.meta.url));

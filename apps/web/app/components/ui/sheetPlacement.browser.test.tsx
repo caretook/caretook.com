@@ -2,7 +2,7 @@ import { useState } from "react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { cdp, page, userEvent } from "vitest/browser";
 
-import { rgba } from "../../../test/contrast";
+import { rgba } from "@caretook/ui/test";
 import { renderInRouter } from "../../../test/device";
 import { found } from "../../../test/found";
 import { Sheet } from "./index";

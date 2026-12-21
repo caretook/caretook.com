@@ -4,7 +4,7 @@ import type { MessageTone } from "./Message";
 import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
-import { over, ratio, rgba, surfaceOf, textContrast } from "../../../test/contrast";
+import { over, ratio, rgba, surfaceOf, textContrast } from "@caretook/ui/test";
 import { renderInRouter } from "../../../test/device";
 import { Badge, Button, Field, LINK, Message, Notice } from "./index";
 import { ComboBox } from "./combobox";

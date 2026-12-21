@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { rgba } from "../../../test/contrast";
+import { rgba } from "@caretook/ui/test";
 import { renderInRouter } from "../../../test/device";
 import { Page, Section } from "./index";
 

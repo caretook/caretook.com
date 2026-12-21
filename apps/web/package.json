@@ -16,6 +16,7 @@
     "@caretook/auth": "workspace:*",
     "@caretook/data": "workspace:*",
     "@caretook/notifications": "workspace:*",
+    "@caretook/ui": "workspace:*",
     "@internationalized/date": "3.12.4",
     "@journeyapps/wa-sqlite": "2.0.10",
     "@orpc/client": "1.16.2",

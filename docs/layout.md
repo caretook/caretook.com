@@ -75,6 +75,8 @@ apps/web/                 @caretook/web (React Router 8, Vite 8)
                           DeviceRow, sync/deviceRow.ts's Filled, Loose, Computed)
   app/lib/core/handTypedRows.test.ts  refuses other row types, wrapped or unresolved, in readers; no exceptions
   app/lib/core/refusals.test.ts  device writers refuse through core/api.ts refuse/invalid and timeline.sync.ts canWrite
+packages/ui/              @caretook/ui: the UI kit (primitives, theme.css, gallery), versioned, installable by another app;
+                          imports nothing of an app's (boundary.test.ts); test/: its render, contrast and wait helpers
 packages/auth/            @caretook/auth (emails.ts: auth emails through notify)
 packages/notifications/   @caretook/notifications: registry, templates (react-email), notify + outbox, senders, cron, dev mail
 packages/api/             @caretook/api: router, procedures, errors, dto, sync upload (sync.ts, its table registry syncRegistry.ts), HTTP handler

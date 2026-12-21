@@ -1,7 +1,7 @@
 import { DEFAULT_UNITS } from "@caretook/data/schema";
 import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { rgba, textContrast } from "../../../../../test/contrast";
+import { rgba, textContrast } from "@caretook/ui/test";
 import { renderWithDevice } from "../../../../../test/device";
 import { found } from "../../../../../test/found";
 import { at, fx } from "../../../../../test/fixtures";

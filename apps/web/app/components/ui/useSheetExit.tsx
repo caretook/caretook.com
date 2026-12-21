@@ -8,7 +8,7 @@ import {
   UNSAFE_DataRouterNavigationContext,
   useBlocker,
 } from "react-router";
-import { isSamePage } from "~/lib/core/samePage";
+import { isSamePage } from "@caretook/ui";
 
 // A sheet's exit, owned here so none of its callers change. A dismissal
 // (Close, Escape, a tap outside) plays the exit and then tells the caller; a

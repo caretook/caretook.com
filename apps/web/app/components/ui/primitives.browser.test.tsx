@@ -5,7 +5,7 @@ import { render } from "vitest-browser-react";
 import { describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
-import { textContrast } from "../../../test/contrast";
+import { textContrast } from "@caretook/ui/test";
 import { renderInRouter } from "../../../test/device";
 import { found } from "../../../test/found";
 import {

@@ -11,7 +11,7 @@ import {
   UNSTABLE_ToastList as AriaToastList,
   UNSTABLE_ToastRegion as AriaToastRegion,
 } from "react-aria-components";
-import { useViewportInsets } from "~/lib/app-shell/keyboard";
+import { useViewportInsets } from "@caretook/ui";
 import { Button } from "./Button";
 import { IconButton } from "./IconButton";
 import {

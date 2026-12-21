@@ -19,7 +19,7 @@ import { recordEdit } from "~/lib/app-shell/editUndo";
 import { useGroup } from "~/lib/app-shell/group";
 import { isLiveEntryKind, savedTitle, shouldMaterialize } from "~/lib/live-notes/liveEntry";
 import { copiedTitle, titleFromText } from "~/lib/live-notes/noteTitle";
-import { samePageState } from "~/lib/core/samePage";
+import { samePageState } from "@caretook/ui";
 import { useText } from "~/lib/i18n/useText";
 import { getSync, useLiveQuery } from "~/lib/sync";
 import { cancelEvent, uncancelEvent } from "~/lib/appointments/appointments.sync";

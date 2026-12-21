@@ -3,7 +3,7 @@ import { cdp, page, userEvent } from "vitest/browser";
 import { LANGUAGE_COOKIE, LANGUAGE_NAMES } from "@caretook/data/language";
 import { BRAND } from "~/components/brand";
 import { HELP_SITE } from "~/lib/app-shell/helpSite";
-import { ratio, rgba } from "../../../../test/contrast";
+import { ratio, rgba } from "@caretook/ui/test";
 import { renderInRouter } from "../../../../test/device";
 import { found } from "../../../../test/found";
 import { contentEs as aboutEs } from "../about/content.es";
