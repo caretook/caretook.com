@@ -121,6 +121,7 @@ describe("made an Easy helper with a repeat picked", () => {
     const device = await openDraft();
     await become(device, "easy_helper");
     await typeIn(EDITOR, "Bring a blanket");
+    await savedAsOne(device, { title: "Event" });
     await typeIn(PLACE, "Room 2{Enter}");
     await savedAsOne(device, { title: "Event", place: "Room 2" });
     expect(EDITOR()?.textContent).toContain("Bring a blanket");

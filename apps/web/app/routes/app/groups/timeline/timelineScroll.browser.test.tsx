@@ -208,11 +208,13 @@ describe("off-screen rows", () => {
   const threePages = async () => {
     const device = await openTimeline({ fixtures: world(130) });
     await waitUntil(() => rows().length > 0);
+    // Today's list before the older pages load in: paging keeps the same one (B-1046).
+    const today = dayLists()[0];
     await loadRows(90);
     await waitUntil(() => status()?.textContent !== LOADING, "the third page");
     await device.settle();
     expect(rows().length).toBeGreaterThanOrEqual(90);
-    return device;
+    return { device, today };
   };
   const cv = (li: Element) => getComputedStyle(li).contentVisibility;
 
@@ -221,9 +223,10 @@ describe("off-screen rows", () => {
   ];
 
   test("three pages down: Today's rows carry no content-visibility once older pages have loaded in (B-1046), and rows carry content-visibility: auto, except Today's and the days holding the newest page, every row remembering its size; a row's sheet and back keeps the same scroll position and pages; a skipped row stays in the DOM and the accessibility tree; the next page still loads", async () => {
-    const device = await threePages();
+    const { device, today } = await threePages();
     const all = rows();
     const lists = dayLists();
+    expect(lists[0]).toBe(today);
     const skipping = lists.filter((ol) => [...ol.children].every((li) => cv(li) === "auto"));
     const drawn = lists.filter((ol) => [...ol.children].every((li) => cv(li) === "visible"));
     // Every day is one or the other: Today first (drawn), then the settled ones, the newest page's days last.
