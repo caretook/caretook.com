@@ -77,7 +77,7 @@ describe("signing in", () => {
       twoFactorEnabled: false,
       hasPasskey: false,
       passkeySignIn: false,
-      sessionId: expect.any(String),
+      sessionId: expect.any(String) as unknown,
     });
   });
 
@@ -95,7 +95,7 @@ describe("signing in", () => {
       twoFactorEnabled: true,
       hasPasskey: false,
       passkeySignIn: false,
-      sessionId: expect.any(String),
+      sessionId: expect.any(String) as unknown,
     });
 
     await setTwoFactor(false);
