@@ -131,8 +131,9 @@ describe("the header on an account page", () => {
     const skip = page.getByRole("link", { name: "Skip to content" });
     expect(document.querySelector("a")).toBe(skip.element());
     await userEvent.fill(page.getByLabelText(labelled("Email")), "rose.example@example.com");
+    await userEvent.click(page.getByRole("button", { name: "Continue" }));
     await userEvent.fill(page.getByLabelText(labelled("Password")), "a long fictional passphrase");
-    await userEvent.click(page.getByRole("button", { name: "Sign in" }));
+    await userEvent.click(page.getByRole("button", { name: "Sign in", exact: true }));
     const alert = page.getByRole("alert");
     await expect.element(alert).toBeVisible();
     (skip.element() as HTMLElement).focus();

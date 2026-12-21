@@ -126,6 +126,10 @@ export default {
       appointment: "Más sobre cómo preparar una visita en nuestro sitio de ayuda (en inglés)",
       eventRoles: "Más sobre los roles en un evento en nuestro sitio de ayuda (en inglés)",
       tags: "Más sobre las etiquetas en nuestro sitio de ayuda (en inglés)",
+      booklet: "Más sobre la libreta de cuidado en nuestro sitio de ayuda (en inglés)",
+      asNeeded:
+        "Más sobre los medicamentos que se dan según se necesite en nuestro sitio de ayuda (en inglés)",
+      undo: "Más sobre Deshacer y Acciones recientes en nuestro sitio de ayuda (en inglés)",
     },
     helpOffline: "La ayuda necesita conexión. Vuelve a intentarlo cuando la tengas.",
     undoFailed: "No pudimos deshacerlo. Vuelve a intentarlo.",

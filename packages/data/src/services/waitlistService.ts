@@ -1,5 +1,5 @@
 import type { Tx } from "../db";
-import type { WaitlistFilter, WaitlistJoinInput } from "../db/schema";
+import type { WaitlistFilter, WaitlistInviteState, WaitlistJoinInput } from "../db/schema";
 import type { AppError } from "../errors";
 import type { WaitlistEntryModel } from "../models";
 import type { ServiceContext, ServiceSelectArgs } from "./types";
@@ -14,6 +14,7 @@ import {
   normalizeAccessCode,
   publicEmailZ,
   WAITLIST_INVITE_DAYS,
+  waitlistInviteState,
   waitlistJoinZSchema,
 } from "../db/schema";
 import { isError, newError } from "../errors";
@@ -124,6 +125,31 @@ export const search = (
 export const exportAll = async (ctx: ServiceContext, filter: Partial<WaitlistFilter> = {}) => {
   const res = await waitlistEntryModel.search({ ...ctx, filter });
   return isError(res) ? res : res.data;
+};
+
+/**
+ * Staff (`waitlist.read`): where each entry's latest invite stands, by entry
+ * id, read from its access code in one query. An entry never invited, or
+ * whose code was deleted, has none.
+ */
+export const inviteStates = async (
+  ctx: ServiceContext,
+  entries: readonly { id: string; inviteCodeId: string | null }[],
+  now: Date = new Date(),
+): Promise<Map<string, WaitlistInviteState> | AppError> => {
+  const refused = staffRefusal(ctx, "waitlist.read");
+  if (refused) return refused;
+  const ids = [...new Set(entries.flatMap((e) => (e.inviteCodeId ? [e.inviteCodeId] : [])))];
+  if (ids.length === 0) return new Map();
+  const codes = await accessCodeModel.list({ ...ctx, filter: { id: { type: "inArray", value: ids } } });
+  if (isError(codes)) return codes;
+  const stateOf = new Map(codes.data.map((code) => [code.id, waitlistInviteState(code, now)]));
+  return new Map(
+    entries.flatMap((e) => {
+      const state = e.inviteCodeId ? stateOf.get(e.inviteCodeId) : undefined;
+      return state ? [[e.id, state] as const] : [];
+    }),
+  );
 };
 
 /**

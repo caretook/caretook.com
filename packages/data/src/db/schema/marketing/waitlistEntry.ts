@@ -5,7 +5,7 @@ import type { WaitlistSource } from "../../../domain/marketing/publicFormRules";
 import { sql } from "drizzle-orm";
 import { check, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { audits, enumCheck, id, timestamps } from "../core/columns";
-import { accessCodeSchema } from "../care-groups/accessCode";
+import { accessCodeSchema, codeState } from "../care-groups/accessCode";
 import { CARING_FOR, HEARD_FROM_MAX } from "../../../domain/marketing/publicFormRules";
 import { LANGUAGES } from "../app-shell/language";
 
@@ -48,6 +48,24 @@ export const waitlistEntrySchema = pgTable(
 
 /** How long a waitlist invite's one-use access code works. */
 export const WAITLIST_INVITE_DAYS = 30;
+
+/** Where a waitlist invite stands, as staff see it on /admin/waitlist. */
+export const WAITLIST_INVITE_STATES = ["unused", "used", "expired", "revoked"] as const;
+export type WaitlistInviteState = (typeof WAITLIST_INVITE_STATES)[number];
+
+/**
+ * The state of the invite whose access code is `code`: used once anyone
+ * signed up with it (a used code still expires, or may be revoked after),
+ * else the code's own state (`codeState`): revoked, expired or unused.
+ */
+export const waitlistInviteState = (
+  code: Parameters<typeof codeState>[0]["code"],
+  now: Date = new Date(),
+): WaitlistInviteState => {
+  if ((code.useCount ?? 0) > 0) return "used";
+  const state = codeState({ code, now });
+  return state === "revoked" || state === "expired" ? state : "unused";
+};
 
 export type WaitlistEntrySchema = typeof waitlistEntrySchema;
 export type WaitlistEntry = InferSelectModel<WaitlistEntrySchema>;

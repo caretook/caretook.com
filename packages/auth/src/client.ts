@@ -1,3 +1,4 @@
+import { passkeyClient } from "@better-auth/passkey/client";
 import { createAuthClient } from "better-auth/client";
 import { emailOTPClient, jwtClient, magicLinkClient, twoFactorClient } from "better-auth/client/plugins";
 
@@ -13,7 +14,7 @@ export const createCaretookAuthClient = (baseURL?: string) =>
     // default), so a component test's stubbed network reaches it too.
     fetchOptions: { customFetchImpl: (input, init) => fetch(input, init) },
     // No `onTwoFactorRedirect`: the sign-in page reads `twoFactorRedirect` itself.
-    plugins: [jwtClient(), magicLinkClient(), emailOTPClient(), twoFactorClient()],
+    plugins: [jwtClient(), magicLinkClient(), emailOTPClient(), twoFactorClient(), passkeyClient()],
   });
 
 export type CaretookAuthClient = ReturnType<typeof createCaretookAuthClient>;

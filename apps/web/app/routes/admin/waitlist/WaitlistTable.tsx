@@ -1,12 +1,13 @@
 import type { CaringFor, WaitlistSource } from "@caretook/data/domain";
+import type { WaitlistInviteState } from "@caretook/data/schema";
 import { CARING_FOR_LABELS } from "@caretook/data/domain";
 import { Form } from "react-router";
-import { Button } from "~/components/ui";
+import { Badge, Button } from "~/components/ui";
 import { adminDay } from "../accountDisplay";
 
 // The waitlist's rows: what each visitor typed, and when they joined. With
 // `canInvite`, each row also has Send invite (posting to the page's action),
-// and once invited the date with Send again.
+// and once invited the date, where the invite stands and Send again.
 
 type Entry = {
   id: string;
@@ -17,7 +18,15 @@ type Entry = {
   source: WaitlistSource | null;
   createdAt: string;
   invitedAt: string | null;
+  invite: WaitlistInviteState | null;
 };
+
+const INVITE_BADGES = {
+  unused: { label: "Not used yet", tone: "neutral" },
+  used: { label: "Used", tone: "success" },
+  expired: { label: "Expired", tone: "warning" },
+  revoked: { label: "Revoked", tone: "neutral" },
+} as const satisfies Record<WaitlistInviteState, { label: string; tone: string }>;
 
 const joined = (iso: string) =>
   new Date(iso).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" }) +
@@ -31,7 +40,7 @@ const sourceText = (source: WaitlistSource | null) =>
         .join(" · ")
     : "";
 
-/** Send invite, or once invited the date and Send again. */
+/** Send invite, or once invited the date, the invite's state and Send again. */
 function InviteCell({ entry, busy }: { entry: Entry; busy: boolean }) {
   return (
     <Form method="post" className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
@@ -40,6 +49,11 @@ function InviteCell({ entry, busy }: { entry: Entry; busy: boolean }) {
         <span className="text-muted text-xs whitespace-nowrap" data-invited={entry.invitedAt}>
           Invited {adminDay(entry.invitedAt)}
         </span>
+      )}
+      {entry.invitedAt && entry.invite && (
+        <Badge tone={INVITE_BADGES[entry.invite].tone} data-invite={entry.invite}>
+          {INVITE_BADGES[entry.invite].label}
+        </Badge>
       )}
       <Button type="submit" size="sm" disabled={busy}>
         {entry.invitedAt ? "Send again" : "Send invite"}

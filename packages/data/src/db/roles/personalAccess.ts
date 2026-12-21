@@ -15,12 +15,14 @@ import { ident } from "./rolesSql";
 export const PERSONAL_ACCESS_EXCLUDED = [
   // Better Auth: password hashes and OAuth tokens, session tokens, sign-in
   // links' and codes' values, the JWT signing keys, and the two-factor
-  // secrets and backup codes (and whether an account has them on).
+  // secrets and backup codes (and whether an account has them on), and the
+  // passkeys' public keys and credential ids.
   "account",
   "session",
   "verification",
   "jwks",
   "two_factor",
+  "passkey",
   "user.two_factor_enabled",
   // Rate limits: keyed by client IP and email address.
   "rate_limit",

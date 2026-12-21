@@ -25,7 +25,14 @@ export const createUser = async (label: string, role: "admin" | "support" | "mem
   const email = `${label}-${randomUUID().slice(0, 8)}@example.com`;
   const user = ok(await userService.create(system, { email, name: label, role }));
   if (!user) throw new Error("Fixture failed: user not readable");
-  const authUser: AuthUser = { id: user.id, roleNames: user.roleNames };
+  // Staff act from a passkey sign-in, as /admin needs (B-3116); passkeyRequired.int.test.ts
+  // drops it to see the refusal.
+  const staff = role !== "member";
+  const authUser: AuthUser = {
+    id: user.id,
+    roleNames: user.roleNames,
+    ...(staff ? { passkeySignIn: true } : {}),
+  };
   return { user, ctx: { authUser } };
 };
 

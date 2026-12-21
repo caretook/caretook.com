@@ -35,6 +35,9 @@ export const sessionSchema = pgTable(
     expiresAt: dateColumn("expires_at").notNull(),
     ipAddress: text("ip_address"),
     userAgent: text("user_agent"),
+    // Set only by a passkey sign-in (auth.ts's session hook; never from
+    // input): /admin opens only to such a session (staffPasskeyRule.ts).
+    signedInWithPasskey: boolean("signed_in_with_passkey").notNull().default(false),
     ...authTimestamps,
   },
   (t) => [
@@ -117,6 +120,34 @@ export const twoFactorSchema = pgTable(
     lockedUntil: dateColumn("locked_until"),
   },
   (t) => [index("two_factor_user_id_idx").on(t.userId)],
+);
+
+// The passkey plugin's credentials (@better-auth/passkey), one row per
+// passkey a user added in Account settings. `public_key` is the credential's
+// public key (base64), `credential_id` the authenticator's id for it (a
+// sign-in finds the row by it), `counter` its signature count. `aaguid`
+// names the authenticator's model (all zeros on most phones).
+export const passkeySchema = pgTable(
+  "passkey",
+  {
+    id: id(),
+    name: text("name"),
+    publicKey: text("public_key").notNull(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => userSchema.id, { onDelete: "cascade" }),
+    credentialID: text("credential_id").notNull(),
+    counter: integer("counter").notNull(),
+    deviceType: text("device_type").notNull(),
+    backedUp: boolean("backed_up").notNull(),
+    transports: text("transports"),
+    createdAt: dateColumn("created_at").defaultNow().notNull(),
+    aaguid: text("aaguid"),
+  },
+  (t) => [
+    index("passkey_user_id_idx").on(t.userId),
+    uniqueIndex("passkey_credential_id_unique").on(t.credentialID),
+  ],
 );
 
 /**

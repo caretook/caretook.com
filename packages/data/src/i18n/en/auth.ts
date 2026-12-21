@@ -5,17 +5,23 @@ export const auth = defineNamespace("auth", {
   signIn: {
     title: "Sign in · Caretook",
     heading: "Sign in to Caretook",
-    ways: "Ways to sign in",
     password: "Password",
     email: "Email",
     submit: "Sign in",
     submitting: "Signing in…",
     forgot: "Forgot password?",
-    sendEmail: "Send email",
+    continue: "Continue",
+    passkey: "Sign in with a passkey",
+    signingInAs: "Signing in as {{email}}",
+    otherEmail: "Use another email",
+    sendEmail: "Email me a sign-in link",
+    passkeyStep: "This page needs a passkey sign-in. Sign in with your passkey to go on.",
+    backToApp: "Back to Caretook",
     sending: "Sending…",
     code: "Code",
     resend: "Send a new link and code",
     inviteOnly: "Caretook is invitation-only for now. No account yet? <ask>Ask to join</ask>.",
+    help: "More about sign-in trouble on our help site",
   },
   appBrand: {
     account: "This is a Caretook account. It works in Caretook too.",
@@ -137,6 +143,17 @@ export const auth = defineNamespace("auth", {
     },
   },
   // Caretook's terms, asked once of an account made through an app, before anything else in Caretook.
+  // After a sign-in without a passkey, on a device that can make one (B-3117).
+  passkeyOffer: {
+    title: "Set up a passkey · Caretook",
+    heading: "Sign in faster next time",
+    intro:
+      "Set up a passkey on this device to sign in with Face ID, Touch ID or your screen lock: no password, no emailed link.",
+    setUp: "Set up passkey",
+    settingUp: "Setting up…",
+    notNow: "Not now",
+    cancelled: "No passkey was set up. Try again, or choose Not now.",
+  },
   agree: {
     title: "Caretook’s terms · Caretook",
     heading: "Caretook’s terms",
@@ -188,5 +205,8 @@ export const auth = defineNamespace("auth", {
     offlineTooLong: "You've been offline for 3 days. Sign in to keep going.",
     offline: "Couldn't reach Caretook. Check your connection and try again.",
     failed: "Something went wrong. Try again.",
+    passkeyCancelled: "No passkey was used. Try again, or continue with your email.",
+    passkeyUnsupported: "This browser can't use passkeys. Continue with your email.",
+    passkeyFailed: "That passkey didn't work. It may have been removed. Continue with your email.",
   },
 });

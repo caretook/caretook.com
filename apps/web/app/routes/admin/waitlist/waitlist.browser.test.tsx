@@ -29,6 +29,7 @@ const entry = (v: Partial<Entry> & Pick<Entry, "email">): Entry => ({
   source: { page: "/", utmSource: "flyer" },
   createdAt: "2026-10-01T12:00:00.000Z",
   invitedAt: null,
+  invite: null,
   ...v,
 });
 
@@ -72,16 +73,20 @@ const INVITED_AT = "2026-12-17T10:00:00.000Z";
 const invited = () =>
   postedForms((form) => {
     const id = form.get("id");
-    rows = rows.map((e) => (e.id === id ? { ...e, invitedAt: INVITED_AT } : e));
+    rows = rows.map((e) => (e.id === id ? { ...e, invitedAt: INVITED_AT, invite: "unused" as const } : e));
     const sent = rows.find((e) => e.id === id);
     return { ok: true, message: `Sent an invite to ${sent?.email}.` };
   });
 
 const open = (
   url = "/admin/waitlist",
-  { canInvite = false, actionResult }: { canInvite?: boolean; actionResult?: unknown } = {},
+  {
+    canInvite = false,
+    actionResult,
+    entries = ENTRIES,
+  }: { canInvite?: boolean; actionResult?: unknown; entries?: Entry[] } = {},
 ) => {
-  rows = ENTRIES.map((e) => ({ ...e }));
+  rows = entries.map((e) => ({ ...e }));
   return openAdmin({
     routes: {
       path: "/admin/waitlist",
@@ -157,10 +162,26 @@ describe("/admin/waitlist invites", () => {
 
     await expect.element(row.getByRole("button", { name: `Send again to ${email}` })).toBeVisible();
     expect(row.element().querySelector("[data-invited]")?.getAttribute("data-invited")).toBe(INVITED_AT);
+    await expect.element(row.getByText("Not used yet")).toBeVisible();
     await expect.element(row.getByText("Dec 17, 2026", { exact: false })).toBeVisible();
     expect(posts).toEqual([{ id: rows.find((e) => e.email === email)?.id }]);
     // Only that row changed.
     await expect.element(page.getByRole("button", { name: "Send invite to wl3@example.com" })).toBeVisible();
+  });
+
+  test("each invited row says whether its invite was used, expired or revoked", async () => {
+    const states = ["used", "expired", "revoked"] as const;
+    const entries = ENTRIES.map((e, i) => ({ ...e, invitedAt: INVITED_AT, invite: states[i] ?? null }));
+    await open("/admin/waitlist", { canInvite: true, entries });
+
+    const badge = (email: string) =>
+      page
+        .getByRole("row")
+        .filter({ hasText: email })
+        .getByText(/^(Used|Expired|Revoked|Not used yet)$/);
+    await expect.element(badge("wl3@example.com")).toHaveTextContent("Used");
+    await expect.element(badge("wl2.example@example.com")).toHaveTextContent("Expired");
+    await expect.element(badge("wl1.someone@example.com")).toHaveTextContent("Revoked");
   });
 
   test("a reader sees no invite control", async () => {

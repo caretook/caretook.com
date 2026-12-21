@@ -293,6 +293,7 @@ export const CALL_LIMITS: Record<string, CallEntry> = {
   "admin.problemReports.setStatus": staff,
   "admin.usage.summary": staff,
   "admin.usage.website": staff,
+  "admin.usage.database": staff,
   "admin.push.setup": staff,
   "admin.push.status": staff,
   "admin.push.turnOn": staff,
@@ -377,6 +378,16 @@ export const CALL_LIMITS: Record<string, CallEntry> = {
   "/api/auth/two-factor/generate-backup-codes": authSession("betterAuth.twoFactor"),
   "/api/auth/two-factor/verify-totp": { ...authPublic("betterAuth.twoFactor"), kind: "email-sending" },
   "/api/auth/two-factor/verify-backup-code": authPublic("betterAuth.twoFactor"),
+  // Passkeys (@better-auth/passkey, no rules of its own: Better Auth's
+  // default). Adding, listing and removing need a session; a passkey
+  // sign-in's two steps are public and send no address, so our per-address
+  // limits don't apply. Adding or removing one emails the account.
+  "/api/auth/passkey/generate-register-options": authSession(),
+  "/api/auth/passkey/verify-registration": { ...authSession(), kind: "email-sending" },
+  "/api/auth/passkey/list-user-passkeys": authSession(),
+  "/api/auth/passkey/delete-passkey": { ...authSession(), kind: "email-sending" },
+  "/api/auth/passkey/generate-authenticate-options": authPublic(),
+  "/api/auth/passkey/verify-authentication": authPublic(),
   "/api/auth/get-session": authSession(),
   "/api/auth/sign-out": authSession(),
   "/api/auth/verify-password": authSession(),

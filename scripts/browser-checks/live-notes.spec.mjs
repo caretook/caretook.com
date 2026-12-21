@@ -34,6 +34,8 @@
 // makes are the state the next one builds on.
 import { addDays, datePresses } from "./date-steps.mjs";
 import {
+  passwordSubmit,
+  continueToPassword,
   BASE,
   DEV_FAMILY as GROUP,
   DEV_FAMILY_TIMELINE as TIMELINE,
@@ -728,9 +730,9 @@ test(
           "signed out: the link asks to sign in, and shows nothing of the note",
           !(await D.evaluate(bodyHas(tag))),
         );
-        await D.locator('input[name="email"]').fill("caretaker@example.com");
+        await continueToPassword(D, "caretaker@example.com");
         await D.locator('input[name="password"]').fill(PASSWORD);
-        await D.locator('form button[type="submit"]').click();
+        await passwordSubmit(D).click();
         await wf(
           D,
           `location.pathname === ${JSON.stringify(entryPath(N1))} && ${editorHas(`${tag} first words`)}`,

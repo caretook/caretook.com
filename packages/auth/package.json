@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@better-auth/oauth-provider": "1.7.25",
+    "@better-auth/passkey": "1.7.25",
     "@caretook/data": "workspace:*",
     "@caretook/notifications": "workspace:*",
     "better-auth": "1.7.25",
