@@ -17,10 +17,12 @@ const LISTED = Object.keys(manifest.peerDependencies);
 const TEST_ONLY = ["vitest", "vitest-browser-react", "react-dom", ...builtinModules.map((m) => `node:${m}`)];
 const NEVER = [/^~\//, /^@caretook\//, /^i18next/, /^react-i18next/];
 
-const SPECIFIER = /(?:import|export)\s[^"';]*?from\s*["']([^"']+)["']|import\s*\(?\s*["']([^"']+)["']/g;
+// Static ones start a line (so an example's words, "Import from …", aren't read as one); a dynamic one is `import("…")`.
+const SPECIFIER =
+  /^\s*(?:import|export)\s[^"';]*?from\s*["']([^"']+)["']|^\s*import\s*["']([^"']+)["']|\bimport\s*\(\s*["']([^"']+)["']/gm;
 
 /** A module's import specifiers: static, type-only, re-exports, side-effect and dynamic. */
-const specifiers = (source: string) => [...source.matchAll(SPECIFIER)].map((m) => m[1] ?? m[2]!);
+const specifiers = (source: string) => [...source.matchAll(SPECIFIER)].map((m) => m[1] ?? m[2] ?? m[3]!);
 
 /** A specifier's package name (`@scope/name` or `name`), or null for a relative path. */
 const packageOf = (spec: string) => {
@@ -76,5 +78,9 @@ describe("the kit's boundary", () => {
     ).toEqual([]);
     expect(refused("src/Menu.tsx", 'import { Menu } from "react-aria-components";')).toEqual([]);
     expect(refused("src/Button.browser.test.tsx", 'import { page } from "vitest/browser";')).toEqual([]);
+    // Words in an example aren't an import.
+    expect(
+      refused("src/gallery/sections/X.tsx", '<b label="Import from another group" to="?import" />'),
+    ).toEqual([]);
   });
 });
