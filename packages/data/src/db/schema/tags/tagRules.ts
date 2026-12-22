@@ -1,3 +1,6 @@
+import type { TagColor } from "@caretook/ui/types";
+
+import { TAG_COLORS } from "@caretook/ui/types";
 import { z } from "zod";
 import {
   OWNER_ROLES,
@@ -6,7 +9,6 @@ import {
   isLoggerRole,
   isWriterRole,
 } from "../../../constants/roles";
-import { AVATAR_COLORS } from "../app-shell/avatar";
 import { foldText, singleSpaced } from "../../../domain/core/foldText";
 import { uuidV5 } from "../../../domain/core/uuidV5";
 
@@ -87,11 +89,11 @@ export const tagNameZSchema = z
 
 /**
  * A tag's color ids: the avatar colors, so chips share the avatars' tokens
- * and contrast. A new id needs an additive migration (the `tag` check lists
+ * and contrast (written in the UI kit). A new id needs an additive migration (the `tag` check lists
  * them); a null or unknown stored color is the neutral chip.
  */
-export const TAG_COLORS = AVATAR_COLORS;
-export type TagColor = (typeof TAG_COLORS)[number];
+export { TAG_COLORS };
+export type { TagColor };
 
 /** A palette color id; anything else is refused. */
 export const tagColorZSchema = z.enum(TAG_COLORS);

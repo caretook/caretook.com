@@ -18,6 +18,7 @@
     "./combobox": "./src/combobox/index.ts",
     "./date": "./src/date/index.ts",
     "./gallery": "./src/gallery/index.ts",
+    "./types": "./src/kitTypes.ts",
     "./theme.css": "./src/theme.css",
     "./test": "./test/index.ts",
     "./test/*": "./test/*.ts"
