@@ -18,3 +18,25 @@ test("help is the same size under a shown label and a hidden one", async () => {
   await expect.element(screen.getByText("Only helpers see it.")).toBeVisible();
   expect(size("Only helpers see it.")).toBe(size("As on the card."));
 });
+
+test("every kind of control in error has the same red edge", async () => {
+  await renderInRouter(
+    <>
+      <Field label="Name" kind="input" error="Say who.">
+        {(control) => <input {...control} />}
+      </Field>
+      <Field label="Form" kind="select" error="Pick one.">
+        {(control) => <select {...control} />}
+      </Field>
+      <Field label="Directions" kind="textarea" error="Say how.">
+        {(control) => <textarea {...control} />}
+      </Field>
+      <textarea aria-label="Fine" className="textarea" />
+    </>,
+  );
+  const edge = (selector: string) => getComputedStyle(document.querySelector(selector)!).borderTopColor;
+  const red = edge("input");
+  expect(red).not.toBe(edge("[aria-label=Fine]"));
+  expect(edge("select")).toBe(red);
+  expect(edge("textarea[aria-invalid]")).toBe(red);
+});
