@@ -49,7 +49,8 @@ export const FILE_NOTE_COLUMNS = {
 } as const satisfies Record<FileNoteSubject, keyof FileOwnerColumns>;
 
 /** The stored kind of a file on `owner`. */
-export const ownerFileKind = (owner: FileOwner) => ("entryId" in owner ? ENTRY_FILE_KIND : NOTE_FILE_KIND);
+export const ownerFileKind = (owner: FileOwner): StoredDocumentKind =>
+  "entryId" in owner ? ENTRY_FILE_KIND : NOTE_FILE_KIND;
 
 /** The columns naming `owner`; none set for a profile's document (null). */
 export const fileOwnerColumns = (owner: FileOwner | null): FileOwnerColumns => {
@@ -238,6 +239,12 @@ export const SEAL_TAG_BYTES = 16;
 export const SEAL_OVERHEAD = SEAL_IV_BYTES + SEAL_TAG_BYTES;
 /** The largest sealed object (a file or its preview) the store takes: the file cap plus the envelope. */
 export const MAX_SEALED_BYTES = MAX_FILE_BYTES + SEAL_OVERHEAD;
+
+/**
+ * The largest picture a connected assistant gets whole; a larger one goes as
+ * its preview. The host caps an answer at 4.5 MB and base64 adds a third.
+ */
+export const ASSISTANT_PICTURE_MAX_BYTES = 3 * MB;
 
 /**
  * How long a `pending` document holds its bytes against the limits, and its

@@ -157,7 +157,7 @@ export const contentEs = {
         {
           question: "¿Puedo conectar mi propio asistente de IA, como Claude o ChatGPT?",
           answer: [
-            "Sí, si un propietario de tu grupo de cuidado lo activó (está desactivado hasta que lo haga). Al conectarlo, lo que puedes ver en ese grupo va al proveedor de IA que elegiste, bajo los términos de ese proveedor. Los datos de contacto de los miembros y de la persona a su cuidado no se envían, salvo que alguien los haya puesto en una nota, en el lugar de una cita o en otro texto, y no guardamos registro de lo que leyó el asistente, solo de que lo conectaste y de cuándo se usó por última vez.",
+            "Sí, si un propietario de tu grupo de cuidado lo activó (está desactivado hasta que lo haga). Al conectarlo, lo que puedes ver en ese grupo va al proveedor de IA que elegiste, bajo los términos de ese proveedor. Los datos de contacto de los miembros y de la persona a su cuidado no se envían, salvo que alguien los haya puesto en una nota, en el lugar de una cita o en otro texto, o que aparezcan en una imagen. Las fotos y los documentos no se envían, salvo que un propietario permita que los asistentes vean los archivos. No guardamos registro de lo que leyó el asistente, solo de que lo conectaste y de cuándo se usó por última vez.",
             "Puedes desconectarlo en Configuración, en Dispositivos, y un propietario puede desactivarlo para todo el grupo.",
           ],
         },

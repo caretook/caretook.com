@@ -1,14 +1,15 @@
 import type { Tx } from "../db";
-import type { RecipientDocument } from "../db/schema";
-import type { FileOwner } from "../domain/documents/documentRules";
+import type { RecipientDocument, TimelineEntryKind } from "../db/schema";
+import type { FileOwner, ImageMime } from "../domain/documents/documentRules";
 import type { ServiceContext } from "./types";
 
 import { randomBytes, randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { dbMayFail, withTransaction } from "../db";
-import { DOCUMENT_NAME_MAX, groupFileKeySchema } from "../db/schema";
+import { DOCUMENT_NAME_MAX, groupFileKeySchema, medicationTitle } from "../db/schema";
 import {
+  ASSISTANT_PICTURE_MAX_BYTES,
   audienceChoices,
   canHaveFiles,
   defaultAudienceFor,
@@ -26,14 +27,19 @@ import {
   MAX_SEALED_BYTES,
   NOTE_FILE_KIND,
   PERSON_STORAGE_LIMIT,
+  SEAL_OVERHEAD,
   STORED_DOCUMENT_KINDS,
   isRestorable,
+  WRITERS_ONLY_KINDS,
 } from "../domain/documents/documentRules";
+import { FILE_AAD, open, PREVIEW_AAD, sealedIdOf, unwrapFileKey } from "../domain/documents/fileSeal";
+import { sniffType } from "../domain/documents/sniffType";
 import { canChangeEntryText } from "../domain/timeline/entryRules";
 import { SYSTEM_USER } from "../constants";
 import { isManagerRole, isWriterRole } from "../constants/roles";
 import { isError, newError } from "../errors";
 import { fileStore, keyService, LINK_SECONDS } from "../files";
+import { logError } from "../logging";
 import {
   careGroupModel,
   carePeriodModel,
@@ -59,8 +65,9 @@ import { invalid } from "./invalid";
 // may change the entry, one on a record's notes (kind `note`) by writers, and
 // either is hidden while its owner is deleted. The device
 // seals each file with its own key and wraps that key with the group's; the
-// server keeps the group's key wrapped by the key service and never sees a
-// file's bytes or key. Storage keys are random ids.
+// server keeps the group's key wrapped by the key service. It opens a file in
+// one place only, `openForAssistant`: a picture, in memory, for one answer, never
+// stored or logged. Storage keys are random ids.
 // Deployed without a file store or key service, adding and opening are
 // refused (`storageUnavailable`).
 
@@ -636,4 +643,165 @@ export const myUsage = async (ctx: ServiceContext) => {
   const bytes = await recipientDocumentModel.personBytes(actorId(ctx));
   if (isError(bytes)) return bytes;
   return { bytes, limit: PERSON_STORAGE_LIMIT };
+};
+
+// ---------------------------------------------------------------------------
+// A connected assistant's reads. The caller has checked that the group's owner
+// and the member's consent allow files.
+// ---------------------------------------------------------------------------
+
+/** What a file is on, as an assistant is told: null for the profile's. */
+export type AssistantFileOwner =
+  | { type: "entry"; id: string; kind: TimelineEntryKind; title: string | null; occurredAt: string }
+  | { type: "provider" | "medication" | "carePeriod" | "todo"; id: string; name: string };
+
+/** A file as an assistant may know it: never its keys. */
+export type AssistantFile = Pick<
+  RecipientDocument,
+  "id" | "kind" | "name" | "mime" | "createdAt" | "disturbingReason"
+> & { on: AssistantFileOwner | null };
+
+const NEVER_TO_ASSISTANTS: readonly RecipientDocument["kind"][] = WRITERS_ONLY_KINDS;
+
+/** What each of `rows` is on, by `fileOwnerKey`: the live ones the actor reads. */
+const liveOwners = async (ctx: ServiceContext, groupId: string, rows: readonly RecipientDocument[]) => {
+  const owners = rows.flatMap((row) => fileOwnerOf(row) ?? []);
+  const found = new Map<string, AssistantFileOwner>();
+  const inGroup = (ids: string[]) => ({
+    ...ctx,
+    filter: {
+      groupId: { type: "eq" as const, value: groupId },
+      id: { type: "inArray" as const, value: [...new Set(ids)] },
+    },
+  });
+  const add = (owner: FileOwner, on: AssistantFileOwner) => found.set(fileOwnerKey(owner), on);
+
+  const entryIds = owners.flatMap((owner) => ("entryId" in owner ? [owner.entryId] : []));
+  if (entryIds.length) {
+    const entries = await timelineEntryModel.list(inGroup(entryIds));
+    if (isError(entries)) return entries;
+    for (const { id, kind, title, occurredAt } of entries.data)
+      if (canHaveFiles(kind)) add({ entryId: id }, { type: "entry", id, kind, title, occurredAt });
+  }
+  const named = {
+    provider: async (ids: string[]) => {
+      const res = await providerModel.list(inGroup(ids));
+      return isError(res) ? res : res.data.map((r) => ({ id: r.id, name: r.name }));
+    },
+    medication: async (ids: string[]) => {
+      const res = await medicationModel.list(inGroup(ids));
+      return isError(res) ? res : res.data.map((r) => ({ id: r.id, name: medicationTitle(r) }));
+    },
+    carePeriod: async (ids: string[]) => {
+      const res = await carePeriodModel.list(inGroup(ids));
+      return isError(res) ? res : res.data.map((r) => ({ id: r.id, name: r.label ?? r.type }));
+    },
+    todo: async (ids: string[]) => {
+      const res = await todoModel.list(inGroup(ids));
+      return isError(res) ? res : res.data.map((r) => ({ id: r.id, name: r.title }));
+    },
+  };
+  for (const subject of FILE_NOTE_SUBJECTS) {
+    const ids = owners.flatMap((owner) =>
+      "noteOf" in owner && owner.noteOf.subject === subject ? [owner.noteOf.id] : [],
+    );
+    if (!ids.length) continue;
+    const records = await named[subject](ids);
+    if (isError(records)) return records;
+    for (const { id, name } of records) add({ noteOf: { subject, id } }, { type: subject, id, name });
+  }
+  return found;
+};
+
+/** `rows` as an assistant may know them, without those whose entry or record is gone. */
+const forAssistant = async (ctx: ServiceContext, groupId: string, rows: readonly RecipientDocument[]) => {
+  const owners = await liveOwners(ctx, groupId, rows);
+  if (isError(owners)) return owners;
+  return rows.flatMap((row): AssistantFile[] => {
+    const owner = fileOwnerOf(row);
+    const on = owner ? (owners.get(fileOwnerKey(owner)) ?? null) : null;
+    if (owner && !on) return [];
+    const { id, kind, name, mime, createdAt, disturbingReason } = row;
+    return [{ id, kind, name, mime, createdAt, disturbingReason, on }];
+  });
+};
+
+/**
+ * The group's files a member's assistant may know of, newest first: the ready
+ * ones the member sees (kind and audience, in SQL), never an ID or insurance
+ * file, and none whose entry or record is deleted. `on` narrows to the files
+ * of one entry or record, by its id.
+ */
+export const listForAssistant = async (ctx: ServiceContext, groupId: string, on?: string) => {
+  const rows = await recipientDocumentModel.list({
+    ...ctx,
+    filter: {
+      groupId: { type: "eq", value: groupId },
+      state: { type: "eq", value: "ready" },
+      kind: { type: "notInArray", value: [...NEVER_TO_ASSISTANTS] },
+    },
+  });
+  if (isError(rows)) return rows;
+  const files = await forAssistant(ctx, groupId, rows.data);
+  if (isError(files)) return files;
+  return on ? files.filter((file) => file.on?.id === on) : files;
+};
+
+/** An opened picture; `preview` when it is the small one, the whole being too large to send. */
+export type AssistantPicture = {
+  mime: ImageMime;
+  bytes: Uint8Array<ArrayBuffer>;
+  preview: boolean;
+};
+
+/**
+ * One file for a member's assistant, with its picture opened in memory (null
+ * for a PDF). A file `listForAssistant` wouldn't list is not-found, whatever
+ * the reason. A picture over `ASSISTANT_PICTURE_MAX_BYTES` opens as its
+ * preview. The key service and the store are asked outside any transaction.
+ */
+export const openForAssistant = async (ctx: ServiceContext, groupId: string, id: string) => {
+  const row = await recipientDocumentModel.getById(id, ctx);
+  if (isError(row)) return row;
+  if (!row || row.groupId !== groupId || row.state !== "ready" || NEVER_TO_ASSISTANTS.includes(row.kind))
+    return notFound();
+  const known = await forAssistant(ctx, groupId, [row]);
+  if (isError(known)) return known;
+  const [file] = known;
+  if (!file) return notFound();
+  if (!isImageMime(row.mime)) return { file, picture: null };
+
+  const configured = storage();
+  if (!configured) return unavailable();
+  const cannotOpen = () => newError({ code: "connectorTool:pictureUnavailable" });
+  /** Our side's failure: logged, as the member's assistant is told only that it can't be shown. */
+  const failed = (cause: unknown) => {
+    logError("documents: a picture didn't open for an assistant", cause, {
+      actorId: actorId(ctx),
+      groupId,
+      recordId: id,
+    });
+    return cannotOpen();
+  };
+  const most = ASSISTANT_PICTURE_MAX_BYTES + SEAL_OVERHEAD;
+  const preview = row.fileBytes > most;
+  const storedKey = preview ? row.previewKey : row.fileKey;
+  if (!storedKey || (preview && (row.previewBytes ?? 0) > most)) return cannotOpen();
+
+  const key = await groupKey(ctx, groupId);
+  if (isError(key)) return key;
+  let bytes: Uint8Array<ArrayBuffer>;
+  try {
+    const sealed = await configured.store.read(storedKey);
+    if (!sealed) return failed(new Error("Nothing is stored for a ready file"));
+    const fileKey = await unwrapFileKey(new Uint8Array(key), row.wrappedKey, row.id);
+    const aad = preview ? PREVIEW_AAD : FILE_AAD;
+    bytes = await open(fileKey, sealed, aad(sealedIdOf(row)));
+  } catch (cause) {
+    return failed(cause);
+  }
+  // Only a real picture goes out: anything else stored as one (a PDF, say) doesn't.
+  const mime = sniffType(bytes);
+  if (!isImageMime(mime)) return cannotOpen();
+  return { file, picture: { mime, bytes, preview } satisfies AssistantPicture };
 };

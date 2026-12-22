@@ -72,7 +72,7 @@ const ANSWERS: Api = {
 
 const card = (id: string) => getByCss(`main [data-section="${id}"]`);
 const toggle = () => getByCss("[data-assistants-switch]");
-const readOnly = () => getByCss("[data-assistants-read-only-switch]");
+const readOnly = () => getByCss("[data-assistants-choice='setReadOnly']");
 const dialog = () => getByCss("dialog[open]");
 const row = (id: string) => getByCss(`[data-symptom-row="${id}"]`);
 const replaceWith = () => getByCss("dialog[open] [data-symptom-replace-with]");

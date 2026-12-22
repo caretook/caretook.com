@@ -2,7 +2,7 @@ import type { DocumentKind, FileAudience, FileOwner } from "@caretook/data/domai
 import type { SyncDb } from "../sync/index";
 import type { FileRefusal } from "./documentFile";
 
-import { ENTRY_FILE_KIND, NOTE_FILE_KIND } from "@caretook/data/domain";
+import { ownerFileKind } from "@caretook/data/domain";
 import { rpc } from "../core/rpc";
 import { wait, wipesBegun } from "./deviceFiles";
 import { FILE_AAD, newFileKey, prepareFile, PREVIEW_AAD, seal, wrapFileKey } from "./documentFile";
@@ -63,9 +63,7 @@ export const ownerOf = (target: DocumentTarget): FileOwner | null => ("kind" in 
 /** The stored kind and owner `begin` takes for `target`. */
 const targetFields = (target: DocumentTarget) => {
   if ("kind" in target) return { kind: target.kind };
-  if ("entryId" in target)
-    return { kind: ENTRY_FILE_KIND as typeof ENTRY_FILE_KIND, entryId: target.entryId };
-  return { kind: NOTE_FILE_KIND as typeof NOTE_FILE_KIND, noteOf: target.noteOf };
+  return { kind: ownerFileKind(target), ...target };
 };
 
 /** What `begin` takes for a file at `target`, besides the sizes, mime and wrapped key. */

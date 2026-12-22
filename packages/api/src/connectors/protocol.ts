@@ -6,6 +6,7 @@ import { ERRORS, isError } from "@caretook/data";
 import {
   CONNECTOR_OAUTH_SCOPES,
   CONNECTOR_READ_ONLY_BY_OWNER_LABEL,
+  consentCoversFiles,
   consentCoversHome,
 } from "@caretook/data/schema";
 import { CONNECTOR_PROMPTS, describePrompt, promptAllowed } from "./prompts";
@@ -29,7 +30,7 @@ export const MCP_PROTOCOL_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", 
 export const MCP_SERVER_INFO = { name: "caretook", title: "Caretook", version: "1.0.0" } as const;
 
 const INSTRUCTIONS =
-  "Caretook is a shared care log for care groups. This connection reaches one care group or several, each with its own scope. Every tool takes an optional group argument, the care group's id or name: leave it out when the connection reaches one group; with several, name the group each call is for. list_groups lists the groups it reaches. Start with group_overview for a group's time zone and your scope there. Times are ISO 8601 in the care recipient's time zone. Notes are for what has happened; for something to do later, add a todo with a due day, and an appointment or anything else ahead is an event. Its prompts are ready-made starting points: catch me up, prepare for an event, a weekly summary and, when you may write, log what happened.";
+  "Caretook is a shared care log for care groups. This connection reaches one care group or several, each with its own scope. Every tool takes an optional group argument, the care group's id or name: leave it out when the connection reaches one group; with several, name the group each call is for. list_groups lists the groups it reaches. Start with group_overview for a group's time zone and your scope there. Times are ISO 8601 in the care recipient's time zone. Notes are for what has happened; for something to do later, add a todo with a due day, and an appointment or anything else ahead is an event. Where a group's owner allows it, list_files lists the photos and documents the member can see and view_file shows a picture. Its prompts are ready-made starting points: catch me up, prepare for an event, a weekly summary and, when you may write, log what happened.";
 
 /** JSON-RPC 2.0's error codes. */
 export const JSON_RPC = {
@@ -172,6 +173,7 @@ const contextFor = (connection: McpConnection, group: VerifiedGroup): ToolContex
   scope: group.scope,
   readOnlyByOwner: group.readOnlyByOwner,
   homeAllowed: consentCoversHome(group.consentVersion),
+  files: !group.filesEnabled ? "off" : consentCoversFiles(group.consentVersion) ? "allowed" : "reconnect",
   clientName: connection.clientName,
   now: connection.now,
   ...(connection.origin === undefined ? {} : { origin: connection.origin }),
@@ -290,7 +292,10 @@ const callTool = async (
   }
   return used(
     result(id, {
-      content: [{ type: "text", text: output.text }],
+      content: [
+        { type: "text", text: output.text },
+        ...(output.images ?? []).map(({ mimeType, data }) => ({ type: "image", data, mimeType })),
+      ],
       structuredContent: output.structured,
     }),
   );

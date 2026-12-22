@@ -153,6 +153,14 @@ export const connections = defineNamespace("connections", {
       saved: "Assistants can only read.",
       savedOff: "Assistants can read and add entries.",
     },
+    files: {
+      label: "Let assistants see files",
+      help: "Assistants can list the photos and documents their member can see, and look at the pictures. ID and insurance cards are never sent. An assistant connected before this was offered gets no files until its member disconnects it and connects it again.",
+      saved: "Assistants can see files.",
+      savedOff: "Assistants can't see files.",
+      statusOn: "Assistants can see files, except ID and insurance cards. An owner chose this.",
+      statusOff: "Assistants can't see files. Only an owner can change this.",
+    },
     // The confirm before turning the switch off, by how many it disconnects.
     turnOffMessage: {
       none: "No assistants are connected now. Turning it back on reconnects no one: each member connects and agrees again.",

@@ -138,6 +138,7 @@ const group = (v: Partial<Values<"careGroups">> = {}) =>
     name: TEST_GROUP.name,
     connectorsEnabled: 0,
     connectorsReadOnly: 0,
+    connectorsFilesEnabled: 0,
     detailsOutsideAllowed: 1,
     documentAudience: "writers",
     entryFileAudience: "everyone",

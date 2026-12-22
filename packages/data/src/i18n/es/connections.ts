@@ -155,6 +155,15 @@ export default {
         saved: "Los asistentes solo pueden leer.",
         savedOff: "Los asistentes pueden leer y agregar registros.",
       },
+      files: {
+        label: "Permitir que los asistentes vean los archivos",
+        help: "Los asistentes pueden ver la lista de las fotos y los documentos que su miembro puede ver, y mirar las imágenes. Las identificaciones y las tarjetas del seguro nunca se envían. Un asistente conectado antes de que esto existiera no recibe archivos hasta que su miembro lo desconecte y lo vuelva a conectar.",
+        saved: "Los asistentes pueden ver los archivos.",
+        savedOff: "Los asistentes no pueden ver los archivos.",
+        statusOn:
+          "Los asistentes pueden ver los archivos, menos las identificaciones y las tarjetas del seguro. Lo decidió un propietario.",
+        statusOff: "Los asistentes no pueden ver los archivos. Solo un propietario puede cambiarlo.",
+      },
       turnOffMessage: {
         none: "Ahora no hay asistentes conectados. Al volver a activarlos no se reconecta a nadie: cada miembro se conecta y acepta de nuevo.",
         some_one:

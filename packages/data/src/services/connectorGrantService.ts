@@ -214,6 +214,8 @@ export type VerifiedGroup = {
   scope: ConnectorScope;
   /** The group's read-only setting is what stops this connection writing. */
   readOnlyByOwner: boolean;
+  /** The group's owner lets assistants see files. */
+  filesEnabled: boolean;
   grantId: string;
   /** The consent words' version the grant was given under (what it allows to be sent). */
   consentVersion: string;
@@ -274,6 +276,7 @@ export const verify = async (accessToken: string, validate: ValidateToken) => {
       role,
       scope: allowed === "readWrite" && tokenCanWrite ? "readWrite" : "read",
       readOnlyByOwner: readOnlyByOwner(grant.scope, role, group.connectorsReadOnly, tokenCanWrite),
+      filesEnabled: group.connectorsFilesEnabled,
       grantId: grant.id,
       consentVersion: grant.consentVersion,
     });

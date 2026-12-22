@@ -90,16 +90,19 @@ export const getById = (ctx: ServiceContext, id: string) => careGroupModel.getBy
 export const list = (ctx: ServiceContext, opts: ServiceSelectArgs<K> = {}) =>
   careGroupModel.list({ ...ctx, ...opts, paginate: opts.paginate ?? { page: 1, limit: DEFAULT_PAGE_SIZE } });
 
+/** The assistants' settings, which only an owner changes. */
+const OWNER_ONLY = ["connectorsEnabled", "connectorsReadOnly", "connectorsFilesEnabled"] as const;
+
 /**
  * Update groups in the actor's scope (owners and admins, in SQL). The
  * Assistants switch (`connectorsEnabled`) is owners' only,
  * one group at a time; turning it off revokes every member's connection in
  * the same transaction, and turning it on restores none. Read only
- * (`connectorsReadOnly`) is owners' only the same way and
- * revokes nothing.
+ * (`connectorsReadOnly`) and letting assistants see files
+ * (`connectorsFilesEnabled`) are owners' only the same way and revoke nothing.
  */
 export const update = (ctx: ServiceContext, opts: ServiceUpdateArgs<K>) => {
-  if (opts.data.connectorsEnabled === undefined && opts.data.connectorsReadOnly === undefined)
+  if (OWNER_ONLY.every((field) => opts.data[field] === undefined))
     return careGroupModel.update({ ...ctx, ...opts });
   const target = opts.filter?.id;
   const groupId = target && "value" in target && target.type === "eq" ? target.value : undefined;

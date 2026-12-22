@@ -272,7 +272,7 @@ export { seriesRoleService };
 
 import * as documentService from "./documentService";
 export { documentService };
-export type { DocumentBeginInput, DocumentUpdateInput } from "./documentService";
+export type { AssistantFile, DocumentBeginInput, DocumentUpdateInput } from "./documentService";
 export { documentBeginZSchema, documentUpdateZSchema } from "./documentService";
 
 // Not in `services`: the daily purge, across every group as the system.
