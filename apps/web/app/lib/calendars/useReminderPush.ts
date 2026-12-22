@@ -18,8 +18,8 @@ import { nativePushDevice, nativePushPermission, pushTokenSettled, startNativePu
 // use the same one for /admin's notifications.
 
 /**
- * `unsupported`: this browser can't, now or later (no web push in it, or none set up on the server).
- * `hidden`: nothing to say (the app where the server can't reach this kind of phone, or offline when read).
+ * `unsupported`: this browser has no web push, now or later.
+ * `hidden`: nothing to say (push not set up on the server for this kind of device, or offline when read).
  */
 export type ReminderPushState = "hidden" | "unsupported" | "checking" | "blocked" | "off" | "on";
 
@@ -51,9 +51,10 @@ const look = async (userId: string): Promise<Look> => {
     markIfStill(session, on, userId);
     return { state: on ? "on" : "off", publicKey: null, device };
   }
-  if (!browserCanPush()) return { state: "unsupported", publicKey: null };
+  // Asked first, so offline nothing is said of any browser.
   const { publicKey } = await rpc.push.device.setup();
-  if (!publicKey) return { state: "unsupported", publicKey };
+  if (!browserCanPush()) return { state: "unsupported", publicKey: null };
+  if (!publicKey) return { state: "hidden", publicKey };
   if (Notification.permission === "denied") return { state: "blocked", publicKey };
   // Back from a lapsed sign-in, they may be on their way on again: ask once that is done.
   await resumeBrowserReminders(userId);
