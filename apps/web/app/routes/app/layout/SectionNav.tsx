@@ -3,7 +3,7 @@
 
 import type { FrameSection } from "~/lib/app-shell/groupSections";
 
-import { memo, useState } from "react";
+import { memo, useRef, useState } from "react";
 import { frame } from "@caretook/data/i18n";
 import { useNavigation } from "react-router";
 import { ICON, navLinkClass, PRESS_OVER, PrefetchLink } from "~/components/ui";
@@ -12,6 +12,7 @@ import { useKeyboardOpen } from "~/lib/app-shell/keyboard";
 import { useInSetupFlow } from "~/lib/app-shell/setupFlow";
 import { useText } from "~/lib/i18n/useText";
 import { JotButton } from "./JotButton";
+import { useFittingLabels } from "./useFittingLabels";
 
 /**
  * The pathname the sections should show as current: the one being navigated
@@ -25,9 +26,10 @@ function useTargetPathname(pathname: string): string {
 
 /**
  * The header's `sections` region on wide screens: links to the group's
- * sections. Below `lg` they're icons only (the label stays as screen-reader
- * text and is the hover hint), so from `sm` to `lg` they leave the group menu
- * and the account menu room (B-848).
+ * sections, with their words from `lg`. Below it the words show only while
+ * all four fit beside the group's whole name (`useFittingLabels`), else none
+ * do (the label stays as screen-reader text and is the hover hint), so the
+ * links never run into the group menu or the account menu (B-848).
  */
 export const SectionNav = memo(function SectionNav({
   groupId,
@@ -38,8 +40,10 @@ export const SectionNav = memo(function SectionNav({
 }) {
   const t = useText(frame);
   const target = useTargetPathname(pathname);
+  const nav = useRef<HTMLElement>(null);
+  useFittingLabels(nav, GROUP_SECTIONS.map((section) => t(`sections.${section.id}`)).join());
   return (
-    <nav aria-label={t("sections.label")}>
+    <nav ref={nav} aria-label={t("sections.label")} className="group/sections">
       <ul className="flex items-center gap-1">
         {GROUP_SECTIONS.map((section) => {
           const current = sectionCurrent(section, target, groupId);
@@ -53,7 +57,9 @@ export const SectionNav = memo(function SectionNav({
                 className={navLinkClass(!!current)}
               >
                 <Icon className={ICON} aria-hidden="true" />
-                <span className="motion-tab-label max-lg:sr-only">{t(`sections.${section.id}`)}</span>
+                <span className="motion-tab-label max-lg:group-data-[labels=icons]/sections:sr-only">
+                  {t(`sections.${section.id}`)}
+                </span>
               </PrefetchLink>
             </li>
           );

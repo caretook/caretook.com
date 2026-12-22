@@ -171,7 +171,9 @@ export function GroupMenu({ groupId, rows }: { groupId: string; rows: GroupRow[]
           },
         ]}
       >
-        <span className="truncate">{name}</span>
+        <span className="truncate" data-group-name="">
+          {name}
+        </span>
         {PeriodIcon && periodLabel && (
           // The button's label already names the period; this is the hover hint and the checks' hook.
           <span title={periodLabel} data-period-icon={period?.type} className="flex shrink-0">
