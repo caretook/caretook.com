@@ -25,17 +25,13 @@ export function Horizon({ scene }: { scene?: keyof typeof SCENES }) {
       className="horizon pointer-events-none relative h-[23.8vw] overflow-hidden max-sm:bg-size-[195%_auto] sm:h-[12.2vw] print:hidden"
     >
       {scene && (
-        <>
-          {/* Dark only: the mist, laid out as the horizon under it. */}
-          <div className="horizon absolute inset-0 [--horizon:var(--horizon-mist)] max-sm:bg-size-[195%_auto]" />
-          <img
-            src={SCENES[scene]}
-            alt=""
-            width={1440}
-            height={176}
-            className="absolute right-0 bottom-0 h-auto w-full max-w-none max-sm:w-[195%]"
-          />
-        </>
+        <img
+          src={SCENES[scene]}
+          alt=""
+          width={1440}
+          height={176}
+          className="absolute right-0 bottom-0 h-auto w-full max-w-none max-sm:w-[195%]"
+        />
       )}
     </div>
   );
