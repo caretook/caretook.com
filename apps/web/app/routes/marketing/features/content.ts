@@ -281,7 +281,7 @@ export const content = {
           ],
           image: {
             name: "offline",
-            alt: "Grandma Edie's timeline on a phone while offline: an Offline badge in the header and a banner saying changes save on the device and sync on reconnecting, with today's entries still showing.",
+            alt: "Grandma Edie's timeline on a phone while offline: a crossed-out cloud in the header and a banner saying changes save on the device and sync on reconnecting, with today's entries still showing.",
           },
         },
         {
