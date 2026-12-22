@@ -66,6 +66,35 @@ describe("the default primary gives the tuned colours, pixel for pixel", () => {
   });
 });
 
+/** The page's styles as a browser without `color-mix` reads them: its `@supports` blocks gone, nested ones too. */
+const withoutColorMix = () => {
+  const text = (rule: CSSRule): string => {
+    if (rule instanceof CSSSupportsRule && rule.conditionText.includes("color-mix")) return "";
+    if (!(rule instanceof CSSGroupingRule || rule instanceof CSSStyleRule)) return rule.cssText;
+    const own = rule instanceof CSSStyleRule ? rule.style.cssText : "";
+    const head = rule.cssText.slice(0, rule.cssText.indexOf("{"));
+    return `${head}{${own}${[...rule.cssRules].map(text).join("\n")}}`;
+  };
+  return [...document.styleSheets].flatMap((sheet) => [...sheet.cssRules].map(text)).join("\n");
+};
+
+test.each(THEMES)("without color-mix, a %s page's surfaces are the tuned colours too", async (theme) => {
+  await renderInRouter(<Tokens />, { theme });
+  const tokens = [...document.querySelectorAll("[data-token]")].map((box) => box.outerHTML).join("");
+  const frame = document.createElement("iframe");
+  document.body.append(frame);
+  try {
+    const old = frame.contentDocument!;
+    old.documentElement.dataset.theme = theme;
+    old.head.append(Object.assign(old.createElement("style"), { textContent: withoutColorMix() }));
+    old.body.innerHTML = tokens;
+    for (const [token, tuned] of Object.entries(TUNED))
+      if (tuned[theme]) expect.soft(painted(old, token), token).toEqual(rgba(tuned[theme]));
+  } finally {
+    frame.remove();
+  }
+});
+
 /** Made-up primaries round the wheel, about as light as the default: hue and chroma. */
 const PRIMARIES = [
   { hue: 20, chroma: 0.17 },
