@@ -76,7 +76,13 @@ function PassSheet() {
     <>
       <button type="button" hidden data-back onClick={() => void navigate(-1)} />
       <Sheet guardChanges isOpen onOpenChange={(open) => !open && close()} title="Edit log">
-        <PassLogForm doses={live} choices={CHOICES} onDone={close} onCancel={close} />
+        <PassLogForm
+          doses={live}
+          choices={CHOICES}
+          filesOf={() => ({ count: 0, to: BEHIND })}
+          onDone={close}
+          onCancel={close}
+        />
       </Sheet>
     </>
   );

@@ -140,28 +140,43 @@ export const exists = async (id: string, tx?: Tx) => {
   return isError(res) ? res : res.length > 0;
 };
 
+const ownPendingWhere = (id: string, userId: string) =>
+  and(eq(t.id, id), eq(t.state, "pending"), isNull(t.deletedAt), eq(t.createdBy, userId));
+
 /**
  * The document `id` when it is still `pending`, not removed, added by
- * `userId` and begun within the hold, else null (a retried begin reuses only
- * such a row). Internal: no permission scope (the service checks the actor).
+ * `userId`, else null (a retried begin reuses only such a row); `held`, whether
+ * it was begun within the hold, so still counts against the limits. Internal: no permission scope (the service checks the actor).
  */
 export const ownPending = async (id: string, userId: string, tx?: Tx) => {
   const res = await dbMayFail(
     () =>
       txOrDb(tx)
-        .select()
+        .select({ row: t, held: sql<boolean>`${withinHold()}` })
         .from(t)
-        .where(
-          and(
-            eq(t.id, id),
-            eq(t.state, "pending"),
-            isNull(t.deletedAt),
-            eq(t.createdBy, userId),
-            withinHold(),
-          ),
-        )
+        .where(ownPendingWhere(id, userId))
         .limit(1),
     "baseModel:get",
+    { schemaName },
+  );
+  return isError(res) ? res : (res[0] ?? null);
+};
+
+/**
+ * Hold `userId`'s own pending document `id` anew: begun now, its storage keys
+ * as they were. Null when it is no longer theirs to upload (ready, removed or
+ * purged since it was read). Internal: no permission scope (the service checks
+ * the actor and the limits).
+ */
+export const renewPending = async (id: string, userId: string, tx: Tx) => {
+  const res = await dbMayFail(
+    () =>
+      tx
+        .update(t)
+        .set({ createdAt: sql`now()`, updatedAt: sql`now()` })
+        .where(ownPendingWhere(id, userId))
+        .returning(),
+    "baseModel:update",
     { schemaName },
   );
   return isError(res) ? res : (res[0] ?? null);

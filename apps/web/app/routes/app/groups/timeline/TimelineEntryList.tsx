@@ -25,7 +25,7 @@ import {
   useOpenTodoCounts,
   useRemindMe,
   useSeriesScope,
-  useSymptomFileCounts,
+  useEntryFileCounts,
 } from "~/components/entry";
 import { EmptyState, Message, NO_FILTERS, Notice } from "~/components/ui";
 import { upcomingTitle } from "~/lib/appointments/upcomingLabels";
@@ -249,8 +249,8 @@ export function TimelineEntryList({
   const group = useGroup();
   // The open-todo marks: one live query for the group (none in easy mode).
   const openTodos = useOpenTodoCounts(groupId, !easy);
-  // The symptoms' file marks: one live query for the group, easy mode included.
-  const fileCounts = useSymptomFileCounts(groupId);
+  // The symptoms', vitals' and doses' file marks: one live query for the group, easy mode included.
+  const fileCounts = useEntryFileCounts(groupId);
   // Edit and Delete: writers on every row, an Easy helper on the rows they made (`canChangeEntry`).
   const mayChange = (createdBy: string | null) =>
     canWrite || canChangeEntry({ role: group.role, userId: group.userId, entry: { createdBy } });
@@ -471,6 +471,12 @@ export function TimelineEntryList({
                       authorName={data.nameOf(it.entries[0]!.createdBy)}
                       authorImage={data.imageOf(it.entries[0]!.createdBy)}
                       authorHidden={easy || !authorAvatars}
+                      filesOf={(id) => {
+                        const count = fileCounts.get(id);
+                        return count
+                          ? { count, to: appUrls.timelineFiles(groupId, id, { search }) }
+                          : undefined;
+                      }}
                       sheetTo={
                         it.entries.every((e) => mayChange(e.createdBy))
                           ? appUrls.passSheet(groupId, it.id, { search })

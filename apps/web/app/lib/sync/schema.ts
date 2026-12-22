@@ -803,7 +803,12 @@ export const recipientDocuments = sqliteTable(
     groupId: text("group_id"),
     recipientId: text("recipient_id"),
     kind: text("kind"),
+    // What the file is on (`fileOwnerOf`): one of these, or none for the profile's.
     entryId: text("entry_id"),
+    providerId: text("provider_id"),
+    medicationId: text("medication_id"),
+    carePeriodId: text("care_period_id"),
+    todoId: text("todo_id"),
     name: text("name"),
     mime: text("mime"),
     fileBytes: integer("file_bytes"),

@@ -1,3 +1,4 @@
+import type { FileOwner } from "@caretook/data/domain";
 import type { Device } from "../../../test/device";
 import type { GroupRole } from "../../../test/fixtures";
 
@@ -28,6 +29,7 @@ import { drainOutbox } from "./uploadOutbox";
 
 const ROLE: GroupRole = "owner";
 const ENTRY_ID = newId();
+const ENTRY: FileOwner = { entryId: ENTRY_ID };
 
 let online = true;
 
@@ -53,7 +55,7 @@ const waitingIds = async () => (await waiting(TEST_USER.id)).map((entry) => entr
 
 /** Adds a drawn photo as the Files band does, counting the adds that are done. */
 function Band() {
-  const add = useAddEntryFile(ENTRY_ID, { whenOffline: "wait" });
+  const add = useAddEntryFile(ENTRY, { whenOffline: "wait" });
   const [done, setDone] = useState(0);
   const onClick = async () => {
     await add(photo());
@@ -115,10 +117,10 @@ const start = async () => {
     },
   });
   synced.device = device;
-  const add = async (hold?: boolean) => {
+  const add = async (hold?: boolean, owner: FileOwner = ENTRY) => {
     const added = await addEntryFile(device.db, {
       groupId: TEST_GROUP.id,
-      entryId: ENTRY_ID,
+      owner,
       name: "Fictional rash",
       file: photo(),
       forUser: TEST_USER.id,
@@ -198,6 +200,31 @@ describe("adding a file to an entry", () => {
     await drainOutbox(device.db, TEST_USER.id);
     expect(begins.map((begin) => begin.id)).toEqual([before.id, after.id]);
     expect(await waitingIds()).toEqual([]);
+  });
+
+  test("on a provider made here a moment ago, it waits, set aside too, then uploads once onto that provider", async () => {
+    const { device, store, begins, add } = await start();
+    const provider = { subject: "provider", id: newId() } as const;
+    await device.db.powersync.execute(
+      `INSERT INTO provider (id, group_id, type, name) VALUES (?, ?, 'clinician', 'Dr. Imogen Vale')`,
+      [provider.id, TEST_GROUP.id],
+    );
+    const { id, waiting: waits } = await add(undefined, { noteOf: provider });
+    expect(waits).toBe(true);
+    await uploadQueued(
+      device.db.powersync,
+      ({ ops }) =>
+        Promise.resolve({ results: ops.map((op) => ({ id: op.id, status: "failed", code: "sync:failed" })) }),
+      { tries: { fail: () => true, acknowledged: () => undefined } },
+    );
+    await drainOutbox(device.db, TEST_USER.id);
+    expect(begins).toEqual([]);
+
+    await device.db.powersync.execute("DELETE FROM unsaved_change");
+    await drainOutbox(device.db, TEST_USER.id);
+    await drainOutbox(device.db, TEST_USER.id);
+    expect(begins.map((begin) => begin.id)).toEqual([id]);
+    expect(store.documents).toMatchObject([{ id, kind: "note", noteOf: provider, state: "ready" }]);
   });
 
   test("a file the device can't store says the add failed", async () => {

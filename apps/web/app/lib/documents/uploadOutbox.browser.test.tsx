@@ -2,7 +2,7 @@ import type { GroupRole } from "../../../test/fixtures";
 import type { Device } from "../../../test/device";
 import type { KeptFilesRun } from "./keptFiles";
 
-import { GROUP_STORAGE_LIMIT } from "@caretook/data/domain";
+import { GROUP_STORAGE_LIMIT, PENDING_HOLD_MINUTES } from "@caretook/data/domain";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { useSignOut } from "~/components/shell";
 import {
@@ -21,7 +21,6 @@ import { forgetDeviceFiles, markConfirmed, wait, waiting } from "./deviceFiles";
 import { newFileKey } from "./documentFile";
 import { runKeptFiles } from "./keptFiles";
 import {
-  BEGIN_HOLD_MS,
   discardWaiting,
   drainOutbox,
   rewait,
@@ -37,6 +36,8 @@ import {
 // drawn images only.
 
 const ROLE: GroupRole = "owner";
+/** How long the server holds a pending row. */
+const HOLD_MS = PENDING_HOLD_MINUTES * 60_000;
 
 let online = true;
 let runs: KeptFilesRun[] = [];
@@ -243,7 +244,7 @@ describe("the outbox", () => {
     expect(await waitingIds()).toEqual([]);
   });
 
-  test("begun past the server's hold and answered `exists`, it uploads under a new id", async () => {
+  test("begun and still waiting past the server's hold, it uploads under its first id", async () => {
     const { device, store, begins, ready } = await start();
     const id = await addOffline(device, { kind: "other" }, "Fictional referral letter");
     online = true;
@@ -253,14 +254,24 @@ describe("the outbox", () => {
     store.refusePuts = 503;
     await drainOutbox(device.db, device.user.id);
     delete store.refusePuts;
-    vi.setSystemTime(begunAt.getTime() + BEGIN_HOLD_MS + 60_000);
+    vi.setSystemTime(begunAt.getTime() + HOLD_MS + 60_000);
     await drainOutbox(device.db, device.user.id);
 
-    const fresh = begins.at(-1) ?? "";
-    expect(begins).toHaveLength(3);
-    expect(fresh).not.toBe(id);
-    expect(await ready(fresh)).toEqual([{ id: fresh }]);
+    expect(begins).toEqual([id, id]);
+    expect(await ready(id)).toEqual([{ id }]);
     expect(await waitingIds()).toEqual([]);
+  });
+
+  test("removed on the server meanwhile, it is refused rather than asked for ever", async () => {
+    const { device, store } = await start();
+    await addOffline(device, { kind: "other" }, "Fictional referral letter");
+    online = true;
+    store.refusePuts = 503;
+    await drainOutbox(device.db, device.user.id);
+    delete store.refusePuts;
+    for (const document of store.documents) document.deletedAt = new Date().toISOString();
+    await drainOutbox(device.db, device.user.id);
+    expect((await waiting(TEST_USER.id)).map((entry) => entry.refused)).toEqual(["documentService:exists"]);
   });
 
   test("confirmed but its mark failed, a drain past the hold begins no second document; it goes once its row arrives", async () => {
@@ -290,7 +301,7 @@ describe("the outbox", () => {
     expect(failed).toBe(true);
     spy.mockRestore();
 
-    vi.setSystemTime(begunAt.getTime() + BEGIN_HOLD_MS + 60_000);
+    vi.setSystemTime(begunAt.getTime() + HOLD_MS + 60_000);
     await drainOutbox(device.db, device.user.id);
     await drainOutbox(device.db, device.user.id);
     warn.mockRestore();

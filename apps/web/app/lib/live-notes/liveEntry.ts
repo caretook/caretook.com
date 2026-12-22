@@ -25,16 +25,16 @@ export const LIVE_ENTRY_KINDS: readonly LiveEntryKind[] = NOTE_DOCUMENT_KINDS;
 export const isLiveEntryKind = (kind: string | null | undefined): kind is LiveEntryKind =>
   (LIVE_ENTRY_KINDS as readonly string[]).includes(kind ?? "");
 
-/** What a draft has so far: the document's plain text and the title field. */
-export type DraftState = { saved: boolean; text: string; title: string };
+/** What a draft has so far: whether its document holds text or a photo (`noteHasContent`), and the title field. */
+export type DraftState = { saved: boolean; hasContent: boolean; title: string };
 
 /**
- * Whether to save the draft now. Only a real change counts: text in the
- * document or a title. Opening the editor, focusing it or toggling bold on
+ * Whether to save the draft now. Only a real change counts: text or a photo in the
+ * document, or a title. Opening the editor, focusing it or toggling bold on
  * nothing doesn't, so a misfire leaves nothing on the timeline.
  */
-export const shouldMaterialize = ({ saved, text, title }: DraftState) =>
-  !saved && (text.trim() !== "" || title.trim() !== "");
+export const shouldMaterialize = ({ saved, hasContent, title }: DraftState) =>
+  !saved && (hasContent || title.trim() !== "");
 
 /** What an event is called until someone names it. */
 export const DEFAULT_EVENT_TITLE = "Event";

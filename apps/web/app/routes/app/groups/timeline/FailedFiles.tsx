@@ -14,7 +14,7 @@ import { liveEntryQuery, readRows } from "~/lib/timeline/timeline.sync";
 import { addFileToEntry } from "../entry/useAddEntryFile";
 import { FileNotice, usePressedFocus } from "./FileNotice";
 
-// The files picked with a new symptom that couldn't be attached. The device
+// The files picked with a new symptom, vital or dose that couldn't be attached. The device
 // never stored them, so they're only in this tab's memory: in the tile memory
 // (`remembered.ts`), per person, group and entry, which a sign-out or another
 // person's sign-in clears.
@@ -51,20 +51,20 @@ const keep = (userId: string, groupId: string, entryId: string, id: string, fail
 };
 
 /**
- * Attach `file` to a symptom just logged, kept on the device until the symptom
- * is sent. One that can't be is remembered with its reason, for the symptom's
+ * Attach `file` to an entry just logged, kept on the device until the entry
+ * is sent. One that can't be is remembered with its reason, for the entry's
  * row (`FailedFiles`). With `id` it tries that failed file again: only once at
- * a time, and only while the symptom is there. Nothing is remembered once `db`
+ * a time, and only while the entry is there. Nothing is remembered once `db`
  * is no longer the open database, nor by a retry whose notice was dismissed.
  */
-export async function attachSymptomFile(
+export async function attachEntryFile(
   db: SyncDb,
   groupId: string,
   entryId: string,
   file: File,
   id?: string,
 ): Promise<void> {
-  // A sign-out from here on keeps the file out of the outbox, a retry's read of its symptom included.
+  // A sign-out from here on keeps the file out of the outbox, a retry's read of its entry included.
   const since = wipesBegun();
   const isOpen = () => syncUserId() === db.userId && getSync() === db;
   const before = id === undefined ? undefined : failedFiles(db.userId, groupId, entryId)?.get(id);
@@ -86,7 +86,7 @@ export async function attachSymptomFile(
     let failed: FailedFile | undefined;
     await addFileToEntry(db, {
       groupId,
-      entryId,
+      owner: { entryId },
       file,
       whenOffline: "wait",
       hold: true,
@@ -95,7 +95,7 @@ export async function attachSymptomFile(
     });
     settle(failed);
   } catch (error) {
-    console.error("Couldn't attach a file to a symptom", error);
+    console.error("Couldn't attach a file to an entry", error);
     settle(
       before
         ? { ...before, busy: false }
@@ -105,7 +105,7 @@ export async function attachSymptomFile(
 }
 
 /**
- * On a symptom's row, for whoever may change it: a notice per file that
+ * On its entry's row, for whoever may change it: a notice per file that
  * couldn't be attached, saying why. Retry only when the device couldn't store
  * it (the other reasons fail every time), Dismiss always. The toast speaks, so
  * the notice is no live region.
@@ -135,7 +135,7 @@ export function FailedFiles({ entryId }: { entryId: string }) {
               onPress: (e) => {
                 if (syncUserId() !== userId) return;
                 press(id, e);
-                void attachSymptomFile(getSync(), groupId, entryId, file, id);
+                void attachEntryFile(getSync(), groupId, entryId, file, id);
               },
             }
           : undefined

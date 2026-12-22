@@ -247,7 +247,7 @@ export function EntryPageHeader({
                 <EntryEvents entry={entry} />
               )}
               {stored && canHaveNoteDocument(entry.kind) && (
-                <EntryFiles entryId={entry.id} canAdd={live.canWriteText} />
+                <EntryFiles owner={{ entryId: entry.id }} canAdd={live.canWriteText} />
               )}
             </PlaceFillProvider>
           )

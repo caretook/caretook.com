@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { forgetDeviceFiles, markRefused, wait, waitingFile } from "~/lib/documents/deviceFiles";
-import { BEGIN_HOLD_MS, drainOutbox, STORE_FORBIDDEN_TRIES } from "~/lib/documents/uploadOutbox";
+import { drainOutbox, STORE_FORBIDDEN_TRIES } from "~/lib/documents/uploadOutbox";
 import { getSync } from "~/lib/sync/index";
 import { apiCalls } from "../../../../../../test/api";
 import { renderWithDevice } from "../../../../../../test/device";
@@ -219,7 +219,7 @@ const refusedFull = async (store: ReturnType<typeof newDocumentStore>) => {
   await drainOutbox(getSync(), TEST_USER.id);
   await expect.poll(() => waitingRow(band)?.dataset.waitingState).toBe("refused");
   await userEvent.click(await found(() => band()?.querySelector<HTMLElement>("[data-section-toggle]")));
-  return { id, makeRoom: () => (full.deletedAt = new Date().toISOString()) };
+  return { id, makeRoom: () => (full.deletedAt = at()) };
 };
 
 describe("Retry on a refused file", () => {
@@ -252,30 +252,23 @@ describe("Retry on a refused file", () => {
     expect(await waitingFile(TEST_USER.id, id)).toBeNull();
   });
 
-  test("refused by the store and retried past the hold, it goes under a new id, the same row refused again at once", async () => {
+  test("refused by the store and retried, the same row is refused again at once", async () => {
     const { store, calls } = await openNote();
     await pick(() => band()?.querySelector<HTMLInputElement>("input[type=file]"), await photo("bruise.jpg"));
     const row = await found(() => waitingRow(band));
     const id = row.dataset.waitingDocument ?? "";
-    const begunAt = new Date("2027-06-09T12:00:00Z");
-    vi.useFakeTimers({ toFake: ["Date"], now: begunAt });
     online = true;
     store.refusePuts = 403;
     for (let drain = 0; drain < STORE_FORBIDDEN_TRIES; drain++) await drainOutbox(getSync(), TEST_USER.id);
     await expect.poll(() => row.dataset.waitingState).toBe("refused");
     await userEvent.click(await found(() => band()?.querySelector<HTMLElement>("[data-section-toggle]")));
 
-    vi.setSystemTime(begunAt.getTime() + BEGIN_HOLD_MS + 60_000);
     const before = begins(calls).length;
     await userEvent.click(await found(retryButton));
-    await expect.poll(() => row.dataset.waitingDocument).not.toBe(id);
-    const fresh = row.dataset.waitingDocument;
+    await expect.poll(() => begins(calls).slice(before)).toEqual([id]);
     await expect.poll(() => retryButton()?.getAttribute("aria-busy")).toBeNull();
-    expect(waitingRow(band)).toBe(row);
     expect(row.dataset.waitingState).toBe("refused");
     expect(row.querySelector("[data-waiting-status]")?.textContent).toBe(text.waiting.refused.other);
-    expect(begins(calls).slice(before)).toEqual([id, fresh]);
-    expect(store.documents.filter((d) => d.state === "ready")).toEqual([]);
   });
 
   test("with no connection, it waits again, the toast says so, and the next drain uploads it", async () => {

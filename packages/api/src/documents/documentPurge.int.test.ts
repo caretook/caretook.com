@@ -4,10 +4,14 @@ import type { Api } from "../testing";
 import {
   asLocalFileStore,
   careGroupService,
+  carePeriodService,
   documentPurgeService,
   fileStore,
   getDb,
+  medicationService,
+  providerService,
   timelineEntryService,
+  todoService,
   writeLocal,
 } from "@caretook/data";
 import { randomUUID } from "node:crypto";
@@ -53,12 +57,13 @@ const world = async () => {
 };
 
 /** Begin, store both objects, and confirm unless `pending`. Returns the id and the storage keys. */
-const add = async (api: Api, groupId: string, { entryId, pending = false } = {} as AddOptions) => {
+const add = async (api: Api, groupId: string, { entryId, noteOf, pending = false } = {} as AddOptions) => {
   const started = await api.documents.begin({
     id: randomUUID(),
     groupId,
-    kind: entryId ? "entry" : "directive",
+    kind: entryId ? "entry" : noteOf ? "note" : "directive",
     entryId,
+    noteOf,
     name: "POLST for Grandpa Arlo",
     mime: "image/jpeg",
     fileBytes: 300,
@@ -72,7 +77,11 @@ const add = async (api: Api, groupId: string, { entryId, pending = false } = {} 
   if (!pending) await api.documents.confirm({ id: started.document.id });
   return { id: started.document.id, keys };
 };
-type AddOptions = { entryId?: string; pending?: boolean };
+type AddOptions = {
+  entryId?: string;
+  noteOf?: { subject: "provider" | "medication" | "carePeriod" | "todo"; id: string };
+  pending?: boolean;
+};
 
 const sqlOf = (text: string, values: unknown[]) => getDb().$client.query(text, values);
 
@@ -143,6 +152,66 @@ describe("the documents purge", () => {
     expect(result.entryDeleted).toBeGreaterThanOrEqual(1);
     expect(await kept(onGone)).toBe(false);
     expect(await kept(onLive)).toBe(true);
+  });
+
+  it("takes the files of a provider, medication, care period and todo deleted 31 days ago, and keeps newer and live ones", async () => {
+    const w = await world();
+    const { ctx } = w.u.caretaker;
+    const { groupId } = w;
+    const records = {
+      provider: {
+        table: "provider",
+        make: async () =>
+          ok(await providerService.create(ctx, { groupId, type: "clinician", name: "Dr. Imogen Vale" }))!.id,
+        remove: (id: string) => providerService.remove(ctx, id),
+      },
+      medication: {
+        table: "medication",
+        make: async () =>
+          ok(
+            await medicationService.create(ctx, {
+              groupId,
+              name: "Lisinopril",
+              schedule: { type: "asNeeded" },
+            }),
+          )!.id,
+        remove: (id: string) => medicationService.remove(ctx, id),
+      },
+      carePeriod: {
+        table: "care_period",
+        make: async () =>
+          ok(
+            await carePeriodService.create(ctx, {
+              groupId,
+              type: "hospital",
+              placeDetail: "Fernhill Hospital",
+              startedAt: "2026-11-17T12:00:00.000Z",
+            }),
+          )!.id,
+        remove: (id: string) => carePeriodService.remove(ctx, id),
+      },
+      todo: {
+        table: "todo",
+        make: async () => ok(await todoService.create(ctx, { groupId, title: "Call the pharmacy" }))!.id,
+        remove: (id: string) => todoService.remove(ctx, id),
+      },
+    } as const;
+    const files = [];
+    for (const subject of ["provider", "medication", "carePeriod", "todo"] as const)
+      for (const days of [31, 29, null]) {
+        const { table, make, remove } = records[subject];
+        const id = await make();
+        const file = await add(w.caretaker, groupId, { noteOf: { subject, id } });
+        if (days !== null) {
+          ok(await remove(id));
+          await sqlOf(`UPDATE ${table} SET deleted_at = $2 WHERE id = $1`, [id, await ago(days * DAY)]);
+        }
+        files.push({ file, subject, days });
+      }
+
+    expect((await purge()).entryDeleted).toBeGreaterThanOrEqual(4);
+    for (const { file, subject, days } of files)
+      expect({ subject, days, kept: await kept(file) }).toEqual({ subject, days, kept: days !== 31 });
   });
 
   it("takes the files of the longest-deleted notes first when a run's cap is reached", async () => {

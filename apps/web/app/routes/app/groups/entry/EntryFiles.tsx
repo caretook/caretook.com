@@ -1,5 +1,7 @@
+import type { FileOwner } from "@caretook/data/domain";
 import type { DocumentRow } from "~/lib/documents/documents.sync";
 
+import { fileOwnerKey } from "@caretook/data/domain";
 import { entryMembers, entrySections as sectionText } from "@caretook/data/i18n";
 import { ImagePlus } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
@@ -10,7 +12,7 @@ import { RemovedFiles, useRemovedFiles } from "~/components/documents/RemovedFil
 import { Button, ownPress } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useGroup } from "~/lib/app-shell/group";
-import { entryFilesQuery, toDocuments } from "~/lib/documents/documents.sync";
+import { ownerFilesQuery, toDocuments } from "~/lib/documents/documents.sync";
 import { ENTRY_FILE_STATE } from "~/lib/documents/entryFileLink";
 import { onDemo } from "~/lib/marketing/noindex";
 import { useWaiting } from "~/lib/documents/uploadOutbox";
@@ -22,12 +24,12 @@ import { EntrySection } from "./EntrySection";
 import { useAddEntryFile } from "./useAddEntryFile";
 
 /**
- * A stored note's, event's or symptom's Files, a band that starts closed (its
+ * The Files of a stored entry or of a record (a provider, medication, care period or todo), a band that starts closed (its
  * summary a `FileStack` of the ready files; the person opens it), but for
  * coming back from one of its files, which finds it open: its ready,
  * not-removed files in the Documents list's display, each opening its sheet
- * (at `to`, by default over the entry's page),
- * then this user's files waiting to upload to it. Everyone who sees the entry
+ * (at `to`, by default over the owner's page),
+ * then this user's files waiting to upload to it. Everyone who sees the owner
  * sees them; whoever may change its text (`canAdd`: not on a rescheduled
  * event, whose files stay as they were; nobody on the demo, `onDemo`)
  * gets Add (offline too: the file waits) and Retry on a refused one, and the band shows for them even with no
@@ -37,13 +39,13 @@ import { useAddEntryFile } from "./useAddEntryFile";
  * (`RemovedFiles`), while its files may change.
  */
 export function EntryFiles({
-  entryId,
+  owner,
   canAdd: mayChange,
   to,
   bare = false,
   look,
 }: {
-  entryId: string;
+  owner: FileOwner;
   canAdd: boolean;
   to?: (documentId: string) => string;
   /** Just Add and the list, with no band around them (a sheet of its own), and "None" when empty. */
@@ -54,14 +56,14 @@ export function EntryFiles({
   const members = useText(entryMembers);
   const group = useGroup();
   const canAdd = mayChange && !onDemo();
-  const query = entryFilesQuery(entryId);
+  const query = ownerFilesQuery(owner);
   const { rows } = useLiveRows<DocumentRow>(query.sql, query.params, NO_ROWS);
   const files = useMemo(() => toDocuments(rows), [rows]);
-  const waiting = useWaiting(group.id, { entryId });
-  const picker = useFilePicker(entryId);
-  const { returned, leaving } = useReturnFromFile(group, entryId);
+  const waiting = useWaiting(group.id, owner);
+  const picker = useFilePicker(owner);
+  const { returned, leaving } = useReturnFromFile(group, owner);
   const any = files.length > 0 || waiting.length > 0;
-  const removedFiles = useRemovedFiles(group.id, entryId);
+  const removedFiles = useRemovedFiles(group.id, owner);
   const removed = mayChange && <RemovedFiles files={removedFiles} />;
   if (!any && !canAdd && !bare) return removed || null;
   const add = (compact: boolean) => (
@@ -79,7 +81,7 @@ export function EntryFiles({
             documents={files}
             waiting={waiting}
             mayRetry={canAdd}
-            to={(file) => to?.(file.id) ?? appUrls.entryFile(group.id, entryId, file.id)}
+            to={(file) => to?.(file.id) ?? appUrls.ownerFile(group.id, owner, file.id)}
             state={ENTRY_FILE_STATE}
           />
         ) : (
@@ -106,7 +108,7 @@ export function EntryFiles({
             documents={files}
             waiting={waiting}
             mayRetry={canAdd}
-            to={(file) => to?.(file.id) ?? appUrls.entryFile(group.id, entryId, file.id)}
+            to={(file) => to?.(file.id) ?? appUrls.ownerFile(group.id, owner, file.id)}
             state={ENTRY_FILE_STATE}
             onOpen={leaving}
           />
@@ -125,10 +127,10 @@ const NO_ROWS: DocumentRow[] = [];
  * opened from, and `returned` says this band came back to it (any other visit
  * is a new one). In the tile cache: memory only, one per user and group.
  */
-function useReturnFromFile({ id: groupId, userId }: { id: string; userId: string }, entryId: string) {
+function useReturnFromFile({ id: groupId, userId }: { id: string; userId: string }, owner: FileOwner) {
   const { key } = useLocation();
   const slot = { groupId, name: "entryFiles:from" };
-  const here = JSON.stringify([key, entryId]);
+  const here = JSON.stringify([key, fileOwnerKey(owner)]);
   const [returned] = useState(() => recall<string>(userId, slot) === here);
   return { returned, leaving: () => remember(userId, slot, here) };
 }
@@ -136,15 +138,15 @@ function useReturnFromFile({ id: groupId, userId }: { id: string; userId: string
 const WAIT_OFFLINE = { whenOffline: "wait" } as const;
 
 /**
- * Add a file to the entry: `open` opens the phone's picker (camera, library
+ * Add a file to the owner: `open` opens the phone's picker (camera, library
  * or files; `input`, the hidden field to render beside the button) and the
  * chosen file goes up under its own name; with no connection it waits on the
  * device to upload, as the profile's Add does. `busy` while it's added.
  */
-function useFilePicker(entryId: string) {
+function useFilePicker(owner: FileOwner) {
   const ref = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
-  const addFile = useAddEntryFile(entryId, WAIT_OFFLINE);
+  const addFile = useAddEntryFile(owner, WAIT_OFFLINE);
 
   const add = async (file: File) => {
     setBusy(true);
