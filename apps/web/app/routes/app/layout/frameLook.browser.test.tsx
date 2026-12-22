@@ -1,5 +1,6 @@
 import { describe, expect, test, afterEach } from "vitest";
 import { page, userEvent, cdp } from "vitest/browser";
+import { heldLook } from "@caretook/ui/test";
 import { timelineWelcome } from "~/lib/app-shell/gettingStarted";
 import { unsavedSentence } from "~/lib/app-shell/unsavedChanges";
 import { applyLanguage } from "~/lib/i18n/language";
@@ -393,5 +394,21 @@ describe("group menu booklet", () => {
       expect(groupButton()).toBeNull();
       expect(document.querySelector(`a[href="${appUrls.booklet(TEST_GROUP.id)}"]`)).toBeNull();
     });
+  });
+});
+
+describe("the phone's tab bar held down", () => {
+  test("each link fills before its page opens, the current one too", async () => {
+    await renderWithDevice({
+      route: PROBE,
+      url: `/app/groups/${TEST_GROUP.id}/timeline`,
+      frame: true,
+      width: 420,
+    });
+    await waitUntil(() => document.querySelectorAll("[data-tab-bar] a").length === 4, "the tab bar");
+    for (const link of document.querySelectorAll("[data-tab-bar] a")) {
+      const { rest, held } = await heldLook(link);
+      expect(held.backgroundColor, link.textContent ?? "").not.toBe(rest.backgroundColor);
+    }
   });
 });

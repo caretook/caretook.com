@@ -5,6 +5,9 @@
 # modules have unit tests. roundtrip uploads a reschedule's one transaction to
 # another member.
 apps/web/app/routes/app/groups/planner/  -
+# How soon the Planner shows.
+apps/web/app/routes/app/groups/planner/UpcomingList.tsx tap-speed
+apps/web/app/lib/core/firstRows.ts       tap-speed
 apps/web/app/lib/appointments/*.sync.ts  roundtrip live-notes
 # Visit prep's reads (live notes' prepared section): component tests
 # (components/visitPrep/visitPrep.browser.test.tsx).

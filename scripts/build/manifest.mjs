@@ -66,9 +66,9 @@ const unique = (list) => [...new Set(list)];
 
 /**
  * The listing from the parsed pieces; `gzipOf(chunk)` gives a chunk's gzip size.
- * `appRoute` is the id of the /app layout.
+ * `appRoute` is the id of the /app layout, `styles` each stylesheet's text.
  */
-export function buildListing({ routeManifest, chunkModules, textImporters = {}, gzipOf, appRoute = "app" }) {
+export function buildListing({ routeManifest, chunkModules, textImporters = {}, styles = {}, gzipOf, appRoute = "app" }) {
   const { routes } = routeManifest;
   const entry = routeManifest.entry;
   const entryChunks = [entry.module, ...entry.imports].map(file);
@@ -99,7 +99,7 @@ export function buildListing({ routeManifest, chunkModules, textImporters = {}, 
     if (!(chunk in chunkModules)) throw new Error(`${chunk} has no module list in .vite/chunk-modules.json`);
     chunks[chunk] = { gzip: gzipOf(chunk), modules: chunkModules[chunk] };
   }
-  return { groups, chunks, modules: chunkModules, textImporters };
+  return { groups, chunks, modules: chunkModules, textImporters, styles };
 }
 
 /** Reads the listing from a build's client directory. */
@@ -107,10 +107,12 @@ export function readListing(clientDir) {
   const manifestFile = readdirSync(join(clientDir, "assets")).find((f) => /^manifest-.*\.js$/.test(f));
   if (!manifestFile) throw new Error(`no route manifest in ${clientDir}/assets: build the web target first`);
   const read = (p) => readFileSync(join(clientDir, p), "utf8");
+  const sheets = readdirSync(join(clientDir, "assets")).filter((f) => f.endsWith(".css"));
   return buildListing({
     routeManifest: parseRouteManifest(read(`assets/${manifestFile}`)),
     chunkModules: JSON.parse(read(".vite/chunk-modules.json")),
     textImporters: JSON.parse(read(".vite/text-importers.json")),
+    styles: Object.fromEntries(sheets.map((f) => [`assets/${f}`, read(`assets/${f}`)])),
     gzipOf: (chunk) => gzipSync(readFileSync(join(clientDir, chunk))).length,
   });
 }

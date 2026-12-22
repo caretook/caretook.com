@@ -3,7 +3,7 @@ import type { TimelineData } from "./useTimelineData";
 import { timelineToday } from "@caretook/data/i18n";
 import { useId, useState } from "react";
 import { Link } from "react-router";
-import { Chevron, Collapse, ICON_LG, LINK, Skeleton } from "~/components/ui";
+import { Chevron, Collapse, ICON_LG, LINK, PRESS_OVER, Skeleton } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useGroup } from "~/lib/app-shell/group";
 import {
@@ -17,7 +17,7 @@ import { useText } from "~/lib/i18n/useText";
 import { isPlannerTree } from "~/lib/todos/plannerTodos";
 import { useEasyUpcoming } from "./useEasyUpcoming";
 
-const ITEM_LINK = "hover:bg-base-content/5 rounded-box -mx-2 block px-2 py-2";
+const ITEM_LINK = `${PRESS_OVER} hover:bg-base-content/5 rounded-box -mx-2 block px-2 py-2`;
 
 /**
  * The next appointment, the Upcoming block's last line (B-191):

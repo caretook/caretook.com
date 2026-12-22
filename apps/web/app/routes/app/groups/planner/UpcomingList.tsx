@@ -27,6 +27,7 @@ import {
 } from "~/components/todos";
 import { EmptyState, Message, TITLE_DAY } from "~/components/ui";
 import { useVisitPrep } from "~/components/visitPrep";
+import { firstOf, useFirstRows } from "~/lib/core/firstRows";
 import { useText } from "~/lib/i18n/useText";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { ONLY_THIS_VISIT_STATE } from "~/lib/appointments/seriesScope";
@@ -36,6 +37,9 @@ import { isPlannerTree } from "~/lib/todos/plannerTodos";
 import { upcomingTitle } from "~/lib/appointments/upcomingLabels";
 import { UpcomingCardItem } from "./UpcomingCardItem";
 import { usePlannerOpener } from "./usePlannerOpener";
+
+/** The least a row takes, px: a todo with a due line. */
+const ROW_LEAST = 72;
 
 const LIST_CLASS = "rounded-box border-base-300 bg-base-100 divide-base-200 divide-y overflow-hidden border";
 
@@ -63,6 +67,7 @@ const LIST_CLASS = "rounded-box border-base-300 bg-base-100 divide-base-200 divi
  * An upcoming event shows its people and the roles it needs on one line
  * (`CardPeople`: counts and avatars, and one control for the open roles),
  * which any member may take, the easy roles too.
+ * Opened by a tap, it draws a screenful first, then the rest (`useFirstRows`).
  * `readOnly` (the easy roles' Planner): no ⋯ menus, no filter links, and tags as chips only.
  */
 export function UpcomingList({
@@ -109,6 +114,13 @@ export function UpcomingList({
   // A tree leaves only once a tick here left nothing in it open (a step's tick under an open parent stays).
   const leaves = (tree: TodoTreeNode<LocalTodo>) =>
     ticked.size > 0 && hasTicked(tree, ticked) && allDone(tree);
+  const first = useFirstRows(ROW_LEAST);
+  const drawn = firstOf(
+    sections,
+    first,
+    (section) => section.items.length,
+    (section, count) => ({ ...section, items: section.items.slice(0, count) }),
+  );
   const listRef = useRef<HTMLElement>(null);
   useFoldFrom(listRef, tickHold.leaving);
   const removal = useEntryRemoval();
@@ -188,7 +200,7 @@ export function UpcomingList({
         <Message tone="error">{removal.error ?? cancelling.error ?? scope.error ?? tick.error}</Message>
       )}
       {sections.length === 0 && <EmptyState data-empty="">{empty}</EmptyState>}
-      {sections.map((section) => (
+      {drawn.map((section) => (
         <section
           key={section.key}
           aria-labelledby={`day-${section.key}`}
@@ -240,7 +252,7 @@ export function UpcomingList({
           </ol>
         </section>
       ))}
-      {children}
+      {first === Infinity && children}
       <CancelEventDialog open={cancelling.asking} onConfirm={cancelling.confirm} onClose={cancelling.close} />
       {rescheduling.sheet}
       {remind.sheet}

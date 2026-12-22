@@ -4,6 +4,8 @@ import type { FocusEvent, MouseEvent, RefObject } from "react";
 import { CircleAlert } from "lucide-react";
 import { useEffect, useLayoutEffect } from "react";
 
+import { PRESS_BG } from "./buttonClass";
+
 // The one tabs look, shared by `TabNav` (page tabs: links in a nav) and
 // `FormTabs` (form tabs: a tablist whose panels switch in place). Only the
 // behaviour differs; the bar, the tabs, the current tab's underline, the icon,
@@ -25,12 +27,14 @@ export const TAB_BAR =
  * from `sm` as wide as its label and 4px each side. Weight 550.
  * The others are base-content at 75% and darken on hover; the current one is
  * primary's ink on every page (a section's accent stays on its title chip).
+ * Pressed, a tab fills (`PRESS_BG`) and darkens at once; by `active:`, not
+ * `data-pressed`, which stays until the tab loses focus.
  * The focus ring, keyboard focus only (`pressWithoutFocus`, `pressedTab`), is
  * drawn inside the tab, where the bar's clip can't hide it, with the field radius.
  */
 export function tabClass(current: boolean) {
-  return `relative flex min-h-11 shrink-0 grow basis-0 items-center justify-center gap-1.5 rounded-field px-1 text-[0.95rem] font-[550] whitespace-nowrap data-pressed:focus-visible:outline-none! motion-safe:transition-colors motion-safe:duration-(--motion-fast) motion-safe:ease-(--motion-ease) focus-visible:-outline-offset-2! sm:grow-0 sm:basis-auto ${
-    current ? "text-primary-ink" : "text-base-content/75 hover:text-base-content"
+  return `relative flex min-h-11 shrink-0 grow basis-0 items-center justify-center gap-1.5 rounded-field px-1 text-[0.95rem] font-[550] whitespace-nowrap data-pressed:focus-visible:outline-none! motion-safe:transition-colors motion-safe:duration-(--motion-fast) motion-safe:ease-(--motion-ease) focus-visible:-outline-offset-2! sm:grow-0 sm:basis-auto ${PRESS_BG} ${
+    current ? "text-primary-ink" : "text-base-content/75 hover:text-base-content active:text-base-content"
   }`;
 }
 

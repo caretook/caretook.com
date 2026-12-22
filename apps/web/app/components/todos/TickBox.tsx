@@ -25,7 +25,7 @@ const TAP_SETTLES_MS = 2000;
  * fill. Ticked while on screen, the heart draws in and the check sweeps across
  * it (`[data-tick-box][data-drawing]` in app.css; none under reduced motion);
  * a box that mounts ticked just shows it. Every todo tick is one: `TodoTick`
- * and the greyed boxes.
+ * and the greyed boxes. Pressed, by itself or its label, it fills at once.
  */
 export function TickBox({
   checked,
@@ -73,7 +73,7 @@ export function TickBox({
         {...input}
         type="checkbox"
         // The mark replaces daisyUI's check.
-        className={`${greyed ? GREYED_TICK : "checkbox checkbox-primary"} ${large ? "checkbox-xl" : ""} ${busy && !disabled ? "disabled:cursor-pointer disabled:opacity-100" : ""} checked:before:hidden`}
+        className={`${greyed ? GREYED_TICK : "checkbox checkbox-primary enabled:active:bg-primary/25 enabled:checked:active:bg-primary/75"} ${large ? "checkbox-xl" : ""} ${busy && !disabled ? "disabled:cursor-pointer disabled:opacity-100" : ""} checked:before:hidden`}
         checked={shown}
         disabled={disabled || busy}
         onChange={(e) => {

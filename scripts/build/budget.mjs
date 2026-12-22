@@ -5,12 +5,13 @@
 // every chunk of the build:
 //   { groups: { <name>: [chunk, …] }, chunks: { <chunk>: { gzip, modules: [id, …] } },
 //     modules: { <chunk>: [id, …] },
-//     textImporters: { <English namespace's id>: [id, …] } }
+//     textImporters: { <English namespace's id>: [id, …] },
+//     styles: { <stylesheet>: its text } }
 // A budget (budget.json):
 //   { forbidden: [prefix, …], forbiddenIn: [group, …], forbiddenFor: { <group>: [prefix, …] },
 //     ceilings: { <group>: gzip bytes },
 //     together: { <prefix>: [chunk name, …] }, keepOut: { <group>: [chunk name, …] }, noRoutesIn: [group, …],
-//     textIn: { <group>: [namespace, …] }, lazyOnly: [prefix, …] }
+//     textIn: { <group>: [namespace, …] }, lazyOnly: [prefix, …], forbiddenCss: [selector part, …] }
 // A forbidden prefix matches a module's package name (`@tiptap/starter-kit`,
 // `yjs`) or, for our own files, its repo-relative path. A `forbiddenFor` group also holds none of
 // its own list's (the home page none of the demo's start page: the budget's build isn't the demo's,
@@ -26,7 +27,8 @@
 // brings all of it. A `lazyOnly` prefix (matched like `forbidden`) is in no chunk of the `pages` group,
 // the first load of any route: its modules only load on demand, from a dynamic import.
 // A module of the `app-helpers` chunk is such a file too, as
-// what it imports loads with the group.
+// what it imports loads with the group. A `forbiddenCss` part is in no stylesheet of the build, spaces
+// aside: `:has(>:nth-child(` makes Safari's engine recheck the page on every element that comes or goes.
 
 /** The package a module id belongs to (`@scope/name` or `name`), else the id itself. */
 export function packageOf(id) {
@@ -60,7 +62,7 @@ export const chunkName = (file) => file.replace(/^.*\//, "").replace(/-[\w-]{8}\
 /**
  * Violations: `{ kind: "forbidden", group, chunk, module, pattern }`, `{ kind: "size", group, size, limit }`,
  * `{ kind: "split", pattern, chunks }`, `{ kind: "keepOut", group, chunk }`,
- * `{ kind: "route", group, chunk, module }`, `{ kind: "lazy", chunk, module, pattern }` and `{ kind: "text", group, chunk, namespace, importers }` (the group's
+ * `{ kind: "css", file, pattern }`, `{ kind: "route", group, chunk, module }`, `{ kind: "lazy", chunk, module, pattern }` and `{ kind: "text", group, chunk, namespace, importers }` (the group's
  * modules that import it, else every one that does).
  */
 export function checkBudget(listing, budget) {
@@ -120,6 +122,11 @@ export function checkBudget(listing, budget) {
       }
     }
   }
+  for (const [file, text] of Object.entries(listing.styles ?? {})) {
+    const tight = text.replace(/\s+/g, "");
+    for (const pattern of budget.forbiddenCss ?? [])
+      if (tight.includes(pattern)) violations.push({ kind: "css", file, pattern });
+  }
   return violations;
 }
 
@@ -138,6 +145,7 @@ export function formatViolation(v) {
   if (v.kind === "split")
     return `${v.pattern} is outside its named chunks, or split, across ${v.chunks.length} chunks: ${v.chunks.join(", ")}`;
   if (v.kind === "keepOut") return `${v.group}: loads ${v.chunk}, kept out of it`;
+  if (v.kind === "css") return `${v.file} holds a slow selector: ${v.pattern}`;
   if (v.kind === "route") return `${v.group}: ${v.chunk} contains the route module ${v.module}`;
   if (v.kind === "text")
     return `${v.group}: ${v.chunk} contains the text of ${v.namespace} (not in textIn), imported by ${v.importers.join(", ") || "no module we know of"}`;

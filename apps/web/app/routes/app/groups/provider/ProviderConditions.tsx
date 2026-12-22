@@ -2,7 +2,7 @@ import { labelWords, providers } from "@caretook/data/i18n";
 import { conditionStatus } from "@caretook/data/labels/conditions";
 import { HeartPulse } from "lucide-react";
 import { Link } from "react-router";
-import { IconChip, List, Section } from "~/components/ui";
+import { IconChip, List, PRESS_BG, Section } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
@@ -37,7 +37,7 @@ export function ProviderConditions({ groupId, providerId }: { groupId: string; p
               <Link
                 to={appUrls.condition(groupId, c.id)}
                 state={PROFILE_SHEET_STATE}
-                className="hover:bg-base-200/50 flex items-center gap-3 px-3 py-2.5"
+                className={`hover:bg-base-200/50 ${PRESS_BG} flex items-center gap-3 px-3 py-2.5`}
                 data-condition-id={c.id}
               >
                 <IconChip icon={HeartPulse} />

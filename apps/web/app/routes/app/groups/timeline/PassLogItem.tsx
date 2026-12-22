@@ -13,7 +13,7 @@ import {
   MedicationHeading,
   PeopleLine,
 } from "~/components/entry";
-import { Chevron, Collapse } from "~/components/ui";
+import { Chevron, Collapse, PRESS_OVER } from "~/components/ui";
 import { useFormat } from "~/lib/i18n/useFormat";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
@@ -124,7 +124,7 @@ export function PassLogItem({
           to={sheetTo}
           state={SHEET_LINK_STATE}
           preventScrollReset
-          className="hover:bg-base-content/5 focus-visible:outline-primary absolute inset-0 cursor-pointer rounded-[inherit] focus-visible:-outline-offset-2 focus-visible:outline-2"
+          className={`${PRESS_OVER} hover:bg-base-content/5 focus-visible:outline-primary absolute inset-0 cursor-pointer rounded-[inherit] focus-visible:-outline-offset-2 focus-visible:outline-2`}
           aria-label={name ? t("pass.edit", { name, time }) : t("pass.editUnnamed", { time })}
         />
       )}

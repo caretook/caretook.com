@@ -2,8 +2,8 @@ import type { Route } from "./+types/route";
 
 import { useMemo } from "react";
 import { medicationPages } from "@caretook/data/i18n";
-import { Outlet, PrefetchPageLinks, useLocation } from "react-router";
-import { Page, PageHeader, TabNav } from "~/components/ui";
+import { Outlet, useLocation } from "react-router";
+import { Page, PageHeader, TabNav, PrefetchPage } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useGroup } from "~/lib/app-shell/group";
 import { pageTitle } from "~/lib/app-shell/pageTitle";
@@ -56,7 +56,7 @@ export default function Medications({ params }: Route.ComponentProps) {
         }
       />
       {/* The sheets' modules, loaded ahead, so they open offline too. */}
-      {group.canWrite && add.prefetch.map((page) => <PrefetchPageLinks key={page} page={page} />)}
+      {group.canWrite && add.prefetch.map((page) => <PrefetchPage key={page} page={page} />)}
 
       <TabNav label={t("tabs.label")} tabs={tabs} />
 

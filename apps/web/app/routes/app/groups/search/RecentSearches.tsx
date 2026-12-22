@@ -1,7 +1,7 @@
 import { History } from "lucide-react";
 import { search } from "@caretook/data/i18n";
 import { Link } from "react-router";
-import { LIST_BOX, TITLE_SECTION } from "~/components/ui";
+import { LIST_BOX, PRESS_BG, TITLE_SECTION } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useText } from "~/lib/i18n/useText";
 import { recordSearch, useRecentSearches } from "~/lib/search/recentSearches";
@@ -28,7 +28,7 @@ export function RecentSearches({ groupId, userId }: { groupId: string; userId: s
                   replace
                   preventScrollReset
                   onClick={() => recordSearch(userId, q)}
-                  className="hover:bg-base-200/50 flex items-center gap-3 rounded-[inherit] px-3 py-2.5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
+                  className={`hover:bg-base-200/50 ${PRESS_BG} flex items-center gap-3 rounded-[inherit] px-3 py-2.5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary`}
                   data-recent-search={q}
                 >
                   <History className="size-4 shrink-0 opacity-60" aria-hidden="true" />

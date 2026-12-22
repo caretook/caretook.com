@@ -1,5 +1,6 @@
 import type { GroupRole } from "../../../../../test/fixtures";
 
+import { heldLook } from "@caretook/ui/test";
 import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { reactionSuggestions, substanceSuggestions } from "~/lib/medications/allergySuggestions";
@@ -112,6 +113,14 @@ describe("the section", () => {
         expect(section().links).toEqual([PENICILLIN, LATEX].map((a) => appUrls.allergy(TEST_GROUP.id, a.id)));
     },
   );
+
+  test("an allergy's row looks pressed while held", async () => {
+    await open("caretaker", { fixtures: [LATEX] });
+    const row = await found(() => document.querySelector("main li[data-allergy] a"));
+    row.scrollIntoView({ block: "center" });
+    const { rest, held } = await heldLook(row);
+    expect(held.backgroundColor).not.toBe(rest.backgroundColor);
+  });
 
   test.each([
     ["Add", appUrls.newAllergy(TEST_GROUP.id)],
