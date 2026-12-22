@@ -31,4 +31,4 @@ session-end       120  no           yes
 invites           270  no           yes
 ui                120  no           yes
 marketing         120  no           yes
-tap-speed         900  no           no
+tap-speed         1500 no           no

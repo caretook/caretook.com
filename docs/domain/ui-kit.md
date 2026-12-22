@@ -4,12 +4,12 @@ Rules, tests: [components](components.md).
 
 ## What's in it
 
-- **`@caretook/ui`** (`packages/ui`): primitives, `theme.css`, `./test`, `./gallery`; no app import (`boundary.test.ts`), nothing one app's. **Screens import `~/components/ui`**: the kit and the app's parts (avatars, filters, `TimeSelect`, `DateTimeField`, the toasts' Undo word, …).
+- **`@caretook/ui`** (`packages/ui`): primitives, `theme.css`, `./test`, `./gallery`; no app import (`boundary.test.ts`), nothing one app's. **Screens import `~/components/ui`**: the kit and the app's parts (avatars, filters, `TimeSelect`, …).
 - **Words:** `KitWords`, error text, date `locale` from `KitProvider` (English: `kitWords.ts`); `AppKit` (root, `test/device.tsx`) passes `useSettings`, a hook each part calls where it renders (a page's language); no React Aria.
 - **Theme:** an app's CSS: `tailwindcss`, `@caretook/ui/theme.css`, `@source` the kit's `src`.
 - **Versions:** `packages/ui/package.json`'s `version`, raised for another app; on a released `main` commit `pnpm ui:tag --push` tags `ui-v<version>`. Another app: `"@caretook/ui": "github:caretook/caretook.com#ui-v<version>&path:packages/ui"`, the same peer pins, `ssr.noExternal: ["@caretook/ui"]`.
 - **Primitives** import no feature folder; **only the kit and `ui/` import React Aria** (lint).
-- `ui/tooltip`, `ui/date`, `ui/combobox`, `ui/typed`: own entries. `DateTimeField`: a zone unless the device's; `InlineCalendars`: one open. **A form's day is `ui/date`'s `DayField`** (`min`; Clear unless `required`). With either, submit asks `ui`'s `unfinishedDay(form)` first (a blank keeps the old). In a `ConfirmDialog`: `InlineCalendars`.
+- `ui/tooltip`, `ui/date`, `ui/combobox`, `ui/typed`: own entries. `DateTimeField`: a zone if not the device's; `InlineCalendars`: one open. **A form's day is `ui/date`'s `DayField`** (`min`; Clear unless `required`). With either, submit asks `ui`'s `unfinishedDay(form)` first (a blank keeps the old). In a `ConfirmDialog`: `InlineCalendars`.
 - **`ui/plain`**, the light entry (no React Aria): sign-in, account, `/connect`, marketing; never `ui`.
 - **Append-only:** the indexes, `styles.ts`, the gallery registry.
 - **The gallery** `/dev/ui` (web): the kit's `Gallery`, then `APP_GALLERY`; a section per repeated pattern.
@@ -22,7 +22,7 @@ Rules, tests: [components](components.md).
 ## Contracts
 
 - `Button`: `variant` (default `secondary`; `link`: `LINK` with the hit area), `size`, `shape`, `block` (`buttonClass.ts`, also under `TOOL_CIRCLE`, chips, the date field, `Menu`'s trigger); `icon` (square unless shaped); `pressed` (`outlined`: its off look), `expanded`, `controls`; `busy`+`busyLabel`; `type=button`; `aria-disabled` keeps focus, its handler ignores it; `to` a router link, `href` an `<a>`. Quiet fills: `OUTLINED`, `GHOST_FILL`, `GHOST_BG` (non-`btn`s). `hitArea`: 44px.
-- **Taps show at once:** `PRESS_BG`, `PRESS_OVER` (stretched links); reduced motion too.
+- **Taps show at once:** `PRESS_BG`, `PRESS_OVER` (stretched links); reduced motion too. Code ahead: `PrefetchLink`, `PrefetchPage`, never React Router's.
 - `Menu`'s trigger: a `buttonClass` look (`className` outer only); `scrollable`: 320px; `MenuStub` till a press mounts it; one column, ≤ 100vw−1.5rem. Nav link: `navLinkClass`. Solid `danger`: a confirm, a delete-only form, overdue Given all.
 - `FormFooter` (forms only): Cancel (`{ label, to }` or `{ label, onCancel }`) then submit (`submitLabel`, `busy`, `busyLabel`, `submitDisabled`, `danger`, `size`); right or `align="start"`; `status` slot.
 - `ConfirmDialog`/`useShowModal`: `confirmVariant` `danger` (default) or `primary`; waits out an open menu; `busy`: nothing closes it; ignores a late close. `TypedConfirmDialog` (`ui/typed`, not the shell) adds `typed` (`{ label, matches, inputMode?, name? }`): confirm waits for `matches`; `onConfirm(text)`.
@@ -37,7 +37,7 @@ Rules, tests: [components](components.md).
 - **Required fields pass `required`** (`Field`, `ChoiceGroup`, `CheckField`, `DateTimeField`, `DayField`, `TimeSelect`): an `aria-hidden` `*` after the label (`text-error-ink`), `aria-required`, no native `required` (`CheckField` `nativeRequired`: consent boxes). No "(optional)".
 - `CheckField`, `ToggleField` (input props, `label`, `help?`, `error?`, `size="sm"`): a native checkbox (toggle: `role="switch"`), label beside, help and error describing it. `ChoiceGroup` `help?` under its label; `labelAside` (`Field` too): a control beside it.
 - `IconSelect` (`options` `{ value, label, icon }`): a dropdown with icons, when tiles would make a phone's form scroll.
-- `Card` (`{ id?, title?, headingId?, actions? }`): titled, a `section` named by its `h2`, `actions` by the title.
+- `Card` (`{ id?, title?, headingId?, actions? }`): titled, a `section` named by its `h2`.
 - `List` (`{ label? }`): a `ul` box with dividers (`LIST_BOX`: for own rows). `ListRow` (`{ to?, trailing? }`, `data-*` on the `li`): with `to` one stretched link, `trailing` controls above it; for `href` or `state`, hand-write it.
 - `DetailHeader`: `icon`, `tone` (`primary`, `neutral`, `muted`) or `media`; `title` the `h1` (`titleProps`; wraps beside the actions); `badges` (`STATUS_TONE`), `details` (`detailsProps`), `editors`, `actions`: each a `data-region`, empty: nothing.
 - `ChipGroup`: links a `nav` (`aria-current`), buttons a `ul` (`aria-pressed`; `wrap`).
@@ -45,7 +45,7 @@ Rules, tests: [components](components.md).
 - `TabNav` (`{ label, tabs: [{ label, to, match?, current?, icon?, count?, replace? }] }`): a `nav` of links; a tab claims its path and below (`match` replaces, `current` overrides), the first `aria-current="page"`; `count` a badge; 44px; a sliding underline (`tabLook.tsx`; `label` unique per screen).
 - `FormTabs` (`{ label, tabs: [{ id, label, panel, hasContent?, error?, icon?, count? }], defaultTab? }`): hidden panels stay mounted, Save outside; a tab shows filled or errored (`error`, an invalid field on it); `revealField(form, field?)` shows a field's tab (a fold opens on `REVEAL`) and focuses it (or the first `aria-invalid`).
 - `Message` (`{ tone, children }`): `error` `role="alert"`, else `status`; stays mounted empty.
-- `Notice` (`{ tone, icon?, action? }`): a soft alert (our `alert`; daisyUI's slows WebKit), its icon (or `icon`) and role (`role` overrides; `"none"` in a live region); `action`: `to` or `onAction`. `ref`: `useLostFocus(gone)`.
+- `Notice` (`{ tone, icon?, action? }`): a soft alert (our `alert`, not daisyUI's), its icon (or `icon`) and role (`role` overrides; `"none"` in a live region); `action`: `to` or `onAction`. `ref`: `useLostFocus(gone)`.
 - `EmptyState`: an action; `icon`, `accent`.
 - `toast({ message, action?, secondAction?, undo?, timeout?, nudge? })` → id, `dismissToast(id)`: newest 3 (1 small `nudge`, alone); actions run once; 10 s, Undo 20 s (`null` stays), hover holds. Phones: room at the end (`--toast-height`).
 - `Loading` (`{ label, lines? }`): a spinner; with `lines`, a `Skeleton`.

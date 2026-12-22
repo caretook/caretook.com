@@ -24,3 +24,5 @@ packages/data/src/services/entryTodoService.ts roundtrip
 packages/data/src/models/todo/           roundtrip
 packages/data/src/models/timelineEntryTodo/ roundtrip
 apps/web/app/components/todos/TickBox.tsx tap-speed
+apps/web/app/components/todos/TodoRow.tsx tap-speed
+apps/web/app/components/todos/useStepMoves.ts tap-speed

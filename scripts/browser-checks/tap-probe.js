@@ -13,9 +13,11 @@
 // - `marks`: a tap's other moments (`also`), from `pointerup`.
 // - `gap`: the longest time between two frames, from the press until settled.
 //
-// A frame counts once it has been drawn: seen in its animation frame, timed in
-// the task after it, when its style, layout and paint are done.
+// A frame counts once it has been drawn: seen in its animation frame, timed when
+// its style and layout are done, plus `PAINT` for the rest.
 (() => {
+  /** What drawing a frame takes after its layout, ms: 3 to 8 in the simulator. */
+  const PAINT = 8;
   const all = (selector, root = document) => [...root.querySelectorAll(selector)];
   const shown = (el) =>
     !!el && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden";
@@ -162,10 +164,11 @@
       let up;
       let base = looks(mine.elements);
       let previous = performance.now();
+      // Not a task after the frame: React's own work (a new page's effects) can be ahead of it in
+      // the queue, up to 80 ms after the screen was drawn.
       const drawn = (note) => {
-        const { port1, port2 } = new MessageChannel();
-        port1.onmessage = () => note(performance.now());
-        port2.postMessage(0);
+        document.documentElement.getBoundingClientRect();
+        note(performance.now() + PAINT);
       };
       const events = new AbortController();
       const listen = (type, note) =>
