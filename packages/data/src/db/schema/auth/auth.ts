@@ -38,6 +38,10 @@ export const sessionSchema = pgTable(
     // Set only by a passkey sign-in (auth.ts's session hook; never from
     // input): /admin opens only to such a session (staffPasskeyRule.ts).
     signedInWithPasskey: boolean("signed_in_with_passkey").notNull().default(false),
+    // Event reminders were turned off on this sign-in's device, so a save of its
+    // push token sent before that and landing after it is refused. Written by
+    // pushSubscriptionService alone; Better Auth doesn't know of it.
+    pushRemindersOff: boolean("push_reminders_off").notNull().default(false),
     ...authTimestamps,
   },
   (t) => [

@@ -143,3 +143,19 @@ export const finishPendingSignOut = async (): Promise<PendingSignOut> => {
   setPending(false);
   return told === "kept" ? "kept" : "signedOut";
 };
+
+/**
+ * `finishPendingSignOut` for someone signing in now. A phone whose keychain
+ * still refuses the token on a second read may do so for good, and the sign-out
+ * would be owed for ever, with every sign-in refused: the token is given up
+ * instead, and nothing is owed. Its session is left to run out on the server,
+ * with no one holding its token. One that can't be removed either stays owed:
+ * read again later, it would open the app as the person who signed out.
+ */
+export const finishForSignIn = async (): Promise<PendingSignOut> => {
+  const finished = await finishPendingSignOut();
+  if (finished !== "pending" || (await tokenStore.readable()) || !(await tokenStore.discard()))
+    return finished;
+  setPending(false);
+  return "signedOut";
+};

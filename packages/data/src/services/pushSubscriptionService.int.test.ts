@@ -112,7 +112,7 @@ describe("pushSubscriptionService", () => {
 });
 
 describe("a member's devices, for event reminders", () => {
-  const { register, reminderStatus, turnOffReminders, reminderDevicesOf, withReminderDevices } =
+  const { register, keep, reminderStatus, turnOffReminders, reminderDevicesOf, withReminderDevices } =
     pushSubscriptionService;
 
   /** A member signed in: a real session row, so a device can go with it. */
@@ -157,6 +157,38 @@ describe("a member's devices, for event reminders", () => {
     expect(ok(await reminderStatus(ctx, keyOf(phone)))).toBe(false);
     expect(ok(await reminderDevicesOf(member.user.id))).toHaveLength(2);
     expect(ok(await withReminderDevices([member.user.id, admin.user.id]))).toEqual(new Set([member.user.id]));
+  });
+
+  it("keeps a device's new token while reminders are on, and refuses one that arrives after they were turned off", async () => {
+    const { ctx } = await signedIn(await createUser("push-keep"));
+    const [first, second, late] = [android(), android(), android()];
+    ok(await register(ctx, first));
+    expect(ok(await keep(ctx, second))).toBe(true);
+    // A save under way when the switch goes off: the switch waits for it, then ends it.
+    let commit = () => undefined as void;
+    const held = new Promise<void>((resolve) => (commit = resolve));
+    let written = () => undefined as void;
+    const wrote = new Promise<void>((resolve) => (written = resolve));
+    const saving = withTransaction(async (tx) => {
+      const kept = await keep({ ...ctx, tx }, late);
+      written();
+      await held;
+      return kept;
+    });
+    await wrote;
+    const off = turnOffReminders(ctx, keyOf(late));
+    commit();
+    expect(ok(await saving)).toBe(true);
+    expect(await off).toBeNull();
+    expect(ok(await reminderStatus(ctx, keyOf(late)))).toBe(false);
+
+    // Sent before the switch went off, landing after it.
+    expect(ok(await keep(ctx, late))).toBe(false);
+    expect(ok(await reminderStatus(ctx, keyOf(late)))).toBe(false);
+    // The next press turns them on again, and saves are kept from then on.
+    ok(await register(ctx, late));
+    expect(ok(await keep(ctx, late))).toBe(true);
+    expect(ok(await reminderStatus(ctx, keyOf(late)))).toBe(true);
   });
 
   it("removes a device when the sign-in that turned it on ends", async () => {

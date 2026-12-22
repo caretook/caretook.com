@@ -1,9 +1,10 @@
 import type { PushDeviceInput } from "@caretook/data/domain";
 import type { Unlisten } from "./platform";
+import type { PushSpared } from "./pushMark";
 
 import { isAppPath, pushPathIn } from "../app-shell/pushPath";
 import { isNativeApp, nativePlatform, onResume } from "./platform";
-import { dropPushMark, markPush, pausePush, pushMarked, readPushMark } from "./pushMark";
+import { dropPushMark, endPushMark, markPush, pushMarked, readPushMark } from "./pushMark";
 
 // Push on the phone: the token Apple or Google gives this install, and the
 // tap on a reminder. Only the native build reaches the plugin (a dynamic
@@ -217,13 +218,6 @@ export function keepPushToken(
   };
 }
 
-/** Whose reminders outlast the end of this phone's pushes (`endNativePush`), if anyone's. */
-export type PushSpared =
-  /** Their sign-in lapsed: their reminders are paused until they sign in here again. */
-  | { pauseFor: string }
-  /** The file's opener, or a kept copy's owner: their reminders stay as they are, on or paused. */
-  | { keepFor: string };
-
 /**
  * End this phone's pushes without the server (sign-out, a lapsed sign-in,
  * another person's; it may be offline): its token is given up, so nothing sent
@@ -231,11 +225,7 @@ export type PushSpared =
  * on: an Android build without google-services.json can't be asked. Never throws.
  */
 export async function endNativePush(spared?: PushSpared): Promise<void> {
-  const mark = isNativeApp() ? readPushMark() : null;
-  if (!mark) return;
-  if (spared && "keepFor" in spared && mark.owner === spared.keepFor) return;
-  if (spared && "pauseFor" in spared && mark.owner === spared.pauseFor) pausePush(spared.pauseFor);
-  else dropPushMark();
+  if (!isNativeApp() || !endPushMark(spared)) return;
   // The same token may come back with the next sign-in: it must be saved again.
   saved = null;
   try {
