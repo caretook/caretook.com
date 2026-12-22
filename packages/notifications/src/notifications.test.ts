@@ -634,7 +634,7 @@ describe("twoFactorChanged", () => {
 
   it.each(changes)("%s links only to the account settings and names the support address", async (change) => {
     const out = await render({ ...sample, change });
-    const link = `${APP_URL}/app/settings/account`;
+    const link = `${APP_URL}/app/settings/sign-in`;
     expect(extractLinks(out.html)).toEqual([link]);
     expect(out.text.match(/https?:\/\/[^\s\])]+/g)).toEqual([link]);
     for (const body of [out.html, out.text]) {
@@ -681,7 +681,7 @@ describe("passkeyChanged", () => {
 
   it.each(changes)("%s links only to the account settings and names the support address", async (change) => {
     const out = await render({ ...sample, change });
-    const link = `${APP_URL}/app/settings/account`;
+    const link = `${APP_URL}/app/settings/sign-in`;
     expect(extractLinks(out.html)).toEqual([link]);
     for (const body of [out.html, out.text]) expect(body).toContain(sample.supportEmail);
   });

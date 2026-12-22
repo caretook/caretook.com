@@ -7,7 +7,7 @@ import { page, userEvent } from "vitest/browser";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import * as settingsLayout from "../layout/route";
 import { DELETE_OFFLINE, deleteWaiting } from "./DeleteAccountCard";
-import * as account from "./route";
+import * as data from "../data/route";
 import { sessionOf, switchSession } from "./sessionWorld";
 import { BLOCKERS_FAILED, DELETE_UNANSWERED } from "./useDeleteAccount";
 import { apiCalls, refusal } from "../../../../../test/api";
@@ -21,14 +21,14 @@ import { TEST_GROUP, TEST_RECIPIENT, TEST_USER } from "../../../../../test/fixtu
 // happens when the server's answer was lost. What deletion does is the
 // server's, pinned in its integration tests; the wipe is the sign-out route's.
 
-const URL_PATH = "/app/settings/account";
+const URL_PATH = "/app/settings/data";
 
 /** The page, and a /sign-out that records its posts. */
 const routes = () => {
   const posts: string[] = [];
   const named: unknown[] = [];
   const list: DeviceRoute[] = [
-    { path: "/app/settings", module: settingsLayout, children: [{ path: URL_PATH, module: account }] },
+    { path: "/app/settings", module: settingsLayout, children: [{ path: URL_PATH, module: data }] },
     {
       path: "/sign-out",
       module: {
@@ -121,14 +121,11 @@ const confirmDelete = async () => {
 };
 
 describe("the Delete my account card", () => {
-  test("is the page's last card, and the page's Sign out names the user it was loaded for", async () => {
-    const { posts, named } = await open();
+  test("is the page's last card", async () => {
+    await open();
     await expect.element(deleteButton()).toBeVisible();
     const cards = [...document.querySelectorAll("main section")];
     expect(cards.at(-1)).toBe(card().element());
-    await userEvent.click(page.getByRole("button", { name: "Sign out" }));
-    await expect.poll(() => named).toEqual([TEST_USER.id]);
-    expect(posts).toEqual(["POST"]);
   });
 
   test("groups in the way are listed with links to Members, and there's no delete button", async () => {

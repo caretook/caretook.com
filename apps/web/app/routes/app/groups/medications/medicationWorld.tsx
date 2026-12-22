@@ -223,7 +223,7 @@ export const world = () => [
 export const MEDS = `/app/groups/${GROUP}/medications`;
 /** The Schedule tab (Today), where the section opens. */
 export const SCHEDULE = `${MEDS}/schedule`;
-/** The list tab (allergies, search, chips and the list). */
+/** The list tab (search, chips and the list). */
 export const LIST = `${MEDS}/list`;
 /** The Passes tab (the group's rounds). */
 export const PASSES = `${MEDS}/passes`;

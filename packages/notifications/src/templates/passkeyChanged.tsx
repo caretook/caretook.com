@@ -26,7 +26,7 @@ export const passkeyChanged = defineNotification({
         <EmailLayout language={language} preview={sentence}>
           <Paragraph>{greeting(data.name, words)}</Paragraph>
           <Paragraph>{sentence}</Paragraph>
-          <ButtonLink href={link("/app/settings/account")}>{t("passkeyChanged.button")}</ButtonLink>
+          <ButtonLink href={link("/app/settings/sign-in")}>{t("passkeyChanged.button")}</ButtonLink>
           <Muted>{t("passkeyChanged.footer", { support: data.supportEmail })}</Muted>
         </EmailLayout>
       ),

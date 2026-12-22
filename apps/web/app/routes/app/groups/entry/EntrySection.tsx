@@ -28,6 +28,8 @@ import { useText } from "~/lib/i18n/useText";
  * `FormRow`: the same title, "None" and summary, with `action` (empty) or the
  * toggle, a chevron alone, as the row's control. An empty one with no `action`
  * has no toggle.
+ * The `flush` look, under a record's notes box, puts the title at the left edge
+ * and the toggle's chevron, or `action`'s icon, at the right one.
  */
 export function EntrySection({
   region,
@@ -53,7 +55,7 @@ export function EntrySection({
   defaultOpen?: boolean;
   /** An empty section's control on the heading's right, in place of the toggle. */
   action?: ReactNode;
-  look?: "sheet";
+  look?: "sheet" | "flush";
   children?: ReactNode;
 }) {
   const t = useText(entryMembersText);
@@ -70,6 +72,9 @@ export function EntrySection({
     setToggled(true);
     setOpen(!open);
   };
+  const flush = look === "flush";
+  // The line reaches past both edges by the padding its hover shade needs.
+  const reach = flush ? "-mx-2" : "";
   if (look === "sheet")
     return (
       <section
@@ -116,9 +121,11 @@ export function EntrySection({
   if (empty && action)
     return (
       <section aria-labelledby={`${id}-title`} data-region={region}>
-        <div className="flex min-h-9 items-center gap-2">
-          {/* The title sits where a toggle's does, past its chevron. */}
-          <h2 className={`${TITLE_SUB} flex min-w-0 flex-1 items-center gap-1.5 pl-5.5`}>
+        <div className={`flex min-h-9 items-center gap-2 ${reach}`}>
+          {/* The title sits where a toggle's does: past its chevron, unless that's on the right. */}
+          <h2
+            className={`${TITLE_SUB} flex min-w-0 flex-1 items-center gap-1.5 ${flush ? "pl-2" : "pl-5.5"}`}
+          >
             <span id={`${id}-title`} className="text-muted">
               {title}
             </span>
@@ -135,7 +142,7 @@ export function EntrySection({
       data-open={open ? "" : undefined}
       hidden={goesEmpty && empty && !showEmpty}
     >
-      <div className="flex min-h-9 flex-wrap items-center gap-1">
+      <div className={`flex min-h-9 flex-wrap items-center gap-1 ${reach}`}>
         <h2 className={`${TITLE_SUB} min-w-0 flex-1`}>
           <button
             type="button"
@@ -143,11 +150,11 @@ export function EntrySection({
             aria-controls={`${id}-body`}
             aria-labelledby={`${id}-title`}
             aria-describedby={open ? undefined : `${id}-summary`}
-            className={`rounded-field flex min-h-9 w-full items-center gap-1.5 pr-2 text-left ${GHOST_BG}`}
+            className={`rounded-field flex min-h-9 w-full items-center gap-1.5 pr-2 text-left ${flush ? "pl-2" : ""} ${GHOST_BG}`}
             onClick={toggle}
             data-section-toggle
           >
-            <Chevron open={open} />
+            {!flush && <Chevron open={open} />}
             <span id={`${id}-title`} className="text-muted">
               {title}
             </span>
@@ -159,6 +166,11 @@ export function EntrySection({
               >
                 {none}
                 {summary}
+              </span>
+            )}
+            {flush && (
+              <span className={open ? "ml-auto" : ""}>
+                <Chevron open={open} />
               </span>
             )}
           </button>

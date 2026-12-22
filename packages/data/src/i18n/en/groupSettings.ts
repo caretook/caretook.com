@@ -3,9 +3,9 @@ import { defineNamespace } from "../namespace";
 // A group's settings pages.
 export const groupSettings = defineNamespace("groupSettings", {
   title: "Group settings",
-  // The list's rows, in list order. Members, Assistants, Calendar & reminders, Tags and Symptoms list here too.
+  // The list's rows, in list order; a row with tabs names their page too.
   pages: {
-    details: { label: "Details", description: "The care group's name and the recipient's time zone" },
+    details: { label: "Details", description: "The care group's name, who sees new files, and its data" },
     members: { label: "Members", description: "Who's in the care group, and their roles" },
     assistants: {
       label: "Assistants",
@@ -16,25 +16,19 @@ export const groupSettings = defineNamespace("groupSettings", {
       description: "Your reminder emails, calendar feed and what they say",
     },
     tags: {
-      label: "Tags",
-      description: "The group's tags: their names, colors and how many items carry each",
-    },
-    symptoms: {
-      label: "Symptoms",
-      description:
-        "The symptoms the group logs: how many entries each has, and archiving ones no longer needed",
-    },
-    roles: {
-      label: "Roles",
-      description: "What people can do on an event: the built-in roles and the group's own",
+      label: "Tags, symptoms & roles",
+      description: "The group's tags, the symptoms it logs, and what people can do on an event",
     },
     recent: {
       label: "Recent actions",
       description: "What you did on this device in the last half hour, with Undo",
     },
   },
+  // Details' tabs, by the page's id; the first is Group. `label` names them all.
+  detailsTabs: { label: "Details pages", details: "Group", sharing: "Sharing", data: "Data" },
+  // Names the tabs of Tags, symptoms & roles; each takes its page's own title.
+  catalogTabs: "Tags, symptoms and roles pages",
   details: {
-    title: "Details",
     group: { title: "Care group", name: "Name" },
     recipient: {
       title: "Care recipient",
@@ -72,7 +66,7 @@ export const groupSettings = defineNamespace("groupSettings", {
       entries: "New files on timeline entries, providers, medications, care periods and todos",
     },
     outside: {
-      title: "Details outside Caretook",
+      title: "What members may send outside Caretook",
       explained:
         "Members can choose to include titles, places and providers in their own reminder emails, calendar feeds and Google Calendar. Turn this off to keep what leaves Caretook generic for everyone.",
       // Where this server has no Google set up.
@@ -107,10 +101,10 @@ export const groupSettings = defineNamespace("groupSettings", {
       "Needs a connection to load these settings. A change you make offline waits here until the page loads again with you online and signed in.",
   },
   roles: {
-    title: "Roles",
+    title: "Event roles",
     section: "Group settings",
     about: "What people can do on an event.",
-    list: "Roles",
+    list: "Event roles",
     builtIn: "Built in",
     addedBy: "Added by {{name}}",
     // A group's own role whose creator's name isn't on this device.

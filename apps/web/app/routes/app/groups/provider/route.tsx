@@ -160,7 +160,7 @@ function ProviderPage({ loaderData, params }: Route.ComponentProps) {
               onAddPhoto={photo.onAddPhoto}
             />
             {photo.input && <input {...photo.input} />}
-            <EntryFiles owner={photo.owner} canAdd={canWrite} />
+            <EntryFiles owner={photo.owner} canAdd={canWrite} look="flush" />
           </Section>
 
           <LinkedTodos link={{ providerId }} band />

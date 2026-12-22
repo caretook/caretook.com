@@ -206,7 +206,7 @@ describe("two factor notice", () => {
   const REQUIRED: Answer = { requirement: "required", requiredFrom: "2027-06-01T17:00:00Z" };
   const NONE: Answer = { requirement: "none", requiredFrom: FROM };
 
-  const ACCOUNT = appUrls.settings("account");
+  const ACCOUNT = appUrls.settings("sign-in");
   const TIMELINE = `/app/groups/${TEST_GROUP.id}/timeline`;
   const ROUTES = [
     PROBE,

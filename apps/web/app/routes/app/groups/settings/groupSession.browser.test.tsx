@@ -5,7 +5,9 @@ import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { OTHER_USER, sessionOf, switchableUser, switchSession } from "../../settings/account/sessionWorld";
 import * as newGroup from "../new/route";
+import * as groupData from "./data/route";
 import * as details from "./details/route";
+import * as sharing from "./sharing/route";
 import * as settingsLayout from "./layout/route";
 import { apiCalls, refusal } from "../../../../../test/api";
 import { renderWithDevice } from "../../../../../test/device";
@@ -24,13 +26,23 @@ import { getByCss } from "../../../../../test/locators";
 const BASE = "/app/groups/:groupId/settings";
 const at = (path: string) => ({ path, module: { default: () => <main data-at={path} /> } });
 const ROUTES: DeviceRoute[] = [
-  { path: BASE, module: settingsLayout, children: [{ path: `${BASE}/details`, module: details }] },
+  {
+    path: BASE,
+    module: settingsLayout,
+    children: [
+      { path: `${BASE}/details`, module: details },
+      { path: `${BASE}/sharing`, module: sharing },
+      { path: `${BASE}/data`, module: groupData },
+    ],
+  },
   { path: "/app/groups/new", module: newGroup },
   { ...at("/app"), id: "home" },
   at("/app/groups/:groupId/timeline"),
   at("/sign-in"),
 ];
 const DETAILS = `/app/groups/${TEST_GROUP.id}/settings/details`;
+const SHARING = `/app/groups/${TEST_GROUP.id}/settings/sharing`;
+const DATA = `/app/groups/${TEST_GROUP.id}/settings/data`;
 const NEW = "/app/groups/new";
 const NEW_GROUP = "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f1b09";
 const TYPED = "Typed by the first person";
@@ -88,7 +100,7 @@ const CHANGES: {
   },
   {
     what: "the details switch",
-    url: DETAILS,
+    url: SHARING,
     call: "calendars.group.setDetailsAllowed",
     send: () => userEvent.click(outside()),
     // Not a thing typed: it shows what's saved.
@@ -97,7 +109,7 @@ const CHANGES: {
   },
   {
     what: "the group's deletion",
-    url: DETAILS,
+    url: DATA,
     call: "careGroup.delete",
     prepare: async () => {
       await userEvent.click(card("delete-group").getByRole("button", { name: "Delete care group" }).first());
@@ -116,8 +128,13 @@ const CHANGES: {
     says: () => getByCss("[data-new-group-form]"),
   },
 ];
-const ready = (url: string) =>
-  url === NEW ? expect.element(theirName()).toBeVisible() : expect.element(name()).toBeVisible();
+const READY = new Map([
+  [NEW, theirName],
+  [DETAILS, name],
+  [SHARING, outside],
+  [DATA, () => card("delete-group").getByRole("button").first()],
+]);
+const ready = (url: string) => expect.element((READY.get(url) ?? name)()).toBeVisible();
 
 const open = async (url: string, api: Api = {}) => {
   const calls = apiCalls();
@@ -215,7 +232,7 @@ test("once a load of Details learns of them, what was typed before isn't in thei
 
 describe("the wait after the server's yes is for the form's user, whoever's copy is open", () => {
   test("a deletion waits for their membership to go", async () => {
-    const { device, calls } = await open(DETAILS);
+    const { device, calls } = await open(DATA);
     const [mine] = await device.query<{ id: string }>("SELECT id FROM care_group_member WHERE user_id = ?", [
       TEST_USER.id,
     ]);
@@ -224,7 +241,7 @@ describe("the wait after the server's yes is for the form's user, whoever's copy
     await CHANGES[3]?.send();
     await expect.poll(() => calls.of("careGroup.delete")).toHaveLength(1);
     await device.settle();
-    expect(device.location()).toBe(DETAILS);
+    expect(device.location()).toBe(DATA);
     await device.unsync([{ table: "care_group_member", id: mine?.id ?? "" }]);
     await expect.poll(device.location).toBe("/app");
   });

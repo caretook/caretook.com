@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import * as settingsLayout from "../layout/route";
 import { EXPORT_FAILED, EXPORT_OFFLINE } from "~/components/export";
-import * as account from "./route";
+import * as data from "../data/route";
 import { switchSession } from "./sessionWorld";
 import { apiCalls, refusal } from "../../../../../test/api";
 import { renderWithDevice } from "../../../../../test/device";
@@ -18,12 +18,12 @@ import { TEST_USER } from "../../../../../test/fixtures";
 // and a refusal (or a lost connection) shown with nothing saved. What the
 // file holds is the server's, pinned in its integration tests.
 
-const URL_PATH = "/app/settings/account";
+const URL_PATH = "/app/settings/data";
 const ROUTES: DeviceRoute[] = [
   {
     path: "/app/settings",
     module: settingsLayout,
-    children: [{ path: URL_PATH, module: account }],
+    children: [{ path: URL_PATH, module: data }],
   },
 ];
 

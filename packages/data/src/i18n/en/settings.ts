@@ -3,22 +3,24 @@ import { defineNamespace } from "../namespace";
 // A person's settings, but the account's, and the parts every settings page shares.
 export const settings = defineNamespace("settings", {
   title: "Settings",
-  // Each page's name (the list, its heading, its title) and its line in the list, by the page's id.
+  // Each row's name (the list, its page's heading and title) and its line in the list, by its page's id.
   pages: {
-    units: { label: "Units", description: "How temperature, weight, blood sugar and fluids show" },
-    language: { label: "Language", description: "English or Español" },
-    timeline: { label: "Timeline layout", description: "Condensed or full" },
-    account: { label: "Account", description: "Your name and email, and signing out" },
-    contact: {
-      label: "Contact details",
-      description: "Your phones, email and address, for your care groups",
-    },
+    account: { label: "Account", description: "Your profile, contact details, sign-in and data" },
+    display: { label: "Display", description: "Language, units, timeline layout and easy mode" },
     devices: { label: "Devices", description: "Where you're signed in, and signing a device out" },
     "not-saved": {
       label: "Changes not saved",
       description: "Changes from this device the server didn't save",
     },
     flags: { label: "Flags", description: "Turn unfinished features on or off on this device, for testing" },
+  },
+  // Account's tabs, by the page's id; the first is Profile. `label` names them all.
+  accountTabs: {
+    label: "Account pages",
+    account: "Profile",
+    contact: "Contact",
+    "sign-in": "Sign-in",
+    data: "Data",
   },
   // The list's last row: the help site (in English), outside the app.
   helpSite: { label: "Help", description: "Guides to using Caretook, on our help site" },
@@ -54,8 +56,8 @@ export const settings = defineNamespace("settings", {
     cards: "Full",
   },
   units: {
+    title: "Units",
     help: "How vitals show for you. Everyone in your care groups can pick their own.",
-    choose: "Choose a unit for each measurement.",
     measure: {
       temperature: "Temperature",
       weight: "Weight",
@@ -65,6 +67,7 @@ export const settings = defineNamespace("settings", {
     },
   },
   timeline: {
+    title: "Timeline layout",
     help: "How entries show on your timelines. You can also switch it on the timeline itself.",
     easyMode: "Easy mode",
     easyHelp: "A simpler timeline in large type. You can also switch it on the timeline itself.",

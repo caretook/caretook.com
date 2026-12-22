@@ -1,7 +1,7 @@
 # Marketing site
 
 - **Web only:** a `marketing` layout (`routes/marketing/layout/`), web-only in `routes.ts`, with the pages, `sitemap.xml`, `robots.txt`. Native's `/` goes to `/app`. Never imports `routes/app/`, `lib/sync/`, the editor.
-- **One page list:** `site/pages.ts` `MARKETING_PAGES` feeds the header, footer, sitemap and prerender (`PRERENDER_PATHS`). New page: entry, route, folder. Not the help site (`HELP_SITE`).
+- **One page list:** `site/pages.ts` `MARKETING_PAGES` feeds the header, footer, sitemap and prerender (`prerender.ts`). New page: entry, route, folder. Not the help site (`HELP_SITE`).
 - **The header and skip link on signed-out account pages**: `AuthCard`'s `SiteHeader` renders `MarketingHeader` and `SkipLink`; web only (`dropMarketing` drops marketing from native: none may run on load), hidden in the installed app by CSS, never the layout route (analytics). The waitlist button and demo link (`MARKETING_LINKS.demo`) show on plain sign-in, not for an invite. `SkipLink` moves focus itself (a hash change clears action data).
 - **One look:** `sections/look.ts` holds every page's class strings; none has its own. `SITE_LOOK` (the frame's root) sets the tones `--wash`, `--cream`, `--line` and button and field shapes; the header reads no tone (sign-in shows it unframed). Theme tokens. Layouts meet: 900 px, About 760, Contact 767. The header's row is per language (`ROW`): English from `md`, Spanish from 1152 px (phone menu below); links never wrap.
 - **Product tour** (`sections/ProductTour.tsx`, `useTrack`), on Home and Features: scroll picks the view; switches, keys, buttons, swipes move it. `anchors` opens one. Back and Next: `usePicturePlace`. Script copies loop it. One live region per width: text from 901 px, else label.

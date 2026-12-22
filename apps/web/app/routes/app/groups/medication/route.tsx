@@ -6,12 +6,7 @@ import type { MedicationRow } from "~/lib/medications/medications.sync";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { medicationPrint } from "@caretook/data/i18n";
-import {
-  AllergiesRegion,
-  MedicationStatusActions,
-  UndoToastProvider,
-  useMedicationLog,
-} from "~/components/medications";
+import { MedicationStatusActions, UndoToastProvider, useMedicationLog } from "~/components/medications";
 import { EditorAvatars, LiveNotesEditor } from "~/components/notes";
 import { LinkedTodos } from "~/components/todos";
 import { BackLink, Message, Notice, Page, Section, useLostFocus } from "~/components/ui";
@@ -29,7 +24,6 @@ import { statusRequestFromForm } from "~/lib/medications/medicationStatusForm";
 import { sessionContext } from "~/lib/auth/session";
 import { getSync, useLiveQuery } from "~/lib/sync";
 import { useDueDoses } from "~/lib/medications/dueDoses.sync";
-import { useAllergies } from "~/lib/medications/allergies.sync";
 import { useMedicationConditions } from "~/lib/profiles/medicationConditions.sync";
 import { useSchedulePasses } from "~/lib/medications/medicationPasses.sync";
 import { useMentionProviders } from "~/lib/providers/mentionProviders.sync";
@@ -121,7 +115,6 @@ function MedicationPage({ loaderData, params }: Route.ComponentProps) {
   // The list's Log, outlined on the tinted page; the Dose sheet it may open closes back here.
   const log = useMedicationLog({ medication, passes, canWrite, due, dueReady, variant: "outlined" });
 
-  const { state: allergies } = useAllergies(groupId, loaderData.allergies);
   const conditions = useMedicationConditions(medicationId, loaderData.conditionRows);
   const { ensureSaved, saveError } = useMedicationNotes(medicationId, loaderData.hasDocument);
   const photo = useRecordPhoto("medication", medicationId, canWrite);
@@ -188,8 +181,6 @@ function MedicationPage({ loaderData, params }: Route.ComponentProps) {
         </Section>
       ) : (
         <>
-          <AllergiesRegion groupId={groupId} state={allergies} canWrite={canWrite} band />
-
           <MedicationDetails
             groupId={groupId}
             medication={medication}
@@ -229,7 +220,7 @@ function MedicationPage({ loaderData, params }: Route.ComponentProps) {
               onAddPhoto={photo.onAddPhoto}
             />
             {photo.input && <input {...photo.input} />}
-            <EntryFiles owner={photo.owner} canAdd={canWrite} />
+            <EntryFiles owner={photo.owner} canAdd={canWrite} look="flush" />
           </Section>
 
           <LinkedTodos link={{ medicationId }} band />

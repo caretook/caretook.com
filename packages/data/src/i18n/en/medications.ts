@@ -4,11 +4,8 @@ import { defineNamespace } from "../namespace";
 export const medications = defineNamespace("medications", {
   allergies: {
     title: "Allergies",
-    // What the list of allergies follows, in bold.
-    lead: "Allergies:",
     none: "No known allergies",
     notRecorded: "Allergies not recorded",
-    manage: "Manage<hidden> allergies on the profile</hidden>",
     // One allergy with its reaction, and how severe it is when that's known.
     withReaction: {
       mild: "{{substance}} ({{reaction}}, mild)",

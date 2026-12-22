@@ -18,7 +18,7 @@ import { FOR_USER_FIELD, refusedFor } from "~/lib/auth/refusedFor";
 import { ContactForm } from "./ContactForm";
 import { loadSharingGroup, SharingLink } from "./SharingLink";
 
-// `/app/settings/contact` (profiles): your phones, a contact email and an
+// `/app/settings/contact` (profiles), Account's Contact tab: your phones, a contact email and an
 // address, entered once. The page says that every group you're in sees them, so
 // its save agrees to that (`agreed`); until then they show only in the groups
 // you had shared them with. A group's own details for you are on its Members
@@ -76,7 +76,8 @@ export default function ContactSettings({ loaderData }: Route.ComponentProps) {
   return (
     <SettingsPage
       id="contact"
-      title={t("pages.contact.label")}
+      tabbed
+      title={t("accountTabs.contact")}
       offlineNotice={online ? undefined : t("contact.offline")}
     >
       <SettingsCard>

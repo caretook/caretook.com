@@ -6,6 +6,7 @@ import { ORPCError } from "@orpc/client";
 import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import * as settingsLayout from "../layout/route";
+import * as accountTabs from "../accountTabs/route";
 import * as contact from "./route";
 import { sessionOf, switchableUser, switchSession } from "../account/sessionWorld";
 import { apiCalls, refusal } from "../../../../../test/api";
@@ -17,7 +18,7 @@ import { appUrls } from "~/lib/app-shell/appUrls";
 import { rememberGroup } from "~/lib/app-shell/lastGroup";
 import { textOf } from "~/lib/i18n/text";
 
-// Account > Contact details (profiles-contacts.mjs's steps on the page): its
+// Account > Contact (profiles-contacts.mjs's steps on the page): its
 // own subpage, the privacy line, a refused email shown on its field, what a
 // save sends, and offline. The server's rules (the sign-in email never
 // returned, what each group sees) are profiles.int.test.ts's;
@@ -27,7 +28,14 @@ const ROUTES: DeviceRoute[] = [
   {
     path: "/app/settings",
     module: settingsLayout,
-    children: [{ path: "/app/settings/contact", module: contact }],
+    children: [
+      {
+        path: "/app/settings",
+        id: "account-tabs",
+        module: accountTabs,
+        children: [{ path: "/app/settings/contact", module: contact }],
+      },
+    ],
   },
 ];
 const URL = "/app/settings/contact";
@@ -53,7 +61,7 @@ const save = () => page.getByRole("button", { name: "Save" });
 
 test("its own subpage, saying the sign-in email stays private (the frame is settingsFrame.browser.test.tsx's)", async () => {
   await open({ "me.contact": () => EMPTY });
-  await expect.element(page.getByRole("heading", { name: "Contact details", level: 1 })).toBeVisible();
+  await expect.element(page.getByRole("region", { name: "Contact", exact: true })).toBeVisible();
   await expect.element(page.getByText(TEST_USER.email, { exact: false })).toBeVisible();
   expect((emailBox().element() as HTMLInputElement).getAttribute("aria-describedby")).toBeTruthy();
 });
@@ -249,7 +257,7 @@ describe("the session gone, or someone else's", () => {
   const SIGN_IN: DeviceRoute = { path: "/sign-in", module: { default: () => <p>Sign in</p> } };
   const signedOut = () => refusal("permissions:unauthenticated");
 
-  /** The page on a wide screen, for its nav, with a user a later load may find changed. */
+  /** The page on a wide screen, in its frame, with a user a later load may find changed. */
   const openWide = async (api: Record<string, (input: unknown) => unknown>) => {
     const calls = apiCalls();
     const { user, learn } = switchableUser();
@@ -264,7 +272,7 @@ describe("the session gone, or someone else's", () => {
     await expect.element(phoneNumber()).toBeVisible();
     return { device, calls, learn };
   };
-  const openAgain = () => userEvent.click(page.getByCss("nav[data-settings-nav] a[href$='/contact']"));
+  const openAgain = () => userEvent.click(page.getByCss("main a[href$='/contact']"));
   const THEIRS = { phones: [], contactEmail: "kemi@example.org", address: "9 Other Street" };
 
   // Their session is there in the cookie; this tab may have learned of it (a background check) or not.

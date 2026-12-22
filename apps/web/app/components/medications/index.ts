@@ -1,7 +1,6 @@
 // Medication pieces shared by routes (the medication page, the list and its sheets, the printed sheets,
 // the Dose sheet, the setup pages' medications step).
 export { MedicationStatusActions } from "./MedicationStatusActions";
-export { AllergiesRegion } from "./AllergiesRegion";
 export { PrintAllergies } from "./PrintAllergies";
 export { PrintConditions } from "./PrintConditions";
 export { PassCard, PASS_TONE } from "./PassCard";
