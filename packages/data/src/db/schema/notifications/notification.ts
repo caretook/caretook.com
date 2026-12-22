@@ -52,6 +52,11 @@ export const notificationOutboxSchema = pgTable(
     recipientUserId: uuid("recipient_user_id").references(() => userSchema.id, { onDelete: "cascade" }),
     // A push: `subject` is its title, `text` its body, `html` empty, and this where it opens.
     push: jsonb("push").$type<OutboxPush>(),
+    // A push: the devices (push_subscription ids) that have taken it, so a retry goes only to the others.
+    pushedDeviceIds: uuid("pushed_device_ids")
+      .array()
+      .notNull()
+      .default(sql`'{}'::uuid[]`),
     subject: text("subject").notNull(),
     html: text("html").notNull(),
     text: text("text").notNull(),

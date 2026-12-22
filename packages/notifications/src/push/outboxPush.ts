@@ -5,12 +5,15 @@ import type { Sender } from "../senders";
 import {
   SYSTEM_USER,
   dbMayFail,
+  getDb,
   isError,
+  logError,
   newError,
   notificationOutboxSchema as outbox,
   pushSubscriptionService,
   txOrDb,
 } from "@caretook/data";
+import { eq } from "drizzle-orm";
 import { pushFailureCause } from "../webPush";
 import { sendPushTo } from "./send";
 
@@ -74,31 +77,65 @@ export const notifyPush = async (
 type Result = Awaited<ReturnType<Sender["send"]>>;
 
 /**
- * Send a claimed push row to each of its member's reminder devices. Sent when
- * any device took it; a dead device is deleted; none left is a skip. Only
- * failures is an error, retried like an email's (to every device again).
+ * An error `reached` says some device of the member's has the push already,
+ * now or from an earlier try: with no try left, the row is sent, not failed.
+ */
+export type PushDelivery =
+  Exclude<Result, { status: "error" }> | { status: "error"; error: string; reached: boolean };
+
+/** Note on the row which devices have it, so no retry rings them again. A failure is logged and changes nothing. */
+const noteTaken = async (id: string, taken: string[]) => {
+  const noted = await dbMayFail(
+    () => getDb().update(outbox).set({ pushedDeviceIds: taken }).where(eq(outbox.id, id)),
+    "notify:deliver",
+  );
+  // A repeat replaces the first on the device (the push's tag).
+  if (isError(noted)) logError("push: couldn't note the devices that took it", noted, { recordId: id });
+};
+
+/**
+ * Send a claimed push row to each of its member's reminder devices that hasn't
+ * taken it yet (`pushedDeviceIds`), and note those that do. A dead device is
+ * deleted. While any fails in a way that may pass, the answer is an error, so
+ * the row is retried for them alone. Else it is sent when any device took it,
+ * now or before; an error when only a missing key is left; and a skip with no
+ * device to get it.
  */
 export const deliverPushRow = async (
   row: typeof outbox.$inferSelect,
   services: PushServices,
-): Promise<Result> => {
+): Promise<PushDelivery> => {
   if (!row.recipientUserId || !row.push) return { status: "skipped", reason: NO_PUSH_DEVICES };
+  const before = row.pushedDeviceIds;
   const devices = await pushSubscriptionService.reminderDevicesOf(row.recipientUserId);
-  if (isError(devices)) return { status: "error", error: "Couldn't read the push devices" };
+  if (isError(devices))
+    return { status: "error", error: "Couldn't read the push devices", reached: before.length > 0 };
   const message = { title: row.subject, body: row.text, path: row.push.path, tag: row.push.tag };
   const answers = await Promise.all(
-    devices.map(async (device) => {
-      const answer = await sendPushTo(device, message, services, { expiresAt: row.expiresAt });
-      if (answer.result === "gone") {
-        const dropped = await pushSubscriptionService.drop(device.id);
-        if (isError(dropped)) return { result: "failed" as const, reason: "network" as const };
-      }
-      return answer;
-    }),
+    devices
+      .filter((device) => !before.includes(device.id))
+      .map(async (device) => {
+        const answer = await sendPushTo(device, message, services, { expiresAt: row.expiresAt });
+        if (answer.result === "gone") {
+          const dropped = await pushSubscriptionService.drop(device.id);
+          if (isError(dropped))
+            return { id: device.id, result: "failed" as const, reason: "network" as const };
+        }
+        return { id: device.id, ...answer };
+      }),
   );
-  if (answers.some((a) => a.result === "sent")) return { status: "sent" };
-  const failures = answers.flatMap((a) => (a.result === "failed" ? [pushFailureCause(a)] : []));
-  if (failures.length === 0) return { status: "skipped", reason: NO_PUSH_DEVICES };
-  // The causes are statuses and reasons, never a device's address.
-  return { status: "error", error: `push failed: ${failures.join(", ")}` };
+  const taken = [...before, ...answers.flatMap((a) => (a.result === "sent" ? [a.id] : []))];
+  if (taken.length > before.length) await noteTaken(row.id, taken);
+  const reached = taken.length > 0;
+  const failures = answers.flatMap((a) => (a.result === "failed" ? [a] : []));
+  // A missing key is the deploy's to fix: no retry of ours mends it.
+  const mayPass = failures.some((f) => !("reason" in f && f.reason === "config"));
+  if (mayPass || (failures.length > 0 && !reached))
+    // The causes are statuses and reasons, never a device's address.
+    return {
+      status: "error",
+      error: `push failed: ${failures.map(pushFailureCause).join(", ")}`,
+      reached,
+    };
+  return reached ? { status: "sent" } : { status: "skipped", reason: NO_PUSH_DEVICES };
 };

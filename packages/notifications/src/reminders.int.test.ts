@@ -1,5 +1,6 @@
 import type * as Data from "@caretook/data";
 import type { ApnsTransport } from "./push/apns";
+import type { PushServices } from "./push/send";
 import type { OutgoingMessage, Sender } from "./senders";
 
 import {
@@ -640,7 +641,7 @@ describe("reminder pushes", { timeout: 30_000 }, () => {
       },
     };
   };
-  const pushSweep = async (now: Date, push: ReturnType<typeof services>["push"]) => {
+  const pushSweep = async (now: Date, push: PushServices) => {
     const res = await sweepReminders(now, { deliver: false });
     if (isError(res)) throw new Error(String(res.code));
     const sender = createMemorySender();
@@ -714,6 +715,85 @@ describe("reminder pushes", { timeout: 30_000 }, () => {
     const { ids } = await pushSweep(HOUR_BEFORE, push);
     expect((await pushRows(ids)).map((r) => [r.status, r.lastError])).toEqual([["skipped", NO_PUSH_DEVICES]]);
     expect(ok(await pushSubscriptionService.reminderDevicesOf(ana.user.id))).toEqual([]);
+  });
+
+  describe("with two devices, one of them failing", () => {
+    const TAKEN = { status: 200, body: "" };
+    const BUSY = { status: 503, body: '{"reason":"ServiceUnavailable"}' };
+    /** Ana's iPhone takes the push and her second one answers `second`; the row after a first delivery. */
+    const twoPhones = async (second: { status: number; body: string }) => {
+      const { ana, remindersOn, addAppointment } = await setup();
+      await remindersOn(ana, { reminderLeads: [60] });
+      await addAppointment();
+      const [good, bad] = [await phoneOf(ana), await phoneOf(ana)];
+      const { apns, push } = services();
+      const answers = { second };
+      apns.mockImplementation((request) =>
+        Promise.resolve(request.path.endsWith(bad.token!) ? answers.second : TAKEN),
+      );
+      const { ids } = await pushSweep(HOUR_BEFORE, push);
+      const [row] = await pushRows(ids);
+      /** Make the row due again (with `set`) and deliver it; resolves with it, and which phones were called. */
+      const again = async (set: Partial<typeof outbox.$inferInsert> = {}) => {
+        await getDb()
+          .update(outbox)
+          .set({ nextAttemptAt: sql`now()`, ...set })
+          .where(eq(outbox.id, row!.id));
+        apns.mockClear();
+        ok(await deliverDue({ ids: [row!.id], sender: createMemorySender(), push }));
+        const called = apns.mock.calls.map(([r]) => (r.path.endsWith(bad.token!) ? "second" : "first"));
+        return { called, row: (await pushRows([row!.id]))[0]! };
+      };
+      expect(good.token).not.toBe(bad.token);
+      return { row: row!, again, answers, push };
+    };
+    const FAR = "2099-01-01T00:00:00Z";
+
+    it("tries again only the one that missed it, then is sent", async () => {
+      const { row, again, answers } = await twoPhones(BUSY);
+      expect([row.status, row.pushedDeviceIds.length]).toEqual(["pending", 1]);
+      answers.second = TAKEN;
+      const next = await again({ expiresAt: FAR });
+      expect(next.called).toEqual(["second"]);
+      expect([next.row.status, next.row.pushedDeviceIds.length]).toEqual(["sent", 2]);
+    });
+
+    it.each([
+      ["at its last try", { expiresAt: FAR, attempts: 7 }, ["second"]],
+      ["when a retry would come too late", { expiresAt: sql`now() + interval '5 seconds'` }, ["second"]],
+      ["when its time is past", { expiresAt: sql`now() - interval '1 second'` }, []],
+    ])("ends as sent %s, the other never taking it", async (_name, set, called) => {
+      const { again } = await twoPhones(BUSY);
+      const next = await again(set as Partial<typeof outbox.$inferInsert>);
+      expect([next.called, next.row.status]).toEqual([called, "sent"]);
+    });
+
+    it("is sent at once beside a device whose key is missing", async () => {
+      const { ana, remindersOn, addAppointment } = await setup();
+      await remindersOn(ana, { reminderLeads: [60] });
+      await addAppointment();
+      await phoneOf(ana);
+      await phoneOf(ana, "web");
+      const { push } = services();
+      const { ids } = await pushSweep(HOUR_BEFORE, { ...push, web: null });
+      expect((await pushRows(ids)).map((r) => r.status)).toEqual(["sent"]);
+    });
+
+    it("fails for good when none ever takes it", async () => {
+      const { ana, remindersOn, addAppointment } = await setup();
+      await remindersOn(ana, { reminderLeads: [60] });
+      await addAppointment();
+      await phoneOf(ana);
+      const down = services(BUSY);
+      const failing = await pushSweep(HOUR_BEFORE, down.push);
+      expect((await pushRows(failing.ids)).map((r) => r.status)).toEqual(["pending"]);
+      await getDb()
+        .update(outbox)
+        .set({ nextAttemptAt: sql`now()`, attempts: 7, expiresAt: FAR })
+        .where(inArray(outbox.id, failing.ids));
+      ok(await deliverDue({ ids: failing.ids, sender: createMemorySender(), push: down.push }));
+      expect((await pushRows(failing.ids)).map((r) => r.status)).toEqual(["failed"]);
+    });
   });
 
   it("skips a push whose words have stopped being true, and purges it like an email", async () => {
