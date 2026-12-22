@@ -241,6 +241,12 @@ export const SEAL_OVERHEAD = SEAL_IV_BYTES + SEAL_TAG_BYTES;
 export const MAX_SEALED_BYTES = MAX_FILE_BYTES + SEAL_OVERHEAD;
 
 /**
+ * The largest picture a connected assistant gets whole; a larger one goes as
+ * its preview. The host caps an answer at 4.5 MB and base64 adds a third.
+ */
+export const ASSISTANT_PICTURE_MAX_BYTES = 3 * MB;
+
+/**
  * How long a `pending` document holds its bytes against the limits, and its
  * adder's repeat `begin` gets fresh links for it (minutes).
  */

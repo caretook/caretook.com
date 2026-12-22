@@ -7,6 +7,7 @@ import * as domain from ".";
 // The names `@caretook/data/domain` exports, frozen: a name added or lost
 // fails here. Update the list in the same change that adds or removes one.
 const DOMAIN_EXPORTS = [
+  "ASSISTANT_PICTURE_MAX_BYTES",
   "CALENDAR_ITEM_KINDS",
   "CALENDAR_WINDOW_DAYS",
   "CARING_FOR",
@@ -317,6 +318,7 @@ const DOMAIN_EXPORTS = [
   "sharesAnything",
   "shortDay",
   "siblingOrder",
+  "sniffType",
   "snippetIfHidden",
   "sortConditions",
   "spamVerdict",
