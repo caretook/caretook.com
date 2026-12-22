@@ -13,13 +13,24 @@ import * as signIn from "./sign-in";
 import { getByCss } from "../../test/locators";
 import { HANDBACK_REFUSED } from "~/lib/native/passkeyHandback";
 
-// The system browser the app opens the passkey handback in (lib/native).
-const systemBrowser = vi.hoisted(() => ({ opened: [] as string[] }));
+// Where the app opens the passkey handback (lib/native): an Android phone's
+// system browser, or an iPhone's sign-in window, which the person closes.
+const systemBrowser = vi.hoisted(() => ({
+  opened: [] as string[],
+  windowed: [] as string[],
+  available: true,
+}));
 vi.mock("@capacitor/browser", () => ({
-  Browser: {
-    open: ({ url }: { url: string }) => Promise.resolve(void systemBrowser.opened.push(url)),
-    close: () => Promise.resolve(),
-  },
+  Browser: { open: ({ url }: { url: string }) => Promise.resolve(void systemBrowser.opened.push(url)) },
+}));
+vi.mock("@capacitor/core", () => ({
+  registerPlugin: () => ({
+    available: () => Promise.resolve({ available: systemBrowser.available }),
+    start: ({ url }: { url: string }) => {
+      systemBrowser.windowed.push(url);
+      return Promise.resolve({ cancelled: true });
+    },
+  }),
 }));
 import { labelled } from "../../test/required";
 
@@ -799,7 +810,7 @@ describe("the passkey offer after sign-in", () => {
 });
 
 // In the app, whose origin can't use passkeys: the button opens the handback
-// page on the web origin in the system browser, with a fresh challenge, and
+// page on the web origin outside the WebView, with a fresh challenge, and
 // the WebView asks for no passkey itself (lib/native/passkeySignIn).
 describe("passkey sign-in in the app", () => {
   const API = "https://caretook.example";
@@ -809,14 +820,14 @@ describe("passkey sign-in in the app", () => {
     vi.unstubAllEnvs();
     vi.unstubAllGlobals();
     Object.defineProperty(navigator.credentials, "get", { value: realGet, configurable: true });
-    systemBrowser.opened.length = 0;
+    Object.assign(systemBrowser, { opened: [], windowed: [], available: true });
     sessionStorage.clear();
   });
 
-  const inTheApp = () => {
+  const inTheApp = (platform: "ios" | "android" = "ios") => {
     vi.stubEnv("BUILD_TARGET", "native");
     vi.stubEnv("VITE_API_ORIGIN", API);
-    vi.stubGlobal("Capacitor", { isNativePlatform: () => true, getPlatform: () => "ios" });
+    vi.stubGlobal("Capacitor", { isNativePlatform: () => true, getPlatform: () => platform });
     const ceremonies: unknown[] = [];
     Object.defineProperty(navigator.credentials, "get", {
       configurable: true,
@@ -829,7 +840,7 @@ describe("passkey sign-in in the app", () => {
   };
 
   test("the button opens the handback page in the system browser, with a challenge and no ceremony here", async () => {
-    const ceremonies = inTheApp();
+    const ceremonies = inTheApp("android");
     sessionAnswers(() => Response.json(null));
     await open(accountUrls.signIn("password", "/landed/groups/g-1"));
     await userEvent.click(page.getByRole("button", { name: "Sign in with a passkey" }));
@@ -845,6 +856,31 @@ describe("passkey sign-in in the app", () => {
     expect(systemBrowser.opened[0]).not.toContain(started.verifier!);
     expect(ceremonies).toEqual([]);
     await expect.element(page.getByRole("button", { name: "Sign in with a passkey" })).toBeEnabled();
+  });
+
+  test("on an iPhone the page opens in Apple's window; closed, the button is back with no error", async () => {
+    const ceremonies = inTheApp();
+    sessionAnswers(() => Response.json(null));
+    await open(accountUrls.signIn("password", "/landed/groups/g-1"));
+    await userEvent.click(page.getByRole("button", { name: "Sign in with a passkey" }));
+    await expect.poll(() => systemBrowser.windowed.length).toBe(1);
+    await expect.element(page.getByRole("button", { name: "Sign in with a passkey" })).toBeEnabled();
+    expect(page.getByRole("alert").elements()).toHaveLength(0);
+    expect(systemBrowser.opened).toEqual([]);
+    expect(ceremonies).toEqual([]);
+  });
+
+  test("an iPhone without that window gets no passkey button, and the passkey-only step says so", async () => {
+    inTheApp();
+    systemBrowser.available = false;
+    sessionAnswers(() => Response.json(null));
+    const screen = await open("/sign-in");
+    await expect.element(page.getByRole("button", { name: "Continue" })).toBeVisible();
+    expect(page.getByRole("button", { name: "Sign in with a passkey" }).elements()).toHaveLength(0);
+    await screen.unmount();
+    await open("/sign-in?step=passkey");
+    await expect.element(page.getByRole("alert")).toHaveTextContent(authMessages.passkeyUnsupported);
+    expect(page.getByRole("button", { name: "Sign in with a passkey" }).elements()).toHaveLength(0);
   });
 
   test("a refused handback sends the app back to sign-in, which says so", async () => {

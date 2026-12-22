@@ -1,29 +1,55 @@
 // Passkey sign-in in the app (the server half is
 // packages/auth/src/nativeHandback.ts). A passkey can't run on the app's own
-// origin, so the app opens the handback page on the web origin in the system
-// browser; the person signs in there, and the page sends the app back a
-// one-time code over the app's URL scheme. The app redeems it with the secret
-// verifier whose hash it gave the page (PKCE), and gets its bearer token.
+// origin, so the app opens the handback page on the web origin (an iPhone in
+// Apple's sign-in window, an Android phone in the system browser); the person
+// signs in there, and the page sends the app back a one-time code. The app
+// redeems it with the secret verifier whose hash it gave the page (PKCE), and
+// gets its bearer token.
+//
+// The way back names our app and no other (`handbackReturnUrl`): anyone can
+// open the page with a challenge of their own, so a code another app could
+// catch would sign its maker in as whoever they lured there.
 //
 // The return link and its parsing are pure, for the page (web) and the app.
 
+import { base64url, sha256 } from "@caretook/auth/pkce";
 import { APP_BUNDLE_ID } from "@caretook/data/push";
 
-/** The app's URL scheme (Info.plist's CFBundleURLTypes, Android's intent filter): its bundle id. */
+/** The app's URL scheme (Android's intent filter; an iPhone's window on a dev server): its bundle id. */
 export const APP_SCHEME = APP_BUNDLE_ID;
 
 /** The handback page's path on the web origin (web only). */
 export const HANDBACK_PAGE = "/native/passkey";
 
-/** Where the page sends the app back to, with its one-time code. */
-export const handbackReturnUrl = (code: string) =>
-  `${APP_SCHEME}://native/return?code=${encodeURIComponent(code)}`;
+/** The https way back's path, a page of its own too (web only, routes/account/native-return). */
+export const HANDBACK_RETURN = "/native/return";
 
-/** The code a link the app was opened by carries, if it is the handback's return; else null. */
-export const handbackCodeOf = (url: URL): string | null =>
-  url.protocol === `${APP_SCHEME}:` && url.host === "native" && url.pathname === "/return"
-    ? url.searchParams.get("code") || null
-    : null;
+/** Is this browser an Android phone's? */
+export const isAndroid = (userAgent: string) => /\bAndroid\b/i.test(userAgent);
+
+/**
+ * Where the page (on `origin`) sends the app back to, with its one-time code:
+ * - Android: an intent link naming our package, which Android gives no other app;
+ * - else our own https address: Apple's sign-in window hands it only to the app
+ *   tied to our domain, and anywhere else it is a page of ours;
+ * - else, the page itself not on https (a dev server), the app's scheme, which
+ *   any app can claim: never on a deployed site.
+ */
+export const handbackReturnUrl = (
+  code: string,
+  { origin, android }: { origin: string; android: boolean },
+) => {
+  const back = `native/return?code=${encodeURIComponent(code)}`;
+  if (android) return `intent://${back}#Intent;scheme=${APP_SCHEME};package=${APP_BUNDLE_ID};end`;
+  return new URL(origin).protocol === "https:" ? `${origin}/${back}` : `${APP_SCHEME}://${back}`;
+};
+
+/** The code a link back to the app carries, if it is the handback's return (from `apiOrigin`, if https); else null. */
+export const handbackCodeOf = (url: URL, apiOrigin: string): string | null => {
+  const scheme = url.protocol === `${APP_SCHEME}:` && url.host === "native" && url.pathname === "/return";
+  const https = url.protocol === "https:" && url.origin === apiOrigin && url.pathname === HANDBACK_RETURN;
+  return scheme || https ? url.searchParams.get("code") || null : null;
+};
 
 /** The navigation state that tells the sign-in page a handback was refused. */
 export const HANDBACK_REFUSED = { passkeyHandback: "refused" } as const;
@@ -38,18 +64,10 @@ export const handbackRefused = (state: unknown) =>
 export const handbackPageUrl = (apiOrigin: string, challenge: string) =>
   `${apiOrigin}${HANDBACK_PAGE}?challenge=${encodeURIComponent(challenge)}`;
 
-/** base64url without padding. */
-const base64url = (bytes: Uint8Array) =>
-  btoa(String.fromCharCode(...bytes))
-    .replace(/\+/g, "-")
-    .replace(/\//g, "_")
-    .replace(/=+$/, "");
-
 /** A fresh PKCE verifier (64 characters) and its S256 challenge. */
 export async function makeVerifier(): Promise<{ verifier: string; challenge: string }> {
   const verifier = base64url(crypto.getRandomValues(new Uint8Array(48)));
-  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)));
-  return { verifier, challenge: base64url(digest) };
+  return { verifier, challenge: await sha256(verifier) };
 }
 
 /** How long a started handback waits for its return: the code lives 3 minutes, the person a little longer. */
