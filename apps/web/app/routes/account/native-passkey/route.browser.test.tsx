@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { createRoutesStub } from "react-router";
@@ -6,7 +6,7 @@ import * as handback from "./route";
 import { getByCss } from "../../../../test/locators";
 
 // The passkey handback page (web only): a passkey sign-in, then a code for
-// the app's challenge, sent back over the app's scheme. The browser's
+// the app's challenge, sent back to our app alone. The browser's
 // WebAuthn call and the auth server are stubbed.
 
 const CHALLENGE = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
@@ -72,8 +72,22 @@ describe("the passkey handback page", () => {
     await userEvent.click(getByCss("[data-native-passkey] button[type=submit]"));
     await expect
       .element(getByCss("[data-handback-return]"))
+      // This page's own origin is a dev server's: http, where the scheme is the only way back.
       .toHaveAttribute("href", "com.caretook.app://native/return?code=fictional-code");
     expect(minted).toEqual([{ challenge: CHALLENGE }]);
+  });
+
+  test("on an Android phone the way back is an intent link naming our package", async () => {
+    const agent = vi
+      .spyOn(navigator, "userAgent", "get")
+      .mockReturnValue("Mozilla/5.0 (Linux; Android 16; Pixel 9) AppleWebKit/537.36 Chrome/143.0 Mobile");
+    setUp(() => Promise.resolve(assertion()));
+    await open(`/native/passkey?challenge=${CHALLENGE}`);
+    await userEvent.click(getByCss("[data-native-passkey] button[type=submit]"));
+    await expect
+      .element(getByCss("[data-handback-return]"))
+      .toHaveAttribute("href", expect.stringMatching(/^intent:.*;package=com\.caretook\.app;end$/));
+    agent.mockRestore();
   });
 
   test("mints nothing when the passkey isn't given, and says why", async () => {

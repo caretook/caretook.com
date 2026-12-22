@@ -54,7 +54,8 @@ const setPending = (pending: false | Whose) =>
  * left to end); `kept` when the session isn't `userId`'s, whom the call names
  * (a 401: a sign-out with no session isn't one); `unreached` offline or on a 5xx.
  * Once ended, the native app forgets its bearer token; until then (offline) it
- * keeps it, which finishing the sign-out later needs.
+ * keeps it, which finishing the sign-out later needs. A token that can't be read
+ * just now is `unreached` too: the call would go without it, and end nothing.
  */
 const tellServer = async (userId: string | null): Promise<"ended" | "kept" | "unreached"> => {
   const told = await askServer(userId);
@@ -63,6 +64,7 @@ const tellServer = async (userId: string | null): Promise<"ended" | "kept" | "un
 };
 
 const askServer = async (userId: string | null): Promise<"ended" | "kept" | "unreached"> => {
+  if (!(await tokenStore.readable())) return "unreached";
   try {
     const { error } = await authClient.signOut(
       // forUser.ts's header: importing it would add a chunk to the app shell's list.
@@ -91,10 +93,12 @@ export const signOutOnServer = async (
   setPending((await tellServer(userId)) === "unreached" ? { sessionId, userId } : false);
 };
 
-/** Whose session the cookie holds now: `{ id, userId }` (`null` for none), or `unknown` with no answer. */
+/** Whose session the cookie holds now: `{ id, userId }` (`null` for none), or `unknown` with no answer (or a phone's token that can't be read). */
 export const cookieSession = async (): Promise<{ id: string | null; userId: string | null } | "unknown"> => {
+  const ask = async () =>
+    (await tokenStore.readable()) ? authClient.getSession({ query: { disableCookieCache: true } }) : null;
   const answer = await withTimeout(
-    authClient.getSession({ query: { disableCookieCache: true } }).catch(() => null),
+    ask().catch(() => null),
     NETWORK_ANSWER_MS,
     () => null,
   );

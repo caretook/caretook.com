@@ -14,9 +14,14 @@ export { androidFingerprints, appleTeamId } from "~/.server/deployEnv";
 /** The paths the app opens, as Apple's components. */
 const APPLE_COMPONENTS = APP_LINK_PATHS.map((path) => ({ "/": path }));
 
-/** apple-app-site-association's body for `teamId`. */
+/**
+ * apple-app-site-association's body for `teamId`: the links the app opens, and
+ * (`webcredentials`) the domain tied to the app, which Apple's sign-in window
+ * asks before it hands our https way back to it (lib/native/passkeyHandback).
+ */
 export const appSiteAssociation = (teamId: string) => ({
   applinks: { details: [{ appIDs: [`${teamId}.${APP_BUNDLE_ID}`], components: APPLE_COMPONENTS }] },
+  webcredentials: { apps: [`${teamId}.${APP_BUNDLE_ID}`] },
 });
 
 /** assetlinks.json's body for `fingerprints`. */

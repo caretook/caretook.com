@@ -5,7 +5,7 @@
 // is none: the session is the cookie. A copy stays in memory, so the requests
 // after the first don't wait on the plugin.
 
-import { isNativeApp } from "./platform";
+import { isNativeApp, nativePlatform } from "./platform";
 
 /** The token's key in secure storage. */
 const KEY = "caretook.session-token";
@@ -26,23 +26,48 @@ let cached: string | null | undefined;
  */
 const loadPlugin = () => import("capacitor-secure-storage-plugin");
 
-/** The stored token, or null (none, or not the app). */
-async function get(): Promise<string | null> {
-  if (!isNativeApp()) return null;
-  if (cached !== undefined) return cached;
+/** What the phone's storage said: the token (null for none), or `refused` when it couldn't be read (logged). */
+async function read(): Promise<{ token: string | null; refused?: true }> {
+  if (cached !== undefined) return { token: cached };
+  const refused = (error: unknown) => {
+    // Read again on the next request (nothing cached).
+    console.error("Token store: couldn't read the session token", error);
+    return { token: null, refused: true } as const;
+  };
   try {
     cached = (await (await loadPlugin()).SecureStoragePlugin.get({ key: KEY })).value || null;
   } catch (error) {
-    if (notStored(error)) {
-      cached = null;
-    } else {
-      // A keychain or keystore that can't be read: signed out for this request,
-      // read again on the next (nothing cached).
-      console.error("Token store: couldn't read the session token", error);
-      return null;
+    if (!notStored(error)) return refused(error);
+    try {
+      if (await stillListed()) return refused(new Error("listed, but not given"));
+    } catch (listError) {
+      return refused(listError);
     }
+    cached = null;
   }
-  return cached;
+  return { token: cached };
+}
+
+/**
+ * Android's plugin answers a keystore that fails as if the key weren't there
+ * (0.15.0, `getData`), but still lists it; iOS tells the two apart itself.
+ */
+const stillListed = async () =>
+  nativePlatform() === "android" &&
+  (await (await loadPlugin()).SecureStoragePlugin.keys()).value.includes(KEY);
+
+/** The stored token, or null (none, not the app, or not readable just now: signed out for this request). */
+async function get(): Promise<string | null> {
+  return isNativeApp() ? (await read()).token : null;
+}
+
+/**
+ * Could the token be read (none stored counts)? False means a request now goes
+ * out without it, so "no session" says nothing. A good read is kept, so the
+ * request after it sends the same token. Always true on the web.
+ */
+async function readable(): Promise<boolean> {
+  return !isNativeApp() || !(await read()).refused;
 }
 
 /** Keep `token` (Better Auth's signed session token). Nothing on the web. */
@@ -70,7 +95,7 @@ async function header(): Promise<Record<string, string>> {
   return token ? { authorization: `Bearer ${token}` } : {};
 }
 
-export const tokenStore = { get, set, clear, header };
+export const tokenStore = { get, readable, set, clear, header };
 
 /** Tests only: forget the in-memory copy. */
 export const resetTokenCache = () => {

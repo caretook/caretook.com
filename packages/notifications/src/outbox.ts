@@ -1,4 +1,5 @@
 import type { AppError, OutboxStatus, PurgeLimits, Tx } from "@caretook/data";
+import type { PushDelivery } from "./push/outboxPush";
 import type { Language } from "@caretook/data/language";
 import type { NotificationDefinition } from "./define";
 import type { NotificationName } from "./registry";
@@ -442,6 +443,8 @@ const claim = (limit: number, ids?: readonly string[]) => {
  * right before its send: one gone or no longer `sending` is left alone, and one
  * emptied or past its expiry is skipped (`expired`) without calling the
  * sender. So is a failed one whose next try would fall at or after its expiry.
+ * A push some device took already (`PushDelivery`) is `sent` in each of those
+ * cases, the last try's too: the member was reminded.
  */
 export const deliverDue = async ({
   limit = BATCH_LIMIT,
@@ -484,14 +487,21 @@ export const deliverDue = async ({
   // An UPDATE returns rows in no set order: send the first due first.
   claimed.sort((a, b) => Date.parse(a.nextAttemptAt) - Date.parse(b.nextAttemptAt));
   for (const row of claimed) {
-    let result: Awaited<ReturnType<Sender["send"]>>;
+    let result: Awaited<ReturnType<Sender["send"]>> | PushDelivery;
     try {
       const current = await readAgain(row.id);
       if (current === null) continue;
       if (isError(current)) {
         // Unknown whether it may still go: try again later rather than risk it.
         logError("mail: couldn't read a message again", current, { recordId: row.id });
-        result = { status: "error", error: "Couldn't read the message again" };
+        result = {
+          status: "error",
+          error: "Couldn't read the message again",
+          reached: row.pushedDeviceIds.length > 0,
+        };
+      } else if (current.dead && current.row.pushedDeviceIds.length > 0) {
+        // The member was reminded on some device; the others' time is up.
+        result = { status: "sent" };
       } else if (current.dead) {
         result = { status: "skipped", reason: EXPIRED_ERROR };
       } else if (row.channel === "push") {
@@ -512,11 +522,21 @@ export const deliverDue = async ({
       result = { status: "error", error: errorText(error) };
     }
     // A retry that could only arrive too late is not scheduled.
+    const tooLate = expiredBy(row, Date.now() + retryDelayMs(row.attempts));
     if (
       result.status === "error" &&
-      row.attempts < MAX_ATTEMPTS &&
-      expiredBy(row, Date.now() + retryDelayMs(row.attempts))
+      "reached" in result &&
+      result.reached &&
+      (row.attempts >= MAX_ATTEMPTS || tooLate)
     ) {
+      // Some device has it: the member was reminded, so this is no failure to alarm about.
+      logError("push: gave up on some of a member's devices", result.error, {
+        notification: row.name,
+        recordId: row.id,
+        attempts: row.attempts,
+      });
+      result = { status: "sent" };
+    } else if (result.status === "error" && row.attempts < MAX_ATTEMPTS && tooLate) {
       result = { status: "skipped", reason: EXPIRED_ERROR };
     }
 

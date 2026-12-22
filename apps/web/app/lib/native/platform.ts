@@ -67,14 +67,22 @@ export const cacheFileName = (name: string) =>
     .trim()
     .replace(/^\.+/, "") || "file";
 
-/** The app cache's folder for files handed to the share sheet (an export, a document). */
+/** The app cache's folder for files handed to the share sheet (an export, a document): each in a folder named by its time. */
 const SHARED_FOLDER = "shared";
 
+/** How long a shared file stays: the app it went to may read it late (a mail's draft, a queued upload). */
+export const SHARED_KEPT_MS = 24 * 60 * 60 * 1000;
+
+/** The plugin's code for a file or folder that isn't there, on both platforms (@capacitor/filesystem 9). */
+const NOT_THERE = "OS-PLUG-FILE-0008";
+
+const isNotThere = (error: unknown) => (error as { code?: unknown } | undefined)?.code === NOT_THERE;
+
 /**
- * Delete the files handed to the share sheet: before each new one, and on every
- * device wipe (`forgetUserData`: sign-out, account deletion), so no copy of an
- * export or a document outlives them. Nothing on the web, where a download is
- * the person's own file.
+ * Delete the files handed to the share sheet, on every device wipe
+ * (`forgetUserData`: sign-out, account deletion), so no copy of an export or a
+ * document outlives them. Nothing on the web, where a download is the
+ * person's own file. Throws when any may be left behind.
  */
 export async function forgetSharedFiles(): Promise<void> {
   if (!isNativeApp()) return;
@@ -82,18 +90,45 @@ export async function forgetSharedFiles(): Promise<void> {
   try {
     await Filesystem.rmdir({ path: SHARED_FOLDER, directory: Directory.Cache, recursive: true });
   } catch (error) {
-    // No folder yet is nothing to delete; anything else leaves files behind.
-    const exists = await Filesystem.stat({ path: SHARED_FOLDER, directory: Directory.Cache }).then(
-      () => true,
-      () => false,
+    // No folder yet is nothing to delete.
+    if (!isNotThere(error)) throw error;
+  }
+}
+
+/**
+ * Delete the shared files kept long enough (`SHARED_KEPT_MS`), and any not in a
+ * folder named by its time (an earlier build's). Before each share, as the app
+ * starts and as it comes back to the front. Never throws: what couldn't go is
+ * logged and tried again the next time. Nothing on the web.
+ */
+export async function tidySharedFiles(now = Date.now()): Promise<void> {
+  if (!isNativeApp()) return;
+  try {
+    const { Directory, Filesystem } = await import("@capacitor/filesystem");
+    const directory = Directory.Cache;
+    const { files } = await Filesystem.readdir({ path: SHARED_FOLDER, directory });
+    const done = await Promise.allSettled(
+      files
+        .filter(({ name }) => !/^\d+$/.test(name) || now - Number(name) > SHARED_KEPT_MS)
+        .map(({ name, type }) => {
+          const path = `${SHARED_FOLDER}/${name}`;
+          return type === "directory"
+            ? Filesystem.rmdir({ path, directory, recursive: true })
+            : Filesystem.deleteFile({ path, directory });
+        }),
     );
-    if (exists) throw error;
+    for (const one of done)
+      if (one.status === "rejected" && !isNotThere(one.reason))
+        console.error("Couldn't delete an old shared file", one.reason);
+  } catch (error) {
+    // Nothing shared yet.
+    if (!isNotThere(error)) console.error("Couldn't tidy the shared files", error);
   }
 }
 
 /**
  * Hand a file to the person: the share sheet in the app (save to Files, send,
- * open in another app), written first to the app's cache (`forgetSharedFiles`); a download on the web.
+ * open in another app), written first to the app's cache (`tidySharedFiles` says how long it stays); a download on the web.
  */
 export async function saveFile(name: string, blob: Blob): Promise<void> {
   if (!isNativeApp()) {
@@ -109,10 +144,10 @@ export async function saveFile(name: string, blob: Blob): Promise<void> {
     import("@capacitor/filesystem"),
     import("@capacitor/share"),
   ]);
-  // One shared file at a time: the last one goes before the next is written.
-  await forgetSharedFiles();
+  await tidySharedFiles();
   const { uri } = await Filesystem.writeFile({
-    path: `${SHARED_FOLDER}/${cacheFileName(name)}`,
+    // A folder of its own, so a second file of the same name leaves the first alone.
+    path: `${SHARED_FOLDER}/${Date.now()}/${cacheFileName(name)}`,
     data: await base64Of(blob),
     directory: Directory.Cache,
     recursive: true,

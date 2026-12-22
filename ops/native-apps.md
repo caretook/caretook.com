@@ -51,7 +51,9 @@ JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home" ANDROID_
 
 ## Sign-in in the app
 
-Email code, link and password work as on the web, against whichever server the build names. A passkey opens the system browser on that server and comes back to the app; it works on a simulator against the dev server (its passkeys are `localhost`'s). Universal links and App Links need a deployed site (hand-off b). How it works: [native](../docs/domain/native.md).
+Email code, link and password work as on the web, against whichever server the build names. A passkey opens Apple's sign-in window (iOS 17.4 or later) or Android's browser on that server and comes back to the app; it works on a simulator against the dev server (its passkeys are `localhost`'s). There an iPhone comes back by the app's scheme; the https way back needs a deployed site serving the association file (`APPLE_TEAM_ID`) and a real iPhone.
+
+After a staging release that changes it, with a new test build on each phone: sign in with a passkey in the iPhone app and in the Android app; cancel once and try again. Universal links and App Links need a deployed site (hand-off b). How it works: [native](../docs/domain/native.md).
 
 ## Running on a phone by cable
 
@@ -90,7 +92,7 @@ Each key is shown or downloaded once: keep it in the password manager, never in 
 3. **The store records:**
    - App Store Connect → Apps → + New App: iOS, name **Caretook**, language English (U.S.), bundle id `com.caretook.app`, SKU `caretook-ios`, full access.
    - Play Console → Create app: **Caretook**, English (United States), App, Free; accept the declarations. Nothing more until the first upload (part 5).
-4. **The push secrets on staging** (the Vercel staging project only, marked sensitive: no workflow reads them), all of a group or none:
+4. **The push secrets on staging** (the Vercel staging project only, marked sensitive: no workflow reads them), all of a group or none: with some of Apple's three missing, or any value not its shape, the server answers 503 and logs the variable's name (`checkDeployEnv`):
 
 | Variable              | Value                                                                   |
 | --------------------- | ----------------------------------------------------------------------- |

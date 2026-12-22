@@ -35,8 +35,8 @@
   - `resumeCheck.ts`: shown again, a read failing twice or over 8 s reloads (1/5 min), else `stuckDatabase`.
   - `index.ts`: `countWaiting` (`ps_crud`), `useLiveQuery` (a watch per SQL+params), `latestLiveRows`, `useSyncState(select?)`.
   - **First sync:** `waitForFirstSync` waits ≤ 1 s for `isFirstSyncDone`.
-    - A loader missing its group throws `notOnDevice(db)`: 404 after the first sync, else a 503 shown as `FirstSyncPending` (reruns after).
-    - Stuck: `firstSyncRecovery.ts` reconnects at 10 s, reloads at 30 s (1/5 min), no wipe.
+    - A loader missing its group throws `notOnDevice(db)`: 404 after it, else a 503 shown as `FirstSyncPending` (reruns).
+    - Stuck: `firstSyncRecovery.ts` reconnects at 10 s, reloads at 30 s (1/5 min). Staging: `FirstSyncNumbers`.
   - **Session:** `lib/auth/session.ts` `requireSession(request)`: session check, DB open. A confirmed online check records `caretook:session-confirmed:<userId>`. `sessionOutcome` (`sessionRules.ts`):
     - None, 401 or 403 is **signed out**: `endSession()`, then sign-in.
     - **Unsent changes are never wiped unasked** (`localCopyFate`): a session ending with changes waiting keeps its owner's copy (`closeSync({ keep: true })`; another's open or 30 days wipes it). With none, pending settings stay (`keptChanges.ts`, same terms). Sign-out asks first (`useSignOut`, `SignOutForm`). Offline, it wipes, then leaves `caretook:sign-out-pending`, finished before a session check or sign-in: `finishPendingSignOut` ends only the confirmed `session`, else drops the marker.
