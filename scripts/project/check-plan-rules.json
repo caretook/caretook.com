@@ -22,6 +22,7 @@
       "tier": "static",
       "why": "the Prettier config (only the format check reads it)"
     },
+    { "match": "^docs/brand/", "tier": "static", "why": "the brand kit (design files no code reads)" },
     { "match": "^apps/", "tier": "components", "why": "app code" },
     { "match": "^packages/", "tier": "integration", "why": "server code" },
     {
