@@ -82,6 +82,14 @@ describe("Undo", () => {
     await undoTodoPerson(db, TODO, dee);
     expect(await state()).toEqual({ gone: true, contact: null, member: SAM.id });
   });
+
+  test("clears nothing when another person has it by the time it writes", async () => {
+    const { db, dee, state } = await setup();
+    expect(await updateTodo(db, TODO, { contactId: null, whileContactId: SAM.id })).toMatchObject({
+      ok: true,
+    });
+    expect(await state()).toEqual({ gone: false, contact: dee.id, member: null });
+  });
 });
 
 test("who helped: the last given something first, then the rest by name; no place, past or deleted one", async () => {

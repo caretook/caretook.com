@@ -127,8 +127,9 @@ export async function clientAction({
       });
       if (!todo.ok) return todo;
       // A person saved with the edit goes with it, unless they've been used since.
-      if (person) await undoTodoPerson(db, id, person);
-      return dues.length ? restoreDues(db, dues) : todo;
+      const undone = person ? await undoTodoPerson(db, id, person) : todo;
+      const restored = dues.length ? await restoreDues(db, dues) : todo;
+      return undone.ok ? restored : undone;
     },
   });
   return { ok: true };

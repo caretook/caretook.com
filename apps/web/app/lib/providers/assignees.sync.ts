@@ -78,6 +78,7 @@ const UNTOUCHED = `type = 'person' AND name = ? AND specialty IS NULL AND practi
   AND NOT EXISTS (SELECT 1 FROM timeline_entry_provider WHERE provider_id = provider.id)
   AND NOT EXISTS (SELECT 1 FROM todo WHERE deleted_at IS NULL AND provider.id IN (contact_id, provider_id))
   AND NOT EXISTS (SELECT 1 FROM medication WHERE deleted_at IS NULL AND prescriber_id = provider.id)
+  AND NOT EXISTS (SELECT 1 FROM care_period WHERE deleted_at IS NULL AND place_provider_id = provider.id)
   AND NOT EXISTS (SELECT 1 FROM condition_manager WHERE provider_id = provider.id)
   AND NOT EXISTS (SELECT 1 FROM recipient_condition WHERE deleted_at IS NULL AND diagnosed_by_id = provider.id)
   AND NOT EXISTS (SELECT 1 FROM appointment_series WHERE deleted_at IS NULL AND instr(provider_ids, provider.id))`;

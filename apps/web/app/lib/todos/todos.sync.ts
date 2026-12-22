@@ -687,9 +687,13 @@ export const updateTodo = async (
     addEntryIds = [],
     removeEntryIds = [],
     newPerson,
+    whileContactId,
     ...patch
   }: TodoUpdateInput &
-    Pick<TodoInput, "entryId" | "entryIds" | "addEntryIds" | "removeEntryIds" | "newPerson">,
+    Pick<TodoInput, "entryId" | "entryIds" | "addEntryIds" | "removeEntryIds" | "newPerson"> & {
+      /** Write only while this saved person still has it (an Undo): given to someone else since, nothing changes. */
+      whileContactId?: string;
+    },
 ): Promise<TodoUpdateResult> => {
   const existing = await liveTodo(db, id);
   if (!existing) return todoMissing;
@@ -738,6 +742,7 @@ export const updateTodo = async (
   return db.drizzle.transaction(async (tx): Promise<TodoUpdateResult> => {
     const current = await liveTodoIn(tx, id);
     if (!current) return todoMissing;
+    if (whileContactId && current.contactId !== whileContactId) return { ok: true, id };
     const edit = editedContent(current, defined, parent);
     if (!edit.ok) return edit;
     const reassigned =

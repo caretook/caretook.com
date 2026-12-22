@@ -72,11 +72,18 @@ type Assigned = Pick<TodoRuleFields, "assigneeId" | "assigneeName" | "contactId"
  * Whether the filter shows a todo. Mine: assigned to me. Unassigned: nobody
  * (a saved person's or typed-in name's todo isn't up for grabs, so it's under Everyone only).
  */
-export const showsTodo = (who: TodoWho, todo: Assigned, userId: string) => {
+export function showsTodo(who: "mine", todo: Pick<Assigned, "assigneeId">, userId: string): boolean;
+export function showsTodo(who: TodoWho, todo: Assigned, userId: string): boolean;
+export function showsTodo(
+  who: TodoWho,
+  todo: Pick<Assigned, "assigneeId"> & Partial<Assigned>,
+  userId: string,
+) {
   if (who === "everyone") return true;
   if (who === "mine") return todo.assigneeId === userId;
-  return isUnassigned(todo, () => !!todo.contact);
-};
+  // Only "mine" takes a todo without the rest.
+  return isUnassigned(todo as Assigned, () => !!todo.contact);
+}
 
 export type TodoSection<T> = {
   /** "overdue", "today", "YYYY-MM-DD" (a later day) or "undated". */

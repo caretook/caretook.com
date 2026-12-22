@@ -56,18 +56,19 @@ export function useTodoClaim(
     setError(refusal);
     if (refusal && !region.current) toast({ message: refusal });
   };
+  const reported = async (run: () => Promise<ActionResult>) => {
+    try {
+      const res = await run();
+      report(res.ok ? null : res.error);
+      return res;
+    } catch (e) {
+      console.error("Couldn't save the todo's assignee", e);
+      report(tTodo("writeFailed"));
+      return { ok: false };
+    }
+  };
   const guarded = (key: string, claimed: boolean, run: () => Promise<ActionResult>) =>
-    move(key, claimed, async () => {
-      try {
-        const res = await run();
-        report(res.ok ? null : res.error);
-        return res;
-      } catch (e) {
-        console.error("Couldn't save the todo's assignee", e);
-        report(tTodo("writeFailed"));
-        return { ok: false };
-      }
-    });
+    move(key, claimed, () => reported(run));
   const write = (db: SyncDb, claimed: boolean) =>
     guarded(id, claimed, () => (claimed ? claimTodo : releaseTodo)(db, id));
   const run = async (claimed: boolean) => {
@@ -118,7 +119,7 @@ export function useTodoClaim(
         const undoBoth = () => undoTodoPerson(db, id, person);
         void holds(db, { contactId: person.id, name }).then(async (still) => {
           // Given to someone else since: only the person may go, and the row stays as it is.
-          await (still ? guarded(key, false, undoBoth) : undoBoth());
+          await (still ? guarded(key, false, undoBoth) : reported(undoBoth));
         });
       },
       data: { "data-todo-filled": id },

@@ -19,5 +19,6 @@ export const undoTodoPerson = (
   undoAddAndAssign(db, person, async () => {
     const [row] = await readRows<TodoRow>(db, todoQuery(todoId));
     if (!row || row.deleted_at || row.contact_id !== person.id) return { ok: true };
-    return updateTodo(db, todoId, { contactId: null });
+    // Asked again in the write itself: a reassignment may sync in between.
+    return updateTodo(db, todoId, { contactId: null, whileContactId: person.id });
   });

@@ -159,7 +159,7 @@ const checkLinks = async (ctx: ServiceContext, tx: Tx, groupId: string, links: L
  * A saved person given as the assignee must be a live person (never a place)
  * of the group. Checked when set or changed: one deleted later stays, and the
  * todo counts as nobody's. `kept`: carried from the todo's chain, so one
- * deleted since passes.
+ * deleted or made a place since passes, as `insertNext` carries them.
  */
 const checkContact = async (
   ctx: ServiceContext,
@@ -171,7 +171,7 @@ const checkContact = async (
   if (!contactId) return null;
   const contact = await providerModel.getById(contactId, { ...ctx, tx, includeDeleted: kept });
   if (isError(contact)) return contact;
-  return contact?.groupId === groupId && isPersonType(contact.type) ? null : badLink("contactId");
+  return contact?.groupId === groupId && (kept || isPersonType(contact.type)) ? null : badLink("contactId");
 };
 
 const changed = <T>(after: T, before: T) => (after !== before ? after : null);

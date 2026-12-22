@@ -801,7 +801,7 @@ describe("sync.upload: a saved person's todo", () => {
       )!;
     const dee = await add("person");
     const id = randomUUID();
-    const put = (data: Record<string, unknown> = {}, todoId = id) =>
+    const put = (data: Record<string, unknown> = {}, todoId: string = id) =>
       putOp(TODO, todoId, todoRow(group.id, recipient.id, data));
     const row = async (todoId = id) =>
       ok(await todoService.getById(owner.ctx, todoId, { includeDeleted: true }))!;
@@ -891,5 +891,21 @@ describe("sync.upload: a saved person's todo", () => {
     expect((await row()).doneAt).not.toBeNull();
     const next = ok(await todoService.list(owner.ctx, { groupId: group.id })).data.find((t) => !t.doneAt);
     expect(next).toMatchObject({ repeatId: id, contactId: dee.id });
+  });
+
+  it("a skip still makes the next when its person was made a place since", async () => {
+    const { owner, dee, id, put } = await world();
+    const rule = {
+      contact_id: dee.id,
+      repeat_rule: "FREQ=WEEKLY;INTERVAL=1;BYDAY=MO",
+      repeat_starts_on: "2026-11-16",
+      repeat_id: id,
+    };
+    expect(await outcomes(owner.api, [put({ ...rule, due_on: "2026-11-16" })])).toEqual(["applied"]);
+    ok(await providerService.update(owner.ctx, dee.id, { type: "pharmacy" }));
+    const next = nextTodoId(id, "2026-11-23");
+    const skip = [patchOp(TODO, id, { deleted_at: AT }), put({ ...rule, due_on: "2026-11-23" }, next)];
+    expect(await outcomes(owner.api, skip)).toEqual(["applied", "applied"]);
+    expect(ok(await todoService.getById(owner.ctx, next))).toMatchObject({ contactId: dee.id });
   });
 });
