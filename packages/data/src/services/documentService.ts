@@ -39,6 +39,7 @@ import { SYSTEM_USER } from "../constants";
 import { isManagerRole, isWriterRole } from "../constants/roles";
 import { isError, newError } from "../errors";
 import { fileStore, keyService, LINK_SECONDS } from "../files";
+import { logError } from "../logging";
 import {
   careGroupModel,
   carePeriodModel,
@@ -772,7 +773,16 @@ export const openForAssistant = async (ctx: ServiceContext, groupId: string, id:
 
   const configured = storage();
   if (!configured) return unavailable();
-  const cannotOpen = (cause?: unknown) => newError({ code: "connectorTool:pictureUnavailable", cause });
+  const cannotOpen = () => newError({ code: "connectorTool:pictureUnavailable" });
+  /** Our side's failure: logged, as the member's assistant is told only that it can't be shown. */
+  const failed = (cause: unknown) => {
+    logError("documents: a picture didn't open for an assistant", cause, {
+      actorId: actorId(ctx),
+      groupId,
+      recordId: id,
+    });
+    return cannotOpen();
+  };
   const most = ASSISTANT_PICTURE_MAX_BYTES + SEAL_OVERHEAD;
   const preview = row.fileBytes > most;
   const storedKey = preview ? row.previewKey : row.fileKey;
@@ -783,12 +793,12 @@ export const openForAssistant = async (ctx: ServiceContext, groupId: string, id:
   let bytes: Uint8Array<ArrayBuffer>;
   try {
     const sealed = await configured.store.read(storedKey);
-    if (!sealed) return cannotOpen();
+    if (!sealed) return failed(new Error("Nothing is stored for a ready file"));
     const fileKey = await unwrapFileKey(new Uint8Array(key), row.wrappedKey, row.id);
     const aad = preview ? PREVIEW_AAD : FILE_AAD;
     bytes = await open(fileKey, sealed, aad(sealedIdOf(row)));
   } catch (cause) {
-    return cannotOpen(cause);
+    return failed(cause);
   }
   // Only a real picture goes out: anything else stored as one (a PDF, say) doesn't.
   const mime = sniffType(bytes);

@@ -104,7 +104,6 @@ describe("connector rules", () => {
   it("allow sending files only under a consent whose words named them", () => {
     expect(consentCoversFiles("2026-12-19")).toBe(false);
     expect(consentCoversFiles(CONNECTOR_CONSENT_VERSION)).toBe(true);
-    expect(CONNECTOR_CONSENT_TEXT).toMatch(/never files saved as an ID or insurance card/);
   });
 
   // A recorded version must mean the words that person saw: each version

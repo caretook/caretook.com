@@ -1,53 +1,28 @@
+import type { SealedFile } from "./filesTesting";
+
 import {
   asLocalFileStore,
   careGroupService,
-  documentService,
   fileStore,
   getDb,
   providerService,
   timelineEntryService,
-  writeLocal,
 } from "@caretook/data";
-import {
-  ASSISTANT_PICTURE_MAX_BYTES,
-  FILE_AAD,
-  PREVIEW_AAD,
-  seal,
-  SEAL_OVERHEAD,
-  wrapFileKey,
-} from "@caretook/data/domain";
-import { randomBytes, randomUUID } from "node:crypto";
-import { mkdtemp, rm } from "node:fs/promises";
+import { ASSISTANT_PICTURE_MAX_BYTES, SEAL_OVERHEAD } from "@caretook/data/domain";
+import { randomUUID } from "node:crypto";
+import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createWorld, ok } from "../../../data/test/fixtures";
 import { clientFor } from "../testing";
+import { addSealedFile, png } from "./filesTesting";
 import { callTool, connectAssistant, enablePasswordSignIn, mcpHandler, textOf } from "./testing";
 
 // list_files and view_file through /mcp, with tokens from the real OAuth
 // dance and files sealed and stored as a device would. All data is fictional.
 
 const handler = mcpHandler();
-
-/** Bytes that start as a PNG does; the rest is made up. */
-const png = (label: string, size = 0) => {
-  const head = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...new TextEncoder().encode(label)];
-  const bytes = new Uint8Array(Math.max(size, head.length));
-  bytes.set(head);
-  return bytes;
-};
-
-type Added = {
-  name: string;
-  kind?: "id" | "insurance" | "directive" | "other" | "entry" | "note";
-  entryId?: string;
-  noteOf?: { subject: "provider" | "medication" | "carePeriod" | "todo"; id: string };
-  audience?: "everyone" | "writers" | "admins";
-  mime?: string;
-  bytes: Uint8Array<ArrayBuffer>;
-  preview?: Uint8Array<ArrayBuffer>;
-};
 
 const makeWorld = async () => {
   const w = await createWorld();
@@ -60,38 +35,8 @@ const makeWorld = async () => {
       }),
     );
   await setGroup({ connectorsEnabled: true, connectorsFilesEnabled: true });
-  const owner = clientFor(w.u.owner.ctx.authUser);
-  const groupKey = new Uint8Array(ok(await documentService.groupKey(w.u.owner.ctx, w.groupId)));
-  const put = (url: string, sealed: Uint8Array) =>
-    writeLocal(
-      asLocalFileStore(fileStore())!.dir,
-      new URL(url, "http://x").pathname.split("/").pop()!,
-      sealed,
-    );
-
-  /** Add a file as the owner's device does: sealed, uploaded, confirmed. */
-  const add = async ({ name, kind = "other", bytes, preview, mime = "image/png", ...on }: Added) => {
-    const id = randomUUID();
-    const fileKey = new Uint8Array(randomBytes(32));
-    const sealed = await seal(fileKey, bytes, FILE_AAD(id));
-    const small = preview ? await seal(fileKey, preview, PREVIEW_AAD(id)) : null;
-    const begun = await owner.documents.begin({
-      id,
-      groupId: w.groupId,
-      kind,
-      name,
-      mime,
-      fileBytes: sealed.byteLength,
-      previewBytes: small?.byteLength ?? null,
-      wrappedKey: await wrapFileKey(groupKey, fileKey, id),
-      audience: kind === "id" || kind === "insurance" ? "writers" : "everyone",
-      ...on,
-    });
-    await put(begun.fileUploadUrl, sealed);
-    if (small) await put(begun.previewUploadUrl!, small);
-    await owner.documents.confirm({ id });
-    return id;
-  };
+  /** Add a file as the owner's device does. */
+  const add = (file: SealedFile) => addSealedFile(w.u.owner.ctx.authUser, w.groupId, file);
 
   const note = async (title: string) =>
     ok(
@@ -148,11 +93,10 @@ describe("with files allowed", () => {
     const noteId = await w.note("Garden walk");
     const providerId = await w.provider("Dr. Imogen Vale");
     const drawn = png("a drawn rose");
-    const photo = await w.add({ name: "Rose", kind: "entry", entryId: noteId, bytes: drawn });
+    const photo = await w.add({ name: "Rose", on: { entryId: noteId }, bytes: drawn });
     const parking = await w.add({
       name: "Parking entrance",
-      kind: "note",
-      noteOf: { subject: "provider", id: providerId },
+      on: { noteOf: { subject: "provider", id: providerId } },
       bytes: png("a drawn door"),
     });
     const directive = await w.add({
@@ -189,8 +133,7 @@ describe("with files allowed", () => {
   it("says a picture is marked disturbing, and why, in both answers", async () => {
     const id = await w.add({
       name: "Knee",
-      kind: "entry",
-      entryId: await w.note("Fall in the hall"),
+      on: { entryId: await w.note("Fall in the hall") },
       bytes: png("a drawn knee"),
     });
     await clientFor(w.u.owner.ctx.authUser).documents.update({ id, disturbingReason: "A deep scrape" });
@@ -199,12 +142,21 @@ describe("with files allowed", () => {
   });
 
   it("never lists an ID or insurance file, and answers for it, a hidden one and an unknown one alike, owners too", async () => {
-    const card = await w.add({ name: "State ID", kind: "id", bytes: png("a drawn card") });
-    const insurance = await w.add({ name: "Insurance card", kind: "insurance", bytes: png("another card") });
+    const card = await w.add({
+      name: "State ID",
+      kind: "id",
+      audience: "writers",
+      bytes: png("a drawn card"),
+    });
+    const insurance = await w.add({
+      name: "Insurance card",
+      kind: "insurance",
+      audience: "writers",
+      bytes: png("another card"),
+    });
     const admins = await w.add({
       name: "For admins",
-      kind: "entry",
-      entryId: await w.note("Family meeting"),
+      on: { entryId: await w.note("Family meeting") },
       audience: "admins",
       bytes: png("a drawn table"),
     });
@@ -223,11 +175,10 @@ describe("with files allowed", () => {
     const noteId = await w.note("Written twice");
     const providerId = await w.provider("Dr. Orla Finch");
     const ids = [
-      await w.add({ name: "Gone 1", kind: "entry", entryId: noteId, bytes: png("one") }),
+      await w.add({ name: "Gone 1", on: { entryId: noteId }, bytes: png("one") }),
       await w.add({
         name: "Gone 2",
-        kind: "note",
-        noteOf: { subject: "provider", id: providerId },
+        on: { noteOf: { subject: "provider", id: providerId } },
         bytes: png("two"),
       }),
     ];
@@ -246,8 +197,7 @@ describe("with files allowed", () => {
     const small = png("a small one");
     const big = await w.add({
       name: "Panorama",
-      kind: "entry",
-      entryId,
+      on: { entryId },
       bytes: png("a big one", ASSISTANT_PICTURE_MAX_BYTES + SEAL_OVERHEAD + 1),
       preview: small,
     });
@@ -257,8 +207,7 @@ describe("with files allowed", () => {
 
     const disguised = await w.add({
       name: "Not a picture",
-      kind: "entry",
-      entryId,
+      on: { entryId },
       bytes: new Uint8Array(new TextEncoder().encode("%PDF-1.4 a made-up report")),
     });
     const refused = await view(tokens.caretaker, disguised);
@@ -267,12 +216,34 @@ describe("with files allowed", () => {
   });
 });
 
+describe("a picture whose stored bytes are gone", () => {
+  it("is refused in words and logged by its id, never by its name", async () => {
+    const before = new Set(await readdir(dir));
+    const id = await w.add({
+      name: "Lost kite",
+      on: { entryId: await w.note("Kites") },
+      bytes: png("a drawn kite"),
+    });
+    const store = fileStore()!;
+    for (const key of await readdir(asLocalFileStore(store)!.dir))
+      if (!before.has(key)) await store.remove(key);
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      expect(codeOf(await view(tokens.caretaker, id))).toBe("connectorTool:pictureUnavailable");
+      const lines = log.mock.calls.flat().join("\n");
+      expect(lines).toContain(id);
+      expect(lines).not.toContain("Lost kite");
+    } finally {
+      log.mockRestore();
+    }
+  });
+});
+
 describe("with files not allowed", () => {
   it("names no file and reads none while the switch is off, whatever is asked, then sends them once it is on", async () => {
     const id = await w.add({
       name: "Quilt",
-      kind: "entry",
-      entryId: await w.note("Quilting"),
+      on: { entryId: await w.note("Quilting") },
       bytes: png("a quilt"),
     });
     await w.setGroup({ connectorsFilesEnabled: false });

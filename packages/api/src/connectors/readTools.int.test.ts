@@ -29,8 +29,12 @@ import {
 } from "@caretook/data";
 import { medicationChangeId, REMOVED_PASS } from "@caretook/data/schema";
 import { randomUUID } from "node:crypto";
-import { describe, expect, it } from "vitest";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createGroup, createUser, newYDoc, ok, typeParagraph } from "../../../data/test/fixtures";
+import { addSealedFile, png } from "./filesTesting";
 import { inputJsonSchema } from "./registry";
 import {
   callTool,
@@ -50,6 +54,16 @@ import { CONNECTOR_TOOLS } from "./tools";
 
 const handlerAt = (now?: Date) => mcpHandler(now ? { now: () => now } : {});
 
+let filesDir: string;
+beforeAll(async () => {
+  filesDir = await mkdtemp(join(tmpdir(), "read-tools-files-"));
+  vi.stubEnv("FILES_DIR", filesDir);
+});
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await rm(filesDir, { recursive: true, force: true });
+});
+
 type Who = Awaited<ReturnType<typeof createUser>>;
 
 const world = async () => {
@@ -64,7 +78,7 @@ const world = async () => {
   ok(
     await careGroupService.update(owner.ctx, {
       filter: { id: { type: "eq", value: group.id } },
-      data: { connectorsEnabled: true },
+      data: { connectorsEnabled: true, connectorsFilesEnabled: true },
     }),
   );
   // A second group of the same owner, with data that must never show in the first.
@@ -2116,6 +2130,19 @@ describe("read tools: nothing private leaves", { timeout: 60_000 }, () => {
         await recordTagService.link(w.caretaker.ctx, { groupId: w.group.id, tagId: sweepTag.id, ...target }),
       );
 
+    // A picture any assistant may see, and an insurance card none may.
+    const picture = await addSealedFile(w.owner.ctx.authUser, w.group.id, {
+      name: "Garden gate",
+      on: { entryId: sweepEvent.id },
+      bytes: png("a drawn gate"),
+    });
+    await addSealedFile(w.owner.ctx.authUser, w.group.id, {
+      name: `Card ${secrets.insurance}`,
+      kind: "insurance",
+      audience: "writers",
+      bytes: png("a drawn card"),
+    });
+
     const reads = CONNECTOR_TOOLS.filter((t) => t.scope === "read");
     expect(reads.map((t) => t.name)).toEqual(
       expect.arrayContaining([
@@ -2133,6 +2160,8 @@ describe("read tools: nothing private leaves", { timeout: 60_000 }, () => {
         "recipient_profile",
         "list_tags",
         "tagged_items",
+        "list_files",
+        "view_file",
       ]),
     );
     const inputs: Record<string, Record<string, unknown>> = {
@@ -2142,6 +2171,7 @@ describe("read tools: nothing private leaves", { timeout: 60_000 }, () => {
       list_medications: { includePast: true },
       list_providers: { includePast: true },
       tagged_items: { tag: "sweep" },
+      view_file: { fileId: picture },
     };
     const secretValues = [
       ...Object.values(secrets),
@@ -2286,8 +2316,13 @@ describe("read tools: ids and cursors in the text", { timeout: 60_000 }, () => {
       { medicationId: med.id },
     ])
       ok(await recordTagService.link(ctx, { groupId, tagId: tag.id, ...target }));
+    const file = (name: string, on: Parameters<typeof addSealedFile>[2]["on"]) =>
+      addSealedFile(ctx.authUser, groupId, { name, on, bytes: png(name) });
+    const picture = await file("Zorb one", { entryId: note.id });
+    await file("Zorb two", { noteOf: { subject: "provider", id: doctor.id } });
     return {
       ...w,
+      picture,
       passes: { morning, evening },
       tag,
       doctor,
@@ -2307,11 +2342,11 @@ describe("read tools: ids and cursors in the text", { timeout: 60_000 }, () => {
 
   // What any read tool's arguments may be, by name: a tool is given those its schema has.
   const ARGS: Record<string, unknown> = { q: "zorb", tag: "zorb", status: "all", includePast: true };
-  const argsFor = (tool: (typeof CONNECTOR_TOOLS)[number]) => {
+  const argsFor = (tool: (typeof CONNECTOR_TOOLS)[number], fileId: string) => {
     const has = Object.keys((inputJsonSchema(tool.input) as { properties?: object }).properties ?? {});
     return {
       pages: has.includes("cursor"),
-      args: Object.fromEntries(Object.entries(ARGS).filter(([name]) => has.includes(name))),
+      args: Object.fromEntries(Object.entries({ ...ARGS, fileId }).filter(([name]) => has.includes(name))),
     };
   };
 
@@ -2327,7 +2362,7 @@ describe("read tools: ids and cursors in the text", { timeout: 60_000 }, () => {
       Object.entries(LEFT_OUT).flatMap(([tool, paths]) => Object.keys(paths).map((p) => `${tool} ${p}`)),
     );
     for (const tool of reads) {
-      const { pages, args } = argsFor(tool);
+      const { pages, args } = argsFor(tool, w.picture);
       // Whole, then a page of one where the tool pages, so there is a next page.
       for (const call of pages ? [args, { ...args, limit: 1 }] : [args]) {
         const result = await callTool(handler, token, tool.name, call);
