@@ -226,7 +226,13 @@ fieldset:disabled :is(.input, .select, .textarea) {
    of its own, `--primary-ink`, per themed element, so an app can set it. */
 :root,
 [data-theme] {
-  --primary-ink: light-dark(var(--color-primary), color-mix(in oklab, var(--color-primary) 50%, white));
+  --primary-ink: light-dark(var(--color-primary), oklch(79% 0.117 277));
+}
+@supports (color: color-mix(in lab, red, red)) {
+  :root,
+  [data-theme] {
+    --primary-ink: light-dark(var(--color-primary), color-mix(in oklab, var(--color-primary) 50%, white));
+  }
 }
 @theme inline {
   --color-primary-ink: var(--primary-ink);
@@ -305,26 +311,37 @@ fieldset:disabled :is(.input, .select, .textarea) {
 
    Every `Sheet`'s overlay (--sheet-scrim) dims the page with a dark tint of
    `primary` (35% of it mixed into black, at 45%) over a light blur
-   (`backdrop-blur-sm`, where supported), not plain black. */
+   (`backdrop-blur-sm`, where supported), not plain black.
+
+   Without `color-mix` they are plain: greys and black, readable with any `primary`. */
 :root {
   --toast-surface: light-dark(var(--color-base-100), var(--color-base-300));
   --nav-current-share-light: 20%;
   --nav-current-share-dark: 40%;
-  --nav-current-fill: light-dark(
-    color-mix(in oklab, var(--color-primary) var(--nav-current-share-light), transparent),
-    color-mix(in oklab, var(--color-primary) var(--nav-current-share-dark), transparent)
-  );
-  --nav-current-ink: light-dark(
-    color-mix(in oklab, var(--color-primary) 85%, black),
-    color-mix(in oklab, var(--color-primary) 22%, white)
-  );
-  --toast-fill: light-dark(
-    color-mix(in oklab, var(--color-primary) 16%, var(--toast-surface)),
-    color-mix(in oklab, var(--color-primary) 34%, var(--toast-surface))
-  );
-  --toast-edge: color-mix(in oklab, var(--color-primary) 40%, var(--toast-fill));
+  --nav-current-fill: var(--color-base-300);
+  --nav-current-ink: var(--color-base-content);
+  --toast-fill: var(--toast-surface);
+  --toast-edge: var(--color-base-content);
   --toast-ring: light-dark(transparent, var(--nav-current-ink));
-  --sheet-scrim: color-mix(in oklab, color-mix(in oklab, var(--color-primary) 35%, black) 45%, transparent);
+  --sheet-scrim: oklch(0% 0 0 / 45%);
+}
+@supports (color: color-mix(in lab, red, red)) {
+  :root {
+    --nav-current-fill: light-dark(
+      color-mix(in oklab, var(--color-primary) var(--nav-current-share-light), transparent),
+      color-mix(in oklab, var(--color-primary) var(--nav-current-share-dark), transparent)
+    );
+    --nav-current-ink: light-dark(
+      color-mix(in oklab, var(--color-primary) 85%, black),
+      color-mix(in oklab, var(--color-primary) 22%, white)
+    );
+    --toast-fill: light-dark(
+      color-mix(in oklab, var(--color-primary) 16%, var(--toast-surface)),
+      color-mix(in oklab, var(--color-primary) 34%, var(--toast-surface))
+    );
+    --toast-edge: color-mix(in oklab, var(--color-primary) 40%, var(--toast-fill));
+    --sheet-scrim: color-mix(in oklab, color-mix(in oklab, var(--color-primary) 35%, black) 45%, transparent);
+  }
 }
 
 /* A fade in (`Toast`). */
