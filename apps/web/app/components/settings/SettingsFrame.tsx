@@ -46,7 +46,8 @@ function RowContent({ item, end }: { item: Omit<SettingsItem, "path">; end: Reac
  * screen readers meet it once. A tap responds at once, before the subpage's
  * loader finishes: `aria-current` follows the pending navigation (as
  * `SectionNav` and `TabNav` do), and the tapped item shows a small spinner
- * (`data-pending`, `aria-busy`) until the subpage renders. A cancelled
+ * (`data-pending`, `aria-busy`) until the subpage renders; moving between
+ * the tabs a row covers shows none. A cancelled
  * navigation leaves `navigation.location` unset, so both fall back.
  */
 export function SettingsFrame({
@@ -80,7 +81,8 @@ export function SettingsFrame({
         <ul className="rounded-box bg-base-100 divide-base-200 divide-y shadow-sm md:divide-y-0 md:bg-transparent md:shadow-none">
           {items.map((item) => {
             const current = settingsCurrent(item, target);
-            const pending = target !== pathname && current === "page";
+            // Not between two tabs of the row already open.
+            const pending = !!current && !settingsCurrent(item, pathname);
             return (
               <li key={item.id}>
                 <Link

@@ -2,5 +2,6 @@
 // one), the parts each subpage is made of, and the lists' layout choice.
 export { isWideSettings, SettingsFrame } from "./SettingsFrame";
 export { Detail, Details, SaveRow, SettingsCard, SettingsPage } from "./SettingsPage";
+export { SettingsTabs } from "./SettingsTabs";
 export { SaveStatusLine, useSavedChoice } from "./SavedChoice";
 export { LayoutMenu, layoutSection } from "./LayoutChoice";

@@ -16,17 +16,21 @@ import { useText } from "~/lib/i18n/useText";
  * without a connection (it loads again once the connection is back). `id`
  * names the page as a whole (`data-section`) when it is one part rather than
  * several cards; `headingId` lets a control on the page be named by the heading.
+ * A `tabbed` page is one of `SettingsTabs`' tabs, which draw the heading: the
+ * page is only named by its `title`.
  */
 export function SettingsPage({
   id,
   title,
   headingId,
   offlineNotice,
+  tabbed = false,
   children,
 }: {
   id?: string;
   title: string;
   headingId?: string;
+  tabbed?: boolean;
   offlineNotice?: string;
   children: ReactNode;
 }) {
@@ -34,10 +38,17 @@ export function SettingsPage({
   const heading = headingId ?? ownId;
   useRevalidateWhenOnline(!!offlineNotice);
   return (
-    <section aria-labelledby={heading} data-section={id} className="space-y-4">
-      <h1 id={heading} className={TITLE_PAGE}>
-        {title}
-      </h1>
+    <section
+      aria-label={tabbed ? title : undefined}
+      aria-labelledby={tabbed ? undefined : heading}
+      data-section={id}
+      className="space-y-4"
+    >
+      {!tabbed && (
+        <h1 id={heading} className={TITLE_PAGE}>
+          {title}
+        </h1>
+      )}
       {offlineNotice && (
         <Notice icon={WifiOff} data-needs-connection="">
           {offlineNotice}
