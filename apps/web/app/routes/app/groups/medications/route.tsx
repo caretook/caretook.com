@@ -17,7 +17,7 @@ import { useAddMenu } from "./useAddMenu";
 // Shared by web + native. The Medications page's frame: one header (the
 // title, Print, and for writers the `+` menu: Medication, Pass) over three
 // tabs, each its own route with its own loader and live queries: Schedule
-// (`schedule/`, today's doses), the list (`list/`, the allergies, search,
+// (`schedule/`, today's doses), the list (`list/`, search,
 // filters and every medication) and Passes (`passes/`, the group's rounds).
 // The add, edit and allergies sheets open over Schedule or the list (their
 // children), the add-pass sheet over Passes. Plain `medications` opens

@@ -16,35 +16,20 @@ import {
 } from "../medicationWorld";
 import { PROFILE_ROUTES } from "../../profile/profileWorld";
 
-// The recipient's allergies on the Medications side: the read-only summary
-// on the list and on a medication's page in its three states (a severe one
-// prominent, and for writers only a Manage link to the profile, where
-// they're managed: profile/allergies.browser.test.tsx),
-// one arriving from another device, the old allergies URL landing on the
+// The recipient's allergies on the Medications side: none on the list or a
+// medication's page (they're on the profile: profile/allergies.browser.test.tsx),
+// the old allergies URL landing on the
 // profile's Allergies band, the print block at the top of the printed list in print media,
 // and the name field's warning on adding and renaming (which still saves).
 // The device is offline throughout. An allergy and "No known allergies"
 // reaching another device are roundtrip.mjs's sync matrix (6b).
 
 const PENICILLIN = allergy({ substance: "Penicillin", reaction: "hives", severity: "severe" });
-const SULFA = allergy({ substance: "Sulfa", reaction: "rash", severity: "mild" });
 const ROUTES = [...MEDICATION_ROUTES, ...PROFILE_ROUTES];
 const PROFILE = `/app/groups/${TEST_GROUP.id}/profile`;
 const open = (url: string, options: Partial<Parameters<typeof renderWithDevice>[0]> = {}) =>
   renderWithDevice({ route: ROUTES, url, fixtures: world(), role: "caretaker", ...options });
 
-const REGION = () => document.querySelector<HTMLElement>("main [data-allergies]");
-const MANAGE = () => REGION()?.querySelector<HTMLAnchorElement>("a[data-manage-allergies]") ?? null;
-const region = () => ({
-  state: REGION()?.dataset.allergies ?? null,
-  text: REGION()?.querySelector("[data-allergies-text]")?.textContent?.trim() ?? null,
-  manage: MANAGE()?.textContent?.trim() ?? null,
-});
-/** The summary's severe allergies, as their bold text. */
-const severe = () =>
-  [...(REGION()?.querySelectorAll("[data-allergy][data-severe] strong") ?? [])].map((el) =>
-    el.textContent?.trim(),
-  );
 const BAND = `${PROFILE}#allergies`;
 /** The profile's Allergies band is where the address lands (`#allergies`). */
 const bandIsTheTarget = () => document.getElementById("allergies")?.dataset.section === "allergies";
@@ -53,54 +38,13 @@ afterEach(async () => {
   await commands.media(null);
 });
 
-describe("the summary", () => {
-  test("the list tab starts with the summary, not recorded, with Manage for a writer; it is read-only, a severe allergy first and in bold, and Manage opens the profile at its Allergies band", async () => {
-    const device = await open(LIST);
-    await waitUntil(() => !!MANAGE(), "the summary");
-    expect(region()).toEqual({
-      state: "notRecorded",
-      text: "Allergies not recorded",
-      manage: "Manage allergies on the profile",
-    });
-
-    await device.sync(SULFA);
-    await device.sync(PENICILLIN);
-    await device.settle();
-    await waitUntil(() => region().state === "recorded" && !!MANAGE(), "the summary");
-    expect(region().text).toBe("Allergies: Penicillin (hives, severe) · Sulfa (rash, mild)");
-    expect(severe()).toEqual(["Penicillin (hives, severe)"]);
-    // Manage is its only control: nothing here edits.
-    const manage = await found(MANAGE);
-    expect([...(REGION()?.querySelectorAll("a, button") ?? [])]).toEqual([manage]);
-    expect(manage.getAttribute("href")).toBe(BAND);
-
-    await userEvent.click(manage);
-    await expect.poll(() => device.location() + device.hash()).toBe(BAND);
-    await waitUntil(bandIsTheTarget, "the Allergies band");
-  });
-
-  test("an allergy added on another device shows in the summary", async () => {
-    const device = await open(LIST);
-    await waitUntil(() => region().state === "notRecorded", "the summary");
-    await device.sync(PENICILLIN);
-    await device.settle();
-    expect(region().text).toContain("Penicillin (hives, severe)");
-    expect(severe()).toEqual(["Penicillin (hives, severe)"]);
-  });
-
-  test("a medication's page shows the summary, severe in bold, with Manage to the profile", async () => {
-    await open(medicationUrl(LISINOPRIL.id), { fixtures: [world(), PENICILLIN] });
-    await waitUntil(() => !!MANAGE(), "the summary");
-    expect(region().state).toBe("recorded");
-    expect((await found(MANAGE)).getAttribute("href")).toBe(BAND);
-  });
-
-  test("a viewer reads the summary with no controls", async () => {
-    await open(LIST, { role: "viewer", fixtures: [world(), PENICILLIN] });
-    await waitUntil(() => region().state === "recorded", "the summary");
-    expect(severe()).toEqual(["Penicillin (hives, severe)"]);
-    await expect.poll(() => REGION()?.querySelectorAll("a, button")).toHaveLength(0);
-  });
+test.each([
+  ["the list tab", LIST],
+  ["a medication's page", medicationUrl(LISINOPRIL.id)],
+])("%s shows no allergies, with one on file", async (_, url) => {
+  await open(url, { fixtures: [world(), PENICILLIN] });
+  await waitUntil(() => !!document.querySelector("main")?.textContent?.includes("Lisinopril"), "the page");
+  expect(document.querySelector("main")?.textContent).not.toMatch(/allerg|penicillin/i);
 });
 
 describe("the old allergies URL", () => {

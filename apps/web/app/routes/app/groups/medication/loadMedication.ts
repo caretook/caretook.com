@@ -5,7 +5,6 @@ import type { EntryRow, MemberRow } from "~/lib/timeline/timeline.sync";
 
 import { data } from "react-router";
 import { readNoteStart } from "~/lib/live-notes/noteStart.sync";
-import { loadAllergies } from "~/lib/medications/allergies.sync";
 import { loadSchedulePasses } from "~/lib/medications/medicationPasses.sync";
 import {
   medicationEntriesQuery,
@@ -34,25 +33,16 @@ export async function loadMedication(db: SyncDb, groupId: string, medicationId: 
   const { hasDocument, initial } = await readNoteStart(db, medicationId, groupId);
   const providerRows = (id: string | null) =>
     id ? readRows<ProviderRow>(db, providerQuery(id)) : Promise.resolve([]);
-  const [
-    historyRows,
-    memberRows,
-    recipientRows,
-    prescriberRows,
-    pharmacyRows,
-    passRows,
-    allergies,
-    conditionRows,
-  ] = await Promise.all([
-    readRows<EntryRow>(db, medicationEntriesQuery(medicationId)),
-    readRows<MemberRow>(db, membersQuery(groupId)),
-    readRows<RecipientRow>(db, recipientQuery(groupId)),
-    providerRows(medication.prescriberId),
-    providerRows(medication.pharmacyId),
-    loadSchedulePasses(db, groupId),
-    loadAllergies(db, groupId),
-    loadMedicationConditions(db, medicationId),
-  ]);
+  const [historyRows, memberRows, recipientRows, prescriberRows, pharmacyRows, passRows, conditionRows] =
+    await Promise.all([
+      readRows<EntryRow>(db, medicationEntriesQuery(medicationId)),
+      readRows<MemberRow>(db, membersQuery(groupId)),
+      readRows<RecipientRow>(db, recipientQuery(groupId)),
+      providerRows(medication.prescriberId),
+      providerRows(medication.pharmacyId),
+      loadSchedulePasses(db, groupId),
+      loadMedicationConditions(db, medicationId),
+    ]);
 
   return {
     medication,
@@ -67,8 +57,6 @@ export async function loadMedication(db: SyncDb, groupId: string, medicationId: 
     // The prescriber and pharmacy as the page opens, so they show on the first render.
     providerRows: [...prescriberRows, ...pharmacyRows],
     recipientTimeZone: recipientRows[0]?.time_zone ?? null,
-    // The recipient's allergies, shown above the details.
-    allergies,
     // The conditions it's for, in the details' For row.
     conditionRows,
   };
