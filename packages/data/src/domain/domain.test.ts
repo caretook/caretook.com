@@ -181,6 +181,7 @@ const DOMAIN_EXPORTS = [
   "doneOrder",
   "doneText",
   "dosePushKey",
+  "dosePushKeyStart",
   "dosePushText",
   "dueFeedWindow",
   "dueText",

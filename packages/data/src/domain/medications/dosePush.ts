@@ -80,11 +80,23 @@ export const dosePushText = (
   return { title: t("push.title"), body: t(`push.dose.${kind}`, { time: pushClock(at, timeZone, words) }) };
 };
 
+/**
+ * How the keys of a group's dose pings start, to match queued ones with LIKE:
+ * every member's with no `userId`, both kinds with no `kind`.
+ */
+export const dosePushKeyStart = ({
+  groupId,
+  userId = "%",
+  kind,
+}: {
+  groupId: string;
+  userId?: string;
+  kind?: DosePushKind;
+}) => `dose:${userId}:${groupId}:${kind ? `${kind}:` : ""}`;
+
 /** A ping's idempotency key; the settings and the group's deletion stop queued ones by its start. */
 export const dosePushKey = ({
-  userId,
-  groupId,
-  kind,
   at,
+  ...whose
 }: Pick<DosePushSend, "kind" | "at"> & { userId: string; groupId: string }) =>
-  `dose:${userId}:${groupId}:${kind}:${at}`;
+  `${dosePushKeyStart(whose)}${at}`;
