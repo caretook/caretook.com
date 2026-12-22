@@ -1,6 +1,6 @@
 # Caretook: Project Context
 
-The **core**: rules every session needs, and pointers to role and area docs (_Area index_). ✅ built · 🟡 proposed · ❓ open.
+The **core**: rules every session needs, and pointers to role and area docs. ✅ built · 🟡 proposed · ❓ open.
 
 ## Working rules
 
@@ -8,7 +8,7 @@ The **core**: rules every session needs, and pointers to role and area docs (_Ar
 - **No new dependencies without the user's approval.** Pin approved ones exactly (`scripts/build/pins.test.mjs` refuses ranges).
 - **Commit only when the user explicitly asks** ("run before committing" isn't asking). Exceptions: loops on their `slice/` branch; `risa backlog`; an orchestrator's `risa land` on the user's word (or landing mode). Never commit on `staging`/`main`.
 - **Small changes go straight onto `dev`** in the main checkout (docs, tooling, config, small fixes). Work needing a stack, running alongside other work, touching a running PRD's hot file or adding a migration is a PRD or fixes slice; a small fix in its own worktree is a [hotfix](docs/agents/hotfix.md). **Unsure? Ask.**
-- **Checks:** `pnpm check` before handing off. If every changed file is Markdown or tooling (`scripts/project/`, `.githooks/`, `risa.json`), just `pnpm exec prettier --check <files>` and `pnpm test:tooling`. Any other file, even a comment: `pnpm check` (`risa check` in a worktree).
+- **Checks** before handing off: only Markdown or tooling (`scripts/project/`, `.githooks/`, `risa.json`): `pnpm exec prettier --check <files>` and `pnpm test:tooling`; only pictures or `docs/brand/`: [these](docs/agents/check.md); all else, even a comment: `pnpm check` (`risa check` in a worktree).
 - **Commit subjects are Conventional Commits**, merges included (the hook refuses others): `<type>(<scope>)!: <description>`. Types: `feat` (user-visible), `fix`, `docs` (plans, AGENTS.md, `docs/`), `test`, `refactor`, `perf`, `style`, `build`, `ci`, `chore` (tooling, syncs, backlog), `revert`. Scope: the PRD topic, else the area. Backlog ids in parentheses at the end; `!` and a `BREAKING CHANGE:` footer if breaking. A merge says what it brings: `feat(app-shell): theme choice (slice 2, B-8)`.
 - **All seed and test data is fictional.** No real health information, even anonymized.
 - **At landing:** an area's lasting decisions go into its area doc, process into the role's doc (the generic one, Risa's `loops/docs/`, when any repo would need it, else Caretook's file in `risa.json`'s `roles`), and only rules every session needs into this core. Delete what went stale.
