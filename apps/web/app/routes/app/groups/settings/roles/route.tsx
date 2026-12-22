@@ -49,7 +49,11 @@ export default function GroupRoles({ loaderData }: Route.ComponentProps) {
             <RoleSettingsRow key={row.id} row={row} controls={controls} />
           ))}
         </List>
-        {controls.add && <AddRole onName={(name) => controls.addRole(name, rows)} />}
+        {controls.add && (
+          <div>
+            <AddRole onName={(name) => controls.addRole(name, rows)} />
+          </div>
+        )}
         <HelpPageLink page="eventRoles" />
       </SettingsList>
     </SettingsPage>

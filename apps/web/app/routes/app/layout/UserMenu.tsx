@@ -25,7 +25,7 @@ import { appUrls } from "~/lib/app-shell/appUrls";
 import { openHelp } from "~/lib/app-shell/helpLink";
 import { useMyAvatar } from "~/lib/app-shell/myAvatar";
 import { readTheme, setTheme } from "~/lib/app-shell/theme";
-import { useGroupLooks } from "~/lib/care-groups/useMemberLooks";
+import { useGroupLooks } from "~/lib/care-groups/useGroupLooks";
 import { useText } from "~/lib/i18n/useText";
 import { openExternal } from "~/lib/native/platform";
 
