@@ -62,8 +62,9 @@ const record = (name, { list, title, link }) => [
   },
 ];
 
-/** Press the toast's Undo, and wait for it to go. */
+/** Press the toast's Undo, once what was saved has opened (a note from Jot does), and wait for it to go. */
 const undo = async (p, what) => {
+  await p.quiet();
   (await p.until(() => p.toastButton("Undo"), `${what}'s Undo`)).click();
   await p.until(() => !p.toastButton("Undo"), `${what} undone`);
 };
@@ -81,9 +82,13 @@ const closeSheet = async (p, what) => {
 
 /** Jot, open with a note typed. */
 const jotTyped = async (p, memo) => {
+  // Left by a press that missed.
+  if (p.toastButton("Undo")) await undo(p, "the note before");
   await timeline(p);
   p.one("[data-tab-bar-jot], [data-jot-corner]").click();
   const field = await p.until(() => p.one("[data-sheet=panel] textarea"), "Jot");
+  // Once it has opened: React Aria never removes a sheet closed while it still fades in.
+  await p.quiet();
   p.type(field, `n: ${memo.note}`);
   await p.until(() => p.one("[data-sheet=panel] [data-quick-save-card]"), "Jot's card");
 };

@@ -119,11 +119,9 @@ function pageDriver({ control, group, password, names, rounds, hold }) {
             if (timing) await tell("/note", { note: `${name}: the press missed it, again` });
             const at = await window.__tap.start(name, group);
             window.__tap.arm();
-            await tell("/press", {
-              x: at.x - visualViewport.offsetLeft,
-              y: at.y - visualViewport.offsetTop,
-              hold,
-            });
+            // As they are: in the app the page's places are the screen's, keyboard up too
+            // (`visualViewport.offsetTop` says otherwise there, and is wrong).
+            await tell("/press", { ...at, hold });
             timing = await window.__tap.result();
           }
           await tell("/run", { name, round, run: timing });

@@ -136,6 +136,8 @@
       const find = () => it.target(page, memo);
       const clear = (el) => {
         const box = el.getBoundingClientRect();
+        // Above the keyboard: as it rises, a toast follows it up a moment later.
+        if (box.top < 0 || box.bottom > visualViewport.height) return false;
         // Clear of the header and the tab bar (or in one of them, or over the page).
         return (
           !!el.closest("header, nav, [role=dialog], [role=menu], [data-toast]") ||
@@ -145,7 +147,7 @@
       // Again when the page moved meanwhile (a scroll restored late).
       for (let i = 0; i < 4; i++) {
         const target = await page.until(find, `${name}'s target`);
-        if (!clear(target)) target.scrollIntoView({ block: "center" });
+        if (!clear(target) && !target.closest("[data-toast]")) target.scrollIntoView({ block: "center" });
         await page.quiet();
         if (find()?.isConnected && clear(find())) break;
       }
