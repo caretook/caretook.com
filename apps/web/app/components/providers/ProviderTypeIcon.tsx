@@ -2,7 +2,19 @@ import type { ProviderType } from "@caretook/data/schema";
 import type { LucideIcon } from "lucide-react";
 
 import { providerParts } from "@caretook/data/i18n";
-import { Building2, Microscope, Pill, Star, Stethoscope, UserRound } from "lucide-react";
+import {
+  Building2,
+  Fence,
+  HandHeart,
+  IdCard,
+  Microscope,
+  Pill,
+  Smile,
+  Star,
+  Stethoscope,
+  UserRound,
+  UsersRound,
+} from "lucide-react";
 import { tagColorClass } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
 
@@ -11,24 +23,34 @@ export const PROVIDER_TYPE_ICONS: Record<ProviderType, LucideIcon> = {
   practice: Building2,
   pharmacy: Pill,
   lab: Microscope,
-  other: UserRound,
+  other: IdCard,
+  aide: HandHeart,
+  relative: UsersRound,
+  friend: Smile,
+  neighbor: Fence,
+  person: UserRound,
 };
 
-/** Each type's color, from the tag palette (its contrast holds in both themes); Other stays plain. */
+/** Each type's color, from the tag palette (its contrast holds in both themes); Other and a person whose kind isn't set stay plain. */
 const TYPE_COLOR: Record<ProviderType, string | null> = {
   clinician: "blue",
   practice: "violet",
   pharmacy: "jade",
   lab: "ochre",
   other: null,
+  aide: "sky",
+  relative: "orchid",
+  friend: "coral",
+  neighbor: "moss",
+  person: null,
 };
 
-/** A type's fill classes, or null for Other. */
+/** A type's fill classes, or null for a plain one. */
 export const providerTypeFill = (type: ProviderType) => tagColorClass(TYPE_COLOR[type]) ?? null;
 
 /**
  * A provider's one icon wherever providers are listed (B-2510): its type's
- * glyph in a circle of its type's color (`providerTypeFill`; Other plain),
+ * glyph in a circle of its type's color (`providerTypeFill`; Other and `person` plain),
  * faded when past, plain and faded when removed; with `primary` a small star
  * on its bottom right, named for screen readers (never on a past or removed one).
  * The circle is decorative: the name or the written type beside it says

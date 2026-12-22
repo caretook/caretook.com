@@ -27,6 +27,7 @@ const todo = (
   id,
   assigneeId: null,
   assigneeName: null,
+  contactId: null,
   dueOn,
   dueTime,
   doneAt: null,

@@ -22,11 +22,12 @@ import { audits, id, timestamps } from "../core/columns";
 import { parseRule } from "../../../domain/appointments/repeatRule";
 import { medicationSchema, scheduleTimeZSchema } from "../medications/medication";
 import { providerSchema } from "../providers/provider";
+import { ONE_ASSIGNEE_FIELDS } from "../../../domain/todos/todoRules";
 import { userSchema } from "../auth/user";
 
 // A care group's todos: a shared todo list ("Call the pharmacy", "Pick up
-// the walker"). A todo has at most one assignee (a member, a name typed in
-// for someone outside the group, or nobody), an optional due day with an
+// the walker"). A todo has at most one assignee (a member, a saved person
+// without an account, a name typed in, or nobody), an optional due day with an
 // optional wall-clock time in the recipient's zone, and a done state.
 //
 // Shaped for PowerSync like medication: `group_id` on the row, ids made on
@@ -50,8 +51,12 @@ export const todoSchema = pgTable(
     // Deleting the account unassigns it.
     assigneeId: uuid("assignee_id").references(() => userSchema.id, { onDelete: "set null" }),
     // Someone outside the group ("Aunt May"), or a member who left. Never
-    // together with `assignee_id`.
+    // together with `assignee_id` or `contact_id`.
     assigneeName: text("assignee_name"),
+    // A saved person of the group (a provider of a person type, checked by
+    // the service when set or changed) who has no account. One deleted since
+    // stays, and the todo counts as nobody's.
+    contactId: uuid("contact_id"),
     // The assignee took it themselves. Only the server sets it, and any other
     // change of assignee clears it. Read it only with `assignee_id`
     // (`isOwnTodoClaim`): deleting the account empties that column alone.
@@ -109,9 +114,16 @@ export const todoSchema = pgTable(
       columns: [t.groupId, t.medicationId],
       foreignColumns: [medicationSchema.groupId, medicationSchema.id],
     }),
+    // NO ACTION: providers are only soft-deleted.
+    foreignKey({
+      name: "todo_contact_fk",
+      columns: [t.groupId, t.contactId],
+      foreignColumns: [providerSchema.groupId, providerSchema.id],
+    }),
     index("todo_group_due_idx").on(t.groupId, t.dueOn),
     index("todo_group_assignee_idx").on(t.groupId, t.assigneeId),
-    check("todo_assignee_check", sql`${t.assigneeId} IS NULL OR ${t.assigneeName} IS NULL`),
+    index("todo_group_contact_idx").on(t.groupId, t.contactId),
+    check("todo_assignee_check", sql`num_nonnulls(${t.assigneeId}, ${t.assigneeName}, ${t.contactId}) <= 1`),
     check("todo_due_time_check", sql`${t.dueTime} IS NULL OR ${t.dueOn} IS NOT NULL`),
     check("todo_done_check", sql`(${t.doneAt} IS NULL) = (${t.doneBy} IS NULL)`),
     check(
@@ -144,7 +156,7 @@ export const TODO_LIMITS = { title: 200, assigneeName: 120 } as const;
 
 /** The field issue when a due time has no day. */
 export const TIME_NEEDS_DAY_ISSUE = { path: "dueTime", message: "Choose a day for this time" } as const;
-/** The field issue when a todo names both a member and a typed-in assignee. */
+/** The field issue when a todo names more than one assignee (a member, a saved person, a typed-in name). */
 export const ONE_ASSIGNEE_ISSUE = { path: "assigneeName", message: "Choose one assignee" } as const;
 /** The field issue when only one of the done fields is set. */
 export const DONE_TOGETHER_ISSUE = { path: "doneAt", message: "Done needs who and when" } as const;
@@ -170,6 +182,7 @@ export const BAD_TODO_LINK_ISSUES = {
   providerId: { path: "providerId", message: "Choose a provider in this care group" },
   medicationId: { path: "medicationId", message: "Choose a medication in this care group" },
   eventId: { path: "eventId", message: "Choose an event in this care group" },
+  contactId: { path: "contactId", message: "Choose a person in this care group" },
 } as const;
 
 /** Optional text: trimmed, and empty means none (null). */
@@ -223,6 +236,7 @@ const todoFields = {
   title: todoTitle,
   assigneeId: optionalId,
   assigneeName: optionalText(TODO_LIMITS.assigneeName),
+  contactId: optionalId,
   dueOn,
   dueTime,
   providerId: optionalId,
@@ -236,6 +250,7 @@ export const TODO_CONTENT_FIELDS = [
   "title",
   "assigneeId",
   "assigneeName",
+  "contactId",
   "dueOn",
   "dueTime",
   "providerId",
@@ -247,6 +262,7 @@ export type TodoContentField = (typeof TODO_CONTENT_FIELDS)[number];
 type CrossFields = {
   assigneeId?: string | null;
   assigneeName?: string | null;
+  contactId?: string | null;
   dueOn?: string | null;
   dueTime?: string | null;
   doneAt?: string | null;
@@ -261,7 +277,7 @@ const addIssue = (ctx: z.RefinementCtx, issue: { path: string; message: string }
 export const todoCrossFieldIssues = (value: CrossFields) => {
   const issues: { path: string; message: string }[] = [];
   if (value.dueTime && !value.dueOn) issues.push(TIME_NEEDS_DAY_ISSUE);
-  if (value.assigneeId && value.assigneeName) issues.push(ONE_ASSIGNEE_ISSUE);
+  if (ONE_ASSIGNEE_FIELDS.filter((field) => value[field]).length > 1) issues.push(ONE_ASSIGNEE_ISSUE);
   if (!!value.doneAt !== !!value.doneBy) issues.push(DONE_TOGETHER_ISSUE);
   if (value.repeatRule && !value.dueOn) issues.push(REPEAT_NEEDS_DAY_ISSUE);
   return issues;
@@ -348,6 +364,7 @@ export const todoUpdateZSchema = z.strictObject({
   title: z.string().optional(),
   assigneeId: z.uuid().nullish(),
   assigneeName: z.string().nullish(),
+  contactId: z.uuid().nullish(),
   dueOn: z.string().nullish(),
   dueTime: z.string().nullish(),
   providerId: z.uuid().nullish(),
@@ -363,6 +380,7 @@ export const todoContentOf = (todo: {
   title: string;
   assigneeId: string | null;
   assigneeName: string | null;
+  contactId: string | null;
   dueOn: string | null;
   dueTime: string | null;
   providerId: string | null;
@@ -374,6 +392,7 @@ export const todoContentOf = (todo: {
   title: todo.title,
   assigneeId: todo.assigneeId,
   assigneeName: todo.assigneeName,
+  contactId: todo.contactId,
   dueOn: todo.dueOn,
   dueTime: todo.dueTime,
   providerId: todo.providerId,

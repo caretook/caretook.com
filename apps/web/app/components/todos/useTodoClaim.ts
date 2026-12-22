@@ -3,7 +3,7 @@ import type { ActionResult } from "~/lib/core/api";
 import type { LocalTodo, TodoRow } from "~/lib/todos/todos.sync";
 import type { SyncDb } from "~/lib/sync";
 
-import { assigneeOf } from "@caretook/data/domain";
+import { isUnassigned } from "@caretook/data/domain";
 import { entryMembers as entryMembersText, todos as todoText } from "@caretook/data/i18n";
 import { useState } from "react";
 import { useClaimMoves } from "~/components/members/claim";
@@ -30,7 +30,7 @@ const FILL = "fill:";
  * row it made is gone.
  */
 export function useTodoClaim(
-  todo: Pick<LocalTodo, "id" | "title" | "assigneeId" | "assigneeName" | "doneAt">,
+  todo: Pick<LocalTodo, "id" | "title" | "assigneeId" | "assigneeName" | "contactId" | "contact" | "doneAt">,
   userId: string,
 ) {
   const t = useText(entryMembersText);
@@ -39,7 +39,7 @@ export function useTodoClaim(
   const [error, setError] = useState<string | null>(null);
   const { id, title } = todo;
   const isMine = todo.assigneeId === userId;
-  const isOpen = !todo.doneAt && assigneeOf(todo).type === "none";
+  const isOpen = !todo.doneAt && isUnassigned(todo, () => !!todo.contact);
   const { region, move } = useClaimMoves({
     // Giving back a done one changes nothing: a done todo shows it already.
     shows: (key, claimed) =>

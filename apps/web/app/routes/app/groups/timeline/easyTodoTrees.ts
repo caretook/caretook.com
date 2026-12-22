@@ -1,6 +1,5 @@
 import type { TodoTree, TodoTreeNode, TreeTodo } from "../../../../lib/todos/todoTreeView";
 
-import { showsTodo } from "../../../../lib/todos/todoList";
 import { todoTrees } from "../../../../lib/todos/todoTreeView";
 
 // Easy mode's "My todos" (`useEasyTodos`), pure so web:unit tests it.
@@ -8,8 +7,8 @@ import { todoTrees } from "../../../../lib/todos/todoTreeView";
 /** How many of my todos easy mode's card shows; "See all" opens the rest (the easy roles get them all). */
 export const EASY_TODOS_CAP = 5;
 
-/** One of mine: open and assigned to me (the Mine chip's rule, `showsTodo`). */
-const isMine = (todo: TreeTodo, userId: string) => !todo.doneAt && showsTodo("mine", todo, userId);
+/** One of mine: open and assigned to me (the Mine chip's rule). */
+const isMine = (todo: TreeTodo, userId: string) => !todo.doneAt && todo.assigneeId === userId;
 
 const mineIn = <T extends TreeTodo>(node: TodoTreeNode<T>, userId: string): number =>
   (!node.context && isMine(node.todo, userId) ? 1 : 0) +

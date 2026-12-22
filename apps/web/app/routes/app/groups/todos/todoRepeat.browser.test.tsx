@@ -71,6 +71,7 @@ const NEXT = nextOccurrence(
     title: "Put the bins out",
     assigneeId: TEST_USER.id,
     assigneeName: null,
+    contactId: null,
     claimed: false,
     dueOn: today,
     dueTime: null,

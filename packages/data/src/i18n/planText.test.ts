@@ -109,9 +109,13 @@ describe("a todo, in English and Spanish", () => {
       "Done by someone · today",
       "Hecha por alguien · hoy",
     ]);
-    expect(todos.assigneeLabel({ assigneeId: null, assigneeName: null }, (id) => id, SPANISH).label).toBe(
-      "Sin asignar",
-    );
+    expect(
+      todos.assigneeLabel(
+        { assigneeId: null, assigneeName: null, contactId: null, contact: null },
+        (id) => id,
+        SPANISH,
+      ).label,
+    ).toBe("Sin asignar");
     expect(both((w) => todos.linkLabel("Dr. Lee", true, w))).toEqual([
       "Dr. Lee (removed)",
       "Dr. Lee (se eliminó)",

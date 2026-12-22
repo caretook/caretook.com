@@ -15,7 +15,7 @@ import type { LocalQuery } from "../timeline/timeline.sync";
 import {
   BAD_CONDITION_PROVIDER_MESSAGE,
   canTreatConditions,
-  LAB_PROVIDER_MESSAGE,
+  CANT_TREAT_MESSAGE,
   PROVIDER_GONE_MESSAGE,
   CONDITION_STATUSES,
   conditionAddedTime,
@@ -332,7 +332,7 @@ const checkChosen = (
     const p = known.get(id);
     if (!p || p.groupId !== groupId) return providerRefusal(path, BAD_CONDITION_PROVIDER_MESSAGE);
     if (p.deletedAt) return providerRefusal(path, PROVIDER_GONE_MESSAGE);
-    if (p.type && !canTreatConditions(p.type)) return providerRefusal(path, LAB_PROVIDER_MESSAGE);
+    if (p.type && !canTreatConditions(p.type)) return providerRefusal(path, CANT_TREAT_MESSAGE);
   }
   return null;
 };

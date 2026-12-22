@@ -12,6 +12,7 @@ const t = (id: string, title: string, extra: Partial<PickerTodo> = {}): PickerTo
   title,
   assigneeId: null,
   assigneeName: null,
+  contactId: null,
   dueOn: null,
   dueTime: null,
   doneAt: null,

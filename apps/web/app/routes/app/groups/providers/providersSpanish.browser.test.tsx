@@ -1,3 +1,4 @@
+import { PROVIDER_TYPES } from "@caretook/data/schema";
 import { expect, test } from "vitest";
 import { userEvent } from "vitest/browser";
 import { renderWithDevice } from "../../../../../test/device";
@@ -71,7 +72,7 @@ test("the form's types are two columns on a phone, with no word cut off", async 
   await open(`${PROVIDERS_URL}/new`, 390);
   const form = await found(() => FORM());
   const boxes = [...form.querySelectorAll<HTMLElement>('label:has(input[name="type"])')];
-  expect(boxes).toHaveLength(5);
+  expect(boxes).toHaveLength(PROVIDER_TYPES.length);
   expect(new Set(boxes.map((b) => Math.round(b.getBoundingClientRect().left))).size).toBe(2);
   for (const box of boxes) expect(box.scrollWidth).toBeLessThanOrEqual(box.clientWidth);
 });

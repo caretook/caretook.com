@@ -18,38 +18,76 @@ import { careGroupSchema } from "../care-groups/careGroup";
 import { audits, enumCheck, id, timestamps } from "../core/columns";
 
 // A care group's directory of providers: clinicians, practices and
-// facilities, pharmacies, labs, and other contacts (an aide, a neighbor, the
-// insurer's nurse line). Each belongs to one group; nothing is shared across
+// facilities, pharmacies, labs, people who help (an aide, a relative, a friend,
+// a neighbor) and other contacts (the insurer's nurse line). Each belongs to one group; nothing is shared across
 // groups.
 //
 // Shaped for PowerSync like timeline_entry: `group_id` on the row, ids made
 // on the device, and soft deletes (`deleted_at`) so a removal reaches every
 // device and entries linked to it can still show its name, greyed.
 
-export const PROVIDER_TYPES = ["clinician", "practice", "pharmacy", "lab", "other"] as const;
+/** `person` is someone saved by name alone: their kind isn't set yet. */
+export const PROVIDER_TYPES = [
+  "clinician",
+  "practice",
+  "pharmacy",
+  "lab",
+  "other",
+  "aide",
+  "relative",
+  "friend",
+  "neighbor",
+  "person",
+] as const;
 export type ProviderType = (typeof PROVIDER_TYPES)[number];
+
+/** The types that are places; every other one is a person. */
+export const PLACE_TYPES = ["practice", "pharmacy", "lab"] as const satisfies readonly ProviderType[];
+
+/** Whether a provider of this type is a person, who can be assigned things. An unknown type (a newer app's) isn't. */
+export const isPersonType = (type: string) =>
+  (PROVIDER_TYPES as readonly string[]).includes(type) && !(PLACE_TYPES as readonly string[]).includes(type);
 
 export const PROVIDER_STATUSES = ["current", "past"] as const;
 export type ProviderStatus = (typeof PROVIDER_STATUSES)[number];
 
+const BUSINESS_TYPES: readonly string[] = [
+  "clinician",
+  "practice",
+  "pharmacy",
+  "lab",
+] satisfies readonly ProviderType[];
+
 /**
  * Whether a provider's phones, address and website may reach a connected
  * assistant or fill an event's place: a clinician's, practice's, pharmacy's or
- * lab's are a business directory's, but an "other" contact (an aide, a neighbor) can
- * be a private person.
+ * lab's are a business directory's; anyone else (an aide, a neighbor, an
+ * "other" contact) can be a private person. A list, so a new type isn't let in.
  */
-export const sharesContactDetails = (type: ProviderType) => type !== "other";
+export const sharesContactDetails = (type: ProviderType) => BUSINESS_TYPES.includes(type);
 
 /** Types a clinician (or another contact) can say they work at. */
 export const PRACTICE_TYPES = ["practice", "pharmacy"] as const satisfies readonly ProviderType[];
 export const isPracticeType = (type: string): type is (typeof PRACTICE_TYPES)[number] =>
   (PRACTICE_TYPES as readonly string[]).includes(type);
 
-/** Whether a provider of this type may be set as diagnosing or managing a condition: a lab only runs tests. */
-export const canTreatConditions = (type: string) => type !== "lab";
+const TREATING_TYPES: readonly string[] = [
+  "clinician",
+  "practice",
+  "pharmacy",
+  "aide",
+  "other",
+] satisfies readonly ProviderType[];
+
+/**
+ * Whether a provider of this type may be set as diagnosing or managing a condition: a lab only runs
+ * tests, and a relative, a friend, a neighbor or someone whose kind isn't set doesn't treat.
+ */
+export const canTreatConditions = (type: string) => TREATING_TYPES.includes(type);
 
 /** Refusals of a condition's provider, the same on the device and the server. */
-export const LAB_PROVIDER_MESSAGE = "A lab can't diagnose or manage a condition";
+export const CANT_TREAT_MESSAGE =
+  "Labs, relatives, friends and neighbors can't diagnose or manage a condition";
 export const BAD_CONDITION_PROVIDER_MESSAGE = "Choose a provider in this care group";
 export const PROVIDER_GONE_MESSAGE = "That provider is gone. It may have been deleted.";
 

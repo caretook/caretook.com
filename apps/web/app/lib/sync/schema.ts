@@ -468,6 +468,8 @@ export const todos = sqliteTable(
     claimed: integer("claimed"),
     // A step's place among its siblings; null keeps the date order.
     position: integer("position"),
+    // The saved person (a provider) it's assigned to, in place of a member or a name.
+    contactId: text("contact_id"),
   },
   (t) => [index("todo_group").on(t.groupId), index("todo_parent").on(t.parentId)],
 );
