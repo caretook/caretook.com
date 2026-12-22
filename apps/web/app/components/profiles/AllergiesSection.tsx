@@ -106,7 +106,7 @@ export function AllergiesSection({
         <div className="flex flex-wrap items-center justify-between gap-2" data-allergies-not-recorded="">
           <p className="text-muted text-sm">{meds("allergies.notRecorded")}</p>
           {canWrite && (
-            <Button size="sm" onClick={() => setNoKnown(true)} data-record-no-known="">
+            <Button variant="outlined" size="sm" onClick={() => setNoKnown(true)} data-record-no-known="">
               {meds("allergies.none")}
             </Button>
           )}

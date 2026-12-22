@@ -1,5 +1,6 @@
 import type { LocalCarePeriod } from "~/lib/care-periods/carePeriods.sync";
 
+import { Fact, Facts } from "~/components/facts";
 import { Section } from "~/components/ui";
 import { useLanguage, useText } from "~/lib/i18n/useText";
 import { carePeriods } from "@caretook/data/i18n";
@@ -27,22 +28,25 @@ export function PeriodDates({
   const language = useLanguage();
   return (
     <Section title={t("page.dates")} id="dates">
-      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm" data-period-details>
-        <dt className="text-muted">{t("page.started")}</dt>
-        <dd data-period-start>{startText(span.startsAt, span.period.dateOnly, timeZone, now, language)}</dd>
-        <dt className="text-muted">{t("page.until")}</dt>
-        <dd data-period-end>
-          {span.endsAt
-            ? startText(span.endsAt, !!next?.period.dateOnly, timeZone, now, language)
-            : `${t("now")} · ${dayText(periodDay(span.startsAt, now, timeZone), language)}`}
-        </dd>
+      <Facts data-period-details="">
+        <Fact label={t("page.started")}>
+          <span data-period-start="">
+            {startText(span.startsAt, span.period.dateOnly, timeZone, now, language)}
+          </span>
+        </Fact>
+        <Fact label={t("page.until")}>
+          <span data-period-end="">
+            {span.endsAt
+              ? startText(span.endsAt, !!next?.period.dateOnly, timeZone, now, language)
+              : `${t("now")} · ${dayText(periodDay(span.startsAt, now, timeZone), language)}`}
+          </span>
+        </Fact>
         {span.endsAt && (
-          <>
-            <dt className="text-muted">{t("page.length")}</dt>
-            <dd data-period-length>{lengthText(periodLengthDays(span, now, timeZone), language)}</dd>
-          </>
+          <Fact label={t("page.length")}>
+            <span data-period-length="">{lengthText(periodLengthDays(span, now, timeZone), language)}</span>
+          </Fact>
         )}
-      </dl>
+      </Facts>
     </Section>
   );
 }

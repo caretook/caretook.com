@@ -114,6 +114,33 @@ const follow = async (device: Awaited<ReturnType<typeof openProfile>>, item: str
   return items;
 };
 
+describe("the birth line", () => {
+  test.each([
+    ["shares a line where it fits, a dot between", 420, false],
+    ["puts the age on a line of its own where it doesn't, with no dot", 320, true],
+  ])("%s", async (_, width, wraps) => {
+    await openProfile();
+    await expect.poll(h1).toBe("Grandma June");
+    const line = await found(() => document.querySelector<HTMLElement>("main [data-birthday]"));
+    // Its room beside the header's buttons, without them deciding it.
+    line.style.width = `${width - 200}px`;
+    const start = line.getBoundingClientRect().left;
+    const [born, age] = [...line.querySelectorAll("[data-birth-piece]")].map((el) =>
+      el.getBoundingClientRect(),
+    );
+    // The first piece's dot is under the clip: its words start where the line does.
+    expect(born?.left).toBeCloseTo(start, 0);
+    if (wraps) {
+      expect(age?.top).toBeGreaterThanOrEqual((born?.bottom ?? 0) - 1);
+      expect(age?.left).toBeCloseTo(start, 0);
+    } else {
+      expect(age?.top).toBeCloseTo(born?.top ?? 0, 0);
+      expect((age?.left ?? 0) - (born?.right ?? 0)).toBeGreaterThan(8);
+    }
+    expect(getComputedStyle(line).overflowX).toBe("hidden");
+  });
+});
+
 describe("the page by role", () => {
   test("an owner: the name, full name, birthday and age, Basics, the note, the writers' cards, Print and Edit; Contact calls, texts, emails and maps, and Insurance shows each plan by rank with a call", async () => {
     await openProfile();
@@ -121,7 +148,7 @@ describe("the page by role", () => {
     await expect.element(getByCss("main [data-full-name]")).toHaveTextContent(JUNE.name);
     await expect
       .element(getByCss("main [data-birthday]"))
-      .toHaveTextContent(`Born June 2, 1940 · ${juneAge()}`);
+      .toHaveTextContent(`Born June 2, 1940 ${juneAge()}`);
     expect(basicsLines()).toMatchObject({
       codeStatus: "DNR",
       primaryLanguage: "English",

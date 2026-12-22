@@ -11,7 +11,7 @@ import { textOf } from "~/lib/i18n/text";
 import { loadDueDoses, useDueDoses } from "~/lib/medications/dueDoses.sync";
 import { onlyMedicationSheetChanged } from "~/lib/medications/medicationSheets";
 import { logDose } from "~/lib/medications/medications.sync";
-import { todayDoseFromForm } from "../todayDose";
+import { todayDoseFromForm } from "~/lib/medications/todayDose";
 import { TodaySection } from "../TodaySection";
 
 // Shared by web + native. The Medications page's Schedule tab (where the

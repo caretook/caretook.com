@@ -64,7 +64,7 @@ export function AsNeededFields({
           )}
         </Field>
       </div>
-      <p id={helpId} className={`${FIELD_HELP} text-xs`}>
+      <p id={helpId} className={FIELD_HELP}>
         {t("schedule.limitsHelp")}
       </p>
     </div>

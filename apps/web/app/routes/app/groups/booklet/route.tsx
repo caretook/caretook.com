@@ -109,7 +109,12 @@ export default function Booklet({ loaderData, params }: Route.ComponentProps) {
         <h1 className={TITLE_PAGE}>{t("setup.title")}</h1>
         <fieldset className="space-y-3" data-booklet-checklist="">
           <legend className={`${TITLE_SECTION} mb-2`}>{t("setup.pagesToPrint")}</legend>
-          <Button size="sm" onClick={() => ask(anyTicked ? [] : ids)} data-booklet-pick-all="">
+          <Button
+            variant="outlined"
+            size="sm"
+            onClick={() => ask(anyTicked ? [] : ids)}
+            data-booklet-pick-all=""
+          >
             {anyTicked ? t("setup.unselectAll") : t("setup.selectAll")}
           </Button>
           {selection.map(({ page, selected }) => (

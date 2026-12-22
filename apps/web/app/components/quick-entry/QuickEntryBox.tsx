@@ -191,7 +191,8 @@ function QuickEntryForm({
           kind="textarea"
           labelHidden={size === "md"}
           help={plainHelp ?? (size === "lg" ? dictation : undefined)}
-          className={size === "lg" ? "[&>label]:text-xl [&>label]:font-semibold [&>p]:text-base" : ""}
+          // Its help is larger than a form's, for easy readers.
+          className={`[&>p]:text-base ${size === "lg" ? "[&>label]:text-xl [&>label]:font-semibold" : ""}`}
         >
           {(control) => (
             <div className="flex items-center gap-2">

@@ -90,6 +90,7 @@ export function CreateLinkButton({
   return (
     <div data-link-controls="" className="space-y-2">
       <Button
+        variant="outlined"
         size="sm"
         icon={Link2}
         disabled={!online || !options.linkInvites}

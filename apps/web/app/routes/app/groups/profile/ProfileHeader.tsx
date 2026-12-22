@@ -2,6 +2,7 @@ import type { RecipientProfile } from "~/lib/profiles/profile.sync";
 
 import { common, profile as profileText, profilePages } from "@caretook/data/i18n";
 import { Pencil } from "lucide-react";
+import { Fragment } from "react";
 import { PagePrint } from "~/components/print/controls";
 import { Button, DetailHeader, UserAvatar } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
@@ -40,11 +41,7 @@ export function ProfileHeader({ profile }: { profile: RecipientProfile }) {
         (fullName || born || age) && (
           <>
             {fullName && <p data-full-name="">{fullName}</p>}
-            {(born || age) && (
-              <p className="text-base-content" data-birthday="">
-                {[born && t("header.born", { date: born }), age].filter(Boolean).join(" · ")}
-              </p>
-            )}
+            {(born || age) && <BirthLine born={born && t("header.born", { date: born })} age={age} />}
           </>
         )
       }
@@ -55,6 +52,31 @@ export function ProfileHeader({ profile }: { profile: RecipientProfile }) {
         </div>
       }
     />
+  );
+}
+
+/**
+ * The birthday and age on one line with a dot between, or, when they don't
+ * fit, the age on a line of its own with no dot. Each piece is led by its dot,
+ * and the row is pulled left by a dot's width under the clip, so the dot of
+ * whichever piece starts a line never shows.
+ */
+function BirthLine({ born, age }: { born: string | null; age: string | null }) {
+  return (
+    <div className="text-base-content overflow-hidden" data-birthday="">
+      <p className="-ms-4 flex flex-wrap">
+        {[born, age].filter(Boolean).map((piece, i) => (
+          <Fragment key={piece}>
+            {i > 0 && " "}
+            <span className="flex max-w-full before:w-4 before:shrink-0 before:text-center before:content-['·']">
+              <span className="min-w-0" data-birth-piece="">
+                {piece}
+              </span>
+            </span>
+          </Fragment>
+        ))}
+      </p>
+    </div>
   );
 }
 

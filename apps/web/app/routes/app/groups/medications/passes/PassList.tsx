@@ -8,7 +8,6 @@ import { CheckCheck, Clock, Ellipsis, Pencil, Trash2 } from "lucide-react";
 import { useFetcher } from "react-router";
 import { RecordLink } from "~/components/links";
 import {
-  ActionsColumn,
   MEDICATION_GLYPH,
   MedicationIcon,
   PASS_TONE,
@@ -42,8 +41,10 @@ export const PASSES_UNDO = "passes";
 /**
  * The passes as given (by each one's round, then name: `byRound`), each a card in the
  * medication card's style (`MedicationCard`): its name and time (an interval
- * pass's timing), today's state (`today`, by pass id: its current round),
- * who logged it so far, and the current medications in it (links to their pages). The card itself
+ * pass's timing) with its controls at their right; under both, the row's
+ * width, the current medications in it (links to their pages); last, who
+ * logged it so far and, at the right, today's state (`today`, by pass id: its
+ * current round). The card itself
  * opens nothing. Writers get, as on Schedule's `PassCard`, **Given all**
  * while any medication in it is open today (every open one, given now;
  * then Undo here), and a ⋯ menu: Edit and Delete (at once, its medications
@@ -157,8 +158,8 @@ function PassRow({
         <MedicationIcon glyph={Clock} />
       </span>
       <div className="min-w-0 flex-1">
-        <p className="flex min-w-0 items-start justify-between gap-2">
-          <span className="min-w-0 font-medium wrap-break-word">
+        <div className="flex items-start gap-2">
+          <p className="min-w-0 flex-1 font-medium wrap-break-word">
             <span data-pass-name>{pass.name}</span>
             <span className="text-muted font-normal">
               {" · "}
@@ -170,48 +171,9 @@ function PassRow({
                 </time>
               )}
             </span>
-          </span>
-        </p>
-        {medications.length ? (
-          <ul className="text-sm" aria-label={t("passes.inPass", { pass: pass.name })} data-pass-medications>
-            {medications.map((m, i) => (
-              <li key={m.id} className="inline">
-                <RecordLink
-                  to={appUrls.medication(groupId, m.id)}
-                  state={linkState}
-                  icon={MEDICATION_GLYPH}
-                  accent={sectionAccent("medications", { easy: easyRole })?.accent}
-                  comma={i < medications.length - 1}
-                  data-pass-medication={m.id}
-                >
-                  {keepUnits(medicationTitle(m))}
-                </RecordLink>{" "}
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="text-muted text-sm" data-pass-medications-none>
-            {t("passes.noMedications")}
           </p>
-        )}
-        {logged && (
-          <p className="text-muted text-sm" data-pass-logged>
-            {logged}
-          </p>
-        )}
-        {today && <PassExtraDoseWarnings pass={today} timeZone={timeZone} className="mt-1" />}
-      </div>
-      <ActionsColumn
-        status={
-          today && (
-            <Badge tone={PASS_TONE[today.state]} className="shrink-0" data-pass-badge="">
-              {passStateText(today, words)}
-            </Badge>
-          )
-        }
-        actions={
-          canWrite && (
-            <>
+          {canWrite && (
+            <div className="flex shrink-0 items-center gap-1" data-card-actions="">
               {today && today.open.length > 0 && (
                 <Button
                   variant="primary"
@@ -235,10 +197,47 @@ function PassRow({
               >
                 <Ellipsis className="size-5" aria-hidden="true" />
               </Menu>
-            </>
-          )
-        }
-      />
+            </div>
+          )}
+        </div>
+        {medications.length ? (
+          <ul className="text-sm" aria-label={t("passes.inPass", { pass: pass.name })} data-pass-medications>
+            {medications.map((m, i) => (
+              <li key={m.id} className="inline">
+                <RecordLink
+                  to={appUrls.medication(groupId, m.id)}
+                  state={linkState}
+                  icon={MEDICATION_GLYPH}
+                  accent={sectionAccent("medications", { easy: easyRole })?.accent}
+                  comma={i < medications.length - 1}
+                  data-pass-medication={m.id}
+                >
+                  {keepUnits(medicationTitle(m))}
+                </RecordLink>{" "}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-muted text-sm" data-pass-medications-none>
+            {t("passes.noMedications")}
+          </p>
+        )}
+        {(logged || today) && (
+          <div className="flex items-end justify-between gap-2">
+            {logged && (
+              <p className="text-muted min-w-0 text-sm" data-pass-logged>
+                {logged}
+              </p>
+            )}
+            {today && (
+              <Badge tone={PASS_TONE[today.state]} className="ms-auto shrink-0" data-pass-badge="">
+                {passStateText(today, words)}
+              </Badge>
+            )}
+          </div>
+        )}
+        {today && <PassExtraDoseWarnings pass={today} timeZone={timeZone} className="mt-1" />}
+      </div>
       {error && (
         <Message tone="error" className="w-full pl-11">
           {error}

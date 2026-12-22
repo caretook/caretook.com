@@ -6,14 +6,22 @@ import type { Accent } from "./accents";
 import { Button } from "./Button";
 import { IconChip } from "./IconChip";
 
-/** The way to add the first one: a link, or a callback (opening a sheet). */
+type ActionLook = {
+  label: string;
+  /** Its accessible name, when the label needs more ("Add refill details" for "Add"). */
+  name?: string;
+  icon?: LucideIcon;
+};
+
+/** The way to add the first one: a link, or a callback (opening a sheet). `state` is the link's history state. */
 export type EmptyStateAction =
-  | { label: string; to: To; icon?: LucideIcon; onAction?: never }
-  | { label: string; onAction: () => void; icon?: LucideIcon; to?: never };
+  | (ActionLook & { to: To; state?: unknown; onAction?: never })
+  | (ActionLook & { onAction: () => void; to?: never; state?: never });
 
 /**
  * A list with nothing in it: one quiet line ("No one is waiting."), and an
- * action to add the first one where the viewer may. With `icon` (a section's
+ * action to add the first one where the viewer may, outlined so it keeps an
+ * edge on the tinted page. With `icon` (a section's
  * main list), a soft decorative circle in `accent` sits above the line.
  */
 export function EmptyState({
@@ -43,11 +51,24 @@ export function EmptyState({
       <p className="text-muted text-sm">{children}</p>
       {action &&
         (action.to !== undefined ? (
-          <Button to={action.to} size="sm" icon={action.icon}>
+          <Button
+            to={action.to}
+            state={action.state}
+            variant="outlined"
+            size="sm"
+            icon={action.icon}
+            aria-label={action.name}
+          >
             {action.label}
           </Button>
         ) : (
-          <Button size="sm" icon={action.icon} onClick={action.onAction}>
+          <Button
+            variant="outlined"
+            size="sm"
+            icon={action.icon}
+            aria-label={action.name}
+            onClick={action.onAction}
+          >
             {action.label}
           </Button>
         ))}

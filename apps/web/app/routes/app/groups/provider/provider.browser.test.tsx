@@ -165,7 +165,7 @@ describe("the page", () => {
       "the practice link",
     );
     const header = pageHeader();
-    expect(header.details).toMatch(/^Clinician · Internal medicine · Westside Family Medicine/);
+    expect(header.details).toMatch(/^Clinician · Internal medicine\s*Westside Family Medicine/);
     expect(header.practice).toBe(providerUrl(WESTSIDE.id));
     expect(contactLinks()).toEqual([
       ["call", "tel:5550102200,214"],
@@ -200,9 +200,6 @@ describe("the page", () => {
     const practice = document.querySelector<HTMLElement>("main header [data-practice]");
     expect(practice?.textContent).toBe(shellText.text.removedProvider);
     expect(practice?.classList.contains("text-faint")).toBe(true);
-    expect(
-      pageHeader().details?.startsWith(`Clinician · Internal medicine · ${shellText.text.removedProvider}`),
-    ).toBe(true);
   });
 
   test("the linked entries, newest first; a tap opens the entry", async () => {

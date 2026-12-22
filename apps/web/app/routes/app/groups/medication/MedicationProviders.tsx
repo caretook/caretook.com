@@ -1,13 +1,16 @@
 import type { GroupTagRow } from "~/lib/tags/tags.sync";
 import type { ProviderRow } from "~/lib/providers/providers.sync";
 
+import { Plus } from "lucide-react";
 import { useMemo } from "react";
 import { medicationPrint } from "@caretook/data/i18n";
 import { ContactActions, ProviderCard } from "~/components/providers";
 import { useGroupRecordTags } from "~/components/tags";
 import { EmptyState, List, Section } from "~/components/ui";
+import { appUrls } from "~/lib/app-shell/appUrls";
 import { useText } from "~/lib/i18n/useText";
 import { quickActions } from "~/lib/providers/contactActions";
+import { medicationSheetStateAt } from "~/lib/medications/medicationSheets";
 import { useLiveQuery } from "~/lib/sync";
 import { providerQuery, toProvider } from "~/lib/providers/providers.sync";
 
@@ -55,18 +58,25 @@ function ProviderRowItem({
   );
 }
 
-/** The prescriber and the pharmacy, when they're set. */
+/**
+ * The prescriber and the pharmacy, when they're set. With neither, writers
+ * get Add, which opens the edit sheet at them and comes back here.
+ */
 export function MedicationProviders({
   groupId,
   prescriberId,
   pharmacyId,
   initialRows,
+  medicationId,
+  canWrite,
 }: {
   groupId: string;
   prescriberId: string | null;
   pharmacyId: string | null;
   /** The loader's provider rows (a stable array), for the first render. */
   initialRows: ProviderRow[];
+  medicationId: string;
+  canWrite: boolean;
 }) {
   // Stable per provider: the loader's row when it has this provider, else a constant.
   const [prescriberRows, pharmacyRows] = useMemo(
@@ -83,7 +93,21 @@ export function MedicationProviders({
   return (
     <Section title={t("page.providers.title")} id="providers">
       {!prescriberId && !pharmacyId ? (
-        <EmptyState>{t("page.providers.none")}</EmptyState>
+        <EmptyState
+          action={
+            canWrite
+              ? {
+                  label: t("page.add"),
+                  name: t("page.providers.add"),
+                  icon: Plus,
+                  to: appUrls.editMedication(groupId, medicationId, "list"),
+                  state: medicationSheetStateAt("providers"),
+                }
+              : undefined
+          }
+        >
+          {t("page.providers.none")}
+        </EmptyState>
       ) : (
         <List>
           {prescriberId && (

@@ -412,6 +412,10 @@ describe("on a provider's page", () => {
     await waitUntil(() => editorLines()[0]?.startsWith(VISIT_PREP_HEADING), "the section");
     // Its Back returns to the provider (B-936).
     await userEvent.click(backLink("Provider"));
+    // The Next line opens it too, with the same way back.
+    await userEvent.click(getByCss("a[data-next-visit]"));
+    await expect.poll(() => device.location()).toBe(entryPath(APPT.id));
+    await userEvent.click(backLink("Provider"));
     await expect.poll(() => device.location()).toBe(`/app/groups/${GROUP}/providers/${LARK.id}`);
   });
 

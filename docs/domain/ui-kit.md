@@ -12,16 +12,16 @@ Rules, tests: [components](components.md).
 - `ui/tooltip`, `ui/date`, `ui/combobox`, `ui/typed`: own entries. `DateTimeField`: a zone if not the device's; `InlineCalendars`: one open. **A form's day is `ui/date`'s `DayField`** (`min`; Clear unless `required`). With either, submit asks `ui`'s `unfinishedDay(form)` first (a blank keeps the old). In a `ConfirmDialog`: `InlineCalendars`.
 - **`ui/plain`**, the light entry (no React Aria): sign-in, account, `/connect`, marketing; never `ui`.
 - **Append-only:** the indexes, `styles.ts`, the gallery registry.
-- **The gallery** `/dev/ui` (web): the kit's `Gallery`, then `APP_GALLERY`; a section per repeated pattern.
+- **The gallery**: `/dev/ui` (web).
 
 ## Which to use
 
-- **Every labelled form control is a `Field`** (`kind` owns the control's classes; only `ChoiceGroup` callers style one); checkboxes and switches are `CheckField` and `ToggleField`; a card a `Card`, a list box a `List` of `ListRow`s; one of a few a `ChoiceGroup` (radios; `layout`, `size="lg"`: easy mode; `value` nullable); **every button a `Button`** (icon only: `icon` and `label`; `IconButton`: ghost `sm`); a form's end a `FormFooter`, add-a-row `AddRow`; a sheet's row below Save `FormRow`; a back link a `BackLink`; expanders `Chevron`, `Collapse`. Not a `Button`: links, expand toggles, `Menu` parts, tabs, chips, form controls, avatars.
+- **Every labelled form control is a `Field`** (`kind` owns the control's classes; only `ChoiceGroup` callers style one); checkboxes and switches are `CheckField` and `ToggleField`; a card a `Card`, a list box a `List` of `ListRow`s; one of a few a `ChoiceGroup` (radios; `layout`, `size="lg"`: easy mode; `value` nullable); **every button a `Button`** (icon only: `icon` and `label`; `IconButton`: ghost `sm`); a form's end a `FormFooter`, add-a-row `AddRow`; a sheet's row below Save `FormRow`; a back link a `BackLink`; expanders `Chevron`, `Collapse`. Not a `Button`: links, toggles that expand, `Menu` parts, tabs, chips, fields.
 - **Messages:** an error or status line `Message`, a box `Notice`, a "No … yet." line `EmptyState`, a wait `Loading` (page: `PageLoading`), a `Badge`.
 
 ## Contracts
 
-- `Button`: `variant` (default `secondary`; `link`: `LINK` with the hit area), `size`, `shape`, `block` (`buttonClass.ts`, also under `TOOL_CIRCLE`, chips, the date field, `Menu`'s trigger); `icon` (square unless shaped); `pressed` (`outlined`: its off look), `expanded`, `controls`; `busy`+`busyLabel`; `type=button`; `aria-disabled` keeps focus, its handler ignores it; `to` a router link, `href` an `<a>`. Quiet fills: `OUTLINED`, `GHOST_FILL`, `GHOST_BG` (non-`btn`s). `hitArea`: 44px.
+- `Button`: `variant` (default `secondary`, the page's own fill: **on the page or a band, `outlined`**; `link`: `LINK` with the hit area), `size`, `shape`, `block` (`buttonClass.ts`, also under `TOOL_CIRCLE`, chips, the date field, `Menu`'s trigger); `icon` (square unless shaped); `pressed` (`outlined`: its off look), `expanded`, `controls`; `busy`+`busyLabel`; `type=button`; `aria-disabled` keeps focus, its handler ignores it; `to` a router link, `href` an `<a>`. Quiet fills: `OUTLINED`, `GHOST_FILL`, `GHOST_BG` (non-`btn`s). `hitArea`: 44px.
 - **Taps show at once:** `PRESS_BG`, `PRESS_OVER` (stretched links); reduced motion too. Code ahead: `PrefetchLink`, `PrefetchPage`, never React Router's.
 - `Menu`'s trigger: a `buttonClass` look (`className` outer only); `scrollable`: 320px; `MenuStub` till a press mounts it; one column, ≤ 100vw−1.5rem. Nav link: `navLinkClass`. Solid `danger`: a confirm, a delete-only form, overdue Given all.
 - `FormFooter` (forms only): Cancel (`{ label, to }` or `{ label, onCancel }`) then submit (`submitLabel`, `busy`, `busyLabel`, `submitDisabled`, `danger`, `size`); right or `align="start"`; `status` slot.
@@ -46,7 +46,7 @@ Rules, tests: [components](components.md).
 - `FormTabs` (`{ label, tabs: [{ id, label, panel, hasContent?, error?, icon?, count? }], defaultTab? }`): hidden panels stay mounted, Save outside; a tab shows filled or errored (`error`, an invalid field on it); `revealField(form, field?)` shows a field's tab (a fold opens on `REVEAL`) and focuses it (or the first `aria-invalid`).
 - `Message` (`{ tone, children }`): `error` `role="alert"`, else `status`; stays mounted empty.
 - `Notice` (`{ tone, icon?, action? }`): a soft alert (our `alert`, not daisyUI's), its icon (or `icon`) and role (`role` overrides; `"none"` in a live region); `action`: `to` or `onAction`. `ref`: `useLostFocus(gone)`.
-- `EmptyState`: an action; `icon`, `accent`.
+- `EmptyState`: an outlined action (`name`: its full name; `state`); `icon`, `accent`.
 - `toast({ message, action?, secondAction?, undo?, timeout?, nudge? })` → id, `dismissToast(id)`: newest 3 (1 small `nudge`, alone); actions run once; 10 s, Undo 20 s (`null` stays), hover holds. Phones: room at the end (`--toast-height`).
 - `Loading` (`{ label, lines? }`): a spinner; with `lines`, a `Skeleton`.
 - `PageLoading` (`{ message, back?, onRetry?, startup? }`): `LoadingMark` (the kit's, `brand/` gives the logo `mark`), slow at 10 s. `withParam(search, key, value)`: a list link's one changed choice.
@@ -56,7 +56,7 @@ Rules, tests: [components](components.md).
 ## Page, headings and tokens (`/app` only)
 
 - `Page` is a page's one `main` (`max-w-2xl`; `width="wide"` `max-w-4xl`). All `/app` pages but print, error, first sync.
-- **Section pages open with a `PageHeader`.**
+- **Section pages: a `PageHeader`.**
 - **Heading scale** (`ui/styles.ts`): `TITLE_PAGE`, `TITLE_DAY` (days, Todos' sections), `TITLE_SECTION` (sections, cards), `TITLE_SUB`.
 - **Tokens:** `text-muted`, `text-faint`; text on solid `primary` is white in dark. `LINK` (`link text-primary-ink`); text and icons take `text-<tone>-ink`, never `text-<tone>`. `ui/styles.ts`: `ICON_SM`/`ICON`/`ICON_LG`, `COUNT_BADGE`, `CHOICE_BUTTON`, `CHOICE_TILE`.
 

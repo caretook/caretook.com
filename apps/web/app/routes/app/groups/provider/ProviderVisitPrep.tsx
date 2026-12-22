@@ -4,10 +4,12 @@ import { providers } from "@caretook/data/i18n";
 import { ClipboardList } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router";
+import { RecordLink } from "~/components/links";
 import { Button, ConfirmDialog, Section } from "~/components/ui";
 import { useVisitPrep } from "~/components/visitPrep";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useLanguage, useText } from "~/lib/i18n/useText";
+import { KIND_META } from "~/lib/timeline/entryDisplay";
 import { useEntryOpenerState } from "~/lib/timeline/entryOrigin";
 import { useLiveQuery } from "~/lib/sync";
 import { useNow } from "~/lib/live-notes/editors.sync";
@@ -21,7 +23,8 @@ const TICK_MS = 60_000;
 /**
  * "Prepare for a visit" on a provider's page (writers): it opens the visit
  * prep sheet for their next appointment (the soonest upcoming, not cancelled
- * event linked to them), then that appointment's page. With none coming up,
+ * event linked to them), then that appointment's page. "Next: …" beside it
+ * opens that page itself. With none coming up,
  * it offers to add one, with the day picked first and the provider linked.
  * Either page's Back returns here (B-936).
  */
@@ -49,6 +52,7 @@ export function ProviderVisitPrep({
     <Section title={t("visits.title")} id="visits">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1" data-provider-visit-prep="">
         <Button
+          variant="outlined"
           size="sm"
           icon={ClipboardList}
           data-prepare-visit=""
@@ -57,12 +61,18 @@ export function ProviderVisitPrep({
           {t("visits.prepare")}
         </Button>
         {next && (
-          <span className="text-muted text-sm" data-next-visit>
+          <RecordLink
+            to={appUrls.entry(groupId, next.id)}
+            state={opener}
+            icon={KIND_META.event.Icon}
+            accent={KIND_META.event.accent}
+            data-next-visit=""
+          >
             {t("visits.next", {
               title: upcomingTitle({ kind: "event", title: next.title }, language),
               when: upcomingWhen(next, new Date(now), {}, language),
             })}
-          </span>
+          </RecordLink>
         )}
         {prep.sheet}
         <ConfirmDialog
