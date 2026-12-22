@@ -187,6 +187,11 @@ describe("the Upcoming block", () => {
     await waitUntil(() => give().length === 2, "both passes");
     const long = await found(() => give().find((b) => b.dataset.easyGive?.includes(LONG.id)));
     const short = await found(() => give().find((b) => b.dataset.easyGive?.includes(EVENING.id)));
+    // Drawn from the passes an earlier test left remembered, they start off and grey, then fade in.
+    await waitUntil(
+      () => [long, short].every((b) => !b.matches(":disabled") && !b.getAnimations().length),
+      "both on, their fade over",
+    );
     const linesOf = (button: HTMLElement) => {
       const range = document.createRange();
       range.selectNodeContents(button.lastChild!);
