@@ -140,7 +140,7 @@ const inSaveTime = async (run: (signal: AbortSignal) => Promise<unknown>) => {
 
 /** The token last saved by `keepPushToken`; null to save the next one whatever it is. */
 let saved: string | null = null;
-/** The sign-in it was saved under: the server's copy goes when that one ends. */
+/** The sign-in it was saved under, null when `keepPushToken` saved none (the press did): the server's copy goes when that ends. */
 let savedUnder: string | null = null;
 
 /**
@@ -167,6 +167,7 @@ export function keepPushToken(
 ): Unlisten {
   if (!isNativeApp()) return () => {};
   saved = null;
+  savedUnder = null;
   let removed = false;
   let handle: { remove(): Promise<void> } | undefined;
   const keep = (token: string) => {
@@ -211,7 +212,7 @@ export function keepPushToken(
     onResume(() => void check()),
     signedIn((userId) => {
       const mark = readPushMark();
-      if (mark?.state === "on" && mark.owner === userId && saved && savedUnder !== confirmedSessionId()) {
+      if (mark?.state === "on" && mark.owner === userId && savedUnder !== confirmedSessionId()) {
         saved = null;
         return void check();
       }

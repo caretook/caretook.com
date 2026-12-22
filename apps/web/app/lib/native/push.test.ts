@@ -220,6 +220,20 @@ describe("a phone with reminders on", () => {
     stop();
   });
 
+  it("saves it after a password change too when reminders were turned on since the app started", async () => {
+    rememberSessionId("s1");
+    const save = vi.fn().mockResolvedValue(true);
+    const stop = keepPushToken(save, signIns.follow);
+    signIns.tell("u1");
+    await settle();
+    // The press saves the device itself, then marks it.
+    markPush(true, "u1");
+    rememberSessionId("s2");
+    signIns.tell("u1");
+    await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
+    stop();
+  });
+
   it("lets turning off wait for a save already sent, and starts none after", async () => {
     markPush(true, "u1");
     let answer = () => {};
