@@ -1,10 +1,12 @@
 import { frame, profilePages } from "@caretook/data/i18n";
+import { heldLook } from "@caretook/ui/test";
 import { afterEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { clearRecentActions, recentActions } from "~/lib/app-shell/recentActions";
 import { refusal } from "../../../../../test/api";
 import { TEST_GROUP } from "../../../../../test/fixtures";
+import { found } from "../../../../../test/found";
 import { getByCss } from "../../../../../test/locators";
 import { DETAILS, errorOf, openProfile, PROFILE_URL, rowsFor } from "./profileWorld";
 
@@ -64,6 +66,14 @@ const open = (options: Parameters<typeof openProfile>[0] = {}) =>
 afterEach(() => clearRecentActions());
 
 describe("a plan's sheet", () => {
+  test("a plan's row looks pressed while held: its link's stretched part fills", async () => {
+    await open();
+    const link = await found(() => document.querySelector("main li[data-plan] a:has([data-plan-title])"));
+    link.scrollIntoView({ block: "center" });
+    const { rest, held } = await heldLook(link, link, "::before");
+    expect(held.backgroundColor).not.toBe(rest.backgroundColor);
+  });
+
   test("Add opens an empty plan; without a member ID it's refused there; made Primary it moves the old one, and Undo puts the list back, keeping a plan added elsewhere", async () => {
     const device = await open();
     await userEvent.click(page.getByRole("link", { name: "Add a plan" }));

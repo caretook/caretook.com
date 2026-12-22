@@ -2,7 +2,7 @@ import type { LocalCarePeriod } from "~/lib/care-periods/carePeriods.sync";
 
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Link } from "react-router";
-import { Section } from "~/components/ui";
+import { PRESS_BG, Section } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useLanguage, useText } from "~/lib/i18n/useText";
 import { carePeriods } from "@caretook/data/i18n";
@@ -32,7 +32,7 @@ function NeighbourLink({
     <Link
       to={appUrls.period(groupId, span.period.id)}
       aria-label={neighbourLabel(which, span, timeZone, now, language)}
-      className={`rounded-box border-base-300 hover:bg-base-200/50 flex min-w-0 flex-1 items-center gap-2 border px-3 py-2 ${which === "next" ? "flex-row-reverse text-right" : ""}`}
+      className={`rounded-box border-base-300 hover:bg-base-200/50 ${PRESS_BG} flex min-w-0 flex-1 items-center gap-2 border px-3 py-2 ${which === "next" ? "flex-row-reverse text-right" : ""}`}
       data-period-neighbour={which}
     >
       <Icon className="text-muted size-4 shrink-0" aria-hidden="true" />

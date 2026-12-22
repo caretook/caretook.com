@@ -20,3 +20,6 @@ packages/ui/src/buttonClass.ts           ui tap-speed
 packages/ui/src/tabLook.tsx              ui tap-speed
 packages/ui/src/Menu.tsx                 ui tap-speed
 packages/ui/src/prefetch.tsx             tap-speed
+packages/ui/src/styles.ts                ui tap-speed
+packages/ui/src/Button.tsx               ui tap-speed
+packages/ui/src/TabNav.tsx               ui tap-speed

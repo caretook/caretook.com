@@ -4,7 +4,7 @@ import type { SettingsItem } from "~/lib/app-shell/settingsNav";
 import { ChevronRight, ExternalLink } from "lucide-react";
 import { useEffect } from "react";
 import { Link, Outlet, useLocation, useNavigate, useNavigation } from "react-router";
-import { BackLink, Page, TITLE_PAGE } from "~/components/ui";
+import { BackLink, Page, PRESS_BG, TITLE_PAGE } from "~/components/ui";
 import { isSettingsList, SETTINGS_WIDE_QUERY, settingsCurrent } from "~/lib/app-shell/settingsNav";
 
 /** A row after the subpages that leaves the app: never a subpage, so never current. */
@@ -12,7 +12,7 @@ export type SettingsOutsideLink = Omit<SettingsItem, "path"> & {
   link: Pick<AnchorHTMLAttributes<HTMLAnchorElement>, "href" | "target" | "rel" | "onClick">;
 };
 
-const ROW = "flex items-center gap-3 px-4 py-3 md:rounded-field md:px-3 md:py-2";
+const ROW = `${PRESS_BG} flex items-center gap-3 px-4 py-3 md:rounded-field md:px-3 md:py-2`;
 
 /** A row's icon, label and phone-only description, then its `end` mark. */
 function RowContent({ item, end }: { item: Omit<SettingsItem, "path">; end: ReactNode }) {

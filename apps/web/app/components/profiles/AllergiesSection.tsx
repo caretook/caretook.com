@@ -4,7 +4,7 @@ import type { AllergyState } from "~/lib/medications/allergies";
 import { medications, setup } from "@caretook/data/i18n";
 import { ChevronRight, Plus, ShieldAlert } from "lucide-react";
 import { useFetcher } from "react-router";
-import { Button, ICON, List, Message, Section, PrefetchLink } from "~/components/ui";
+import { Button, ICON, List, Message, PRESS_BG, Section, PrefetchLink } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { RichText } from "~/lib/i18n/RichText";
 import { useText } from "~/lib/i18n/useText";
@@ -79,7 +79,7 @@ export function AllergiesSection({
                     to={appUrls.allergy(groupId, allergy.id)}
                     state={profileSheetState}
                     preventScrollReset
-                    className="motion-colors hover:bg-base-200 flex items-center gap-2 px-3 py-2 focus-visible:outline-2 focus-visible:-outline-offset-2"
+                    className={`motion-colors hover:bg-base-200 ${PRESS_BG} flex items-center gap-2 px-3 py-2 focus-visible:outline-2 focus-visible:-outline-offset-2`}
                   >
                     <AllergyLine text={allergyText(allergy, words)} severe={severe} />
                     <ChevronRight className={`text-faint ${ICON} shrink-0`} aria-hidden="true" />

@@ -84,10 +84,21 @@ describe("landingChunks", () => {
 
 /** Just enough of a document for `preloadModules`: a head that holds links. */
 function fakeDocument(existing: string[] = []) {
-  type Link = { rel: string; href: string; getAttribute: (name: string) => string };
+  type Link = {
+    rel: string;
+    href: string;
+    onerror?: () => void;
+    remove: () => void;
+    getAttribute: (name: string) => string;
+  };
   const links: Link[] = [];
   const createElement = () => {
-    const link: Link = { rel: "", href: "", getAttribute: () => link.href };
+    const link: Link = {
+      rel: "",
+      href: "",
+      remove: () => void links.splice(links.indexOf(link), 1),
+      getAttribute: () => link.href,
+    };
     return link;
   };
   const head = {
@@ -131,5 +142,26 @@ describe("prefetchPage", () => {
     const files = links.map((link) => link.href);
     expect(files).toContain("/assets/timeline.js");
     expect(new Set(files).size).toBe(files.length);
+  });
+
+  it("asks again for a file that didn't load, and for what was asked offline, with the next page", () => {
+    const { doc, links } = fakeDocument();
+    const navigator = { onLine: false };
+    vi.stubGlobal("window", { __reactRouterManifest: manifest });
+    vi.stubGlobal("document", doc);
+    vi.stubGlobal("navigator", navigator);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const linked = (file: string) => links.filter((link) => link.href === file).length;
+    prefetchPage("/app/settings");
+    navigator.onLine = true;
+    prefetchPage("/app/groups/g1/providers");
+    expect(linked("/assets/settings.js")).toBe(1);
+
+    links.find((link) => link.href === "/assets/providers.js")!.onerror!();
+    expect(linked("/assets/providers.js")).toBe(0);
+    expect(warn).toHaveBeenCalledOnce();
+    prefetchPage("/app/settings");
+    expect(linked("/assets/providers.js")).toBe(1);
+    warn.mockRestore();
   });
 });

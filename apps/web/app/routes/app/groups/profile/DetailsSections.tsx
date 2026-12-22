@@ -143,7 +143,7 @@ function PlanRow({ plan, to }: { plan: InsurancePlan; to: string | undefined }) 
             to={to}
             state={PROFILE_SHEET_STATE}
             preventScrollReset
-            className={`${titleLook} outline-none before:absolute before:inset-0 focus-visible:before:outline-2 focus-visible:before:-outline-offset-2`}
+            className={`${titleLook} outline-none before:absolute before:inset-0 active:before:bg-base-content/10 focus-visible:before:outline-2 focus-visible:before:-outline-offset-2`}
           >
             {title}
           </PrefetchLink>

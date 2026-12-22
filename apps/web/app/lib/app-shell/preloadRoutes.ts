@@ -86,8 +86,8 @@ export function landingChunks(manifest: RouteManifest, paths: string[]): string[
   return [...chunks];
 }
 
-/** Adds a modulepreload link for each chunk not already linked. Returns how many it added. */
-export function preloadModules(chunks: string[], doc: Document): number {
+/** Adds a modulepreload link for each chunk not already linked; `onMissed` hears of one that didn't load. Returns how many it added. */
+export function preloadModules(chunks: string[], doc: Document, onMissed?: () => void): number {
   const linked = new Set(
     [...doc.head.querySelectorAll<HTMLLinkElement>('link[rel="modulepreload"]')].map((link) =>
       link.getAttribute("href"),
@@ -100,7 +100,11 @@ export function preloadModules(chunks: string[], doc: Document): number {
     link.rel = "modulepreload";
     link.href = chunk;
     // A file that didn't come is no longer linked, so it can be asked for again.
-    link.onerror = () => link.remove();
+    link.onerror = () => {
+      console.warn(`Couldn't load ${chunk} ahead`);
+      link.remove();
+      onMissed?.();
+    };
     doc.head.append(link);
     linked.add(chunk);
     added += 1;
@@ -112,20 +116,29 @@ const manifestHere = () => (window as { __reactRouterManifest?: RouteManifest })
 
 /** The pages asked for already, ids left out: a page's files are the same for every record. */
 const asked = new Set<string>();
+/** The pages to ask for again: asked for offline, or with a file that didn't load. */
+const missed = new Set<string>();
 const ID = /[0-9a-f]{8}-[0-9a-f-]{27}/gi;
 
 /**
  * Load the code of the page at `path` ahead (the kit's `PrefetchLink`): one
- * link a file for the whole session, however many links lead to it. Offline
- * it asks for nothing, so a later one still can.
+ * link a file for the whole session, however many links lead to it. A page
+ * that was missed is asked for again with the next one, whichever that is:
+ * the tab bar's links stay up, so they never ask twice themselves.
  */
 export function prefetchPage(path: string): void {
-  const page = path.replace(ID, SOME_GROUP);
-  if (asked.has(page) || !navigator.onLine) return;
+  missed.add(path.replace(ID, SOME_GROUP));
   const manifest = manifestHere();
-  if (!manifest?.routes) return;
-  asked.add(page);
-  preloadModules(landingChunks(manifest, [page]), document);
+  if (!navigator.onLine || !manifest?.routes) return;
+  const pages = [...missed].filter((page) => !asked.has(page));
+  missed.clear();
+  for (const page of pages) {
+    asked.add(page);
+    preloadModules(landingChunks(manifest, [page]), document, () => {
+      asked.delete(page);
+      missed.add(page);
+    });
+  }
 }
 
 /**

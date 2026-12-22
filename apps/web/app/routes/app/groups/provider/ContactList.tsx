@@ -4,7 +4,7 @@ import type { LocalProvider } from "~/lib/providers/providers.sync";
 
 import { providers } from "@caretook/data/i18n";
 import { ACTION_ICONS, actionLinkProps } from "~/components/providers";
-import { List, Section } from "~/components/ui";
+import { List, PRESS_BG, Section } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { allActions, callAction, phoneLabelText } from "~/lib/providers/contactActions";
@@ -39,7 +39,7 @@ export function ContactList({ provider }: { provider: LocalProvider }) {
               <a
                 href={action.href}
                 data-action={action.kind}
-                className="hover:bg-base-200/50 flex items-center gap-3 px-3 py-2.5"
+                className={`hover:bg-base-200/50 ${PRESS_BG} flex items-center gap-3 px-3 py-2.5`}
                 {...actionLinkProps(action)}
               >
                 <Icon className="text-muted size-4 shrink-0" aria-hidden="true" />

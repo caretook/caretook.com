@@ -53,7 +53,13 @@ export function table(engine, rows, load) {
 export function overLimits(row) {
   const limits = LIMITS[row.name];
   if (!limits) return [`${row.name}: no limit in tap-limits.json`];
-  return Object.entries(limits)
-    .filter(([key, limit]) => !row[key] || row[key].median > limit)
-    .map(([key, limit]) => `${row.name}: ${key} ${row[key]?.median ?? "never"} ms, over ${limit}`);
+  return [
+    ...Object.entries(limits)
+      .filter(([key, limit]) => !row[key] || row[key].median > limit)
+      .map(([key, limit]) => `${row.name}: ${key} ${row[key]?.median ?? "never"} ms, over ${limit}`),
+    // The keyboard must come up by itself every time.
+    ...Object.entries(row.marks)
+      .filter(([, mark]) => mark.seen < mark.runs)
+      .map(([key, mark]) => `${row.name}: ${key} only ${mark.seen} of ${mark.runs} times`),
+  ];
 }

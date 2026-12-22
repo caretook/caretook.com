@@ -7,17 +7,18 @@ const devtools = () => cdp() as unknown as { send: (method: string, params: obje
 
 const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
 
-const lookOf = (el: Element) => {
-  const { backgroundColor, color, opacity } = getComputedStyle(el);
+const lookOf = (el: Element, part?: string) => {
+  const { backgroundColor, color, opacity } = getComputedStyle(el, part);
   return { backgroundColor, color, opacity };
 };
 
 /**
- * `el`'s look (or `shows`', what changes when it's pressed) with the pointer
+ * `el`'s look (or `shows`', what changes when it's pressed, or that one's `part`,
+ * such as `::before` of a link stretched over its row) with the pointer
  * resting on it, then held down on it. The pointer lets go elsewhere, so
  * nothing is clicked. Under reduced motion, so no colour is caught mid-fade.
  */
-export async function heldLook(el: Element, shows: Element = el) {
+export async function heldLook(el: Element, shows: Element = el, part?: string) {
   const send = (params: object) =>
     devtools().send("Input.dispatchMouseEvent", { button: "left", clickCount: 1, ...params });
   await devtools().send("Emulation.setEmulatedMedia", {
@@ -34,10 +35,10 @@ export async function heldLook(el: Element, shows: Element = el) {
   try {
     await send({ type: "mouseMoved", button: "none", ...point });
     await nextFrame();
-    const rest = lookOf(shows);
+    const rest = lookOf(shows, part);
     await send({ type: "mousePressed", ...point });
     await nextFrame();
-    const held = lookOf(shows);
+    const held = lookOf(shows, part);
     return { rest, held };
   } finally {
     await send({ type: "mouseMoved", x: 0, y: 0 });

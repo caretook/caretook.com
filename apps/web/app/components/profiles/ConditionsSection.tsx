@@ -5,7 +5,17 @@ import type { LocalCondition } from "~/lib/profiles/conditions.sync";
 import { profile, setup } from "@caretook/data/i18n";
 import { ChevronRight, Plus } from "lucide-react";
 import { useFetcher } from "react-router";
-import { Button, EmptyState, ICON, List, Message, Section, TITLE_SUB, PrefetchLink } from "~/components/ui";
+import {
+  Button,
+  EmptyState,
+  ICON,
+  List,
+  Message,
+  PRESS_BG,
+  Section,
+  TITLE_SUB,
+  PrefetchLink,
+} from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { RichText } from "~/lib/i18n/RichText";
 import { useText } from "~/lib/i18n/useText";
@@ -127,7 +137,7 @@ function ConditionList({
               to={appUrls.condition(groupId, condition.id)}
               state={profileSheetState}
               preventScrollReset
-              className="motion-colors hover:bg-base-200 flex items-center gap-2 px-3 py-2 focus-visible:outline-2 focus-visible:-outline-offset-2"
+              className={`motion-colors hover:bg-base-200 ${PRESS_BG} flex items-center gap-2 px-3 py-2 focus-visible:outline-2 focus-visible:-outline-offset-2`}
             >
               <span className="min-w-0 flex-1">
                 <span className="font-medium wrap-break-word" data-condition-name="">

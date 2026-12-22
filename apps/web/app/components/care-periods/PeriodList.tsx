@@ -2,7 +2,7 @@ import type { LocalCarePeriod } from "~/lib/care-periods/carePeriods.sync";
 import type { LocalProvider } from "~/lib/providers/providers.sync";
 
 import { Link } from "react-router";
-import { Badge, IconChip, LIST_BOX, STATUS_TONE } from "~/components/ui";
+import { Badge, IconChip, LIST_BOX, PRESS_BG, STATUS_TONE } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useLanguage, useText } from "~/lib/i18n/useText";
 import { carePeriods } from "@caretook/data/i18n";
@@ -56,7 +56,7 @@ export function PeriodList({
             <Link
               to={appUrls.period(groupId, period.id)}
               // The focus ring is inside the row: the box clips what sticks out.
-              className="hover:bg-base-200 flex items-start gap-3 px-3 py-3 focus-visible:outline-2 focus-visible:-outline-offset-2"
+              className={`hover:bg-base-200 ${PRESS_BG} flex items-start gap-3 px-3 py-3 focus-visible:outline-2 focus-visible:-outline-offset-2`}
             >
               <IconChip icon={meta.icon} />
               <span className="min-w-0 flex-1">

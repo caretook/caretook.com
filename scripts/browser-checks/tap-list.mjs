@@ -252,7 +252,6 @@ export const TAPS = [
       await timeline(p);
       window.__tapMenu(p.one('header [data-menu-trigger][aria-label*="care group"]'));
       await p.until(() => p.named(/^Grandpa Lou/, p.one("[role=menu]")), "the groups");
-      p.home = p.group;
     },
     target: (p) => p.named(/^Grandpa Lou/, p.one("[role=menu]")),
     done: (p) =>
