@@ -89,15 +89,13 @@ const vitals = () => document.querySelector('[data-today-row="vitals"]')?.textCo
 beforeEach(() => shortHold(SEARCH_DEBOUNCE_MS));
 
 describe("searching the timeline", () => {
-  test("typing in the field (one focus ring, round its box) narrows the list, carries q in the URL, is announced, and keeps narrowing; the Today card's appointment and vitals; the Filter sheet over it; Enter keeps it as a recent search", async () => {
+  test("typing in the field narrows the list, carries q in the URL, is announced, and keeps narrowing; the Today card's appointment and vitals; the Filter sheet over it; Enter keeps it as a recent search", async () => {
     const device = await open();
     await expect.poll(vitals).toMatch(/Latest vitals: /);
     await device.settle();
     const vitalsBefore = vitals();
 
     await userEvent.type(await found(field), "quince");
-    const { rings, oneRing } = boxedFocus(await found(field));
-    expect(rings).toEqual(oneRing);
     await expect.poll(() => texts().length).toBe(3);
     expect(texts().every((t) => t.includes("Quince"))).toBe(true);
     expect(params(device.location()).get("q")).toBe("quince");
@@ -153,6 +151,10 @@ describe("searching the timeline", () => {
     const outer = box.closest(".input")!.getBoundingClientRect();
     expect([outer.height, outer.top]).toEqual([f.height, f.top]);
     expect(getComputedStyle(box).fontSize).toBe(plainInputFontSize());
+    // Focused, it shows one ring, round the whole box.
+    box.focus();
+    const { rings, oneRing } = boxedFocus(box);
+    expect(rings).toEqual(oneRing);
   });
 
   test("a reload keeps the search with the kind filter, shown in the field; the result line counts the search's matches within the filter, follows a changed search, and says none match when nothing does; the empty state names it; emptying the field clears only the search", async () => {
