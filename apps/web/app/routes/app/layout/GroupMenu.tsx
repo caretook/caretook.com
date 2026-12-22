@@ -5,7 +5,7 @@ import type { MenuPeriod } from "./GroupMenuPeriod";
 import type { SetupMenu } from "./SetupMenuStep";
 import type { GroupRow } from "~/lib/care-groups/myGroups.sync";
 
-import { ChevronDown, MapPin, Plus, Printer, Settings, UserRound } from "lucide-react";
+import { ChevronDown, MapPin, Plus, Printer, Settings, UserRound, Users } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
 import { useLocation, useNavigate, useNavigation, useRouteLoaderData } from "react-router";
 import { frame } from "@caretook/data/i18n";
@@ -35,7 +35,8 @@ startChunk(loadPeriod);
  * The header's `group` region on `/app/groups/:groupId/*` and, for the
  * remembered group, the settings pages (`useFrameGroup`, whose live `rows` it
  * takes): the current group's display name as a menu listing every group on this device (live,
- * so it works offline), the current one checked. Choosing one opens its
+ * so it works offline), each with the people icon, so its name lines up with
+ * the actions' below, the current one checked. Choosing one opens its
  * timeline; "New care group" opens the New care group sheet (closing it
  * comes back); then, after a separator, "Finish setting up" (for the person
  * who sets the group up, while a setup step is left: it opens the first
@@ -131,6 +132,7 @@ export function GroupMenu({ groupId, rows }: { groupId: string; rows: GroupRow[]
             items: groups.map((group) => ({
               id: group.id,
               label: displayName(group),
+              icon: Users,
               description: group.recipient && group.name ? group.name : undefined,
             })),
             selection: { selected: groupId, onChange: (id) => void navigate(appUrls.timeline(id)) },
