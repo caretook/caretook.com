@@ -38,7 +38,7 @@ export function Swatch({
         className="peer sr-only"
       />
       <span
-        className={`ring-offset-base-100 peer-checked:ring-base-content peer-focus-visible:outline-primary flex size-11 items-center justify-center rounded-full ring-offset-2 peer-checked:ring-2 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-4 ${className}`}
+        className={`ring-offset-base-100 peer-checked:ring-base-content peer-focus-visible:outline-focus-ring flex size-11 items-center justify-center rounded-full ring-offset-2 peer-checked:ring-2 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-4 ${className}`}
       >
         {children}
       </span>
