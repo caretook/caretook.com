@@ -140,6 +140,7 @@ export function Sheet({
   guardChanges = false,
   placement = "full",
   inset,
+  className = "",
   children,
 }: {
   isOpen: boolean;
@@ -155,6 +156,8 @@ export function Sheet({
    * `narrow`, a centred card only: less padding at phone width.
    */
   inset?: "narrow" | "title";
+  /** Classes for the panel (the overlay is the kit's: `--sheet-scrim`). */
+  className?: string;
   children: ReactNode;
 }) {
   const [opener] = useState(findOpener);
@@ -262,9 +265,9 @@ export function Sheet({
           ref={panelRef}
           data-sheet="panel"
           data-closing={closing || undefined}
-          className={
+          className={`${
             center ? `${CENTER_PANEL} ${INSET[inset ?? "default"]}` : `${FULL_PANEL} ${fullInset.panel}`
-          }
+          } ${className}`.trim()}
           style={center && contentHeight !== null ? { height: contentHeight } : undefined}
         >
           {center ? (

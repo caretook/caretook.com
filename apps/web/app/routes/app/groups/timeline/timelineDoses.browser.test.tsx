@@ -1,7 +1,7 @@
 import type { DeviceRoute } from "../../../../../test/device";
 import type { Fixture } from "../../../../../test/fixtures";
 
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { renderWithDevice } from "../../../../../test/device";
 import { holdTags, storedTags } from "../../../../../test/heldTags";
@@ -98,8 +98,8 @@ const open = async (
   });
   if (empty) return device;
   await expect.poll(() => rows().length).toBeGreaterThan(0);
-  // A row says "Medication" for a moment, until the window's medications answer.
-  await expect.poll(() => texts().some((t) => t.startsWith("Medication:"))).toBe(false);
+  // A row's name is held for a moment, until the window's medications answer.
+  await expect.poll(() => document.querySelector("[data-name-awaited]")).toBeNull();
   return device;
 };
 
@@ -147,7 +147,7 @@ describe("on the timeline", () => {
     await userEvent.click(icon);
     await expect.poll(() => device.location()).toBe(`${TIMELINE_URL}?kind=dose`);
     expect(rowKinds()).toBe("Dose: ");
-    // A row can say "Medication" for a moment, until the window's medications answer.
+    // A row's name can be held for a moment, until the window's medications answer.
     await expect
       .poll(texts)
       .toEqual([
@@ -178,6 +178,40 @@ describe("on the timeline", () => {
           "Amoxicillin 500 mg: Completed",
         ]),
       );
+  });
+
+  test("on a first sync, a dose that arrives before its medication holds the name's place, then takes the name", async () => {
+    const device = await renderWithDevice({
+      route: ROUTES,
+      url: TIMELINE_URL,
+      role: "caretaker",
+      firstSyncDone: false,
+      fixtures: [fx.dose({ medicationId: LISINOPRIL.id, occurredAt: at(daysAgo(1, 8)) })],
+    });
+    await expect.poll(() => rows().length).toBe(1);
+    await device.settle();
+    expect(document.querySelector("[data-name-awaited]")).not.toBeNull();
+    await device.sync(LISINOPRIL);
+    await expect.poll(texts).toEqual([expect.stringMatching(/^Lisinopril 10 mg: Given/)]);
+    expect(document.querySelector("[data-name-awaited]")).toBeNull();
+  });
+
+  test("switching to doses from a view without them never calls one just Medication", async () => {
+    const device = await open({ query: "?kind=note", empty: true });
+    await device.settle();
+    const nameless: string[] = [];
+    const seen = new MutationObserver(() =>
+      document.querySelectorAll("[data-medication-entry]").forEach((el) => {
+        const text = plain(el) ?? "";
+        if (text.startsWith("Medication:") && !el.querySelector("[data-name-awaited]")) nameless.push(text);
+      }),
+    );
+    seen.observe(document.body, { childList: true, subtree: true, characterData: true });
+    onTestFinished(() => seen.disconnect());
+    await openFilters();
+    await userEvent.click(chip("Doses"));
+    await expect.poll(texts).toContain("Lisinopril 10 mg: Given 1 tablet");
+    expect(nameless).toEqual([]);
   });
 
   test("a narrow row never parts a number from its unit; a change opens nothing and its ⋯ is Manage tags, Copy link and Delete; Delete removes it and the medication stays", async () => {

@@ -25,6 +25,7 @@ export function IconChip({
   shape = "round",
   label,
   title,
+  className = "",
 }: {
   icon: LucideIcon;
   accent?: AccentOrNeutral;
@@ -33,6 +34,8 @@ export function IconChip({
   shape?: "round" | "rounded";
   label?: string;
   title?: string;
+  /** Classes for the outer element. */
+  className?: string;
 }) {
   const { box, icon } = BOX[size];
   const corners = shape === "round" ? "rounded-full" : "rounded-field";
@@ -42,7 +45,7 @@ export function IconChip({
       {...naming}
       data-icon-chip
       title={title}
-      className={`${box} ${corners} ${accentClass(accent, look)} inline-flex shrink-0 items-center justify-center`}
+      className={`${box} ${corners} ${accentClass(accent, look)} inline-flex shrink-0 items-center justify-center ${className}`.trim()}
     >
       <Icon className={icon} strokeWidth={2.25} aria-hidden="true" />
     </span>

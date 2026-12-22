@@ -3,7 +3,7 @@ import type { GroupRole } from "../../../../../test/fixtures";
 import type { CalendarChange, CalendarSettings } from "~/lib/calendars/calendarSettings";
 
 import { DETAILS_CONSENT_VERSION } from "@caretook/data/schema";
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { forgetCalendarSettings, withChange } from "~/lib/calendars/calendarSettings";
 import { connections } from "@caretook/data/i18n";
@@ -190,6 +190,22 @@ describe("the Reminders card's push switch", () => {
     await open({ api: server.api });
     await expect.element(onSwitch()).toBeChecked();
     expect(document.querySelector("main [data-reminders-push]")).toBeNull();
+  });
+
+  test("a browser with no web push says so once a dose ping is on, with no switch", async () => {
+    const { PushManager } = window;
+    Reflect.deleteProperty(window, "PushManager");
+    onTestFinished(() => void Object.assign(window, { PushManager }));
+    const { server, api } = pushServer(false);
+    await open({ api });
+    const note = page.getByCss("main [data-reminders-no-push]");
+    const due = page.getByRole("switch", { name: "When doses are due" });
+    await expect.element(due).not.toBeChecked();
+    await expect.poll(() => server.calls.of("push.device.setup")).toHaveLength(1);
+    await expect.element(note).not.toBeInTheDocument();
+    await userEvent.click(due);
+    await expect.element(note).toBeVisible();
+    await expect.element(pushSwitch()).not.toBeInTheDocument();
   });
 
   test("shows for a dose switch alone, without the emails' lead times, and hides with every reminder off", async () => {

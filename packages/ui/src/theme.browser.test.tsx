@@ -185,6 +185,32 @@ describe.each(THEMES)("in %s", (theme) => {
   });
 });
 
+test("an app's own focus ring colour replaces primary's, on a control and on a field's box", async () => {
+  setPrimary(PRIMARIES[0]!);
+  await renderInRouter(
+    <>
+      <button type="button">Focus</button>
+      <label className="input">
+        <input aria-label="Amount" />
+      </label>
+      <span data-token="--color-primary" style={{ background: "var(--color-primary)" }} />
+    </>,
+  );
+  const outline = (focus: string, drawn = focus) => {
+    el(focus).focus({ focusVisible: true } as FocusOptions);
+    return rgba(getComputedStyle(el(drawn)).outlineColor);
+  };
+  const both = () => [outline("button"), outline(".input > input", ".input")];
+  const primary = painted(document, "--color-primary");
+  expect(both()).toEqual([primary, primary]);
+  const sheet = document.createElement("style");
+  sheet.dataset.ownPrimary = "";
+  sheet.textContent = ":root, [data-theme] { --focus-ring: rgb(10, 120, 90); }";
+  document.head.append(sheet);
+  const own = rgba("rgb(10, 120, 90)");
+  expect(both()).toEqual([own, own]);
+});
+
 /** Restyle the page as a browser without `color-mix` reads it: its `@supports` blocks gone, nested ones too. */
 const dropColorMix = () => {
   const text = (rule: CSSRule): string => {

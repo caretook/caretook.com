@@ -21,7 +21,7 @@ const ROUTES: DeviceRoute[] = [
 const MEMBERS = `/app/groups/${TEST_GROUP.id}/settings/members`;
 
 const SAM = fx.user({ id: "3b6f0d2a-9c41-4e7a-b5d8-1f2e3a4b5c03", name: "Sam Okafor" });
-const sam = (v: { role: string; relationship?: string }) =>
+const sam = (v: { role: string; relationship?: string; contactEmail?: string }) =>
   fx.member({ id: "3b6f0d2a-9c41-4e7a-b5d8-1f2e3a4b5c13", userId: SAM.id, ...v });
 
 const NO_CONTACT = { phones: null, email: null, address: null };
@@ -30,7 +30,11 @@ const ROLE = "careGroup.changeRole";
 const WHO = { groupId: TEST_GROUP.id, userId: SAM.id };
 
 /** An owner on Members with Sam, a viewer; each saved change syncs back. `refuse`: the role's refusal, while it says so. `theirs`: contact details changed elsewhere, as a save answers them. */
-const open = async (refuse: () => boolean = () => false, more: Fixtures = [], theirs = {}) => {
+const open = async (
+  refuse: () => boolean = () => false,
+  more: Fixtures = [],
+  theirs: { email?: string } = {},
+) => {
   const calls = apiCalls();
   const now: { role: string; relationship?: string } = { role: "viewer" };
   const push: { sync?: (row: Fixture) => Promise<void> } = {};
@@ -47,7 +51,7 @@ const open = async (refuse: () => boolean = () => false, more: Fixtures = [], th
       "me.contactNotices": () => [],
       [DETAILS]: async (input) => {
         now.relationship = (input as { relationship: string }).relationship;
-        await push.sync?.(sam(now));
+        await push.sync?.(sam({ ...now, contactEmail: theirs.email }));
         return { userId: SAM.id, relationship: now.relationship, ...NO_CONTACT, ...theirs, share: null };
       },
       [ROLE]: async (input) => {

@@ -20,6 +20,9 @@
        --primary-ink: light-dark(…, …);            (primary as text)
      }
 
+   Its keyboard focus ring is that `--color-primary` too, unless it also sets
+   `--focus-ring` (a `light-dark()` pair, 3:1 on its page and cards).
+
    The ink is `--primary-ink`: setting `--color-primary-ink`, the name its
    utilities (`text-primary-ink`) are made from, does nothing. */
 @source "./";
@@ -236,6 +239,7 @@ fieldset:disabled :is(.input, .select, .textarea) {
 }
 @theme inline {
   --color-primary-ink: var(--primary-ink);
+  --color-focus-ring: var(--focus-ring, var(--color-primary));
   --color-error-ink: light-dark(
     color-mix(in oklab, var(--color-error) 70%, black),
     color-mix(in oklab, var(--color-error) 65%, white)
@@ -277,16 +281,17 @@ fieldset:disabled :is(.input, .select, .textarea) {
 /* React Aria marks state with data attributes; Tailwind v4 styles them as
    data-[focused]:…, data-[selected]:… without a plugin. */
 
-/* Keyboard focus is always visible (WCAG 2.4.7). */
+/* Keyboard focus is always visible (WCAG 2.4.7), in `--focus-ring` where an
+   app sets one, else `primary` (`outline-focus-ring` as a utility). */
 :where(button, a, input, textarea, select, [role="menuitem"], [role="spinbutton"]):focus-visible {
-  outline: 2px solid var(--color-primary);
+  outline: 2px solid var(--focus-ring, var(--color-primary));
   outline-offset: 2px;
 }
 /* A text input inside a field box (`.input` around it, with an icon or a
    unit): the box takes that one ring, in place of daisyUI's, and the input
    none. */
 .input:has(> input:focus-visible) {
-  outline: 2px solid var(--color-primary);
+  outline: 2px solid var(--focus-ring, var(--color-primary));
   outline-offset: 2px;
 }
 .input > input:focus-visible {

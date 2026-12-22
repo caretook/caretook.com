@@ -146,7 +146,7 @@ describe("an entry's Files band", () => {
     expect(band()).toBeNull();
   });
 
-  test("a writer's empty band is no toggle: None and a compact Add Image that adds a file, then a closed toggle", async () => {
+  test("a writer's empty band is no toggle: None and a compact Add image that adds a file, then a closed toggle", async () => {
     const device = await open([]);
     const add = await found(() => band()?.querySelector<HTMLButtonElement>("button[data-add-document]"));
     await found(() => document.querySelector(".ProseMirror"));

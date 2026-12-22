@@ -112,15 +112,16 @@ describe("a new event from Add > Event", () => {
   });
 
   // In progress, all-day today: plannerReturn.test.ts.
-  test("a time changed on the page before leaving decides it", async () => {
+  test("a time changed on the page before leaving decides it, for Back and for Delete", async () => {
     const device = await openPlanner({ role: "caretaker" });
     const id = (await addEvent(device, "Flu shot"))!;
     await moveTo(device, id, 2 * HOUR);
     expect(backLink()?.getAttribute("href")).toBe(PLANNER_URL);
     await shiftDay(-3);
     await expect.poll(() => backLink()?.getAttribute("href")).toBe(PAST_URL);
-    await goBack();
+    await deleteFromMenu();
     await expect.poll(() => device.location()).toBe(PAST_URL);
+    await expect.element(item(id)).not.toBeInTheDocument();
   });
 
   test("an unsaved draft goes back to the tab it came from, its filter kept", async () => {

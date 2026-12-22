@@ -33,6 +33,7 @@ export const connections = defineNamespace("connections", {
         note: "For every care group you have reminders on in. It says when, not what.",
         blocked: "Notifications are off for Caretook in this device's settings.",
         dismissed: "Notifications weren't allowed. Turn this on again and choose Allow.",
+        unsupported: "This browser can't get notifications. They come to the Caretook phone app.",
         failed: "This device couldn't turn notifications on. Try again later.",
         notSaved: "Couldn't change this. Check your connection and try again.",
       },

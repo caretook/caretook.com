@@ -71,25 +71,25 @@ export const medicationIdOf = (entry: {
 
 /**
  * The entry with its medication looked up (`lookup` by id; null when it isn't
- * on the device), and a change with the group's `passes` (deleted ones too),
+ * on the device, undefined while that isn't read yet), and a change with the group's `passes` (deleted ones too),
  * so a schedule edit reads by pass name. Any other entry comes back as it is.
  */
 export const withMedication = <
   Entry extends { kind: TimelineEntryKind; details: TimelineEntryDetails | null },
 >(
   entry: Entry,
-  lookup: (medicationId: string) => EntryMedication | undefined,
+  lookup: (medicationId: string) => EntryMedication | null | undefined,
   passes?: readonly SchedulePass[],
 ): Entry & WithMedication => {
   const id = medicationIdOf(entry);
   if (!id) return entry;
-  const medication = lookup(id) ?? null;
+  const medication = lookup(id);
   return entry.kind === "medicationChange" && passes
     ? { ...entry, medication, schedulePasses: passes }
     : { ...entry, medication };
 };
 
-/** The medication `withMedication` attached, if any. */
+/** The medication `withMedication` attached: null when it isn't on the device, undefined while it isn't read yet. */
 export const entryMedication = (entry: object): EntryMedication | null | undefined =>
   "medication" in entry ? (entry as WithMedication).medication : undefined;
 

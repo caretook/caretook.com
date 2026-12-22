@@ -42,3 +42,5 @@ apps/web/test/device.browser.test.tsx	a closed device is let go, so a file can o
 packages/ui/src/TabNav.browser.test.tsx	TabNav FormTabs's underline runs along the current tab's foot, and slides to the next	B-3313
 apps/web/app/components/quick-entry/quickEntryUsage.browser.test.tsx	Jot's usage events opening a card's editor tracks jot.editOpened with its kind, and the close it brings is no abandon	B-3323
 apps/web/app/routes/app/groups/entry/entryAround.browser.test.tsx	entry back to timeline the entry page's Back to the timeline it came from steps back to the filtered timeline instead of pushing a fresh one	B-3340
+apps/web/app/routes/app/groups/periods/periods.browser.test.tsx	the place fields an unpicked kind hides them, and another than Home shows them; a place refused after switching to Home opens them again, with its error	B-3360
+apps/web/app/routes/app/groups/timeline/useHistoryCutoff.browser.test.tsx	useHistoryCutoff moves on as the minute turns	B-3361
