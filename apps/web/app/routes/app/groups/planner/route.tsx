@@ -91,7 +91,7 @@ export default function Planner({ loaderData, params }: Route.ComponentProps) {
       : null;
 
   return (
-    <Page data-planner>
+    <Page width="frame" data-planner>
       {easyRole ? (
         <PageHeader title={t("title")} />
       ) : (

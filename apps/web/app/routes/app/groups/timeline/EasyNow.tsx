@@ -75,12 +75,10 @@ export function EasyNow({
   groupId,
   canWrite,
   next,
-  className = "",
 }: {
   groupId: string;
   canWrite: boolean;
   next?: ReactNode;
-  className?: string;
 }) {
   const t = useText(timelineToday);
   const words = useWords();
@@ -105,7 +103,7 @@ export function EasyNow({
   return (
     <section
       aria-label={t("now.heading")}
-      className={`space-y-3 ${shows ? EASY_BLOCK : ""} ${className}`}
+      className={`space-y-3 ${shows ? EASY_BLOCK : ""}`}
       data-easy-now=""
     >
       {shows && (

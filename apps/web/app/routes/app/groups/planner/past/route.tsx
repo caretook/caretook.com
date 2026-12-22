@@ -95,7 +95,7 @@ export default function PastEvents({ loaderData, params }: Route.ComponentProps)
   );
 
   return (
-    <Page data-past-events>
+    <Page width="frame" data-past-events>
       <PlannerHeader view="past" bar={bar} />
       <ShowOnlyContext.Provider value={pastShowOnly}>
         <UpcomingList
