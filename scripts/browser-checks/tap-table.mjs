@@ -34,6 +34,18 @@ export function summary(name, runs) {
 const cell = (s) =>
   s?.median !== undefined ? `${s.median} (${Math.round(s.min)}-${Math.round(s.max)})` : "none";
 
+/** How far past its median a run counts as a stall, ms: no busy moment, but something waited out (B-3261). */
+const STALL = 500;
+
+/** The rows one run of which stalled, as sentences: a median hides it. Printed, not failed: a busy machine can do it. */
+export const stalls = (rows) =>
+  rows
+    .filter(({ settled }) => settled && settled.max - settled.median > STALL)
+    .map(
+      ({ name, settled }) =>
+        `${name}: settled in ${Math.round(settled.max)} ms once, ${settled.median} as a rule`,
+    );
+
 /** The rows as a Markdown table: medians, with the range, in ms. */
 export function table(engine, rows, load) {
   const lines = rows.map((row) => {
@@ -48,6 +60,7 @@ export function table(engine, rows, load) {
     "| tap | response, from the press | settled, from the release | longest gap | also |",
     "|---|---|---|---|---|",
     ...lines,
+    ...stalls(rows).map((line) => `STALL ${line}`),
   ].join("\n");
 }
 
