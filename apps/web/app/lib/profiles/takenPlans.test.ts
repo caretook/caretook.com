@@ -47,7 +47,9 @@ const reload = async () => {
 };
 
 let storage: ReturnType<typeof memoryStorage>;
+const warned = vi.spyOn(console, "warn");
 beforeEach(() => {
+  warned.mockReset();
   storage = memoryStorage();
   vi.stubGlobal("sessionStorage", storage);
 });
@@ -101,5 +103,27 @@ describe("takenPlans", () => {
     expect(takenPlans("u-1", "g-1")).toEqual(taken);
     expect(() => forgetTakenPlans()).not.toThrow();
     expect(takenPlans("u-1", "g-1")).toBeUndefined();
+  });
+
+  it("says when storage fails, without the plans or whose they are", async () => {
+    const quoting = () => {
+      throw new Error(`can't store ${JSON.stringify(taken)}`);
+    };
+    const { takenPlans, keepTakenPlans, forgetTakenPlans } = await reload();
+    expect(takenPlans("u-1", "g-1")).toBeUndefined();
+    expect(warned).not.toHaveBeenCalled(); // nothing stored is no failure
+
+    storage.setItem("caretook:takenPlans:u-1:g-1", `{"sent":"${sent[0]!.insurer}`);
+    takenPlans("u-1", "g-1");
+    storage.setItem("caretook:takenPlans:u-1:g-1", JSON.stringify({ sent }));
+    takenPlans("u-1", "g-1");
+    expect(warned).toHaveBeenCalledTimes(2);
+
+    vi.stubGlobal("sessionStorage", { getItem: quoting, setItem: quoting, key: quoting, length: 1 });
+    takenPlans("u-1", "g-1");
+    keepTakenPlans("u-1", "g-1", taken);
+    forgetTakenPlans();
+    expect(warned).toHaveBeenCalledTimes(5);
+    expect(JSON.stringify(warned.mock.calls)).not.toMatch(/Northwind|XJ-000|u-1|g-1/);
   });
 });
