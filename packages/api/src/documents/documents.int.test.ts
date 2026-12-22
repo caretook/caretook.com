@@ -281,6 +281,54 @@ describe("a repeated begin", () => {
     await w.caretaker.documents.remove({ id: sent.id });
     expect(await codesOf(w.caretaker.documents.begin(sent))).toBe(exists);
   });
+
+  describe("once the hold has run out", () => {
+    /** Begun two hours ago: past the hold, so its bytes no longer count. */
+    const pastHold = async (id: string) => {
+      await getDb().$client.query(
+        "UPDATE recipient_document SET created_at = now() - interval '2 hours' WHERE id = $1",
+        [id],
+      );
+    };
+    const bytesOf = async (w: Awaited<ReturnType<typeof world>>) =>
+      (await w.owner.documents.usage({ groupId: w.groupId })).group.bytes;
+
+    it("holds the adder's own row anew, and the upload through its links confirms", async () => {
+      const w = await world();
+      const sent = input(w.groupId);
+      const first = await w.caretaker.documents.begin(sent);
+      await pastHold(sent.id);
+      expect(await bytesOf(w)).toBe(0);
+      const again = await w.caretaker.documents.begin(sent);
+      expect(again.document.id).toBe(sent.id);
+      expect(keyOf(again.fileUploadUrl)).toBe(keyOf(first.fileUploadUrl));
+      expect(await bytesOf(w)).toBe(340);
+      await writeLocal(storeDir(), keyOf(again.fileUploadUrl), new Uint8Array(300));
+      await writeLocal(storeDir(), keyOf(again.previewUploadUrl!), new Uint8Array(40));
+      expect(await w.caretaker.documents.confirm({ id: sent.id })).toMatchObject({ state: "ready" });
+    });
+
+    it("is exists with another field, by someone else, or once removed", async () => {
+      const w = await world();
+      const sent = input(w.groupId);
+      await w.caretaker.documents.begin(sent);
+      await pastHold(sent.id);
+      const exists = "CONFLICT:documentService:exists";
+      expect(await codesOf(w.caretaker.documents.begin({ ...sent, wrappedKey: "another-key" }))).toBe(exists);
+      expect(await codesOf(w.owner.documents.begin(sent))).toBe(exists);
+      await w.caretaker.documents.remove({ id: sent.id });
+      expect(await codesOf(w.caretaker.documents.begin(sent))).toBe(exists);
+    });
+
+    it("is refused as full when the group filled up meanwhile", async () => {
+      const w = await world();
+      const sent = { ...input(w.groupId), fileBytes: 3000 };
+      await w.caretaker.documents.begin(sent);
+      await pastHold(sent.id);
+      await (await add(w.owner, w.groupId, { bytes: 8000 })).confirm();
+      expect(await codesOf(w.caretaker.documents.begin(sent))).toBe("CONFLICT:documentService:groupFull");
+    });
+  });
 });
 
 describe("documents.links", () => {

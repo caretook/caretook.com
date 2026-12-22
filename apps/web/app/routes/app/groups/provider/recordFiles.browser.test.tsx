@@ -5,12 +5,15 @@ import type { SeededDocument } from "../profile/documentsWorld";
 
 import { encodeNoteDoc, NOTE_FRAGMENT, NOTE_PHOTO_NODE, noteText } from "@caretook/data/domain";
 import { profilePages } from "@caretook/data/i18n";
-import { describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import * as Y from "yjs";
 import { appUrls } from "~/lib/app-shell/appUrls";
+import { forgetDeviceFiles } from "~/lib/documents/deviceFiles";
+import { drainOutbox } from "~/lib/documents/uploadOutbox";
+import { getSync } from "~/lib/sync";
 import { renderWithDevice } from "../../../../../test/device";
-import { at, fx, newId, TEST_GROUP, todo } from "../../../../../test/fixtures";
+import { at, fx, newId, TEST_GROUP, TEST_USER, todo } from "../../../../../test/fixtures";
 import { found, waitUntil } from "../../../../../test/found";
 import * as medicationRoute from "../medication/route";
 import * as periodRoute from "../period/route";
@@ -143,6 +146,38 @@ describe.each(RECORDS)("a $subject's page", (record) => {
     await userEvent.click(await found(() => document.querySelector(`[data-note-photo-link="${id}"]`)));
     await found(sheet);
     expect(document.querySelector("[data-remove-document]")).toBeNull();
+  });
+});
+
+describe("with no connection", () => {
+  let online = false;
+  beforeEach(async () => {
+    online = false;
+    Object.defineProperty(navigator, "onLine", { configurable: true, get: () => online });
+    await forgetDeviceFiles();
+  });
+  afterEach(async () => {
+    delete (navigator as { onLine?: boolean }).onLine;
+    await forgetDeviceFiles();
+  });
+
+  test("a photo alone in a provider's notes shows at once, saves the notes, and uploads later", async () => {
+    const device = await open(pageUrl(ON_PROVIDER));
+    const input = await found(() => document.querySelector<HTMLInputElement>("input[data-photo-input]"));
+    picks(input, new File([await drawnJpeg(640, 400)], "door.jpg", { type: "image/jpeg" }));
+    await userEvent.click(await found(() => document.querySelector("[data-add-photo]")));
+    await waitUntil(() => drawn().length === 1, "the photo's preview in the notes");
+    const [id = ""] = drawn();
+    await expect
+      .poll(() => device.query("SELECT id FROM note_document WHERE provider_id = ?", [PROVIDER.id]))
+      .toHaveLength(1);
+
+    // The notes reach the server first, then the file.
+    await device.db.powersync.execute("DELETE FROM ps_crud");
+    online = true;
+    await drainOutbox(getSync(), TEST_USER.id);
+    await found(() => document.querySelector(`[data-note-photo-link="${id}"]`));
+    expect(device.store.documents).toMatchObject([{ id, noteOf: ON_PROVIDER.noteOf, state: "ready" }]);
   });
 });
 

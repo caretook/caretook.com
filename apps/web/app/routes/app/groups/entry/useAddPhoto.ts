@@ -11,14 +11,16 @@ const PHOTO_ACCEPT = DOCUMENT_ACCEPT.split(",")
   .filter((type) => type.startsWith("image/"))
   .join(",");
 
+const WAIT_OFFLINE = { whenOffline: "wait" } as const;
+
 /**
  * The note's add-photo: `onAddPhoto` opens the phone's picker for an image
  * and adds the chosen one as a file of the note's owner, giving its id to place in the
- * note; null when the picker is dismissed or the add is refused (a toast
+ * note (with no connection too: the file waits on the device under that id); null when the picker is dismissed or the add is refused (a toast
  * says why). `input` goes on a hidden file input the page renders.
  */
 export function useAddPhoto(owner: FileOwner) {
-  const addFile = useAddEntryFile(owner);
+  const addFile = useAddEntryFile(owner, WAIT_OFFLINE);
   const field = useRef<HTMLInputElement | null>(null);
   // The open pick's answer; a new pick dismisses one still open.
   const answer = useRef<((file: File | null) => void) | null>(null);

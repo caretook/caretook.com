@@ -241,6 +241,7 @@ const DOMAIN_EXPORTS = [
   "nextCalories",
   "nextPosition",
   "noteDocFromText",
+  "noteHasContent",
   "noteText",
   "notesSnippet",
   "offeredRoles",

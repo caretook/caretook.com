@@ -49,7 +49,7 @@ export const STORE_ORIGIN = "https://files.example.test";
 export const GROUP_KEY = new Uint8Array(32).fill(7);
 const LINK_SECONDS = 600;
 /** How long `begin` holds a pending row for its adder's repeat, as the server does. */
-const BEGIN_HOLD_MS = PENDING_HOLD_MINUTES * 60 * 1000;
+const HOLD_MS = PENDING_HOLD_MINUTES * 60 * 1000;
 
 export type StoredDocument = {
   id: string;
@@ -76,7 +76,7 @@ export type StoredDocument = {
   audience: FileAudience;
   /** The id its file and preview were sealed under, when not its own (`sealedIdOf`). */
   sealedAs: string | null;
-  /** When `begin` made it (ms); the adder's repeat `begin` gets fresh links for `BEGIN_HOLD_MS`. */
+  /** When `begin` made it (ms); past `PENDING_HOLD_MINUTES` its bytes no longer count. */
   begunAt?: number;
 };
 
@@ -210,10 +210,12 @@ export const documentHandlers = (store: DocumentStore, role: GroupRole, push: ()
     const found = find(input);
     return found && fileVisibleTo(found, role) ? found : undefined;
   };
-  /** The bytes of every document not removed, file and preview: what the limits count. */
+  /** Ready, or begun within the hold. */
+  const held = (d: StoredDocument) => d.state === "ready" || Date.now() - (d.begunAt ?? 0) < HOLD_MS;
+  /** The bytes of every document held and not removed, file and preview: what the limits count. */
   const liveBytes = () =>
     store.documents
-      .filter((d) => !d.deletedAt)
+      .filter((d) => !d.deletedAt && held(d))
       .reduce((sum, d) => sum + d.fileBytes + (d.previewBytes ?? 0), 0);
   const writers = () => (isWriterRole(role) ? null : refusal("documentService:notAllowed"));
   const apiDocument = (d: StoredDocument) => ({
@@ -285,14 +287,14 @@ export const documentHandlers = (store: DocumentStore, role: GroupRole, push: ()
       if (!audience) return refusal("documentService:audienceNotAllowed");
       if (v.fileBytes > MAX_SEALED_BYTES || (v.previewBytes ?? 0) > MAX_SEALED_BYTES)
         return refusal("documentService:tooLarge");
-      // A repeat of the adder's own pending row within the hold, every field the same, gets fresh links.
+      // A repeat of the adder's own pending row, every field the same, gets fresh links; past the hold, held anew.
+      const full = () => liveBytes() + v.fileBytes + (v.previewBytes ?? 0) > GROUP_STORAGE_LIMIT;
       const before = find(input);
       if (before) {
         const same =
           before.createdBy === TEST_USER.id &&
           before.state === "pending" &&
           !before.deletedAt &&
-          Date.now() - (before.begunAt ?? 0) < BEGIN_HOLD_MS &&
           before.kind === v.kind &&
           fileOwnerKey(ownerOf(before)) === fileOwnerKey(owner) &&
           before.name === v.name &&
@@ -302,6 +304,10 @@ export const documentHandlers = (store: DocumentStore, role: GroupRole, push: ()
           before.wrappedKey === v.wrappedKey &&
           (!v.audience || before.audience === v.audience);
         if (!same) return refusal("documentService:exists");
+        if (!held(before)) {
+          if (full()) return refusal("documentService:groupFull");
+          before.begunAt = Date.now();
+        }
         return {
           document: apiDocument(before),
           fileUploadUrl: `${STORE_ORIGIN}/${before.fileKey}`,
@@ -309,8 +315,7 @@ export const documentHandlers = (store: DocumentStore, role: GroupRole, push: ()
           uploadHeaders: {},
         };
       }
-      if (liveBytes() + v.fileBytes + (v.previewBytes ?? 0) > GROUP_STORAGE_LIMIT)
-        return refusal("documentService:groupFull");
+      if (full()) return refusal("documentService:groupFull");
       const stored: StoredDocument = {
         id: v.id,
         kind: v.kind,

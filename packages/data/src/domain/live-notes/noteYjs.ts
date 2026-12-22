@@ -219,6 +219,17 @@ export const noteText = (doc: Y.Doc) =>
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 
+const hasPhoto = (node: Y.XmlFragment | Y.XmlElement): boolean =>
+  node
+    .toArray()
+    .some(
+      (child) => child instanceof Y.XmlElement && (child.nodeName === NOTE_PHOTO_NODE || hasPhoto(child)),
+    );
+
+/** Whether the document holds anything worth saving: text, or a photo (which has no text). */
+export const noteHasContent = (doc: Y.Doc) =>
+  noteText(doc) !== "" || hasPhoto(doc.getXmlFragment(NOTE_FRAGMENT));
+
 /**
  * One line of a section put into a document from outside the editor: a
  * heading (level 2), a subheading (level 3), a bullet (runs of them make one

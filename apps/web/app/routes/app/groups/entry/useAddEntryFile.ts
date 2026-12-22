@@ -76,11 +76,7 @@ export async function addFileToEntry(
   return null;
 }
 
-/**
- * `addFileToEntry` for a screen: the Files band's Add (`whenOffline: "wait"`)
- * and the note's add-photo, which leaves it out, so a photo is placed in a
- * note online only.
- */
+/** `addFileToEntry` for a screen: the Files band's Add and the note's add-photo. */
 export function useAddEntryFile(owner: FileOwner, { whenOffline }: Pick<AddOptions, "whenOffline"> = {}) {
   const { id: groupId } = useGroup();
   return useCallback(

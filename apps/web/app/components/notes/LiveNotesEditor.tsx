@@ -19,7 +19,6 @@ import { useText } from "~/lib/i18n/useText";
 import { bindNoteDoc, createNoteDoc } from "~/lib/live-notes/notes.sync";
 import { useOtherGroupProviders } from "~/lib/providers/otherGroupProviders.sync";
 import { createProvider, importProviders } from "~/lib/providers/providers.sync";
-import { useOnline } from "~/lib/sync/useOnline";
 import { MentionTargets } from "./MentionChip";
 import { MentionPopup, mentionOptionId } from "./MentionPopup";
 import { BAR, BOX, ROUNDED, TEXT_ROOM } from "./noteFrame";
@@ -72,7 +71,7 @@ export type LiveNotesEditorHandle = {
  * id), shown as the file's preview when it is one of `owner`'s files on
  * this device (`owner` is the entry or record the notes are of), opening its sheet; else a
  * photo-icon line. With `onAddPhoto`, writers get an add-photo button
- * (disabled offline) that awaits it and places the returned file's photo at
+ * that awaits it and places the returned file's photo at
  * the cursor (nothing on null).
  *
  * `fullScreen` (the entry page) adds an "Open full screen" button, readers
@@ -421,12 +420,10 @@ function Toolbar({
 /**
  * Places a photo where the cursor is: awaits `onAddPhoto` (the page's picker
  * and upload), then inserts the photo with the file's id at the selection as
- * it is then (Yjs maps it through others' edits meanwhile). Adding needs a
- * connection, so offline it is disabled, as the profile's Add is.
+ * it is then (Yjs maps it through others' edits meanwhile).
  */
 function AddPhoto({ editor, onAddPhoto }: { editor: Editor; onAddPhoto: () => Promise<string | null> }) {
   const t = useText(entryWords);
-  const online = useOnline();
   const [busy, setBusy] = useState(false);
   const add = async () => {
     setBusy(true);
@@ -445,7 +442,7 @@ function AddPhoto({ editor, onAddPhoto }: { editor: Editor; onAddPhoto: () => Pr
       size="sm"
       // Not a toggle, but among them: the toggles' off look (outlined), so the bar reads as one set.
       variant="outlined"
-      disabled={!online || busy}
+      disabled={busy}
       onMouseDown={(e) => e.preventDefault()}
       onClick={() => void add()}
       data-add-photo=""

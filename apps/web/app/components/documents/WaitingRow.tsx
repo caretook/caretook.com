@@ -32,13 +32,16 @@ const reasonOf = (code: string, entry: WaitingEntry): Reason => {
 export const refusedWords = (code: string, entry: WaitingEntry) =>
   `documents.waiting.refused.${reasonOf(code, entry)}` as const;
 
-/** A waiting file's preview, opened from this device's copy, as a blob URL; null while it opens or when it has none. */
-function useWaitingPreview(id: string) {
-  const load = useCallback(() => openWaitingPreview(id), [id]);
+/**
+ * A waiting file's preview, opened from this device's copy, as a blob URL; null while it opens, when it
+ * has none, or with no `id`. It stays while `id` does, though the file has uploaded and gone from here.
+ */
+export function useWaitingPreview(id: string | null) {
+  const load = useCallback(async () => (id ? openWaitingPreview(id) : null), [id]);
   return useBlobUrl(load, `waiting document ${id}`).url;
 }
 
-// The refused files being tried again, by first id, each with the refusal it
+// The refused files being tried again, by id, each with the refusal it
 // had (a retry clears it as it starts): one map for every screen, so a second
 // tap anywhere asks nothing more while the first runs.
 type Trying = ReadonlyMap<string, string | undefined>;
@@ -56,8 +59,8 @@ const subscribeTrying = (reader: () => void) => {
 
 /** Try a refused waiting file again, for screens; see `useRetryWaiting`. */
 const retry = async (entry: WaitingEntry) => {
-  if (trying.has(entry.firstId)) return;
-  setTrying(new Map([...trying, [entry.firstId, entry.refused]]));
+  if (trying.has(entry.id)) return;
+  setTrying(new Map([...trying, [entry.id, entry.refused]]));
   const t = textOf(profilePages);
   try {
     if (await retryWaiting(getSync(), entry)) toast({ message: t("documents.waiting.saved") });
@@ -65,13 +68,12 @@ const retry = async (entry: WaitingEntry) => {
     console.error(`Couldn't retry waiting document ${entry.id}`, error);
     toast({ message: t("errors.wentWrong") });
   } finally {
-    setTrying(new Map([...trying].filter(([id]) => id !== entry.firstId)));
+    setTrying(new Map([...trying].filter(([id]) => id !== entry.id)));
   }
 };
 
 /**
- * Retry for refused waiting files: `trying`, the first ids (`WaitingEntry`'s
- * `firstId`) being tried now, each with the refusal it had, and `retry(entry)`, which asks nothing for one
+ * Retry for refused waiting files: `trying`, the ids being tried now, each with the refusal it had, and `retry(entry)`, which asks nothing for one
  * already being tried. A file that still waits after it (no connection) gets
  * the toast saying it will upload; a device store that fails, or a database
  * no longer the open one, is logged with the general toast.

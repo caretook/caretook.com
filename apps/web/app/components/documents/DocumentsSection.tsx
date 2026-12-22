@@ -152,7 +152,7 @@ export function DocumentList({
       {waiting
         .filter((entry) => !arrived.has(entry.id))
         .map((entry) => (
-          <WaitingRow key={entry.firstId} entry={entry} mayRetry={mayRetry} />
+          <WaitingRow key={entry.id} entry={entry} mayRetry={mayRetry} />
         ))}
     </List>
   );

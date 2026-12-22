@@ -9,7 +9,6 @@ import {
   keptIds,
   markRefused,
   openKept,
-  replaceWaiting,
   wait,
   waiting,
   type KeptFileIn,
@@ -105,27 +104,6 @@ describe("the device file store", () => {
     expect((await waiting(ROBIN)).map((entry) => [entry.id, entry.refused])).toEqual([
       [queued.id, "groupFull"],
     ]);
-  });
-
-  describe("replacing a waiting file", () => {
-    test("leaves the new entry and not the old", async () => {
-      const old = await waitingFile(ROBIN);
-      await wait(old);
-      const next = await waitingFile(ROBIN);
-      expect(await replaceWaiting(ROBIN, old.id, next)).toBe(true);
-      expect((await waiting(ROBIN)).map((entry) => entry.id)).toEqual([next.id]);
-      expect([...((await openKept(ROBIN, next.id))?.file ?? [])]).toEqual([...PDF]);
-    });
-
-    test("during a wipe it changes nothing and answers false", async () => {
-      const old = await waitingFile(ROBIN);
-      await wait(old);
-      const replacing = replaceWaiting(ROBIN, old.id, await waitingFile(ROBIN));
-      const forgetting = forgetDeviceFiles();
-      const [replaced] = await Promise.all([replacing, forgetting]);
-      expect(replaced).toBe(false);
-      expect(await waiting(ROBIN)).toEqual([]);
-    });
   });
 
   test("the keep list holds only document ids, and stays through a wipe", async () => {

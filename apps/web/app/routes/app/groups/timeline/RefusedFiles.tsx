@@ -28,20 +28,20 @@ export function RefusedFiles({ entryId, mayRetry }: { entryId: string; mayRetry:
       }),
     [waiting, trying],
   );
-  const busyById = useMemo(() => new Map(refused.map((r) => [r.entry.firstId, r.busy])), [refused]);
+  const busyById = useMemo(() => new Map(refused.map((r) => [r.entry.id, r.busy])), [refused]);
   const press = usePressedFocus(busyById, "data-refused-file");
 
   return refused.map(({ entry, code, busy }) => (
     <FileNotice
-      key={entry.firstId}
-      data-refused-file={entry.firstId}
+      key={entry.id}
+      data-refused-file={entry.id}
       text={t("documents.waiting.refusedFile", { name: entry.name, reason: t(refusedWords(code, entry)) })}
       retry={
         mayRetry
           ? {
               busy,
               onPress: (e) => {
-                press(entry.firstId, e);
+                press(entry.id, e);
                 void retry(entry);
               },
             }
@@ -51,7 +51,7 @@ export function RefusedFiles({ entryId, mayRetry }: { entryId: string; mayRetry:
         label: t("documents.waiting.remove"),
         disabled: busy,
         onPress: (e) => {
-          press(entry.firstId, e);
+          press(entry.id, e);
           void removeWaiting(entry).catch((error: unknown) =>
             console.error(`Couldn't remove waiting document ${entry.id}`, error),
           );

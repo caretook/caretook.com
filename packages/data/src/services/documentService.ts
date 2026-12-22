@@ -293,8 +293,9 @@ const uploadLinks = async (
  * limits against the live documents, stores a `pending` row and returns the
  * links the device uploads the sealed file and preview to. A pending
  * document counts against the limits for an hour, until it is confirmed.
- * The same begin again, by its adder within that hour, gets fresh links for
- * the same row; any other taken id is `exists`. A picked audience must be one
+ * The same begin again, by its adder, gets fresh links for the same row: past
+ * that hour it is held anew, once the limits are checked again; any other
+ * taken id is `exists`. A picked audience must be one
  * the adder may give (`audienceChoices`); without one the file starts at the
  * group's (`defaultAudienceFor`), so the adder always sees what they added.
  */
@@ -335,11 +336,25 @@ export const begin = async (ctx: ServiceContext, input: DocumentBeginInput) => {
     if (!recipient) return notFound();
     const taken = await recipientDocumentModel.exists(id, tx);
     if (isError(taken)) return taken;
+    const adding = fileBytes + (previewBytes ?? 0);
+    /** Take the limits' locks and refuse what would go past one; nothing when it fits. */
+    const limitRefusal = async () => {
+      const locked = await recipientDocumentModel.lockLimits(groupId, actorId(ctx), tx);
+      if (locked) return locked;
+      const inGroup = await recipientDocumentModel.groupBytes(groupId, tx);
+      if (isError(inGroup)) return inGroup;
+      if (inGroup + adding > GROUP_STORAGE_LIMIT) return newError({ code: "documentService:groupFull" });
+      const byPerson = await recipientDocumentModel.personBytes(actorId(ctx), tx);
+      if (isError(byPerson)) return byPerson;
+      if (byPerson + adding > PERSON_STORAGE_LIMIT) return newError({ code: "documentService:personFull" });
+      return null;
+    };
     if (taken) {
-      // A retry of the adder's own begin gets fresh links for the same row,
-      // with no new limit check: the row still counts while within the hold.
-      const own = await recipientDocumentModel.ownPending(id, actorId(ctx), tx);
-      if (isError(own)) return own;
+      // A retry of the adder's own begin gets fresh links for the same row. Within the
+      // hold it still counts, so there's no new limit check; past it, it is checked and held anew.
+      const pending = await recipientDocumentModel.ownPending(id, actorId(ctx), tx);
+      if (isError(pending)) return pending;
+      const own = pending?.row;
       const same =
         own &&
         own.groupId === groupId &&
@@ -352,7 +367,13 @@ export const begin = async (ctx: ServiceContext, input: DocumentBeginInput) => {
         own.wrappedKey === wrappedKey &&
         (picked === undefined || own.audience === picked);
       if (!same) return newError({ code: "documentService:exists" });
-      return { document: own, ...(await uploadLinks(configured.store, own)) };
+      if (pending.held) return { document: own, ...(await uploadLinks(configured.store, own)) };
+      const full = await limitRefusal();
+      if (full) return full;
+      const renewed = await recipientDocumentModel.renewPending(id, actorId(ctx), tx);
+      if (isError(renewed)) return renewed;
+      if (!renewed) return newError({ code: "documentService:exists" });
+      return { document: renewed, ...(await uploadLinks(configured.store, renewed)) };
     }
 
     let audience = picked;
@@ -366,15 +387,8 @@ export const begin = async (ctx: ServiceContext, input: DocumentBeginInput) => {
       audience = start;
     }
 
-    const adding = fileBytes + (previewBytes ?? 0);
-    const locked = await recipientDocumentModel.lockLimits(groupId, actorId(ctx), tx);
-    if (locked) return locked;
-    const inGroup = await recipientDocumentModel.groupBytes(groupId, tx);
-    if (isError(inGroup)) return inGroup;
-    if (inGroup + adding > GROUP_STORAGE_LIMIT) return newError({ code: "documentService:groupFull" });
-    const byPerson = await recipientDocumentModel.personBytes(actorId(ctx), tx);
-    if (isError(byPerson)) return byPerson;
-    if (byPerson + adding > PERSON_STORAGE_LIMIT) return newError({ code: "documentService:personFull" });
+    const full = await limitRefusal();
+    if (full) return full;
 
     const fileKey = randomUUID();
     const previewKey = previewBytes === null ? null : randomUUID();
