@@ -33,9 +33,9 @@ export const OAUTH_SCOPES = [
  * launch day: it doesn't move with the legal pages' dates, and the next one
  * must sort after it.
  */
-export const CONNECTOR_CONSENT_VERSION = "2026-12-19";
+export const CONNECTOR_CONSENT_VERSION = "2026-12-24";
 export const CONNECTOR_CONSENT_TEXT =
-  "I understand that connecting sends the information I can see in the care groups I tick to the AI assistant I chose, under that company's terms: each group's timeline, notes, vitals, medications, events, todos, care periods and tags; providers, with the phone numbers and addresses of clinicians, practices and pharmacies; members' names and roles; the names of emergency contacts outside the group and how they are related; and the care recipient's name, age, pronouns, language, the city and state they live in, and medical profile, including allergies, conditions, blood type, code status and notes for helpers. Contact details of members, the care recipient and emergency contacts are not sent, unless someone typed them into a note or other text. I can disconnect it from any of them at any time.";
+  "I understand that connecting sends the information I can see in the care groups I tick to the AI assistant I chose, under that company's terms: each group's timeline, notes, vitals, medications, events, todos, care periods and tags; providers, with the phone numbers and addresses of clinicians, practices and pharmacies; members' names and roles; the names of emergency contacts outside the group and how they are related; and the care recipient's name, age, pronouns, language, the city and state they live in, and medical profile, including allergies, conditions, blood type, code status and notes for helpers; and, where a group's owner allows it, a list of the files I can see and the pictures among them, but never files saved as an ID or insurance card. Contact details of members, the care recipient and emergency contacts are not sent, unless someone typed them into a note or other text, or they show in a picture. I can disconnect it from any of them at any time.";
 
 /** The first consent version whose words name the city and state the care recipient lives in. */
 const CONNECTOR_CONSENT_HOME_SINCE = "2026-12-19";
@@ -46,6 +46,12 @@ const CONNECTOR_CONSENT_HOME_SINCE = "2026-12-19";
  * that named them on does.
  */
 export const consentCoversHome = (version: string) => version >= CONNECTOR_CONSENT_HOME_SINCE;
+
+/** The first consent version whose words name the group's files. */
+const CONNECTOR_CONSENT_FILES_SINCE = "2026-12-24";
+
+/** Whether a grant's recorded consent version allows sending files, where the group's owner does too. */
+export const consentCoversFiles = (version: string) => version >= CONNECTOR_CONSENT_FILES_SINCE;
 
 /** The longest client name we keep or show (names come from the client's own registration). */
 export const CONNECTOR_CLIENT_NAME_MAX = 40;

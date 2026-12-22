@@ -42,6 +42,8 @@ export const careGroups = sqliteTable("care_group", {
   detailsOutsideAllowed: integer("details_outside_allowed"),
   // The owners' read-only choice for assistants (1 or 0). Synced, never uploaded.
   connectorsReadOnly: integer("connectors_read_only"),
+  // The owners' choice that assistants see files (1 or 0). Synced, never uploaded.
+  connectorsFilesEnabled: integer("connectors_files_enabled"),
   // The audiences a new profile document and a new file on a note or event start at (FILE_AUDIENCES).
   documentAudience: text("document_audience"),
   entryFileAudience: text("entry_file_audience"),

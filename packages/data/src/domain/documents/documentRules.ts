@@ -49,7 +49,8 @@ export const FILE_NOTE_COLUMNS = {
 } as const satisfies Record<FileNoteSubject, keyof FileOwnerColumns>;
 
 /** The stored kind of a file on `owner`. */
-export const ownerFileKind = (owner: FileOwner) => ("entryId" in owner ? ENTRY_FILE_KIND : NOTE_FILE_KIND);
+export const ownerFileKind = (owner: FileOwner): StoredDocumentKind =>
+  "entryId" in owner ? ENTRY_FILE_KIND : NOTE_FILE_KIND;
 
 /** The columns naming `owner`; none set for a profile's document (null). */
 export const fileOwnerColumns = (owner: FileOwner | null): FileOwnerColumns => {

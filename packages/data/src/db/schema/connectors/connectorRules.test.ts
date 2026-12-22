@@ -5,6 +5,7 @@ import {
   CONNECTOR_READ_ONLY_BY_OWNER_LABEL,
   CONNECTOR_CONSENT_TEXT,
   CONNECTOR_CONSENT_VERSION,
+  consentCoversFiles,
   consentCoversHome,
   effectiveScope,
   oauthScopesFor,
@@ -100,6 +101,12 @@ describe("connector rules", () => {
     expect(consentCoversHome(CONNECTOR_CONSENT_VERSION)).toBe(true);
   });
 
+  it("allow sending files only under a consent whose words named them", () => {
+    expect(consentCoversFiles("2026-12-19")).toBe(false);
+    expect(consentCoversFiles(CONNECTOR_CONSENT_VERSION)).toBe(true);
+    expect(CONNECTOR_CONSENT_TEXT).toMatch(/never files saved as an ID or insurance card/);
+  });
+
   // A recorded version must mean the words that person saw: each version
   // pins its text's hash, so changing the text without a new version (and a
   // new line here) fails. Keep old lines; never edit one.
@@ -109,6 +116,7 @@ describe("connector rules", () => {
       "2026-11-29": "1454dbd08d2a699d",
       "2026-12-14": "7bd85de6e9e10a2c",
       "2026-12-19": "e59bf02fd2cb23ca",
+      "2026-12-24": "4605e097456e832a",
     };
     const hash = createHash("sha256").update(CONNECTOR_CONSENT_TEXT).digest("hex").slice(0, 16);
     expect(TEXT_BY_VERSION[CONNECTOR_CONSENT_VERSION]).toBe(hash);

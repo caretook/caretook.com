@@ -24,6 +24,7 @@ import { FOR_USER_FIELD } from "~/lib/auth/refusedFor";
 import { failedSaveFor } from "../api";
 import { AssistantsSwitch } from "./AssistantsSwitch";
 import { assistantsAccess, assistantsExplained, assistantsIntent, assistantsStatus } from "./assistants";
+import { FilesSwitch } from "./FilesSwitch";
 import { GroupConnections } from "./GroupConnections";
 import { ReadOnlySwitch } from "./ReadOnlySwitch";
 import { useConnectionsFollowReadOnly } from "./useConnectionsFollowReadOnly";
@@ -40,8 +41,8 @@ import { useConnectionsFollowReadOnly } from "./useConnectionsFollowReadOnly";
 // connect guide: the address and each client's steps,
 // or the off note while the switch is off, with "Ask owners to turn this on"
 // for everyone but owners (`connector.requestEnable`). While
-// assistants are on, owners choose read only and everyone
-// else sees it, from the same local row.
+// assistants are on, owners choose read only and whether assistants see files,
+// and everyone else sees both, from the same local row.
 
 export const meta = () => {
   const t = textOf(connectionsText);
@@ -91,6 +92,10 @@ export async function clientAction({ request, params }: Route.ClientActionArgs):
       await rpc.careGroup.update({ groupId, connectorsReadOnly: intent.readOnly }, asShownTo);
       return { ok: true };
     }
+    if (intent?.intent === "setFiles") {
+      await rpc.careGroup.update({ groupId, connectorsFilesEnabled: intent.files }, asShownTo);
+      return { ok: true };
+    }
     if (intent?.intent === "disconnect") {
       await rpc.connector.revoke({ grantId: intent.id }, asShownTo);
       return { ok: true };
@@ -111,7 +116,7 @@ export default function GroupAssistants({ loaderData }: Route.ComponentProps) {
   const words = useWords();
   const group = useGroup();
   const access = assistantsAccess(group.role);
-  const { enabled, readOnly } = useAssistantsSetting(group.id, switchRows);
+  const { enabled, readOnly, files } = useAssistantsSetting(group.id, switchRows);
   useConnectionsFollowReadOnly(readOnly, !!switchRows[0]?.connectors_read_only, connections !== null);
 
   return (
@@ -136,6 +141,14 @@ export default function GroupAssistants({ loaderData }: Route.ComponentProps) {
             {tScope("scope.readOnlyByOwner")}
           </p>
         )}
+        {enabled &&
+          (access.toggle && online ? (
+            <FilesSwitch userId={userId} files={files} />
+          ) : (
+            <p data-assistants-files="" className="text-sm">
+              {t(files ? "assistants.files.statusOn" : "assistants.files.statusOff")}
+            </p>
+          ))}
         {!access.manage && (
           <p className="text-sm" data-devices-link="">
             <RichText

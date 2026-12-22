@@ -319,6 +319,47 @@ describe("group settings → Assistants' read only", () => {
   });
 });
 
+// Files: the owner's choice while assistants are on, everyone else's status.
+const filesToggle = () => page.getByRole("switch", { name: "Let assistants see files" });
+const filesStatus = () => document.querySelector("[data-assistants-files]")?.textContent.trim() ?? null;
+
+describe("group settings → Assistants' files", () => {
+  test("no choice while assistants are off; on, an owner's saves at once and follows the group's row", async () => {
+    const server = groupServer([ANN]);
+    const device = await open({ enabled: false, api: server.api });
+    await expect.element(toggle()).not.toBeChecked();
+    expect(filesToggle().elements()).toHaveLength(0);
+    expect(filesStatus()).toBeNull();
+
+    await device.sync(fx.group({ connectorsEnabled: 1 }));
+    await expect.element(filesToggle()).not.toBeChecked();
+    await userEvent.click(filesToggle());
+    await expect
+      .poll(() => server.calls.of("careGroup.update"))
+      .toEqual([{ groupId: TEST_GROUP.id, connectorsFilesEnabled: true }]);
+    await expect.element(filesToggle()).toBeChecked();
+    expect(dialog()?.open ?? false).toBe(false);
+    await device.sync(fx.group({ connectorsEnabled: 1, connectorsFilesEnabled: 1 }));
+    await device.settle();
+    await expect.element(filesToggle()).toBeChecked();
+    await expect.element(readOnlyToggle()).not.toBeChecked();
+  });
+
+  test.each(["admin", "caretaker", "viewer"] as const)(
+    "a %s sees whether assistants see files, with no control, and follows a change",
+    async (role) => {
+      const device = await open({ role, enabled: true });
+      await expect.poll(filesStatus).not.toBeNull();
+      const off = filesStatus();
+      expect(filesToggle().elements()).toHaveLength(0);
+
+      await device.sync(fx.group({ connectorsEnabled: 1, connectorsFilesEnabled: 1 }));
+      await expect.poll(filesStatus).not.toBe(off);
+      expect(filesStatus()).not.toBeNull();
+    },
+  );
+});
+
 // The connect guide: after the switch, for everyone.
 const MCP_URL = mcpUrl(import.meta.env.VITE_API_ORIGIN, location.origin);
 const guide = () => document.querySelector<HTMLElement>('section[data-section="connect-guide"]');

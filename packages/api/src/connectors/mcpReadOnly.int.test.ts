@@ -220,3 +220,32 @@ describe("careGroup.update's connectorsReadOnly", () => {
     expect(res).toMatchObject({ code: "careGroupService:connectorsOwnerOnly" });
   });
 });
+
+describe("careGroup.update's connectorsFilesEnabled", () => {
+  const filesOn = async (w: Awaited<ReturnType<typeof world>>) =>
+    ok(await careGroupService.getById(w.owner.ctx, w.group.id))?.connectorsFilesEnabled;
+
+  it("starts off, is an owner's, disconnects nobody and outlives the main switch", async () => {
+    const w = await world();
+    const update = (
+      who: typeof w.admin,
+      data: { connectorsFilesEnabled?: boolean; connectorsEnabled?: boolean },
+    ) => clientFor(who.ctx.authUser).careGroup.update({ groupId: w.group.id, ...data });
+    await connectAssistant({ email: w.caretaker.user.email, groupId: w.group.id });
+    expect(await filesOn(w)).toBe(false);
+    for (const who of [w.admin, w.caretaker, w.viewer]) {
+      expect(await codesOf(update(who, { connectorsFilesEnabled: true }))).toBe(
+        "FORBIDDEN:careGroupService:connectorsOwnerOnly",
+      );
+    }
+    expect(await filesOn(w)).toBe(false);
+
+    await update(w.owner, { connectorsFilesEnabled: true });
+    expect(await filesOn(w)).toBe(true);
+    expect(ok(await connectorGrantService.listForGroup(w.owner.ctx, w.group.id))).toHaveLength(1);
+
+    await update(w.owner, { connectorsEnabled: false });
+    await update(w.owner, { connectorsEnabled: true });
+    expect(await filesOn(w)).toBe(true);
+  });
+});
