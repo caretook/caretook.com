@@ -131,6 +131,9 @@ export const OFFLINE_PAGE = "/offline.html";
 /** A translation's chunk, named after its module (packages/data/src/i18n/es/text-es-*.ts). */
 export const TEXT_CHUNK = /^text-[a-z]{2,3}-[^/]*\.js$/;
 
+/** The horizon's drawing, light and dark (apps/web/app/components/brand/blue-ridge*.svg, B-3271). */
+export const HORIZON = /^blue-ridge(-dark)?-[^/]*\.svg$/;
+
 /** The translations' chunks: out of the precache list, kept by the worker for the languages a device uses. */
 export const textList = ({ files }) =>
   [...new Set(files.filter((f) => TEXT_CHUNK.test(f)))].sort().map((f) => `/assets/${f}`);
@@ -139,7 +142,8 @@ export const textList = ({ files }) =>
  * The service worker's precache list (scripts/build/service-worker.mjs): the
  * shell first, the offline page (public/offline.html, B-788: what a failed
  * page load outside /app gets), then every JS, CSS and font (woff2) file the build wrote to
- * `assets/` (`files`, their names), and the SQLite WASM the device loads
+ * `assets/` (`files`, their names), the horizon (`HORIZON`: the start-up
+ * screen's, offline too), and the SQLite WASM the device loads
  * (`SQLITE_WASM`, 2.2 MB). The fonts (app/fonts/, B-415) are in so the
  * offline shell keeps its typeface, and their hashes version the worker.
  *
@@ -152,7 +156,7 @@ export const textList = ({ files }) =>
  * `/assets/` file on first use (`keep` in serviceWorkerRoutes.ts).
  */
 export function precacheList({ files, shell = "/app", offline = OFFLINE_PAGE }) {
-  const precached = (f) => (/\.(js|css|woff2)$/.test(f) && !TEXT_CHUNK.test(f)) || SQLITE_WASM.test(f);
+  const precached = (f) => (/\.(js|css|woff2)$/.test(f) && !TEXT_CHUNK.test(f)) || HORIZON.test(f) || SQLITE_WASM.test(f);
   const assets = files.filter(precached).map((f) => `/assets/${f}`);
   return [shell, offline, ...[...new Set(assets)].sort()];
 }

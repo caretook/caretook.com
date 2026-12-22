@@ -199,6 +199,32 @@
   }
 }
 
+/* The horizon (B-3271): the Blue Ridge with the house and its lit windows, one
+   drawing (`components/brand/blue-ridge.svg`, and its dark twin: the same
+   shapes, other colours) for the start-up screen, the marketing headers
+   (`sections/Horizon`) and the share card. A background, so it says nothing to
+   a screen reader, needs no script and adds nothing to the root bundle; only
+   the theme's own file is fetched, and the service worker precaches both. It
+   stands on the box's bottom edge, never stretched; the box sets the size. */
+:root,
+[data-theme="light"] {
+  --horizon: url("./components/brand/blue-ridge.svg");
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    --horizon: url("./components/brand/blue-ridge-dark.svg");
+  }
+}
+[data-theme="dark"] {
+  --horizon: url("./components/brand/blue-ridge-dark.svg");
+}
+@utility horizon {
+  background-image: var(--horizon);
+  background-repeat: no-repeat;
+  background-position: right bottom;
+  background-size: 100% auto;
+}
+
 /* The start-up screen (`brand/AppLoading`, B-806) and the in-app page
    loader (`ui/PageLoading`, B-908), which shares its look: invisible for its
    first 300 ms, so a quick start doesn't flicker. Plain CSS, since the
@@ -218,6 +244,17 @@
       display: none;
     }
   }
+}
+
+/* The horizon at the foot of the start-up screen, and of the page loader
+   standing in for it, sized alike so neither jumps: a fifth of the screen high,
+   which clears the bar above it, and at least the screen wide. Placed so the
+   house is in view on a phone. An in-app page load has none. */
+[data-app-loading],
+[data-page-loading-startup="steady"] {
+  @apply horizon;
+  background-position: 96% bottom;
+  background-size: max(100%, 164dvh) auto;
 }
 
 /* The page loader standing in for the start-up screen (a first sync that
