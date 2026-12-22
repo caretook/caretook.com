@@ -1,9 +1,9 @@
 import type { DueDose, DueDosesInput, DueMedication } from "../../db/schema";
 
 import { describe, expect, it } from "vitest";
-import { dueDoses, OVERDUE_AFTER_MINUTES } from "../../db/schema";
+import { dueDoses } from "../../db/schema";
 import { serverWords } from "../../i18n/server";
-import { DOSE_UNMARKED_AFTER_MINUTES, dosePushText, planDosePushes } from "./dosePush";
+import { dosePushText, planDosePushes } from "./dosePush";
 
 // Which dose pings are due, on what the real core (`dueDoses`) says is. Los
 // Angeles times; all data is made up.
@@ -46,10 +46,6 @@ const plan = (medications: DueMedication[], now: Date, over: Partial<DueDosesInp
 const kinds = (sends: ReturnType<typeof plan>) => sends.map((s) => `${s.kind} ${s.at}`);
 
 describe("planDosePushes", () => {
-  it("waits as long as Today does to call a dose overdue", () => {
-    expect(DOSE_UNMARKED_AFTER_MINUTES).toBe(OVERDUE_AFTER_MINUTES);
-  });
-
   it("makes one ping for every medication at one moment, in a med time or at a time of its own", () => {
     const inPass = med("a", { schedule: { type: "scheduled", slots: [{ passId: PASS }] } });
     const passes = [{ id: PASS, time: "08:00", timing: null }];

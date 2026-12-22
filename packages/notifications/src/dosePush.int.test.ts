@@ -32,16 +32,20 @@ import { createMemorySender } from "./senders";
 
 /** The groups whose due doses fail to load. */
 const broken = vi.hoisted(() => new Set<string>());
+/** Runs once the due doses are read, before anything is queued. */
+const afterLoad = vi.hoisted(() => ({ run: null as (() => Promise<unknown>) | null }));
 vi.mock("@caretook/data", async (importOriginal) => {
   const data = await importOriginal<typeof Data>();
   return {
     ...data,
     dueDosesService: {
       ...data.dueDosesService,
-      loadDueDoses: (...args: Parameters<typeof data.dueDosesService.loadDueDoses>) =>
-        broken.has(args[1].groupId)
-          ? Promise.resolve(data.newError({ code: "calendarReminderService:query" }))
-          : data.dueDosesService.loadDueDoses(...args),
+      loadDueDoses: async (...args: Parameters<typeof data.dueDosesService.loadDueDoses>) => {
+        if (broken.has(args[1].groupId)) return data.newError({ code: "calendarReminderService:query" });
+        const loaded = await data.dueDosesService.loadDueDoses(...args);
+        await afterLoad.run?.();
+        return loaded;
+      },
     },
   };
 });
@@ -57,6 +61,7 @@ beforeEach(async () => {
 });
 afterEach(() => {
   broken.clear();
+  afterLoad.run = null;
   vi.restoreAllMocks();
 });
 
@@ -219,6 +224,32 @@ describe("sweepDosePush", { timeout: 30_000 }, () => {
       .set({ disabledAt: "2026-01-01T00:00:00.000Z" })
       .where(eq(userSchema.id, cy.user.id));
     expect((await sweep(EIGHT)).ids).toEqual([]);
+  });
+
+  it("queues nothing for a member whose switch went off, or who left, while the sweep was reading", async () => {
+    const { ben, cy, groupId, switches } = await setup();
+    for (const who of [ben, cy]) {
+      await switches(who, { doseDueOn: true });
+      await phoneOf(who);
+    }
+    afterLoad.run = async () => {
+      await switches(ben, { doseDueOn: false });
+      ok(await careGroupMemberService.leave(cy.ctx, groupId));
+    };
+    expect((await sweep(EIGHT)).ids).toEqual([]);
+  });
+
+  it("sends a member moved to an easy role nothing", async () => {
+    const { ana, cy, groupId, switches } = await setup();
+    await switches(cy, { doseDueOn: true });
+    await phoneOf(cy);
+    const [member] = ok(
+      await careGroupMemberService.list(ana.ctx, {
+        filter: { groupId: { type: "eq", value: groupId }, userId: { type: "eq", value: cy.user.id } },
+      }),
+    ).data;
+    ok(await careGroupMemberService.updateRole(ana.ctx, { id: member!.id, role: "easy_viewer" }));
+    expect(await sweep(EIGHT)).toEqual({ groups: 0, queued: 0, ids: [] });
   });
 
   it("goes on past a group that fails, and answers with an error", async () => {

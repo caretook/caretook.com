@@ -18,8 +18,11 @@ export type DosePushKind = (typeof DOSE_PUSH_KINDS)[number];
 
 const MINUTE = 60_000;
 
-/** The wait before `unmarked`: when Today turns the dose overdue (`OVERDUE_AFTER_MINUTES`). */
-export const DOSE_UNMARKED_AFTER_MINUTES = 60;
+/**
+ * How long after its time an unanswered dose is overdue on Today (`dueDoses`),
+ * and so when `unmarked` takes over from `due`, in minutes.
+ */
+export const DOSE_OVERDUE_AFTER_MINUTES = 60;
 /** A `due` ping is made at most this late, after a cron that missed its minute. */
 const DUE_FOR_MINUTES = 30;
 /** An `unmarked` ping is made, and worth delivering, until this long after the dose's time. */
@@ -28,9 +31,9 @@ const UNMARKED_UNTIL_MINUTES = 180;
 /** From when each kind is made, until when, and when it's no use any more: minutes after the dose's time. */
 const WINDOWS: Record<DosePushKind, { from: number; until: number; expires: number }> = {
   // Its words are wrong once `unmarked` takes over.
-  due: { from: 0, until: DUE_FOR_MINUTES, expires: DOSE_UNMARKED_AFTER_MINUTES },
+  due: { from: 0, until: DUE_FOR_MINUTES, expires: DOSE_OVERDUE_AFTER_MINUTES },
   unmarked: {
-    from: DOSE_UNMARKED_AFTER_MINUTES,
+    from: DOSE_OVERDUE_AFTER_MINUTES,
     until: UNMARKED_UNTIL_MINUTES,
     expires: UNMARKED_UNTIL_MINUTES,
   },

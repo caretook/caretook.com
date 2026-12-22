@@ -1,4 +1,4 @@
-import type { AppError, DosePushGroup } from "@caretook/data";
+import type { AppError } from "@caretook/data";
 
 import {
   calendarReminderService,
@@ -8,6 +8,7 @@ import {
   newError,
   pushSubscriptionService,
   SYSTEM_USER,
+  withTransaction,
 } from "@caretook/data";
 import { dosePushKey, dosePushText, planDosePushes } from "@caretook/data/domain";
 import { createHash } from "node:crypto";
@@ -37,28 +38,45 @@ export type DosePushSweepResult = {
 const pushTag = (groupId: string, at: string) =>
   createHash("sha256").update(`${groupId}|${at}`).digest("base64url").slice(0, 24);
 
-/** Queue one group's pings due at `now`; adds the queued rows' ids to `ids`. */
-const queueGroup = async (group: DosePushGroup, now: Date, ids: string[]): Promise<AppError | null> => {
-  const { groupId, timeZone, members } = group;
+/**
+ * Queue one group's pings due at `now`, all or none: the queued rows' ids.
+ * Who gets them is read again under a lock once what is due is known, so a
+ * switch turned off or a member gone meanwhile gets none.
+ */
+const queueGroup = async (
+  groupId: string,
+  timeZone: string,
+  reachable: ReadonlySet<string>,
+  now: Date,
+): Promise<string[] | AppError> => {
   const loaded = await dueDosesService.loadDueDoses({ authUser: SYSTEM_USER }, { groupId, timeZone, now });
   if (isError(loaded)) return loaded;
-  for (const send of planDosePushes(loaded.due, now)) {
-    for (const member of members.filter((m) => m[send.kind])) {
-      const queued = await notifyPush({
-        userId: member.userId,
-        name: send.kind === "due" ? "doseDue" : "doseUnmarked",
-        ...dosePushText(send, timeZone, emailWords(member.language)),
-        // Today's medications.
-        path: `/app/groups/${groupId}/medications/schedule`,
-        tag: pushTag(groupId, send.at),
-        idempotencyKey: dosePushKey({ userId: member.userId, groupId, kind: send.kind, at: send.at }),
-        expiresAt: send.expiresAt,
-      });
-      if (isError(queued)) return queued;
-      if (queued.created) ids.push(queued.id);
+  const sends = planDosePushes(loaded.due, now);
+  if (!sends.length) return [];
+  return withTransaction(async (tx) => {
+    const group = await calendarReminderService.holdDosePushGroup(tx, groupId);
+    if (isError(group)) return group;
+    const members = group?.members.filter((m) => reachable.has(m.userId)) ?? [];
+    const ids: string[] = [];
+    for (const send of sends) {
+      for (const member of members.filter((m) => m[send.kind])) {
+        const queued = await notifyPush({
+          userId: member.userId,
+          name: send.kind === "due" ? "doseDue" : "doseUnmarked",
+          ...dosePushText(send, timeZone, emailWords(member.language)),
+          // Today's medications.
+          path: `/app/groups/${groupId}/medications/schedule`,
+          tag: pushTag(groupId, send.at),
+          idempotencyKey: dosePushKey({ userId: member.userId, groupId, kind: send.kind, at: send.at }),
+          expiresAt: send.expiresAt,
+          tx,
+        });
+        if (isError(queued)) return queued;
+        if (queued.created) ids.push(queued.id);
+      }
     }
-  }
-  return null;
+    return ids;
+  });
 };
 
 /**
@@ -78,14 +96,17 @@ export const sweepDosePush = async ({
 
   const result: DosePushSweepResult = { groups: 0, queued: 0, ids: [] };
   let failed = 0;
-  for (const group of groups) {
-    const members = group.members.filter((m) => reachable.has(m.userId));
-    if (!members.length) continue;
+  for (const { groupId, timeZone, members } of groups) {
+    if (!members.some((m) => reachable.has(m.userId))) continue;
     result.groups++;
-    const problem = await queueGroup({ ...group, members }, now, result.ids).catch((error: unknown) => error);
-    if (!problem) continue;
-    failed++;
-    logError("dose pings: a group's couldn't be queued", problem, { recordId: group.groupId });
+    try {
+      const queued = await queueGroup(groupId, timeZone, reachable, now);
+      if (isError(queued)) throw queued;
+      result.ids.push(...queued);
+    } catch (problem) {
+      failed++;
+      logError("dose pings: a group's couldn't be queued", problem, { recordId: groupId });
+    }
   }
   result.queued = result.ids.length;
   if (deliver) deliverSoon(result.ids);

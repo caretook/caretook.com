@@ -5,6 +5,7 @@ import type { IntervalRule } from "./intervalRule";
 
 import { addDays } from "../../../domain/core/entryTiming";
 import { dayInZone, startOfDay, timeInZone, zonedInstant } from "../../../domain/core/zonedDay";
+import { DOSE_OVERDUE_AFTER_MINUTES } from "../../../domain/medications/dosePush";
 import { intervalWindowMinutes } from "./intervalRule";
 import { intervalRounds, intervalSlots } from "./intervalSlots";
 import { hasNoSlot, slotAmount } from "./medication";
@@ -48,7 +49,7 @@ export type DueDose = {
 };
 
 /** How long after its time an unanswered slot turns overdue, in minutes (it is due from its time). */
-export const OVERDUE_AFTER_MINUTES = 60;
+export const OVERDUE_AFTER_MINUTES = DOSE_OVERDUE_AFTER_MINUTES;
 
 export type SlotState = "upcoming" | "due" | "overdue" | "given" | "skipped" | "refused" | "missed";
 
