@@ -10,7 +10,7 @@ import { roleText } from "~/lib/timeline/entryMembersText";
 import { PeopleStack } from "./PeopleStack";
 import { useClaims } from "./useClaims";
 import { usePeopleNames } from "./usePeopleNames";
-import { ClaimControl } from "../claim";
+import { ClaimControl, useClaimLook } from "../claim";
 
 /** An event's Going and a note's With: the caretakers, apart from the roles. */
 const CARETAKER_ROLES: readonly EntryRole[] = ["going", "with"];
@@ -33,7 +33,8 @@ const partOf = (read: EntryPeopleRead, keep: (role: EntryRole) => boolean): Entr
  * it. Taken, the role shows only in the counts: giving it back is on the
  * entry's page, so the card has no chips or ×. It is right-aligned (the
  * card's end, `RowEnd`): on a narrow card the line wraps between its parts
- * (each stack, the control), never inside one, still to the right.
+ * (each stack, the control), still to the right, and never inside one but an
+ * easy role's long button (`useClaimLook`).
  *
  * It runs no query: the caller reads the people (`readEntryPeople`) and the
  * group's members. Nothing when there's no one and nothing open; once a
@@ -59,6 +60,7 @@ export function CardPeople({
 }) {
   const t = useText(entryMembersText);
   const { meId } = usePeopleNames(members);
+  const menuLook = useClaimLook(true);
   const words = useWords();
   const roleWord = (role: EntryRole) => roleText(role, roleNames, words);
   const { region, acted, error, claim, release } = useClaims({ entryId, read, meId, roleWord, onGone });
@@ -108,7 +110,7 @@ export function CardPeople({
           ))}
         </div>
         {open.length === 1 && only && (
-          <span className="shrink-0" data-open-need={only.role}>
+          <span className="max-w-full shrink-0" data-open-need={only.role}>
             <ClaimControl
               label={roleWord(only.role)}
               open
@@ -123,8 +125,8 @@ export function CardPeople({
         {open.length > 1 && (
           <Menu
             variant="primary"
-            size="xs"
-            className="shrink-0"
+            size={menuLook.size}
+            className={`shrink-0 ${menuLook.className ?? ""}`.trim()}
             placement="bottom start"
             width="md"
             items={open.map((need) => ({

@@ -96,7 +96,12 @@ const PLACES: [place: string, path: string, roles: GroupRole[]][] = [
 describe.each(PLACES)("on %s", (_, path, roles) => {
   test.each(roles)("%s takes it, gives it back, and Undoes each", async (role) => {
     const device = await open(path, role);
-    await userEvent.click(await found(CLAIM));
+    const button = await found(CLAIM);
+    // The easy roles' is big enough to tap; a list row's stays small for anyone else.
+    const { height } = button.getBoundingClientRect();
+    if (role.startsWith("easy_")) expect(height).toBeGreaterThanOrEqual(44);
+    else expect(height).toBeLessThan(32);
+    await userEvent.click(button);
     const x = await found(X);
     expect(await holder(device)).toEqual(MINE);
     await focused(X);

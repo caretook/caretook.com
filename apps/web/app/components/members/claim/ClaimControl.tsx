@@ -3,13 +3,15 @@ import type { ListChip } from "~/components/ui";
 import { entryMembers as entryMembersText } from "@caretook/data/i18n";
 import { Button, ChipList } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
+import { useClaimLook } from "./useClaimLook";
 
 /**
  * The one control by which a member takes something nobody has yet, and gives
  * it back: "I'll take it" while it's `open`, their chip with an × while it's
  * `mine`, and nothing when it's someone else's. It acts at once, and the
  * caller writes and shows the toast with Undo. "I'll take it" is the kit's
- * solid button, never chip-like. `compact` is a list row's size. `text`
+ * solid button, never chip-like. `compact` is a list row's size,
+ * which the easy roles never get (`useClaimLook`). `text`
  * says more than "I'll take it" ("Driver needed · I'll take it"), and names
  * the button.
  * It knows nothing of what is taken but its name (`label`). A place that shows
@@ -36,6 +38,7 @@ export function ClaimControl({
   onRelease: () => void;
 }) {
   const t = useText(entryMembersText);
+  const look = useClaimLook(compact);
   if (mine) {
     const removeLabel = t("remove.label", { name: mine.label, role: label });
     return <ChipList label={label} chips={[{ ...mine, removeLabel, onRemove: onRelease }]} />;
@@ -44,7 +47,7 @@ export function ClaimControl({
   return (
     <Button
       variant="primary"
-      size={compact ? "xs" : "sm"}
+      {...look}
       aria-label={text ? undefined : t("claim.label", { role: label })}
       onClick={onClaim}
       data-claim=""
