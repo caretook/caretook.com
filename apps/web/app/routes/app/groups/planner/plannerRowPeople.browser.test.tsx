@@ -2,11 +2,12 @@ import type { EntryMemberRole } from "@caretook/data/schema";
 import type { Device } from "../../../../../test/device";
 import type { GroupRole } from "../../../../../test/fixtures";
 
+import { customRole } from "@caretook/data/domain";
 import { entryMembers as words } from "@caretook/data/i18n";
 import { PowerSyncDatabase } from "@powersync/web";
 import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { entryMember, entryNeed, fx, TEST_USER } from "../../../../../test/fixtures";
+import { entryMember, entryNeed, fx, groupRole, TEST_USER } from "../../../../../test/fixtures";
 import { fixClock, found, waitUntil } from "../../../../../test/found";
 import { getByCss } from "../../../../../test/locators";
 import { recordReads } from "../../../../../test/reads";
@@ -25,6 +26,7 @@ import {
   SAM,
   THERAPY,
 } from "./plannerWorld";
+import { applyLanguage } from "~/lib/i18n/language";
 import { UPCOMING_TICK_MS } from "./useUpcomingData";
 
 // The people on the Planner's event cards, and the roles they need, on one
@@ -123,6 +125,52 @@ describe("taking a role on a card", () => {
     await waitUntil(() => !REGION()?.querySelector("button"), "nothing left to take");
     expect(await rowsOn(device)).toContainEqual({ id: mine(CARDIOLOGY.id, "phoneSupport").id, claimed: 1 });
   });
+
+  test("an easy role's claim button and 'N needed' are 44px tall at normal size; a caretaker's keep the row's small size", async () => {
+    const needs = [NEEDS_DRIVER, entryNeed(THERAPY.id, "driver"), entryNeed(THERAPY.id, "phoneSupport")];
+    const size = async (get: () => HTMLElement | null) => {
+      const button = await found(get);
+      return {
+        height: button.getBoundingClientRect().height,
+        text: parseFloat(getComputedStyle(button).fontSize),
+      };
+    };
+    const easy = await openPlanner({ role: "easy_viewer", extra: needs });
+    for (const get of [() => CLAIM(), () => MENU(THERAPY.id)]) {
+      const { height, text } = await size(get);
+      expect(height).toBeGreaterThanOrEqual(44);
+      expect(text).toBeGreaterThanOrEqual(14);
+    }
+    await easy.screen.unmount();
+
+    await openPlanner({ role: "caretaker", extra: needs });
+    for (const get of [() => CLAIM(), () => MENU(THERAPY.id)])
+      expect((await size(get)).height).toBeLessThan(32);
+  });
+
+  test.each(["en", "es"] as const)(
+    "on a 320px phone (%s) an easy role's button stays inside its card, however long the role's name",
+    async (language) => {
+      const LONG = groupRole("Overnight companion and breakfast helper");
+      const asRow = customRole(LONG.row.id) as string as EntryMemberRole;
+      onTestFinished(async () => void (await applyLanguage("en")));
+      await applyLanguage(language);
+      await openPlanner({
+        role: "easy_helper",
+        width: 320,
+        extra: [NEEDS_DRIVER, LONG, entryNeed(THERAPY.id, asRow), sams(THERAPY.id, "going")],
+      });
+      for (const id of [CARDIOLOGY.id, THERAPY.id]) {
+        const button = await found(() => itemEl(id)?.querySelector<HTMLElement>("[data-claim]"));
+        const card = await found(() => itemEl(id));
+        expect(button.getBoundingClientRect().left).toBeGreaterThanOrEqual(card.getBoundingClientRect().left);
+        expect(button.getBoundingClientRect().right).toBeLessThanOrEqual(card.getBoundingClientRect().right);
+        expect(button.scrollWidth).toBeLessThanOrEqual(button.clientWidth);
+        expect(card.scrollWidth).toBeLessThanOrEqual(card.clientWidth);
+      }
+      expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(document.documentElement.clientWidth);
+    },
+  );
 
   test("an event with no one on it and nothing needed has nothing; a tap on the counts beside the button opens the event", async () => {
     const device = await openPlanner({ role: "viewer", extra: [NEEDS_DRIVER, sams(CARDIOLOGY.id, "going")] });

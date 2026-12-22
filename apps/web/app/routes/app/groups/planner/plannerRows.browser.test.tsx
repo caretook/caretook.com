@@ -1,4 +1,5 @@
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { rgba } from "@caretook/ui/test";
+import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { Link, useNavigate } from "react-router";
 import {
@@ -117,6 +118,30 @@ describe("planner add todo", () => {
         .toBeInTheDocument();
     });
   });
+});
+
+test("Call and Directions: outlined and 44px tall for an easy role, neither for a caretaker", async () => {
+  fixClock(NOW);
+  onTestFinished(() => void vi.useRealTimers());
+  const looks = async () => {
+    await waitUntil(() => itemEl(CARDIOLOGY.id)?.querySelectorAll("[data-action]").length === 2, "both");
+    return [...itemEl(CARDIOLOGY.id)!.querySelectorAll<HTMLElement>("[data-action]")].map((el) => ({
+      kind: el.dataset.action,
+      edge: rgba(getComputedStyle(el).borderTopColor)[3] > 0,
+      tall: el.getBoundingClientRect().height >= 44,
+    }));
+  };
+  const easy = await openPlanner({ role: "easy_viewer" });
+  expect(await looks()).toEqual([
+    { kind: "call", edge: true, tall: true },
+    { kind: "map", edge: true, tall: true },
+  ]);
+  await easy.screen.unmount();
+  await openPlanner({ role: "caretaker" });
+  expect(await looks()).toEqual([
+    { kind: "call", edge: false, tall: false },
+    { kind: "map", edge: false, tall: false },
+  ]);
 });
 
 describe("planner custom role", () => {

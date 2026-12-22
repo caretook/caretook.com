@@ -56,12 +56,13 @@ export function shouldRevalidate({
 
 export default function MedicationSchedule({ loaderData, params }: Route.ComponentProps) {
   const group = useGroup();
-  const { due, passes } = useDueDoses(params.groupId, loaderData.due);
+  const { due, passes, fresh } = useDueDoses(params.groupId, loaderData.due);
   return (
     <>
       <TodaySection
         due={due}
         passes={passes}
+        fresh={fresh}
         groupId={params.groupId}
         userId={group.userId}
         canWrite={group.canWrite}

@@ -20,8 +20,8 @@ import { useAddMenu } from "./useAddMenu";
 // (`schedule/`, today's doses), the list (`list/`, the allergies, search,
 // filters and every medication) and Passes (`passes/`, the group's rounds).
 // The add, edit and allergies sheets open over Schedule or the list (their
-// children), the add-pass sheet over Passes. Plain `medications` has no tab
-// of its own: every link goes to one.
+// children), the add-pass sheet over Passes. Plain `medications` opens
+// Schedule (`index/`).
 
 export const meta = () => [{ title: pageTitle(textOf(medicationPages)("title")) }];
 

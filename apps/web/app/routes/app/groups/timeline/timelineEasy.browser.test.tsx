@@ -1,7 +1,7 @@
 import type { DeviceRoute } from "../../../../../test/device";
 import type { Fixtures, GroupRole } from "../../../../../test/fixtures";
 
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import * as entry from "~/routes/app/groups/entry/route";
 import * as settingsLayout from "~/routes/app/settings/layout/route";
@@ -11,13 +11,15 @@ import { cacheSettings } from "~/lib/app-shell/me";
 import { applyLanguage } from "~/lib/i18n/language";
 import spanishJot from "../../../../../../../packages/data/src/i18n/es/jot";
 import { apiCalls } from "../../../../../test/api";
-import { found, waitUntil } from "../../../../../test/found";
+import { rgba } from "@caretook/ui/test";
+import { found, TEST_NOW, waitUntil } from "../../../../../test/found";
 import { renderWithDevice } from "../../../../../test/device";
 import { at, fx, recordTag, tag, TEST_GROUP, TEST_RECIPIENT, TEST_USER } from "../../../../../test/fixtures";
 import * as editSheet from "./edit/route";
 import * as newSheet from "./new/route";
 import * as timeline from "./route";
 import { daysAgo } from "../periods/periodWorld";
+import { easyTodayText } from "./EasyTimeline";
 import { pressEasyMode } from "./timelineWorld";
 
 // Easy mode on the timeline, in the real /app frame on the test device: the
@@ -95,6 +97,12 @@ afterEach(async () => {
 
 const easyView = () => document.querySelector("[data-easy-timeline]");
 const isEasy = () => !!easyView();
+/** Whether it has an edge to see, so it reads as a button. */
+const edged = (el: Element) => {
+  const { borderTopColor, borderTopWidth } = getComputedStyle(el);
+  return parseFloat(borderTopWidth) > 0 && rgba(borderTopColor)[3] > 0;
+};
+const heightOf = (el: Element) => el.getBoundingClientRect().height;
 const header = () => document.querySelector("body header")!;
 const userButton = () => page.getByRole("button", { name: `Account menu for ${TEST_USER.name}` });
 const rows = () => [...document.querySelectorAll("[data-easy-list] ol > li")];
@@ -171,15 +179,21 @@ describe("the mic tip", () => {
 });
 
 describe("the easy view", () => {
-  test("a caretaker who chose easy mode: their name and today, the box at the normal size, then the search and filters, then rows with every menu, a reduced header and Full app; at 390px the Filter, Date and Search buttons fit the page, and each opens what it opened; still saves through the box, on the device", async () => {
+  test("a caretaker who chose easy mode: today's date as the title, the box at the normal size, then the search and filters, then rows with every menu, a reduced header and Full app; at 390px the Filter, Date and Search buttons fit the page, and each opens what it opened; still saves through the box, on the device", async () => {
     const device = await open({ easyMode: true });
     await waitUntil(isEasy, "the easy view");
 
-    // The recipient and today.
+    // Today is the title; the recipient's name is the header's alone.
     await expect
-      .element(page.getByRole("heading", { level: 1, name: TEST_RECIPIENT.preferredName }))
+      .element(
+        page.getByRole("heading", { level: 1, name: easyTodayText(new Date(TEST_NOW), "en"), exact: true }),
+      )
       .toBeVisible();
-    await expect.poll(() => easyView()?.textContent ?? "").toContain("Today · ");
+    expect(
+      page.getByRole("main").getByRole("heading", { name: TEST_RECIPIENT.preferredName }).elements(),
+    ).toHaveLength(0);
+    expect(easyView()?.querySelector("header")?.textContent).not.toContain(TEST_RECIPIENT.preferredName);
+    expect(header().textContent).toContain(TEST_RECIPIENT.preferredName);
     // The box at the normal size, then the search and Filter row, then the rows; no dictation tip on a desktop.
     const box = page.getByRole("textbox", { name: "What happened?" });
     await expect.element(box).toBeVisible();
@@ -191,7 +205,10 @@ describe("the easy view", () => {
     // Easy mode's three toolbar buttons carry their word and are 44px tall.
     const toolbar = [...chips.querySelectorAll<HTMLButtonElement>("button")].slice(0, 3);
     expect(toolbar.map((b) => b.textContent?.trim())).toEqual(["Filter", "Date", "Search"]);
-    for (const b of toolbar) expect(b.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+    for (const b of toolbar) {
+      expect(heightOf(b)).toBeGreaterThanOrEqual(44);
+      expect(edged(b)).toBe(true);
+    }
     expect(chips.querySelector("button[data-filter-button]")?.textContent?.trim()).toBe("Filter");
     // No View options in the easy view's toolbar (the full view's sits at its end).
     expect(chips.querySelector('button[aria-label="View options"]')).toBeNull();
@@ -271,6 +288,39 @@ describe("the easy view", () => {
       .poll(async () => (await device.queued()).filter((op) => op.type === "timeline_entry").length)
       .toBe(1);
     await waitUntil(() => rows().length === 3, "the new row");
+  });
+
+  test("Remove my last entry and Full app look like buttons, 44px tall; the full timeline's Easy mode has no edge", async () => {
+    await open({
+      extra: [fx.note({ occurredAt: minutesAgo(1), createdBy: TEST_USER.id, text: "Ate lunch" })],
+    });
+    const toggle = () => document.querySelector<HTMLElement>("main [data-easy-toggle]");
+    expect(edged(await found(toggle))).toBe(false);
+    await pressEasyMode();
+    await waitUntil(isEasy, "the easy view");
+    const last = await found(() => document.querySelector<HTMLElement>("[data-remove-last] button"));
+    for (const button of [last, await found(toggle)]) {
+      expect(edged(button)).toBe(true);
+      expect(heightOf(button)).toBeGreaterThanOrEqual(44);
+    }
+  });
+
+  test("in Spanish the date starts with a capital", async () => {
+    await open({ easyMode: true });
+    await waitUntil(isEasy, "the easy view");
+    onTestFinished(async () => void (await applyLanguage("en")));
+    await applyLanguage("es");
+    await expect.poll(() => easyView()?.querySelector("h1")?.textContent).toMatch(/^\p{Lu}.* de /u);
+  });
+
+  test("the demo's header has no name, so it goes under the date", async () => {
+    vi.stubEnv("DEMO_BUILD", "true");
+    onTestFinished(() => void vi.unstubAllEnvs());
+    await open({ easyMode: true });
+    await waitUntil(isEasy, "the easy view");
+    const title = await found(() => easyView()?.querySelector("h1"));
+    expect(title.textContent).toBe(easyTodayText(new Date(TEST_NOW), "en"));
+    expect(title.nextElementSibling?.textContent).toBe(TEST_RECIPIENT.preferredName);
   });
 
   test("a day header names the care period: today's, a past day's, and none outside any period", async () => {

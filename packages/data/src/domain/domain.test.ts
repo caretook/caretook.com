@@ -208,7 +208,6 @@ const DOMAIN_EXPORTS = [
   "guessTimeZone",
   "hasContactDetails",
   "hasFilesSheet",
-  "highlightParts",
   "highlightRanges",
   "homeAddress",
   "homePlace",
