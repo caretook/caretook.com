@@ -39,7 +39,7 @@ import {
 // each toast its own Undo beside the others'), and Undo through `undoPassLog`.
 
 const UndoToastContext = createContext(false);
-/** `value` true (the Schedule tab's Today): the logging controls under it offer Undo as a toast. */
+/** `value` true (the Schedule tab's Today, a medication's page): the logging controls under it offer Undo as a toast. */
 export const UndoToastProvider = UndoToastContext.Provider;
 export const useUndoToast = () => useContext(UndoToastContext);
 

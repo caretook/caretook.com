@@ -17,7 +17,7 @@ type Medication = { id: string; name: string; strength: string | null; dose: str
  * An as-needed dose given now (Schedule's as-needed rows, the list and a medication's page): a tap
  * logs it, unless it would pass the maximum or follow one just given; then it
  * asks first (`warning`), and still logs on `confirm`. `error` is the save's.
- * On the Schedule tab (`UndoToastProvider`) a save offers Undo as a toast
+ * On the Schedule tab and a medication's page (`UndoToastProvider`) a save offers Undo as a toast
  * ("Tylenol logged · Undo"). A medication in an as-needed Med time logs its
  * amount there (its schedule as today reads it, `due.asNeeded`), else its dose.
  */

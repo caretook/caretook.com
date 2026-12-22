@@ -205,6 +205,23 @@ describe("Log", () => {
     expect(device.location()).toBe(medicationUrl(ONCE.id));
   });
 
+  test("a one-tap log offers Undo as a toast, as Schedule does, which takes back that dose", async () => {
+    const device = await open(medicationUrl(ONCE.id), { fixtures: [world(), ONCE] });
+    const doses = async () =>
+      (await device.query<DoseRow>(DOSES_SQL)).filter((d) => d.medicationId === ONCE.id).length;
+    await userEvent.click(await found(LOG));
+    const toast = page.getByRole("alertdialog", { name: "Ondansetron logged" });
+    await expect.element(toast).toBeVisible();
+    await expect.poll(doses).toBe(1);
+    await userEvent.click(toast.getByRole("button", { name: "Undo" }));
+    await expect.poll(doses).toBe(0);
+    await expect.element(toast).not.toBeInTheDocument();
+    await waitUntil(
+      () => !medPage().history.some((h) => h.kind === "dose"),
+      "the dose gone from the history",
+    );
+  });
+
   test("a scheduled one opens the Dose sheet on it, and closing it comes back to the page", async () => {
     const device = await open(medicationUrl(LISINOPRIL.id));
     await userEvent.click(await found(LOG));

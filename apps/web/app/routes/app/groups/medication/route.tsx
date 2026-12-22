@@ -6,7 +6,12 @@ import type { MedicationRow } from "~/lib/medications/medications.sync";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { medicationPrint } from "@caretook/data/i18n";
-import { AllergiesRegion, MedicationStatusActions, useMedicationLog } from "~/components/medications";
+import {
+  AllergiesRegion,
+  MedicationStatusActions,
+  UndoToastProvider,
+  useMedicationLog,
+} from "~/components/medications";
 import { EditorAvatars, LiveNotesEditor } from "~/components/notes";
 import { LinkedTodos } from "~/components/todos";
 import { BackLink, Message, Notice, Page, Section, useLostFocus } from "~/components/ui";
@@ -76,7 +81,12 @@ export { shouldRevalidate } from "~/lib/core/revalidate";
 
 export default function Medication(props: Route.ComponentProps) {
   // Another medication is another page (and another document): start fresh.
-  return <MedicationPage key={props.loaderData.medication.id} {...props} />;
+  // A dose logged with one tap offers Undo as a toast, as on Schedule.
+  return (
+    <UndoToastProvider value={true}>
+      <MedicationPage key={props.loaderData.medication.id} {...props} />
+    </UndoToastProvider>
+  );
 }
 
 function MedicationPage({ loaderData, params }: Route.ComponentProps) {
