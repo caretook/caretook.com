@@ -6,7 +6,7 @@ import type { MedicationRow } from "~/lib/medications/medications.sync";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { medicationPrint } from "@caretook/data/i18n";
-import { AllergiesRegion, MedicationStatusActions } from "~/components/medications";
+import { AllergiesRegion, MedicationStatusActions, useMedicationLog } from "~/components/medications";
 import { EditorAvatars, LiveNotesEditor } from "~/components/notes";
 import { LinkedTodos } from "~/components/todos";
 import { BackLink, Message, Notice, Page, Section, useLostFocus } from "~/components/ui";
@@ -23,6 +23,7 @@ import { deleteMedication } from "~/lib/medications/deleteMedication";
 import { statusRequestFromForm } from "~/lib/medications/medicationStatusForm";
 import { sessionContext } from "~/lib/auth/session";
 import { getSync, useLiveQuery } from "~/lib/sync";
+import { useDueDoses } from "~/lib/medications/dueDoses.sync";
 import { useAllergies } from "~/lib/medications/allergies.sync";
 import { useMedicationConditions } from "~/lib/profiles/medicationConditions.sync";
 import { useSchedulePasses } from "~/lib/medications/medicationPasses.sync";
@@ -103,6 +104,10 @@ function MedicationPage({ loaderData, params }: Route.ComponentProps) {
   // Recently viewed (B-947): the todo link box suggests it.
   useRecordView(userId, "medication", deleted ? null : medicationId);
   const passes = useSchedulePasses(groupId, loaderData.passRows);
+  // Today's doses: the header's double-dose lines, and an as-needed Log's warnings.
+  const { due, ready: dueReady } = useDueDoses(groupId);
+  // The list's Log, outlined on the tinted page; the Dose sheet it may open closes back here.
+  const log = useMedicationLog({ medication, passes, canWrite, due, dueReady, variant: "outlined" });
 
   const { state: allergies } = useAllergies(groupId, loaderData.allergies);
   const conditions = useMedicationConditions(medicationId, loaderData.conditionRows);
@@ -142,6 +147,7 @@ function MedicationPage({ loaderData, params }: Route.ComponentProps) {
             canWrite &&
             !deleted && (
               <>
+                {log.control}
                 <MedicationStatusActions
                   medication={medication}
                   recipientTimeZone={loaderData.recipientTimeZone}
@@ -157,7 +163,8 @@ function MedicationPage({ loaderData, params }: Route.ComponentProps) {
             )
           }
         />
-        {!deleted && <MedicationExtraDoses groupId={groupId} medicationId={medicationId} />}
+        {!deleted && log.error && <Message tone="error">{log.error}</Message>}
+        {!deleted && <MedicationExtraDoses medicationId={medicationId} due={due} ready={dueReady} />}
       </Section>
 
       {deleted ? (
@@ -183,9 +190,11 @@ function MedicationPage({ loaderData, params }: Route.ComponentProps) {
             prescriberId={medication.prescriberId}
             pharmacyId={medication.pharmacyId}
             initialRows={loaderData.providerRows}
+            medicationId={medicationId}
+            canWrite={canWrite}
           />
 
-          <MedicationRefills medication={medication} />
+          <MedicationRefills medication={medication} canWrite={canWrite} />
 
           <Section
             title={t("page.notes.title")}

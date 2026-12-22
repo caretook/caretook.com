@@ -5,13 +5,13 @@ import type { MedicationRow, RecipientRow } from "~/lib/medications/medications.
 
 import { medicationPages } from "@caretook/data/i18n";
 import { useCallback, useEffect } from "react";
-import { redirect } from "react-router";
+import { redirect, useLocation } from "react-router";
 import { MedicationStatusActions } from "~/components/medications";
 import { Sheet } from "~/components/ui";
 import { getGroup } from "~/lib/app-shell/group";
 import { recordEdit } from "~/lib/app-shell/editUndo";
 import { keepUnits } from "~/lib/core/keepUnits";
-import { editMedicationGuard, sheetTab } from "~/lib/medications/medicationSheets";
+import { editMedicationGuard, medicationSheetPart, sheetTab } from "~/lib/medications/medicationSheets";
 import { deleteMedication } from "~/lib/medications/deleteMedication";
 import { statusRequestFromForm } from "~/lib/medications/medicationStatusForm";
 import { sessionContext } from "~/lib/auth/session";
@@ -41,7 +41,8 @@ import { medicationTitle } from "@caretook/data/schema";
 
 // Shared by web + native. `medications/<tab>/:medicationId/edit`: the edit
 // sheet, over Schedule or the list (opened from a tab or from the
-// medication's page, over the list, which it goes back to), with its Tags,
+// medication's page, over the list, which it goes back to; its empty sections'
+// Add opens it at their fields), with its Tags,
 // the status actions (Mark completed, Discontinue, Restart) and Delete. A viewer, and a
 // medication that's missing, deleted or in another group, land on the tab.
 // A save offers Undo (`recordEdit`).
@@ -151,6 +152,7 @@ export { shouldRevalidate } from "~/lib/core/revalidate";
 export default function EditMedicationSheet({ loaderData, params }: Route.ComponentProps) {
   const t = useText(medicationPages);
   const close = useCloseMedicationSheet();
+  const { state } = useLocation() as { state: unknown };
   const { providers, names, passes, conditions } = useMedicationFormSources(params.groupId, loaderData);
 
   // Live, so the status shown follows a change made here or on another device.
@@ -187,6 +189,7 @@ export default function EditMedicationSheet({ loaderData, params }: Route.Compon
         conditionIds={loaderData.conditionIds}
         zoneNote={zoneNote}
         intervalAnchors={loaderData.intervalAnchors}
+        startAt={medicationSheetPart(state)}
         onDone={() => close()}
         onCancel={() => close()}
       />

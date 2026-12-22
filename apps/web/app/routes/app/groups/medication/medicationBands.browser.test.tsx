@@ -1,13 +1,19 @@
 import { waitUntil } from "../../../../../test/found";
 import { describe, expect, test } from "vitest";
+import { page, userEvent } from "vitest/browser";
+import { appUrls } from "~/lib/app-shell/appUrls";
 import { bandNames, bandsAlternate } from "../../../../../test/bands";
 import { renderWithDevice } from "../../../../../test/device";
 import { fx, todo } from "../../../../../test/fixtures";
 import {
+  GROUP,
   LISINOPRIL,
   MEDICATION_ROUTES,
   medicationUrl,
+  openFormTab,
   OXYBUTYNIN,
+  pickerInput,
+  SHEET,
   world,
 } from "../medications/medicationWorld";
 
@@ -74,6 +80,7 @@ describe("the medication page's bands", () => {
       width: 420,
     });
     await waitUntil(onPage, "the page");
+    expect(document.querySelector('main [data-section="refills"] a')).toBeNull();
     const fact = (id: string) => document.querySelector<HTMLElement>(`main [data-detail="${id}"]`);
     const box = (id: string) => fact(id)?.getBoundingClientRect() ?? new DOMRect();
     const all = [...document.querySelectorAll<HTMLElement>("main [data-detail]")];
@@ -105,6 +112,39 @@ describe("the medication page's bands", () => {
     expect(box("directions").width).toBeCloseTo(full, 0);
     const line = parseFloat(getComputedStyle(directions ?? document.body).lineHeight);
     expect(directions?.getBoundingClientRect().height).toBeCloseTo(2 * line, 0);
+  });
+
+  const BARE = fx.medication({ name: "Amlodipine" });
+  const adds = () =>
+    ["providers", "refills"].map((id) =>
+      document.querySelector<HTMLAnchorElement>(`main [data-section="${id}"] a`)?.getAttribute("href"),
+    );
+  const showBare = async (role: "caretaker" | "viewer") => {
+    await renderWithDevice({
+      route: MEDICATION_ROUTES,
+      url: medicationUrl(BARE.id),
+      fixtures: [...world(), BARE],
+      role,
+    });
+    await waitUntil(onPage, "the page");
+  };
+
+  test("a writer's empty sections each have an Add, which opens the edit sheet at its part", async () => {
+    await showBare("caretaker");
+    const edit = appUrls.editMedication(GROUP, BARE.id, "list");
+    expect(adds()).toEqual([edit, edit]);
+    await userEvent.click(page.getByRole("link", { name: "Add refill details" }));
+    await waitUntil(() => openFormTab() === "Refills", "the Refills tab");
+    await userEvent.keyboard("{Escape}");
+    await waitUntil(() => !SHEET() && onPage(), "the page again");
+    await userEvent.click(page.getByRole("link", { name: "Add a prescriber or pharmacy" }));
+    await waitUntil(() => document.activeElement === pickerInput("prescriber"), "focus on Prescriber");
+    expect(openFormTab()).toBe("Essentials");
+  });
+
+  test("a viewer's have none", async () => {
+    await showBare("viewer");
+    expect(adds()).toEqual([undefined, undefined]);
   });
 
   test("at 420 px no band scrolls the page sideways", async () => {

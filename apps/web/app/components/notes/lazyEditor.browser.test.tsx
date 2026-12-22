@@ -104,9 +104,9 @@ test("a note shows read-only before its editor arrives, then the editor takes ty
 
   // An empty box is shorter where there's no full screen, and the editor takes its preview's room.
   const height = (name: string) => box(name)?.getBoundingClientRect().height ?? 0;
-  const before = EMPTY.map(height);
-  expect(before[1]).toBeGreaterThan(0);
-  expect(before[1]).toBeLessThan(before[0]!);
+  const [tall, short] = [height("tall"), height("short")];
+  expect(short).toBeGreaterThan(0);
+  expect(short).toBeLessThan(tall);
 
   // Nothing is typed into it.
   await userEvent.click(preview);
@@ -123,7 +123,8 @@ test("a note shows read-only before its editor arrives, then the editor takes ty
   await waitUntil(() => document.activeElement === editor, "the editor focused");
   expect(box("writer")?.querySelector("[data-note-preview]")).toBeNull();
   await waitUntil(() => EMPTY.every((name) => editorIn(name)), "the empty editors");
-  EMPTY.forEach((name, i) => expect(Math.abs(height(name) - before[i]!)).toBeLessThan(2));
+  expect(Math.abs(height("tall") - tall)).toBeLessThan(2);
+  expect(Math.abs(height("short") - short)).toBeLessThan(2);
   await waitUntil(
     () => box("viewer")?.querySelector("[data-note-empty]")?.textContent === EMPTY_TEXT,
     "the viewer's empty line",

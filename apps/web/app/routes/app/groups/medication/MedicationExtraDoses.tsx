@@ -1,6 +1,6 @@
 import { ExtraDoseWarning } from "~/components/medications";
 import { useWords } from "~/lib/i18n/useWords";
-import { useDueDoses } from "~/lib/medications/dueDoses.sync";
+import type { DueDoses } from "@caretook/data/schema";
 import { extraDoseText, nextAllowedText, overMaxText } from "@caretook/data/schema";
 
 /**
@@ -11,8 +11,16 @@ import { extraDoseText, nextAllowedText, overMaxText } from "@caretook/data/sche
  * next dose is allowed, as plain text ("Next dose from 14:00"), as Today's
  * row does. Everyone sees it; nothing when there's none.
  */
-export function MedicationExtraDoses({ groupId, medicationId }: { groupId: string; medicationId: string }) {
-  const { due, ready } = useDueDoses(groupId);
+export function MedicationExtraDoses({
+  medicationId,
+  due,
+  ready,
+}: {
+  medicationId: string;
+  /** What's due in the group today, once `ready` (`useDueDoses`). */
+  due: DueDoses;
+  ready: boolean;
+}) {
   const words = useWords();
   if (!ready) return null;
   const asNeeded = due.asNeeded.filter((a) => a.medication.id === medicationId);

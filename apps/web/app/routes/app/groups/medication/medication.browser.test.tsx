@@ -13,12 +13,15 @@ import {
   stopReason as STOP_REASON_LABELS,
 } from "@caretook/data/labels/medications";
 import { changeText } from "@caretook/data/schema";
+import { appUrls } from "~/lib/app-shell/appUrls";
 import { getSync } from "~/lib/sync";
 import * as medicationPage from "./route";
 import * as provider from "../provider/route";
 import {
   daysAgo,
   dialogButton,
+  DOSES_SQL,
+  type DoseRow,
   ELM,
   GROUP,
   LARK,
@@ -172,6 +175,54 @@ describe("the page", () => {
       said(LATANOPROST.id, { change: "started" }),
     ]);
     expect(state.providers.map((p) => p[0])).toEqual(["pharmacy"]);
+  });
+});
+
+describe("Log", () => {
+  const LOG = () =>
+    document.querySelector<HTMLElement>(
+      'main header [data-region="actions"] :is([data-log-dose], [data-log-as-needed])',
+    );
+  const ONCE = fx.medication({ name: "Ondansetron", schedule: { type: "asNeeded", maxPerDay: 1 } });
+
+  test("an as-needed one logs a dose now, from its page, and asks first once past its maximum", async () => {
+    const device = await open(medicationUrl(ONCE.id), { fixtures: [world(), ONCE] });
+    const doses = async () =>
+      (await device.query<DoseRow>(DOSES_SQL)).filter((d) => d.medicationId === ONCE.id).length;
+    await userEvent.click(await found(LOG));
+    await expect.poll(doses).toBe(1);
+    await waitUntil(() => medPage().history.some((h) => h.kind === "dose"), "the dose in the history");
+    // The press's hold, then the count the warning reads.
+    await expect
+      .poll(async () => {
+        if (!OPEN_DIALOG()) await userEvent.click(await found(LOG));
+        return !!OPEN_DIALOG();
+      })
+      .toBe(true);
+    expect(await doses()).toBe(1);
+    await userEvent.click(await found(() => dialogButton("Log anyway")));
+    await expect.poll(doses).toBe(2);
+    expect(device.location()).toBe(medicationUrl(ONCE.id));
+  });
+
+  test("a scheduled one opens the Dose sheet on it, and closing it comes back to the page", async () => {
+    const device = await open(medicationUrl(LISINOPRIL.id));
+    await userEvent.click(await found(LOG));
+    await expect.element(page.getByRole("dialog", { name: "Log a dose" })).toBeVisible();
+    expect(device.location()).toBe(appUrls.medicationListDose(GROUP, LISINOPRIL.id));
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(() => device.location()).toBe(medicationUrl(LISINOPRIL.id));
+    await waitUntil(onPage, "the page again");
+  });
+
+  test.each([
+    ["a viewer", LISINOPRIL, "viewer"],
+    ["a stopped medication", OXYBUTYNIN, "caretaker"],
+  ] as const)("%s has none", async (_, medication, role) => {
+    const device = await open(medicationUrl(medication.id), { role });
+    await waitUntil(onPage, "the page");
+    await device.settle();
+    expect(LOG()).toBeNull();
   });
 });
 

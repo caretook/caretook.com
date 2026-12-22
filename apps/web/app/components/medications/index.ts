@@ -12,6 +12,8 @@ export { MarkDoseDialog } from "./MarkDoseDialog";
 export type { Marking } from "./MarkDoseDialog";
 export { PassUndoStatus } from "./PassUndoStatus";
 export { usePassLog, undoPassLog, offerUndoToast, UndoToastProvider, useUndoToast } from "./usePassLog";
+export { AsNeededLogButton, useAsNeededLog } from "./AsNeededLog";
+export { useMedicationLog } from "./MedicationLog";
 export { NameField } from "./NameField";
 export { MedicationCard } from "./MedicationCard";
 export { ActionsColumn } from "./ActionsColumn";

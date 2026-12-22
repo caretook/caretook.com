@@ -1,9 +1,9 @@
 import type { DoseStatus } from "@caretook/data/schema";
-import type { DoseInput } from "../../../../lib/medications/medications.sync";
+import type { DoseInput } from "./medications.sync";
 
-import { formString } from "../../../../lib/core/form";
+import { formString } from "../core/form";
 
-// What Today posts to the medications route's clientAction (one tap on
+// What Today and "+ Log" post to the Schedule tab's clientAction (one tap on
 // Given, Skipped or Refused with a note, an as-needed Log), and how the
 // action reads it back. Logged now. Pure, so web:unit tests it.
 

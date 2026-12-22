@@ -1,20 +1,20 @@
 import { medicationPages } from "@caretook/data/i18n";
 import { Plus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { offerUndoToast, useUndoToast } from "~/components/medications";
 import { HelpPageLink } from "~/components/shell";
 import { Button, ConfirmDialog } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
 import { activeWords, useWords } from "~/lib/i18n/useWords";
 import { doseUndoLabel } from "~/lib/medications/passUndo";
 import { useLogDose } from "./useLogDose";
+import { offerUndoToast, useUndoToast } from "./usePassLog";
 import type { DueDoses } from "@caretook/data/schema";
 import { doseWarnings, doseWarningText, medicationTitle, slotAmount } from "@caretook/data/schema";
 
 type Medication = { id: string; name: string; strength: string | null; dose: string | null };
 
 /**
- * An as-needed dose given now (Schedule's as-needed rows and the list): a tap
+ * An as-needed dose given now (Schedule's as-needed rows, the list and a medication's page): a tap
  * logs it, unless it would pass the maximum or follow one just given; then it
  * asks first (`warning`), and still logs on `confirm`. `error` is the save's.
  * On the Schedule tab (`UndoToastProvider`) a save offers Undo as a toast
@@ -58,9 +58,12 @@ export function useAsNeededLog(groupId: string, due: DueDoses, medication: Medic
 export function AsNeededLogButton({
   medication,
   logging,
+  variant,
 }: {
   medication: Medication;
   logging: ReturnType<typeof useAsNeededLog>;
+  /** Outlined where it stands on the tinted page. */
+  variant?: "outlined";
 }) {
   const t = useText(medicationPages);
   const title = medicationTitle(medication);
@@ -68,6 +71,7 @@ export function AsNeededLogButton({
     <>
       <Button
         size="sm"
+        variant={variant}
         icon={Plus}
         disabled={logging.busy}
         aria-label={t("log.doseOf", { medication: title })}

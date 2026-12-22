@@ -4,9 +4,37 @@ import { page, userEvent } from "vitest/browser";
 
 import { renderInRouter } from "../test/render";
 import { found } from "../test/found";
-import { EmptyState } from "./index";
+import { Button, EmptyState } from "./index";
 
 describe("EmptyState", () => {
+  test.each(["light", "dark"] as const)(
+    "its action keeps an edge on the tinted page in %s",
+    async (theme) => {
+      const { screen } = await renderInRouter(
+        <div className="bg-base-200">
+          <EmptyState action={{ label: "Add", name: "Add refill details", to: "/edit" }}>
+            None yet.
+          </EmptyState>
+          <Button variant="outlined" size="sm">
+            Outlined
+          </Button>
+        </div>,
+        { theme },
+      );
+      const look = (el: Element) => {
+        const { backgroundColor, borderTopColor, borderTopWidth } = getComputedStyle(el);
+        return { backgroundColor, borderTopColor, borderTopWidth };
+      };
+      const action = await found(() => screen.getByRole("link", { name: "Add refill details" }).element());
+      const seen = look(action);
+      expect(seen).toEqual(look(screen.getByRole("button", { name: "Outlined" }).element()));
+      expect(seen.borderTopWidth).not.toBe("0px");
+      expect(seen.borderTopColor).not.toBe(
+        getComputedStyle(document.querySelector(".bg-base-200")!).backgroundColor,
+      );
+    },
+  );
+
   test("is one quiet line with no action and no circle by default", async () => {
     const { screen } = await renderInRouter(<EmptyState>No one is waiting.</EmptyState>);
     await expect.element(screen.getByText("No one is waiting.")).toBeVisible();
