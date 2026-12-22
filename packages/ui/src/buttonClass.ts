@@ -13,7 +13,9 @@
  *   anywhere else.
  * - `warning`: solid amber, for an action on something due now (Given all).
  * - `outlined`: a toggle's off look (`OUTLINED`) on a button that isn't a
- *   toggle, so it sits among toggles looking like them (a toolbar's action).
+ *   toggle, so it sits among toggles looking like them (a toolbar's action);
+ *   and another way to do a form's one job, under its primary (sign-in's
+ *   passkey button).
  */
 export type ButtonVariant =
   "primary" | "secondary" | "ghost" | "danger" | "dangerQuiet" | "warning" | "outlined";
