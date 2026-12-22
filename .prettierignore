@@ -17,3 +17,5 @@ apps/web/android/
 /plans/*-prd.md
 /plans/*-plan.md
 /plans/*-history.md
+# The brand kit: design files kept byte for byte (docs/layout.md).
+docs/brand/

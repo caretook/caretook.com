@@ -59,4 +59,9 @@ describe("check-plan-rules.json", () => {
   it("gives the Prettier config the static tier, the suite to no formatting change (B-3048)", () => {
     for (const file of [".prettierignore", ".prettierrc.json"]) expect(propose(file), file).toBe("static");
   });
+
+  it("gives the brand kit the static tier, whatever its file type (B-3335)", () => {
+    for (const file of ["docs/brand/index.html", "docs/brand/logo.svg", "docs/brand/OFL.txt"])
+      expect(propose(file), file).toBe("static");
+  });
 });
