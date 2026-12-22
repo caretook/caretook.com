@@ -26,7 +26,7 @@
 - **A row that opens on tap has no link in its text** (a viewer's name may); anything else tappable looks like a control.
 - **Forms:** logging sheets: compact, required fields first; 🟡 set-up forms: commonest first, record links on the first screen. 🟡 One Tags row everywhere, held until an add's first save.
 - **Size:** route ~100 lines, part 150.
-- **Settings:** `SettingsPage` (`tabbed`), `SettingsTabs`, `SettingsCard`, `SettingsList` (no card), `SettingsFrame`, `SaveRow`.
+- **Settings:** `SettingsPage` (`tabbed`), `SettingsTabs`, `SettingsCard`, `SettingsList`, `SettingsFrame`, `SaveRow`.
 - **Light pages** (sign-in, account forms, `/connect`, marketing) import `~/components/ui/plain`, not `~/components/ui` ([ui-kit](ui-kit.md)).
 
 ## Component tests
