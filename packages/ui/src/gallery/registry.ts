@@ -38,6 +38,7 @@ import { FormTabsSection } from "./sections/FormTabsSection";
 import { ScrollFadeSection } from "./sections/ScrollFadeSection";
 import { HelpSection } from "./sections/HelpSection";
 import { DayFieldSection } from "./sections/DayFieldSection";
+import { LogoSection } from "./sections/LogoSection";
 
 /** One gallery section: a primitive's variants, with fictional data. */
 export type GallerySection = { id: string; title: string; Section: ComponentType };
@@ -84,4 +85,5 @@ export const KIT_GALLERY: readonly GallerySection[] = [
   { id: "form-row", title: "FormRow", Section: FormRowSection },
   { id: "help", title: "Help", Section: HelpSection },
   { id: "day-field", title: "DayField", Section: DayFieldSection },
+  { id: "logo", title: "Logo and LogoTile", Section: LogoSection },
 ];

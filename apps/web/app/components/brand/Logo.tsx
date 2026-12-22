@@ -1,3 +1,6 @@
+import type { LogoProps } from "@caretook/ui/plain";
+
+import { Logo, LOGO_NAME, LOGO_SIZES, LOGO_TAGLINE, LogoTile } from "@caretook/ui/plain";
 import { DEMO_WORD, DemoRibbon } from "./DemoRibbon";
 import { BRAND } from "./name";
 
@@ -11,7 +14,7 @@ export const MARK_HEART =
 
 /**
  * The draft Caretook mark (a heart with a check, in a rounded square) and
- * wordmark, drawn inline so it follows the theme's primary color. The same
+ * wordmark, drawn inline on the kit's `LogoTile` so it follows the theme's primary color. The same
  * drawing is in `public/favicon.svg` and the PNG icons, in `public/logo.svg`
  * (`FullLogo` at `header` size, light colors; `Logo.test.ts`), and in the help site's
  * (`apps/docs/`) `public/favicon.svg`, `src/assets/mark-light.svg` and
@@ -19,8 +22,7 @@ export const MARK_HEART =
  */
 export function LogoMark({ className }: { className?: string }) {
   return (
-    <svg viewBox="0 0 64 64" aria-hidden="true" className={className}>
-      <rect width="64" height="64" rx="14" className="fill-primary" />
+    <LogoTile className={className}>
       <path
         d={MARK_HEART}
         fill="none"
@@ -42,32 +44,9 @@ export function LogoMark({ className }: { className?: string }) {
         strokeLinejoin="round"
         className="fill-primary-content stroke-primary-content"
       />
-    </svg>
+    </LogoTile>
   );
 }
-
-const SIZES = {
-  header: { gap: "gap-2", mark: "size-9", name: "text-xl", tagline: "text-xs leading-none", tuck: "-mt-px" },
-  /** The demo footer's logos: a few steps below `header`, so they don't compete with it. */
-  footer: {
-    gap: "gap-1.5",
-    mark: "size-7",
-    name: "text-base",
-    tagline: "text-[0.625rem] leading-none",
-    tuck: "-mt-px",
-  },
-  hero: {
-    gap: "gap-4 sm:gap-5",
-    mark: "size-16 sm:size-24",
-    name: "text-5xl sm:text-7xl",
-    tagline: "text-xl leading-none sm:text-3xl",
-    tuck: "-mt-0.5 sm:-mt-1.5",
-  },
-} as const;
-
-/** The logo's two lines, at any size: the name, and the tagline's look. */
-const NAME = "leading-none font-bold tracking-tight";
-const TAGLINE = "font-normal text-primary-ink";
 
 /**
  * The header logo mirrored, for the demo's link back to the real site: `lead`
@@ -75,13 +54,13 @@ const TAGLINE = "font-normal text-primary-ink";
  * `DemoRibbon`. The text reads as one phrase ("Go back to Caretook"). `footer` is the demo footer's smaller size.
  */
 export function BackLogo({ lead, size = "header" }: { lead: string; size?: "header" | "footer" }) {
-  const s = SIZES[size];
+  const s = LOGO_SIZES[size];
   return (
     <span className={`flex items-center ${s.gap}`}>
       {/* Tuned by eye: the short letters ("aretoo") as far below the line above as the logo's ("are, taken"). */}
       <span className="flex flex-col items-end pt-px whitespace-nowrap">
-        <span className={`${s.tagline} -mb-0.75 ${TAGLINE}`}>{lead}</span>{" "}
-        <span className={`${s.name} ${NAME}`}>{BRAND.name}</span>
+        <span className={`${s.tagline} -mb-0.75 ${LOGO_TAGLINE}`}>{lead}</span>{" "}
+        <span className={`${s.name} ${LOGO_NAME}`}>{BRAND.name}</span>
       </span>
       <LogoMark className={`${s.mark} shrink-0`} />
     </span>
@@ -89,8 +68,8 @@ export function BackLogo({ lead, size = "header" }: { lead: string; size?: "head
 }
 
 /**
- * The full logo: the mark, "Caretook" in bold, and the tagline tucked just
- * under it, smaller, at the body's weight. `header` fits the 64px bars, `footer` the demo footer;
+ * The full logo (the kit's `Logo`): the mark, "Caretook" in bold, and the tagline tucked just
+ * under it. `header` fits the 64px bars, `footer` the demo footer;
  * `hero` is home's h1 (the caller wraps it; the mark is hidden, so the
  * heading's name is "Caretook Care, taken."). In `header` and `footer` the tagline is
  * hidden from screen readers, so the link around it is named "Caretook". With `wordHiddenBelow`, the
@@ -98,36 +77,22 @@ export function BackLogo({ lead, size = "header" }: { lead: string; size?: "head
  * link around it keeps its name on narrow screens. On the demo build the mark
  * wears the `DemoRibbon` and the logo's text ends in "Demo".
  */
-export function FullLogo({
-  size = "header",
-  wordHiddenBelow,
-}: {
-  size?: keyof typeof SIZES;
-  wordHiddenBelow?: "sm";
-}) {
-  const s = SIZES[size];
-  const hidden = wordHiddenBelow === "sm" ? "max-sm:sr-only" : "";
-  const mark = <LogoMark className={`${s.mark} shrink-0`} />;
+export function FullLogo({ size, wordHiddenBelow }: Pick<LogoProps, "size" | "wordHiddenBelow">) {
   const logo = (
-    <span className={`flex items-center ${s.gap}`} data-logo>
-      {import.meta.env.DEMO_BUILD ? (
-        <DemoRibbon words={wordHiddenBelow ?? "always"}>{mark}</DemoRibbon>
-      ) : (
-        mark
-      )}
-      <span className={`flex flex-col ${hidden}`}>
-        <span className={`${s.name} ${NAME}`} data-logo-part="name">
-          {BRAND.name}
-        </span>{" "}
-        <span
-          className={`${s.tagline} ${s.tuck} ${TAGLINE}`}
-          aria-hidden={size === "hero" ? undefined : true}
-          data-logo-part="tagline"
-        >
-          {BRAND.tagline}
-        </span>
-      </span>
-    </span>
+    <Logo
+      name={BRAND.name}
+      tagline={BRAND.tagline}
+      size={size}
+      wordHiddenBelow={wordHiddenBelow}
+      mark={(className) => {
+        const mark = <LogoMark className={className} />;
+        return import.meta.env.DEMO_BUILD ? (
+          <DemoRibbon words={wordHiddenBelow ?? "always"}>{mark}</DemoRibbon>
+        ) : (
+          mark
+        );
+      }}
+    />
   );
   // `DEMO_BUILD` is a literal at build: no other build holds the ribbon or this wrapper.
   return import.meta.env.DEMO_BUILD ? (

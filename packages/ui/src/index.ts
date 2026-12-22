@@ -152,3 +152,7 @@ export { LoadingMark } from "./LoadingMark";
 export type { LoadingMarkProps } from "./LoadingMark";
 export { AVATAR_COLORS, AVATAR_ICONS, highlightParts, TAG_COLORS } from "./kitTypes";
 export type { AvatarColor, AvatarIcon, HighlightRange, TagColor } from "./kitTypes";
+// An app's brand parts: its drawing on the rounded tile, and that mark beside its name and tagline.
+export { LogoTile } from "./LogoTile";
+export { Logo, LOGO_NAME, LOGO_SIZES, LOGO_TAGLINE } from "./Logo";
+export type { LogoProps, LogoSize } from "./Logo";
