@@ -5,7 +5,7 @@ import { cdp } from "vitest/browser";
 /** Chrome DevTools (Vitest types the session loosely). */
 const devtools = () => cdp() as unknown as { send: (method: string, params: object) => Promise<unknown> };
 
-const nextFrame = () => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
+const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
 
 const lookOf = (el: Element) => {
   const { backgroundColor, color, opacity } = getComputedStyle(el);

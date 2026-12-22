@@ -79,13 +79,15 @@ describe("Notice", () => {
       for (const notice of document.querySelectorAll("[data-notice]")) {
         const outer = notice.getBoundingClientRect();
         const boxes = [...notice.children].map((el) => el.getBoundingClientRect());
-        for (const [i, box] of boxes.entries()) {
-          expect(box.top).toBeLessThan(boxes[0]!.bottom);
-          expect(box.left).toBeGreaterThan(i ? boxes[i - 1]!.right : outer.left);
-          expect(box.right).toBeLessThan(outer.right);
+        let end = outer.left;
+        for (const box of boxes) {
+          expect(box.top - outer.top).toBeLessThan(20);
+          expect(box.left).toBeGreaterThan(end);
+          end = box.right;
         }
         // The text takes the room there is, so an action sits at the end.
-        expect(outer.right - boxes.at(-1)!.right).toBeLessThan(20);
+        expect(outer.right - end).toBeGreaterThan(0);
+        expect(outer.right - end).toBeLessThan(20);
       }
       await screen.unmount();
     }

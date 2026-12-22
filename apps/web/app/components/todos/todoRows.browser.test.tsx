@@ -19,7 +19,7 @@ import { TodoRow } from "./TodoRow";
 import type { TodoRowLook } from "./TodoRow";
 import { membersQuery } from "~/lib/timeline/timeline.sync";
 import type { MemberRow } from "~/lib/timeline/timeline.sync";
-import { waitUntil } from "../../../test/found";
+import { found, waitUntil } from "../../../test/found";
 
 describe("todo tick failure", () => {
   // A tick or Undo whose local write throws (B-527): the person is told, no
@@ -332,7 +332,7 @@ describe("a tick box held down", () => {
     await renderInRouter(
       <>
         {[false, true].map((checked) => (
-          <label key={String(checked)} data-label="">
+          <label key={String(checked)}>
             <TickBox checked={checked} onChange={() => undefined} /> {checked ? "Ticked" : "Open"} dose
           </label>
         ))}
@@ -345,8 +345,9 @@ describe("a tick box held down", () => {
     };
     for (const name of ["Open dose", "Ticked dose"]) {
       const box = page.getByRole("checkbox", { name }).element();
+      const label = await found(() => box.closest("label"));
       expect(await fills(box), name).toBe(true);
-      expect(await fills(box.closest("label")!, box), `${name}, by its label`).toBe(true);
+      expect(await fills(label, box), `${name}, by its label`).toBe(true);
     }
     expect(await fills(page.getByRole("checkbox", { name: "Not mine" }).element())).toBe(false);
   });
