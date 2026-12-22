@@ -2,7 +2,7 @@ import { providerService } from "@caretook/data";
 import { describe, expect, it } from "vitest";
 import { createWorld, ok, system } from "../../data/test/fixtures";
 import { countStatements } from "../../data/test/statements";
-import { clientFor, deleteOp, outcomes, patchOp } from "./testing";
+import { clientFor, deleteOp, keyed, outcomes, patchOp } from "./testing";
 
 // The statements sync.upload sends to Postgres for the commonest writes, each
 // pinned as a ceiling. A failure names every statement it saw by its first
@@ -65,6 +65,20 @@ describe("sync.upload's statement budget", () => {
     for (let n = 1; n <= 10; n++) ids.push(await provider(`Dr. Budget ${n}`));
     const ops = ids.map((id, n) => patchOp("provider", id, { specialty: `Specialty ${n + 1}` }, 7));
     await withinBudget(32, () => outcomes(api, ops));
+    for (const [n, id] of ids.entries()) expect((await stored(id))?.specialty).toBe(`Specialty ${n + 1}`);
+  });
+
+  it("keys cost a write one statement more, however many ops it has", async () => {
+    const { api, provider } = await setup();
+    const ids: string[] = [];
+    for (let n = 1; n <= 10; n++) ids.push(await provider(`Dr. Budget ${n}`));
+    await withinBudget(6, () =>
+      outcomes(api, [keyed(patchOp("provider", ids[0]!, { name: "Dr. Budget II" }), "k:1")]),
+    );
+    const ops = ids.map((id, n) =>
+      keyed(patchOp("provider", id, { specialty: `Specialty ${n + 1}` }, 7), `k:${n + 2}`),
+    );
+    await withinBudget(33, () => outcomes(api, ops));
     for (const [n, id] of ids.entries()) expect((await stored(id))?.specialty).toBe(`Specialty ${n + 1}`);
   });
 });

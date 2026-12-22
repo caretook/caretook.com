@@ -14,12 +14,14 @@ import {
   oauthRefreshTokenSchema,
   problemReportSchema,
   sessionSchema,
+  uploadReceiptSchema,
 } from "../db/schema";
 import { isError } from "../errors";
 import * as retentionService from "./retentionService";
 
 // The retention purge, run by the outbox cron's sweep: expired sessions and
-// OAuth tokens, OAuth clients nobody uses, and problem reports closed long ago.
+// OAuth tokens, OAuth clients nobody uses, problem reports closed long ago and
+// old upload receipts.
 
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
@@ -219,6 +221,27 @@ describe("retentionService.purge", () => {
       .from(problemReportSchema)
       .where(eq(problemReportSchema.userId, user.id));
     expect(idsOf(left)).toEqual(kept.sort());
+  });
+
+  it("deletes an upload receipt of 31 days, and keeps one of 29", async () => {
+    const { user } = await createUser("retention-receipt");
+    const receipt = (key: string, receivedAt: Date) => ({
+      userId: user.id,
+      key,
+      fingerprint: "made-up",
+      receivedAt: receivedAt.toISOString(),
+    });
+    await getDb()
+      .insert(uploadReceiptSchema)
+      .values([receipt("old", at(-31 * DAY)), receipt("young", at(-29 * DAY))]);
+
+    expect((await purge({ now: NOW })).uploadReceipts).toBe(1);
+
+    const left = await getDb()
+      .select({ key: uploadReceiptSchema.key })
+      .from(uploadReceiptSchema)
+      .where(eq(uploadReceiptSchema.userId, user.id));
+    expect(left).toEqual([{ key: "young" }]);
   });
 
   it("stops at the run's cap, oldest first, and the next run takes the rest", async () => {

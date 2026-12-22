@@ -4,15 +4,16 @@ import type { Api } from "./testing";
 import { entryMemberService, medicationService } from "@caretook/data";
 import { entryMemberId } from "@caretook/data/schema";
 import { randomUUID } from "node:crypto";
-import { beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { createWorld, ok } from "../../data/test/fixtures";
-import { clientFor, outcomes, patchOp, putOp, sqliteTime } from "./testing";
+import { clientFor, keyed, outcomes, patchOp, putOp, sqliteTime } from "./testing";
 
 // sync.upload for a PUT naming someone on a dose, arriving after the dose was
-// deleted and logged again for the same slot (so with the same id). A late
-// one (sent again because its ack was lost, or queued before the delete) was
-// about the deleted dose; one made on purpose is about the new one. Both carry
-// the device's own clock. The owner names; the viewer stands for Mark; names
+// deleted and logged again for the same slot (so with the same id). One sent
+// again because its ack was lost carries the key it had and is skipped. One
+// first arriving is kept, whether it was queued before the delete or made on
+// purpose for the new dose: nothing tells them apart, both carrying the
+// device's own clock. The owner names; the viewer stands for Mark; names
 // are made up.
 
 const TABLE = "timeline_entry_member";
@@ -31,41 +32,49 @@ const setup = async () => {
     } as never),
   )!;
   const id = randomUUID();
+  // Each change a device makes has a key of its own; sent again, it keeps it.
+  let changes = 0;
+  const change = <T extends Parameters<typeof outcomes>[1][number]>(op: T) =>
+    keyed(op, `device:${++changes}`);
   const logs = (minutesAgo: number, write?: number) =>
-    putOp(
-      "timeline_entry",
-      id,
-      {
-        group_id: group.id,
-        recipient_id: recipient.id,
-        kind: "dose",
-        occurred_at: sqliteTime(-minutesAgo * MINUTE),
-        time_zone: "America/Los_Angeles",
-        details: JSON.stringify({ medicationId: medication.id, status: "given", amount: "1 tablet" }),
-        deleted_at: null,
-      },
-      write,
+    change(
+      putOp(
+        "timeline_entry",
+        id,
+        {
+          group_id: group.id,
+          recipient_id: recipient.id,
+          kind: "dose",
+          occurred_at: sqliteTime(-minutesAgo * MINUTE),
+          time_zone: "America/Los_Angeles",
+          details: JSON.stringify({ medicationId: medication.id, status: "given", amount: "1 tablet" }),
+          deleted_at: null,
+        },
+        write,
+      ),
     );
   /** A device's whole row, as it queues it: the time is the device's. */
   const names = (by: string, { role, person, minutesAgo }: Link, write?: number) => {
     const userId = "userId" in person ? person.userId : null;
     const at = sqliteTime(-minutesAgo * MINUTE);
-    return putOp(
-      TABLE,
-      userId ? entryMemberId(id, role, userId) : randomUUID(),
-      {
-        group_id: group.id,
-        entry_id: id,
-        role,
-        user_id: userId,
-        name: "name" in person ? person.name : null,
-        claimed: 0,
-        created_at: at,
-        updated_at: at,
-        created_by: by,
-        updated_by: by,
-      },
-      write,
+    return change(
+      putOp(
+        TABLE,
+        userId ? entryMemberId(id, role, userId) : randomUUID(),
+        {
+          group_id: group.id,
+          entry_id: id,
+          role,
+          user_id: userId,
+          name: "name" in person ? person.name : null,
+          claimed: 0,
+          created_at: at,
+          updated_at: at,
+          created_by: by,
+          updated_by: by,
+        },
+        write,
+      ),
     );
   };
   const applies = async (api: Api, ops: Parameters<typeof outcomes>[1]) =>
@@ -80,7 +89,8 @@ const setup = async () => {
     caretaker: clientFor(u.caretaker.ctx.authUser),
     admin: clientFor(u.admin.ctx.authUser),
   };
-  const deletes = () => patchOp("timeline_entry", id, { deleted_at: sqliteTime(), updated_at: sqliteTime() });
+  const deletes = () =>
+    change(patchOp("timeline_entry", id, { deleted_at: sqliteTime(), updated_at: sqliteTime() }));
   // The caretaker's dose of an hour ago.
   await applies(api.caretaker, [logs(60)]);
   /** Deleted by one member and logged again by another, five minutes ago. */
@@ -111,40 +121,31 @@ const whos: [string, EntryMemberRole, (w: World) => Person][] = [
 ];
 const reloggers = ["admin", "caretaker"] as const;
 
-// Today's behaviour, not the one wanted: a late PUT puts its person back
-// (B-1323). `it.fails` because nothing the server has tells one from a person
-// named on purpose: a member's row id is derived, a typed name's dropped row
-// is remembered nowhere, and the PUT's times are the device's, whose clock may
-// be off. Dropping someone named on purpose (the tests below) would be worse.
-// The steps are in `beforeAll`, where `it.fails` hides no other failure.
 describe.each(reloggers)("sync.upload: a late PUT onto a dose the %s logged again", (by) => {
-  describe.each(["replayed", "queued first"] as const)("the %s PUT", (kind) => {
-    describe.each(whos)("of %s", (_, role, person) => {
-      let late: { role: EntryMemberRole; person: Person };
-      let after: Awaited<ReturnType<World["people"]>>;
-
-      beforeAll(async () => {
-        const w = await setup();
-        late = { role, person: person(w) };
-        const named = w.names(w.ids.owner, { ...late, minutesAgo: 50 });
-        if (kind === "replayed") {
-          await w.applies(w.api.owner, [named]);
-          expect(await w.people()).toEqual([late]);
-        }
-        await w.relog(by);
-        await w.applies(w.api.owner, [named]);
-        after = await w.people();
-      });
-
-      it("is applied, and leaves its own person or no one", () => {
-        expect([[], [late]]).toContainEqual(after);
-      });
-
-      it.fails("puts no one on the new dose", () => {
-        expect(after).toEqual([]);
-      });
-    });
+  it.each(whos)("sent again, puts no one on the new dose: %s", async (_, role, person) => {
+    const w = await setup();
+    const late = { role, person: person(w) };
+    const named = w.names(w.ids.owner, { ...late, minutesAgo: 50 });
+    await w.applies(w.api.owner, [named]);
+    expect(await w.people()).toEqual([late]);
+    await w.relog(by);
+    await w.applies(w.api.owner, [named]);
+    expect(await w.people()).toEqual([]);
   });
+
+  // The user's choice (2026-12-21): the server can't tell it from a person
+  // named on purpose, and losing a real name is worse than keeping this one.
+  it.each(whos)(
+    "queued before the delete and first arriving now, keeps its person: %s",
+    async (_, role, person) => {
+      const w = await setup();
+      const late = { role, person: person(w) };
+      const named = w.names(w.ids.owner, { ...late, minutesAgo: 50 });
+      await w.relog(by);
+      await w.applies(w.api.owner, [named]);
+      expect(await w.people()).toEqual([late]);
+    },
+  );
 });
 
 describe("sync.upload: someone named on purpose on the dose logged again", () => {

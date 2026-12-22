@@ -76,6 +76,9 @@ export const patchOp = (table: string, id: string, data: Record<string, unknown>
 export const deleteOp = (table: string, id: string, write?: number) =>
   ({ op: "DELETE", table, id, ...(write === undefined ? {} : { write }) }) as const;
 
+/** `op` as a device on the current app sends it: with its key for the change, the same on every try. */
+export const keyed = <T extends CrudOp>(op: T, key: string) => ({ ...op, key });
+
 /** Upload one batch as `api`'s device: each op's result, in order. */
 export const upload = async (api: Api, ops: CrudOp[]) => (await api.sync.upload({ ops })).results;
 

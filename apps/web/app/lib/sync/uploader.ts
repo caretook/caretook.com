@@ -61,6 +61,11 @@ import { localSeriesSentStore, localTryStore, seriesSentList, tryCounter, tryKey
 // it refuses `copyTooLate` came too late, and is dropped unrecorded with a
 // console line, as the server drops a departed member's copy. Any other
 // refusal of it (`notCopied`) is recorded like every refusal.
+//
+// Each op carries a `key`: the database's client id and the entry's number in
+// the queue, which a wipe doesn't start over. It is the same however often
+// the op is sent and however it is batched, so the server skips one it already
+// applied. An unsaved record keeps it for Try again.
 
 /** Ops per upload request. Matches SYNC_BATCH_LIMIT in packages/api/src/sync.ts. */
 export const UPLOAD_BATCH = 100;
@@ -170,8 +175,8 @@ const endDrain = async (db: AbstractPowerSyncDatabase, seriesSent: SeriesSent) =
   if (seriesSent.any() && !(await db.getCrudBatch(1))) seriesSent.clear();
 };
 
-/** The op the server gets for one queued entry. */
-const toOp = (batch: Batch, entry: CrudEntry, ownDoses: ReadonlySet<CrudEntry>): UploadOp => {
+/** The op the server gets for one queued entry; `device` is the database's client id. */
+const toOp = (batch: Batch, entry: CrudEntry, ownDoses: ReadonlySet<CrudEntry>, device: string): UploadOp => {
   const metadata = ownDoses.has(entry) ? OWN_DOSE_COPY_METADATA : entry.metadata;
   const write = writeIdOf(batch, entry);
   return {
@@ -181,6 +186,7 @@ const toOp = (batch: Batch, entry: CrudEntry, ownDoses: ReadonlySet<CrudEntry>):
     data: entry.opData ?? null,
     ...(metadata ? { metadata } : {}),
     ...(write === null ? {} : { write }),
+    key: `${device}:${entry.clientId}`,
   };
 };
 
@@ -286,7 +292,7 @@ const stillQueued = async (tx: Pick<AbstractPowerSyncDatabase, "getAll">, entrie
   return entries.every(({ clientId, id }, i) => head[i]?.id === clientId && head[i].row_id === id);
 };
 
-/** Record refused and set-aside ops in `unsaved_change`, one row each, in one transaction, in queue order (`write_seq`), each with the flag its op was sent with (`metadata`, so Try again sends it too); nothing once the file's queue is another. Once they're kept, each `:taken` refusal is told to ./takenNotice. */
+/** Record refused and set-aside ops in `unsaved_change`, one row each, in one transaction, in queue order (`write_seq`), each with the flag and the key its op was sent with (`metadata`, `upload_key`, so Try again sends them too); nothing once the file's queue is another. Once they're kept, each `:taken` refusal is told to ./takenNotice. */
 const recordUnsaved = async (
   db: AbstractPowerSyncDatabase,
   batch: Batch,
@@ -296,30 +302,34 @@ const recordUnsaved = async (
   if (!unsaved.length) return;
   const now = new Date().toISOString();
   const rows = await Promise.all(
-    unsaved.map(async ([entry, result], seq) => [
-      crypto.randomUUID(),
-      now,
-      entry.table,
-      entry.id,
-      entry.op,
-      entry.opData ? JSON.stringify(entry.opData) : null,
-      result.code,
-      result.status === "rejected" && result.issues?.length ? JSON.stringify(result.issues) : null,
-      result.status === "rejected" ? "refused" : "set_aside",
-      await labelFor(db, entry),
-      lineKeyOf(batch, entry),
-      writeIdOf(batch, entry),
-      seq,
-      ops[batch.entries.indexOf(entry)]?.metadata ?? null,
-    ]),
+    unsaved.map(async ([entry, result], seq) => {
+      const op = ops[batch.entries.indexOf(entry)];
+      return [
+        crypto.randomUUID(),
+        now,
+        entry.table,
+        entry.id,
+        entry.op,
+        entry.opData ? JSON.stringify(entry.opData) : null,
+        result.code,
+        result.status === "rejected" && result.issues?.length ? JSON.stringify(result.issues) : null,
+        result.status === "rejected" ? "refused" : "set_aside",
+        await labelFor(db, entry),
+        lineKeyOf(batch, entry),
+        writeIdOf(batch, entry),
+        seq,
+        op?.metadata ?? null,
+        op?.key ?? null,
+      ];
+    }),
   );
   await db.writeTransaction(async (tx) => {
     if (!(await stillQueued(tx, batch.entries))) throw queueChanged();
     for (const row of rows)
       await tx.execute(
         `INSERT INTO unsaved_change
-           (id, recorded_at, table_name, row_id, op, data, code, issues, outcome, label, line_key, write_id, write_seq, metadata)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           (id, recorded_at, table_name, row_id, op, data, code, issues, outcome, label, line_key, write_id, write_seq, metadata, upload_key)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         row,
       );
   });
@@ -523,7 +533,8 @@ export const uploadQueued = async (
   if (!batch) return;
   const { entries } = batch;
   const ownDoses = await ownDosePatches(db, entries);
-  const ops = entries.map((entry) => toOp(batch, entry, ownDoses));
+  const device = await db.getClientId();
+  const ops = entries.map((entry) => toOp(batch, entry, ownDoses, device));
   let results: UploadResult[];
   const sent = flagSeriesSent(ops, seriesSent, now());
   try {

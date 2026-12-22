@@ -47,6 +47,7 @@ type SetAsideRow = Computed<{
   writeId: Column["write_id"];
   writeSeq: Column["write_seq"];
   metadata: Column["metadata"];
+  uploadKey: Column["upload_key"];
 }>;
 
 type SetAside = Omit<SetAsideRow, "op"> & { op: UploadOp["op"] };
@@ -106,6 +107,7 @@ const toOp = (r: SetAside): UploadOp => ({
   data: parseData(r.data),
   ...(r.metadata ? { metadata: r.metadata } : {}),
   ...(r.writeId === null ? {} : { write: r.writeId }),
+  ...(r.uploadKey ? { key: r.uploadKey } : {}),
 });
 
 type LineRow = Filled<
@@ -148,7 +150,7 @@ const restamp = async (
  * "Try again" (B-286): send a line's set-aside changes, oldest first, to
  * `sync.upload` directly (they already left the upload queue), each with the
  * write it was sent in, so a set-aside write goes whole again (B-294), and the
- * flag (`metadata`, B-1278) it was sent with. Each
+ * flag (`metadata`, B-1278) and the key it was sent with. Each
  * one the server applies is removed from the list; a refusal stays listed
  * with its new reason (and no Try again), a failure stays set aside, its line's
  * order kept (`restamp`), and the line's later requests wait for the next try.
@@ -158,7 +160,8 @@ const restamp = async (
 export const retryUnsaved = async (db: SyncDb, ids: readonly string[], upload: UploadCall) => {
   const records = await db.powersync.getAll<SetAsideRow>(
     `SELECT id, recorded_at AS recordedAt, table_name AS "table", row_id AS rowId, op, data,
-       line_key AS lineKey, write_id AS writeId, write_seq AS writeSeq, metadata
+       line_key AS lineKey, write_id AS writeId, write_seq AS writeSeq, metadata,
+       upload_key AS uploadKey
      FROM unsaved_change WHERE outcome = 'set_aside' AND id IN (SELECT value FROM json_each(?))`,
     [JSON.stringify(ids)],
   );
