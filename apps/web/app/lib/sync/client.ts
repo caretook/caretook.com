@@ -275,9 +275,10 @@ export const open = async (userId: string): Promise<SyncDb> => {
   await inFileTurn(() => takeFile(powersync, userId));
   const syncs = !testDatabase && powersyncUrl();
   if (!testDatabase && !syncs) console.warn("VITE_POWERSYNC_URL is not set: the timeline won't sync.");
-  // Before anything can connect. Each guards a page against another page's sync (./syncTurn): the web's only.
+  // Before anything can connect. On native too, whose SDK reads the stream with the page's `fetch` as well.
+  if (syncs) recordStream(window, syncs);
+  // Each guards a page against another page's sync (./syncTurn): the web's only.
   if (syncs && import.meta.env.BUILD_TARGET !== "native") {
-    recordStream(window, syncs);
     const steps = syncStepsOf(powersync);
     if (steps) guardSyncSteps(steps);
     else console.warn("PowerSync's storage isn't where it was: a page that lost the sync may still save");
