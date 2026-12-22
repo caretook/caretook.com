@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import type { ButtonVariant } from "~/components/ui/plain";
 
 import { Link } from "react-router";
@@ -108,11 +108,15 @@ function Descriptor({ text, link }: { text: string; link: readonly [string, stri
 }
 
 /** The hero's ground: the shared opening with the horizon at its foot, around a page's opening (Home, Support). */
-export function HeroGround({ labelledBy, children }: { labelledBy: string; children: ReactNode }) {
+export function HeroGround({
+  labelledBy,
+  scene,
+  children,
+}: { labelledBy: string; children: ReactNode } & ComponentProps<typeof Horizon>) {
   return (
     <section aria-labelledby={labelledBy} className={OPENING}>
       <div className={`${CONTAINER} pt-8 sm:pt-16`}>{children}</div>
-      <Horizon />
+      <Horizon scene={scene} />
     </section>
   );
 }
