@@ -22,7 +22,7 @@ type ApiError = { status?: number; message?: string; data?: unknown };
 /**
  * What a failed API call says: its code's words, else the server's message; a
  * 500 (and one with no message) the generic line. English takes the server's
- * message as it is.
+ * message, whatever its code.
  */
 export const errorText = (e: unknown, language: Language = activeLanguage()): string => {
   const { status, message, data } = (e ?? {}) as ApiError;
@@ -30,8 +30,7 @@ export const errorText = (e: unknown, language: Language = activeLanguage()): st
   // No status and no code: not an answer of ours.
   const failed = status === undefined ? typeof code !== "string" : status >= 500;
   if (failed || !message) return textOf(common)("errors.generic", { lng: language });
-  if (language === SOURCE_LANGUAGE) return message;
-  if (typeof code === "string") {
+  if (language !== SOURCE_LANGUAGE && typeof code === "string") {
     const key = `codes.${code.replaceAll(":", ".")}`;
     if (activeText().exists(key, { ns: "errors", lng: language })) return words(language)(key);
   }
