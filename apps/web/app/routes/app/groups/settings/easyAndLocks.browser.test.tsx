@@ -8,7 +8,6 @@ import * as settingsLayout from "./layout/route";
 import * as members from "./members/route";
 import { apiCalls, refusal } from "../../../../../test/api";
 import * as details from "./details/route";
-import * as groupData from "./data/route";
 import * as sharing from "./sharing/route";
 import { found } from "../../../../../test/found";
 import { forgetCalendarSettings } from "~/lib/calendars/calendarSettings";
