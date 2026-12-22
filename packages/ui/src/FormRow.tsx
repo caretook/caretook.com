@@ -14,6 +14,7 @@ export function FormRow({
   none,
   children,
   control,
+  className = "",
 }: {
   title: ReactNode;
   /** Said in place of `children` while the row holds nothing. */
@@ -21,10 +22,16 @@ export function FormRow({
   children?: ReactNode;
   /** The row's action; none for whoever can't act. */
   control?: ReactNode;
+  /** Classes for the outer element. */
+  className?: string;
 }) {
   const id = useId();
   return (
-    <div role="group" aria-labelledby={id} className="border-base-300 flex items-center gap-3 border-t pt-3">
+    <div
+      role="group"
+      aria-labelledby={id}
+      className={`border-base-300 flex items-center gap-3 border-t pt-3 ${className}`.trim()}
+    >
       <div className="flex min-h-8 min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
         <span id={id} className={`${FIELD_LABEL} m-0 text-xs`}>
           {title}

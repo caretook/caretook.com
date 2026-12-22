@@ -24,6 +24,7 @@ export function IconSelect({
   placeholder,
   required,
   error,
+  className,
   ...data
 }: {
   name: string;
@@ -36,13 +37,15 @@ export function IconSelect({
   placeholder: string;
   required?: boolean;
   error?: string;
+  /** Classes for the field (the outer element). */
+  className?: string;
   /** `data-*` attributes for the field's control. */
   [data: `data-${string}`]: string | undefined;
 }) {
   const chosen = options.find((o) => o.value === value);
   const Icon = chosen?.icon;
   return (
-    <Field label={label} kind="input" error={error} required={required}>
+    <Field label={label} kind="input" error={error} required={required} className={className}>
       {(control) => (
         <>
           <input type="hidden" name={name} value={value} />

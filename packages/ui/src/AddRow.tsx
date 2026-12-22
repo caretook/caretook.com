@@ -7,8 +7,17 @@ export const ADD_ROW_LOOK = { variant: "outlined", size: "md", icon: Plus } as c
 
 /**
  * The place of a form's add-a-row button: at the left, under a rule like the
- * one between rows when `ruled` (there are rows above).
+ * one between rows when `ruled` (there are rows above). `className` is for the outer element.
  */
-export function AddRow({ ruled, children }: { ruled: boolean; children: ReactNode }) {
-  return <div className={ruled ? "border-base-300 border-t pt-3" : undefined}>{children}</div>;
+export function AddRow({
+  ruled,
+  className = "",
+  children,
+}: {
+  ruled: boolean;
+  className?: string;
+  children: ReactNode;
+}) {
+  const look = `${ruled ? "border-base-300 border-t pt-3" : ""} ${className}`.trim();
+  return <div className={look || undefined}>{children}</div>;
 }

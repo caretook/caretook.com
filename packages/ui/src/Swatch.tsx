@@ -47,10 +47,19 @@ export function Swatch({
 }
 
 /** A named `radiogroup` of `Swatch`es, its label shown above them. */
-export function SwatchGroup({ label, children }: { label: string; children: ReactNode }) {
+export function SwatchGroup({
+  label,
+  className = "",
+  children,
+}: {
+  label: string;
+  /** Classes for the outer element. */
+  className?: string;
+  children: ReactNode;
+}) {
   const id = useId();
   return (
-    <div className="space-y-2">
+    <div className={`space-y-2 ${className}`.trim()}>
       <p id={id} className="text-sm font-semibold">
         {label}
       </p>

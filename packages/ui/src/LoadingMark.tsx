@@ -9,6 +9,8 @@ export type LoadingMarkProps = {
   progress?: { value: number; label: string };
   /** The app's mark over the spinner: its logo, `size-16` (an app with none: a rounded square, `fill-primary`). */
   mark: ReactNode;
+  /** Classes for the outer element. */
+  className?: string;
 };
 
 /**
@@ -19,9 +21,9 @@ export type LoadingMarkProps = {
  * tokens, so it renders before any script runs; its container's CSS fades it
  * in and drops the spinner and the bar under reduced motion.
  */
-export function LoadingMark({ message, detail, progress, mark }: LoadingMarkProps) {
+export function LoadingMark({ message, detail, progress, mark, className = "" }: LoadingMarkProps) {
   return (
-    <div className="flex flex-col items-center gap-4">
+    <div className={`flex flex-col items-center gap-4 ${className}`.trim()}>
       {mark}
       <p className="text-muted flex max-w-sm items-center gap-2">
         <span className="loading loading-spinner loading-sm shrink-0" aria-hidden="true" />

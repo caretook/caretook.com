@@ -28,6 +28,7 @@ export function DayField({
   min,
   required,
   onChange,
+  className,
 }: {
   label: ReactNode;
   name: string;
@@ -40,6 +41,8 @@ export function DayField({
   /** It must be set: a `*` after the label, and no Clear button. */
   required?: boolean;
   onChange?: (day: string) => void;
+  /** Classes for the outer element. */
+  className?: string;
 }) {
   const words = useKitText();
   const [value, setValue] = useState<CalendarDate | null>(() => dayOf(defaultValue));
@@ -59,6 +62,7 @@ export function DayField({
       help={help}
       error={error}
       unfinishedMessage={words.dayUnfinished}
+      className={className}
     />
   );
 }
