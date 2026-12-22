@@ -206,18 +206,23 @@
    (`sections/Horizon`) and the share card. A background, so it says nothing to
    a screen reader, needs no script and adds nothing to the root bundle; only
    the theme's own file is fetched, and the service worker precaches both. It
-   stands on the box's bottom edge, never stretched; the box sets the size. */
+   stands on the box's bottom edge, never stretched; the box sets the size.
+   --horizon-mist lies behind a story page's figures, which dark's near ridge
+   would hide; light's drawing has mist of its own. */
 :root,
 [data-theme="light"] {
   --horizon: url("./components/brand/blue-ridge.svg");
+  --horizon-mist: none;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme]) {
     --horizon: url("./components/brand/blue-ridge-dark.svg");
+    --horizon-mist: url("./routes/marketing/sections/story/mist-dark.svg?no-inline");
   }
 }
 [data-theme="dark"] {
   --horizon: url("./components/brand/blue-ridge-dark.svg");
+  --horizon-mist: url("./routes/marketing/sections/story/mist-dark.svg?no-inline");
 }
 @utility horizon {
   background-image: var(--horizon);
