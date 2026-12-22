@@ -57,7 +57,7 @@ const nameCut = () => {
 const CASES = [
   ["a short name", TEST_GROUP.id, "en", { 640: false, 820: true, 1024: true }],
   ["a long name", LONG.id, "en", { 640: false, 820: false, 1023: true, 1024: true }],
-  ["a short name in Spanish", TEST_GROUP.id, "es", { 768: false, 1023: true }],
+  ["a short name in Spanish", TEST_GROUP.id, "es", { 768: false, 820: true, 1023: true }],
   ["a long name in Spanish", LONG.id, "es", { 820: false, 1023: true }],
 ] as const;
 
