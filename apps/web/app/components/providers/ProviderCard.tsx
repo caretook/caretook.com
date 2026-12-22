@@ -77,7 +77,8 @@ export type ProviderCardProps = {
  * centred on the row, so they never add a line (B-2510). With no badges or
  * tags (a viewer's untagged provider, a removed one) it's one line: the
  * second is hidden when empty, so `QuickTags` alone decides whether it
- * shows anything.
+ * shows anything. Under a `label` (a record's own page, not a long list) the
+ * name is never cut: it wraps, and a specialty that doesn't fit goes under it.
  */
 export function ProviderCard({
   provider,
@@ -99,7 +100,16 @@ export function ProviderCard({
   const words = useWords();
   const past = provider.status === "past";
   const muted = past || removed;
-  const name = <Name provider={provider} title={title} open={open} removed={removed} muted={muted} />;
+  const name = (
+    <Name
+      provider={provider}
+      title={title}
+      open={open}
+      removed={removed}
+      muted={muted}
+      whole={look === "condensed" && !!label}
+    />
+  );
   const badges = !removed && <Badges past={past} />;
   const rowTags = !removed && (
     <QuickTags
@@ -135,7 +145,7 @@ export function ProviderCard({
         </span>
         <div className="min-w-0">
           {labelLine}
-          <p className="flex min-w-0 items-baseline gap-1.5">
+          <p className={`flex min-w-0 items-baseline gap-x-1.5 ${label ? "flex-wrap" : ""}`}>
             {name}
             {!removed && provider.specialty && (
               <span className="text-muted min-w-0 shrink-[2] truncate text-sm">{provider.specialty}</span>
@@ -205,16 +215,19 @@ function Name({
   open,
   removed,
   muted,
+  whole,
 }: {
   provider: LocalProvider;
   title: ReactNode;
   open: (() => void) | null | undefined;
   removed: boolean;
   muted: boolean;
+  /** Wraps rather than being cut short. */
+  whole: boolean;
 }) {
   const t = useText(shellText);
   const text = title ?? provider.name;
-  const className = `min-w-0 shrink truncate font-medium ${muted ? "text-muted" : ""}`;
+  const className = `min-w-0 shrink font-medium ${whole ? "break-words" : "truncate"} ${muted ? "text-muted" : ""}`;
   if (removed)
     return (
       <span className="text-faint min-w-0 shrink truncate" data-provider-name>
