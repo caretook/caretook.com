@@ -62,7 +62,7 @@ const record = (name, { list, title, link }) => [
   },
 ];
 
-/** Press the toast's Undo, once what was saved has opened (a note from Jot does), and wait for it to go. */
+/** Press the toast's Undo, once the page is still, and wait for it to go. */
 const undo = async (p, what) => {
   await p.quiet();
   (await p.until(() => p.toastButton("Undo"), `${what}'s Undo`)).click();
@@ -92,6 +92,13 @@ const jotTyped = async (p, memo) => {
   p.type(field, `n: ${memo.note}`);
   await p.until(() => p.one("[data-sheet=panel] [data-quick-save-card]"), "Jot's card");
 };
+/** The note Jot just saved, open: on a busy machine it opens well after the toast shows, over whatever comes next. */
+const noteOpen = (p) =>
+  p.until(
+    () =>
+      p.path().includes("/entries/") && p.one("main [contenteditable=true]") && !p.one("[data-sheet=panel]"),
+    "the saved note to open",
+  );
 const jotSave = (p) => p.all("[data-sheet=panel] button[type=submit]").find((b) => p.shown(b) && !b.disabled);
 
 export const TAPS = [
@@ -162,7 +169,10 @@ export const TAPS = [
     before: jotTyped,
     target: jotSave,
     done: (p) => !!p.toastButton("Undo"),
-    after: (p) => undo(p, "the note"),
+    async after(p) {
+      await noteOpen(p);
+      await undo(p, "the note");
+    },
   },
   {
     name: "Jot: undo",
@@ -170,7 +180,8 @@ export const TAPS = [
     async before(p, memo) {
       await jotTyped(p, memo);
       jotSave(p).click();
-      await p.until(() => p.toastButton("Undo") && !p.one("[data-sheet=panel]"), "the note saved");
+      await p.until(() => p.toastButton("Undo"), "the note saved");
+      await noteOpen(p);
     },
     target: (p) => p.toastButton("Undo"),
     done: (p) => !p.toastButton("Undo"),
@@ -266,7 +277,7 @@ export const TAPS = [
  */
 export function tapSource() {
   const probe = readFileSync(new URL("./tap-probe.js", import.meta.url), "utf8");
-  const helpers = { timeline, planner, undo, closeSheet, jotTyped, jotSave };
+  const helpers = { timeline, planner, undo, closeSheet, jotTyped, jotSave, noteOpen };
   const fn = (f) => {
     const text = String(f);
     // A method (`async after(p) {…}`, `target(p) {…}`) as a function.
