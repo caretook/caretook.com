@@ -271,6 +271,8 @@ describe("notifications on a member's devices", () => {
     (_, page) => {
       const push = passages(page).filter((t) => /notifications/.test(t) && /Apple/.test(t));
       expect(push.length).toBeGreaterThan(0);
+      // Every kind of push, not events alone.
+      expect(push.join(" ")).toMatch(/a todo is due, or that something is due or not marked yet, and when/);
       for (const text of push) {
         expect(text).toMatch(/encrypted/);
         expect(text).toMatch(/own terms/);
@@ -287,7 +289,9 @@ describe("notifications on a member's devices", () => {
     expect(heading("Notifications on your devices")).toBeGreaterThan(-1);
     expect(heading("Notifications on your devices")).toBeLessThan(heading("Service providers"));
     const text = formal[heading("Notifications on your devices") + 1];
-    expect(text).toMatch(/never the name of the person being cared for, a title, a place or a provider/);
+    expect(text).toMatch(
+      /never the name of the person being cared for, a medicine, a title, a place or a provider/,
+    );
   });
 });
 
