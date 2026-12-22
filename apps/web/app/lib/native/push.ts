@@ -3,6 +3,7 @@ import type { Unlisten } from "./platform";
 import type { PushSpared } from "./pushMark";
 
 import { isAppPath, pushPathIn } from "../app-shell/pushPath";
+import { confirmedSessionId } from "../auth/signOutMarks";
 import { isNativeApp, nativePlatform, onResume } from "./platform";
 import { dropPushMark, endPushMark, markPush, pushMarked, readPushMark } from "./pushMark";
 
@@ -139,6 +140,8 @@ const inSaveTime = async (run: (signal: AbortSignal) => Promise<unknown>) => {
 
 /** The token last saved by `keepPushToken`; null to save the next one whatever it is. */
 let saved: string | null = null;
+/** The sign-in it was saved under: the server's copy goes when that one ends. */
+let savedUnder: string | null = null;
 
 /**
  * Tells of who is signed in on this phone: calls `fn` with their id now, if
@@ -152,7 +155,9 @@ export type SignedIn = (fn: (userId: string) => void) => Unlisten;
  * then reaches nothing. `save` is called with the device when the app starts,
  * and later only when the token is a new one or the last save failed (tried
  * again each time the app comes back to the front). A save is given
- * `TOKEN_SAVE_MS`, then its `signal` ends it and it counts as failed. Reminders paused as their
+ * `TOKEN_SAVE_MS`, then its `signal` ends it and it counts as failed. It is saved again too once
+ * `signedIn` names its owner under another sign-in than it was saved under: a
+ * password change replaces theirs, and the server's copy goes with the old one. Reminders paused as their
  * owner's sign-in lapsed come back on once `signedIn` names that person, and
  * end once it names anyone else. Never asks the person.
  */
@@ -167,6 +172,7 @@ export function keepPushToken(
   const keep = (token: string) => {
     if (removed || !pushMarked() || token === saved) return;
     saved = token;
+    savedUnder = confirmedSessionId();
     const device = deviceOf(token);
     const before = tokenSave;
     tokenSave = before.then(async (last) => {
@@ -205,6 +211,10 @@ export function keepPushToken(
     onResume(() => void check()),
     signedIn((userId) => {
       const mark = readPushMark();
+      if (mark?.state === "on" && mark.owner === userId && saved && savedUnder !== confirmedSessionId()) {
+        saved = null;
+        return void check();
+      }
       if (mark?.state !== "paused") return;
       if (mark.owner !== userId) return dropPushMark();
       markPush(true, userId);

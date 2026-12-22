@@ -65,6 +65,7 @@ import {
   startNativePush,
   TOKEN_SAVE_MS,
 } from "./push";
+import { rememberSessionId } from "../auth/signOutMarks";
 import { markPush, pushMarked, readPushMark } from "./pushMark";
 
 const APNS_TOKEN = "AB12".repeat(16);
@@ -194,6 +195,28 @@ describe("a phone with reminders on", () => {
     await vi.waitFor(() =>
       expect(save).toHaveBeenLastCalledWith({ kind: "fcm", token: "fictional:newer-token" }, SIGNAL),
     );
+    stop();
+  });
+
+  it("saves the same token again once a password change has replaced its owner's sign-in", async () => {
+    markPush(true, "u1");
+    rememberSessionId("s1");
+    const save = vi.fn().mockResolvedValue(true);
+    const stop = keepPushToken(save, signIns.follow);
+    await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
+    // A check of the same sign-in changes nothing, nor does someone else's.
+    signIns.tell("u1");
+    await settle();
+    rememberSessionId("s2");
+    signIns.tell("u2");
+    await settle();
+    expect(save).toHaveBeenCalledOnce();
+    signIns.tell("u1");
+    await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(2));
+    expect(save.mock.calls[1]![0]).toEqual(save.mock.calls[0]![0]);
+    signIns.tell("u1");
+    await settle();
+    expect(save).toHaveBeenCalledTimes(2);
     stop();
   });
 
