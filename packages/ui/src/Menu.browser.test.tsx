@@ -67,6 +67,30 @@ describe("a menu reopened while it fades out", () => {
   });
 });
 
+describe("an item's icon", () => {
+  test("with a chip, an item's and a group's icon is a chip outside its name; without, a line icon", async () => {
+    await renderInRouter(
+      <Menu
+        label="Add"
+        items={[
+          { id: "note", label: "Note", icon: Copy, chip: { accent: "teal" }, onAction: () => undefined },
+          { type: "group", id: "more", label: "Vitals", icon: Plus, chip: { accent: "pink" }, items: ITEMS },
+          { id: "copy", label: "Copy", icon: Copy, onAction: () => undefined },
+        ]}
+      >
+        +
+      </Menu>,
+    );
+    await userEvent.click(page.getByRole("button", { name: "Add" }));
+    const chipOf = (name: string) =>
+      page.getByRole("menuitem", { name, exact: true }).element().querySelector("[data-icon-chip]");
+    await expect.element(page.getByRole("menu")).toBeVisible();
+    expect(chipOf("Note")).not.toBeNull();
+    expect(chipOf("Vitals")).not.toBeNull();
+    expect(chipOf("Copy")).toBeNull();
+  });
+});
+
 describe("a long menu", () => {
   const MANY = Array.from({ length: 20 }, (_, i) => ({
     id: `i${i}`,
