@@ -53,11 +53,13 @@ class PasskeySession: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticationPresentati
             var opened: ASWebAuthenticationSession?
             let session = ASWebAuthenticationSession(url: url, callback: callback) { [weak self] back, error in
                 DispatchQueue.main.async {
+                    // Freed whichever way this ends: the session holds this handler, which holds `opened`.
+                    let mine = opened
+                    opened = nil
                     // A second start has answered this one already.
-                    guard let self, let mine = opened, self.current === mine else { return }
+                    guard let self, let mine, self.current === mine else { return }
                     self.current = nil
                     self.waiting = nil
-                    opened = nil
                     if let back {
                         call.resolve(["url": back.absoluteString])
                         return

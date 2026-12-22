@@ -15,7 +15,7 @@ import { accountUrls, parseSignInMethod, parseTwoFactorEnd } from "~/lib/auth/ac
 import { authClient } from "~/lib/auth/auth-client";
 import { expireKeptCopy } from "~/lib/auth/keptCopy";
 import { markPasskeyHere, passkeyAutofillSupported, passkeysSupported } from "~/lib/auth/passkeyDevice";
-import { finishPendingSignOut } from "~/lib/auth/pendingSignOut";
+import { finishForSignIn, finishPendingSignOut } from "~/lib/auth/pendingSignOut";
 import { sessionChanged } from "~/lib/auth/sessionEpoch";
 import {
   isCodeShaped,
@@ -239,8 +239,9 @@ export async function clientAction({ request }: Route.ClientActionArgs): Promise
   // every address gets the same next step (B-67).
   if (intent === "continue") return { intent: "password", step: "password", email };
   // An offline sign-out's server half goes first: while it's owed, the next
-  // session check would end the new session too. It fails only offline.
-  if ((await finishPendingSignOut()) === "pending") {
+  // session check would end the new session too. It fails only offline, or on a
+  // phone whose keychain can neither read nor remove the old session's token.
+  if ((await finishForSignIn()) === "pending") {
     if (isTwoFactorIntent(intent)) return { intent, error: "offline" };
     if (import.meta.env.DEMO_BUILD && intent === DEMO_START) return { refusal: { said: "offline" } };
     if (intent === "passkey") return { intent, error: "offline" };

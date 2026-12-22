@@ -195,6 +195,7 @@ export const CALL_LIMITS: Record<string, CallEntry> = {
   "push.device.setup": signedIn,
   "push.device.status": signedIn,
   "push.device.turnOn": signedIn,
+  "push.device.keep": signedIn,
   "push.device.turnOff": signedIn,
   "careGroup.listMine": signedIn,
   "careGroup.members": signedIn,
