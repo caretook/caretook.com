@@ -80,6 +80,7 @@ const replaced = vi.fn<(url: string) => void>();
 let store: Map<string, string>;
 
 const queue = {
+  getClientId: () => Promise.resolve("device"),
   getCrudBatch: () =>
     Promise.resolve({
       crud: [{ clientId: 1, id: "e1", op: "PUT", table: "todo", opData: { title: "Fictional" } }],

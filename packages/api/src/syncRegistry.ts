@@ -35,6 +35,7 @@ import {
 import {
   ENTRY_MEMBER_CLAIM_METADATA,
   ENTRY_MEMBER_COPY_METADATA,
+  ENTRY_MEMBER_FILL_METADATA,
   ENTRY_MEMBER_UNDO_FILL_METADATA,
   ENTRY_PLACE_FILL_METADATA,
   ROLLUP_METADATA,
@@ -867,7 +868,8 @@ const recordTag: UploadEntry = {
 // blanking or its Undo (`restoreName`), always applied, so neither is refused
 // whole; a PATCH of anything else is.
 // `claimed` is set on a PUT only (a writer's copy of a claim). A PUT flagged
-// as a claim is the uploader taking an open role, whoever its row names.
+// as a claim is the uploader taking an open role, whoever its row names; one
+// flagged as a fill puts another member there only while the role is open.
 // A DELETE flagged as an Undo of a fill leaves a row another writer filled too.
 const NAME_PATCH_COLUMNS = new Set(["name", "updated_at", "updated_by"]);
 
@@ -899,6 +901,7 @@ const entryMember: UploadEntry = {
     if (op.metadata === ENTRY_MEMBER_CLAIM_METADATA)
       return outcome(await entryMemberService.claim(ctx, place));
     const copied = op.metadata === ENTRY_MEMBER_COPY_METADATA;
+    const fill = op.metadata === ENTRY_MEMBER_FILL_METADATA;
     return outcome(
       await entryMemberService.link(
         ctx,
@@ -908,7 +911,7 @@ const entryMember: UploadEntry = {
           name: of("name"),
           claimed: flag(op.data?.claimed) as boolean,
         },
-        { copied },
+        { copied, fill },
       ),
     );
   },

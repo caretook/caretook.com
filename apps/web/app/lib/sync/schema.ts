@@ -838,7 +838,9 @@ export const recipientDocuments = sqliteTable(
  * went without one; `write_seq` its place among the records written with it
  * (one recording shares one `recorded_at`, so this keeps a write's op order
  * for the page's first op and Try again); `metadata` the flag the op was sent
- * with, so Try again sends it too. Written by `lib/sync/uploader.ts`.
+ * with, so Try again sends it too; `upload_key` the key it was sent with (none on a
+ * record kept before the column), so the server knows a change it already
+ * applied. Written by `lib/sync/uploader.ts`.
  */
 export const unsavedChanges = sqliteTable(
   "unsaved_change",
@@ -857,6 +859,7 @@ export const unsavedChanges = sqliteTable(
     writeId: integer("write_id"),
     writeSeq: integer("write_seq"),
     metadata: text("metadata"),
+    uploadKey: text("upload_key"),
   },
   (t) => [index("unsaved_change_line").on(t.lineKey)],
 );

@@ -654,8 +654,8 @@ export const purgeFailed = async ({
 /**
  * One cron run: deliver what's due, then purge old sent and failed rows, old
  * rate-limit rows (ours and Better Auth's), and expired sessions, OAuth
- * tokens, unused OAuth clients and problem reports closed long ago
- * (retentionService).
+ * tokens, unused OAuth clients, problem reports closed long ago and old
+ * upload receipts (retentionService).
  */
 export const sweepOutbox = async (opts: { sender?: Sender; limit?: number } = {}) => {
   const delivered = await deliverDue(opts);
@@ -678,6 +678,7 @@ export const sweepOutbox = async (opts: { sender?: Sender; limit?: number } = {}
       retention.accessTokens +
       retention.refreshTokens +
       retention.clients +
-      retention.problemReports,
+      retention.problemReports +
+      retention.uploadReceipts,
   };
 };
