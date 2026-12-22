@@ -17,6 +17,8 @@ class PasskeySession: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticationPresentati
 
     /// The window that is open. Main thread only.
     private var current: ASWebAuthenticationSession?
+    /// The call `current` answers. Main thread only.
+    private var waiting: CAPPluginCall?
 
     /// The https way back starts at iOS 17.4.
     @objc func available(_ call: CAPPluginCall) {
@@ -43,11 +45,18 @@ class PasskeySession: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticationPresentati
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             // One window at a time: a second start ends the first, which answers `cancelled`.
+            // iOS needn't tell the first of our own `cancel()`, so it is answered here.
             self.current?.cancel()
+            self.waiting?.resolve(["cancelled": true])
+            self.current = nil
+            self.waiting = nil
             var opened: ASWebAuthenticationSession?
             let session = ASWebAuthenticationSession(url: url, callback: callback) { [weak self] back, error in
                 DispatchQueue.main.async {
-                    if self?.current === opened { self?.current = nil }
+                    // A second start has answered this one already.
+                    guard let self, let mine = opened, self.current === mine else { return }
+                    self.current = nil
+                    self.waiting = nil
                     opened = nil
                     if let back {
                         call.resolve(["url": back.absoluteString])
@@ -68,8 +77,10 @@ class PasskeySession: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticationPresentati
             // Its own cookies: the app's session is never Safari's.
             session.prefersEphemeralWebBrowserSession = true
             self.current = session
+            self.waiting = call
             if !session.start() {
                 self.current = nil
+                self.waiting = nil
                 opened = nil
                 call.reject("The sign-in window couldn't open")
             }
