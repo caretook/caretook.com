@@ -51,7 +51,7 @@ import { foldPassLogs } from "./dayItems";
 import { NewerEntries } from "./NewerEntries";
 import { PassLogItem } from "./PassLogItem";
 import { PeriodMarkerItem } from "./PeriodMarkerItem";
-import { COLUMN_CAP, ROWS_BOX } from "./layout";
+import { ROWS_BOX } from "./layout";
 import { offscreenRowsClass, ROW_SIZE, settledDays } from "./offscreenRows";
 import { summariesByDay } from "./daySummary";
 import { DaySummaryLine } from "./DaySummaryLine";
@@ -63,8 +63,6 @@ import { useJumpLanding } from "./useJumpLanding";
 import { useReturnAnchor } from "./useReturnAnchor";
 import { useGroupRecordTags } from "~/components/tags";
 
-// The entries' column (1024 px from `lg`), shared with the quick-add bar and the filter chips.
-export { COLUMN_CAP } from "./layout";
 import { canChangeEntry, parseSearch } from "@caretook/data/domain";
 
 const NO_SEARCH = { q: "", state: "none" } as const;
@@ -410,7 +408,7 @@ export function TimelineEntryList({
       <section
         ref={list}
         aria-labelledby="timeline-heading"
-        className={`space-y-4 ${COLUMN_CAP} ${data.jump ? "pb-16" : ""} ${data.jump?.bounded ? "[overflow-anchor:none]" : ""}`}
+        className={`space-y-4 ${data.jump ? "pb-16" : ""} ${data.jump?.bounded ? "[overflow-anchor:none]" : ""}`}
         data-easy-list={easy ? "" : undefined}
       >
         <h2 id="timeline-heading" className="sr-only">

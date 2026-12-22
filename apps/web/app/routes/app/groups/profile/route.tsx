@@ -147,7 +147,7 @@ export default function Profile({ loaderData, params }: Route.ComponentProps) {
   );
 
   return (
-    <Page bands data-profile="">
+    <Page bands width="frame" data-profile="">
       {!profile ? (
         <Section>
           <PageHeader title={group.displayName} description={t("noRecipient")} />

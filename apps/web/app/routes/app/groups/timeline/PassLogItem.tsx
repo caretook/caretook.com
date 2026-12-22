@@ -14,7 +14,7 @@ import {
   MedicationHeading,
   PeopleLine,
 } from "~/components/entry";
-import { Chevron, Collapse, PRESS_OVER } from "~/components/ui";
+import { Chevron, Collapse, PRESS_OVER, TEXT_CAP } from "~/components/ui";
 import { useFormat } from "~/lib/i18n/useFormat";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
@@ -106,7 +106,7 @@ export function PassLogItem({
                 rowOpens={!!sheetTo}
                 className="text-sm"
               />
-              {parts?.note && <p className="text-muted text-sm break-words">{parts.note}</p>}
+              {parts?.note && <p className={`text-muted text-sm break-words ${TEXT_CAP}`}>{parts.note}</p>}
               {files && <FilesMark {...files} />}
             </li>
           );
@@ -136,8 +136,8 @@ export function PassLogItem({
       )}
       <KindFilterLink kind="dose" size={cards ? "md" : "sm"} />
       <div className={`min-w-0 flex-1 ${authorHidden ? "" : AUTHOR_SPAN} ${cards ? "space-y-0.5" : ""}`}>
-        {/* The time beside the first line, as on the entries (`TimelineEntryRow`). */}
-        <div className="flex items-baseline justify-between gap-2">
+        {/* The time beside the first line, at the text's cap, as on the entries (`EntryBody`). */}
+        <div className={`flex items-baseline justify-between gap-2 ${TEXT_CAP}`}>
           <p className="font-semibold break-words" data-pass-log-text>
             {text}
           </p>

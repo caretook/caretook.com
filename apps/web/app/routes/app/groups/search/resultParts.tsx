@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 import { Link } from "react-router";
-import { Highlight } from "~/components/ui";
+import { Highlight, TEXT_CAP } from "~/components/ui";
 import type { ParsedSearch, Snippet } from "@caretook/data/domain";
 import { highlightRanges } from "@caretook/data/domain";
 import { search as searchText } from "@caretook/data/i18n";
@@ -58,7 +58,7 @@ export function NotesSnippet({ snippet }: { snippet: Snippet | null }) {
   const t = useText(searchText);
   if (!snippet) return null;
   return (
-    <p className="text-muted text-sm break-words" data-snippet>
+    <p className={`text-muted text-sm break-words ${TEXT_CAP}`} data-snippet>
       <span className="sr-only">{t("results.fromNotes")}</span>
       <Highlight text={snippet.text} ranges={snippet.ranges} />
     </p>

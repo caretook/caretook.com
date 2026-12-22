@@ -7,7 +7,6 @@ import { appUrls } from "~/lib/app-shell/appUrls";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { announcementText, writingLabel } from "~/lib/live-notes/liveText";
-import { COLUMN_CAP } from "./layout";
 import { LiveDot } from "~/components/entry";
 
 /**
@@ -46,7 +45,7 @@ export function LiveNowBanner({
         <section
           aria-label={t("live.region")}
           data-live-banner={top.id}
-          className={`rounded-box border-primary/30 bg-primary/10 flex items-center gap-2.5 border px-3 py-2 ${COLUMN_CAP}`}
+          className="rounded-box border-primary/30 bg-primary/10 flex items-center gap-2.5 border px-3 py-2"
         >
           <LiveDot />
           <p className="min-w-0 flex-1 text-sm">
