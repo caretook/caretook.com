@@ -45,8 +45,13 @@ describe("dueLines", () => {
     );
     expect(dueLines({ ...open, dueOn: "2026-11-17" }, NOW, LA)).toEqual({
       day: "Tuesday, Nov 17",
-      status: "Overdue · 2 days",
+      status: "2 days late",
     });
+  });
+
+  it("says nothing of an overdue one late only since a time today (the badge says it), and counts from a day", () => {
+    expect(dueLines({ ...open, dueOn: "2026-11-19", dueTime: "09:00" }, NOW, LA).status).toBeNull();
+    expect(dueLines({ ...open, dueOn: "2026-11-18", dueTime: "09:00" }, NOW, LA).status).toBe("1 day late");
   });
 
   it("adds the year for another year's day, drops the status once done, and says when there's no day", () => {

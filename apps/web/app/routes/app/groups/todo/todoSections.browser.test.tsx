@@ -11,8 +11,8 @@ import { page } from "vitest/browser";
 describe("todo bands", () => {
   // The todo page in bands: the header band, then each part
   // as a named band in today's order (the links after the notes; B-2471); a
-  // viewer sees the parts they saw before (Status, a Details row, only when
-  // it's theirs to complete), and a part with nothing to show (no links)
+  // viewer sees the parts they saw before (Mark done, under Details' facts, only
+  // when it's theirs to complete), and a part with nothing to show (no links)
   // leaves no band.
 
   const BASE = "/app/groups/:groupId/todos";
@@ -39,6 +39,8 @@ describe("todo bands", () => {
 
   const open = (id: string, role: GroupRole, theme?: "light" | "dark") =>
     renderWithDevice({ route: ROUTES, url: pageOf(id), role, fixtures: [SAM, LARK, LINKED, MINE], theme });
+  const completion = () =>
+    document.querySelector('[data-section="details"] [data-todo-status] [data-todo-complete]');
   const onPage = (id: string) => () =>
     !!document.querySelector(`main[data-todo-page="${id}"]`) && !!document.querySelector("main .ProseMirror");
   const onPageWith = async (id: string, also: () => boolean = () => true) => {
@@ -51,9 +53,9 @@ describe("todo bands", () => {
       await onPageWith(LINKED.id, () => bandNames().includes("Linked to"));
       // Subtasks: empty, for the writer's "Add step".
       expect(bandNames()).toEqual(["(header)", "Details", "Steps", "Notes", "Linked to"]);
-      expect(
-        document.querySelector('[data-section="details"] [data-todo-status] [data-todo-complete]'),
-      ).not.toBeNull();
+      expect(completion()).not.toBeNull();
+      // Under the facts, not one of them.
+      expect(completion()?.closest("dl")).toBeNull();
       expect(bandsAlternate()).toBe(true);
     });
 
@@ -72,9 +74,7 @@ describe("todo bands", () => {
       await open(MINE.id, "viewer");
       await onPageWith(MINE.id);
       expect(bandNames()).toEqual(["(header)", "Details", "Notes"]);
-      expect(
-        document.querySelector('[data-section="details"] [data-todo-status] [data-todo-complete]'),
-      ).not.toBeNull();
+      expect(completion()).not.toBeNull();
       expect(bandsAlternate()).toBe(true);
     });
   });
