@@ -13,6 +13,8 @@ type Page = (typeof MARKETING_PAGES)[number];
 /** Accessibility is listed under Legal; its area stays `site`, so it shows no "English governs" notice. */
 const inLegalColumn = (page: Page) => page.area === "legal" || page.id === "accessibility";
 const SITE_PAGES = MARKETING_PAGES.filter((p) => !inLegalColumn(p));
+/** Listed after Help, which isn't one of the site's pages. */
+const AFTER_HELP: readonly Page["id"][] = ["contact", "support"];
 const LEGAL_PAGES = MARKETING_PAGES.filter(inLegalColumn);
 
 const linkClass = "link link-hover text-base-content/80";
@@ -53,6 +55,19 @@ function DemoFooter() {
   );
 }
 
+/** The site list's links to `pages`, in the page's language. */
+function PageLinks({ pages }: { pages: readonly Page[] }) {
+  const language = useSiteLanguage();
+  const words = FRAME_WORDS[language].pages;
+  return pages.map((page) => (
+    <li key={page.id}>
+      <Link to={pagePath(page.id, language)} className={linkClass}>
+        {words[page.id]}
+      </Link>
+    </li>
+  ));
+}
+
 /**
  * The footer, in the page's language; a page not written in it is linked at its English address.
  * The support page is listed only when the site has a support link.
@@ -61,7 +76,7 @@ function SiteFooter() {
   const language = useSiteLanguage();
   const supportLink = useSupportLink();
   const sitePages = supportLink ? SITE_PAGES : SITE_PAGES.filter((p) => p.id !== "support");
-  const { footer: words, pages } = FRAME_WORDS[language];
+  const { footer: words } = FRAME_WORDS[language];
   return (
     <footer className={`border-t border-base-300 ${BAND_ALT}`}>
       <div className={`${CONTAINER} grid grid-cols-2 gap-6 py-14 sm:grid-cols-[2fr_1fr_1fr]`}>
@@ -72,18 +87,13 @@ function SiteFooter() {
         <nav aria-label={words.siteNavLabel}>
           <h2 className="font-semibold text-primary-ink">{words.siteHeading}</h2>
           <ul className="mt-2 space-y-1 text-base leading-[1.8]">
-            {sitePages.map((page) => (
-              <li key={page.id}>
-                <Link to={pagePath(page.id, language)} className={linkClass}>
-                  {pages[page.id]}
-                </Link>
-              </li>
-            ))}
+            <PageLinks pages={sitePages.filter((p) => !AFTER_HELP.includes(p.id))} />
             <li>
               <a href={HELP_SITE} className={linkClass}>
                 {words.help}
               </a>
             </li>
+            <PageLinks pages={sitePages.filter((p) => AFTER_HELP.includes(p.id))} />
             <li>
               <Link to={MARKETING_LINKS.signIn} className={linkClass}>
                 {words.signIn}
@@ -94,13 +104,7 @@ function SiteFooter() {
         <nav aria-label={words.legalNavLabel}>
           <h2 className="font-semibold text-primary-ink">{words.legalHeading}</h2>
           <ul className="mt-2 space-y-1 text-base leading-[1.8]">
-            {LEGAL_PAGES.map((page) => (
-              <li key={page.id}>
-                <Link to={pagePath(page.id, language)} className={linkClass}>
-                  {pages[page.id]}
-                </Link>
-              </li>
-            ))}
+            <PageLinks pages={LEGAL_PAGES} />
           </ul>
         </nav>
       </div>
