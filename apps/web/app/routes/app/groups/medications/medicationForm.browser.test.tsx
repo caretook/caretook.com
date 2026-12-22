@@ -434,7 +434,7 @@ describe("editing", () => {
     expect(moved).toMatchObject({ op: "PATCH", type: "timeline_entry", metadata: STARTED_MOVE_METADATA });
   });
 
-  test("a half-typed Last filled (on a hidden tab, which opens) saves nothing: the date says so, takes focus and keeps the typed part; clearing the rest saves it as none", async () => {
+  test("a half-typed Last filled (on a hidden tab, which opens) saves nothing: the date says so, takes focus and keeps the typed part; clearing the rest saves it as none; Started on cleared too saves none, and the Started entry goes back to the add", async () => {
     const dates = async () =>
       (
         await device.query<{ started_on: string | null; last_filled_on: string | null }>(
@@ -444,7 +444,11 @@ describe("editing", () => {
       )[0];
     const stored = { started_on: "2027-05-20", last_filled_on: "2027-06-01" };
     const device = await open(medicationUrl(LOSARTAN.id), {
-      fixtures: [world(), { ...LOSARTAN, row: { ...LOSARTAN.row, ...stored } }, LOSARTAN_STARTED],
+      fixtures: [
+        world(),
+        { ...LOSARTAN, row: { ...LOSARTAN.row, ...stored } },
+        { ...LOSARTAN_STARTED, row: { ...LOSARTAN_STARTED.row, occurred_at: dayStart(stored.started_on) } },
+      ],
     });
     expect(await dates()).toEqual(stored);
     await openEdit(device);
@@ -468,11 +472,15 @@ describe("editing", () => {
     await blankPart("lastFilledOn", "year");
     await expect.poll(() => dayError("lastFilledOn")).toBeNull();
     await expect.poll(() => formTabMarker("Refills")).not.toBe("error");
+    await showFormTab("Details");
+    await clearDay("startedOn");
+    await expect.poll(() => postedDay("startedOn")).toBe("");
 
     await userEvent.click(submit());
     await expect.poll(() => !SHEET() && device.location()).toBe(medicationUrl(LOSARTAN.id));
     await device.settle();
-    expect(await dates()).toEqual({ ...stored, last_filled_on: null });
+    expect(await dates()).toEqual({ started_on: null, last_filled_on: null });
+    expect(await startedAt(device, LOSARTAN.id)).toBe(LOSARTAN.row.created_at);
   });
 });
 
