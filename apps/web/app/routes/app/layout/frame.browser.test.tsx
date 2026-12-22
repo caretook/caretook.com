@@ -12,7 +12,7 @@ import * as groupSettingsLayout from "~/routes/app/groups/settings/layout/route"
 import * as home from "~/routes/app/home/route";
 import * as settingsIndex from "~/routes/app/settings/index/route";
 import * as settingsLayout from "~/routes/app/settings/layout/route";
-import * as units from "~/routes/app/settings/units/route";
+import * as display from "~/routes/app/settings/display/route";
 import { over, ratio, rgba, surfaceContrast, surfaceOf, textContrast } from "@caretook/ui/test";
 import { renderWithDevice } from "../../../../test/device";
 import { realMotion } from "../../../../test/motion";
@@ -37,7 +37,7 @@ const ROUTES: DeviceRoute[] = [
     module: settingsLayout,
     children: [
       { path: "/app/settings", id: "settings-index", module: settingsIndex },
-      { path: "/app/settings/units", module: units },
+      { path: "/app/settings/display", module: display },
     ],
   },
   {

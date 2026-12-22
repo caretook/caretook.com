@@ -3,7 +3,7 @@ import type { DeviceRoute } from "../../../../../test/device";
 import { afterEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import * as settingsLayout from "../layout/route";
-import * as account from "./route";
+import * as signIn from "../sign-in/route";
 import { renderWithDevice } from "../../../../../test/device";
 import { TEST_USER } from "../../../../../test/fixtures";
 
@@ -13,9 +13,9 @@ import { TEST_USER } from "../../../../../test/fixtures";
 // checks, and the email each change sends, are the server's (packages/auth's
 // passkey.int.test.ts).
 
-const URL = "/app/settings/account";
+const URL = "/app/settings/sign-in";
 const ROUTES: DeviceRoute[] = [
-  { path: "/app/settings", module: settingsLayout, children: [{ path: URL, module: account }] },
+  { path: "/app/settings", module: settingsLayout, children: [{ path: URL, module: signIn }] },
 ];
 const MARK = `caretook:passkeyHere:${TEST_USER.id}`;
 const APPLE_AAGUID = "fbfc3007-154e-4ecc-8c0b-6e020557d7bd";

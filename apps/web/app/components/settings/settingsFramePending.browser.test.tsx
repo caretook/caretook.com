@@ -1,8 +1,8 @@
 import type { SettingsItem } from "~/lib/app-shell/settingsNav";
 
-import { createRoutesStub } from "react-router";
+import { createRoutesStub, Link } from "react-router";
 import { describe, expect, test } from "vitest";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { ACCOUNT_SETTINGS } from "~/routes/app/settings/layout/settingsPages";
@@ -88,5 +88,34 @@ describe("user settings", () => {
     release();
     await expect.element(page.getByRole("heading", { name: `${second.label} page` })).toBeVisible();
     expect(state(second)).toMatchObject({ ...IDLE, current: "page" });
+  });
+
+  test("between two tabs of the open row: it stays current, with no mark", async () => {
+    await page.viewport(1200, 900);
+    const gate = held();
+    const row = items[0]!;
+    const tab = row.covers![0]!;
+    const Stub = createRoutesStub([
+      {
+        path: listPath,
+        Component: () => (
+          <>
+            <SettingsFrame title="Settings" listPath={listPath} items={items} />
+            <Link to={tab}>The other tab</Link>
+          </>
+        ),
+        children: [
+          { path: row.path, Component: () => <h2>First tab</h2> },
+          { path: tab, loader: gate.loader, Component: () => <h2>Second tab</h2> },
+        ],
+      },
+    ]);
+    await render(<Stub initialEntries={[row.path]} />);
+    expect(state(row)).toMatchObject({ ...IDLE, current: "page" });
+    await userEvent.click(page.getByRole("link", { name: "The other tab" }));
+    await expect.poll(() => state(row)).toEqual({ ...IDLE, current: "true" });
+    gate.release();
+    await expect.element(page.getByRole("heading", { name: "Second tab" })).toBeVisible();
+    expect(state(row)).toEqual({ ...IDLE, current: "true" });
   });
 });

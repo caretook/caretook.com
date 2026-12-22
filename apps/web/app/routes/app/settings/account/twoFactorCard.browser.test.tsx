@@ -8,7 +8,7 @@ import { cachedSessionUser } from "~/lib/auth/session";
 import { qrSvg } from "~/lib/core/qrSvg";
 import { textOf } from "~/lib/i18n/text";
 import * as settingsLayout from "../layout/route";
-import * as account from "./route";
+import * as signIn from "../sign-in/route";
 import { switchSession } from "./sessionWorld";
 import { BACKUP_CODES_HELP, SCAN_QR } from "./TwoFactorCard";
 import { CODE_REQUIRED, TURNED_OFF, WRONG_CODE, WRONG_PASSWORD } from "./useTwoFactor";
@@ -23,12 +23,12 @@ vi.mock("~/lib/core/qrSvg", { spy: true });
 // and turning it off behind the password. That the server keeps setup pending
 // until a code verifies, and replaces the session, is Better Auth's.
 
-const URL = "/app/settings/account";
+const URL = "/app/settings/sign-in";
 const ROUTES: DeviceRoute[] = [
   {
     path: "/app/settings",
     module: settingsLayout,
-    children: [{ path: URL, module: account }],
+    children: [{ path: URL, module: signIn }],
   },
 ];
 

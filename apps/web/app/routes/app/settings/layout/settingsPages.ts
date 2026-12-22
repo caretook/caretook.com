@@ -3,47 +3,44 @@ import type { LucideIcon } from "lucide-react";
 import type { AccountSettingsPage } from "~/lib/app-shell/urls";
 
 import { settings } from "@caretook/data/i18n";
-import {
-  CloudAlert,
-  Flag,
-  Languages,
-  LayoutList,
-  MonitorSmartphone,
-  Phone,
-  Ruler,
-  UserRound,
-} from "lucide-react";
+import { CloudAlert, Flag, MonitorSmartphone, SlidersHorizontal, UserRound } from "lucide-react";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { flagsTestable } from "~/lib/app-shell/flags";
 import { BUILD_APP_ENV } from "~/lib/marketing/noindex";
 
-const page = (id: AccountSettingsPage, icon: LucideIcon): SettingsItem & { id: AccountSettingsPage } => ({
+/** The list's rows: `ACCOUNT_SETTINGS_PAGES` but Account's other tabs. */
+type AccountSettingsRow = keyof typeof settings.text.pages & AccountSettingsPage;
+
+const page = (
+  id: AccountSettingsRow,
+  icon: LucideIcon,
+  covers: readonly AccountSettingsPage[] = [],
+): SettingsItem & { id: AccountSettingsRow } => ({
   id,
   ...settings.text.pages[id],
   icon,
   path: appUrls.settings(id),
+  covers: covers.map((tab) => appUrls.settings(tab)),
 });
 
 /**
- * The account's settings subpages, in list order: the first is what a wide
- * screen opens on `/app/settings`. A new subpage is one entry here (at the
- * end), its words in `settings`' `pages`, its name in `ACCOUNT_SETTINGS_PAGES`
- * (`appUrls`) and its route in `routes.ts`. The words here are the English:
- * the layout shows the language's own.
+ * The account's settings list, in order: the first row is what a wide screen
+ * opens on `/app/settings`. A row with tabs covers their addresses
+ * (`accountTabs`). A new page is a card or a tab where it fits, else one entry
+ * here, its words in `settings`' `pages`; either way its name goes in
+ * `ACCOUNT_SETTINGS_PAGES` (`appUrls`) and its route in `routes.ts`. The words
+ * here are the English: the layout shows the language's own.
  */
 export const accountSettings = (
   appEnv: string | undefined,
-): (SettingsItem & { id: AccountSettingsPage })[] => [
-  page("units", Ruler),
-  page("language", Languages),
-  page("timeline", LayoutList),
-  page("account", UserRound),
-  page("contact", Phone),
+): (SettingsItem & { id: AccountSettingsRow })[] => [
+  page("account", UserRound, ["contact", "sign-in", "data"]),
+  page("display", SlidersHorizontal),
   page("devices", MonitorSmartphone),
   page("not-saved", CloudAlert),
   // The Flags page is for testers: not listed in production or the demo.
   ...(flagsTestable(appEnv) ? [page("flags", Flag)] : []),
 ];
 
-export const ACCOUNT_SETTINGS: readonly (SettingsItem & { id: AccountSettingsPage })[] =
+export const ACCOUNT_SETTINGS: readonly (SettingsItem & { id: AccountSettingsRow })[] =
   accountSettings(BUILD_APP_ENV);
