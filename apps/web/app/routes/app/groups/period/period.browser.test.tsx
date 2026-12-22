@@ -13,6 +13,7 @@ import {
   field,
   FORM,
   GROUP,
+  HOME_FIRST,
   HOSPITAL,
   listRows,
   PERIOD_ROUTES,
@@ -82,13 +83,19 @@ const pageState = () => ({
   next:
     document.querySelector<HTMLElement>('main [data-period-neighbour="next"]')?.getAttribute("aria-label") ??
     null,
-  edit: !!document.querySelector<HTMLElement>("main a[data-edit-period]"),
   menu: !!document.querySelector<HTMLElement>('main header button[aria-label^="Actions for"]'),
   editable: document.querySelector<HTMLElement>("main .ProseMirror")?.getAttribute("contenteditable") ?? null,
 });
 const onPage = (id: string) => () =>
   !!document.querySelector<HTMLElement>(`main[data-period-page="${id}"]`) &&
   !!document.querySelector<HTMLElement>("main .ProseMirror");
+/** The rows of the other periods, in order. */
+const neighbours = () =>
+  [...document.querySelectorAll<HTMLElement>("main [data-period-neighbour]")].map(
+    (a) => a.dataset.periodNeighbour,
+  );
+const openMenu = async () =>
+  userEvent.click(await found(() => document.querySelector('main header button[aria-label^="Actions for"]')));
 const NOT_FOUND = () => page.getByRole("heading", { name: "Not found" });
 
 describe("the period page", () => {
@@ -108,6 +115,7 @@ describe("the period page", () => {
     expect(state.actions).toEqual(expect.arrayContaining(["map", "website"]));
     expect(state.start).toMatch(shownAt(daysAgo(19, 3, 15)));
     expect(state.end).toMatch(shownAt(daysAgo(12, 11)));
+    expect(neighbours()).toEqual(["previous", "next"]);
     expect(state.previous).toMatch(/^Previous period: Emergency room, /);
     expect(state.next).toMatch(/^Next period: Rehab, /);
 
@@ -131,7 +139,24 @@ describe("the period page", () => {
     expect(state.now).toBe(true);
     expect(state.end).toMatch(/^Now · day \d+$/);
     expect(state.length).toBeNull();
-    expect(state.next).toBeNull();
+    expect(neighbours()).toEqual(["previous"]);
+  });
+
+  test("the first period shows only the one after; its type isn't said again under a title that is just that", async () => {
+    await open(periodUrl(HOME_FIRST.id));
+    await waitUntil(onPage(HOME_FIRST.id), "the page");
+    expect(neighbours()).toEqual(["next"]);
+    expect(pageState()).toMatchObject({ h1: "Home", type: undefined });
+  });
+
+  test("a title that is only the type's short name keeps the full one under it", async () => {
+    const stay = fx.period({ type: "rehab", startedAt: at(daysAgo(9, 12)) });
+    await open(periodUrl(stay.id), { fixtures: [...fixtures(), stay] });
+    await waitUntil(onPage(stay.id), "the page");
+    const { h1, type } = pageState();
+    expect(h1).toBe("Rehab");
+    expect(type).toBeTruthy();
+    expect(type).not.toBe(h1);
   });
 
   test("a place deleted from the directory reads greyed 'Removed place', with no link or contact actions", async () => {
@@ -196,7 +221,7 @@ describe("the notes", () => {
         !!document.querySelector<HTMLElement>("main .ProseMirror")?.textContent?.includes("Visiting 2-8pm"),
       "the notes",
     );
-    expect(pageState()).toMatchObject({ editable: "false", edit: false, menu: false });
+    expect(pageState()).toMatchObject({ editable: "false", menu: false });
   });
 });
 
@@ -221,7 +246,10 @@ describe("editing from the page", () => {
     expect(pageState().end).toMatch(shownAt(daysAgo(5, 15, 30)));
     expect(pageState().next).toMatch(/^Next period: Home, /);
 
-    await userEvent.click(getByCss("main a[data-edit-period]"));
+    await openMenu();
+    const items = page.getByRole("menuitem");
+    await expect.element(items.first()).toHaveTextContent("Edit");
+    await userEvent.click(items.first());
     await waitUntil(() => !!FORM(), "the edit sheet");
     expect(device.location()).toBe(`${periodUrl(NOTES_STAY.id)}/edit`);
     expect(field("label")?.value).toBe("Notes stay");
@@ -423,7 +451,7 @@ describe("deleting", () => {
     stays.focus();
     await device.sync(gone());
     await expect.element(page.getByCss("[data-period-deleted]")).toBeVisible();
-    expect(pageState().edit).toBe(false);
+    expect(pageState().menu).toBe(false);
     await focusSettles(device);
     expect(document.activeElement).toBe(stays);
   });

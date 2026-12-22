@@ -18,6 +18,7 @@ import { getSync, useLiveQuery } from "~/lib/sync";
 import { carePeriodsQuery, toPeriodSpans } from "~/lib/care-periods/carePeriods.sync";
 import { deletePeriod } from "~/lib/care-periods/deletePeriod";
 import { useNow } from "~/lib/live-notes/editors.sync";
+import { usePlaceChoices } from "~/lib/care-periods/placeChoices";
 import { providerQuery, toProvider } from "~/lib/providers/providers.sync";
 import { useMentionProviders } from "~/lib/providers/mentionProviders.sync";
 import { loadPeriod } from "./loadPeriod";
@@ -101,6 +102,9 @@ function PeriodPage({ loaderData, params }: Route.ComponentProps) {
   const place =
     period.placeProviderId && placeRows[0]?.id === period.placeProviderId ? toProvider(placeRows[0]) : null;
 
+  const providers = usePlaceChoices(groupId, loaderData.neighbourPlaceRows);
+  const neighbourPlaces = useMemo(() => new Map(providers.map((p) => [p.id, p])), [providers]);
+
   const { ensureSaved, saveError } = useCarePeriodNotes(periodId, loaderData.hasDocument);
   // The group's providers, for mentions in the notes (chips only: nothing links here).
   const mentionProviders = useMentionProviders(groupId);
@@ -167,7 +171,14 @@ function PeriodPage({ loaderData, params }: Route.ComponentProps) {
             />
           </Section>
 
-          <PeriodNeighbours groupId={groupId} previous={previous} next={next} timeZone={timeZone} now={now} />
+          <PeriodNeighbours
+            groupId={groupId}
+            previous={previous}
+            next={next}
+            places={neighbourPlaces}
+            timeZone={timeZone}
+            now={now}
+          />
         </>
       )}
     </Page>
