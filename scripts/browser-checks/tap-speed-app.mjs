@@ -113,14 +113,20 @@ function pageDriver({ control, group, password, names, rounds, hold }) {
     for (let timed = names; timed?.length; { again: timed } = await tell("/done", {})) {
       for (let round = 0; round <= rounds; round++) {
         for (const name of timed) {
-          const at = await window.__tap.start(name, group);
-          window.__tap.arm();
-          await tell("/press", {
-            x: at.x - visualViewport.offsetLeft,
-            y: at.y - visualViewport.offsetTop,
-            hold,
-          });
-          await tell("/run", { name, round, run: await window.__tap.result() });
+          let timing;
+          for (let press = 1; !timing || timing.missed; press++) {
+            if (press > 3) throw new Error(`${name}: three presses missed it`);
+            if (timing) await tell("/note", { note: `${name}: the press missed it, again` });
+            const at = await window.__tap.start(name, group);
+            window.__tap.arm();
+            await tell("/press", {
+              x: at.x - visualViewport.offsetLeft,
+              y: at.y - visualViewport.offsetTop,
+              hold,
+            });
+            timing = await window.__tap.result();
+          }
+          await tell("/run", { name, round, run: timing });
         }
         await tell("/note", { note: `round ${round} of ${rounds}` });
       }

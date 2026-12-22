@@ -88,13 +88,17 @@
       seen.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true });
       const end = last + 6000;
       let before = performance.now();
+      // An on-screen keyboard coming or going moves what is placed from the bottom.
+      const view = () => [innerHeight, visualViewport.height, visualViewport.offsetTop].join();
+      let shown = view();
       while (performance.now() - last < ms && performance.now() < end) {
         await frame();
         const now = performance.now();
         const moving = document
           .getAnimations()
           .some((a) => a.playState === "running" && a.effect?.getComputedTiming().endTime !== Infinity);
-        if (moving || now - before > 50) last = now;
+        if (moving || now - before > 50 || view() !== shown) last = now;
+        shown = view();
         before = now;
       }
       seen.disconnect();
@@ -171,6 +175,15 @@
         note(performance.now() + PAINT);
       };
       const events = new AbortController();
+      // The target moved from under the finger: nothing was timed.
+      addEventListener(
+        "pointerdown",
+        ({ target }) => {
+          const { el } = mine;
+          out.missed = !(el.contains(target) || target.contains(el) || target.closest("label")?.contains(el));
+        },
+        { capture: true, once: true, signal: events.signal },
+      );
       const listen = (type, note) =>
         addEventListener(type, (e) => note(Math.min(e.timeStamp || Infinity, performance.now())), {
           capture: true,
@@ -213,6 +226,7 @@
           if (
             (pending.size === 0 && up !== undefined) ||
             out.cancelled ||
+            out.missed ||
             (down !== undefined && now - down > 4000)
           ) {
             events.abort();
@@ -222,9 +236,13 @@
         requestAnimationFrame(step);
       });
     },
-    /** The timed tap, once its result shows (4 s at most), with what the tap leaves put back. */
+    /**
+     * The timed tap, once its result shows (4 s at most), with what the tap leaves put back.
+     * `missed`: it landed beside its target; press again, from `start`.
+     */
     async result() {
       const out = await run.done;
+      if (out.missed) return out;
       if (out.settled === undefined)
         throw new Error(
           `${run.it.name}: ${out.cancelled ? "the press was cancelled" : "no result in 4 s"} at ${location.pathname}${location.search}`,

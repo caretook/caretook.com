@@ -48,12 +48,14 @@ async function press(page, name) {
   await page.mouse.down();
   await page.waitForTimeout(HOLD);
   await page.mouse.up();
-  return page.evaluate(() => window.__tap.result());
+  const timing = await page.evaluate(() => window.__tap.result());
+  if (timing.missed) throw new Error(`${name}: the press missed it`);
+  return timing;
 }
 
 for (const type of [webkit, chromium]) {
   test(`taps in ${type.name()}`, async ({}, testInfo) => {
-    test.setTimeout(15 * 60_000);
+    test.setTimeout(24 * 60_000);
     const browser = await start(type);
     try {
       const rows = [];
