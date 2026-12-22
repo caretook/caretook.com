@@ -2,7 +2,11 @@ import type { FormEvent } from "react";
 
 import { useEffect, useRef } from "react";
 
-/** How long after its save goes through a form refuses another: the rest of a double press. */
+/**
+ * How long after its save goes through a form refuses another: the rest of a
+ * double press. Not `useHold`'s `HOLD_MS`, how long a pressed row keeps its
+ * place: importing that would put `useHold` in the root bundle, and the two may differ.
+ */
 export const SAVED_HOLD_MS = 500;
 
 /**
