@@ -4,9 +4,10 @@ import { pushDeviceKeyOf } from "@caretook/data/domain";
 import { useCallback, useEffect, useState } from "react";
 import { startPushOnDevice } from "~/lib/admin/pushDevice";
 import { browserCanPush, resumeBrowserReminders, webDevice } from "~/lib/calendars/browserReminders";
+import { confirmedSessionId } from "~/lib/auth/signOutMarks";
 import { rpc } from "~/lib/core/rpc";
 import { isNativeApp, nativePlatform } from "~/lib/native/platform";
-import { markPush, pushMarked } from "~/lib/native/pushMark";
+import { markPush, pushMarkDue, pushMarked } from "~/lib/native/pushMark";
 import { nativePushDevice, nativePushPermission, pushTokenSettled, startNativePush } from "~/lib/native/push";
 
 // Event reminders pushed to the device in hand: the phone (Apple's or
@@ -23,8 +24,14 @@ export type ReminderPushProblem = "dismissed" | "failed" | "notSaved";
 
 type Look = { state: ReminderPushState; publicKey: string | null; device?: PushDeviceInput };
 
+/** `userId`'s mark, from an answer asked for under `session`: not once they have signed out meanwhile. */
+const markIfStill = (session: string | null, ...mark: Parameters<typeof markPush>) => {
+  if (confirmedSessionId() === session) markPush(...mark);
+};
+
 /** The device in hand and whether it's on, without asking anything of the person. */
 const look = async (userId: string): Promise<Look> => {
+  const session = confirmedSessionId();
   if (isNativeApp()) {
     // A switch that turns on where the server can't reach this kind of phone would promise nothing.
     const reach = await rpc.push.device.setup();
@@ -38,7 +45,7 @@ const look = async (userId: string): Promise<Look> => {
     // Reading the token may have started its save: ask once that is done.
     await pushTokenSettled();
     const { on } = await rpc.push.device.status(pushDeviceKeyOf(device));
-    markPush(on, userId);
+    markIfStill(session, on, userId);
     return { state: on ? "on" : "off", publicKey: null, device };
   }
   if (!browserCanPush()) return { state: "hidden", publicKey: null };
@@ -50,7 +57,10 @@ const look = async (userId: string): Promise<Look> => {
   const device = await webDevice();
   if (!device) return { state: "off", publicKey };
   const { on } = await rpc.push.device.status(pushDeviceKeyOf(device));
-  markPush(on, userId);
+  // On with no mark yet: saved under this sign-in or an older one, so named by none, and saved
+  // again at the next check. Off only once nothing is due: a save that failed is tried again.
+  if (on && !pushMarked()) markIfStill(session, true, userId);
+  if (!on && !pushMarkDue(userId)) markIfStill(session, false, userId);
   return { state: on ? "on" : "off", publicKey, device };
 };
 
@@ -93,6 +103,7 @@ export function useReminderPush(userId: string) {
   const turnOn = useCallback(async () => {
     setProblem(null);
     setBusy(true);
+    const session = confirmedSessionId();
     try {
       const started = await start(publicKey);
       if ("refused" in started) {
@@ -101,7 +112,7 @@ export function useReminderPush(userId: string) {
         return;
       }
       await rpc.push.device.turnOn(started.device);
-      markPush(true, userId);
+      markIfStill(session, true, userId, session);
       setDevice(started.device);
       setState("on");
     } catch {
@@ -114,6 +125,7 @@ export function useReminderPush(userId: string) {
   const turnOff = useCallback(async () => {
     setProblem(null);
     setBusy(true);
+    const session = confirmedSessionId();
     try {
       const held = device ?? (await (isNativeApp() ? nativePushDevice() : webDevice()));
       // The server still sends to a device we can't name: it stays on, and the person can try again.
@@ -127,7 +139,7 @@ export function useReminderPush(userId: string) {
         await rpc.push.device.turnOff(pushDeviceKeyOf(last));
       setState("off");
     } catch {
-      markPush(true, userId);
+      markIfStill(session, true, userId, session);
       setProblem("notSaved");
     } finally {
       setBusy(false);

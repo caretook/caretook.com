@@ -7,6 +7,7 @@ const server = vi.hoisted(() => ({ setup: vi.fn(), keep: vi.fn() }));
 vi.mock("../core/rpc", () => ({ rpc: { push: { device: server } } }));
 
 import { endPushMark, markPush, readPushMark } from "../native/pushMark";
+import { rememberSessionId } from "../auth/signOutMarks";
 import { resumeBrowserReminders } from "./browserReminders";
 
 const SUBSCRIPTION = {
@@ -14,6 +15,7 @@ const SUBSCRIPTION = {
   keys: { p256dh: "B".repeat(87), auth: "B".repeat(22) },
 };
 const DEVICE = { kind: "web", ...SUBSCRIPTION };
+const FOR_U1 = { context: { forUser: "u1" } };
 let subscribed: boolean;
 let ask: ReturnType<typeof vi.fn>;
 
@@ -44,7 +46,8 @@ beforeEach(() => {
   });
   server.keep.mockReset().mockResolvedValue({ on: true });
   server.setup.mockReset().mockResolvedValue({ publicKey: "AAAA" });
-  markPush(true, "u1");
+  rememberSessionId("s2");
+  markPush(true, "u1", "s1");
   endPushMark({ pauseFor: "u1" });
 });
 afterEach(() => {
@@ -56,15 +59,24 @@ describe("a browser's reminders, paused as a sign-in lapsed", () => {
   it("come back once at the same person's next sign-in, asking nothing", async () => {
     await Promise.all([resumeBrowserReminders("u1"), resumeBrowserReminders("u1")]);
     await resumeBrowserReminders("u1");
-    expect(server.keep).toHaveBeenCalledExactlyOnceWith(DEVICE);
-    expect(readPushMark()).toEqual({ state: "on", owner: "u1" });
+    expect(server.keep).toHaveBeenCalledExactlyOnceWith(DEVICE, FOR_U1);
+    expect(readPushMark()).toEqual({ state: "on", owner: "u1", session: "s2" });
     expect(ask).not.toHaveBeenCalled();
+  });
+
+  it("are saved again under a new sign-in though nothing saw the old one end, and once only", async () => {
+    // Signed in again at /sign-in itself, or a password change: the mark still says on.
+    markPush(true, "u1", "s1");
+    await resumeBrowserReminders("u1");
+    await resumeBrowserReminders("u1");
+    expect(server.keep).toHaveBeenCalledExactlyOnceWith(DEVICE, FOR_U1);
+    expect(readPushMark()).toEqual({ state: "on", owner: "u1", session: "s2" });
   });
 
   it("come back on a new subscription when the browser dropped the old one", async () => {
     subscribed = false;
     await resumeBrowserReminders("u1");
-    expect(server.keep).toHaveBeenCalledExactlyOnceWith(DEVICE);
+    expect(server.keep).toHaveBeenCalledExactlyOnceWith(DEVICE, FOR_U1);
     expect(readPushMark()?.state).toBe("on");
   });
 
@@ -80,8 +92,7 @@ describe("a browser's reminders, paused as a sign-in lapsed", () => {
   it("end when anyone else signs in, or with permission taken back", async () => {
     await resumeBrowserReminders("u2");
     expect(readPushMark()).toBeNull();
-    markPush(true, "u1");
-    endPushMark({ pauseFor: "u1" });
+    markPush(true, "u1", "s1");
     (window.Notification as { permission: string }).permission = "default";
     await resumeBrowserReminders("u1");
     expect(readPushMark()).toBeNull();

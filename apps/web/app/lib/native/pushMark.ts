@@ -1,3 +1,4 @@
+import { confirmedSessionId } from "../auth/signOutMarks";
 import { readItem, writeItem } from "../auth/storedItem";
 
 // This device's event reminders, as they were last left: a mark in
@@ -9,20 +10,38 @@ import { readItem, writeItem } from "../auth/storedItem";
 
 const KEY = "caretook:push-reminders";
 
-/** `owner` null: a mark from a build that didn't name one, which is never paused. */
-export type PushMark = { state: "on" | "paused"; owner: string | null };
+/**
+ * `owner` null: a mark from a build that didn't name one, which is never paused.
+ * `session`: the sign-in a browser's reminders were last saved under, if known
+ * (the app saves its own at every start, whatever the sign-in).
+ */
+export type PushMark = { state: "on" | "paused"; owner: string | null; session?: string };
 
 /** This device's mark, or null for none. */
 export const readPushMark = (): PushMark | null => {
-  const [state, owner] = (readItem(KEY) ?? "").split(":");
-  return state === "on" || state === "paused" ? { state, owner: owner || null } : null;
+  const [state, owner, session] = (readItem(KEY) ?? "").split(":");
+  return state === "on" || state === "paused"
+    ? { state, owner: owner || null, ...(session && { session }) }
+    : null;
 };
 
 /** Are reminders on here (paused isn't on)? */
 export const pushMarked = () => readPushMark()?.state === "on";
 
-/** Mark `userId`'s reminders on, or drop the mark. */
-export const markPush = (on: boolean, userId: string) => writeItem(KEY, on ? `on:${userId}` : null);
+/** Mark `userId`'s reminders on (saved under `session`, when known), or drop the mark. */
+export const markPush = (on: boolean, userId: string, session?: string | null) =>
+  writeItem(KEY, on ? `on:${userId}${session ? `:${session}` : ""}` : null);
+
+/**
+ * Has a browser's mark to be settled for `userId`, signed in now? Paused, saved
+ * under a sign-in that isn't this one (the server's copy goes with its own,
+ * whether or not /app saw it end), or someone else's.
+ */
+export const pushMarkDue = (userId: string): boolean => {
+  const mark = readPushMark();
+  if (!mark) return false;
+  return mark.owner !== userId || mark.state === "paused" || (mark.session ?? null) !== confirmedSessionId();
+};
 
 /** Drop the mark, whosever it is. */
 export const dropPushMark = () => writeItem(KEY, null);

@@ -217,6 +217,20 @@ describe("the Reminders card's push switch", () => {
     expect(readPushMark()).toBeNull();
   });
 
+  test("keeps the pause for the next try when the save after a lapse fails", async () => {
+    browser("granted");
+    markPush(true, TEST_USER.id);
+    endPushMark({ pauseFor: TEST_USER.id });
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const { api } = pushServer(false);
+    api["push.device.keep"] = () => {
+      throw new Error("server down");
+    };
+    await open({ api });
+    await expect.element(pushSwitch()).not.toBeChecked();
+    expect(readPushMark()?.state).toBe("paused");
+  });
+
   test("asks permission on the press, then turns reminders on for the new subscription", async () => {
     const state = { permission: "default" as NotificationPermission, subscribed: false };
     vi.spyOn(Notification, "permission", "get").mockImplementation(() => state.permission);

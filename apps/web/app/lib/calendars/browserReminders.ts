@@ -1,9 +1,10 @@
 import type { PushDeviceInput } from "@caretook/data/domain";
 
 import { currentDevice, startPushOnDevice } from "../admin/pushDevice";
+import { confirmedSessionId } from "../auth/signOutMarks";
 import { rpc } from "../core/rpc";
 import { isNativeApp } from "../native/platform";
-import { dropPushMark, markPush, readPushMark } from "../native/pushMark";
+import { dropPushMark, markPush, pushMarkDue, readPushMark } from "../native/pushMark";
 
 // A browser's event reminders: its subscription as a device, and turning them
 // back on after a lapsed sign-in. A phone's are lib/native/push.ts.
@@ -21,15 +22,11 @@ export const webDevice = async (): Promise<PushDeviceInput | null> => {
   return found && { kind: "web", ...found };
 };
 
-/** Are `userId`'s reminders on this browser paused by a lapsed sign-in? */
-const pausedFor = (userId: string) => {
-  const mark = readPushMark();
-  return mark?.state === "paused" && mark.owner === userId;
-};
-
 const resume = async (userId: string) => {
   // Permission taken back since: nothing to turn on, and never asked for here.
   if (!browserCanPush() || Notification.permission !== "granted") return dropPushMark();
+  const before = JSON.stringify(readPushMark());
+  const session = confirmedSessionId();
   let device = await webDevice();
   if (!device) {
     // The browser dropped its subscription meanwhile: a new one, as permission is still given.
@@ -38,27 +35,30 @@ const resume = async (userId: string) => {
     if (!started || !("device" in started)) return;
     device = { kind: "web", ...started.device };
   }
-  const { on } = await rpc.push.device.keep(device);
-  // Signed out, or switched, meanwhile: the mark is no longer this pause's.
-  if (pausedFor(userId)) markPush(on, userId);
+  // For this person alone: another tab may have signed someone else in by now.
+  const { on } = await rpc.push.device.keep(device, { context: { forUser: userId } });
+  // Signed out, or switched, meanwhile: the mark is no longer the one this began with.
+  if (JSON.stringify(readPushMark()) === before) markPush(on, userId, session);
 };
 
 let resuming: Promise<void> | null = null;
 
 /**
- * In a browser whose reminders were paused as a sign-in lapsed (`endPushMark`):
- * on again if it was `userId`'s, who is signed in now; ended if anyone else's.
- * Nothing in the app (`keepPushToken`) or without a pause. Never rejects: a
- * failure is logged, and leaves them paused for the next load. One at a time,
- * so whoever asks whether they are on can wait for it.
+ * Settle this browser's reminders for `userId`, who is signed in now, when
+ * their mark is due (`pushMarkDue`): saved again under this sign-in if they are
+ * theirs, ended if anyone else's. Nothing in the app (`keepPushToken`). Never
+ * rejects: a failure is logged, and the mark stays due for the next session
+ * check. One at a time, so whoever asks whether they are on can wait for it.
  */
 export const resumeBrowserReminders = (userId: string): Promise<void> => {
-  if (isNativeApp() || readPushMark()?.state !== "paused") return resuming ?? Promise.resolve();
-  if (!pausedFor(userId)) {
+  if (isNativeApp()) return Promise.resolve();
+  if (resuming) return resuming;
+  if (!pushMarkDue(userId)) return Promise.resolve();
+  if (readPushMark()?.owner !== userId) {
     dropPushMark();
     return Promise.resolve();
   }
-  return (resuming ??= resume(userId)
+  return (resuming = resume(userId)
     // The name alone: a message could hold the push address.
     .catch((e: unknown) =>
       console.error(
