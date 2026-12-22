@@ -177,7 +177,7 @@ function useFilePicker(owner: FileOwner) {
 
 /**
  * The Files band's Add: the notes editor's add-image icon (`ImagePlus`) with
- * "Add Image" and the editor's button's `outlined` look, so the two read as one
+ * "Add image" and the editor's button's `outlined` look, so the two read as one
  * control. `compact` is a bare (`ghost`) icon, like the Tags row's add beside it,
  * the words its name and tooltip. The picker behind it still
  * takes every kind `DOCUMENT_ACCEPT` does. Its press is its own (`ownPress`): the second press of a

@@ -153,12 +153,12 @@ describe("the stand-in file store", () => {
 });
 
 describe("adding a file to an entry", () => {
-  test("Add reads Add Image with the editor's add-image icon, opens the picker and adds the chosen file to the event, listed under its file name", async () => {
+  test("Add reads Add image with the editor's add-image icon, opens the picker and adds the chosen file to the event, listed under its file name", async () => {
     const device = await open(EVENT);
     const add = await found(addButton);
-    expect(add.getAttribute("aria-label")).toBe("Add Image");
-    // The notes editor's toolbar, mounting once the editor exists, has an Add Image too: press the band's.
-    const press = page.elementLocator(await found(band)).getByLabelText("Add Image", { exact: true });
+    expect(add.getAttribute("aria-label")).toBe("Add image");
+    // The notes editor's toolbar, mounting once the editor exists, has an Add image too: press the band's.
+    const press = page.elementLocator(await found(band)).getByLabelText("Add image", { exact: true });
     await expect.element(add).toBeVisible();
     const icon = document.createElement("div");
     icon.innerHTML = renderToStaticMarkup(createElement(ImagePlus));
