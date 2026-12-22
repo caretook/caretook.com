@@ -112,7 +112,7 @@ export const FrameHeader = memo(function FrameHeader({
         )}
         {/* 4px more than the header's gap: search's and the account menu's 44px hit areas meet, never overlap. */}
         <div data-region="user" className="ml-1 flex items-center">
-          <UserMenu user={user} easy={easy} severalGroups={rows.length > 1} />
+          <UserMenu user={user} groupId={groupId} easy={easy} severalGroups={rows.length > 1} />
         </div>
       </header>
     </>

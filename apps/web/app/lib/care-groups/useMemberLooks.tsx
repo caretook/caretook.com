@@ -21,10 +21,15 @@ export const NEUTRAL_LOOK = { neutral: true } as const;
 
 const Looks = createContext<ReadonlyMap<string, MemberLook> | null>(null);
 
-/** Serves the current group's looks to the screens below it. */
-export function MemberLooksProvider({ children }: { children: ReactNode }) {
-  const { id: groupId, userId } = useGroup();
-  const query = memberLooksQuery(groupId);
+/**
+ * Every member's look in the group, live, by user id; none without a group.
+ * `userId` is the signed-in member's.
+ */
+export const useGroupLooks = (
+  groupId: string | undefined,
+  userId: string,
+): ReadonlyMap<string, MemberLook> => {
+  const query = memberLooksQuery(groupId ?? "");
   const rows = useLiveQuery<MemberLookRow>(query.sql, query.params, NO_ROWS);
   const mine = rows.find((row) => row.user_id === userId);
   const myColor = mine?.avatar_color;
@@ -35,7 +40,7 @@ export function MemberLooksProvider({ children }: { children: ReactNode }) {
     [onDevice, myColor, myIcon],
   );
   const overlay = useMyAvatarOverlay(userId, synced);
-  const looks = useMemo(() => {
+  return useMemo(() => {
     const members = rows.flatMap((row): LookMember[] =>
       row.user_id === null
         ? []
@@ -51,6 +56,12 @@ export function MemberLooksProvider({ children }: { children: ReactNode }) {
     );
     return resolveMemberLooks(members);
   }, [rows, userId, overlay]);
+};
+
+/** Serves the current group's looks to the screens below it. */
+export function MemberLooksProvider({ children }: { children: ReactNode }) {
+  const { id: groupId, userId } = useGroup();
+  const looks = useGroupLooks(groupId, userId);
   return <Looks.Provider value={looks}>{children}</Looks.Provider>;
 }
 
