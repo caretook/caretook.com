@@ -119,6 +119,9 @@ export { createRateLimiter, defaultStore, memoryStore, postgresStore } from "./r
 // Not in `services`: no model behind it (Better Auth's expired sessions, tokens and clients).
 import * as retentionService from "./retentionService";
 export { retentionService };
+// Not in `services`: no model behind it (which uploaded changes were applied).
+import * as uploadReceiptService from "./uploadReceiptService";
+export { uploadReceiptService };
 export type { RetentionPurged } from "./retentionService";
 // Not in `services`: no model behind it (suppressed addresses).
 import * as emailSuppressionService from "./emailSuppressionService";

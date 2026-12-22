@@ -532,6 +532,18 @@ describe("uploadQueued: the file became the next person's while an upload was ou
     expect((await queuedWrites(d)).map((w) => w.id)).toEqual([id(5)]);
   });
 
+  test("a change made after a wipe never takes the key of one from before it", async () => {
+    const d = await open();
+    const { call, sent } = server((op) => ({ id: op.id, status: "applied" }));
+    await addNote(d, 1);
+    await uploadQueued(d.powersync, call);
+    await handOver(d, [1]);
+    await uploadQueued(d.powersync, call);
+    const [before, after] = sent.map((input) => input.ops.map((op) => op.key));
+    expect(after).toHaveLength(1);
+    expect(after).not.toEqual(before);
+  });
+
   test("a change saved meanwhile by the same person stops nothing", async () => {
     const d = await open();
     await addNote(d, 1);
@@ -634,6 +646,25 @@ describe("uploadQueued: a request refused as a whole with a 400 (B-374)", () => 
     expect(sent).toHaveLength(1);
     expect(await queuedWrites(d)).toEqual([]);
     expect(await recorded(d)).toMatchObject([{ row_id: ENTRY, code: "sync:invalid", outcome: "refused" }]);
+  });
+
+  test("each change keeps its key on the next try and when resent alone, and no two share one", async () => {
+    const d = await open();
+    await queueNotes(d, ["One", MALFORMED, "Three"]);
+    const keysOf = (input: UploadInput) => input.ops.map((op) => op.key);
+    let lost: UploadInput | undefined;
+    const noAnswer: UploadCall = (input) => {
+      lost = input;
+      return Promise.reject(new TypeError("Failed to fetch"));
+    };
+    await expect(uploadQueued(d.powersync, noAnswer)).rejects.toThrow("Failed to fetch");
+    const keys = keysOf(lost!);
+    expect(new Set(keys).size).toBe(3);
+    for (const key of keys) expect(key).toEqual(expect.stringMatching(/^.+:\d+$/));
+
+    const { call, sent } = strictServer();
+    await uploadQueued(d.powersync, call);
+    expect(sent.map(keysOf)).toEqual([keys, [keys[0]], [keys[1]], [keys[2]]]);
   });
 
   test("a 500 on the second single-op resend leaves the first acknowledged and the rest queued, records nothing, and throws", async () => {

@@ -1,4 +1,4 @@
-import type { AppError } from "@caretook/data";
+import type { AppError, Tx } from "@caretook/data";
 import type { Outcome } from "./syncRegistry";
 
 import {
@@ -9,6 +9,7 @@ import {
   logError,
   newError,
   noteDocumentService,
+  uploadReceiptService,
   withTransaction,
 } from "@caretook/data";
 import { KEPT_SUMMARIES_MAX, KEPT_SUMMARIES_TABLES, SYNC_WRITE_LIMIT } from "@caretook/data/domain";
@@ -48,6 +49,12 @@ import { applyOp, text } from "./syncRegistry";
 // - An outage is nobody's op: before answering `failed` the server probes
 //   the database, and if that fails too the whole request is a 5xx, which
 //   the device never counts against an op.
+// A change sent twice counts once: an op with a `key` (the device's own number
+// for the change, the same on every try) leaves a receipt in its write's
+// transaction, and the same key with the same content again is skipped,
+// answering `applied`. So a change whose answer was lost never overwrites
+// what someone did since. An op with no key (an older app) always runs.
+//
 // A NUL character anywhere in an op's data refuses that op up front, before
 // its write's transaction opens (Postgres can't store it in text or jsonb,
 // so it would fail every time).
@@ -69,6 +76,8 @@ const crudOpZSchema = z
     metadata: z.string().max(KEPT_SUMMARIES_MAX).nullish(),
     // The device's transaction id: consecutive ops sharing it are one write.
     write: z.number().int().nonnegative().nullish(),
+    // The device's key for this change, the same each time it is sent.
+    key: z.string().max(64).nullish(),
   })
   // Only a PATCH of a table that keeps summaries carries the longer payload (an Undo's kept history).
   .refine(
@@ -190,8 +199,23 @@ const oneWrite = (ops: CrudOp[]) => {
 type WriteOutcome = { ok: true } | { at: number; error: AppError };
 
 /**
- * One write in one transaction: every op through its handler with the
- * write's `tx`, rolled back at the first op that isn't applied (that op's
+ * The ops of this write the server applied before, by key: a receipt is taken
+ * for each op with a key. A live note's updates take none: repeating one
+ * changes nothing. The content leaves out `metadata` and `write`, which the
+ * device can work out differently each time it sends the same change.
+ */
+const takeReceipts = (userId: string, ops: CrudOp[], tx: Tx) =>
+  uploadReceiptService.take(
+    userId,
+    ops.flatMap(({ key, op, table, id, data }) =>
+      key && table !== "note_update" ? [{ key, content: JSON.stringify([op, table, id, data ?? null]) }] : [],
+    ),
+    tx,
+  );
+
+/**
+ * One write in one transaction: its receipts first, then every op that isn't
+ * a repeat through its handler with the write's `tx`, rolled back at the first op that isn't applied (that op's
  * index and error). A NUL refuses before the transaction opens.
  */
 const applyWrite = async (
@@ -204,7 +228,10 @@ const applyWrite = async (
   }
   let stopped: { at: number; error: AppError } | undefined;
   const res = await withTransaction(async (tx) => {
+    const repeats = await takeReceipts(context.authUser.id, ops, tx);
+    if (isError(repeats)) return repeats;
     for (const [at, op] of ops.entries()) {
+      if (op.key && repeats.has(op.key)) continue;
       const outcome = await runOp({ ...context, tx }, op);
       if (isError(outcome)) {
         stopped = { at, error: outcome };

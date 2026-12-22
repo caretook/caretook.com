@@ -11,7 +11,11 @@ import {
 } from "@caretook/data";
 import { randomUUID } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ENTRY_MEMBER_CLAIM_METADATA, ENTRY_MEMBER_COPY_METADATA } from "@caretook/data/domain";
+import {
+  ENTRY_MEMBER_CLAIM_METADATA,
+  ENTRY_MEMBER_COPY_METADATA,
+  ENTRY_MEMBER_FILL_METADATA,
+} from "@caretook/data/domain";
 import { createWorld, ok } from "../../data/test/fixtures";
 import { clientFor, deleteOp, outcomes, patchOp, putOp, sqliteTime, upload } from "./testing";
 
@@ -72,6 +76,11 @@ const setup = async () => {
     ...put({ user_id: who.user.id }, { role, claimed: 1 }),
     metadata: ENTRY_MEMBER_CLAIM_METADATA,
   });
+  /** A writer putting someone else in a role their device saw open. */
+  const fill = (who: { user: { id: string } }, role: EntryMemberRole = "driver") => ({
+    ...put({ user_id: who.user.id }, { role, claimed: 1 }),
+    metadata: ENTRY_MEMBER_FILL_METADATA,
+  });
   const rows = async () =>
     (
       await getDb().$client.query<{
@@ -101,7 +110,7 @@ const setup = async () => {
     easy_viewer: clientFor(u.easy_viewer.ctx.authUser),
     outsider: clientFor(u.outsider.ctx.authUser),
   };
-  return { ...world, entry, need, put, claim, rows, needs, api };
+  return { ...world, entry, need, put, claim, fill, rows, needs, api };
 };
 
 /** An event that needs a driver. */
@@ -290,6 +299,52 @@ describe("sync.upload: claiming a role", () => {
       for (const who of ["caretaker", "viewer"] as const)
         expect(await outcomes(api[who], [patchOp(MEMBER, given.id, data)])).toEqual([READ_ONLY]);
     expect(await rows()).toMatchObject([{ id: given.id, claimed: false }]);
+  });
+});
+
+describe("sync.upload: a writer's fill of a role with another member (B-3087)", () => {
+  it("puts them on an open role, as claimed; a repeat is one row", async () => {
+    const { u, fill, rows, api } = await open();
+    const judy = fill(u.viewer);
+    expect(await outcomes(api.caretaker, [judy, judy])).toEqual(["applied", "applied"]);
+    expect(await rows()).toMatchObject([{ id: judy.id, user_id: u.viewer.user.id, claimed: true }]);
+  });
+
+  it("is applied and writes nothing once someone took the role, where a plain link still joins them", async () => {
+    const { u, claim, put, fill, rows, api } = await open();
+    const taker = claim(u.easy_helper);
+    expect(await outcomes(api.easy_helper, [taker])).toEqual(["applied"]);
+    expect(await outcomes(api.caretaker, [fill(u.viewer)])).toEqual(["applied"]);
+    expect(await rows()).toMatchObject([{ id: taker.id }]);
+    expect(await outcomes(api.caretaker, [put({ user_id: u.viewer.user.id }, { claimed: 1 })])).toEqual([
+      "applied",
+    ]);
+    expect(await rows()).toHaveLength(2);
+  });
+
+  it("is applied and writes nothing once nobody is needed", async () => {
+    const { u, need, fill, rows, api } = await open();
+    expect(await outcomes(api.admin, [deleteOp(NEED, need().id)])).toEqual(["applied"]);
+    expect(await outcomes(api.caretaker, [fill(u.viewer)])).toEqual(["applied"]);
+    expect(await rows()).toEqual([]);
+  });
+
+  it("is refused from a viewer, whether the role is open or taken", async () => {
+    const { u, claim, fill, rows, api } = await open();
+    expect(await outcomes(api.viewer, [fill(u.easy_viewer)])).toEqual([UNAUTHORIZED]);
+    expect(await outcomes(api.easy_helper, [claim(u.easy_helper)])).toEqual(["applied"]);
+    expect(await outcomes(api.viewer, [fill(u.easy_viewer)])).toEqual([UNAUTHORIZED]);
+    expect(await rows()).toMatchObject([{ user_id: u.easy_helper.user.id }]);
+  });
+
+  it("two writers' at once leave one holder", async () => {
+    const { u, fill, rows, api } = await open();
+    const both = await Promise.all([
+      outcomes(api.caretaker, [fill(u.viewer)]),
+      outcomes(api.admin, [fill(u.easy_helper)]),
+    ]);
+    expect(both).toEqual([["applied"], ["applied"]]);
+    expect(await rows()).toHaveLength(1);
   });
 });
 

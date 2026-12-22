@@ -1,5 +1,5 @@
 {
-  "id": "9bcddd18-2103-4d9f-a9a1-9bcde7d020ed",
+  "id": "4ea1dbd8-6707-40ad-900e-623dbc1abaf2",
   "prevId": "f8818ed9-50f9-4d1d-a7de-6e7a996e2a9c",
   "version": "7",
   "dialect": "postgresql",
@@ -4544,20 +4544,6 @@
           "notNull": true,
           "default": "'[\"eveningBefore\",60]'::jsonb"
         },
-        "dose_due_on": {
-          "name": "dose_due_on",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "dose_unmarked_on": {
-          "name": "dose_unmarked_on",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
         "feed_token_hash": {
           "name": "feed_token_hash",
           "type": "text",
@@ -7601,6 +7587,90 @@
           "name": "rate_limit_key_unique",
           "nullsNotDistinct": false,
           "columns": [
+            "key"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.upload_receipt": {
+      "name": "upload_receipt",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "key": {
+          "name": "key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "fingerprint": {
+          "name": "fingerprint",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "received_at": {
+          "name": "received_at",
+          "type": "timestamp(3) with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "upload_receipt_received_at_idx": {
+          "name": "upload_receipt_received_at_idx",
+          "columns": [
+            {
+              "expression": "received_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "upload_receipt_user_id_user_id_fk": {
+          "name": "upload_receipt_user_id_user_id_fk",
+          "tableFrom": "upload_receipt",
+          "tableTo": "user",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "upload_receipt_user_id_key_unique": {
+          "name": "upload_receipt_user_id_key_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "user_id",
             "key"
           ]
         }
