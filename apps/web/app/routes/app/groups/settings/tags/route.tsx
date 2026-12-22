@@ -18,7 +18,7 @@ import { TagSettingsRow } from "./TagSettingsRow";
 // `…/settings/tags`. Shared by web + native. The group's
 // one tag list, A to Z, from the device's copy (live, so it follows another
 // device's change), each with how many live records carry it (one counts
-// query for the list). Rename, Color, Merge and Delete are local writes like the
+// query for the list). Its name and color, Merge and Delete are local writes like the
 // picker's, so they work offline; who sees each is the tag rules'
 // (`canRenameTag`; `canDeleteTag` for Merge and Delete), and the writes check again.
 

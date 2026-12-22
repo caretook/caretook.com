@@ -17,11 +17,11 @@ import { RoleSettingsRow } from "./RoleSettingsRow";
 import { useRoleControls } from "./useRoleControls";
 
 // `…/settings/roles`. Shared by web + native. The roles people take on an
-// event, from the device's copy (live, so a hide, a rename or a new role
+// event, from the device's copy (live, so an archive, a rename or a new role
 // arriving by sync moves its row): Going, Driver and Phone support, then the
 // group's own A to Z, each saying whether it's built in or who added it,
-// whether it's hidden, and how many live events and notes use it. Owners and
-// admins hide, show and rename; writers add with + New role. These are local
+// whether it's archived, and how many live events and notes use it. Owners and
+// admins archive, unarchive and rename; writers add with + New role. These are local
 // writes like the People sheet's, so they work offline (`useRoleControls`).
 
 export const meta = () => {

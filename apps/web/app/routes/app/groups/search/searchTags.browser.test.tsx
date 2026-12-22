@@ -9,7 +9,7 @@ import { renderWithDevice } from "../../../../../test/device";
 import { condition, fx, hoursAgo, recordTag, tag, TEST_GROUP, todo } from "../../../../../test/fixtures";
 import { found } from "../../../../../test/found";
 import { resultCountText } from "~/lib/search/searchResults";
-import { deleteTag, recolorTag, renameTag, tagRecord } from "~/lib/tags/tags.sync";
+import { deleteTag, editTag, renameTag, tagRecord } from "~/lib/tags/tags.sync";
 
 // The search page's tag filter: `?tag=` narrows every
 // section to the items carrying the tag; with no text it lists each type's
@@ -266,7 +266,7 @@ describe("search: the tag filter", () => {
 
     // Recolored and renamed (any device's change lands in the local database):
     // the text still names it, so the result stays and its chip follows.
-    expect(await recolorTag(device.db, alpha.id, TAG_COLORS[3])).toEqual({ ok: true });
+    expect(await editTag(device.db, alpha.id, { color: TAG_COLORS[3] })).toEqual({ ok: true });
     await device.settle();
     await expect.poll(() => resultChip(walk.id)?.dataset.tagColor).toBe(TAG_COLORS[3]);
     expect(await renameTag(device.db, alpha.id, "Alphabet")).toEqual({ ok: true });
