@@ -111,12 +111,14 @@ export const deliverPushRow = async (
   if (!row.recipientUserId || !row.push) return { status: "skipped", reason: NO_PUSH_DEVICES };
   const before = row.pushedDeviceIds;
   const due = await isPushStillDue(row);
-  if (isError(due))
+  if (isError(due)) {
+    logError("push: couldn't read whether a dose is still due", due, { recordId: row.id });
     return {
       status: "error",
       error: "Couldn't read whether the dose is still due",
       reached: before.length > 0,
     };
+  }
   if (!due) return before.length > 0 ? { status: "sent" } : { status: "skipped", reason: DOSE_NOT_DUE };
   const devices = await pushSubscriptionService.reminderDevicesOf(row.recipientUserId);
   if (isError(devices))
