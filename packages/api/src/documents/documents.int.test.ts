@@ -3,13 +3,17 @@ import type { Api } from "../testing";
 
 import {
   asLocalFileStore,
+  carePeriodService,
   documentService,
   exportService,
   isError,
   fileStore,
   getDb,
+  medicationService,
+  providerService,
   recipientDocumentModel,
   timelineEntryService,
+  todoService,
   writeLocal,
 } from "@caretook/data";
 import { DOCUMENT_NAME_MAX } from "@caretook/data/schema";
@@ -556,6 +560,115 @@ describe("files on an entry", () => {
     expect(await codesOf(w.caretaker.documents.links({ id: file.id }))).toBe(
       "NOT_FOUND:documentService:notFound",
     );
+  });
+});
+
+describe("files on a record's notes", () => {
+  const SUBJECTS = ["provider", "medication", "carePeriod", "todo"] as const;
+  type Subject = (typeof SUBJECTS)[number];
+
+  const recordWorld = async () => {
+    const w = await createWorld({ members: ["caretaker", "viewer", "easy_helper"] });
+    const api = (key: keyof typeof w.u) => clientFor(w.u[key].ctx.authUser);
+    const { ctx } = w.u.owner;
+    const make = {
+      provider: async (groupId: string) =>
+        ok(await providerService.create(ctx, { groupId, type: "clinician", name: "Dr. Imogen Vale" }))!.id,
+      medication: async (groupId: string) =>
+        ok(
+          await medicationService.create(ctx, {
+            groupId,
+            name: "Lisinopril",
+            schedule: { type: "asNeeded" },
+          }),
+        )!.id,
+      carePeriod: async (groupId: string) =>
+        ok(
+          await carePeriodService.create(ctx, {
+            groupId,
+            type: "hospital",
+            placeDetail: "Fernhill Hospital",
+            startedAt: "2026-11-17T12:00:00.000Z",
+          }),
+        )!.id,
+      todo: async (groupId: string) =>
+        ok(await todoService.create(ctx, { groupId, title: "Call the pharmacy" }))!.id,
+    } satisfies Record<Subject, (groupId: string) => Promise<string>>;
+    const remove = {
+      provider: (id: string) => providerService.remove(ctx, id),
+      medication: (id: string) => medicationService.remove(ctx, id),
+      carePeriod: (id: string) => carePeriodService.remove(ctx, id),
+      todo: (id: string) => todoService.remove(ctx, id),
+    };
+    return {
+      ...w,
+      make: (subject: Subject, groupId = w.groupId) => make[subject](groupId),
+      removeRecord: async (subject: Subject, id: string) => ok(await remove[subject](id)),
+      owner: api("owner"),
+      caretaker: api("caretaker"),
+      viewer: api("viewer"),
+      helper: api("easy_helper"),
+    };
+  };
+
+  const beginOn = (api: Api, groupId: string, noteOf?: { subject: Subject; id: string }) =>
+    api.documents.begin({
+      id: randomUUID(),
+      groupId,
+      kind: "note",
+      noteOf,
+      name: "Parking entrance",
+      mime: "image/jpeg",
+      fileBytes: 300,
+      wrappedKey: "wrapped-file-key",
+    });
+
+  const addOn = async (api: Api, groupId: string, noteOf: { subject: Subject; id: string }) => {
+    const started = await beginOn(api, groupId, noteOf);
+    await writeLocal(storeDir(), keyOf(started.fileUploadUrl), new Uint8Array(300));
+    return api.documents.confirm({ id: started.document.id });
+  };
+
+  it.each(SUBJECTS)("on a %s: writers add, rename, remove and restore; others only look", async (subject) => {
+    const w = await recordWorld();
+    const noteOf = { subject, id: await w.make(subject) };
+    const file = await addOn(w.caretaker, w.groupId, noteOf);
+    expect(file).toMatchObject({ kind: "note", noteOf, entryId: null, state: "ready" });
+    const { id } = file;
+    for (const api of [w.viewer, w.helper]) {
+      expect(await codesOf(api.documents.links({ id }))).toBe("ok");
+      for (const refused of [
+        () => beginOn(api, w.groupId, noteOf),
+        () => api.documents.update({ id, name: "Mine now" }),
+        () => api.documents.remove({ id }),
+      ])
+        expect(await codesOf(refused())).toBe("FORBIDDEN:documentService:notAllowed");
+    }
+    expect((await w.owner.documents.update({ id, name: "Side entrance" })).name).toBe("Side entrance");
+    await w.caretaker.documents.remove({ id });
+    expect(await w.caretaker.documents.restore({ id })).toMatchObject({ noteOf, deletedAt: null });
+  });
+
+  it.each(SUBJECTS)("is not found on another group's or a deleted %s", async (subject) => {
+    const w = await recordWorld();
+    const notFound = "NOT_FOUND:documentService:notFound";
+    const other = await createGroup(w.u.owner);
+    const elsewhere = { subject, id: await w.make(subject, other.group.id) };
+    expect(await codesOf(beginOn(w.owner, w.groupId, elsewhere))).toBe(notFound);
+
+    const noteOf = { subject, id: await w.make(subject) };
+    const { id } = await addOn(w.caretaker, w.groupId, noteOf);
+    await w.removeRecord(subject, noteOf.id);
+    expect(await codesOf(beginOn(w.caretaker, w.groupId, noteOf))).toBe(notFound);
+    expect(await codesOf(w.caretaker.documents.links({ id }))).toBe(notFound);
+    expect(await codesOf(w.caretaker.documents.remove({ id }))).toBe(notFound);
+    const file = ok(await exportService.forAccount(w.u.owner.ctx));
+    expect(file.groups.find((g) => g.group.id === w.groupId)!.tables.recipientDocumentSchema).toEqual([]);
+  });
+
+  it("refuses the kind without its record", async () => {
+    const w = await recordWorld();
+    expect(await codesOf(beginOn(w.caretaker, w.groupId))).toMatch(/^BAD_REQUEST:/);
   });
 });
 

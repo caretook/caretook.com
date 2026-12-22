@@ -19,7 +19,74 @@ export type DocumentKind = (typeof DOCUMENT_KINDS)[number];
 export const ENTRY_FILE_KIND = "entry";
 
 /**
- * How long a removed file, or a deleted entry's file, is kept before the purge
+ * The stored kind of a file on a record's notes (`FILE_NOTE_SUBJECTS`). Not a
+ * note on the timeline: that is an entry, and its files are `ENTRY_FILE_KIND`.
+ */
+export const NOTE_FILE_KIND = "note";
+
+/** The records whose notes and pages take files. */
+export const FILE_NOTE_SUBJECTS = ["provider", "medication", "carePeriod", "todo"] as const;
+export type FileNoteSubject = (typeof FILE_NOTE_SUBJECTS)[number];
+
+/** What a file is on, when it isn't the profile's: a timeline entry, or a record's notes. */
+export type FileOwner = { entryId: string } | { noteOf: { subject: FileNoteSubject; id: string } };
+
+/** The stored columns that name a file's owner: at most one is set. */
+export type FileOwnerColumns = {
+  entryId: string | null;
+  providerId: string | null;
+  medicationId: string | null;
+  carePeriodId: string | null;
+  todoId: string | null;
+};
+
+/** The column naming each record. */
+export const FILE_NOTE_COLUMNS = {
+  provider: "providerId",
+  medication: "medicationId",
+  carePeriod: "carePeriodId",
+  todo: "todoId",
+} as const satisfies Record<FileNoteSubject, keyof FileOwnerColumns>;
+
+/** The stored kind of a file on `owner`. */
+export const ownerFileKind = (owner: FileOwner) => ("entryId" in owner ? ENTRY_FILE_KIND : NOTE_FILE_KIND);
+
+/** The columns naming `owner`; none set for a profile's document (null). */
+export const fileOwnerColumns = (owner: FileOwner | null): FileOwnerColumns => {
+  const columns: FileOwnerColumns = {
+    entryId: null,
+    providerId: null,
+    medicationId: null,
+    carePeriodId: null,
+    todoId: null,
+  };
+  if (!owner) return columns;
+  if ("entryId" in owner) return { ...columns, entryId: owner.entryId };
+  return { ...columns, [FILE_NOTE_COLUMNS[owner.noteOf.subject]]: owner.noteOf.id };
+};
+
+/** What a stored file is on; null for a profile's document. */
+export const fileOwnerOf = (row: FileOwnerColumns): FileOwner | null => {
+  if (row.entryId) return { entryId: row.entryId };
+  for (const subject of FILE_NOTE_SUBJECTS) {
+    const id = row[FILE_NOTE_COLUMNS[subject]];
+    if (id) return { noteOf: { subject, id } };
+  }
+  return null;
+};
+
+/** The id of the entry or record `owner` is. */
+export const fileOwnerId = (owner: FileOwner) => ("entryId" in owner ? owner.entryId : owner.noteOf.id);
+
+/** Whether two owners are the same one (both null: the profile). */
+export const sameFileOwner = (a: FileOwner | null, b: FileOwner | null) =>
+  a === null || b === null
+    ? a === b
+    : fileOwnerId(a) === fileOwnerId(b) &&
+      ("noteOf" in a ? a.noteOf.subject : null) === ("noteOf" in b ? b.noteOf.subject : null);
+
+/**
+ * How long a removed file, or a deleted entry's or record's file, is kept before the purge
  * deletes it for good: until then it can be restored.
  */
 export const PURGE_AFTER_MS = 30 * DAY_MS;
@@ -43,8 +110,8 @@ export const ENTRY_FILE_KINDS = [
 export const canHaveFiles = (kind: string): kind is (typeof ENTRY_FILE_KINDS)[number] =>
   ENTRY_FILE_KINDS.some((k) => k === kind);
 
-/** Every kind a stored document has: the profile's kinds and an entry's file. */
-export const STORED_DOCUMENT_KINDS = [...DOCUMENT_KINDS, ENTRY_FILE_KIND] as const;
+/** Every kind a stored document has: the profile's kinds, an entry's file and a file on a record's notes. */
+export const STORED_DOCUMENT_KINDS = [...DOCUMENT_KINDS, ENTRY_FILE_KIND, NOTE_FILE_KIND] as const;
 export type StoredDocumentKind = (typeof STORED_DOCUMENT_KINDS)[number];
 
 /** The kinds only those who read the recipient's details see (as insurance on the profile). */
@@ -55,11 +122,11 @@ type Role = GroupRoleName | null | undefined;
 /**
  * Whether a member with `role` sees documents of `kind`: every kind for those
  * who read the recipient's details, else all but the writers-only kinds. An
- * entry's files are every member's. Non-members see none.
+ * entry's files, and a record's, are every member's. Non-members see none.
  */
 export const documentVisibleTo = (kind: StoredDocumentKind, role: Role) => {
   if (!role) return false;
-  if (kind === ENTRY_FILE_KIND) return true;
+  if (kind === ENTRY_FILE_KIND || kind === NOTE_FILE_KIND) return true;
   if (canReadRecipient(role, "details")) return true;
   return !WRITERS_ONLY_KINDS.some((k) => k === kind);
 };
@@ -67,7 +134,7 @@ export const documentVisibleTo = (kind: StoredDocumentKind, role: Role) => {
 /**
  * Who among a group's members a file is for, widest first: every member,
  * writers and above, or admins and above. Each file has one; the group keeps a
- * starting one for profile documents and one for an entry's files.
+ * starting one for profile documents and one for every other file.
  */
 export const FILE_AUDIENCES = ["everyone", "writers", "admins"] as const;
 export type FileAudience = (typeof FILE_AUDIENCES)[number];
@@ -100,12 +167,12 @@ export const audienceChoices = (kind: StoredDocumentKind, role: Role): FileAudie
       !(audience === "everyone" && WRITERS_ONLY_KINDS.some((k) => k === kind)),
   );
 
-/** A group's starting audiences: for a profile document and for an entry's file. */
+/** A group's starting audiences: for a profile document and for a file on an entry or a record. */
 export type GroupFileAudiences = { documentAudience: FileAudience; entryFileAudience: FileAudience };
 
 /**
  * The audience a new file of `kind` starts at when its adder picks none: the
- * group's starting one for its target (an entry's file or a profile document),
+ * group's starting one for its target (a profile document, or a file on an entry or a record),
  * or, when the adder may not give that one, the nearest they may: the widest
  * narrower than it (an ID card at an `everyone` start goes to writers), else the
  * narrowest wider than it (an Easy helper at a `writers` start goes to everyone).
@@ -117,7 +184,8 @@ export const defaultAudienceFor = (
   group: GroupFileAudiences,
   role: Role,
 ): FileAudience | null => {
-  const start = kind === ENTRY_FILE_KIND ? group.entryFileAudience : group.documentAudience;
+  const onProfile = DOCUMENT_KINDS.some((k) => k === kind);
+  const start = onProfile ? group.documentAudience : group.entryFileAudience;
   const choices = audienceChoices(kind, role);
   if (choices.includes(start)) return start;
   const rank = (audience: FileAudience) => FILE_AUDIENCES.indexOf(audience);
