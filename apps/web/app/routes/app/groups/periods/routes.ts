@@ -8,4 +8,6 @@ export const periodRoutes: RouteConfigEntry[] = [
     route(":periodId/edit", "routes/app/groups/periods/edit/route.tsx"),
   ]),
   route("periods/:periodId", "routes/app/groups/period/route.tsx"),
+  // One file of its notes.
+  route("periods/:periodId/files/:documentId", "routes/app/groups/period/files/view/route.tsx"),
 ];

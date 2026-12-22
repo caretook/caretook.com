@@ -87,7 +87,7 @@ export default function About() {
             {words.intro.lead}
           </p>
         </div>
-        <Horizon />
+        <Horizon scene="about" />
       </header>
       <section id={story.id} aria-labelledby={`${story.id}-heading`} className={`${CONTAINER} scroll-mt-20`}>
         <div className="py-8 min-[761px]:py-14">

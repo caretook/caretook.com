@@ -260,4 +260,15 @@ describe("reminderPushText: the lock screen says when, never what", () => {
       body: "Evento mañana, 9:00 a.m.",
     });
   });
+
+  it("says a todo is due, timed or by its day alone, in both languages", () => {
+    const timed = item({ kind: "todo" });
+    const allDay = item({ kind: "todo", allDay: true, start: "2026-11-19", end: "2026-11-20" });
+    expect(reminderPushText(timed, LA, morning).body).toBe("Todo due today at 9:00 AM");
+    expect(reminderPushText(timed, LA, evening).body).toBe("Todo due tomorrow at 9:00 AM");
+    expect(reminderPushText(allDay, LA, morning).body).toBe("Todo due today");
+    const es = serverWords("es");
+    expect(reminderPushText(timed, LA, morning, es).body).toBe("Tarea para hoy, 9:00 a.m.");
+    expect(reminderPushText(allDay, LA, morning, es).body).toBe("Tarea para hoy");
+  });
 });

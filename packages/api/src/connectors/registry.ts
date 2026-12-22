@@ -18,6 +18,8 @@ export type ToolContext = {
   readOnlyByOwner?: boolean;
   /** Whether the grant's consent named the recipient's City, State, so it may be sent. */
   homeAllowed: boolean;
+  /** Whether files may be sent: the group's owner allows it and the grant's consent named them, else which is missing. */
+  files: "allowed" | "off" | "reconnect";
   clientName: string;
   /** The server's clock, for defaults such as "the last 90 days". */
   now: Date;
@@ -29,8 +31,12 @@ export type ToolContext = {
   tx?: Tx;
 };
 
-/** A tool's answer: a short text rendering for the model, and the same as data. */
-export type ToolOutput = { text: string; structured: Record<string, unknown> };
+/** A tool's answer: a short text rendering for the model, the same as data, and any pictures (`data` in base64). */
+export type ToolOutput = {
+  text: string;
+  structured: Record<string, unknown>;
+  images?: readonly { mimeType: string; data: string }[];
+};
 
 /** MCP's tool annotations (hints for the client: Claude and ChatGPT ask before a call that isn't read-only). */
 export type ToolAnnotations = {

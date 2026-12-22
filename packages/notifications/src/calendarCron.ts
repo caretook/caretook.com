@@ -7,14 +7,15 @@ import {
   logError,
 } from "@caretook/data";
 import { hasCronSecret, type RecordJobRun, runCronJob } from "./cron";
+import { sweepDosePush } from "./dosePush";
 import { sweepReminders } from "./reminders";
 import { sweepStaffPush } from "./staffPush";
 
 // The calendar cron (`/api/cron/calendar`, every minute): a named, ordered
 // list of bounded steps. Each step's failure, thrown or returned, is caught
 // and logged and never stops the next. Later slices append their steps to
-// CALENDAR_STEPS in the plan's order: reminders, Google push, pull and cleanup,
-// staff notifications, then the series top-up last, so the list reads [reminders, googlePush,
+// CALENDAR_STEPS in the plan's order: reminders, dose pings, Google push, pull and cleanup,
+// staff notifications, then the series top-up last, so the list reads [reminders, dosePush, googlePush,
 // googlePull, googleCleanup, staffPush, seriesTopUp]: insert before the top-up.
 
 export type CronStepContext = { now: Date };
@@ -50,9 +51,10 @@ export const runCronSteps = async (
   return results;
 };
 
-/** The steps, in order: reminders, Google push, pull and cleanup, staff notifications, then the top-up. */
+/** The steps, in order: reminders, dose pings, Google push, pull and cleanup, staff notifications, then the top-up. */
 export const CALENDAR_STEPS: readonly CronStep[] = [
   { name: "reminders", run: ({ now }) => sweepReminders(now) },
+  { name: "dosePush", run: ({ now }) => sweepDosePush({ now }) },
   { name: "googlePush", run: ({ now }) => calendarSyncService.sweep({ now }) },
   { name: "googlePull", run: ({ now }) => calendarPullService.pullDue({ now }) },
   { name: "googleCleanup", run: ({ now }) => googleCleanupService.sweep({ now }) },

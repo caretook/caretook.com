@@ -9,6 +9,7 @@ import {
   ENTRY_COLUMNS,
   AUTHOR_SPAN,
   ENTRY_GRID,
+  FilesMark,
   KindFilterLink,
   MedicationHeading,
   PeopleLine,
@@ -26,7 +27,7 @@ import { passLogText } from "@caretook/data/schema";
  * A pass log on the timeline: the doses logged in one round as one row or
  * card ("Morning: 3 given, 1 refused") at its earliest dose's time (beside
  * the text, the author's avatar at the bottom right, as on the entries), its people's
- * line under it, with a toggle that lists each medication and what happened. Writers' taps open
+ * line under it, with a toggle that lists each medication, what happened and its files (`FilesMark`). Writers' taps open
  * the pass sheet (`sheetTo`); viewers get the toggle only. The right column
  * is the entries' (`EntryAside`): the shared ⋯ menu at the top right and the
  * author at the bottom right, in both views, with Edit (the pass sheet, writers), Manage tags (every dose at
@@ -43,6 +44,7 @@ export function PassLogItem({
   authorName,
   authorImage,
   authorHidden = false,
+  filesOf,
   sheetTo,
   onDelete,
 }: {
@@ -58,6 +60,8 @@ export function PassLogItem({
   authorImage?: string | null;
   /** No author avatar, and no line left for it (easy mode, or author avatars off). */
   authorHidden?: boolean;
+  /** A dose's files, when it has any: how many, and the list they open in. */
+  filesOf?: (doseId: string) => { count: number; to: string } | undefined;
   /** The pass sheet's URL, for writers. */
   sheetTo?: string;
   /** Deletes the whole round; omitted for people who can't (viewers): no Delete. */
@@ -93,6 +97,7 @@ export function PassLogItem({
       <ul className="mt-1 space-y-1">
         {doses.map((dose) => {
           const parts = medicationEntryText(dose, words);
+          const files = filesOf?.(dose.id);
           return (
             <li key={dose.id} data-dose={dose.id}>
               <MedicationHeading
@@ -102,6 +107,7 @@ export function PassLogItem({
                 className="text-sm"
               />
               {parts?.note && <p className="text-muted text-sm break-words">{parts.note}</p>}
+              {files && <FilesMark {...files} />}
             </li>
           );
         })}

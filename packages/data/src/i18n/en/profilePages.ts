@@ -204,6 +204,7 @@ export const profilePages = defineNamespace("profilePages", {
         groupFull: "Not uploaded: this care group's storage is full.",
         personFull: "Not uploaded: you've used all your storage.",
         notFound: "Not uploaded: the entry it was on is gone.",
+        recordNotFound: "Not uploaded: what it was on is gone.",
         notAllowed: "Not uploaded: you can no longer add files here.",
         other: "Not uploaded: it was refused.",
       },

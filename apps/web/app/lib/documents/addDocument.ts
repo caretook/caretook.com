@@ -1,8 +1,8 @@
-import type { DocumentKind, FileAudience } from "@caretook/data/domain";
+import type { DocumentKind, FileAudience, FileOwner } from "@caretook/data/domain";
 import type { SyncDb } from "../sync/index";
 import type { FileRefusal } from "./documentFile";
 
-import { ENTRY_FILE_KIND } from "@caretook/data/domain";
+import { ownerFileKind } from "@caretook/data/domain";
 import { rpc } from "../core/rpc";
 import { wait, wipesBegun } from "./deviceFiles";
 import { FILE_AAD, newFileKey, prepareFile, PREVIEW_AAD, seal, wrapFileKey } from "./documentFile";
@@ -54,8 +54,17 @@ export class UploadFailed extends Error {
   }
 }
 
-/** Where a file goes: the profile's documents as `kind`, or a note's or event's Files. */
-export type DocumentTarget = { kind: DocumentKind } | { entryId: string };
+/** Where a file goes: the profile's documents as `kind`, or the Files of an entry or a record. */
+export type DocumentTarget = { kind: DocumentKind } | FileOwner;
+
+/** What a file at `target` is on; null for a profile's document. */
+export const ownerOf = (target: DocumentTarget): FileOwner | null => ("kind" in target ? null : target);
+
+/** The stored kind and owner `begin` takes for `target`. */
+const targetFields = (target: DocumentTarget) => {
+  if ("kind" in target) return { kind: target.kind };
+  return { kind: ownerFileKind(target), ...target };
+};
 
 /** What `begin` takes for a file at `target`, besides the sizes, mime and wrapped key. */
 export const beginFields = ({
@@ -73,9 +82,7 @@ export const beginFields = ({
 }) => ({
   id,
   groupId,
-  ...("entryId" in target
-    ? { kind: ENTRY_FILE_KIND as typeof ENTRY_FILE_KIND, entryId: target.entryId }
-    : { kind: target.kind }),
+  ...targetFields(target),
   name,
   ...(audience ? { audience } : {}),
 });

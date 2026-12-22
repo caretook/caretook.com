@@ -73,7 +73,8 @@ export default {
         about:
           "La opción inicial de quién puede ver un archivo cuando se agrega. Quien lo agrega puede elegir otro nivel, y se puede cambiar después en el archivo.",
         documents: "Documentos nuevos del perfil",
-        entries: "Archivos nuevos en notas, eventos y síntomas",
+        entries:
+          "Archivos nuevos en la cronología, los profesionales de salud, los medicamentos, los períodos de cuidado y las tareas",
       },
       outside: {
         title: "Detalles fuera de Caretook",

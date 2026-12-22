@@ -1,9 +1,14 @@
 import type { LucideIcon } from "lucide-react";
+import type { AccentOrNeutral } from "./accents";
+import type { IconChipLook } from "./IconChip";
 
 /**
  * The menu primitive's data: what callers pass to `Menu`. Pure (no React
  * Aria), so the normalizing rules are unit-tested.
  */
+
+/** The colors of an item's `icon` as a small `IconChip`: for a kind of record, never an action (Edit, Delete). */
+export type MenuChip = { accent: AccentOrNeutral; look?: IconChipLook };
 
 /** One choice in a menu. */
 export type MenuItem = {
@@ -12,6 +17,8 @@ export type MenuItem = {
   /** A second, muted line (e.g. a group's name under its recipient's). */
   description?: string;
   icon?: LucideIcon;
+  /** Shows `icon` as its kind's chip; without, a plain line icon. */
+  chip?: MenuChip;
   /** `danger` for destructive choices (Delete). */
   tone?: "danger";
   isDisabled?: boolean;
@@ -54,6 +61,8 @@ export type MenuGroup = {
   id: string;
   label: string;
   icon?: LucideIcon;
+  /** As an item's. */
+  chip?: MenuChip;
   items: readonly MenuEntryItem[];
 };
 

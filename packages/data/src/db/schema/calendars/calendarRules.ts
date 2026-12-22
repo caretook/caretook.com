@@ -79,6 +79,10 @@ export const hasDetailsConsent = ({
 export const calendarSettingsChangeZSchema = z.strictObject({
   remindersOn: z.boolean().optional(),
   reminderLeads: reminderLeadsZSchema.optional(),
+  /** A ping when doses are due. */
+  doseDueOn: z.boolean().optional(),
+  /** A ping when doses still aren't marked an hour later. */
+  doseUnmarkedOn: z.boolean().optional(),
   /** On records the consent, only with the current `detailsConsentVersion`; off clears it. */
   detailsConsent: z.boolean().optional(),
   /** The version of the wording the device showed when the member turned details on. */

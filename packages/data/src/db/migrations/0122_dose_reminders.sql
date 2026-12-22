@@ -1,0 +1,2 @@
+ALTER TABLE "member_calendar_setting" ADD COLUMN "dose_due_on" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+ALTER TABLE "member_calendar_setting" ADD COLUMN "dose_unmarked_on" boolean DEFAULT false NOT NULL;

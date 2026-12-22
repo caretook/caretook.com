@@ -41,6 +41,8 @@ const defaults = (role: GroupRole, v: Partial<CalendarSettings> = {}): CalendarS
   role,
   remindersOn: false,
   reminderLeads: ["eveningBefore", 60],
+  doseDueOn: false,
+  doseUnmarkedOn: false,
   detailsConsent: false,
   detailsConsentAt: null,
   detailsConsentVersion: null,
@@ -163,8 +165,8 @@ describe("the Reminders card's push switch", () => {
       },
     } as unknown as ServiceWorkerRegistration);
   };
-  const pushServer = (on: boolean) => {
-    const server = calendarServer("caretaker", { remindersOn: true });
+  const pushServer = (on: boolean, v: Partial<CalendarSettings> = { remindersOn: true }) => {
+    const server = calendarServer("caretaker", v);
     const device = { on };
     const api = {
       ...server.api,
@@ -188,6 +190,24 @@ describe("the Reminders card's push switch", () => {
     await open({ api: server.api });
     await expect.element(onSwitch()).toBeChecked();
     expect(document.querySelector("main [data-reminders-push]")).toBeNull();
+  });
+
+  test("shows for a dose switch alone, without the emails' lead times, and hides with every reminder off", async () => {
+    browser("granted");
+    const { server, api } = pushServer(false, {});
+    await open({ api });
+    const unmarked = page.getByRole("switch", { name: "When doses aren't marked an hour later" });
+    await expect.element(unmarked).not.toBeChecked();
+    await expect.poll(() => document.querySelector("main [data-reminders-push]")).toBeNull();
+
+    await userEvent.click(unmarked);
+    await expect.poll(() => updates(server)).toEqual([{ groupId: TEST_GROUP.id, doseUnmarkedOn: true }]);
+    await expect.element(pushSwitch()).toBeVisible();
+    await expect.element(onSwitch()).not.toBeChecked();
+    expect(card()?.querySelector("[data-reminder-leads]")).toBeNull();
+
+    await userEvent.click(unmarked);
+    await expect.poll(() => document.querySelector("main [data-reminders-push]")).toBeNull();
   });
 
   test("turns reminders on for this browser with its subscription, and off again", async () => {

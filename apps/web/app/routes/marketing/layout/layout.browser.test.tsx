@@ -314,14 +314,20 @@ describe("the header's current page and the footer's groups", () => {
   });
 
   test.each([
-    ["/", layoutContent.footer],
-    ["/es", layoutContentEs.footer],
-  ])("%s links the help site in the footer, before Sign in, and fits at 320", async (path, words) => {
-    const { screen } = await openMarketing(path, { width: 320 });
+    ["/", layoutContent, ""],
+    ["/es", layoutContentEs, "/es"],
+  ])("%s's footer ends Help, Contact, Support us, Sign in, and fits at 320", async (path, content, base) => {
+    const { footer: words, pages } = content;
+    const { screen } = await openMarketing(path, {
+      width: 320,
+      supportLink: "https://buy.stripe.com/test_fictional",
+    });
     const nav = screen.getByRole("navigation", { name: words.siteNavLabel });
     await expect.element(nav).toBeVisible();
-    expect(listLinks(nav.element()).slice(-2)).toEqual([
+    expect(listLinks(nav.element()).slice(-4)).toEqual([
       [words.help, HELP_SITE],
+      [pages.contact, `${base}/contact`],
+      [pages.support, `${base}/support`],
       [words.signIn, MARKETING_LINKS.signIn],
     ]);
     expect(scrollsSideways()).toBe(false);

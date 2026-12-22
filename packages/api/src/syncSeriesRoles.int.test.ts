@@ -1,7 +1,12 @@
 import type { EntryRole } from "@caretook/data/domain";
 
 import { appointmentSeriesService, seriesRoleId, timelineEntryService } from "@caretook/data";
-import { SERIES_SENT_METADATA, seriesVisitId } from "@caretook/data/domain";
+import {
+  ENTRY_MEMBER_CLAIM_METADATA,
+  ENTRY_MEMBER_FILL_METADATA,
+  SERIES_SENT_METADATA,
+  seriesVisitId,
+} from "@caretook/data/domain";
 import { entryMemberId, entryNeedId } from "@caretook/data/schema";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -225,6 +230,63 @@ describe("sync.upload: appointment_series_role", () => {
       [visits.map(({ entry }) => entry)],
     );
     expect(left.rows).toEqual([]);
+  });
+
+  it("leaves a visit someone took meanwhile to them, and puts the member on the others, in one write", async () => {
+    const { u, groupId, recipient, row, api } = w;
+    const judy = u.viewer.user.id;
+    const taker = u.easy_viewer.user.id;
+    const { id } = await w.series();
+    const visits = ["2099-12-01", "2099-12-08", "2099-12-15"].map((day) => ({
+      day,
+      entry: seriesVisitId(id, day),
+    }));
+    for (const { day, entry } of visits)
+      ok(
+        await timelineEntryService.upsert(u.caretaker.ctx, {
+          id: entry,
+          groupId,
+          recipientId: recipient.id,
+          kind: "event",
+          title: "Dialysis",
+          occurredAt: `${day}T17:00:00.000Z`,
+          timeZone: "America/Los_Angeles",
+          seriesId: id,
+          seriesDay: day,
+        }),
+      );
+    const audit = { created_at: sqliteTime(), updated_at: sqliteTime() };
+    const place = (entry: string) => ({ group_id: groupId, entry_id: entry, role: "driver", ...audit });
+    const drives = (entry: string, userId: string, metadata: string, write?: number) => ({
+      ...putOp(
+        "timeline_entry_member",
+        entryMemberId(entry, "driver", userId),
+        { ...place(entry), user_id: userId, name: null, claimed: 1 },
+        write,
+      ),
+      metadata,
+    });
+    const needs = visits.map(({ entry }) =>
+      putOp("timeline_entry_need", entryNeedId(entry, "driver"), place(entry)),
+    );
+    expect(await outcomes(api.caretaker, [row(id), ...needs])).toEqual(Array(4).fill("applied"));
+    const taken = visits[1]!.entry;
+    expect(await outcomes(api.easy_viewer, [drives(taken, taker, ENTRY_MEMBER_CLAIM_METADATA)])).toEqual([
+      "applied",
+    ]);
+
+    const fills = visits.map(({ entry }) => drives(entry, judy, ENTRY_MEMBER_FILL_METADATA, 4));
+    expect(await outcomes(api.caretaker, [row(id, judy, { write: 4 }), ...fills])).toEqual(
+      Array(4).fill("applied"),
+    );
+    const { rows } = await getDb().$client.query<{ entry_id: string; user_id: string }>(
+      "SELECT entry_id, user_id FROM timeline_entry_member WHERE entry_id = ANY($1)",
+      [visits.map(({ entry }) => entry)],
+    );
+    expect(rows).toHaveLength(3);
+    expect(Object.fromEntries(rows.map((r) => [r.entry_id, r.user_id]))).toEqual(
+      Object.fromEntries(visits.map(({ entry }) => [entry, entry === taken ? taker : judy])),
+    );
   });
 
   it("lands a row copied from another series only as a writer's copy in the split that made the series", async () => {

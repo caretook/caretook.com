@@ -66,7 +66,7 @@ describe("timelineUrls", () => {
   });
 
   it("builds a symptom's file's path, carrying the timeline's filters", () => {
-    expect(appUrls.symptomFile("g", "e 1/x", "d 1", { search: "?kind=symptom&type=spo2" })).toBe(
+    expect(appUrls.timelineFile("g", "e 1/x", "d 1", { search: "?kind=symptom&type=spo2" })).toBe(
       "/app/groups/g/timeline/e%201%2Fx/files/d%201?kind=symptom",
     );
   });

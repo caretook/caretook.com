@@ -70,9 +70,9 @@ export type EntryViewProps = {
   elsewhere?: boolean;
   /** How many open todos it links: the "1 todo" mark (not in easy mode). */
   openTodos?: number;
-  /** A symptom's files: the "2 files" mark and the list it opens (easy mode too). */
+  /** A symptom's, vital's or dose's files: the "2 files" mark and the list it opens (easy mode too). */
   files?: { count: number; to: string };
-  /** A symptom's files that couldn't be attached, under the files mark (the timeline's rows only). */
+  /** Those of its files that couldn't be attached, under the files mark (the timeline's rows only). */
   fileNotice?: ReactNode;
   /**
    * Its tags, from the list's one query: two chips, then "+N", for
@@ -228,7 +228,7 @@ export const TimelineEntryRow = memo(function TimelineEntryRow({
           <>
             {cancelled && <CancelledBadge label={cancelled} />}
             {entry.via && (
-              <p className="inline-block">
+              <p className="me-2 inline-block">
                 <ViaTag via={entry.via} />
               </p>
             )}
@@ -308,7 +308,7 @@ export const CANCELLED_TEXT = "text-faint line-through";
 /** "Cancelled", below a cancelled event's text. An inline block, so the line through its text skips it. */
 export function CancelledBadge({ label }: { label: string }) {
   return (
-    <p className="inline-block" data-cancelled-label>
+    <p className="me-2 inline-block" data-cancelled-label>
       <Badge>{label}</Badge>
     </p>
   );

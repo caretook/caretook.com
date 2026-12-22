@@ -21,6 +21,8 @@ import { useNow } from "~/lib/live-notes/editors.sync";
 import { usePlaceChoices } from "~/lib/care-periods/placeChoices";
 import { providerQuery, toProvider } from "~/lib/providers/providers.sync";
 import { useMentionProviders } from "~/lib/providers/mentionProviders.sync";
+import { EntryFiles } from "../entry/EntryFiles";
+import { useRecordPhoto } from "../entry/useAddPhoto";
 import { loadPeriod } from "./loadPeriod";
 import { PeriodActions } from "./PeriodActions";
 import { PeriodDates } from "./PeriodDates";
@@ -106,6 +108,7 @@ function PeriodPage({ loaderData, params }: Route.ComponentProps) {
   const neighbourPlaces = useMemo(() => new Map(providers.map((p) => [p.id, p])), [providers]);
 
   const { ensureSaved, saveError } = useCarePeriodNotes(periodId, loaderData.hasDocument);
+  const photo = useRecordPhoto("carePeriod", periodId, canWrite);
   // The group's providers, for mentions in the notes (chips only: nothing links here).
   const mentionProviders = useMentionProviders(groupId);
   const title = periodTitle(period, language);
@@ -168,7 +171,11 @@ function PeriodPage({ loaderData, params }: Route.ComponentProps) {
               initial={loaderData.initial}
               ensureSaved={ensureSaved}
               providers={mentionProviders}
+              owner={photo.owner}
+              onAddPhoto={photo.onAddPhoto}
             />
+            {photo.input && <input {...photo.input} />}
+            <EntryFiles owner={photo.owner} canAdd={canWrite} />
           </Section>
 
           <PeriodNeighbours

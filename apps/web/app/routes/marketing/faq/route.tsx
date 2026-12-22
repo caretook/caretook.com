@@ -150,7 +150,7 @@ export default function Faq() {
             )}
           </div>
         </div>
-        <Horizon />
+        <Horizon scene="faq" />
       </section>
       <div role="status" className={CONTAINER}>
         {searching && (

@@ -2,11 +2,17 @@ import type { ReactNode } from "react";
 import type { TFunction } from "i18next";
 import type { Words } from "@caretook/data/i18n";
 import type { ProviderType } from "@caretook/data/schema";
-import type { AvailableChoices, FilterSheetSection, FilterState } from "~/components/ui/filterModel";
+import type {
+  AvailableChoices,
+  FilterSheetOption,
+  FilterSheetSection,
+  FilterState,
+} from "~/components/ui/filterModel";
 
 import { labelWords, providers } from "@caretook/data/i18n";
 import { providerTypes } from "@caretook/data/labels/providers";
 import { PROVIDER_TYPES } from "@caretook/data/schema";
+import { ProviderTypeIcon } from "~/components/providers";
 import { tagOptionMark } from "~/components/tags";
 import { SearchFilterBar } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
@@ -37,6 +43,15 @@ const sections = (tags: readonly Tag[], t: TFunction<"providers">, words: Words)
         },
       ]),
 ];
+
+/** A choice's mark, the one its rows show: a type's icon in its color, a tag's swatch. */
+const optionMark =
+  (tags: readonly Tag[]) =>
+  (sectionId: string, option: FilterSheetOption): ReactNode => {
+    const type = sectionId === TYPE_SECTION && PROVIDER_TYPES.find((value) => value === option.id);
+    if (type) return <ProviderTypeIcon decorative type={type} className="size-6" />;
+    return tagOptionMark(TAG_SECTION, tags)(sectionId, option);
+  };
 
 /**
  * The directory's tools: the shared search and filter bar, its Filter button
@@ -95,7 +110,7 @@ export function DirectoryFilterRow({
         count,
         noun: "providers",
         available,
-        optionIcon: tagOptionMark(TAG_SECTION, groupTags),
+        optionIcon: optionMark(groupTags),
       }}
     />
   );

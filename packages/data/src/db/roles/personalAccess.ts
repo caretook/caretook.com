@@ -27,6 +27,8 @@ export const PERSONAL_ACCESS_EXCLUDED = [
   // Rate limits: keyed by client IP and email address.
   "rate_limit",
   "rate_limit_hit",
+  // Upload receipts: when each person's device sent its changes, which nobody needs to read.
+  "upload_receipt",
   // Invites: the link token's hash and its sealed copy (INVITE_LINK_KEY).
   "care_group_invite.token_hash",
   "care_group_invite.token_ciphertext",

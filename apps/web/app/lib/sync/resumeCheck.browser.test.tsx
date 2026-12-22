@@ -36,17 +36,20 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-/** Watches a database whose read rejects (twice), brings the page back and waits for the verdict. */
-async function resume() {
+/** Watches a database whose read rejects (twice). The result brings the page back and waits for the verdict. */
+const watch = () => {
   const page = fakePage();
   const reload = vi.fn();
   const read = vi.fn(() => Promise.reject(new Error("closed")));
   stop = watchResume({ read, page, storage: sessionStorage, build: "web", reload });
-  page.show();
-  await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(2));
-  await vi.waitFor(() => expect(reload.mock.calls.length > 0 || stuckDatabase.get() !== null).toBe(true));
-  return reload;
-}
+  return async () => {
+    page.show();
+    await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(reload.mock.calls.length > 0 || stuckDatabase.get() !== null).toBe(true));
+    return reload;
+  };
+};
+const resume = () => watch()();
 
 const add = (html: string) => {
   const host = document.createElement("div");
@@ -128,5 +131,21 @@ describe("watchResume on a page", () => {
     const reload = await resume();
     expect(reload).not.toHaveBeenCalled();
     expect(stuckDatabase.get()).not.toBeNull();
+  });
+
+  test("doesn't reload a form whose controlled select was changed since the watch began", async () => {
+    const resumed = watch();
+    await render(<ChoicesForm />);
+    await userEvent.selectOptions(screen.getByLabelText("controlled select"), "a");
+    expect(await resumed()).not.toHaveBeenCalled();
+    expect(stuckDatabase.get()).not.toBeNull();
+  });
+
+  test("reloads with an untouched form, though a select outside a form was changed", async () => {
+    const resumed = watch();
+    await render(<ChoicesForm />);
+    add('<select aria-label="saved at once"><option>a</option><option>b</option></select>');
+    await userEvent.selectOptions(screen.getByLabelText("saved at once"), "b");
+    expect(await resumed()).toHaveBeenCalledTimes(1);
   });
 });

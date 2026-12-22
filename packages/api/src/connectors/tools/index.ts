@@ -5,6 +5,7 @@ import { addCarePeriod, listCarePeriods, removeCarePeriod, updateCarePeriod } fr
 import { addProvider } from "./addProvider";
 import { cancelEvent } from "./cancelEvent";
 import { removeCondition, setConditionProviders } from "./conditionWrites";
+import { listFiles, viewFile } from "./files";
 import { groupOverview } from "./groupOverview";
 import { importRecords } from "./importRecords";
 import { listImports, undoImport } from "./imports";
@@ -84,6 +85,8 @@ export const CONNECTOR_TOOLS: readonly Tool[] = [
   listCarePeriods,
   emergencyContacts,
   listImports,
+  listFiles,
+  viewFile,
   // Writes
   logVitals,
   logSymptom,

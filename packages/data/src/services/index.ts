@@ -119,6 +119,9 @@ export { createRateLimiter, defaultStore, memoryStore, postgresStore } from "./r
 // Not in `services`: no model behind it (Better Auth's expired sessions, tokens and clients).
 import * as retentionService from "./retentionService";
 export { retentionService };
+// Not in `services`: no model behind it (which uploaded changes were applied).
+import * as uploadReceiptService from "./uploadReceiptService";
+export { uploadReceiptService };
 export type { RetentionPurged } from "./retentionService";
 // Not in `services`: no model behind it (suppressed addresses).
 import * as emailSuppressionService from "./emailSuppressionService";
@@ -207,9 +210,13 @@ export type { CalendarFeed } from "./calendarFeedService";
 import * as reminderOverrideService from "./reminderOverrideService";
 export { reminderOverrideService };
 export type { ReminderChoice } from "./reminderOverrideService";
+// Not in `services`: no model behind it (a group's due doses, read from several).
+import * as dueDosesService from "./dueDosesService";
+export { dueDosesService };
 import * as calendarReminderService from "./calendarReminderService";
 export { calendarReminderService };
-export type { ReminderGroupInputs } from "./calendarReminderService";
+export type { DosePushGroup, ReminderGroupInputs } from "./calendarReminderService";
+export { retryOnDeadlock } from "./retryOnDeadlock";
 // Google Calendar: no model (system-only tables).
 import * as googleConnectionService from "./googleConnectionService";
 export { googleConnectionService };
@@ -265,7 +272,7 @@ export { seriesRoleService };
 
 import * as documentService from "./documentService";
 export { documentService };
-export type { DocumentBeginInput, DocumentUpdateInput } from "./documentService";
+export type { AssistantFile, DocumentBeginInput, DocumentUpdateInput } from "./documentService";
 export { documentBeginZSchema, documentUpdateZSchema } from "./documentService";
 
 // Not in `services`: the daily purge, across every group as the system.

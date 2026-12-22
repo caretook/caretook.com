@@ -17,7 +17,7 @@ export const pushAdmin = {
     publicKey: pushKeys()?.publicKey ?? null,
   })),
 
-  /** Whether notifications are on for the caller's device at `endpoint`; `reminds`: their event reminders use it too. */
+  /** Whether notifications are on for the caller's device at `endpoint`; `reminds`: their reminders use it too. */
   status: staffProcedure("problemReports.handle")
     .input(endpointZSchema)
     .handler(async ({ context, input }) => ({

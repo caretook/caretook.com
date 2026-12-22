@@ -58,6 +58,8 @@ const settings = (v: Partial<CalendarSettings> = {}): CalendarSettings => ({
   role: "caretaker",
   remindersOn: false,
   reminderLeads: ["eveningBefore", 60],
+  doseDueOn: false,
+  doseUnmarkedOn: false,
   detailsConsent: false,
   detailsConsentAt: null,
   detailsConsentVersion: null,
@@ -148,6 +150,12 @@ describe("leftAfterSending", () => {
       remindersOn: true,
     });
     expect(leftAfterSending({ reminderLeads: [60] }, { reminderLeads: [60] })).toBeNull();
+    expect(leftAfterSending({ doseDueOn: true, doseUnmarkedOn: true }, { doseDueOn: true })).toEqual({
+      doseUnmarkedOn: true,
+    });
+    expect(leftAfterSending({ doseUnmarkedOn: false }, { doseUnmarkedOn: true })).toEqual({
+      doseUnmarkedOn: false,
+    });
   });
 });
 
@@ -456,5 +464,18 @@ describe("an answer after the device was wiped", () => {
     expect(await loadCalendarSettings(request, USER, GROUP)).toEqual({ online: true, settings: copy });
     expect(api.update).toHaveBeenCalledTimes(2);
     expect(stored()).toBeNull();
+  });
+});
+
+describe("the dose switches", () => {
+  it("read as off from a copy cached before there were any, and keep an offline change", async () => {
+    const { doseDueOn: _due, doseUnmarkedOn: _unmarked, ...before } = settings();
+    store.set(CACHE_KEY, JSON.stringify(before));
+    expect(knownCalendarSettings(USER, GROUP)).toMatchObject({ doseDueOn: false, doseUnmarkedOn: false });
+
+    api.update.mockRejectedValue(offline());
+    expect(await saveCalendarSettings(USER, GROUP, { doseUnmarkedOn: true })).toBe("pending");
+    expect(knownCalendarSettings(USER, GROUP)).toMatchObject({ doseDueOn: false, doseUnmarkedOn: true });
+    expect(JSON.parse(store.get(PENDING_KEY)!)).toEqual({ doseUnmarkedOn: true });
   });
 });

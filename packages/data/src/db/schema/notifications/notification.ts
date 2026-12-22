@@ -43,7 +43,7 @@ export const notificationOutboxSchema = pgTable(
   "notification_outbox",
   {
     id: id(),
-    // The notification's name in NOTIFICATIONS, e.g. "testMessage"; a push's kind ("appointmentReminder").
+    // The notification's name in NOTIFICATIONS, e.g. "testMessage"; a push's kind ("appointmentReminder", "doseDue").
     name: text("name").notNull(),
     channel: text("channel", { enum: OUTBOX_CHANNELS }).notNull().default("email"),
     // An email's address; a push's member id (as `recipient_user_id`).

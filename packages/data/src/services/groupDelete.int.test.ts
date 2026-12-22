@@ -585,6 +585,7 @@ describe("a deleted group's stored files", () => {
     uploadUrl: () => Promise.reject(new Error("unused")),
     downloadUrl: () => Promise.reject(new Error("unused")),
     head: (key) => Promise.resolve(objects.has(key) ? 300 : null),
+    read: () => Promise.reject(new Error("unused")),
     remove: (key) => {
       if (stuck.has(key)) return Promise.reject(new Error("store down"));
       objects.delete(key);

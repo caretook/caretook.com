@@ -2,19 +2,27 @@ import type { DeviceRoute } from "../../../../../test/device";
 import type { Fixture, GroupRole } from "../../../../../test/fixtures";
 import type { DocumentStore } from "../profile/documentsWorld";
 
-import { encodeNoteDoc, NOTE_FRAGMENT, NOTE_PHOTO_NODE, noteText } from "@caretook/data/domain";
+import {
+  encodeNoteDoc,
+  GROUP_STORAGE_LIMIT,
+  NOTE_FRAGMENT,
+  NOTE_PHOTO_NODE,
+  noteText,
+} from "@caretook/data/domain";
 import { entryWords } from "@caretook/data/i18n";
 import { PRINT_PARAM } from "~/lib/live-notes/urls";
 import { useState } from "react";
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 import * as Y from "yjs";
 import { LiveNotesEditor } from "~/components/notes";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useGroup } from "~/lib/app-shell/group";
+import { forgetDeviceFiles, waiting } from "~/lib/documents/deviceFiles";
+import { drainOutbox } from "~/lib/documents/uploadOutbox";
 import { getSync } from "~/lib/sync";
 import { renderWithDevice } from "../../../../../test/device";
-import { at, fx, TEST_GROUP } from "../../../../../test/fixtures";
+import { at, fx, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
 import { found, waitUntil } from "../../../../../test/found";
 import {
   documentHandlers,
@@ -27,12 +35,12 @@ import * as entryRoute from "./route";
 import { PRINT_WAIT_MS } from "./useEntryPrint";
 
 // A photo placed in a note's shared text: a writer adds one from the
-// toolbar (online), it shows as its preview where the cursor was and lists
+// toolbar, it shows as its preview where the cursor was and lists
 // in the Files band; another editor on the same document shows it too; a
 // photo whose file was removed, or isn't on the device, is the photo-icon
 // line. A picture marked disturbing shows the warning in its place, in the
 // note until Show, in the Files band's stack and rows, and in print as its
-// photo line. Fictional drawn images only, on the stand-in server and store.
+// photo line. Placed with no connection it shows from this device until it uploads. Fictional drawn images only, on the stand-in server and store.
 
 const ROUTES: DeviceRoute[] = [{ path: "/app/groups/:groupId/entries/:entryId", module: entryRoute }];
 const ADD_PHOTO = entryWords.text.editor.addPhoto;
@@ -60,6 +68,14 @@ const drawn = (within: ParentNode = document) =>
   [...within.querySelectorAll<HTMLImageElement>(".ProseMirror img[data-note-photo-preview]")]
     .filter((img) => img.complete && img.naturalWidth > 0)
     .map((img) => img.dataset.notePhoto);
+/** Choosing `file` in the phone's picker, once `input`'s button opens it. */
+const picks = (input: HTMLInputElement, file: File) =>
+  vi.spyOn(input, "click").mockImplementation(() => {
+    const chosen = new DataTransfer();
+    chosen.items.add(file);
+    input.files = chosen.files;
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  });
 const addButton = () =>
   document.querySelector<HTMLButtonElement>(`[role=toolbar] button[aria-label="${ADD_PHOTO}"]`);
 
@@ -92,13 +108,7 @@ describe("a photo in the note", () => {
     getSelection()?.collapse(paragraph.firstChild, 0);
     const input = await found(() => document.querySelector<HTMLInputElement>("input[data-photo-input]"));
     const photo = new File([await drawnJpeg(640, 400)], "arm.jpg", { type: "image/jpeg" });
-    // Choosing it in the phone's picker.
-    vi.spyOn(input, "click").mockImplementation(() => {
-      const chosen = new DataTransfer();
-      chosen.items.add(photo);
-      input.files = chosen.files;
-      input.dispatchEvent(new Event("change", { bubbles: true }));
-    });
+    picks(input, photo);
     await userEvent.click(await found(addButton));
     await waitUntil(() => drawn().length === 1, "the photo's preview in the note");
     const [id] = drawn();
@@ -135,15 +145,71 @@ describe("a photo in the note", () => {
     expect(lines.map((line) => line.getAttribute("data-note-photo"))).toEqual([removed, missing]);
   });
 
-  test("offline the add-photo button is disabled, until back online", async () => {
-    const [note, doc] = photoNote([]);
-    const offline = await openNote([note, doc], newDocumentStore(), {
-      connected: false,
-      url: appUrls.entry(TEST_GROUP.id, note.id),
+  describe("with no connection", () => {
+    let online = false;
+    beforeEach(async () => {
+      online = false;
+      Object.defineProperty(navigator, "onLine", { configurable: true, get: () => online });
+      await forgetDeviceFiles();
     });
-    expect((await found(addButton)).disabled).toBe(true);
-    offline.connect(true);
-    await expect.poll(() => addButton()?.disabled).toBe(false);
+    afterEach(async () => {
+      delete (navigator as { onLine?: boolean }).onLine;
+      await forgetDeviceFiles();
+    });
+
+    /** A note a photo was just placed in, offline: its preview shows. */
+    const placedOffline = async () => {
+      const [note, doc] = photoNote([]);
+      const store = newDocumentStore();
+      const device = await openNote([note, doc], store, {
+        connected: false,
+        url: appUrls.entry(TEST_GROUP.id, note.id),
+      });
+      const input = await found(() => document.querySelector<HTMLInputElement>("input[data-photo-input]"));
+      picks(input, new File([await drawnJpeg(640, 400)], "arm.jpg", { type: "image/jpeg" }));
+      await userEvent.click(await found(addButton));
+      await waitUntil(() => drawn().length === 1, "the photo's preview in the note");
+      const [id = ""] = drawn();
+      const queued = () => device.query<{ id: number }>("SELECT id FROM ps_crud", []);
+      await expect.poll(async () => (await queued()).length).toBeGreaterThan(0);
+      /** Back online: the note's change reaches the server, then the outbox drains. */
+      const reconnect = async () => {
+        await device.db.powersync.execute("DELETE FROM ps_crud");
+        online = true;
+        await drainOutbox(getSync(), TEST_USER.id);
+      };
+      return { store, id, reconnect };
+    };
+    const line = (id: string) => document.querySelector(`.ProseMirror p[data-note-photo="${id}"]`);
+    const link = (id: string) => document.querySelector(`.ProseMirror [data-note-photo-link="${id}"]`);
+
+    test("a photo shows at once, opening nothing; once uploaded, the same line shows the file, never the bare line between", async () => {
+      const { store, id, reconnect } = await placedOffline();
+      expect(link(id)).toBeNull();
+      expect(store.documents).toEqual([]);
+
+      let bare = false;
+      const watch = new MutationObserver(() => (bare ||= !!line(id)));
+      watch.observe(document.body, { childList: true, subtree: true });
+      await reconnect();
+      await found(() => link(id));
+      // The device's own copy has gone: what shows from here on is the file's.
+      await expect.poll(() => waiting(TEST_USER.id)).toEqual([]);
+      await waitUntil(() => drawn().length === 1, "the uploaded photo in the note");
+      watch.disconnect();
+      expect(bare).toBe(false);
+      expect(store.documents).toMatchObject([{ id, state: "ready" }]);
+    });
+
+    test("refused, it is the photo-icon line, and Files has Retry", async () => {
+      const { store, id, reconnect } = await placedOffline();
+      const archive = await sealDocument(store, { kind: "other", name: "Fictional archive" });
+      store.documents.push({ ...archive, fileBytes: GROUP_STORAGE_LIMIT });
+      await reconnect();
+      await found(() => line(id));
+      expect(drawn()).toEqual([]);
+      await found(() => document.querySelector(`[data-region=files] [data-retry-waiting="${id}"]`));
+    });
   });
 
   test("the add-photo button looks like the toolbar's other buttons, and is named for adding a photo", async () => {
@@ -255,6 +321,7 @@ function TwoEditors({ noteId, photo }: { noteId: string; photo: string }) {
   const shared = {
     db,
     documentId: noteId,
+    owner: { entryId: noteId },
     groupId,
     canWrite: true,
     initial: { snapshot: null, updates: [] },

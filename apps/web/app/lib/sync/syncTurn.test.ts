@@ -557,6 +557,59 @@ describe("a page in the background", () => {
     expect(table.holder(STREAM)).toBe("page");
   });
 
+  describe("hidden while two steps wait for the file, past their first look", () => {
+    const waitingSteps = async () => {
+      const page = await uploadingPage("page");
+      const saved: string[] = [];
+      // The file's own lock: one transaction at a time.
+      let last: Promise<unknown> = Promise.resolve();
+      const steps: SyncSteps = {
+        writeTransaction: (run) => {
+          const done = last.then(() => run(null as never));
+          last = done.catch(() => undefined);
+          return done;
+        },
+        control(step) {
+          return this.writeTransaction(() => Promise.resolve(String(saved.push(step))));
+        },
+      };
+      let free: () => void = () => undefined;
+      void steps.writeTransaction(() => new Promise<void>((resolve) => (free = resolve)));
+      guardSyncSteps(steps, page.locks);
+      const ends: string[] = [];
+      for (const step of ["one", "two"])
+        steps.control(step, null as never).then(
+          () => ends.push("saved"),
+          (e: unknown) => ends.push(e instanceof TurnLostError ? "refused" : String(e)),
+        );
+      await wait();
+      page.show(false);
+      free();
+      await wait();
+      expect(saved).toEqual([]);
+      // Someone else's transaction gets the file.
+      await expect(steps.writeTransaction(() => Promise.resolve("free"))).resolves.toBe("free");
+      return { page, saved, ends };
+    };
+
+    it("saves neither and frees the file; shown again, each is saved once, in order", async () => {
+      const { page, saved, ends } = await waitingSteps();
+      await wait(REST_AFTER_MS - 1);
+      expect(saved).toEqual([]);
+      page.show(true);
+      await wait();
+      expect(saved).toEqual(["one", "two"]);
+      expect(ends).toEqual(["saved", "saved"]);
+    });
+
+    it("refuses both once the page lets the sync go", async () => {
+      const { saved, ends } = await waitingSteps();
+      await wait(REST_AFTER_MS);
+      expect(ends).toEqual(["refused", "refused"]);
+      expect(saved).toEqual([]);
+    });
+  });
+
   it("shown later, connects again, once", async () => {
     const page = openPage("page");
     await wait();

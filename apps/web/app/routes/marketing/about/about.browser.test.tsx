@@ -28,7 +28,7 @@ test.for([
         p,
       ).toHaveLength(1);
     expect(
-      document.querySelector('main :is([role="img"], img, figure, .badge)'),
+      document.querySelector('main :is([role="img"], img, figure, .badge):not(.horizon *)'),
       "no frame or placeholder",
     ).toBeNull();
     const top = (id: string) => document.getElementById(id)?.getBoundingClientRect().top;

@@ -19,6 +19,8 @@ import { providerQuery, toProvider } from "~/lib/providers/providers.sync";
 import { useMentionProviders } from "~/lib/providers/mentionProviders.sync";
 import { ContactList } from "./ContactList";
 import { LinkedEntries } from "./LinkedEntries";
+import { EntryFiles } from "../entry/EntryFiles";
+import { useRecordPhoto } from "../entry/useAddPhoto";
 import { loadProvider } from "./loadProvider";
 import { ProviderActions } from "./ProviderActions";
 import { ProviderColleagues } from "./ProviderColleagues";
@@ -77,6 +79,7 @@ function ProviderPage({ loaderData, params }: Route.ComponentProps) {
     !deleted && canTagRecord(role, { target: "provider", createdBy: provider.createdBy }, userId);
 
   const { ensureSaved, saveError } = useProviderNotes(providerId, loaderData.hasDocument);
+  const photo = useRecordPhoto("provider", providerId, canWrite);
   // The group's providers, for mentions in the notes (chips only: nothing links here).
   const mentionProviders = useMentionProviders(groupId);
 
@@ -153,7 +156,11 @@ function ProviderPage({ loaderData, params }: Route.ComponentProps) {
               initial={loaderData.initial}
               ensureSaved={ensureSaved}
               providers={mentionProviders}
+              owner={photo.owner}
+              onAddPhoto={photo.onAddPhoto}
             />
+            {photo.input && <input {...photo.input} />}
+            <EntryFiles owner={photo.owner} canAdd={canWrite} />
           </Section>
 
           <LinkedTodos link={{ providerId }} band />

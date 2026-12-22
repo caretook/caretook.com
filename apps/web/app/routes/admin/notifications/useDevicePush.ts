@@ -69,10 +69,10 @@ export function useDevicePush(publicKey: string | null) {
     if (publicKey) void lookAtBrowser().then(keep);
   }, [publicKey, keep]);
 
-  // The browser's one subscription also carries their event reminders, when those are on (the server says).
+  // The browser's one subscription also carries their reminders, when those are on (the server says).
   const reminds = useRef(false);
 
-  // The server keeps no such device now, so the browser's subscription has no use, but for event reminders.
+  // The server keeps no such device now, so the browser's subscription has no use, but for reminders.
   useEffect(() => {
     if (!answer) return;
     if (answer.reminds !== undefined) reminds.current = answer.reminds;
@@ -86,7 +86,7 @@ export function useDevicePush(publicKey: string | null) {
   const turnOn = async () => {
     if (!publicKey) return;
     setProblem(null);
-    // A new subscription would leave event reminders on a dead address.
+    // A new subscription would leave reminders on a dead address.
     if (device && reminds.current) return void send("on", device);
     setStarting(true);
     const started = await startPushOnDevice(publicKey);
