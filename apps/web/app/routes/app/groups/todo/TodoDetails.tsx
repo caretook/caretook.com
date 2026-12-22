@@ -6,6 +6,7 @@ import { TodoClaim } from "~/components/todos/TodoClaim";
 import { todoPages } from "@caretook/data/i18n";
 import { Fact, Facts } from "~/components/facts";
 import { Section } from "~/components/ui";
+import { useGroup } from "~/lib/app-shell/group";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { assigneeText, doneByLine, dueLines } from "./todoPage";
@@ -36,6 +37,7 @@ export function TodoDetails({
 }) {
   const t = useText(todoPages);
   const words = useWords();
+  const { easyRole } = useGroup();
   const due = dueLines(todo, now, timeZone, words);
   const doneBy = doneByLine(todo, nameOf, now, timeZone, me, words);
   const overdue = todoState(todo, now, timeZone) === "overdue";
@@ -45,7 +47,13 @@ export function TodoDetails({
       <Facts>
         <Fact label={t("page.details.assigned")}>
           <div data-todo-assignee="">
-            <TodoClaim todo={todo} nameOf={nameOf} fill>
+            {/* An easy role's big button stands clear of the label; a name keeps a value's place. */}
+            <TodoClaim
+              todo={todo}
+              nameOf={nameOf}
+              fill
+              className={easyRole ? "has-[[data-claim]]:pt-1.5" : undefined}
+            >
               {assigneeText(todo, nameOf, words)}
             </TodoClaim>
           </div>
