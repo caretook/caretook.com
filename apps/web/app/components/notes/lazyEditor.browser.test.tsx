@@ -81,6 +81,7 @@ function Notes() {
             label={name}
             {...shared}
             documentId={ids[name]}
+            owner={{ entryId: ids[name] }}
             canWrite
             initial={blank}
             fullScreen={name === "tall" ? { title: "Checkup" } : undefined}
