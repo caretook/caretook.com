@@ -172,6 +172,7 @@ const DOMAIN_EXPORTS = [
   "dayInZone",
   "dayLabel",
   "dayStart",
+  "daysLate",
   "defaultAudienceFor",
   "depthOf",
   "documentVisibleTo",
