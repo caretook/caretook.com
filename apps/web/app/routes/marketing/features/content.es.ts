@@ -273,7 +273,7 @@ export const contentEs = {
           ],
           image: {
             name: "offline",
-            alt: "La cronología de Grandma Edie en un teléfono sin conexión: una insignia de Sin conexión en el encabezado y un aviso que dice que los cambios se guardan en el dispositivo y se sincronizan al reconectar, con los registros de hoy a la vista.",
+            alt: "La cronología de Grandma Edie en un teléfono sin conexión: una nube tachada en el encabezado y un aviso que dice que los cambios se guardan en el dispositivo y se sincronizan al reconectar, con los registros de hoy a la vista.",
           },
         },
         {
