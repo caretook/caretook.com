@@ -216,6 +216,7 @@ export { dueDosesService };
 import * as calendarReminderService from "./calendarReminderService";
 export { calendarReminderService };
 export type { DosePushGroup, ReminderGroupInputs } from "./calendarReminderService";
+export { retryOnDeadlock } from "./retryOnDeadlock";
 // Google Calendar: no model (system-only tables).
 import * as googleConnectionService from "./googleConnectionService";
 export { googleConnectionService };

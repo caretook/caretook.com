@@ -84,6 +84,12 @@ export type DoseSlot = {
    * ended: `missed`, but nobody is waiting for it. Left out otherwise.
    */
   ended?: boolean;
+  /**
+   * True on an unanswered interval slot due before its rule was set or its
+   * medication added (a first dose set in the past): it's open here, but
+   * nobody is pinged for it. Left out otherwise.
+   */
+  beforeSet?: boolean;
 };
 
 export type AsNeededToday = {
@@ -568,6 +574,10 @@ const ruleFrom = (rule: IntervalSpan["rule"], from: number) =>
 /** Whether a span's rounds are shared: an interval pass's, from given. */
 const inSharedRounds = ({ rule }: IntervalSpan) => !!rule.passId && rule.from === "given";
 
+/** Whether a moment came before the minute the span's rule was set in (`DoseSlot.beforeSet`). */
+const isBeforeSet = (span: IntervalSpan, ms: number) =>
+  ms < Math.floor((span.setAt ?? span.from) / MINUTE) * MINUTE;
+
 /** A medication as its interval slots carry it: in a pass, read as the rule it had then. */
 const asRead = (medication: DueMedication, rule: IntervalSpan["rule"]) =>
   rule.passId ? { ...medication, schedule: rule } : medication;
@@ -609,6 +619,7 @@ const ownIntervalSlots = (medication: DueMedication, input: IntervalInput): Dose
         dose: instance.dose,
         extra: [],
         ...(ended && !instance.dose && { ended: true }),
+        ...(!instance.dose && isBeforeSet(span, msOf(instance.at)) && { beforeSet: true }),
       }));
     addExtras(slots, rule, recent.filter(inSpan(span)));
     return slots;
@@ -708,6 +719,7 @@ const sharedRoundSlots = (medications: readonly DueMedication[], input: Interval
           dose,
           extra: [],
           ...(ended && !dose && { ended: true }),
+          ...(!dose && isBeforeSet(span, round.ms) && { beforeSet: true }),
         });
       }
       addExtras(

@@ -16,6 +16,7 @@ import {
   recipientDocumentSchema,
   storedFileRemovalSchema,
 } from "../db/schema";
+import { dosePushKeyStart } from "../domain/medications/dosePush";
 import { isError, newError } from "../errors";
 import { careGroupMemberModel, careGroupModel, careRecipientModel } from "../models";
 import { isSystemUser } from "../permissions";
@@ -185,7 +186,7 @@ const skipGroupMail = (tx: Tx, groupId: string) =>
           inArray(outbox.status, ["pending", "sending"]),
           or(
             like(outbox.idempotencyKey, `reminder:%:${groupId}:%`),
-            like(outbox.idempotencyKey, `dose:%:${groupId}:%`),
+            like(outbox.idempotencyKey, `${dosePushKeyStart({ groupId })}%`),
             sql`position(${`/app/groups/${groupId}`} in ${outbox.text}) > 0`,
             ...inviteKeys,
             ...appInviteKeys,

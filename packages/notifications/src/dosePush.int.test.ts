@@ -16,13 +16,19 @@ import {
   userService,
 } from "@caretook/data";
 import { zonedInstant } from "@caretook/data/domain";
-import { memberCalendarSettingSchema, sessionSchema, userSchema } from "@caretook/data/schema";
-import { eq, inArray } from "drizzle-orm";
+import {
+  careGroupSchema,
+  memberCalendarSettingSchema,
+  sessionSchema,
+  userSchema,
+} from "@caretook/data/schema";
+import { eq, inArray, sql } from "drizzle-orm";
 import { generateKeyPairSync, randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createGroup, createUser, ok, system } from "../../data/test/fixtures";
 import { sweepDosePush } from "./dosePush";
 import { deliverDue } from "./outbox";
+import { DOSE_NOT_DUE } from "./push/dosePushDue";
 import { createMemorySender } from "./senders";
 
 // The dose pings' sweep on the test database: who gets which, once each, what
@@ -62,6 +68,7 @@ beforeEach(async () => {
 afterEach(() => {
   broken.clear();
   afterLoad.run = null;
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
@@ -137,6 +144,23 @@ const said = async (ids: string[]) =>
     .map((r) => [r.recipientUserId, r.text] as const)
     .sort((a, b) => a[1].localeCompare(b[1]));
 
+/** A stand-in for Apple, which takes every push until told otherwise. */
+const apple = () => {
+  const apns = vi.fn<ApnsTransport>().mockResolvedValue({ status: 200, body: "" });
+  const { privateKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
+  const push = {
+    web: null,
+    apns: {
+      p8: privateKey.export({ type: "pkcs8", format: "pem" }).toString(),
+      keyId: "KEY1234567",
+      teamId: "TEAM123456",
+    },
+    fcm: null,
+    transports: { apns },
+  };
+  return { apns, push };
+};
+
 describe("sweepDosePush", { timeout: 30_000 }, () => {
   it("sends each member only the kinds they turned on, once, emails off, a viewer included", async () => {
     const { ana, ben, cy, groupId, switches } = await setup();
@@ -174,18 +198,7 @@ describe("sweepDosePush", { timeout: 30_000 }, () => {
       await phoneOf(who);
     }
     const { ids } = await sweep(HOUR_LATER);
-    const apns = vi.fn<ApnsTransport>().mockResolvedValue({ status: 200, body: "" });
-    const { privateKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
-    const push = {
-      web: null,
-      apns: {
-        p8: privateKey.export({ type: "pkcs8", format: "pem" }).toString(),
-        keyId: "KEY1234567",
-        teamId: "TEAM123456",
-      },
-      fcm: null,
-      transports: { apns },
-    };
+    const { apns, push } = apple();
     ok(await deliverDue({ ids, sender: createMemorySender(), push }));
     const alerts = apns.mock.calls.map(
       ([request]) => (JSON.parse(request.body) as { aps: { alert: unknown } }).aps.alert,
@@ -237,6 +250,39 @@ describe("sweepDosePush", { timeout: 30_000 }, () => {
       ok(await careGroupMemberService.leave(cy.ctx, groupId));
     };
     expect((await sweep(EIGHT)).ids).toEqual([]);
+  });
+
+  it("queues the pings all the same after a deadlock with an account's deletion", async () => {
+    const { ana, groupId, switches } = await setup();
+    await switches(ana, { doseDueOn: true });
+    await phoneOf(ana);
+    let deletion: Promise<unknown> = Promise.resolve();
+    afterLoad.run = async () => {
+      afterLoad.run = null;
+      let locked = () => {};
+      const accountLocked = new Promise<void>((resolve) => (locked = resolve));
+      // The deletion's locks in its order, the account then the group, with the sweep's between them.
+      deletion = getDb().transaction(async (tx) => {
+        // Postgres ends the one that looks first: the sweep.
+        await tx.execute(sql`SET LOCAL deadlock_timeout = '60s'`);
+        await tx.select().from(userSchema).where(eq(userSchema.id, ana.user.id)).for("update");
+        const me = (await tx.execute<{ pid: number }>(sql`SELECT pg_backend_pid() AS pid`)).rows[0]!.pid;
+        locked();
+        await vi.waitFor(
+          async () => {
+            const { rowCount } = await getDb().execute(
+              sql`SELECT 1 FROM pg_stat_activity WHERE ${me}::int = ANY(pg_blocking_pids(pid))`,
+            );
+            expect(rowCount).toBeGreaterThan(0);
+          },
+          { timeout: 10_000, interval: 10 },
+        );
+        await tx.select().from(careGroupSchema).where(eq(careGroupSchema.id, groupId)).for("update");
+      });
+      await accountLocked;
+    };
+    expect((await sweep(EIGHT)).ids).toHaveLength(1);
+    await deletion;
   });
 
   it("sends a member moved to an easy role nothing", async () => {
@@ -294,6 +340,34 @@ describe("sweepDosePush", { timeout: 30_000 }, () => {
       expect(await statuses()).toEqual({ doseDue: "skipped", doseUnmarked: "pending" });
       await switches(ben, { doseUnmarkedOn: false });
       expect(await statuses()).toEqual({ doseDue: "skipped", doseUnmarked: "skipped" });
+    });
+
+    it("is tried again only while a dose at its moment is open", async () => {
+      const { ana, medicationIds, switches, mark } = await setup();
+      await switches(ana, { doseUnmarkedOn: true });
+      await phoneOf(ana);
+      const { ids } = await sweep(HOUR_LATER);
+      const { apns, push } = apple();
+      apns.mockResolvedValue({ status: 503, body: "" });
+      // The due doses are read at the clock's time; the database keeps its own.
+      vi.useFakeTimers({ toFake: ["Date"], now: plus(62) });
+      const tryNow = async () => {
+        await getDb()
+          .update(outbox)
+          .set({ nextAttemptAt: sql`now()` })
+          .where(inArray(outbox.id, ids));
+        ok(await deliverDue({ ids, sender: createMemorySender(), push }));
+        return (await rowsOf(ids)).map((r) => [r.status, r.lastError]);
+      };
+      await tryNow();
+      await mark(medicationIds[0]!, "given");
+      expect(await tryNow()).toMatchObject([["pending", expect.stringContaining("push failed")]]);
+      expect(apns).toHaveBeenCalledTimes(2);
+
+      await mark(medicationIds[1]!, "given");
+      apns.mockResolvedValue({ status: 200, body: "" });
+      expect(await tryNow()).toEqual([["skipped", DOSE_NOT_DUE]]);
+      expect(apns).toHaveBeenCalledTimes(2);
     });
 
     it("stops when the member leaves", async () => {

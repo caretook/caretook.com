@@ -47,16 +47,20 @@ export type DosePushSend = {
   expiresAt: string;
 };
 
+/** The moments (ISO 8601) with a dose somebody may be pinged for: unanswered, and still waited for. */
+const openMoments = (due: Pick<DueDoses, "matched">) =>
+  new Set(due.matched.filter((slot) => !slot.dose && !slot.ended && !slot.beforeSet).map((slot) => slot.at));
+
 /**
  * The pings due at `now`, by moment. Every slot the core matched is read, not
  * only today's: 11:30 PM's `unmarked` is due after midnight, and an hourly
  * dose's once the next has come. A slot whose rule a change ended (`ended`)
- * isn't waited for, so it pings nobody. The same moment is planned at every
+ * isn't waited for, and one due before its rule was set or its medication
+ * added (`beforeSet`) is no news, so neither pings anybody. The same moment is planned at every
  * run in its window: the ping's key (`dosePushKey`) makes it one.
  */
 export const planDosePushes = (due: Pick<DueDoses, "matched">, now: Date): DosePushSend[] => {
-  const moments = new Set(due.matched.filter((slot) => !slot.dose && !slot.ended).map((slot) => slot.at));
-  return [...moments].sort().flatMap((at) => {
+  return [...openMoments(due)].sort().flatMap((at) => {
     const atMs = Date.parse(at);
     const minutes = (now.getTime() - atMs) / MINUTE;
     return DOSE_PUSH_KINDS.filter(
@@ -80,11 +84,35 @@ export const dosePushText = (
   return { title: t("push.title"), body: t(`push.dose.${kind}`, { time: pushClock(at, timeZone, words) }) };
 };
 
+/**
+ * How the keys of a group's dose pings start, to match queued ones with LIKE:
+ * every member's with no `userId`, both kinds with no `kind`.
+ */
+export const dosePushKeyStart = ({
+  groupId,
+  userId = "%",
+  kind,
+}: {
+  groupId: string;
+  userId?: string;
+  kind?: DosePushKind;
+}) => `dose:${userId}:${groupId}:${kind ? `${kind}:` : ""}`;
+
 /** A ping's idempotency key; the settings and the group's deletion stop queued ones by its start. */
 export const dosePushKey = ({
-  userId,
-  groupId,
-  kind,
   at,
+  ...whose
 }: Pick<DosePushSend, "kind" | "at"> & { userId: string; groupId: string }) =>
-  `dose:${userId}:${groupId}:${kind}:${at}`;
+  `${dosePushKeyStart(whose)}${at}`;
+
+/** What a dose ping's key names, or null when it isn't one. */
+export const readDosePushKey = (key: string) => {
+  const [start, userId, groupId, kind, ...at] = key.split(":");
+  const known = DOSE_PUSH_KINDS.find((k) => k === kind);
+  return start === "dose" && userId && groupId && known && at.length
+    ? { userId, groupId, kind: known, at: at.join(":") }
+    : null;
+};
+
+/** Whether a dose at the moment `at` (a ping's) is still open, as `due` has it. */
+export const isDosePushOpen = (due: Pick<DueDoses, "matched">, at: string) => openMoments(due).has(at);
