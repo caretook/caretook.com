@@ -5,7 +5,6 @@ import { useGroup } from "~/lib/app-shell/group";
 import { useMySettings } from "~/lib/app-shell/me";
 import { useEasyMode } from "~/lib/assistant/useEasyMode";
 import Timeline from "./route";
-import { COLUMN_CAP } from "./TimelineEntryList";
 
 // Test-only: the timeline route as the box tests mount it. It stands in for
 // the Jot window (the group layout's `QuickEntrySheet`), which these tests
@@ -24,7 +23,7 @@ export default function TimelineWithBox(props: Route.ComponentProps) {
   return (
     <>
       {group.canWrite && !mode.easy && (
-        <div className={`pt-48 ${COLUMN_CAP}`}>
+        <div className="mx-auto max-w-5xl pt-48">
           <QuickEntryBox groupId={params.groupId} units={settings.units} />
         </div>
       )}

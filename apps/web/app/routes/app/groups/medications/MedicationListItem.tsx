@@ -4,7 +4,7 @@ import { medicationPages } from "@caretook/data/i18n";
 import { useLocation } from "react-router";
 import { MedicationCard, useMedicationLog } from "~/components/medications";
 import { QuickTags } from "~/components/tags";
-import { Message } from "~/components/ui";
+import { Message, TEXT_CAP } from "~/components/ui";
 import { keepUnits } from "~/lib/core/keepUnits";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
@@ -58,7 +58,7 @@ export function MedicationListItem({
         {keepUnits(medicationSummaryLine(medication, passes, words))}
       </p>
       {medication.reason && (
-        <p className="text-muted text-sm" data-medication-reason>
+        <p className={`text-muted text-sm ${TEXT_CAP}`} data-medication-reason>
           {t("list.reason", { reason: medication.reason })}
         </p>
       )}

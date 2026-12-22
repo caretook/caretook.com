@@ -47,6 +47,7 @@ export {
   ICON_LG,
   ICON_SM,
   LINK,
+  TEXT_CAP,
   TITLE_DAY,
   TITLE_PAGE,
   TITLE_SECTION,

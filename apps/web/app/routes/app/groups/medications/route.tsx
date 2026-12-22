@@ -41,7 +41,7 @@ export default function Medications({ params }: Route.ComponentProps) {
   );
 
   return (
-    <Page>
+    <Page width="frame">
       <PageHeader
         title={t("title")}
         {...section}

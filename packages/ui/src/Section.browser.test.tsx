@@ -41,6 +41,23 @@ describe("Section in a banded Page", () => {
     expect(bands().map(bg)).toEqual([page200, card100, page200, card100]);
   });
 
+  test("the page's width is its bands' columns: the frame widens them from lg, and without it they stay the default", async () => {
+    const columns = async (width?: "frame") => {
+      const { screen } = await renderInRouter(
+        <Page bands width={width}>
+          <Section title="Details">
+            <p data-content="">a</p>
+          </Section>
+        </Page>,
+        { width: 1280 },
+      );
+      const content = document.querySelector("[data-content]")!.getBoundingClientRect().width;
+      await screen.unmount();
+      return content;
+    };
+    expect([await columns("frame"), await columns()]).toEqual([1024, 640]);
+  });
+
   test("a titled Section is a region named by its heading; an untitled one isn't a region", async () => {
     const { screen } = await renderInRouter(
       <Page bands>

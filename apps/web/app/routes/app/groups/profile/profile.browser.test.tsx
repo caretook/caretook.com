@@ -258,6 +258,17 @@ describe("the page by role", () => {
     await expect.element(getByCss("main [data-note]")).toHaveTextContent("Now uses a walker.");
   });
 
+  test("on a wide screen a long note stops at a readable width inside its wide band", async () => {
+    const device = await openProfile({ role: "viewer", width: 1280 });
+    await expect.poll(h1).toBe("Grandma June");
+    await device.sync(fx.recipient({ ...JUNE, notes: "Sit on her left and speak slowly. ".repeat(12) }));
+    await device.settle();
+    const note = await found(() => document.querySelector<HTMLElement>("main [data-note]"));
+    const band = await found(() => note.parentElement);
+    expect(band.getBoundingClientRect().width).toBeGreaterThan(1000);
+    expect(note.getBoundingClientRect().width).toBeLessThan(850);
+  });
+
   test("a writer demoted to viewer loses the writers' cards without a reload, and gets them back", async () => {
     const device = await openProfile({ role: "caretaker" });
     await expect.poll(sections).toEqual(WRITER_SECTIONS);
