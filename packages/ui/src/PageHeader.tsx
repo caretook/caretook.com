@@ -19,9 +19,9 @@ type DataHooks = { [data: `data-${string}`]: string | undefined };
  * kit's menu model). `data-*` go on the control.
  */
 export type PageHeaderAdd = DataHooks & { label: string } & (
-    | ({ to: LinkProps["to"]; state?: unknown; onPress?: never; items?: never } & Pick<
+    | ({ to: LinkProps["to"]; state?: unknown; prefetch?: "render"; onPress?: never; items?: never } & Pick<
         LinkProps,
-        "prefetch" | "preventScrollReset"
+        "preventScrollReset"
       >)
     | { onPress: () => void; to?: never; items?: never }
     | { items: readonly MenuEntry[]; menuLabel?: string; to?: never; onPress?: never }

@@ -7,9 +7,9 @@ import { highlightRanges } from "@caretook/data/domain";
 import { search as searchText } from "@caretook/data/i18n";
 import { useText } from "~/lib/i18n/useText";
 
-/** A link stretched over its row, so a tap anywhere opens the result (the row is `relative isolate`). */
+/** A link stretched over its row, so a tap anywhere opens the result, filled while pressed (the row is `relative isolate`). */
 export const STRETCHED =
-  "outline-none before:absolute before:inset-0 before:rounded-[inherit] focus-visible:before:outline-2 focus-visible:before:-outline-offset-2 focus-visible:before:outline-primary";
+  "outline-none before:absolute before:inset-0 before:rounded-[inherit] active:before:bg-base-content/10 focus-visible:before:outline-2 focus-visible:before:-outline-offset-2 focus-visible:before:outline-primary";
 
 export const ROW = "relative isolate flex items-start gap-3 px-3 py-2.5";
 

@@ -8,7 +8,7 @@ import { profilePages } from "@caretook/data/i18n";
 import { ChevronRight, Plus, Smartphone } from "lucide-react";
 import { useCallback } from "react";
 import { Link } from "react-router";
-import { Button, EmptyState, ICON, List, Section } from "~/components/ui";
+import { Button, EmptyState, ICON, List, PRESS_BG, Section } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { onDemo } from "~/lib/marketing/noindex";
 import { useKeptIds } from "~/lib/documents/keptFiles";
@@ -179,7 +179,7 @@ function DocumentRow({
         state={state}
         onClick={onOpen}
         preventScrollReset
-        className="motion-colors hover:bg-base-200 flex items-center gap-3 px-3 py-2 focus-visible:outline-2 focus-visible:-outline-offset-2"
+        className={`motion-colors hover:bg-base-200 ${PRESS_BG} flex items-center gap-3 px-3 py-2 focus-visible:outline-2 focus-visible:-outline-offset-2`}
       >
         <DocumentThumb
           mime={document.mime}

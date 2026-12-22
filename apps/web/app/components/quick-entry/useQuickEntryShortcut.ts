@@ -1,6 +1,7 @@
 import type { RefObject } from "react";
 
 import { useEffect } from "react";
+import { afterSheetPaints } from "~/lib/assistant/quickEntryOpen";
 
 /** A field the key would type into: `/` there types a slash. */
 const typingIn = (target: EventTarget | null) =>
@@ -63,7 +64,7 @@ export function useQuickEntryShortcut({
       if (!isCommandK(e) && !isSlash(e)) return;
       e.preventDefault();
       open();
-      focusWhenThere(field);
+      afterSheetPaints(() => focusWhenThere(field));
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);

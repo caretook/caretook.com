@@ -4,8 +4,18 @@ import type { LocalCondition } from "~/lib/profiles/conditions.sync";
 
 import { profile, setup } from "@caretook/data/i18n";
 import { ChevronRight, Plus } from "lucide-react";
-import { Link, useFetcher } from "react-router";
-import { Button, EmptyState, ICON, List, Message, Section, TITLE_SUB } from "~/components/ui";
+import { useFetcher } from "react-router";
+import {
+  Button,
+  EmptyState,
+  ICON,
+  List,
+  Message,
+  PRESS_BG,
+  Section,
+  TITLE_SUB,
+  PrefetchLink,
+} from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { RichText } from "~/lib/i18n/RichText";
 import { useText } from "~/lib/i18n/useText";
@@ -123,12 +133,11 @@ function ConditionList({
         const span = spanText(condition, words);
         return (
           <li key={condition.id} data-condition={condition.id}>
-            <Link
+            <PrefetchLink
               to={appUrls.condition(groupId, condition.id)}
               state={profileSheetState}
-              prefetch="render"
               preventScrollReset
-              className="motion-colors hover:bg-base-200 flex items-center gap-2 px-3 py-2 focus-visible:outline-2 focus-visible:-outline-offset-2"
+              className={`motion-colors hover:bg-base-200 ${PRESS_BG} flex items-center gap-2 px-3 py-2 focus-visible:outline-2 focus-visible:-outline-offset-2`}
             >
               <span className="min-w-0 flex-1">
                 <span className="font-medium wrap-break-word" data-condition-name="">
@@ -141,7 +150,7 @@ function ConditionList({
                 )}
               </span>
               <ChevronRight className={`text-faint ${ICON} shrink-0`} aria-hidden="true" />
-            </Link>
+            </PrefetchLink>
           </li>
         );
       })}

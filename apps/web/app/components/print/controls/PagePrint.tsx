@@ -3,8 +3,7 @@ import type { MenuEntry } from "~/components/ui";
 import { BookOpen, Printer } from "lucide-react";
 import { canReadRecipient } from "@caretook/data/domain";
 import { medicationPrint } from "@caretook/data/i18n";
-import { PrefetchPageLinks } from "react-router";
-import { Button, Menu } from "~/components/ui";
+import { Button, Menu, PrefetchPage } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useGroup } from "~/lib/app-shell/group";
 import { useText } from "~/lib/i18n/useText";
@@ -84,7 +83,7 @@ export function PagePrint({
       >
         <Printer className="size-4" aria-hidden="true" />
       </Menu>
-      <PrefetchPageLinks page={appUrls.booklet(group.id)} />
+      <PrefetchPage page={appUrls.booklet(group.id)} />
     </>
   );
 }
