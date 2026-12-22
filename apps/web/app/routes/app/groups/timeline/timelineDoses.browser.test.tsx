@@ -1,7 +1,7 @@
 import type { DeviceRoute } from "../../../../../test/device";
 import type { Fixture } from "../../../../../test/fixtures";
 
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { renderWithDevice } from "../../../../../test/device";
 import { holdTags, storedTags } from "../../../../../test/heldTags";
@@ -190,11 +190,28 @@ describe("on the timeline", () => {
     });
     await expect.poll(() => rows().length).toBe(1);
     await device.settle();
-    expect(texts()[0]).not.toContain("Medication");
     expect(document.querySelector("[data-name-awaited]")).not.toBeNull();
     await device.sync(LISINOPRIL);
     await expect.poll(texts).toEqual([expect.stringMatching(/^Lisinopril 10 mg: Given/)]);
     expect(document.querySelector("[data-name-awaited]")).toBeNull();
+  });
+
+  test("switching to doses from a view without them never calls one just Medication", async () => {
+    const device = await open({ query: "?kind=note", empty: true });
+    await device.settle();
+    const nameless: string[] = [];
+    const seen = new MutationObserver(() =>
+      document.querySelectorAll("[data-medication-entry]").forEach((el) => {
+        const text = plain(el) ?? "";
+        if (text.startsWith("Medication:") && !el.querySelector("[data-name-awaited]")) nameless.push(text);
+      }),
+    );
+    seen.observe(document.body, { childList: true, subtree: true, characterData: true });
+    onTestFinished(() => seen.disconnect());
+    await openFilters();
+    await userEvent.click(chip("Doses"));
+    await expect.poll(texts).toContain("Lisinopril 10 mg: Given 1 tablet");
+    expect(nameless).toEqual([]);
   });
 
   test("a narrow row never parts a number from its unit; a change opens nothing and its ⋯ is Manage tags, Copy link and Delete; Delete removes it and the medication stays", async () => {

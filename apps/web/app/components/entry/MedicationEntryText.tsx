@@ -67,11 +67,14 @@ export function MedicationHeading({
   return (
     <p className={`font-semibold break-words ${className}`} data-medication-entry>
       {awaited ? (
-        <span
-          aria-hidden="true"
-          className="skeleton inline-block h-[1em] w-24 align-text-bottom"
-          data-name-awaited
-        />
+        <>
+          <span className="sr-only">{label}</span>
+          <span
+            aria-hidden="true"
+            className="skeleton inline-block h-[1em] w-24 align-text-bottom"
+            data-name-awaited
+          />
+        </>
       ) : medication && !medication.deletedAt && !easyRole && !rowOpens ? (
         <Link
           to={appUrls.medication(groupId, medication.id)}
