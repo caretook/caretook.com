@@ -96,7 +96,8 @@ export function AuthCard({
       <main
         id="main"
         tabIndex={-1}
-        className="flex flex-1 items-center justify-center px-4 py-8 focus:outline-none"
+        // From the top, so the title stays put as the card's height changes; clear of the notch with no header.
+        className="flex flex-1 items-start justify-center px-4 pt-[calc(2rem+env(safe-area-inset-top,0px))] pb-8 focus:outline-none"
       >
         {card}
       </main>
