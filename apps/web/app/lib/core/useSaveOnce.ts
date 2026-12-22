@@ -2,24 +2,39 @@ import type { FormEvent } from "react";
 
 import { useEffect, useRef } from "react";
 
+/** How long after its save goes through a form refuses another: the rest of a double press. */
+export const SAVED_HOLD_MS = 500;
+
 /**
  * One press, one save: refuses a save while another is out. `state` and
  * `data` are the fetcher's, or a page's `useNavigation().state` and
  * `useActionData()`; an answer, refused or not, frees it.
  * - `submitOnce(check?)`: a form's `onSubmit`. `check` is the form's own look
- *   before saving; a submit it stops (`preventDefault`) isn't out.
+ *   before saving; a submit it stops (`preventDefault`) isn't out. After a
+ *   save that went through (`data.ok`) it refuses for `SAVED_HOLD_MS` more: the rest
+ *   of a double press can land after a quick local write's answer, while the
+ *   sheet is still closing.
  * - `saveOnce(save)`: runs `save`, a plain `fetcher.submit`, which must submit.
+ *   Not held after its answer: the next press may be another action.
  */
 export function useSaveOnce(state: "idle" | "loading" | "submitting", data: unknown) {
   // A ref, not `busy`: that lands on a later render, which a double click beats.
   const saving = useRef(false);
+  const held = useRef(false);
+  const timer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
   useEffect(() => {
-    if (state === "idle") saving.current = false;
+    if (state !== "idle" || !saving.current) return;
+    saving.current = false;
+    if (!wentThrough(data)) return;
+    held.current = true;
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => (held.current = false), SAVED_HOLD_MS);
   }, [state, data]);
   return {
     submitOnce: (check?: (event: FormEvent<HTMLFormElement>) => void) => {
       return (event: FormEvent<HTMLFormElement>) => {
-        if (saving.current) return event.preventDefault();
+        if (saving.current || held.current) return event.preventDefault();
         check?.(event);
         saving.current = !event.defaultPrevented;
       };
@@ -31,3 +46,6 @@ export function useSaveOnce(state: "idle" | "loading" | "submitting", data: unkn
     },
   };
 }
+
+const wentThrough = (data: unknown) =>
+  typeof data === "object" && data !== null && "ok" in data && data.ok === true;
