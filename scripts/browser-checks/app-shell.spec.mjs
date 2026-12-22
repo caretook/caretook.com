@@ -202,6 +202,25 @@ test("group settings: a rename reaches the server and syncs back", async ({ devi
   await noErrors(d);
 });
 
+/** On Members: the row of the member named `who`, its menu's button, and a choice from that menu. */
+const memberRow = (p, who) =>
+  p
+    .locator('main [data-section="members"] li[data-member]')
+    .filter({ has: p.locator("p", { hasText: who }) });
+const memberMenu = (p, who) => memberRow(p, who).locator("[data-member-menu]");
+const chooseFor = async (p, who, item) => {
+  await memberMenu(p, who).click();
+  await p.getByRole("menuitem", { name: item, exact: true }).click();
+};
+/** Change their role in the sheet Edit opens; it closes once this device has it. */
+const changeRole = async (p, who, role) => {
+  await chooseFor(p, who, "Edit");
+  const sheet = p.getByRole("dialog");
+  await sheet.locator('select[name="role"]').selectOption(role);
+  await sheet.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(sheet).toHaveCount(0, { timeout: 20_000 });
+};
+
 // ── 3. Members: role changes and a removal reaching a second device ─────────
 test("members: changes reach another device", async ({ device }) => {
   test.setTimeout(180_000);
@@ -211,12 +230,7 @@ test("members: changes reach another device", async ({ device }) => {
   const O = dO.page;
   const SETTINGS = `/app/groups/${DEV_FAMILY}/settings/members`;
   const members = (p) => p.locator('main [data-section="members"]');
-  const memberRow = (p, who) =>
-    members(p)
-      .locator("li[data-member]")
-      .filter({ has: p.locator("p", { hasText: who }) });
-  const roleSelect = (p, who) => memberRow(p, who).locator("select");
-  const choose = (p, who, role) => roleSelect(p, who).selectOption(role);
+  const roleOf = (p, who) => memberRow(p, who).locator("[data-role]");
   const onMembers = async (p) => {
     await p.goto(SETTINGS);
     await expect(members(p).locator("li[data-member]").first()).toBeVisible({ timeout: 40_000 });
@@ -229,11 +243,13 @@ test("members: changes reach another device", async ({ device }) => {
   await onMembers(O);
   await stay(O);
 
-  await test.step("made an admin: on the server, and their device gets role menus and Remove without a reload", async () => {
-    await choose(M, "Jordan Ellis", "admin");
+  await test.step("made an admin: on the server, and their device gets the menu with Remove without a reload", async () => {
+    await changeRole(M, "Jordan Ellis", "admin");
     await serverBecomes("Maya Chen:owner,Jordan Ellis:admin,Leo Martins:viewer");
-    await expect(roleSelect(O, "Jordan Ellis")).toHaveValue("admin", { timeout: 20_000 });
-    await expect(memberRow(O, "Leo Martins").getByRole("button", { name: /Remove/ })).toBeVisible();
+    await expect(roleOf(O, "Jordan Ellis")).toHaveText("Admin", { timeout: 20_000 });
+    await memberMenu(O, "Leo Martins").click();
+    await expect(O.getByRole("menuitem", { name: "Remove", exact: true })).toBeVisible();
+    await O.keyboard.press("Escape");
     expect(await stayed(O)).toBe(1);
   });
 
@@ -251,10 +267,10 @@ test("members: changes reach another device", async ({ device }) => {
   const detailsBefore = await detailsRows(O);
 
   await test.step("made a viewer: their list follows, without a reload", async () => {
-    await choose(M, "Jordan Ellis", "viewer");
+    await changeRole(M, "Jordan Ellis", "viewer");
     await serverBecomes("Maya Chen:owner,Jordan Ellis:viewer,Leo Martins:viewer");
-    await expect(roleSelect(O, "Leo Martins")).toHaveCount(0, { timeout: 20_000 });
-    await expect(memberRow(O, "Jordan Ellis").locator("[data-role]")).toHaveText("Viewer", {
+    await expect(memberMenu(O, "Leo Martins")).toHaveCount(0, { timeout: 20_000 });
+    await expect(roleOf(O, "Jordan Ellis")).toHaveText("Viewer", {
       timeout: 20_000,
     });
     await bar(O).locator("a").first().click();
@@ -290,9 +306,7 @@ test("members: changes reach another device", async ({ device }) => {
   });
 
   await test.step("removed: their device loses the group's entries on the next sync, and /app says they're in no care group", async () => {
-    const remove = memberRow(M, "Jordan Ellis").getByRole("button", { name: /^Remove/ });
-    await expect(remove).toBeEnabled({ timeout: 20_000 });
-    await remove.click();
+    await chooseFor(M, "Jordan Ellis", "Remove");
     const dialog = M.locator("dialog[open]");
     await expect(dialog).toBeVisible();
     await dialog.getByRole("button", { name: "Remove", exact: true }).click();
@@ -309,7 +323,7 @@ test("members: changes reach another device", async ({ device }) => {
 
   await test.step("the seeds' memberships are back (in SQL), and the owner's list follows", async () => {
     restoreSeeds();
-    await expect(roleSelect(M, "Jordan Ellis")).toHaveValue("caretaker", { timeout: 30_000 });
+    await expect(roleOf(M, "Jordan Ellis")).toHaveText("Caretaker", { timeout: 30_000 });
     expect(serverMembers()).toBe("Maya Chen:owner,Jordan Ellis:caretaker,Leo Martins:viewer");
   });
 
@@ -345,11 +359,8 @@ test("easy role: the owner's choice reaches the member's device", async ({ devic
 
     await signIn(M, "member@example.com");
     await M.goto(`/app/groups/${DEV_FAMILY}/settings/members`);
-    const select = M.locator('main [data-section="members"] li[data-member]')
-      .filter({ has: M.locator("p", { hasText: "Jordan Ellis" }) })
-      .locator("select");
-    await expect(select).toBeEnabled({ timeout: 40_000 });
-    await select.selectOption("easy_helper");
+    await expect(memberMenu(M, "Jordan Ellis")).toBeVisible({ timeout: 40_000 });
+    await changeRole(M, "Jordan Ellis", "easy_helper");
 
     await test.step("the owner makes caretaker@ an Easy helper: saved on the server, and their timeline switches without a reload", async () => {
       const serverRole = () =>

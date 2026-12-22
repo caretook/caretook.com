@@ -70,11 +70,22 @@ function useRevalidateWhenOnline(offline: boolean) {
 /**
  * A card on a settings page (a `Card`). With a `title` it's a region of its
  * own (a `section` named by its heading, `data-section={id}`, the heading's
- * id `<id>-heading`); without, a plain card.
+ * id `<id>-heading`), with room for `actions` beside it; without, a plain card.
  */
-export function SettingsCard({ id, title, children }: { id?: string; title?: string; children: ReactNode }) {
+export function SettingsCard({
+  id,
+  title,
+  actions,
+  children,
+}: {
+  id?: string;
+  title?: string;
+  /** A control beside the title. */
+  actions?: ReactNode;
+  children: ReactNode;
+}) {
   return (
-    <Card id={id} title={title} headingId={title ? `${id ?? "card"}-heading` : undefined}>
+    <Card id={id} title={title} headingId={title ? `${id ?? "card"}-heading` : undefined} actions={actions}>
       {children}
     </Card>
   );

@@ -9,7 +9,7 @@ import { members as membersText } from "@caretook/data/i18n";
 import { ORPCError } from "@orpc/client";
 import { redirect } from "react-router";
 import { load, refuse, toActionResult } from "~/lib/core/api";
-import { SettingsCard, SettingsPage } from "~/components/settings";
+import { SettingsPage } from "~/components/settings";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { formString } from "~/lib/core/form";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
@@ -21,6 +21,7 @@ import { detailsFromForm } from "~/lib/profiles/memberDetails";
 import {
   memberDetailsQuery,
   waitForMemberDetails,
+  waitForMemberRole,
   waitForMembershipGone,
 } from "~/lib/care-groups/members.sync";
 import { readRows } from "~/lib/timeline/timeline.sync";
@@ -34,6 +35,7 @@ import { InviteButton } from "./InviteSheet";
 import { CreateLinkButton, InviteLinks } from "./InviteLinks";
 import { JoinRequests } from "./JoinRequests";
 import { isLinkIntent, linkAction, loadLinksAndRequests } from "./linkApi";
+import { ROLE_FIELD } from "./MemberDetailsForm";
 import { loadMemberStatuses } from "./memberStatusApi";
 import { Members } from "./MembersList";
 import { PendingInvites } from "./PendingInvites";
@@ -47,11 +49,12 @@ import { pageTitle } from "~/lib/app-shell/pageTitle";
 // `…/settings/members`. Shared by web + native. Members and roles come from
 // the device's local copy (live, so they work offline and follow other
 // members' changes). Changing a role (the easy roles too: there are no
-// easy-mode switches), removing and leaving go through the API: online only. So do invites (`InviteSheet`, `PendingInvites`), which
+// easy-mode switches), removing and leaving go through the API: online only.
+// So do invites (`InviteSheet`, `PendingInvites`), which
 // owners and admins send, resend and revoke here, and invite links and the
 // requests to join they bring (`InviteLinks`, `JoinRequests`). Each member's
 // relationship and contact details come from the local copy too; they save
-// through the API (`updateDetails`), by the member or an owner or admin. The
+// with the role through the API (`updateDetails`), by the member or an owner or admin. The
 // details someone else set for you that differ from your account's
 // (`me.contactNotices`, online only) show on your own card. The demo
 // build offers no invites or invite links: its server refuses them.
@@ -128,14 +131,19 @@ export async function clientAction({
   const forUser = formString(form, FOR_USER_FIELD);
   const named = asShownTo(form);
   try {
-    if (intent === "changeRole") {
-      const chosen = formString(form, "role");
+    if (intent === "updateDetails") {
+      // The details first: they can be refused field by field. A role only if chosen in this sheet.
+      const chosen = formString(form, ROLE_FIELD.role);
       const role = MEMBER_ROLES.find((known) => known === chosen);
-      if (!role) return { ok: false, error: t("chooseRole"), issues: [] };
-      await rpc.careGroup.changeRole({ groupId, userId: formString(form, "userId"), role }, named);
+      const changed = form.has(ROLE_FIELD.role) && chosen !== formString(form, ROLE_FIELD.before);
+      if (changed && !role) return { ok: false, error: t("chooseRole"), issues: [] };
+      const refused = await saveDetails(context, groupId, form);
+      if (refused || !changed || !role) return refused ?? { ok: true };
+      const userId = formString(form, "userId");
+      await rpc.careGroup.changeRole({ groupId, userId, role }, named);
+      await waitForMemberRole(context.get(sessionContext).db, { groupId, userId, role });
       return { ok: true };
     }
-    if (intent === "updateDetails") return await saveDetails(context, groupId, form);
     if (intent === "answerNotice") {
       const answer = parseJson(formString(form, NOTICE_FIELD)) as ContactNoticeAnswer;
       const { answered } = await rpc.me.answerContactNotice({ groupId, ...answer }, named);
@@ -159,22 +167,23 @@ export async function clientAction({
 
 /**
  * Save a member's details: only what was changed in the sheet (nothing
- * changed saves nothing), then wait for the card to have them.
+ * changed saves nothing), then wait for the row to have them. Answers what
+ * refused them, or null.
  */
 const saveDetails = async (
   context: Route.ClientActionArgs["context"],
   groupId: string,
   form: FormData,
-): Promise<Answered> => {
+): Promise<Answered | null> => {
   const { input, phoneRows } = detailsFromForm(form);
-  if (!Object.keys(input).length) return { ok: true };
+  if (!Object.keys(input).length) return null;
   try {
     const saved = await rpc.careGroup.updateMemberDetails(
       { groupId, userId: formString(form, "userId"), ...input },
       asShownTo(form),
     );
     await waitForMemberDetails(context.get(sessionContext).db, groupId, saved);
-    return { ok: true };
+    return null;
   } catch (e) {
     const result = isNetworkError(e) ? refuse(textOf(membersText)("offline")) : toActionResult(e);
     if (result.ok || !result.issues.length) return refusedAs(e, form, result);
@@ -227,18 +236,16 @@ export default function GroupMembers({ loaderData }: Route.ComponentProps) {
         />
       )}
       {online && <JoinRequests userId={userId} requests={loaderData.requests} />}
-      <SettingsCard>
-        <Members
-          groupId={groupId}
-          userId={userId}
-          myRole={group.role}
-          online={online}
-          initial={loaderData.members}
-          differences={loaderData.differences}
-          statuses={online ? loaderData.statuses : {}}
-          recipientName={group.recipient?.displayName || t("fallbackRecipient")}
-        />
-      </SettingsCard>
+      <Members
+        groupId={groupId}
+        userId={userId}
+        myRole={group.role}
+        online={online}
+        initial={loaderData.members}
+        differences={loaderData.differences}
+        statuses={online ? loaderData.statuses : {}}
+        recipientName={group.recipient?.displayName || t("fallbackRecipient")}
+      />
       {invitesShown && <PendingInvites userId={userId} invites={loaderData.invites} myRole={group.role} />}
       {invitesShown && <InviteLinks userId={userId} links={loaderData.links} groupName={group.displayName} />}
     </SettingsPage>

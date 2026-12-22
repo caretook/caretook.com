@@ -5,6 +5,7 @@ import type { GroupRole } from "../../../../../test/fixtures";
 import { describe, expect, test, afterEach, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import * as settingsLayout from "./layout/route";
+import { changeRole, memberSheet, roleField, saveMember } from "./members/memberMenu";
 import * as members from "./members/route";
 import { apiCalls, refusal } from "../../../../../test/api";
 import * as details from "./details/route";
@@ -22,7 +23,7 @@ import { getByCss } from "../../../../../test/locators";
 describe("easy mode members", () => {
   // The easy roles replaced the managers' Easy mode and Locked switches:
   // Members has no switches for anyone, and a
-  // member's easy view is their role, chosen in the same menu as any other
+  // member's easy view is their role, chosen in the same field as any other
   // (the picker's groups and descriptions are groupSettings.browser.test.tsx's).
 
   const BASE = "/app/groups/:groupId/settings";
@@ -77,10 +78,7 @@ describe("easy mode members", () => {
       await ready();
       expect(toggles()).toHaveLength(0);
       expect(document.querySelector("[data-member-switches], [data-easy-mode-badge]")).toBeNull();
-      await userEvent.selectOptions(
-        page.getByRole("combobox", { name: "Role for Sam Okafor" }),
-        "easy_helper",
-      );
+      await changeRole("Sam Okafor", "easy_helper");
       await expect
         .poll(() => calls.of("careGroup.changeRole"))
         .toEqual([{ groupId: TEST_GROUP.id, userId: SAM_ID, role: "easy_helper" }]);
@@ -449,7 +447,6 @@ describe("two factor refused", () => {
 
   const sheet = () => page.getByRole("dialog", { name: "New care group", exact: true });
   const nameCard = () => getByCss('main [data-section="group-details"]');
-  const memberRow = () => getByCss(`[data-member="${DEV.id}"]`);
   const linkRow = () => getByCss(`[data-invite-link="${LINK.id}"]`);
 
   /** Each screen: where it is, the call refused, what sends it, where its line shows. */
@@ -486,9 +483,12 @@ describe("two factor refused", () => {
       what: "a role change on Members",
       url: `${SETTINGS}/members`,
       call: "careGroup.changeRole",
-      send: () =>
-        userEvent.selectOptions(page.getByRole("combobox", { name: "Role for Dev Caretaker" }), "viewer"),
-      says: memberRow,
+      // The refused sheet stays open: the second time it's only saved again.
+      send: async () => {
+        if (roleField().query()) return saveMember();
+        await changeRole("Dev Caretaker", "viewer");
+      },
+      says: memberSheet,
     },
     {
       what: "an invite link",

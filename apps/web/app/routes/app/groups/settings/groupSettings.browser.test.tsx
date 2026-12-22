@@ -14,6 +14,7 @@ import * as detailsTabs from "./detailsTabs/route";
 import * as sharing from "./sharing/route";
 import * as settingsIndex from "./index/route";
 import * as settingsLayout from "./layout/route";
+import { changeRole, chooseFor, memberSheet, menuOf, roleField } from "./members/memberMenu";
 import * as members from "./members/route";
 import { apiCalls, refusal } from "../../../../../test/api";
 import { renderWithDevice } from "../../../../../test/device";
@@ -330,16 +331,13 @@ describe("Delete care group", () => {
 });
 
 describe("Members", () => {
-  /** The list as shown: "name:role", "*" on a role menu, then the row's button. */
+  /** The list as shown: "name:role", then "*" on a row with a menu. */
   const listed = () =>
     [...document.querySelectorAll("main [data-section='members'] li[data-member]")]
       .map((li) => {
-        const select = li.querySelector("select");
-        const role = select
-          ? `${select.selectedOptions[0]?.textContent?.trim()}*`
-          : li.querySelector("[data-role]")?.textContent?.trim();
-        const button = li.querySelector("button:not([data-edit-details])")?.textContent?.trim();
-        return `${li.querySelector("p")?.textContent?.trim()}:${role}${button ? `:${button}` : ""}`;
+        const role = li.querySelector("[data-role]")?.textContent?.trim();
+        const menu = li.querySelector("[data-member-menu]") ? "*" : "";
+        return `${li.querySelector("p")?.textContent?.trim()}:${role}${menu}`;
       })
       .join(",");
   const row = (name: string) =>
@@ -348,7 +346,18 @@ describe("Members", () => {
     )!;
   const alertOn = (name: string) => row(name)?.querySelector('[role="alert"]')?.textContent?.trim() ?? "";
   const ready = () => expect.poll(() => document.querySelectorAll("main li[data-member]").length).toBe(3);
-  /** The link above the list opens every role; closing returns focus to it. */
+  /** A row's menu, by its items, closed again. */
+  const menuItems = async (name: string) => {
+    await userEvent.click(menuOf(name));
+    await expect.element(page.getByRole("menu")).toBeVisible();
+    const items = [...document.querySelectorAll("[role=menuitem]")].map((m) => m.textContent?.trim());
+    await userEvent.keyboard("{Escape}");
+    await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
+    return items;
+  };
+  const roleValues = () =>
+    [...(roleField().element() as HTMLSelectElement).options].map((option) => option.value);
+  /** The ? beside the heading opens every role; closing returns focus to it. */
   const expectRoleGuide = async () => {
     const link = page.getByRole("button", { name: "What can each role do?" });
     await userEvent.click(link);
@@ -365,7 +374,7 @@ describe("Members", () => {
     await expect.element(link).toHaveFocus();
   };
 
-  test("the owner, online: everyone by role and a role menu each, the easy roles grouped, the role guide, a refused self-demotion and Leave, a role change, a removal", async () => {
+  test("the owner, online: everyone by role with no control but a menu each, its items, the roles in the sheet grouped, the role guide, a refused self-demotion and Leave, a removal", async () => {
     const calls = apiCalls();
     const device = await open({
       url: MEMBERS,
@@ -384,45 +393,27 @@ describe("Members", () => {
     await ready();
     expect(
       [...document.querySelectorAll<HTMLElement>("main [data-section]")].map((s) => s.dataset.section),
-    ).toEqual(["members"]);
-    expect(listed()).toBe(
-      "Alex Moreno (you):Owner*:Leave,Sam Okafor:Caretaker*:Remove,Rita Okafor:Viewer*:Remove",
-    );
+    ).toEqual(["members", "member-list"]);
+    expect(listed()).toBe("Alex Moreno (you):Owner*,Sam Okafor:Caretaker*,Rita Okafor:Viewer*");
     const list = section("members")!;
     expect(
       [...list.querySelectorAll("li[data-member] > div > span[aria-hidden]")].map((a) =>
         a.textContent?.trim(),
       ),
     ).toEqual(["AM", "SO", "RO"]);
-    expect([...(row("Rita").querySelector("select")?.options ?? [])].map((o) => o.value)).toEqual([
-      "owner",
-      "admin",
-      "caretaker",
-      "viewer",
-      "easy_helper",
-      "easy_viewer",
-    ]);
+    expect(list.querySelectorAll("li select, li input")).toHaveLength(0);
     expect(
-      [...list.querySelectorAll("li[data-member] select, li[data-member] button")].map((el) =>
-        el.getAttribute("aria-label"),
-      ),
-    ).toEqual([
-      "Role for Alex Moreno",
-      "Edit your details in this group",
-      "Leave this care group",
-      "Role for Sam Okafor",
-      "Edit Sam Okafor's details",
-      "Remove Sam Okafor",
-      "Role for Rita Okafor",
-      "Edit Rita Okafor's details",
-      "Remove Rita Okafor",
-    ]);
+      [...list.querySelectorAll("li[data-member] button")].map((el) => el.getAttribute("aria-label")),
+    ).toEqual(["Actions for Alex Moreno", "Actions for Sam Okafor", "Actions for Rita Okafor"]);
+    expect(await menuItems("Alex Moreno")).toEqual(["Edit", "Leave"]);
+    expect(await menuItems("Rita Okafor")).toEqual(["Edit", "Remove"]);
     // Sign-in emails never show (only shared contact details do).
     expect(list.textContent).not.toContain("@example.com");
 
-    // The role menu groups the easy roles under Easier to use, with no per-option descriptions.
-    const select = row("Rita").querySelector("select")!;
-    const groups = [...select.querySelectorAll("optgroup")].map((g) => [
+    // The role field groups the easy roles under Easier to use.
+    await chooseFor("Rita Okafor", "Edit");
+    await expect.element(roleField()).toHaveValue("viewer");
+    const groups = [...roleField().element().querySelectorAll("optgroup")].map((g) => [
       g.label,
       [...g.querySelectorAll("option")].map((o) => o.textContent),
     ]);
@@ -430,50 +421,40 @@ describe("Members", () => {
       ["Regular roles", ["Owner", "Admin", "Caretaker", "Viewer"]],
       ["Easier to use", ["Easy helper", "Easy viewer"]],
     ]);
-    // Phones don't show an option's title: "What can each role do?" explains them instead.
-    expect([...select.options].map((o) => o.title).filter(Boolean)).toEqual([]);
+    await userEvent.keyboard("{Escape}");
+    await expect.element(memberSheet()).not.toBeInTheDocument();
     await expectRoleGuide();
 
-    // Demoting themselves shows the server's reason and the menu goes back.
-    await userEvent.selectOptions(page.getByRole("combobox", { name: "Role for Alex Moreno" }), "viewer");
-    await expect.poll(() => alertOn("Alex Moreno")).not.toBe("");
-    await expect.element(page.getByRole("combobox", { name: "Role for Alex Moreno" })).toHaveValue("owner");
+    // Demoting themselves shows the server's reason in the sheet; the row still says Owner.
+    await changeRole("Alex Moreno", "viewer");
+    await expect.element(memberSheet().getByRole("alert")).toBeVisible();
+    await userEvent.click(memberSheet().getByRole("button", { name: "Cancel" }));
+    await expect.element(memberSheet()).not.toBeInTheDocument();
+    expect(listed()).toContain("Alex Moreno (you):Owner*");
 
-    // Changing another's role: it's sent, shows at once, and the synced change stays.
-    await userEvent.selectOptions(page.getByRole("combobox", { name: "Role for Sam Okafor" }), "admin");
-    await expect
-      .poll(() => calls.of("careGroup.changeRole"))
-      .toContainEqual({ groupId: TEST_GROUP.id, userId: SAM.id, role: "admin" });
-    await expect.element(page.getByRole("combobox", { name: "Role for Sam Okafor" })).toHaveValue("admin");
     const membership = SAM.with![0]!;
-    await device.sync(fx.member({ id: membership.id, userId: SAM.id, role: "admin" }));
-    await device.settle();
-    expect(listed()).toBe(
-      "Alex Moreno (you):Owner*:Leave,Sam Okafor:Admin*:Remove,Rita Okafor:Viewer*:Remove",
-    );
-
     // Removing a member: the confirm names them, Cancel sends nothing; Remove sends it, and the row goes when the sync does.
     const dialog = () => document.querySelector("dialog[open]");
-    await userEvent.click(page.getByRole("button", { name: "Remove Sam Okafor" }));
+    await chooseFor("Sam Okafor", "Remove");
     await expect.poll(() => dialog()?.querySelector("h2")?.textContent).toContain("Sam Okafor");
     await userEvent.click(page.getByRole("button", { name: "Cancel" }));
     await expect.poll(dialog).toBeNull();
     expect(calls.of("careGroup.removeMember")).toEqual([]);
-    await userEvent.click(page.getByRole("button", { name: "Remove Sam Okafor" }));
+    await chooseFor("Sam Okafor", "Remove");
     await userEvent.click(page.getByRole("button", { name: "Remove", exact: true }));
     await expect
       .poll(() => calls.of("careGroup.removeMember"))
       .toEqual([{ groupId: TEST_GROUP.id, userId: SAM.id }]);
     await device.unsync([membership]);
-    await expect.poll(listed).toBe("Alex Moreno (you):Owner*:Leave,Rita Okafor:Viewer*:Remove");
+    await expect.poll(listed).toBe("Alex Moreno (you):Owner*,Rita Okafor:Viewer*");
 
     // Leaving asks first, Cancel sends nothing, and a refusal keeps them here.
-    await userEvent.click(page.getByRole("button", { name: "Leave this care group" }));
+    await chooseFor("Alex Moreno", "Leave");
     await expect.poll(() => dialog()?.querySelector("h2")).not.toBeNull();
     await userEvent.click(page.getByRole("button", { name: "Cancel" }));
     await expect.poll(dialog).toBeNull();
     expect(calls.of("careGroup.removeMember")).toHaveLength(1);
-    await userEvent.click(page.getByRole("button", { name: "Leave this care group" }));
+    await chooseFor("Alex Moreno", "Leave");
     await expect.poll(dialog).not.toBeNull();
     await userEvent.click(page.getByRole("button", { name: "Leave", exact: true }));
     await expect
@@ -483,47 +464,21 @@ describe("Members", () => {
     expect(device.location()).toBe(MEMBERS);
   });
 
-  test("What can each role do? (B-677): admins get the link above the list, opening every role; closing returns focus", async () => {
+  test("What can each role do? (B-677): admins get the ? beside the heading, opening every role; closing returns focus", async () => {
     const device = await open({ url: MEMBERS, role: "admin" });
     await ready();
     await expectRoleGuide();
     await device.screen.unmount();
   });
 
-  test("What can each role do? isn't offered offline", async () => {
+  test("offline, an owner has no menu and no role guide", async () => {
     await open({ url: MEMBERS, role: "owner", online: false });
     await ready();
+    expect(document.querySelector("[data-member-menu]")).toBeNull();
     expect(document.querySelector("[data-role-help]")).toBeNull();
   });
 
-  const EASY_HELPER_DESCRIPTION = GROUP_ROLES.find((r) => r.name === "easy_helper")?.description ?? "";
-
-  test("a member with an easy role reads as Easy helper: a menu for the owner, plain text for a caretaker", async () => {
-    const helper = fx.person({
-      id: "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f1a04",
-      name: "June Park",
-      role: "easy_helper",
-    });
-    for (const [role, expected] of [
-      ["owner", "Easy helper*"],
-      ["caretaker", "Easy helper"],
-    ] as const) {
-      const device = await renderWithDevice({
-        route: ROUTES,
-        url: MEMBERS,
-        role,
-        fixtures: [SAM, RITA, helper],
-        api: ONLINE,
-      });
-      await expect.poll(() => document.querySelectorAll("main li[data-member]").length).toBe(4);
-      expect(listed().split(",").at(-1)).toMatch(new RegExp(`^June Park:${expected.replace("*", "\\*")}`));
-      // The description stays with the managers' menu: never on the member's row.
-      expect(row("June Park").textContent).not.toContain(EASY_HELPER_DESCRIPTION);
-      await device.screen.unmount();
-    }
-  });
-
-  test("a caretaker: everyone and their roles, no role menus or role guide, Leave on their own row only; made an admin on another device: role menus and Remove arrive without a reload, nothing on the owner's row, no Owner offered; a forged Owner gets the server's reason", async () => {
+  test("a caretaker: everyone and their roles, no role guide, a menu on their own row only; made an admin on another device: the menus arrive without a reload, only Edit on the owner's row, no Owner offered; a forged Owner gets the server's reason", async () => {
     const owner = fx.person({
       id: "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f1a04",
       name: "Olga Moreno",
@@ -537,33 +492,28 @@ describe("Members", () => {
       api: { ...ONLINE, "careGroup.changeRole": () => refusal("careGroupMemberService:ownerOnly") },
     });
     await ready();
-    expect(listed()).toBe("Olga Moreno:Owner,Alex Moreno (you):Caretaker:Leave,Rita Okafor:Viewer");
+    expect(listed()).toBe("Olga Moreno:Owner,Alex Moreno (you):Caretaker*,Rita Okafor:Viewer");
     // The role guide isn't offered to a caretaker.
     expect(document.querySelector("[data-role-help]")).toBeNull();
     const [mine] = await device.query<{ id: string }>("SELECT id FROM care_group_member WHERE user_id = ?", [
       TEST_USER.id,
     ]);
     await device.sync(fx.member({ id: mine!.id, userId: TEST_USER.id, role: "admin" }));
-    await expect
-      .poll(listed)
-      .toBe("Olga Moreno:Owner,Alex Moreno (you):Admin*:Leave,Rita Okafor:Viewer*:Remove");
-    const rita = row("Rita").querySelector("select")!;
-    expect([...rita.options].map((o) => o.value)).toEqual([
-      "admin",
-      "caretaker",
-      "viewer",
-      "easy_helper",
-      "easy_viewer",
-    ]);
+    await expect.poll(listed).toBe("Olga Moreno:Owner*,Alex Moreno (you):Admin*,Rita Okafor:Viewer*");
+    expect(await menuItems("Olga Moreno")).toEqual(["Edit"]);
+    await chooseFor("Rita Okafor", "Edit");
+    await expect.element(roleField()).toBeVisible();
+    expect(roleValues()).toEqual(["admin", "caretaker", "viewer", "easy_helper", "easy_viewer"]);
 
-    // A forged request (an Owner option added by hand) gets the owner-only message, and the menu goes back.
-    rita.append(Object.assign(document.createElement("option"), { value: "owner", textContent: "Owner" }));
-    await userEvent.selectOptions(rita, "owner");
-    await expect.poll(() => alertOn("Rita")).not.toBe("");
-    await expect.poll(() => rita.value).toBe("viewer");
+    // A forged request (an Owner option added by hand) gets the owner-only message.
+    const select = roleField().element();
+    select.append(Object.assign(document.createElement("option"), { value: "owner", textContent: "Owner" }));
+    await userEvent.selectOptions(select, "owner");
+    await userEvent.click(memberSheet().getByRole("button", { name: "Save", exact: true }));
+    await expect.element(memberSheet().getByRole("alert")).toBeVisible();
   });
 
-  test("a viewer: the only control is Leave; leaving asks, then lands on /app with no care group and no removed-member notice once the membership syncs away", async () => {
+  test("a viewer: the only control is their own menu; leaving asks, then lands on /app with no care group and no removed-member notice once the membership syncs away", async () => {
     let device: Awaited<ReturnType<typeof open>> | null = null;
     const calls = apiCalls();
     device = await open({
@@ -582,13 +532,13 @@ describe("Members", () => {
       }),
     });
     await ready();
-    expect(listed()).toBe("Sam Okafor:Caretaker,Alex Moreno (you):Viewer:Leave,Rita Okafor:Viewer");
+    expect(listed()).toBe("Sam Okafor:Caretaker,Alex Moreno (you):Viewer*,Rita Okafor:Viewer");
     const live = [...document.querySelectorAll("main input, main select, main button")].filter(
-      (el) => !el.closest("dialog:not([open])") && !el.closest("[data-edit-details]"),
+      (el) => !el.closest("dialog:not([open])"),
     );
-    expect(live.map((el) => el.textContent?.trim())).toEqual(["Leave"]);
+    expect(live.map((el) => el.getAttribute("aria-label"))).toEqual(["Actions for Alex Moreno"]);
 
-    await userEvent.click(page.getByRole("button", { name: "Leave this care group" }));
+    await chooseFor("Alex Moreno", "Leave");
     await userEvent.click(page.getByRole("button", { name: "Leave", exact: true }));
     await expect.poll(device.location).toBe("/app");
     await expect.element(page.getByRole("heading", { level: 1, name: "Your care groups" })).toBeVisible();

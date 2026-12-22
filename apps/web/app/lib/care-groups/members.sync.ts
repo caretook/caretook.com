@@ -148,6 +148,28 @@ export const waitForMemberDetails = async (
 };
 
 /**
+ * After changing a member's role online, wait (up to `ms`) for it to sync
+ * back, so the row shows it when the form closes. False on a timeout (it
+ * shows when it lands).
+ */
+export const waitForMemberRole = async (
+  db: SyncDb,
+  { groupId, userId, role }: { groupId: string; userId: string; role: string },
+  ms = 5_000,
+): Promise<boolean> => {
+  const query = {
+    sql: `SELECT 1 AS here FROM care_group_member WHERE group_id = ? AND user_id = ? AND role = ? LIMIT 1`,
+    params: [groupId, userId, role],
+  };
+  const end = Date.now() + ms;
+  for (;;) {
+    if ((await readRows<Computed<{ here: number }>>(db, query)).length > 0) return true;
+    if (Date.now() >= end) return false;
+    await new Promise((resolve) => setTimeout(resolve, POLL_MS));
+  }
+};
+
+/**
  * After saving the emergency list online, wait (up to `ms`) for it to sync
  * back, so the profile shows it when the sheet closes. False on a timeout
  * (it shows when it lands).
