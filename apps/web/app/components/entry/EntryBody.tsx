@@ -290,7 +290,7 @@ function ClampedText({ text, ranges }: { text: string; ranges?: HighlightRange[]
       {(overflows || expanded) && (
         <button
           type="button"
-          className="link link-hover text-muted relative z-10 text-sm"
+          className="link link-hover text-muted relative z-10 me-2 text-sm"
           aria-expanded={expanded}
           onClick={() => setExpanded((e) => !e)}
         >

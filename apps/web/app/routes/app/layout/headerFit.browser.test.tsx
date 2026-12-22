@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
-import { APP_HEADER } from "~/lib/app-shell/appHeader";
+import { APP_HEADER_HEIGHT } from "~/lib/app-shell/appHeader";
 import { renderWithDevice } from "../../../../test/device";
 import { fx, TEST_GROUP, TEST_USER } from "../../../../test/fixtures";
 import { PROBE } from "../../../../test/probe";
@@ -151,8 +151,7 @@ describe("what leads the header", () => {
 });
 
 // B-1143: search, the group menu and the account menu each take a tap at
-// least 44×44px (a hit area around the 32px look), at the header's full height
-// and compact, without the areas overlapping or the header growing or wrapping.
+// least 44×44px (a hit area around the 32px look), without the areas overlapping or the header growing or wrapping.
 
 const TAP = 44;
 
@@ -180,7 +179,7 @@ afterEach(() => {
 
 describe("the header's tap targets", () => {
   for (const width of [320, 640])
-    test(`at ${width}, full height then compact: search and both menus take a 44px tap, apart`, async () => {
+    test(`at ${width}, at the top and scrolled: search and both menus take a 44px tap, apart`, async () => {
       await renderWithDevice({
         route: PROBE,
         url: `/app/groups/${TEST_GROUP.id}/timeline`,
@@ -189,9 +188,9 @@ describe("the header's tap targets", () => {
         fixtures: [fx.note({ text: "Slept well" })],
       });
       await expect.element(userButton()).toBeVisible();
-      for (const compact of [false, true]) {
-        const expected = compact ? APP_HEADER.compact : APP_HEADER.full;
-        if (compact) {
+      for (const scrolled of [false, true]) {
+        const expected = APP_HEADER_HEIGHT;
+        if (scrolled) {
           document.body.style.minHeight = "4000px";
           window.scrollTo(0, 600);
           await expect.poll(() => window.scrollY).toBe(600);
