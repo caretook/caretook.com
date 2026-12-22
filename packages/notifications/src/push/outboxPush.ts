@@ -20,7 +20,8 @@ import { sendPushTo } from "./send";
 // A push in the outbox: one row per message to a member, delivered to each of
 // their devices with reminders on, by the same claim, retries and expiry as
 // an email. Its `subject` is the title, `text` the body, `push` where a tap
-// opens. Only reminders are pushed, and their words never name what is due.
+// opens. Only reminders and dose pings are pushed, and their words never name
+// what is due.
 
 /** The skip reason of a push whose member has no device to get it any more. */
 export const NO_PUSH_DEVICES = "noPushDevices";
@@ -28,7 +29,7 @@ export const NO_PUSH_DEVICES = "noPushDevices";
 export type PushNotice = {
   /** The member it goes to. */
   userId: string;
-  /** Its kind, for the outbox's `name` ("appointmentReminder"). */
+  /** Its kind, for the outbox's `name` ("appointmentReminder", "doseDue"). */
   name: string;
   title: string;
   body: string;

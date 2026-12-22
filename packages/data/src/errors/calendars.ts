@@ -47,6 +47,9 @@ export const CALENDARS_ERRORS = {
   "calendarReminderService:query": {
     message: "Failed to read what reminders are due",
   },
+  "dosePush:groupsFailed": {
+    message: "Some groups' dose reminders couldn't be sent",
+  },
   "calendarReminderService:noKey": {
     message: "Reminder emails need INVITE_LINK_KEY for their unsubscribe links",
   },

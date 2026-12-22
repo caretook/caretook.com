@@ -212,7 +212,7 @@ import * as dueDosesService from "./dueDosesService";
 export { dueDosesService };
 import * as calendarReminderService from "./calendarReminderService";
 export { calendarReminderService };
-export type { ReminderGroupInputs } from "./calendarReminderService";
+export type { DosePushGroup, ReminderGroupInputs } from "./calendarReminderService";
 // Google Calendar: no model (system-only tables).
 import * as googleConnectionService from "./googleConnectionService";
 export { googleConnectionService };

@@ -690,10 +690,11 @@ describe("reminder pushes", { timeout: 30_000 }, () => {
     expect((await pushSweep(plus(HOUR_BEFORE, 1), push)).pushed).toBe(0);
   });
 
-  it("pushes no todo yet", async () => {
-    const { ana, group, remindersOn } = await setup();
+  it("pushes a todo's reminder to its assignee's phone beside the email, never its title", async () => {
+    const { ana, ben, group, remindersOn } = await setup();
     await remindersOn(ana, { reminderLeads: [60] });
-    ok(
+    await remindersOn(ben, { reminderLeads: [60] });
+    const todo = ok(
       await todoService.create(ana.ctx, {
         groupId: group.id,
         title: "Pick up the prescription",
@@ -701,13 +702,21 @@ describe("reminder pushes", { timeout: 30_000 }, () => {
         dueOn: DAY,
         dueTime: "09:00",
       }),
-    );
+    )!;
     await phoneOf(ana);
+    await phoneOf(ben);
     const { apns, push } = services();
-    const { sent, pushed } = await pushSweep(HOUR_BEFORE, push);
+    const { ids, sent, pushed } = await pushSweep(HOUR_BEFORE, push);
     expect(to(sent, ana.user.email).map((m) => m.name)).toEqual(["todoDue"]);
-    expect(pushed).toBe(0);
-    expect(apns).not.toHaveBeenCalled();
+    expect(pushed).toBe(1);
+    expect(apns).toHaveBeenCalledOnce();
+    const request = apns.mock.calls[0]![0].body;
+    const body = JSON.parse(request) as { aps: { alert: { body: string } }; path: string };
+    expect(body.aps.alert.body).toMatch(/^Todo due .*9:00 AM$/);
+    expect(body.path).toContain(`/app/groups/${group.id}/todos/${todo.id}`);
+    expect(request).not.toContain("prescription");
+    expect((await pushRows(ids)).map((r) => [r.recipientUserId, r.name])).toEqual([[ana.user.id, "todoDue"]]);
+    expect((await pushSweep(plus(HOUR_BEFORE, 1), push)).pushed).toBe(0);
   });
 
   it("deletes a device Apple says is gone, and skips the push when none is left", async () => {

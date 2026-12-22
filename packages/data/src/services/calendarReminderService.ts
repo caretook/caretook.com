@@ -2,7 +2,7 @@ import type { Language } from "../db/schema/app-shell/language";
 import type { ReminderLead } from "../db/schema";
 import type { Tx } from "../db";
 
-import { and, eq, gte, inArray, isNull, lt, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { dbMayFail, txOrDb } from "../db";
 import {
   careGroupMemberSchema,
@@ -23,6 +23,8 @@ import { isError } from "../errors";
 import { appSettingModel } from "../models";
 import type { CalendarEntryInput, CalendarTodoInput } from "../domain/calendars/calendarItems";
 import type { ReminderOverrideRule } from "../domain/calendars/reminderPlan";
+import type { DosePushKind } from "../domain/medications/dosePush";
+import type { AppError } from "../errors";
 
 // What the reminder sweep reads, as the system: for
 // every group where a current member has reminders on, its recipient, those
@@ -35,6 +37,9 @@ import type { ReminderOverrideRule } from "../domain/calendars/reminderPlan";
 // `calendars.lastReminderRunAt` is an app setting row the sweep keeps (not
 // in the staff registry, APP_SETTINGS): locked for the sweep's transaction,
 // so two runs at once queue up.
+//
+// `dosePushInputs` is the dose pings' (`sweepDosePush`): who wants which, by
+// group. It keeps no last run: each run asks what is due now.
 
 export const LAST_RUN_KEY = "calendars.lastReminderRunAt";
 
@@ -221,4 +226,49 @@ export const reminderInputs = async ({ from, to, tx }: { from: Date; to: Date; t
       .filter((o) => o.groupId === g.groupId)
       .map((o) => ({ userId: o.userId, entryId: o.entryId, mode: o.mode, leads: o.leads })),
   }));
+};
+
+/** A member who gets dose pings in a group, and which kinds. */
+export type DosePushMember = { userId: string; language: Language } & Record<DosePushKind, boolean>;
+export type DosePushGroup = { groupId: string; timeZone: string; members: DosePushMember[] };
+
+/**
+ * Every group where a current member, not disabled, has a dose switch on: its
+ * recipient's zone and those members. Reminder emails needn't be on.
+ */
+export const dosePushInputs = async (): Promise<DosePushGroup[] | AppError> => {
+  const setting = memberCalendarSettingSchema;
+  const rows = await query(() =>
+    txOrDb()
+      .select({
+        groupId: setting.groupId,
+        timeZone: careRecipientSchema.timeZone,
+        userId: setting.userId,
+        preferences: userSchema.preferences,
+        due: setting.doseDueOn,
+        unmarked: setting.doseUnmarkedOn,
+      })
+      .from(setting)
+      .innerJoin(
+        careGroupMemberSchema,
+        and(
+          eq(careGroupMemberSchema.groupId, setting.groupId),
+          eq(careGroupMemberSchema.userId, setting.userId),
+        ),
+      )
+      .innerJoin(userSchema, eq(userSchema.id, setting.userId))
+      .innerJoin(careRecipientSchema, eq(careRecipientSchema.groupId, setting.groupId))
+      .where(
+        and(or(eq(setting.doseDueOn, true), eq(setting.doseUnmarkedOn, true)), isNull(userSchema.disabledAt)),
+      )
+      .orderBy(setting.groupId, setting.userId),
+  );
+  if (isError(rows)) return rows;
+  const groups = new Map<string, DosePushGroup>();
+  for (const { groupId, timeZone, preferences, ...member } of rows) {
+    const group = groups.get(groupId) ?? { groupId, timeZone, members: [] };
+    group.members.push({ ...member, language: savedOrDefault(preferences) });
+    groups.set(groupId, group);
+  }
+  return [...groups.values()];
 };

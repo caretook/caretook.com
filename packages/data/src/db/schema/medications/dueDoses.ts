@@ -78,6 +78,11 @@ export type DoseSlot = {
    * order. Empty unless `dose` was given too.
    */
   extra: DueDose[];
+  /**
+   * True on an unanswered interval slot whose rule a schedule change has
+   * ended: `missed`, but nobody is waiting for it. Left out otherwise.
+   */
+  ended?: boolean;
 };
 
 export type AsNeededToday = {
@@ -602,6 +607,7 @@ const ownIntervalSlots = (medication: DueMedication, input: IntervalInput): Dose
         state: ended && isOpenState(instance.state) ? "missed" : instance.state,
         dose: instance.dose,
         extra: [],
+        ...(ended && !instance.dose && { ended: true }),
       }));
     addExtras(slots, rule, recent.filter(inSpan(span)));
     return slots;
@@ -700,6 +706,7 @@ const sharedRoundSlots = (medications: readonly DueMedication[], input: Interval
           state,
           dose,
           extra: [],
+          ...(ended && !dose && { ended: true }),
         });
       }
       addExtras(
