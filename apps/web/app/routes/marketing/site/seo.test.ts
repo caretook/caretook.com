@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import { isNoindex, robotsMeta, ROBOTS_NOINDEX } from "../../../lib/marketing/noindex";
-import { MARKETING_PAGES, pageLanguages, pagePath, PRERENDER_PATHS } from "./pages";
+import { MARKETING_PAGES, pageLanguages, pagePath } from "./pages";
+import { PRERENDER_PATHS } from "./prerender";
 import { isDisallowed, prerenderPaths, robotsTxt, ROBOTS_DISALLOW, sitemapPaths, sitemapXml } from "./seo";
 
 /** The pages written in Spanish, by `pages.ts`'s own list: what every list of Spanish addresses must equal. */
