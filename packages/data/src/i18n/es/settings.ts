@@ -129,6 +129,7 @@ export default {
     assistants: {
       title: "Asistentes conectados",
       none: "No conectaste ningún asistente de IA a un grupo de cuidado.",
+      connect: "Cómo conectar un asistente a {{group}}",
       unnamedGroup: "un grupo de cuidado",
       connected: "Fecha de conexión: {{when}}",
       lastUsed: "Último uso: {{when}}",

@@ -110,7 +110,7 @@ export const connections = defineNamespace("connections", {
       explainedGoogleSoon:
         'Emails, your calendar feed and Google Calendar (coming soon) say only "Event for {{recipient}}", the time and a link back to Caretook.',
       unknown: "Needs a connection to show your choice.",
-      toggle: "Include titles, places and providers",
+      toggle: "Include details",
       forbidden: "Your group's owners keep details private.",
       stale: "The wording has changed since you agreed on {{date}}. Turn this on to agree again.",
       agreed: "You agreed on {{date}}.",
@@ -186,7 +186,7 @@ export const connections = defineNamespace("connections", {
         "It stops reaching this care group at once. They can connect it again while assistants are on.",
     },
   },
-  // The connect guide, shared by Group settings → Assistants and Settings → Devices.
+  // The connect guide on Group settings → Assistants.
   guide: {
     title: "Connect your assistant",
     intro:
@@ -199,17 +199,8 @@ export const connections = defineNamespace("connections", {
       owner: "Assistants are off for this care group. Turn them on above, then connect yours.",
       member:
         "Assistants are off for this care group, so a connection won't work yet. Only an owner can turn them on.",
-      account:
-        "None of your care groups allows assistants yet, so a connection won't work. An owner turns them on in Group settings → Assistants.",
     },
-    viewer: {
-      group: "You're a viewer here, so your assistant can read this care group but can't add anything to it.",
-      // Every group that allows assistants has the member as a viewer.
-      account:
-        "You're a viewer in the care groups that allow assistants, so your assistant can read but can't add anything.",
-      // Some of those groups have the member as a viewer.
-      some: "Where you're a viewer, your assistant can read but can't add anything.",
-    },
+    viewer: "You're a viewer here, so your assistant can read this care group but can't add anything to it.",
     claude: {
       help: "Claude's help on custom connectors",
       steps: {

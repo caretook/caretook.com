@@ -25,6 +25,7 @@ import { appUrls } from "~/lib/app-shell/appUrls";
 import { openHelp } from "~/lib/app-shell/helpLink";
 import { useMyAvatar } from "~/lib/app-shell/myAvatar";
 import { readTheme, setTheme } from "~/lib/app-shell/theme";
+import { useGroupLooks } from "~/lib/care-groups/useGroupLooks";
 import { useText } from "~/lib/i18n/useText";
 import { openExternal } from "~/lib/native/platform";
 
@@ -38,28 +39,34 @@ const isTheme = (id: string): id is Theme => THEME_ITEMS.some((t) => t.id === id
 
 /**
  * The header's `user` region: the signed-in user's avatar, opening their
- * account menu. The header (name, email) isn't an item, so it's never focused.
+ * account menu. In a group (`groupId`) it's the avatar that group sees, its
+ * color for you included, else your own choice. The header (name, email) isn't an item, so it's never focused.
  * Help (the help site, outside the app) then "Report a problem"
  * (`useReportProblem`), for everyone, come after Settings (after Admin, for staff).
  * In easy mode (`easy`) it's reduced to Settings, Help, "Report a problem", "Your care groups"
  * (with `severalGroups`: easy mode has no group menu), "Full app" (unless
  * locked) and Sign out. Sign out asks first when changes haven't reached
  * the server (`useSignOut`). Memoized: a frame render with the same `user`,
- * `easy` and `severalGroups` doesn't render it again.
+ * `groupId`, `easy` and `severalGroups` doesn't render it again.
  */
 export const UserMenu = memo(function UserMenu({
   user,
+  groupId,
   easy,
   severalGroups,
 }: {
   user: SessionUser;
+  /** The frame's group (on the settings pages, the remembered one). */
+  groupId?: string;
   easy?: EasyModeState | null;
   severalGroups?: boolean;
 }) {
   const t = useText(frame);
   const signOutFlow = useSignOut(user.id);
   const problem = useReportProblem(user.id);
-  const look = useMyAvatar(user.id);
+  // Asked in a group too: it sends a choice still waiting.
+  const mine = useMyAvatar(user.id);
+  const look = useGroupLooks(groupId, user.id).get(user.id) ?? mine;
   const who = user.name || user.email;
   const admin = adminLink(user.role, import.meta.env.VITE_API_ORIGIN);
   // Only read when the menu renders on the client (the popover is closed during SSR).

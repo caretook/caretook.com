@@ -8,6 +8,7 @@ import { apiCalls, refusal } from "../../../../../../test/api";
 import { renderWithDevice } from "../../../../../../test/device";
 import { fx, TEST_GROUP, TEST_USER } from "../../../../../../test/fixtures";
 import * as settingsLayout from "../layout/route";
+import { chooseFor, memberSheet, menuOf, roleField, saveMember } from "./memberMenu";
 import * as members from "./route";
 
 // The Members page's roles, details, removing and leaving when the cookie is
@@ -56,8 +57,7 @@ const ANSWERS: Api = {
 };
 const READS = ["careGroup.recipient", "careGroup.memberStatuses", "me.contactNotices"];
 
-const role = () => page.getByRole("combobox", { name: "Role for Dev Caretaker" });
-const relationship = () => page.getByRole("textbox", { name: /^How you're related to/ });
+const relationship = () => memberSheet().getByRole("textbox", { name: /^How you're related to/ });
 const confirm = (name: string) =>
   userEvent.click(page.getByRole("dialog").getByRole("button", { name, exact: true }));
 
@@ -73,41 +73,41 @@ type Change = {
 const LEAVE: Change = {
   what: "leaving",
   call: "careGroup.removeMember",
-  prepare: () => userEvent.click(page.getByRole("button", { name: "Leave this care group" })),
+  prepare: () => chooseFor(TEST_USER.name, "Leave"),
   send: () => confirm("Leave"),
 };
 const CHANGES: Change[] = [
   {
     what: "a role",
     call: "careGroup.changeRole",
-    send: () => userEvent.selectOptions(role(), "viewer"),
-    // Not a thing typed: it shows what's saved.
-    kept: () => expect.element(role()).toHaveValue("caretaker"),
+    prepare: async () => {
+      await chooseFor("Dev Caretaker", "Edit");
+      await userEvent.selectOptions(roleField(), "viewer");
+    },
+    send: saveMember,
+    kept: () => expect.element(roleField()).toHaveValue("viewer"),
   },
   {
     what: "your details",
     learned: true,
     call: "careGroup.updateMemberDetails",
     prepare: async () => {
-      await userEvent.click(page.getByRole("button", { name: "Edit your details in this group" }));
+      await chooseFor(TEST_USER.name, "Edit");
       await userEvent.fill(relationship(), TYPED);
     },
-    send: () =>
-      userEvent.click(
-        page.getByCss("[data-member-details]").getByRole("button", { name: "Save", exact: true }),
-      ),
+    send: saveMember,
     kept: () => expect.element(relationship()).toHaveValue(TYPED),
   },
   {
     what: "removing a member",
     call: "careGroup.removeMember",
-    prepare: () => userEvent.click(page.getByRole("button", { name: "Remove Dev Caretaker" })),
+    prepare: () => chooseFor("Dev Caretaker", "Remove"),
     send: () => confirm("Remove"),
   },
   {
     ...LEAVE,
     what: "removing the next person themselves",
-    prepare: () => userEvent.click(page.getByRole("button", { name: `Remove ${OTHER_USER.name}` })),
+    prepare: () => chooseFor(OTHER_USER.name, "Remove"),
     send: () => confirm("Remove"),
   },
   LEAVE,
@@ -126,7 +126,7 @@ const open = async (api: Api = {}) => {
     fixtures: FIXTURES,
     width: 1024,
   });
-  await expect.element(role()).toBeVisible();
+  await expect.element(menuOf("Dev Caretaker")).toBeVisible();
   const memberships = () =>
     device.query<{ id: string }>("SELECT id, user_id, role, relationship FROM care_group_member ORDER BY id");
   return { device, calls, learn, memberships };
@@ -200,7 +200,7 @@ describe("a load", () => {
 
   test("once it learns of them, what was typed before isn't in their page", async () => {
     const { learn } = await open();
-    await userEvent.click(page.getByRole("button", { name: "Edit your details in this group" }));
+    await chooseFor(TEST_USER.name, "Edit");
     await userEvent.fill(relationship(), TYPED);
     learn();
     // The open sheet covers the nav, so its link is pressed from script.
@@ -243,7 +243,7 @@ describe("after the server's yes, whoever's copy is open", () => {
 
   test("removing the next person isn't leaving: the page stays", async () => {
     const { device, calls } = await open();
-    await userEvent.click(page.getByRole("button", { name: `Remove ${OTHER_USER.name}` }));
+    await chooseFor(OTHER_USER.name, "Remove");
     Object.assign(device.db, { userId: OTHER_USER.id });
     await confirm("Remove");
     await expect.poll(() => calls.of("careGroup.removeMember")).toHaveLength(1);

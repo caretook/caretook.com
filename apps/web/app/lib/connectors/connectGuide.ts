@@ -62,51 +62,40 @@ export const connectClients = (words: Words = activeWords()): readonly ConnectCl
   ];
 };
 
-/** Where the guide is: one group's Assistants page, or Settings → Devices (every group). */
-export type GuidePlace = "group" | "account";
-
-/** One of the member's groups, as far as the guide cares: their role and the group's switch. */
+/** The group the guide is for: the member's role there and the group's switch. */
 export type GuideGroup = { role: string | null; enabled: boolean };
 
 export type GuideView =
-  /** Every one of the member's groups gives them an easy role: no guide at all (they can't connect). */
+  /** The group gives them an easy role: no guide at all (they can't connect). */
   | { show: "none" }
-  /** No group allows assistants: the off note instead of the address and steps. */
+  /** The group doesn't allow assistants: the off note instead of the address and steps. */
   | { show: "off"; note: string }
   /** The address and steps, with the viewer note when it applies. */
   | { show: "steps"; viewerNote: string | null };
 
-/**
- * What the guide shows. On a group's page, `groups` is that one group and
- * `canToggle` says whether the member is an owner (they get the switch
- * above). On Devices, `groups` is every group the member is in.
- */
+/** What the guide shows. `canToggle`: the member is an owner (they get the switch above). */
 export const guideView = (
-  place: GuidePlace,
-  groups: readonly GuideGroup[],
+  { role, enabled }: GuideGroup,
   canToggle = false,
   words: Words = activeWords(),
 ): GuideView => {
   const t = words.of(connections);
-  // The easy roles never connect an assistant: their groups don't count.
-  const connectable = groups.filter((g) => !isEasyRole(g.role));
-  if (groups.length && !connectable.length) return { show: "none" };
-  const on = connectable.filter((g) => g.enabled && g.role);
-  if (on.length === 0)
-    return {
-      show: "off",
-      note: t(place === "account" ? "guide.off.account" : canToggle ? "guide.off.owner" : "guide.off.member"),
-    };
-  const viewers = on.filter((g) => !isWriterRole(g.role)).length;
-  const viewerNote =
-    viewers === 0
-      ? null
-      : place === "group"
-        ? t("guide.viewer.group")
-        : viewers === on.length
-          ? t("guide.viewer.account")
-          : t("guide.viewer.some");
-  return { show: "steps", viewerNote };
+  if (isEasyRole(role)) return { show: "none" };
+  if (!enabled || !role) return { show: "off", note: t(canToggle ? "guide.off.owner" : "guide.off.member") };
+  return { show: "steps", viewerNote: isWriterRole(role) ? null : t("guide.viewer") };
+};
+
+/**
+ * The group whose Assistants page Settings → Devices points to: the one last
+ * opened on this device (`remembered`), else the first of `groups`. Never one
+ * where the member has an easy role, which can't connect.
+ */
+export const assistantsGroupFor = <G extends { id: string; role: string | null }>(
+  groups: readonly G[],
+  remembered: string | null,
+): G | undefined => {
+  const connectable = groups.filter((g) => g.role && !isEasyRole(g.role));
+  return connectable.find((g) => g.id === remembered) ?? connectable[0];
 };
 
 // Asking the owners to turn assistants on (B-194): beside the

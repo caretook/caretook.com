@@ -5,7 +5,8 @@ import { members } from "@caretook/data/i18n";
 import { UserRoundPlus } from "lucide-react";
 import { useState } from "react";
 import { useFetcher } from "react-router";
-import { Button, Card, ConfirmDialog, EmptyState, List, ListRow, Message } from "~/components/ui";
+import { SettingsList } from "~/components/settings";
+import { Button, ConfirmDialog, EmptyState, List, ListRow, Message } from "~/components/ui";
 import { useFormat } from "~/lib/i18n/useFormat";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
@@ -35,7 +36,7 @@ export function JoinRequests({ userId, requests }: { userId: string; requests: J
   if (!requests.length && !declineResult) return null;
 
   return (
-    <Card title={t("requests.title")} data-join-requests="">
+    <SettingsList title={t("requests.title")} data-join-requests="">
       {requests.length ? (
         <List>
           {requests.map((request) => (
@@ -63,7 +64,7 @@ export function JoinRequests({ userId, requests }: { userId: string; requests: J
         onConfirm={confirmDecline}
         onClose={() => setDeclining(null)}
       />
-    </Card>
+    </SettingsList>
   );
 }
 

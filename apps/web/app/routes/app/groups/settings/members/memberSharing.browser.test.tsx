@@ -7,6 +7,7 @@ import { page, userEvent } from "vitest/browser";
 import * as contactSettings from "../../../settings/contact/route";
 import * as settingsLayout from "../../../settings/layout/route";
 import * as groupSettingsLayout from "../layout/route";
+import { chooseFor, memberSheet as sheet, saveMember as save } from "./memberMenu";
 import * as members from "./route";
 import { apiCalls, refusal } from "../../../../../../test/api";
 import { renderWithDevice } from "../../../../../../test/device";
@@ -65,10 +66,8 @@ const open = (
 const rowOf = (userId: string) => document.querySelector<HTMLElement>(`main li[data-member="${userId}"]`);
 const text = (userId: string) => rowOf(userId)?.textContent ?? "";
 const ready = () => expect.poll(() => document.querySelectorAll("main li[data-member]").length).toBe(2);
-const editOf = (userId: string) => rowOf(userId)?.querySelector<HTMLElement>("[data-edit-details]") ?? null;
-const sheet = () => page.getByRole("dialog");
+const menuIn = (userId: string) => rowOf(userId)?.querySelector("[data-member-menu]") ?? null;
 const relationship = () => sheet().getByRole("textbox", { name: /^How / });
-const save = () => userEvent.click(sheet().getByRole("button", { name: "Save", exact: true }));
 /** The co-member shares their phone, and says how they're related. */
 const sharedPhone = [
   ctMember({ relationship: RELATIONSHIP }),
@@ -110,7 +109,7 @@ describe("editing a member's details for the group", () => {
     );
     push.sync = (...rows) => device.sync(rows);
     await ready();
-    await userEvent.click(page.getByRole("button", { name: "Edit Dev Caretaker's details" }));
+    await chooseFor("Dev Caretaker", "Edit");
     await expect.element(relationship()).toHaveValue(RELATIONSHIP);
     const number = sheet().getByRole("textbox", { name: "Phone 1 number" });
     await expect.element(number).toHaveValue(PHONE);
@@ -132,9 +131,9 @@ describe("editing a member's details for the group", () => {
       }),
     );
     await ready();
-    await expect.poll(() => editOf(TEST_USER.id)).not.toBeNull();
-    expect(editOf(CT.id)).toBeNull();
-    await userEvent.click(page.getByRole("button", { name: "Edit your details in this group" }));
+    await expect.poll(() => menuIn(TEST_USER.id)).not.toBeNull();
+    expect(menuIn(CT.id)).toBeNull();
+    await chooseFor(TEST_USER.name, "Edit");
     await userEvent.fill(relationship(), "Daughter");
     await save();
     // A refusal says so in the sheet, with what was typed kept.
@@ -155,7 +154,7 @@ describe("editing a member's details for the group", () => {
       },
     });
     await ready();
-    await userEvent.click(page.getByRole("button", { name: "Edit your details in this group" }));
+    await chooseFor(TEST_USER.name, "Edit");
     const number = sheet().getByRole("textbox", { name: "Phone 1 number" });
     await userEvent.fill(number, "call me");
     await save();
@@ -257,7 +256,7 @@ describe("what the group sees of a co-member", () => {
     await ready();
     expect(text(CT.id)).toContain(PHONE);
     expect(text(CT.id)).toContain(RELATIONSHIP);
-    expect(document.querySelector("[data-edit-details]")).toBeNull();
+    expect(document.querySelector("[data-member-menu]")).toBeNull();
     expect(document.querySelector("[data-needs-connection]")).not.toBeNull();
   });
 

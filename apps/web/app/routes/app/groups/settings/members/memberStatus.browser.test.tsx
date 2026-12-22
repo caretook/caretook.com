@@ -1,17 +1,21 @@
 import type { DeviceRoute } from "../../../../../../test/device";
 
+import { members as memberWords } from "@caretook/data/i18n";
 import { describe, expect, test } from "vitest";
 import * as groupSettingsLayout from "../layout/route";
 import { memberStatusLine } from "./memberStatus";
+import { chooseFor, memberSheet } from "./memberMenu";
 import * as members from "./route";
 import { apiCalls } from "../../../../../../test/api";
 import { renderWithDevice } from "../../../../../../test/device";
+import { getByCss } from "../../../../../../test/locators";
 import { fx, TEST_GROUP, TEST_USER } from "../../../../../../test/fixtures";
 import { found } from "../../../../../../test/found";
 
-// Members' email confirmation on their cards (B-679): owners and admins see
-// it online, from careGroup.memberStatuses; other members and an offline
-// device see none.
+// Members' account status, from careGroup.memberStatuses: owners and admins,
+// online, see "Email not confirmed" on the row it's true of, and in a member's
+// sheet who invited them, when they joined and when they last signed in. Other
+// members and an offline device see none of it.
 
 const BASE = "/app/groups/:groupId/settings";
 const ROUTES: DeviceRoute[] = [
@@ -27,11 +31,6 @@ const STATUSES = [
   { userId: NEW.id, emailVerified: false, lastSignInAt: null },
   { userId: SEEN.id, emailVerified: true, lastSignInAt: "2027-06-01T16:00:00.000Z" },
 ];
-
-const lineFor = (userId: string) => {
-  const { emailVerified, lastSignInAt } = STATUSES.find((s) => s.userId === userId) ?? STATUSES[0]!;
-  return memberStatusLine({ emailVerified, lastSignInAt });
-};
 
 const ONLINE = {
   "careGroup.recipient": () => ({ id: "r", name: "June Moreno", preferredName: "Grandma June" }),
@@ -53,15 +52,26 @@ const ready = () => expect.poll(() => document.querySelectorAll("main li[data-me
 const statusOf = async (userId: string) =>
   (await card(userId)).querySelector("[data-member-status]")?.textContent ?? null;
 
-describe("members' email confirmation", () => {
-  test.each(["owner", "admin"] as const)("an %s sees it on each card, online", async (role) => {
-    await open(role, ONLINE);
-    await ready();
-    // Each card says what memberStatusLine makes of the server's status (its wording: memberStatus.test.ts).
-    await expect.poll(() => statusOf(NEW.id)).toBe(lineFor(NEW.id));
-    expect(await statusOf(SEEN.id)).toBe(lineFor(SEEN.id));
-    expect(await statusOf(TEST_USER.id)).toBe(lineFor(TEST_USER.id));
-  });
+const inSheet = (hook: string) => getByCss(`[role=dialog] [data-member-${hook}]`);
+
+describe("members' account status", () => {
+  test.each(["owner", "admin"] as const)(
+    "an %s, online: the row says only an email that isn't confirmed; the sheet, their joining and last sign-in",
+    async (role) => {
+      await open(role, ONLINE);
+      await ready();
+      await expect.poll(() => statusOf(NEW.id)).toBe(memberWords.text.status.unconfirmed);
+      expect(await statusOf(SEEN.id)).toBeNull();
+      expect(await statusOf(TEST_USER.id)).toBeNull();
+      await chooseFor("Lee Ashby", "Edit");
+      await expect.element(inSheet("history")).toBeVisible();
+      await expect
+        .element(inSheet("signed-in"))
+        .toHaveTextContent(
+          memberStatusLine({ emailVerified: true, lastSignInAt: STATUSES[2]!.lastSignInAt })!,
+        );
+    },
+  );
 
   test.each(["caretaker", "viewer"] as const)("a %s sees none, and the page never asks", async (role) => {
     const calls = apiCalls();
@@ -70,6 +80,9 @@ describe("members' email confirmation", () => {
     await expect.poll(() => calls.of("me.contactNotices").length).toBe(1);
     for (const id of [TEST_USER.id, NEW.id, SEEN.id]) expect(await statusOf(id)).toBeNull();
     expect(calls.of("careGroup.memberStatuses")).toEqual([]);
+    await chooseFor(TEST_USER.name, "Edit");
+    await expect.element(memberSheet()).toBeVisible();
+    expect(document.querySelector("[data-member-history], [data-member-signed-in]")).toBeNull();
   });
 
   test("offline, an owner sees none", async () => {

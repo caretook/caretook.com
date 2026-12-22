@@ -32,7 +32,8 @@ function DefaultSwatch(props: {
 
 /**
  * Choose your avatar: a color and an icon from the fixed set, each with a
- * Default, and a live preview. One choice across all your care groups; made
+ * Default, and a live preview. With no color, a line says where yours comes from
+ * (`memberLooks`). One choice across all your care groups; made
  * offline or with the session gone, it's kept on this device and sent later.
  */
 export function AvatarCard({ userId, name, email }: { userId: string; name: string | null; email: string }) {
@@ -90,6 +91,11 @@ export function AvatarCard({ userId, name, email }: { userId: string; name: stri
             />
           ))}
         </SwatchGroup>
+        {shown.color === null && (
+          <p className="text-muted text-sm" data-avatar-group-color="">
+            {ta("avatar.groupColor")}
+          </p>
+        )}
         <SwatchGroup label={ta("avatar.icon")}>
           <DefaultSwatch
             name="avatar-icon"

@@ -2,7 +2,7 @@ import type { Route } from "./+types/route";
 import type { TagRow, TagUseRow } from "~/lib/tags/tags.sync";
 
 import { tags as tagText } from "@caretook/data/i18n";
-import { SettingsCard, SettingsPage } from "~/components/settings";
+import { SettingsList, SettingsPage } from "~/components/settings";
 import { HelpPageLink } from "~/components/shell";
 import { useGroupTags, useGroupTagUses } from "~/components/tags";
 import { EmptyState, List } from "~/components/ui";
@@ -18,7 +18,7 @@ import { TagSettingsRow } from "./TagSettingsRow";
 // `…/settings/tags`. Shared by web + native. The group's
 // one tag list, A to Z, from the device's copy (live, so it follows another
 // device's change), each with how many live records carry it (one counts
-// query for the list). Rename, Color, Merge and Delete are local writes like the
+// query for the list). Its name and color, Merge and Delete are local writes like the
 // picker's, so they work offline; who sees each is the tag rules'
 // (`canRenameTag`; `canDeleteTag` for Merge and Delete), and the writes check again.
 
@@ -46,8 +46,7 @@ export default function GroupTags({ loaderData }: Route.ComponentProps) {
 
   return (
     <SettingsPage tabbed title={t("settings.title")}>
-      <SettingsCard id="tags">
-        <p className="text-muted text-sm">{t("settings.description")}</p>
+      <SettingsList id="tags" help={t("settings.description")}>
         {tags.length ? (
           <List label={t("settings.list")} data-tag-list="">
             {tags.map((tag) => (
@@ -65,7 +64,7 @@ export default function GroupTags({ loaderData }: Route.ComponentProps) {
           <EmptyState data-tags-empty="">{t("settings.empty")}</EmptyState>
         )}
         <HelpPageLink page="tags" />
-      </SettingsCard>
+      </SettingsList>
     </SettingsPage>
   );
 }

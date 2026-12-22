@@ -646,11 +646,17 @@ test("5. a new person is invited, signs up, consents and joins", { tag: "@smoke"
   });
 
   await test.step("Members shows who invited them and when they joined (live), and the invite leaves Pending", async () => {
-    const history = owner.locator(`li[data-member="${newbieId}"] [data-member-history]`);
+    // It's in the member's sheet, which their row's menu opens.
+    const row = owner.locator(`li[data-member="${newbieId}"]`);
+    await row.locator("[data-member-menu]").click({ timeout: 30_000 });
+    await owner.getByRole("menuitem", { name: "Edit", exact: true }).click();
+    const history = owner.getByRole("dialog").locator("[data-member-history]");
     await expect(history).toContainText("Invited by", { timeout: 30_000 });
     expect(await history.textContent()).toMatch(
       new RegExp(`^Invited by ${inviterName().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} · Joined`),
     );
+    await owner.keyboard.press("Escape");
+    await expect(owner.getByRole("dialog")).toHaveCount(0);
   });
 
   await test.step("an accepted link says so, naming nothing", async () => {
