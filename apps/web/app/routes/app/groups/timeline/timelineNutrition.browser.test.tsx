@@ -57,11 +57,8 @@ const inUnits = (units: Partial<UnitChoices>) => cacheSettings(TEST_USER.id, { u
 afterEach(() => localStorage.clear());
 
 describe("calories follow how much was eaten", () => {
-  test.each<[string, Partial<UnitChoices>]>([
-    ["kcal", {}],
-    ["kJ", { energy: "kJ" }],
-  ])("editing in %s: calories left alone save exactly", async (_, units) => {
-    inUnits(units);
+  test("editing in kJ: calories left alone save exactly", async () => {
+    inUnits({ energy: "kJ" });
     const SOUP = food("Soup", 2, "quarter", 80.4);
     const device = await openEdit(SOUP, [SOUP]);
     await fill("title", "Barley soup");

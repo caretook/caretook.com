@@ -55,6 +55,8 @@ export const sameDetails = (a: MemberDetails, b: MemberDetails) =>
  * A submitted sheet's changes, as `careGroup.updateMemberDetails` takes them:
  * only what differs from what it opened with, so a detail someone else changed
  * meanwhile isn't put back. `phoneRows`: each sent phone's row in the form.
+ * `after`: what a next save from the same sheet differs from once these are
+ * saved, a detail that wasn't sent still as it opened.
  */
 export const detailsFromForm = (form: FormData) => {
   const { phones, phoneRows } = phonesFromForm(form);
@@ -72,5 +74,11 @@ export const detailsFromForm = (form: FormData) => {
     ...(same("email", typed, opened) ? {} : { email: typed.email }),
     ...(same("address", typed, opened) ? {} : { address: typed.address }),
   };
-  return { input, phoneRows };
+  const after: MemberDetails = {
+    relationship: input.relationship === undefined ? opened.relationship : typed.relationship,
+    phones: input.phones === undefined ? opened.phones : phones,
+    email: input.email === undefined ? opened.email : typed.email,
+    address: input.address === undefined ? opened.address : typed.address,
+  };
+  return { input, phoneRows, after };
 };

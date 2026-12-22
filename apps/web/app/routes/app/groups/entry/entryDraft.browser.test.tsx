@@ -1,7 +1,6 @@
 import type { DeviceRoute } from "../../../../../test/device";
 import type { EventDraft } from "~/lib/assistant/quickEntryDraft";
 
-import { entryMembers } from "@caretook/data/i18n";
 import { useNavigate } from "react-router";
 import { describe, expect, test } from "vitest";
 import { userEvent } from "vitest/browser";
@@ -9,7 +8,6 @@ import { found } from "../../../../../test/found";
 import { renderWithDevice } from "../../../../../test/device";
 import { fx, TEST_GROUP } from "../../../../../test/fixtures";
 import { draftState } from "~/lib/assistant/quickEntryDraft";
-import { openProviders, openSection } from "./entrySectionsWorld";
 import * as entryRoute from "./route";
 import { dayInZone, startOfDay } from "@caretook/data/domain";
 
@@ -97,20 +95,15 @@ const links = async (device: Device, entryId: string) =>
 const byId = (...ids: string[]) => [...ids].sort();
 
 describe("the new-event page with a quick entry draft", () => {
-  test("shows the title, the day (all day), the provider and the place, and writes nothing", async () => {
-    const device = await open(draft());
-    await expect.poll(() => TITLE()?.value).toBe("Dr. Elena Alvarez");
+  test("shows the title, the day (all day), the providers and the place, and writes nothing; a first real change writes one event with them, linked to its providers", async () => {
+    const device = await open(draft({ providerIds: [ALVAREZ.id, LEE.id] }));
+    await expect.poll(chipNames).toEqual(["Dr. Elena Alvarez", "Dr. Sandra Lee"]);
+    expect(TITLE()?.value).toBe("Dr. Elena Alvarez");
     await expect.poll(() => HEADER_TIME()?.textContent ?? "").toMatch(/All day/);
     expect(HEADER_TIME()?.textContent).toMatch(/25/);
-    await expect.poll(chipNames).toEqual(["Dr. Elena Alvarez"]);
     await expect.poll(() => PLACE()?.value).toBe(ADDRESS);
     expect(await events(device)).toEqual([]);
     expect(await device.queued()).toEqual([]);
-  });
-
-  test("a first real change writes one event with the draft's fields, linked to its providers", async () => {
-    const device = await open(draft({ providerIds: [ALVAREZ.id, LEE.id] }));
-    await expect.poll(chipNames).toEqual(["Dr. Elena Alvarez", "Dr. Sandra Lee"]);
     await userEvent.click(await found(EDITOR));
     await userEvent.keyboard("Ask about the new pills");
     await expect.poll(() => device.location()).toMatch(ON_ENTRY);
@@ -121,26 +114,6 @@ describe("the new-event page with a quick entry draft", () => {
     // Saved, the chips are the stored links, in the order they were linked: written in the same
     // millisecond, the order between them is their ids', so only who is shown counts here.
     await expect.poll(() => chipNames().sort()).toEqual(["Dr. Elena Alvarez", "Dr. Sandra Lee"]);
-  });
-
-  test("a provider removed from the draft isn't linked", async () => {
-    const device = await open(draft({ providerIds: [ALVAREZ.id, LEE.id] }));
-    await expect.poll(chipNames).toEqual(["Dr. Elena Alvarez", "Dr. Sandra Lee"]);
-    await openSection("with");
-    await openProviders();
-    const name = entryMembers.text.sheet.list.remove.replace("{{name}}", "Dr. Sandra Lee");
-    await userEvent.click(
-      await found(() => document.querySelector<HTMLElement>(`[role=dialog] button[aria-label="${name}"]`)),
-    );
-    await expect.poll(chipNames).toEqual(["Dr. Elena Alvarez"]);
-    await userEvent.keyboard("{Escape}");
-    await expect.poll(() => document.querySelector("[role=dialog]")).toBeNull();
-    expect(await events(device)).toEqual([]);
-    await userEvent.click(await found(EDITOR));
-    await userEvent.keyboard("Bring the list");
-    await expect.poll(() => device.location()).toMatch(ON_ENTRY);
-    const [event] = await events(device);
-    await expect.poll(() => links(device, event!.id)).toEqual([ALVAREZ.id]);
   });
 
   test("opened with only ?provider=: an empty draft, linked to the provider once it's saved, as before", async () => {

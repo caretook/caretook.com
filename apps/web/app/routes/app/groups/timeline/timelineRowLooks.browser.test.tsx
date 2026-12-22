@@ -150,7 +150,7 @@ describe("timeline people", () => {
   };
 
   describe("the people line", () => {
-    test("on an event, in both looks, by role and live; none for a default or a Gave naming who logged it; Given by and Measured by; a refused dose only says who helped; Former member; a group's own role", async () => {
+    test("on an event, in both looks, by role and live; none for a default or a Gave naming who logged it; Given by and Measured by; a refused dose only says who helped; Former member; a group's own role; in Full a medication change says what changed", async () => {
       const INTERPRETER = groupRole("Interpreter");
       // Built-ins alone are typed on a fixture's row.
       const custom = customRole(INTERPRETER.row.id) as string as EntryMemberRole;
@@ -197,6 +197,27 @@ describe("timeline people", () => {
       await shows("Eye exam", `${both} · ${part("phoneSupport", you)}`);
       await shows("Hydrocortisone", part("assisted", "Aunt May"));
       await shows("Hearing test", named("Interpreter"));
+
+      // Still in Full: a medication change reads whole.
+      const CHANGED = fx.medicationChange({
+        medicationId: PILLS.id,
+        occurredAt: minutesAgo(4),
+        details: JSON.stringify({
+          medicationId: PILLS.id,
+          change: "changed",
+          fields: ["dose"],
+          before: { dose: "1 tablet" },
+          after: { dose: "2 tablets" },
+        }),
+      });
+      await device.sync(CHANGED);
+      await expect
+        .poll(() =>
+          rowWith("Changed dose")
+            ?.querySelector("[data-medication-entry]")
+            ?.textContent?.replaceAll("\u00a0", " "),
+        )
+        .toBe("Lisinopril 10 mg: Changed dose 1 tablet → 2 tablets");
     });
 
     test("a viewer and easy mode see it too", async () => {

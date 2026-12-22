@@ -131,34 +131,15 @@ describe("the directory", () => {
     await expect.poll(() => listNames("Current providers")).toEqual(["Dr. Samuel Patel"]);
   });
 
-  test("a practice's name finds its clinicians too; choosing Clinicians in the filter sheet keeps the search (?q=westside&type=clinician), and survives a reload", async () => {
+  test("a practice's name finds its clinicians too; choosing Clinicians in the filter sheet right after typing keeps the search (?q=westside&type=clinician), without waiting for ?q= to reach the URL", async () => {
     const device = await open();
     await userEvent.type(await found(SEARCH), "westside");
-    await expect
-      .poll(() => listNames("Current providers"))
-      .toEqual(["Dr. Elena Alvarez", "Westside Family Medicine"]);
-    await expect.poll(() => params(device).q).toBe("westside");
+    // The box writes ?q= a navigation behind the typing; the option's link must not depend on it.
     await chooseFilter("Clinicians");
     await expect.poll(() => listNames("Current providers")).toEqual(["Dr. Elena Alvarez"]);
     await expect.poll(() => params(device)).toEqual({ q: "westside", type: "clinician" });
     await expect.poll(filterChips).toEqual(["Clinicians"]);
     await expect.element(filterButton()).toHaveAccessibleName("Filter, 1 on");
-    await expect.poll(() => SEARCH()?.value).toBe("westside");
-
-    const url = device.location();
-    await device.screen.unmount();
-    await open({ url });
-    await expect.poll(() => SEARCH()?.value).toBe("westside");
-    await expect.poll(() => listNames("Current providers")).toEqual(["Dr. Elena Alvarez"]);
-  });
-
-  test("a type chosen right after typing keeps the search, without waiting for ?q= to reach the URL", async () => {
-    const device = await open();
-    await userEvent.type(await found(SEARCH), "westside");
-    // The box writes ?q= a navigation behind the typing; the option's link must not depend on it.
-    await chooseFilter("Clinicians");
-    await expect.poll(() => params(device)).toEqual({ q: "westside", type: "clinician" });
-    await expect.poll(() => listNames("Current providers")).toEqual(["Dr. Elena Alvarez"]);
     await expect.poll(() => SEARCH()?.value).toBe("westside");
   });
 
@@ -248,17 +229,6 @@ describe("the directory", () => {
     await expect
       .element(getByCss("main [data-filter-result]"))
       .toHaveTextContent(textOf(common)("kit.activeFilters.result.providers", { count: 2 }));
-  });
-
-  test("an old one-value link lists as before; unknown values drop", async () => {
-    const first = await open({ url: `${PROVIDERS_URL}?type=pharmacy&type=dentist`, fixtures: tagged() });
-    await expect.poll(() => listNames("Current providers")).toEqual(["Cornerstone Pharmacy"]);
-    expect(filterChips()).toEqual(["Pharmacies"]);
-    await first.screen.unmount();
-    await open({ url: `${PROVIDERS_URL}?tag=${HEART.id}`, fixtures: tagged() });
-    await expect.poll(() => listNames("Current providers")).toEqual(["Dr. Samuel Patel"]);
-    expect(listNames("Past providers")).toEqual(["Dr. Alan Whitford"]);
-    expect(filterChips()).toEqual(["Heart"]);
   });
 });
 

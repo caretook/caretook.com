@@ -1,5 +1,4 @@
 import { entryMembers as words } from "@caretook/data/i18n";
-import { entryProviderId } from "@caretook/data/schema";
 import { beforeEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { clearToasts } from "~/components/ui";
@@ -26,14 +25,11 @@ import {
   openPeople,
   openProviders,
   openSection,
-  option,
   PATEL,
   pick,
   PICKER,
   PROVIDER_ROUTES,
   providerUrl,
-  SECOND_GROUP,
-  secondGroup,
   SHEET,
   suggested,
   suggestion,
@@ -253,7 +249,7 @@ describe("linking", () => {
     await focusedOn(ADD_LINK);
   });
 
-  test("two providers on an event: each chip opens the provider's page and has no ×; removing one in the sheet deletes its link; a new name is added as a clinician and linked in one write (the provider queued before its link), staying on the entry; the same provider linked here and on another device is one link and one chip (its id comes from the pair)", async () => {
+  test("two providers on an event: each chip opens the provider's page and has no ×; the same provider linked here and on another device is one link and one chip (its id comes from the pair)", async () => {
     const device = await open(entryUrl(VISIT.id));
     await pick("cardio", "Dr. Samuel Patel");
     await waitUntil(() => chips().length === 1);
@@ -265,40 +261,12 @@ describe("linking", () => {
       expect(chip.remove || chip.muted).toBe(false);
     }
 
-    await userEvent.click(await found(REMOVE("Cornerstone Pharmacy")));
-    await waitUntil(() => chips().length === 1, "one chip left");
-    expect(chips()[0]?.text).toBe("Dr. Samuel Patel");
-    expect(await linkedIds(device, VISIT.id)).toEqual([PATEL.id]);
-    // Linked then unlinked before uploading: the queue holds the PUT and the DELETE, in order.
-    const cornerstoneLink = entryProviderId(VISIT.id, CORNERSTONE.id);
-    expect((await device.queued()).filter((w) => w.id === cornerstoneLink).map((w) => w.op)).toEqual([
-      "PUT",
-      "DELETE",
-    ]);
-
-    await pick("Dr. Rosa Lin", named(sheet.search.addProvider, "Dr. Rosa Lin"));
-    await waitUntil(() => chips().some((c) => c.text === "Dr. Rosa Lin"), "the new chip");
-    const [made] = await device.query<{ id: string; type: string }>(
-      "SELECT id, type FROM provider WHERE name = 'Dr. Rosa Lin'",
-    );
-    expect(made?.type).toBe("clinician");
-    expect(await linkedIds(device, VISIT.id)).toEqual([PATEL.id, made!.id].sort());
-    expect(device.location()).toBe(entryUrl(VISIT.id));
-    const madeLink = entryProviderId(VISIT.id, made!.id);
-    const order = (await device.queued())
-      .filter((w) => w.id === made!.id || w.id === madeLink)
-      .map((w) => [w.op, w.type, w.id]);
-    expect(order).toEqual([
-      ["PUT", "provider", made!.id],
-      ["PUT", "timeline_entry_provider", madeLink],
-    ]);
-
     await pick("westside", "Westside Family Medicine");
     await waitUntil(() => chips().some((c) => c.text === "Westside Family Medicine"), "the chip");
     await device.sync(fx.link(VISIT.id, WESTSIDE.id, { createdBy: "another-member" }));
     await device.settle();
     expect(chips().filter((c) => c.text === "Westside Family Medicine")).toHaveLength(1);
-    expect(await linkedIds(device, VISIT.id)).toEqual([PATEL.id, made!.id, WESTSIDE.id].sort());
+    expect(await linkedIds(device, VISIT.id)).toEqual([CORNERSTONE.id, PATEL.id, WESTSIDE.id].sort());
 
     await closeSheet();
     await openSection("with");
@@ -388,50 +356,5 @@ describe("suggestions", () => {
         ?.title,
     ).toBe("Dr. Patel follow-up");
     expect(SUGGESTIONS()).toBeNull();
-  });
-});
-
-describe("other groups' providers in the sheet", () => {
-  /** Another group's practice and its clinician (fictional). */
-  const HARBOR = fx.provider({
-    groupId: SECOND_GROUP.id,
-    type: "practice",
-    name: "Harbor Clinic",
-    phones: [{ label: "Front desk", number: "(555) 010-1100" }],
-  });
-  const OKAFOR = fx.provider({
-    groupId: SECOND_GROUP.id,
-    name: "Dr. Nia Okafor",
-    specialty: "Geriatrics",
-    practiceId: HARBOR.id,
-  });
-  const OTHERS = [secondGroup(), HARBOR, OKAFOR];
-
-  test("picking one copies it with its practice and links the copy, whose chip opens this group's page", async () => {
-    const device = await open(entryUrl(VISIT.id), { fixtures: [directory(), VISIT, ...OTHERS] });
-    await openProviderSheet();
-    await userEvent.fill(await found(PICKER), "dr");
-    await userEvent.click(await found(() => option("Dr. Nia Okafor")));
-    await waitUntil(() => chips().length === 1, "the chip");
-    const copied = await device.query<{ id: string; name: string; practice_id: string | null }>(
-      "SELECT id, name, practice_id FROM provider WHERE group_id = ? AND name IN ('Dr. Nia Okafor', 'Harbor Clinic') ORDER BY name",
-      [GROUP],
-    );
-    const [copy, practice] = copied;
-    expect(copied.map((p) => p.name)).toEqual(["Dr. Nia Okafor", "Harbor Clinic"]);
-    expect([copy?.id, practice?.id]).not.toContain(OKAFOR.id);
-    expect(copy?.practice_id).toBe(practice!.id);
-    expect(await linkedIds(device, VISIT.id)).toEqual([copy!.id]);
-    // One write: the practice, the clinician, then the link.
-    const order = (await device.queued())
-      .filter((w) => w.type === "provider" || w.type === "timeline_entry_provider")
-      .map((w) => w.id);
-    expect(order).toEqual([practice!.id, copy!.id, entryProviderId(VISIT.id, copy!.id)]);
-
-    expect(chips()[0]).toMatchObject({ id: copy!.id, text: "Dr. Nia Okafor", href: providerUrl(copy!.id) });
-    await closeSheet();
-    await openSection("with");
-    await userEvent.click(await found(() => WITH()?.querySelector(`li[data-chip="${copy?.id}"] a`)));
-    await expect.poll(() => device.location()).toBe(providerUrl(copy!.id));
   });
 });

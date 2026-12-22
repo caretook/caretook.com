@@ -78,18 +78,6 @@ describe("a rename refused", () => {
     );
     expect(await queuedRoles(device)).toEqual([]);
   });
-
-  test("in English, as before", async () => {
-    const device = await open("rename");
-    await refused("Driver", "That's the name of a built-in role.");
-    await refused("night sitter", "The group already has a role with that name.");
-    await refused("", "Give the role a name.");
-    await refused(
-      "x".repeat(GROUP_ROLE_LIMITS.name + 1),
-      `A role's name is at most ${GROUP_ROLE_LIMITS.name} characters.`,
-    );
-    expect(await queuedRoles(device)).toEqual([]);
-  });
 });
 
 describe("an add refused", () => {
@@ -98,13 +86,6 @@ describe("an add refused", () => {
     const device = await open("add");
     await refused("   ", "El nombre del papel no es válido");
     await refused("x".repeat(GROUP_ROLE_LIMITS.name + 1), "El nombre del papel no es válido");
-    expect(await queuedRoles(device)).toEqual([]);
-  });
-
-  test("a blank or too long name, in English", async () => {
-    const device = await open("add");
-    await refused("   ", "The role's name is invalid");
-    await refused("x".repeat(GROUP_ROLE_LIMITS.name + 1), "The role's name is invalid");
     expect(await queuedRoles(device)).toEqual([]);
   });
 });

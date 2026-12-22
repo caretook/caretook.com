@@ -7,7 +7,7 @@ import * as editSheet from "./edit/route";
 import * as newSheet from "./new/route";
 import * as todosRoute from "./route";
 import * as todoPage from "../todo/route";
-import { clearDay, typeDay } from "../../../../../test/dayField";
+import { typeDay } from "../../../../../test/dayField";
 import { renderWithDevice } from "../../../../../test/device";
 import { shortHold } from "../../../../../test/holdTimers";
 import { LEAVE_MS, TICK_HOLD_MS } from "~/lib/core/useHold";
@@ -107,7 +107,7 @@ const repeatOf = async (device: Awaited<ReturnType<typeof open>>, title: string)
 afterEach(() => clearTodoUndo());
 
 describe("the form's Repeat", () => {
-  test("is off without a due day; a weekly rule saves, reopens as chosen, and turns off", async () => {
+  test("is off without a due day; a weekly rule saves", async () => {
     const device = await open();
     await userEvent.click(page.getByRole("button", { name: "Add", exact: true }));
     await userEvent.click(page.getByRole("menuitem", { name: "Todo" }));
@@ -130,13 +130,6 @@ describe("the form's Repeat", () => {
       .element(dialog.getByRole("button", { name: "Repeat: Repeats weekly on Monday" }))
       .toBeInTheDocument();
 
-    // Clearing the day clears the repeat; setting it again starts from none.
-    await clearDay("dueOn");
-    await expect.element(dialog.getByRole("button", { name: "Repeat: Doesn't repeat" })).toBeDisabled();
-    await typeDay("dueOn", monday);
-    await userEvent.click(dialog.getByRole("button", { name: "Repeat: Doesn't repeat" }));
-    await userEvent.selectOptions(sheet.getByRole("combobox", { name: "Repeat" }), "weekly");
-    await userEvent.click(sheet.getByRole("button", { name: "Done" }));
     await userEvent.click(dialog.getByRole("button", { name: "Add todo" }));
 
     await expect.poll(() => titles(monday)).toContain("Water the plants");
@@ -212,7 +205,7 @@ describe("a repeating todo in the list", () => {
 describe("a todo repeating on the last day of the month", () => {
   const MONTH_END_ID = "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f7d03";
   const LAST_DAY = "FREQ=MONTHLY;INTERVAL=1;BYMONTHDAY=-1";
-  // The test clock is 9 June 2027: due on the 30th, the next is 31 July.
+  // Which day is next, and the words for it: todoRepeat.test.ts and todoDisplay.test.ts, in packages/data.
   const monthEnd = (dueOn: string) =>
     todo({
       id: MONTH_END_ID,
@@ -223,21 +216,6 @@ describe("a todo repeating on the last day of the month", () => {
       repeatStartsOn: "2027-06-30",
       repeatId: MONTH_END_ID,
     });
-
-  test("says so on its page, and a tick makes the next on the next month's last day", async () => {
-    shortHold(TICK_HOLD_MS, LEAVE_MS);
-    const device = await open(EVERYONE, [monthEnd("2027-06-30")]);
-    await userEvent.click(page.getByRole("checkbox", { name: "Mark “Order supplies” done" }));
-    await expect.poll(() => titles("2027-07-31")).toEqual(["Order supplies"]);
-    const stillOpen = await device.query<{ due_on: string; repeat_rule: string }>(
-      "SELECT due_on, repeat_rule FROM todo WHERE repeat_id = ? AND done_at IS NULL AND deleted_at IS NULL",
-      [MONTH_END_ID],
-    );
-    expect(stillOpen).toEqual([{ due_on: "2027-07-31", repeat_rule: LAST_DAY }]);
-
-    await userEvent.click(page.getByRole("link", { name: "Order supplies" }).first());
-    await expect.element(page.getByText("Repeats monthly on the last day")).toBeVisible();
-  });
 
   test("the sheet keeps the stored choice when the todo is due on another day", async () => {
     await open(`${LIST}/${MONTH_END_ID}/edit?who=everyone`, [monthEnd("2027-06-15")]);

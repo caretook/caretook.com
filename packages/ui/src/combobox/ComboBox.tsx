@@ -107,6 +107,7 @@ export function ComboBox({
   multiline = false,
   submitsOnEnter = false,
   control,
+  className = "",
 }: {
   /** The field's accessible name. */
   label: string;
@@ -137,6 +138,8 @@ export function ComboBox({
   submitsOnEnter?: boolean;
   /** From a `Field`'s render prop, plus the input's `name` and `maxLength`. */
   control?: FieldControl & { name?: string; maxLength?: number; enterKeyHint?: "done" };
+  /** Classes for the outer element. */
+  className?: string;
 }) {
   const words = useKitText();
   const open = useRef(false);
@@ -232,7 +235,7 @@ export function ComboBox({
       menuTrigger={opensOn === "focus" && !placing ? "focus" : "input"}
       allowsCustomValue
       allowsEmptyCollection={listed}
-      className="w-full"
+      className={`w-full ${className}`.trim()}
     >
       {multiline ? (
         <ComboBoxTextArea {...field} className="textarea textarea-sm w-full" {...control} />

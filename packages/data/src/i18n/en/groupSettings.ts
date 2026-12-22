@@ -109,14 +109,14 @@ export const groupSettings = defineNamespace("groupSettings", {
     addedBy: "Added by {{name}}",
     // A group's own role whose creator's name isn't on this device.
     addedByMember: "Added by a member",
-    hidden: "Hidden",
+    archived: "Archived",
     used_one: "used {{count}} time",
     used_other: "used {{count}} times",
-    hide: "Hide {{name}}",
-    show: "Show {{name}}",
+    archive: "Archive {{name}}",
+    unarchive: "Unarchive {{name}}",
     rename: "Rename {{name}}",
-    // The toast after a hide, with Undo.
-    hiddenToast: "Hidden: {{name}}",
+    // The toast after an archive, with Undo.
+    archivedToast: "Archived: {{name}}",
     renameTitle: "Rename role",
     save: "Save",
     // A new role named like a built-in one.

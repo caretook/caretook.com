@@ -4,16 +4,18 @@ import { settings } from "@caretook/data/i18n";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { UserAvatar } from "~/components/ui";
-import { forgetMyAvatar } from "~/lib/app-shell/myAvatar";
+import { forgetMyAvatar, saveMyAvatar } from "~/lib/app-shell/myAvatar";
+import * as groupSettingsLayout from "../../groups/settings/layout/route";
+import * as members from "../../groups/settings/members/route";
 import * as settingsLayout from "../layout/route";
 import * as account from "./route";
 import { apiCalls, refusal } from "../../../../../test/api";
 import { renderInRouter, renderWithDevice } from "../../../../../test/device";
-import { TEST_USER } from "../../../../../test/fixtures";
+import { fx, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
 import { getByCss } from "../../../../../test/locators";
 
 // The Avatar card: a live preview, saving and clearing through `me.setAvatar`,
-// the header showing the choice; and `UserAvatar`'s four looks.
+// the header showing the choice, or with none the color your group gives you; and `UserAvatar`'s four looks.
 
 const ROUTES: DeviceRoute[] = [
   {
@@ -74,6 +76,7 @@ describe("the Avatar card", () => {
       api,
       connected: true,
       frame: true,
+      fixtures: fx.user({ id: TEST_USER.id, name: TEST_USER.name, avatarColor: "sky", avatarIcon: "cat" }),
     });
     const avatar = getByCss('[data-region="user"] [data-avatar-color]');
     await expect.element(avatar).toHaveAttribute("data-avatar-color", "sky");
@@ -94,6 +97,18 @@ describe("the Avatar card", () => {
     expect(preview().element().hasAttribute("data-avatar-color")).toBe(false);
   });
 
+  test("a line says where your color comes from, only while none is chosen", async () => {
+    await renderWithDevice({
+      route: ROUTES,
+      url: "/app/settings/account",
+      api: server({ color: null, icon: null }).api,
+    });
+    const line = getByCss("[data-avatar-group-color]");
+    await expect.element(line).toBeVisible();
+    await choose("Color", "Jade");
+    await expect.element(line).not.toBeInTheDocument();
+  });
+
   test("a refused save says so and keeps the choice on screen", async () => {
     const { api } = server({ color: null, icon: null });
     api["me.setAvatar"] = () => refusal("permissions:unauthorized");
@@ -102,6 +117,45 @@ describe("the Avatar card", () => {
     await save();
     await expect.element(card().getByRole("alert")).toBeVisible();
     await expect.element(preview()).toHaveAttribute("data-avatar-color", "rose");
+  });
+});
+
+describe("the header's avatar", () => {
+  const BASE = "/app/groups/:groupId/settings";
+  const IN_GROUP: DeviceRoute[] = [
+    ...ROUTES,
+    {
+      path: BASE,
+      module: groupSettingsLayout,
+      children: [{ path: `${BASE}/members`, module: members }],
+    },
+  ];
+  const inHeader = () => getByCss('[data-region="user"] [data-avatar-color]');
+  const colorOf = (selector: string) =>
+    document.querySelector(`${selector} [data-avatar-color]`)?.getAttribute("data-avatar-color");
+
+  test("in a group, it has the color the group gives you, as your row on Members does; a chosen one shows on both at once", async () => {
+    await renderWithDevice({
+      route: IN_GROUP,
+      url: `/app/groups/${TEST_GROUP.id}/settings/members`,
+      frame: true,
+    });
+    await expect.element(inHeader()).toHaveAttribute("data-avatar-default");
+    const row = `[data-member="${TEST_USER.id}"]`;
+    const given = colorOf(row);
+    expect(given).toBeTruthy();
+    expect(colorOf('[data-region="user"]')).toBe(given);
+    const other = given === "jade" ? "rose" : "jade";
+    await saveMyAvatar(TEST_USER.id, { color: other, icon: null });
+    await expect.poll(() => [colorOf(row), colorOf('[data-region="user"]')]).toEqual([other, other]);
+  });
+
+  test("in no group, it's your own choice, with no color given", async () => {
+    await renderWithDevice({ route: ROUTES, url: "/app/settings/account", frame: true, role: null });
+    await expect.element(getByCss('[data-region="user"] [data-menu-trigger]')).toBeVisible();
+    expect(inHeader().query()).toBeNull();
+    await saveMyAvatar(TEST_USER.id, { color: "jade", icon: null });
+    await expect.element(inHeader()).toHaveAttribute("data-avatar-color", "jade");
   });
 });
 

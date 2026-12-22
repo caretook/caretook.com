@@ -14,7 +14,7 @@ import { roleText } from "~/lib/timeline/entryMembersText";
 
 /**
  * What the Roles page may do, as local writes (offline too): owners and
- * admins (`manage`) hide a role (a toast with Undo), show it again and rename
+ * admins (`manage`) archive a role (`hidden`; a toast with Undo), bring it back and rename
  * the group's own; writers (`add`) add one by name. A name refused comes back
  * as the reason the form shows. Each write checks the role again.
  */
@@ -29,7 +29,7 @@ export function useRoleControls() {
     manage: isManagerRole(group.role),
     add: group.canWrite,
     nameOf,
-    /** Hide or show a role; a hide's toast offers Undo. Resolves to a refusal's reason, or null. */
+    /** Archive a role or bring it back; an archive's toast offers Undo. Resolves to a refusal's reason, or null. */
     setHidden: async (row: RolesPageRow, hidden: boolean): Promise<string | null> => {
       const db = getSync();
       const res = await setRoleHidden(db, group, row.role, hidden);
@@ -37,7 +37,7 @@ export function useRoleControls() {
       if (hidden)
         recordAction({
           groupId: group.id,
-          label: t("roles.hiddenToast", { name: nameOf(row) }),
+          label: t("roles.archivedToast", { name: nameOf(row) }),
           undo: () => setRoleHidden(db, group, row.role, false),
           toastData: { "data-role-hidden-toast": row.id },
         });

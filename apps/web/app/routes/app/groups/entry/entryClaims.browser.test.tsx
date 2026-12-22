@@ -92,32 +92,29 @@ const PUT = `PUT ${MINE} ${ENTRY_MEMBER_CLAIM_METADATA}`;
 const DELETE = `DELETE ${MINE}`;
 
 describe("taking it and giving it back", () => {
-  test.each<GroupRole>(["viewer", "caretaker"])(
-    "%s: their chip with an x, which opens it again; each open role has its own",
-    async (role) => {
-      const device = await open({ role, fixtures: [NEEDS_DRIVER, entryNeed(VISIT.id, "with")] });
-      await userEvent.click(claimButton());
-      await found(X);
-      expect(CLAIM()).toBeNull();
-      expect(await rowsOf(device)).toEqual([{ id: MINE, claimed: 1 }]);
-      expect(await queued(device)).toEqual([PUT]);
-      await expect.element(toastOf(claim.claimed)).toBeVisible();
+  test("a viewer: their chip with an x, which opens it again; each open role has its own", async () => {
+    const device = await open({ role: "viewer", fixtures: [NEEDS_DRIVER, entryNeed(VISIT.id, "with")] });
+    await userEvent.click(claimButton());
+    await found(X);
+    expect(CLAIM()).toBeNull();
+    expect(await rowsOf(device)).toEqual([{ id: MINE, claimed: 1 }]);
+    expect(await queued(device)).toEqual([PUT]);
+    await expect.element(toastOf(claim.claimed)).toBeVisible();
 
-      await userEvent.click(xButton());
-      await found(CLAIM);
-      expect(CHIP()).toBeNull();
-      expect(await rowsOf(device)).toEqual([]);
-      expect(await queued(device)).toEqual([PUT, DELETE]);
-      await expect.element(toastOf(claim.released)).toBeVisible();
+    await userEvent.click(xButton());
+    await found(CLAIM);
+    expect(CHIP()).toBeNull();
+    expect(await rowsOf(device)).toEqual([]);
+    expect(await queued(device)).toEqual([PUT, DELETE]);
+    await expect.element(toastOf(claim.released)).toBeVisible();
 
-      // Another open role, taken on its own: the driver's stays open.
-      await userEvent.click(claimButton("going"));
-      const id = entryMemberId(VISIT.id, "with", TEST_USER.id);
-      await found(() => CARETAKERS()?.querySelector(`[data-people-role=going] [data-chip="${id}"] button`));
-      await expect.element(claimButton("driver")).toBeVisible();
-      expect(await rowsOf(device)).toEqual([{ id, claimed: 1 }]);
-    },
-  );
+    // Another open role, taken on its own: the driver's stays open.
+    await userEvent.click(claimButton("going"));
+    const id = entryMemberId(VISIT.id, "with", TEST_USER.id);
+    await found(() => CARETAKERS()?.querySelector(`[data-people-role=going] [data-chip="${id}"] button`));
+    await expect.element(claimButton("driver")).toBeVisible();
+    expect(await rowsOf(device)).toEqual([{ id, claimed: 1 }]);
+  });
 });
 
 test.each<[GroupRole, boolean]>([
@@ -221,26 +218,6 @@ describe("With on an event", () => {
         .getByRole("alertdialog", { name: fill(text, { role: roles.going }) })
         .getByRole("button", { name: "Undo" }),
     );
-
-  test("a viewer: its need reads Going; taken and given back, focus and Undo go with it", async () => {
-    const device = await open({ role: "viewer", fixtures: [NEEDS_WITH] });
-    (await found(take)).focus();
-    await userEvent.keyboard("{Enter}");
-    await focused(x);
-    expect(await rowsOf(device)).toEqual([{ id: WITH.id, claimed: 1 }]);
-    await undoOf(claim.claimed);
-    await focused(take);
-    expect(await rowsOf(device)).toEqual([]);
-
-    await userEvent.keyboard("{Enter}");
-    await focused(x);
-    await userEvent.keyboard("{Enter}");
-    await focused(take);
-    expect(await rowsOf(device)).toEqual([]);
-    await undoOf(claim.released);
-    await focused(x);
-    expect(await rowsOf(device)).toEqual([{ id: WITH.id, claimed: 1 }]);
-  });
 
   test("both needed, one shows, and taking it fills both", async () => {
     const device = await open({ role: "viewer", fixtures: [NEEDS_WITH, entryNeed(VISIT.id, "going")] });

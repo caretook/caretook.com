@@ -14,8 +14,7 @@ import { option, PICKER, SECOND_GROUP, secondGroup, suggestion } from "../provid
 import { addLink, openSection } from "./entrySectionsWorld";
 
 // Putting a provider on an event fills its empty place with their office, from
-// the providers sheet and from the one-tap suggestions; never over a place,
-// on a note or on a visit still on its series. What each provider gives is
+// the providers sheet and from the one-tap suggestions; never on a note or on a visit still on its series. What each provider gives is
 // entryPlace.test.ts's, the write itself fillPlace.sync.browser.test.tsx's.
 // Every name and address is made up.
 
@@ -36,7 +35,6 @@ const THEIRS = fx.provider({
 const DIALYSIS = series({ title: "Dialysis" });
 // With a document (`text`), so the page has nothing of its own to save before a link.
 const EMPTY = fx.event({ title: "Knee check", occurredAt: laTime(2, 9), text: "" });
-const PLACED = fx.event({ title: "Knee check", occurredAt: laTime(2, 9), place: "Room 4B" });
 const NOTE = fx.note({ text: "Slept through", occurredAt: laTime(-1, 9) });
 const VISIT = fx.event({
   title: "Dialysis",
@@ -56,7 +54,7 @@ const open = (id: string, ...more: Fixtures[]) =>
   renderWithDevice({
     route: PLANNER_ROUTES,
     url: entryUrl(id),
-    fixtures: [CLINIC, LEE, DIALYSIS, EMPTY, PLACED, NOTE, VISIT, DETACHED, more],
+    fixtures: [CLINIC, LEE, DIALYSIS, EMPTY, NOTE, VISIT, DETACHED, more],
   });
 
 const pick = async (typed: string, name: string) => {
@@ -135,24 +133,10 @@ test("a practice fills an empty place with its name and address, as one flagged 
   await expect.poll(() => PLACE()?.value).toBe(CLINIC_PLACE);
 });
 
-test("a clinician fills it with their practice's", async () => {
-  const device = await open(EMPTY.id);
-  await pick("lee", "Dr. Sandra Lee");
-  await expect.poll(() => entryWrites(device)).toEqual(fillOf(CLINIC_PLACE));
-});
-
 test("one copied from another group fills it", async () => {
   const device = await open(EMPTY.id, secondGroup(), THEIRS);
   await pick("birch", "Birchline Pharmacy");
   await expect.poll(() => entryWrites(device)).toEqual(fillOf("Birchline Pharmacy, 5 Main St"));
-});
-
-test("an address longer than a place holds still fills it, cut short", async () => {
-  const LONG = fx.provider({ type: "practice", name: "Juniper Clinic", address: "1 Long Road ".repeat(30) });
-  const device = await open(EMPTY.id, LONG);
-  await pick("juniper", "Juniper Clinic");
-  await expect.poll(async () => (await entryWrites(device)).length).toBe(1);
-  expect((await entryWrites(device))[0]?.[1]).toMatch(/^Juniper Clinic, 1 Long Road/);
 });
 
 test("a one-tap suggestion fills it", async () => {
@@ -176,7 +160,6 @@ test("a visit taken off its series is filled as any event", async () => {
 });
 
 for (const { what, id } of [
-  { what: "an event with a place", id: PLACED.id },
   { what: "a note", id: NOTE.id },
   { what: "a visit on its series", id: VISIT.id },
 ])

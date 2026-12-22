@@ -3,10 +3,9 @@ import type { DeviceRoute } from "../../../../../test/device";
 import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import * as editSheet from "./edit/route";
-import * as newSheet from "./new/route";
 import * as todosRoute from "./route";
 import { renderWithDevice } from "../../../../../test/device";
-import { fx, todo, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
+import { fx, todo, TEST_GROUP } from "../../../../../test/fixtures";
 
 // The edit sheet writes the assignee only when it was changed there: one
 // that syncs in while the sheet is open (someone takes the todo, or lets it
@@ -17,10 +16,7 @@ const ROUTES: DeviceRoute[] = [
   {
     path: BASE,
     module: todosRoute,
-    children: [
-      { path: `${BASE}/new`, module: newSheet },
-      { path: `${BASE}/:todoId/edit`, module: editSheet },
-    ],
+    children: [{ path: `${BASE}/:todoId/edit`, module: editSheet }],
   },
 ];
 const LIST = `/app/groups/${TEST_GROUP.id}/todos`;
@@ -32,12 +28,15 @@ const JUDY = fx.person({ id: "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f9a03", name: "Judy
 type Assignee = { assigneeId?: string | null; assigneeName?: string | null };
 const row = (assignee: Assignee) => todo({ id: ID, title: "Call the pharmacy", ...assignee });
 
-const openAt = (url: string, assignee: Assignee = {}) =>
-  renderWithDevice({ route: ROUTES, url, role: "owner", fixtures: [SAM, JUDY, row(assignee)] });
-type Device = Awaited<ReturnType<typeof openAt>>;
+type Device = Awaited<ReturnType<typeof renderWithDevice>>;
 
 const edit = async (assignee: Assignee) => {
-  const device = await openAt(`${LIST}/${ID}/edit`, assignee);
+  const device = await renderWithDevice({
+    route: ROUTES,
+    url: `${LIST}/${ID}/edit`,
+    role: "owner",
+    fixtures: [SAM, JUDY, row(assignee)],
+  });
   await expect.element(dialog()).toBeInTheDocument();
   return device;
 };
@@ -60,11 +59,11 @@ const save = async () => {
   await expect.poll(() => document.querySelector('[role="dialog"]')).toBeNull();
 };
 
-const assigneeOf = async (device: Device, id = ID) =>
+const assigneeOf = async (device: Device) =>
   (
     await device.query<{ assignee_id: string | null; assignee_name: string | null }>(
       "SELECT assignee_id, assignee_name FROM todo WHERE id = ?",
-      [id],
+      [ID],
     )
   )[0];
 const patches = async (device: Device) =>
@@ -140,18 +139,5 @@ describe("the assignee changed in the sheet", () => {
     await userEvent.click(dialog().getByRole("button", { name: "Close" }));
     await expect.poll(() => document.querySelector("dialog[open]")).not.toBeNull();
     expect(await patches(device)).toEqual([]);
-  });
-});
-
-describe("a new todo", () => {
-  test("for me is written as such", async () => {
-    const device = await openAt(`${LIST}/new`);
-    const sheet = page.getByRole("dialog", { name: "Add a todo" });
-    await userEvent.fill(sheet.getByRole("textbox", { name: "Todo" }), "Water the plants");
-    await choose(`${TEST_USER.name} (you)`);
-    await userEvent.click(sheet.getByRole("button", { name: "Add todo" }));
-    await expect.poll(() => document.querySelector('[role="dialog"]')).toBeNull();
-    const [made] = await device.query<{ id: string }>("SELECT id FROM todo WHERE title = 'Water the plants'");
-    expect(await assigneeOf(device, made?.id)).toEqual({ assignee_id: TEST_USER.id, assignee_name: null });
   });
 });

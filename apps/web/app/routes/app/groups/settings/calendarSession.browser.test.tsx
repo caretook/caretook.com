@@ -5,12 +5,12 @@ import { common, connections } from "@caretook/data/i18n";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { forgetCalendarSettings } from "~/lib/calendars/calendarSettings";
-import { OTHER_USER, sessionOf, switchableUser, switchSession } from "../../settings/account/sessionWorld";
+import { OTHER_USER, switchableUser, switchSession } from "../../settings/account/sessionWorld";
 import { forgetShownNudges } from "../layout/useSetupNudges";
 import { CARDIOLOGY, menuItem, NOW, openPlanner, rowActions } from "../planner/plannerWorld";
 import * as calendar from "./calendar/route";
 import * as settingsLayout from "./layout/route";
-import { apiCalls, refusal } from "../../../../../test/api";
+import { apiCalls } from "../../../../../test/api";
 import { renderWithDevice } from "../../../../../test/device";
 import { fx, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
 import { fixClock } from "../../../../../test/found";
@@ -71,11 +71,11 @@ const press = (name: string) => userEvent.click(page.getByRole("button", { name,
 const confirm = (name: string) =>
   userEvent.click(getByCss("dialog[open]").getByRole("button", { name, exact: true }));
 
-/** Each change: the call it makes, what sends it, and what its card shows still. One runs `every` way `failedSaveFor` answers. */
+/** Each change: the call it makes, what sends it, and what its card shows still. All fail through one `failedSaveFor`, whose every answer is groupSession.browser.test.tsx's; one is sent with this tab knowing of them. */
 const CHANGES = [
   {
     what: "making a feed",
-    every: true,
+    learned: true,
     call: "calendars.feed.create",
     feedOn: false,
     send: () => press("Create calendar feed"),
@@ -134,7 +134,8 @@ const userMenu = () => document.querySelector('[data-region="user"]')?.innerHTML
 
 beforeEach(() => forgetCalendarSettings());
 
-describe.each(CHANGES)("$what, the session someone else's", ({ call, every, feedOn, send, says, stays }) => {
+describe.each(CHANGES)("$what, the session someone else's", (change) => {
+  const { call, learned, feedOn, send, says, stays } = change;
   const expectRefused = async ({ device, calls, shown }: Awaited<ReturnType<typeof open>>) => {
     await expect.element(says().getByRole("alert")).toHaveTextContent(common.text.errors.signedOut);
     await device.settle();
@@ -146,40 +147,13 @@ describe.each(CHANGES)("$what, the session someone else's", ({ call, every, feed
     expect(userMenu()).toBe(shown);
   };
 
-  // This tab may have learned of them (a background check) or not.
-  test.each(every ? [false, true] : [false])(
-    "is never made as them (this tab has learned of them: %s)",
-    async (learned) => {
-      const opened = await open(feedOn);
-      const { refused } = switchSession();
-      if (learned) opened.learn();
-      await send();
-      await expectRefused(opened);
-      expect(refused).toContain(call);
-    },
-  );
-
-  if (!every) return;
-
-  test("with no answer about whose it is, nothing loads again either", async () => {
+  test("is never made as them", async () => {
     const opened = await open(feedOn);
-    switchSession({ answered: 0 });
-    opened.learn();
+    const { refused } = switchSession();
+    if (learned) opened.learn();
     await send();
     await expectRefused(opened);
-  });
-
-  test.each([
-    ["nobody's", () => null],
-    ["theirs still", () => sessionOf(TEST_USER)],
-  ])("refused with the session %s, the page loads again as after any refusal", async (_, session) => {
-    const { learn, shown } = await open(feedOn, {
-      [call]: () => refusal("permissions:unauthenticated"),
-      "/api/auth/get-session": session,
-    });
-    learn();
-    await send();
-    await expect.poll(userMenu).not.toBe(shown);
+    expect(refused).toContain(call);
   });
 });
 

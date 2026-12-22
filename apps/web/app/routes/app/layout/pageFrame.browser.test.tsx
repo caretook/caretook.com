@@ -19,6 +19,7 @@ import { TIMELINE_ROUTES } from "../groups/timeline/timelineWorld";
 // from tab to tab: 1024px of content from `lg`, the default column below it.
 
 const GROUP = "/app/groups/:groupId";
+// One Medications tab stands for the three: one layout holds their column.
 const PAGES: [path: string, routes: DeviceRoute[], role?: GroupRole][] = [
   ["timeline", TIMELINE_ROUTES],
   ["timeline", TIMELINE_ROUTES, "easy_helper"],
@@ -27,8 +28,6 @@ const PAGES: [path: string, routes: DeviceRoute[], role?: GroupRole][] = [
   ["planner/past", PLANNER_ROUTES],
   ["planner/tags", PLANNER_ROUTES],
   ["medications/schedule", MEDICATION_ROUTES],
-  ["medications/list", MEDICATION_ROUTES],
-  ["medications/passes", MEDICATION_ROUTES],
   ["providers", PROVIDER_ROUTES],
   ["search", [{ path: `${GROUP}/search`, module: search }]],
   ["profile", PROFILE_ROUTES],

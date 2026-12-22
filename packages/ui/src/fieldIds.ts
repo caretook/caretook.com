@@ -11,9 +11,16 @@ export type FieldControl = {
 /** The control a `Field` styles: a text input, a select or a textarea. */
 export type FieldKind = "input" | "select" | "textarea";
 
+/** daisyUI's error style by kind, each written out in full: Tailwind leaves out a class name built from parts. */
+const ERROR_CLASS: Record<FieldKind, string> = {
+  input: "input-error",
+  select: "select-error",
+  textarea: "textarea-error",
+};
+
 /** The classes for a field's control of `kind`: full width, with daisyUI's error style while there's an error. */
 export const fieldControlClass = (kind: FieldKind, error: boolean) =>
-  error ? `${kind} ${kind}-error w-full` : `${kind} w-full`;
+  error ? `${kind} ${ERROR_CLASS[kind]} w-full` : `${kind} w-full`;
 
 /**
  * The control's props for a field with id `id`: required (`aria-required`)

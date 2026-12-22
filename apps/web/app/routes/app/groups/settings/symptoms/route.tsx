@@ -3,7 +3,7 @@ import type { Answered } from "~/lib/auth/refusedFor";
 import type { SymptomCatalogRow as Row } from "~/lib/timeline/symptomCatalogPage.sync";
 
 import { entryWords, members } from "@caretook/data/i18n";
-import { SettingsCard, SettingsPage } from "~/components/settings";
+import { SettingsList, SettingsPage } from "~/components/settings";
 import { EmptyState, List } from "~/components/ui";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { pageTitle } from "~/lib/app-shell/pageTitle";
@@ -81,8 +81,7 @@ export default function GroupSymptoms({ loaderData }: Route.ComponentProps) {
   return (
     // Another user is another page: no dialog the last one opened is left in it.
     <SettingsPage key={userId} tabbed title={t("symptoms.title")}>
-      <SettingsCard id="symptoms">
-        <p className="text-muted text-sm">{t("symptoms.about")}</p>
+      <SettingsList id="symptoms" help={t("symptoms.about")}>
         {active.length ? (
           <List label={t("symptoms.list")} data-symptom-list="active">
             {active.map((row) => (
@@ -102,9 +101,9 @@ export default function GroupSymptoms({ loaderData }: Route.ComponentProps) {
             {archived.length ? t("symptoms.allArchived") : t("symptoms.none")}
           </EmptyState>
         )}
-      </SettingsCard>
+      </SettingsList>
       {archived.length > 0 && (
-        <SettingsCard id="symptoms-archived" title={t("symptoms.archived")}>
+        <SettingsList id="symptoms-archived" title={t("symptoms.archived")}>
           <List label={t("symptoms.archivedList")} data-symptom-list="archived">
             {archived.map((row) => (
               <SymptomCatalogRow
@@ -118,7 +117,7 @@ export default function GroupSymptoms({ loaderData }: Route.ComponentProps) {
               />
             ))}
           </List>
-        </SettingsCard>
+        </SettingsList>
       )}
     </SettingsPage>
   );

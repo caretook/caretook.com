@@ -6,7 +6,8 @@ Rules, tests: [components](components.md).
 
 - **`@caretook/ui`** (`packages/ui`): primitives, `./test`, `./gallery`; no app import (`boundary.test.ts`). **Screens import `~/components/ui`**: the kit and the app's parts (avatars, filters, `TimeSelect`, …).
 - **Words:** `KitWords`, error text, date `locale` from `KitProvider` (English: `kitWords.ts`); `AppKit` (root, `test/device.tsx`) passes `useSettings`, a hook each part calls where it renders (a page's language); no React Aria.
-- **Theme:** an app's CSS: `tailwindcss`, `@caretook/ui/theme.css`, then its own colour, unlayered on `:root, [data-theme]`, each a `light-dark()`: `--color-primary`, `--color-primary-content`, `--primary-ink` (not `--color-primary-ink`). Dark surfaces mix from it.
+- **Theme:** an app's CSS: `tailwindcss`, `@caretook/ui/theme.css`, then its own colour, unlayered on `:root, [data-theme]`, each a `light-dark()`: `--color-primary`, `--color-primary-content`, `--primary-ink` (not `--color-primary-ink`). Dark surfaces mix from it. `--focus-ring?`: the keyboard ring's (else primary).
+- **Extending a part, from outside:** theme tokens; `className` (its outer element; a dialog's, sheet's, popover's or hint's panel; `!` to beat the kit's class); passed-through props; the exported classes and pieces (`buttonClass`, `fieldControl`, `PopoverPanel`); else the app's own wrapper. An extension never drops a label or role. A new kit option: only once two places need it.
 - **Logo:** `LogoTile` holds an app's drawing (64-unit grid), `Logo` its `mark`, `name`, `tagline?`; ours: `brand/`. The favicon is each app's file.
 - **`./types`** (`kitTypes.ts`, pure): avatar and tag ids, `highlightParts`. `@caretook/data` reads it: a new id needs a migration.
 - **Versions:** `packages/ui/package.json`'s `version`, raised for another app; on a released `main` commit `pnpm ui:tag --push` tags `ui-v<version>`. Another app: `"@caretook/ui": "github:caretook/caretook.com#ui-v<version>&path:packages/ui"`, the same peer pins, `ssr.noExternal: ["@caretook/ui"]`.
@@ -37,22 +38,22 @@ Rules, tests: [components](components.md).
 - `UserAvatar`: `look` first.
 - `Field` gives its control `id`, `aria-invalid`, `aria-describedby`; a `warning` line (not invalid) if no error. `kind` (`input`, `select`, `textarea`): `<kind> w-full`, `<kind>-error` on error (`fieldControlClass`). Resting edge: `--color-field-border` (3:1; notes' box too).
 - **Required fields pass `required`** (`Field`, `ChoiceGroup`, `CheckField`, `DateTimeField`, `DayField`, `TimeSelect`): an `aria-hidden` `*` after the label (`text-error-ink`), `aria-required`, no native `required` (`CheckField` `nativeRequired`: consent boxes). No "(optional)".
-- `CheckField`, `ToggleField` (input props, `label`, `help?`, `error?`, `size="sm"`): a native checkbox (toggle: `role="switch"`). `ChoiceGroup` `help?` under its label; `labelAside` (`Field` too): a control beside it.
-- `IconSelect` (`options` `{ value, label, icon }`): when tiles make a form scroll.
-- `Card` (`id?`, `title?`, `headingId?`, `actions?`): titled, a `section`.
+- `CheckField`, `ToggleField`: a native checkbox (toggle: `role="switch"`). `ChoiceGroup` `help?` under its label; `labelAside` (`Field` too): a control beside it.
+- `IconSelect`: when tiles make a form scroll.
+- `Card`: titled, a `section`.
 - `List`: a `ul` box with dividers (`LIST_BOX`: for own rows). `ListRow` (`to?`, `trailing?`): with `to` one stretched link, `trailing` controls above it; for `href` or `state`, hand-write it.
 - `DetailHeader`: `icon`, `tone` (`primary`, `neutral`, `muted`) or `media`; `title` the `h1` (`titleProps`; wraps beside the actions); `badges` (`STATUS_TONE`), `details` (`detailsProps`), `editors`, `actions`: each a `data-region`, empty: nothing.
 - `ChipGroup`: links a `nav` (`aria-current`), buttons a `ul` (`aria-pressed`; `wrap`).
-- `ComboBox`: `options`, controlled `inputValue`, `onSelect`, `onCreate?` (last), `sections`; caller filters; `opensOn` `focus` (default) or `typing`; `reopenOn`, `focusOnMount`, `control` (in a `Field`), `multiline`.
-- `TabNav` (`label`, `tabs`): a `nav` of links; a tab claims its path and below (`match` replaces, `current` overrides), the first `aria-current="page"`; `count` a badge; 44px; a sliding underline (`label` unique per screen).
-- `FormTabs` (`label`, `tabs`, `defaultTab?`): hidden panels stay mounted, Save outside; a tab shows filled or errored (`error`, an invalid field on it); `revealField(form, field?)` shows a field's tab (a fold opens on `REVEAL`) and focuses it (or the first `aria-invalid`).
+- `ComboBox`: the caller filters; `onCreate?` last; `opensOn` `focus` (default) or `typing`; `control`: in a `Field`.
+- `TabNav`: a `nav` of links; a tab claims its path and below (`match` replaces, `current` overrides), the first `aria-current="page"`; `count` a badge; 44px; a sliding underline (`label` unique per screen).
+- `FormTabs`: hidden panels stay mounted, Save outside; a tab shows filled or errored (`error`, an invalid field on it); `revealField(form, field?)` shows a field's tab (a fold opens on `REVEAL`) and focuses it (or the first `aria-invalid`).
 - `Message` (`tone`): `error` `role="alert"`, else `status`; stays mounted empty.
-- `Notice` (`{ tone, icon?, action? }`): a soft alert (not daisyUI's), its icon and role (`role` overrides; `"none"` in a live region); `action`: `to` or `onAction`. `ref`: `useLostFocus(gone)`.
+- `Notice`: a soft alert (not daisyUI's), its icon and role (`role` overrides; `"none"` in a live region); `action`: `to` or `onAction`. `ref`: `useLostFocus(gone)`.
 - `EmptyState`: an outlined action (`name`: in full; `state`); `icon`, `accent`.
-- `toast({ message, action?, secondAction?, undo?, timeout?, nudge? })` → id, `dismissToast(id)`: newest 3 (1 small `nudge`, alone); actions run once; 10 s, Undo 20 s (`null` stays), hover holds. Phones: room at the end (`--toast-height`).
-- `Loading` (`label`, `lines?`: a `Skeleton`).
-- `PageLoading` (`{ message, back?, onRetry?, startup? }`): `LoadingMark` (the kit's, `brand/` gives the logo `mark`), slow at 10 s. `withParam(search, key, value)`: a list link's one changed choice.
-- `Badge` (`{ tone, icon? }`): one size, soft (`badgeClass`; dark `neutral`: `--color-neutral-soft`). **Status tones** (`STATUS_TONE`): current, now `primary`; past, stopped `neutral`; overdue `danger`; due soon `warning`; done `success`.
+- `toast({ message, … })` → id, `dismissToast(id)`: newest 3 (1 small `nudge`, alone); actions run once; 10 s, Undo 20 s (`null` stays), hover holds. Phones: room at the end (`--toast-height`).
+- `Loading`: `lines?` a `Skeleton`.
+- `PageLoading`: `LoadingMark` (the kit's, `brand/` gives the logo `mark`), slow at 10 s. `withParam(search, key, value)`: a list link's one changed choice.
+- `Badge`: one size, soft (`badgeClass`; dark `neutral`: `--color-neutral-soft`). **Status tones** (`STATUS_TONE`): current, now `primary`; past, stopped `neutral`; overdue `danger`; due soon `warning`; done `success`.
 - `SearchFilterBar`: search (`?q=`, `textFilter.ts`), Filter (the sheet), chips. It refills only when `?q=` changes; search-string changes use `useLatestSearch()`.
 
 ## Page, headings and tokens (`/app` only)

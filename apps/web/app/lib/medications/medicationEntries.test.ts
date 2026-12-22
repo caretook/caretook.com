@@ -191,7 +191,7 @@ describe("withMedication", () => {
   });
 
   it("attaches null when the medication isn't on the device", () => {
-    expect(entryMedication(withMedication(dose, () => undefined))).toBeNull();
+    expect(entryMedication(withMedication(dose, () => null))).toBeNull();
   });
 
   it("leaves other entries as they are", () => {

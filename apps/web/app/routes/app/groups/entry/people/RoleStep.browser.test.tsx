@@ -271,10 +271,14 @@ describe("the step for someone already on it", () => {
     expect(SHEET()?.contains(STEP())).toBe(true);
   });
 
-  test("a save that can't store the entry says so and writes nothing", async () => {
+  test("a save that can't store the entry says so and writes nothing; where needs don't show (a past event), no line on a needed role", async () => {
     const ensureStored = () => Promise.resolve(false);
-    const device = await openRoles("Rosa Delgado", [rosa("going")], { ensureStored });
+    const device = await openRoles("Rosa Delgado", [rosa("going"), entryNeed(VISIT.id, "driver")], {
+      ensureStored,
+    });
     await press("driver");
+    await expect.poll(pressed).toContain("driver");
+    expect(fills()).toEqual([]);
     await save();
     expect((await found(ERROR)).textContent).toBe(add.notSaved);
     expect(await device.queued()).toEqual([]);
@@ -300,13 +304,6 @@ describe("a needed role", () => {
     await expect.poll(fills).toEqual([]);
   });
 
-  test("where needs don't show (a past event): no line", async () => {
-    await openRoles("Rosa Delgado", [rosa("going"), entryNeed(VISIT.id, "driver")]);
-    await press("driver");
-    await expect.poll(pressed).toContain("driver");
-    expect(fills()).toEqual([]);
-  });
-
   test("a need for With on an event reads as Going", async () => {
     await openNew({ entry: EVENT, ...IVO }, entryNeed(VISIT.id, "with"));
     await expect.poll(fills).toEqual([line("going", "Ivo Marsh")]);
@@ -314,20 +311,6 @@ describe("a needed role", () => {
 });
 
 describe("the step for someone new", () => {
-  test("has the first role pressed, and Add links every pressed one", async () => {
-    const device = await openNew({ entry: EVENT, ...IVO });
-    await expect.poll(pressed).toEqual(["going"]);
-    expect(SUBMIT()?.textContent).toBe(sheet.roles.add);
-    await press("driver");
-    expect(await device.queued()).toEqual([]);
-    await save();
-    await found(DONE);
-    expect(await people(device)).toEqual([
-      ["driver", "Ivo Marsh"],
-      ["going", "Ivo Marsh"],
-    ]);
-  });
-
   test("on a note With is the one role, and there's no new role to name", async () => {
     const note = fx.note({ text: "Slept well" });
     const cook = groupRole("Cook");
@@ -338,7 +321,7 @@ describe("the step for someone new", () => {
     expect(STEP()?.querySelector("[data-new-role-button]")).toBeNull();
   });
 
-  test("a draft is saved first, only on Add", async () => {
+  test("has the first role pressed, and Add links every pressed one; a draft is saved first, only on Add", async () => {
     const draft = fx.event({ title: "Eye check" });
     const test: { device?: Device; saves: number } = { saves: 0 };
     const ensureStored = async () => {
@@ -352,6 +335,8 @@ describe("the step for someone new", () => {
       ensureStored,
     });
     test.device = device;
+    await expect.poll(pressed).toEqual(["going"]);
+    expect(SUBMIT()?.textContent).toBe(sheet.roles.add);
     await press("driver");
     expect(test.saves).toBe(0);
     await save();

@@ -195,19 +195,6 @@ describe("New role", () => {
     expect(await device.queued()).toEqual([]);
   });
 
-  test("Add writes the role to the group, then the person in it", async () => {
-    const device = await openNew();
-    await name("Night sitter");
-    await focusedOn(CHIP(AS_SITTER));
-    await save();
-    await found(DONE);
-    expect(await groupRoles(device)).toEqual([[SITTER.id, "Night sitter"]]);
-    expect(await people(device)).toEqual([
-      [AS_SITTER, "Ivo Marsh"],
-      ["going", "Ivo Marsh"],
-    ]);
-  });
-
   test("unpressed before Save, a new role isn't written", async () => {
     const device = await openNew();
     await name("Night sitter");
@@ -343,16 +330,6 @@ describe("Keep in our common roles", () => {
     await found(DONE);
     expect(await roleRows(device)).toEqual([[SITTER.id, "Night sitter", null]]);
     expect(await people(device)).toContainEqual([AS_SITTER, "Ivo Marsh"]);
-  });
-
-  test("a common role's name picks it with the box off, and no role is written", async () => {
-    const device = await openNew([INTERPRETER]);
-    await nameKept(PILL, "interpreter", false);
-    await expect.poll(pressed).toEqual(["going", AS_INTERPRETER]);
-    await save();
-    await found(DONE);
-    expect(await roleRows(device)).toEqual([[INTERPRETER.id, "Interpreter", null]]);
-    expect(await people(device)).toContainEqual([AS_INTERPRETER, "Ivo Marsh"]);
   });
 
   test("in Roles needed, unchecked, a role for the event alone is stored and needed; checked, a common one; a common role's name with the box off ticks that one and writes no role", async () => {

@@ -1,18 +1,18 @@
 import type { DeviceRoute } from "../../../../../../test/device";
+import type { Fixture, Fixtures } from "../../../../../../test/fixtures";
 
-import { describe, expect, test } from "vitest";
+import { ERRORS } from "@caretook/data/errors";
+import { expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import * as groupSettingsLayout from "../layout/route";
+import { changeRole, chooseFor, memberSheet, menuOf, roleField, saveMember } from "./memberMenu";
 import * as members from "./route";
-import { apiCalls } from "../../../../../../test/api";
+import { apiCalls, refusal } from "../../../../../../test/api";
 import { renderWithDevice } from "../../../../../../test/device";
-import { fx, TEST_GROUP, TEST_USER } from "../../../../../../test/fixtures";
-import { found } from "../../../../../../test/found";
+import { fx, TEST_GROUP } from "../../../../../../test/fixtures";
 
-// The member cards on the Members page (B-678): a long name and history line
-// wrap at phone and desktop widths rather than cut, the role and actions sit
-// below the identity on a phone and beside it where there's room, and the
-// controls still work on the new card.
+// A member's sheet, opened from their row's menu: one Save makes up to two calls, the
+// details' and the role's. (Who gets which menu: groupSettings; the details alone: memberSharing.)
 
 const BASE = "/app/groups/:groupId/settings";
 const ROUTES: DeviceRoute[] = [
@@ -20,107 +20,168 @@ const ROUTES: DeviceRoute[] = [
 ];
 const MEMBERS = `/app/groups/${TEST_GROUP.id}/settings/members`;
 
-const LONG_NAME = "Maximiliana Josephine Featherstonehaugh-Abernathy";
-const INVITER = fx.user({
-  id: "3b6f0d2a-9c41-4e7a-b5d8-1f2e3a4b5c01",
-  name: "Bartholomew Montgomery Fitzwilliam",
-});
-const LONG = fx.user({ id: "3b6f0d2a-9c41-4e7a-b5d8-1f2e3a4b5c02", name: LONG_NAME });
-const LONG_MEMBERSHIP = "3b6f0d2a-9c41-4e7a-b5d8-1f2e3a4b5c12";
-const longMember = fx.member({
-  id: LONG_MEMBERSHIP,
-  userId: LONG.id,
-  role: "caretaker",
-  invitedBy: INVITER.id,
-  relationship: "Grand-niece, visits on weekends from out of town",
-});
-const SAM = fx.person({ id: "3b6f0d2a-9c41-4e7a-b5d8-1f2e3a4b5c03", name: "Sam Okafor", role: "viewer" });
+const SAM = fx.user({ id: "3b6f0d2a-9c41-4e7a-b5d8-1f2e3a4b5c03", name: "Sam Okafor" });
+const sam = (v: { role: string; relationship?: string; contactEmail?: string }) =>
+  fx.member({ id: "3b6f0d2a-9c41-4e7a-b5d8-1f2e3a4b5c13", userId: SAM.id, ...v });
 
-const ONLINE = {
-  "careGroup.recipient": () => ({ id: "r", name: "June Moreno", preferredName: "Grandma June" }),
-  "invite.listForGroup": () => [],
-  "invite.listLinks": () => [],
-  "joinRequest.list": () => [],
-  "me.contactNotices": () => [],
-};
+const NO_CONTACT = { phones: null, email: null, address: null };
+const DETAILS = "careGroup.updateMemberDetails";
+const ROLE = "careGroup.changeRole";
+const WHO = { groupId: TEST_GROUP.id, userId: SAM.id };
 
-const open = (width: number, api: Record<string, (input: unknown) => unknown> = {}) =>
-  renderWithDevice({
+/** An owner on Members with Sam, a viewer; each saved change syncs back. `refuse`: the role's refusal, while it says so. `theirs`: contact details changed elsewhere, as a save answers them. */
+const open = async (
+  refuse: () => boolean = () => false,
+  more: Fixtures = [],
+  theirs: { email?: string } = {},
+) => {
+  const calls = apiCalls();
+  const now: { role: string; relationship?: string } = { role: "viewer" };
+  const push: { sync?: (row: Fixture) => Promise<void> } = {};
+  const device = await renderWithDevice({
     route: ROUTES,
     url: MEMBERS,
     role: "owner",
-    width,
-    fixtures: [INVITER, LONG, longMember, SAM],
-    api: { ...ONLINE, ...api },
+    fixtures: [SAM, sam(now), more],
+    api: calls.record({
+      "careGroup.recipient": () => ({ id: "r", name: "June Moreno", preferredName: "Grandma June" }),
+      "invite.listForGroup": () => [],
+      "invite.listLinks": () => [],
+      "joinRequest.list": () => [],
+      "me.contactNotices": () => [],
+      [DETAILS]: async (input) => {
+        now.relationship = (input as { relationship: string }).relationship;
+        await push.sync?.(sam({ ...now, contactEmail: theirs.email }));
+        return { userId: SAM.id, relationship: now.relationship, ...NO_CONTACT, ...theirs, share: null };
+      },
+      [ROLE]: async (input) => {
+        if (refuse()) return refusal("careGroupMemberService:lastOwner");
+        now.role = (input as { role: string }).role;
+        await push.sync?.(sam(now));
+        return null;
+      },
+    }),
   });
+  push.sync = (row) => device.sync(row);
+  await expect.element(menuOf("Sam Okafor")).toBeVisible();
+  const saves = () => calls.calls.filter(({ path }) => path === DETAILS || path === ROLE);
+  return { device, saves };
+};
+const relationship = () => memberSheet().getByRole("textbox", { name: /^How / });
+const closed = () => expect.element(memberSheet()).not.toBeInTheDocument();
+const focusIsBack = () => expect.element(menuOf("Sam Okafor")).toHaveFocus();
 
-const card = (userId: string) =>
-  found(() => document.querySelector<HTMLElement>(`main li[data-member="${userId}"]`));
-const ready = () => expect.poll(() => document.querySelectorAll("main li[data-member]").length).toBe(3);
-/** Laid out whole: nothing hidden past its edge. */
-const whole = (el: Element) => el.scrollWidth <= el.clientWidth;
+test("one Save sends the details, then the role, each only when changed; the row then says both, and focus is back on the menu", async () => {
+  const { saves } = await open();
+  await chooseFor("Sam Okafor", "Edit");
+  await expect.element(roleField()).toHaveValue("viewer");
+  await userEvent.selectOptions(roleField(), "admin");
+  await userEvent.fill(relationship(), "Nephew");
+  await saveMember();
+  await closed();
+  const both = [
+    { path: DETAILS, input: { ...WHO, relationship: "Nephew" } },
+    { path: ROLE, input: { ...WHO, role: "admin" } },
+  ];
+  expect(saves()).toEqual(both);
+  const row = page.getByRole("listitem").filter({ hasText: "Sam Okafor" });
+  await expect.element(row.getByText("Admin", { exact: true })).toBeVisible();
+  await expect.element(row.getByText("Nephew", { exact: true })).toBeVisible();
+  await focusIsBack();
 
-const below = (row: HTMLElement) =>
-  row.querySelector("[data-member-controls]")!.getBoundingClientRect().top >=
-  row.querySelector("[data-member-history]")!.getBoundingClientRect().bottom;
+  await changeRole("Sam Okafor", "caretaker");
+  await closed();
+  const role = { path: ROLE, input: { ...WHO, role: "caretaker" } };
+  expect(saves()).toEqual([...both, role]);
 
-describe.each([
-  ["a phone", 360],
-  ["a desktop", 1280],
-])("on %s", (_, width) => {
-  test("a long name, relationship and history line show in full; the role and Remove sit below the identity on a phone, to its right on a desktop", async () => {
-    await open(width);
-    await ready();
-    const row = await card(LONG.id);
-    const name = await found(() => row.querySelector("p"));
-    const history = await found(() => row.querySelector("[data-member-history]"));
-    const relationship = await found(() => row.querySelector("[data-member-relationship]"));
-    expect(name.textContent).toBe(LONG_NAME);
-    expect(history.textContent).toContain("Bartholomew Montgomery Fitzwilliam");
-    for (const el of [name, history, relationship]) {
-      expect(whole(el)).toBe(true);
-      expect(getComputedStyle(el).textOverflow).not.toBe("ellipsis");
-    }
-    expect(whole(row)).toBe(true);
-    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth);
-
-    expect(below(row)).toBe(width < 640);
-    if (width >= 640) {
-      const controls = row.querySelector("[data-member-controls]")!.getBoundingClientRect();
-      expect(controls.left).toBeGreaterThan(row.querySelector("p")!.getBoundingClientRect().right - 1);
-    }
-  });
+  await chooseFor("Sam Okafor", "Edit");
+  await userEvent.fill(relationship(), "Neighbour");
+  await saveMember();
+  await closed();
+  const details = { path: DETAILS, input: { ...WHO, relationship: "Neighbour" } };
+  expect(saves()).toEqual([...both, role, details]);
 });
 
-test("on the new card: role change, Remove and Leave", async () => {
-  const calls = apiCalls();
-  await open(
-    360,
-    calls.record({
-      "careGroup.changeRole": () => null,
-      "careGroup.removeMember": () => null,
-    }),
-  );
-  await ready();
-
-  await userEvent.selectOptions(page.getByRole("combobox", { name: `Role for ${LONG_NAME}` }), "admin");
+test("a refused role keeps the sheet open with the reason and what was chosen; a second Save works", async () => {
+  let refused = true;
+  const { saves } = await open(() => refused);
+  await changeRole("Sam Okafor", "admin");
   await expect
-    .poll(() => calls.of("careGroup.changeRole"))
-    .toEqual([{ groupId: TEST_GROUP.id, userId: LONG.id, role: "admin" }]);
+    .element(memberSheet().getByRole("alert"))
+    .toHaveTextContent(ERRORS["careGroupMemberService:lastOwner"].message);
+  await expect.element(roleField()).toHaveValue("admin");
+  refused = false;
+  await saveMember();
+  await closed();
+  expect(saves()).toHaveLength(2);
+});
 
-  await userEvent.click(page.getByRole("button", { name: "Remove Sam Okafor" }));
-  await userEvent.click(page.getByRole("button", { name: "Remove", exact: true }));
-  await expect
-    .poll(() => calls.of("careGroup.removeMember"))
-    .toEqual([{ groupId: TEST_GROUP.id, userId: SAM.id }]);
+test("details typed, saved with a refused role, then taken back are sent back too", async () => {
+  const { saves } = await open(() => true);
+  await chooseFor("Sam Okafor", "Edit");
+  await userEvent.selectOptions(roleField(), "admin");
+  await userEvent.fill(relationship(), "Nephew");
+  await saveMember();
+  await expect.element(memberSheet().getByRole("alert")).toBeVisible();
+  await userEvent.selectOptions(roleField(), "viewer");
+  await userEvent.clear(relationship());
+  await saveMember();
+  await closed();
+  expect(saves()).toEqual([
+    { path: DETAILS, input: { ...WHO, relationship: "Nephew" } },
+    { path: ROLE, input: { ...WHO, role: "admin" } },
+    { path: DETAILS, input: { ...WHO, relationship: "" } },
+  ]);
+});
 
-  // Leaving waits for the membership to sync away, which it doesn't here: the request is enough.
-  await userEvent.click(page.getByRole("button", { name: "Leave this care group" }));
-  await userEvent.click(page.getByRole("button", { name: "Leave", exact: true }));
-  await expect
-    .poll(() => calls.of("careGroup.removeMember"))
-    .toEqual([
-      { groupId: TEST_GROUP.id, userId: SAM.id },
-      { groupId: TEST_GROUP.id, userId: TEST_USER.id },
-    ]);
+test("after a refused role, a second Save leaves alone a detail someone else changed while the sheet was open", async () => {
+  let refused = true;
+  const { saves } = await open(() => refused, [], { email: "sam.new@example.com" });
+  await chooseFor("Sam Okafor", "Edit");
+  await userEvent.selectOptions(roleField(), "admin");
+  await userEvent.fill(relationship(), "Nephew");
+  await saveMember();
+  await expect.element(memberSheet().getByRole("alert")).toBeVisible();
+  refused = false;
+  await saveMember();
+  await closed();
+  const role = { path: ROLE, input: { ...WHO, role: "admin" } };
+  expect(saves()).toEqual([{ path: DETAILS, input: { ...WHO, relationship: "Nephew" } }, role, role]);
+});
+
+test("at 360, a long name and relationship show whole beside the menu, and nothing scrolls sideways", async () => {
+  const LONG_NAME = "Maximiliana Josephine Featherstonehaugh-Abernathy";
+  const long = fx.user({ id: "3b6f0d2a-9c41-4e7a-b5d8-1f2e3a4b5c02", name: LONG_NAME });
+  const relationship = "Grand-niece, visits on weekends from out of town";
+  await open(undefined, [long, fx.member({ userId: long.id, role: "caretaker", relationship })]);
+  await page.viewport(360, 900);
+  await expect.element(menuOf(LONG_NAME)).toBeInViewport({ ratio: 1 });
+  const row = page.getByRole("listitem").filter({ hasText: LONG_NAME }).element();
+  for (const el of [row, ...row.querySelectorAll("p, [data-member-relationship]")])
+    expect(el.scrollWidth).toBeLessThanOrEqual(Math.max(el.clientWidth, el.getBoundingClientRect().width));
+  expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(360);
+});
+
+test("a role someone else changed while the sheet was open isn't sent back", async () => {
+  const { device, saves } = await open();
+  await chooseFor("Sam Okafor", "Edit");
+  await userEvent.fill(relationship(), "Nephew");
+  await device.sync(sam({ role: "caretaker" }));
+  await saveMember();
+  await expect.poll(saves).toEqual([{ path: DETAILS, input: { ...WHO, relationship: "Nephew" } }]);
+  await closed();
+});
+
+test("Cancel and Escape send nothing and put focus back on the menu", async () => {
+  const { saves } = await open();
+  await chooseFor("Sam Okafor", "Edit");
+  await userEvent.click(memberSheet().getByRole("button", { name: "Cancel" }));
+  await closed();
+  await focusIsBack();
+  await chooseFor("Sam Okafor", "Edit");
+  await expect.element(roleField()).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  await closed();
+  await focusIsBack();
+  expect(saves()).toEqual([]);
 });

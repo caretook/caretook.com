@@ -25,7 +25,7 @@ import { groupLinksByEntry } from "~/lib/providers/entryProviders";
 import { localTimeZone } from "~/lib/core/format";
 import { isLiveEntryKind } from "~/lib/live-notes/liveEntry";
 import { liveDotLabel } from "~/lib/live-notes/liveText";
-import { medicationIdOf, withMedication } from "~/lib/medications/medicationEntries";
+import { entryMedication, medicationIdOf, withMedication } from "~/lib/medications/medicationEntries";
 import { getSync, sameRows, useLiveQuery } from "~/lib/sync";
 import { useLiveDocuments } from "~/lib/live-notes/editors.sync";
 import { passLabel } from "@caretook/data/schema";
@@ -131,13 +131,13 @@ const namesPasses = (row: EntryRow) => row.kind === "medicationChange";
 /**
  * The timeline's entries, built from rows and kept by id: an entry is built
  * again only when its row's columns, its preview, or (a dose or change, which
- * name a medication) the medication lookup or (a change) the passes differ
+ * name a medication) its medication or (a change) the passes differ
  * from last time, and the list is the same array while no entry in it changed.
  */
 class EntryCache {
   private built = new Map<
     string,
-    { row: EntryRow; preview: string | null; medicationOf: unknown; passes: unknown; entry: TimelineEntry }
+    { row: EntryRow; preview: string | null; passes: unknown; entry: TimelineEntry }
   >();
   private list: TimelineEntry[] = [];
 
@@ -153,13 +153,15 @@ class EntryCache {
       const live = isLiveEntryKind(row.kind);
       const preview = live ? previews.get(row.id) || null : null;
       const hit = this.built.get(row.id);
+      const medicationId = hit ? medicationIdOf(hit.entry) : null;
       const reuse =
         hit &&
         sameRows([hit.row], [row]) &&
         hit.preview === preview &&
         (live ||
-          medicationIdOf(hit.entry) === null ||
-          (hit.medicationOf === medicationOf && (hit.passes === passes || !namesPasses(row))));
+          medicationId === null ||
+          (entryMedication(hit.entry) === medicationOf(medicationId) &&
+            (hit.passes === passes || !namesPasses(row))));
       let entry: TimelineEntry | undefined;
       if (reuse) entry = hit.entry;
       else {
@@ -167,7 +169,7 @@ class EntryCache {
         if (base) entry = live ? { ...base, body: preview } : withMedication(base, medicationOf, passes);
       }
       if (!entry) continue;
-      next.set(row.id, { row, preview, medicationOf, passes, entry });
+      next.set(row.id, { row, preview, passes, entry });
       list.push(entry);
     }
     this.built = next;

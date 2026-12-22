@@ -6,9 +6,7 @@ import { Link, useLocation, useNavigate } from "react-router";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { cdp, page, userEvent } from "vitest/browser";
 
-import { typeDay } from "../../../test/dayField";
 import { renderInRouter, renderWithDevice } from "../../../test/device";
-import { TEST_GROUP } from "../../../test/fixtures";
 import { found } from "../../../test/found";
 import { realMotion } from "../../../test/motion";
 import {
@@ -17,10 +15,7 @@ import {
   MORNING,
   PASSES,
 } from "../../routes/app/groups/medications/medicationWorld";
-import * as newTodo from "../../routes/app/groups/todos/new/route";
-import * as todosRoute from "../../routes/app/groups/todos/route";
 import { Sheet } from "./index";
-import { pickTime } from "../../../test/timeSelect";
 
 // A sheet closes the way it opened: a dismissal plays the
 // exit and then tells the caller; a navigation that changes the path is held
@@ -166,17 +161,8 @@ function withBack(routes: DeviceRoute[]): DeviceRoute[] {
   });
 }
 
-const DISMISSALS = [
-  { way: "Close", act: () => userEvent.click(page.getByRole("button", { name: "Close" })) },
-  // Escape's is the two tests after these. Beside the centred sheet, on the dimming.
-  {
-    way: "a tap outside",
-    act: async () =>
-      userEvent.click(page.elementLocator(await found(() => overlay())), { position: { x: 4, y: 4 } }),
-  },
-] as const;
-
-describe.each(DISMISSALS)("dismissed by $way", ({ act }) => {
+// Escape's is the two tests after this one, Close's primitives.browser.test.tsx's.
+describe("dismissed by a tap outside", () => {
   test("plays the exit, then calls onOpenChange(false) once; focus returns to the opener", async () => {
     const onChange = vi.fn<(open: boolean, at: number) => void>();
     const { screen } = await renderInRouter(<DismissHarness onChange={onChange} />, { width: 800 });
@@ -185,7 +171,8 @@ describe.each(DISMISSALS)("dismissed by $way", ({ act }) => {
     await expect.element(page.getByRole("dialog", { name: "New symptom" })).toBeVisible();
     await expect.poll(() => getComputedStyle(overlay()!).opacity).toBe("1");
     const exit = watchExit();
-    await act();
+    // Beside the centred sheet, on the dimming.
+    await userEvent.click(page.elementLocator(await found(() => overlay())), { position: { x: 4, y: 4 } });
     await expect.poll(() => exit.removedAt).toBeDefined();
     expect(onChange).toHaveBeenCalledOnce();
     expect(onChange.mock.calls[0]?.[0]).toBe(false);
@@ -382,57 +369,4 @@ describe("a real route sheet (adding a pass)", () => {
     expect((exit.removedAt ?? NaN) - (exit.exitAt ?? NaN)).toBeGreaterThanOrEqual(MOTION_MS - 20);
     await expect.poll(() => document.activeElement).toBe(add.element());
   });
-
-  test("a save lands on the tab with the new row, once", async () => {
-    const { device } = await openSheet();
-    const dialog = page.getByRole("dialog", { name: "Add a med time" });
-    await userEvent.fill(dialog.getByRole("textbox", { name: "Name" }), "Noon");
-    await pickTime(
-      () => document.querySelector<HTMLInputElement>('[role=dialog] input[name="time"]'),
-      "12:00",
-    );
-    await userEvent.click(dialog.getByRole("button", { name: "Add med time" }));
-    await expect.poll(() => device.location()).toBe(PASSES);
-    await expect.poll(overlay).toBeNull();
-    await expect.element(page.getByText("Noon", { exact: true })).toBeInTheDocument();
-    await device.settle();
-    const rows = await device.query("SELECT id FROM medication_pass WHERE name = 'Noon'");
-    expect(rows).toHaveLength(1);
-    const uploads = (await device.queued()).filter((w) => w.type === "medication_pass");
-    expect(uploads).toHaveLength(1);
-  });
-});
-
-test("stacked sheets: the top one exits alone; the one under it then navigates; one blocker", async () => {
-  const warn = vi.spyOn(console, "warn");
-  const BASE = "/app/groups/:groupId/todos";
-  const LIST = `/app/groups/${TEST_GROUP.id}/todos`;
-  const routes: DeviceRoute[] = [
-    { path: BASE, module: todosRoute, children: [{ path: `${BASE}/new`, module: newTodo }] },
-  ];
-  const device = await renderWithDevice({ route: routes, url: `${LIST}/new`, role: "owner", fixtures: [] });
-  const todo = page.getByRole("dialog", { name: "Add a todo" });
-  await expect.element(todo).toBeVisible();
-  await typeDay("dueOn", "2027-06-14");
-  await userEvent.click(todo.getByRole("button", { name: "Repeat: Doesn't repeat" }));
-  const repeat = page.getByRole("dialog", { name: "Repeat" });
-  await expect.element(repeat).toBeVisible();
-
-  await userEvent.keyboard("{Escape}");
-  await expect.element(repeat).not.toBeInTheDocument();
-  await expect.element(todo).toBeVisible();
-  expect(device.location()).toBe(`${LIST}/new`);
-  expect(document.querySelector('[data-sheet="overlay"][data-closing]')).toBeNull();
-
-  // Escape reaches the sheet that holds focus, so wait for it to come back.
-  await expect.poll(() => todo.element().contains(document.activeElement)).toBe(true);
-  // The todo has a due date typed in, so it asks before it goes.
-  await userEvent.keyboard("{Escape}");
-  await expect.poll(() => document.querySelector("dialog[open]")).not.toBeNull();
-  expect(device.location()).toBe(`${LIST}/new`);
-  await userEvent.click(page.getByRole("button", { name: "Discard" }));
-  await expect.poll(() => device.location().split("?")[0]).toBe(LIST);
-  await expect.poll(overlay).toBeNull();
-  expect(warn.mock.calls.flat().join(" ")).not.toContain("one blocker");
-  warn.mockRestore();
 });

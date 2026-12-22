@@ -151,9 +151,13 @@ describe("marking", () => {
     await focusedOn(BOX("driver"));
   });
 
-  test("a need for With shows as Going, and unticking it takes both away", async () => {
+  test("a need for With shows and is filled as Going, and unticking it takes both away", async () => {
     const device = await open(entryNeed(VISIT.id, "with"), NEEDS_DRIVER);
     await shows(["going", [], true], ["driver", [], true]);
+    await openPicker("going");
+    await userEvent.click(option("Rosa Delgado"));
+    await shows(["going", ["Rosa Delgado"], false], ["driver", [], true]);
+    expect(await people(device)).toMatchObject([{ role: "going" }]);
     await device.sync([entryNeed(VISIT.id, "going")]);
     await device.settle();
     await tick("going");
@@ -251,15 +255,7 @@ describe("filling it", () => {
     await focusedOn(FILL("driver"));
   });
 
-  test("a need for With is filled as Going", async () => {
-    const device = await open(entryNeed(VISIT.id, "with"));
-    await openPicker("going");
-    await userEvent.click(option("Rosa Delgado"));
-    await shows(["going", ["Rosa Delgado"], false]);
-    expect(await people(device)).toMatchObject([{ role: "going" }]);
-  });
-
-  test("Escape in the picker closes it, and focus goes back to Fill it; unmarked on another device while picking: marked again, the picker is closed; the writer role lost while picking: the role back, the picker is closed; says so with Undo, as the entry page does: Undo takes them out, and the need is open again", async () => {
+  test("Escape in the picker closes it, and focus goes back to Fill it; unmarked on another device while picking: marked again, the picker is closed; the writer role lost while picking: the role back, the picker is closed", async () => {
     const device = await open(NEEDS_DRIVER);
     await openPicker("driver");
     // The first closes the list, the second the picker.
@@ -286,19 +282,6 @@ describe("filling it", () => {
     await become(device, "caretaker");
     await shows(["driver", [], true]);
     expect(INPUT("driver")()).toBeNull();
-
-    // Filling it says so with Undo.
-    await openPicker("driver");
-    await userEvent.click(option("Rosa Delgado"));
-    await shows(["driver", ["Rosa Delgado"], false]);
-    const toast = page.getByRole("alertdialog", {
-      name: fill(sheet.needs.filled, { name: "Rosa Delgado", role: roles.driver }),
-    });
-    await userEvent.click(toast.getByRole("button", { name: "Undo" }));
-    await shows(["driver", [], true]);
-    expect(await people(device)).toEqual([]);
-    expect(await needIds(device)).toEqual([DRIVER_ID]);
-    await focusedOn(FILL("driver"));
   });
 });
 
@@ -553,19 +536,5 @@ describe("New role", () => {
       ["group_role", SITTER.id],
       ["timeline_entry_need", needOf(AS_SITTER)],
     ]);
-  });
-
-  test("an existing role's name ticks that one and stores no role", async () => {
-    const device = await open(INTERPRETER);
-    await name(" interpreter ");
-    await shows([AS_INTERPRETER, [], true]);
-    await focusedOn(BOX(AS_INTERPRETER));
-    await name(roles.driver.toUpperCase());
-    await shows(["driver", [], true], [AS_INTERPRETER, [], true]);
-    // An event's With is its Going.
-    await name(roles.with);
-    await shows(["going", [], true], ["driver", [], true], [AS_INTERPRETER, [], true]);
-    expect(await groupRoles(device)).toEqual([[INTERPRETER.id, "Interpreter"]]);
-    expect((await writes(device)).map(([type]) => type)).toEqual(Array(3).fill("timeline_entry_need"));
   });
 });

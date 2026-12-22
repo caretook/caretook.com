@@ -1,6 +1,6 @@
 import { connections } from "@caretook/data/i18n";
 import { describe, expect, test } from "vitest";
-import { askedOn, canAskAgain, connectClients, guideView, mcpUrl } from "./connectGuide";
+import { askedOn, assistantsGroupFor, canAskAgain, connectClients, guideView, mcpUrl } from "./connectGuide";
 
 const CONNECT_CLIENTS = connectClients();
 const { off: OFF_NOTE, viewer: VIEWER_NOTE } = connections.text.guide;
@@ -29,57 +29,42 @@ describe("the clients", () => {
 });
 
 describe("guideView", () => {
-  const owner = { role: "owner", enabled: true };
-  const viewer = { role: "viewer", enabled: true };
-
   test("a group with the switch on: the steps, no note", () => {
-    expect(guideView("group", [owner], true)).toEqual({ show: "steps", viewerNote: null });
-    expect(guideView("group", [{ role: "caretaker", enabled: true }])).toEqual({
-      show: "steps",
-      viewerNote: null,
-    });
+    const steps = { show: "steps", viewerNote: null };
+    expect(guideView({ role: "owner", enabled: true }, true)).toEqual(steps);
+    expect(guideView({ role: "caretaker", enabled: true })).toEqual(steps);
   });
 
   test("a group with the switch off: the off note, which tells an owner to turn it on", () => {
-    expect(guideView("group", [{ role: "owner", enabled: false }], true)).toEqual({
-      show: "off",
-      note: OFF_NOTE.owner,
-    });
-    expect(guideView("group", [{ role: "caretaker", enabled: false }])).toEqual({
-      show: "off",
-      note: OFF_NOTE.member,
-    });
+    expect(guideView({ role: "owner", enabled: false }, true)).toEqual({ show: "off", note: OFF_NOTE.owner });
+    expect(guideView({ role: "caretaker", enabled: false })).toEqual({ show: "off", note: OFF_NOTE.member });
+    // A role not yet synced.
+    expect(guideView({ role: null, enabled: true })).toMatchObject({ show: "off" });
   });
 
-  test("the easy roles get no guide at all, and don't count on Devices", () => {
-    const easy = { role: "easy_helper", enabled: true };
-    expect(guideView("group", [easy])).toEqual({ show: "none" });
-    expect(guideView("account", [easy, { role: "easy_viewer", enabled: false }])).toEqual({ show: "none" });
-    expect(guideView("account", [easy, owner])).toEqual({ show: "steps", viewerNote: null });
-    expect(guideView("account", [easy, viewer])).toEqual({ show: "steps", viewerNote: VIEWER_NOTE.account });
+  test("the easy roles get no guide at all", () => {
+    expect(guideView({ role: "easy_helper", enabled: true })).toEqual({ show: "none" });
+    expect(guideView({ role: "easy_viewer", enabled: false })).toEqual({ show: "none" });
   });
 
   test("a viewer gets the steps with the read-only note", () => {
-    expect(guideView("group", [viewer])).toEqual({ show: "steps", viewerNote: VIEWER_NOTE.group });
+    expect(guideView({ role: "viewer", enabled: true })).toEqual({ show: "steps", viewerNote: VIEWER_NOTE });
   });
+});
 
-  test("on Devices: off when no group allows assistants (or there are none)", () => {
-    expect(guideView("account", [])).toEqual({ show: "off", note: OFF_NOTE.account });
-    expect(guideView("account", [{ role: "owner", enabled: false }])).toEqual({
-      show: "off",
-      note: OFF_NOTE.account,
-    });
-    // A group not yet synced has no role: it doesn't count.
-    expect(guideView("account", [{ role: null, enabled: true }])).toMatchObject({ show: "off" });
-  });
+describe("the group Devices points to", () => {
+  const june = { id: "june", role: "caretaker" };
+  const ray = { id: "ray", role: "viewer" };
+  const easy = { id: "easy", role: "easy_helper" };
 
-  test("on Devices: the viewer note by how many of the groups that allow it have the member as a viewer", () => {
-    expect(guideView("account", [owner, { role: "viewer", enabled: false }])).toEqual({
-      show: "steps",
-      viewerNote: null,
-    });
-    expect(guideView("account", [viewer])).toEqual({ show: "steps", viewerNote: VIEWER_NOTE.account });
-    expect(guideView("account", [viewer, owner])).toEqual({ show: "steps", viewerNote: VIEWER_NOTE.some });
+  test("the remembered one, else the first, never one with an easy role or no role yet", () => {
+    expect(assistantsGroupFor([june, ray], "ray")).toBe(ray);
+    expect(assistantsGroupFor([june, ray], null)).toBe(june);
+    expect(assistantsGroupFor([june, ray], "left")).toBe(june);
+    expect(assistantsGroupFor([easy, june], "easy")).toBe(june);
+    expect(assistantsGroupFor([{ id: "new", role: null }, ray], "new")).toBe(ray);
+    expect(assistantsGroupFor([easy], "easy")).toBeUndefined();
+    expect(assistantsGroupFor([], null)).toBeUndefined();
   });
 });
 

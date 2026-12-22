@@ -10,3 +10,10 @@
 - **Browser checks:** what `--changed` names, never `--suite` unasked.
 
 More: [loop](loop.md), _Tests_ and _Browser checks_ (`risa doc loop Tests`).
+
+## Picture checks
+
+When every changed file is an SVG, PNG, JPG or WebP, or in `docs/brand/`, these stand in for `pnpm check`:
+
+- `pnpm exec prettier --check --ignore-unknown <files>`
+- `pnpm exec vitest run apps/web/app/components/brand apps/web/app/routes/marketing`

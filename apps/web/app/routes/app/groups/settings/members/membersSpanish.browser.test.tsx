@@ -9,7 +9,7 @@ import { renderWithDevice } from "../../../../../../test/device";
 import { fx, TEST_GROUP } from "../../../../../../test/fixtures";
 import { found } from "../../../../../../test/found";
 
-// The Members page in Spanish: its title, each role's name on the cards and in the picker, the invite's
+// The Members page in Spanish: its title, each role's name on the rows, the invite's
 // language (the inviter's), and what each role does in the guide, which comes from the role labels, not
 // the page's own words.
 
@@ -30,16 +30,14 @@ const ONLINE = {
 
 afterEach(() => applyLanguage("en"));
 
-test("the title, the roles on the cards, the invite's language and the role guide are in Spanish", async () => {
+test("the title, the roles on the rows, the invite's language and the role guide are in Spanish", async () => {
   await applyLanguage("es");
   await renderWithDevice({ route: ROUTES, url: MEMBERS, role: "owner", fixtures: [SAM], api: ONLINE });
   const heading = await found(() => document.querySelector("main h1"));
   expect(heading.textContent).toBe("Miembros");
 
   const card = await found(() => document.querySelector<HTMLElement>(`main li[data-member="${SAM.id}"]`));
-  const options = [...card.querySelectorAll("option")].map((option) => option.textContent);
-  expect(options).toContain("Propietario");
-  expect(options).not.toContain("Owner");
+  expect(card.querySelector("[data-role]")?.textContent).toBe("Observador");
 
   (await found(() => document.querySelector<HTMLElement>("[data-role-help]"))).click();
   const owner = await found(() => document.querySelector("[data-role-guide-role=owner]"));

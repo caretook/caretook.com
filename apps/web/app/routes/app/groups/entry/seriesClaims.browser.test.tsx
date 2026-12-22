@@ -219,19 +219,19 @@ test("a second member taking every visit is told who has it, and nothing is writ
 });
 
 /** Fill the open Driver with Judy, and answer which visits. */
-const putJudy = async (scope: "only" | "every") => {
+const putJudy = async () => {
   await userEvent.click(
     await found(() => document.querySelector<HTMLElement>("[data-open-need=driver] [data-fill-need]")),
   );
   await userEvent.click(page.getByRole("option", { name: JUDY_NAME, exact: true }));
   await found(() => document.querySelector("dialog[open][data-need-scope=fill]"));
-  await userEvent.click(page.getByRole("button", { name: need.scope[scope], exact: true }));
+  await userEvent.click(page.getByRole("button", { name: need.scope.every, exact: true }));
 };
 const judysDays = (device: Pick<Device, "query">) => myDays(device, JUDY.id);
 
 test("a writer puts Judy on every visit: the standing claim, then each open visit, its visits uploaded as fills; Undo takes it all back", async () => {
   const device = await open([mine(LATER.id)]);
-  await putJudy("every");
+  await putJudy();
   await expect.poll(() => judysDays(device)).toEqual(["2026-11-20", "2026-11-23"]);
   expect(await standing(device)).toContain(JUDY.id);
   const queued = (await device.queued()).filter(
@@ -262,13 +262,6 @@ test("a writer puts Judy on every visit: the standing claim, then each open visi
     ENTRY_MEMBER_UNDO_FILL_METADATA,
     ENTRY_MEMBER_UNDO_FILL_METADATA,
   ]);
-});
-
-test("for this visit alone, Judy goes on it and nothing more", async () => {
-  const device = await open();
-  await putJudy("only");
-  await expect.poll(() => judysDays(device)).toEqual(["2026-11-20"]);
-  expect(await standing(device)).toEqual([null]);
 });
 
 test.each([

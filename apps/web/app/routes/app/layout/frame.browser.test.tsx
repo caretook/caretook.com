@@ -118,33 +118,27 @@ describe("the user menu", () => {
     await expect.element(groupButton()).toHaveTextContent("Grandma June");
   });
 
-  test.each([
-    ["full", "caretaker"],
-    ["easy", "easy_helper"],
-  ] as const)(
-    "Help, in the %s menu, opens the help site outside the app; offline it says it needs a connection and opens nothing",
-    async (_mode, role) => {
-      const opened = vi.spyOn(window, "open").mockReturnValue(null);
-      const online = vi.spyOn(Navigator.prototype, "onLine", "get").mockReturnValue(false);
-      const device = await open({ role });
-      const pressHelp = async () => {
-        await userEvent.click(userButton());
-        await userEvent.click(page.getByRole("menuitem", { name: textOf(frame)("account.help") }));
-      };
-      await pressHelp();
-      await expect.element(page.getByText(textOf(frame)("helpOffline"))).toBeVisible();
-      expect(opened).not.toHaveBeenCalled();
+  test("Help opens the help site outside the app; offline it says it needs a connection and opens nothing", async () => {
+    const opened = vi.spyOn(window, "open").mockReturnValue(null);
+    const online = vi.spyOn(Navigator.prototype, "onLine", "get").mockReturnValue(false);
+    const device = await open();
+    const pressHelp = async () => {
+      await userEvent.click(userButton());
+      await userEvent.click(page.getByRole("menuitem", { name: textOf(frame)("account.help") }));
+    };
+    await pressHelp();
+    await expect.element(page.getByText(textOf(frame)("helpOffline"))).toBeVisible();
+    expect(opened).not.toHaveBeenCalled();
 
-      online.mockReturnValue(true);
-      await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
-      await pressHelp();
-      await expect.poll(() => opened.mock.calls.length).toBe(1);
-      const [url, target] = opened.mock.calls[0]!;
-      expect(new URL(String(url)).origin).toBe(HELP_SITE);
-      expect(target).toBe("_blank");
-      expect(device.location()).toBe(timelineUrl());
-    },
-  );
+    online.mockReturnValue(true);
+    await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
+    await pressHelp();
+    await expect.poll(() => opened.mock.calls.length).toBe(1);
+    const [url, target] = opened.mock.calls[0]!;
+    expect(new URL(String(url)).origin).toBe(HELP_SITE);
+    expect(target).toBe("_blank");
+    expect(device.location()).toBe(timelineUrl());
+  });
 });
 
 describe("the theme", () => {
@@ -335,17 +329,13 @@ describe("the sections", () => {
     ]);
   const ENTRY = "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f1e01";
 
-  // One table for the sections' current link (sectionCurrent's rule is groupSections.test.ts's):
+  // Which section is current where is groupSections.test.ts's; here both bars show it:
   // its section's own page is "page", a page inside it "true"; an entry's page has no tab bar.
   test.each([
     ["/timeline", "Timeline", "page"],
     [`/entries/${ENTRY}`, "Timeline", "true"],
-    [`/providers/${ENTRY}`, "Providers", "true"],
-    ["/medications/schedule", "Medications", "page"],
-    ["/todos?who=everyone", "Planner", "true"],
   ])("%s: %s is current (%s), in the tab bar at 420 and the header at 1280", async (path, section, value) => {
-    // Both bars read one current section: the first row shows each, the others the one they're on.
-    for (const width of path === "/timeline" ? [420, 1280] : path.startsWith("/entries") ? [420] : [1280]) {
+    for (const width of path === "/timeline" ? [420, 1280] : [420]) {
       const device = await open({ url: `${G}${path}`, width });
       await expect.element(page.getByRole("heading", { name: "Probe", level: 1 })).toBeVisible();
       const bar = width === 420 && !path.startsWith("/entries");

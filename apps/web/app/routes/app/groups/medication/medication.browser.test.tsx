@@ -185,26 +185,7 @@ describe("Log", () => {
     );
   const ONCE = fx.medication({ name: "Ondansetron", schedule: { type: "asNeeded", maxPerDay: 1 } });
 
-  test("an as-needed one logs a dose now, from its page, and asks first once past its maximum", async () => {
-    const device = await open(medicationUrl(ONCE.id), { fixtures: [world(), ONCE] });
-    const doses = async () =>
-      (await device.query<DoseRow>(DOSES_SQL)).filter((d) => d.medicationId === ONCE.id).length;
-    await userEvent.click(await found(LOG));
-    await expect.poll(doses).toBe(1);
-    await waitUntil(() => medPage().history.some((h) => h.kind === "dose"), "the dose in the history");
-    // The press's hold, then the count the warning reads.
-    await expect
-      .poll(async () => {
-        if (!OPEN_DIALOG()) await userEvent.click(await found(LOG));
-        return !!OPEN_DIALOG();
-      })
-      .toBe(true);
-    expect(await doses()).toBe(1);
-    await userEvent.click(await found(() => dialogButton("Log anyway")));
-    await expect.poll(doses).toBe(2);
-    expect(device.location()).toBe(medicationUrl(ONCE.id));
-  });
-
+  // Past its maximum it asks first: medicationCard.browser.test.tsx.
   test("a one-tap log offers Undo as a toast, as Schedule does, which takes back that dose", async () => {
     const device = await open(medicationUrl(ONCE.id), { fixtures: [world(), ONCE] });
     const doses = async () =>

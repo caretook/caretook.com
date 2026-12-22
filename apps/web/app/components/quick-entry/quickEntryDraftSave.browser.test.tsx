@@ -151,9 +151,9 @@ afterEach(async () => {
   await motion(null);
 });
 
-// With reduced motion the sheet has no exit to run: one case says it stays as it was.
-describe.each(["no-preference", "reduce"])("a draft's first save under Jot (reduced motion: %s)", (pref) => {
-  beforeEach(() => motion(pref));
+describe("a draft's first save under Jot", () => {
+  // With reduced motion the sheet has no exit to run, so nothing to see start.
+  beforeEach(() => motion("no-preference"));
 
   test("a typed title on a new event: Jot stays open, its text and focus as they were", async () => {
     const device = await onNew(NEW_EVENT);

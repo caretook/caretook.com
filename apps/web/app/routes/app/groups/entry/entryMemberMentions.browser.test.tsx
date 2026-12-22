@@ -95,14 +95,6 @@ afterEach(() => {
 });
 
 describe("mentioning a member on the entry page", () => {
-  test("on an event, picking Judy adds her as Going", async () => {
-    const device = await open(entryUrl(VISIT.id));
-    await typeInNotes("Ride with ");
-    await mentionJudy();
-    await expect.poll(() => people(device, VISIT.id)).toEqual([{ role: "going", user_id: JUDY.id }]);
-    expect(mentionChips()).toEqual([{ id: JUDY.id, gone: false, text: JUDY_NAME }]);
-  });
-
   test("on a note, picking Judy adds her as With", async () => {
     const device = await open(entryUrl(NOTE.id));
     await typeInNotes(" ");
@@ -110,12 +102,13 @@ describe("mentioning a member on the entry page", () => {
     await expect.poll(() => people(device, NOTE.id)).toEqual([{ role: "with", user_id: JUDY.id }]);
   });
 
-  test("a second mention adds no second row, and deleting the chips keeps her", async () => {
+  test("on an event, picking Judy adds her as Going; a second mention adds no second row, and deleting the chips keeps her", async () => {
     const device = await open(entryUrl(VISIT.id));
     const added = watchAdds(device);
     await typeInNotes("Ride with ");
     await mentionJudy();
     await expect.poll(() => people(device, VISIT.id)).toEqual([{ role: "going", user_id: JUDY.id }]);
+    expect(mentionChips()).toEqual([{ id: JUDY.id, gone: false, text: JUDY_NAME }]);
     await userEvent.keyboard(" and ");
     await mentionJudy();
     await added(2);

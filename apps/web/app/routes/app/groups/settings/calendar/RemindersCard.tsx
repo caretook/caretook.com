@@ -20,7 +20,8 @@ import { useCalendarSave } from "./useCalendarSave";
  * it's changed, and kept on this device offline (useCalendarSave). While any
  * is on, a switch also sends them to the device in hand (useReminderPush):
  * the device's, so it covers every group, and shown only where the device
- * can.
+ * can. A browser that never can says so once a dose ping is on, as those come
+ * no other way.
  */
 export function RemindersCard({ groupId, userId, settings }: CalendarCardProps) {
   const t = useText(connections);
@@ -30,7 +31,8 @@ export function RemindersCard({ groupId, userId, settings }: CalendarCardProps) 
   const leads = settings?.reminderLeads ?? [];
   const push = useReminderPush(userId);
   // Every reminder the device switch delivers: dose pings need no emails.
-  const anyOn = !!settings && (settings.remindersOn || settings.doseDueOn || settings.doseUnmarkedOn);
+  const dosesOn = !!settings && (settings.doseDueOn || settings.doseUnmarkedOn);
+  const anyOn = dosesOn || !!settings?.remindersOn;
 
   return (
     <SettingsCard id="reminders" title={t("calendar.reminders.title")}>
@@ -79,7 +81,12 @@ export function RemindersCard({ groupId, userId, settings }: CalendarCardProps) 
               onChange={(event) => save({ doseUnmarkedOn: event.target.checked })}
             />
           </div>
-          {anyOn && push.state !== "hidden" && push.state !== "checking" && (
+          {dosesOn && push.state === "unsupported" && (
+            <p className="text-sm" data-reminders-no-push="">
+              {t("calendar.reminders.push.unsupported")}
+            </p>
+          )}
+          {anyOn && push.state !== "hidden" && push.state !== "unsupported" && push.state !== "checking" && (
             <ToggleField
               label={t("calendar.reminders.push.on")}
               checked={push.state === "on"}

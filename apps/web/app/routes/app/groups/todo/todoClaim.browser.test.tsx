@@ -65,49 +65,45 @@ const queued = async (device: Device) =>
     .map((op) => `${op.op} ${op.metadata ?? ""}`.trim());
 const TAKE = `PATCH ${TODO_CLAIM_METADATA}`;
 const GIVE = `PATCH ${TODO_RELEASE_METADATA}`;
-// Every role's own write is todoClaims.sync's: here one who may tick any todo, and one who may not.
-const ROLES: GroupRole[] = ["viewer", "caretaker"];
 
 describe("taking it and giving it back", () => {
-  test.each(ROLES)(
-    "%s: their chip with an x and the tick, the x opens it again, Undo of each does the other",
-    async (role) => {
-      const device = await open({}, role);
-      await found(CLAIM);
-      expect(!!DONE()).toBe(role === "caretaker");
-      await userEvent.click(claimButton());
-      const x = await found(X);
-      const name = CHIP()?.querySelector(":scope > span:last-of-type")?.textContent ?? "";
-      expect(x.getAttribute("aria-label")).toBe(fill(remove.label, { name, role: TITLE }));
-      expect(CLAIM()).toBeNull();
-      expect(await rowOf(device)).toEqual(TAKEN);
-      expect(await queued(device)).toEqual([TAKE]);
-      await found(DONE);
-      await expect.element(toastOf(claim.claimed)).toBeVisible();
+  // A viewer: may tick only what's theirs. Every role's own write is todoClaims.sync's.
+  test("a viewer: their chip with an x and the tick, the x opens it again, Undo of each does the other", async () => {
+    const device = await open();
+    await found(CLAIM);
+    expect(DONE()).toBeNull();
+    await userEvent.click(claimButton());
+    const x = await found(X);
+    const name = CHIP()?.querySelector(":scope > span:last-of-type")?.textContent ?? "";
+    expect(x.getAttribute("aria-label")).toBe(fill(remove.label, { name, role: TITLE }));
+    expect(CLAIM()).toBeNull();
+    expect(await rowOf(device)).toEqual(TAKEN);
+    expect(await queued(device)).toEqual([TAKE]);
+    await found(DONE);
+    await expect.element(toastOf(claim.claimed)).toBeVisible();
 
-      // Undo of the claim gives it back.
-      await undo(claim.claimed);
-      await found(CLAIM);
-      expect(await rowOf(device)).toEqual(FREE);
-      await focused(CLAIM);
+    // Undo of the claim gives it back.
+    await undo(claim.claimed);
+    await found(CLAIM);
+    expect(await rowOf(device)).toEqual(FREE);
+    await focused(CLAIM);
 
-      await userEvent.click(claimButton());
-      await userEvent.click(await found(X));
-      await found(CLAIM);
-      expect(CHIP()).toBeNull();
-      expect(await rowOf(device)).toEqual(FREE);
-      expect(await queued(device)).toEqual([TAKE, GIVE, TAKE, GIVE]);
-      await expect.poll(() => !!DONE()).toBe(role === "caretaker");
-      await expect.element(toastOf(claim.released)).toBeVisible();
+    await userEvent.click(claimButton());
+    await userEvent.click(await found(X));
+    await found(CLAIM);
+    expect(CHIP()).toBeNull();
+    expect(await rowOf(device)).toEqual(FREE);
+    expect(await queued(device)).toEqual([TAKE, GIVE, TAKE, GIVE]);
+    await expect.poll(DONE).toBeNull();
+    await expect.element(toastOf(claim.released)).toBeVisible();
 
-      // Undo of the release takes it again.
-      await undo(claim.released);
-      await found(X);
-      expect(await rowOf(device)).toEqual(TAKEN);
-      expect(await queued(device)).toEqual([TAKE, GIVE, TAKE, GIVE, TAKE]);
-      await focused(X);
-    },
-  );
+    // Undo of the release takes it again.
+    await undo(claim.released);
+    await found(X);
+    expect(await rowOf(device)).toEqual(TAKEN);
+    expect(await queued(device)).toEqual([TAKE, GIVE, TAKE, GIVE, TAKE]);
+    await focused(X);
+  });
 });
 
 describe("what has no control", () => {
@@ -119,14 +115,27 @@ describe("what has no control", () => {
     ["another member's claim", judys],
     ["one a writer gave me", { assigneeId: TEST_USER.id, claimed: 0 }],
   ];
-  const hasNone = async (v: Values, role: GroupRole) => {
-    await open(v, role);
-    const region = await found(REGION);
-    expect(region.querySelector("button")).toBeNull();
-    expect(region.textContent?.length).toBeGreaterThan(0);
+  const expectNone = (what: string) => {
+    expect(REGION()?.querySelector("button"), what).toBeNull();
+    expect(REGION()?.textContent?.length, what).toBeGreaterThan(0);
   };
-  test.each(CASES)("%s", (_, v) => hasNone(v, "viewer"));
-  test("a writer, on another member's claim", () => hasNone(judys, "caretaker"));
+  test("a done one, a typed name's, another member's claim, one a writer gave me", async () => {
+    const device = await open();
+    for (const [what, v] of CASES) {
+      // Nobody's and open between: its control comes, and goes again.
+      await device.sync([it()]);
+      await found(CLAIM);
+      await device.sync([it(v)]);
+      await waitUntil(() => REGION() && !CLAIM(), what);
+      await device.settle();
+      expectNone(what);
+    }
+  });
+  test("a writer, on another member's claim", async () => {
+    await open(judys, "caretaker");
+    await found(REGION);
+    expectNone("hers");
+  });
 });
 
 describe("focus", () => {

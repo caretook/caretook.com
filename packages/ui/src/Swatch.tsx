@@ -38,7 +38,7 @@ export function Swatch({
         className="peer sr-only"
       />
       <span
-        className={`ring-offset-base-100 peer-checked:ring-base-content peer-focus-visible:outline-primary flex size-11 items-center justify-center rounded-full ring-offset-2 peer-checked:ring-2 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-4 ${className}`}
+        className={`ring-offset-base-100 peer-checked:ring-base-content peer-focus-visible:outline-focus-ring flex size-11 items-center justify-center rounded-full ring-offset-2 peer-checked:ring-2 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-4 ${className}`}
       >
         {children}
       </span>
@@ -47,10 +47,19 @@ export function Swatch({
 }
 
 /** A named `radiogroup` of `Swatch`es, its label shown above them. */
-export function SwatchGroup({ label, children }: { label: string; children: ReactNode }) {
+export function SwatchGroup({
+  label,
+  className = "",
+  children,
+}: {
+  label: string;
+  /** Classes for the outer element. */
+  className?: string;
+  children: ReactNode;
+}) {
   const id = useId();
   return (
-    <div className="space-y-2">
+    <div className={`space-y-2 ${className}`.trim()}>
       <p id={id} className="text-sm font-semibold">
         {label}
       </p>

@@ -409,7 +409,7 @@ const QUOTED: Record<string, readonly string[]> = {
   ],
   "account/leaving.mdx": [
     ...keys("frame", "group.settings"),
-    ...keys("members", "title", "list.leave", "list.remove"),
+    ...keys("members", "title", "roleField", "list.leave", "list.remove"),
     ...keys("labels", "role.owner", "role.viewer"),
     ...keys("entryMembers", "person.former"),
     ...keys("accountSettings", "export.group.title"),

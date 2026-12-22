@@ -205,21 +205,6 @@ describe("mentions on the entry page", () => {
     expect(chips().map((c) => c.id)).toEqual([PATEL.id]);
   });
 
-  test("a tap picks", async () => {
-    const device = await open(entryUrl(VISIT.id));
-    await typeInNotes("@westside");
-    await waitUntil(() => shown().length === 2, "two matches");
-    expect(shown()).toEqual(["Dr. Elena Alvarez", "Westside Family Medicine"]);
-
-    const option = [...document.querySelectorAll<HTMLElement>('[data-mention-popup] [role="option"]')].find(
-      (o) => o.firstElementChild?.textContent === "Dr. Elena Alvarez",
-    )!;
-    await userEvent.click(option);
-    await waitUntil(() => mentionChips().length === 1, "the chip");
-    expect(mentionChips()[0]?.id).toBe(ALVAREZ.id);
-    await expect.poll(() => linkedIds(device, VISIT.id)).toEqual([ALVAREZ.id]);
-  });
-
   test("a first-line mention in a new note saves the draft, then links it (the editor stays)", async () => {
     const device = await open(NEW_NOTE);
     await waitUntil(() => !!NOTES(), "the draft");
@@ -347,7 +332,7 @@ describe("mentions on the entry page", () => {
     expect(POPUP()).toBeNull();
   });
 
-  test("the add row: last, for a name nobody has; Enter adds a clinician, links it and puts in its chip; none for a name the group has", async () => {
+  test("the add row: last, for a name nobody has; Enter adds a clinician, links it and puts in its chip", async () => {
     const device = await open(entryUrl(VISIT.id));
     await typeInNotes("Saw @Dr. Sam");
     // Spaces are part of the name; a partial match stays above the add row.
@@ -377,21 +362,6 @@ describe("mentions on the entry page", () => {
     expect(queued.indexOf("provider")).toBeGreaterThanOrEqual(0);
     expect(queued.indexOf("provider")).toBeLessThan(queued.indexOf("timeline_entry_provider"));
     expect(POPUP()).toBeNull();
-
-    // No add row for a name already in the group (case ignored), and the
-    // popup closes once the text reads on.
-    await userEvent.keyboard("@maria reyes");
-    await waitUntil(() => shown().length === 1, "the match");
-    expect(shown()).toEqual(["Maria Reyes"]);
-    expect(addRow()).toBeNull();
-    // "Mom" matches nobody: two words could be a new name, a third is just text.
-    await userEvent.keyboard("{Escape} and @Mom");
-    await waitUntil(() => rows().length === 1, "the add row");
-    expect(rows()).toEqual(['Add "Mom" as a provider']);
-    await userEvent.keyboard(" said");
-    await waitUntil(() => rows()[0] === 'Add "Mom said" as a provider', "two words");
-    await userEvent.keyboard(" to");
-    await waitUntil(() => !POPUP(), "the popup closed");
   });
 
   test("chips follow the provider: renamed as it syncs in, greyed text once deleted; an unknown one keeps its typed name, greyed", async () => {

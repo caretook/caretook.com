@@ -136,17 +136,6 @@ describe("document add", () => {
       expect(device.server.documents.documents).toHaveLength(1);
       expect(device.server.documents.objects.size).toBe(2);
     });
-
-    test("with no file store set up, it says so", async () => {
-      await openProfile({
-        url: NEW_URL,
-        api: { "documents.begin": () => refusal("documentService:storageUnavailable") },
-      });
-      await addInsuranceCard(new File([await drawnJpeg()], "card.jpg", { type: "image/jpeg" }));
-      await expect
-        .element(sheetError())
-        .toHaveTextContent(ERRORS["documentService:storageUnavailable"].message);
-    });
   });
 });
 

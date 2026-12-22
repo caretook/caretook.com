@@ -113,27 +113,21 @@ describe("what fills a need", () => {
 });
 
 describe("who may", () => {
-  test.each(["viewer", "easy_helper", "easy_viewer"] as const)(
-    "%s: an open need with nobody on the event, and only its claim (no Fill it); the writes are refused",
-    async (role) => {
-      const device = await open({ role, fixtures: [NEEDS_DRIVER] });
-      await shows("driver");
-      expect(inPeople("button:not([data-claim]), input")).toEqual([]);
-      expect((await addNeed(device.db, VISIT.id, "with")).ok).toBe(false);
-      expect((await removeNeed(device.db, VISIT.id, "driver")).ok).toBe(false);
-      expect(await needIds(device)).toEqual([DRIVER_ID]);
-      expect(await queued(device)).toEqual([]);
-    },
-  );
-
-  test("a writer who becomes a viewer keeps the need", async () => {
+  test("a writer who becomes a viewer, easy_helper or easy_viewer keeps the need, with nobody on the event, and only its claim (no Fill it); the writes are refused", async () => {
     const ME = fx.member({ userId: TEST_USER.id, role: "caretaker" });
     const device = await open({ role: null, fixtures: [ME, NEEDS_DRIVER] });
     await shows("driver");
-    await device.sync([{ ...ME, row: { ...ME.row, role: "viewer" } }]);
-    await device.settle();
-    await shows("driver");
-    expect(inPeople("button:not([data-claim]), input")).toEqual([]);
+    await found(FILL);
+    for (const role of ["viewer", "easy_helper", "easy_viewer"] as const) {
+      await device.sync([{ ...ME, row: { ...ME.row, role } }]);
+      await device.settle();
+      await shows("driver");
+      expect(inPeople("button:not([data-claim]), input"), role).toEqual([]);
+      expect((await addNeed(device.db, VISIT.id, "with")).ok, role).toBe(false);
+      expect((await removeNeed(device.db, VISIT.id, "driver")).ok, role).toBe(false);
+      expect(await needIds(device)).toEqual([DRIVER_ID]);
+      expect(await queued(device)).toEqual([]);
+    }
   });
 });
 

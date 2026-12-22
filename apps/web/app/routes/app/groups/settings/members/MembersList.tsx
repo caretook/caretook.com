@@ -8,6 +8,7 @@ import { canEditMemberDetails } from "@caretook/data/domain";
 import { isGroupRoleName, isManagerRole } from "@caretook/data/permissions";
 import { useState } from "react";
 import { useFetcher } from "react-router";
+import { SettingsList } from "~/components/settings";
 import { ConfirmDialog, List, useHelp } from "~/components/ui";
 import { useLiveQuery } from "~/lib/sync";
 import { memberDetailsQuery } from "~/lib/care-groups/members.sync";
@@ -17,9 +18,8 @@ import { FOR_USER_FIELD } from "./forUser";
 import { MemberItem } from "./MemberItem";
 import { RoleHelpButton, RoleHelpPanel } from "./RoleHelp";
 
-// The members list and its rows. Each change posts an intent (`changeRole`,
-// `removeMember`, `updateDetails`, `answerNotice`) to the route's action. Every
-// row shows the member's relationship to the recipient and their contact
+// The members list and its rows. Each change posts an intent (`removeMember`,
+// `updateDetails`, `answerNotice`) to the route's action. Every row shows the member's relationship to the recipient and their contact
 // details as the group sees them.
 
 const NO_DIFFERENCES: ContactDifference[] = [];
@@ -27,10 +27,9 @@ const NO_DIFFERENCES: ContactDifference[] = [];
 type RemoveTarget = { userId: string; name: string; isSelf: boolean };
 
 /**
- * Everyone in the group, from the local copy (live). Online, owners and
- * admins get a role menu and Remove on the members they may change (and
- * "What can each role do?" above the list), and everyone gets Leave on
- * their own row; offline it's a plain list.
+ * Everyone in the group, from the local copy (live). Online, each
+ * row's menu holds what you may do (`MemberItem`), and owners and admins get
+ * "What can each role do?" beside the heading; offline it's a plain list.
  */
 export function Members({
   groupId,
@@ -75,16 +74,16 @@ export function Members({
     );
   };
 
+  // Owners and admins pick roles here, online: what each role does is a ? away.
+  const explainsRoles = online && isManagerRole(myRole);
+
   return (
-    <>
-      {/* Owners and admins pick roles here, online: what each role does is a ? away. */}
-      {online && isManagerRole(myRole) && (
-        <div className="mb-2 flex items-center justify-end gap-2">
-          <span className="text-sm">{t("roleHelp.link")}</span>
-          <RoleHelpButton help={roleHelp} />
-          <RoleHelpPanel help={roleHelp} />
-        </div>
-      )}
+    <SettingsList
+      id="member-list"
+      title={t("list.title")}
+      actions={explainsRoles && <RoleHelpButton help={roleHelp} />}
+    >
+      {explainsRoles && <RoleHelpPanel help={roleHelp} />}
       <List>
         {members.map((member) => {
           const isSelf = member.user_id === userId;
@@ -96,6 +95,7 @@ export function Members({
               userId={userId}
               isSelf={isSelf}
               editable={online && isGroupRoleName(myRole) && canEditMemberDetails(myRole, isSelf)}
+              manages={isManagerRole(myRole)}
               differences={isSelf && online ? differences : NO_DIFFERENCES}
               status={online ? statuses[member.user_id] : undefined}
               recipientName={recipientName}
@@ -127,6 +127,6 @@ export function Members({
           onClose={() => setConfirming(null)}
         />
       )}
-    </>
+    </SettingsList>
   );
 }

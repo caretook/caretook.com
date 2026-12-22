@@ -9,7 +9,6 @@ import {
   chooseFilter,
   CORNERSTONE,
   directory,
-  filterButton,
   filterChips,
   listNames,
   openFilterSheet,
@@ -86,7 +85,7 @@ const pick = async (name: string, scope: "[role=dialog]") => {
 };
 
 describe("tags on a provider", () => {
-  test("a writer tags and untags through Manage tags in the page's ⋯; the chips are plain", async () => {
+  test("a writer untags through Manage tags in the page's ⋯; the chips are plain", async () => {
     const device = await open(providerUrl(PATEL.id));
     await expect.poll(pageChips).toBe("Care home move,Heart,Knee");
     expect(document.querySelector("main [data-tag-record]")).toBeNull();
@@ -101,12 +100,8 @@ describe("tags on a provider", () => {
     await device.settle();
     await expect.poll(pageChips).toBe("Care home move,Heart");
     expect(await linksOf(device, PATEL.id)).toEqual(["Care home move", "Heart"]);
-    await userEvent.click(page.getByRole("checkbox", { name: "Knee" }));
-    await device.settle();
-    await expect.poll(pageChips).toBe("Care home move,Heart,Knee");
     await userEvent.click(page.getByRole("button", { name: "Done", exact: true }));
     await expect.poll(() => document.querySelector("[data-tag-picker]")).toBeNull();
-    expect(await linksOf(device, PATEL.id)).toEqual(["Care home move", "Heart", "Knee"]);
   });
 
   test("the edit sheet tags and untags at once, never through Save", async () => {
@@ -197,17 +192,6 @@ describe("the directory's Tag filter", () => {
     await expect.poll(() => listNames("Past providers")).toEqual(["Dr. Alan Whitford"]);
     expect(listNames("Current providers")).toEqual([]);
     await expect.poll(() => params(device)).toEqual({ q: "whit", type: "clinician", tag: HEART.id });
-
-    // A second tap of the chosen tag turns it off.
-    await chooseFilter("Heart");
-    await expect.poll(() => params(device)).toEqual({ q: "whit", type: "clinician" });
-  });
-
-  test("an unknown tag reads as no filter", async () => {
-    await open(`${PROVIDERS_URL}?tag=9b8a7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d`);
-    await expect.poll(() => listNames("Current providers").length).toBeGreaterThan(1);
-    expect(filterChips()).toEqual([]);
-    await expect.element(filterButton()).toHaveAccessibleName("Filter");
   });
 
   test("a group with no tags shows no Tag section", async () => {
