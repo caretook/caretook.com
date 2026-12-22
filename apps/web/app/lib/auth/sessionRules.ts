@@ -84,12 +84,22 @@ export const withTimeout = <T, U>(promise: Promise<T>, ms: number, onTimeout: ()
     promise.then(resolve, reject).finally(() => clearTimeout(timer));
   });
 
+/**
+ * A session request not made, as this phone's keychain couldn't be read
+ * (lib/native/tokenStore): without the token the server would answer "no
+ * session" for someone who has one.
+ */
+export class TokenUnreadable extends Error {
+  override name = "TokenUnreadable";
+}
+
 /** One session request: the answer, and the retry-after header if the server sent one. */
 export type SessionAsk<T> = () => Promise<SessionAnswer<T> & { retryAfter?: string | null }>;
 
 /**
  * Ask the server for the session, once more after a 429 (waiting as long as
- * `retryDelay` says). A network failure (fetch's `TypeError`) is `unknown`.
+ * `retryDelay` says). A network failure (fetch's `TypeError`), or a token that
+ * couldn't be read (`TokenUnreadable`), is `unknown`.
  * The whole exchange, retry included, has `budgetMs` (`NETWORK_ANSWER_MS`):
  * no answer by then is `unknown`, or `rateLimited` after a first 429, and a
  * retry that couldn't finish within the budget isn't made.
@@ -107,7 +117,7 @@ export const askSession = async <T>(
       const answer = await ask();
       return { outcome: sessionOutcome(answer), retryAfter: answer.retryAfter };
     } catch (e) {
-      if (!(e instanceof TypeError)) throw e;
+      if (!(e instanceof TypeError || e instanceof TokenUnreadable)) throw e;
       return { outcome: { kind: "unknown" } as const, retryAfter: null };
     }
   };

@@ -93,6 +93,10 @@ async function readApp(redirectTo: string) {
   return found?.enabled ? { slug: found.slug, name: found.name, hasLogo: found.hasLogo } : null;
 }
 
+/** Whether to offer a passkey: always on the web, in the app where its window can hand the sign-in back. */
+const passkeyOffered = async () =>
+  !isNativeApp() || (await import("~/lib/native/passkeySignIn")).passkeySignInAvailable();
+
 export async function clientLoader({ request }: Route.ClientLoaderArgs) {
   const params = new URL(request.url).searchParams;
   const redirectTo = safeRedirect(params.get("redirectTo"));
@@ -126,6 +130,7 @@ export async function clientLoader({ request }: Route.ClientLoaderArgs) {
     rateLimited: params.get("reason") === "rate-limited",
     twoFactor: params.get("step") === "two-factor",
     passkeyStep,
+    passkeyOffered: await passkeyOffered(),
     twoFactorEnded: parseTwoFactorEnd(params.get("reason")),
   };
 }
@@ -140,6 +145,8 @@ type ActionData = {
   email?: string;
   sentTo?: string;
   error?: PlainAuthMessage;
+  /** A passkey handback that came back refused (lib/native). */
+  refused?: boolean;
 };
 
 const TWO_FACTOR_INTENTS: readonly string[] = [
@@ -174,15 +181,20 @@ const unlessAutofillSignedIn = async (input: RequestInfo | URL, init?: RequestIn
 
 /**
  * Signs in with a passkey the person picks (the button): on to `redirectTo`, or why not.
- * In the app, whose origin can't use passkeys, the system browser does it on
- * the web origin and hands the session back (lib/native/passkeySignIn): the
- * page stays as it is until the app is opened by the return link.
+ * In the app, whose origin can't use passkeys, a browser window does it on the
+ * web origin and hands the session back (lib/native/passkeySignIn). An iPhone's
+ * answers here; Android's leaves the page as it is until the app is opened by
+ * the return link. A window the person closed says nothing.
  */
 async function signInWithPasskey(redirectTo: string): Promise<ActionData> {
   if (isNativeApp()) {
-    const { startPasskeySignIn } = await import("~/lib/native/passkeySignIn");
-    await startPasskeySignIn(redirectTo, import.meta.env.VITE_API_ORIGIN ?? "");
-    return { intent: "passkey" };
+    const { passkeySignInAvailable, startPasskeySignIn } = await import("~/lib/native/passkeySignIn");
+    if (!(await passkeySignInAvailable())) return { intent: "passkey", error: "passkeyUnsupported" };
+    const finished = await startPasskeySignIn(redirectTo, import.meta.env.VITE_API_ORIGIN ?? "");
+    if (finished === "cancelled" || finished === "left") return { intent: "passkey" };
+    if (!finished.ok) return { intent: "passkey", refused: true };
+    preloadLanding(finished.redirectTo);
+    throw redirect(finished.redirectTo);
   }
   // Signed in by the autofill already (which goes on itself): no second ceremony.
   if (await autofillSignIn) throw redirect(redirectTo);
@@ -353,6 +365,7 @@ export default function SignIn({ loaderData, actionData: answer }: Route.Compone
     twoFactor,
     twoFactorEnded,
     passkeyStep,
+    passkeyOffered,
   } = loaderData;
   const t = useText(auth);
   const language = useLanguage();
@@ -368,7 +381,8 @@ export default function SignIn({ loaderData, actionData: answer }: Route.Compone
   const typed = !sent && actionData?.step === "password" ? actionData.email : undefined;
   const step: Step | "code" = sent ? "code" : typed ? "password" : "email";
   // A passkey handback the app was sent back from, refused (lib/native).
-  const refusedHandback = handbackRefused(useLocation().state) && !actionData;
+  const sentBackRefused = handbackRefused(useLocation().state);
+  const refusedHandback = actionData ? actionData.refused === true : sentBackRefused;
   const errorFor = (intent: ActionData["intent"]) =>
     actionData?.intent === intent && actionData.error
       ? t(`messages.${actionData.error}`)
@@ -405,14 +419,18 @@ export default function SignIn({ loaderData, actionData: answer }: Route.Compone
     return (
       <AuthCard title={t("signIn.heading")} app={app ?? undefined}>
         <p className="text-center">{t("signIn.passkeyStep")}</p>
-        <Form method="post" onSubmit={submitOnce} className="space-y-1">
-          <input type="hidden" name="intent" value="passkey" />
-          <input type="hidden" name="redirectTo" value={redirectTo} />
-          {errorFor("passkey") && <ErrorMessage>{errorFor("passkey")}</ErrorMessage>}
-          <Button type="submit" variant="primary" block busy={busy} busyLabel={t("signIn.submitting")}>
-            {t("signIn.passkey")}
-          </Button>
-        </Form>
+        {passkeyOffered ? (
+          <Form method="post" onSubmit={submitOnce} className="space-y-1">
+            <input type="hidden" name="intent" value="passkey" />
+            <input type="hidden" name="redirectTo" value={redirectTo} />
+            {errorFor("passkey") && <ErrorMessage>{errorFor("passkey")}</ErrorMessage>}
+            <Button type="submit" variant="primary" block busy={busy} busyLabel={t("signIn.submitting")}>
+              {t("signIn.passkey")}
+            </Button>
+          </Form>
+        ) : (
+          <ErrorMessage>{t("messages.passkeyUnsupported")}</ErrorMessage>
+        )}
         <p className="text-center text-sm">
           <Link to={appUrls.home()} className={LINK}>
             {t("signIn.backToApp")}
@@ -476,21 +494,23 @@ export default function SignIn({ loaderData, actionData: answer }: Route.Compone
               {method === "email" ? t("signIn.sendEmail") : t("signIn.continue")}
             </Button>
           </Form>
-          <Form method="post" onSubmit={submitOnce} className="space-y-1">
-            <input type="hidden" name="intent" value="passkey" />
-            {hidden("email")}
-            {errorFor("passkey") && <ErrorMessage>{errorFor("passkey")}</ErrorMessage>}
-            <Button
-              type="submit"
-              variant="ghost"
-              block
-              busy={busy && busyIntent === "passkey"}
-              disabled={busy}
-              busyLabel={t("signIn.submitting")}
-            >
-              {t("signIn.passkey")}
-            </Button>
-          </Form>
+          {passkeyOffered && (
+            <Form method="post" onSubmit={submitOnce} className="space-y-1">
+              <input type="hidden" name="intent" value="passkey" />
+              {hidden("email")}
+              {errorFor("passkey") && <ErrorMessage>{errorFor("passkey")}</ErrorMessage>}
+              <Button
+                type="submit"
+                variant="ghost"
+                block
+                busy={busy && busyIntent === "passkey"}
+                disabled={busy}
+                busyLabel={t("signIn.submitting")}
+              >
+                {t("signIn.passkey")}
+              </Button>
+            </Form>
+          )}
         </div>
       )}
 

@@ -8,6 +8,7 @@ import {
   handbackReturnUrl,
   HANDBACK_REFUSED,
   HANDBACK_WAIT_MS,
+  isAndroid,
   keepStarted,
   makeVerifier,
   takeStarted,
@@ -29,17 +30,46 @@ const memory = (): Storage => {
 };
 
 describe("the passkey handback's links", () => {
-  it("sends the code back over the app's scheme, and reads only that link's code", () => {
-    const back = new URL(handbackReturnUrl("c0de/+="));
-    expect(back.protocol).toBe("com.caretook.app:");
-    expect(handbackCodeOf(back)).toBe("c0de/+=");
+  const API = "https://caretook.example";
+
+  it.each([
+    ["Android", "https://caretook.example", true, "intent:"],
+    ["Android on a dev server", "http://localhost:5173", true, "intent:"],
+    ["an iPhone", "https://caretook.example", false, "https:"],
+    ["an iPhone on a dev server", "http://localhost:5173", false, "com.caretook.app:"],
+  ])("sends %s back to our app only", (_name, origin, android, protocol) => {
+    expect(new URL(handbackReturnUrl("c0de/+=", { origin, android })).protocol).toBe(protocol);
+  });
+
+  it("names our package and scheme to Android, and carries the code where the app reads it", () => {
+    const [link, extras] = handbackReturnUrl("c0de/+=", { origin: API, android: true }).split("#Intent;");
+    expect(extras!.split(";")).toEqual(["scheme=com.caretook.app", "package=com.caretook.app", "end"]);
+    // What Android opens the app with: the link in the intent's scheme.
+    expect(handbackCodeOf(new URL(link!.replace(/^intent:/, "com.caretook.app:")), API)).toBe("c0de/+=");
+    for (const origin of [API, "http://localhost:5173"])
+      expect(handbackCodeOf(new URL(handbackReturnUrl("c0de/+=", { origin, android: false })), API)).toBe(
+        "c0de/+=",
+      );
+  });
+
+  it("reads a code only from our own origin's way back or our scheme's", () => {
     for (const other of [
-      "https://caretook.com/native/return?code=x",
+      "https://elsewhere.example/native/return?code=x",
+      "http://caretook.example/native/return?code=x",
+      "https://caretook.example/native/elsewhere?code=x",
+      "https://caretook.example/native/return",
       "com.caretook.app://native/elsewhere?code=x",
       "com.caretook.app://native/return",
       "other.app://native/return?code=x",
     ])
-      expect(handbackCodeOf(new URL(other)), other).toBeNull();
+      expect(handbackCodeOf(new URL(other), API), other).toBeNull();
+  });
+
+  it("knows an Android browser", () => {
+    expect(isAndroid("Mozilla/5.0 (Linux; Android 16; Pixel 9) AppleWebKit/537.36 Chrome/143.0")).toBe(true);
+    expect(isAndroid("Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605.1.15")).toBe(
+      false,
+    );
   });
 
   it("opens the page on the web origin with the challenge", () => {

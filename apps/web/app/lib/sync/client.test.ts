@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import type * as StreamRecord from "./streamRecord";
 import type * as SyncTurn from "./syncTurn";
 
 import { clear, closeKept, open } from "./client";
@@ -36,10 +37,18 @@ vi.mock("@powersync/drizzle-driver", () => ({
 vi.mock("./schema", () => ({ drizzleSchema: {}, powerSyncSchema: {} }));
 // The page's lock watching, which the module starts as it loads, on the web only.
 const lockWatch = vi.hoisted(() => ({ cached: vi.fn(), locks: vi.fn() }));
+/** What `open` sets up on a page that syncs: the stream's record, and the web's two turn guards. */
+const guards = vi.hoisted(() => ({ record: vi.fn(), steps: vi.fn(), status: vi.fn() }));
+vi.mock("./streamRecord", async (original) => ({
+  ...(await original<typeof StreamRecord>()),
+  recordStream: guards.record,
+}));
 vi.mock("./pageCache", () => ({ releaseSyncLocksWhenCached: lockWatch.cached }));
 vi.mock("./syncTurn", async (original) => ({
   ...(await original<typeof SyncTurn>()),
   watchSyncLocks: lockWatch.locks,
+  guardSyncSteps: guards.steps,
+  keepOwnStatus: guards.status,
 }));
 // The native SDK's class, faked like the web's: each instance says which it is.
 const opened = vi.hoisted(() => ({ classes: [] as string[] }));
@@ -587,6 +596,23 @@ describe("in the native app", () => {
     expect(lockWatch.cached).toHaveBeenCalledTimes(1);
     expect(lockWatch.locks).toHaveBeenCalledTimes(1);
   });
+
+  it.each([
+    ["native", 0],
+    ["web", 1],
+  ] as const)(
+    "records the sync's stream (%s), with the turn guards on the web only",
+    async (target, turns) => {
+      vi.spyOn(console, "warn").mockImplementation(() => undefined);
+      vi.stubEnv("VITE_POWERSYNC_URL", "https://sync.example.com");
+      for (const guard of Object.values(guards)) guard.mockClear();
+      const client = await load(target);
+      await client.open("u1");
+      expect(guards.record).toHaveBeenCalledExactlyOnceWith(window, "https://sync.example.com");
+      expect(guards.status).toHaveBeenCalledTimes(turns);
+      if (target === "native") expect(guards.steps).not.toHaveBeenCalled();
+    },
+  );
 
   it("reconnects as the app comes back and uploads as it goes, until stopped", async () => {
     const client = await load("native");

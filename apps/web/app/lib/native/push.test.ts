@@ -19,8 +19,8 @@ vi.mock("@capacitor/app", () => ({
     },
   },
 }));
-vi.mock("@capacitor/push-notifications", () => ({
-  PushNotifications: {
+vi.mock("@capacitor/push-notifications", () => {
+  const PushNotifications = {
     checkPermissions: () => Promise.resolve({ receive: plugin.receive }),
     requestPermissions: () => {
       plugin.receive = plugin.afterAsking;
@@ -45,8 +45,15 @@ vi.mock("@capacitor/push-notifications", () => ({
       setTimeout(answer, 0);
       return Promise.resolve();
     },
-  },
-}));
+  };
+  // As Capacitor's proxy does, it answers any property, `then` too, with a call: a promise resolved to it hangs.
+  return {
+    PushNotifications: new Proxy(PushNotifications, {
+      get: (target, name: string) =>
+        name in target ? target[name as keyof typeof target] : () => new Promise(() => undefined),
+    }),
+  };
+});
 
 import {
   endNativePush,
@@ -56,10 +63,13 @@ import {
   pushTapPath,
   pushTokenSettled,
   startNativePush,
+  TOKEN_SAVE_MS,
 } from "./push";
-import { markPush, pushMarked } from "./pushMark";
+import { markPush, pushMarked, readPushMark } from "./pushMark";
 
 const APNS_TOKEN = "AB12".repeat(16);
+/** What ends a save that takes too long. */
+const SIGNAL = expect.any(AbortSignal) as AbortSignal;
 /** The phone tells the app's listeners of `event`. */
 function tell(event: string, value: unknown) {
   for (const fn of plugin.listeners.get(event) ?? []) fn(value);
@@ -133,6 +143,21 @@ describe("nativePushDevice", () => {
   });
 });
 
+/** Who is signed in on the phone: `tell` is a session check's answer. */
+const signIns = {
+  now: null as string | null,
+  fn: null as ((userId: string) => void) | null,
+  follow: (fn: (userId: string) => void) => {
+    signIns.fn = fn;
+    if (signIns.now) fn(signIns.now);
+    return () => void (signIns.fn = null);
+  },
+  tell: (userId: string) => {
+    signIns.now = userId;
+    signIns.fn?.(userId);
+  },
+};
+
 describe("a phone with reminders on", () => {
   // No page here: a stand-in for its storage.
   beforeEach(() => {
@@ -144,13 +169,16 @@ describe("a phone with reminders on", () => {
     });
     asPhone("android");
     plugin.receive = "granted";
+    signIns.now = null;
   });
 
   it("saves its token when the app starts, and again only when it changes or the save failed", async () => {
-    markPush(true);
+    markPush(true, "u1");
     const save = vi.fn().mockResolvedValue({ on: true });
-    const stop = keepPushToken(save);
-    await vi.waitFor(() => expect(save).toHaveBeenCalledExactlyOnceWith({ kind: "fcm", token: APNS_TOKEN }));
+    const stop = keepPushToken(save, signIns.follow);
+    await vi.waitFor(() =>
+      expect(save).toHaveBeenCalledExactlyOnceWith({ kind: "fcm", token: APNS_TOKEN }, SIGNAL),
+    );
     save.mockRejectedValueOnce(new Error("offline"));
     tell("registration", { value: "fictional:new-token" });
     await settle();
@@ -159,25 +187,25 @@ describe("a phone with reminders on", () => {
     tell("registration", { value: "fictional:new-token" });
     await settle();
     expect(save).toHaveBeenCalledTimes(3);
-    expect(save).toHaveBeenLastCalledWith({ kind: "fcm", token: "fictional:new-token" });
+    expect(save).toHaveBeenLastCalledWith({ kind: "fcm", token: "fictional:new-token" }, SIGNAL);
     // Back from the background, the phone is asked for its token again.
     plugin.token = "fictional:newer-token";
     appResume.fn?.();
     await vi.waitFor(() =>
-      expect(save).toHaveBeenLastCalledWith({ kind: "fcm", token: "fictional:newer-token" }),
+      expect(save).toHaveBeenLastCalledWith({ kind: "fcm", token: "fictional:newer-token" }, SIGNAL),
     );
     stop();
   });
 
   it("lets turning off wait for a save already sent, and starts none after", async () => {
-    markPush(true);
+    markPush(true, "u1");
     let answer = () => {};
     const save = vi.fn(() => new Promise<void>((resolve) => (answer = resolve)));
-    const stop = keepPushToken(save);
+    const stop = keepPushToken(save, signIns.follow);
     await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
     // Another token comes, then the person turns reminders off, the first save still out.
     tell("registration", { value: "fictional:later-token" });
-    markPush(false);
+    markPush(false, "u1");
     let settled = false;
     const waiting = pushTokenSettled().then((last) => ((settled = true), last));
     await settle();
@@ -188,19 +216,116 @@ describe("a phone with reminders on", () => {
     stop();
   });
 
+  it("gives up a save that never answers, so the switch isn't held and the next save runs", async () => {
+    markPush(true, "u1");
+    vi.useFakeTimers();
+    try {
+      let signal: AbortSignal | undefined;
+      const save = vi.fn((_device: unknown, ends: AbortSignal) => {
+        signal = ends;
+        return new Promise<void>(() => undefined);
+      });
+      const stop = keepPushToken(save, signIns.follow);
+      await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
+      const settled = pushTokenSettled();
+      await vi.advanceTimersByTimeAsync(TOKEN_SAVE_MS);
+      // It may have reached the server: turning off is told of it.
+      await expect(settled).resolves.toEqual({ kind: "fcm", token: APNS_TOKEN });
+      expect(signal?.aborted).toBe(true);
+      save.mockResolvedValue(undefined);
+      tell("registration", { value: APNS_TOKEN });
+      await pushTokenSettled();
+      expect(save).toHaveBeenCalledTimes(2);
+      stop();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("registers nothing where reminders are off, and gives its token up when the person signs out", async () => {
     const save = vi.fn();
-    const stop = keepPushToken(save);
+    const stop = keepPushToken(save, signIns.follow);
     await settle();
     tell("registration", { value: "fictional:other" });
     expect(save).not.toHaveBeenCalled();
     await endNativePush();
     expect(plugin.unregistered).toBe(0);
-    markPush(true);
+    markPush(true, "u1");
     await endNativePush();
     expect(plugin.unregistered).toBe(1);
     expect(pushMarked()).toBe(false);
     stop();
+  });
+});
+
+describe("a phone whose member's sign-in lapses", () => {
+  let save: ReturnType<typeof vi.fn<(device: unknown) => Promise<unknown>>>;
+  let stop: () => void;
+  /** An iPhone, whose token is the same after the lapse, with `u1`'s reminders on and saved. */
+  beforeEach(async () => {
+    const kept = new Map<string, string>();
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => kept.get(key) ?? null,
+      setItem: (key: string, value: string) => void kept.set(key, value),
+      removeItem: (key: string) => void kept.delete(key),
+    });
+    asPhone("ios");
+    plugin.receive = "granted";
+    signIns.now = null;
+    markPush(true, "u1");
+    save = vi.fn((_device: unknown) => Promise.resolve({ on: true }));
+    stop = keepPushToken(save, signIns.follow);
+    signIns.tell("u1");
+    await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
+    await endNativePush({ pauseFor: "u1" });
+  });
+  afterEach(() => stop());
+
+  it("pauses them, the token given up and nothing saved until someone signs in", async () => {
+    expect(readPushMark()).toEqual({ state: "paused", owner: "u1" });
+    expect(pushMarked()).toBe(false);
+    expect(plugin.unregistered).toBe(1);
+    appResume.fn?.();
+    await settle();
+    expect(save).toHaveBeenCalledOnce();
+  });
+
+  it("turns them on again at the same person's next sign-in, the same token saved again, and the open of their file leaves it so", async () => {
+    signIns.tell("u1");
+    // The file had no owner after the wipe, so its open runs the forget list for the opener.
+    await endNativePush({ keepFor: "u1" });
+    await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(2));
+    expect(save.mock.calls[1]![0]).toEqual(save.mock.calls[0]![0]);
+    expect(readPushMark()).toEqual({ state: "on", owner: "u1" });
+    expect(plugin.unregistered).toBe(1);
+    expect(plugin.receive).toBe("granted");
+  });
+
+  it("ends them when anyone else signs in, or at a sign-out", async () => {
+    signIns.tell("u2");
+    await settle();
+    expect(readPushMark()).toBeNull();
+    markPush(true, "u1");
+    await endNativePush({ pauseFor: "u1" });
+    await endNativePush();
+    expect(readPushMark()).toBeNull();
+    signIns.tell("u1");
+    await settle();
+    expect(save).toHaveBeenCalledOnce();
+  });
+
+  it("keeps the pause through the kept copy's end for its owner, and drops anyone else's", async () => {
+    await endNativePush({ keepFor: "u1" });
+    expect(readPushMark()).toEqual({ state: "paused", owner: "u1" });
+    await endNativePush({ keepFor: "u2" });
+    expect(readPushMark()).toBeNull();
+  });
+
+  it("ends a mark from a build that named no owner", async () => {
+    localStorage.setItem("caretook:push-reminders", "on");
+    expect(pushMarked()).toBe(true);
+    await endNativePush({ pauseFor: "u1" });
+    expect(readPushMark()).toBeNull();
   });
 });
 

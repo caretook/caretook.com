@@ -1,10 +1,15 @@
-import { useEffect } from "react";
+import { lazy, Suspense, useEffect } from "react";
 import { useRevalidator } from "react-router";
 import { PageLoading } from "~/components/ui";
 import { useLanguage } from "~/lib/i18n/useText";
 import { firstSyncActions, useFirstSyncDone } from "~/lib/sync";
+import { showsFirstSyncNumbers } from "~/lib/sync/firstSyncNumbers";
 import { recoverFirstSync, retryFirstSync } from "~/lib/sync/firstSyncRecovery";
 import { startupDisplay, useStartup } from "~/lib/sync/startup";
+
+const FirstSyncNumbers = lazy(() =>
+  import("./FirstSyncNumbers").then((m) => ({ default: m.FirstSyncNumbers })),
+);
 
 /**
  * A new device's first sync is taking a while: say so instead of showing an
@@ -25,6 +30,13 @@ export function FirstSyncPending({ actions = firstSyncActions }: { actions?: typ
   // From the start again each time the download moves.
   useEffect(() => (done ? undefined : recoverFirstSync(actions)), [done, startup.download, actions]);
   return (
-    <PageLoading {...display} startup onRetry={() => retryFirstSync(actions)} data-first-sync-pending="" />
+    <>
+      <PageLoading {...display} startup onRetry={() => retryFirstSync(actions)} data-first-sync-pending="" />
+      {showsFirstSyncNumbers(import.meta.env.BUILD_TARGET, import.meta.env.APP_ENV) && !done && (
+        <Suspense fallback={null}>
+          <FirstSyncNumbers />
+        </Suspense>
+      )}
+    </>
   );
 }

@@ -1,3 +1,4 @@
+import type { PushSpared } from "../native/push";
 import type { SyncDb } from "../sync";
 
 import { createContext, redirect } from "react-router";
@@ -12,12 +13,14 @@ import { localCopyFate } from "./localCopyRules";
 import { confirmedSessionId, rememberSessionId, signOutPending } from "./signOutMarks";
 import { signInUrl } from "../core/redirect";
 import { sessionEpoch } from "./sessionEpoch";
+import { tokenStore } from "../native/tokenStore";
 import {
   askSession,
   NETWORK_ANSWER_MS,
   RECHECK_MS,
   sessionFreshness,
   shouldRecheck,
+  TokenUnreadable,
   withoutAnswer,
   withTimeout,
 } from "./sessionRules";
@@ -162,11 +165,15 @@ const awaitFileWipe = async (files: Promise<void>) => {
 
 /**
  * Wipe the device, sparing the unsent settings changes of the one person (`spare`, none for null) they're kept for,
- * and (`filesWaiting`) their files waiting to upload.
+ * and (`filesWaiting`) their files waiting to upload; `push` says whose reminders on a phone outlast it.
  * `signedInSince`, asked once the copy is closed, says who else signed in meanwhile: what's theirs stays.
  * Returns once the device's files are wiped too, or after `FILE_WIPE_WAIT_MS`.
  */
-const wipe = async (spare: string | null, signedInSince?: Since, filesWaiting = false) => {
+const wipe = async (
+  spare: string | null,
+  signedInSince?: Since,
+  { filesWaiting = false, push }: { filesWaiting?: boolean; push?: PushSpared } = {},
+) => {
   known = null;
   wiping.whose = signedInSince?.whose;
   const wiped = await closeLocal();
@@ -175,7 +182,7 @@ const wipe = async (spare: string | null, signedInSince?: Since, filesWaiting = 
   // Marked before the user goes, so another tab never finds the changes with neither.
   const of = next ?? (spare !== null && (markChangesKept(spare) || filesWaiting) && spare);
   forgetSessionUser(next);
-  await awaitFileWipe(forgetUserData(of ? { keepPending: { of } } : {}));
+  await awaitFileWipe(forgetUserData({ ...(of && { keepPending: { of } }), ...(push && { push }) }));
   return wiped;
 };
 
@@ -191,14 +198,16 @@ export const wipeDevice = (signedInSince?: Since) => wipe(null, signedInSince);
 /**
  * A kept copy's limit: the same wipe, in the device's turn, if it's still
  * `expired` by then and nobody but its owner has signed in. Resolves whether
- * it wiped: not a copy someone else opened meanwhile.
+ * it wiped: not a copy someone else opened meanwhile. The owner's paused
+ * reminders wait on for their sign-in.
  */
 export const wipeKept = (expired: () => boolean): Promise<boolean> => {
   // An owner unknown isn't whoever signs in.
-  const since = signedInSince(readItem(OWNER_KEY) ?? "unknown");
+  const owner = readItem(OWNER_KEY);
+  const since = signedInSince(owner ?? "unknown");
   return inTurn(async () => {
     const wipes = expired() && since() === null;
-    return wipes && (await wipe(null, since)) !== false;
+    return wipes && (await wipe(null, since, owner ? { push: { keepFor: owner } } : {})) !== false;
   });
 };
 
@@ -220,14 +229,14 @@ const keepForOwner = async (userId: string | null, signedInSince: Since) => {
   }
   forgetSessionUser();
   // Its file wipe goes on in the background.
-  void forgetUserData({ keepPending: true });
+  void forgetUserData({ keepPending: true, ...(userId && { push: { pauseFor: userId } }) });
 };
 
 /**
  * The server says this device's session has ended (signed out elsewhere,
  * expired, revoked): with changes waiting to upload the copy is kept for its
  * owner, else wiped (`localCopyFate`), all but that person's own unsent
- * settings changes (keptChanges.ts) and files waiting to upload (`deviceFiles`). In the device's turn: `taken`, with their
+ * settings changes (keptChanges.ts) and files waiting to upload (`deviceFiles`); their reminders on a phone are paused. In the device's turn: `taken`, with their
  * own leftovers alone forgotten, if someone else has signed in before it came.
  * Resolves which.
  */
@@ -255,15 +264,18 @@ export const endSession = (): Promise<"keep" | "wipe" | "taken"> => {
         )
       : false;
     const fate = localCopyFate({ reason: "sessionEnded", waiting }) === "keep" ? "keep" : "wipe";
-    await (fate === "keep" ? keepForOwner(userId, since) : wipe(userId, since, filesWaiting));
+    await (fate === "keep"
+      ? keepForOwner(userId, since)
+      : wipe(userId, since, { filesWaiting, ...(userId && { push: { pauseFor: userId } }) }));
     return fate;
   });
 };
 
 type Resolved = SessionUser | "signedOut" | "offlineTooLong" | "rateLimited" | "unverified";
 
-/** One get-session request, with the retry-after header of a 429. */
+/** One get-session request, with the retry-after header of a 429. None (`TokenUnreadable`) while a phone's keychain can't be read. */
 const getSession = async () => {
+  if (!(await tokenStore.readable())) throw new TokenUnreadable();
   let retryAfter: string | null = null;
   const answer = await authClient.getSession({
     // Always the live session, never Better Auth's cookie cache, so a revoked
@@ -280,7 +292,7 @@ const getSession = async () => {
 
 /**
  * Ask the server (once more after a 429, `askSession`). With no answer to go
- * on (offline, a rate limit, a server error), the last signed-in user carries
+ * on (offline, a rate limit, a server error, a keychain that can't be read), the last signed-in user carries
  * on with their local data, but only within 3 days of the last confirmed
  * check (`offlineAllowed`); past that, sign-in, with the local copy kept so
  * unsynced changes still upload after. With nobody cached, a rate limit
