@@ -215,6 +215,20 @@ test.each(THEMES)("without color-mix, a %s page has the tuned colours and stays 
     if (!name.includes("ink on its tint")) expect.soft(contrast, name).toBeGreaterThanOrEqual(min);
 });
 
+test.each(THEMES)("without color-mix, the current link's fill shows on a %s bar", async (theme) => {
+  dropColorMix();
+  await renderInRouter(
+    ["--nav-current-fill", "--toast-surface", "--color-base-100", "--color-base-200"].map((token) => (
+      <span key={token} data-token={token} style={{ background: `var(${token})` }} />
+    )),
+    { theme },
+  );
+  const fill = painted(document, "--nav-current-fill");
+  // `--toast-surface` is a bar's surface too: `base-300` in dark.
+  for (const under of ["--toast-surface", "--color-base-100", "--color-base-200"])
+    expect.soft(fill, under).not.toEqual(painted(document, under));
+});
+
 test.each(PRIMARIES)("no dark surface keeps the default tint with primary %o", async (primary) => {
   setPrimary(primary);
   await renderInRouter(<Tokens />, { theme: "dark" });

@@ -313,12 +313,13 @@ fieldset:disabled :is(.input, .select, .textarea) {
    `primary` (35% of it mixed into black, at 45%) over a light blur
    (`backdrop-blur-sm`, where supported), not plain black.
 
-   Without `color-mix` they are plain: greys and black, readable with any `primary`. */
+   Without `color-mix` they are plain: greys and black, readable with any `primary`.
+   In dark the current link's fill is then a step off `base-300`, a bar's own surface there. */
 :root {
   --toast-surface: light-dark(var(--color-base-100), var(--color-base-300));
   --nav-current-share-light: 20%;
   --nav-current-share-dark: 40%;
-  --nav-current-fill: var(--color-base-300);
+  --nav-current-fill: light-dark(var(--color-base-300), oklch(50% 0.025 270));
   --nav-current-ink: var(--color-base-content);
   --toast-fill: var(--toast-surface);
   --toast-edge: var(--color-base-content);
