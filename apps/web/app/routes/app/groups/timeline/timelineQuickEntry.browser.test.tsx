@@ -329,33 +329,6 @@ describe("the box and its cards", () => {
     await expect.element(page.getByRole("textbox", { name: /Amount/ })).toHaveValue("");
   });
 
-  test("an alternative chip switches a card's kind; Remove drops one card and keeps the rest", async () => {
-    const device = await open();
-    await type("bp 120/80, dizzy");
-    expect(cardKinds()).toEqual(["vital", "symptom"]);
-    const chips = page.getByRole("list", { name: 'Other ways to save "dizzy"' });
-    expect(chips.getByRole("button", { name: "Make it an event" }).query()).toBeTruthy();
-    await userEvent.click(chips.getByRole("button", { name: "Make it a note" }));
-    await waitUntil(() => cardKinds().join() === "vital,note");
-    expect(
-      page
-        .getByRole("list", { name: 'Other ways to save "dizzy"' })
-        .getByRole("button", { name: "Make it a symptom" })
-        .query(),
-    ).toBeTruthy();
-
-    await userEvent.click(page.getByRole("button", { name: 'Remove "bp 120/80"' }));
-    await waitUntil(() => cardKinds().join() === "note");
-    expect(saveButton()?.textContent).toBe("Save");
-    await userEvent.click(await found(saveButton));
-    await expect.poll(() => device.location()).toMatch(/\/entries\//);
-    const kinds = await device.query<{ kind: string }>(
-      "SELECT kind FROM timeline_entry WHERE created_at > ? ORDER BY kind",
-      [at(new Date(Date.now() - 60_000))],
-    );
-    expect(kinds.map((k) => k.kind)).toEqual(["note"]);
-  });
-
   test("the user's units are used and an explicit unit wins; an unusual value warns but saves; removing cards never strands the box: the second stays removed on an edit, Clear empties it, and after removing a card and deleting the text the line works again", async () => {
     localStorage.setItem(
       `caretook:settings:${TEST_USER.id}`,

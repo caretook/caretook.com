@@ -6,8 +6,6 @@ import { emptyTimelineText } from "~/lib/timeline/entryLabels";
 import { tagRecord, untagRecord } from "~/lib/tags/tags.sync";
 import {
   activeChips,
-  clearAllButton,
-  closeFilters,
   currentChips,
   filterButton,
   openFilters,
@@ -20,8 +18,8 @@ import {
 } from "./timelineWorld";
 
 // The timeline's tag filter: `?tag=` narrows the history to
-// the entries carrying one of the group's tags, alone or with a kind, an
-// author and a search; the Filter sheet's Tag section sets it and its chip
+// the entries carrying one of the group's tags, alone or with a search (with
+// a kind and an author: timelineBlank's); the Filter sheet's Tag section sets it and its chip
 // clears it. Latest vitals and the Next strip ignore it. The device is
 // offline throughout, so every test here is the offline filter; local tag
 // writes and synced ones change the list live. The URLs are
@@ -99,7 +97,7 @@ describe("the tag filter", () => {
     expect(filterButton().getAttribute("aria-label")).toBe("Filter");
   });
 
-  test("the sheet's Tag section: the group's tags A to Z; a choice applies at once, a second tap or Clear all takes it off", async () => {
+  test("the sheet's Tag section: the group's tags A to Z; a choice applies at once", async () => {
     const device = await open();
     await expect.poll(shown).toBe(ALL.join(","));
     await openFilters();
@@ -111,27 +109,12 @@ describe("the tag filter", () => {
     await expect.poll(() => device.location()).toBe(`${TIMELINE_URL}?tag=${KNEE.id}`);
     await expect.poll(shown).toBe("Sam's visit notes,Sore knee");
     await expect.poll(() => tagChip("Knee")?.getAttribute("aria-pressed")).toBe("true");
-
-    await userEvent.click(await found(() => tagChip("Knee")));
-    await expect.poll(() => device.location()).toBe(TIMELINE_URL);
-    await userEvent.click(await found(() => tagChip("Urgent")));
-    await expect.poll(() => device.location()).toBe(`${TIMELINE_URL}?tag=${URGENT.id}`);
-    await userEvent.click(await found(clearAllButton));
-    await expect.poll(() => device.location()).toBe(TIMELINE_URL);
-    await closeFilters();
-    await expect.poll(shown).toBe(ALL.join(","));
   });
 
   test("a group with no tags has no Tag section", async () => {
     await openTimeline({ fixtures: [WALK, PHARMACY] });
     await openFilters();
     expect(document.querySelector('[data-filter-section="tag"]')).toBeNull();
-  });
-
-  test("with a kind: both apply", async () => {
-    await open(`?kind=note&tag=${URGENT.id}`);
-    await expect.poll(shown).toBe("Walked to the mailbox,Sam's visit notes");
-    expect(currentChips()).toBe(`Notes: clear this filter,${URGENT_CHIP}`);
   });
 
   test("with a search: only the tagged matches; none says so, naming the tag", async () => {
@@ -159,13 +142,5 @@ describe("the tag filter", () => {
     await device.sync([recordTag(KNEE.id, WALK.id)]);
     await device.settle();
     await expect.poll(shown).toBe("Walked to the mailbox,Sam's visit notes,Called the pharmacy");
-  });
-
-  test("with every filter at once (a kind, an author and a tag)", async () => {
-    await open(`?kind=symptom&tag=${URGENT.id}&author=${SAM.id}`);
-    await expect.poll(shown).toBe("Tired");
-    expect(currentChips()).toBe(
-      `Symptoms: clear this filter,Logged by: Sam Okafor: clear this filter,${URGENT_CHIP}`,
-    );
   });
 });

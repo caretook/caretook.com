@@ -90,13 +90,10 @@ describe("the add sheet", () => {
     expect(await entriesNamed(device, "Unsaved knee")).toHaveLength(0);
   });
 
-  test.each([
-    ["bloodPressure", ["Systolic (top)", "Diastolic (bottom)", "When"]],
-    ["urineOutput", ["When"]],
-  ])("a %s reading marks %j", async (type, labels) => {
-    await openTimeline({ url: `${T}/new/vital?type=${type}`, role: "caretaker" });
+  test("a blood pressure reading marks both its numbers and When", async () => {
+    await openTimeline({ url: `${T}/new/vital?type=bloodPressure`, role: "caretaker" });
     await waitUntil(() => !!SHEET()?.querySelector("[data-required-mark]"), "the vital sheet");
-    expect(requiredLabels(SHEET())).toEqual(labels);
+    expect(requiredLabels(SHEET())).toEqual(["Systolic (top)", "Diastolic (bottom)", "When"]);
   });
 
   test("an add, an edit and a delete each show on the device at once, stored and queued as the signed-in user (the delete soft-deletes)", async () => {

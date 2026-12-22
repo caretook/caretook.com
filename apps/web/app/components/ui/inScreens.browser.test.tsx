@@ -1,38 +1,28 @@
 import type { DeviceRoute } from "../../../test/device";
 
-import { VITAL_TYPES, VITALS } from "@caretook/data/schema";
 import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import * as entry from "~/routes/app/groups/entry/route";
-import * as providerEdit from "~/routes/app/groups/providers/edit/route";
-import * as providerNew from "~/routes/app/groups/providers/new/route";
-import * as providers from "~/routes/app/groups/providers/route";
 import * as editSheet from "~/routes/app/groups/timeline/edit/route";
 import * as newDose from "~/routes/app/groups/timeline/new-dose/route";
 import * as newSheet from "~/routes/app/groups/timeline/new/route";
 import * as timeline from "~/routes/app/groups/timeline/route";
 import { renderWithDevice } from "../../../test/device";
 import { found } from "../../../test/found";
-import { condition, fx, hoursAgo, TEST_GROUP } from "../../../test/fixtures";
+import { fx, hoursAgo, TEST_GROUP } from "../../../test/fixtures";
 import { PROBE } from "../../../test/probe";
-import { sheetFits } from "../../../test/sheet";
-import { openProfile, PROFILE_URL } from "~/routes/app/groups/profile/profileWorld";
-import { closeFilters } from "~/routes/app/groups/timeline/timelineWorld";
 
 // The ui/ primitives where the screens use them (ui.mjs's steps). First in
 // the /app frame on the probe route (test/probe.tsx), about no one screen: a
-// menu, then the sheet and the confirm it opens. Then each screen's own:
-// every menu, sheet, popover and confirm on the timeline, the entry page, the
-// providers directory and a condition's sheet, by tap and by keyboard, named,
-// focus in on open and back on the opener after Escape; the field's error,
-// and the date field on narrow phones (a row's tooltip is
-// timelineLayout.browser.test.tsx's). The primitives' own contracts, their
-// surfaces and sizes are primitives.browser.test.tsx's and
+// menu, then the sheet and the confirm it opens. Then on the timeline: a row's
+// menu, a sheet from a link and one from the + menu, the field's error and a
+// menu inside a sheet; and the date field on narrow phones. What each screen's
+// menus, filters and sheets hold is its own tests'. The primitives' own
+// contracts, their surfaces and sizes are primitives.browser.test.tsx's and
 // sheetPlacement.browser.test.tsx's; the frame's menus are
 // frame.browser.test.tsx's.
 
 const T = "/app/groups/:groupId/timeline";
-const P = "/app/groups/:groupId/providers";
 const ROUTES: DeviceRoute[] = [
   PROBE,
   {
@@ -45,29 +35,17 @@ const ROUTES: DeviceRoute[] = [
     ],
   },
   { path: "/app/groups/:groupId/entries/:entryId", module: entry },
-  {
-    path: P,
-    module: providers,
-    children: [
-      { path: `${P}/new`, module: providerNew },
-      { path: `${P}/:providerId/edit`, module: providerEdit },
-    ],
-  },
 ];
 const TIMELINE = `/app/groups/${TEST_GROUP.id}/timeline`;
-const PROVIDERS = `/app/groups/${TEST_GROUP.id}/providers`;
 
 const NOTE = fx.note({ text: "Slept well", occurredAt: hoursAgo(2) });
 const SYMPTOM = fx.symptom({ name: "Sore knee", occurredAt: hoursAgo(1) });
 const EVENT = fx.event({ title: "Physical therapy", occurredAt: hoursAgo(5) });
-const CLINIC = fx.provider({ name: "Lakeside Clinic", type: "practice" });
-const CONDITION = condition({ name: "Asthma" });
 const FIXTURES = [
   NOTE,
   SYMPTOM,
   EVENT,
   fx.event({ title: "Eye exam", occurredAt: hoursAgo(30) }),
-  CLINIC,
   fx.medication(),
 ];
 
@@ -224,20 +202,13 @@ describe("on the probe at 420, light", () => {
 // ---- The screens, at a phone's width -----------------------------------------
 
 describe("at 420, light", () => {
-  const layout = LAYOUT;
-  test("the timeline's menus: each row's ⋯, and the + menu (which stays on the timeline); the add and edit sheets (the + menu's closes on Escape with focus back on the + button); the field's error; the calendar inside a sheet (Escape closes only it); Add another reading's menu; the + menu's Vitals: a group that expands in place to the vital types, the menu staying open; Blood pressure opens the vital sheet for it", async () => {
-    const device = await open(TIMELINE, layout);
+  test("the timeline's: a row's ⋯; the edit sheet, and the + menu's add sheet, which closes on Escape with focus back on the + button; the field's error; Add another reading's menu, which closes alone inside its sheet", async () => {
+    await open(TIMELINE, LAYOUT);
     await expect.poll(rows).toBe(4);
     await menu(rowActions("note"), {
       name: /^Actions for note at /,
       items: "Manage tags,Print,Copy link,Delete",
     });
-    await menu(rowActions("symptom"), {
-      name: /^Actions for symptom at /,
-      items: "Edit,Manage tags,Copy link,Delete",
-    });
-    await menu(addButton, { name: "Add to Today", count: 7 });
-    expect(device.location()).toBe(TIMELINE);
 
     await overlay(() => must('main ol > li a[aria-label^="Edit symptom"]'), { name: "Edit symptom" });
 
@@ -264,9 +235,6 @@ describe("at 420, light", () => {
       .map((id) => document.getElementById(id)?.textContent?.trim() ?? "");
     expect(described).toHaveLength(1);
     expect(described[0]).not.toBe("");
-    await overlay(PICK, { name: /\S/ });
-    expect(document.querySelector('[role="dialog"]')).not.toBeNull();
-
     // Still empty, so Escape closes it. A vitals sheet opened on a type: its Add another reading menu offers the other types and closes alone.
     await userEvent.keyboard("{Escape}");
     await expect.poll(() => document.querySelector('[role="dialog"]')).toBeNull();
@@ -277,130 +245,6 @@ describe("at 420, light", () => {
     await expect.poll(() => !!inSheet("Add another reading")()).toBe(true);
     await menu(inSheet("Add another reading"), { name: "Vital type", count: 9 });
     expect(document.querySelector('[role="dialog"]')).not.toBeNull();
-    // Once a value is typed, Escape asks first.
-    await userEvent.fill(must<HTMLInputElement>('[role="dialog"] input[name="vital.0.value"]'), "72");
-    await userEvent.keyboard("{Escape}");
-    await expect.poll(() => document.querySelector("dialog[open]")).not.toBeNull();
-    await userEvent.click(page.getByRole("button", { name: "Discard" }));
-    await expect.poll(() => document.querySelector('[role="dialog"]')).toBeNull();
-
-    await userEvent.click(addButton());
-    const vitals = page.getByRole("menuitem", { name: "Vitals" });
-    await expect.element(vitals).toHaveAttribute("aria-expanded", "false");
-    await userEvent.click(vitals);
-    await expect.element(vitals).toHaveAttribute("aria-expanded", "true");
-    expect(document.querySelector(MENU)).not.toBeNull();
-    const types = [...document.querySelectorAll(`${ITEMS}[data-menu-group-item]`)].map((el) =>
-      el.textContent?.trim(),
-    );
-    expect(types).toEqual(VITAL_TYPES.map((t) => VITALS[t].label));
-    await userEvent.click(page.getByRole("menuitem", { name: "Blood pressure" }));
-    await expect.poll(() => document.querySelector(MENU)).toBeNull();
-    await expect.poll(device.location).toBe(`${TIMELINE}/new/vital?type=bloodPressure`);
-    await expect.poll(() => nameOf(top())).toBe("Add vitals");
-  });
-
-  test("the timeline's chips and toggles: Filter opens a sheet whose kind filter is a list of toggles, none on; a tap filters and presses it; Show N entries returns focus; View options a named menu with the layouts, one checked", async () => {
-    const device = await open(TIMELINE, layout);
-    const filter = page.getByRole("button", { name: "Filter", exact: true });
-    await userEvent.click(filter);
-    await expect.element(page.getByRole("dialog", { name: "Filter entries" })).toBeVisible();
-    const kinds = page.getByRole("list", { name: "Kind" });
-    const symptoms = kinds.getByRole("button", { name: "Symptoms", exact: true });
-    await expect.element(symptoms).toHaveAttribute("aria-pressed", "false");
-    expect(kinds.element().querySelectorAll('button[aria-pressed="true"]')).toHaveLength(0);
-    await userEvent.click(symptoms);
-    await expect.poll(device.location).toBe(`${TIMELINE}?kind=symptom`);
-    await expect.element(symptoms).toHaveAttribute("aria-pressed", "true");
-    await closeFilters();
-    await expect.poll(() => document.activeElement?.getAttribute("aria-label")).toBe("Filter, 1 on");
-    const viewOptions = () => page.getByRole("button", { name: "View options" }).element() as HTMLElement;
-    await menu(viewOptions, { name: "View options" });
-    await userEvent.click(viewOptions());
-    await expect.poll(() => document.querySelector(MENU)).not.toBeNull();
-    const layouts = [...document.querySelectorAll('[role="menuitemradio"]')].slice(0, 2);
-    expect(layouts.map((r) => r.textContent?.trim())).toEqual(["Condensed", "Full"]);
-    expect(layouts.filter((r) => r.getAttribute("aria-checked") === "true")).toHaveLength(1);
-    await userEvent.keyboard("{Escape}");
-  });
-
-  test("the entry page: its ⋯ has the row's items; the time chip's popover and its inline calendar (Escape closes only the calendar)", async () => {
-    await open(`/app/groups/${TEST_GROUP.id}/entries/${NOTE.id}`, layout);
-    const pageActions = () =>
-      must('main header [data-region="actions"] button[aria-label^="Actions for this"]');
-    await expect
-      .poll(() =>
-        document.querySelector('main header [data-region="actions"] button[aria-label^="Actions for this"]'),
-      )
-      .not.toBeNull();
-    await menu(pageActions, {
-      name: "Actions for this note",
-      items: "Manage tags,Manage providers,Manage caretakers,Print,Delete",
-    });
-    await overlay(TIME_CHIP, { name: "When it happened" });
-    await userEvent.click(TIME_CHIP());
-    await expect
-      .poll(() => document.querySelector('[role="dialog"] [aria-label="Pick a date"]'))
-      .not.toBeNull();
-    // The calendar opens inline in the chip's panel (B-691): no second overlay.
-    const before = overlays().length;
-    await userEvent.click(PICK());
-    await expect.poll(() => document.querySelector('[role="grid"]')).not.toBeNull();
-    expect(overlays()).toHaveLength(before);
-    expect(top()?.contains(document.querySelector('[role="grid"]'))).toBe(true);
-    await userEvent.keyboard("{Escape}");
-    await expect.poll(() => document.querySelector('[role="grid"]')).toBeNull();
-    expect(document.querySelector('[role="dialog"] [aria-label="Pick a date"]')).not.toBeNull();
-    await expect.poll(active).toBe(PICK());
-    await userEvent.keyboard("{Escape}");
-  });
-
-  test("an event's page ⋯: Manage tags, Manage providers, Manage caretakers, Reschedule, Cancel event, Print, Delete", async () => {
-    await open(`/app/groups/${TEST_GROUP.id}/entries/${EVENT.id}`, layout);
-    await expect
-      .poll(() =>
-        document.querySelector('main header [data-region="actions"] button[aria-label^="Actions for this"]'),
-      )
-      .not.toBeNull();
-    await menu(() => must('main header [data-region="actions"] button[aria-label^="Actions for this"]'), {
-      name: "Actions for this event",
-      items: "Manage tags,Manage providers,Manage caretakers,Reschedule,Cancel event,Print,Delete",
-    });
-  });
-
-  test("providers: the Filter sheet's Type section with nothing pressed; the add sheet", async () => {
-    await open(PROVIDERS, layout);
-    await userEvent.click(page.getByRole("button", { name: /^Filter(, \d+ on)?$/ }));
-    const sheet = page.getByRole("dialog", { name: "Filter providers" });
-    await expect.element(sheet).toBeVisible();
-    await sheetFits();
-    // The sheet offers only the types in use, and the one provider here is a practice.
-    await expect
-      .element(sheet.getByRole("button", { name: "Practices", exact: true }))
-      .toHaveAttribute("aria-pressed", "false");
-    expect(sheet.element().querySelectorAll('button[aria-pressed="true"]')).toHaveLength(0);
-    await userEvent.keyboard("{Escape}");
-    // The sheet fades out before it leaves the DOM.
-    await expect.element(sheet).not.toBeInTheDocument();
-    await overlay(() => must("main a[data-add-provider]"), { name: "Add a provider" });
-  });
-
-  test("a condition's Delete confirm: named, Escape closes only it, focus back on Delete", async () => {
-    await openProfile({
-      url: `${PROFILE_URL}/conditions/${CONDITION.id}`,
-      fixtures: [CONDITION],
-      frame: true,
-      ...layout,
-    });
-    const del = () => document.querySelector<HTMLElement>('[role="dialog"] [data-delete-condition]')!;
-    await expect.poll(() => !!document.querySelector('[role="dialog"] [data-delete-condition]')).toBe(true);
-    await userEvent.click(del());
-    await expect.poll(() => document.querySelector("dialog[open]")).not.toBeNull();
-    await expect.poll(() => nameOf(document.querySelector("dialog[open]"))).toMatch(/^Delete .+\?$/);
-    await userEvent.keyboard("{Escape}");
-    await expect.poll(() => document.querySelector("dialog[open]")).toBeNull();
-    expect(document.querySelector('[role="dialog"]')).not.toBeNull();
-    await expect.poll(active).toBe(del());
   });
 });
 

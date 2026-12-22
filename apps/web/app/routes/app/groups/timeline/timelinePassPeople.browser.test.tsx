@@ -6,7 +6,8 @@ import { at, entryMember, fx, medicationPass, newId, TEST_USER } from "../../../
 import { waitUntil } from "../../../../../test/found";
 import { openTimeline, SAM, setView } from "./timelineWorld";
 
-// The people on a round's row: its doses' people as one line. Every name is made up.
+// The people on a round's row: its doses' people as one line (which people is
+// entryMembersText.test.ts's). Every name is made up.
 
 const ROUND = newId();
 const MORNING = medicationPass({ name: "Morning", time: "08:00" });
@@ -58,20 +59,6 @@ describe("a round's people line", () => {
     await shows(gave("Mark Vale"));
   });
 
-  test("different Gaves: both names", async () => {
-    await open([
-      entryMember(FIRST.id, "gave", { name: "Mark Vale" }),
-      entryMember(SECOND.id, "gave", { userId: SAM.id }),
-    ]);
-    await expect.poll(givers).toEqual(["Mark Vale", "Sam Okafor"]);
-    expect(lines()).toHaveLength(1);
-  });
-
-  test("one dose's Gave set, the other left to the logger: both names", async () => {
-    await open([entryMember(SECOND.id, "gave", { userId: SAM.id })]);
-    await expect.poll(givers).toEqual(["Sam Okafor", YOU].sort());
-  });
-
   test("no line when the logger gave them all, stored or by default; Assisted shows, live", async () => {
     const device = await open([entryMember(FIRST.id, "gave", { userId: TEST_USER.id })]);
     expect(lines()).toEqual([]);
@@ -93,11 +80,5 @@ describe("a round's people line", () => {
     await device.sync(entryMember(SECOND.id, "gave", { name: " " }));
     await device.settle();
     await shows(gave(person.someone));
-  });
-
-  test("a refused dose's hidden Gave isn't named", async () => {
-    const refused = roundDose(CREAM.id, "refused");
-    await open([entryMember(refused.id, "gave", { name: "Mark Vale" })], [FIRST, refused]);
-    expect(lines()).toEqual([]);
   });
 });

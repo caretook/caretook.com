@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { found } from "../../../../../test/found";
-import { at, fx, symptomType, tag } from "../../../../../test/fixtures";
+import { fx, symptomType, tag } from "../../../../../test/fixtures";
 import { holdTags, storedTags } from "../../../../../test/heldTags";
 import { openTimeline, TIMELINE_URL as T, rowWith } from "./timelineWorld";
 import { renderWithDevice } from "../../../../../test/device";
@@ -14,13 +14,8 @@ describe("entry form order", () => {
   // The symptom and nutrition sheets' field order, as the keyboard walks it (required fields first), and
   // the severity status in the scale's empty last cell.
 
-  const WHEN = at(new Date(Date.UTC(2027, 5, 9, 18, 0)));
-  const ACHE = fx.symptom({ name: "Fictional ache", severity: 7, occurredAt: WHEN });
-  const LUNCH = fx.nutrition({ occurredAt: WHEN });
-  const JUICE = fx.nutrition({ occurredAt: WHEN, food: { item: "drink", volume: 200 } });
-
   const open = (url: string, width?: number) =>
-    openTimeline({ url: `${T}/${url}`, role: "caretaker", fixtures: [ACHE, LUNCH, JUICE], width });
+    openTimeline({ url: `${T}/${url}`, role: "caretaker", fixtures: [], width });
 
   /** Which field a focused element belongs to. */
   const fieldOf = (el: Element) => {
@@ -47,22 +42,11 @@ describe("entry form order", () => {
   const FOOD = ["item", "portion", "when", "title", "energy", "body"];
   const DRINK = ["item", "volume", "when", "title", "body"];
 
-  describe("tab order", () => {
-    test.each([
-      [`${ACHE.id}/edit`, "[name=symptomName]", SYMPTOM],
-      [`${LUNCH.id}/edit`, "[name=item]:checked", FOOD],
-      [`${JUICE.id}/edit`, "[name=item]:checked", DRINK],
-    ])("%s", async (url, first, order) => {
-      await open(url);
-      expect(await tabOrder(first)).toEqual(order);
-    });
-
-    test("new/nutrition, and once it's a drink", async () => {
-      await open("new/nutrition");
-      expect(await tabOrder("[name=item]:checked")).toEqual(FOOD);
-      await userEvent.click(page.getByRole("radio", { name: "Drink" }));
-      expect(await tabOrder("[name=item]:checked")).toEqual(DRINK);
-    });
+  test("tab order of new/nutrition, and once it's a drink", async () => {
+    await open("new/nutrition");
+    expect(await tabOrder("[name=item]:checked")).toEqual(FOOD);
+    await userEvent.click(page.getByRole("radio", { name: "Drink" }));
+    expect(await tabOrder("[name=item]:checked")).toEqual(DRINK);
   });
 
   const box = (el: Element) => el.getBoundingClientRect();
@@ -308,14 +292,11 @@ describe("timeline forms", () => {
 describe("a new entry's tags", () => {
   const URGENT = tag("Urgent");
 
-  test.each([
-    ["new/symptom", 'input[name="symptomName"]', "Fictional ache"],
-    ["new/vital?type=heartRate", '[role=dialog] input[inputmode="numeric"]', "72"],
-    ["new/nutrition", 'input[name="title"]', "Fictional soup"],
-  ])("%s saves with a picked and a new one", async (url, field, value) => {
-    const device = await openTimeline({ url: `${T}/${url}`, role: "caretaker", fixtures: [URGENT] });
-    await userEvent.fill(await found(() => document.querySelector<HTMLInputElement>(field)), value);
-    if (url.endsWith("nutrition")) await userEvent.click(page.getByRole("radio", { name: "Ate half" }));
+  // Every kind's sheet is the same form and save (`EntryForm`, `new/route.tsx`).
+  test("new/symptom saves with a picked and a new one", async () => {
+    const device = await openTimeline({ url: `${T}/new/symptom`, role: "caretaker", fixtures: [URGENT] });
+    const name = () => document.querySelector<HTMLInputElement>('input[name="symptomName"]');
+    await userEvent.fill(await found(name), "Fictional ache");
     await holdTags({ picked: ["Urgent"], added: ["Follow up"] });
     expect(await device.queued()).toEqual([]);
     await userEvent.click(

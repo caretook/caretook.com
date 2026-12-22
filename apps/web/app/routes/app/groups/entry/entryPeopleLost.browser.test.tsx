@@ -179,27 +179,26 @@ describe("the page's summary", () => {
       .filter((chip) => chip.querySelector("button"))
       .map((chip) => chip.dataset.chip);
 
-  for (const role of ["viewer", "easy_helper"] as const)
-    test(`made ${role} and back: the same names, × on one's own claim alone, and no Add`, async () => {
-      const claimed = entryMember(VISIT.id, "driver", { userId: TEST_USER.id }, { claimed: 1 });
-      const device = await renderWithDevice({
-        route: { path: "/app/groups/:groupId/entries/:entryId", module: entryRoute },
-        url: `/app/groups/${TEST_GROUP.id}/entries/${VISIT.id}`,
-        role: null,
-        fixtures: [
-          me("caretaker"),
-          ROSA,
-          fx.member({ userId: ROSA.id }),
-          VISIT,
-          entryMember(VISIT.id, "going", { userId: ROSA.id }),
-          claimed,
-        ],
-      });
-      for (const now of ["caretaker", role, "caretaker"] as const) {
-        await become(device, now);
-        await expect.poll(people).toEqual(["going", "driver"]);
-        await expect.poll(removable).toEqual([claimed.id]);
-        expect(ADD()).toBeNull();
-      }
+  test("made a viewer, then easy_helper, and back: the same names, × on one's own claim alone, and no Add", async () => {
+    const claimed = entryMember(VISIT.id, "driver", { userId: TEST_USER.id }, { claimed: 1 });
+    const device = await renderWithDevice({
+      route: { path: "/app/groups/:groupId/entries/:entryId", module: entryRoute },
+      url: `/app/groups/${TEST_GROUP.id}/entries/${VISIT.id}`,
+      role: null,
+      fixtures: [
+        me("caretaker"),
+        ROSA,
+        fx.member({ userId: ROSA.id }),
+        VISIT,
+        entryMember(VISIT.id, "going", { userId: ROSA.id }),
+        claimed,
+      ],
     });
+    for (const now of ["caretaker", "viewer", "easy_helper", "caretaker"] as const) {
+      await become(device, now);
+      await expect.poll(people).toEqual(["going", "driver"]);
+      await expect.poll(removable).toEqual([claimed.id]);
+      expect(ADD()).toBeNull();
+    }
+  });
 });

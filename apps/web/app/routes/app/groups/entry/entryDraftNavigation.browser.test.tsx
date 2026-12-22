@@ -41,6 +41,7 @@ const SLOW = `/app/groups/${TEST_GROUP.id}/slow`;
 const ON_ENTRY = /\/entries\/[0-9a-f-]{36}$/;
 const ME = fx.member({ userId: TEST_USER.id, role: "caretaker" });
 const ALVAREZ = fx.provider({ name: "Dr. Elena Alvarez" });
+const LEE = fx.provider({ name: "Dr. Sandra Lee" });
 
 let go: NavigateFunction;
 let state: unknown;
@@ -160,16 +161,16 @@ const fill = async (field: string, text: string) => {
   await userEvent.keyboard("{Enter}");
 };
 
-/** Take the draft's provider off in Manage providers, and close it. */
-const dropProvider = async () => {
-  await expect.poll(chips).toEqual(["Dr. Elena Alvarez"]);
+/** Take Dr. Alvarez off the draft in Manage providers, and close it; `kept` are its other providers. */
+const dropProvider = async (...kept: string[]) => {
+  await expect.poll(chips).toEqual(["Dr. Elena Alvarez", ...kept]);
   await openSection("with");
   await openProviders();
   const name = entryMembers.text.sheet.list.remove.replace("{{name}}", "Dr. Elena Alvarez");
   await userEvent.click(
     await found(() => document.querySelector<HTMLElement>(`[role=dialog] button[aria-label="${name}"]`)),
   );
-  await expect.poll(chips).toEqual([]);
+  await expect.poll(chips).toEqual(kept);
   await closeSheet();
 };
 
@@ -191,7 +192,7 @@ const typed = async (
     route: ROUTES,
     url: fromHome ? HOME : NEW_EVENT,
     role: null,
-    fixtures: [{ ...ME, row: { ...ME.row, role } }, ALVAREZ],
+    fixtures: [{ ...ME, row: { ...ME.row, role } }, ALVAREZ, LEE],
   });
   if (fromHome) await go(NEW_EVENT, { state: opened?.() });
   await found(EDITOR);
@@ -631,16 +632,17 @@ describe("a change made while the draft's first save is held", () => {
     (await uploads(device)).map((u) => (Array.isArray(u) ? u.filter((c) => !c.startsWith("updated_")) : u));
   const then = (...columns: string[]) =>
     onlyThen(...columns).map((u) => (Array.isArray(u) ? u.filter((c) => !c.startsWith("updated_")) : u));
-  const jot = () =>
+  const jotWith = (providerIds: string[]) => () =>
     draftState(
       eventDraftFor({
         type: "addEvent",
         title: "Dr. Elena Alvarez",
         occurredAt: "2027-06-09T17:00:00.000Z",
-        providerIds: [ALVAREZ.id],
+        providerIds,
         timeZone: "America/Los_Angeles",
       }),
     );
+  const jot = jotWith([ALVAREZ.id]);
 
   test("a time, then an end", async () => {
     const made = await saving();
@@ -815,12 +817,14 @@ describe("a change made while the draft's first save is held", () => {
       await expect.poll(chips).toEqual(["Dr. Elena Alvarez"]);
     });
 
-    test("its opening title typed back: that title; one dropped: the event is without them", async () => {
-      const made = await saving(jot, "Checkup");
+    test("its opening title typed back: that title; one of two dropped: the event has the other alone", async () => {
+      const made = await saving(jotWith([ALVAREZ.id, LEE.id]), "Checkup");
       await title("Dr. Elena Alvarez");
-      await dropProvider();
+      await dropProvider("Dr. Sandra Lee");
       expect(await released(made)).toMatchObject({ title: "Dr. Elena Alvarez" });
-      expect(await made.device.query("SELECT id FROM timeline_entry_provider")).toEqual([]);
+      expect(await made.device.query("SELECT provider_id FROM timeline_entry_provider")).toEqual([
+        { provider_id: LEE.id },
+      ]);
     });
   });
 

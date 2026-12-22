@@ -218,7 +218,7 @@ describe("scrolling newer from a day", () => {
     await expect.poll(() => getComputedStyle(after).overflowAnchor).toBe("auto");
   });
 
-  test("a day before the first entry shows the oldest day under its notice", async () => {
+  test("a day before the first entry shows the oldest day under its notice, with Back to today", async () => {
     await openTimeline({ fixtures: history(40), query: `?day=${key(400)}` });
     const oldest = await found(() => document.getElementById(`day-${key(40)}`));
     const shown = await found(notice);
@@ -229,6 +229,7 @@ describe("scrolling newer from a day", () => {
     await expect.poll(() => shown.getBoundingClientRect().top).toBeLessThan(innerHeight);
     expect(shown.getBoundingClientRect().top).toBeGreaterThanOrEqual(0);
     expect(document.getElementById(`day-${key(0)}`)).toBeNull();
+    expect(document.querySelector("a[data-back-to-today]")).toBeTruthy();
   });
 
   test("Back from an entry after loading newer restores the window", async () => {

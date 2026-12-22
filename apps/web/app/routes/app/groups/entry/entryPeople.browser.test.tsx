@@ -138,20 +138,13 @@ describe("the page's summary", () => {
     expect(await offersManageCaretakers()).toBe(caretaker);
   };
 
-  test("a caretaker: names by role, a person in two under both, a former member so, a typed name once, with no × and no Add", async () => {
-    const device = await open(entryUrl(VISIT.id), {
-      fixtures: [ROSA_GOING, IVO_GOING, ROSA_DRIVER, FORMER_GOING, TYPED_TWICE],
-    });
-    await readOnly(device, true);
-  });
-
-  test("viewer, easy_helper, easy_viewer: the same view, with no × and no Add", async () => {
+  test("a caretaker, viewer, easy_helper, easy_viewer: names by role, a person in two under both, a former member so, a typed name once, with no × and no Add", async () => {
     const device = await open(entryUrl(VISIT.id), {
       role: null,
-      fixtures: [me("viewer"), ROSA_GOING, IVO_GOING, ROSA_DRIVER, FORMER_GOING, TYPED_TWICE],
+      fixtures: [me("caretaker"), ROSA_GOING, IVO_GOING, ROSA_DRIVER, FORMER_GOING, TYPED_TWICE],
     });
-    await readOnly(device, false);
-    for (const role of ["easy_helper", "easy_viewer"] as const) {
+    await readOnly(device, true);
+    for (const role of ["viewer", "easy_helper", "easy_viewer"] as const) {
       await become(device, role);
       await readOnly(device, false);
     }
@@ -173,7 +166,7 @@ describe("the page's summary", () => {
 });
 
 describe("the inline control (the edit sheets)", () => {
-  test("a member added: their chip, the derived row queued, focus back on Add", async () => {
+  test("a member added: their chip, the derived row queued, focus back on Add; taken off at once, and Undo puts them back", async () => {
     const device = await openVital();
     await addPerson("assisted", "rosa", "Rosa Delgado");
     await shows({ measured: [you], assisted: ["Rosa Delgado"] });
@@ -181,6 +174,13 @@ describe("the inline control (the edit sheets)", () => {
     expect(await linkIds(device, VITAL.id)).toEqual([id]);
     expect((await device.queued()).map((w) => `${w.op} ${w.id}`)).toEqual([`PUT ${id}`]);
     await expect.poll(() => document.activeElement === ADD()).toBe(true);
+
+    await userEvent.click(removeButton("Rosa Delgado", "assisted"));
+    await shows({ measured: [you] });
+    expect(await linkIds(device, VITAL.id)).toEqual([]);
+    await undo("Rosa Delgado");
+    await shows({ measured: [you], assisted: ["Rosa Delgado"] });
+    expect(await linkIds(device, VITAL.id)).toEqual([id]);
   });
 
   test("a typed name, and several in one role; who's there isn't offered again", async () => {
@@ -195,18 +195,6 @@ describe("the inline control (the edit sheets)", () => {
     await userEvent.keyboard("{Escape}");
     if (document.querySelector("[data-person-picker]")) await userEvent.keyboard("{Escape}");
     await expect.poll(() => document.activeElement === ADD()).toBe(true);
-  });
-
-  test("a member goes at once, and Undo puts them back", async () => {
-    const link = entryMember(VITAL.id, "assisted", { userId: ROSA.id });
-    const device = await openVital([link]);
-    await shows({ measured: [you], assisted: ["Rosa Delgado"] });
-    await userEvent.click(removeButton("Rosa Delgado", "assisted"));
-    await shows({ measured: [you] });
-    expect(await linkIds(device, VITAL.id)).toEqual([]);
-    await undo("Rosa Delgado");
-    await shows({ measured: [you], assisted: ["Rosa Delgado"] });
-    expect(await linkIds(device, VITAL.id)).toEqual([link.id]);
   });
 
   test("a name typed on two devices is one chip: its × takes off every row, and Undo puts every row back", async () => {

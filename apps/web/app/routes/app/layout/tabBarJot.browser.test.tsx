@@ -241,28 +241,24 @@ describe("the Jot circle", () => {
     }
   });
 
-  test.each([420, 640])(
-    "at %i a setup page, a welcome page and a condition sheet opened from setup have no tab bar, spacer or Jot button; the timeline does again",
-    async (width) => {
-      const spacer = () => document.querySelector("[data-tab-bar-spacer]");
-      const places = [
-        { url: `${G}/setup/profile` },
-        { url: `${G}/welcome` },
-        { url: `${G}/profile/conditions/new`, state: SETUP_FLOW_STATE },
-      ];
-      for (const { url, state } of places) {
-        const view = await open({ url, width, state });
-        await expect.element(page.getByRole("heading", { level: 1 })).toBeVisible();
-        expect(bar(), `a tab bar at ${url}`).toBeNull();
-        expect(spacer(), `a spacer at ${url}`).toBeNull();
-        expect(document.querySelector("[data-tab-bar-jot]"), `the circle at ${url}`).toBeNull();
-        expect(cornerJot(), `the corner button at ${url}`).toBeNull();
-        await view.screen.unmount();
-      }
-      await open({ width });
-      await expect.element(circle()).toBeVisible();
-    },
-  );
+  // Not in the page at all, so at no width.
+  test("a setup page, a welcome page and a condition sheet opened from setup have no tab bar, spacer or Jot button", async () => {
+    const spacer = () => document.querySelector("[data-tab-bar-spacer]");
+    const places = [
+      { url: `${G}/setup/profile` },
+      { url: `${G}/welcome` },
+      { url: `${G}/profile/conditions/new`, state: SETUP_FLOW_STATE },
+    ];
+    for (const { url, state } of places) {
+      const view = await open({ url, state });
+      await expect.element(page.getByRole("heading", { level: 1 })).toBeVisible();
+      expect(bar(), `a tab bar at ${url}`).toBeNull();
+      expect(spacer(), `a spacer at ${url}`).toBeNull();
+      expect(document.querySelector("[data-tab-bar-jot]"), `the circle at ${url}`).toBeNull();
+      expect(cornerJot(), `the corner button at ${url}`).toBeNull();
+      await view.screen.unmount();
+    }
+  });
 
   test("easy mode has no tab bar, so no circle", async () => {
     await open({ role: "easy_viewer" });

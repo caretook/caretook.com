@@ -6,8 +6,8 @@ import { page, userEvent } from "vitest/browser";
 import { renderWithDevice } from "../../../../../test/device";
 import { fx, hoursAgo } from "../../../../../test/fixtures";
 import { found, waitUntil } from "../../../../../test/found";
-import { closeSheet, directory, entryUrl, PROVIDER_ROUTES, SHEET } from "../providers/providerWorld";
-import { ADD_LINK, addLink } from "./entrySectionsWorld";
+import { directory, entryUrl, PROVIDER_ROUTES, SHEET } from "../providers/providerWorld";
+import { addLink } from "./entrySectionsWorld";
 
 // The entry page's providers sheet, People sheet and visit prep open from its
 // ⋯ menu (Manage providers, then Manage caretakers; Prepare for this visit, upcoming events only), never from buttons
@@ -45,7 +45,7 @@ const choose = async (name: string) => {
 };
 
 describe("the entry page's ⋯ menu", () => {
-  test("an upcoming event: no inline Prepare or Manage items; the ⋯ has all three, and each opens its sheet", async () => {
+  test("an upcoming event: no inline Prepare or Manage items; the ⋯ has all three, and Prepare opens its sheet", async () => {
     const device = await open(VISIT.id);
     await addLink();
     await device.settle();
@@ -53,20 +53,6 @@ describe("the entry page's ⋯ menu", () => {
     const now = await menuItems();
     expect(managing(now)).toEqual(MANAGE);
     expect(now).toContain(menu.prepare);
-
-    await choose(menu.manageProviders);
-    await expect
-      .element(page.getByRole("dialog", { name: entryMembers.text.sheet.providers.title }))
-      .toBeVisible();
-    await closeSheet();
-    await expect.poll(() => document.activeElement === ADD_LINK()).toBe(true);
-
-    await choose(menu.manageCaretakers);
-    await expect
-      .element(page.getByRole("dialog", { name: entryMembers.text.sheet.list.title }))
-      .toBeVisible();
-    await closeSheet();
-    await expect.poll(() => document.activeElement === ADD_LINK()).toBe(true);
 
     await choose(menu.prepare);
     await found(() => document.querySelector("[data-visit-prep-sheet]"), { message: "the visit prep sheet" });

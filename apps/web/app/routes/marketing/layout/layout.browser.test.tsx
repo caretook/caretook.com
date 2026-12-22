@@ -496,11 +496,7 @@ describe("the refreshed look", () => {
   );
 });
 
-describe("the header fits in each language", () => {
-  const LANGUAGES = [
-    ["English", "/", layoutContent.header.waitlist],
-    ["Spanish", "/es", layoutContentEs.header.waitlist],
-  ] as const;
+describe("the header fits", () => {
   const WIDTHS = [767, 768, 800, 829, 830, 900, 901, 918, 919, 1024, 1151, 1152, 1280];
   /** How many lines an element's text takes. */
   const lines = (el: Element) => {
@@ -509,30 +505,29 @@ describe("the header fits in each language", () => {
     return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size;
   };
 
-  test.each(LANGUAGES)(
-    "in %s, at each width from 767 to 1280 px nothing scrolls sideways and the waitlist button is on screen; at 1280 each header link is on one line",
-    async (_, path, waitlist) => {
-      const { screen } = await openMarketing(path, { width: WIDTHS[0] });
-      const button = screen.getByRole("banner").getByRole("link", { name: waitlist });
-      for (const width of WIDTHS) {
-        await page.viewport(width, 900);
-        await expect.element(button).toBeVisible();
-        // Resized, not mounted there: wait out any reflow the header makes itself.
-        await expect.poll(scrollsSideways, { message: `at ${width}` }).toBe(false);
-        const edges = () => {
-          const { left, right } = button.element().getBoundingClientRect();
-          return left >= 0 && right <= window.innerWidth;
-        };
-        await expect.poll(edges, { message: `at ${width}` }).toBe(true);
-      }
+  // Spanish, whose words are the longest.
+  test("in Spanish, at each width from 767 to 1280 px nothing scrolls sideways and the waitlist button is on screen; at 1280 each header link is on one line", async () => {
+    const path = "/es";
+    const { screen } = await openMarketing(path, { width: WIDTHS[0] });
+    const button = screen.getByRole("banner").getByRole("link", { name: layoutContentEs.header.waitlist });
+    for (const width of WIDTHS) {
+      await page.viewport(width, 900);
+      await expect.element(button).toBeVisible();
+      // Resized, not mounted there: wait out any reflow the header makes itself.
+      await expect.poll(scrollsSideways, { message: `at ${width}` }).toBe(false);
+      const edges = () => {
+        const { left, right } = button.element().getBoundingClientRect();
+        return left >= 0 && right <= window.innerWidth;
+      };
+      await expect.poll(edges, { message: `at ${width}` }).toBe(true);
+    }
 
-      await expect.poll(() => shown(headerNav())).toBe(true);
-      // Every link but the wordmark's, whose logo is drawn on two lines.
-      const links = [...(document.querySelector("header")?.querySelectorAll("a") ?? [])].filter(
-        (a) => a.checkVisibility({ visibilityProperty: true }) && a.getAttribute("href") !== path,
-      );
-      expect(links.length).toBeGreaterThan(4);
-      for (const link of links) expect(lines(link), link.textContent ?? "").toBe(1);
-    },
-  );
+    await expect.poll(() => shown(headerNav())).toBe(true);
+    // Every link but the wordmark's, whose logo is drawn on two lines.
+    const links = [...(document.querySelector("header")?.querySelectorAll("a") ?? [])].filter(
+      (a) => a.checkVisibility({ visibilityProperty: true }) && a.getAttribute("href") !== path,
+    );
+    expect(links.length).toBeGreaterThan(4);
+    for (const link of links) expect(lines(link), link.textContent ?? "").toBe(1);
+  });
 });

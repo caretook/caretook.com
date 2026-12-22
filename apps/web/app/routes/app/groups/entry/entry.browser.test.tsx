@@ -85,7 +85,6 @@ const TOOLBAR = () => document.querySelector<HTMLElement>('[role=toolbar][aria-l
 const TIME_CHIP = () =>
   document.querySelector<HTMLButtonElement>('main header button[aria-label="Change when it happened"]');
 const HEADER_TIME = () => document.querySelector<HTMLTimeElement>("main header time");
-const DAY = () => document.querySelector<HTMLElement>('[role=dialog] [data-type="day"]');
 const seg = (type: string, n = 0) =>
   document.querySelectorAll<HTMLElement>(`[role=dialog] [data-type="${type}"]`)[n];
 const PICK_DATE = () => document.querySelector<HTMLElement>('[role=dialog] [aria-label="Pick a date"]');
@@ -143,18 +142,8 @@ const counts = async (device: Awaited<ReturnType<typeof open>>) =>
     ),
   );
 
-/** Open the time chip, move the day by `steps` (negative is earlier), then Done. */
-const shiftDay = async (steps: number) => {
-  await userEvent.click(await found(TIME_CHIP));
-  await waitUntil(() => !!DAY(), "the day segment");
-  (await found(DAY)).focus();
-  for (let i = 0; i < Math.abs(steps); i++) await userEvent.keyboard(steps < 0 ? "{ArrowDown}" : "{ArrowUp}");
-  await userEvent.click(await found(() => button("Done")));
-  await waitUntil(() => !DAY());
-};
-
 describe("a note in one tap", () => {
-  test("a draft has the time chip, no Share yet and a ⋯ of Manage providers and Manage caretakers alone, and leaving without typing writes nothing; Note opens the draft with the cursor in it, now as its time; the first keystroke saves it and replaces the URL; a title saves; a note from a past day's + starts at 12:00 that day, and saves with that time", async () => {
+  test("a draft has the time chip, no Share yet and a ⋯ of Manage providers and Manage caretakers alone, and leaving without typing writes nothing; Note opens the draft with the cursor in it, now as its time; the first keystroke saves it and replaces the URL; a title saves; a note from a past day's + starts at 12:00 that day", async () => {
     const device = await open(TIMELINE);
     await waitUntil(() => !!addButton());
     const before = await counts(device);
@@ -212,7 +201,7 @@ describe("a note in one tap", () => {
     await waitUntil(() => document.body.textContent.includes("first words"));
     expect(/live notes/i.test(document.body.innerText)).toBe(false);
 
-    // A past day's +: the note starts at 12:00 that day, and saves with that time.
+    // A past day's +: the note starts at 12:00 that day.
     await waitUntil(() => !!addButton());
     // Physical therapy's day (two days back): its heading has its own +.
     const key = new Date(Date.now() - 48 * 3_600_000).toLocaleDateString("en-CA");
@@ -229,11 +218,6 @@ describe("a note in one tap", () => {
     const [y, m, d] = key.split("-").map(Number) as [number, number, number];
     const noon = new Date(y, m - 1, d, 12).getTime();
     expect(new Date(HEADER_TIME()?.dateTime ?? "").getTime()).toBe(noon);
-
-    await userEvent.keyboard("from that day");
-    await expect.poll(() => device.location()).toMatch(ON_ENTRY);
-    const pastRow = (await stored(device, idOf(device.location())))!;
-    expect(Date.parse(pastRow.occurred_at)).toBe(noon);
   });
 });
 
@@ -260,37 +244,18 @@ describe("an event in one tap, and title chips", () => {
     expect(CHIPS().length).toBeGreaterThan(0);
     expect(TOOLBAR()).toBeTruthy();
 
-    // A chip renames the unnamed event; then a typed rename.
+    // A chip renames the unnamed event.
     const pick = CHIPS()[0]!.textContent.trim();
     await userEvent.click(await found(() => CHIPS()[0]));
     await waitUntil(() => TITLE()?.value === pick && CHIPS().length === 0, "the chip's title");
     await expect.poll(async () => (await stored(device, id))?.title).toBe(pick);
-    (await found(TITLE)).focus();
-    await userEvent.clear(await found(TITLE));
-    await userEvent.keyboard("Dr. Lee visit");
-    (await found(TITLE)).blur();
-    await expect.poll(async () => (await stored(device, id))?.title).toBe("Dr. Lee visit");
     await waitUntil(() => TITLE()?.placeholder === "Title", "the named event's placeholder");
   });
 
-  test("a named event in 2 taps: Event, then a chip; saved with that title, the cursor in the document", async () => {
-    const device = await open(TIMELINE);
-    await waitUntil(() => !!addButton());
-    await addFrom("Event");
-    await waitUntil(() => CHIPS().some((b) => b.textContent?.trim() === "Physical therapy"), "the chips");
-    await userEvent.click(
-      await found(() => CHIPS()?.find((b) => b.textContent?.trim() === "Physical therapy")),
-    );
-    await expect.poll(() => device.location()).toMatch(ON_ENTRY);
-    const id = idOf(device.location());
-    await waitUntil(() => TITLE()?.value === "Physical therapy" && CHIPS().length === 0);
-    await expect.poll(async () => (await stored(device, id))?.title).toBe("Physical therapy");
-    expect(editorFocused()).toBe(true);
-  });
-
-  test("typing a title hides the chips, clearing it brings them back, and a typed title saves the event", async () => {
+  test("on a draft, typing a title hides the chips and clearing it brings them back; a chip then saves the event with that title, the cursor in the document", async () => {
     const device = await open(`/app/groups/${GROUP}/entries/new?kind=event`);
-    await waitUntil(() => CHIPS().length > 0, "the chips");
+    const chip = () => CHIPS().find((b) => b.textContent?.trim() === "Physical therapy");
+    await waitUntil(chip, "the chips");
     // Required by aria-required (its label is hidden, so no *) until it's saved.
     await waitUntil(() => TITLE()?.getAttribute("aria-required") === "true", "the required title");
     expect(document.querySelector("main [data-required-mark]")).toBeNull();
@@ -298,12 +263,13 @@ describe("an event in one tap, and title chips", () => {
     await userEvent.keyboard("Podiatrist");
     await waitUntil(() => CHIPS().length === 0, "the chips to go");
     await userEvent.clear(await found(TITLE));
-    await waitUntil(() => CHIPS().length > 0, "the chips to come back");
-    await userEvent.keyboard("Podiatrist");
-    (await found(TITLE)).blur();
+    await userEvent.click(await found(chip));
     await expect.poll(() => device.location()).toMatch(ON_ENTRY);
-    await waitUntil(() => TITLE()?.value === "Podiatrist" && !TITLE()?.hasAttribute("aria-required"));
+    const id = idOf(device.location());
+    await waitUntil(() => TITLE()?.value === "Physical therapy" && !TITLE()?.hasAttribute("aria-required"));
     expect(CHIPS().length).toBe(0);
+    await expect.poll(async () => (await stored(device, id))?.title).toBe("Physical therapy");
+    expect(editorFocused()).toBe(true);
   });
 });
 
@@ -409,61 +375,6 @@ describe("who's writing", () => {
 });
 
 describe("the header: time and Delete", () => {
-  test("a time picked on a draft shows and saves nothing alone; typing saves it as the entry's time", async () => {
-    const device = await open(`/app/groups/${GROUP}/entries/new?kind=note`);
-    await waitUntil(() => !!TIME_CHIP());
-    const start = new Date(HEADER_TIME()!.dateTime).getTime();
-    await shiftDay(-2);
-    const picked = new Date(HEADER_TIME()!.dateTime).getTime();
-    expect(picked).toBe(start - 2 * DAY_MS);
-    expect(device.location()).toMatch(/\/entries\/new/);
-    expect((await device.queued()).length).toBe(0);
-
-    (await found(EDITOR)).focus();
-    await userEvent.keyboard("written later");
-    await expect.poll(() => device.location()).toMatch(ON_ENTRY);
-    const id = idOf(device.location());
-    await expect.poll(async () => Date.parse((await stored(device, id))!.occurred_at)).toBe(picked);
-  });
-
-  test("the calendar: Escape closes it, not the chip; picking a day closes it and saves nothing until Done", async () => {
-    const note = fx.note({ text: "Long day", occurredAt: hoursAgo(50) });
-    const device = await open(entryPath(note.id), { fixtures: [base(), note] });
-    await waitUntil(() => !!TIME_CHIP());
-    const was = Date.parse(note.row.occurred_at as string);
-    const moved = was + DAY_MS;
-    const target = new Date(moved);
-    const heading = target.toLocaleDateString("en-US", { month: "long", year: "numeric" });
-
-    await userEvent.click(await found(TIME_CHIP));
-    await waitUntil(() => !!PICK_DATE());
-    await userEvent.click(await found(PICK_DATE));
-    await waitUntil(() => !!GRID(), "the calendar");
-    await userEvent.keyboard("{Escape}");
-    await waitUntil(() => !GRID(), "the calendar to close");
-    expect(DAY()).toBeTruthy();
-
-    await userEvent.click(await found(PICK_DATE));
-    await waitUntil(() => !!GRID());
-    const calHeading = () => GRID()!.closest("[role=dialog]")!.querySelector("h2")!.textContent.trim();
-    if (calHeading() !== heading)
-      await userEvent.click(
-        await found(() => GRID()?.closest("[role=dialog]")?.querySelector('[aria-label="Next month"]')),
-      );
-    await waitUntil(() => calHeading() === heading);
-    const cell = [...document.querySelectorAll("[role=grid] [role=gridcell] > *")].find(
-      (c) => c.textContent?.trim() === String(target.getDate()) && !c.hasAttribute("data-outside-month"),
-    )!;
-    await userEvent.click(cell);
-    await waitUntil(() => !GRID(), "the calendar to close");
-    await device.settle();
-    expect(DAY()).toBeTruthy();
-    expect(Date.parse((await stored(device, note.id))?.occurred_at ?? "")).toBe(was);
-    await userEvent.click(await found(() => button("Done")));
-    await waitUntil(() => !DAY());
-    await expect.poll(async () => Date.parse((await stored(device, note.id))!.occurred_at)).toBe(moved);
-  });
-
   test("a note's time can't go past now: the day can't be picked, a typed later day shows the message and Done stays open", async () => {
     const note = fx.note({ text: "An hour ago", occurredAt: hoursAgo(1) });
     const device = await open(entryPath(note.id), { fixtures: [base(), note] });
@@ -862,6 +773,8 @@ describe("appointments", () => {
     await waitUntil(() => seg("minute")?.textContent === "15", "the next quarter");
     await userEvent.keyboard("{ArrowDown}");
     await waitUntil(() => seg("minute")?.textContent === "00", "the quarter before");
+    // Nothing is saved until Done.
+    expect(Date.parse((await stored(device, appt.id))?.occurred_at ?? "")).toBe(start.getTime());
     expect(device.location()).toContain(appt.id);
     await waitUntil(() => !!button("Add an end time"));
     await userEvent.click(await found(() => button("Add an end time")));

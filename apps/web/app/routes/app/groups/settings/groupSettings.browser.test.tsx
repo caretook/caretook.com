@@ -348,7 +348,7 @@ describe("Members", () => {
     )!;
   const alertOn = (name: string) => row(name)?.querySelector('[role="alert"]')?.textContent?.trim() ?? "";
   const ready = () => expect.poll(() => document.querySelectorAll("main li[data-member]").length).toBe(3);
-  /** The link above the list opens every role; closing returns focus to it. */
+  /** The link above the list opens every role; closing returns focus to it (B-677). */
   const expectRoleGuide = async () => {
     const link = page.getByRole("button", { name: "What can each role do?" });
     await userEvent.click(link);
@@ -483,13 +483,6 @@ describe("Members", () => {
     expect(device.location()).toBe(MEMBERS);
   });
 
-  test("What can each role do? (B-677): admins get the link above the list, opening every role; closing returns focus", async () => {
-    const device = await open({ url: MEMBERS, role: "admin" });
-    await ready();
-    await expectRoleGuide();
-    await device.screen.unmount();
-  });
-
   test("What can each role do? isn't offered offline", async () => {
     await open({ url: MEMBERS, role: "owner", online: false });
     await ready();
@@ -498,32 +491,26 @@ describe("Members", () => {
 
   const EASY_HELPER_DESCRIPTION = GROUP_ROLES.find((r) => r.name === "easy_helper")?.description ?? "";
 
-  test("a member with an easy role reads as Easy helper: a menu for the owner, plain text for a caretaker", async () => {
+  test("a member with an easy role reads as Easy helper in plain text for a caretaker", async () => {
     const helper = fx.person({
       id: "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f1a04",
       name: "June Park",
       role: "easy_helper",
     });
-    for (const [role, expected] of [
-      ["owner", "Easy helper*"],
-      ["caretaker", "Easy helper"],
-    ] as const) {
-      const device = await renderWithDevice({
-        route: ROUTES,
-        url: MEMBERS,
-        role,
-        fixtures: [SAM, RITA, helper],
-        api: ONLINE,
-      });
-      await expect.poll(() => document.querySelectorAll("main li[data-member]").length).toBe(4);
-      expect(listed().split(",").at(-1)).toMatch(new RegExp(`^June Park:${expected.replace("*", "\\*")}`));
-      // The description stays with the managers' menu: never on the member's row.
-      expect(row("June Park").textContent).not.toContain(EASY_HELPER_DESCRIPTION);
-      await device.screen.unmount();
-    }
+    await renderWithDevice({
+      route: ROUTES,
+      url: MEMBERS,
+      role: "caretaker",
+      fixtures: [SAM, RITA, helper],
+      api: ONLINE,
+    });
+    await expect.poll(() => document.querySelectorAll("main li[data-member]").length).toBe(4);
+    expect(listed().split(",").at(-1)).toMatch(/^June Park:Easy helper(?!\*)/);
+    // The description stays with the managers' menu: never on the member's row.
+    expect(row("June Park").textContent).not.toContain(EASY_HELPER_DESCRIPTION);
   });
 
-  test("a caretaker: everyone and their roles, no role menus or role guide, Leave on their own row only; made an admin on another device: role menus and Remove arrive without a reload, nothing on the owner's row, no Owner offered; a forged Owner gets the server's reason", async () => {
+  test("a caretaker: everyone and their roles, no role menus or role guide, Leave on their own row only; made an admin on another device: role menus, the role guide and Remove arrive without a reload, nothing on the owner's row, no Owner offered; a forged Owner gets the server's reason", async () => {
     const owner = fx.person({
       id: "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f1a04",
       name: "Olga Moreno",
@@ -547,6 +534,7 @@ describe("Members", () => {
     await expect
       .poll(listed)
       .toBe("Olga Moreno:Owner,Alex Moreno (you):Admin*:Leave,Rita Okafor:Viewer*:Remove");
+    await expect.element(page.getByRole("button", { name: "What can each role do?" })).toBeVisible();
     const rita = row("Rita").querySelector("select")!;
     expect([...rita.options].map((o) => o.value)).toEqual([
       "admin",

@@ -62,7 +62,7 @@ const place = async (device: Device) =>
   )[0]?.place;
 
 describe("the event's place", () => {
-  test("suggests the group's records in order, saves a pick or typed text, and clears", async () => {
+  test("suggests the group's records in order, saves a pick or the typed text, and clears", async () => {
     const device = await open();
     await waitUntil(() => !!INPUT());
     await expect.poll(() => INPUT()?.placeholder).toBe("12 Elm St");
@@ -83,23 +83,17 @@ describe("the event's place", () => {
     expect(await place(device)).toBe("Corner Pharmacy, 5 Main St");
     expect(INPUT()?.value).toBe("Corner Pharmacy, 5 Main St");
 
-    await userEvent.fill(await found(INPUT), "Lab, 2nd floor");
-    await userEvent.keyboard("{Enter}");
-    await expect.poll(() => place(device)).toBe("Lab, 2nd floor");
-
-    await userEvent.clear(await found(INPUT));
-    (await found(INPUT)).blur();
-    await expect.poll(() => place(device)).toBeNull();
-  });
-
-  test("choosing the typed text saves it and closes the list", async () => {
-    const device = await open();
+    // Choosing the typed text saves it and closes the list.
     await userEvent.fill(await found(INPUT), "corn");
     await expect.poll(names).toEqual(["Corner Pharmacy", "corn"]);
     await userEvent.click(await found(() => OPTIONS()[1]));
     await expect.poll(() => place(device)).toBe("corn");
     await device.settle();
     expect(names()).toEqual([]);
+
+    await userEvent.clear(await found(INPUT));
+    (await found(INPUT)).blur();
+    await expect.poll(() => place(device)).toBeNull();
   });
 
   test("Enter on the map link opens it", async () => {

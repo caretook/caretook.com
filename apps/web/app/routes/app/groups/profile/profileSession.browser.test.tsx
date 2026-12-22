@@ -4,18 +4,18 @@ import { common } from "@caretook/data/i18n";
 import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { DETAILS, openProfile, PROFILE_URL, SAM } from "./profileWorld";
-import { OTHER_USER, sessionOf, switchableUser, switchSession } from "../../settings/account/sessionWorld";
-import { refusal } from "../../../../../test/api";
+import { OTHER_USER, switchableUser, switchSession } from "../../settings/account/sessionWorld";
 import { TEST_USER } from "../../../../../test/fixtures";
 import { getByCss } from "../../../../../test/locators";
 
 // The profile's sheets when the cookie is someone else's and this tab still
 // shows the first person: every save is refused, nothing says it was saved,
 // and what was typed stays. The calls and the stand-in server are profileWorld's.
-// Every sheet's save fails through `failedProfileSave`, so each sheet shows its
-// own refusal once; whether the tab has learned of them, an unanswered session
-// check and a refusal that loads the page again are that helper's, run on the
-// basics sheet alone.
+// Every sheet's save fails through `failedProfileSave`, and basics, note and
+// routine save through one `saveRecipientSheet`, so basics alone shows their
+// refusal, with the tab knowing of them (a load again would show theirs). Its
+// other answers (no answer, nobody's, theirs still) are `refusedFor`'s:
+// settings/groupSession.browser.test.tsx's.
 
 const field = (selector: string) => getByCss(`[role=dialog] ${selector}`);
 
@@ -30,14 +30,14 @@ const SHEETS: {
   link?: string;
   call: string;
   typedIn: () => Locator;
-  /** The one sheet that runs every way `failedProfileSave` answers. */
-  every?: true;
+  /** Whether this tab has learned of them (a background check) before the save; left out, its save is basics'. */
+  learned?: boolean;
 }[] = [
   {
     sheet: "basics",
     call: "careGroup.updateRecipient",
     typedIn: () => field('[name="preferredName"]'),
-    every: true,
+    learned: true,
   },
   { sheet: "note", call: "careGroup.updateRecipient", typedIn: () => field('[name="notes"]') },
   { sheet: "routine", call: "careGroup.updateRecipient", typedIn: () => field('[name="likes"]') },
@@ -45,17 +45,20 @@ const SHEETS: {
     sheet: "contact",
     call: "careGroup.updateRecipientDetails",
     typedIn: () => field('[name="phoneLabel"]').first(),
+    learned: false,
   },
   {
     sheet: PLAN,
     link: `a[href$="/${PLAN}"]`,
     call: "careGroup.updateRecipientDetails",
     typedIn: () => field('[name="planName"]'),
+    learned: false,
   },
   {
     sheet: "emergency",
     call: "careGroup.updateOutsideContacts",
     typedIn: () => field('[data-outside-field="name"]').first(),
+    learned: false,
   },
 ];
 const EMERGENCY = SHEETS.at(-1)!;
@@ -98,33 +101,18 @@ const expectRefused = async (
 const userMenu = () => document.querySelector('[data-region="user"]')?.innerHTML ?? "";
 
 describe.each(SHEETS)("the $sheet sheet, the session someone else's", (which) => {
-  // This tab may have learned of them (a background check) or not.
-  test.each(which.every ? [false, true] : [false])(
-    "a save is never made as them, and what was typed stays (this tab has learned of them: %s)",
-    async (learned) => {
+  if (which.learned !== undefined)
+    test("a save is never made as them, and what was typed stays", async () => {
       const { device, learn } = await openTyped(which);
       const shown = userMenu();
       const { refused } = switchSession();
-      if (learned) learn();
+      if (which.learned) learn();
       await userEvent.click(save());
       await expectRefused(which, device);
       expect(refused).toContain(which.call);
       expect(device.calls.of(which.call)).toEqual([]);
       // Nothing loaded again, so nothing of theirs is shown.
       expect(userMenu()).toBe(shown);
-    },
-  );
-
-  if (which.every)
-    test("with no answer about whose it is, what was typed stays too", async () => {
-      const { device, learn } = await openTyped(which);
-      const shown = userMenu();
-      switchSession({ answered: 0 });
-      learn();
-      await userEvent.click(save());
-      await expectRefused(which, device);
-      expect(userMenu()).toBe(shown);
-      expect(device.calls.of(which.call)).toEqual([]);
     });
 
   test("once a load learns of them, what was typed before isn't in their form", async () => {
@@ -136,28 +124,6 @@ describe.each(SHEETS)("the $sheet sheet, the session someone else's", (which) =>
     expect(device.location()).toBe(sheetUrl(which.sheet));
     await expect.element(field('input[name="forUser"]')).toHaveValue(OTHER_USER.id);
   });
-
-  if (which.every)
-    test.each([
-      ["nobody's", () => null],
-      ["theirs still", () => sessionOf(TEST_USER)],
-    ])(
-      "a save refused with the session %s loads the page again, as any refused save does",
-      async (_, session) => {
-        const { device, learn } = await openTyped(which, {
-          api: {
-            [which.call]: () => refusal("permissions:unauthenticated"),
-            "/api/auth/get-session": session,
-          },
-        });
-        const shown = userMenu();
-        learn();
-        await userEvent.click(save());
-        await expectRefused(which, device);
-        // Whoever the load finds: on a real device, sign-in.
-        await expect.poll(userMenu).not.toBe(shown);
-      },
-    );
 });
 
 describe("the emergency sheet's three calls", () => {

@@ -139,19 +139,17 @@ const pick = async (dialog: Dialog, text: string, option: RegExp) => {
 const chips = (dialog: Dialog) => dialog.getByRole("list", { name: "Linked to" });
 
 describe("the todo sheet's links", () => {
-  test("a new todo saved with a provider, a medication, a note and an event has all four", async () => {
-    const device = await open(`${LIST}/new`);
+  test("a new todo saved with a provider picked over the prefilled one, a medication, an event and a prefilled note has all four", async () => {
+    const device = await open(`${LIST}/new?providerId=${CORNER.id}&entryId=${NIGHT.id}`);
     const dialog = page.getByRole("dialog", { name: "Add a todo" });
     await userEvent.fill(dialog.getByRole("textbox", { name: "Todo" }), "Bring the BP log");
 
-    await pick(dialog, "corner", /^Corner Pharmacy/);
     await expect.element(chips(dialog).getByText("Corner Pharmacy", { exact: true })).toBeInTheDocument();
+    await expect.element(chips(dialog).getByText("Rough night", { exact: true })).toBeInTheDocument();
     await pick(dialog, "metformin", /^Metformin/);
     await expect.element(chips(dialog).getByText("Metformin 500 mg", { exact: true })).toBeInTheDocument();
     await pick(dialog, "eye doctor", /^Eye doctor/);
     await expect.element(chips(dialog).getByText(/^Eye doctor · /)).toBeInTheDocument();
-    await pick(dialog, "rough", /^Rough night/);
-    await expect.element(chips(dialog).getByText("Rough night", { exact: true })).toBeInTheDocument();
     // A second provider replaces the first.
     await pick(dialog, "lark", /^Dr\. Mira Lark/);
     await expect.element(chips(dialog).getByText("Corner Pharmacy")).not.toBeInTheDocument();
@@ -250,7 +248,6 @@ describe("the edit sheet's links", () => {
     const device = await edit();
     const dialog = page.getByRole("dialog", { name: "Edit todo" });
     await expect.element(chips(dialog).getByText(/^Cardiology · Tomorrow/)).toBeInTheDocument();
-    await pick(dialog, "rough", /^Rough night/);
     await userEvent.click(dialog.getByRole("button", { name: /^Remove link to Cardiology/ }));
     await userEvent.click(dialog.getByRole("button", { name: "Remove link to Amoxicillin" }));
     await userEvent.click(dialog.getByRole("button", { name: "Cancel" }));
@@ -323,16 +320,12 @@ describe("todos/new with an entry (`entryId`)", () => {
     expect(new Set(ops.map((o) => o.tx)).size).toBe(1);
   });
 
-  test("one that isn't a live note or event is ignored: a symptom, an unknown id", async () => {
+  test("one that isn't a note or event is ignored: a symptom", async () => {
     const symptom = fx.symptom({ id: "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f8e02" });
-    const unlinkable = [symptom.id, "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f8eff"];
-    for (const [n, id] of unlinkable.entries()) {
-      const device = await open(`${LIST}/new?entryId=${id}`, [...world(), symptom]);
-      const dialog = page.getByRole("dialog", { name: "Add a todo" });
-      await userEvent.fill(dialog.getByRole("textbox", { name: "Todo" }), `Plain ${n}`);
-      await userEvent.click(dialog.getByRole("button", { name: "Add todo" }));
-      await expect.poll(() => linksOf(device, `Plain ${n}`)).toMatchObject({ entries: null });
-      await device.screen.unmount();
-    }
+    const device = await open(`${LIST}/new?entryId=${symptom.id}`, [...world(), symptom]);
+    const dialog = page.getByRole("dialog", { name: "Add a todo" });
+    await userEvent.fill(dialog.getByRole("textbox", { name: "Todo" }), "Plain");
+    await userEvent.click(dialog.getByRole("button", { name: "Add todo" }));
+    await expect.poll(() => linksOf(device, "Plain")).toMatchObject({ entries: null });
   });
 });

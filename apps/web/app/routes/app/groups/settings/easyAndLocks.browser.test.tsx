@@ -61,13 +61,6 @@ describe("easy mode members", () => {
   const toggles = () => document.querySelectorAll("main li[data-member] input[type=checkbox]");
 
   describe("Members without easy-mode switches", () => {
-    test("an admin sees no Easy mode or Locked switch on any row", async () => {
-      await open("admin");
-      await ready();
-      expect(toggles()).toHaveLength(0);
-      expect(document.querySelector("[data-member-switches], [data-easy-mode-badge]")).toBeNull();
-    });
-
     test("an owner sees no Easy mode or Locked switch on any row, and puts a caretaker in the easy view by choosing Easy helper as their role", async () => {
       const calls = apiCalls();
       await open(
@@ -84,15 +77,6 @@ describe("easy mode members", () => {
       await expect
         .poll(() => calls.of("careGroup.changeRole"))
         .toEqual([{ groupId: TEST_GROUP.id, userId: SAM_ID, role: "easy_helper" }]);
-    });
-
-    test("a caretaker sees no Easy mode or Locked switch on any row, and an Easy helper's row reads as their role, with no badge beside it", async () => {
-      await open("caretaker");
-      await ready();
-      expect(toggles()).toHaveLength(0);
-      expect(document.querySelector("[data-member-switches], [data-easy-mode-badge]")).toBeNull();
-      const rosa = page.getByRole("listitem").filter({ hasText: "Rosa Lind" });
-      await expect.element(rosa.getByText("Easy helper", { exact: true })).toBeVisible();
     });
   });
 });

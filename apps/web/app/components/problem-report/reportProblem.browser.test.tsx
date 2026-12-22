@@ -94,8 +94,8 @@ const keepRefused = (message: string, mayEmail = false) => {
 };
 
 describe("report a problem", () => {
-  test.each(["viewer", "easy_viewer"] as const)("is in the account menu for %s", async (role) => {
-    await start({ role });
+  test("is in the easy roles' account menu", async () => {
+    await start({ role: "easy_viewer" });
     await openSheet();
   });
 
