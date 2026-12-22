@@ -1,7 +1,7 @@
 import { confirmedSessionId } from "../auth/signOutMarks";
 import { readItem, writeItem } from "../auth/storedItem";
 
-// This device's event reminders, as they were last left: a mark in
+// This device's reminders, as they were last left: a mark in
 // localStorage naming whose they are, never the token or address. It lets the
 // app register again when Apple or Google changes the token, and say the switch
 // is on when the token can't be read. `paused`: their sign-in lapsed, and their

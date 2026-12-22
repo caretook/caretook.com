@@ -6,7 +6,7 @@ import { rpc } from "../core/rpc";
 import { isNativeApp } from "../native/platform";
 import { dropPushMark, markPush, pushMarkDue, readPushMark } from "../native/pushMark";
 
-// A browser's event reminders: its subscription as a device, and turning them
+// A browser's reminders: its subscription as a device, and turning them
 // back on after a lapsed sign-in. A phone's are lib/native/push.ts.
 
 /** Can this browser be notified at all? */

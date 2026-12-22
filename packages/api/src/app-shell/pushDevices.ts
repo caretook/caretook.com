@@ -4,7 +4,7 @@ import { pushServices } from "@caretook/notifications";
 import { unwrap } from "../errors";
 import { authedProcedure } from "../procedures";
 
-// `push.device.*`: event reminders on the caller's own device (a browser,
+// `push.device.*`: reminders on the caller's own device (a browser,
 // an Android phone, an iPhone). Each call reaches the caller's own devices
 // alone; a device lasts as long as the sign-in that turned it on. No answer
 // holds a device's address, keys or token.
