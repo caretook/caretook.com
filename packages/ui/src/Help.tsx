@@ -35,11 +35,14 @@ export function HelpButton({
   label,
   help,
   inPlace,
+  className,
   ...data
 }: {
   label: string;
   help: Pick<Help, "open" | "toggle" | "id">;
   inPlace?: boolean;
+  /** Classes for the button. */
+  className?: string;
 } & DataHooks) {
   const inSheet = useContext(InSheet);
   const unfolds = inPlace ?? inSheet;
@@ -52,6 +55,7 @@ export function HelpButton({
       controls={unfolds && help.open ? help.id : undefined}
       haspopup={unfolds ? undefined : "dialog"}
       hitArea
+      className={className}
       {...data}
     />
   );
@@ -66,23 +70,26 @@ export function HelpButton({
 export function HelpPanel({
   help,
   title,
+  className,
   children,
   ...data
 }: {
   help: Pick<Help, "open" | "close" | "id">;
   title: string;
+  /** Classes for what opens: the region in a sheet, the dialog's box on a page. */
+  className?: string;
   children: ReactNode;
 } & DataHooks) {
   if (useContext(InSheet))
     return (
-      <Collapse {...data} open={help.open} id={help.id}>
+      <Collapse {...data} open={help.open} id={help.id} className={className}>
         <div role="group" aria-label={title}>
           {children}
         </div>
       </Collapse>
     );
   return (
-    <HelpDialog {...data} open={help.open} onClose={help.close} title={title}>
+    <HelpDialog {...data} open={help.open} onClose={help.close} title={title} className={className}>
       {children}
     </HelpDialog>
   );
@@ -92,12 +99,14 @@ function HelpDialog({
   open,
   onClose,
   title,
+  className = "",
   children,
   ...data
 }: {
   open: boolean;
   onClose: () => void;
   title: string;
+  className?: string;
   children: ReactNode;
 } & DataHooks) {
   const words = useKitText();
@@ -116,7 +125,7 @@ function HelpDialog({
       }}
       onKeyDown={(e) => e.key === "Escape" && e.stopPropagation()}
     >
-      <div className="modal-box">
+      <div className={`modal-box ${className}`.trim()}>
         <h2 id={titleId} className="mb-3 text-lg font-semibold">
           {title}
         </h2>

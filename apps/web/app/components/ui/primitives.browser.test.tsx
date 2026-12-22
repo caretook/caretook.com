@@ -284,7 +284,7 @@ describe.each(LAYOUTS)("at $width, $theme", ({ width, theme }) => {
     await expect.poll(active).toBe(trigger.element());
   });
 
-  test("Tooltip: hover and keyboard focus show it as the control's description, never its name; Escape hides it", async () => {
+  test("Tooltip: hover and keyboard focus show it as the control's description, never its name; unhover, Tab away and Escape hide it", async () => {
     await renderInRouter(
       <>
         <button type="button">Before</button>
@@ -305,6 +305,10 @@ describe.each(LAYOUTS)("at $width, $theme", ({ width, theme }) => {
     await expect.element(tip).not.toBeInTheDocument();
 
     await userEvent.click(page.getByRole("button", { name: "Before" }));
+    await userEvent.tab();
+    await expect.element(page.getByRole("tooltip")).toBeVisible();
+    await userEvent.tab({ shift: true });
+    await expect.element(page.getByRole("tooltip")).not.toBeInTheDocument();
     await userEvent.tab();
     await expect.element(page.getByRole("tooltip")).toBeVisible();
     await userEvent.keyboard("{Escape}");

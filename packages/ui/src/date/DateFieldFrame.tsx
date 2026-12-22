@@ -141,6 +141,7 @@ export function DateFieldFrame<T extends DateValue>({
   onStep,
   calendarOpen,
   onCalendarPick,
+  className = "",
 }: {
   name?: string;
   label: ReactNode;
@@ -162,6 +163,8 @@ export function DateFieldFrame<T extends DateValue>({
   onStep?: (part: string | undefined, step: SegmentStep) => T | null;
   calendarOpen?: boolean;
   onCalendarPick?: () => void;
+  /** Classes for the outer element. */
+  className?: string;
 }) {
   const words = useKitText();
   const said = useErrorText();
@@ -270,7 +273,7 @@ export function DateFieldFrame<T extends DateValue>({
         isRequired={required}
         isInvalid={unfinished || error ? true : undefined}
         onChange={(next) => onChange(next as T | null)}
-        className="fieldset"
+        className={`fieldset ${className}`.trim()}
         data-day-field={day ? "" : undefined}
       >
         <Label className={FIELD_LABEL}>

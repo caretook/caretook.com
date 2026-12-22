@@ -15,10 +15,13 @@ import { SURFACE } from "../styles";
 export function Tooltip({
   content,
   placement = "top",
+  className = "",
   children,
 }: {
   content: ReactNode;
   placement?: "top" | "bottom" | "start" | "end";
+  /** Classes for the hint (`children` keeps its own). */
+  className?: string;
   children: ReactElement;
 }) {
   return (
@@ -29,7 +32,7 @@ export function Tooltip({
         placement={placement}
         offset={6}
         data-tooltip=""
-        className={`${SURFACE} z-50 max-w-[calc(100vw-2rem)] px-2.5 py-1.5 text-sm`}
+        className={`${SURFACE} z-50 max-w-[calc(100vw-2rem)] px-2.5 py-1.5 text-sm ${className}`.trim()}
       >
         {content}
       </AriaTooltip>

@@ -70,19 +70,22 @@ export function PopoverPanel({
   label,
   placement = "bottom start",
   width = "auto",
+  className = "",
   children,
 }: {
   /** The dialog's accessible name (else the control labels it). */
   label?: string;
   placement?: Placement;
   width?: "auto" | "md";
+  /** Classes for the panel. */
+  className?: string;
   children: Content;
 }) {
   return (
     <AriaPopover
       placement={placement}
       // React Aria caps its height at the room on screen; past that it scrolls inside (B-691).
-      className={`${SURFACE} motion-overlay max-w-[calc(100vw-2rem)] overflow-y-auto overscroll-contain p-3 ${width === "md" ? "w-72" : ""}`}
+      className={`${SURFACE} motion-overlay max-w-[calc(100vw-2rem)] overflow-y-auto overscroll-contain p-3 ${width === "md" ? "w-72" : ""} ${className}`.trim()}
     >
       <Dialog aria-label={label} className="space-y-2 outline-none">
         {({ close }) => (typeof children === "function" ? children(close) : children)}
