@@ -47,14 +47,14 @@ describe("quick entry's open state", () => {
 });
 
 describe("the field's focus as the sheet opens", () => {
-  /** A field that counts its focuses, and the browser's frames by hand (no DOM here). */
+  const FRAME = 16;
+  /** A field that counts its focuses, with the clock and frames by hand (no DOM here). */
   const opening = () => {
     const focus = vi.fn();
     const letGo = holdQuickEntryField(() => ({ focus }) as unknown as HTMLElement);
-    const frames: (() => void)[] = [];
-    vi.stubGlobal("requestAnimationFrame", (fn: () => void) => frames.push(fn));
     vi.useFakeTimers();
-    return { focus, letGo, frame: () => frames.splice(0).forEach((fn) => fn()) };
+    vi.stubGlobal("requestAnimationFrame", (fn: () => void) => setTimeout(fn, FRAME));
+    return { focus, letGo };
   };
   afterEach(() => {
     vi.useRealTimers();
@@ -71,10 +71,10 @@ describe("the field's focus as the sheet opens", () => {
 
   it("waits in the iPhone app until the sheet is drawn", () => {
     vi.mocked(nativePlatform).mockReturnValue("ios");
-    const { focus, letGo, frame } = opening();
+    const { focus, letGo } = opening();
     openQuickEntry();
     expect(quickEntryIsOpen()).toBe(true);
-    frame();
+    vi.advanceTimersByTime(FRAME);
     expect(focus).not.toHaveBeenCalled();
     vi.runAllTimers();
     expect(focus).toHaveBeenCalledOnce();
@@ -83,12 +83,11 @@ describe("the field's focus as the sheet opens", () => {
 
   it("in the iPhone app, is at once on a second tap, and none once it's closed", () => {
     vi.mocked(nativePlatform).mockReturnValue("ios");
-    const { focus, letGo, frame } = opening();
+    const { focus, letGo } = opening();
     openQuickEntry();
     openQuickEntry();
     expect(focus).toHaveBeenCalledOnce();
     closeQuickEntry();
-    frame();
     vi.runAllTimers();
     expect(focus).toHaveBeenCalledOnce();
     letGo();

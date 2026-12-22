@@ -70,8 +70,8 @@ export const holdQuickEntryField = (get: () => HTMLElement | null) => {
  */
 export const afterSheetPaints = (focus: () => void) => {
   if (nativePlatform() !== "ios") focus();
-  // The frame that draws the sheet, then the first task after it.
-  else requestAnimationFrame(() => setTimeout(focus));
+  // The frame that draws the sheet, then the next, by which the phone has it.
+  else requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(focus)));
 };
 
 /**
