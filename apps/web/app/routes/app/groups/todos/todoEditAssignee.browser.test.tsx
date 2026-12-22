@@ -4,6 +4,7 @@ import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import * as editSheet from "./edit/route";
 import * as todosRoute from "./route";
+import { updateTodo } from "~/lib/todos/todos.sync";
 import { renderWithDevice } from "../../../../../test/device";
 import { fx, todo, TEST_GROUP } from "../../../../../test/fixtures";
 
@@ -144,6 +145,52 @@ describe("the assignee changed in the sheet", () => {
     await expect
       .poll(() => device.query("SELECT id FROM provider WHERE deleted_at IS NULL"))
       .toEqual([{ id: BOB.id }]);
+  });
+
+  test("two edits in one Undo take back the person the first saved; one it was given to since keeps it", async () => {
+    const BOB = fx.provider({
+      id: "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f9a04",
+      type: "neighbor",
+      name: "Bob Kowalski",
+    });
+    const state = async (device: Device) => {
+      const [now] = await device.query<{ title: string; contact_id: string | null }>(
+        "SELECT title, contact_id FROM todo WHERE id = ?",
+        [ID],
+      );
+      const people = await device.query<{ name: string }>(
+        "SELECT name FROM provider WHERE deleted_at IS NULL",
+      );
+      return { ...now, people: people.map((p) => p.name) };
+    };
+    const addDee = async () => {
+      await userEvent.click(page.getByRole("combobox", { name: "Assign to" }));
+      await userEvent.keyboard("Dee");
+      await userEvent.click(page.getByRole("option", { name: "Add “Dee”" }));
+      await save();
+    };
+    const reopen = async () => {
+      await userEvent.click(page.getByRole("button", { name: "Actions for Call the pharmacy" }));
+      await userEvent.click(page.getByRole("menuitem", { name: "Edit" }));
+      await expect.element(dialog()).toBeInTheDocument();
+    };
+    const device = await edit({}, [BOB]);
+    await addDee();
+    await reopen();
+    await retitle();
+    await save();
+    await userEvent.click(page.getByRole("button", { name: "Undo" }));
+    await expect
+      .poll(() => state(device))
+      .toEqual({ title: "Call the pharmacy", contact_id: null, people: ["Bob Kowalski"] });
+
+    await reopen();
+    await addDee();
+    await updateTodo(device.db, ID, { contactId: BOB.id });
+    await userEvent.click(page.getByRole("button", { name: "Undo" }));
+    await expect
+      .poll(() => state(device))
+      .toEqual({ title: "Call the pharmacy", contact_id: BOB.id, people: ["Bob Kowalski"] });
   });
 
   test.each([{ from: { assigneeId: SAM.id } }, { from: { assigneeName: "Aunt May" } }])(

@@ -33,6 +33,7 @@ import {
   MAX_TODO_DEPTH,
   movedPositions,
   nextPosition,
+  ONE_ASSIGNEE_FIELDS,
   oneAssignee,
   repeatColumnsFor,
   ROLLUP_METADATA,
@@ -647,6 +648,12 @@ export const createTodo = async (db: SyncDb, groupId: string, input: TodoInput):
   return { ok: true, id: row.id };
 };
 
+/** An edit's changes but for whose the todo is. */
+const withoutAssignee = <T extends object>(changes: T) =>
+  Object.fromEntries(
+    Object.entries(changes).filter(([key]) => !(ONE_ASSIGNEE_FIELDS as readonly string[]).includes(key)),
+  ) as Partial<T>;
+
 /**
  * What a writer's edit (`changes`, the fields it gives) makes of `existing`:
  * the merged content, valid and kept on or before the live parent's day, or
@@ -691,7 +698,7 @@ export const updateTodo = async (
     ...patch
   }: TodoUpdateInput &
     Pick<TodoInput, "entryId" | "entryIds" | "addEntryIds" | "removeEntryIds" | "newPerson"> & {
-      /** Write only while this saved person still has it (an Undo): given to someone else since, nothing changes. */
+      /** Write the assignee only while this saved person still has it (an Undo): given to someone else since, it stays theirs. */
       whileContactId?: string;
     },
 ): Promise<TodoUpdateResult> => {
@@ -742,8 +749,10 @@ export const updateTodo = async (
   return db.drizzle.transaction(async (tx): Promise<TodoUpdateResult> => {
     const current = await liveTodoIn(tx, id);
     if (!current) return todoMissing;
-    if (whileContactId && current.contactId !== whileContactId) return { ok: true, id };
-    const edit = editedContent(current, defined, parent);
+    const reassignedSince = !!whileContactId && current.contactId !== whileContactId;
+    const changes = reassignedSince ? withoutAssignee(defined) : defined;
+    if (reassignedSince && !Object.keys(changes).length && !entryLinks) return { ok: true, id };
+    const edit = editedContent(current, changes, parent);
     if (!edit.ok) return edit;
     const reassigned =
       edit.content.assigneeId !== current.assigneeId ||

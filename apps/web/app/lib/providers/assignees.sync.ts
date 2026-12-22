@@ -6,7 +6,8 @@ import type { LocalQuery } from "../timeline/timeline.sync";
 import type { ProviderRow } from "./providers.sync";
 
 import { isPersonType, PROVIDER_TYPES } from "@caretook/data/schema";
-import { fromLocalTimestamp, readRows } from "../timeline/timeline.sync";
+import { sql } from "drizzle-orm";
+import { fromLocalTimestamp } from "../timeline/timeline.sync";
 import { newProviderRow, removeProvider, toProvider } from "./providers.sync";
 
 // Saved people as assignees, on this device: who the assign box offers, and
@@ -68,8 +69,10 @@ export const addAndAssign = async <T extends { ok: true }>(
   return result.ok ? { ...result, person: { id: row.id, name: row.name } } : result;
 };
 
-/** What a live person has when nothing was done with them since `addAndAssign` saved them. */
-const UNTOUCHED = `type = 'person' AND name = ? AND specialty IS NULL AND practice_id IS NULL AND email IS NULL
+/** What a live person named `name` has when nothing was done with them since `addAndAssign` saved them. */
+const untouched = (
+  name: string,
+) => sql`deleted_at IS NULL AND type = 'person' AND name = ${name} AND specialty IS NULL AND practice_id IS NULL AND email IS NULL
   AND address IS NULL AND website IS NULL AND COALESCE(phones, '[]') = '[]'
   AND status IS NOT 'past' AND NOT COALESCE(is_primary, 0)
   AND NOT EXISTS (SELECT 1 FROM note_document WHERE id = provider.id)
@@ -95,11 +98,7 @@ export const undoAddAndAssign = async (
 ): Promise<ActionResult> => {
   const result = await unassign();
   if (!result.ok) return result;
-  const [row] = await readRows<Pick<ProviderRow, "id">>(db, {
-    sql: `SELECT id FROM provider WHERE id = ? AND deleted_at IS NULL AND ${UNTOUCHED}`,
-    params: [person.id, person.name],
-  });
-  if (!row) return { ok: true };
-  const removed = await removeProvider(db, person.id);
+  // Judged by the delete itself: an edit or a use may sync in until then.
+  const removed = await removeProvider(db, person.id, { onlyIf: untouched(person.name) });
   return removed.ok ? { ok: true } : removed;
 };

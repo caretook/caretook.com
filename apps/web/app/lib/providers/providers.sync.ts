@@ -27,7 +27,8 @@ import {
   providerUpdateZSchema,
 } from "@caretook/data/schema";
 import { scrubbedColumns } from "@caretook/data/domain";
-import { eq } from "drizzle-orm";
+import type { SQL } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { invalid, refuse } from "../core/api";
 import { changedColumns } from "../core/changedColumns";
 import { noteDocuments, noteUpdates, providers, timelineEntryProviders } from "../sync/schema";
@@ -389,8 +390,13 @@ const SCRUBBED_PROVIDER = Object.fromEntries(
  * that clears is returned (`kept`) for `restoreProvider`. A practice that
  * live providers name is refused here, not left for the upload to reject
  * (which would bring it back on the next sync with no reason given).
+ * `onlyIf`: a condition on the row, judged by the delete itself; not met, it stays.
  */
-export const removeProvider = async (db: SyncDb, id: string): Promise<RemoveProviderResult> => {
+export const removeProvider = async (
+  db: SyncDb,
+  id: string,
+  { onlyIf }: { onlyIf?: SQL } = {},
+): Promise<RemoveProviderResult> => {
   const [row] = await readRows<ProviderRow>(db, providerQuery(id));
   const existing = row ? toProvider(row) : null;
   if (!row || !existing || existing.deletedAt) return { ok: true, kept: null };
@@ -418,7 +424,7 @@ export const removeProvider = async (db: SyncDb, id: string): Promise<RemoveProv
   await db.drizzle
     .update(providers)
     .set({ ...SCRUBBED_PROVIDER, deletedAt: now, updatedAt: now, updatedBy: db.userId })
-    .where(eq(providers.id, id));
+    .where(and(eq(providers.id, id), onlyIf));
   return { ok: true, kept };
 };
 
