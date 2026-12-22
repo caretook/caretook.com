@@ -49,7 +49,7 @@ export const entryMembers = defineNamespace("entryMembers", {
     placeholder: "Search members or type a name",
     noMatch: "No members match",
     none: "No members to add: type a name",
-    typed: "Add “{{name}}” (not in the group)",
+    typed: "Add “{{name}}” (not in this group)",
     notSaved: "Couldn't save this entry, so no one was added.",
     // A member mentioned in the text, added to the entry: what a failed write says.
     failed: "Couldn't add them. Try again.",

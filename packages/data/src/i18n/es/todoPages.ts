@@ -28,7 +28,7 @@ export default {
     assignee: {
       legend: "Asignada a",
       label: "Asignar a",
-      outside: "{{name}} (no está en el grupo)",
+      outside: "{{name}} (no está en este grupo)",
       clear: "Quitar la persona asignada",
       nobody: "Sin asignar (cualquiera)",
     },

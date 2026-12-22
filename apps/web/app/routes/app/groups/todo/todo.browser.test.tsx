@@ -112,7 +112,7 @@ describe("the todo page", () => {
   test("a typed-name todo, a member's and a done one read as they are; Edit opens the sheet and comes back", async () => {
     const device = await open(pageOf(MAYS.id));
     await expect.element(heading("Drive to physio")).toBeInTheDocument();
-    await expect.element(ASSIGNEE()).toHaveTextContent("Aunt May (not in the group)");
+    await expect.element(ASSIGNEE()).toHaveTextContent("Aunt May (not in this group)");
     await expect.element(DUE()).toHaveTextContent("No due date");
     expect(badge()).toBeNull();
 

@@ -1,8 +1,12 @@
 import type { AssignMember, AssignPick } from "~/lib/care-groups/assignOptions";
 import type { HelpedBeforeRow } from "~/lib/providers/assignees.sync";
+import type { ReactNode } from "react";
 
 import { entryMembers as entryMembersText } from "@caretook/data/i18n";
+import { Plus } from "lucide-react";
 import { useMemo, useState } from "react";
+import { MemberAvatar } from "~/components/members/MemberAvatar";
+import { ProviderTypeIcon } from "~/components/providers/ProviderTypeIcon";
 import { ComboBox } from "~/components/ui/combobox";
 import { useGroup } from "~/lib/app-shell/group";
 import { assignSections, mayAdd } from "~/lib/care-groups/assignOptions";
@@ -13,10 +17,21 @@ import { useLiveRows } from "~/lib/sync/useLiveRows";
 
 const NO_PEOPLE: HelpedBeforeRow[] = [];
 
+/** The list's tallest, in px: a small group's members, then the first who helped before, without a scroll. */
+const LIST_MAX_HEIGHT = 420;
+
+/** The Add row's mark, in the column of the avatars and kind chips. */
+const ADD_MARK = (
+  <span className="border-base-300 grid size-8 place-items-center rounded-full border">
+    <Plus className="size-4" />
+  </span>
+);
+
 /**
  * The one box that gives someone something to do: the group's members, the
  * saved people who helped before, any other saved person once typed, and
- * last the typed name as a new person (`assignSections`). A writer's.
+ * last the typed name as a new person (`assignSections`). Each has its mark:
+ * a member's avatar, a saved person's kind chip, a plus. A writer's.
  */
 export function AssignBox({
   label,
@@ -42,10 +57,19 @@ export function AssignBox({
   const query = helpedBeforeQuery(groupId);
   const { rows } = useLiveRows<HelpedBeforeRow>(query.sql, query.params, NO_PEOPLE);
   const people = useMemo(() => toAssignPeople(rows), [rows]);
-  const sections = useMemo(
-    () => assignSections({ members, people, meId, without }, text, words),
-    [members, people, meId, without, text, words],
-  );
+  const sections = useMemo(() => {
+    const marks = new Map<string, ReactNode>([
+      ...members.map(
+        (m) =>
+          [m.userId, <MemberAvatar userId={m.userId} name={m.name} image={m.image} size="md" />] as const,
+      ),
+      ...people.map((p) => [p.id, <ProviderTypeIcon type={p.type} className="size-8" />] as const),
+    ]);
+    return assignSections({ members, people, meId, without }, text, words).map((section) => ({
+      ...section,
+      options: section.options.map((option) => ({ ...option, mark: marks.get(option.id) })),
+    }));
+  }, [members, people, meId, without, text, words]);
   const pick = (picked: AssignPick) => {
     setText("");
     onPick(picked);
@@ -65,8 +89,10 @@ export function AssignBox({
       {...(mayAdd(text) && {
         onCreate: (name: string) => pick({ newPerson: name }),
         createLabel: (name: string) => t("assign.add", { name }),
+        createMark: ADD_MARK,
       })}
       emptyText={t("assign.none")}
+      listMaxHeight={LIST_MAX_HEIGHT}
       onClose={onClose}
       focusOnMount={focusOnMount}
     />

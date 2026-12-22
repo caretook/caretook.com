@@ -29,7 +29,7 @@ export const todoBadge = (
   return null;
 };
 
-/** Who it's for: a member ("you" for me), "Aunt May (not in the group)", or "Unassigned (anyone)". */
+/** Who it's for: a member ("you" for me), "Aunt May (not in this group)", or "Unassigned (anyone)". */
 export const assigneeText = (
   todo: Parameters<typeof assigneeLabel>[0],
   nameOf: (userId: string) => string,

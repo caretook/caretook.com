@@ -7,7 +7,6 @@ import { providerType } from "@caretook/data/labels/providers";
 import { role as roleNames } from "@caretook/data/labels/roles";
 import { isGroupRoleName } from "@caretook/data/permissions";
 import { PROVIDER_LIMITS } from "@caretook/data/schema";
-import { PROVIDER_TYPE_ICONS } from "../../components/providers/providerTypeIcons";
 import { activeWords } from "../i18n/useWords";
 import { fold, matchesName, memberName } from "./memberOptions";
 
@@ -17,7 +16,12 @@ import { fold, matchesName, memberName } from "./memberOptions";
 // the typed name as a new person (`mayAdd`).
 
 /** A member as the box lists them. */
-export type AssignMember = { userId: string; name: string | null; role?: string | null };
+export type AssignMember = {
+  userId: string;
+  name: string | null;
+  role?: string | null;
+  image?: string | null;
+};
 
 /** A current saved person of the group, with when they were last given something (null: never). */
 export type AssignPerson = {
@@ -81,7 +85,6 @@ export const assignSections = (
     id: p.id,
     label: p.name,
     description: personLine(p, words, count.get(fold(p.name))! > 1 ? (p.phones[0]?.number ?? null) : null),
-    icon: PROVIDER_TYPE_ICONS[p.type],
   });
   return [
     {

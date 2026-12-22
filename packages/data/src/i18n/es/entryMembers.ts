@@ -47,7 +47,7 @@ export default {
       placeholder: "Busca miembros o escribe un nombre",
       noMatch: "Ningún miembro coincide",
       none: "No hay miembros para agregar: escribe un nombre",
-      typed: "Agregar “{{name}}” (no está en el grupo)",
+      typed: "Agregar “{{name}}” (no está en este grupo)",
       notSaved: "No se pudo guardar este registro, así que no se agregó a nadie.",
       failed: "No se pudo agregar. Inténtalo de nuevo.",
     },

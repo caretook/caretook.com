@@ -26,7 +26,7 @@ const TodoFillPicker = lazy(() => import("./TodoFillPicker").then((m) => ({ defa
  * todo's page), a todo writer (`isTodoWriter`; never an easy role) also has
  * "Fill it" beside "I'll take it" (`FillNeed`, as an event's roles have),
  * whose picker (`AssignBox`) assigns the todo to a member or a saved person, with Undo.
- * Escape puts focus back on "Fill it".
+ * The picker takes a line of its own. Escape puts focus back on "Fill it".
  *
  * Imported from here, not `components/todos`, which the shell loads.
  */
@@ -73,7 +73,7 @@ export function TodoClaim({
     <div
       ref={region}
       tabIndex={acted ? -1 : undefined}
-      className={`flex max-w-full min-w-0 flex-wrap items-center gap-1.5 outline-none ${className}`}
+      className={`flex max-w-full min-w-0 flex-wrap items-center gap-1.5 outline-none [&>[data-person-picker]]:basis-full ${className}`}
       data-todo-claim=""
     >
       {open || mine ? (

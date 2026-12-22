@@ -607,7 +607,7 @@ describe("the todo sheets", () => {
     await userEvent.click(second.getByRole("combobox", { name: "Assign to" }));
     await userEvent.keyboard("Aunt May");
     await userEvent.click(page.getByRole("option", { name: "Add “Aunt May”" }));
-    await expect.element(second.getByText("Aunt May (not in the group)")).toBeInTheDocument();
+    await expect.element(second.getByText("Aunt May (not in this group)")).toBeInTheDocument();
     await typeDay("dueOn", day(2));
     await pickTime(
       () => document.querySelector<HTMLInputElement>('[role=dialog] input[name="dueTime"]'),

@@ -25,7 +25,7 @@ export const todoPages = defineNamespace("todoPages", {
   assignee: {
     legend: "Assigned to",
     label: "Assign to",
-    outside: "{{name}} (not in the group)",
+    outside: "{{name}} (not in this group)",
     clear: "Clear the assignee",
     nobody: "Unassigned (anyone)",
   },

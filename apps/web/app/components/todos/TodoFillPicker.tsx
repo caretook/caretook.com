@@ -25,7 +25,7 @@ export function TodoFillPicker({
   const t = useText(entryMembers);
   const { members, fresh, nameOfMember } = useGroupPeople();
   const choices = useMemo(
-    () => members.map((m) => ({ userId: m.user_id, name: m.name, role: m.role })),
+    () => members.map((m) => ({ userId: m.user_id, name: m.name, role: m.role, image: m.image })),
     [members],
   );
   if (!fresh) return null;

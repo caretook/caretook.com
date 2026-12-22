@@ -31,7 +31,7 @@ describe("assigneeText", () => {
     );
     expect(
       assigneeText({ assigneeId: null, assigneeName: "Aunt May", contactId: null, contact: null }, nameOf),
-    ).toBe("Aunt May (not in the group)");
+    ).toBe("Aunt May (not in this group)");
     expect(
       assigneeText({ assigneeId: null, assigneeName: null, contactId: null, contact: null }, nameOf),
     ).toBe("Unassigned (anyone)");

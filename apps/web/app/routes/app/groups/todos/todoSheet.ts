@@ -59,7 +59,10 @@ export const loadMembers = (db: SyncDb, groupId: string) => readRows<MemberRow>(
 export function useAssigneeMembers(groupId: string, initial: MemberRow[]): AssignMember[] {
   const q = membersQuery(groupId);
   const rows = useLiveQuery<MemberRow>(q.sql, q.params, initial);
-  return useMemo(() => rows.map((r) => ({ userId: r.user_id, name: r.name, role: r.role })), [rows]);
+  return useMemo(
+    () => rows.map((r) => ({ userId: r.user_id, name: r.name, role: r.role, image: r.image })),
+    [rows],
+  );
 }
 
 // --- Link choices -----------------------------------------------------------
