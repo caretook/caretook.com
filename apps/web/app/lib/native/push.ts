@@ -3,7 +3,7 @@ import type { Unlisten } from "./platform";
 
 import { isAppPath, pushPathIn } from "../app-shell/pushPath";
 import { isNativeApp, nativePlatform, onResume } from "./platform";
-import { markPush, pushMarked } from "./pushMark";
+import { dropPushMark, markPush, pausePush, pushMarked, readPushMark } from "./pushMark";
 
 // Push on the phone: the token Apple or Google gives this install, and the
 // tap on a reminder. Only the native build reaches the plugin (a dynamic
@@ -22,14 +22,15 @@ const apnsEnvironment = () =>
 /** The longest the phone is waited on for its token, once allowed. */
 const TOKEN_MS = 20_000;
 
-const plugin = async () => (await import("@capacitor/push-notifications")).PushNotifications;
+/** The plugin's module, never the plugin itself out of an async function: it would hang (./tokenStore.ts). */
+const loadPlugin = () => import("@capacitor/push-notifications");
 
 /** An error's name alone: a message could hold the token. */
 const errorName = (e: unknown) => (e instanceof Error ? e.name : "unknown error");
 
 /** Register with Apple or Google and wait for this install's token. */
 const tokenOf = async (): Promise<string> => {
-  const push = await plugin();
+  const { PushNotifications: push } = await loadPlugin();
   let timer: ReturnType<typeof setTimeout> | undefined;
   const handles: { remove(): Promise<void> }[] = [];
   try {
@@ -59,7 +60,7 @@ const deviceOf = (token: string): PushDeviceInput =>
 export async function nativePushDevice(): Promise<PushDeviceInput | null> {
   if (!isNativeApp()) return null;
   try {
-    const push = await plugin();
+    const { PushNotifications: push } = await loadPlugin();
     if ((await push.checkPermissions()).receive !== "granted") return null;
     return deviceOf(await tokenOf());
   } catch (e) {
@@ -75,7 +76,7 @@ export async function nativePushDevice(): Promise<PushDeviceInput | null> {
  */
 export async function nativePushPermission(): Promise<"allowed" | "blocked" | "notAsked" | "unknown"> {
   try {
-    const { receive } = await (await plugin()).checkPermissions();
+    const { receive } = await (await loadPlugin()).PushNotifications.checkPermissions();
     return receive === "granted" ? "allowed" : receive === "denied" ? "blocked" : "notAsked";
   } catch (e) {
     console.error("Couldn't read this phone's notification permission", errorName(e));
@@ -89,7 +90,7 @@ export type NativePushStart = { device: PushDeviceInput } | { refused: "blocked"
 /** Ask to notify (only now, on the press) and get this phone's token. Never throws. */
 export async function startNativePush(): Promise<NativePushStart> {
   try {
-    const push = await plugin();
+    const { PushNotifications: push } = await loadPlugin();
     let { receive } = await push.checkPermissions();
     if (receive !== "granted" && receive !== "denied") ({ receive } = await push.requestPermissions());
     if (receive === "denied") return { refused: "blocked" };
@@ -114,16 +115,52 @@ let tokenSave: Promise<PushDeviceInput | null> = Promise.resolve(null);
  */
 export const pushTokenSettled = () => tokenSave;
 
+/** The longest one token save may take, as the push senders' limit: the next one, and the switch, wait on it. */
+export const TOKEN_SAVE_MS = 10_000;
+
+/** `run` with a signal that ends it after `TOKEN_SAVE_MS`; rejects with a `TimeoutError` then, whatever `run` does. */
+const inSaveTime = async (run: (signal: AbortSignal) => Promise<unknown>) => {
+  const end = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      const error = new DOMException("The push token's save timed out", "TimeoutError");
+      reject(error);
+      end.abort(error);
+    }, TOKEN_SAVE_MS);
+  });
+  try {
+    await Promise.race([run(end.signal), late]);
+  } finally {
+    clearTimeout(timer);
+  }
+};
+
+/** The token last saved by `keepPushToken`; null to save the next one whatever it is. */
+let saved: string | null = null;
+
+/**
+ * Tells of who is signed in on this phone: calls `fn` with their id now, if
+ * anyone is, and each time a session check confirms someone.
+ */
+export type SignedIn = (fn: (userId: string) => void) => Unlisten;
+
 /**
  * Keep the server's copy of this phone's token right while reminders are on
  * (in the app only): Apple and Google change it now and then, and the old one
  * then reaches nothing. `save` is called with the device when the app starts,
  * and later only when the token is a new one or the last save failed (tried
- * again each time the app comes back to the front). Never asks the person.
+ * again each time the app comes back to the front). A save is given
+ * `TOKEN_SAVE_MS`, then its `signal` ends it and it counts as failed. Reminders paused as their
+ * owner's sign-in lapsed come back on once `signedIn` names that person, and
+ * end once it names anyone else. Never asks the person.
  */
-export function keepPushToken(save: (device: PushDeviceInput) => Promise<unknown>): Unlisten {
+export function keepPushToken(
+  save: (device: PushDeviceInput, signal: AbortSignal) => Promise<unknown>,
+  signedIn: SignedIn,
+): Unlisten {
   if (!isNativeApp()) return () => {};
-  let saved: string | null = null;
+  saved = null;
   let removed = false;
   let handle: { remove(): Promise<void> } | undefined;
   const keep = (token: string) => {
@@ -138,11 +175,12 @@ export function keepPushToken(save: (device: PushDeviceInput) => Promise<unknown
         return last;
       }
       try {
-        await save(device);
+        await inSaveTime((signal) => save(device, signal));
         return device;
       } catch (e) {
         saved = null;
-        console.error("Couldn't save this phone's push token", errorName(e));
+        const why = errorName(e);
+        console.error("Couldn't save this phone's push token", why === "TimeoutError" ? "timed out" : why);
         // It may have reached the server all the same: turning off covers it.
         return device;
       }
@@ -152,33 +190,56 @@ export function keepPushToken(save: (device: PushDeviceInput) => Promise<unknown
   const check = async () => {
     if (pushMarked()) await nativePushDevice();
   };
-  void plugin()
-    .then((push) => push.addListener("registration", ({ value }) => keep(value)))
+  void loadPlugin()
+    .then(({ PushNotifications }) =>
+      PushNotifications.addListener("registration", ({ value }) => keep(value)),
+    )
     .then((added) => {
       if (removed) return added.remove();
       handle = added;
       return check();
     })
     .catch((e: unknown) => console.error("Couldn't listen for this phone's push token", errorName(e)));
-  const stop = onResume(() => void check());
+  const stops = [
+    onResume(() => void check()),
+    signedIn((userId) => {
+      const mark = readPushMark();
+      if (mark?.state !== "paused") return;
+      if (mark.owner !== userId) return dropPushMark();
+      markPush(true, userId);
+      void check();
+    }),
+  ];
   return () => {
     removed = true;
-    stop();
+    stops.forEach((stop) => stop());
     void handle?.remove();
   };
 }
 
+/** Whose reminders outlast the end of this phone's pushes (`endNativePush`), if anyone's. */
+export type PushSpared =
+  /** Their sign-in lapsed: their reminders are paused until they sign in here again. */
+  | { pauseFor: string }
+  /** The file's opener, or a kept copy's owner: their reminders stay as they are, on or paused. */
+  | { keepFor: string };
+
 /**
- * End this phone's pushes without the server (sign-out, which may be offline):
- * its token is given up, so nothing sent to it shows. Only where reminders
- * were turned on: an Android build without google-services.json can't be
- * asked. Never throws.
+ * End this phone's pushes without the server (sign-out, a lapsed sign-in,
+ * another person's; it may be offline): its token is given up, so nothing sent
+ * to it shows. All but what `spared` says. Only where reminders were turned
+ * on: an Android build without google-services.json can't be asked. Never throws.
  */
-export async function endNativePush(): Promise<void> {
-  if (!isNativeApp() || !pushMarked()) return;
-  markPush(false);
+export async function endNativePush(spared?: PushSpared): Promise<void> {
+  const mark = isNativeApp() ? readPushMark() : null;
+  if (!mark) return;
+  if (spared && "keepFor" in spared && mark.owner === spared.keepFor) return;
+  if (spared && "pauseFor" in spared && mark.owner === spared.pauseFor) pausePush(spared.pauseFor);
+  else dropPushMark();
+  // The same token may come back with the next sign-in: it must be saved again.
+  saved = null;
   try {
-    await (await plugin()).unregister();
+    await (await loadPlugin()).PushNotifications.unregister();
   } catch (e) {
     console.error("Couldn't end push on this phone", errorName(e));
   }
@@ -189,9 +250,9 @@ export function onPushTap(fn: (path: string) => void): Unlisten {
   if (!isNativeApp()) return () => {};
   let handle: { remove(): Promise<void> } | undefined;
   let removed = false;
-  void plugin()
-    .then((push) =>
-      push.addListener("pushNotificationActionPerformed", ({ notification }) => {
+  void loadPlugin()
+    .then(({ PushNotifications }) =>
+      PushNotifications.addListener("pushNotificationActionPerformed", ({ notification }) => {
         const path = pushTapPath(notification.data);
         if (path) fn(path);
       }),

@@ -87,6 +87,7 @@ const webRoutes = [
   // The app's passkey sign-in, in the phone's browser on this origin: web only,
   // as the app's own origin can't use passkeys.
   route("native/passkey", "routes/account/native-passkey/route.tsx"),
+  route("native/return", "routes/account/native-return/route.tsx"),
   // The phones' files for opening our links in the app (routes/web/wellKnown.ts).
   route(".well-known/apple-app-site-association", "routes/web/apple-app-site-association.ts"),
   route(".well-known/assetlinks.json", "routes/web/assetlinks.ts"),

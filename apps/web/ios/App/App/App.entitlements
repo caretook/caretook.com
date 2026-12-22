@@ -5,11 +5,14 @@
 	<!-- Push; Xcode's signing sets production for TestFlight and the store. -->
 	<key>aps-environment</key>
 	<string>development</string>
-	<!-- Universal links: /app/*, /invite/*, /join/* and the sign-in handback (apple-app-site-association). -->
+	<!-- Universal links: /app/*, /invite/*, /join/* (apple-app-site-association).
+	     webcredentials: Apple's sign-in window hands our https way back only to this app (PasskeySession.swift). -->
 	<key>com.apple.developer.associated-domains</key>
 	<array>
 		<string>applinks:caretook.com</string>
 		<string>applinks:staging.caretook.com</string>
+		<string>webcredentials:caretook.com</string>
+		<string>webcredentials:staging.caretook.com</string>
 	</array>
 </dict>
 </plist>

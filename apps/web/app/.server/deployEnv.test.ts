@@ -1,10 +1,12 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { DEPLOYED_ENVS } from "../../../../packages/data/src/utils/deployedEnvs";
 import { DEFAULT_ROLE_NAMES, roleNamesFor } from "../../../../packages/data/src/db/roles/rolesSql";
 import { DEV_SEED_PASSWORD as SEED_DEFAULT } from "../../../../packages/data/src/db/seeds/guard";
+import { fcmAccount } from "../../../../packages/notifications/src/push/fcm";
 import { MARKETING_LINKS } from "../routes/marketing/site/pages";
 import {
+  APNS_VARIABLES,
   checkDeployEnv,
   DEPLOY_ENV_VARIABLES,
   deployEnvRefusal,
@@ -190,6 +192,51 @@ describe("checkDeployEnv", () => {
       "APPLE_TEAM_ID",
       "ANDROID_CERT_SHA256",
     ]);
+  });
+
+  describe("the phones' push keys", () => {
+    // Fictional: a made-up key, ids and account.
+    const pem = "-----BEGIN PRIVATE KEY-----\nbWFkZS11cA==\n-----END PRIVATE KEY-----\n";
+    const encode = (text: string) => Buffer.from(text).toString("base64");
+    const APNS = { APNS_KEY_P8: encode(pem), APNS_KEY_ID: "AB12CD34EF", APNS_TEAM_ID: "GH56IJ78KL" };
+    const NONE = { APNS_KEY_P8: "", APNS_KEY_ID: "", APNS_TEAM_ID: "" };
+    const ACCOUNT = { project_id: "fictional", client_email: "push@fictional.example", private_key: pem };
+
+    it.each(TARGETS)("takes Apple's three or none, naming what's missing (%s)", (target) => {
+      expect(problemsFor(target, NONE)).toEqual([]);
+      expect(problemsFor(target, APNS)).toEqual([]);
+      for (const left of APNS_VARIABLES)
+        expect(variables(target, { ...APNS, [left]: " " }), left).toEqual([left]);
+      expect(variables(target, { ...NONE, APNS_KEY_ID: APNS.APNS_KEY_ID }).sort()).toEqual([
+        "APNS_KEY_P8",
+        "APNS_TEAM_ID",
+      ]);
+    });
+
+    it("refuses a value of the wrong shape, and never says it", () => {
+      const bad = { APNS_KEY_P8: pem, APNS_KEY_ID: "short-id", APNS_TEAM_ID: "ab12cd34ef" };
+      const found = problemsFor("staging", { ...bad, FCM_SERVICE_ACCOUNT: JSON.stringify(ACCOUNT) });
+      expect(found.map((p) => p.variable)).toEqual([...APNS_VARIABLES, "FCM_SERVICE_ACCOUNT"]);
+      for (const value of [...Object.values(bad), ACCOUNT.client_email])
+        expect(JSON.stringify(found)).not.toContain(value);
+    });
+
+    it("agrees with the sender on what a service account is", () => {
+      vi.spyOn(console, "error").mockImplementation(() => undefined);
+      const files = [
+        ACCOUNT,
+        ...Object.keys(ACCOUNT).map((left) => ({ ...ACCOUNT, [left]: undefined })),
+        { ...ACCOUNT, project_id: 7 },
+      ];
+      const taken = files.map((file) => {
+        const env = { FCM_SERVICE_ACCOUNT: encode(JSON.stringify(file)) };
+        const good = variables("staging", env).length === 0;
+        expect(fcmAccount(env) !== null).toBe(good);
+        return good;
+      });
+      expect(taken).toEqual([true, false, false, false, false]);
+      vi.restoreAllMocks();
+    });
   });
 
   it.each(TARGETS)("needs APP_ENV to name the target (%s)", (target) => {

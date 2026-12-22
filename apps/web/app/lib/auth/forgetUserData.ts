@@ -1,3 +1,5 @@
+import type { PushSpared } from "../native/push";
+
 import { forgetGroups } from "../app-shell/lastGroup";
 import { forgetSettings } from "../app-shell/me";
 import { forgetMyAvatar } from "../app-shell/myAvatar";
@@ -37,13 +39,20 @@ import { clearChangesKept, pendingEntries } from "./keptChanges";
  *   they're opening the database after it did. All of them or, with storage
  *   refusing one, none.
  *
- * Without it, the mark saying changes are kept goes too. The same `keepPending`
+ * `push` spares one person's reminders on a phone: paused as their sign-in
+ * lapses, or left as they are for the file's opener or a kept copy's owner
+ * (`PushSpared`). Its own option: `keepPending` is left out when no changes wait.
+ *
+ * Without `keepPending`, the mark saying changes are kept goes too. The same `keepPending`
  * spares the same people's files waiting to upload; kept files always go.
  *
  * Everything but the files is done before it returns; it returns the files'
  * wipe, which always resolves (a failure is logged), for a caller to wait on.
  */
-export const forgetUserData = ({ keepPending }: { keepPending?: true | { of: string } } = {}) => {
+export const forgetUserData = ({
+  keepPending,
+  push,
+}: { keepPending?: true | { of: string }; push?: PushSpared } = {}) => {
   const kept = keepPending ? pendingEntries(keepPending === true ? undefined : keepPending.of) : [];
   forgetSettings();
   forgetMyAvatar();
@@ -70,7 +79,7 @@ export const forgetUserData = ({ keepPending }: { keepPending?: true | { of: str
         .then(({ forgetSharedFiles }) => forgetSharedFiles())
         .catch((e: unknown) => console.error("forgetSharedFiles failed", e)),
       import("../native/push")
-        .then(({ endNativePush }) => endNativePush())
+        .then(({ endNativePush }) => endNativePush(push))
         .catch((e: unknown) => console.error("endNativePush failed", e)),
     ]).then(() => undefined);
   if (!keepPending) clearChangesKept();

@@ -1,6 +1,6 @@
 import { pushSubscriptionService } from "@caretook/data";
 import { pushDeviceKeyZSchema, pushDeviceZSchema } from "@caretook/data/domain";
-import { pushKeys } from "@caretook/notifications";
+import { pushServices } from "@caretook/notifications";
 import { unwrap } from "../errors";
 import { authedProcedure } from "../procedures";
 
@@ -10,8 +10,14 @@ import { authedProcedure } from "../procedures";
 // holds a device's address, keys or token.
 
 export const pushDevices = {
-  /** The key a browser subscribes with, or null where web push isn't set up. Phones need none. */
-  setup: authedProcedure.handler(() => ({ publicKey: pushKeys()?.publicKey ?? null })),
+  /**
+   * What this server can push to: the key a browser subscribes with (null where
+   * web push isn't set up), and whether it reaches iPhones and Android phones.
+   */
+  setup: authedProcedure.handler(() => {
+    const { web, apns, fcm } = pushServices();
+    return { publicKey: web?.publicKey ?? null, apns: apns !== null, fcm: fcm !== null };
+  }),
 
   /** Whether reminders are on for the caller's device at this address or token. */
   status: authedProcedure.input(pushDeviceKeyZSchema).handler(async ({ context, input }) => ({
