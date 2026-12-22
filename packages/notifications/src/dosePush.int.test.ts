@@ -16,8 +16,13 @@ import {
   userService,
 } from "@caretook/data";
 import { zonedInstant } from "@caretook/data/domain";
-import { memberCalendarSettingSchema, sessionSchema, userSchema } from "@caretook/data/schema";
-import { eq, inArray } from "drizzle-orm";
+import {
+  careGroupSchema,
+  memberCalendarSettingSchema,
+  sessionSchema,
+  userSchema,
+} from "@caretook/data/schema";
+import { eq, inArray, sql } from "drizzle-orm";
 import { generateKeyPairSync, randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createGroup, createUser, ok, system } from "../../data/test/fixtures";
@@ -237,6 +242,39 @@ describe("sweepDosePush", { timeout: 30_000 }, () => {
       ok(await careGroupMemberService.leave(cy.ctx, groupId));
     };
     expect((await sweep(EIGHT)).ids).toEqual([]);
+  });
+
+  it("queues the pings all the same after a deadlock with an account's deletion", async () => {
+    const { ana, groupId, switches } = await setup();
+    await switches(ana, { doseDueOn: true });
+    await phoneOf(ana);
+    let deletion: Promise<unknown> = Promise.resolve();
+    afterLoad.run = async () => {
+      afterLoad.run = null;
+      let locked = () => {};
+      const accountLocked = new Promise<void>((resolve) => (locked = resolve));
+      // The deletion's locks in its order, the account then the group, with the sweep's between them.
+      deletion = getDb().transaction(async (tx) => {
+        // Postgres ends the one that looks first: the sweep.
+        await tx.execute(sql`SET LOCAL deadlock_timeout = '60s'`);
+        await tx.select().from(userSchema).where(eq(userSchema.id, ana.user.id)).for("update");
+        const me = (await tx.execute<{ pid: number }>(sql`SELECT pg_backend_pid() AS pid`)).rows[0]!.pid;
+        locked();
+        await vi.waitFor(
+          async () => {
+            const { rowCount } = await getDb().execute(
+              sql`SELECT 1 FROM pg_stat_activity WHERE ${me}::int = ANY(pg_blocking_pids(pid))`,
+            );
+            expect(rowCount).toBeGreaterThan(0);
+          },
+          { timeout: 10_000, interval: 10 },
+        );
+        await tx.select().from(careGroupSchema).where(eq(careGroupSchema.id, groupId)).for("update");
+      });
+      await accountLocked;
+    };
+    expect((await sweep(EIGHT)).ids).toHaveLength(1);
+    await deletion;
   });
 
   it("sends a member moved to an easy role nothing", async () => {

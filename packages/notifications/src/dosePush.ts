@@ -7,6 +7,7 @@ import {
   logError,
   newError,
   pushSubscriptionService,
+  retryOnDeadlock,
   SYSTEM_USER,
   withTransaction,
 } from "@caretook/data";
@@ -41,7 +42,9 @@ const pushTag = (groupId: string, at: string) =>
 /**
  * Queue one group's pings due at `now`, all or none: the queued rows' ids.
  * Who gets them is read again under a lock once what is due is known, so a
- * switch turned off or a member gone meanwhile gets none.
+ * switch turned off or a member gone meanwhile gets none. Run again after a
+ * deadlock: an account's deletion locks its row, then its groups, and this the
+ * group, then (the queued row's foreign key) the member's.
  */
 const queueGroup = async (
   groupId: string,
@@ -53,30 +56,32 @@ const queueGroup = async (
   if (isError(loaded)) return loaded;
   const sends = planDosePushes(loaded.due, now);
   if (!sends.length) return [];
-  return withTransaction(async (tx) => {
-    const group = await calendarReminderService.holdDosePushGroup(tx, groupId);
-    if (isError(group)) return group;
-    const members = group?.members.filter((m) => reachable.has(m.userId)) ?? [];
-    const ids: string[] = [];
-    for (const send of sends) {
-      for (const member of members.filter((m) => m[send.kind])) {
-        const queued = await notifyPush({
-          userId: member.userId,
-          name: send.kind === "due" ? "doseDue" : "doseUnmarked",
-          ...dosePushText(send, timeZone, emailWords(member.language)),
-          // Today's medications.
-          path: `/app/groups/${groupId}/medications/schedule`,
-          tag: pushTag(groupId, send.at),
-          idempotencyKey: dosePushKey({ userId: member.userId, groupId, kind: send.kind, at: send.at }),
-          expiresAt: send.expiresAt,
-          tx,
-        });
-        if (isError(queued)) return queued;
-        if (queued.created) ids.push(queued.id);
+  return retryOnDeadlock(() =>
+    withTransaction(async (tx) => {
+      const group = await calendarReminderService.holdDosePushGroup(tx, groupId);
+      if (isError(group)) return group;
+      const members = group?.members.filter((m) => reachable.has(m.userId)) ?? [];
+      const ids: string[] = [];
+      for (const send of sends) {
+        for (const member of members.filter((m) => m[send.kind])) {
+          const queued = await notifyPush({
+            userId: member.userId,
+            name: send.kind === "due" ? "doseDue" : "doseUnmarked",
+            ...dosePushText(send, timeZone, emailWords(member.language)),
+            // Today's medications.
+            path: `/app/groups/${groupId}/medications/schedule`,
+            tag: pushTag(groupId, send.at),
+            idempotencyKey: dosePushKey({ userId: member.userId, groupId, kind: send.kind, at: send.at }),
+            expiresAt: send.expiresAt,
+            tx,
+          });
+          if (isError(queued)) return queued;
+          if (queued.created) ids.push(queued.id);
+        }
       }
-    }
-    return ids;
-  });
+      return ids;
+    }),
+  );
 };
 
 /**
