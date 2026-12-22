@@ -5,8 +5,8 @@ import type { FrameSection } from "~/lib/app-shell/groupSections";
 
 import { memo, useState } from "react";
 import { frame } from "@caretook/data/i18n";
-import { Link, useNavigation } from "react-router";
-import { ICON, navLinkClass, PRESS_OVER } from "~/components/ui";
+import { useNavigation } from "react-router";
+import { ICON, navLinkClass, PRESS_OVER, PrefetchLink } from "~/components/ui";
 import { GROUP_SECTIONS, isTabBarHidden, sectionCurrent } from "~/lib/app-shell/groupSections";
 import { useKeyboardOpen } from "~/lib/app-shell/keyboard";
 import { useInSetupFlow } from "~/lib/app-shell/setupFlow";
@@ -46,16 +46,15 @@ export const SectionNav = memo(function SectionNav({
           const Icon = section.icon;
           return (
             <li key={section.id}>
-              <Link
+              <PrefetchLink
                 to={section.path(groupId)}
-                prefetch="render"
                 aria-current={current}
                 title={t(`sections.${section.id}`)}
                 className={navLinkClass(!!current)}
               >
                 <Icon className={ICON} aria-hidden="true" />
                 <span className="motion-tab-label max-lg:sr-only">{t(`sections.${section.id}`)}</span>
-              </Link>
+              </PrefetchLink>
             </li>
           );
         })}
@@ -186,10 +185,9 @@ function TabBarHalf({
         const current = sectionCurrent(section, target, groupId);
         const Icon = section.icon;
         return (
-          <Link
+          <PrefetchLink
             key={section.id}
             to={section.path(groupId)}
-            prefetch="render"
             aria-current={current}
             aria-label={t(`sections.${section.id}`)}
             title={t(`sections.${section.id}`)}
@@ -198,7 +196,7 @@ function TabBarHalf({
             }`}
           >
             <Icon className="size-5" aria-hidden="true" />
-          </Link>
+          </PrefetchLink>
         );
       })}
     </div>

@@ -5,6 +5,7 @@ import type { ButtonLook, ButtonSize, ButtonVariant } from "./buttonClass";
 
 import { Link } from "react-router";
 import { buttonClass, TEXT_ICON } from "./buttonClass";
+import { PrefetchLink } from "./prefetch";
 import { COUNT_BADGE, HIT_AREA, LINK } from "./styles";
 
 /** Classes for the outer element (a margin, `grow`, `join-item`), never its look. */
@@ -84,8 +85,12 @@ type AsButton = Outer &
 
 type AsLink = Look &
   Content &
-  Pick<LinkProps, "to" | "replace" | "state" | "prefetch" | "preventScrollReset"> &
-  NotALink & { href?: never };
+  Pick<LinkProps, "to" | "replace" | "state" | "preventScrollReset"> &
+  NotALink & {
+    /** Load its page's code ahead (`PrefetchLink`). */
+    prefetch?: "render";
+    href?: never;
+  };
 
 type AsAnchor = Look &
   Content &
@@ -193,13 +198,15 @@ export function Button(props: ButtonProps) {
       controls: _ct,
       ref: _r,
       href: _h,
+      prefetch,
       ...link
     } = props;
+    const RouterLink = prefetch ? PrefetchLink : Link;
     return (
-      <Link {...link} {...name} className={look}>
+      <RouterLink {...link} {...name} className={look}>
         {icon}
         {children}
-      </Link>
+      </RouterLink>
     );
   }
 

@@ -1,14 +1,15 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, onTestFinished, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { createRoutesStub, Link } from "react-router";
+import { setPrefetcher } from "~/components/ui";
 import { TEST_GROUP } from "../../../../test/fixtures";
 import { SectionNav, TabBar } from "./SectionNav";
 import { useLocation } from "react-router";
 
 // The section links follow the navigation at once: a tap moves `aria-current`
 // to the tapped section while its loader is still pending, and a superseded
-// navigation moves it back. (The links also carry `prefetch="render"`.)
+// navigation moves it back. (The links also load their pages' code ahead.)
 
 const G = TEST_GROUP.id;
 const TIMELINE = `/app/groups/${G}/timeline`;
@@ -67,9 +68,10 @@ describe.each([
 });
 
 test("both link sets prefetch their targets", async () => {
+  const asked: string[] = [];
+  setPrefetcher((path) => asked.push(path));
+  onTestFinished(() => setPrefetcher(null));
   await open(420);
-  const prefetched = [...document.querySelectorAll('link[rel="prefetch"]')].map((l) =>
-    l.getAttribute("href"),
-  );
-  expect(prefetched.length).toBeGreaterThan(0);
+  for (const target of [TIMELINE, PLANNER])
+    expect(asked.filter((path) => path === target).length, target).toBe(2);
 });

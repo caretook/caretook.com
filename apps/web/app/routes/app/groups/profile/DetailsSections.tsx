@@ -9,9 +9,8 @@ import { common, labelWords, profile as profileText, profilePages } from "@caret
 import { insuranceRank } from "@caretook/data/labels/profiles";
 import { DETAILS_LIMITS } from "@caretook/data/schema";
 import { ChevronRight, Pencil, Plus } from "lucide-react";
-import { Link } from "react-router";
 import { ContactLines } from "~/components/contact";
-import { Badge, Button, EmptyState, ICON, List, Section } from "~/components/ui";
+import { Badge, Button, EmptyState, ICON, List, Section, PrefetchLink } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { RichText } from "~/lib/i18n/RichText";
 import { memberContactLines } from "~/lib/profiles/memberContact";
@@ -140,15 +139,14 @@ function PlanRow({ plan, to }: { plan: InsurancePlan; to: string | undefined }) 
     >
       <div className="min-w-0 flex-1 space-y-1">
         {to ? (
-          <Link
+          <PrefetchLink
             to={to}
             state={PROFILE_SHEET_STATE}
-            prefetch="render"
             preventScrollReset
             className={`${titleLook} outline-none before:absolute before:inset-0 focus-visible:before:outline-2 focus-visible:before:-outline-offset-2`}
           >
             {title}
-          </Link>
+          </PrefetchLink>
         ) : (
           <p className={titleLook}>{title}</p>
         )}

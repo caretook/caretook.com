@@ -9,8 +9,9 @@ import { useOfferQuickEntry } from "~/lib/assistant/quickEntryOpen";
 import { FirstSyncPending } from "~/components/shell";
 import { useReportProblem } from "~/components/problem-report";
 import { SupportHelp } from "~/components/support";
-import { Button } from "~/components/ui";
+import { Button, setPrefetcher } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
+import { prefetchPage } from "~/lib/app-shell/preloadRoutes";
 import { noteError } from "~/lib/app-shell/recentErrors";
 import { useKeptFilesRunner } from "~/lib/documents/keptFiles";
 import { enterApp } from "~/lib/i18n/language";
@@ -29,6 +30,9 @@ import { useEasyFrame } from "./useEasyFrame";
 import { useFrameGroup } from "./useFrameGroup";
 import { useUpdateNotice } from "./useUpdateNotice";
 import { useScrolledDown } from "./useScrolledDown";
+
+// The kit's `PrefetchLink`s (the tabs, the add menus) load their pages' code with it.
+setPrefetcher(prefetchPage);
 
 // Shared by web + native. Do not export a server `loader` or `action` from /app routes.
 

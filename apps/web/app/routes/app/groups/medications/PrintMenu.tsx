@@ -1,7 +1,7 @@
+import { PrefetchPage } from "~/components/ui";
 import { CalendarDays, List } from "lucide-react";
 import { medicationPages } from "@caretook/data/i18n";
 import { useMemo } from "react";
-import { PrefetchPageLinks } from "react-router";
 import { PagePrint } from "~/components/print/controls";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useText } from "~/lib/i18n/useText";
@@ -41,8 +41,8 @@ export function PrintMenu({ groupId }: { groupId: string }) {
   return (
     <>
       <PagePrint sheets={MEDICATION_SHEETS} items={items} />
-      <PrefetchPageLinks page={list} />
-      <PrefetchPageLinks page={week} />
+      <PrefetchPage page={list} />
+      <PrefetchPage page={week} />
     </>
   );
 }

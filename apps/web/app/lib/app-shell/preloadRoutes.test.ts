@@ -1,7 +1,7 @@
 import type { RouteManifest } from "./preloadRoutes";
 
-import { describe, expect, it } from "vitest";
-import { landingChunks, landingPaths, preloadModules } from "./preloadRoutes";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { landingChunks, landingPaths, prefetchPage, preloadModules } from "./preloadRoutes";
 
 // The shape of the web build's manifest around /app (ids, paths and parents as
 // React Router writes them; chunk names made up).
@@ -111,5 +111,25 @@ describe("preloadModules", () => {
       ["modulepreload", "/assets/ui.js"],
       ["modulepreload", "/assets/timeline.js"],
     ]);
+  });
+});
+
+describe("prefetchPage", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("links each of a page's files once, whichever group or link asks; offline it asks later", () => {
+    const { doc, links } = fakeDocument();
+    const navigator = { onLine: false };
+    vi.stubGlobal("window", { __reactRouterManifest: manifest });
+    vi.stubGlobal("document", doc);
+    vi.stubGlobal("navigator", navigator);
+    const timeline = (n: number) => `/app/groups/00000000-0000-4000-8000-00000000000${n}/timeline`;
+    prefetchPage(timeline(1));
+    expect(links).toEqual([]);
+    navigator.onLine = true;
+    for (const n of [1, 1, 2]) prefetchPage(timeline(n));
+    const files = links.map((link) => link.href);
+    expect(files).toContain("/assets/timeline.js");
+    expect(new Set(files).size).toBe(files.length);
   });
 });

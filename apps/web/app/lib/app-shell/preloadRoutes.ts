@@ -99,11 +99,33 @@ export function preloadModules(chunks: string[], doc: Document): number {
     const link = doc.createElement("link");
     link.rel = "modulepreload";
     link.href = chunk;
+    // A file that didn't come is no longer linked, so it can be asked for again.
+    link.onerror = () => link.remove();
     doc.head.append(link);
     linked.add(chunk);
     added += 1;
   }
   return added;
+}
+
+const manifestHere = () => (window as { __reactRouterManifest?: RouteManifest }).__reactRouterManifest;
+
+/** The pages asked for already, ids left out: a page's files are the same for every record. */
+const asked = new Set<string>();
+const ID = /[0-9a-f]{8}-[0-9a-f-]{27}/gi;
+
+/**
+ * Load the code of the page at `path` ahead (the kit's `PrefetchLink`): one
+ * link a file for the whole session, however many links lead to it. Offline
+ * it asks for nothing, so a later one still can.
+ */
+export function prefetchPage(path: string): void {
+  const page = path.replace(ID, SOME_GROUP);
+  if (asked.has(page) || !navigator.onLine) return;
+  const manifest = manifestHere();
+  if (!manifest?.routes) return;
+  asked.add(page);
+  preloadModules(landingChunks(manifest, [page]), document);
 }
 
 /**
@@ -115,7 +137,7 @@ export function preloadLanding(redirectTo: string): void {
   if (typeof window === "undefined") return;
   // First, so its download isn't queued behind the routes' (openSync waits on it).
   preloadSync();
-  const manifest = (window as { __reactRouterManifest?: RouteManifest }).__reactRouterManifest;
+  const manifest = manifestHere();
   if (!manifest?.routes) return;
   try {
     preloadModules(landingChunks(manifest, landingPaths(redirectTo)), document);
