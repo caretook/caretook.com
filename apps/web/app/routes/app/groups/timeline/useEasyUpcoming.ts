@@ -25,7 +25,7 @@ const NO_TODOS: TodoRow[] = [];
  * Upcoming's order (its window, sections and todos merged in, unfiltered),
  * without the dose slots, which the block shows above as Given all and
  * which have no page; todos as the Planner's day trees, from the trees'
- * one query. Mounted only while the list is open; `ready` once
+ * one query. `total` is how many there are before the cut to five. Mounted only while the list is open; `ready` once
  * the device has answered. Local data, so it works offline.
  */
 export function useEasyUpcoming(groupId: string) {
@@ -39,8 +39,8 @@ export function useEasyUpcoming(groupId: string) {
   const treeRows = useLiveRows<TodoRow>(treesSql.sql, treesSql.params, NO_TODOS);
   const todos = useMemo(() => toTodos(treeRows.rows), [treeRows.rows]);
 
-  const items = useMemo(
-    (): EasyUpcomingItem[] =>
+  const { items, total } = useMemo(
+    (): { items: EasyUpcomingItem[]; total: number } =>
       easyUpcomingItems(
         toTimelineEntries(entries.rows),
         todos,
@@ -52,5 +52,5 @@ export function useEasyUpcoming(groupId: string) {
     [entries.rows, todos, now, todoZone],
   );
 
-  return { items, ready: entries.fresh && treeRows.fresh, now: new Date(now), todoZone };
+  return { items, total, ready: entries.fresh && treeRows.fresh, now: new Date(now), todoZone };
 }

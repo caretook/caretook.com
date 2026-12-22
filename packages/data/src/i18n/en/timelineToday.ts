@@ -4,8 +4,6 @@ import { defineNamespace } from "../namespace";
 export const timelineToday = defineNamespace("timelineToday", {
   // The control that flips this device between the full timeline and easy mode.
   toggle: { full: "Full app", easy: "Easy mode" },
-  // Easy mode's page header: the word before today's date.
-  header: { today: "Today" },
   // Easy mode's Upcoming block: the passes due now.
   now: {
     heading: "Upcoming",
@@ -14,7 +12,7 @@ export const timelineToday = defineNamespace("timelineToday", {
     dueLine: "Due now: {{pass}} · {{medications}}",
   },
   // Easy mode's opened list of what comes next.
-  next: { list: "Next upcoming", seeAll: "See all" },
+  next: { list: "Next upcoming", seeAll: "See all", seeAllCount: "See all {{count}} upcoming" },
   tiles: { label: "Log something", choose: "Choose the tiles" },
   todos: { heading: "My todos", seeAll: "See all", seeAllCount: "See all {{count}} todos" },
   removeLast: "Remove my last entry",
