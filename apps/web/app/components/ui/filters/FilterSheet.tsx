@@ -45,8 +45,8 @@ const startOpen = (sections: readonly FilterSheetSection[], state: FilterState) 
  * entries" (the list's `noun`; it closes the sheet). Sections fold: the first starts open, as does
  * any with a choice on; a folded one is one line naming what is on (a
  * person section's avatars first). `keepOpen` opens them all, and the
- * switch beside them sets it. `short` is a centred card with every section open,
- * lined up with its title.
+ * switch beside them sets it. `short` is a centred card with every section open.
+ * Either way the content lines up with the title.
  * The folds start over each time it opens.
  */
 export function FilterSheet({ isOpen, onOpenChange, title, short = false, ...body }: FilterSheetProps) {
@@ -56,7 +56,7 @@ export function FilterSheet({ isOpen, onOpenChange, title, short = false, ...bod
       onOpenChange={onOpenChange}
       title={title}
       placement={short ? "center" : "full"}
-      inset={short ? "title" : undefined}
+      inset="title"
     >
       <FilterSheetBody {...body} short={short} onDone={() => onOpenChange(false)} />
     </Sheet>

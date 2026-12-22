@@ -6,7 +6,9 @@ import { bandNames, bandsAlternate } from "../../../../../test/bands";
 import { renderWithDevice } from "../../../../../test/device";
 import { fx, todo } from "../../../../../test/fixtures";
 import {
+  ELM,
   GROUP,
+  LARK,
   LISINOPRIL,
   MEDICATION_ROUTES,
   medicationUrl,
@@ -140,6 +142,22 @@ describe("the medication page's bands", () => {
     await userEvent.click(page.getByRole("link", { name: "Add a prescriber or pharmacy" }));
     await waitUntil(() => document.activeElement === pickerInput("prescriber"), "focus on Prescriber");
     expect(openFormTab()).toBe("Essentials");
+  });
+
+  test.each([
+    ["prescriber", LARK.id, null],
+    ["pharmacy", null, ELM.id],
+  ] as const)("with only a %s set, its section has no Add", async (kind, prescriberId, pharmacyId) => {
+    const med = fx.medication({ name: "Amlodipine", prescriberId, pharmacyId });
+    await renderWithDevice({
+      route: MEDICATION_ROUTES,
+      url: medicationUrl(med.id),
+      fixtures: [...world(), med],
+      role: "caretaker",
+    });
+    await waitUntil(onPage, "the page");
+    await waitUntil(() => !!document.querySelector(`main [data-medication-provider="${kind}"]`), "the card");
+    expect(page.getByRole("link", { name: "Add a prescriber or pharmacy" }).query()).toBeNull();
   });
 
   test("a viewer's have none", async () => {
