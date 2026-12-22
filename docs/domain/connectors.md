@@ -1,11 +1,11 @@
 # Connectors (a member's own Claude or ChatGPT, over MCP)
 
-A member's assistant reads what they see in **the groups they tick**, writes by quick entry's rules. Web only (`routes/connectors/routes.ts`): `/mcp`, `/connect` (a server loader), `/.well-known/`. Directories: `ops/directories/`.
+A member's assistant reads what they see in the groups they tick, writes by quick entry's rules. Web only (`routes/connectors/routes.ts`): `/mcp`, `/connect` (a server loader), `/.well-known/`. Directories: `ops/directories/`.
 
 ## OAuth (`packages/auth/src/connectors.ts`)
 
 - `@better-auth/oauth-provider`: PKCE S256, open dynamic registration of public clients (600/min per IP), scopes `group:read`, `group:write`, `offline_access`; 1 h access, 30-day rotating refresh. A replay revokes the family.
-- **Opaque tokens** (`disableJwtPlugin: true`); two resources: `${BETTER_AUTH_URL}/mcp` (assistants'; no audience counts) and `/api/v1` (apps', `verifyAppToken`).
+- Opaque tokens (`disableJwtPlugin: true`); two resources: `${BETTER_AUTH_URL}/mcp` (assistants'; no audience counts) and `/api/v1` (apps', `verifyAppToken`).
 - `CONNECTOR_DISABLED_PATHS` turns off client and consent admin, end-session; `clientPrivileges` and `resourcePrivileges` refuse all but staff's app clients.
 - [Registered apps](apps.md) share it (OIDC), scopes and tokens apart. The `caretook-connectors` plugin's `SERVER_ONLY` endpoints 404.
 
@@ -51,7 +51,7 @@ A member's assistant reads what they see in **the groups they tick**, writes by 
   - `upcoming`: events plus open dated todos, overdue first; subtasks by `upcomingListsSubtask`.
 - Tags (`tagSupport.ts`): `list_tags` (counts by kind), `tagged_items` (`tag` a name or id, `kinds`; unknown or another group's: `tagFound: false`); `tag_record`, `untag_record` (`tagWrites.ts`: `canTagRecord` on a live record first; names fold (`tagKey`)). Lists' records carry `tags`.
 - **Never returned:** members', the recipient's and emergency contacts' emails, phones, addresses (City, State: `livesIn`, if `consentCoversHome`; places, `withoutHomeAddress`: the home "Home", a member's name-prefixed place or (street of) shared address their name; `search`: no place); invite and access-code data; birth date (age only); `rxNumber`, quantity; a provider's email; `other` providers' contacts (`sharesContactDetails`, Jot's place too).
-- **Writes** (in `tools/index.ts`; answers: `actionPreview` words, a link): `log_vitals`/`_symptom`/`_nutrition` (≤ 20 items, an entry each), `give_pass` (`givenByName`; its round's `warnings(at)`), `add_lab_results` (`results`, text or both; `allDay`), `add_provider` (no repeat), `update_provider` (`status`; past clears primary), `add_medication` (`everyHours`, `from`, `nextDoseAt`; `minHoursBetween`), as member; quick entry's by `assistantActionService.run` (one transaction), rest by services. `add_todo`: assignee's name, `repeat`. `log_dose`: a stopped one's to its stop day (else before today; `doseMedication`); a slot's id; a repeat: `alreadyThere` (interval from given: same details in its window); a given dose: slot warnings (`doseWarnings.ts`).
+- **Writes** (in `tools/index.ts`; answers: `actionPreview` words, a link): `log_vitals`/`_symptom`/`_nutrition` (≤ 20 items, an entry each), `give_pass` (`givenByName`; as needed: its round's `warnings(at)`), `add_lab_results` (`results`, text or both; `allDay`), `add_provider` (no repeat), `update_provider` (`status`; past clears primary), `add_medication` (`everyHours`, `from`, `nextDoseAt`; `minHoursBetween`), as member; quick entry's by `assistantActionService.run` (one transaction), rest by services. `add_todo`: assignee's name, `repeat`. `log_dose`: a stopped one's to its stop day (else before today; `doseMedication`); a slot's id; a repeat: `alreadyThere` (interval from given: same details in its window); a given dose: slot warnings (`doseWarnings.ts`).
   - Medications: `add_medication`: any Med time, a timed one alone (`intervalPassMixIssue`), or unknown (never "already given"); a past `status` (an entry at `startedOn`, else `stoppedOn`). `update_medication`: details, stop, `schedule`.
   - Care periods, contacts, Med times: `restore_med_time` takes `remove_med_time`'s `undo`. `cancel_event`: `scope` `only|later` (else `onlyEvents`); a series visit by `seriesEditService.applySeriesEdit`.
   - Profile and directory (`*Writes.ts`): **check the record's group against the grant** (services allow all the member's). `remove_*`: ask first.
