@@ -16,8 +16,8 @@ describe("the connect guide in Spanish", () => {
   });
 
   it("shows the off note in its own words", () => {
-    const view = guideView("account", [], false, spanish);
+    const view = guideView({ role: "caretaker", enabled: false }, false, spanish);
     expect(view).toMatchObject({ show: "off" });
-    expect(view).not.toEqual({ show: "off", note: connections.text.guide.off.account });
+    expect(view).not.toEqual({ show: "off", note: connections.text.guide.off.member });
   });
 });

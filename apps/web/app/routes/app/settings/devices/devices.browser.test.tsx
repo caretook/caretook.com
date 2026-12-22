@@ -1,18 +1,18 @@
 import type { DeviceRoute } from "../../../../../test/device";
 
-import type { GroupRole } from "../../../../../test/fixtures";
+import type { Fixtures, GroupRole } from "../../../../../test/fixtures";
 
-import { connections, settings } from "@caretook/data/i18n";
+import { settings } from "@caretook/data/i18n";
 import { CONNECTOR_READ_ONLY_BY_OWNER_LABEL } from "@caretook/data/schema";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import * as settingsLayout from "../layout/route";
 import * as devices from "./route";
 import { renderWithDevice } from "../../../../../test/device";
-import { fx } from "../../../../../test/fixtures";
-import { found } from "../../../../../test/found";
+import { fx, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
 import { applyLanguage } from "~/lib/i18n/language";
-import { mcpUrl } from "../../../../lib/connectors/connectGuide";
+import { appUrls } from "~/lib/app-shell/appUrls";
+import { forgetGroups, rememberGroup } from "~/lib/app-shell/lastGroup";
 import { OFFLINE_DEVICES } from "./devices";
 import { switchSession } from "../account/sessionWorld";
 
@@ -22,8 +22,6 @@ import { switchSession } from "../account/sessionWorld";
 // against a stand-in for `connector.listMine` and
 // `connector.revoke`. That a signed-out device's next
 // session check goes to sign-in, on a real server, is session-end.mjs's.
-
-const { copied: COPIED, off: OFF_NOTE, viewer: VIEWER_NOTE } = connections.text.guide;
 
 const URL = "/app/settings/devices";
 const ROUTES: DeviceRoute[] = [
@@ -119,14 +117,14 @@ const OLD = session("old", WINDOWS, 3 * 24 * 60);
 
 const open = async (
   server: ReturnType<typeof authServer>,
-  { role, assistantsOn = false }: { role?: GroupRole; assistantsOn?: boolean } = {},
+  { role, more = [] }: { role?: GroupRole; more?: Fixtures } = {},
 ) => {
   const device = await renderWithDevice({
     route: ROUTES,
     url: URL,
     api: server.api,
     role,
-    fixtures: [fx.group({ connectorsEnabled: assistantsOn ? 1 : 0 })],
+    fixtures: [fx.group(), more],
   });
   // The clientLoader calls Better Auth, which settle doesn't wait for.
   await expect.element(page.getByRole("heading", { name: "Devices", level: 1 })).toBeVisible();
@@ -267,16 +265,16 @@ describe("the Devices page", () => {
     expect(document.body.textContent).not.toMatch(/Signed out/);
   });
 
-  test("offline: a notice and no list, no assistants and no guide; back online, the list returns", async () => {
+  test("offline: a notice and no list, no assistants and no link to them; back online, the list returns", async () => {
     const server = authServer([THIS, PHONE], THIS.id, [CLAUDE]);
     server.online = false;
-    await open(server, { assistantsOn: true });
+    await open(server);
     const notice = page.getByText(OFFLINE_DEVICES);
     await expect.element(notice).toBeVisible();
     expect(document.querySelector("ul[data-devices]")).toBeNull();
     expect(rows()).toEqual([]);
     expect(document.querySelector('section[data-section="connected-assistants"]')).toBeNull();
-    expect(guide()).toBeNull();
+    expect(document.querySelector("[data-assistants-link]")).toBeNull();
 
     server.online = true;
     window.dispatchEvent(new Event("online"));
@@ -417,48 +415,47 @@ describe("the Devices page's connected assistants", () => {
   );
 });
 
-// The connect guide, after the connected assistants,
-// by the member's groups on the device.
-const MCP_URL = mcpUrl(import.meta.env.VITE_API_ORIGIN, location.origin);
-const guide = () => document.querySelector<HTMLElement>('section[data-section="connect-guide"]');
-const guideUrl = () => guide()?.querySelector<HTMLInputElement>("input[data-guide-url]") ?? null;
-const guideNote = (kind: "off" | "viewer") =>
-  guide()?.querySelector(`[data-guide-note="${kind}"]`)?.textContent.trim() ?? null;
-
-describe("the Devices page's connect guide", () => {
-  afterEach(() => vi.restoreAllMocks());
-
-  test("comes after the connected assistants: the address and both clients' steps; Copy says Copied", async () => {
-    const written: string[] = [];
-    vi.spyOn(navigator.clipboard, "writeText").mockImplementation(
-      (text) => (written.push(text), Promise.resolve()),
-    );
-    await open(authServer([THIS], THIS.id, [CLAUDE]), { assistantsOn: true });
-    await expect.poll(() => guideUrl()?.value).toBe(MCP_URL);
-    const card = assistants().element();
-    const guideCard = await found(guide);
-    expect(card.compareDocumentPosition(guideCard) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect([...guideCard.querySelectorAll("[data-guide-client] h3")].map((h) => h.textContent)).toEqual([
-      "Claude",
-      "ChatGPT",
-    ]);
-    expect(guideNote("viewer")).toBeNull();
-
-    await userEvent.click(page.getByRole("button", { name: "Copy", exact: true }));
-    await expect.poll(() => guide()!.querySelector("[data-guide-status]")?.textContent).toBe(COPIED);
-    expect(written).toEqual([MCP_URL]);
+describe("the Devices page's link to a group's Assistants page", () => {
+  const OTHER = "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f1b02";
+  const line = () => page.getByRole("link", { name: /^How to connect an assistant to / });
+  /** In two groups: `TEST_GROUP` in `role`, and Aunt Fern's, first by name, as a caretaker. */
+  const openWith = (remembered: string, role: GroupRole) => {
+    rememberGroup(TEST_USER.id, remembered);
+    return open(authServer([THIS], THIS.id, [CLAUDE]), {
+      role,
+      more: [
+        fx.group({ id: OTHER, name: "Aunt Fern" }),
+        fx.member({ groupId: OTHER, userId: TEST_USER.id, role: "caretaker" }),
+      ],
+    });
+  };
+  afterEach(() => {
+    forgetGroups();
+    vi.unstubAllEnvs();
   });
 
-  test("with no group allowing assistants, the off note instead of the steps", async () => {
-    await open(authServer([THIS], THIS.id));
-    await expect.poll(() => guideNote("off")).toBe(OFF_NOTE.account);
-    expect(guideUrl()).toBeNull();
+  test("opens the remembered group's, with no steps here", async () => {
+    await openWith(TEST_GROUP.id, "viewer");
+    await expect.element(line()).toHaveAttribute("href", appUrls.groupSettings(TEST_GROUP.id, "assistants"));
+    expect(document.querySelector("[data-guide-client]")).toBeNull();
   });
 
-  test("a viewer in the only group that allows assistants gets the read-only note", async () => {
-    await open(authServer([THIS], THIS.id), { role: "viewer", assistantsOn: true });
-    await expect.poll(() => guideNote("viewer")).toBe(VIEWER_NOTE.account);
-    expect(guideUrl()?.value).toBe(MCP_URL);
+  test("opens another group's where the remembered one gives an easy role", async () => {
+    await openWith(TEST_GROUP.id, "easy_helper");
+    await expect.element(line()).toHaveAttribute("href", appUrls.groupSettings(OTHER, "assistants"));
+  });
+
+  test("isn't there with only an easy role", async () => {
+    const device = await open(authServer([THIS], THIS.id), { role: "easy_helper" });
+    await device.settle();
+    expect(line().query()).toBeNull();
+  });
+
+  test("isn't there on the demo", async () => {
+    vi.stubEnv("APP_ENV", "demo");
+    const device = await open(authServer([THIS], THIS.id));
+    await device.settle();
+    expect(line().query()).toBeNull();
   });
 });
 

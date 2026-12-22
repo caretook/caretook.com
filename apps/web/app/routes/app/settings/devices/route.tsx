@@ -1,20 +1,22 @@
 import type { Route } from "./+types/route";
 import type { ApiOutputs } from "~/lib/core/rpc";
 import type { Answered } from "~/lib/auth/refusedFor";
+import type { GroupRow } from "~/lib/care-groups/myGroups.sync";
 import type { DeviceRow } from "./devices";
 
 import { settings } from "@caretook/data/i18n";
 import { ORPCError } from "@orpc/client";
-import { ConnectGuide } from "~/components/connectors";
 import { SettingsCard, SettingsPage } from "~/components/settings";
 import { sessionContext } from "~/lib/auth/session";
-import { loadMyAssistantsGroups, useMyAssistantsGroups } from "~/lib/care-groups/assistantsSwitch.sync";
+import { myGroupsQuery } from "~/lib/care-groups/myGroups.sync";
 import { formString } from "~/lib/core/form";
 import { load } from "~/lib/core/api";
 import { rpc } from "~/lib/core/rpc";
 import { textOf } from "~/lib/i18n/text";
 import { useText } from "~/lib/i18n/useText";
+import { readRows } from "~/lib/timeline/timeline.sync";
 import { currentSession, listSessions, OFFLINE, revokeOtherSessions, revokeSession } from "./authCalls";
+import { AssistantsLink } from "./AssistantsLink";
 import { ConnectedAssistants } from "./ConnectedAssistants";
 import { DeviceList } from "./DeviceList";
 import { connectionIntent, deviceRows, devicesIntent } from "./devices";
@@ -30,9 +32,8 @@ import { settingsMeta } from "../settingsTitle";
 //
 // After the sessions, the member's connected AI assistants:
 // `connector.listMine` and `connector.revoke`, online too. Their
-// tokens never reach the page either. Then the connect guide,
-// by the member's groups on the device: the off note while none
-// allows assistants.
+// tokens never reach the page either. How to connect one is on a group's
+// Assistants page, which a line under them opens (`AssistantsLink`).
 
 export const meta = () => settingsMeta("devices");
 
@@ -54,7 +55,7 @@ export async function clientLoader({ request, context }: Route.ClientLoaderArgs)
     listSessions(request, user.id),
     currentSession(request),
     listConnections(request, user.id),
-    loadMyAssistantsGroups(db, user.id),
+    readRows<GroupRow>(db, myGroupsQuery(user.id)),
   ]);
   if (sessions === OFFLINE || current === OFFLINE || connections === OFFLINE)
     return {
@@ -122,7 +123,6 @@ const disconnectAssistant = async (
 export default function DevicesSettings({ loaderData }: Route.ComponentProps) {
   const t = useText(settings);
   const { online, devices, connections, userId, groupRows } = loaderData;
-  const groups = useMyAssistantsGroups(userId, groupRows);
   return (
     <SettingsPage
       id="devices"
@@ -138,7 +138,7 @@ export default function DevicesSettings({ loaderData }: Route.ComponentProps) {
       {online && (
         <ConnectedAssistants key={`assistants-${userId}`} userId={userId} connections={connections} />
       )}
-      {online && <ConnectGuide place="account" groups={groups} />}
+      {online && <AssistantsLink key={`link-${userId}`} userId={userId} initial={groupRows} />}
     </SettingsPage>
   );
 }

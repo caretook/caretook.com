@@ -292,7 +292,7 @@ describe("the Reminders card's push switch", () => {
 });
 
 describe("the Details card's consent wording", () => {
-  const detailsSwitch = () => page.getByRole("switch", { name: "Include titles, places and providers" });
+  const detailsSwitch = () => page.getByRole("switch", { name: "Include details" });
   const staleLine = () => document.querySelector("main [data-details-stale]");
 
   test("a member who agreed to an older wording sees it off, and agrees again", async () => {

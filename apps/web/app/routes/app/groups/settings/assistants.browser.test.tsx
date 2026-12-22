@@ -396,7 +396,7 @@ describe("group settings → Assistants' connect guide", () => {
       .mockRejectedValueOnce(new Error("NotAllowedError"))
       .mockImplementation((text) => (written.push(text), Promise.resolve()));
     await open({ role: "viewer", enabled: true });
-    await expect.poll(() => guideNote("viewer")).toBe(VIEWER_NOTE.group);
+    await expect.poll(() => guideNote("viewer")).toBe(VIEWER_NOTE);
     await userEvent.click(page.getByRole("button", { name: "Copy", exact: true }));
     await expect.element(page.getByRole("alert").filter({ hasText: COPY_FAILED })).toBeVisible();
     expect(guideUrl()?.value).toBe(MCP_URL);

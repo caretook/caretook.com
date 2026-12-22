@@ -160,8 +160,7 @@ export default function GroupAssistants({ loaderData }: Route.ComponentProps) {
         )}
       </SettingsCard>
       <ConnectGuide
-        place="group"
-        groups={[{ role: group.role, enabled }]}
+        group={{ role: group.role, enabled }}
         canToggle={access.toggle}
         askGroupId={access.toggle ? undefined : group.id}
         userId={userId}
