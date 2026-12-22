@@ -1,4 +1,4 @@
-import type { EntryMemberLinkInput, TimelineEntryMember, Tx } from "../db";
+import type { EntryMemberLinkInput, TimelineEntry, TimelineEntryMember, Tx } from "../db";
 import type { CustomRole } from "../domain";
 import type { ServiceContext } from "./types";
 
@@ -76,6 +76,41 @@ const fillAgain = async (ctx: ServiceContext, tx: Tx, row: TimelineEntryMember) 
   return isError(set) ? set : (set ?? row);
 };
 
+/** A link that writes nothing (null): no create checks the actor is a writer, so it's checked here. */
+const writeNothing = async (ctx: ServiceContext, tx: Tx, groupId: string) => {
+  const actor = ctx.authUser ? await careGroupMemberModel.getRole(groupId, ctx.authUser.id, { tx }) : null;
+  if (isError(actor)) return actor;
+  return isWriterRole(actor) ? null : rejectError(ctx.authUser);
+};
+
+/**
+ * Whether `role` is needed on the entry and nobody has it, with what decides
+ * that. Read under the entry's lock (`lockEntryForClaim`).
+ */
+const roleState = async (
+  ctx: ServiceContext,
+  tx: Tx,
+  entry: TimelineEntry,
+  role: EntryMemberLinkInput["role"],
+) => {
+  const members = await careGroupMemberModel.list({
+    ...system(tx),
+    filter: { groupId: { type: "eq", value: entry.groupId } },
+  });
+  if (isError(members)) return members;
+  const memberIds = new Set(members.data.map((member) => member.userId));
+  const needs = await entryNeedService.listForEntry({ ...ctx, tx }, entry.id);
+  if (isError(needs)) return needs;
+  const links = await listForEntry({ ...ctx, tx }, entry.id);
+  if (isError(links)) return links;
+  return {
+    isNeeded: needs.data.some((need) => need.role === role),
+    isOpen: openRoles(entry, needs.data, links.data, memberIds).some((one) => one === role),
+    links: links.data,
+    memberIds,
+  };
+};
+
 /**
  * Put someone on an entry. Writers only. The entry must be live and in
  * `groupId`, the role one that fits it (a group's own, one of its group's), and a member currently in the group.
@@ -87,11 +122,16 @@ const fillAgain = async (ctx: ServiceContext, tx: Tx, row: TimelineEntryMember) 
  * `copied` (the upload's `ENTRY_MEMBER_COPY_METADATA`) is a reschedule's copy:
  * one naming a member who left since passes every other check, then writes
  * nothing (null). The input's `claimed` keeps a claim a claim on the copy.
+ *
+ * `fill` (the upload's `ENTRY_MEMBER_FILL_METADATA`) puts them in a role the
+ * writer's device saw open: when someone has it since, or nobody is needed in
+ * it, every other check passes, then nothing is written (null). It locks the
+ * entry as a claim does, so of two fills, or a fill and a claim, one decides.
  */
 export const link = (
   ctx: ServiceContext,
   input: EntryMemberLinkInput,
-  { copied = false }: { copied?: boolean } = {},
+  { copied = false, fill = false }: { copied?: boolean; fill?: boolean } = {},
 ) =>
   withTransaction(async (tx) => {
     const parsed = entryMemberLinkZSchema.safeParse(input);
@@ -107,7 +147,8 @@ export const link = (
     // aren't a member, refused below, after the checks that come first.
     const held = userId ? await careGroupMemberModel.holdCurrentMember(groupId, userId, tx) : null;
     if (isError(held)) return held;
-    const live = await timelineEntryMemberModel.lockEntry(entryId, tx);
+    const lock = fill ? timelineEntryMemberModel.lockEntryForClaim : timelineEntryMemberModel.lockEntry;
+    const live = await lock(entryId, tx);
     if (isError(live)) return live;
     if (!live) return entryNotFound();
     // Read again under the lock: its kind never changes, a dose's status may.
@@ -135,14 +176,12 @@ export const link = (
     const fits = await fitsEntry({ ...ctx, tx }, entry, role);
     if (isError(fits)) return fits;
     if (!fits) return newError({ code: "entryMemberService:wrongRole" });
-    if (userId && !held) {
-      if (!copied) return newError({ code: "entryMemberService:notMember" });
-      // Nothing is created below to check the actor's role, so it's checked here.
-      const actor = ctx.authUser
-        ? await careGroupMemberModel.getRole(groupId, ctx.authUser.id, { tx })
-        : null;
-      if (isError(actor)) return actor;
-      return isWriterRole(actor) ? null : rejectError(ctx.authUser);
+    if (userId && !held)
+      return copied ? writeNothing(ctx, tx, groupId) : newError({ code: "entryMemberService:notMember" });
+    if (fill) {
+      const state = await roleState(ctx, tx, entry, role);
+      if (isError(state)) return state;
+      if (!state.isOpen) return writeNothing(ctx, tx, groupId);
     }
     return timelineEntryMemberModel.create({
       ...ctx,
@@ -219,12 +258,6 @@ export const claim = (
     if (isError(role)) return role;
     const id = entryMemberId(entryId, role, actor);
 
-    const members = await careGroupMemberModel.list({
-      ...system(tx),
-      filter: { groupId: { type: "eq", value: groupId } },
-    });
-    if (isError(members)) return members;
-    const memberIds = new Set(members.data.map((member) => member.userId));
     if (!held) return rejectError(ctx.authUser);
 
     const existing = await timelineEntryMemberModel.getById(id, system(tx));
@@ -232,14 +265,10 @@ export const claim = (
     // A typed name's id is its device's own, so another row may have this one.
     if (existing) return existing.userId === actor ? existing : immutable();
 
-    const needs = await entryNeedService.listForEntry({ ...ctx, tx }, entryId);
-    if (isError(needs)) return needs;
-    if (!needs.data.some((need) => need.role === role))
-      return newError({ code: "entryMemberService:notNeeded" });
-    const links = await listForEntry({ ...ctx, tx }, entryId);
-    if (isError(links)) return links;
-    if (!openRoles(entry, needs.data, links.data, memberIds).some((one) => one === role))
-      return taken(ctx, tx, entry, role, links.data, memberIds);
+    const state = await roleState(ctx, tx, entry, role);
+    if (isError(state)) return state;
+    if (!state.isNeeded) return newError({ code: "entryMemberService:notNeeded" });
+    if (!state.isOpen) return taken(ctx, tx, entry, role, state.links, state.memberIds);
     return timelineEntryMemberModel.claimRow({ id, groupId, entryId, role }, held, tx);
   }, ctx);
 

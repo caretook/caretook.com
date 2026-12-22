@@ -1,7 +1,11 @@
 import type { Device } from "../../../../../test/device";
 import type { Fixtures, GroupRole } from "../../../../../test/fixtures";
 
-import { ENTRY_MEMBER_UNDO_FILL_METADATA } from "@caretook/data/domain";
+import {
+  ENTRY_MEMBER_CLAIM_METADATA,
+  ENTRY_MEMBER_FILL_METADATA,
+  ENTRY_MEMBER_UNDO_FILL_METADATA,
+} from "@caretook/data/domain";
 import { entryMembers as words } from "@caretook/data/i18n";
 import { entryMemberId, seriesRoleId } from "@caretook/data/schema";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -225,7 +229,7 @@ const putJudy = async (scope: "only" | "every") => {
 };
 const judysDays = (device: Pick<Device, "query">) => myDays(device, JUDY.id);
 
-test("a writer puts Judy on every visit: the standing claim, then each open visit, uploaded as plain links; Undo takes it all back", async () => {
+test("a writer puts Judy on every visit: the standing claim, then each open visit, its visits uploaded as fills; Undo takes it all back", async () => {
   const device = await open([mine(LATER.id)]);
   await putJudy("every");
   await expect.poll(() => judysDays(device)).toEqual(["2026-11-20", "2026-11-23"]);
@@ -238,8 +242,12 @@ test("a writer puts Judy on every visit: the standing claim, then each open visi
     `timeline_entry_member PUT ${entryMemberId(VISIT.id, "driver", JUDY.id)}`,
     `timeline_entry_member PUT ${entryMemberId(NEXT.id, "driver", JUDY.id)}`,
   ]);
-  // The claim flag always means the uploader's own.
-  expect(queued.every((w) => !w.metadata)).toBe(true);
+  // The server drops a fill where someone took the visit meanwhile.
+  expect(queued.map((w) => w.metadata)).toEqual([
+    undefined,
+    ENTRY_MEMBER_FILL_METADATA,
+    ENTRY_MEMBER_FILL_METADATA,
+  ]);
 
   const toast = await found(() => document.querySelector<HTMLElement>("[data-every-visit=put]"));
   await userEvent.click(page.elementLocator(toast).getByRole("button", { name: "Undo" }));
@@ -277,6 +285,12 @@ test.each([
     const res = await putOnEveryVisit(device.db, VISIT.id, "driver", id);
     if (!res.ok) throw new Error(res.error);
     expect(await myDays(device, id)).toEqual(["2026-11-20", "2026-11-23", "2026-11-27"]);
+    // Beside the holder the device saw, they were put on purpose: a plain link, which stays.
+    const flags = new Map((await device.queued()).map((w) => [w.id, w.metadata]));
+    expect(flags.get(entryMemberId(VISIT.id, "driver", id.toLowerCase()))).toBeUndefined();
+    expect(flags.get(entryMemberId(NEXT.id, "driver", id.toLowerCase()))).toBe(
+      id === JUDY.id ? ENTRY_MEMBER_FILL_METADATA : ENTRY_MEMBER_CLAIM_METADATA,
+    );
     const needId = seriesRoleId(DIALYSIS.id, "driver", null);
     const sent = (await device.queued()).map((w) => (w.id === needId ? ORDER[0]! : w.type));
     expect(new Set(sent)).toEqual(new Set(ORDER));
@@ -306,6 +320,9 @@ test("a writer stops Judy's every visit from the visit's page, and Undo puts her
   await userEvent.click(toastOf(stopped).getByRole("button", { name: "Undo" }));
   await expect.poll(() => judysDays(device)).toEqual(["2026-11-16", "2026-11-20", "2026-11-23"]);
   expect(await standing(device)).toContain(JUDY.id);
+  // Someone may take a freed visit before the Undo arrives: it stays theirs.
+  const back = (await device.queued()).filter((w) => w.type === "timeline_entry_member" && w.op === "PUT");
+  expect(back.map((w) => w.metadata)).toEqual([ENTRY_MEMBER_FILL_METADATA, ENTRY_MEMBER_FILL_METADATA]);
 });
 
 test("a viewer sees who has every visit, with no button", async () => {

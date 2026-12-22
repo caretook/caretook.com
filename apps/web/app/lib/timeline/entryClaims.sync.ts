@@ -3,7 +3,12 @@ import type { ActionResult, CreateResult, Refusal } from "../core/api";
 import type { SyncDb } from "../sync/index";
 import type { EntryRow } from "./timeline.sync";
 
-import { ENTRY_MEMBER_CLAIM_METADATA, openRoles, readRole } from "@caretook/data/domain";
+import {
+  ENTRY_MEMBER_CLAIM_METADATA,
+  ENTRY_MEMBER_FILL_METADATA,
+  openRoles,
+  readRole,
+} from "@caretook/data/domain";
 import { entryMemberId, entryMemberLinkZSchema } from "@caretook/data/schema";
 import { and, eq, sql } from "drizzle-orm";
 import { invalid, refuse } from "../core/api";
@@ -81,8 +86,10 @@ export const isOpenIn = async (tx: Tx, entry: ClaimEntry, role: string) => {
  * where it's needed and open. Already in it, or in one that reads the same:
  * nothing changes. `always`, a
  * writer's, puts them there whoever else has it, needed or not. The row is
- * `claimed`, so they can give it back themselves. Only this user's own row in
- * an open role goes up as a claim; a writer's other rows are plain links.
+ * `claimed`, so they can give it back themselves. In an open role this user's
+ * own row goes up as a claim, and another member's as a fill, which the server
+ * drops once someone else has the role; a row in one that isn't open is a
+ * plain link.
  */
 export const claimIn = async (
   tx: Tx,
@@ -101,7 +108,8 @@ export const claimIn = async (
   if (!isOpen && !always) return needs.some((need) => need.role === role) ? taken : notNeeded;
 
   const r = entryMemberRow(db, { groupId, entryId, role, userId, name: null, claimed: true });
-  const flag = isOpen && userId === db.userId.toLowerCase() ? ENTRY_MEMBER_CLAIM_METADATA : null;
+  const own = userId === db.userId.toLowerCase();
+  const flag = !isOpen ? null : own ? ENTRY_MEMBER_CLAIM_METADATA : ENTRY_MEMBER_FILL_METADATA;
   // `_metadata` is PowerSync's, outside the Drizzle table (as a todo's flags).
   await tx.run(
     sql`INSERT INTO timeline_entry_member
