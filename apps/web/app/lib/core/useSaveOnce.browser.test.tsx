@@ -4,11 +4,10 @@ import { afterEach, expect, test, vi } from "vitest";
 import { renderHook } from "vitest-browser-react";
 
 import { holdTimers } from "../../../test/holdTimers";
-import { HOLD_MS } from "./useHold";
-import { useSaveOnce } from "./useSaveOnce";
+import { SAVED_HOLD_MS, useSaveOnce } from "./useSaveOnce";
 
 // When a save's answer frees the next one: a refusal at once (try again), a
-// form's success only `HOLD_MS` later, so the rest of a double press that
+// form's success only `SAVED_HOLD_MS` later, so the rest of a double press that
 // lands after the answer, while the sheet is still closing, writes nothing; a
 // button's (`saveOnce`) at once, as its next press may be another action. The
 // screens' own double click tests are beside them.
@@ -21,7 +20,7 @@ afterEach(() => {
 
 /** A form and a button on one fetcher, pressed and answered by hand; a press says whether it saved. */
 const saving = async () => {
-  const hold = holdTimers(HOLD_MS);
+  const hold = holdTimers(SAVED_HOLD_MS);
   const idle: Fetcher = { state: "idle" };
   const hook = await renderHook((props?: Fetcher) => useSaveOnce(props?.state ?? "idle", props?.data), {
     initialProps: idle,

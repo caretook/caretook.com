@@ -1,7 +1,9 @@
 import type { FormEvent } from "react";
 
 import { useEffect, useRef } from "react";
-import { HOLD_MS } from "./useHold";
+
+/** How long after its save goes through a form refuses another: the rest of a double press. */
+export const SAVED_HOLD_MS = 500;
 
 /**
  * One press, one save: refuses a save while another is out. `state` and
@@ -9,7 +11,7 @@ import { HOLD_MS } from "./useHold";
  * `useActionData()`; an answer, refused or not, frees it.
  * - `submitOnce(check?)`: a form's `onSubmit`. `check` is the form's own look
  *   before saving; a submit it stops (`preventDefault`) isn't out. After a
- *   save that went through (`data.ok`) it refuses for `HOLD_MS` more: the rest
+ *   save that went through (`data.ok`) it refuses for `SAVED_HOLD_MS` more: the rest
  *   of a double press can land after a quick local write's answer, while the
  *   sheet is still closing.
  * - `saveOnce(save)`: runs `save`, a plain `fetcher.submit`, which must submit.
@@ -27,7 +29,7 @@ export function useSaveOnce(state: "idle" | "loading" | "submitting", data: unkn
     if (!wentThrough(data)) return;
     held.current = true;
     window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => (held.current = false), HOLD_MS);
+    timer.current = window.setTimeout(() => (held.current = false), SAVED_HOLD_MS);
   }, [state, data]);
   return {
     submitOnce: (check?: (event: FormEvent<HTMLFormElement>) => void) => {

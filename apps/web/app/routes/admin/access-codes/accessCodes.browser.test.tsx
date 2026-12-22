@@ -4,7 +4,7 @@ import QRCode from "qrcode";
 import { buttonClass } from "~/components/ui/buttonClass";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { HOLD_MS } from "~/lib/core/useHold";
+import { SAVED_HOLD_MS } from "~/lib/core/useSaveOnce";
 import { renderWithDevice } from "../../../../test/device";
 import { holdTimers } from "../../../../test/holdTimers";
 import { getByCss } from "../../../../test/locators";
@@ -89,7 +89,7 @@ describe("/admin/access-codes", () => {
     let codes: AccessCodeDto[] = [];
     const made = code({ code: "CARE-WX8Y-Z9AB", label: "Library flyer", maxUses: 25 });
     const next = code({ code: "CARE-JK2L-MN3P", label: "Market stall", maxUses: 25 });
-    const hold = holdTimers(HOLD_MS);
+    const hold = holdTimers(SAVED_HOLD_MS);
     // The answer waits until both clicks are in.
     let answer = () => {};
     const clicked = new Promise<void>((resolve) => (answer = resolve));
