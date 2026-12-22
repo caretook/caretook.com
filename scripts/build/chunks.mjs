@@ -33,6 +33,10 @@
 // the root route: then no chunk cycle runs a module before its imports. A
 // helper a public page reaches stays out, so those pages never fetch them.
 //
+// What every page loads first has one too, `entry-helpers`: our own small modules the client entry reaches, not a
+// file each. One joins only when all it imports, however far down, is such a module or React, so the chunk can't be
+// in a cycle (B-3336). Not the root route's: it reaches whole barrels (the UI kit's), most of which it doesn't use.
+//
 // Each area's label maps (packages/data/src/i18n/en/labels/<area>.ts) are leaf
 // modules read by screens and by the lazy Spanish chunk, whose dependencies the
 // entry lists: alone they'd be a chunk each, so they share two, `labels` (what
@@ -68,6 +72,10 @@ const ROUTE_OR_QUERY = /[\\/]routes[\\/](.*[\\/])?route\.tsx|\?/;
 /** Text, and what brings it along: never in a helper group (the labels have their own, below). */
 const TEXT =
   /[\\/](packages[\\/]data[\\/]src[\\/]i18n[\\/]|apps[\\/]web[\\/]app[\\/]lib[\\/](i18n[\\/](RichText\.tsx|useWords\.ts)|timeline[\\/]entryDisplay\.ts|providers[\\/]specialties\.ts)(\?|$))/;
+/** React's own group. */
+const REACT = /node_modules[\\/](react|react-dom|scheduler)[\\/]/;
+/** The client entry: every page loads what it imports. */
+const ENTRY = /[\\/]apps[\\/]web[\\/]app[\\/]entry\.client\.tsx(\?|$)/;
 /** What the entry and the root route load, before any route. */
 const STARTUP = /[\\/]apps[\\/]web[\\/]app[\\/](root|entry\.client)\.tsx(\?|$)/;
 /** The /app and group layouts: every /app page loads them. */
@@ -132,6 +140,22 @@ export function helperGroups() {
     return yes;
   };
   return (id, get) => (helper(id, get) ? (reaches(SHELL, id, get) ? "app-helpers" : "landing-helpers") : null);
+}
+
+/**
+ * Whether a module joins `entry-helpers`: our own code (not text) that the client entry reaches, whose imports,
+ * all the way down, are such code or React.
+ */
+export function isEntryHelper(id, getModuleInfo) {
+  const ours = (m) => OURS.test(m) && !ROUTE_OR_QUERY.test(m) && !TEXT.test(m) && !LABELS.test(m) && !STARTUP.test(m);
+  if (!ours(id) || !reaches(ENTRY, id, getModuleInfo)) return false;
+  const seen = new Set([id]);
+  for (const current of seen) {
+    if (REACT.test(current)) continue;
+    if (!ours(current)) return false;
+    for (const dep of getModuleInfo(current)?.importedIds ?? []) seen.add(dep);
+  }
+  return true;
 }
 
 /** The chunk an area's label maps join ("labels" when the /app layout reads them, else "labels-pages"), else null. */
@@ -258,9 +282,14 @@ export function clientChunks() {
     priority,
   });
   const helperOf = helperGroups();
+  const entryHelpers = new Map(); // module id → whether it's one, asked once
+  const inEntryHelpers = (id, ctx) => {
+    if (!entryHelpers.has(id)) entryHelpers.set(id, isEntryHelper(id, (m) => ctx.getModuleInfo(m)));
+    return entryHelpers.get(id);
+  };
   const codeSplitting = {
     groups: [
-      { name: "react", test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/, priority: 3 },
+      { name: "react", test: REACT, priority: 3 },
       iconsGroup("icons-public", 2),
       iconsGroup("icons-marketing", 1),
       iconsGroup("icons", 0),
@@ -272,6 +301,12 @@ export function clientChunks() {
         includeDependenciesRecursively: false,
         priority: 0,
       })),
+      {
+        name: (id, ctx) => (inEntryHelpers(id, ctx) ? "entry-helpers" : null),
+        debugName: "entry-helpers",
+        includeDependenciesRecursively: false,
+        priority: -1,
+      },
       ...["app-helpers", "landing-helpers"].map((name) => ({
         name: (id, ctx) => (helperOf(id, (m) => ctx.getModuleInfo(m)) === name ? name : null),
         debugName: name,
