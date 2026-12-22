@@ -23,7 +23,6 @@ import {
   SAM,
   THERAPY,
   titlesListed,
-  TODOS_URL,
 } from "./plannerWorld";
 import { emptyUpcomingText } from "./upcomingFilters";
 
@@ -138,12 +137,6 @@ describe("what each choice lists", () => {
     expect(lookOf(BOXES)).not.toBe("context");
   });
 
-  test("an unknown one is everyone", async () => {
-    await open("?who=nobody");
-    await shows(ALL_EVENTS, TODOS);
-    expect(chips()).toEqual([]);
-  });
-
   test("an empty list says whose", async () => {
     await open("?who=unassigned&q=zzz");
     await expect
@@ -154,12 +147,10 @@ describe("what each choice lists", () => {
 
 describe("with the other filters", () => {
   const cases: [string, { id: string }[], Todo[]][] = [
-    ["who=unassigned&kind=event", OPEN_EVENTS, []],
     ["who=unassigned&tag=URGENT", [CARDIOLOGY], [FREE]],
     ["who=unassigned&author=SAM", [HOSPICE], []],
     ["who=unassigned&q=pack", [], [MOVE, PACK]],
     ["who=unassigned&subtasks=own", OPEN_EVENTS, [FREE, PACK]],
-    ["who=mine&tag=URGENT", [THERAPY], []],
   ];
   test.each(cases)("%s", async (query, events, todos) => {
     await open(`?${query.replace("URGENT", URGENT.id).replace("SAM", SAM.id)}`);
@@ -168,7 +159,7 @@ describe("with the other filters", () => {
 });
 
 describe("the sheet, the chip and the tabs", () => {
-  test("a choice goes in the URL with its chip, counted; the chip drops it alone, Clear all every one; it stays on to Past, which ignores it, and back; and to Todos and back", async () => {
+  test("a choice goes in the URL with its chip, counted; the chip drops it alone, Clear all every one; it stays on to Past, which ignores it, and back", async () => {
     const device = await open("?kind=event");
     await choose(todoWho.unassigned);
     await expect.poll(() => chips()).toEqual(["Events", todoWho.unassigned]);
@@ -195,48 +186,31 @@ describe("the sheet, the chip and the tabs", () => {
     await goTo("Upcoming");
     await expect.poll(() => device.location()).toBe(`${PLANNER_URL}?who=mine`);
     await shows(MY_EVENTS, [MINE, MOVE, BOXES]);
-
-    await goTo("Todos");
-    await expect.poll(() => device.location()).toBe(`${TODOS_URL}?who=mine`);
-    // Todos shows it as its filter sheet's chip.
-    await expect
-      .poll(() =>
-        [...document.querySelectorAll("main [data-active-filter]")].map((c) => c.textContent?.trim()),
-      )
-      .toEqual([todoWho.mine]);
-    await goTo("Upcoming");
-    await expect.poll(() => device.location()).toBe(`${PLANNER_URL}?who=mine`);
-    await shows(MY_EVENTS, [MINE, MOVE, BOXES]);
   });
 
-  test.each<GroupRole>(["easy_viewer", "easy_helper"])(
-    "%s: no filter, and a typed one is ignored",
-    async (role) => {
-      await open("?who=unassigned", role);
-      await shows(ALL_EVENTS, TODOS);
-      expect(filterButton().query()).toBeNull();
-      expect(chips()).toEqual([]);
-    },
-  );
+  // Both easy roles are one flag here (`easyRole`).
+  test("easy_helper: no filter, and a typed one is ignored", async () => {
+    await open("?who=unassigned", "easy_helper");
+    await shows(ALL_EVENTS, TODOS);
+    expect(filterButton().query()).toBeNull();
+    expect(chips()).toEqual([]);
+  });
 });
 
 describe("under Needs someone", () => {
-  test.each<GroupRole>(["viewer", "caretaker"])(
-    "%s: taking the last open role drops the row, and Undo puts it back",
-    async (role) => {
-      const device = await open("?who=unassigned", role);
-      const CLAIM = () => itemEl(CARDIOLOGY.id)?.querySelector<HTMLElement>("[data-claim]");
-      await userEvent.click(await found(CLAIM));
-      await expect.poll(titlesListed).toEqual([HOSPICE.id]);
-      const toast = page.getByRole("alertdialog", {
-        name: fill(words.text.claim.claimed, { role: words.text.roles.driver }),
-      });
-      await userEvent.click(toast.getByRole("button", { name: "Undo" }));
-      await expect.poll(titlesListed).toEqual([CARDIOLOGY.id, HOSPICE.id]);
-      await found(CLAIM);
-      expect(
-        await device.query("SELECT id FROM timeline_entry_member WHERE entry_id = ?", [CARDIOLOGY.id]),
-      ).toEqual([]);
-    },
-  );
+  test("a viewer taking the last open role drops the row, and Undo puts it back", async () => {
+    const device = await open("?who=unassigned", "viewer");
+    const CLAIM = () => itemEl(CARDIOLOGY.id)?.querySelector<HTMLElement>("[data-claim]");
+    await userEvent.click(await found(CLAIM));
+    await expect.poll(titlesListed).toEqual([HOSPICE.id]);
+    const toast = page.getByRole("alertdialog", {
+      name: fill(words.text.claim.claimed, { role: words.text.roles.driver }),
+    });
+    await userEvent.click(toast.getByRole("button", { name: "Undo" }));
+    await expect.poll(titlesListed).toEqual([CARDIOLOGY.id, HOSPICE.id]);
+    await found(CLAIM);
+    expect(
+      await device.query("SELECT id FROM timeline_entry_member WHERE entry_id = ?", [CARDIOLOGY.id]),
+    ).toEqual([]);
+  });
 });

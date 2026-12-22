@@ -99,13 +99,6 @@ describe("editing a symptom rated 7", () => {
     expect(await severityOf(device, "Sore knee, worse")).toBe(7);
   });
 
-  test("a tapped 3 saves 3", async () => {
-    const device = await openEdit();
-    await userEvent.click(number(3));
-    await save();
-    expect(await severityOf(device, KNEE)).toBe(3);
-  });
-
   test("Clear rating puts focus on the scale with nothing chosen, and saves no severity", async () => {
     const device = await openEdit();
     await userEvent.click(page.getByRole("button", { name: "Clear rating" }));

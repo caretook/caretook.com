@@ -25,10 +25,9 @@ import * as entryRoute from "./route";
 // suggestion steps): an event whose title says the recipient moved offers
 // one chip; it opens the add sheet prefilled with the type, the event's time
 // and its first linked practice; saving comes back to the entry with the
-// chip gone; none when the period at that time already has the type, on a
-// note, or for a viewer; a renamed event's chip follows, and its sheet opens
+// chip gone; none on a note or for a viewer; a renamed event's chip follows, and its sheet opens
 // and cancels back. The device is offline throughout. Which words suggest
-// what is periodSuggestions.test.ts's.
+// what, and when none is offered, is periodSuggestions.test.ts's.
 
 const ROUTES: DeviceRoute[] = [
   ...PERIOD_ROUTES,
@@ -40,14 +39,12 @@ const entryUrl = (id: string) => `/app/groups/${TEST_GROUP.id}/entries/${id}`;
 const T = daysAgo(4, 10);
 const DR = fx.provider({ name: "Dr. Ana Tran", specialty: "Cardiology" });
 const ADMITTED = fx.event({ title: "Admitted to Riverside General", occurredAt: at(T) });
-const HOME = fx.event({ title: "Discharged home", occurredAt: at(daysAgo(4, 9)) });
 const REHAB = fx.event({ title: "Moved to rehab", occurredAt: at(daysAgo(4, 9)) });
 const NOTE = fx.note({ title: "Admitted overnight", occurredAt: at(daysAgo(4, 9)), text: "" });
 const fixtures = () => [
   ...track(),
   DR,
   ADMITTED,
-  HOME,
   REHAB,
   NOTE,
   // A clinician first: the place is the first linked practice.
@@ -93,20 +90,11 @@ describe("the period suggestion", () => {
     expect(new Date(saved?.started_at ?? "").getTime()).toBe(T.getTime());
   });
 
-  test.each([
-    ['"Discharged home" while the period is already Home', HOME.id],
-    ["a note", NOTE.id],
-  ])("no chip on %s", async (_, id) => {
-    const device = await open(id);
+  test("no chip on a note", async () => {
+    const device = await open(NOTE.id);
     await waitUntil(onEntry, "the entry page");
     await device.settle();
     expect(chip()).toBeNull();
-  });
-
-  test('"Moved to rehab" offers Rehab', async () => {
-    await open(REHAB.id);
-    await waitUntil(() => chip()?.dataset.periodSuggestion === "rehab", "the rehab chip");
-    await expect.poll(() => chip()?.textContent?.trim()).toBe(suggestionText("rehab"));
   });
 
   test("a viewer gets no chip", async () => {

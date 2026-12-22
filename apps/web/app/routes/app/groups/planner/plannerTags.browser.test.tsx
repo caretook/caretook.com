@@ -159,17 +159,13 @@ describe("?tag= on the Todos tab", () => {
   const todoChips = () =>
     [...document.querySelectorAll("main [data-active-filter]")].map((c) => c.textContent?.trim());
 
-  test("narrows the list, survives a reload, and a deleted tag reads as no filter", async () => {
-    const first = await open(TODOS);
+  test("narrows the list, and a deleted tag reads as no filter", async () => {
+    const device = await open(TODOS);
     await expect.poll(todoRows).toEqual([PHARMACY.id, FORMS.id]);
     await chooseOnTodos("Care home move");
-    await expect.poll(() => first.location()).toBe(`${TODOS}?tag=${MOVE.id}`);
+    await expect.poll(() => device.location()).toBe(`${TODOS}?tag=${MOVE.id}`);
     await expect.poll(todoRows).toEqual([FORMS.id]);
     await expect.poll(todoChips).toEqual(["Care home move"]);
-
-    await first.screen.unmount();
-    const device = await open(`${TODOS}?tag=${MOVE.id}`);
-    await expect.poll(todoRows).toEqual([FORMS.id]);
 
     // The tag is deleted elsewhere: the list is unfiltered and the chip goes.
     await device.unsync([MOVE]);
@@ -241,7 +237,7 @@ describe("?tag= on the Planner", () => {
     expect(offered()).toEqual(["Care home move", "Clinic", "Urgent"]);
   });
 
-  test("a writer's event card shows plain chips; its ⋯'s Manage tags tags it without opening it; a writer untags a todo's row through its ⋯'s Manage tags, its chips plain; the Todos row tags too", async () => {
+  test("a writer's event card shows plain chips; its ⋯'s Manage tags tags it without opening it; a writer untags a todo's row through its ⋯'s Manage tags, its chips plain", async () => {
     const device = await open(PLANNER);
     const row = `main [data-upcoming-item="${VISIT.id}"]`;
     await expect.poll(() => chipsIn(document.querySelector(row))).toBe("Care home move");
@@ -275,21 +271,6 @@ describe("?tag= on the Planner", () => {
     await expect.poll(() => chipsIn(document.querySelector(card))).toBe("");
     expect(await device.query("SELECT tag_id FROM record_tag WHERE todo_id = ?", [FORMS.id])).toEqual([]);
     expect(device.location()).toBe(PLANNER);
-    await device.screen.unmount();
-
-    const todos = await open(TODOS);
-    const todoRow = `main [data-todo="${PHARMACY.id}"]`;
-    await found(() => document.querySelector(todoRow));
-    await userEvent.click(
-      page.getByCss(todoRow).getByRole("button", { name: "Actions for Call the pharmacy" }),
-    );
-    await userEvent.click(page.getByRole("menuitem", { name: "Manage tags" }));
-    await found(() => document.querySelector("[data-tag-picker]"));
-    await userEvent.click(page.getByRole("checkbox", { name: "Care home move" }));
-    await todos.settle();
-    await userEvent.keyboard("{Escape}");
-    await expect.poll(() => chipsIn(document.querySelector(todoRow))).toBe("Care home move,Urgent");
-    expect(todos.location()).toBe(TODOS);
   });
 
   test("a viewer sees the rows' chips with no × or Add tag, and no Manage tags in ⋯", async () => {

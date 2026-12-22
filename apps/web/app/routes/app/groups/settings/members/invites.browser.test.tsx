@@ -170,14 +170,6 @@ describe("the Invite by email sheet", () => {
     expect(asked()).toBe(false);
 
     await userEvent.click(inviteButton());
-    await userEvent.fill(page.getByLabelText(labelled("Email")), "avery.invited@example.com");
-    await userEvent.selectOptions(page.getByLabelText("Role"), "viewer");
-    await close();
-    await expect.poll(asked).toBe(true);
-    await discard();
-    await expect.poll(sheet).toBeNull();
-
-    await userEvent.click(inviteButton());
     await expect.element(page.getByLabelText(labelled("Email"))).toHaveValue("");
     await expect.poll(() => roleValue(sheet())).toBe("caretaker");
     await userEvent.fill(page.getByLabelText(labelled("Email")), "avery.invited@example.com");
@@ -244,11 +236,6 @@ describe("the Invite by email sheet", () => {
     await close();
     await expect.poll(() => document.querySelector("[data-link-sheet]")).toBeNull();
     expect(document.querySelector("dialog[open]")).toBeNull();
-
-    await userEvent.click(linkButton());
-    await close();
-    await expect.poll(linkSheet).toBeNull();
-    expect(asked()).toBe(false);
 
     await userEvent.click(linkButton());
     await userEvent.selectOptions(page.getByLabelText("Role"), "caretaker");

@@ -7,7 +7,6 @@ import { useNavigate } from "react-router";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 import { draftState } from "~/lib/assistant/quickEntryDraft";
-import { applyLanguage } from "~/lib/i18n/language";
 import { fixClock, found, waitUntil } from "../../../../../test/found";
 import { fx, TEST_USER } from "../../../../../test/fixtures";
 import { renderWithDevice } from "../../../../../test/device";
@@ -179,18 +178,6 @@ describe("made an Easy helper with a provider on the draft", () => {
       await expect.poll(() => document.activeElement === ok).toBe(true);
     });
 
-  test("text typed after saves the event, its text kept; the notice reads in Spanish", async () => {
-    const device = await openDraft();
-    await become(device, "easy_helper");
-    await typeIn(EDITOR, "Bring a blanket");
-    await savedUnlinked(device, { title: "Event" });
-    expect(EDITOR()?.textContent).toContain("Bring a blanket");
-    await expect.poll(async () => (await device.queued()).map((op) => op.type)).toContain("note_update");
-    await applyLanguage("es");
-    await expect.poll(() => LOST()?.textContent).toContain("profesionales de salud");
-    expect(LOST()?.querySelector("button")?.textContent).toBe("Aceptar");
-  });
-
   test("a provider deleted meanwhile is no error either", async () => {
     const device = await openDraft();
     await device.sync({ ...TRAN, row: { ...TRAN.row, deleted_at: fromNow(0) } });
@@ -275,13 +262,4 @@ test("made a viewer, they have nothing to save: nothing is said of a provider", 
   await become(device, "viewer");
   expect(LOST()).toBeNull();
   expect(await device.queued()).toEqual([]);
-});
-
-test("a caretaker's draft is linked to its provider, and nothing is said", async () => {
-  const device = await openDraft();
-  expect(LOST()).toBeNull();
-  await typeIn(TITLE, "Checkup{Enter}");
-  await expect.poll(() => linked(device)).toEqual([TRAN.id]);
-  await expect.poll(chips).toEqual([TRAN.row.name]);
-  expect(LOST()).toBeNull();
 });

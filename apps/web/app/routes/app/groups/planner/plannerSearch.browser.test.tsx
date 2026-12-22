@@ -168,7 +168,7 @@ describe("one search and filter bar", () => {
 });
 
 describe("the Planner's text", () => {
-  test("Past's text finds an event older than the loaded page, case and accents ignored, and its author filter works; two people list events by either; a search keeps both; By offers only people with a matching past event, or on; an old one-value link lists as before", async () => {
+  test("Past's text finds an event older than the loaded page, case and accents ignored, and its author filter works; two people list events by either; a search keeps both; By offers only people with a matching past event, or on", async () => {
     const device = await openPlanner({ url: PAST_URL, extra: [ALEX, ALEX_VISIT, JO, JO_AHEAD] });
     expect(listed().some((r) => r.text.includes("Older visit 29"))).toBe(false);
     await type("OLDER VÍSIT 29");
@@ -219,14 +219,6 @@ describe("the Planner's text", () => {
     // The text leaves out who has no match; Alex is on, so he stays.
     await openPastSheet();
     await expect.poll(offeredBy).toEqual(["Alex Rivera", "Sam Okafor"]);
-    await device.screen.unmount();
-
-    // An old link with one author lists as before, and the tabs carry it.
-    const old = await openPlanner({ url: `${PAST_URL}?author=${SAM.id}`, extra: [ALEX, ALEX_VISIT] });
-    await expect.poll(listedIds).toEqual([PODIATRY.id]);
-    await expect.element(filterButton()).toHaveAccessibleName("Filter, 1 on");
-    expect(tab("Upcoming").getAttribute("href")).toBe(`${PLANNER_URL}?author=${SAM.id}`);
-    await old.screen.unmount();
   });
 });
 

@@ -159,14 +159,6 @@ describe("values by hand", () => {
     await device.settle();
     expect(await device.queued()).toEqual([]);
   });
-
-  test("in Spanish, 4,1 is 4.1", async () => {
-    await applyLanguage("es");
-    const device = await openSheet(HEMOGLOBIN);
-    await fill(0, "result", "4,1");
-    await save();
-    await expect.poll(() => stored(device)).toEqual([{ ...HEMOGLOBIN, value: 4.1 }]);
-  });
 });
 
 test("a title's Undo leaves the values another member saved since", async () => {

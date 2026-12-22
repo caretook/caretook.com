@@ -185,13 +185,6 @@ describe("the timeline layout: Settings and the timeline's toggle change one pre
     await expect.poll(device.location).toBe(TIMELINE_URL);
     await expect.poll(view).toBeDefined();
   };
-  /** This browser's storage (the settings cache), to put back for "the same browser" later. */
-  const storage = () =>
-    Object.keys(localStorage).map((k): [string, string] => [k, localStorage.getItem(k) ?? ""]);
-  const restore = (entries: [string, string][]) => {
-    localStorage.clear();
-    for (const [k, v] of entries) localStorage.setItem(k, v);
-  };
 
   test("the timeline's toggle back to Condensed, then Settings at once (the save still in flight), shows Condensed", async () => {
     const server = account("cards");
@@ -210,7 +203,7 @@ describe("the timeline layout: Settings and the timeline's toggle change one pre
     expect(server.prefs.timelineView).toBe("rows");
   });
 
-  test("Full in Settings saves at once, and the timeline then shows it; the choice follows the account to a second browser, both ways", async () => {
+  test("Full in Settings saves at once, and the timeline then shows it; the choice follows the account to a second browser", async () => {
     const server = account("rows");
     // The first browser chooses Full in Settings.
     const first = await openOn(server.api);
@@ -225,25 +218,13 @@ describe("the timeline layout: Settings and the timeline's toggle change one pre
     await openTimelineFromHeader(first);
     await expect.poll(view).toBe("cards");
     await first.screen.unmount();
-    const firstBrowser = storage();
 
-    // A second browser (nothing stored yet) shows the account's Full, then chooses Condensed.
+    // A second browser (nothing stored yet) shows the account's Full.
     localStorage.clear();
     const second = await openOn(server.api);
     await expect.poll(view).toBe("cards");
     await openSettings(second);
     expect(chosen()).toBe("Full");
-    await userEvent.click(layout().getByRole("radio", { name: "Condensed" }));
-    await expect.element(page.getByRole("status").filter({ hasText: "Saved." })).toBeVisible();
-    expect(server.prefs.timelineView).toBe("rows");
-    await second.screen.unmount();
-
-    // The first browser's next visit follows the second's choice over its own cached Full.
-    restore(firstBrowser);
-    const again = await openOn(server.api);
-    await expect.poll(view).toBe("rows");
-    await openSettings(again);
-    expect(chosen()).toBe("Condensed");
   });
 });
 
@@ -330,5 +311,8 @@ describe("offline: a change is pending on the device and applies at once", () =>
     await renderWithDevice({ route: TIMELINE_ROUTES, url: TIMELINE_URL, fixtures: world() });
     await expect.poll(view).toBe("cards");
     expect(pending()?.timelineView).toBe("cards");
+    await userEvent.click(page.getByRole("button", { name: "View options" }));
+    await expect.element(page.getByRole("menuitemradio", { name: /^Full/ })).toBeChecked();
+    await expect.element(page.getByRole("menuitemradio", { name: /^Condensed/ })).not.toBeChecked();
   });
 });

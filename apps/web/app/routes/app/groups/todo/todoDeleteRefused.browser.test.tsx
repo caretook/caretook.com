@@ -111,9 +111,8 @@ const FAILURES = [
 ];
 const [DELETE, SKIP, STOP] = WAYS as [Way, Way, Way];
 const [REFUSED, THROWN] = FAILURES as [(typeof FAILURES)[number], (typeof FAILURES)[number]];
-// Each way once, between them both failures.
+// Both failures; a refused Delete is the test before them, and tried again the test after.
 const CASES = [
-  { way: DELETE, failure: REFUSED },
   { way: SKIP, failure: REFUSED },
   { way: STOP, failure: THROWN },
 ].map(({ way, failure }) => ({ ...way, ...failure, way }));
@@ -148,22 +147,20 @@ afterEach(() => void vi.restoreAllMocks());
 
 describe("a failed delete on the todo page", () => {
   // Whoever deleted it, the page reads the same: one failure stands for every way.
-  test.each(CASES.slice(0, 1))(
-    "$name $how, saying why, then deleted by someone else: the page says so",
-    async ({ way, fail }) => {
-      const device = await open(way);
-      fail(device);
-      await act(way);
-      await stayed(device, way);
-      // A refusal says why.
-      await expect.element(ERROR()).toHaveTextContent(forbidden.ok ? "" : forbidden.error);
+  test("Delete refused, saying why, then deleted by someone else: the page says so", async () => {
+    const way = DELETE;
+    const device = await open(way);
+    REFUSED.fail(device);
+    await act(way);
+    await stayed(device, way);
+    // A refusal says why.
+    await expect.element(ERROR()).toHaveTextContent(forbidden.ok ? "" : forbidden.error);
 
-      await device.sync({ ...way.fixture, row: { ...way.fixture.row, deleted_at: at() } });
-      await expect.element(getByCss("[data-todo-deleted]")).toBeVisible();
-      await device.settle();
-      expect(device.location()).toBe(`${LIST}/${way.fixture.id}`);
-    },
-  );
+    await device.sync({ ...way.fixture, row: { ...way.fixture.row, deleted_at: at() } });
+    await expect.element(getByCss("[data-todo-deleted]")).toBeVisible();
+    await device.settle();
+    expect(device.location()).toBe(`${LIST}/${way.fixture.id}`);
+  });
 
   test.each(CASES)("$name $how, then tried again: the page leaves for the list", async ({ way, fail }) => {
     const device = await open(way);

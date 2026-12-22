@@ -200,8 +200,6 @@ describe("profile bands", () => {
     return look;
   };
 
-  const THEMES = ["light", "dark"] as const;
-
   describe("the profile's bands", () => {
     test("an owner's bands in order, with no cards; each band's Edit (or Add) opens its sheet over the bands and focus returns to it", async () => {
       await openProfile({ fixtures: [PULSE] });
@@ -234,8 +232,8 @@ describe("profile bands", () => {
       }
     });
 
-    test.each(THEMES)("every band action is a bordered button with an icon in %s", async (theme) => {
-      await openProfile({ fixtures: [PULSE], theme });
+    test("every band action is a bordered button with an icon", async () => {
+      await openProfile({ fixtures: [PULSE] });
       await expect
         .poll(() => BAND_ACTIONS.filter((selector) => !document.querySelector(`main ${selector}`)))
         .toEqual([]);
@@ -246,7 +244,7 @@ describe("profile bands", () => {
       }
     });
 
-    test.each(THEMES)("Manage is bordered with an icon on a banded page only, in %s", async (theme) => {
+    test("Manage is bordered with an icon on a banded page only", async () => {
       await renderInRouter(
         <>
           <div data-banded="">
@@ -256,7 +254,6 @@ describe("profile bands", () => {
             <AllergiesRegion groupId="g" state={{ kind: "none" }} canWrite />
           </div>
         </>,
-        { theme },
       );
       await expect.poll(() => document.querySelectorAll("[data-manage-allergies]").length).toBe(2);
       const banded = document.querySelector("[data-banded] [data-manage-allergies]")!;

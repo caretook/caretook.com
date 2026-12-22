@@ -147,7 +147,7 @@ describe("timeline back", () => {
 
 describe("timeline copy link", () => {
   // Copy link (B-737, B-899): a day header has no button;
-  // each entry's ⋯ menu has Copy link (every role, the full and easy views; no
+  // each entry's ⋯ menu has Copy link (every role; the easy view's: timelineEasyLock; no
   // button on the row), copying its page (a symptom, with no page, its day), as
   // absolute URLs; "Link copied" is a polite status, and where the clipboard
   // fails a dialog shows the link to copy by hand.
@@ -256,25 +256,6 @@ describe("timeline copy link", () => {
       await copyFromMenu(note);
       await expect.poll(() => copied.length).toBe(3);
       expect(copied[2]).toBe(copied[0]);
-    });
-
-    test("in the easy view, a writer's ⋯ has Copy link and no row button", async () => {
-      const copied = copying();
-      chooseEasyMode();
-      await openTimeline({ fixtures });
-      const note = () =>
-        [...document.querySelectorAll("[data-easy-list] li")].find((li) =>
-          li.textContent?.includes("Walked to the mailbox"),
-        );
-      await waitUntil(() => !!note(), "the easy view's row");
-      expect(noCopyButton(note())).toBe(true);
-      await userEvent.click(await found(() => actionsOf(note())));
-      await waitUntil(() => menuItems().length > 0, "the menu");
-      expect(menuItems()).toContain("Copy link");
-      expect(menuItems().at(-1)).toBe("Delete");
-      await userEvent.click(page.getByRole("menuitem", { name: "Copy link" }));
-      await expect.poll(() => statusOf(note())).toBeTruthy();
-      expect(copied).toEqual([`${location.origin}/app/groups/${TEST_GROUP.id}/entries/${NOTE.id}`]);
     });
   });
 });
@@ -544,25 +525,9 @@ describe("timeline sideways", () => {
   });
 
   describe("no sideways scroll at phone widths", () => {
-    // A long title there: the next test's card.
-    test.each([["an unbroken title", UNBROKEN]])(
-      "the next visit of a repeating event and a repeating todo, each with %s, in the Today card",
-      async (_, title) => {
-        const device = await openTimeline({
-          fixtures: [...world(6), visits, nextVisit(title), dueTodo(title)],
-          frame: true,
-        });
-        // The card is there with both marks, still read to a screen reader.
-        await found(() => mark("appointment"));
-        await found(() => mark("todos"));
-        await device.settle();
-        expect(await sideways()).toEqual(NONE);
-      },
-    );
-
-    test("Condensed and Full: wrapped rows, long names and unbroken text", async () => {
+    test("Condensed and Full: wrapped rows, long names and unbroken text, and a repeating event's next visit and a repeating todo in the Today card, one title long, one unbroken", async () => {
       const device = await openTimeline({
-        fixtures: [...world(6), ...UNBROKEN_ROWS, visits, nextVisit(LONG), dueTodo(LONG)],
+        fixtures: [...world(6), ...UNBROKEN_ROWS, visits, nextVisit(LONG), dueTodo(UNBROKEN)],
         frame: true,
       });
       await waitUntil(() => rows().length > 0, "the rows");
@@ -571,7 +536,9 @@ describe("timeline sideways", () => {
         await page.viewport(420, 900);
         window.scrollTo(0, 0);
         await setView(to);
+        // The card is there with both marks, still read to a screen reader.
         await found(() => mark("appointment"));
+        await found(() => mark("todos"));
         await device.settle();
         expect(await sideways()).toEqual(NONE);
       }

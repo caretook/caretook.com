@@ -159,15 +159,7 @@ describe("a refused action outside the submitted form", () => {
 describe("a successful add keeps the sheet open (B-657)", () => {
   const added = () => found(() => document.querySelector(`[data-pass-dose="${SECOND}"]`));
 
-  test("Back after it asks and keeps the unsaved edits", async () => {
-    await openSheet();
-    await edit();
-    await add();
-    await added();
-    await backAsksAndKeeps();
-  });
-
-  test("Back still asks when the added dose lands above the edited one", async () => {
+  test("Back after it asks and keeps the unsaved edits, the added dose above the edited one", async () => {
     addsFirst = true;
     await openSheet();
     await edit();
@@ -189,17 +181,6 @@ describe("a successful add keeps the sheet open (B-657)", () => {
     await edit();
     await add();
     await added();
-    await userEvent.click(page.getByRole("button", { name: "Save changes" }));
-    await expect.poll(where).toBe(BEHIND);
-    await expect.poll(() => document.querySelector('[data-sheet="overlay"]')).toBeNull();
-    expect(asked()).toBe(false);
-  });
-});
-
-describe("what succeeded leaves without asking", () => {
-  test("a successful save", async () => {
-    await openSheet();
-    await edit();
     await userEvent.click(page.getByRole("button", { name: "Save changes" }));
     await expect.poll(where).toBe(BEHIND);
     await expect.poll(() => document.querySelector('[data-sheet="overlay"]')).toBeNull();

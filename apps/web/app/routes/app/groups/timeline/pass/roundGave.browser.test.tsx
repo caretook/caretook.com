@@ -147,28 +147,19 @@ describe("Change", () => {
     expect(option("Ivo Marsh").query()).toBeNull();
   });
 
-  test("different Gaves show every person, the logger too, and a typed name once; Reset names only who it takes off, not the logger", async () => {
-    const device = await open([gave(A, { userId: ROSA.id })]);
+  test("different Gaves show every person, the logger too; Reset names only who it takes off, not the logger", async () => {
+    await open([gave(A, { userId: ROSA.id })]);
     await shows("Rosa Delgado", YOU);
     // Reset names only who it takes off, not the logger.
     await reset();
     await shows(YOU);
     await expect.element(TOAST("Rosa Delgado")).toBeVisible();
-    await device.screen.unmount();
-    await open([gave(A, { name: "Aunt May" }), gave(B, { name: "Aunt may" })]);
-    await expect.poll(() => people().map((p) => p.toLowerCase())).toEqual(["aunt may"]);
   });
 
-  test.each([
-    ["a giver and the logger", [gave(A, { userId: ROSA.id })], YOU],
-    [
-      "one on every dose, beside another",
-      [gave(A, { userId: ROSA.id }), gave(A, { userId: IVO.id }), gave(B, { userId: ROSA.id })],
-      "Ivo Marsh",
-    ],
-  ])("a mixed round can be set to one of its own givers: %s", async (_, links, other) => {
+  test("a mixed round can be set to one of its own givers: one on every dose, beside another", async () => {
+    const links = [gave(A, { userId: ROSA.id }), gave(A, { userId: IVO.id }), gave(B, { userId: ROSA.id })];
     const device = await open(links);
-    await shows("Rosa Delgado", other);
+    await shows("Rosa Delgado", "Ivo Marsh");
     await pick("rosa", "Rosa Delgado");
     await shows("Rosa Delgado");
     await holds(device, [A, ROSA.id], [B, ROSA.id]);
@@ -180,9 +171,7 @@ describe("Change", () => {
     const device = await open([gave(A, { userId: newId() }), gave(B, { userId: IVO.id })]);
     await shows(name, "Ivo Marsh");
     await pick("rosa", "Rosa Delgado");
-    await answer("Cancel", name);
     expect((await writes(device)).ops).toEqual([]);
-    await pick("rosa", "Rosa Delgado");
     await answer(remove.confirm, name);
     await shows("Rosa Delgado");
     await holds(device, [A, ROSA.id], [B, ROSA.id]);

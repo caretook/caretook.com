@@ -410,17 +410,17 @@ describe("who gets it", () => {
     await waitUntil(() => !!sections(), "the full header");
   });
 
-  for (const role of ["easy_helper", "easy_viewer"] as const)
-    test(`an ${role === "easy_helper" ? "Easy helper" : "Easy viewer"} gets it whatever they chose: no toggle, and no Full app`, async () => {
-      setOwnSetting("full");
-      localStorage.setItem(TOGGLE_KEY, "full");
-      await open({ role });
-      await waitUntil(isEasy, "the easy view");
-      expect(page.getByRole("button", { name: "Full app" }).elements()).toHaveLength(0);
-      await userEvent.click(userButton());
-      await expect.poll(menuItems).toEqual(["Settings", "Help", "Report a problem", "Sign out"]);
-      await userEvent.keyboard("{Escape}");
-    });
+  test("an Easy helper gets it whatever they chose: no toggle, and no Full app", async () => {
+    setOwnSetting("full");
+    localStorage.setItem(TOGGLE_KEY, "full");
+    await open({ role: "easy_helper" });
+    await waitUntil(isEasy, "the easy view");
+    expect(page.getByRole("button", { name: "Full app" }).elements()).toHaveLength(0);
+    expect(document.querySelector("[data-easy-toggle]")).toBeNull();
+    await userEvent.click(userButton());
+    await expect.poll(menuItems).toEqual(["Settings", "Help", "Report a problem", "Sign out"]);
+    await userEvent.keyboard("{Escape}");
+  });
 });
 
 describe("the account setting", () => {

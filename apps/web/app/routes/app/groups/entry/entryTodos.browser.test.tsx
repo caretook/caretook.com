@@ -164,7 +164,7 @@ describe("an entry's Todos", () => {
     expect(row?.done_at).toBeNull();
   });
 
-  test("the quick add on an event adds a linked todo (queued, todo first); Enter keeps the field for the next; a todo opened here goes Back to this event, named so (B-2471)", async () => {
+  test("the quick add on an event adds a linked todo (queued, todo first); Enter empties the field and keeps focus in it for the next; a todo opened here goes Back to this event, named so (B-2471)", async () => {
     const device = await open(`entries/${VISIT.id}`);
     await waitUntil(() => openTitles().length === 2, "the open todos");
     const field = region().getByRole("textbox", { name: "New todo" });
@@ -183,8 +183,6 @@ describe("an entry's Todos", () => {
       `PUT timeline_entry_todo ${entryTodoId(VISIT.id, made!.id)}`,
     ]);
 
-    await userEvent.keyboard("Ask for a parking pass{Enter}");
-    await expect.poll(openTitles).toContain("Ask for a parking pass");
     expect(device.location()).toBe(url(`entries/${VISIT.id}`));
 
     // A todo opened here goes Back to this event, named so (B-2471).

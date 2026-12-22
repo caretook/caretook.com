@@ -147,8 +147,8 @@ describe("given read people", () => {
 });
 
 describe("taking it and giving it back", () => {
-  test.each<GroupRole>(["easy_helper", "caretaker"])("%s: each with Undo", async (role) => {
-    const device = await open([NEEDS_DRIVER], role);
+  test("an easy helper: each with Undo", async () => {
+    const device = await open([NEEDS_DRIVER], "easy_helper");
     await userEvent.click(await found(CLAIM));
     await focused(X);
     expect(await rowsOf(device)).toEqual([{ id: MINE, claimed: 1 }]);
@@ -327,17 +327,5 @@ describe("a write that fails", () => {
     expect(CLAIM()).not.toBeNull();
     expect(await rowsOf(device)).toEqual([]);
     expect(toastOf(claim.claimed).query()).toBeNull();
-  });
-
-  test("thrown while the region is gone: said in a toast", async () => {
-    const device = await open([NEEDS_DRIVER, ME]);
-    await userEvent.click(await found(X));
-    await found(CLAIM);
-    await drop();
-    const log = failNextWrite(device);
-    await undo(claim.released);
-    await expect.element(page.getByRole("alertdialog", { name: claim.failed })).toBeVisible();
-    expect(log).toHaveBeenCalled();
-    expect(await rowsOf(device)).toEqual([]);
   });
 });

@@ -85,37 +85,44 @@ const MINE = { assignee_id: TEST_USER.id, claimed: 1 };
 const NOBODYS = { assignee_id: null, claimed: 0 };
 
 // Of these the Easy roles reach only the Planner and an event's page (easyModeLock.test.ts).
-const PLACES: [place: string, path: string, roles: GroupRole[]][] = [
-  ["the Todos tab", "todos", ["viewer"]],
-  ["a Planner row", "planner", ["easy_viewer"]],
-  ["an event's Todos", `entries/${VISIT.id}`, ["easy_helper"]],
+const PLACES: [place: string, role: GroupRole, path: string][] = [
+  ["a Planner row", "easy_viewer", "planner"],
+  ["an event's Todos", "easy_helper", `entries/${VISIT.id}`],
   // A medication's page has the same list (`LinkedTodos`).
-  ["a provider's page", `providers/${LARK.id}`, ["caretaker"]],
+  ["a provider's page", "caretaker", `providers/${LARK.id}`],
 ];
 
-describe.each(PLACES)("on %s", (_, path, roles) => {
-  test.each(roles)("%s takes it, gives it back, and Undoes each", async (role) => {
-    const device = await open(path, role);
-    await userEvent.click(await found(CLAIM));
-    const x = await found(X);
-    expect(await holder(device)).toEqual(MINE);
-    await focused(X);
-    // It may be ticked now, and the row didn't open.
-    await found(() => ROW()?.querySelector("[data-todo-tick]"));
-    expect(device.location().split("?")[0]).toBe(url(path));
+/** Takes the row's todo: it's theirs, with the × focused, tickable, and the row didn't open. */
+const take = async (path: string, role: GroupRole) => {
+  const device = await open(path, role);
+  await userEvent.click(await found(CLAIM));
+  const x = await found(X);
+  expect(await holder(device)).toEqual(MINE);
+  await focused(X);
+  await found(() => ROW()?.querySelector("[data-todo-tick]"));
+  expect(device.location().split("?")[0]).toBe(url(path));
+  return { device, x };
+};
 
-    await userEvent.click(x);
-    await found(CLAIM);
-    expect(await holder(device)).toEqual(NOBODYS);
-    await focused(CLAIM);
-    await userEvent.click(undoIn(claim.released));
-    await found(X);
-    expect(await holder(device)).toEqual(MINE);
-    await userEvent.click(undoIn(claim.claimed));
-    await found(CLAIM);
-    expect(await holder(device)).toEqual(NOBODYS);
-    expect(device.location().split("?")[0]).toBe(url(path));
-  });
+test.each(PLACES)("on %s, %s takes it", async (_, role, path) => {
+  await take(path, role);
+});
+
+// The same control on every row: giving it back and each Undo, once.
+test("on the Todos tab, a viewer takes it, gives it back, and Undoes each", async () => {
+  const path = "todos";
+  const { device, x } = await take(path, "viewer");
+  await userEvent.click(x);
+  await found(CLAIM);
+  expect(await holder(device)).toEqual(NOBODYS);
+  await focused(CLAIM);
+  await userEvent.click(undoIn(claim.released));
+  await found(X);
+  expect(await holder(device)).toEqual(MINE);
+  await userEvent.click(undoIn(claim.claimed));
+  await found(CLAIM);
+  expect(await holder(device)).toEqual(NOBODYS);
+  expect(device.location().split("?")[0]).toBe(url(path));
 });
 
 describe("a row Unassigned drops", () => {
@@ -298,44 +305,19 @@ describe("a row", () => {
   });
 
   const JUDYS = { assigneeId: id(1) };
-  const CLAIMS: [string, Parameters<typeof show>[1], string][] = [
-    ["open, its I'll take it", {}, "[data-claim]"],
-    ["taken by me, my chip", { assigneeId: TEST_USER.id, claimed: 1 }, "[data-chip]"],
-  ];
-  const boxIn = (css: string) => {
-    const el = ROW()?.querySelector(css);
+  const boxIn = (css: string, of?: string) => {
+    const el = ROW(of)?.querySelector(css);
     if (!el) throw new Error(`the row lacks ${css}`);
     return el.getBoundingClientRect();
   };
-  /** Judy's row's height and title width, her avatar under the ⋯: what a claim's row is measured against. */
-  const sizes = new Map<string, { height: number; title: number }>();
-  const sizeKey = (tags?: { id: string; name: string }[]) => JSON.stringify(tags ?? null);
-  const sizeOf = (row: HTMLElement) => ({
-    height: row.getBoundingClientRect().height,
-    title: boxIn("[data-todo-title]").width,
-  });
-  /** The same, from a row on its own once per set of tags (the rows are the same on every measure). */
-  const avatarRow = async (tags?: { id: string; name: string }[]) => {
-    const known = sizes.get(sizeKey(tags));
-    if (known) return known;
-    const { screen } = await show("list", { ...JUDYS, tags });
-    const row = await found(() => ROW());
-    await found(() => row.querySelector("[data-todo-assignee]"));
-    const size = sizeOf(row);
-    sizes.set(sizeKey(tags), size);
-    await screen.unmount();
-    return size;
-  };
-
   test("Judy's, her avatar sits at the row's bottom right, under the ⋯", async () => {
     const errands = [{ id: id(20), name: "Errands" }];
     await show("list", { ...JUDYS, tags: errands });
     const row = await found(() => ROW());
     await found(() => row.querySelector("[data-todo-assignee]"));
-    sizes.set(sizeKey(errands), sizeOf(row));
     const e = boxIn("[data-todo-assignee]");
     const m = boxIn("[data-todo-menu]");
-    const text = ["[data-todo-title]", "[data-todo-due]", "[data-tag-chip]"].map(boxIn);
+    const text = ["[data-todo-title]", "[data-todo-due]", "[data-tag-chip]"].map((css) => boxIn(css));
     // Under the ⋯ (clear of it), centred on it, beside the text (right of it),
     // and the row's lowest part.
     expect(e.top).toBeGreaterThanOrEqual(m.bottom - 0.5);
@@ -346,43 +328,50 @@ describe("a row", () => {
     expect(m.right).toBeCloseTo(row.getBoundingClientRect().right + 8, 0);
   });
 
-  describe.each(CLAIMS)("%s sits at the row's bottom right, under the ⋯", (_, who, css) => {
-    test.each<[string, { id: string; name: string }[] | undefined, string, number]>([
-      ["a short due line", undefined, "[data-todo-due]", 8],
+  test("open, its I'll take it, or taken, my chip, sits at the row's bottom right, under the ⋯: level with the last line, the row hardly taller than an avatar's, or on its own line below tags too long to share theirs", async () => {
+    const MY = { assigneeId: TEST_USER.id, claimed: 1 };
+    const short = [{ id: id(20), name: "Errands" }];
+    const long = [
+      { id: id(20), name: "Errands for the week" },
+      { id: id(21), name: "Pharmacy and groceries" },
+    ];
+    // Each set of tags: Judy's row, its height and title width what the two claims' are measured against.
+    const SETS = [
+      { what: "a due line", tags: undefined, lastLine: "[data-todo-due]", taller: 8 },
       // My chip (32px) is 12px taller than a tag's line.
-      ["a short tag under it", [{ id: id(20), name: "Errands" }], "[data-tag-chip]", 12],
-    ])("level with %s, the row hardly taller than an avatar's", async (_, tags, lastLine, taller) => {
-      const avatar = await avatarRow(tags);
-      await show("list", { ...who, tags });
-      const row = await found(() => ROW());
-      await found(() => row.querySelector(css));
-      const e = boxIn(css);
-      const m = boxIn("[data-todo-menu]");
-      const line = boxIn(lastLine);
-      expect(Math.abs(e.bottom - line.bottom)).toBeLessThanOrEqual(1);
-      expect(e.left).toBeGreaterThanOrEqual(line.right);
-      expect(e.top).toBeGreaterThanOrEqual(m.bottom - 0.5);
-      expect(e.right).toBeCloseTo(m.right - 4, 0);
-      expect(m.right).toBeCloseTo(row.getBoundingClientRect().right + 8, 0);
-      expect(row.getBoundingClientRect().height - avatar.height).toBeLessThanOrEqual(taller + 0.5);
-      expect(boxIn("[data-todo-title]").width).toBeCloseTo(avatar.title, 0);
-    });
-
-    test("on its own line below tags too long to share theirs", async () => {
-      const tags = [
-        { id: id(20), name: "Errands for the week" },
-        { id: id(21), name: "Pharmacy and groceries" },
-      ];
-      const avatar = await avatarRow(tags);
-      await show("list", { ...who, tags });
-      const row = await found(() => ROW());
-      await found(() => row.querySelector(css));
-      const e = boxIn(css);
-      for (const chip of row.querySelectorAll("[data-tag-chip]"))
-        expect(chip.getBoundingClientRect().bottom).toBeLessThanOrEqual(e.top + 0.5);
-      expect(e.right).toBeCloseTo(boxIn("[data-todo-menu]").right - 4, 0);
-      expect(boxIn("[data-todo-title]").width).toBeCloseTo(avatar.title, 0);
-    });
+      { what: "a short tag", tags: short, lastLine: "[data-tag-chip]", taller: 12 },
+      { what: "long tags", tags: long, lastLine: null, taller: 0 },
+    ];
+    await showAll(SETS.flatMap(({ tags }) => [JUDYS, {}, MY].map((who) => ({ look: "list", ...who, tags }))));
+    for (const [n, { what, tags, lastLine, taller }] of SETS.entries()) {
+      const avatars = id(30 + 3 * n);
+      await found(() => ROW(avatars)?.querySelector("[data-todo-assignee]"));
+      const avatarHeight = ROW(avatars)!.getBoundingClientRect().height;
+      const avatarTitle = boxIn("[data-todo-title]", avatars).width;
+      for (const [i, css] of ["[data-claim]", "[data-chip]"].entries()) {
+        const of = id(31 + 3 * n + i);
+        const row = await found(() => ROW(of));
+        await found(() => row.querySelector(css));
+        const says = `${css}, ${what}`;
+        const e = boxIn(css, of);
+        const m = boxIn("[data-todo-menu]", of);
+        expect(e.right, says).toBeCloseTo(m.right - 4, 0);
+        expect(boxIn("[data-todo-title]", of).width, says).toBeCloseTo(avatarTitle, 0);
+        if (!lastLine) {
+          const chips = row.querySelectorAll("[data-tag-chip]");
+          expect(chips).toHaveLength(tags?.length ?? 0);
+          for (const chip of chips)
+            expect(chip.getBoundingClientRect().bottom, says).toBeLessThanOrEqual(e.top + 0.5);
+          continue;
+        }
+        const line = boxIn(lastLine, of);
+        expect(Math.abs(e.bottom - line.bottom), says).toBeLessThanOrEqual(1);
+        expect(e.left, says).toBeGreaterThanOrEqual(line.right);
+        expect(e.top, says).toBeGreaterThanOrEqual(m.bottom - 0.5);
+        expect(m.right, says).toBeCloseTo(row.getBoundingClientRect().right + 8, 0);
+        expect(row.getBoundingClientRect().height - avatarHeight, says).toBeLessThanOrEqual(taller + 0.5);
+      }
+    }
   });
 
   test("with Fill it beside it, both share the due line", async () => {

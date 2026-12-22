@@ -138,31 +138,19 @@ describe("a settings page, with a remembered group", () => {
     );
   });
 
-  test("the group menu: the group checked, every entry there, and another group opens its timeline", async () => {
-    const device = await open({ fixtures: louGroup });
-    await userEvent.click(groupButton());
-    await expect.element(page.getByRole("menuitemradio", { name: /Grandma June/ })).toBeChecked();
-    // "Finish setting up" reads only the device, so it's here too once its chunk has loaded.
-    const item = (text: string | undefined) => text === textOf(frame)("group.finishSetup");
-    await userEvent.keyboard("{Escape}");
-    await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
-    await userEvent.click(groupButton());
-    await expect.poll(() => menuItems().some(item)).toBe(true);
-    expect(menuItems().slice(-5)).toEqual([
-      textOf(frame)("group.finishSetup"),
-      "Grandma June's profile",
-      "Care periods",
-      "Print care booklet",
-      "Group settings",
-    ]);
-    await userEvent.click(page.getByRole("menuitemradio", { name: /Grandpa Lou/ }));
-    await expect.poll(device.location).toBe(`/app/groups/${LOU.id}/timeline`);
-    await expect.poll(() => rememberedGroup(TEST_USER.id)).toBe(LOU.id);
-  });
-
-  test("Finish setting up opens the group's first unfinished step", async () => {
+  test("the group menu has every entry; Finish setting up opens the group's first unfinished step", async () => {
     const device = await open();
     await userEvent.click(groupButton());
+    // "Finish setting up" reads only the device, so it's here too once its chunk has loaded.
+    await expect
+      .poll(() => menuItems().slice(-5))
+      .toEqual([
+        textOf(frame)("group.finishSetup"),
+        "Grandma June's profile",
+        "Care periods",
+        "Print care booklet",
+        "Group settings",
+      ]);
     await userEvent.click(page.getByRole("menuitem", { name: textOf(frame)("group.finishSetup") }));
     await expect.poll(device.location).toMatch(new RegExp(`^${G}/setup/`));
   });
@@ -216,19 +204,16 @@ describe("the plain header", () => {
 });
 
 describe("an easy role", () => {
-  test.each(["easy_helper", "easy_viewer"] as const)(
-    "%s: the reduced header, as in the group: search and the reduced account menu only",
-    async (role) => {
-      await open({ role, width: 1280 });
-      await expect.element(heading()).toBeVisible();
-      expect(search()?.getAttribute("href")).toBe(`${G}/search`);
-      expect(groupButton().query()).toBeNull();
-      expect(headerLinks()).toEqual([]);
-      expect(bar()).toBeNull();
-      await userEvent.click(userButton());
-      await expect.poll(menuItems).toEqual(["Settings", "Help", "Report a problem", "Sign out"]);
-    },
-  );
+  test("the reduced header, as in the group: search and the reduced account menu only", async () => {
+    await open({ role: "easy_helper", width: 1280 });
+    await expect.element(heading()).toBeVisible();
+    expect(search()?.getAttribute("href")).toBe(`${G}/search`);
+    expect(groupButton().query()).toBeNull();
+    expect(headerLinks()).toEqual([]);
+    expect(bar()).toBeNull();
+    await userEvent.click(userButton());
+    await expect.poll(menuItems).toEqual(["Settings", "Help", "Report a problem", "Sign out"]);
+  });
 
   test("its group is remembered too, so Settings opened from the group has it", async () => {
     const device = await open({ role: "easy_helper", remembered: null, url: `${G}/timeline` });

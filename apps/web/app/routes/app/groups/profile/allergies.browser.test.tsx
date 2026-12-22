@@ -98,7 +98,7 @@ const open = (role: GroupRole, options: Parameters<typeof openProfile>[0] = {}) 
   openProfile({ role, connected: false, ...options });
 
 describe("the section", () => {
-  test.each(["owner", "caretaker", "viewer"] as const)(
+  test.each(["owner", "viewer"] as const)(
     "as %s: after Basics, before Conditions; most severe first, a severe one marked; a deleted one is gone",
     async (role) => {
       await open(role, { fixtures: [LATEX, PENICILLIN, GONE] });
@@ -163,7 +163,7 @@ describe("the section", () => {
 });
 
 describe("an allergy's sheet", () => {
-  test("offline: Add (clearing No known allergies); a row opens its sheet, and a change saves with Undo; Remove at once (soft, scrubbed, no dialog); Cancel saves nothing", async () => {
+  test("offline: Add (clearing No known allergies), with free text no suggestion has; a row opens its sheet, and a change saves with Undo; Remove at once (soft, scrubbed, no dialog); Cancel saves nothing", async () => {
     const device = await open("owner");
     await waitUntil(() => section().state === "notRecorded", "the section");
     await userEvent.click(await found(() => SECTION()?.querySelector("[data-record-no-known]")));
@@ -172,40 +172,38 @@ describe("an allergy's sheet", () => {
     await userEvent.click(await found(() => SECTION()?.querySelector("a[data-add-allergy]")));
     await waitUntil(() => !!ADD(), "the sheet");
     expect(device.location()).toBe(appUrls.newAllergy(TEST_GROUP.id));
-    await save(ADD, { substance: "Penicillin", reaction: "hives", severity: "severe" });
+    await save(ADD, { substance: "Zqx paint thinner", reaction: "burning eyes", severity: "severe" });
     await expect.poll(device.location).toBe(PROFILE_URL);
-    await expect.poll(() => section().rows).toEqual(["Penicillin (hives, severe)"]);
+    await expect.poll(() => section().rows).toEqual(["Zqx paint thinner (burning eyes, severe)"]);
     expect((await device.query<{ at: string | null }>(NO_KNOWN_SQL, [TEST_RECIPIENT.id]))[0]?.at).toBeNull();
 
-    await userEvent.click(await found(() => SECTION()?.querySelector("a[data-add-allergy]")));
-    await save(ADD, { substance: "Sulfa" });
-    await expect.poll(() => section().rows).toEqual(["Penicillin (hives, severe)", "Sulfa"]);
-
-    await openRow("Sulfa");
+    await openRow("Zqx paint thinner");
     await save(EDIT, { reaction: "rash" });
-    await expect.poll(() => section().rows).toEqual(["Penicillin (hives, severe)", "Sulfa (rash)"]);
-    await userEvent.click(undoIn("Saved: Sulfa"));
-    await expect.poll(() => section().rows).toEqual(["Penicillin (hives, severe)", "Sulfa"]);
+    await expect.poll(() => section().rows).toEqual(["Zqx paint thinner (rash, severe)"]);
+    await userEvent.click(undoIn("Saved: Zqx paint thinner"));
+    await expect.poll(() => section().rows).toEqual(["Zqx paint thinner (burning eyes, severe)"]);
 
-    await openRow("Sulfa");
+    await openRow("Zqx paint thinner");
     await userEvent.fill(await found(() => EDIT()?.querySelector("[name=reaction]")), "a typo");
     await userEvent.keyboard("{Tab}");
     await userEvent.click(page.getByRole("button", { name: "Cancel" }));
     await expect.poll(() => !SHEET() && device.location()).toBe(PROFILE_URL);
-    expect(await device.query(ALLERGY_SQL, ["Sulfa"])).toMatchObject([{ reaction: null }]);
+    expect(await device.query(ALLERGY_SQL, ["Zqx paint thinner"])).toMatchObject([
+      { reaction: "burning eyes" },
+    ]);
 
-    const [sulfa] = await device.query<{ id: string }>(
+    const [added] = await device.query<{ id: string }>(
       "SELECT id FROM recipient_allergy WHERE substance = ?",
-      ["Sulfa"],
+      ["Zqx paint thinner"],
     );
-    await openRow("Sulfa");
+    await openRow("Zqx paint thinner");
     await remove();
     await expect.poll(() => !SHEET() && device.location()).toBe(PROFILE_URL);
-    await expect.poll(() => section().rows).toEqual(["Penicillin (hives, severe)"]);
+    await expect.poll(() => section().state).toBe("notRecorded");
     expect(document.querySelector("dialog[open]")).toBeNull();
-    await expect.element(undoIn("Deleted: Sulfa")).toBeVisible();
+    await expect.element(undoIn("Deleted: Zqx paint thinner")).toBeVisible();
     // Scrubbed here as the server scrubs it.
-    const [removed] = await device.query<{ deleted_at: string | null }>(ALLERGY_BY_ID_SQL, [sulfa?.id]);
+    const [removed] = await device.query<{ deleted_at: string | null }>(ALLERGY_BY_ID_SQL, [added?.id]);
     expect(removed).toMatchObject({ substance: "", reaction: null, severity: "unknown" });
     expect(removed?.deleted_at).toBeTruthy();
   });
@@ -267,7 +265,7 @@ describe("suggestions", () => {
     [...document.querySelectorAll('[role="listbox"] [role="option"]')].map((o) => o.textContent?.trim());
   const PECANS = allergy({ substance: "Pecans", reaction: "Swelling of the lips", severity: "moderate" });
 
-  test("the add form marks only what they're allergic to, no label says optional; nothing suggested on focus; a letter lists the filtered names, the group's own first; a pick fills the field; free text with no suggestion still saves", async () => {
+  test("the add form marks only what they're allergic to, no label says optional; nothing suggested on focus; a letter lists the filtered names, the group's own first; a pick fills the field", async () => {
     const device = await open("caretaker", { fixtures: [PECANS], url: appUrls.newAllergy(TEST_GROUP.id) });
     const group = [{ substance: "Pecans", reaction: "Swelling of the lips" }];
 
@@ -300,24 +298,20 @@ describe("suggestions", () => {
     const reactions = reactionSuggestions("s", group);
     expect(reactions[0]).toBe("Swelling of the lips");
     await expect.poll(listed).toEqual(reactions);
-    await userEvent.keyboard("{Backspace}");
-    await expect.poll(() => document.querySelector('[role="listbox"]')).toBeNull();
-    await userEvent.keyboard("hiv");
-    await userEvent.click(page.getByRole("option", { name: "Hives" }));
-    await expect.poll(() => input("reaction")?.value).toBe("Hives");
+    await userEvent.click(page.getByRole("option", { name: "Swelling of the lips" }));
+    await expect.poll(() => input("reaction")?.value).toBe("Swelling of the lips");
 
     // A double click still adds one.
     await submit(ADD, userEvent.dblClick);
     await expect
       .poll(() => device.query(ALLERGY_SQL, ["Penicillin"]))
-      .toEqual([{ substance: "Penicillin", reaction: "Hives", severity: "unknown", deleted_at: null }]);
-
-    await userEvent.click(await found(() => SECTION()?.querySelector("a[data-add-allergy]")));
-    await save(ADD, { substance: "Zqx paint thinner", reaction: "Burning eyes" });
-    await expect
-      .poll(() => device.query(ALLERGY_SQL, ["Zqx paint thinner"]))
       .toEqual([
-        { substance: "Zqx paint thinner", reaction: "Burning eyes", severity: "unknown", deleted_at: null },
+        {
+          substance: "Penicillin",
+          reaction: "Swelling of the lips",
+          severity: "unknown",
+          deleted_at: null,
+        },
       ]);
   });
 });

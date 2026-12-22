@@ -5,13 +5,12 @@ import { clearRecentActions, recentActions } from "~/lib/app-shell/recentActions
 import { reactivateCondition } from "~/lib/profiles/conditions.sync";
 import * as tagSettings from "~/routes/app/groups/settings/tags/route";
 import { renderWithDevice } from "../../../../../../../test/device";
-import { appUrls } from "~/lib/app-shell/appUrls";
-import { allergy, condition, TEST_GROUP, tag } from "../../../../../../../test/fixtures";
+import { condition, TEST_GROUP, tag } from "../../../../../../../test/fixtures";
 import { found, waitUntil } from "../../../../../../../test/found";
 import { openProfile, PROFILE_URL } from "../../profileWorld";
 
-// The shared edit Undo (`recordEdit`) on the profile's allergy and condition
-// sheets and on a tag's rename and color: each save shows "Saved: <name>"
+// The shared edit Undo (`recordEdit`) on the profile's condition sheet (an
+// allergy's is allergies.browser.test.tsx's) and on a tag's rename and color: each save shows "Saved: <name>"
 // with Undo, which writes the old values back through the same save. A
 // condition's Undo writes its own change entry, as any edit does; a tag's
 // rename back to a name another tag took since fails with the store's error.
@@ -27,36 +26,6 @@ const labels = () => recentActions(TEST_GROUP.id).map((a) => a.label);
 const SHEET = () => document.querySelector<HTMLElement>("[role=dialog]");
 
 afterEach(() => clearRecentActions());
-
-describe("an allergy's edit", () => {
-  const PENICILLIN = allergy({ substance: "Penicillin", reaction: "hives", severity: "severe" });
-  const EDIT = () => SHEET()?.querySelector<HTMLFormElement>('[data-allergy-form="edit"]') ?? null;
-  const stored = async (device: { query: <T>(sql: string, params?: unknown[]) => Promise<T[]> }) =>
-    (
-      await device.query<{ reaction: string | null; severity: string }>(
-        "SELECT reaction, severity FROM recipient_allergy WHERE id = ?",
-        [PENICILLIN.id],
-      )
-    )[0];
-
-  test("Saved: <substance> with Undo, which puts the old reaction back", async () => {
-    const device = await openProfile({
-      url: appUrls.allergy(TEST_GROUP.id, PENICILLIN.id),
-      fixtures: [PENICILLIN],
-    });
-    await userEvent.fill(await found(() => EDIT()?.querySelector("[name=reaction]")), "a rash");
-    await userEvent.keyboard("{Tab}");
-    await userEvent.click(await found(() => EDIT()?.querySelector('button[type="submit"]')));
-    await waitUntil(() => !EDIT(), "the sheet to close");
-
-    await expect.element(undo(savedAs("Penicillin"))).toBeVisible();
-    expect(await stored(device)).toEqual({ reaction: "a rash", severity: "severe" });
-    expect(labels()).toEqual([savedAs("Penicillin")]);
-    await userEvent.click(undo(savedAs("Penicillin")));
-    await expect.poll(() => stored(device)).toEqual({ reaction: "hives", severity: "severe" });
-    expect(labels()).toEqual([]);
-  });
-});
 
 describe("a condition's edit", () => {
   const ASTHMA = condition({ name: "Asthma", sinceYear: 2010 });
