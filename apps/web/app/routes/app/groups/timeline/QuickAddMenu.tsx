@@ -40,10 +40,15 @@ export function QuickAddMenu({ groupId, dayKey, label }: { groupId: string; dayK
   const toSheet = (to: string) => void navigate(to, { state: SHEET_LINK_STATE, preventScrollReset: true });
   const sheet = (kind: SheetKind, type?: VitalType) =>
     toSheet(appUrls.newSheet(groupId, kind, { type, search, at: startAt() }));
+  /** A kind's icon in its color chip, as its rows show it. */
+  const look = (k: TimelineEntryKind) => {
+    const { Icon, accent, look } = KIND_META[k];
+    return { icon: Icon, chip: { accent, look } };
+  };
   const kind = (k: TimelineEntryKind, onAction: () => void) => ({
     id: k,
     label: labelWords({ entryKind }, k, words),
-    icon: KIND_META[k].Icon,
+    ...look(k),
     onAction,
   });
   const items: MenuEntry[] = [
@@ -57,7 +62,7 @@ export function QuickAddMenu({ groupId, dayKey, label }: { groupId: string; dayK
       type: "group",
       id: "vitals",
       label: labelWords({ entryKind }, "vital", words),
-      icon: KIND_META.vital.Icon,
+      ...look("vital"),
       items: VITAL_TYPES.map((type) => ({
         id: `vital-${type}`,
         label: labelWords({ vital }, type, words),

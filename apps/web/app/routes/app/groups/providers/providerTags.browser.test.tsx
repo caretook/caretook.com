@@ -214,5 +214,10 @@ describe("the directory's Tag filter", () => {
     await open(PROVIDERS_URL, "owner", directory());
     await openFilterSheet();
     expect(sheetSections().map(([title]) => title)).toEqual(["Type"]);
+    // Each type leads with its own mark, as its rows do.
+    const types = [...document.querySelectorAll<HTMLElement>("[data-filter-option]")];
+    expect(types.length).toBeGreaterThan(0);
+    for (const type of types)
+      expect(type.querySelector(`[data-provider-type="${type.dataset.filterOption}"]`)).not.toBeNull();
   });
 });

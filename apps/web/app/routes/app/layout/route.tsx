@@ -30,7 +30,6 @@ import { termsGate } from "./termsGate";
 import { useEasyFrame } from "./useEasyFrame";
 import { useFrameGroup } from "./useFrameGroup";
 import { useUpdateNotice } from "./useUpdateNotice";
-import { useScrolledDown } from "./useScrolledDown";
 
 // The kit's `PrefetchLink`s (the tabs, the add menus) load their pages' code with it.
 setPrefetcher(prefetchPage);
@@ -104,11 +103,9 @@ export async function clientLoader({ context }: Route.ClientLoaderArgs) {
  * - `resumeBrowserReminders` (lazy): saves this browser's reminders again when the sign-in is a new one.
  *
  * The header stays at the top of the screen (fixed, over an in-flow spacer of
- * its full height, so it never moves the page): 64px at the top of the page,
- * 48px once the page has scrolled a few pixels (`useScrolledDown`), its height
- * eased by app.css's `--app-header-h`, which sticky headings below it use as
- * their `top`. Its controls keep their size, each with a 44px hit area
- * (`hitArea`) that fits the compact height, so they stay as easy to tap.
+ * its height), 48px at every scroll position: app.css's `--app-header-h`,
+ * which sticky headings below it use as their `top`. Each of its controls has
+ * a 44px hit area (`hitArea`) that fits that height.
  *
  * The account's settings pages (`/app/settings` and under it) keep the header
  * and tab bar of the group last opened on this device, while it's still theirs
@@ -157,7 +154,6 @@ export default function AppLayout({ loaderData }: Route.ComponentProps) {
   const quickEntry = !!useRouteLoaderData<GroupContext>("group")?.canLog && !!groupFrame;
   // Its shortcut (`/`, Cmd/Ctrl+K) works where the button shows.
   useOfferQuickEntry(quickEntry);
-  const compact = useScrolledDown();
   return (
     <>
       <FrameHeader
@@ -167,7 +163,6 @@ export default function AppLayout({ loaderData }: Route.ComponentProps) {
         rows={rows}
         easy={easy}
         pathname={pathname}
-        compact={compact}
       />
       <FrameAnnouncement user={user} pathname={pathname} />
       <OfflineBanner />

@@ -1,4 +1,4 @@
-import { ArrowUpDown, EllipsisVertical, Pencil, Trash2 } from "lucide-react";
+import { ArrowUpDown, EllipsisVertical, Pencil, Pill, Plus, Trash2, Utensils } from "lucide-react";
 import { useState } from "react";
 import { CIRCLE, Menu, SEPARATOR } from "../../index";
 import { Example } from "../Example";
@@ -22,6 +22,32 @@ export function MenuSection() {
           ]}
         >
           <EllipsisVertical className="size-4" aria-hidden="true" />
+        </Menu>
+      </Example>
+      <Example label="Kinds of record, each its colour chip">
+        <Menu
+          label="Add"
+          variant="outlined"
+          size="sm"
+          shape="square"
+          items={[
+            {
+              id: "dose",
+              label: "Dose",
+              icon: Pill,
+              chip: { accent: "teal", look: "solid" },
+              onAction: () => undefined,
+            },
+            {
+              id: "meal",
+              label: "Meal",
+              icon: Utensils,
+              chip: { accent: "lime", look: "solid" },
+              onAction: () => undefined,
+            },
+          ]}
+        >
+          <Plus className="size-4" aria-hidden="true" />
         </Menu>
       </Example>
       <Example label="A section with single selection">
