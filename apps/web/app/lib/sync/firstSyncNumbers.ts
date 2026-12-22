@@ -15,7 +15,9 @@ export const showsFirstSyncNumbers = (target: string | undefined, appEnv: string
 
 /** The one read out to the local database at a time. Times are the wall clock's (`Date.now()`). */
 export type DatabaseAnswer =
-  { state: "closed" | "failed" } | { state: "asked"; at: number } | { state: "answered"; tookMs: number };
+  | { state: "closed" | "unasked" | "failed" }
+  | { state: "asked"; at: number }
+  | { state: "answered"; tookMs: number };
 
 export type FirstSyncFacts = {
   /** How long the page has been open. */
@@ -35,6 +37,8 @@ const databaseWords = (now: number, database: DatabaseAnswer) => {
   switch (database.state) {
     case "closed":
       return "not open";
+    case "unasked":
+      return "not asked yet";
     case "failed":
       return "failed";
     case "asked":

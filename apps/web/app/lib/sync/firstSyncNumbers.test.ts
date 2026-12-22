@@ -39,6 +39,7 @@ describe("firstSyncLine", () => {
   it("says the database doesn't answer, and for how long", () => {
     expect(line({ database: { state: "asked", at: NOW - 7_000 } })).toMatch(/database no answer for 7 s$/);
     expect(line({ database: { state: "failed" } })).toMatch(/database failed$/);
+    expect(line({ database: { state: "unasked" } })).toMatch(/database not asked yet$/);
   });
 });
 

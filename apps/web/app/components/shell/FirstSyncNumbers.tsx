@@ -31,8 +31,7 @@ const watchNumbers = (show: (line: string) => void) => {
     const openMs = Date.now() - performance.timeOrigin;
     if (openMs < NUMBERS_AFTER_MS) return;
     const powersync = syncUserId() === null ? null : getSync().powersync;
-    // One read at a time: one that never answers is what the line is there to show.
-    if (powersync && database.state !== "asked") void askDatabase();
+    if (powersync && database.state === "closed") database = { state: "unasked" };
     const status = powersync?.currentStatus;
     const progress = status?.downloadProgress;
     show(
@@ -47,6 +46,8 @@ const watchNumbers = (show: (line: string) => void) => {
         database,
       }),
     );
+    // For the next second's line. One read at a time: one that never answers is what the line is there to show.
+    if (powersync && database.state !== "asked") void askDatabase();
   };
   refresh();
   const timer = setInterval(refresh, REFRESH_MS);
