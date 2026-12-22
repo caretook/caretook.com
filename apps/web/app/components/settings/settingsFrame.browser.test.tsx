@@ -19,7 +19,9 @@ import * as groupLayout from "~/routes/app/groups/settings/layout/route";
 import * as groupMembers from "~/routes/app/groups/settings/members/route";
 import { groupSettingsPages } from "~/routes/app/groups/settings/layout/settingsPages";
 import { ACCOUNT_SETTINGS, accountSettings } from "~/routes/app/settings/layout/settingsPages";
-import { renderWithDevice } from "../../../test/device";
+import { List, ListRow } from "~/components/ui";
+import { SettingsList } from "./SettingsList";
+import { renderInRouter, renderWithDevice } from "../../../test/device";
 import { found } from "../../../test/found";
 import { fx, TEST_GROUP } from "../../../test/fixtures";
 
@@ -253,4 +255,25 @@ describe("Help, the row that leaves the app", () => {
     await found(() => rows()[0]);
     expect(nav().querySelector("[data-settings-outside]")).toBeNull();
   });
+});
+
+test("a settings list stands on the page in its own box, no card around it, in a region named by its title", async () => {
+  await renderInRouter(
+    <SettingsList
+      id="fictional"
+      title="Fictional helpers"
+      help="People who help."
+      actions={<button>Explain</button>}
+    >
+      <List label="Helpers, A to Z">
+        <ListRow>Rosa</ListRow>
+      </List>
+    </SettingsList>,
+  );
+  const region = page.getByRole("region", { name: "Fictional helpers" });
+  await expect.element(region.getByRole("button", { name: "Explain" })).toBeVisible();
+  const list = region.getByRole("list", { name: "Helpers, A to Z" });
+  await expect.element(list).toBeVisible();
+  expect(list.element().closest(".card")).toBeNull();
+  expect(region.element().getAttribute("data-section")).toBe("fictional");
 });

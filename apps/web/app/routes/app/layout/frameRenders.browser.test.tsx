@@ -58,7 +58,7 @@ function Frame() {
       <Waiting />
       <SyncIndicator />
       <OfflineBanner />
-      <UserMenu user={user} easy={null} severalGroups={false} />
+      <UserMenu user={user} groupId={TEST_GROUP.id} easy={null} severalGroups={false} />
       <Link to={appUrls.search(TEST_GROUP.id)}>Fictional next page</Link>
     </>
   );

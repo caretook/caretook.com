@@ -1,7 +1,6 @@
 import type { DeviceRoute } from "../../../../../test/device";
 import type { GroupRole } from "../../../../../test/fixtures";
 
-import { GROUP_ROLE_NAMES } from "@caretook/data/permissions";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { setup } from "@caretook/data/i18n";
@@ -16,8 +15,8 @@ import { forgetShownNudges } from "../layout/useSetupNudges";
 import { EARLIER_OWNER, invitedHere } from "../timeline/timelineWorld";
 import * as welcome from "./route";
 
-// An invited member's pages on the test device (offline): the welcome as each
-// role shows its text and stores `opened` pending; on a phone the install steps
+// An invited member's pages on the test device (offline): the welcome as a regular
+// and an easy role show its text and stores `opened` pending; on a phone the install steps
 // are on the page, and Next reaches the Timeline; whoever sets the group up is
 // sent to the Timeline; and no nudge shows over it. The Timeline is a stand-in.
 
@@ -117,7 +116,8 @@ describe("the install page", () => {
     Reflect.deleteProperty(navigator, "userAgent");
   });
 
-  test.each(GROUP_ROLE_NAMES)(
+  // A regular role and an easy one: each role's own text is gettingStarted.test.ts's.
+  test.each(["caretaker", "easy_helper"] as const)(
     "on an iPhone, %s: whose group it is, their text, `opened` pending; the install steps on the page; Next reaches the Timeline",
     async (role) => {
       phone(IPHONE);
@@ -127,7 +127,7 @@ describe("the install page", () => {
         timelineWelcome({ role, setsUp: false }),
       );
       expect(document.querySelector("[data-welcome-text]")?.classList.contains("text-lg")).toBe(
-        role === "easy_helper" || role === "easy_viewer",
+        role === "easy_helper",
       );
       await expect.poll(() => pending()?.groupSetup).toEqual({ [TEST_GROUP.id]: { opened: true } });
       await expect

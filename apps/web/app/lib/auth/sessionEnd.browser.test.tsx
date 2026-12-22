@@ -200,17 +200,18 @@ describe("an unsent settings change when the server ended the session with nothi
     expect(await endSession()).toBe("wipe");
   };
 
-  for (const key of keysOf(TEST_USER.id))
-    test(`${key.split(":")[1]} alone is kept, with its mark; everything else goes`, async () => {
-      await openFor(TEST_USER.id);
-      leaveUserKeys();
-      localStorage.removeItem(`caretook:settings-pending:${TEST_USER.id}`);
-      localStorage.setItem(key, "fictional");
-      expect(await endSession()).toBe("wipe");
-      expect(caretookKeys()).toEqual([key, MARK].sort());
-      expect(localStorage.getItem(key)).toBe("fictional");
-      expect(Math.abs(Date.now() - Number(localStorage.getItem(MARK)))).toBeLessThan(60_000);
-    });
+  // Any one of them: a single pattern finds all four, which the next test keeps together.
+  test("one kind alone (an avatar) is kept, with its mark; everything else goes", async () => {
+    const key = `caretook:avatar-pending:${TEST_USER.id}`;
+    await openFor(TEST_USER.id);
+    leaveUserKeys();
+    localStorage.removeItem(`caretook:settings-pending:${TEST_USER.id}`);
+    localStorage.setItem(key, "fictional");
+    expect(await endSession()).toBe("wipe");
+    expect(caretookKeys()).toEqual([key, MARK].sort());
+    expect(localStorage.getItem(key)).toBe("fictional");
+    expect(Math.abs(Date.now() - Number(localStorage.getItem(MARK)))).toBeLessThan(60_000);
+  });
 
   test("only the ended user's own changes are kept, matched by the whole id; an explicit sign-out, or an account deletion's, deletes them and the mark", async () => {
     leaveChanges(`${TEST_USER.id}0`);

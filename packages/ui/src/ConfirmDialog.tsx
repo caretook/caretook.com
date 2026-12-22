@@ -36,6 +36,7 @@ export function ConfirmDialog({
   children,
   onConfirm,
   onClose,
+  className = "",
 }: {
   open: boolean;
   title: string;
@@ -49,6 +50,8 @@ export function ConfirmDialog({
   children?: ReactNode;
   onConfirm: () => void;
   onClose: () => void;
+  /** Classes for the dialog's box. */
+  className?: string;
 }) {
   const words = useKitText();
   const ref = useRef<HTMLDialogElement>(null);
@@ -71,7 +74,7 @@ export function ConfirmDialog({
       aria-labelledby={titleId}
       aria-describedby={message ? messageId : undefined}
     >
-      <div className="modal-box">
+      <div className={`modal-box ${className}`.trim()}>
         <h2 id={titleId} className="text-lg font-semibold">
           {title}
         </h2>

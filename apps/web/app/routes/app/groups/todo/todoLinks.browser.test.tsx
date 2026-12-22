@@ -104,12 +104,12 @@ describe("the todo page's links", () => {
     expect(document.querySelector("[data-link-to-box]")).toBeNull();
   });
 
-  test("a deleted provider and medication read Removed item, greyed; a cancelled appointment is struck through", async () => {
+  test("a deleted provider and medication (with their name still there, or scrubbed) read Removed item, greyed; a cancelled appointment is struck through", async () => {
     const gone = { deletedAt: when(-HOUR) };
     await open(LINKED.id, [
       lark(gone),
       visit({ cancelledAt: when(-HOUR) }),
-      metformin(gone),
+      metformin({ ...gone, name: "", strength: null }),
       LINKED,
       LINKED_ROW,
     ]);
@@ -228,17 +228,6 @@ describe("the todo page's linked entries", () => {
     expect(timeIn("event")).toContain("All day");
   });
 
-  test("a scrubbed provider and medication (no name left) still read Removed item", async () => {
-    const scrubbed = { deletedAt: when(-HOUR), name: "" };
-    await open(LINKED.id, [
-      lark({ ...scrubbed, address: null }),
-      metformin({ ...scrubbed, strength: null }),
-      LINKED,
-    ]);
-    await expect.poll(() => nameIn("provider")).toBe("Removed item");
-    expect(nameIn("medication")).toBe("Removed item");
-  });
-
   test("a writer removes a link: the entry and the todo stay, the link row goes; a deleted entry drops out", async () => {
     const device = await open(REFILL.id, TWO_LINKED);
     await expect.poll(linkNames).toHaveLength(2);
@@ -273,7 +262,11 @@ describe("the todo page's linked entries", () => {
 // fills its slot (a second provider replaces the first); Remove unlinks each.
 
 const FINCH = fx.provider({ id: "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f9a02", name: "Dr. Ana Finch" });
-const PLAIN = todo({ id: "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f9d05", title: "Sort the paperwork" });
+const PLAIN = todo({
+  id: "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f9d05",
+  title: "Sort the paperwork",
+  providerId: LARK.id,
+});
 const BOX = () => page.getByRole("combobox", { name: "Link to" });
 
 /** Type into the box and pick the option starting with `name`. */
@@ -293,13 +286,9 @@ const slots = async (device: Awaited<ReturnType<typeof open>>) =>
   )[0];
 
 describe("linking from the todo page", () => {
-  test("a writer links a provider, a medication and a note; a second provider replaces the first; Remove unlinks each", async () => {
+  test("a writer links a medication, a note and a provider, which replaces the one it had; Remove unlinks each", async () => {
     const device = await open(PLAIN.id, [PLAIN, LARK, FINCH, METFORMIN, OTHER_NOTE], "owner", true);
     await expect.element(BOX()).toBeInTheDocument();
-    // No link rows yet (the box's type chips are a list too).
-    expect(document.querySelector("[data-todo-link]")).toBeNull();
-
-    await pick(device, "lark", /^Dr\. Mira Lark/);
     await expect.poll(() => nameIn("provider")).toBe("Dr. Mira Lark");
     await pick(device, "metformin", /^Metformin/);
     await expect.poll(() => nameIn("medication")).toBe("Metformin 500 mg");

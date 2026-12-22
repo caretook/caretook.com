@@ -60,11 +60,12 @@ const button = (text: string) =>
     (b) => b.textContent?.trim() === text || b.getAttribute("aria-label") === text,
   )!;
 
-const open = (role: "owner" | "caretaker" | "viewer", url: string) =>
+const open = (role: "caretaker" | "viewer", url: string) =>
   openProfile({ role, connected: false, url, fixtures: WORLD });
 
 describe("a condition's sheet", () => {
-  const shown = async () => {
+  test("as viewer: shows who diagnosed it and who manages it, each opening their page; a provider deleted (then scrubbed) on another device turns grey, no link, while the sheet is open", async () => {
+    const device = await open("viewer", conditionUrl(AFIB.id));
     await expect
       .poll(() => viewLine("managedBy"))
       .toEqual([
@@ -74,25 +75,13 @@ describe("a condition's sheet", () => {
     expect(viewLine("diagnosedBy")).toEqual([
       ["Dr. Mei Lee", `/app/groups/${TEST_GROUP.id}/providers/${LEE.id}`],
     ]);
-  };
-
-  test("as caretaker: shows who diagnosed it and who manages it, each opening their page", async () => {
-    await open("caretaker", conditionUrl(AFIB.id));
-    await shown();
-  });
-
-  test('a deleted provider is greyed "Removed provider" and not a link', async () => {
-    await open("caretaker", conditionUrl(GOUT.id));
-    await expect.poll(() => viewLine("diagnosedBy")).toEqual([["Removed provider", null]]);
-    expect(viewLine("managedBy")).toEqual([["Removed provider", null]]);
-  });
-
-  test("as viewer: shows who diagnosed it and who manages it, each opening their page; a provider deleted (and scrubbed) on another device turns grey while the sheet is open", async () => {
-    const device = await open("viewer", conditionUrl(AFIB.id));
-    await shown();
-    await device.sync(fx.provider({ id: LEE.id, name: "", specialty: null, deletedAt: at() }));
-    await device.settle();
-    expect(viewLine("diagnosedBy")).toEqual([["Removed provider", null]]);
+    for (const name of ["Dr. Mei Lee", ""]) {
+      await device.sync(fx.provider({ id: LEE.id, name, specialty: null, deletedAt: at() }));
+      await device.settle();
+      expect(viewLine("diagnosedBy"), `named "${name}"`).toEqual([["Removed provider", null]]);
+      expect(viewLine("managedBy"), `named "${name}"`).toContainEqual(["Removed provider", null]);
+      expect(viewLine("managedBy")).toHaveLength(2);
+    }
   });
 });
 

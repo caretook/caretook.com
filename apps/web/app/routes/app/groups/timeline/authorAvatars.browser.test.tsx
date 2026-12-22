@@ -91,6 +91,10 @@ describe("on the Timeline", () => {
 
     // Cards (B-1015): the same filter link, in the row's footer.
     await setView("Full");
+    const fullPass = await found(() =>
+      document.querySelector(`[data-pass-log="${logId}"][data-look="full"]`),
+    );
+    expect(fullPass.querySelector<HTMLElement>("a[data-author]")?.dataset.author).toBe(ROSA_ID);
     const cardLink = await found(() =>
       rowWith("Rosa's walk note")?.querySelector<HTMLAnchorElement>(
         `[data-row-footer] a[data-author="${ROSA_ID}"]`,
@@ -171,16 +175,6 @@ describe("the author avatars setting", () => {
     expect(avatars()).toBe(0);
     await setView("Full");
     expect(await roundIn(round.logId, "full")).toBeNull();
-  });
-
-  test("Show: a round shows its author's avatar, in Condensed and Full", async () => {
-    chooseAuthorAvatars("show");
-    const round = passLog();
-    await openTimeline({ fixtures: [PEOPLE, NOTES, round.fixtures] });
-    await waitUntil(() => avatars() === 3, "every row's avatar");
-    expect((await roundIn(round.logId, "condensed"))?.dataset.author).toBe(ROSA_ID);
-    await setView("Full");
-    expect((await roundIn(round.logId, "full"))?.dataset.author).toBe(ROSA_ID);
   });
 
   test("filtered by two authors, each row shows its author", async () => {

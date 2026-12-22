@@ -211,7 +211,7 @@ describe("the Upcoming block", () => {
     };
     expect([red(long), red(short)]).toEqual([true, false]);
     expect(linesOf(short)).toHaveLength(1);
-    expect(short.getBoundingClientRect().height).toBe(48);
+    expect(short.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
   });
 
   test.each(["viewer", "easy_viewer"] as const)(

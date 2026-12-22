@@ -27,6 +27,8 @@ import {
   listRows,
   PERIOD_ROUTES,
   PERIODS_URL,
+  option,
+  PICKER,
   pickerChip,
   pickPlace,
   REHAB,
@@ -293,24 +295,6 @@ describe("adding a period", () => {
     expect(document.activeElement).toBe(part);
   });
 
-  test("an earlier dated period between two others: the one before it now ends at its start", async () => {
-    const start = daysAgo(15, 9);
-    const device = await open({
-      url: `${PERIODS_URL}/new?type=other&startedAt=${encodeURIComponent(start.toISOString())}`,
-    });
-    await waitUntil(() => !!FORM(), "the add sheet");
-    await userEvent.fill(await found(() => field("label")), "Daughter's house");
-    await userEvent.click(submit());
-    await expect.poll(() => !SHEET() && device.location()).toBe(PERIODS_URL);
-    await device.settle();
-    const ids = listRows().map((r) => r.id);
-    const mine = listRows().find((r) => r.title === "Daughter's house")!;
-    // Between the rehab stay (12 days back) and the hospital (19 days back).
-    expect(ids.indexOf(mine.id)).toBe(ids.indexOf(REHAB.id) + 1);
-    expect(ids.indexOf(HOSPITAL.id)).toBe(ids.indexOf(mine.id) + 1);
-    expect(listRows().find((r) => r.id === HOSPITAL.id)?.dates).toContain(`until ${dayOf(start)}`);
-  });
-
   test("two periods with one start (one from another device) both stay, in (started_at, created_at, id) order", async () => {
     const start = at(daysAgo(1));
     const fromThere = fx.period({
@@ -374,23 +358,16 @@ describe("the type choice", () => {
 describe("the place fields", () => {
   const place = () => document.querySelector<HTMLElement>("[data-period-form] [data-period-place]");
 
-  test("hidden for Home on add and before a pick, shown for another kind; shown when editing a period that has a place", async () => {
-    await open({ url: `${PERIODS_URL}/new?type=home` });
-    await found(place);
-    expect(place()?.inert).toBe(true);
-    await chooseType("Hospital");
-    await expect.poll(() => place()?.inert).toBe(false);
-    await chooseType("Home");
-    await expect.poll(() => place()?.inert).toBe(true);
-  });
-
-  test("an unpicked kind hides them; a place refused after switching to Home opens them again, with its error", async () => {
+  test("an unpicked kind hides them, and another than Home shows them; a place refused after switching to Home opens them again, with its error", async () => {
     await open({ url: `${PERIODS_URL}/new` });
     await found(place);
     expect(place()?.inert).toBe(true);
     await chooseType("Hospital");
-    const long = "Lakeview Medical ".repeat(13);
-    await pickPlace(long, `Add "${long.trim()}" as a new place`);
+    await expect.poll(() => place()?.inert).toBe(false);
+    // Filled in one go: 200 letters and more, typed one by one, take seconds.
+    const long = "Lakeview Medical ".repeat(13).trim();
+    await userEvent.fill(await found(PICKER), long);
+    await userEvent.click(await found(() => option(`Add "${long}" as a new place`)));
     await chooseType("Home");
     await expect.poll(() => place()?.inert).toBe(true);
     await userEvent.click(submit());
@@ -421,17 +398,10 @@ describe("required fields (B-801)", () => {
     expect(saysOptional(FORM())).toBe(false);
     await expect.poll(() => field("label")?.hasAttribute("aria-required")).toBe(false);
 
-    await chooseType("Other");
-    await expect
-      .poll(() => requiredLabels(FORM()))
-      .toEqual(["Where is care now?", "Unit or name", "Started"]);
-    await expect.poll(() => field("label")?.getAttribute("aria-required")).toBe("true");
-
     await chooseType("Hospital");
     await expect.poll(() => requiredLabels(FORM())).toEqual(["Where is care now?", "Started"]);
     expect(saysOptional(FORM())).toBe(false);
 
-    await chooseType("Hospice facility");
     // ArrowUp opens the list on its last kind, Other; Enter picks it.
     const focusedItem = () =>
       document.activeElement?.getAttribute("role") === "menuitemradio"
@@ -446,6 +416,7 @@ describe("required fields (B-801)", () => {
     await expect
       .poll(() => requiredLabels(FORM()))
       .toEqual(["Where is care now?", "Unit or name", "Started"]);
+    await expect.poll(() => field("label")?.getAttribute("aria-required")).toBe("true");
   });
 });
 
@@ -476,29 +447,14 @@ describe("a viewer", () => {
 
 describe("the edit sheet's URL", () => {
   const OTHER_GROUP = "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f1b09";
-  const gone = fx.period({
-    type: "rehab",
-    label: "Gone",
-    startedAt: at(daysAgo(2)),
-    deletedAt: at(daysAgo(1)),
-  });
   const elsewhere = fx.period({ groupId: OTHER_GROUP, type: "home", startedAt: at(daysAgo(2)) });
 
-  test.each([
-    ["a deleted period", gone.id],
-    ["another group's period", elsewhere.id],
-    ["a missing period", "7e1c9a40-2b6d-4f3e-8a15-000000000000"],
-  ])("%s sends a writer to the list", async (_, id) => {
-    const device = await open({ url: `${PERIODS_URL}/${id}/edit`, fixtures: [...track(), gone, elsewhere] });
+  // A deleted or missing period: periodSheets.test.ts.
+  test("another group's period sends a writer to the list", async () => {
+    const url = `${PERIODS_URL}/${elsewhere.id}/edit`;
+    const device = await open({ url, fixtures: [...track(), elsewhere] });
     await expect.poll(device.location).toBe(PERIODS_URL);
     expect(SHEET()).toBeNull();
-  });
-
-  test("a period deleted on another device while its sheet is open closes the sheet onto the list", async () => {
-    const device = await open({ url: `${PERIODS_URL}/${REHAB.id}/edit` });
-    await waitUntil(() => !!FORM(), "the edit sheet");
-    await device.sync(fx.period({ ...rowOf(REHAB), deletedAt: at() }));
-    await expect.poll(() => !SHEET() && device.location()).toBe(PERIODS_URL);
   });
 
   test("deleted on another device after an edit, the sheet closes without asking (B-602)", async () => {

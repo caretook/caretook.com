@@ -67,9 +67,10 @@ test("at 1280: a link to each group, every id once and inside its group, heading
 });
 
 // An old link names a view partway along its group's tour.
-test.each([420, 1280])("at %i an old link opens its view, below what sticks to the top", async (width) => {
+// Landing below the group links at 1280 is layout/hashMotion.browser.test.tsx's.
+test("at 420 an old link opens its view, below what sticks to the top", async () => {
   // Not opened on the hash: `ScrollRestoration` would put the second render where the first one was.
-  const { screen } = await openMarketing("/features", { width, scrolls: true });
+  const { screen } = await openMarketing("/features", { width: 420, scrolls: true });
   await expect.element(screen.getByRole("heading", { level: 1 })).toBeVisible();
   const lands = async (id: string, view: string) => {
     const group = await found(() => document.getElementById(groupOf(view)));
@@ -86,11 +87,9 @@ test.each([420, 1280])("at %i an old link opens its view, below what sticks to t
   };
   await goTo("/features#calendars");
   await lands("calendars", "planner");
-  await goTo("/features#live-now");
-  await lands("live-now", "notes-together");
   await goTo("/features#medications");
   await lands("medications", "medications");
-  expect(document.querySelector("main nav")?.checkVisibility(), "group links").toBe(width > 900);
+  expect(document.querySelector("main nav")?.checkVisibility(), "group links").toBe(false);
   expect(scrollsSideways(), "no horizontal scroll").toBe(false);
 });
 

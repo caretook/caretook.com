@@ -563,7 +563,7 @@ export default {
       roleNameLong: "El nombre de un rol tiene como máximo {{max}} caracteres.",
       roleBuiltInName: "Ese es el nombre de un rol incorporado.",
       roleTaken: "El grupo ya tiene un rol con ese nombre.",
-      roleNotHideable: "Ese rol no se puede ocultar.",
+      roleNotHideable: "Ese rol no se puede archivar.",
       unnamedEmpty: "Esta ronda no tiene medicamentos.",
       unnamedDone: "Hoy ya no queda nada por dar en esta ronda.",
       unnamedNotThen: "No se puede dar nada de esta ronda a esa hora.",

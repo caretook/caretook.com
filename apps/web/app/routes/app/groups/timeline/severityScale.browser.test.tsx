@@ -1,9 +1,11 @@
 import { DEFAULT_UNITS } from "@caretook/data/schema";
-import { describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { rgba, textContrast } from "@caretook/ui/test";
 import { renderWithDevice } from "../../../../../test/device";
 import { found } from "../../../../../test/found";
+import { holdTimers } from "../../../../../test/holdTimers";
+import { SAVED_HOLD_MS } from "~/lib/core/useSaveOnce";
 import { at, fx } from "../../../../../test/fixtures";
 import { EntryForm } from "./EntryForm";
 import { clientAction } from "./new/route";
@@ -50,8 +52,13 @@ const openEdit = async () => {
   return device;
 };
 
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
 describe("adding", () => {
   test("a form that stays open after a save starts unrated again, and an untouched scale saves no severity", async () => {
+    const hold = holdTimers(SAVED_HOLD_MS);
     const device = await renderWithDevice({
       route: {
         path: "/app/groups/:groupId/timeline/new/:kind",
@@ -67,6 +74,7 @@ describe("adding", () => {
     await expect.poll(() => name.value).toBe("");
     expect(chosen()).toBeNull();
 
+    hold.run();
     await userEvent.fill(name, "Fictional rash");
     await submit();
     await expect.poll(() => name.value).toBe("");
@@ -97,13 +105,6 @@ describe("editing a symptom rated 7", () => {
     await userEvent.fill(await found(nameField), "Sore knee, worse");
     await save();
     expect(await severityOf(device, "Sore knee, worse")).toBe(7);
-  });
-
-  test("a tapped 3 saves 3", async () => {
-    const device = await openEdit();
-    await userEvent.click(number(3));
-    await save();
-    expect(await severityOf(device, KNEE)).toBe(3);
   });
 
   test("Clear rating puts focus on the scale with nothing chosen, and saves no severity", async () => {

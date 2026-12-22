@@ -144,7 +144,7 @@ describe("condition changes on the timeline", () => {
     expect(heading).not.toContain("June 2027");
   });
 
-  test("rows and cards say what changed behind the Condition change icon; the Filter sheet and the icon list only them; a change opens nothing and its ⋯ is Copy link and Delete", async () => {
+  test("rows and cards say what changed behind the Condition change icon; the Filter sheet lists only them; a change opens nothing and its ⋯ is Copy link and Delete", async () => {
     const device = await open();
     await expect
       .poll(texts)
@@ -176,12 +176,6 @@ describe("condition changes on the timeline", () => {
     expect(hip()?.querySelector("[data-quick-tag-add]")).toBeNull();
     await userEvent.click(await found(() => hip()?.querySelector('button[aria-label^="Actions for"]')));
     await expect.poll(menuItems).toEqual(["Manage tags", "Copy link", "Delete"]);
-    await device.screen.unmount();
-
-    const again = await open();
-    await expect.poll(() => rowWith("Resolved Hip fracture")).toBeTruthy();
-    await userEvent.click(await found(() => iconOf(rowWith("Resolved Hip fracture")!)));
-    await expect.poll(() => again.location()).toBe(`${TIMELINE_URL}?kind=conditionChange`);
   });
 
   test("a viewer sees the rows, with a ⋯ of Copy link alone", async () => {

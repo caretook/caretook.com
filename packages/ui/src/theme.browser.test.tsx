@@ -1,6 +1,6 @@
 import type { Rgba } from "../test";
 
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, onTestFinished, test } from "vitest";
 
 import { over, ratio, rgba, surfaceOf, textContrast } from "../test";
 import { renderInRouter } from "../test/render";
@@ -183,6 +183,76 @@ describe.each(THEMES)("in %s", (theme) => {
     for (const [name, contrast, min] of measured)
       expect.soft(contrast, `${name}, ${theme}`).toBeGreaterThanOrEqual(min);
   });
+});
+
+test("an app's own focus ring colour replaces primary's, on a control and on a field's box", async () => {
+  setPrimary(PRIMARIES[0]!);
+  await renderInRouter(
+    <>
+      <button type="button">Focus</button>
+      <label className="input">
+        <input aria-label="Amount" />
+      </label>
+      <span data-token="--color-primary" style={{ background: "var(--color-primary)" }} />
+    </>,
+  );
+  const outline = (focus: string, drawn = focus) => {
+    el(focus).focus({ focusVisible: true } as FocusOptions);
+    return rgba(getComputedStyle(el(drawn)).outlineColor);
+  };
+  const both = () => [outline("button"), outline(".input > input", ".input")];
+  const primary = painted(document, "--color-primary");
+  expect(both()).toEqual([primary, primary]);
+  const sheet = document.createElement("style");
+  sheet.dataset.ownPrimary = "";
+  sheet.textContent = ":root, [data-theme] { --focus-ring: rgb(10, 120, 90); }";
+  document.head.append(sheet);
+  const own = rgba("rgb(10, 120, 90)");
+  expect(both()).toEqual([own, own]);
+});
+
+/** Restyle the page as a browser without `color-mix` reads it: its `@supports` blocks gone, nested ones too. */
+const dropColorMix = () => {
+  const text = (rule: CSSRule): string => {
+    if (rule instanceof CSSSupportsRule && rule.conditionText.includes("color-mix")) return "";
+    if (!(rule instanceof CSSGroupingRule || rule instanceof CSSStyleRule)) return rule.cssText;
+    const own = rule instanceof CSSStyleRule ? rule.style.cssText : "";
+    const head = rule.cssText.slice(0, rule.cssText.indexOf("{"));
+    return `${head}{${own}${[...rule.cssRules].map(text).join("\n")}}`;
+  };
+  const sheets = [...document.styleSheets].filter((sheet) => !sheet.disabled);
+  const old = document.createElement("style");
+  old.textContent = sheets.flatMap((sheet) => [...sheet.cssRules].map(text)).join("\n");
+  sheets.forEach((sheet) => (sheet.disabled = true));
+  document.head.append(old);
+  onTestFinished(() => {
+    old.remove();
+    sheets.forEach((sheet) => (sheet.disabled = false));
+  });
+};
+
+test.each(THEMES)("without color-mix, a %s page has the tuned colours and stays readable", async (theme) => {
+  dropColorMix();
+  await renderInRouter(<Surfaces />, { theme });
+  for (const [token, tuned] of Object.entries(TUNED))
+    if (tuned[theme]) expect.soft(painted(document, token), token).toEqual(rgba(tuned[theme]));
+  for (const [name, contrast, min] of measure())
+    // `bg-primary/15` is a Tailwind utility, with Tailwind's own fallback.
+    if (!name.includes("ink on its tint")) expect.soft(contrast, name).toBeGreaterThanOrEqual(min);
+});
+
+test.each(THEMES)("without color-mix, the current link's fill shows on a %s bar", async (theme) => {
+  dropColorMix();
+  await renderInRouter(
+    ["--nav-current-fill", "--toast-surface", "--color-base-100", "--color-base-200"].map((token) => (
+      <span key={token} data-token={token} style={{ background: `var(${token})` }} />
+    )),
+    { theme },
+  );
+  const fill = painted(document, "--nav-current-fill");
+  // `--toast-surface` is a bar's surface too: `base-300` in dark.
+  for (const under of ["--toast-surface", "--color-base-100", "--color-base-200"])
+    expect.soft(fill, under).not.toEqual(painted(document, under));
 });
 
 test.each(PRIMARIES)("no dark surface keeps the default tint with primary %o", async (primary) => {

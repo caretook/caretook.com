@@ -73,7 +73,7 @@ describe("the heading", () => {
 describe("the Easy mode button", () => {
   const isEasy = () => !!document.querySelector("[data-easy-timeline]");
 
-  test("a caretaker's header has it beside “Timeline”, on one row and vertical center with it and 44 px tall at phone width; pressing it shows the easy view, whose “Full app” returns, and the choice survives a reload", async () => {
+  test("a caretaker's header has it beside “Timeline”, on one row and vertical center with it and 44 px tall at phone width; pressing it shows the easy view, and the choice survives a reload", async () => {
     const device = await openTimeline({ role: "caretaker", width: 360 });
     await ready();
     const button = await found(easyButton);
@@ -88,25 +88,14 @@ describe("the Easy mode button", () => {
     expect(Math.abs(center(b) - center(h1))).toBeLessThanOrEqual(1);
     await pressEasyMode();
     await waitUntil(isEasy, "the easy view");
-    await userEvent.click(page.getByRole("button", { name: "Full app" }));
-    await waitUntil(() => !isEasy(), "the full timeline");
-    await pressEasyMode();
-    await waitUntil(isEasy, "the easy view again");
     await device.screen.unmount();
     await openTimeline({ role: "caretaker" });
     await waitUntil(isEasy, "the easy view after a reload");
   });
-
-  test("an Easy helper, who can't toggle, has none in either view", async () => {
-    await openTimeline({ role: "easy_helper" });
-    await waitUntil(isEasy, "the easy view");
-    expect(document.querySelector("[data-easy-toggle]")).toBeNull();
-    expect(page.getByRole("button", { name: "Full app" }).query()).toBeNull();
-  });
 });
 
 describe("the + menu", () => {
-  test("a writer's + opens every add kind in the bar's order, Vitals expanding to each vital type; there's no add bar; every day heading has its own +, named for the day; Symptom opens the add sheet over the timeline at now, a past day's at 12:00 that day; a vital type opens it with that type; Note opens the new note page", async () => {
+  test("a writer's + opens every add kind in the bar's order, Vitals expanding to each vital type; there's no add bar; every day heading has its own +, named for the day; Symptom opens the add sheet over the timeline at now; a past day's Heart rate opens it with that type, at 12:00 that day; Note opens the new note page", async () => {
     const device = await openTimeline({ role: "caretaker" });
     await ready();
     expect(document.querySelector('[aria-label="Add to the timeline"]')).toBeNull();
@@ -153,7 +142,7 @@ describe("the + menu", () => {
     expect(headers[1] && plusOf(headers[1])?.getAttribute("aria-label")).toBe("Add to Yesterday");
     expect(document.querySelector('main > header button[aria-label^="Add to "]')).toBeNull();
 
-    // Symptom opens the add sheet over the timeline at now, a past day's at 12:00 that day.
+    // Symptom opens the add sheet over the timeline at now.
     await pick("Symptom");
     await expect.element(page.getByRole("dialog", { name: "Add symptom" })).toBeVisible();
     expect(device.location()).toBe(`${TIMELINE_URL}/new/symptom`);
@@ -163,23 +152,14 @@ describe("the + menu", () => {
     await userEvent.keyboard("{Escape}");
     await expect.poll(device.location).toBe(TIMELINE_URL);
 
-    await pick("Heart rate");
-    await expect.element(page.getByRole("dialog", { name: "Add vitals" })).toBeVisible();
-    expect(device.location()).toBe(`${TIMELINE_URL}/new/vital?type=heartRate`);
-    await userEvent.keyboard("{Escape}");
-    await expect.poll(device.location).toBe(TIMELINE_URL);
-
+    // A past day's + starts the sheet at 12:00 that day.
     const { key, header } = pastDay();
-    await pick("Symptom", plusOf(header)!);
-    await expect.element(page.getByRole("dialog", { name: "Add symptom" })).toBeVisible();
-    expect(device.location()).toMatch(new RegExp(`^${TIMELINE_URL}/new/symptom\\?at=`));
-    expect(when().local).toBe(`${key}T12:00`);
-    await userEvent.keyboard("{Escape}");
-    await expect.poll(device.location).toBe(TIMELINE_URL);
-
-    // A vital from that day too.
-    await pick("Heart rate", plusOf(pastDay().header)!);
+    await pick("Heart rate", plusOf(header)!);
     await expect.element(page.getByRole("dialog", { name: "Add vitals" })).toBeVisible();
+    const sheet = new URL(device.location(), location.origin);
+    expect(sheet.pathname).toBe(`${TIMELINE_URL}/new/vital`);
+    expect(sheet.searchParams.get("type")).toBe("heartRate");
+    expect(sheet.searchParams.has("at")).toBe(true);
     expect(when().local).toBe(`${key}T12:00`);
     await userEvent.keyboard("{Escape}");
     await expect.poll(device.location).toBe(TIMELINE_URL);

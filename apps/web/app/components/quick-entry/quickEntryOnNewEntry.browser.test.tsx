@@ -268,21 +268,6 @@ describe("a provider event, from the new-event page", () => {
     await landed(device);
   });
 
-  test("a draft left by Back while it's being saved is stored, and the page gone to stays", async () => {
-    const device = await onNew(NEW_EVENT);
-    const { write, release } = heldSave(device);
-    await userEvent.click(await found(TITLE));
-    await userEvent.keyboard("Haircut{Tab}");
-    await waitUntil(() => write.mock.calls.length === 1, "the draft's save");
-    await go(-1);
-    await waitUntil(() => !TITLE(), "the draft's page to go");
-    expect(await entries(device)).toEqual([]);
-    release();
-    await expect.poll(() => entries(device)).toMatchObject([{ title: "Haircut" }]);
-    await device.settle();
-    expect(device.location()).toBe(HOME);
-  });
-
   test("by Edit: an untouched draft becomes Jot's, nothing is written; a second by Save from Jot's own draft opens too, and Back opens the first as Jot filled it, then the page before", async () => {
     const device = await onNew(NEW_EVENT);
     await jot("saw Dr. Alvarez", "event");

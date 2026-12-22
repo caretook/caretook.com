@@ -320,7 +320,7 @@ export const setRoleHidden = async (
       .where(and(eq(groupRoles.id, row.id), eq(groupRoles.groupId, groupId), isNull(groupRoles.builtin)));
     return { ok: true };
   }
-  if (!isHideable(role)) return refuse("That role can't be hidden.");
+  if (!isHideable(role)) return refuse("That role can't be archived.");
 
   const id = builtInRoleRowId(groupId, role);
   await db.drizzle.transaction(async (tx) => {

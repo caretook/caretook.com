@@ -3,8 +3,8 @@ import type { EntryMedication } from "./medicationEntries";
 import type { DeviceRow, medications } from "../sync/schema";
 import type { EntryFilters, LocalQuery } from "../timeline/timeline.sync";
 
-import { useMemo } from "react";
-import { useLiveQuery } from "../sync/index";
+import { useCallback, useMemo } from "react";
+import { useLiveRows } from "../sync/useLiveRows";
 import { entryWindow, fromLocalTimestamp, historyWindow } from "../timeline/timeline.sync";
 import { isMedicationType } from "./medicationList";
 
@@ -52,6 +52,19 @@ export const toEntryMedication = (row: EntryMedicationRow): EntryMedication => (
 const NO_ROWS: EntryMedicationRow[] = [];
 
 /**
+ * A lookup by id for `withMedication`: null for one not on the device,
+ * undefined while the rows are another query's (`fresh` is false), so it may
+ * still be read. Each medication is the same object while the rows are.
+ */
+const useLookup = (rows: EntryMedicationRow[], fresh: boolean) => {
+  const byId = useMemo(() => new Map(rows.map((row) => [row.id, toEntryMedication(row)])), [rows]);
+  return useCallback(
+    (medicationId: string) => byId.get(medicationId) ?? (fresh ? null : undefined),
+    [byId, fresh],
+  );
+};
+
+/**
  * The timeline's medications, live, by id (`timelineMedicationsQuery`), and
  * the rows behind them. `initial` is what to show until the query answers
  * (a kept window's rows when the timeline comes back to it; else none).
@@ -65,11 +78,8 @@ export function useTimelineMedications(
   before?: string | null,
 ) {
   const query = timelineMedicationsQuery(groupId, filters, limit, cutoff, before);
-  const rows = useLiveQuery<EntryMedicationRow>(query.sql, query.params, initial);
-  const medicationOf = useMemo(() => {
-    const byId = new Map(rows.map((row) => [row.id, toEntryMedication(row)]));
-    return (medicationId: string) => byId.get(medicationId);
-  }, [rows]);
+  const { rows, fresh } = useLiveRows<EntryMedicationRow>(query.sql, query.params, initial);
+  const medicationOf = useLookup(rows, fresh);
   return { medicationOf, rows };
 }
 
@@ -86,11 +96,8 @@ export const groupEntryMedicationsQuery = (groupId: string): LocalQuery => ({
 /** `groupEntryMedicationsQuery`, live, as a lookup by id for `withMedication`. */
 export function useGroupEntryMedications(groupId: string) {
   const query = groupEntryMedicationsQuery(groupId);
-  const rows = useLiveQuery<EntryMedicationRow>(query.sql, query.params, NO_ROWS);
-  return useMemo(() => {
-    const byId = new Map(rows.map((row) => [row.id, toEntryMedication(row)]));
-    return (medicationId: string) => byId.get(medicationId);
-  }, [rows]);
+  const { rows, fresh } = useLiveRows<EntryMedicationRow>(query.sql, query.params, NO_ROWS);
+  return useLookup(rows, fresh);
 }
 
 export type DoseChoiceRow = DeviceRow<typeof medications, "id" | "name" | "strength" | "dose" | "type"> & {

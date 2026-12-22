@@ -2,7 +2,7 @@ import type { DeviceRoute } from "../../../../../test/device";
 import type { Fixtures, GroupRole } from "../../../../../test/fixtures";
 import type { SeededDocument } from "../profile/documentsWorld";
 
-import { entryMembers, entrySections, profilePages } from "@caretook/data/i18n";
+import { entryMembers, entrySections } from "@caretook/data/i18n";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { appUrls } from "~/lib/app-shell/appUrls";
@@ -24,7 +24,7 @@ import * as fileRoute from "./files/view/route";
 // A note's or event's Files band: the documents list's display on the entry
 // page (right after People, always starting closed: with its stack, with only
 // waiting files; empty, a writer's is no toggle but None and a compact Add), each file opening the profile's document sheet over the same server
-// rules. Writers remove with Undo; a viewer opens and sees no Remove. A note
+// rules. Removing with Undo is documentPages.browser.test.tsx's; a viewer opens and sees no Remove. A note
 // with no files has no band for someone who can't add, and another entry's file isn't shown. Fictional
 // drawn images only, on the stand-in server and store.
 
@@ -146,7 +146,7 @@ describe("an entry's Files band", () => {
     expect(band()).toBeNull();
   });
 
-  test("a writer's empty band is no toggle: None and a compact Add Image that adds a file, then a closed toggle", async () => {
+  test("a writer's empty band is no toggle: None and a compact Add image that adds a file, then a closed toggle", async () => {
     const device = await open([]);
     const add = await found(() => band()?.querySelector<HTMLButtonElement>("button[data-add-document]"));
     await found(() => document.querySelector(".ProseMirror"));
@@ -168,21 +168,6 @@ describe("an entry's Files band", () => {
     await found(() => band()?.querySelector("[data-section-summary] [data-file-stack]"));
     expect(toggle()?.getAttribute("aria-expanded")).toBe("false");
     expect(device.store.documents).toMatchObject([{ kind: "entry", entryId: NOTE.id, state: "ready" }]);
-  });
-
-  test("a writer's Remove takes the file off the band, and Undo brings it back", async () => {
-    const device = await open([FILE], { url: appUrls.entryFile(TEST_GROUP.id, NOTE.id, FILE.id) });
-    await found(sheet);
-    await userEvent.click(page.getByRole("button", { name: profilePages.text.documents.view.remove }));
-    await expect.poll(() => !sheet() && device.location()).toBe(entryUrl(NOTE.id));
-    await expect.poll(() => rowOf(FILE.id) ?? null).toBeNull();
-
-    const label = profilePages.text.undo.documentRemoved.replace("{{name}}", FILE.name);
-    await userEvent.click(
-      page.getByRole("alertdialog", { name: label }).getByRole("button", { name: "Undo" }),
-    );
-    await expect.poll(() => rowOf(FILE.id)).not.toBeNull();
-    expect(device.store.documents.find((d) => d.id === FILE.id)?.deletedAt).toBeNull();
   });
 
   test("another entry's file sent to this entry's URL lands on the entry's page", async () => {

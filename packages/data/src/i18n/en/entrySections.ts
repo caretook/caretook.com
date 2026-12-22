@@ -119,7 +119,7 @@ export const entrySections = defineNamespace("entrySections", {
   files: {
     title: "Files",
     // Add's label: the notes editor's add-image icon with these words, so the icon-only button reads the same.
-    add: "Add Image",
+    add: "Add image",
     stack_one: "{{count}} file",
     stack_other: "{{count}} files",
   },

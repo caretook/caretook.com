@@ -88,17 +88,15 @@ test("a test nobody has values for says so", async () => {
   expect(rows()).toEqual([]);
 });
 
-test.each(["caretaker", "easy_viewer"] as const)(
-  "a %s opens a test from a report, and a report from its values",
-  async (role) => {
-    const device = await open(appUrls.entry(TEST_GROUP.id, OLDEST.id), role);
-    await userEvent.click(page.getByRole("link", { name: "Sodium", exact: true }));
-    await expect.poll(ids).toEqual([NEWEST.id, MIDDLE.id, OLDEST.id]);
-    expect(device.location()).toBe(SODIUM);
-    await userEvent.click(page.getByRole("link", { name: /312 mg\/dL/ }));
-    await expect.poll(device.location).toBe(appUrls.entry(TEST_GROUP.id, MIDDLE.id));
-  },
-);
+// The role that can do least; the page has no roles of its own.
+test("an easy_viewer opens a test from a report, and a report from its values", async () => {
+  const device = await open(appUrls.entry(TEST_GROUP.id, OLDEST.id), "easy_viewer");
+  await userEvent.click(page.getByRole("link", { name: "Sodium", exact: true }));
+  await expect.poll(ids).toEqual([NEWEST.id, MIDDLE.id, OLDEST.id]);
+  expect(device.location()).toBe(SODIUM);
+  await userEvent.click(page.getByRole("link", { name: /312 mg\/dL/ }));
+  await expect.poll(device.location).toBe(appUrls.entry(TEST_GROUP.id, MIDDLE.id));
+});
 
 const points = (within: ParentNode = document) =>
   [...within.querySelectorAll<SVGElement>("[data-graph-point]")].map((dot) => dot.dataset.graphPoint);

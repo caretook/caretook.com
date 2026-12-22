@@ -20,6 +20,8 @@ import {
   TEST_USER,
 } from "../../../../../../test/fixtures";
 import { found } from "../../../../../../test/found";
+import { holdTimers } from "../../../../../../test/holdTimers";
+import { SAVED_HOLD_MS } from "~/lib/core/useSaveOnce";
 import { documentHandlers, drawnJpeg, newDocumentStore } from "../../profile/documentsWorld";
 import { EntryForm } from "../EntryForm";
 import { attachEntryFile, failedFiles } from "../FailedFiles";
@@ -44,6 +46,7 @@ beforeEach(async () => {
   await forgetDeviceFiles();
 });
 afterEach(async () => {
+  vi.restoreAllMocks();
   document.removeEventListener("formdata", notePosted);
   delete (navigator as { onLine?: boolean }).onLine;
   await forgetDeviceFiles();
@@ -415,33 +418,15 @@ describe("a photo picked while logging anything else", () => {
   };
   const fill = async (field: string, value: string) =>
     userEvent.fill(await found(() => sheet()?.querySelector<HTMLInputElement>(field)), value);
-  const ZINC = fx.medication({ name: "Zinc", schedule: { type: "asNeeded" } });
 
-  test.each([
-    {
-      what: "a vital",
-      kind: "vital",
-      path: "vital?type=heartRate",
-      fixtures: [] as Fixtures,
-      type: () => fill('input[inputmode="numeric"]', "72"),
-    },
-    { what: "a dose", kind: "dose", path: "dose", fixtures: ZINC, type: () => Promise.resolve() },
-    {
-      what: "a new medication's dose",
-      kind: "dose",
-      path: "dose",
-      fixtures: [] as Fixtures,
-      type: () => fill('input[name="name"]', "Ibuprofen"),
-    },
-  ])("$what: it lands on that entry", async ({ kind, path, fixtures, type }) => {
-    const device = await openSheet(path, fixtures);
-    await type();
+  // A vital's sheet is the symptom's form (`EntryForm`), a listed medication's dose this one's (`DoseForm`).
+  test("a new medication's dose: it lands on that entry", async () => {
+    const device = await openSheet("dose");
+    await fill('input[name="name"]', "Ibuprofen");
     await pick(await photo("screen.jpg"));
     await save();
     expectNoneKept();
-    const [entry] = await device.query<{ id: string }>("SELECT id FROM timeline_entry WHERE kind = ?", [
-      kind,
-    ]);
+    const [entry] = await device.query<{ id: string }>("SELECT id FROM timeline_entry WHERE kind = 'dose'");
     await expect
       .poll(async () => (await waiting(TEST_USER.id)).map((f) => [f.name, f.target]))
       .toEqual([["screen.jpg", { entryId: entry?.id }]]);
@@ -460,6 +445,7 @@ describe("a photo picked while logging anything else", () => {
 });
 
 test("a double click on Save writes one symptom; a stopped, refused or finished save lets the next through", async () => {
+  const hold = holdTimers(SAVED_HOLD_MS);
   const device = await renderWithDevice({
     route: {
       path: "/app/groups/:groupId/timeline/new/:kind",
@@ -490,6 +476,7 @@ test("a double click on Save writes one symptom; a stopped, refused or finished 
     // The second press comes once the first is being written, before the button is off.
     await userEvent.dblClick(button);
     await expect.poll(() => name.value).toBe("");
+    hold.run();
   }
   await device.settle();
   expect(await saved()).toEqual(["Fictional itch", "Fictional rash"]);

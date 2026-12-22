@@ -311,6 +311,23 @@ describe("a condensed row's two lines (B-1179)", () => {
     expect(box(mail).height).toBeGreaterThanOrEqual(44);
   });
 
+  test("on a phone a medication's prescriber shows their whole name", async () => {
+    const med = fx.medication({ name: "Latanoprost drops", prescriberId: LONG.id });
+    await renderWithDevice({
+      route: MEDICATION_ROUTES,
+      url: medicationUrl(med.id),
+      fixtures: [RECIPIENT, LONG, med],
+      width: 320,
+    });
+    const row = await rowIn('[data-medication-provider="prescriber"]');
+    const name = await found(() => row.querySelector<HTMLElement>("[data-provider-name]"));
+    // Cut short, the text is wider than its box.
+    const text = document.createRange();
+    text.selectNodeContents(name);
+    expect(text.getBoundingClientRect().width).toBeLessThanOrEqual(box(name).width + 1);
+    expect(row.scrollWidth).toBeLessThanOrEqual(row.clientWidth);
+  });
+
   test("a removed prescriber keeps its label and one line", async () => {
     const gone = fx.provider({ ...HALVORSEN_VALUES, deletedAt: at() });
     const med = fx.medication({ name: "Latanoprost drops", prescriberId: gone.id });

@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 import { common } from "@caretook/data/i18n";
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { blankPart, clearDay, dayError, dayPart, postedDay, typeDay } from "../../../../test/dayField";
 import { renderInRouter } from "../../../../test/device";
@@ -37,46 +37,48 @@ const renderForm = async (field: ReactNode, noValidate = true) => {
 
 afterEach(() => applyLanguage("en"));
 
-describe.each([
-  ["en", "month"],
-  ["es", "day"],
-] as const)("DayField in %s", (language, first) => {
-  test("typing, the calendar, Clear and emptying each part post the right day, each heard once finished", async () => {
-    await applyLanguage(language);
-    const onChange = vi.fn<(day: string) => void>();
-    await renderForm(<DayField label="Day" name="day" onChange={onChange} />);
-    expect(day()).toBe("");
-    await expect.element(clearButton()).not.toBeInTheDocument();
+test("in Spanish, typed straight through, the day comes before the month", async () => {
+  await applyLanguage("es");
+  await renderForm(<DayField label="Day" name="day" />);
+  (await found(() => dayPart("day", "day"))).focus();
+  await userEvent.keyboard("14062027");
+  await expect.poll(day).toBe("2027-06-14");
+});
 
-    // Typed straight through, in the language's order.
-    (await found(() => dayPart("day", first))).focus();
-    await userEvent.keyboard(first === "month" ? "0614" : "1406");
-    expect(day()).toBe("");
-    expect(onChange).not.toHaveBeenCalled();
-    await userEvent.keyboard("2027");
-    await expect.poll(day).toBe("2027-06-14");
-    expect(onChange).toHaveBeenLastCalledWith("2027-06-14");
+test("typing, the calendar, Clear and emptying each part post the right day, each heard once finished", async () => {
+  const onChange = vi.fn<(day: string) => void>();
+  await renderForm(<DayField label="Day" name="day" onChange={onChange} />);
+  expect(day()).toBe("");
+  await expect.element(clearButton()).not.toBeInTheDocument();
 
-    await userEvent.click(
-      page.getByRole("button", { name: new RegExp(`^${textOf(common)("kit.chooseDate")}`) }),
-    );
-    await found(() => document.querySelector('[role="application"]'));
-    await userEvent.keyboard("{ArrowRight}{Enter}");
-    await expect.poll(day).toBe("2027-06-15");
-    expect(onChange).toHaveBeenLastCalledWith("2027-06-15");
+  // Typed straight through.
+  (await found(() => dayPart("day", "month"))).focus();
+  await userEvent.keyboard("0614");
+  expect(day()).toBe("");
+  expect(onChange).not.toHaveBeenCalled();
+  await userEvent.keyboard("2027");
+  await expect.poll(day).toBe("2027-06-14");
+  expect(onChange).toHaveBeenLastCalledWith("2027-06-14");
 
-    await clearDay("day");
-    await expect.poll(day).toBe("");
-    expect(onChange).toHaveBeenLastCalledWith("");
-    await expect.poll(() => document.activeElement).toBe(dayPart("day", first));
-    await expect.element(clearButton()).not.toBeInTheDocument();
+  await userEvent.click(
+    page.getByRole("button", { name: new RegExp(`^${textOf(common)("kit.chooseDate")}`) }),
+  );
+  await found(() => document.querySelector('[role="application"]'));
+  await userEvent.keyboard("{ArrowRight}{Enter}");
+  await expect.poll(day).toBe("2027-06-15");
+  expect(onChange).toHaveBeenLastCalledWith("2027-06-15");
 
-    await typeDay("day", "2027-01-31");
-    await expect.poll(day).toBe("2027-01-31");
-    for (const part of ["month", "day", "year"] as const) await blankPart("day", part);
-    await expect.poll(day).toBe("");
-    expect(onChange).toHaveBeenLastCalledWith("");
-  });
+  await clearDay("day");
+  await expect.poll(day).toBe("");
+  expect(onChange).toHaveBeenLastCalledWith("");
+  await expect.poll(() => document.activeElement).toBe(dayPart("day", "month"));
+  await expect.element(clearButton()).not.toBeInTheDocument();
+
+  await typeDay("day", "2027-01-31");
+  await expect.poll(day).toBe("2027-01-31");
+  for (const part of ["month", "day", "year"] as const) await blankPart("day", part);
+  await expect.poll(day).toBe("");
+  expect(onChange).toHaveBeenLastCalledWith("");
 });
 
 test("a half-typed day stops the save and takes focus; finishing or clearing it, by the button or by hand, ends the message; an empty one saves", async () => {

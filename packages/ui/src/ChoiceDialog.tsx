@@ -35,6 +35,7 @@ export function ChoiceDialog<Id extends string>({
   cancelLabel,
   onChoose,
   onClose,
+  className = "",
   ...data
 }: {
   open: boolean;
@@ -45,6 +46,8 @@ export function ChoiceDialog<Id extends string>({
   cancelLabel: string;
   onChoose: (id: Id) => void;
   onClose: () => void;
+  /** Classes for the dialog's box. */
+  className?: string;
   [attr: `data-${string}`]: string | boolean | undefined;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -65,7 +68,7 @@ export function ChoiceDialog<Id extends string>({
       aria-labelledby={titleId}
       aria-describedby={messageId}
     >
-      <div className="modal-box">
+      <div className={`modal-box ${className}`.trim()}>
         <h2 id={titleId} className="text-lg font-semibold">
           {title}
         </h2>

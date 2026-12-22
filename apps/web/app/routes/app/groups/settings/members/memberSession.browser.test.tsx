@@ -3,11 +3,12 @@ import type { DeviceRoute } from "../../../../../../test/device";
 import { common } from "@caretook/data/i18n";
 import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { OTHER_USER, sessionOf, switchableUser, switchSession } from "../../../settings/account/sessionWorld";
+import { OTHER_USER, switchableUser, switchSession } from "../../../settings/account/sessionWorld";
 import { apiCalls, refusal } from "../../../../../../test/api";
 import { renderWithDevice } from "../../../../../../test/device";
 import { fx, TEST_GROUP, TEST_USER } from "../../../../../../test/fixtures";
 import * as settingsLayout from "../layout/route";
+import { chooseFor, memberSheet, menuOf, roleField, saveMember } from "./memberMenu";
 import * as members from "./route";
 
 // The Members page's roles, details, removing and leaving when the cookie is
@@ -56,8 +57,7 @@ const ANSWERS: Api = {
 };
 const READS = ["careGroup.recipient", "careGroup.memberStatuses", "me.contactNotices"];
 
-const role = () => page.getByRole("combobox", { name: "Role for Dev Caretaker" });
-const relationship = () => page.getByRole("textbox", { name: /^How you're related to/ });
+const relationship = () => memberSheet().getByRole("textbox", { name: /^How you're related to/ });
 const confirm = (name: string) =>
   userEvent.click(page.getByRole("dialog").getByRole("button", { name, exact: true }));
 
@@ -67,47 +67,47 @@ type Change = {
   prepare?: () => Promise<void>;
   send: () => Promise<void>;
   kept?: () => Promise<void>;
-  /** The one change that runs every way `failedSaveFor` answers, which every change's failure goes through. */
-  every?: true;
+  /** This tab has learned of them (a background check) before it's sent: one change, all failing through one `failedSaveFor` (its every answer: groupSession's). */
+  learned?: true;
 };
 const LEAVE: Change = {
   what: "leaving",
   call: "careGroup.removeMember",
-  prepare: () => userEvent.click(page.getByRole("button", { name: "Leave this care group" })),
+  prepare: () => chooseFor(TEST_USER.name, "Leave"),
   send: () => confirm("Leave"),
 };
 const CHANGES: Change[] = [
   {
     what: "a role",
     call: "careGroup.changeRole",
-    send: () => userEvent.selectOptions(role(), "viewer"),
-    // Not a thing typed: it shows what's saved.
-    kept: () => expect.element(role()).toHaveValue("caretaker"),
+    prepare: async () => {
+      await chooseFor("Dev Caretaker", "Edit");
+      await userEvent.selectOptions(roleField(), "viewer");
+    },
+    send: saveMember,
+    kept: () => expect.element(roleField()).toHaveValue("viewer"),
   },
   {
     what: "your details",
-    every: true,
+    learned: true,
     call: "careGroup.updateMemberDetails",
     prepare: async () => {
-      await userEvent.click(page.getByRole("button", { name: "Edit your details in this group" }));
+      await chooseFor(TEST_USER.name, "Edit");
       await userEvent.fill(relationship(), TYPED);
     },
-    send: () =>
-      userEvent.click(
-        page.getByCss("[data-member-details]").getByRole("button", { name: "Save", exact: true }),
-      ),
+    send: saveMember,
     kept: () => expect.element(relationship()).toHaveValue(TYPED),
   },
   {
     what: "removing a member",
     call: "careGroup.removeMember",
-    prepare: () => userEvent.click(page.getByRole("button", { name: "Remove Dev Caretaker" })),
+    prepare: () => chooseFor("Dev Caretaker", "Remove"),
     send: () => confirm("Remove"),
   },
   {
     ...LEAVE,
     what: "removing the next person themselves",
-    prepare: () => userEvent.click(page.getByRole("button", { name: `Remove ${OTHER_USER.name}` })),
+    prepare: () => chooseFor(OTHER_USER.name, "Remove"),
     send: () => confirm("Remove"),
   },
   LEAVE,
@@ -126,7 +126,7 @@ const open = async (api: Api = {}) => {
     fixtures: FIXTURES,
     width: 1024,
   });
-  await expect.element(role()).toBeVisible();
+  await expect.element(menuOf("Dev Caretaker")).toBeVisible();
   const memberships = () =>
     device.query<{ id: string }>("SELECT id, user_id, role, relationship FROM care_group_member ORDER BY id");
   return { device, calls, learn, memberships };
@@ -135,9 +135,9 @@ const open = async (api: Api = {}) => {
 const openAgain = () => userEvent.click(page.getByCss("nav[data-settings-nav] a[href$='/members']"));
 const notMine = ({ path }: { path: string }) => path !== "me.get";
 
-describe.each(CHANGES)("$what, the session someone else's", ({ call, prepare, send, kept, every }) => {
-  const start = async (api?: Api) => {
-    const opened = await open(api);
+describe.each(CHANGES)("$what, the session someone else's", ({ call, prepare, send, kept, learned }) => {
+  const start = async () => {
+    const opened = await open();
     await prepare?.();
     return { ...opened, before: await opened.memberships(), loads: opened.calls.calls.length };
   };
@@ -157,37 +157,13 @@ describe.each(CHANGES)("$what, the session someone else's", ({ call, prepare, se
     expect(device.location()).toBe(MEMBERS);
   };
 
-  // This tab may have learned of them (a background check) or not.
-  test.each(every ? [false, true] : [false])(
-    "is never made as them (this tab has learned of them: %s)",
-    async (learned) => {
-      const opened = await start();
-      const { refused } = switchSession();
-      if (learned) opened.learn();
-      await send();
-      await expectRefused(opened);
-      expect(refused.filter((path) => path !== "me.get")).toEqual([call]);
-    },
-  );
-
-  if (!every) return;
-
-  test("with no answer about whose it is, nothing loads again either", async () => {
+  test("is never made as them", async () => {
     const opened = await start();
-    switchSession({ answered: 0 });
-    opened.learn();
+    const { refused } = switchSession();
+    if (learned) opened.learn();
     await send();
     await expectRefused(opened);
-  });
-
-  test("refused with the session theirs still, it's the same line", async () => {
-    const { memberships, before } = await start({
-      [call]: () => refusal("permissions:unauthenticated"),
-      "/api/auth/get-session": () => sessionOf(TEST_USER),
-    });
-    await send();
-    await expect.element(page.getByRole("alert")).toHaveTextContent(common.text.errors.signedOut);
-    expect(await memberships()).toEqual(before);
+    expect(refused.filter((path) => path !== "me.get")).toEqual([call]);
   });
 });
 
@@ -224,7 +200,7 @@ describe("a load", () => {
 
   test("once it learns of them, what was typed before isn't in their page", async () => {
     const { learn } = await open();
-    await userEvent.click(page.getByRole("button", { name: "Edit your details in this group" }));
+    await chooseFor(TEST_USER.name, "Edit");
     await userEvent.fill(relationship(), TYPED);
     learn();
     // The open sheet covers the nav, so its link is pressed from script.
@@ -267,7 +243,7 @@ describe("after the server's yes, whoever's copy is open", () => {
 
   test("removing the next person isn't leaving: the page stays", async () => {
     const { device, calls } = await open();
-    await userEvent.click(page.getByRole("button", { name: `Remove ${OTHER_USER.name}` }));
+    await chooseFor(OTHER_USER.name, "Remove");
     Object.assign(device.db, { userId: OTHER_USER.id });
     await confirm("Remove");
     await expect.poll(() => calls.of("careGroup.removeMember")).toHaveLength(1);

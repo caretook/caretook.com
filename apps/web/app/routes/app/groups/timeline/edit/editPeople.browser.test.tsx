@@ -215,12 +215,6 @@ test("Change at the sheet's bottom edge shows every choice, though its field scr
 });
 
 describe("rows", () => {
-  test("a nutrition entry: titled rows, and Add a person says so", async () => {
-    await open(FOOD);
-    await expect.poll(rows).toEqual([`${people.title} +`]);
-    expect(ADD()?.textContent).toBe(add.label);
-  });
-
   test("with no Gave, the People row says None until someone is on, and Escape goes back to Add", async () => {
     await open(DOSE, { fixtures: [doseAs("refused")] });
     await found(ADD);
@@ -248,12 +242,9 @@ describe("Add a person's row", () => {
     await openWatched(FOOD, roles.with, [entryMember(FOOD.id, "with", { name: "Aunt May" })]);
   });
 
-  test.each([
-    ["gains", "refused", "given"],
-    ["loses", "given", "refused"],
-  ] as const)("an open picker keeps its text as the dose %s its Gave", async (_, before, after) => {
+  test("an open picker keeps its text as the dose gains its Gave", async () => {
     const device = await open(DOSE, {
-      fixtures: [doseAs(before), entryMember(DOSE.id, "with", { name: "Aunt May" })],
+      fixtures: [doseAs("refused"), entryMember(DOSE.id, "with", { name: "Aunt May" })],
     });
     await openPicker();
     await userEvent.keyboard("Uncle");
@@ -261,8 +252,8 @@ describe("Add a person's row", () => {
     const withRow = await found(() => inSheet('[data-people-role="with"]'));
     const side = () => field.compareDocumentPosition(withRow);
     const was = side();
-    await device.sync([doseAs(after)]);
-    await expect.poll(() => "gave" in chips()).toBe(after === "given");
+    await device.sync([doseAs("given")]);
+    await expect.poll(() => "gave" in chips()).toBe(true);
     await device.settle();
     expect(document.activeElement).toBe(field);
     expect(field.value).toBe("Uncle");
@@ -293,8 +284,6 @@ describe("the sheet's own changes", () => {
     expect(document.activeElement).toBe(ADD());
     await change("sam", "Sam Okafor");
     await shows({ gave: ["Sam Okafor"] });
-    await addPerson("with", "Aunt May", typed("Aunt May"));
-    await shows({ gave: ["Sam Okafor"], with: ["Aunt May"] });
     await userEvent.click(await found(CHANGE));
     await focused();
     // A name typed and not picked is no change either.

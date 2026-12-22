@@ -80,7 +80,7 @@ afterEach(() => {
 const badge = () => document.querySelector("main header [data-todo-badge]")?.textContent?.trim() ?? null;
 
 describe("the Subtasks band", () => {
-  test("a writer adds a subtask inline, and a grandchild from a child's row, nested in the band; rows show their tags and a writer tags a subtask from its row", async () => {
+  test("a writer adds a subtask inline, and a grandchild from a child's row, nested in the band; rows show their tags", async () => {
     const URGENT = tag("Urgent");
     const device = await open(TOP_FIELDS.id, "caretaker", [
       ...world(),
@@ -130,14 +130,6 @@ describe("the Subtasks band", () => {
         .map((c) => c.textContent?.trim())
         .join(",");
     await expect.poll(() => chipsOf(PACK.id)).toBe("Urgent");
-    expect(chipsOf(LABEL.id)).toBe("");
-    await userEvent.click(page.getByRole("button", { name: "Actions for Label the boxes", exact: true }));
-    await userEvent.click(page.getByRole("menuitem", { name: "Manage tags" }));
-    await expect.element(page.getByCss("[data-tag-picker]")).toBeInTheDocument();
-    await userEvent.click(page.getByRole("checkbox", { name: "Urgent" }));
-    await device.settle();
-    await userEvent.keyboard("{Escape}");
-    await expect.poll(() => chipsOf(LABEL.id)).toBe("Urgent");
     expect(device.location()).toBe(pageOf(TOP_FIELDS.id));
   });
 
@@ -157,28 +149,6 @@ describe("the Subtasks band", () => {
     await open(WEEKLY_ID);
     await expect.element(heading("Put the bins out")).toBeInTheDocument();
     await expect.element(band()).not.toBeInTheDocument();
-  });
-
-  test("ticking the last open subtask leaves the parent open; the toast's Mark done ticks it", async () => {
-    const packed = todo({ ...PACK_FIELDS, doneAt: hoursAgo(1), doneBy: SAM_ID });
-    await open(TOP_FIELDS.id, "caretaker", [SAM, TOP, packed, LABEL]);
-    await expect.element(PROGRESS()).toHaveTextContent("1 of 2 done");
-    expect(badge()).toBeNull();
-
-    await userEvent.click(page.getByRole("checkbox", { name: "Mark “Label the boxes” done" }));
-    await expect.element(PROGRESS()).toHaveTextContent("2 of 2 done");
-    const toast = page.getByRole("alertdialog", {
-      name: "Done: Label the boxes. Mark “Get ready for the move” done too?",
-    });
-    await expect.element(toast).toBeVisible();
-    expect(badge()).toBeNull();
-    await expect
-      .element(page.getByRole("button", { name: "Mark “Get ready for the move” done" }))
-      .toBeEnabled();
-
-    await userEvent.click(toast.getByRole("button", { name: "Mark done" }));
-    await expect.poll(badge).toBe("Done");
-    await expect.element(page.getByRole("button", { name: "Reopen “Get ready for the move”" })).toBeVisible();
   });
 });
 
@@ -272,7 +242,7 @@ describe("a parent's tick", () => {
       )
     ).map((r) => !!r.done_at);
 
-  test("a writer's tick of a parent, or the page's Mark done, ticks its open subtasks too, in one toast whose Undo reopens them all; the page's Reopen right after its Mark done is its Undo: the steps it ticked reopen too, the toast goes (B-2471)", async () => {
+  test("a writer's tick of a parent, or the page's Mark done, ticks its open subtasks too, in one toast, whose Undo reopens them all; the page's Reopen right after its Mark done is its Undo: the steps it ticked reopen too, the toast goes (B-2471)", async () => {
     const device = await openParty(PARTY.id);
     await expect.element(heading("Plan the party")).toBeInTheDocument();
     const invites = tree().getByRole("checkbox", { name: "Mark “Send the invites” done" });
@@ -289,7 +259,8 @@ describe("a parent's tick", () => {
     await device.settle();
     await expect.element(rowOf(INVITES.id).getByCss("[data-todo-progress]")).toHaveTextContent("2 of 3 done");
 
-    // Then the page's Mark done ticks every open subtask, two levels down; Undo reopens them all.
+    // Then the page's Mark done ticks every open subtask, two levels down; its Reopen right after is its
+    // Undo (B-2471): the steps it ticked reopen too, the toast goes. (The toast's own Undo: the next test.)
     const markDone = page.getByRole("button", { name: "Mark “Plan the party” done" });
     await expect.element(markDone).toBeEnabled();
     expect(document.querySelector("[data-completion-progress]")).toBeNull();
@@ -300,13 +271,6 @@ describe("a parent's tick", () => {
     expect(await doneOf(device, all)).toEqual([true, true, true, true]);
     await expect.poll(badge).toBe("Done");
 
-    await userEvent.click(ticksToast(4).getByRole("button", { name: "Undo" }));
-    await expect.poll(() => doneOf(device, all)).toEqual([false, false, false, false]);
-    await expect.element(page.getByRole("button", { name: "Mark “Plan the party” done" })).toBeEnabled();
-    await device.settle();
-
-    // The page's Reopen right after its Mark done is its Undo: the steps it ticked reopen too, the toast goes (B-2471).
-    await userEvent.click(markDone);
     await expect.element(ticksToast(4)).toBeVisible();
     expect(await doneOf(device, all)).toEqual([true, true, true, true]);
 

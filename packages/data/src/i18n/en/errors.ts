@@ -539,7 +539,7 @@ export const errors = defineNamespace("errors", {
     roleNameLong: "A role's name is at most {{max}} characters.",
     roleBuiltInName: "That's the name of a built-in role.",
     roleTaken: "The group already has a role with that name.",
-    roleNotHideable: "That role can't be hidden.",
+    roleNotHideable: "That role can't be archived.",
     unnamedEmpty: "This med time has no medications.",
     unnamedDone: "Nothing is left to give in This med time today.",
     unnamedNotThen: "Nothing in This med time can be given at that time.",

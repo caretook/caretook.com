@@ -110,7 +110,7 @@ const readEntries = async (db: SyncDb, groupId: string, ids: string) => {
       // A note's or event's text is its document (as on the timeline).
       ...withMedication(
         isLiveEntryKind(entry.kind) ? { ...entry, body: notes.get(entry.id) || null } : entry,
-        (id) => medicationById.get(id),
+        (id) => medicationById.get(id) ?? null,
         passes,
       ),
       providers: providersByEntry.get(entry.id) ?? [],

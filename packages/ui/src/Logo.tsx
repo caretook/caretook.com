@@ -38,6 +38,8 @@ export type LogoProps = {
   size?: LogoSize;
   /** Below this breakpoint the words are screen-reader text and only the mark shows. */
   wordHiddenBelow?: "sm";
+  /** Classes for the outer element. */
+  className?: string;
 };
 
 /**
@@ -48,10 +50,10 @@ export type LogoProps = {
  * tagline is hidden from screen readers, so a link around the logo is named by
  * the app's name alone, also with `wordHiddenBelow` on a narrow screen.
  */
-export function Logo({ mark, name, tagline, size = "header", wordHiddenBelow }: LogoProps) {
+export function Logo({ mark, name, tagline, size = "header", wordHiddenBelow, className = "" }: LogoProps) {
   const s = LOGO_SIZES[size];
   return (
-    <span className={`flex items-center ${s.gap}`} data-logo>
+    <span className={`flex items-center ${s.gap} ${className}`.trim()} data-logo>
       {mark({ className: `${s.mark} shrink-0` })}
       <span className={`flex flex-col ${wordHiddenBelow ? "max-sm:sr-only" : ""}`}>
         <span className={`${s.name} ${LOGO_NAME}`} data-logo-part="name">

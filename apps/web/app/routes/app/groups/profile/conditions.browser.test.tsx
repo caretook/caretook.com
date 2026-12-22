@@ -13,7 +13,6 @@ import {
 } from "../../../../../test/fixtures";
 import { getByCss } from "../../../../../test/locators";
 import { requiredLabels, saysOptional } from "../../../../../test/required";
-import { conditionSuggestions } from "~/lib/profiles/conditionSuggestions";
 import { JUNE, openProfile, PROFILE_URL } from "./profileWorld";
 
 // The recipient's conditions on the profile: the card
@@ -153,39 +152,12 @@ describe("adding", () => {
     expect((await device.query<{ at: string | null }>(NO_KNOWN_SQL, [TEST_RECIPIENT.id]))[0]?.at).toBeNull();
   });
 
-  test("the name suggests only once typed (nothing on focus, the first letter filters, clearing closes it), a provider picker still opens on focus, free text saves as past with the group's own names first", async () => {
-    const lee = fx.provider({ name: "Dr. Mei Lee", specialty: "Cardiology" });
-    const device = await open("caretaker", { fixtures: [HBP, lee], url: `${PROFILE_URL}/conditions/new` });
-    const listed = () =>
-      [...document.querySelectorAll('[role="listbox"] [role="option"]')].map((o) => o.textContent?.trim());
+  test("the name suggests only once typed (nothing on focus), the group's own names first; free text saves as past, with its end", async () => {
+    const device = await open("caretaker", { fixtures: [HBP], url: `${PROFILE_URL}/conditions/new` });
     await userEvent.click(await found(nameInput));
     await expect.poll(() => nameInput()?.getAttribute("aria-expanded")).toBe("false");
     expect(document.querySelector('[role="listbox"]')).toBeNull();
 
-    await userEvent.keyboard("d");
-    const expected = conditionSuggestions("d", [HBP_NAME]);
-    expect(expected.length).toBeGreaterThan(0);
-    expect(expected).not.toEqual(conditionSuggestions("", [HBP_NAME]));
-    await expect.poll(listed).toEqual(expected);
-
-    await userEvent.keyboard("{Backspace}");
-    await expect.poll(() => document.querySelector('[role="listbox"]')).toBeNull();
-    expect(nameInput()?.getAttribute("aria-expanded")).toBe("false");
-
-    await userEvent.click(
-      await found(() =>
-        FORM()?.querySelector<HTMLInputElement>('[data-provider-picker=diagnosedBy] input[role="combobox"]'),
-      ),
-    );
-    await expect
-      .poll(() =>
-        [...document.querySelectorAll('[role="listbox"] [role="option"]')].map(
-          (o) => o.firstElementChild?.textContent,
-        ),
-      )
-      .toContain("Dr. Mei Lee");
-
-    await userEvent.click(await found(nameInput));
     await userEvent.keyboard("high");
     await expect
       .poll(() =>
@@ -197,12 +169,17 @@ describe("adding", () => {
     await userEvent.click(
       getByCss('[role=dialog] form[data-condition-form] input[name="status"][value="resolved"]'),
     );
+    await userEvent.fill(await found(() => field("endYear") as HTMLInputElement), "2020");
+    await userEvent.selectOptions(field("endMonth") as HTMLSelectElement, "May");
     await userEvent.click(page.getByRole("button", { name: "Add condition" }));
-    await expect.poll(() => card().past).toEqual(["Long COVID"]);
+    await expect.poll(() => card().past).toEqual(["Long COVID · Until May 2020"]);
     expect((await device.query<{ name: string; status: string }>(ROWS_SQL)).at(-1)).toMatchObject({
       name: "Long COVID",
       status: "resolved",
     });
+    expect(
+      await device.query("SELECT end_year, end_month FROM recipient_condition WHERE name = 'Long COVID'"),
+    ).toEqual([{ end_year: 2020, end_month: 5 }]);
   });
 });
 
@@ -211,31 +188,18 @@ describe("a condition's end", () => {
   const resolvedChoice = (value: "active" | "resolved") =>
     getByCss(`[role=dialog] form[data-condition-form] input[name="status"][value="${value}"]`);
 
-  test("editing a past one saves and corrects it; an active one's form has none", async () => {
+  test("editing a past one's saves it", async () => {
     const device = await open("owner", {
       fixtures: recorded,
       url: conditionUrl(PNEUMONIA.id),
     });
-    const edit = async () =>
-      userEvent.click(await found(() => SHEET()?.querySelector("a[data-edit-condition]")));
-    const save = async (year: string, month: string) => {
-      await userEvent.fill(await found(() => field("endYear") as HTMLInputElement), year);
-      await userEvent.selectOptions(field("endMonth") as HTMLSelectElement, month);
-      await userEvent.click(page.getByRole("button", { name: "Save" }));
-      await expect.poll(device.location).toBe(conditionUrl(PNEUMONIA.id));
-    };
-    await edit();
-    await save("2025", "December");
+    await userEvent.click(await found(() => SHEET()?.querySelector("a[data-edit-condition]")));
+    await userEvent.fill(await found(() => field("endYear") as HTMLInputElement), "2025");
+    await userEvent.selectOptions(field("endMonth") as HTMLSelectElement, "December");
+    await userEvent.click(page.getByRole("button", { name: "Save" }));
+    await expect.poll(device.location).toBe(conditionUrl(PNEUMONIA.id));
     expect(await device.query(END_SQL, ["Pneumonia"])).toEqual([
       { status: "resolved", end_year: 2025, end_month: 12 },
-    ]);
-
-    await edit();
-    await expect.poll(() => field("endYear")?.value).toBe("2025");
-    expect(field("endMonth")?.value).toBe("12");
-    await save("2026", "January");
-    expect(await device.query(END_SQL, ["Pneumonia"])).toEqual([
-      { status: "resolved", end_year: 2026, end_month: 1 },
     ]);
   });
 
@@ -245,29 +209,17 @@ describe("a condition's end", () => {
     expect([field("endYear"), field("endMonth")]).toEqual([null, null]);
   });
 
-  test("adding one as past stores it; switching back to Active hides it and stores none", async () => {
+  test("switching a new one from past back to Active hides its end and stores none", async () => {
     const device = await open("owner", { url: `${PROFILE_URL}/conditions/new` });
-    const add = async (name: string, status: "active" | "resolved") => {
-      await userEvent.fill(await found(nameInput), name);
-      await userEvent.keyboard("{Tab}");
-      await userEvent.click(resolvedChoice("resolved"));
-      await userEvent.fill(await found(() => field("endYear") as HTMLInputElement), "2020");
-      await userEvent.selectOptions(field("endMonth") as HTMLSelectElement, "May");
-      if (status === "active") {
-        await userEvent.click(resolvedChoice("active"));
-        await expect.poll(() => [field("endYear"), field("endMonth")]).toEqual([null, null]);
-      }
-      await userEvent.click(page.getByRole("button", { name: "Add condition" }));
-      await expect.poll(device.location).toBe(PROFILE_URL);
-    };
-
-    await add("Shingles", "resolved");
-    expect(await device.query(END_SQL, ["Shingles"])).toEqual([
-      { status: "resolved", end_year: 2020, end_month: 5 },
-    ]);
-
-    await userEvent.click(await found(() => CARD()?.querySelector("a[data-add-condition]")));
-    await add("Asthma", "active");
+    await userEvent.fill(await found(nameInput), "Asthma");
+    await userEvent.keyboard("{Tab}");
+    await userEvent.click(resolvedChoice("resolved"));
+    await userEvent.fill(await found(() => field("endYear") as HTMLInputElement), "2020");
+    await userEvent.selectOptions(field("endMonth") as HTMLSelectElement, "May");
+    await userEvent.click(resolvedChoice("active"));
+    await expect.poll(() => [field("endYear"), field("endMonth")]).toEqual([null, null]);
+    await userEvent.click(page.getByRole("button", { name: "Add condition" }));
+    await expect.poll(device.location).toBe(PROFILE_URL);
     expect(await device.query(END_SQL, ["Asthma"])).toEqual([
       { status: "active", end_year: null, end_month: null },
     ]);
@@ -351,7 +303,8 @@ describe("a condition's sheet", () => {
       await found(() => SHEET()?.querySelector<HTMLButtonElement>("[data-delete-condition]")),
     );
     await expect.element(dialogButton("Delete")).toBeEnabled();
-    const dialog = document.querySelector("dialog[open]");
+    const dialog = document.querySelector<HTMLDialogElement>("dialog[open]");
+    await expect.element(dialog).toHaveAccessibleName(/^Delete .+\?$/);
     // The one-line consequence describes the dialog; the big warning sits under it.
     const described = document.getElementById(dialog?.getAttribute("aria-describedby") ?? "");
     expect(described?.textContent).toContain("If it's over, mark it resolved instead.");
@@ -383,7 +336,7 @@ describe("a condition's sheet", () => {
       await found(() => SHEET()?.querySelector<HTMLButtonElement>("[data-delete-condition]")),
     );
     await expect.element(dialogButton("Delete")).toBeEnabled();
-    const dialog = document.querySelector("dialog[open]");
+    const dialog = document.querySelector<HTMLDialogElement>("dialog[open]");
     expect(dialog?.textContent).not.toContain("mark it resolved");
     expect(dialog?.querySelector("[data-condition-delete-warning]")).not.toBeNull();
   });

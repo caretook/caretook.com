@@ -10,11 +10,8 @@ import { shortDate } from "./invites";
 export type MemberStatus = { emailVerified: boolean; lastSignInAt: string | null };
 export type MemberStatuses = Record<string, MemberStatus>;
 
-/** "Email not confirmed" or "Email confirmed", then "Last signed in Nov 22, 2026" while a session remains. */
-export const memberStatusLine = (status: MemberStatus, locale?: string, words: Words = activeWords()) => {
-  const t = words.of(members);
-  const email = t(status.emailVerified ? "status.confirmed" : "status.unconfirmed");
-  return status.lastSignInAt
-    ? `${email} · ${t("status.lastSignedIn", { date: shortDate(status.lastSignInAt, locale, words) })}`
-    : email;
-};
+/** "Last signed in Nov 22, 2026" while a session remains, else nothing. */
+export const memberStatusLine = (status: MemberStatus, locale?: string, words: Words = activeWords()) =>
+  status.lastSignInAt
+    ? words.of(members)("status.lastSignedIn", { date: shortDate(status.lastSignInAt, locale, words) })
+    : null;
