@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 176" width="1440" height="176">
-<!-- The Blue Ridge, with the house and its lit windows: the loading screen, the marketing headers and (light) the share card. Same drawing as blue-ridge-dark.svg; only the colours differ. -->
+<!-- The Blue Ridge, with the house and its lit windows: the loading screen, the marketing headers and (light) the share card. Same drawing as blue-ridge-dark.svg in other colours, less its mist. -->
 <linearGradient id="r0" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="24" y2="81"><stop stop-color="#cddcf5"/><stop offset="1" stop-color="#edf2ff" stop-opacity=".6"/></linearGradient>
 <linearGradient id="r1" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="40" y2="97"><stop stop-color="#aec8ef"/><stop offset="1" stop-color="#edf2ff" stop-opacity=".6"/></linearGradient>
 <linearGradient id="r2" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="54" y2="111"><stop stop-color="#86acdf"/><stop offset="1" stop-color="#edf2ff" stop-opacity=".6"/></linearGradient>

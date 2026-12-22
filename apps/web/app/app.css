@@ -202,7 +202,7 @@
 
 /* The horizon (B-3271): the Blue Ridge with the house and its lit windows, one
    drawing (`components/brand/blue-ridge.svg`, and its dark twin: the same
-   shapes, other colours) for the start-up screen, the marketing headers
+   shapes in other colours, and mist) for the start-up screen, the marketing headers
    (`sections/Horizon`) and the share card. A background, so it says nothing to
    a screen reader, needs no script and adds nothing to the root bundle; only
    the theme's own file is fetched, and the service worker precaches both. It

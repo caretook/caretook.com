@@ -86,7 +86,7 @@ export default function Page() {
   const link = useSupportLink();
   return (
     <>
-      <HeroGround labelledBy="page-heading">
+      <HeroGround labelledBy="page-heading" scene="support">
         <div className={HERO_COLUMNS}>
           <div className="min-w-0">
             <h1 id="page-heading" className={`max-w-3xl ${H1} lg:!text-[3.4rem]`}>
