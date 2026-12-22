@@ -32,6 +32,7 @@ vi.mock("@capacitor/core", () => ({
     },
   }),
 }));
+import { rgba } from "@caretook/ui/test";
 import { labelled } from "../../test/required";
 
 // B-130: a session check the server rate-limits twice, on a device with
@@ -80,6 +81,17 @@ const expectHelpLink = async () => {
   const help = getByCss("a[data-sign-in-help]");
   await expect.element(help).toHaveAttribute("href", `${HELP_SITE}${HELP_PAGES.signIn}`);
   await expect.element(help).toHaveAttribute("target", "_blank");
+};
+
+/** Another way to sign in: a button with an edge of its own, as wide as the primary above it. */
+const expectOutlined = async (name: string, primary: string) => {
+  const other = page.getByRole("button", { name });
+  await expect.element(other).toBeVisible();
+  const style = getComputedStyle(other.element());
+  expect(style.borderTopStyle).toBe("solid");
+  expect(rgba(style.borderTopColor)[3]).toBeGreaterThan(0);
+  const main = page.getByRole("button", { name: primary, exact: true }).element();
+  expect(other.element().getBoundingClientRect().width).toBe(main.getBoundingClientRect().width);
 };
 
 const open = async (url: string) => {
@@ -131,7 +143,7 @@ describe("the ways to sign in", () => {
     };
     const to = "/app/groups/g-1/planner";
     await open(`/sign-in?redirectTo=${encodeURIComponent(to)}`);
-    await expect.element(page.getByRole("button", { name: "Sign in with a passkey" })).toBeVisible();
+    await expectOutlined("Sign in with a passkey", "Continue");
     await expect
       .element(page.getByRole("textbox", { name: "Email" }))
       .toHaveAttribute("autocomplete", "username webauthn");
@@ -145,7 +157,7 @@ describe("the ways to sign in", () => {
         before,
       );
       await expect.element(page.getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
-      await expect.element(page.getByRole("button", { name: "Email me a sign-in link" })).toBeVisible();
+      await expectOutlined("Email me a sign-in link", "Sign in");
       await expect
         .element(page.getByRole("link", { name: "Forgot password?" }))
         .toHaveAttribute("href", "/reset-password");
@@ -174,6 +186,9 @@ describe("the ways to sign in", () => {
         expect(link.element().getBoundingClientRect().top).toBeGreaterThanOrEqual(
           address.getBoundingClientRect().bottom,
         );
+        const title = page.getByRole("heading", { level: 1 }).element().getBoundingClientRect().left;
+        expect(address.getBoundingClientRect().left).toBe(title);
+        expect(link.element().getBoundingClientRect().left).toBe(title);
         expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth);
       }
       await applyLanguage("en");
@@ -198,6 +213,7 @@ describe("the ways to sign in", () => {
     await userEvent.click(page.getByRole("button", { name: "Email me a sign-in link" }));
     await expect.element(page.getByRole("textbox", { name: "Code" })).toBeVisible();
     expect(sent).toMatchObject([{ email: "robin@example.test" }]);
+    await expectOutlined("Send a new link and code", "Sign in");
   });
 
   // The server's 401 for a wrong password (sign-in.mjs's old second test).
@@ -347,6 +363,7 @@ describe("two-factor sign-in", () => {
     await expect.element(page.getByText(TWO_FACTOR_ASK)).toBeVisible();
     await expect.element(codeBox()).toHaveFocus();
     expect(document.body.textContent).not.toContain("Ways to sign in");
+    await expectOutlined("Use a backup code", "Sign in");
     await userEvent.fill(codeBox(), "135 790");
     await userEvent.click(page.getByRole("button", { name: "Sign in" }));
     await expect.element(landed()).toHaveTextContent(TO);

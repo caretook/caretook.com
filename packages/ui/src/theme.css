@@ -218,6 +218,16 @@ fieldset:disabled :is(.input, .select, .textarea) {
   outline: 2px solid var(--color-primary);
   outline-offset: 2px;
 }
+/* A text input inside a field box (`.input` around it, with an icon or a
+   unit): the box takes that one ring, in place of daisyUI's, and the input
+   none. */
+.input:has(> input:focus-visible) {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+.input > input:focus-visible {
+  outline: none;
+}
 
 /* The kit's own surfaces. The current place in a nav (`navLinkClass`): a
    tint of `primary` (--nav-current-fill: 20% in light, 40% in dark), not solid

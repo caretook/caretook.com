@@ -502,7 +502,7 @@ export default function SignIn({ loaderData, actionData: answer }: Route.Compone
               {errorFor("passkey") && <ErrorMessage>{errorFor("passkey")}</ErrorMessage>}
               <Button
                 type="submit"
-                variant="ghost"
+                variant="outlined"
                 block
                 busy={busy && busyIntent === "passkey"}
                 disabled={busy}
@@ -517,7 +517,7 @@ export default function SignIn({ loaderData, actionData: answer }: Route.Compone
 
       {step === "password" && typed && (
         <div className="space-y-3">
-          <div className="text-center text-sm">
+          <div className="text-sm">
             <p className="wrap-anywhere">{t("signIn.signingInAs", { email: typed })}</p>
             <Link
               to={accountUrls.signIn(method, redirectTo)}
@@ -566,7 +566,7 @@ export default function SignIn({ loaderData, actionData: answer }: Route.Compone
             {errorFor("email") && <ErrorMessage>{errorFor("email")}</ErrorMessage>}
             <Button
               type="submit"
-              variant="ghost"
+              variant="outlined"
               block
               busy={busy && busyIntent === "send-email"}
               disabled={busy}
@@ -620,14 +620,14 @@ export default function SignIn({ loaderData, actionData: answer }: Route.Compone
               {t("signIn.submit")}
             </Button>
           </Form>
-          <Form method="post" onSubmit={submitOnce} className="text-center">
+          <Form method="post" onSubmit={submitOnce}>
             <input type="hidden" name="intent" value="send-email" />
             <input type="hidden" name="email" value={sent.sentTo} />
             <input type="hidden" name="redirectTo" value={redirectTo} />
             <Button
               type="submit"
-              variant="ghost"
-              size="sm"
+              variant="outlined"
+              block
               busy={busy && busyIntent === "send-email"}
               disabled={busy}
               busyLabel={t("signIn.sending")}
