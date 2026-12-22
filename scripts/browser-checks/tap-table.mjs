@@ -21,6 +21,7 @@ export function summary(name, runs) {
     name,
     response: of((run) => run.response),
     settled: of((run) => run.settled),
+    settledRuns: runs.map((run) => run.settled).filter((n) => n !== undefined),
     gap: of((run) => run.gap),
     marks: Object.fromEntries(
       marks.map((key) => {
@@ -37,14 +38,16 @@ const cell = (s) =>
 /** How far past its median a run counts as a stall, ms: no busy moment, but something waited out (B-3261). */
 const STALL = 500;
 
-/** The rows one run of which stalled, as sentences: a median hides it. Printed, not failed: a busy machine can do it. */
+/** The rows with stalled runs, as sentences: a median hides them. Printed, not failed: a busy machine can do it. */
 export const stalls = (rows) =>
-  rows
-    .filter(({ settled }) => settled && settled.max - settled.median > STALL)
-    .map(
-      ({ name, settled }) =>
-        `${name}: settled in ${Math.round(settled.max)} ms once, ${settled.median} as a rule`,
-    );
+  rows.flatMap(({ name, settled, settledRuns }) => {
+    const slow = settledRuns.filter((ms) => ms - settled.median > STALL);
+    if (!slow.length) return [];
+    const most = Math.round(Math.max(...slow));
+    return [
+      `${name}: ${slow.length} of ${settledRuns.length} runs stalled, up to ${most} ms; the median is ${settled.median}`,
+    ];
+  });
 
 /** The rows as a Markdown table: medians, with the range, in ms. */
 export function table(engine, rows, load) {
@@ -60,7 +63,6 @@ export function table(engine, rows, load) {
     "| tap | response, from the press | settled, from the release | longest gap | also |",
     "|---|---|---|---|---|",
     ...lines,
-    ...stalls(rows).map((line) => `STALL ${line}`),
   ].join("\n");
 }
 

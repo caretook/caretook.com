@@ -9,9 +9,9 @@ const back = (settled) =>
   );
 
 describe("stalls", () => {
-  it("names a tap one run of which stalled, though its median keeps the limits", () => {
-    const row = back([45, 46, 44, 1046, 45, 47, 43]);
+  it("counts a tap's stalled runs, though its median keeps the limits", () => {
+    const row = back([45, 1040, 1050, 1046, 45, 44, 46]);
     expect(overLimits(row)).toEqual([]);
-    expect(stalls([row, back([45, 46, 90, 44, 45])])).toEqual([expect.stringContaining("1046")]);
+    expect(stalls([row, back([45, 46, 90, 44, 45])])).toEqual([expect.stringMatching(/3 of 7.*1050/)]);
   });
 });
