@@ -47,16 +47,20 @@ export type DosePushSend = {
   expiresAt: string;
 };
 
+/** The moments (ISO 8601) with a dose somebody may be pinged for: unanswered, and still waited for. */
+const openMoments = (due: Pick<DueDoses, "matched">) =>
+  new Set(due.matched.filter((slot) => !slot.dose && !slot.ended && !slot.beforeSet).map((slot) => slot.at));
+
 /**
  * The pings due at `now`, by moment. Every slot the core matched is read, not
  * only today's: 11:30 PM's `unmarked` is due after midnight, and an hourly
  * dose's once the next has come. A slot whose rule a change ended (`ended`)
- * isn't waited for, so it pings nobody. The same moment is planned at every
+ * isn't waited for, and one due before its rule was set or its medication
+ * added (`beforeSet`) is no news, so neither pings anybody. The same moment is planned at every
  * run in its window: the ping's key (`dosePushKey`) makes it one.
  */
 export const planDosePushes = (due: Pick<DueDoses, "matched">, now: Date): DosePushSend[] => {
-  const moments = new Set(due.matched.filter((slot) => !slot.dose && !slot.ended).map((slot) => slot.at));
-  return [...moments].sort().flatMap((at) => {
+  return [...openMoments(due)].sort().flatMap((at) => {
     const atMs = Date.parse(at);
     const minutes = (now.getTime() - atMs) / MINUTE;
     return DOSE_PUSH_KINDS.filter(

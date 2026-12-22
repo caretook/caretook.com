@@ -22,9 +22,10 @@ export type IntervalSchedule = Extract<MedicationSchedule, { type: "interval" }>
  * resumed) starts a window before its first dose when that is due up to an
  * interval before the change, so a first dose set in the past is due. An
  * interval med time's rule (its `passId` set) does so only where the med time
- * itself changed: a medication joining it starts when it joins.
+ * itself changed: a medication joining it starts when it joins. `setAt` (ms), on one that
+ * starts so, is when the rule was really set or the medication added.
  */
-export type IntervalSpan = { rule: IntervalSchedule; from: number; to: number };
+export type IntervalSpan = { rule: IntervalSchedule; from: number; to: number; setAt?: number };
 
 /** What the history needs of a pass. */
 export type HistoryPass = Pick<PassLike, "id" | "time" | "timing">;
@@ -358,7 +359,7 @@ export function scheduleHistory({
     if (start >= end) continue;
     const last = intervals.at(-1);
     if (last && last.to === start && sameRule(last.rule, rule)) {
-      intervals[intervals.length - 1] = { rule, from: last.from, to: end };
+      intervals[intervals.length - 1] = { ...last, rule, to: end };
     } else {
       // Not after another rule (added, switched from clock slots or as needed,
       // resumed): a first dose set up to an interval before is due from then.
@@ -370,7 +371,7 @@ export function scheduleHistory({
       const opens = earlier
         ? Math.max(first - intervalWindowMinutes(rule.everyMinutes) * MINUTE, startDay)
         : start;
-      intervals.push({ rule, from: opens, to: end });
+      intervals.push({ rule, from: opens, to: end, ...(earlier && { setAt: start }) });
     }
   }
   const intervalsBetween = (fromMs: number, toMs: number) =>
