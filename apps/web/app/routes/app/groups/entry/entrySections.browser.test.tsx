@@ -255,7 +255,7 @@ describe("closed sections", () => {
     }
   });
 
-  test("every role filled: no Needs someone; Caretakers closed with its people, each role under it when opened", async () => {
+  test("every role filled: no Needs someone; Caretakers closed with its people, each role under it when opened, with no buttons in a viewer's headings", async () => {
     const device = await open(FILLED.id, "viewer");
     await waitUntil(() => headings().length === 1, "Caretakers");
     await device.settle();
@@ -270,15 +270,6 @@ describe("closed sections", () => {
         (r) => r.dataset.peopleRole,
       ),
     ).toEqual(["going", "driver"]);
-  });
-});
-
-describe("a viewer's sections", () => {
-  test("the sections with someone in them, and no buttons", async () => {
-    const device = await open(VISIT.id, "viewer");
-    await waitUntil(() => headings().length === 3, "three sections");
-    await device.settle();
-    await openSection("caretakers");
     expect(headingButtons()).toEqual([]);
   });
 });

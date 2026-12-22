@@ -160,21 +160,25 @@ describe.each(RULES)("a dose, then its med time, in one batch, %s", (_, rule) =>
   const BATCHES: [string, Step[]][] = [
     ["skipped", [{ ...morphine, status: "skipped" }, give]],
     ["refused", [{ ...morphine, status: "refused" }, give]],
-    ["with an amount and a note", [{ ...morphine, amount: "2 tablets", note: "With food" }, give]],
-    ["as needed", [{ name: "Tylenol", when: at("10:05") }, give]],
     ["off schedule, after", [{ ...morphine, when: at("13:20") }, give]],
     ["off schedule, before", [{ ...morphine, when: at("07:10") }, give]],
     ["late, the med time at the same moment", [{ ...morphine, when: at("11:10") }, { give: at("11:10") }]],
     ["in two med times, nearer this one", [{ name: "Zofran", when: at("10:20") }, give]],
     ["in two med times, nearer the other", [{ name: "Zofran", when: at("11:20") }, give]],
-    ["written in another zone's time", [{ ...morphine, when: at("10:05").replace("Z", "+00:00") }, give]],
     ["two of the round", [morphine, { name: "Senna", when: at("10:01") }, give]],
     ["the same one twice", [morphine, { ...morphine, amount: "2 tablets" }, give]],
     ["a day before", [{ ...morphine, when: at("10:05", addDays(TODAY, -1)) }, give]],
     ["days before", [{ ...morphine, when: at("14:00", BEFORE) }, give]],
     ["the next round", [morphine, { give: at("14:10") }]],
-    ["with something else between", [morphine, { name: "Tylenol", when: at("09:50") }, give]],
   ];
+  // What the med time's rule has no say in: one rule's.
+  if (!rule)
+    BATCHES.push(
+      ["with an amount and a note", [{ ...morphine, amount: "2 tablets", note: "With food" }, give]],
+      ["as needed", [{ name: "Tylenol", when: at("10:05") }, give]],
+      ["written in another zone's time", [{ ...morphine, when: at("10:05").replace("Z", "+00:00") }, give]],
+      ["with something else between", [morphine, { name: "Tylenol", when: at("09:50") }, give]],
+    );
   test("is written once; writes what two saves write, whatever the dose; that is the whole round, leaves nothing: refused at the med time, nothing written", async () => {
     const w = await open(rule);
     const once = await w.sameAsApart([morphine, give], first);

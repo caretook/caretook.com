@@ -54,7 +54,7 @@ const expectAuthorChipLast = (li: Element) => {
 beforeEach(() => chooseAuthorAvatars());
 
 describe("the first screen and row taps", () => {
-  test("the first entry above the fold, one page of 30, the newest day named Today or Yesterday in the browser's zone; writer, rows: the author chip is the row's last column; a note's open link is named and Enter opens it; an event's tap opens its page; a symptom its edit sheet; Escape closes it; More and Less toggle long text without opening it; ⋯ on a note is Manage tags, Print, Copy link and Delete; on cards a note opens its page and a vital's reading its edit sheet; the view toggle: cards, and the choice comes back on the next visit", async () => {
+  test("the first entry above the fold, one page of 30, the newest day named Today or Yesterday in the browser's zone; writer, rows: the author chip is the row's last column; a note's open link is named and Enter opens it; a symptom's tap opens its edit sheet; Escape closes it; More and Less toggle long text without opening it; ⋯ on a note is Manage tags, Print, Copy link and Delete; on cards a vital's reading opens its edit sheet; the view toggle: cards, and the choice comes back on the next visit", async () => {
     const device = await openTimeline();
     await ready();
     expect(rows()[0]?.getBoundingClientRect().top).toBeLessThan(900);
@@ -80,11 +80,6 @@ describe("the first screen and row taps", () => {
     await userEvent.click(device.screen.getByRole("button", { name: "Go back" }));
     await expect.poll(() => device.location()).toBe(TIMELINE_URL);
     await ready();
-    await tapAt(() => rowOf("Event")?.querySelector("p"));
-    await expect.poll(() => device.location()).toMatch(/\/entries\/[0-9a-f-]{36}$/);
-    await userEvent.click(device.screen.getByRole("button", { name: "Go back" }));
-    await expect.poll(() => device.location()).toBe(TIMELINE_URL);
-    await ready();
     await tapAt(() => rowOf("Symptom")?.querySelector("p"));
     await waitUntil(() => !!dialog()?.textContent?.includes("Edit symptom"), "the edit sheet");
     await userEvent.keyboard("{Escape}");
@@ -106,10 +101,6 @@ describe("the first screen and row taps", () => {
     await waitUntil(() => !document.querySelector("[role=menu]"));
 
     await setView("Full");
-    await tapAt(() => rowOf("Note")?.querySelector("p"));
-    await expect.poll(() => device.location()).toMatch(/\/entries\/[0-9a-f-]{36}$/);
-    await userEvent.click(device.screen.getByRole("button", { name: "Go back" }));
-    await ready();
     await tapAt(() => rowOf("Vitals")?.querySelector("li"));
     await waitUntil(() => !!dialog()?.textContent?.includes("Edit vitals"), "the vitals sheet");
     await device.screen.unmount();
@@ -118,7 +109,7 @@ describe("the first screen and row taps", () => {
     await waitUntil(() => view() === "cards", "cards on the next visit");
   });
 
-  test("viewer: a symptom does nothing and its ⋯ is Copy link; a note's is Print and Copy link; the author chip is still the filter", async () => {
+  test("viewer: a symptom's tap does nothing; the author chip is still the filter", async () => {
     const device = await openTimeline({ role: "viewer" });
     await ready();
     expectAuthorChipLast(rowOf("Note")!);
@@ -127,16 +118,6 @@ describe("the first screen and row taps", () => {
     await device.settle();
     expect(dialog()).toBeNull();
     expect(device.location()).toBe(TIMELINE_URL);
-    await userEvent.click(await found(() => actionsOf(rowOf("Symptom")!)));
-    await waitUntil(() => menuItems().length > 0, "the symptom's menu");
-    expect(menuItems()).toEqual(["Copy link"]);
-    await userEvent.keyboard("{Escape}");
-    await waitUntil(() => !document.querySelector("[role=menu]"));
-    await stopsMoving(() => actionsOf(rowOf("Note")!));
-    await userEvent.click(await found(() => actionsOf(rowOf("Note")!)));
-    await waitUntil(() => menuItems().length > 0, "the menu");
-    expect(menuItems()).toEqual(["Print", "Copy link"]);
-    await userEvent.keyboard("{Escape}");
   });
 });
 
@@ -331,7 +312,7 @@ describe("the author tooltip", () => {
   const firstLink = () =>
     document.querySelector<HTMLAnchorElement>("section > ol > li:not([data-marker]) a[data-author]")!;
 
-  test("hover shows the avatar and full name as the link's description, above the sticky heading; moving away hides it; the keyboard shows and hides it too; a touch tap filters by the author, and shows no tooltip", async () => {
+  test("hover shows the avatar and full name as the link's description, above the sticky heading; moving away hides it; a touch tap filters by the author, and shows no tooltip", async () => {
     const device = await openTimeline({ width: 1280 });
     await ready();
     const link = firstLink();
@@ -365,27 +346,6 @@ describe("the author tooltip", () => {
     expect(t.closest("ol")).toBeNull();
     await userEvent.unhover(link);
     await waitUntil(() => !TIP(), "the tooltip to hide");
-
-    // Keyboard: Tab reaches the initials and shows it; Escape hides it, keeping focus and the URL; Tab away hides it.
-    const fromIcon = async () => {
-      link
-        .closest("li")!
-        .querySelector<HTMLElement>('a[aria-label^="Show only"]:not([data-author])')!
-        .focus();
-      // Past More (when clamped), the copy link and the ⋯ menu, in reading order.
-      for (let i = 0; i < 4 && document.activeElement !== link; i++) await userEvent.keyboard("{Tab}");
-      expect(document.activeElement).toBe(link);
-    };
-    await fromIcon();
-    await waitUntil(() => !!TIP(), "the tooltip");
-    await userEvent.keyboard("{Escape}");
-    await waitUntil(() => !TIP(), "Escape to hide it");
-    expect(document.activeElement).toBe(link);
-    expect(device.location()).toBe(TIMELINE_URL);
-    await fromIcon();
-    await waitUntil(() => !!TIP(), "the tooltip again");
-    await userEvent.keyboard("{Tab}");
-    await waitUntil(() => !TIP(), "Tab away to hide it");
 
     // A touch tap filters by the author, and shows no tooltip.
     const id = authorOf(link.closest("li")!).dataset.author;

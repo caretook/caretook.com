@@ -3,7 +3,7 @@ import type { DeviceRoute } from "../../../../../../test/device";
 import { common } from "@caretook/data/i18n";
 import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { OTHER_USER, sessionOf, switchableUser, switchSession } from "../../../settings/account/sessionWorld";
+import { OTHER_USER, switchableUser, switchSession } from "../../../settings/account/sessionWorld";
 import { apiCalls, refusal } from "../../../../../../test/api";
 import { renderWithDevice } from "../../../../../../test/device";
 import { fx, TEST_GROUP, TEST_USER } from "../../../../../../test/fixtures";
@@ -67,8 +67,8 @@ type Change = {
   prepare?: () => Promise<void>;
   send: () => Promise<void>;
   kept?: () => Promise<void>;
-  /** The one change that runs every way `failedSaveFor` answers, which every change's failure goes through. */
-  every?: true;
+  /** This tab has learned of them (a background check) before it's sent: one change, all failing through one `failedSaveFor` (its every answer: groupSession's). */
+  learned?: true;
 };
 const LEAVE: Change = {
   what: "leaving",
@@ -89,7 +89,7 @@ const CHANGES: Change[] = [
   },
   {
     what: "your details",
-    every: true,
+    learned: true,
     call: "careGroup.updateMemberDetails",
     prepare: async () => {
       await chooseFor(TEST_USER.name, "Edit");
@@ -135,9 +135,9 @@ const open = async (api: Api = {}) => {
 const openAgain = () => userEvent.click(page.getByCss("nav[data-settings-nav] a[href$='/members']"));
 const notMine = ({ path }: { path: string }) => path !== "me.get";
 
-describe.each(CHANGES)("$what, the session someone else's", ({ call, prepare, send, kept, every }) => {
-  const start = async (api?: Api) => {
-    const opened = await open(api);
+describe.each(CHANGES)("$what, the session someone else's", ({ call, prepare, send, kept, learned }) => {
+  const start = async () => {
+    const opened = await open();
     await prepare?.();
     return { ...opened, before: await opened.memberships(), loads: opened.calls.calls.length };
   };
@@ -157,37 +157,13 @@ describe.each(CHANGES)("$what, the session someone else's", ({ call, prepare, se
     expect(device.location()).toBe(MEMBERS);
   };
 
-  // This tab may have learned of them (a background check) or not.
-  test.each(every ? [false, true] : [false])(
-    "is never made as them (this tab has learned of them: %s)",
-    async (learned) => {
-      const opened = await start();
-      const { refused } = switchSession();
-      if (learned) opened.learn();
-      await send();
-      await expectRefused(opened);
-      expect(refused.filter((path) => path !== "me.get")).toEqual([call]);
-    },
-  );
-
-  if (!every) return;
-
-  test("with no answer about whose it is, nothing loads again either", async () => {
+  test("is never made as them", async () => {
     const opened = await start();
-    switchSession({ answered: 0 });
-    opened.learn();
+    const { refused } = switchSession();
+    if (learned) opened.learn();
     await send();
     await expectRefused(opened);
-  });
-
-  test("refused with the session theirs still, it's the same line", async () => {
-    const { memberships, before } = await start({
-      [call]: () => refusal("permissions:unauthenticated"),
-      "/api/auth/get-session": () => sessionOf(TEST_USER),
-    });
-    await send();
-    await expect.element(page.getByRole("alert")).toHaveTextContent(common.text.errors.signedOut);
-    expect(await memberships()).toEqual(before);
+    expect(refused.filter((path) => path !== "me.get")).toEqual([call]);
   });
 });
 

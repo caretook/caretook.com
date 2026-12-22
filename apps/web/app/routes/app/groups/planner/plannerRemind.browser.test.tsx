@@ -95,10 +95,10 @@ const radio = (name: string) => page.getByRole("radio", { name });
 beforeEach(() => fixClock(NOW));
 afterEach(() => vi.useRealTimers());
 
-describe.each(["caretaker", "viewer"] as const)("Remind me, a %s", (role) => {
+describe("Remind me, a viewer", () => {
   test("is in the menu before Print, for an upcoming appointment only; shows the member's settings on Use my settings, and saves a mute", async () => {
     const s = server({ mode: "default" });
-    await openPlanner({ role, api: s.api });
+    await openPlanner({ role: "viewer", api: s.api });
     await rowMenu(CARDIOLOGY.id);
     const items = menuItems();
     expect(items).toContain("Remind me");

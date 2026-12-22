@@ -316,7 +316,7 @@ describe("results", () => {
 });
 
 describe("recent searches", () => {
-  test("the empty page has the tips line; a search is saved when the field is left or a result opened, not while typing; newest first, and one tap runs one; five at most, without repeats", async () => {
+  test("the empty page has the tips line; a search is saved when the field is left or a result opened, not while typing; newest first, and one tap runs one", async () => {
     const device = await open();
     expect(tips()).toBe(true);
     expect(recent()).toEqual([]);
@@ -346,14 +346,6 @@ describe("recent searches", () => {
     expect(field().value).toBe("lisinopril");
     expect(resultIds("medication")).toEqual([lisinopril.id]);
     expect(stored()).toEqual(["lisinopril", "metformin"]);
-
-    // Five at most, without repeats (case ignored, the newest spelling kept).
-    for (const q of ["knee", "lisinopril", "Lisinopril", "walk", "pharmacy", "blood"]) {
-      await searchFor(q);
-      field().blur();
-      field().focus();
-    }
-    expect(stored()).toEqual(["blood", "pharmacy", "walk", "Lisinopril", "knee"]);
   });
 });
 

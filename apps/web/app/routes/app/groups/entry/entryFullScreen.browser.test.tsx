@@ -46,6 +46,8 @@ const note = () => fx.note({ title: "Night shift", text: "Slept well", occurredA
 // The title's pause, shortened: these tests wait it out and say nothing of its length.
 beforeEach(() => shortHold(TITLE_COPY_PAUSE_MS));
 
+const top = (el: Element | null | undefined) => el?.getBoundingClientRect().top ?? NaN;
+
 describe("full screen", () => {
   test("the button opens the same editor full screen; typing there shows on return; Escape closes it, focus on the button", async () => {
     const entry = note();
@@ -158,7 +160,7 @@ describe("full screen", () => {
   });
 
   // B-962: full screen fills the screen; the title and avatars move into the note's bar.
-  test("full screen: the bar holds the title, the avatars and Exit, with no heading row; on the page the bar has no title", async () => {
+  test("full screen: the bar holds the title, the avatars and Exit, with no heading row, on a phone the toolbar on its own row; on the page the bar has no title", async () => {
     const entry = note();
     const device = await renderWithDevice({ route: ROUTE, url: entryPath(entry.id), fixtures: [SAM, entry] });
     await waitUntil(() => !!EDITOR()?.textContent?.includes("Slept well"), "the note's text");
@@ -186,6 +188,9 @@ describe("full screen", () => {
     expect(dialog.querySelectorAll("h1, h2, h3").length).toBe(1);
     // Edge to edge: the bar spans the dialog's width.
     expect(bar.getBoundingClientRect().width).toBe(dialog.getBoundingClientRect().width);
+    // On a phone the toolbar has its own row below the title; Exit stays in the title's.
+    expect(top(TOOLBAR())).toBeGreaterThan(top(BAR_TITLE()) + 8);
+    expect(Math.abs(top(EXIT()) - top(BAR_TITLE()))).toBeLessThan(24);
   });
 
   test("typing into an untitled note fills its title after a pause; full screen shows it", async () => {
@@ -234,18 +239,14 @@ describe("full screen", () => {
     expect(row?.title).toBeNull();
   });
 
-  test.each([
-    { width: 420, ownRow: true, screen: "a phone: the toolbar on its own row below the title" },
-    { width: 1024, ownRow: false, screen: "a wide screen: the toolbar in the title's row" },
-  ])("full screen on $screen", async ({ width, ownRow }) => {
-    const top = (el: Element | null | undefined) => el?.getBoundingClientRect().top ?? NaN;
+  test("full screen on a wide screen: the toolbar in the title's row", async () => {
     const entry = note();
-    await renderWithDevice({ route: ROUTE, url: entryPath(entry.id), fixtures: [SAM, entry], width });
+    await renderWithDevice({ route: ROUTE, url: entryPath(entry.id), fixtures: [SAM, entry], width: 1024 });
     await waitUntil(() => !!EDITOR()?.textContent?.includes("Slept well"), "the note's text");
     await userEvent.click(await found(OPEN));
     await waitUntil(() => !!FULL()?.open, "the full-screen dialog");
     await found(TOOLBAR);
-    expect(top(TOOLBAR()) > top(BAR_TITLE()) + 8).toBe(ownRow);
+    expect(top(TOOLBAR()) > top(BAR_TITLE()) + 8).toBe(false);
     // Exit stays in the title's row.
     expect(Math.abs(top(EXIT()) - top(BAR_TITLE()))).toBeLessThan(24);
   });

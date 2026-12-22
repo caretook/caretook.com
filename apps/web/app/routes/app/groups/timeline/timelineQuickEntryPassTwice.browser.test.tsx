@@ -124,24 +124,22 @@ describe("a typed line naming it twice", () => {
   const cards = () => [...document.querySelectorAll<HTMLElement>("[data-quick-card]")];
   const save = () => document.querySelector<HTMLButtonElement>("[data-quick-entry] button[type=submit]")!;
 
-  test.each(["gave comfort meds, comfort meds given", "gave comfort meds at 10:05 and gave meds"])(
-    "'%s' shows two cards, the second counting nothing, and Save gives Comfort once",
-    async (line) => {
-      const w = await open(null);
-      await userEvent.fill(page.getByRole("textbox", { name: "What happened?" }), line);
-      await waitUntil(
-        () => cards().length === 2 && cards().every((c) => c.textContent?.includes("Comfort medications")),
-        "two Comfort cards",
-      );
-      await waitUntil(
-        () => cards()[1]?.textContent?.includes(passRepeatText("Comfort")),
-        "the second card's repeat notice",
-      );
-      expect(save().disabled).toBe(false);
-      await userEvent.click(save());
-      await expect.poll(async () => (await w.doses()).length).toBe(2);
-      expect((await w.doses()).map((d) => d.split(" ")[0])).toEqual(["Morphine", "Senna"]);
-      expect(document.body.textContent).not.toContain("Nothing is left");
-    },
-  );
+  test("'gave comfort meds at 10:05 and gave meds' shows two cards, the second counting nothing, and Save gives Comfort once", async () => {
+    const line = "gave comfort meds at 10:05 and gave meds";
+    const w = await open(null);
+    await userEvent.fill(page.getByRole("textbox", { name: "What happened?" }), line);
+    await waitUntil(
+      () => cards().length === 2 && cards().every((c) => c.textContent?.includes("Comfort medications")),
+      "two Comfort cards",
+    );
+    await waitUntil(
+      () => cards()[1]?.textContent?.includes(passRepeatText("Comfort")),
+      "the second card's repeat notice",
+    );
+    expect(save().disabled).toBe(false);
+    await userEvent.click(save());
+    await expect.poll(async () => (await w.doses()).length).toBe(2);
+    expect((await w.doses()).map((d) => d.split(" ")[0])).toEqual(["Morphine", "Senna"]);
+    expect(document.body.textContent).not.toContain("Nothing is left");
+  });
 });

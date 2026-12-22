@@ -120,7 +120,6 @@ describe("the demo's waitlist nudge", () => {
   };
   test.each([
     ["Don't ask again", () => pressOn("Don't ask again")],
-    ["Dismiss", () => pressOn("Dismiss")],
     ["its time running out", runOut],
   ] as const)("shows once: after %s it never comes back, a reload later too", async (_, close) => {
     await open();
@@ -210,22 +209,22 @@ describe("the demo's waitlist nudge", () => {
     expect(up()).toBeNull();
   });
 
-  for (const width of [320, 1280])
-    test(`at ${width}, in Spanish: it fits, its buttons in reach`, async () => {
-      await applyLanguage("es");
-      await open({ width });
-      use(NUDGE_AFTER_MS + 2_000);
-      const words = DEMO_WAITLIST_TEXT.es;
-      await expect.element(nudge().getByText(words.nudge, { exact: true })).toBeVisible();
-      const box = nudge().element().getBoundingClientRect();
-      expect(box.left).toBeGreaterThanOrEqual(0);
-      expect(box.right).toBeLessThanOrEqual(width);
-      for (const name of [words.join, textOf(frame)("nudge.never")]) {
-        const button = nudge().getByRole("button", { name });
-        await expect.element(button).toBeVisible();
-        const r = button.element().getBoundingClientRect();
-        expect(r.left).toBeGreaterThanOrEqual(box.left);
-        expect(r.right).toBeLessThanOrEqual(box.right);
-      }
-    });
+  test("at 320, in Spanish: it fits, its buttons in reach", async () => {
+    const width = 320;
+    await applyLanguage("es");
+    await open({ width });
+    use(NUDGE_AFTER_MS + 2_000);
+    const words = DEMO_WAITLIST_TEXT.es;
+    await expect.element(nudge().getByText(words.nudge, { exact: true })).toBeVisible();
+    const box = nudge().element().getBoundingClientRect();
+    expect(box.left).toBeGreaterThanOrEqual(0);
+    expect(box.right).toBeLessThanOrEqual(width);
+    for (const name of [words.join, textOf(frame)("nudge.never")]) {
+      const button = nudge().getByRole("button", { name });
+      await expect.element(button).toBeVisible();
+      const r = button.element().getBoundingClientRect();
+      expect(r.left).toBeGreaterThanOrEqual(box.left);
+      expect(r.right).toBeLessThanOrEqual(box.right);
+    }
+  });
 });

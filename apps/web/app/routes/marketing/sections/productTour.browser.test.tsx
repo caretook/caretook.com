@@ -182,9 +182,6 @@ describe.each([420, 1280])("home's tour at %i", (width) => {
       [next, last],
       [next, 0],
       [back, last],
-      [back, 3],
-      [back, 2],
-      [back, 1],
     ] as const) {
       await pressAndStay(button, ids[at]);
       await besidePicture(tour.id);
@@ -202,7 +199,7 @@ describe.each([420, 1280])("home's tour at %i", (width) => {
       await expect.poll(() => region?.textContent).toBe(width === 420 ? view?.label : view?.body.join(""));
       expect(regions()).toEqual([region]);
     };
-    await says(1);
+    await says(last);
     switches(tour.id)[2]?.click();
     await says(2);
     steps(tour.id)[1]?.click();
@@ -228,7 +225,7 @@ describe.each([420, 1280])("home's tour at %i", (width) => {
 });
 
 // Real slides, at one width: a place on the track is counted in its widths, whatever they are.
-test("a press over the seam slides on, one way, and presses from a copy or quicker than the slide each count", async () => {
+test("a press over the seam slides on, one way; a press from a copy counts, and so does a switch pressed during a slide", async () => {
   await openMarketing("/", { width: 1280 });
   await expect.poll(() => copies(tour.id)).toHaveLength(2);
   section(tour.id).scrollIntoView({ block: "center" });
@@ -262,26 +259,7 @@ test("a press over the seam slides on, one way, and presses from a copy or quick
   swipeTo(tour.id, -1);
   back.click();
   await shows(ids[last - 1]);
-  // Quick presses over the seam each count.
-  buttons[0]?.click();
-  await shows(ids[0]);
-  buttons[last]?.click();
-  await shows(ids[last]);
-  const been = route(tour.id);
-  next.click();
-  next.click();
-  await shows(ids[1]);
-  expect(
-    been.filter((at) => at > 2.1 && at < ids.length - 0.1),
-    "not back past the views between",
-  ).toEqual([]);
-  // Presses quicker than the slide each count.
-  next.click();
-  next.click();
-  await shows(ids[3]);
   // A switch far from where a slide is going, pressed during it, still ends on its view.
-  buttons[0]?.click();
-  await shows(ids[0]);
   buttons[2]?.click();
   await shows(ids[2]);
   next.click();

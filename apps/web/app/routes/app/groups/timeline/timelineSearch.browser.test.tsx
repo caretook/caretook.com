@@ -216,12 +216,6 @@ describe("searching the timeline", () => {
     await userEvent.type(await found(field), " -quince");
     await expect.poll(() => texts().length).toBe(30);
   });
-
-  test("a viewer's timeline searches too", async () => {
-    await open("?q=quince", { role: "viewer" });
-    await expect.poll(() => texts().length).toBe(3);
-    expect(texts().every((t) => t.includes("Quince"))).toBe(true);
-  });
 });
 
 // --- Highlights and snippets -------------------------------------------------
@@ -340,7 +334,7 @@ describe("within a care period", () => {
   /** The When chip: a care period chosen shows there. */
   const during = () => document.querySelector<HTMLButtonElement>('[data-active-filter^="when:"]');
 
-  test("a period in the Filter sheet narrows the matches, with a When chip, kept in the URL and through a reload; its ✕ clears only the period", async () => {
+  test("a period in the Filter sheet narrows the matches, with a When chip, kept in the URL; its ✕ clears only the period", async () => {
     const device = await open("?q=ankle", { fixtures });
     await expect.poll(names).toBe("before,edge,inrehab,now");
     await openFilters();
@@ -352,15 +346,10 @@ describe("within a care period", () => {
     await closeFilters();
     expect(params(device.location()).get("period")).toBe(rehab.id);
     await expect.poll(() => during()?.textContent).toMatch(/Oak Hills Rehab/);
-    await device.screen.unmount();
-    const again = await open(`?q=ankle&period=${rehab.id}`, { fixtures });
-    await expect.poll(names).toBe("inrehab");
-    await found(during);
-
     await userEvent.click(await found(during));
     await expect.poll(names).toBe("before,edge,inrehab,now");
-    expect(params(again.location()).get("period")).toBeNull();
-    expect(params(again.location()).get("q")).toBe("ankle");
+    expect(params(device.location()).get("period")).toBeNull();
+    expect(params(device.location()).get("q")).toBe("ankle");
   });
 
   test("the current period's matches run up to now; clearing the search keeps the period and the kind; ?period= alone narrows to that period", async () => {

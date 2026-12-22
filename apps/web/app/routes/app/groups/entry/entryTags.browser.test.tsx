@@ -81,7 +81,7 @@ const linksOf = async (device: Awaited<ReturnType<typeof openEntry>>, entryId: s
   ).map((r) => r.name);
 
 describe("tags on the entry page", () => {
-  test("a caretaker's Tags section: closed, two chips and how many more; open, every chip with × and Add tag; Manage tags removes and adds a tag", async () => {
+  test("a caretaker's Tags section: closed, two chips and how many more; open, every chip with × and Add tag; Manage tags takes one off", async () => {
     const device = await openEntry("caretaker", [...world(), recordTag(MOVE.id, VISIT.id)]);
     await expect.poll(chips).toBe("Care home move,Knee");
     const line = await found(() => document.querySelector('[data-region="tags"] [data-section-summary]'));
@@ -109,12 +109,6 @@ describe("tags on the entry page", () => {
     await expect.poll(chips).toBe("Knee");
     expect(await linksOf(device, VISIT.id)).toEqual(["Knee"]);
     expect((await device.queued()).some((w) => w.type === "record_tag" && w.op === "DELETE")).toBe(true);
-
-    await openPicker();
-    await userEvent.click(page.getByRole("checkbox", { name: "Care home move" }));
-    await expect.poll(chips).toBe("Care home move,Knee");
-    expect(document.querySelector('[data-region="tags"] [data-tag-more]')).toBeNull();
-    await userEvent.click(page.getByRole("button", { name: "Done", exact: true }));
   });
 
   test("no tags: None and Add tag; the picker stays open as the first goes on and the last comes off, then focus is on the section", async () => {

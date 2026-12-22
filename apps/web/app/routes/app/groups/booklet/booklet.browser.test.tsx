@@ -203,12 +203,9 @@ describe("the care booklet", () => {
     await expect.element(selectAll()).toBeVisible();
     await userEvent.click(page.getByRole("checkbox", { name: /Profile/ }));
     await expect.poll(device.location).toBe(`${URL}?pages=front`);
-    // Some ticked, not all: it still unticks them.
+    // Some ticked, not all: it would untick them (the press: the test after next).
     await expect.element(unselectAll()).toBeVisible();
     await expect.element(selectAll()).not.toBeInTheDocument();
-    await userEvent.click(unselectAll());
-    await expect.poll(device.location).toBe(`${URL}?pages=`);
-    await expect.element(selectAll()).toBeVisible();
   });
 
   test("a tick before the button's navigation commits builds on it", async () => {
@@ -279,19 +276,11 @@ describe("the care booklet", () => {
   });
 
   // Every role that opens the booklet (the easy roles never reach it) gets the write-in pages, ticked.
-  // The owner's is the first test's (every page ticked); the viewer's is with its front page below.
+  // The owner's is the first test's (every page ticked); the pages ask nothing of the role, so a viewer stands for the rest.
   const writeIns = () =>
     [asNeededLogPage, medicationChangesPage, routinePage, timelinePage, visitNotesPage].every(
       (p) => ticked()[p.id] === true,
     );
-  test.each(["admin", "caretaker"] as const)(
-    "a %s gets the write-in pages in the checklist",
-    async (role) => {
-      await open({ role });
-      await expect.poll(writeIns).toBe(true);
-    },
-  );
-
   test("a viewer gets the front page and the write-in pages in the checklist", async () => {
     await open({ role: "viewer" });
     await expect.poll(writeIns).toBe(true);

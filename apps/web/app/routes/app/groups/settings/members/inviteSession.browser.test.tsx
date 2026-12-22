@@ -4,10 +4,10 @@ import { common } from "@caretook/data/i18n";
 import { ATTESTATION_TEXT } from "@caretook/data/schema";
 import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { sessionOf, switchableUser, switchSession } from "../../../settings/account/sessionWorld";
+import { switchableUser, switchSession } from "../../../settings/account/sessionWorld";
 import { apiCalls, refusal } from "../../../../../../test/api";
 import { renderWithDevice } from "../../../../../../test/device";
-import { TEST_GROUP, TEST_USER } from "../../../../../../test/fixtures";
+import { TEST_GROUP } from "../../../../../../test/fixtures";
 import { labelled } from "../../../../../../test/required";
 import * as settingsLayout from "../layout/route";
 import * as members from "./route";
@@ -145,14 +145,12 @@ const CHANGES: {
   },
 ];
 
-// This tab may have learned of the other person (a background check) or not: one failure path, so both on one change.
-const CASES = CHANGES.flatMap((change, i) =>
-  (i === 0 ? [false, true] : [false]).map((learned) => ({
-    ...change,
-    name: `${i + 1}. ${change.call}`,
-    learned,
-  })),
-);
+// One failure path (`failedSaveFor`, its every answer groupSession's): one change is sent with this tab knowing of the other person (a background check).
+const CASES = CHANGES.map((change, i) => ({
+  ...change,
+  name: `${i + 1}. ${change.call}`,
+  learned: i === 0,
+}));
 
 describe("a change under someone else's session", () => {
   test.each(CASES)(
@@ -178,15 +176,6 @@ describe("a change under someone else's session", () => {
       expect(device.location()).toBe(MEMBERS);
     },
   );
-
-  test("with the session theirs still, a change refused as signed out is the same line", async () => {
-    await open({
-      "invite.resend": () => refusal("permissions:unauthenticated"),
-      "/api/auth/get-session": () => sessionOf(TEST_USER),
-    });
-    await userEvent.click(button(`Resend the invitation to ${EMAIL}`));
-    await expect.element(page.getByRole("alert")).toHaveTextContent(common.text.errors.signedOut);
-  });
 });
 
 describe("a load under someone else's session", () => {

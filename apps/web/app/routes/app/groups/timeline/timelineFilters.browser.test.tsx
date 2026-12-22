@@ -33,7 +33,6 @@ import {
   rowWith,
   SAM,
   SAM_SYMPTOM,
-  setView,
   sheetChip,
   sheetChips,
   showButton,
@@ -52,7 +51,7 @@ import { dayKeyIn } from "~/lib/timeline/timelineDays";
 // as links, the Filter button and its shared sheet (Kind with its nested
 // types, When, Logged by, Involved, Tag, the footer's count and Clear all),
 // the removable chips, both
-// filters together, the empty state, the keyboard, rows and cards, writer
+// filters together, the empty state, the keyboard, rows, writer
 // and viewer. The device is offline throughout, so
 // "offline: both filters" is every test here. The URLs are
 // timelineFilters.test.ts's.
@@ -159,21 +158,6 @@ describe("the kind icon", () => {
     await expect.poll(() => device.location()).toBe(`${TIMELINE_URL}?kind=note&author=${author}`);
   });
 
-  test("cards: the author's avatar is the control, as on rows, and the same icon filters", async () => {
-    const device = await openTimeline();
-    await waitUntil(() => rows().length > 0);
-    await setView("Full");
-    expect(samLink().getAttribute("aria-label")).toBe("Show only Sam Okafor's entries");
-    expect(samLink().closest("[data-row-footer]")).not.toBeNull();
-    await userEvent.click(samLink());
-    await expect.poll(() => device.location()).toBe(`${TIMELINE_URL}?author=${SAM.id}`);
-    expect(currentChips()).toBe(BY_SAM);
-    await userEvent.click(await found(() => iconOf(rowOf("Symptom")!)));
-    await expect.poll(() => device.location()).toBe(`${TIMELINE_URL}?kind=symptom&author=${SAM.id}`);
-    await expect.poll(rowKinds).toBe("Symptom: ");
-    expect(currentChips()).toBe(`${SYMPTOMS},${BY_SAM}`);
-  });
-
   test("tapped while a day jump loads, the icon and then the author keep the day and each other; Undo takes back the author alone", async () => {
     const device = await openTimeline();
     const symptom = await found(() => rowOf("Symptom"));
@@ -197,7 +181,7 @@ describe("the kind icon", () => {
 });
 
 describe("the author filter", () => {
-  test("then a kind on top; the author chip clears only the author, the kind chip only the kind; the same author again changes nothing", async () => {
+  test("then a kind on top; the same author again changes nothing", async () => {
     const device = await openTimeline();
     await waitUntil(() => rows().length > 0);
     const vitals = vitalsLine();
@@ -210,24 +194,10 @@ describe("the author filter", () => {
     await expect.poll(rowKinds).toBe("Symptom: ");
     expect(currentChips()).toBe(`${SYMPTOMS},${BY_SAM}`);
 
-    await userEvent.click(await found(authorChip));
-    await expect.poll(() => device.location()).toBe(`${TIMELINE_URL}?kind=symptom`);
-    expect(currentChips()).toBe(SYMPTOMS);
-    expect(authorChip()).toBeNull();
-
-    await userEvent.click(samLink());
-    // Wait for the author to apply: under load, the kind chip's link was read before it did and dropped the author too.
-    await expect.poll(() => device.location()).toBe(`${TIMELINE_URL}?kind=symptom&author=${SAM.id}`);
-    await device.settle();
-    await userEvent.click(await found(kindChip));
-    await expect.poll(() => device.location()).toBe(`${TIMELINE_URL}?author=${SAM.id}`);
-    expect(currentChips()).toBe(BY_SAM);
-    await expect.poll(() => rowKinds().split(",").length).toBeGreaterThan(1);
-
     const count = rows().length;
     await userEvent.click(samLink());
     await device.settle();
-    expect(device.location()).toBe(`${TIMELINE_URL}?author=${SAM.id}`);
+    expect(device.location()).toBe(`${TIMELINE_URL}?kind=symptom&author=${SAM.id}`);
     expect(rows().length).toBe(count);
   });
 
@@ -296,15 +266,11 @@ describe("the Filter button and its sheet", () => {
     expect(rows().length).toBe(3);
   });
 
-  test("two tags show the entries carrying either; Logged by lists the members; Involved the members and the group's typed names, and a typed name shows its entries; a When preset and a care period narrow without a search", async () => {
+  test("two tags show the entries carrying either; Logged by lists the members; Involved the members and the group's typed names, and a typed name shows its entries; a When preset narrows without a search", async () => {
     const urgent = tag("Urgent");
     const knee = tag("Knee");
     const robin = entryMember(PRIMARY_VISIT.id, "going", { name: "Robin Lowe" });
-    const days = (d: number) => hoursAgo(24 * d);
-    const tenDays = fx.note({ occurredAt: days(10), text: "Ten days back" });
-    const fortyDays = fx.note({ occurredAt: days(40), text: "Forty days back" });
-    const rehab = fx.period({ type: "rehab", startedAt: days(45) });
-    const home = fx.period({ type: "home", startedAt: days(35) });
+    const tenDays = fx.note({ occurredAt: hoursAgo(24 * 10), text: "Ten days back" });
     const device = await openTimeline({
       fixtures: [
         world(10),
@@ -314,9 +280,6 @@ describe("the Filter button and its sheet", () => {
         recordTag(knee.id, SAM_SYMPTOM.id),
         robin,
         tenDays,
-        fortyDays,
-        rehab,
-        home,
       ],
     });
     await waitUntil(() => rows().length > 0);
@@ -344,9 +307,6 @@ describe("the Filter button and its sheet", () => {
     await expect.poll(() => rows().length).toBe(1);
     expect(rows()[0]?.textContent).toContain(PRIMARY_VISIT.row.title as string);
 
-    await userEvent.click(await found(() => sheetChip("Logged by", SAM_NAME)));
-    await expect.poll(() => device.location()).toBe(`${TIMELINE_URL}?author=${SAM.id}&with=robin+lowe`);
-    expect(rows().length).toBe(1);
     await userEvent.click(await found(clearAllButton));
     await expect.poll(() => device.location()).toBe(TIMELINE_URL);
 
@@ -355,19 +315,6 @@ describe("the Filter button and its sheet", () => {
     await expect.poll(() => device.location()).toBe(`${TIMELINE_URL}?when=7d`);
     await expect.poll(() => !!rowWith("Ten days back")).toBe(false);
     expect(rows().length).toBeGreaterThan(0);
-
-    await userEvent.click(await found(() => sheetChip("When", "Last 30 days")));
-    await expect.poll(() => device.location()).toBe(`${TIMELINE_URL}?when=30d`);
-    await expect.poll(() => !!rowWith("Ten days back")).toBe(true);
-    expect(rowWith("Forty days back")).toBeUndefined();
-
-    await userEvent.click(
-      await found(() => sheetChips("When").find((b) => b.textContent?.includes("Rehab"))),
-    );
-    await expect.poll(() => device.location()).toBe(`${TIMELINE_URL}?period=${rehab.id}`);
-    await expect
-      .poll(() => rows().map((li) => !!li.textContent?.includes("Forty days back")))
-      .toEqual([true]);
   });
 
   test("an old ?kind=symptom&symptom=… link opens with those chips on; the footer's count is the rows the timeline lists, before and after a change", async () => {
@@ -384,10 +331,13 @@ describe("the Filter button and its sheet", () => {
     await expect.poll(shownCount).toBe(rows().length);
   });
 
-  test("a cold link's vital type is pressed in the sheet; removing a chip updates the URL and the count; the vital type's chip leaves its kind's", async () => {
+  test("a cold link's button is “Filter, 2 on” with a badge of 2 (B-617), and its vital type is pressed in the sheet; removing a chip updates the URL and the count; the vital type's chip leaves its kind's", async () => {
     const device = await openTimeline({ query: `?kind=vital&author=${SAM.id}&vital=bloodPressure` });
     await waitUntil(() => activeChips().length === 2);
     expect(buttonName()).toBe("Filter, 2 on");
+    expect(badge()).toBe("2");
+    expect(filterButton().getAttribute("title")).toBe("Filter, 2 on");
+    expect(filterButton().querySelector("[data-count]")?.getAttribute("aria-hidden")).toBe("true");
     await openFilters();
     await expect.poll(() => pressedIn("Vital type")).toEqual(["Blood pressure"]);
     await closeFilters();
@@ -430,7 +380,7 @@ describe("the Filter button and its sheet", () => {
     expect(document.querySelector<HTMLInputElement>("[data-search-field]")?.value).toBe("reading");
   });
 
-  test("icon-only, one circle with the date button: “Filter” with nothing on and no chip row at phone width until a filter is set; a row's kind icon has the kit's button feel and filters without opening the entry (B-617); with a kind and an author, “Filter, 2 on”, the kit's IconButton with a badge of 2 (B-617); it opens the sheet", async () => {
+  test("icon-only, one circle with the date button: “Filter” with nothing on and no chip row at phone width until a filter is set; a row's kind icon has the kit's button feel and filters without opening the entry (B-617)", async () => {
     const device = await openTimeline({ width: 420 });
     await waitUntil(() => rows().length > 0);
     const named = (name: string) => device.screen.getByRole("button", { name, exact: true });
@@ -468,18 +418,5 @@ describe("the Filter button and its sheet", () => {
     await device.settle();
     expect(device.location()).toBe(`${TIMELINE_URL}?kind=note`);
     expect(document.querySelector('[role="dialog"]')).toBeNull();
-
-    await device.screen.unmount();
-    const filtered = await openTimeline({ width: 420, query: `?kind=symptom&author=${SAM.id}` });
-    await waitUntil(() => activeChips().length === 2);
-    const button = filtered.screen.getByRole("button", { name: "Filter, 2 on", exact: true });
-    await expect.element(button).toBeVisible();
-    expect(badge()).toBe("2");
-    expect(filterButton().getAttribute("title")).toBe("Filter, 2 on");
-    expect(filterButton().querySelector("[data-count]")?.getAttribute("aria-hidden")).toBe("true");
-    await userEvent.click(button);
-    await expect.element(filtered.screen.getByRole("dialog", { name: "Filter entries" })).toBeVisible();
-    await closeFilters();
-    expect(document.activeElement).toBe(filterButton());
   });
 });

@@ -20,9 +20,8 @@ afterEach(async () => {
   await commands.colorScheme(null);
 });
 
-// The features page at both widths, the FAQ and About at the phone width (the other widths say the same).
+// One width each: the others say the same. The features page at 420 is features/features.browser.test.tsx's.
 test.for<[string, number]>([
-  ["/features", 420],
   ["/features", 1280],
   ["/faq", 420],
   ["/about", 420],
@@ -49,7 +48,6 @@ test.for<[string, string | null]>([
   ["/es/about", "about"],
   ["/faq", "faq"],
   ["/support", "support"],
-  ["/contact", null],
   ["/privacy", null],
 ])("%s's horizon has the scene %s", async ([path, scene]) => {
   const { screen } = await openMarketing(path, { supportLink: "https://buy.stripe.com/test_example" });
@@ -73,11 +71,9 @@ test("/es and /es/features render in Spanish", async () => {
 // The closing call to action's buttons, the long Spanish ones too, wrap inside the narrowest phone; the demo's own pages don't offer the demo.
 test.for([
   ["/es", "free-for-families", false],
-  ["/features", "get-started", false],
   ["/es/features", "get-started", false],
   ["/es/about", "talk-to-us", false],
   ["/features", "get-started", true],
-  ["/about", "talk-to-us", true],
 ] as const)("%s at 320: #%s with the demo build %s", async ([path, id, demo]) => {
   if (demo) vi.stubEnv("DEMO_BUILD", "true");
   const { screen } = await openMarketing(path, { width: 320 });

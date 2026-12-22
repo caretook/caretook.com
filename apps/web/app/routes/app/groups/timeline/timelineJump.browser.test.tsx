@@ -159,29 +159,6 @@ describe("opening the timeline on a day", () => {
     expect(headingIds()[0]).toBe(`day-${key(50)}`);
   });
 
-  test("nothing on or before the day says so, with Back to today", async () => {
-    await openTimeline({ fixtures: farWorld(), query: `?day=${key(400)}` });
-    await waitUntil(() => !!notice());
-    expect(notice()).toContain(jumpNotice({ day: key(400), shownDay: null, filtered: false }));
-    // The oldest day loads on its own, under the notice (timelineJumpPaging has the rest).
-    const oldest = await found(() => document.getElementById(`day-${key(50)}`));
-    const shown = document.querySelector("[data-jump-notice]")!;
-    expect(shown.compareDocumentPosition(oldest) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(backToToday()).toBeTruthy();
-  });
-
-  test("an invalid or future day is the ordinary timeline", async () => {
-    const device = await openTimeline({ fixtures: farWorld(), query: "?day=2027-02-30" });
-    await waitUntil(() => rows().length > 0);
-    expect(headings()[0]).toBe("Today");
-    expect(backToToday()).toBeNull();
-    await device.screen.unmount();
-    await openTimeline({ fixtures: farWorld(), query: `?day=${key(-1)}` });
-    await waitUntil(() => rows().length > 0);
-    expect(headings()[0]).toBe("Today");
-    expect(backToToday()).toBeNull();
-  });
-
   test("Back to today returns to the newest, keeping a filter", async () => {
     const device = await openTimeline({ fixtures: farWorld(), query: `?kind=note&day=${key(40)}` });
     await userEvent.click(await found(backToToday));

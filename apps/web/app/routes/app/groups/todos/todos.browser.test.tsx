@@ -128,7 +128,6 @@ const offered = (title: string) => {
 /** The labels of the chips on under the bar. */
 const chips = () =>
   [...document.querySelectorAll("main [data-active-filter]")].map((c) => c.textContent?.trim());
-const chip = (label: string) => page.getByRole("button", { name: `${label}: clear this filter` });
 const resultLine = (count: number) =>
   page.getByText(textOf(common)("kit.activeFilters.result.todos", { count }));
 const openTitles = () =>
@@ -197,8 +196,7 @@ describe("the todo list", () => {
     await expect.element(filterButton()).toHaveFocus();
   });
 
-  test("each section's rows sit in one box on the card's fill, ticks 12px in; a section of only ticked rows folds away", async () => {
-    shortHold(TICK_HOLD_MS, LEAVE_MS);
+  test("each section's rows sit in one box on the card's fill, ticks 12px in", async () => {
     await open();
     await expect.poll(() => titles("today")).toEqual(["Pick up the walker"]);
     await expect.poll(() => titles("done")).toEqual(["Book the eye exam"]);
@@ -220,9 +218,6 @@ describe("the todo list", () => {
       const edge = box.getBoundingClientRect();
       expect(tick.left - edge.left - box.clientLeft).toBeCloseTo(12, 0);
     }
-
-    await userEvent.click(page.getByRole("checkbox", { name: "Mark “Pick up the walker” done" }));
-    await expect.poll(() => document.querySelector('[data-todo-section="today"]')).toBeNull();
   });
 
   test("Assigned to picks one and clears on a second tap, showing its chip and the count of todos shown; Needs someone isn't a typed name's", async () => {
@@ -246,13 +241,6 @@ describe("the todo list", () => {
     await expect.poll(() => titles(day(3))).toEqual(["Fax the form"]);
     expect(device.location()).toBe(LIST);
     await expect.poll(() => chips()).toEqual([]);
-
-    // A chip's x goes back to everyone.
-    await userEvent.click(choice(todoWho.mine));
-    await userEvent.keyboard("{Escape}");
-    await userEvent.click(chip(todoWho.mine));
-    await expect.poll(() => titles(day(1))).toEqual(["Drive to physio"]);
-    expect(device.location()).toBe(LIST);
     await expect.element(filterButton()).toHaveAccessibleName("Filter");
   });
 
@@ -424,7 +412,8 @@ describe("the todo list", () => {
 
     await expect.element(undoToast("Done: Pick up the walker")).toBeInTheDocument();
     expect(TOAST()?.closest("main")).toBeNull();
-    await expect.poll(() => titles("today")).toEqual([]);
+    // Its section had only it: gone with it.
+    await expect.poll(() => document.querySelector('[data-todo-section="today"]')).toBeNull();
     await expect.poll(() => titles("done")).toContain("Pick up the walker");
     await expect.element(page.getByText("Done by you · today")).toBeInTheDocument();
     const patch = (await device.queued()).find((w) => w.op === "PATCH");

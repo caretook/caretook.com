@@ -464,13 +464,6 @@ describe("Members", () => {
     expect(device.location()).toBe(MEMBERS);
   });
 
-  test("What can each role do? (B-677): admins get the ? beside the heading, opening every role; closing returns focus", async () => {
-    const device = await open({ url: MEMBERS, role: "admin" });
-    await ready();
-    await expectRoleGuide();
-    await device.screen.unmount();
-  });
-
   test("offline, an owner has no menu and no role guide", async () => {
     await open({ url: MEMBERS, role: "owner", online: false });
     await ready();
@@ -500,6 +493,7 @@ describe("Members", () => {
     ]);
     await device.sync(fx.member({ id: mine!.id, userId: TEST_USER.id, role: "admin" }));
     await expect.poll(listed).toBe("Olga Moreno:Owner*,Alex Moreno (you):Admin*,Rita Okafor:Viewer*");
+    await expect.element(page.getByRole("button", { name: "What can each role do?" })).toBeVisible();
     expect(await menuItems("Olga Moreno")).toEqual(["Edit"]);
     await chooseFor("Rita Okafor", "Edit");
     await expect.element(roleField()).toBeVisible();

@@ -47,16 +47,11 @@ const saves = (device: Device) => device.calls.of("careGroup.saveRecipientHome")
 afterEach(() => clearRecentActions());
 
 describe("the Location sheet", () => {
-  test("State and ZIP share one row", async () => {
-    await openProfile({ role: "caretaker" });
+  test("State and ZIP share one row; a state's name fills in its zone, and one save sends the whole location; one Undo puts it back", async () => {
+    const device = await openProfile({ role: "caretaker" });
     await userEvent.click(page.getByRole("link", { name: edit.location }));
     const row = await found(() => document.querySelector("[data-location-form] [data-state-zip]"));
     expect(row.contains(state().element()) && row.contains(zip().element())).toBe(true);
-  });
-
-  test("a state's name fills in its zone, and one save sends the whole location; one Undo puts it back", async () => {
-    const device = await openProfile({ role: "caretaker" });
-    await userEvent.click(page.getByRole("link", { name: edit.location }));
     await userEvent.fill(street(), "1428 Elm Street\nRoom 12");
     await userEvent.fill(city(), "Springfield");
     await userEvent.fill(zip(), "97477");

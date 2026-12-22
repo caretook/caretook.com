@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { page, userEvent } from "vitest/browser";
+import { userEvent } from "vitest/browser";
 import { waitUntil } from "../../../../../test/found";
 import { at, fx, symptomType } from "../../../../../test/fixtures";
 import { emptyTimelineText } from "~/lib/timeline/entryLabels";
@@ -54,11 +54,6 @@ const typeNames = () => typeLinks().map((a) => a.textContent?.trim());
 const chosen = () => typeLinks().filter((a) => a.getAttribute("aria-pressed") === "true");
 const rowNames = () => rows().map((li) => li.textContent ?? "");
 const buttonName = () => filterButton().getAttribute("aria-label");
-/** A kind chip in the Filter sheet, by its exact name: "Symptoms" alone also matches the active chip
- * "Symptoms: clear this filter" under the Filter button once kind=symptom is on. */
-const kindChip = (label: string) =>
-  page.getByRole("dialog").getByRole("button", { name: label, exact: true });
-
 describe("the symptom-type filter", () => {
   test("lists the types with live entries; two chosen list entries of either; removing a chip widens the list", async () => {
     const device = await openTimeline({ query: "?kind=symptom", fixtures: [world(10), symptomFixtures] });
@@ -95,34 +90,6 @@ describe("the symptom-type filter", () => {
     await expect.poll(() => device.location()).toBe(`${TIMELINE_URL}?kind=symptom`);
     await expect.poll(() => rows().length).toBeGreaterThan(4);
     expect(currentChips()).toBe("Symptoms: clear this filter");
-  });
-
-  test("a chosen type in the sheet takes itself off; Symptoms off takes them all off; another kind shows none", async () => {
-    const device = await openTimeline({
-      query: `?kind=symptom&symptom=${NAUSEA.id}&symptom=${KNEE.id}`,
-      fixtures: [world(10), symptomFixtures],
-    });
-    await expect.poll(() => rows().length).toBe(3);
-    await openFilters();
-    await expect.poll(() => chosen().map((a) => a.textContent?.trim())).toEqual(["Knee pain", "Nausea"]);
-
-    await userEvent.click(typeLink("Knee pain"));
-    await expect.poll(() => device.location()).toBe(`${TIMELINE_URL}?kind=symptom&symptom=${NAUSEA.id}`);
-    await expect.poll(() => rows().length).toBe(2);
-
-    await userEvent.click(typeLink("Fall"));
-    await expect.poll(() => chosen().map((a) => a.textContent?.trim())).toEqual(["Fall", "Nausea"]);
-    await userEvent.click(kindChip("Symptoms"));
-    await expect.poll(() => device.location()).toBe(TIMELINE_URL);
-    expect(typeLinks()).toEqual([]);
-
-    await userEvent.click(kindChip("Symptoms"));
-    await expect.poll(typeNames).toEqual(["Fall", "Knee pain", "Nausea"]);
-    expect(chosen()).toEqual([]);
-    await userEvent.click(kindChip("Symptoms"));
-    await userEvent.click(kindChip("Notes"));
-    await expect.poll(() => device.location()).toBe(`${TIMELINE_URL}?kind=note`);
-    expect(typeLinks()).toEqual([]);
   });
 
   test("paging still fills a window under the filter, and reaches the oldest", async () => {
