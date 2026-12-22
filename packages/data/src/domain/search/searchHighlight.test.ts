@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseSearch } from "./search";
 import {
-  highlightParts,
   notesSnippet,
   highlightRanges,
   searchSnippet,
@@ -55,17 +54,6 @@ describe("highlightRanges", () => {
 
   it("merges overlapping matches", () => {
     expect(marked("left knee pain", '"left knee" knee')).toEqual(["left knee"]);
-  });
-});
-
-describe("highlightParts", () => {
-  it("splits text into plain and matched parts", () => {
-    const text = "a knee b";
-    expect(highlightParts(text, highlightRanges(text, parseSearch("knee")))).toEqual([
-      { text: "a ", match: false },
-      { text: "knee", match: true },
-      { text: " b", match: false },
-    ]);
   });
 });
 

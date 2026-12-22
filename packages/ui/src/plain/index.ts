@@ -66,3 +66,7 @@ export { ConfirmDialog } from "../ConfirmDialog";
 export { withParam } from "../withParam";
 export { LoadingMark } from "../LoadingMark";
 export type { LoadingMarkProps } from "../LoadingMark";
+// An app's brand parts: its drawing on the rounded tile, and that mark beside its name and tagline.
+export { LogoTile } from "../LogoTile";
+export { Logo, LOGO_NAME, LOGO_SIZES, LOGO_TAGLINE } from "../Logo";
+export type { LogoProps, LogoSize } from "../Logo";
