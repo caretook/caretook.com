@@ -26,11 +26,11 @@ import { enqueue as enqueueCalendarPush } from "./calendarSyncService";
 import { invalid } from "./invalid";
 
 // A member's calendar settings for one care group: reminder
-// emails, the details consent, and their feed. Every member,
+// emails, dose pings, the details consent, and their feed. Every member,
 // viewers included, reads and writes only their own, through the model's
 // `owned` scope; this checks they're in the group, records the consent with
 // its version, and refuses details the group's owners forbid. No row reads
-// as the defaults (reminders off, the preset leads, generic).
+// as the defaults (reminders and dose pings off, the preset leads, generic).
 //
 // The owners' switch (`care_group.details_outside_allowed`) is here too:
 // only owners change it. Turning it off makes everyone generic at once
@@ -44,6 +44,9 @@ export type CalendarSettingsView = {
   role: GroupRoleName;
   remindersOn: boolean;
   reminderLeads: ReminderLead[];
+  /** Dose pings, each its own switch: when doses are due, and when they aren't marked an hour later. */
+  doseDueOn: boolean;
+  doseUnmarkedOn: boolean;
   detailsConsent: boolean;
   detailsConsentAt: string | null;
   detailsConsentVersion: string | null;
@@ -95,6 +98,8 @@ const toView = (
     role,
     remindersOn: row?.remindersOn ?? false,
     reminderLeads: row?.reminderLeads ?? [...DEFAULT_REMINDER_LEADS],
+    doseDueOn: row?.doseDueOn ?? false,
+    doseUnmarkedOn: row?.doseUnmarkedOn ?? false,
     detailsConsent,
     detailsConsentAt: row?.detailsConsentAt ?? null,
     detailsConsentVersion: row?.detailsConsentVersion ?? null,
@@ -207,6 +212,8 @@ export const update = (
     const data: Partial<MemberCalendarSetting> = {};
     if (change.remindersOn !== undefined) data.remindersOn = change.remindersOn;
     if (change.reminderLeads !== undefined) data.reminderLeads = change.reminderLeads;
+    if (change.doseDueOn !== undefined) data.doseDueOn = change.doseDueOn;
+    if (change.doseUnmarkedOn !== undefined) data.doseUnmarkedOn = change.doseUnmarkedOn;
     const agreed = hasDetailsConsent({
       consentAt: existing?.detailsConsentAt,
       consentVersion: existing?.detailsConsentVersion,

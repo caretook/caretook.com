@@ -57,6 +57,8 @@ describe("calendars.settings", () => {
         role: who,
         remindersOn: false,
         reminderLeads: ["eveningBefore", 60],
+        doseDueOn: false,
+        doseUnmarkedOn: false,
         detailsConsent: false,
         detailsConsentAt: null,
         detailsConsentVersion: null,
@@ -83,6 +85,20 @@ describe("calendars.settings", () => {
         remindersOn: false,
         reminderLeads: ["eveningBefore", 60],
       });
+  });
+
+  it.each(ROLES)("lets a %s turn each dose switch on and off alone", async (who) => {
+    const { group, api } = await setup();
+    const get = (as: Who) => api(as).calendars.settings.get({ groupId: group.id });
+    const update = (change: { doseDueOn?: boolean; doseUnmarkedOn?: boolean }) =>
+      api(who).calendars.settings.update({ groupId: group.id, ...change });
+    await update({ doseUnmarkedOn: true });
+    expect(await get(who)).toMatchObject({ remindersOn: false, doseDueOn: false, doseUnmarkedOn: true });
+    await update({ doseDueOn: true });
+    await update({ doseUnmarkedOn: false });
+    expect(await get(who)).toMatchObject({ remindersOn: false, doseDueOn: true, doseUnmarkedOn: false });
+    for (const other of ROLES.filter((r) => r !== who))
+      expect(await get(other)).toMatchObject({ doseDueOn: false, doseUnmarkedOn: false });
   });
 
   it("never lets one member read or change another's row, owners included", async () => {

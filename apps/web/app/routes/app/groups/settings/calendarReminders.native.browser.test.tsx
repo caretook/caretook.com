@@ -74,6 +74,8 @@ const SETTINGS = {
   role: "caretaker",
   remindersOn: true,
   reminderLeads: [60],
+  doseDueOn: false,
+  doseUnmarkedOn: false,
   detailsConsent: false,
   detailsConsentAt: null,
   detailsConsentVersion: null,
