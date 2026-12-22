@@ -563,6 +563,22 @@ describe("a queued reminder after its member's access or consent ends", { timeou
     }
   });
 
+  // Each lands after the sweep read who wants reminders, before it queues any.
+  it.each(revocations)("keeps to it when the member %s while the sweep runs", async (what, revoke) => {
+    const w = await setup();
+    await w.remindersOn(w.ben, { reminderLeads: [60], ...consent });
+    await w.addAppointment();
+    afterSweepRead.run = async () => {
+      afterSweepRead.run = null;
+      ok(await revoke(w));
+    };
+    const { sent } = await sweep(HOUR_BEFORE);
+    // Without consent, or with details kept in, the reminder still goes, plain.
+    const plain = what.includes("details");
+    expect(to(sent, w.ben.user.email)).toHaveLength(plain ? 1 : 0);
+    for (const message of sent) expect(JSON.stringify(message)).not.toMatch(/Dialysis|Riverside/);
+  });
+
   it("sends nothing claimed in the same sweep once it's revoked mid-sweep", async () => {
     const w = await setup();
     const id = await failedOnce(w);

@@ -166,6 +166,55 @@ describe("planDosePushes", () => {
     expect(plan([med("new", { createdAt: added })], plus(EIGHT, 15), { changes: [started] })).toEqual([]);
   });
 
+  describe("an every-few-hours medication whose first dose was set in the past", () => {
+    const added = plus(EIGHT, 70).toISOString();
+    const own = (change: string, over: object = {}) => ({
+      id: change,
+      occurredAt: added,
+      details: { medicationId: "a", change, ...over },
+    });
+    const sixHourly = every(6, "due", EIGHT);
+    const clock = timed("20:00");
+    const switched = own("changed", {
+      fields: ["schedule"],
+      before: { schedule: clock },
+      after: { schedule: sixHourly },
+    });
+
+    it.each([
+      ["added", med("a", { schedule: sixHourly, createdAt: added }), own("started")],
+      [
+        "added, counted from given",
+        med("a", { schedule: every(6, "given", EIGHT), createdAt: added }),
+        own("started"),
+      ],
+      ["switched from clock times", med("a", { schedule: sixHourly }), switched],
+    ])("pings nobody for that dose, still due on Today, once %s", (_name, medication, change) => {
+      const now = plus(EIGHT, 71);
+      const due = dueDoses({
+        medications: [medication],
+        doses: [],
+        lastAnswers: [],
+        changes: [change],
+        now,
+        timeZone: LA,
+      });
+      expect(due.matched).toContainEqual(expect.objectContaining({ at: EIGHT, state: "overdue" }));
+      expect(planDosePushes(due, now)).toEqual([]);
+    });
+
+    it("pings for the next one, and for a first dose at the minute it was added", () => {
+      const m = [med("a", { schedule: sixHourly, createdAt: added })];
+      expect(kinds(plan(m, plus(EIGHT, 360), { changes: [own("started")] }))).toEqual([
+        `due ${plus(EIGHT, 360).toISOString()}`,
+      ]);
+      const sameMinute = new Date(Date.parse(EIGHT) + 40_000).toISOString();
+      const now = [med("a", { schedule: sixHourly, createdAt: sameMinute })];
+      const changes = [{ ...own("started"), occurredAt: sameMinute }];
+      expect(kinds(plan(now, plus(EIGHT, 1), { changes }))).toEqual([`due ${EIGHT}`]);
+    });
+  });
+
   it("keeps to the moment across a clock change", () => {
     // 1:30 AM comes twice on Sun 1 Nov 2026; the dose is the first one's.
     const first = "2026-11-01T08:30:00.000Z";

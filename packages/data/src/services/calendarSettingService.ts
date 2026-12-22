@@ -2,7 +2,6 @@ import type { z } from "zod";
 import type { GroupRoleName } from "../constants";
 import type { MemberCalendarSetting, ReminderLead, ShareLevel, Tx } from "../db";
 import type { Language } from "../db/schema";
-import type { DosePushKind } from "../domain/medications/dosePush";
 import type { ServiceContext } from "./types";
 
 import { and, eq, inArray, like, or, sql } from "drizzle-orm";
@@ -18,6 +17,7 @@ import {
   savedOrDefault,
   shareLevel,
 } from "../db/schema";
+import { dosePushKeyStart } from "../domain/medications/dosePush";
 import { isError, newError } from "../errors";
 import { careGroupMemberModel, careGroupModel, memberCalendarSettingModel, userModel } from "../models";
 import { logError } from "../logging";
@@ -121,13 +121,9 @@ export const DETAILS_WITHDRAWN = "detailsWithdrawn";
 /** How the keys of `userId`'s reminders in `groupId` start; every member's there with no `userId`. */
 const reminderKeys = (groupId: string, userId = "%") => `reminder:${userId}:${groupId}:`;
 
-/** How the keys of `userId`'s dose pings in `groupId` start (`dosePushKey`), of one kind or both. */
-const doseKeys = (groupId: string, userId: string, kind?: DosePushKind) =>
-  `dose:${userId}:${groupId}:${kind ? `${kind}:` : ""}`;
-
 /**
  * The queued reminders whose key starts with `keyStart` (`reminderKeys`,
- * `doseKeys`) that haven't gone, stopped in `tx`, with the change that ends
+ * `dosePushKeyStart`) that haven't gone, stopped in `tx`, with the change that ends
  * them (leaving, consent withdrawn, a switch off, details kept in): a
  * waiting one, a failed send's retry included, is skipped (`because`) with its
  * body emptied; one being sent expires now, so a send under way is recorded
@@ -271,7 +267,7 @@ export const update = (
       ...(change.doseUnmarkedOn === false ? (["unmarked"] as const) : []),
     ];
     for (const kind of kindsOff) {
-      const stopped = await stopQueuedReminders(tx, doseKeys(groupId, userId, kind));
+      const stopped = await stopQueuedReminders(tx, dosePushKeyStart({ groupId, userId, kind }));
       if (stopped) return stopped;
     }
     return toView(groupId, role, row, allows);
@@ -316,7 +312,7 @@ export const removeForMember = async (tx: Tx, groupId: string, userId: string) =
   const removed = await memberCalendarSettingModel.removeForMember(tx, groupId, userId);
   if (removed) return removed;
   const stopped = await stopQueuedReminders(tx, reminderKeys(groupId, userId));
-  return stopped ?? stopQueuedReminders(tx, doseKeys(groupId, userId));
+  return stopped ?? stopQueuedReminders(tx, dosePushKeyStart({ groupId, userId }));
 };
 
 /**
