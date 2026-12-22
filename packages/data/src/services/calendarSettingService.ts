@@ -17,6 +17,7 @@ import {
   savedOrDefault,
   shareLevel,
 } from "../db/schema";
+import { dosePushKeyStart } from "../domain/medications/dosePush";
 import { isError, newError } from "../errors";
 import { careGroupMemberModel, careGroupModel, memberCalendarSettingModel, userModel } from "../models";
 import { logError } from "../logging";
@@ -26,11 +27,11 @@ import { enqueue as enqueueCalendarPush } from "./calendarSyncService";
 import { invalid } from "./invalid";
 
 // A member's calendar settings for one care group: reminder
-// emails, the details consent, and their feed. Every member,
+// emails, dose pings, the details consent, and their feed. Every member,
 // viewers included, reads and writes only their own, through the model's
 // `owned` scope; this checks they're in the group, records the consent with
 // its version, and refuses details the group's owners forbid. No row reads
-// as the defaults (reminders off, the preset leads, generic).
+// as the defaults (reminders and dose pings off, the preset leads, generic).
 //
 // The owners' switch (`care_group.details_outside_allowed`) is here too:
 // only owners change it. Turning it off makes everyone generic at once
@@ -44,6 +45,9 @@ export type CalendarSettingsView = {
   role: GroupRoleName;
   remindersOn: boolean;
   reminderLeads: ReminderLead[];
+  /** Dose pings, each its own switch: when doses are due, and when they aren't marked an hour later. */
+  doseDueOn: boolean;
+  doseUnmarkedOn: boolean;
   detailsConsent: boolean;
   detailsConsentAt: string | null;
   detailsConsentVersion: string | null;
@@ -95,6 +99,8 @@ const toView = (
     role,
     remindersOn: row?.remindersOn ?? false,
     reminderLeads: row?.reminderLeads ?? [...DEFAULT_REMINDER_LEADS],
+    doseDueOn: row?.doseDueOn ?? false,
+    doseUnmarkedOn: row?.doseUnmarkedOn ?? false,
     detailsConsent,
     detailsConsentAt: row?.detailsConsentAt ?? null,
     detailsConsentVersion: row?.detailsConsentVersion ?? null,
@@ -112,21 +118,22 @@ const toView = (
  */
 export const DETAILS_WITHDRAWN = "detailsWithdrawn";
 
+/** How the keys of `userId`'s reminders in `groupId` start; every member's there with no `userId`. */
+const reminderKeys = (groupId: string, userId = "%") => `reminder:${userId}:${groupId}:`;
+
 /**
- * The reminder emails queued for `userId` in `groupId` (every member's there
- * with no `userId`) that haven't gone, stopped in `tx`, with the change that
- * ends them (leaving, consent withdrawn, reminders off, details kept in): a
+ * The queued reminders whose key starts with `keyStart` (`reminderKeys`,
+ * `dosePushKeyStart`) that haven't gone, stopped in `tx`, with the change that ends
+ * them (leaving, consent withdrawn, a switch off, details kept in): a
  * waiting one, a failed send's retry included, is skipped (`because`) with its
  * body emptied; one being sent expires now, so a send under way is recorded
  * and delivery, which reads each row again just before its send, starts no
  * other. Consent withdrawn (`DETAILS_WITHDRAWN`) only puts a waiting one aside
  * to go again without details; any other stop also ends one put aside so.
- * Reminders are keyed `reminder:<user>:<group>:…`.
  */
 const stopQueuedReminders = async (
   tx: Tx,
-  groupId: string,
-  userId?: string,
+  keyStart: string,
   because: typeof DETAILS_WITHDRAWN | "remindersStopped" = "remindersStopped",
 ) => {
   const done = await dbMayFail(async () => {
@@ -151,7 +158,7 @@ const stopQueuedReminders = async (
       .where(
         and(
           or(inArray(outbox.status, ["pending", "sending"]), putAside),
-          like(outbox.idempotencyKey, `reminder:${userId ?? "%"}:${groupId}:%`),
+          like(outbox.idempotencyKey, `${keyStart}%`),
           // A push never holds details, so withdrawn consent leaves it be.
           because === DETAILS_WITHDRAWN ? eq(outbox.channel, "email") : undefined,
         ),
@@ -207,6 +214,8 @@ export const update = (
     const data: Partial<MemberCalendarSetting> = {};
     if (change.remindersOn !== undefined) data.remindersOn = change.remindersOn;
     if (change.reminderLeads !== undefined) data.reminderLeads = change.reminderLeads;
+    if (change.doseDueOn !== undefined) data.doseDueOn = change.doseDueOn;
+    if (change.doseUnmarkedOn !== undefined) data.doseUnmarkedOn = change.doseUnmarkedOn;
     const agreed = hasDetailsConsent({
       consentAt: existing?.detailsConsentAt,
       consentVersion: existing?.detailsConsentVersion,
@@ -249,7 +258,16 @@ export const update = (
     // Reminders off: what's queued doesn't go. Details withdrawn: it goes again without them.
     if (change.remindersOn === false || change.detailsConsent === false) {
       const because = change.remindersOn === false ? "remindersStopped" : DETAILS_WITHDRAWN;
-      const stopped = await stopQueuedReminders(tx, groupId, userId, because);
+      const stopped = await stopQueuedReminders(tx, reminderKeys(groupId, userId), because);
+      if (stopped) return stopped;
+    }
+    // A dose switch off: its own queued pings don't go; the other kind's do.
+    const kindsOff = [
+      ...(change.doseDueOn === false ? (["due"] as const) : []),
+      ...(change.doseUnmarkedOn === false ? (["unmarked"] as const) : []),
+    ];
+    for (const kind of kindsOff) {
+      const stopped = await stopQueuedReminders(tx, dosePushKeyStart({ groupId, userId, kind }));
       if (stopped) return stopped;
     }
     return toView(groupId, role, row, allows);
@@ -279,7 +297,7 @@ export const setDetailsAllowed = (ctx: ServiceContext, groupId: string, allowed:
     if (queued) return queued;
     // Details kept in: no member's queued reminder goes, a detailed one included.
     if (!allowed) {
-      const stopped = await stopQueuedReminders(tx, groupId);
+      const stopped = await stopQueuedReminders(tx, reminderKeys(groupId));
       if (stopped) return stopped;
     }
     return { groupId, detailsOutsideAllowed: updated[0]?.detailsOutsideAllowed ?? allowed };
@@ -287,13 +305,14 @@ export const setDetailsAllowed = (ctx: ServiceContext, groupId: string, allowed:
 
 /**
  * A member leaving or removed: their settings (the feed with them) and
- * reminder overrides in `groupId` go, and their queued reminders stop, in the
+ * reminder overrides in `groupId` go, and their queued reminders and dose pings stop, in the
  * removal's transaction.
  */
 export const removeForMember = async (tx: Tx, groupId: string, userId: string) => {
   const removed = await memberCalendarSettingModel.removeForMember(tx, groupId, userId);
   if (removed) return removed;
-  return stopQueuedReminders(tx, groupId, userId);
+  const stopped = await stopQueuedReminders(tx, reminderKeys(groupId, userId));
+  return stopped ?? stopQueuedReminders(tx, dosePushKeyStart({ groupId, userId }));
 };
 
 /**
@@ -346,7 +365,7 @@ export const unsubscribeReminders = (token: string) =>
       if (isError(updated)) return updated;
     }
     // What's queued stops too, a failed send's retry included.
-    const stopped = await stopQueuedReminders(tx, target.groupId, target.userId);
+    const stopped = await stopQueuedReminders(tx, reminderKeys(target.groupId, target.userId));
     if (stopped) return stopped;
     return { groupId: target.groupId, remindersOn: false as const };
   });

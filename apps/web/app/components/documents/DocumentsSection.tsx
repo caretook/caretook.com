@@ -3,12 +3,12 @@ import type { LocalDocument } from "~/lib/documents/documents.sync";
 import type { WaitingEntry } from "~/lib/documents/uploadOutbox";
 import type { PreviewState } from "./blobUrl";
 
-import { ENTRY_FILE_KIND, documentVisibleTo } from "@caretook/data/domain";
+import { ENTRY_FILE_KIND, NOTE_FILE_KIND, documentVisibleTo } from "@caretook/data/domain";
 import { profilePages } from "@caretook/data/i18n";
 import { ChevronRight, Plus, Smartphone } from "lucide-react";
 import { useCallback } from "react";
 import { Link } from "react-router";
-import { Button, EmptyState, ICON, List, Section } from "~/components/ui";
+import { Button, EmptyState, ICON, List, PRESS_BG, Section } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { onDemo } from "~/lib/marketing/noindex";
 import { useKeptIds } from "~/lib/documents/keptFiles";
@@ -152,7 +152,7 @@ export function DocumentList({
       {waiting
         .filter((entry) => !arrived.has(entry.id))
         .map((entry) => (
-          <WaitingRow key={entry.firstId} entry={entry} mayRetry={mayRetry} />
+          <WaitingRow key={entry.id} entry={entry} mayRetry={mayRetry} />
         ))}
     </List>
   );
@@ -179,7 +179,7 @@ function DocumentRow({
         state={state}
         onClick={onOpen}
         preventScrollReset
-        className="motion-colors hover:bg-base-200 flex items-center gap-3 px-3 py-2 focus-visible:outline-2 focus-visible:-outline-offset-2"
+        className={`motion-colors hover:bg-base-200 ${PRESS_BG} flex items-center gap-3 px-3 py-2 focus-visible:outline-2 focus-visible:-outline-offset-2`}
       >
         <DocumentThumb
           mime={document.mime}
@@ -196,7 +196,7 @@ function DocumentRow({
           <span className="font-medium wrap-break-word" data-document-name="">
             {document.name}
           </span>
-          {document.kind !== ENTRY_FILE_KIND && (
+          {document.kind !== ENTRY_FILE_KIND && document.kind !== NOTE_FILE_KIND && (
             <span className="text-muted block text-sm" data-document-kind-label="">
               {t(`documents.kinds.${document.kind}`)}
             </span>

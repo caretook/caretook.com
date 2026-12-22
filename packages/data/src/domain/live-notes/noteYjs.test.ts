@@ -9,7 +9,9 @@ import {
   isYjsUpdate,
   MENTION_NODE,
   NOTE_FRAGMENT,
+  NOTE_PHOTO_NODE,
   noteDocFromText,
+  noteHasContent,
   noteText,
   prependNoteSection,
   toBase64,
@@ -407,5 +409,23 @@ describe("emptyNoteDoc", () => {
     for (const word of words) expect(bytesOf(copy)).not.toContain(word);
     Y.applyUpdate(doc, Y.encodeStateAsUpdate(copy));
     expect(noteText(doc)).toBe("");
+  });
+});
+
+describe("noteHasContent", () => {
+  const holding = (...blocks: Y.XmlElement[]) => {
+    const doc = new Y.Doc();
+    doc.getXmlFragment(NOTE_FRAGMENT).push(blocks);
+    return doc;
+  };
+
+  it("is text or a photo, inside another block too; not the empty line an opened editor leaves", () => {
+    const quote = new Y.XmlElement("blockquote");
+    quote.push([new Y.XmlElement("paragraph"), new Y.XmlElement(NOTE_PHOTO_NODE)]);
+    expect(noteHasContent(noteDocFromText("Slept well."))).toBe(true);
+    expect(noteHasContent(holding(new Y.XmlElement(NOTE_PHOTO_NODE)))).toBe(true);
+    expect(noteHasContent(holding(quote))).toBe(true);
+    expect(noteHasContent(holding(new Y.XmlElement("paragraph")))).toBe(false);
+    expect(noteHasContent(new Y.Doc())).toBe(false);
   });
 });

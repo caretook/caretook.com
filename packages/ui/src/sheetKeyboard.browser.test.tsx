@@ -108,3 +108,16 @@ test("a card taller than the space left scrolls inside instead of rising above t
   expect(rect.top).toBeGreaterThanOrEqual(150 + STATUS_BAR);
   expect(sheet.scrollHeight).toBeGreaterThan(sheet.clientHeight);
 });
+
+test("in a web view whose innerHeight shrinks by the scroll, a tall card still ends above the keyboard", async () => {
+  // The iPhone app, measured: the fixed overlay keeps the layout's 900, but
+  // `innerHeight` reads 900 less the 150 scrolled, as if nothing were covered.
+  const innerHeight = vi.spyOn(window, "innerHeight", "get").mockReturnValue(FULL - 150);
+  try {
+    await withKeyboard(30, 450, 150);
+    await expect.poll(async () => (await box()).bottom).toBeLessThanOrEqual(600);
+    expect((await box()).top).toBeGreaterThanOrEqual(150 + STATUS_BAR);
+  } finally {
+    innerHeight.mockRestore();
+  }
+});

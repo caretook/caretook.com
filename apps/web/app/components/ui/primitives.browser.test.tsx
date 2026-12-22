@@ -2,7 +2,7 @@ import { Pencil, Rows3, Trash2 } from "lucide-react";
 import { useLayoutEffect, useState } from "react";
 import { createRoutesStub, Link, Outlet, useNavigate } from "react-router";
 import { render } from "vitest-browser-react";
-import { describe, expect, test, vi } from "vitest";
+import { describe, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
 import { textContrast } from "@caretook/ui/test";
@@ -18,6 +18,7 @@ import {
   Popover,
   SEPARATOR,
   Sheet,
+  setPrefetcher,
   TabNav,
 } from "./index";
 import { DateTimeField, InlineCalendars } from "./date";
@@ -555,12 +556,15 @@ describe("TabNav pending", () => {
         ],
       },
     ]);
+    const asked = new Set<string>();
+    setPrefetcher((path) => asked.add(path));
+    onTestFinished(() => setPrefetcher(null));
     await render(<Stub initialEntries={[SCHEDULE]} />);
     const nav = page.getByRole("navigation", { name: "Medications views" });
     const tab = (name: string) => nav.getByRole("link", { name });
     await expect.element(tab("Schedule")).toHaveAttribute("aria-current", "page");
-    // The links prefetch their targets.
-    await expect.poll(() => document.querySelectorAll('link[rel="prefetch"]').length).toBeGreaterThan(0);
+    // The links load their pages' code ahead.
+    expect([...asked]).toEqual(TABS.map((tab) => tab.to));
 
     await userEvent.click(tab("Medications"));
     await expect.element(tab("Medications")).toHaveAttribute("aria-current", "page");

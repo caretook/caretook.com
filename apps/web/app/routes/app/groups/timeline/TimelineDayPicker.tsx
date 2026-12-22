@@ -32,7 +32,7 @@ export function TimelineDayPicker({
     <Popover
       label={easy ? t("day.word") : label}
       dialogLabel={t("day.goTo")}
-      variant={floating ? "secondary" : "ghost"}
+      variant={floating ? "outlined" : "ghost"}
       size={easy ? "md" : "sm"}
       shape={easy ? undefined : "square"}
       className={easy ? "min-h-11 text-base" : floating ? undefined : CIRCLE}

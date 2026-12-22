@@ -7,6 +7,7 @@ import { STARTUP_WORDS } from "~/lib/sync/startup";
 import { applyLanguage } from "~/lib/i18n/language";
 import { deviceText } from "~/lib/i18n/text";
 import { HydrateFallback } from "~/root";
+import { PageLoading } from "~/components/ui";
 import { renderInRouter, renderWithDevice } from "../../../../test/device";
 import { found } from "../../../../test/found";
 import { TEST_GROUP } from "../../../../test/fixtures";
@@ -89,6 +90,30 @@ describe("the loading screen", () => {
       expect(getComputedStyle(el).color).toBe(getComputedStyle(document.body).color);
       await rendered.unmount();
     }
+  });
+
+  test("has the theme's horizon at its foot, and the page loader carrying it on has the same", async () => {
+    const horizon = (el: Element) => {
+      const { backgroundImage, backgroundPosition, backgroundSize } = getComputedStyle(el);
+      return { backgroundImage, backgroundPosition, backgroundSize };
+    };
+    const images = new Set<string>();
+    for (const theme of ["light", "dark"] as const) {
+      const start = await renderInRouter(<HydrateFallback />, { theme });
+      const el = await screen();
+      const shown = horizon(el);
+      expect(shown.backgroundImage).toContain("blue-ridge");
+      images.add(shown.backgroundImage);
+      await start.screen.unmount();
+      const next = await renderInRouter(<PageLoading message="Syncing…" startup />, { theme });
+      expect(horizon(await found(() => document.querySelector("[data-page-loading]")))).toEqual(shown);
+      await next.screen.unmount();
+    }
+    expect(images.size).toBe(2);
+    // The app's own page loads have none.
+    await renderInRouter(<PageLoading message="Opening…" />);
+    const inApp = await found(() => document.querySelector("[data-page-loading]"));
+    expect(getComputedStyle(inApp).backgroundImage).toBe("none");
   });
 
   test("the /app layout shows it while the database opens, then the page", async () => {

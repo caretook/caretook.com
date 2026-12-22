@@ -15,6 +15,7 @@ export function BookletLink({ groupId }: { groupId: string }) {
     <Button
       to={appUrls.booklet(groupId)}
       prefetch="render"
+      variant="outlined"
       size="sm"
       icon={Printer}
       aria-label={t("controls.booklet")}

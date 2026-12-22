@@ -26,11 +26,14 @@ export const careGroupSchema = pgTable(
     // An owner's choice that assistants only read. Grants
     // keep their stored scope, so switching back restores writing.
     connectorsReadOnly: boolean("connectors_read_only").notNull().default(false),
+    // An owner's choice that assistants may list the files their member sees and
+    // look at the pictures. Off until turned on; it outlives the two above.
+    connectorsFilesEnabled: boolean("connectors_files_enabled").notNull().default(false),
     // Members may opt in to titles, places and providers in their emails,
     // feed and Google calendar. Owners turn it off for
     // everyone (calendarSettingService.setDetailsAllowed); not synced.
     detailsOutsideAllowed: boolean("details_outside_allowed").notNull().default(true),
-    // The audience a new profile document and a new file on a note or event start at
+    // The audience a new profile document and a new file on an entry or a record start at
     // (defaultAudienceFor); owners and admins change them.
     documentAudience: text("document_audience", { enum: FILE_AUDIENCES }).notNull().default("writers"),
     entryFileAudience: text("entry_file_audience", { enum: FILE_AUDIENCES }).notNull().default("everyone"),

@@ -8,7 +8,7 @@ import { entries, labelWords } from "@caretook/data/i18n";
 import { entryKind } from "@caretook/data/labels/timeline";
 import { isConditionChangeDetails } from "@caretook/data/schema";
 import { useEffect, useRef, useState } from "react";
-import { Highlight } from "~/components/ui";
+import { Highlight, TEXT_CAP } from "~/components/ui";
 import { conditionChangeRow, entrySummary } from "~/lib/timeline/entryDisplay";
 import { RichText } from "~/lib/i18n/RichText";
 import { keepUnits } from "~/lib/core/keepUnits";
@@ -24,9 +24,6 @@ import { NoteRichText } from "./NoteRichText";
 import { SeverityBadge } from "./SeverityBadge";
 import type { HighlightRange, ParsedSearch } from "@caretook/data/domain";
 import { highlightRanges, snippetIfHidden } from "@caretook/data/domain";
-
-/** Readable lines on wide screens: the heading, the "with …" line and the text stop at about 75 characters. */
-const TEXT_CAP = "max-w-[75ch]";
 
 /** The people line (`peopleLine`, `passPeopleLine`), the same on an entry and on a round. */
 export function PeopleLine({ text, ranges }: { text: string; ranges?: readonly HighlightRange[] }) {
@@ -169,7 +166,10 @@ export function EntryBody({
         {t("row.kind", { kind: labelWords({ entryKind }, entry.kind, words) })}{" "}
       </span>
       {aside ? (
-        <div className={`flex items-baseline justify-between gap-x-2 ${readingsLead ? "flex-wrap" : ""}`}>
+        // The text's cap, so on a wide row `aside` (the time) ends where the text's lines may.
+        <div
+          className={`flex items-baseline justify-between gap-x-2 ${TEXT_CAP} ${readingsLead ? "flex-wrap" : ""}`}
+        >
           <div className={`min-w-0 break-words ${readingsLead ? "grow basis-[min-content]" : ""}`}>
             {lead}
           </div>
@@ -290,7 +290,7 @@ function ClampedText({ text, ranges }: { text: string; ranges?: HighlightRange[]
       {(overflows || expanded) && (
         <button
           type="button"
-          className="link link-hover text-muted relative z-10 text-sm"
+          className="link link-hover text-muted relative z-10 me-2 text-sm"
           aria-expanded={expanded}
           onClick={() => setExpanded((e) => !e)}
         >

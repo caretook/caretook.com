@@ -8,13 +8,15 @@ import type { PassLogDose } from "./PassLogForm";
 import type { RoundDose } from "./RoundGave";
 
 import { useEffect, useMemo } from "react";
-import { redirect } from "react-router";
+import { redirect, useLocation } from "react-router";
 import { timeline, timelineForms } from "@caretook/data/i18n";
 import { doseDetailsZSchema, passLabel } from "@caretook/data/schema";
+import { useEntryFileCounts } from "~/components/entry";
 import { namedMedication } from "~/components/medications";
 import { QuickTags } from "~/components/tags";
 import { Sheet } from "~/components/ui";
 import { formString } from "~/lib/core/form";
+import { appUrls } from "~/lib/app-shell/appUrls";
 import { getGroup } from "~/lib/app-shell/group";
 import { textOf } from "~/lib/i18n/text";
 import { useFormat } from "~/lib/i18n/useFormat";
@@ -34,7 +36,7 @@ import { canChangeEntry } from "@caretook/data/domain";
 
 // Shared by web + native. `timeline/pass/:passLogId/edit`: the pass sheet,
 // over the timeline. One pass log's doses (the doses logged in one round),
-// each with its status, amount, time and note; "Add a medication"; under
+// each with its files, status, amount, time and note; "Add a medication"; under
 // them, who gave the round and the tags all its doses carry. A viewer, or a
 // missing or fully deleted log, lands on the timeline.
 
@@ -133,6 +135,8 @@ export default function PassSheet({ loaderData, params }: Route.ComponentProps) 
   const timelineT = useText(timeline);
   const format = useFormat();
   const close = useCloseSheet();
+  const { search } = useLocation();
+  const fileCounts = useEntryFileCounts(params.groupId);
   const query = passLogDosesQuery(params.groupId, params.passLogId);
   const live = useLiveQuery<PassLogDoseRow>(query.sql, query.params, rows);
   const doses = useMemo(() => toPassLogDoses(live), [live]);
@@ -150,7 +154,16 @@ export default function PassSheet({ loaderData, params }: Route.ComponentProps) 
       onOpenChange={(open) => !open && close()}
       title={passName ? t("titles.editPass", { name: passName }) : t("titles.editPassUnnamed")}
     >
-      <PassLogForm doses={doses} choices={choices} onDone={close} onCancel={close} />
+      <PassLogForm
+        doses={doses}
+        choices={choices}
+        filesOf={(id) => ({
+          count: fileCounts.get(id) ?? 0,
+          to: appUrls.timelineFiles(params.groupId, id, { search }),
+        })}
+        onDone={close}
+        onCancel={close}
+      />
       <RoundGave passLogId={params.passLogId} doses={doses} />
       {!gone && (
         <div className="mt-4" data-round-tags="" data-sheet-aside="">

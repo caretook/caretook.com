@@ -1,4 +1,4 @@
-import { BlobNotFoundError, del, head, issueSignedToken, presignUrl } from "@vercel/blob";
+import { BlobNotFoundError, del, get, head, issueSignedToken, presignUrl } from "@vercel/blob";
 
 import type { FileStore } from "./fileStore";
 
@@ -120,6 +120,10 @@ export const blobFileStore = (token: string): FileStore => {
         if (error instanceof BlobNotFoundError) return null;
         throw error;
       }
+    },
+    read: async (key) => {
+      const found = await get(key, { access: "private", token });
+      return found?.stream ? new Uint8Array(await new Response(found.stream).arrayBuffer()) : null;
     },
     remove: async (key) => {
       try {

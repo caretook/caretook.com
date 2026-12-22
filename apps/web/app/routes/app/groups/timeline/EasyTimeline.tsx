@@ -14,7 +14,7 @@ import { RemoveLastEntry } from "./RemoveLastEntry";
 import { EasyNext } from "./EasyNext";
 import { EasyNow } from "./EasyNow";
 import { EasyTodos } from "./EasyTodos";
-import { COLUMN_CAP, TimelineEntryList } from "./TimelineEntryList";
+import { TimelineEntryList } from "./TimelineEntryList";
 import { EasyModeToggle } from "./EasyModeToggle";
 import { EasyTiles, EasyTilesSkeleton } from "./EasyTiles";
 import { useFormat } from "~/lib/i18n/useFormat";
@@ -62,8 +62,8 @@ export function EasyTimeline({
   const t = useText(timelineToday);
   const format = useFormat();
   return (
-    <Page data-easy-timeline="">
-      <header className={`flex items-start justify-between gap-3 ${COLUMN_CAP}`}>
+    <Page width="frame" data-easy-timeline="">
+      <header className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h1 className={`${TITLE_PAGE} break-words`}>{group.displayName}</h1>
           <p className="text-muted text-base">
@@ -80,17 +80,16 @@ export function EasyTimeline({
             <EasyNext next={data.next} now={data.now} nameOf={data.nameOf} />
           ) : null
         }
-        className={COLUMN_CAP}
       />
-      <EasyTodos nameOf={data.nameOf} className={COLUMN_CAP} />
+      <EasyTodos nameOf={data.nameOf} />
       {mode.inputs && (
-        <div className={`space-y-3 ${EASY_BLOCK} ${COLUMN_CAP}`}>
+        <div className={`space-y-3 ${EASY_BLOCK}`}>
           <LoggerTiles canChoose={isManagerRole(group.role)} />
           <RemoveLastEntry groupId={group.id} userId={group.userId} now={data.now} />
         </div>
       )}
       {mode.inputs && (
-        <div className={`space-y-2 ${EASY_BLOCK} ${COLUMN_CAP}`}>
+        <div className={`space-y-2 ${EASY_BLOCK}`}>
           <QuickEntryBox groupId={group.id} units={units} size="md" passChips={false} dictationLine />
         </div>
       )}

@@ -3,7 +3,7 @@ import { appUrls } from "../app-shell/appUrls";
 // Where a member with an easy role (Easy helper, Easy viewer) may go inside
 // their group: the timeline (easy mode's view, and the sheets over it), their
 // notes' and events' pages (`entries/…`, new ones too), the Planner's list
-// (read-only: not its Past, Todos or Tags tabs), a todo's page (not the list or its
+// (read-only: not its Past, Todos or Tags tabs), a todo's page and its files' (not the list or its
 // sheets), search, a lab test's values (they read the same ones on the
 // entries), Jot's two help pages and the welcome's three. Every other group route (settings, providers,
 // medications, the profile, care periods) sends them to the timeline.
@@ -15,12 +15,12 @@ const within = (pathname: string, base: string) => pathname === base || pathname
 /** The path itself, or it with a trailing slash. */
 const exactly = (pathname: string, path: string) => pathname === path || pathname === `${path}/`;
 
-/** `…/todos/<id>`: one todo's page (not the list, `todos/new` or a todo's edit sheet). */
+/** `…/todos/<id>`: one todo's page, or one of its files over it (not the list, `todos/new` or a todo's edit sheet). */
 const isTodoPage = (pathname: string, groupId: string) => {
   const todos = `${appUrls.groupHome(groupId)}/todos/`;
   if (!pathname.startsWith(todos)) return false;
   const rest = pathname.slice(todos.length).replace(/\/$/, "");
-  return rest !== "" && rest !== "new" && !rest.includes("/");
+  return rest !== "new" && /^[^/]+(\/files\/[^/]+)?$/.test(rest);
 };
 
 /** True when a member with an easy role may stay on `pathname` in `groupId`. */

@@ -2,7 +2,8 @@ import type { Language } from "../db/schema/app-shell/language";
 import type { ReminderLead } from "../db/schema";
 import type { Tx } from "../db";
 
-import { and, eq, gte, inArray, isNull, lt, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, isNull, lt, notInArray, or, sql } from "drizzle-orm";
+import { EASY_ROLE_NAMES } from "../constants";
 import { dbMayFail, txOrDb } from "../db";
 import {
   careGroupMemberSchema,
@@ -23,10 +24,12 @@ import { isError } from "../errors";
 import { appSettingModel } from "../models";
 import type { CalendarEntryInput, CalendarTodoInput } from "../domain/calendars/calendarItems";
 import type { ReminderOverrideRule } from "../domain/calendars/reminderPlan";
+import type { DosePushKind } from "../domain/medications/dosePush";
+import type { AppError } from "../errors";
 
 // What the reminder sweep reads, as the system: for
 // every group where a current member has reminders on, its recipient, those
-// members (address, language, leads, consent), the appointments and their
+// members (address, language, leads), the appointments and their
 // assignees' open todos starting in a window, and those members' overrides.
 // Not a model service: one sweep reads across groups with direct queries,
 // like the outbox's. The sweep itself (planning, notify) is
@@ -35,6 +38,9 @@ import type { ReminderOverrideRule } from "../domain/calendars/reminderPlan";
 // `calendars.lastReminderRunAt` is an app setting row the sweep keeps (not
 // in the staff registry, APP_SETTINGS): locked for the sweep's transaction,
 // so two runs at once queue up.
+//
+// `dosePushInputs` is the dose pings' (`sweepDosePush`): who wants which, by
+// group. It keeps no last run: each run asks what is due now.
 
 export const LAST_RUN_KEY = "calendars.lastReminderRunAt";
 
@@ -44,7 +50,6 @@ export type ReminderRecipientMember = {
   /** Their saved language, else English: the reminder's words. */
   language: Language;
   leads: ReminderLead[];
-  detailsConsent: boolean;
 };
 
 export type ReminderTodoInput = CalendarTodoInput & { assigneeId: string | null; createdAt: string };
@@ -52,7 +57,6 @@ export type ReminderTodoInput = CalendarTodoInput & { assigneeId: string | null;
 export type ReminderGroupInputs = {
   groupId: string;
   recipient: { displayName: string; timeZone: string };
-  groupAllowsDetails: boolean;
   members: ReminderRecipientMember[];
   entries: CalendarEntryInput[];
   todos: ReminderTodoInput[];
@@ -92,8 +96,6 @@ export const reminderInputs = async ({ from, to, tx }: { from: Date; to: Date; t
         email: userSchema.email,
         preferences: userSchema.preferences,
         leads: setting.reminderLeads,
-        consentAt: setting.detailsConsentAt,
-        consentVersion: setting.detailsConsentVersion,
       })
       .from(setting)
       .innerJoin(
@@ -120,7 +122,6 @@ export const reminderInputs = async ({ from, to, tx }: { from: Date; to: Date; t
     db
       .select({
         groupId: careGroupSchema.id,
-        allows: careGroupSchema.detailsOutsideAllowed,
         name: careRecipientSchema.name,
         preferredName: careRecipientSchema.preferredName,
         timeZone: careRecipientSchema.timeZone,
@@ -203,7 +204,6 @@ export const reminderInputs = async ({ from, to, tx }: { from: Date; to: Date; t
   return groups.map((g): ReminderGroupInputs => ({
     groupId: g.groupId,
     recipient: { displayName: g.preferredName || g.name, timeZone: g.timeZone },
-    groupAllowsDetails: g.allows,
     members: members
       .filter((m) => m.groupId === g.groupId)
       .map((m) => ({
@@ -211,7 +211,6 @@ export const reminderInputs = async ({ from, to, tx }: { from: Date; to: Date; t
         email: m.email,
         language: savedOrDefault(m.preferences),
         leads: m.leads,
-        detailsConsent: hasDetailsConsent(m),
       })),
     entries: entries
       .filter((e) => e.groupId === g.groupId)
@@ -221,4 +220,128 @@ export const reminderInputs = async ({ from, to, tx }: { from: Date; to: Date; t
       .filter((o) => o.groupId === g.groupId)
       .map((o) => ({ userId: o.userId, entryId: o.entryId, mode: o.mode, leads: o.leads })),
   }));
+};
+
+/** Who still wants reminders in a group, and what their emails may say. */
+export type HeldReminders = {
+  groupAllowsDetails: boolean;
+  /** By user id: only members with reminders on. */
+  members: ReadonlyMap<string, { detailsConsent: boolean }>;
+};
+
+/**
+ * One group's reminder switches and consents as they stand, held until `tx`
+ * ends: reminders or details turned off, a member leaving, the owners keeping
+ * details in or the group's deletion waits, then stops what `tx` queued, so no
+ * reminder slips in behind it. Nobody, in a group deleted meanwhile.
+ */
+export const holdReminderGroup = async (tx: Tx, groupId: string): Promise<HeldReminders | AppError> => {
+  const setting = memberCalendarSettingSchema;
+  return query(async () => {
+    // The group first, as its deletion takes it, then the settings. A share
+    // lock, not a key share: the owners' details switch is a column of its row.
+    const [group] = await tx
+      .select({ allows: careGroupSchema.detailsOutsideAllowed })
+      .from(careGroupSchema)
+      .where(eq(careGroupSchema.id, groupId))
+      .for("share");
+    if (!group) return { groupAllowsDetails: false, members: new Map() };
+    const rows = await tx
+      .select({
+        userId: setting.userId,
+        consentAt: setting.detailsConsentAt,
+        consentVersion: setting.detailsConsentVersion,
+      })
+      .from(setting)
+      .where(and(eq(setting.groupId, groupId), eq(setting.remindersOn, true)))
+      .orderBy(setting.userId)
+      .for("share");
+    return {
+      groupAllowsDetails: group.allows,
+      members: new Map(rows.map((m) => [m.userId, { detailsConsent: hasDetailsConsent(m) }])),
+    };
+  });
+};
+
+/** A member who gets dose pings in a group, and which kinds. */
+export type DosePushMember = { userId: string; language: Language } & Record<DosePushKind, boolean>;
+export type DosePushGroup = { groupId: string; timeZone: string; members: DosePushMember[] };
+
+/**
+ * Every group where a current member, not disabled, has a dose switch on: its
+ * recipient's zone and those members. Reminder emails needn't be on. A member
+ * with an easy role gets none: they can't open the settings to stop them.
+ */
+export const dosePushInputs = () => readDosePush();
+
+/** One group's `dosePushInputs` as they stand now, or null when nobody wants any. */
+export const dosePushGroup = async (groupId: string): Promise<DosePushGroup | null | AppError> => {
+  const groups = await readDosePush({ groupId });
+  return isError(groups) ? groups : (groups[0] ?? null);
+};
+
+/**
+ * One group's `dosePushInputs` as they stand, held until `tx` ends: a switch
+ * turned off, a member leaving or the group's deletion waits, then stops what
+ * `tx` queued, so no ping slips in behind it. Null when nobody wants any more.
+ */
+export const holdDosePushGroup = async (
+  tx: Tx,
+  groupId: string,
+): Promise<DosePushGroup | null | AppError> => {
+  // The group first, as its deletion takes it, then the settings.
+  const held = await query(() =>
+    tx
+      .select({ id: careGroupSchema.id })
+      .from(careGroupSchema)
+      .where(eq(careGroupSchema.id, groupId))
+      .for("key share"),
+  );
+  if (isError(held)) return held;
+  const groups = await readDosePush({ tx, groupId });
+  return isError(groups) ? groups : (groups[0] ?? null);
+};
+
+/** `dosePushInputs`, or one group's; in a `tx`, its settings are locked against a change until that ends. */
+const readDosePush = async (one?: { groupId: string; tx?: Tx }): Promise<DosePushGroup[] | AppError> => {
+  const setting = memberCalendarSettingSchema;
+  const rows = await query(() => {
+    const read = txOrDb(one?.tx)
+      .select({
+        groupId: setting.groupId,
+        timeZone: careRecipientSchema.timeZone,
+        userId: setting.userId,
+        preferences: userSchema.preferences,
+        due: setting.doseDueOn,
+        unmarked: setting.doseUnmarkedOn,
+      })
+      .from(setting)
+      .innerJoin(
+        careGroupMemberSchema,
+        and(
+          eq(careGroupMemberSchema.groupId, setting.groupId),
+          eq(careGroupMemberSchema.userId, setting.userId),
+        ),
+      )
+      .innerJoin(userSchema, eq(userSchema.id, setting.userId))
+      .innerJoin(careRecipientSchema, eq(careRecipientSchema.groupId, setting.groupId))
+      .where(
+        and(
+          or(eq(setting.doseDueOn, true), eq(setting.doseUnmarkedOn, true)),
+          isNull(userSchema.disabledAt),
+          notInArray(careGroupMemberSchema.role, [...EASY_ROLE_NAMES]),
+          one && eq(setting.groupId, one.groupId),
+        ),
+      )
+      .orderBy(setting.groupId, setting.userId);
+    return one?.tx ? read.for("share", { of: setting }) : read;
+  });
+  if (isError(rows)) return rows;
+  const groups = new Map<string, DosePushGroup>();
+  for (const { groupId, timeZone, preferences, ...member } of rows) {
+    const group = groups.get(groupId) ?? { groupId, timeZone, members: [] };
+    group.members.push({ ...member, language: savedOrDefault(preferences) });
+    groups.set(groupId, group);
+  }
+  return [...groups.values()];
 };

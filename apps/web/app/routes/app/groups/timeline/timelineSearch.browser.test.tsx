@@ -1,4 +1,5 @@
 import type { DeviceOptions } from "../../../../../test/device";
+import { boxedFocus } from "../../../../../test/focusRing";
 import { plainInputFontSize } from "../../../../../test/inputProbe";
 import type { Fixture } from "../../../../../test/fixtures";
 
@@ -150,6 +151,10 @@ describe("searching the timeline", () => {
     const outer = box.closest(".input")!.getBoundingClientRect();
     expect([outer.height, outer.top]).toEqual([f.height, f.top]);
     expect(getComputedStyle(box).fontSize).toBe(plainInputFontSize());
+    // Focused, it shows one ring, round the whole box.
+    box.focus();
+    const { rings, oneRing } = boxedFocus(box);
+    expect(rings).toEqual(oneRing);
   });
 
   test("a reload keeps the search with the kind filter, shown in the field; the result line counts the search's matches within the filter, follows a changed search, and says none match when nothing does; the empty state names it; emptying the field clears only the search", async () => {

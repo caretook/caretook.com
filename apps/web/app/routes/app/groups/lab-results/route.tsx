@@ -51,7 +51,7 @@ export default function LabHistory({ loaderData, params }: Route.ComponentProps)
   const name = nameOf(history, loaderData.test);
   const graphs = labGraphs(history);
   return (
-    <Page data-lab-history="">
+    <Page width="frame" data-lab-history="">
       <BackLink to={appUrls.timeline(groupId)} label={page("back.timeline")} />
       <PageHeader title={name || t("labResults.title")} />
       {graphs.map((graph) => (

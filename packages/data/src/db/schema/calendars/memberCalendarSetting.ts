@@ -12,7 +12,7 @@ const timestampColumn = (name: string) =>
   timestamp(name, { precision: 3, mode: "string", withTimezone: true });
 
 // One member's calendar settings for one care group: their
-// reminder emails, their details consent, and their feed. Made on the first
+// reminder emails, their dose pings, their details consent, and their feed. Made on the first
 // change (no row reads as the defaults) and deleted when they leave or are
 // removed (careGroupMemberService). Not synced: read and written through
 // `calendars.*`, only by the member.
@@ -36,6 +36,10 @@ export const memberCalendarSettingSchema = pgTable(
       .$type<ReminderLead[]>()
       .notNull()
       .default([...DEFAULT_REMINDER_LEADS]),
+    // Dose pings, to their devices with reminders on: when doses are due, and
+    // when they still aren't marked an hour later. Neither needs `remindersOn`.
+    doseDueOn: boolean("dose_due_on").notNull().default(false),
+    doseUnmarkedOn: boolean("dose_unmarked_on").notNull().default(false),
     // The feed's secret: its SHA-256 only, never the token.
     feedTokenHash: text("feed_token_hash"),
     feedRotatedAt: timestampColumn("feed_rotated_at"),

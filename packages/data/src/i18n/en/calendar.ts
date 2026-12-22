@@ -30,11 +30,25 @@ export const calendar = defineNamespace("calendar", {
   // A reminder on a lock screen: when, never what (no title, place or name).
   push: {
     title: "Caretook reminder",
-    today: "Event today at {{time}}",
-    tomorrow: "Event tomorrow at {{time}}",
-    on: "Event on {{day}} at {{time}}",
-    todayAllDay: "Event today",
-    tomorrowAllDay: "Event tomorrow",
-    onAllDay: "Event on {{day}}",
+    event: {
+      today: "Event today at {{time}}",
+      tomorrow: "Event tomorrow at {{time}}",
+      on: "Event on {{day}} at {{time}}",
+      todayAllDay: "Event today",
+      tomorrowAllDay: "Event tomorrow",
+      onAllDay: "Event on {{day}}",
+    },
+    todo: {
+      today: "Todo due today at {{time}}",
+      tomorrow: "Todo due tomorrow at {{time}}",
+      on: "Todo due on {{day}} at {{time}}",
+      todayAllDay: "Todo due today",
+      tomorrowAllDay: "Todo due tomorrow",
+      onAllDay: "Todo due on {{day}}",
+    },
+    dose: {
+      due: "Due at {{time}}",
+      unmarked: "Not marked yet: {{time}}",
+    },
   },
 });

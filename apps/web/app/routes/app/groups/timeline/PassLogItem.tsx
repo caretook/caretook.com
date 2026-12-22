@@ -9,11 +9,12 @@ import {
   ENTRY_COLUMNS,
   AUTHOR_SPAN,
   ENTRY_GRID,
+  FilesMark,
   KindFilterLink,
   MedicationHeading,
   PeopleLine,
 } from "~/components/entry";
-import { Chevron, Collapse } from "~/components/ui";
+import { Chevron, Collapse, PRESS_OVER, TEXT_CAP } from "~/components/ui";
 import { useFormat } from "~/lib/i18n/useFormat";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
@@ -26,7 +27,7 @@ import { passLogText } from "@caretook/data/schema";
  * A pass log on the timeline: the doses logged in one round as one row or
  * card ("Morning: 3 given, 1 refused") at its earliest dose's time (beside
  * the text, the author's avatar at the bottom right, as on the entries), its people's
- * line under it, with a toggle that lists each medication and what happened. Writers' taps open
+ * line under it, with a toggle that lists each medication, what happened and its files (`FilesMark`). Writers' taps open
  * the pass sheet (`sheetTo`); viewers get the toggle only. The right column
  * is the entries' (`EntryAside`): the shared ⋯ menu at the top right and the
  * author at the bottom right, in both views, with Edit (the pass sheet, writers), Manage tags (every dose at
@@ -43,6 +44,7 @@ export function PassLogItem({
   authorName,
   authorImage,
   authorHidden = false,
+  filesOf,
   sheetTo,
   onDelete,
 }: {
@@ -58,6 +60,8 @@ export function PassLogItem({
   authorImage?: string | null;
   /** No author avatar, and no line left for it (easy mode, or author avatars off). */
   authorHidden?: boolean;
+  /** A dose's files, when it has any: how many, and the list they open in. */
+  filesOf?: (doseId: string) => { count: number; to: string } | undefined;
   /** The pass sheet's URL, for writers. */
   sheetTo?: string;
   /** Deletes the whole round; omitted for people who can't (viewers): no Delete. */
@@ -93,6 +97,7 @@ export function PassLogItem({
       <ul className="mt-1 space-y-1">
         {doses.map((dose) => {
           const parts = medicationEntryText(dose, words);
+          const files = filesOf?.(dose.id);
           return (
             <li key={dose.id} data-dose={dose.id}>
               <MedicationHeading
@@ -101,7 +106,8 @@ export function PassLogItem({
                 rowOpens={!!sheetTo}
                 className="text-sm"
               />
-              {parts?.note && <p className="text-muted text-sm break-words">{parts.note}</p>}
+              {parts?.note && <p className={`text-muted text-sm break-words ${TEXT_CAP}`}>{parts.note}</p>}
+              {files && <FilesMark {...files} />}
             </li>
           );
         })}
@@ -124,14 +130,14 @@ export function PassLogItem({
           to={sheetTo}
           state={SHEET_LINK_STATE}
           preventScrollReset
-          className="hover:bg-base-content/5 focus-visible:outline-primary absolute inset-0 cursor-pointer rounded-[inherit] focus-visible:-outline-offset-2 focus-visible:outline-2"
+          className={`${PRESS_OVER} hover:bg-base-content/5 focus-visible:outline-primary absolute inset-0 cursor-pointer rounded-[inherit] focus-visible:-outline-offset-2 focus-visible:outline-2`}
           aria-label={name ? t("pass.edit", { name, time }) : t("pass.editUnnamed", { time })}
         />
       )}
       <KindFilterLink kind="dose" size={cards ? "md" : "sm"} />
       <div className={`min-w-0 flex-1 ${authorHidden ? "" : AUTHOR_SPAN} ${cards ? "space-y-0.5" : ""}`}>
-        {/* The time beside the first line, as on the entries (`TimelineEntryRow`). */}
-        <div className="flex items-baseline justify-between gap-2">
+        {/* The time beside the first line, at the text's cap, as on the entries (`EntryBody`). */}
+        <div className={`flex items-baseline justify-between gap-2 ${TEXT_CAP}`}>
           <p className="font-semibold break-words" data-pass-log-text>
             {text}
           </p>

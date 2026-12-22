@@ -1,5 +1,6 @@
 import { describe, expect, test, afterEach } from "vitest";
-import { page, userEvent, cdp } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
+import { heldLook } from "@caretook/ui/test";
 import { timelineWelcome } from "~/lib/app-shell/gettingStarted";
 import { unsavedSentence } from "~/lib/app-shell/unsavedChanges";
 import { applyLanguage } from "~/lib/i18n/language";
@@ -8,7 +9,7 @@ import type { DeviceRoute } from "../../../../test/device";
 import { TEST_GROUP, TEST_RECIPIENT, TEST_USER, fx } from "../../../../test/fixtures";
 import { PROBE } from "../../../../test/probe";
 import { signOutWarning } from "~/components/shell";
-import { APP_HEADER } from "~/lib/app-shell/appHeader";
+import { APP_HEADER_HEIGHT } from "~/lib/app-shell/appHeader";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { entries } from "@caretook/data/i18n";
 import { waitUntil, fixClock, found } from "../../../../test/found";
@@ -88,7 +89,7 @@ describe("frame spanish", () => {
 
 describe("header sticky", () => {
   // B-1138: the /app header stays at the top of the screen while the page
-  // scrolls, compact once it has scrolled and full again at the top, with its
+  // scrolls, the same height all the way, with its
   // search and menus still there to open; the Timeline's sticky day headers sit
   // just under it.
 
@@ -97,9 +98,6 @@ describe("header sticky", () => {
   const groupButton = () => page.getByRole("button", { name: /switch care group$/ });
   const userButton = () => page.getByRole("button", { name: `Account menu for ${TEST_USER.name}` });
   const searchLink = () => page.getByRole("link", { name: "Search this care group" });
-
-  /** Chrome DevTools, for reduced-motion emulation (Vitest types the session loosely). */
-  const devtools = () => cdp() as unknown as { send: (method: string, params: object) => Promise<unknown> };
 
   const openProbe = (width = 420) =>
     renderWithDevice({
@@ -110,11 +108,11 @@ describe("header sticky", () => {
       fixtures: [fx.note({ text: "Slept well" })],
     });
 
-  /** Scroll the window to `y` (with page enough to get there), and wait for the header to finish easing. */
-  const scrollTo = async (y: number, to: number) => {
+  /** Scroll the window to `y` (with page enough to get there); the header keeps its height. */
+  const scrollTo = async (y: number) => {
     window.scrollTo(0, y);
     await expect.poll(() => window.scrollY).toBe(y);
-    await expect.poll(height).toBeCloseTo(to, 0);
+    expect(height()).toBeCloseTo(APP_HEADER_HEIGHT, 0);
   };
 
   /** The element on top at an element's centre: the element itself (or inside it) when nothing covers it. */
@@ -130,53 +128,31 @@ describe("header sticky", () => {
   });
 
   describe("the header while scrolling", () => {
-    test("eases between full and compact (not under reduced motion); still at the top when scrolled, compact, full again at the top; search and both menus open", async () => {
+    test("one height at the top and scrolled, always at the top of the screen; search and both menus open", async () => {
       const device = await openProbe();
       await expect.element(userButton()).toBeVisible();
-      const root = getComputedStyle(document.documentElement);
-      expect(root.transitionProperty).toContain("--app-header-squeeze");
-      expect(parseFloat(root.transitionDuration)).toBeGreaterThan(0);
-      await devtools().send("Emulation.setEmulatedMedia", {
-        features: [{ name: "prefers-reduced-motion", value: "reduce" }],
-      });
-      try {
-        expect(
-          getComputedStyle(document.documentElement)
-            .transitionDuration.split(",")
-            .every((d) => parseFloat(d) === 0),
-        ).toBe(true);
-      } finally {
-        await devtools().send("Emulation.setEmulatedMedia", { features: [] });
-      }
-
-      expect(height()).toBeCloseTo(APP_HEADER.full, 0);
+      expect(height()).toBeCloseTo(APP_HEADER_HEIGHT, 0);
       const main = document.querySelector("main");
       expect(main).not.toBeNull();
       const mainTop = main?.getBoundingClientRect().top;
-      expect(mainTop, "the page starts under the full header").toBeGreaterThanOrEqual(APP_HEADER.full);
+      expect(mainTop, "the page starts right under the header").toBeCloseTo(APP_HEADER_HEIGHT, 0);
       const controls = [userButton(), searchLink(), groupButton()].map((c) => c.element());
       const sizes = controls.map((el) => el.getBoundingClientRect().height);
       document.body.style.minHeight = "4000px";
 
-      await scrollTo(600, APP_HEADER.compact);
+      await scrollTo(600);
       expect(header().getBoundingClientRect().top).toBe(0);
-      expect(header().dataset.compact).toBe("");
       controls.forEach((el, i) => {
         const box = el.getBoundingClientRect();
         expect(box.top).toBeGreaterThanOrEqual(0);
-        expect(box.bottom).toBeLessThanOrEqual(APP_HEADER.compact);
+        expect(box.bottom).toBeLessThanOrEqual(APP_HEADER_HEIGHT);
         expect(box.height, "the same size target as at the top").toBe(sizes[i]);
       });
-      // A few pixels from the top is still full; past them it's compact.
-      await scrollTo(APP_HEADER.compactPast, APP_HEADER.full);
-      await scrollTo(APP_HEADER.compactPast + 4, APP_HEADER.compact);
-
-      await scrollTo(0, APP_HEADER.full);
-      expect(header().dataset.compact).toBeUndefined();
+      await scrollTo(0);
       expect(main?.getBoundingClientRect().top, "the page didn't move").toBe(mainTop);
 
       // Scrolled down, search and the menus are still there to open.
-      await scrollTo(800, APP_HEADER.compact);
+      await scrollTo(800);
       for (const button of [groupButton(), userButton()]) {
         expect(onTop(button.element()), "nothing covers it").toBe(true);
         await userEvent.click(button);
@@ -195,14 +171,14 @@ describe("header sticky", () => {
   });
 
   describe("the Timeline's day headers", () => {
-    test("a day header sticks just under the header; a row's kind link tapped from the top, across the compact switch, filters", async () => {
+    test("a day header sticks just under the header; a row's kind link tapped from the top filters", async () => {
       const device = await openTimeline({ frame: true });
       await waitUntil(() => rows().length > 0, "the first rows");
       const days = [...document.querySelectorAll<HTMLElement>("main section[aria-labelledby^='day-']")];
       expect(days.length, "days enough to scroll").toBeGreaterThan(3);
       // Into the third day, past its top.
       const third = days[2]!;
-      await scrollTo(third.getBoundingClientRect().top + window.scrollY + 40, APP_HEADER.compact);
+      await scrollTo(third.getBoundingClientRect().top + window.scrollY + 40);
       const bar = header().getBoundingClientRect();
       expect(bar.top).toBe(0);
       const stuck = third.querySelector<HTMLElement>("[data-day-header]")!;
@@ -214,15 +190,15 @@ describe("header sticky", () => {
       expect(heading).not.toBeNull();
       expect(!!heading && onTop(heading), "the day's heading shows").toBe(true);
 
-      // Back at the top, the first day's header is under the full header.
-      await scrollTo(0, APP_HEADER.full);
+      // Back at the top, the first day's header is under the header.
+      await scrollTo(0);
       const first = days[0]!.querySelector<HTMLElement>("[data-day-header]")!;
       expect(first.getBoundingClientRect().top).toBeGreaterThanOrEqual(
         header().getBoundingClientRect().bottom,
       );
 
       await waitUntil(() => rows().length > 3, "rows enough to scroll");
-      // The last row: the tap scrolls it into view, well past the compact switch.
+      // The last row: the tap scrolls it into view.
       const link = rows().at(-1)?.querySelector<HTMLAnchorElement>('a[href*="kind="]');
       expect(link, "the row's kind filter").toBeTruthy();
       if (!link) return;
@@ -231,13 +207,10 @@ describe("header sticky", () => {
         window.innerHeight,
       );
 
-      // Scrolled into view as a tap does, the link is on top while the header
-      // eases and after it has settled.
+      // Scrolled into view as a tap does, the link is on top.
       link.scrollIntoView({ block: "center" });
-      expect(window.scrollY).toBeGreaterThan(APP_HEADER.compactPast);
-      expect(onTop(link), "on top as the header starts to shrink").toBe(true);
-      await expect.poll(height).toBeCloseTo(APP_HEADER.compact, 0);
-      expect(onTop(link), "on top once the header is compact").toBe(true);
+      expect(window.scrollY).toBeGreaterThan(0);
+      expect(onTop(link)).toBe(true);
 
       // The scroll also loads the older page. The tap finds the link by its names
       // ("Show only vitals" in its day), as they were when it was asked for: that
@@ -246,7 +219,7 @@ describe("header sticky", () => {
       await waitUntil(() => older()?.textContent === entries.text.older.end, "every older entry");
 
       // From the top again, a real tap (which scrolls it in itself) lands on it.
-      await scrollTo(0, APP_HEADER.full);
+      await scrollTo(0);
       const targets: boolean[] = [];
       const record = (e: Event) => targets.push(e.target instanceof Node && link.contains(e.target));
       window.addEventListener("pointerdown", record, true);
@@ -393,5 +366,21 @@ describe("group menu booklet", () => {
       expect(groupButton()).toBeNull();
       expect(document.querySelector(`a[href="${appUrls.booklet(TEST_GROUP.id)}"]`)).toBeNull();
     });
+  });
+});
+
+describe("the phone's tab bar held down", () => {
+  test("each link fills before its page opens, the current one too", async () => {
+    await renderWithDevice({
+      route: PROBE,
+      url: `/app/groups/${TEST_GROUP.id}/timeline`,
+      frame: true,
+      width: 420,
+    });
+    await waitUntil(() => document.querySelectorAll("[data-tab-bar] a").length === 4, "the tab bar");
+    for (const link of document.querySelectorAll("[data-tab-bar] a")) {
+      const { rest, held } = await heldLook(link);
+      expect(held.backgroundColor, link.textContent ?? "").not.toBe(rest.backgroundColor);
+    }
   });
 });

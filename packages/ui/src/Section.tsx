@@ -21,7 +21,7 @@ type SectionProps = Omit<ComponentPropsWithoutRef<"section">, "title" | "id"> & 
  * One band of a banded `Page`: the window's full width, its surface
  * alternating `base-200` and `base-100` from the first band by its rendered
  * position, a `base-300` rule above all but the first, and the content in
- * the page's column. With a `title` (or an `aria-label`) it is a `section`
+ * the page's column (`Page`'s `width`). With a `title` (or an `aria-label`) it is a `section`
  * named by it, else a plain `div`. A page's part component renders a
  * `Section` itself (and nothing when it has nothing to show), never a
  * wrapper around one. No cards inside a band; a list keeps its box.
@@ -61,7 +61,7 @@ export function Section({
       data-band=""
       className={`border-base-300 odd:bg-base-200 even:bg-base-100 py-6 not-first:border-t ${anchor ? "scroll-mt-(--app-header-h)" : ""} ${className}`.trim()}
     >
-      <div className="mx-auto max-w-2xl space-y-2 px-4">
+      <div className="mx-auto max-w-(--page-column,42rem) space-y-2 px-4">
         {heading}
         {children}
       </div>

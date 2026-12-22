@@ -195,6 +195,7 @@ export const CALL_LIMITS: Record<string, CallEntry> = {
   "push.device.setup": signedIn,
   "push.device.status": signedIn,
   "push.device.turnOn": signedIn,
+  "push.device.keep": signedIn,
   "push.device.turnOff": signedIn,
   "careGroup.listMine": signedIn,
   "careGroup.members": signedIn,
@@ -522,6 +523,12 @@ export const CALL_LIMITS: Record<string, CallEntry> = {
     kind: "public",
     limits: [],
     unlimited: "a client-only page: no server loader or action",
+  },
+  // Where the handback's https way back lands outside the app: words only, it calls nothing.
+  "/native/return": {
+    kind: "public",
+    limits: [],
+    unlimited: "a static page: no server loader or action",
   },
   "/dev/*": { kind: "public", limits: [], unlimited: "a 404 in production" },
 };

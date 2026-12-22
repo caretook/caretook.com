@@ -26,6 +26,8 @@ export type FileStore = {
   downloadUrl: (key: string, expiresIn: number) => Promise<string>;
   /** The stored size in bytes, or null when nothing is stored under `key`. */
   head: (key: string) => Promise<number | null>;
+  /** The stored (sealed) bytes, or null when nothing is stored under `key`. */
+  read: (key: string) => Promise<Uint8Array<ArrayBuffer> | null>;
   remove: (key: string) => Promise<void>;
 };
 
@@ -108,6 +110,7 @@ export const localFileStore = (dir: string, env: NodeJS.ProcessEnv = process.env
         throw error;
       }
     },
+    read: (key) => readLocal(dir, key),
     remove: async (key) => {
       await rm(pathFor(dir, key), { force: true });
     },

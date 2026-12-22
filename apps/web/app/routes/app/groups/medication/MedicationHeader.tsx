@@ -16,8 +16,8 @@ import { useWords } from "~/lib/i18n/useWords";
  * Completed or Discontinued badge once it's stopped, its form and dose.
  *
  * - `editors`: who is editing the notes now (avatars).
- * - `actions`: Edit (the edit sheet) and the status actions' ⋯ menu, for
- *   writers.
+ * - `actions`: Log on a current one, and the ⋯ menu (Edit, the status
+ *   actions), for writers.
  * - `showTags`: its tags under the details, live (`QuickTags`): chips
  *   for every role, × and Add tag for whoever may tag it.
  */

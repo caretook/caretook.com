@@ -290,7 +290,7 @@ describe("the care period in the day headers", () => {
     expect(document.querySelectorAll("main [data-period-line]")).toHaveLength(
       document.querySelectorAll("[data-day-header] [data-period-line]").length,
     );
-    expect(document.querySelector("main > div > header")?.textContent).not.toMatch(/hospital/i);
+    expect(document.querySelector("main > header")?.textContent).not.toMatch(/hospital/i);
     expect(document.querySelector('[data-period-line="empty"]')).toBeNull();
 
     // Today's Change sits directly left of the period's icon, and the + stays last (B-618); a past day,

@@ -75,13 +75,20 @@ const METFORMIN = fx.medication({
 });
 
 const open = (
-  options: { role?: "caretaker" | "viewer"; url?: string; extra?: unknown[]; theme?: "light" | "dark" } = {},
+  options: {
+    role?: "caretaker" | "viewer";
+    url?: string;
+    extra?: unknown[];
+    theme?: "light" | "dark";
+    width?: number;
+  } = {},
 ) =>
   renderWithDevice({
     route: MEDICATION_ROUTES,
     url: options.url ?? PASSES,
     role: options.role ?? "caretaker",
     theme: options.theme,
+    width: options.width,
     fixtures: [MORNING, EVENING, LISINOPRIL, METFORMIN, ...((options.extra ?? []) as [])],
   });
 
@@ -176,6 +183,22 @@ describe("the tab", () => {
       m.textContent?.trim(),
     );
     expect(items).toEqual(["Edit", "Delete"]);
+  });
+});
+
+describe("a card's lines", () => {
+  test("its medications run the width of the text, past the buttons", async () => {
+    await open({ width: 390 });
+    await expect.poll(() => medsIn("Evening")).toHaveLength(1);
+    const edges = (hook: string) => {
+      const box = row("Evening")?.querySelector(hook)?.getBoundingClientRect();
+      return { left: box?.left ?? 0, right: box?.right ?? 0 };
+    };
+    const meds = edges("[data-pass-medications]");
+    const buttons = edges("[data-card-actions]");
+    expect(buttons.right).toBeGreaterThan(buttons.left);
+    expect(meds.right).toBeCloseTo(buttons.right, 0);
+    expect(meds.left).toBeCloseTo(edges("[data-pass-name]").left, 0);
   });
 });
 

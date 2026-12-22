@@ -1,15 +1,17 @@
+import type { FileOwner } from "@caretook/data/domain";
 import type { SyncDb } from "../sync/index";
 import type { AddDocumentResult } from "./addDocument";
 
 import { addDocument } from "./addDocument";
 import { waitingFile, wipesBegun } from "./deviceFiles";
-import { entryOnItsWay } from "./documents.sync";
+import { ownerOnItsWay } from "./documents.sync";
 import { drainOutbox } from "./uploadOutbox";
 
-// Adding a file to a timeline entry. While the device still has changes to
-// send, the entry itself may be among them (or was set aside, for Try again to
-// send), and the server refuses a file on an entry it hasn't got: so the file
-// waits in the outbox, whose drain leaves it alone until the entry is sent. (Apart from `addDocument`,
+// Adding a file to a timeline entry or a record (a provider, medication, care
+// period or todo). While the device still has changes to send, the entry or
+// record itself may be among them (or was set aside, for Try again to send),
+// and the server refuses a file on one it hasn't got: so the file waits in the
+// outbox, whose drain leaves it alone until its owner is sent. (Apart from `addDocument`,
 // which `uploadOutbox` imports.)
 
 /**
@@ -23,8 +25,8 @@ const syncUnreachable = (db: SyncDb) => {
 };
 
 /**
- * Add `file` to entry `entryId`, named `name`: uploaded at once, or stored in
- * the outbox (`waiting`) when the device is offline, the entry may still be on
+ * Add `file` to the entry or record `owner`, named `name`: uploaded at once, or stored in
+ * the outbox (`waiting`) when the device is offline, the owner may still be on
  * its way, or `hold` asks for it. One stored while online starts a drain, not
  * waited for. `onUnreachable` is called once when a stored file can't go up now
  * for want of a connection: at once when that's known, else after the drain.
@@ -33,7 +35,7 @@ export async function addEntryFile(
   db: SyncDb,
   {
     groupId,
-    entryId,
+    owner,
     name,
     file,
     forUser,
@@ -42,7 +44,7 @@ export async function addEntryFile(
     since = wipesBegun(),
   }: {
     groupId: string;
-    entryId: string;
+    owner: FileOwner;
     name: string;
     file: Blob;
     forUser: string;
@@ -55,12 +57,12 @@ export async function addEntryFile(
 ): Promise<AddDocumentResult> {
   const added = await addDocument(db, {
     groupId,
-    target: { entryId },
+    target: owner,
     name,
     file,
     forUser,
     whenOffline: "wait",
-    hold: hold || (await entryOnItsWay(db, entryId)),
+    hold: hold || (await ownerOnItsWay(db, owner)),
     since,
   });
   if (!added.ok || !added.waiting) return added;

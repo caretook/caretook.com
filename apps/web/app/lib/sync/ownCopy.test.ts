@@ -100,6 +100,7 @@ const complete = vi.fn(() => Promise.resolve());
 const recorded = vi.fn(() => Promise.resolve());
 /** A queue of one change. */
 const queue = {
+  getClientId: () => Promise.resolve("device"),
   getCrudBatch: () =>
     Promise.resolve({
       crud: [{ clientId: 1, id: "e1", op: "PUT", table: "todo", opData: { title: "Fictional" } }],

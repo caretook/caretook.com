@@ -42,10 +42,11 @@ export const connectionScopeLabel = (
   words: Words = activeWords(),
 ) => (c.readOnlyByOwner ? words.of(connectPage)("scope.readOnlyByOwner") : scopeLabel(c.scope, words));
 
-/** The form's posts: the switch, the read-only choice, or disconnecting one connection. */
+/** The form's posts: the switch, the read-only and files choices, or disconnecting one connection. */
 export type AssistantsIntent =
   | { intent: "setEnabled"; enabled: boolean }
   | { intent: "setReadOnly"; readOnly: boolean }
+  | { intent: "setFiles"; files: boolean }
   | { intent: "disconnect"; id: string };
 
 export const assistantsIntent = (form: FormData): AssistantsIntent | null => {
@@ -57,6 +58,10 @@ export const assistantsIntent = (form: FormData): AssistantsIntent | null => {
   if (intent === "setReadOnly") {
     const readOnly = form.get("readOnly");
     if (readOnly === "on" || readOnly === "off") return { intent, readOnly: readOnly === "on" };
+  }
+  if (intent === "setFiles") {
+    const files = form.get("files");
+    if (files === "on" || files === "off") return { intent, files: files === "on" };
   }
   const id = formString(form, "id");
   if (intent === "disconnect" && id) return { intent, id };

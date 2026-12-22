@@ -34,6 +34,8 @@ export const medicationRoutes: RouteConfigEntry[] = [
     ]),
   ]),
   route("medications/:medicationId", "routes/app/groups/medication/route.tsx"),
+  // One file of its notes.
+  route("medications/:medicationId/files/:documentId", "routes/app/groups/medication/files/view/route.tsx"),
   // The printable sheet (a static segment, so it ranks above `:medicationId`).
   route("medications/print", "routes/app/groups/medications/print/route.tsx"),
   // The weekly bedside sheet (`?start=YYYY-MM-DD`; a static segment, like print).

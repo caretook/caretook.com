@@ -5,7 +5,7 @@ import { canEditRecipient, canReadRecipient } from "@caretook/data/domain";
 import { profile as profileText, profilePages } from "@caretook/data/i18n";
 import { ContactLines } from "~/components/contact";
 import { Fact, Facts } from "~/components/facts";
-import { EmptyState, Section } from "~/components/ui";
+import { EmptyState, Section, TEXT_CAP } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
@@ -116,7 +116,7 @@ export function NoteSection({ profile, canEdit }: { profile: RecipientProfile; c
       actions={canEdit && <EditSheetLink groupId={profile.groupId} sheet="note" label={t("edit.note")} />}
     >
       {profile.notes ? (
-        <p className="whitespace-pre-line" data-note="">
+        <p className={`whitespace-pre-line ${TEXT_CAP}`} data-note="">
           {profile.notes}
         </p>
       ) : (
@@ -149,7 +149,7 @@ export function RoutineSection({ profile, canEdit }: { profile: RecipientProfile
           {lines.map((line) => (
             <div key={line.id} data-routine={line.id}>
               <dt className="text-muted text-sm">{line.label}</dt>
-              <dd className="whitespace-pre-line">{line.value}</dd>
+              <dd className={`whitespace-pre-line ${TEXT_CAP}`}>{line.value}</dd>
             </div>
           ))}
         </dl>

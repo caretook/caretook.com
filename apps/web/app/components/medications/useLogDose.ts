@@ -1,11 +1,11 @@
-import type { TodayDose } from "./todayDose";
 import type { CreateResult } from "~/lib/core/api";
+import type { TodayDose } from "~/lib/medications/todayDose";
 
 import { useFetcher } from "react-router";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useHold } from "~/lib/core/useHold";
 import { useSaveOnce } from "~/lib/core/useSaveOnce";
-import { todayDoseFields } from "./todayDose";
+import { todayDoseFields } from "~/lib/medications/todayDose";
 
 /**
  * One as-needed Log's save: posts a dose to the Schedule tab's route (a local

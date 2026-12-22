@@ -35,6 +35,7 @@ describe("the app link files", () => {
           },
         ],
       },
+      webcredentials: { apps: [`${TEAM}.com.caretook.app`] },
     });
   });
 

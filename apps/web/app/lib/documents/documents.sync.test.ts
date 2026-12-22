@@ -1,6 +1,7 @@
 import type { DocumentRow } from "./documents.sync";
 
 import { DatabaseSync } from "node:sqlite";
+import { FILE_NOTE_SUBJECTS } from "@caretook/data/domain";
 import { getTableConfig } from "drizzle-orm/sqlite-core";
 import { describe, expect, it } from "vitest";
 import { recipientDocuments, timelineEntries } from "../sync/schema";
@@ -9,9 +10,9 @@ import type { LocalQuery } from "../timeline/timeline.sync";
 
 import {
   documentsQuery,
-  entryFilesQuery,
+  ownerFilesQuery,
   removedDocumentsQuery,
-  symptomFilesQuery,
+  sheetFilesQuery,
   toDocument,
   toDocuments,
   toRemovedDocuments,
@@ -28,6 +29,10 @@ const row = (overrides: Partial<DocumentRow> = {}): DocumentRow => ({
   recipient_id: "r1",
   kind: "directive",
   entry_id: null,
+  provider_id: null,
+  medication_id: null,
+  care_period_id: null,
+  todo_id: null,
   name: "Grandma Edie's DNR",
   mime: "image/jpeg",
   file_bytes: 120_000,
@@ -101,16 +106,40 @@ describe("documents on the device", () => {
         file("other-entry", "2026-11-24T08:00:00.000000Z", { entry_id: "e2" }),
         row({ id: "profile", created_at: "2026-11-25T08:00:00.000000Z" }),
       ],
-      entryFilesQuery("e1"),
+      ownerFilesQuery({ entryId: "e1" }),
     );
     expect(rows.map((r) => r.id)).toEqual(["new", "old"]);
-    expect(toDocuments(rows).map((d) => [d.kind, d.entryId])).toEqual([
-      ["entry", "e1"],
-      ["entry", "e1"],
+    expect(toDocuments(rows).map((d) => [d.kind, d.owner])).toEqual([
+      ["entry", { entryId: "e1" }],
+      ["entry", { entryId: "e1" }],
     ]);
   });
 
-  it("finds the ready files on the group's live symptoms, and no other entry's", () => {
+  it("lists each record's own files, live and removed, and shows none of them on the profile", () => {
+    const columns = {
+      provider: "provider_id",
+      medication: "medication_id",
+      carePeriod: "care_period_id",
+      todo: "todo_id",
+    } as const;
+    const gone = { deleted_at: "2026-11-20T08:00:00.000000Z" };
+    // The same id in every table: only the column tells them apart.
+    const rows = FILE_NOTE_SUBJECTS.flatMap((subject) => [
+      row({ id: subject, kind: "note", [columns[subject]]: "x1" }),
+      row({ id: `${subject}-gone`, kind: "note", [columns[subject]]: "x1", ...gone }),
+      row({ id: `${subject}-other`, kind: "note", [columns[subject]]: "x2" }),
+    ]);
+    for (const subject of FILE_NOTE_SUBJECTS) {
+      const owner = { noteOf: { subject, id: "x1" } };
+      const found = toDocuments(device(rows, ownerFilesQuery(owner)));
+      expect(found.map((d) => [d.id, d.owner])).toEqual([[subject, owner]]);
+      expect(device(rows, removedDocumentsQuery("g1", owner)).map((r) => r.id)).toEqual([`${subject}-gone`]);
+    }
+    expect(device(rows)).toEqual([]);
+    expect(device(rows, removedDocumentsQuery("g1", null))).toEqual([]);
+  });
+
+  it("finds the ready files on the group's live symptoms, vitals and doses, and no other entry's", () => {
     const file = (id: string, entry: string, overrides: Partial<DocumentRow> = {}) =>
       row({ id, kind: "entry", entry_id: entry, ...overrides });
     const files = [
@@ -118,6 +147,8 @@ describe("documents on the device", () => {
       file("b", "bruise"),
       file("gone", "rash", { deleted_at: "2026-11-23T08:00:00.000000Z" }),
       file("pending", "rash", { state: "pending" }),
+      file("p", "pulse"),
+      file("z", "zinc"),
       file("c", "note"),
       file("d", "deleted"),
       file("e", "elsewhere", { group_id: "g2" }),
@@ -129,16 +160,20 @@ describe("documents on the device", () => {
       deleted_at: null,
       ...overrides,
     });
-    const found = device(files, symptomFilesQuery("g1"), [
+    const found = device(files, sheetFilesQuery("g1"), [
       entry("rash"),
       entry("bruise"),
+      entry("pulse", { kind: "vital" }),
+      entry("zinc", { kind: "dose" }),
       entry("note", { kind: "note" }),
       entry("deleted", { deleted_at: "2026-11-23T08:00:00.000000Z" }),
       entry("elsewhere", { group_id: "g2" }),
     ]);
-    expect(found.map((r) => [r.id, r.entry_id])).toEqual([
-      ["b", "bruise"],
+    expect(found.map((r) => [r.id, r.entry_id]).sort()).toEqual([
       ["a", "rash"],
+      ["b", "bruise"],
+      ["p", "pulse"],
+      ["z", "zinc"],
     ]);
   });
 
@@ -175,7 +210,7 @@ describe("documents on the device", () => {
     ]);
     const onEntry = device(
       [row({ id: "e", kind: "entry", entry_id: "e1", ...marked })],
-      entryFilesQuery("e1"),
+      ownerFilesQuery({ entryId: "e1" }),
     );
     expect(toDocuments(onEntry).map((d) => d.disturbingReason)).toEqual(["Bruise on the arm"]);
   });
@@ -200,11 +235,19 @@ describe("documents on the device", () => {
       row({ id: "elsewhere", group_id: "g2", ...gone("20") }),
     ];
     const ids = (entryId: string | null, role: "owner" | "caretaker" = "owner") =>
-      toRemovedDocuments(device(rows, removedDocumentsQuery("g1", entryId)), role, now).map((d) => d.id);
+      toRemovedDocuments(
+        device(rows, removedDocumentsQuery("g1", entryId === null ? null : { entryId })),
+        role,
+        now,
+      ).map((d) => d.id);
     expect(ids(null)).toEqual(["admins", "older"]);
     expect(ids(null, "caretaker")).toEqual(["older"]);
     expect(ids("e1")).toEqual(["on"]);
-    const [first] = toRemovedDocuments(device(rows, removedDocumentsQuery("g1", "e1")), "owner", now);
+    const [first] = toRemovedDocuments(
+      device(rows, removedDocumentsQuery("g1", { entryId: "e1" })),
+      "owner",
+      now,
+    );
     expect(first).toMatchObject({ removedBy: "sam", removedAt: "2026-11-20T08:00:00.000Z" });
   });
 });

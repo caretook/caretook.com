@@ -165,6 +165,7 @@ export default {
       done: "Has iniciado sesión. Si la app no se abrió, toca Volver a la app de Caretook.",
       noChallenge:
         "Esta página solo funciona desde la app de Caretook. Abre la app y elige Iniciar sesión con una llave de acceso.",
+      goBack: "Vuelve a la app de Caretook e inténtalo de nuevo.",
       refused:
         "No se completó el inicio de sesión con la llave de acceso. Vuelve a intentarlo o continúa con tu correo.",
     },

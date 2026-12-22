@@ -121,7 +121,7 @@ export default defineConfig(
 
   // Browser-check specs hand functions to the page (page.evaluate): Node's and the browser's globals.
   {
-    files: ["scripts/browser-checks/*.mjs"],
+    files: ["scripts/browser-checks/*.{js,mjs}"],
     languageOptions: { globals: { ...globals.node, ...globals.browser } },
   },
 

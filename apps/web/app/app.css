@@ -28,40 +28,24 @@
     "Segoe UI Symbol", "Noto Color Emoji";
 }
 
-/* The /app header (routes/app/layout/route.tsx, B-1138): fixed at the top
-   over a 4rem spacer, 4rem tall at the top of the page and 3rem once the page
-   has scrolled (`data-compact`; `lib/app-shell/appHeader.ts` has the same
-   sizes). --app-header-h is its height now (0 outside /app): its own height,
-   the `top` of every sticky heading under it, and the scroll padding that
-   keeps a scrolled-to element clear of it. What eases (not under reduce
-   motion) is --app-header-squeeze, registered so it can, and 0 at the full
-   height, so the header and the headings under it move together and a header
-   that has just appeared doesn't grow in. Under a notch or status bar (the
-   store app, a home-screen app; `viewport-fit=cover`) the header reaches up
-   behind it and grows by its inset, so the headings under it clear it too (B-325). */
-@property --app-header-squeeze {
-  syntax: "<length>";
-  inherits: true;
-  initial-value: 0px;
-}
+/* The /app header (routes/app/layout/route.tsx, B-1138, B-3298): fixed at the
+   top over a spacer of its height, 3rem at every scroll position
+   (`lib/app-shell/appHeader.ts` has the same size). --app-header-h (0 outside
+   /app) is its height, the `top` of every sticky heading under it, and the
+   scroll padding that keeps a scrolled-to element clear of it. Under a notch
+   or status bar (the store app, a home-screen app; `viewport-fit=cover`) the
+   header reaches up behind it and grows by its inset, so the headings under it
+   clear it too (B-325). */
 :root {
   --app-header-h: 0px;
 }
 :root:has([data-app-header]) {
-  --app-header-h: calc(4rem - var(--app-header-squeeze) + env(safe-area-inset-top, 0px));
+  --app-header-h: calc(3rem + env(safe-area-inset-top, 0px));
   scroll-padding-top: var(--app-header-h);
 }
-:root:has([data-app-header][data-compact]) {
-  --app-header-squeeze: 1rem;
-}
 @media (prefers-reduced-motion: no-preference) {
-  :root {
-    transition: --app-header-squeeze var(--motion) var(--motion-ease);
-  }
   :root[data-pull="settle"] {
-    transition:
-      --app-header-squeeze var(--motion) var(--motion-ease),
-      --pull-y var(--motion) var(--motion-ease);
+    transition: --pull-y var(--motion) var(--motion-ease);
   }
 }
 
@@ -156,6 +140,7 @@
   --tab-bar-jot: 3.75rem;
   --tab-bar-jot-rise: 0.6rem;
   --tab-bar-jot-gap: 4.25rem;
+  --jot-corner: 3.125rem;
   --tab-bar-height: calc(
     var(--tab-bar-bar) + var(--tab-bar-jot-rise) + var(--tab-bar-gap) + var(--tab-bar-bottom)
   );
@@ -199,6 +184,32 @@
   }
 }
 
+/* The horizon (B-3271): the Blue Ridge with the house and its lit windows, one
+   drawing (`components/brand/blue-ridge.svg`, and its dark twin: the same
+   shapes in other colours, and mist) for the start-up screen, the marketing headers
+   (`sections/Horizon`) and the share card. A background, so it says nothing to
+   a screen reader, needs no script and adds nothing to the root bundle; only
+   the theme's own file is fetched, and the service worker precaches both. It
+   stands on the box's bottom edge, never stretched; the box sets the size. */
+:root,
+[data-theme="light"] {
+  --horizon: url("./components/brand/blue-ridge.svg");
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    --horizon: url("./components/brand/blue-ridge-dark.svg");
+  }
+}
+[data-theme="dark"] {
+  --horizon: url("./components/brand/blue-ridge-dark.svg");
+}
+@utility horizon {
+  background-image: var(--horizon);
+  background-repeat: no-repeat;
+  background-position: right bottom;
+  background-size: 100% auto;
+}
+
 /* The start-up screen (`brand/AppLoading`, B-806) and the in-app page
    loader (`ui/PageLoading`, B-908), which shares its look: invisible for its
    first 300 ms, so a quick start doesn't flicker. Plain CSS, since the
@@ -218,6 +229,17 @@
       display: none;
     }
   }
+}
+
+/* The horizon at the foot of the start-up screen, and of the page loader
+   standing in for it, sized alike so neither jumps: a fifth of the screen high,
+   which clears the bar above it, and at least the screen wide. Placed so the
+   house is in view on a phone. An in-app page load has none. */
+[data-app-loading],
+[data-page-loading-startup="steady"] {
+  @apply horizon;
+  background-position: 96% bottom;
+  background-size: max(100%, 164dvh) auto;
 }
 
 /* The page loader standing in for the start-up screen (a first sync that
@@ -247,7 +269,7 @@ body:has([data-page-loading-startup="steady"]) {
 }
 @media (width >= 40rem) {
   [data-toast-region] {
-    max-width: calc(100vw - 2 * (1.5rem + 3.125rem + env(safe-area-inset-right, 0px)));
+    max-width: calc(100vw - 2 * (1.5rem + var(--jot-corner) + env(safe-area-inset-right, 0px)));
   }
 }
 
@@ -255,7 +277,7 @@ body:has([data-page-loading-startup="steady"]) {
    toast, so it never covers the header or a page's title. A gap above the
    bottom edge and its safe area; on phones while the tab bar shows, that gap
    above the Jot circle; from `sm` level with the corner Jot button
-   (`JotButton`: 50px, 1.5rem in from the right and bottom), its sides
+   (`JotButton`: --jot-corner wide, 50px, 1.5rem in from the right and bottom), its sides
    stopping short of it with a 0.5rem gap.
 
    While it shows, a toast sits 0.5rem above it (--offline-lift: its height,
@@ -275,7 +297,7 @@ body:has([data-page-loading-startup="steady"]) {
 @media (width >= 40rem) {
   [data-offline-banner] {
     bottom: calc(1.5rem + env(safe-area-inset-bottom, 0px));
-    padding-inline: calc(1.5rem + 3.125rem + 0.5rem + env(safe-area-inset-right, 0px));
+    padding-inline: calc(1.5rem + var(--jot-corner) + 0.5rem + env(safe-area-inset-right, 0px));
   }
   :root:has([data-offline-strip]) {
     --offline-lift: calc(var(--offline-height, 0px) + 1rem);

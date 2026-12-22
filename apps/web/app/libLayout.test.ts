@@ -28,6 +28,8 @@ const SYNC_PLUMBING = [
   "fileLocked.test.ts",
   "fileLocked.ts",
   "firstSync.ts",
+  "firstSyncNumbers.test.ts",
+  "firstSyncNumbers.ts",
   "firstSyncRecovery.test.ts",
   "firstSyncRecovery.ts",
   "index.test.ts",

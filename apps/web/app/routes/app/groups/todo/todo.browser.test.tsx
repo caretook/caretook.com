@@ -85,7 +85,7 @@ describe("the todo page", () => {
     await expect.element(heading("Call the pharmacy")).toBeInTheDocument();
     expect(badge()).toBe("Overdue");
     await expect.element(ASSIGNEE()).toHaveTextContent("you");
-    await expect.element(DUE()).toMatchTextContent(/Overdue · 2 days/);
+    await expect.element(DUE()).toMatchTextContent(/2 days late$/);
     // B-1022: Edit lives in the ⋯; the header's only action is the menu.
     expect(
       [...ACTIONS().element().querySelectorAll("a, button")].map((b) => b.getAttribute("aria-label")),

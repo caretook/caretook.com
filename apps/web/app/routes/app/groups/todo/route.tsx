@@ -17,6 +17,8 @@ import { getSync, useLiveQuery } from "~/lib/sync";
 import { entryKindQuery } from "~/lib/timeline/entryPage.sync";
 import { todoOriginFromState } from "~/lib/todos/todoOrigin";
 import { useMentionProviders } from "~/lib/providers/mentionProviders.sync";
+import { EntryFiles } from "../entry/EntryFiles";
+import { useRecordPhoto } from "../entry/useAddPhoto";
 import { loadTodo } from "./loadTodo";
 import { TodoCompletion } from "./TodoCompletion";
 import { TodoDetails } from "./TodoDetails";
@@ -82,6 +84,7 @@ function TodoPage({ loaderData, params }: Route.ComponentProps) {
   const tick = useTodoTick(groupId);
   const mayComplete = canCompleteTodo({ role: group.role, userId: group.userId, todo: todo });
   const { ensureSaved, saveError } = useTodoNotes(todoId, loaderData.hasDocument);
+  const photo = useRecordPhoto("todo", todoId, group.canWrite);
   // The group's providers, for mentions in the notes (chips only: nothing links here).
   const mentionProviders = useMentionProviders(groupId);
 
@@ -205,8 +208,12 @@ function TodoPage({ loaderData, params }: Route.ComponentProps) {
               initial={loaderData.initial}
               ensureSaved={ensureSaved}
               providers={mentionProviders}
+              owner={photo.owner}
+              onAddPhoto={photo.onAddPhoto}
               linkMentions={!group.easyRole}
             />
+            {photo.input && <input {...photo.input} />}
+            <EntryFiles owner={photo.owner} canAdd={group.canWrite} />
           </Section>
 
           <TodoLinks groupId={groupId} todo={todo} loaded={loaderData.linkRows} linkPages={!group.easyRole} />

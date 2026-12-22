@@ -241,7 +241,8 @@ const takeFile = async (powersync: AbstractPowerSyncDatabase, userId: string) =>
     writeOwner(owner?.startsWith(leaving("")) ? owner : leaving(owner ?? ""));
     if (!testDatabase && powersyncUrl()) await takeOverSync(powersync);
     // The previous user's settings, recent searches and lines go too (B-317).
-    void forgetUserData({ keepPending: { of: userId } });
+    // Not the opener's own reminders on a phone: their sign-in has just brought them back.
+    void forgetUserData({ keepPending: { of: userId }, push: { keepFor: userId } });
     // The search index holds the same text, outside PowerSync's tables.
     await dropSearchTables(powersync);
     await wipeTables(powersync);
@@ -274,9 +275,10 @@ export const open = async (userId: string): Promise<SyncDb> => {
   await inFileTurn(() => takeFile(powersync, userId));
   const syncs = !testDatabase && powersyncUrl();
   if (!testDatabase && !syncs) console.warn("VITE_POWERSYNC_URL is not set: the timeline won't sync.");
-  // Before anything can connect. Each guards a page against another page's sync (./syncTurn): the web's only.
+  // Before anything can connect. On native too, whose SDK reads the stream with the page's `fetch` as well.
+  if (syncs) recordStream(window, syncs);
+  // Each guards a page against another page's sync (./syncTurn): the web's only.
   if (syncs && import.meta.env.BUILD_TARGET !== "native") {
-    recordStream(window, syncs);
     const steps = syncStepsOf(powersync);
     if (steps) guardSyncSteps(steps);
     else console.warn("PowerSync's storage isn't where it was: a page that lost the sync may still save");

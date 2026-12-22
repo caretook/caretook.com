@@ -38,3 +38,5 @@ packages/data/src/services/appGroup.int.test.ts	appGroupService shows no group t
 apps/web/app/components/quick-entry/quickEntryUsage.browser.test.tsx	Jot's usage events Jot closed while its save's write runs tracks only jot.saved once the write finishes	B-3056
 apps/web/app/routes/app/groups/profile/sheetUndo.browser.test.tsx	Undo after a profile sheet's save a save that changes nothing records nothing, and Undo puts back only what the save changed: Basics' fields; the note; the routine; Contact's old email, leaving the phones; Emergency contacts' order and primary contact, leaving the outside contacts	B-3067
 apps/web/app/components/quick-entry/quickEntryHelpLink.browser.test.tsx	the link to the cheat sheet in the sheet opened on the cheat sheet itself, it opens a new tab, and the sheet stays with what was typed (B-3033)	B-3080
+apps/web/test/device.browser.test.tsx	a closed device is let go, so a file can open any number of them a screen in the frame, searchable: its database and Wasm memory are freed	B-3274
+packages/ui/src/TabNav.browser.test.tsx	TabNav FormTabs's underline runs along the current tab's foot, and slides to the next	B-3313

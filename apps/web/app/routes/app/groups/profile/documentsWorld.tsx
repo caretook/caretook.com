@@ -2,6 +2,8 @@ import type {
   DocumentKind,
   DocumentMime,
   FileAudience,
+  FileNoteSubject,
+  FileOwner,
   GroupFileAudiences,
   StoredDocumentKind,
 } from "@caretook/data/domain";
@@ -11,7 +13,10 @@ import {
   audienceChoices,
   defaultAudienceFor,
   DOCUMENT_KINDS,
+  fileOwnerColumns,
+  fileOwnerKey,
   fileVisibleTo,
+  NOTE_FILE_KIND,
   ENTRY_FILE_KIND,
   DISTURBING_REASON_MAX,
   GROUP_STORAGE_LIMIT,
@@ -44,13 +49,15 @@ export const STORE_ORIGIN = "https://files.example.test";
 export const GROUP_KEY = new Uint8Array(32).fill(7);
 const LINK_SECONDS = 600;
 /** How long `begin` holds a pending row for its adder's repeat, as the server does. */
-const BEGIN_HOLD_MS = PENDING_HOLD_MINUTES * 60 * 1000;
+const HOLD_MS = PENDING_HOLD_MINUTES * 60 * 1000;
 
 export type StoredDocument = {
   id: string;
   kind: StoredDocumentKind;
-  /** The note or event a file of kind `entry` is on. */
+  /** The entry a file of kind `entry` is on. */
   entryId: string | null;
+  /** The record a file of kind `note` is on. */
+  noteOf: { subject: FileNoteSubject; id: string } | null;
   name: string;
   mime: DocumentMime;
   fileBytes: number;
@@ -69,7 +76,7 @@ export type StoredDocument = {
   audience: FileAudience;
   /** The id its file and preview were sealed under, when not its own (`sealedIdOf`). */
   sealedAs: string | null;
-  /** When `begin` made it (ms); the adder's repeat `begin` gets fresh links for `BEGIN_HOLD_MS`. */
+  /** When `begin` made it (ms); past `PENDING_HOLD_MINUTES` its bytes no longer count. */
   begunAt?: number;
 };
 
@@ -124,8 +131,10 @@ export const tinyPdf = () =>
 export type SeededDocument = {
   id?: string;
   kind?: StoredDocumentKind;
-  /** The note or event it is on (with kind `entry`). */
+  /** The entry it is on (with kind `entry`). */
   entryId?: string;
+  /** The record it is on (with kind `note`). */
+  noteOf?: StoredDocument["noteOf"];
   name?: string;
   mime?: DocumentMime;
   /** The plain file (default: a drawn JPEG, or a tiny PDF for `application/pdf`). */
@@ -157,6 +166,7 @@ export const sealDocument = async (store: DocumentStore, seed: SeededDocument = 
     id,
     kind: seed.kind ?? "directive",
     entryId: seed.entryId ?? null,
+    noteOf: seed.noteOf ?? null,
     name: seed.name ?? "DNR 2026",
     mime,
     fileBytes: file.byteLength,
@@ -181,7 +191,15 @@ export const sealDocument = async (store: DocumentStore, seed: SeededDocument = 
 export const documentRows = (store: DocumentStore, role: GroupRole) =>
   store.documents
     .filter((d) => d.state === "ready" && fileVisibleTo(d, role))
-    .map(({ begunAt: _begunAt, ...d }) => recipientDocument({ ...d, deletedAt: d.deletedAt }));
+    .map(({ begunAt: _begunAt, noteOf, ...d }) =>
+      recipientDocument({ ...d, ...fileOwnerColumns(ownerOf({ entryId: d.entryId, noteOf })) }),
+    );
+
+/** What a stored document is on; null for the profile's. */
+const ownerOf = ({ entryId, noteOf }: Pick<StoredDocument, "entryId" | "noteOf">): FileOwner | null => {
+  if (entryId) return { entryId };
+  return noteOf ? { noteOf } : null;
+};
 
 type Input = Record<string, unknown>;
 
@@ -192,10 +210,12 @@ export const documentHandlers = (store: DocumentStore, role: GroupRole, push: ()
     const found = find(input);
     return found && fileVisibleTo(found, role) ? found : undefined;
   };
-  /** The bytes of every document not removed, file and preview: what the limits count. */
+  /** Ready, or begun within the hold. */
+  const held = (d: StoredDocument) => d.state === "ready" || Date.now() - (d.begunAt ?? 0) < HOLD_MS;
+  /** The bytes of every document held and not removed, file and preview: what the limits count. */
   const liveBytes = () =>
     store.documents
-      .filter((d) => !d.deletedAt)
+      .filter((d) => !d.deletedAt && held(d))
       .reduce((sum, d) => sum + d.fileBytes + (d.previewBytes ?? 0), 0);
   const writers = () => (isWriterRole(role) ? null : refusal("documentService:notAllowed"));
   const apiDocument = (d: StoredDocument) => ({
@@ -232,6 +252,7 @@ export const documentHandlers = (store: DocumentStore, role: GroupRole, push: ()
           StoredDocument,
           | "kind"
           | "entryId"
+          | "noteOf"
           | "fileKey"
           | "previewKey"
           | "state"
@@ -242,8 +263,9 @@ export const documentHandlers = (store: DocumentStore, role: GroupRole, push: ()
           | "sealedAs"
         > & {
           audience?: FileAudience;
-          kind: DocumentKind | typeof ENTRY_FILE_KIND;
+          kind: StoredDocumentKind;
           entryId?: string;
+          noteOf?: StoredDocument["noteOf"];
         };
       // A file of a note or event is added by whoever may change it: writers, or an Easy helper on one
       // they created. The profile's by writers.
@@ -251,7 +273,12 @@ export const documentHandlers = (store: DocumentStore, role: GroupRole, push: ()
       const ownEntry = store.entries?.some((e) => e.id === v.entryId && e.createdBy === TEST_USER.id);
       const refused = entryFile && role === "easy_helper" && ownEntry ? null : writers();
       if (refused) return refused;
-      if (entryFile ? !v.entryId : !DOCUMENT_KINDS.includes(v.kind as DocumentKind) || v.entryId)
+      const owner = ownerOf({ entryId: v.entryId ?? null, noteOf: v.noteOf ?? null });
+      if (
+        entryFile !== !!v.entryId ||
+        (v.kind === NOTE_FILE_KIND) !== !!v.noteOf ||
+        (!owner && !DOCUMENT_KINDS.includes(v.kind as DocumentKind))
+      )
         return refusal("documentService:invalid");
       // A picked audience must be one the adder may give the kind; none, the group's start for it.
       if (v.audience && !audienceChoices(v.kind, role).includes(v.audience))
@@ -260,16 +287,16 @@ export const documentHandlers = (store: DocumentStore, role: GroupRole, push: ()
       if (!audience) return refusal("documentService:audienceNotAllowed");
       if (v.fileBytes > MAX_SEALED_BYTES || (v.previewBytes ?? 0) > MAX_SEALED_BYTES)
         return refusal("documentService:tooLarge");
-      // A repeat of the adder's own pending row within the hold, every field the same, gets fresh links.
+      // A repeat of the adder's own pending row, every field the same, gets fresh links; past the hold, held anew.
+      const full = () => liveBytes() + v.fileBytes + (v.previewBytes ?? 0) > GROUP_STORAGE_LIMIT;
       const before = find(input);
       if (before) {
         const same =
           before.createdBy === TEST_USER.id &&
           before.state === "pending" &&
           !before.deletedAt &&
-          Date.now() - (before.begunAt ?? 0) < BEGIN_HOLD_MS &&
           before.kind === v.kind &&
-          before.entryId === (v.entryId ?? null) &&
+          fileOwnerKey(ownerOf(before)) === fileOwnerKey(owner) &&
           before.name === v.name &&
           before.mime === v.mime &&
           before.fileBytes === v.fileBytes &&
@@ -277,6 +304,10 @@ export const documentHandlers = (store: DocumentStore, role: GroupRole, push: ()
           before.wrappedKey === v.wrappedKey &&
           (!v.audience || before.audience === v.audience);
         if (!same) return refusal("documentService:exists");
+        if (!held(before)) {
+          if (full()) return refusal("documentService:groupFull");
+          before.begunAt = Date.now();
+        }
         return {
           document: apiDocument(before),
           fileUploadUrl: `${STORE_ORIGIN}/${before.fileKey}`,
@@ -284,12 +315,12 @@ export const documentHandlers = (store: DocumentStore, role: GroupRole, push: ()
           uploadHeaders: {},
         };
       }
-      if (liveBytes() + v.fileBytes + (v.previewBytes ?? 0) > GROUP_STORAGE_LIMIT)
-        return refusal("documentService:groupFull");
+      if (full()) return refusal("documentService:groupFull");
       const stored: StoredDocument = {
         id: v.id,
         kind: v.kind,
         entryId: v.entryId ?? null,
+        noteOf: v.noteOf ?? null,
         name: v.name,
         mime: v.mime,
         fileBytes: v.fileBytes,

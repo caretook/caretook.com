@@ -5,6 +5,7 @@ import {
   careGroupModel,
   exportService,
   fileStore,
+  providerService,
   recipientDocumentModel,
   timelineEntryService,
   writeLocal,
@@ -61,14 +62,16 @@ const world = async () => {
     {
       kind = "directive",
       entryId,
+      providerId,
       audience,
-    }: { kind?: "id" | "directive"; entryId?: string; audience?: Audience },
+    }: { kind?: "id" | "directive"; entryId?: string; providerId?: string; audience?: Audience },
   ) =>
     by.documents.begin({
       id: randomUUID(),
       groupId: w.groupId,
-      kind: entryId ? "entry" : kind,
+      kind: entryId ? "entry" : providerId ? "note" : kind,
       entryId,
+      noteOf: providerId ? { subject: "provider", id: providerId } : undefined,
       name: "Care plan",
       mime: "image/jpeg",
       fileBytes: 300,
@@ -113,6 +116,25 @@ describe("begin without an audience", () => {
     await w.starts("everyone", "writers");
     expect((await w.add(w.owner)).audience).toBe("everyone");
     expect((await w.add(w.caretaker, { entryId: await w.note("caretaker") })).audience).toBe("writers");
+  });
+
+  it("stores the entry files' start for a provider's file, which hides it as on an entry", async () => {
+    const w = await world();
+    await w.starts("everyone", "admins");
+    const provider = ok(
+      await providerService.create(w.u.owner.ctx, {
+        groupId: w.groupId,
+        type: "clinician",
+        name: "Dr. Imogen Vale",
+      }),
+    );
+    const file = await w.add(w.owner, { providerId: provider!.id });
+    expect(file.audience).toBe("admins");
+    expect(await w.listed("admin")).toEqual([file.id]);
+    expect(await w.listed("caretaker")).toEqual([]);
+    expect(await codesOf(w.caretaker.documents.links({ id: file.id }))).toBe(NOT_FOUND);
+    // The nearest a caretaker may give, narrower first.
+    expect((await w.add(w.caretaker, { providerId: provider!.id })).audience).toBe("writers");
   });
 
   it("widens an Easy helper's entry file at a writers start to everyone, and it confirms", async () => {

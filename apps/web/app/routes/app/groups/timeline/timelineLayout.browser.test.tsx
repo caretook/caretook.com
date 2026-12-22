@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { at, fx, TEST_USER } from "../../../../../test/fixtures";
+import { at, fx, newId, TEST_USER } from "../../../../../test/fixtures";
 import { found, stopsMoving, TEST_NOW, waitUntil } from "../../../../../test/found";
 import { cacheSettings } from "~/lib/app-shell/me";
 import { applyLanguage } from "~/lib/i18n/language";
@@ -9,6 +9,7 @@ import {
   authorOf,
   button,
   frames,
+  LONG_TEXT,
   openOf,
   openTimeline,
   rowOf,
@@ -209,6 +210,46 @@ describe("the wide layout and day headings", () => {
         expect({ to, w, scroll: noHorizontalScroll() }).toEqual({ to, w, scroll: true });
       }
     }
+  });
+});
+
+describe("a row's time", () => {
+  test("at 1280 an entry's, a long note's and a round's end together at the text's edge, clear of the ⋯; at 420 at the text column's end", async () => {
+    const ago = (m: number) => at(new Date(TEST_NOW - m * 60_000));
+    const pills = fx.medication({ name: "Lisinopril" });
+    const passLogId = newId();
+    await openTimeline({
+      width: 1280,
+      fixtures: [
+        pills,
+        fx.note({ occurredAt: ago(1), text: "Nap" }),
+        fx.note({ occurredAt: ago(2), text: `${LONG_TEXT} ${LONG_TEXT}` }),
+        fx.dose({
+          medicationId: pills.id,
+          occurredAt: ago(3),
+          details: JSON.stringify({ medicationId: pills.id, status: "given", passLogId }),
+        }),
+      ],
+    });
+    await waitUntil(() => rows().length === 3, "the rows");
+    const right = (el: Element) => Math.round(el.getBoundingClientRect().right);
+    const times = () => rows().map((li) => right(li.querySelector("time")!));
+    const text = () => rows()[1]!.querySelector("p")!;
+    const lineEnds = () => {
+      const range = document.createRange();
+      range.selectNodeContents(text());
+      return [...range.getClientRects()].map((r) => Math.floor(r.right));
+    };
+
+    expect(new Set(times()).size).toBe(1);
+    const end = Math.max(...times());
+    for (const li of rows()) expect(right(li) - end, "well inside the row").toBeGreaterThan(100);
+    expect(Math.max(...lineEnds())).toBeLessThanOrEqual(end);
+
+    await width(420);
+    expect(new Set(times()).size).toBe(1);
+    const columns = rows().map((li) => right(li.querySelector("time")!.closest("li > div")!));
+    expect(times()).toEqual(columns);
   });
 });
 

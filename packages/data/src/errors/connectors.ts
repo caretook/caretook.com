@@ -99,6 +99,21 @@ export const CONNECTORS_ERRORS = {
     message: "Names a record that isn't in Caretook yet",
     statusCode: 409,
   },
+  // The file tools: the owner's switch, the consent the connection was made under, and a stored picture that won't open.
+  "connectorTool:filesOff": {
+    message:
+      "Files are off for this care group's assistants. An owner can turn them on in Caretook: Group settings, Assistants.",
+    statusCode: 403,
+  },
+  "connectorTool:filesReconnect": {
+    message:
+      "This connection was made before it could include files. To allow them, disconnect it in Caretook (Settings, Devices), then connect again and agree to files.",
+    statusCode: 403,
+  },
+  "connectorTool:pictureUnavailable": {
+    message: "The picture couldn't be opened. Look at it in Caretook.",
+    statusCode: 409,
+  },
   // cancel_event on a note, a lab result or any other kind but an event.
   "connectorTool:onlyEvents": {
     message: "Only events can be cancelled",

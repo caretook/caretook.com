@@ -7,10 +7,11 @@ import type { ServiceContext } from "./types";
 import { and, asc, desc, eq, gt, gte, inArray, isNull, lt, lte, sql } from "drizzle-orm";
 import { SYSTEM_USER } from "../constants";
 import { STAFF_ROLE_NAMES } from "../constants/roles";
-import { dbMayFail, getDb, txOrDb } from "../db";
+import { dbMayFail, getDb, txOrDb, withTransaction } from "../db";
 import {
   problemReportSchema,
   pushSubscriptionSchema as device,
+  sessionSchema,
   userSchema,
   waitlistEntrySchema,
 } from "../db/schema";
@@ -24,7 +25,7 @@ import { auditActorId, staffRefusal } from "./staffAccess";
 // system's only, so the queries are direct, after the caller's check, and each
 // reaches the caller's own rows alone. Staff calls (`turnOn`, `turnOff`,
 // `find`) need the capability and touch only the `staff` flag; member calls
-// (`register`, `reminderStatus`, `turnOffReminders`) need a signed-in caller
+// (`register`, `keep`, `reminderStatus`, `turnOffReminders`) need a signed-in caller
 // and touch only `reminders`. A device both are off for is deleted. Those
 // marked "The system" are for the crons and take no caller. Turning a device
 // on or off isn't audited: it is the caller's own and touches no one's data.
@@ -135,7 +136,7 @@ export const turnOff = async (ctx: ServiceContext, endpoint: string): Promise<nu
 
 /**
  * Staff: whether the caller's own browser at `endpoint` is also told of their
- * event reminders, so its subscription must stay when staff notifications end.
+ * reminders, so its subscription must stay when staff notifications end.
  */
 export const alsoReminds = async (ctx: ServiceContext, endpoint: string): Promise<boolean | AppError> => {
   const userId = callerId(ctx);
@@ -256,7 +257,7 @@ export const drop = async (id: string): Promise<null | AppError> => {
 };
 
 // ---------------------------------------------------------------------------
-// A member's devices, for event reminders
+// A member's devices, for reminders
 // ---------------------------------------------------------------------------
 
 /** The member calling, and the sign-in the device will last as long as. */
@@ -268,23 +269,19 @@ const memberOf = (ctx: ServiceContext): { userId: string; sessionId: string } | 
   return { userId, sessionId };
 };
 
-/**
- * Member: turn event reminders on for the device the caller holds (a browser,
- * an Android phone, an iPhone), tied to this sign-in: signing out on it, or
- * the session ending any way, removes it. A browser that is their staff device
- * too isn't tied: it stays the account's, as staff devices are. One row per
- * address or token: one someone else turned on becomes the caller's.
- */
-export const register = async (
-  ctx: ServiceContext,
-  input: PushDeviceInput,
+/** Note on the sign-in whether reminders were turned off on its device (`keep`), its row locked to the end of `tx`. */
+const markRemindersOff = (tx: NonNullable<ServiceContext["tx"]>, sessionId: string, off: boolean) =>
+  dbMayFail(
+    () => tx.update(sessionSchema).set({ pushRemindersOff: off }).where(eq(sessionSchema.id, sessionId)),
+    "pushSubscriptionService:query",
+  );
+
+/** Save the device with the member's reminders on, tied to their sign-in (`register`). */
+const saveReminderDevice = async (
+  tx: ServiceContext["tx"],
+  { userId, sessionId }: { userId: string; sessionId: string },
+  given: PushDeviceInput,
 ): Promise<{ id: string } | AppError> => {
-  const member = memberOf(ctx);
-  if (isError(member)) return member;
-  const parsed = pushDeviceZSchema.safeParse(input);
-  if (!parsed.success) return invalid("pushSubscriptionService:invalid", parsed.error);
-  const { userId, sessionId } = member;
-  const given = parsed.data;
   const address =
     given.kind === "web"
       ? { endpoint: given.endpoint, p256dh: given.keys.p256dh, auth: given.keys.auth }
@@ -292,7 +289,7 @@ export const register = async (
   const row = { userId, reminders: true, sessionId, updatedBy: userId };
   const rows = await dbMayFail(
     () =>
-      txOrDb(ctx.tx)
+      txOrDb(tx)
         .insert(device)
         .values({ ...row, ...address, kind: given.kind, createdBy: userId })
         .onConflictDoUpdate({
@@ -311,7 +308,64 @@ export const register = async (
   return rows[0] ?? newError({ code: "pushSubscriptionService:query" });
 };
 
-/** Member: whether event reminders are on for the caller's device at `key`. */
+/**
+ * Member: turn reminders on for the device the caller holds (a browser,
+ * an Android phone, an iPhone), tied to this sign-in: signing out on it, or
+ * the session ending any way, removes it. A browser that is their staff device
+ * too isn't tied: it stays the account's, as staff devices are. One row per
+ * address or token: one someone else turned on becomes the caller's.
+ */
+export const register = async (
+  ctx: ServiceContext,
+  input: PushDeviceInput,
+): Promise<{ id: string } | AppError> => {
+  const member = memberOf(ctx);
+  if (isError(member)) return member;
+  const parsed = pushDeviceZSchema.safeParse(input);
+  if (!parsed.success) return invalid("pushSubscriptionService:invalid", parsed.error);
+  return withTransaction(
+    async (tx) => {
+      const pressed = await markRemindersOff(tx, member.sessionId, false);
+      return isError(pressed) ? pressed : saveReminderDevice(tx, member, parsed.data);
+    },
+    { tx: ctx.tx },
+  );
+};
+
+/**
+ * Member: save the caller's device again with reminders still on, without the
+ * person asking (its token changed, or their sign-in lapsed and is back).
+ * Resolves whether they are on: not once they were turned off in this sign-in,
+ * however late this arrives. The session's row orders the two: `turnOffReminders`
+ * waits for one under way, and one after it finds the mark.
+ */
+export const keep = async (ctx: ServiceContext, input: PushDeviceInput): Promise<boolean | AppError> => {
+  const member = memberOf(ctx);
+  if (isError(member)) return member;
+  const parsed = pushDeviceZSchema.safeParse(input);
+  if (!parsed.success) return invalid("pushSubscriptionService:invalid", parsed.error);
+  return withTransaction(
+    async (tx) => {
+      const rows = await dbMayFail(
+        () =>
+          tx
+            .select({ off: sessionSchema.pushRemindersOff })
+            .from(sessionSchema)
+            .where(eq(sessionSchema.id, member.sessionId))
+            .for("share"),
+        "pushSubscriptionService:query",
+      );
+      if (isError(rows)) return rows;
+      // No session: it has just ended, and its devices with it.
+      if (rows[0]?.off !== false) return false;
+      const saved = await saveReminderDevice(tx, member, parsed.data);
+      return isError(saved) ? saved : true;
+    },
+    { tx: ctx.tx },
+  );
+};
+
+/** Member: whether reminders are on for the caller's device at `key`. */
 export const reminderStatus = async (
   ctx: ServiceContext,
   key: PushDeviceKey,
@@ -331,13 +385,19 @@ export const reminderStatus = async (
   return isError(rows) ? rows : rows.length > 0;
 };
 
-/** Member: turn event reminders off for the caller's device at `key`. Null when done, or when they have none there. */
+/** Member: turn reminders off for the caller's device at `key`. Null when done, or when they have none there. */
 export const turnOffReminders = async (ctx: ServiceContext, key: PushDeviceKey): Promise<null | AppError> => {
   const member = memberOf(ctx);
   if (isError(member)) return member;
   const parsed = pushDeviceKeyZSchema.safeParse(key);
   if (!parsed.success) return invalid("pushSubscriptionService:invalid", parsed.error);
-  return turnFlagOff(ctx, member.userId, parsed.data, "reminders");
+  return withTransaction(
+    async (tx) => {
+      const marked = await markRemindersOff(tx, member.sessionId, true);
+      return isError(marked) ? marked : turnFlagOff({ ...ctx, tx }, member.userId, parsed.data, "reminders");
+    },
+    { tx: ctx.tx },
+  );
 };
 
 /** A device a reminder goes to: how to reach it. For the server only. */
@@ -346,7 +406,7 @@ export type ReminderDevice = Pick<
   "id" | "kind" | "endpoint" | "p256dh" | "auth" | "token" | "apnsEnvironment"
 >;
 
-/** The system: `userId`'s devices with event reminders on. For the server only: they hold addresses and tokens. */
+/** The system: `userId`'s devices with reminders on. For the server only: they hold addresses and tokens. */
 export const reminderDevicesOf = (userId: string) =>
   dbMayFail(
     (): Promise<ReminderDevice[]> =>
@@ -366,7 +426,7 @@ export const reminderDevicesOf = (userId: string) =>
     "pushSubscriptionService:query",
   );
 
-/** The system: which of `userIds` have a device with event reminders on (in `tx`, for the sweep). */
+/** The system: which of `userIds` have a device with reminders on (in `tx`, for the sweep). */
 export const withReminderDevices = async (
   userIds: readonly string[],
   tx?: ServiceContext["tx"],

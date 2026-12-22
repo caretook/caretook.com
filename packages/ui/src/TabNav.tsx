@@ -1,7 +1,8 @@
 import type { LucideIcon } from "lucide-react";
 
 import { useRef } from "react";
-import { Link, useLocation, useNavigation } from "react-router";
+import { useLocation, useNavigation } from "react-router";
+import { PrefetchLink } from "./prefetch";
 import { TAB_BAR, TabContent, pressWithoutFocus, tabClass, tabName, useTabBar } from "./tabLook";
 
 export type TabNavTab = {
@@ -41,7 +42,7 @@ const claims = (tab: TabNavTab, pathname: string) => {
  * tab (the first that claims the path, or says it's `current`) has
  * `aria-current="page"`, taken from the pending navigation so a tap marks it
  * at once, before its loader finishes; a cancelled navigation falls back to
- * the current path. Links prefetch on render, so a switch works offline.
+ * the current path. The links load their pages' code ahead (`PrefetchLink`), so a switch works offline.
  *
  * The look (shared with `FormTabs`, in `tabLook.tsx`): 44px tabs on a
  * hairline, the current one in primary's ink over a primary underline that
@@ -69,18 +70,17 @@ export function TabNav({
   return (
     <nav ref={nav} aria-label={label} className={`${TAB_BAR} ${className}`}>
       {tabs.map((tab, index) => (
-        <Link
+        <PrefetchLink
           key={tab.to}
           to={tab.to}
           replace={tab.replace}
-          prefetch="render"
           aria-current={index === current ? "page" : undefined}
           aria-label={tabName(tab)}
           className={tabClass(index === current)}
           onMouseDown={pressWithoutFocus}
         >
           <TabContent label={tab.label} icon={tab.icon} count={tab.count} current={index === current} />
-        </Link>
+        </PrefetchLink>
       ))}
     </nav>
   );

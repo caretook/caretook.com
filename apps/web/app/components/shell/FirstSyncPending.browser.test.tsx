@@ -16,6 +16,8 @@ import { FirstSyncPending } from "./index";
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
   resetStartup();
 });
 
@@ -107,6 +109,22 @@ describe("FirstSyncPending", () => {
     expect(a.reload).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(FIRST_SYNC_RELOAD_AFTER_MS);
     expect(a.reload).toHaveBeenCalledTimes(1);
+  });
+
+  test("shows a slow sync's numbers in the staging apps only", async () => {
+    const line = () => document.querySelector("[data-first-sync-numbers]");
+    vi.stubEnv("BUILD_TARGET", "native");
+    vi.stubEnv("APP_ENV", "production");
+    // The page opened long ago.
+    vi.spyOn(performance, "timeOrigin", "get").mockReturnValue(0);
+    const store = await renderInRouter(<FirstSyncPending actions={actions()} />, { url: "/app" });
+    await expect.element(syncing()).toBeInTheDocument();
+    expect(line()).toBeNull();
+    await store.screen.unmount();
+    vi.stubEnv("APP_ENV", "staging");
+    await renderInRouter(<FirstSyncPending actions={actions()} />, { url: "/app" });
+    await expect.poll(() => line()?.textContent).toMatch(/^Open \d+ s.* · 0 pieces, .* · database /);
+    expect(line()?.getAttribute("aria-hidden")).toBe("true");
   });
 
   test("once slow it offers Try again, which reloads", async () => {

@@ -89,7 +89,7 @@ export default function PlannerTags({ loaderData, params }: Route.ComponentProps
   const filtered = Boolean(text.trim()) || kind !== "all";
 
   return (
-    <Page data-planner-tags="">
+    <Page width="frame" data-planner-tags="">
       <PlannerHeader view="tags" bar={bar} actions={<LayoutMenu view={view} onChange={setView} />} />
       {groups.length ? (
         <div className="space-y-5" data-tags-tab="">

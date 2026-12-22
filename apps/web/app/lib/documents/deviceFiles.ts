@@ -70,11 +70,6 @@ export type WaitingFile = Stored<WaitingFileIn> & {
    * until the ready row does. Not counted as waiting: its bytes are uploaded.
    */
   confirmed?: string;
-  /**
-   * The id it was first stored under, once it's sealed again under a new one
-   * (`replaceWaiting`); unset, it is still its first id.
-   */
-  firstId?: string;
 };
 
 /** A kept or waiting file opened: the plain bytes. */
@@ -377,38 +372,6 @@ const putWaiting = async (stored: WaitingFile, since: number) => {
   const tx = db.transaction(WAITING, "readwrite");
   tx.objectStore(WAITING).put(stored);
   await finished(tx);
-  waitingChanged();
-  return true;
-};
-
-/**
- * Swap `userId`'s waiting file `oldId` for `entry` in one write, so a closed
- * tab leaves one or the other, never both. The new record keeps the old one's
- * first id (`firstId`, else its id) and its count of store 403s. False,
- * changing nothing, when a wipe that takes either's user began meanwhile, or
- * `oldId` is gone (removed or settled since).
- */
-export const replaceWaiting = async (
-  userId: string,
-  oldId: string,
-  entry: WaitingFileIn,
-  { addedAt = Date.now() }: { addedAt?: number } = {},
-) => {
-  const since = wipes.length;
-  const sealed = await toStored(await ready(), entry);
-  const stored: WaitingFile = { ...sealed, addedAt };
-  const db = await ready();
-  if (!wipes.slice(since).every((spares) => spares(userId) && spares(stored.userId))) return false;
-  const tx = db.transaction(WAITING, "readwrite");
-  const store = tx.objectStore(WAITING);
-  const old = (await done(store.get([userId, oldId]))) as WaitingFile | undefined;
-  if (old !== undefined) {
-    const { storeForbidden } = old;
-    store.put({ ...stored, firstId: old.firstId ?? oldId, ...(storeForbidden ? { storeForbidden } : {}) });
-    store.delete([userId, oldId]);
-  }
-  await finished(tx);
-  if (old === undefined) return false;
   waitingChanged();
   return true;
 };

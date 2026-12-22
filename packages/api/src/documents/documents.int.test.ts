@@ -3,13 +3,17 @@ import type { Api } from "../testing";
 
 import {
   asLocalFileStore,
+  carePeriodService,
   documentService,
   exportService,
   isError,
   fileStore,
   getDb,
+  medicationService,
+  providerService,
   recipientDocumentModel,
   timelineEntryService,
+  todoService,
   writeLocal,
 } from "@caretook/data";
 import { DOCUMENT_NAME_MAX } from "@caretook/data/schema";
@@ -277,6 +281,54 @@ describe("a repeated begin", () => {
     await w.caretaker.documents.remove({ id: sent.id });
     expect(await codesOf(w.caretaker.documents.begin(sent))).toBe(exists);
   });
+
+  describe("once the hold has run out", () => {
+    /** Begun two hours ago: past the hold, so its bytes no longer count. */
+    const pastHold = async (id: string) => {
+      await getDb().$client.query(
+        "UPDATE recipient_document SET created_at = now() - interval '2 hours' WHERE id = $1",
+        [id],
+      );
+    };
+    const bytesOf = async (w: Awaited<ReturnType<typeof world>>) =>
+      (await w.owner.documents.usage({ groupId: w.groupId })).group.bytes;
+
+    it("holds the adder's own row anew, and the upload through its links confirms", async () => {
+      const w = await world();
+      const sent = input(w.groupId);
+      const first = await w.caretaker.documents.begin(sent);
+      await pastHold(sent.id);
+      expect(await bytesOf(w)).toBe(0);
+      const again = await w.caretaker.documents.begin(sent);
+      expect(again.document.id).toBe(sent.id);
+      expect(keyOf(again.fileUploadUrl)).toBe(keyOf(first.fileUploadUrl));
+      expect(await bytesOf(w)).toBe(340);
+      await writeLocal(storeDir(), keyOf(again.fileUploadUrl), new Uint8Array(300));
+      await writeLocal(storeDir(), keyOf(again.previewUploadUrl!), new Uint8Array(40));
+      expect(await w.caretaker.documents.confirm({ id: sent.id })).toMatchObject({ state: "ready" });
+    });
+
+    it("is exists with another field, by someone else, or once removed", async () => {
+      const w = await world();
+      const sent = input(w.groupId);
+      await w.caretaker.documents.begin(sent);
+      await pastHold(sent.id);
+      const exists = "CONFLICT:documentService:exists";
+      expect(await codesOf(w.caretaker.documents.begin({ ...sent, wrappedKey: "another-key" }))).toBe(exists);
+      expect(await codesOf(w.owner.documents.begin(sent))).toBe(exists);
+      await w.caretaker.documents.remove({ id: sent.id });
+      expect(await codesOf(w.caretaker.documents.begin(sent))).toBe(exists);
+    });
+
+    it("is refused as full when the group filled up meanwhile", async () => {
+      const w = await world();
+      const sent = { ...input(w.groupId), fileBytes: 3000 };
+      await w.caretaker.documents.begin(sent);
+      await pastHold(sent.id);
+      await (await add(w.owner, w.groupId, { bytes: 8000 })).confirm();
+      expect(await codesOf(w.caretaker.documents.begin(sent))).toBe("CONFLICT:documentService:groupFull");
+    });
+  });
 });
 
 describe("documents.links", () => {
@@ -403,11 +455,38 @@ describe("files on an entry", () => {
           details: { readings: [{ type: "heartRate", value: 72 }] },
         }),
       )!.id;
+    const nutrition = async () =>
+      ok(
+        await timelineEntryService.create(w.u.caretaker.ctx, {
+          ...logged(),
+          kind: "nutrition",
+          title: "Oatmeal",
+          details: { item: "food", portion: "half" },
+        }),
+      )!.id;
+    const dose = async () => {
+      const medication = ok(
+        await medicationService.create(w.u.caretaker.ctx, {
+          groupId: w.groupId,
+          name: "Zinc",
+          schedule: { type: "asNeeded" },
+        }),
+      )!;
+      return ok(
+        await timelineEntryService.create(w.u.caretaker.ctx, {
+          ...logged(),
+          kind: "dose",
+          details: { medicationId: medication.id, status: "given" },
+        }),
+      )!.id;
+    };
     return {
       ...w,
       note,
       symptom,
       vital,
+      nutrition,
+      dose,
       owner: api("owner"),
       caretaker: api("caretaker"),
       viewer: api("viewer"),
@@ -545,10 +624,17 @@ describe("files on an entry", () => {
     );
   });
 
-  it("refuses a vital, and hides a deleted symptom's files from links", async () => {
+  it("takes files on a vital and a dose, and refuses food and drink", async () => {
     const w = await entryWorld();
-    const vital = await w.vital("caretaker");
-    expect(await codesOf(beginOn(w.caretaker, w.groupId, vital))).toBe("NOT_FOUND:documentService:notFound");
+    for (const entryId of [await w.vital("caretaker"), await w.dose()])
+      expect(await addOn(w.caretaker, w.groupId, entryId)).toMatchObject({ entryId, state: "ready" });
+    expect(await codesOf(beginOn(w.caretaker, w.groupId, await w.nutrition()))).toBe(
+      "NOT_FOUND:documentService:notFound",
+    );
+  });
+
+  it("hides a deleted symptom's files from links", async () => {
+    const w = await entryWorld();
 
     const entryId = await w.symptom("caretaker");
     const file = await addOn(w.caretaker, w.groupId, entryId);
@@ -556,6 +642,115 @@ describe("files on an entry", () => {
     expect(await codesOf(w.caretaker.documents.links({ id: file.id }))).toBe(
       "NOT_FOUND:documentService:notFound",
     );
+  });
+});
+
+describe("files on a record's notes", () => {
+  const SUBJECTS = ["provider", "medication", "carePeriod", "todo"] as const;
+  type Subject = (typeof SUBJECTS)[number];
+
+  const recordWorld = async () => {
+    const w = await createWorld({ members: ["caretaker", "viewer", "easy_helper"] });
+    const api = (key: keyof typeof w.u) => clientFor(w.u[key].ctx.authUser);
+    const { ctx } = w.u.owner;
+    const make = {
+      provider: async (groupId: string) =>
+        ok(await providerService.create(ctx, { groupId, type: "clinician", name: "Dr. Imogen Vale" }))!.id,
+      medication: async (groupId: string) =>
+        ok(
+          await medicationService.create(ctx, {
+            groupId,
+            name: "Lisinopril",
+            schedule: { type: "asNeeded" },
+          }),
+        )!.id,
+      carePeriod: async (groupId: string) =>
+        ok(
+          await carePeriodService.create(ctx, {
+            groupId,
+            type: "hospital",
+            placeDetail: "Fernhill Hospital",
+            startedAt: "2026-11-17T12:00:00.000Z",
+          }),
+        )!.id,
+      todo: async (groupId: string) =>
+        ok(await todoService.create(ctx, { groupId, title: "Call the pharmacy" }))!.id,
+    } satisfies Record<Subject, (groupId: string) => Promise<string>>;
+    const remove = {
+      provider: (id: string) => providerService.remove(ctx, id),
+      medication: (id: string) => medicationService.remove(ctx, id),
+      carePeriod: (id: string) => carePeriodService.remove(ctx, id),
+      todo: (id: string) => todoService.remove(ctx, id),
+    };
+    return {
+      ...w,
+      make: (subject: Subject, groupId = w.groupId) => make[subject](groupId),
+      removeRecord: async (subject: Subject, id: string) => ok(await remove[subject](id)),
+      owner: api("owner"),
+      caretaker: api("caretaker"),
+      viewer: api("viewer"),
+      helper: api("easy_helper"),
+    };
+  };
+
+  const beginOn = (api: Api, groupId: string, noteOf?: { subject: Subject; id: string }) =>
+    api.documents.begin({
+      id: randomUUID(),
+      groupId,
+      kind: "note",
+      noteOf,
+      name: "Parking entrance",
+      mime: "image/jpeg",
+      fileBytes: 300,
+      wrappedKey: "wrapped-file-key",
+    });
+
+  const addOn = async (api: Api, groupId: string, noteOf: { subject: Subject; id: string }) => {
+    const started = await beginOn(api, groupId, noteOf);
+    await writeLocal(storeDir(), keyOf(started.fileUploadUrl), new Uint8Array(300));
+    return api.documents.confirm({ id: started.document.id });
+  };
+
+  it.each(SUBJECTS)("on a %s: writers add, rename, remove and restore; others only look", async (subject) => {
+    const w = await recordWorld();
+    const noteOf = { subject, id: await w.make(subject) };
+    const file = await addOn(w.caretaker, w.groupId, noteOf);
+    expect(file).toMatchObject({ kind: "note", noteOf, entryId: null, state: "ready" });
+    const { id } = file;
+    for (const api of [w.viewer, w.helper]) {
+      expect(await codesOf(api.documents.links({ id }))).toBe("ok");
+      for (const refused of [
+        () => beginOn(api, w.groupId, noteOf),
+        () => api.documents.update({ id, name: "Mine now" }),
+        () => api.documents.remove({ id }),
+      ])
+        expect(await codesOf(refused())).toBe("FORBIDDEN:documentService:notAllowed");
+    }
+    expect((await w.owner.documents.update({ id, name: "Side entrance" })).name).toBe("Side entrance");
+    await w.caretaker.documents.remove({ id });
+    expect(await w.caretaker.documents.restore({ id })).toMatchObject({ noteOf, deletedAt: null });
+  });
+
+  it.each(SUBJECTS)("is not found on another group's or a deleted %s", async (subject) => {
+    const w = await recordWorld();
+    const notFound = "NOT_FOUND:documentService:notFound";
+    const other = await createGroup(w.u.owner);
+    const elsewhere = { subject, id: await w.make(subject, other.group.id) };
+    expect(await codesOf(beginOn(w.owner, w.groupId, elsewhere))).toBe(notFound);
+
+    const noteOf = { subject, id: await w.make(subject) };
+    const { id } = await addOn(w.caretaker, w.groupId, noteOf);
+    await w.removeRecord(subject, noteOf.id);
+    expect(await codesOf(beginOn(w.caretaker, w.groupId, noteOf))).toBe(notFound);
+    expect(await codesOf(w.caretaker.documents.links({ id }))).toBe(notFound);
+    expect(await codesOf(w.caretaker.documents.remove({ id }))).toBe(notFound);
+    const file = ok(await exportService.forAccount(w.u.owner.ctx));
+    expect(file.groups.find((g) => g.group.id === w.groupId)!.tables.recipientDocumentSchema).toEqual([]);
+  });
+
+  it("refuses the kind without its record", async () => {
+    const w = await recordWorld();
+    expect(await codesOf(beginOn(w.caretaker, w.groupId))).toMatch(/^BAD_REQUEST:/);
   });
 });
 

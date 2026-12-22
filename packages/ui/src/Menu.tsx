@@ -21,6 +21,7 @@ import {
 import { useHref, useNavigate } from "react-router";
 import { buttonClass, TEXT_ICON } from "./buttonClass";
 import { Chevron } from "./Chevron";
+import { IconChip } from "./IconChip";
 import { chosenKey, linkOptions, normalizeMenu, sectionName } from "./menuModel";
 import { HIT_AREA, SURFACE } from "./styles";
 
@@ -41,9 +42,9 @@ const MENU = "menu flex-nowrap max-w-[calc(100vw-1.5rem)] outline-none";
 const LABEL = "min-w-0 flex-1 break-words";
 /** A `scrollable` menu's tallest, in px; a longer one scrolls. */
 const SCROLL_MAX_HEIGHT = 320;
-// Without its inline padding: px-3, or pl-9 (a group's items, under its label).
+// Without its inline padding: px-3, or a group's items under its label: pl-9, or pl-11 past its chip.
 const ITEM =
-  "rounded-field flex cursor-pointer items-center gap-2 py-2 outline-none data-[focused]:bg-base-200 data-[disabled]:cursor-default data-[disabled]:opacity-50";
+  "rounded-field flex cursor-pointer items-center gap-2 py-2 outline-none data-[focused]:bg-base-200 data-[pressed]:bg-base-300 data-[disabled]:cursor-default data-[disabled]:opacity-50";
 
 /**
  * A button that opens a menu (React Aria: tap or Enter/Space/arrows to
@@ -331,9 +332,15 @@ function Section({ section }: { section: NormalizedSection }) {
   );
 }
 
+/** An item's or group's leading icon: its kind's chip when it has one, else a line icon. */
+function ItemIcon({ icon: Icon, chip }: Pick<MenuItem, "icon" | "chip">) {
+  if (!Icon) return null;
+  if (chip) return <IconChip icon={Icon} accent={chip.accent} look={chip.look} size="sm" />;
+  return <Icon aria-hidden="true" className="size-4 shrink-0" />;
+}
+
 /** A group's toggle, then (while it's expanded) its items, indented. */
 function groupEntries(group: NormalizedGroup, isExpanded: boolean, onToggle: () => void) {
-  const Icon = group.icon;
   const toggle = (
     <AriaMenuItem
       key={group.id}
@@ -344,31 +351,36 @@ function groupEntries(group: NormalizedGroup, isExpanded: boolean, onToggle: () 
       onAction={onToggle}
       className={`${ITEM} px-3`}
     >
-      {Icon && <Icon aria-hidden="true" className="size-4 shrink-0" />}
+      <ItemIcon icon={group.icon} chip={group.chip} />
       <span className={LABEL}>{group.label}</span>
       <Chevron open={isExpanded} />
     </AriaMenuItem>
   );
   if (!isExpanded) return [toggle];
-  return [toggle, ...group.items.map((item) => <Item key={item.id} item={item} inGroup />)];
+  return [
+    toggle,
+    ...group.items.map((item) => (
+      <Item key={item.id} item={item} indent={group.chip ? "pr-3 pl-11" : "pr-3 pl-9"} />
+    )),
+  ];
 }
 
-function Item({ item, selectable, inGroup }: { item: MenuItem; selectable?: boolean; inGroup?: boolean }) {
-  const Icon = item.icon;
+/** One item; `indent`: a group's, its padding under the group's label. */
+function Item({ item, selectable, indent }: { item: MenuItem; selectable?: boolean; indent?: string }) {
   return (
     <AriaMenuItem
-      data-menu-group-item={inGroup || undefined}
+      data-menu-group-item={!!indent || undefined}
       id={item.id}
       textValue={item.label}
       href={item.href}
       routerOptions={linkOptions(item)}
       isDisabled={item.isDisabled}
       onAction={selectable ? undefined : item.onAction}
-      className={`${ITEM} ${inGroup ? "pr-3 pl-9" : "px-3"} ${item.tone === "danger" ? "text-error-ink" : item.muted ? "text-muted" : ""}`}
+      className={`${ITEM} ${indent ?? "px-3"} ${item.tone === "danger" ? "text-error-ink" : item.muted ? "text-muted" : ""}`}
     >
       {({ isSelected }) => (
         <>
-          {Icon && <Icon aria-hidden="true" className="size-4 shrink-0" />}
+          <ItemIcon icon={item.icon} chip={item.chip} />
           {item.description ? (
             <span className="min-w-0 flex-1">
               <span className="block break-words">{item.label}</span>

@@ -64,6 +64,10 @@ export const dayHeading = (date: string, today: string, words: Words = ENGLISH):
 /** A todo's stored time as it reads: as stored with no locale ("07:00", what connected AI apps read), else by the clock. */
 const dueClock = (time: string, words: Words) => (words.locale === undefined ? time : clockText(time, words));
 
+/** Whole days since its due day: 0 on the day itself, and for one with no due day. */
+export const daysLate = (todo: Pick<TodoRuleFields, "dueOn">, now: Date | number, timeZone: string) =>
+  todo.dueOn ? Math.max(0, daysBetween(todo.dueOn, localDate(now, timeZone))) : 0;
+
 /**
  * The due line: "Due today", "Due today 17:00", "Due tomorrow", "Due Fri
  * 14:00", "Due Nov 28", "Overdue · 2 days", "Overdue · since 09:00", "No
@@ -81,7 +85,7 @@ export const dueText = (
   if (state === "undated" || !todo.dueOn) return t("todo.noDue");
   const today = localDate(now, timeZone);
   if (state === "overdue") {
-    const late = daysBetween(todo.dueOn, today);
+    const late = daysLate(todo, now, timeZone);
     return late > 0
       ? t("todo.late", { count: late })
       : t("todo.lateSince", { time: dueClock(todo.dueTime ?? "", words) });

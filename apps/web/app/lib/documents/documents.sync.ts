@@ -1,6 +1,8 @@
 import type {
   DocumentMime,
   FileAudience,
+  FileOwner,
+  FileOwnerColumns,
   GroupFileAudiences,
   StoredDocumentKind,
 } from "@caretook/data/domain";
@@ -14,8 +16,11 @@ import {
   DOCUMENT_KINDS,
   DOCUMENT_MIMES,
   FILE_AUDIENCES,
+  fileOwnerColumns,
+  fileOwnerOf,
   fileVisibleTo,
   isRestorable,
+  SHEET_FILE_KINDS,
   STORED_DOCUMENT_KINDS,
 } from "@caretook/data/domain";
 import { useMemo } from "react";
@@ -25,7 +30,7 @@ import { fromLocalTimestamp } from "../timeline/timestamps.sync";
 // The recipient's documents on this device: the rows the streams bring (the
 // files `fileVisibleTo` lets the member see: by kind, an ID or insurance card
 // for writers only; by audience, everyone, writers and up, or admins and up), read for the profile's Documents
-// section and an entry's Files. Down only: adding and removing go through the
+// section and the Files of an entry or a record. Down only: adding and removing go through the
 // server. The bytes are never here, only the store's keys and the file's
 // wrapped key.
 
@@ -37,8 +42,8 @@ export type LocalDocument = {
   groupId: string;
   recipientId: string;
   kind: StoredDocumentKind;
-  /** The note or event a file of kind `entry` is on; null for a profile document. */
-  entryId: string | null;
+  /** The entry or record the file is on; null for a profile document. */
+  owner: FileOwner | null;
   name: string;
   mime: DocumentMime;
   fileBytes: number;
@@ -77,7 +82,13 @@ export const toDocument = (row: DocumentRow): LocalDocument | null => {
     groupId: row.group_id,
     recipientId: row.recipient_id ?? "",
     kind: isKind(row.kind) ? row.kind : "other",
-    entryId: row.entry_id,
+    owner: fileOwnerOf({
+      entryId: row.entry_id,
+      providerId: row.provider_id,
+      medicationId: row.medication_id,
+      carePeriodId: row.care_period_id,
+      todoId: row.todo_id,
+    }),
     name: row.name,
     mime: row.mime,
     fileBytes: row.file_bytes,
@@ -96,7 +107,7 @@ export const toDocument = (row: DocumentRow): LocalDocument | null => {
 export const toDocuments = (rows: readonly DocumentRow[]) =>
   rows.map(toDocument).filter((d): d is LocalDocument => d !== null);
 
-/** The profile's kinds as SQL literals (the profile lists no entry's files). */
+/** The profile's kinds as SQL literals (the profile lists no other files). */
 const PROFILE_KINDS_SQL = DOCUMENT_KINDS.map((kind) => `'${kind}'`).join(", ");
 
 /** The group's live, stored profile documents, newest first. */
@@ -107,26 +118,60 @@ export const documentsQuery = (groupId: string): LocalQuery => ({
   params: [groupId],
 });
 
-/** A note's, event's or symptom's live, stored files, newest first. */
-export const entryFilesQuery = (entryId: string): LocalQuery => ({
-  sql: `SELECT * FROM recipient_document
-        WHERE entry_id = ? AND deleted_at IS NULL AND state = 'ready'
+/** Each owner column's name on the device, and the table of what it names. */
+const OWNER_SQL = {
+  entryId: { column: "entry_id", table: "timeline_entry" },
+  providerId: { column: "provider_id", table: "provider" },
+  medicationId: { column: "medication_id", table: "medication" },
+  carePeriodId: { column: "care_period_id", table: "care_period" },
+  todoId: { column: "todo_id", table: "todo" },
+} as const satisfies Record<keyof FileOwnerColumns, { column: string; table: string }>;
+
+/** The column that names `owner`, its table and its id. */
+const ownerSql = (owner: FileOwner) => {
+  const columns = fileOwnerColumns(owner);
+  for (const key of Object.keys(OWNER_SQL) as (keyof FileOwnerColumns)[]) {
+    const id = columns[key];
+    if (id !== null) return { ...OWNER_SQL[key], id };
+  }
+  throw new Error("A file's owner has no id");
+};
+
+/** The entry's or record's own row, while it is live in the group. */
+export const liveOwnerQuery = (groupId: string, owner: FileOwner): LocalQuery => {
+  const { table, id } = ownerSql(owner);
+  return {
+    sql: `SELECT * FROM ${table} WHERE id = ? AND group_id = ? AND deleted_at IS NULL`,
+    params: [id, groupId],
+  };
+};
+
+/** The live, stored files on an entry or a record, newest first. */
+export const ownerFilesQuery = (owner: FileOwner): LocalQuery => {
+  const { column, id } = ownerSql(owner);
+  return {
+    sql: `SELECT * FROM recipient_document
+        WHERE ${column} = ? AND deleted_at IS NULL AND state = 'ready'
         ORDER BY created_at DESC, id DESC`,
-  params: [entryId],
-});
+    params: [id],
+  };
+};
 
 /**
- * The removed, stored files of an entry, or (`entryId` null) of the group's
+ * The removed, stored files of an entry or a record, or (`owner` null) of the group's
  * profile, last removed first. `toRemovedDocuments` leaves out those past
  * the 30 days and those the role doesn't see.
  */
-export const removedDocumentsQuery = (groupId: string, entryId: string | null): LocalQuery => ({
-  sql: `SELECT * FROM recipient_document
-        WHERE group_id = ? AND ${entryId === null ? `kind IN (${PROFILE_KINDS_SQL})` : "entry_id = ?"}
+export const removedDocumentsQuery = (groupId: string, owner: FileOwner | null): LocalQuery => {
+  const on = owner && ownerSql(owner);
+  return {
+    sql: `SELECT * FROM recipient_document
+        WHERE group_id = ? AND ${on ? `${on.column} = ?` : `kind IN (${PROFILE_KINDS_SQL})`}
           AND deleted_at IS NOT NULL AND state = 'ready'
         ORDER BY deleted_at DESC, id DESC`,
-  params: entryId === null ? [groupId] : [groupId, entryId],
-});
+    params: on ? [groupId, on.id] : [groupId],
+  };
+};
 
 /** A removed document, with when (ISO 8601) and by whom. */
 export type RemovedDocument = LocalDocument & { removedAt: string; removedBy: string };
@@ -145,11 +190,14 @@ export const toRemovedDocuments = (
     return [{ ...document, removedAt, removedBy: row.updated_by ?? "" }];
   });
 
-/** The live, stored files on the group's live symptoms, newest first (`entryFilesQuery`'s rows, for them all). */
-export const symptomFilesQuery = (groupId: string): LocalQuery => ({
+/** `SHEET_FILE_KINDS` as SQL literals. */
+const SHEET_FILE_KINDS_SQL = SHEET_FILE_KINDS.map((kind) => `'${kind}'`).join(", ");
+
+/** The live, stored files on the group's live symptoms, vitals and doses, newest first (`ownerFilesQuery`'s rows, for them all). */
+export const sheetFilesQuery = (groupId: string): LocalQuery => ({
   sql: `SELECT d.* FROM recipient_document d
         JOIN timeline_entry e ON e.id = d.entry_id AND e.group_id = d.group_id
-        WHERE d.group_id = ? AND e.kind = 'symptom' AND e.deleted_at IS NULL
+        WHERE d.group_id = ? AND e.kind IN (${SHEET_FILE_KINDS_SQL}) AND e.deleted_at IS NULL
           AND d.deleted_at IS NULL AND d.state = 'ready'
         ORDER BY d.created_at DESC, d.id DESC`,
   params: [groupId],
@@ -170,9 +218,9 @@ export function useDocuments(groupId: string, initial: DocumentRow[] = NO_ROWS):
   return useMemo(() => toDocuments(rows), [rows]);
 }
 
-/** A note's or event's files, live (another member's add or remove shows at once). */
-export function useEntryFiles(entryId: string, initial: DocumentRow[] = NO_ROWS): LocalDocument[] {
-  const query = entryFilesQuery(entryId);
+/** The files on an entry or a record, live (another member's add or remove shows at once). */
+export function useOwnerFiles(owner: FileOwner, initial: DocumentRow[] = NO_ROWS): LocalDocument[] {
+  const query = ownerFilesQuery(owner);
   const rows = useLiveQuery<DocumentRow>(query.sql, query.params, initial);
   return useMemo(() => toDocuments(rows), [rows]);
 }
@@ -253,20 +301,21 @@ export const uploadQueueLength = (db: SyncDb) =>
   db.powersync.get<Computed<{ n: number }>>("SELECT count(*) AS n FROM ps_crud").then((row) => Number(row.n));
 
 /**
- * Whether entry `entryId` may still reach the server from this device: changes
- * wait in the upload queue, or the one that creates the entry was set aside
+ * Whether the entry or record `owner` may still reach the server from this device: changes
+ * wait in the upload queue, or the one that creates it was set aside
  * ("Changes not saved", where Try again can send it). One statement, so a
  * change the uploader is moving from the queue to the list is seen in one of
  * them. A refused or dismissed create is never coming; with a later change set
- * aside, the server has the entry.
+ * aside, the server has it.
  */
-export const entryOnItsWay = async (db: SyncDb, entryId: string): Promise<boolean> => {
+export const ownerOnItsWay = async (db: SyncDb, owner: FileOwner): Promise<boolean> => {
+  const { table, id } = ownerSql(owner);
   const row = await db.powersync.get<Computed<{ waits: number }>>(
     `SELECT EXISTS (SELECT 1 FROM ps_crud) OR EXISTS (
        SELECT 1 FROM unsaved_change
-       WHERE table_name = 'timeline_entry' AND row_id = ? AND op = 'PUT' AND outcome = 'set_aside'
+       WHERE table_name = ? AND row_id = ? AND op = 'PUT' AND outcome = 'set_aside'
      ) AS waits`,
-    [entryId],
+    [table, id],
   );
   return Boolean(row.waits);
 };

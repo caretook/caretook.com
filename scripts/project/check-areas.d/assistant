@@ -20,3 +20,4 @@ apps/web/app/routes/app/groups/jot/      -
 apps/web/app/routes/app/groups/jot/routes.ts first-sync layout-offline
 # Directory defaults: a new file here needs no rule.
 apps/web/app/lib/assistant/              -
+apps/web/app/lib/assistant/quickEntryOpen.ts tap-speed

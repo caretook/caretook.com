@@ -251,7 +251,7 @@ describe("the group menu and the last group", () => {
     expect(device.location()).toBe("/app");
   });
 
-  test("names the current group, lists both with it checked, and one tap switches (and is remembered); has New care group after the groups, then a separator, Finish setting up, the recipient's profile, Care periods, Print care booklet and Group settings last; Group settings opens the group's settings", async () => {
+  test("names the current group, lists both with it checked and their names in line with the actions, and one tap switches (and is remembered); has New care group after the groups, then a separator, Finish setting up, the recipient's profile, Care periods, Print care booklet and Group settings last; Group settings opens the group's settings", async () => {
     const device = await open({ fixtures: [fx.note({ text: "Slept well" }), louGroup] });
     await expect.element(groupButton()).toHaveTextContent("Grandma June");
     await userEvent.click(groupButton());
@@ -273,6 +273,13 @@ describe("the group menu and the last group", () => {
       "menuitem:Print care booklet",
       "menuitem:Group settings",
     ]);
+    // Measured on the words themselves: a group's may sit over its description.
+    const starts = ["Grandma June", "Grandpa Lou", "New care group", "Group settings"].map((words) => {
+      const range = document.createRange();
+      range.selectNodeContents(page.getByRole("menu").getByText(words, { exact: true }).first().element());
+      return range.getBoundingClientRect().left;
+    });
+    expect(new Set(starts).size).toBe(1);
     await expect.element(page.getByRole("menuitemradio", { name: /Grandma June/ })).toBeChecked();
     await expect.element(page.getByRole("menuitemradio", { name: /Grandpa Lou/ })).not.toBeChecked();
     await userEvent.click(page.getByRole("menuitemradio", { name: /Grandpa Lou/ }));

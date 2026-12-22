@@ -42,7 +42,6 @@ describe("push.device", () => {
     const { api } = await signedIn("push-api-member");
     const phone = iPhone();
     const key = { kind: phone.kind, token: phone.token };
-    expect(await api.setup()).toEqual({ publicKey: PUBLIC_KEY });
     const answers = [
       await api.turnOn(phone),
       await api.status(key),
@@ -51,6 +50,25 @@ describe("push.device", () => {
     ];
     expect(answers).toEqual([{ on: true }, { on: true }, { on: false }, { on: false }]);
     expect(JSON.stringify(answers)).not.toContain(phone.token);
+  });
+
+  it("says which kinds of device the server can reach", async () => {
+    const { api } = await signedIn("push-api-setup");
+    for (const name of ["APNS_KEY_P8", "APNS_KEY_ID", "APNS_TEAM_ID", "FCM_SERVICE_ACCOUNT"])
+      vi.stubEnv(name, "");
+    expect(await api.setup()).toEqual({ publicKey: PUBLIC_KEY, apns: false, fcm: false });
+    vi.stubEnv("APNS_KEY_P8", Buffer.from("made-up key").toString("base64"));
+    vi.stubEnv("APNS_KEY_ID", "KEY1234567");
+    expect(await api.setup()).toMatchObject({ apns: false });
+    vi.stubEnv("APNS_TEAM_ID", "TEAM123456");
+    const account = {
+      project_id: "fictional",
+      client_email: "push@fictional.example",
+      private_key: "made-up",
+    };
+    vi.stubEnv("FCM_SERVICE_ACCOUNT", Buffer.from(JSON.stringify(account)).toString("base64"));
+    vi.stubEnv("PUSH_VAPID_PUBLIC_KEY", "");
+    expect(await api.setup()).toEqual({ publicKey: null, apns: true, fcm: true });
   });
 
   it("shows no one another's device, and refuses a token that isn't one", async () => {

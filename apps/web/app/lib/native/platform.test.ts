@@ -12,21 +12,29 @@ const plugins = vi.hoisted(() => {
     browserOpen: vi.fn((_options: { url: string }) => Promise.resolve()),
     // The app's cache: the paths written and not yet deleted.
     cache: new Set<string>(),
+    /** What the plugin rejects with for a path that isn't there, on both platforms. */
+    notThere: () =>
+      Promise.reject(Object.assign(new Error("does not exist."), { code: "OS-PLUG-FILE-0008" })),
     writeFile: vi.fn((options: { path: string; data: string; directory: string; recursive?: boolean }) => {
       plugins.cache.add(options.path);
       return Promise.resolve({ uri: `file:///cache/${options.path}` });
     }),
+    deleteFile: vi.fn(({ path }: { path: string }) =>
+      plugins.cache.delete(path) ? Promise.resolve() : plugins.notThere(),
+    ),
     rmdir: vi.fn(({ path }: { path: string }) => {
       const inside = [...plugins.cache].filter((p) => p.startsWith(`${path}/`));
-      if (inside.length === 0) return Promise.reject(new Error("Folder does not exist."));
+      if (inside.length === 0) return plugins.notThere();
       for (const p of inside) plugins.cache.delete(p);
       return Promise.resolve();
     }),
-    stat: vi.fn(({ path }: { path: string }) =>
-      [...plugins.cache].some((p) => p.startsWith(`${path}/`))
-        ? Promise.resolve({})
-        : Promise.reject(new Error("File does not exist")),
-    ),
+    readdir: vi.fn(({ path }: { path: string }) => {
+      const inside = [...plugins.cache].filter((p) => p.startsWith(`${path}/`));
+      if (inside.length === 0) return plugins.notThere();
+      const parts = inside.map((p) => p.slice(path.length + 1).split("/"));
+      const entries = new Map(parts.map(([name, ...more]) => [name!, more.length ? "directory" : "file"]));
+      return Promise.resolve({ files: [...entries].map(([name, type]) => ({ name, type })) });
+    }),
     share: vi.fn((_options: { title?: string; files?: string[] }) => Promise.resolve({})),
   };
 });
@@ -34,7 +42,12 @@ const plugins = vi.hoisted(() => {
 vi.mock("@capacitor/browser", () => ({ Browser: { open: plugins.browserOpen } }));
 vi.mock("@capacitor/filesystem", () => ({
   Directory: { Cache: "CACHE" },
-  Filesystem: { writeFile: plugins.writeFile, rmdir: plugins.rmdir, stat: plugins.stat },
+  Filesystem: {
+    writeFile: plugins.writeFile,
+    deleteFile: plugins.deleteFile,
+    rmdir: plugins.rmdir,
+    readdir: plugins.readdir,
+  },
 }));
 vi.mock("@capacitor/share", () => ({ Share: { share: plugins.share } }));
 vi.mock("@capacitor/app", () => ({
@@ -59,6 +72,8 @@ import {
   saveFile,
   cacheFileName,
   forgetSharedFiles,
+  SHARED_KEPT_MS,
+  tidySharedFiles,
 } from "./platform";
 
 /** Let the dynamic imports and their listeners settle. */
@@ -158,6 +173,9 @@ describe("openExternal", () => {
 
 describe("saveFile", () => {
   const blob = () => new Blob(['{"a":1}'], { type: "application/json" });
+  const NOW = 1_800_000_000_000;
+  beforeEach(() => void vi.spyOn(Date, "now").mockReturnValue(NOW));
+  afterEach(() => void vi.restoreAllMocks());
 
   it.each(["ios", "android"] as const)(
     "writes to the cache and opens the share sheet on %s",
@@ -165,14 +183,14 @@ describe("saveFile", () => {
       runAs(platform);
       await saveFile("caretook-export.json", blob());
       expect(plugins.writeFile).toHaveBeenCalledWith({
-        path: "shared/caretook-export.json",
+        path: `shared/${NOW}/caretook-export.json`,
         data: btoa('{"a":1}'),
         directory: "CACHE",
         recursive: true,
       });
       expect(plugins.share).toHaveBeenCalledWith({
         title: "caretook-export.json",
-        files: ["file:///cache/shared/caretook-export.json"],
+        files: [`file:///cache/shared/${NOW}/caretook-export.json`],
       });
       expect(doc.clicked).toEqual([]);
     },
@@ -182,24 +200,50 @@ describe("saveFile", () => {
     runAs("ios");
     await saveFile("Visit 12/21: notes?.pdf", blob());
     expect(plugins.writeFile).toHaveBeenCalledWith(
-      expect.objectContaining({ path: "shared/Visit 12-21- notes-.pdf" }),
+      expect.objectContaining({ path: `shared/${NOW}/Visit 12-21- notes-.pdf` }),
     );
     expect(cacheFileName("../..")).toBe("-..");
     expect(cacheFileName("  ")).toBe("file");
   });
 
-  it("keeps one shared file at a time, and none once the device is wiped", async () => {
+  it("keeps each shared file for a day, one of the same name too, and none once the device is wiped", async () => {
     runAs("android");
     await saveFile("export.json", blob());
-    await saveFile("Visit notes.pdf", blob());
-    expect([...plugins.cache]).toEqual(["shared/Visit notes.pdf"]);
+    vi.mocked(Date.now).mockReturnValue(NOW + 1);
+    await saveFile("export.json", blob());
+    expect([...plugins.cache]).toEqual([`shared/${NOW}/export.json`, `shared/${NOW + 1}/export.json`]);
+    vi.mocked(Date.now).mockReturnValue(NOW + SHARED_KEPT_MS + 1);
+    await saveFile("later.pdf", blob());
+    expect([...plugins.cache]).toEqual([
+      `shared/${NOW + 1}/export.json`,
+      `shared/${NOW + SHARED_KEPT_MS + 1}/later.pdf`,
+    ]);
     await forgetSharedFiles();
     expect(plugins.cache.size).toBe(0);
-    // Nothing to delete isn't a failure; a folder that won't go is.
+  });
+
+  it("wipes nothing without complaint, but reports a folder that won't go", async () => {
+    runAs("ios");
     await expect(forgetSharedFiles()).resolves.toBeUndefined();
-    plugins.cache.add("shared/locked.pdf");
-    plugins.rmdir.mockRejectedValueOnce(new Error("Permission denied"));
-    await expect(forgetSharedFiles()).rejects.toThrow("Permission denied");
+    plugins.cache.add("shared/1/locked.pdf");
+    plugins.rmdir.mockRejectedValueOnce(
+      Object.assign(new Error("'rmdir' failed"), { code: "OS-PLUG-FILE-0013" }),
+    );
+    await expect(forgetSharedFiles()).rejects.toThrow("'rmdir' failed");
+  });
+
+  it("tidies what an earlier build left, and shares all the same when tidying fails", async () => {
+    runAs("ios");
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    await tidySharedFiles();
+    expect(logged).not.toHaveBeenCalled();
+    plugins.cache.add("shared/Visit notes.pdf").add(`shared/${NOW}/fresh.pdf`);
+    await tidySharedFiles();
+    expect([...plugins.cache]).toEqual([`shared/${NOW}/fresh.pdf`]);
+    plugins.readdir.mockRejectedValueOnce(new Error("Permission denied"));
+    await saveFile("export.json", blob());
+    expect(logged).toHaveBeenCalledOnce();
+    expect(plugins.share).toHaveBeenCalledOnce();
   });
 
   it("takes a closed share sheet as done, and passes other failures on", async () => {

@@ -1,25 +1,15 @@
 import type { LocalMedication } from "~/lib/medications/medications.sync";
 
 import { medicationPages } from "@caretook/data/i18n";
-import { Plus } from "lucide-react";
 import { useLocation } from "react-router";
-import { MedicationCard } from "~/components/medications";
+import { MedicationCard, useMedicationLog } from "~/components/medications";
 import { QuickTags } from "~/components/tags";
-import { Button, Message } from "~/components/ui";
-import { appUrls } from "~/lib/app-shell/appUrls";
+import { Message, TEXT_CAP } from "~/components/ui";
 import { keepUnits } from "~/lib/core/keepUnits";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
-import { SHEET_LINK_STATE } from "~/lib/timeline/timelineSheet";
-import { AsNeededLogButton, useAsNeededLog } from "./AsNeededLog";
 import type { DueDoses, SchedulePass } from "@caretook/data/schema";
-import {
-  hasNoSlot,
-  medicationSummaryLine,
-  medicationTitle,
-  scheduleWithPasses,
-  stoppedText,
-} from "@caretook/data/schema";
+import { medicationSummaryLine, medicationTitle, stoppedText } from "@caretook/data/schema";
 
 const NO_TAGS: readonly { id: string; name: string }[] = [];
 
@@ -28,11 +18,7 @@ const NO_TAGS: readonly { id: string; name: string }[] = [];
  * its page): its name and strength, a badge with its type at the name's
  * right edge (none when it isn't set), its form, dose and schedule, and why
  * it's taken; a stopped one also says how and when. Writers get Log on a
- * current one: a scheduled or interval medication opens the Dose sheet on it, over the
- * list (closing or saving it comes back to the list, search kept), an
- * as-needed one (its own schedule, or an as-needed Med time's) or one with an
- * unknown schedule logs a dose now (asking first past its maximum, once
- * today's doses are known: `dueReady`). A stopped one has no Log. Its tags
+ * current one (`useMedicationLog`), its Dose sheet over the list. Its tags
  * show as `QuickTags` (two chips, then "+N"; × and Add tag for whoever may
  * tag it), above the card's stretched link.
  */
@@ -55,29 +41,8 @@ export function MedicationListItem({
   const t = useText(medicationPages);
   const words = useWords();
   const stopped = stoppedText(medication, undefined, words);
-  const logging = useAsNeededLog(medication.groupId, due, medication);
-  const canLog = canWrite && medication.status === "current";
-  const title = medicationTitle(medication);
   const { search } = useLocation();
-
-  // A medication in an as-needed Med time is as needed too. Neither that nor an unknown schedule has a due
-  // dose for the Dose sheet to open on.
-  const schedule = scheduleWithPasses(medication.schedule, passes);
-  const log = !canLog ? null : hasNoSlot(schedule) ? (
-    dueReady && <AsNeededLogButton medication={medication} logging={logging} />
-  ) : (
-    <Button
-      size="sm"
-      icon={Plus}
-      to={appUrls.medicationListDose(medication.groupId, medication.id, search)}
-      state={SHEET_LINK_STATE}
-      preventScrollReset
-      aria-label={t("log.doseOf", { medication: title })}
-      data-log-dose=""
-    >
-      {t("log.button")}
-    </Button>
-  );
+  const log = useMedicationLog({ medication, passes, canWrite, due, dueReady, search });
 
   return (
     <MedicationCard
@@ -86,14 +51,14 @@ export function MedicationListItem({
       stopped={!!stopped}
       data-medication-id={medication.id}
       type={medication.type}
-      actions={log}
-      notes={logging.error && <Message tone="error">{logging.error}</Message>}
+      actions={log.control}
+      notes={log.error && <Message tone="error">{log.error}</Message>}
     >
       <p className="text-muted text-sm" data-medication-summary>
         {keepUnits(medicationSummaryLine(medication, passes, words))}
       </p>
       {medication.reason && (
-        <p className="text-muted text-sm" data-medication-reason>
+        <p className={`text-muted text-sm ${TEXT_CAP}`} data-medication-reason>
           {t("list.reason", { reason: medication.reason })}
         </p>
       )}
@@ -106,7 +71,7 @@ export function MedicationListItem({
         readOnly
         target="medication"
         recordId={medication.id}
-        label={title}
+        label={medicationTitle(medication)}
         createdBy={medication.createdBy}
         max={2}
         tags={tags ?? NO_TAGS}

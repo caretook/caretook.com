@@ -38,7 +38,7 @@ import { entrySql, readEntryRows } from "~/lib/timeline/entryPage.sync";
 import { materializeLiveEntry, oneSaveAtATime } from "~/lib/live-notes/liveEntry.sync";
 import { linkProvider, unlinkProvider } from "~/lib/providers/providers.sync";
 import { canWrite as writesIn, forbidden, toTimelineEntry, updateEntry } from "~/lib/timeline/timeline.sync";
-import { canChangeEntry, canChangeEntryText, canLogEntry, noteText } from "@caretook/data/domain";
+import { canChangeEntry, canChangeEntryText, canLogEntry, noteHasContent } from "@caretook/data/domain";
 import { wordsKind } from "./entryPage";
 
 /** Where the page was opened from: the screen Back names, and the deleted notice says. */
@@ -539,10 +539,10 @@ export function useLiveEntry(data: EntryPageData, groupId: string, text = ""): L
   const ensureSaved = useCallback(
     (doc: Y.Doc) => {
       if (saved.current) return Promise.resolve(true);
-      // An existing entry only lacks its document: the text decides.
+      // An existing entry only lacks its document: what it holds decides.
       const ready = shouldMaterialize({
         saved: false,
-        text: noteText(doc),
+        hasContent: noteHasContent(doc),
         title: isNew ? titleRef.current : "",
       });
       return ready ? save() : Promise.resolve(false);
@@ -680,7 +680,7 @@ export function useLiveEntry(data: EntryPageData, groupId: string, text = ""): L
     typedRef.current.title = isLiveEntryKind(kind) ? savedTitle(kind, next) : next;
     // A draft's title is saved with it. (An existing entry is renamed, even one still without its document.)
     if (isNew && !saved.current) {
-      if (shouldMaterialize({ saved: false, text: "", title: next })) void save();
+      if (shouldMaterialize({ saved: false, hasContent: false, title: next })) void save();
       return;
     }
     if (!isLiveEntryKind(kind)) return;

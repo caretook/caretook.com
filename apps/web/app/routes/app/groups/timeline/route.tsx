@@ -7,10 +7,10 @@ import type { WhenRange } from "~/lib/timeline/timelineFilterQuery.sync";
 
 import { timeline } from "@caretook/data/i18n";
 import { activeTag } from "@caretook/data/schema";
-import { Outlet, PrefetchPageLinks, useRevalidator } from "react-router";
+import { Outlet, useRevalidator } from "react-router";
 import { useEffect } from "react";
 import { AppLoading } from "~/components/brand";
-import { Page } from "~/components/ui";
+import { Page, PrefetchPage } from "~/components/ui";
 import { useGroupTags } from "~/components/tags";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
@@ -36,7 +36,7 @@ import { localTimeZone } from "~/lib/core/format";
 import { AddedMedicationToast } from "./AddedMedicationToast";
 import { LiveNowBanner } from "./LiveNowBanner";
 import { onlySheetChanged } from "./sheetGuard";
-import { COLUMN_CAP, TimelineEntryList } from "./TimelineEntryList";
+import { TimelineEntryList } from "./TimelineEntryList";
 import { FilterChips } from "./TimelineFilters";
 import { TimelineHeader } from "./TimelineHeader";
 import { TimelineShowOnly } from "./TimelineShowOnly";
@@ -256,37 +256,35 @@ function TimelineScreen({ loaderData, params }: Route.ComponentProps) {
       {/* "Added Ibuprofen · Add details", once the Dose sheet's quick add closes it. */}
       <AddedMedicationToast groupId={groupId} />
       {/* The edit sheet's route module, fetched now so a row opens it offline (one link for every row). */}
-      {canLog && <PrefetchPageLinks page={appUrls.editSheet(groupId, "prefetch")} />}
+      {canLog && <PrefetchPage page={appUrls.editSheet(groupId, "prefetch")} />}
       {/* The pass sheet's too, so a pass log opens it offline. */}
-      {canLog && <PrefetchPageLinks page={appUrls.passSheet(groupId, "prefetch")} />}
+      {canLog && <PrefetchPage page={appUrls.passSheet(groupId, "prefetch")} />}
     </>
   );
   // The search, Filter button and chips: the same in both views (View options at the end in the full one).
   const chips = (
-    <div className={COLUMN_CAP}>
-      <FilterChips
-        q={q}
-        vitalTypes={data.latestVitals.map((v) => v.reading.type)}
-        tags={tags}
-        personOf={(id) => ({ name: data.nameOf(id), image: data.imageOf(id) })}
-        period={period}
-        choices={loaderData.choices}
-        countQuery={countQuery}
-        easy={mode.easy}
-        trailing={
-          !mode.easy && (
-            <TimelineViewMenu
-              view={view}
-              onViewChange={setView}
-              summaryMode={summaryMode}
-              onSummaryModeChange={setSummaryMode}
-              authorAvatars={authorAvatars}
-              onAuthorAvatarsChange={setAuthorAvatars}
-            />
-          )
-        }
-      />
-    </div>
+    <FilterChips
+      q={q}
+      vitalTypes={data.latestVitals.map((v) => v.reading.type)}
+      tags={tags}
+      personOf={(id) => ({ name: data.nameOf(id), image: data.imageOf(id) })}
+      period={period}
+      choices={loaderData.choices}
+      countQuery={countQuery}
+      easy={mode.easy}
+      trailing={
+        !mode.easy && (
+          <TimelineViewMenu
+            view={view}
+            onViewChange={setView}
+            summaryMode={summaryMode}
+            onSummaryModeChange={setSummaryMode}
+            authorAvatars={authorAvatars}
+            onAuthorAvatarsChange={setAuthorAvatars}
+          />
+        )
+      }
+    />
   );
   if (mode.easy)
     return (
@@ -314,10 +312,8 @@ function TimelineScreen({ loaderData, params }: Route.ComponentProps) {
 
   return (
     <TimelineShowOnly>
-      <Page className="lg:max-w-none">
-        <div className={COLUMN_CAP}>
-          <TimelineHeader easyMode={mode} />
-        </div>
+      <Page width="frame">
+        <TimelineHeader easyMode={mode} />
         <TodayCard
           groupId={groupId}
           canWrite={canWrite}

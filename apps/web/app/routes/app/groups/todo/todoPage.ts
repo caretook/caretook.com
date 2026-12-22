@@ -1,7 +1,15 @@
 import type { TodoRuleFields, TodoState } from "@caretook/data/domain";
 import type { Words } from "@caretook/data/i18n";
 
-import { localDate, assigneeLabel, clockText, dueText, shortDay } from "@caretook/data/domain";
+import {
+  assigneeLabel,
+  clockText,
+  daysLate,
+  dueText,
+  localDate,
+  shortDay,
+  todoState,
+} from "@caretook/data/domain";
 import { todoPages } from "@caretook/data/i18n";
 import { activeWords } from "~/lib/i18n/useWords";
 
@@ -80,7 +88,9 @@ const clock = (iso: string, timeZone: string, words: Words) => {
 /**
  * The due row: the day in full ("Friday, Nov 21 at 17:00", with the year
  * when it isn't this year's) and, while open, the list's due line ("Due
- * tomorrow 17:00", "Overdue · 2 days"). Undated: "No due date" alone.
+ * tomorrow 17:00"). The header's badge says Overdue, so an overdue one says
+ * only how late it is, from a day on ("2 days late"). Undated: "No due date"
+ * alone.
  */
 export const dueLines = (
   todo: Pick<TodoRuleFields, "dueOn" | "dueTime" | "doneAt">,
@@ -92,9 +102,14 @@ export const dueLines = (
   if (!todo.dueOn) return { day: t("page.due.none"), status: null };
   const thisYear = localDate(now, timeZone).slice(0, 4) === todo.dueOn.slice(0, 4);
   const day = longDay(todo.dueOn, words, !thisYear);
+  const status = () => {
+    if (todoState(todo, now, timeZone) !== "overdue") return dueText(todo, now, timeZone, words);
+    const late = daysLate(todo, now, timeZone);
+    return late > 0 ? t("page.due.late", { count: late }) : null;
+  };
   return {
     day: todo.dueTime ? t("page.due.at", { day, time: clockText(todo.dueTime, words) }) : day,
-    status: todo.doneAt ? null : dueText(todo, now, timeZone, words),
+    status: status(),
   };
 };
 

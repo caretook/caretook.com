@@ -99,7 +99,7 @@ export default function Todos({ loaderData, params }: Route.ComponentProps) {
   };
 
   return (
-    <Page>
+    <Page width="frame">
       <PlannerHeader
         bar={todoFilterBar({
           status: list.status,

@@ -9,16 +9,18 @@ import { useOfferQuickEntry } from "~/lib/assistant/quickEntryOpen";
 import { FirstSyncPending } from "~/components/shell";
 import { useReportProblem } from "~/components/problem-report";
 import { SupportHelp } from "~/components/support";
-import { Button } from "~/components/ui";
+import { Button, setPrefetcher } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
+import { prefetchPage } from "~/lib/app-shell/preloadRoutes";
 import { noteError } from "~/lib/app-shell/recentErrors";
 import { useKeptFilesRunner } from "~/lib/documents/keptFiles";
 import { enterApp } from "~/lib/i18n/language";
 import { useSavedLanguage } from "~/lib/i18n/savedLanguage";
 import { useText } from "~/lib/i18n/useText";
 import { syncUserId } from "~/lib/sync";
+import { pushMarkDue } from "~/lib/native/pushMark";
 import { isFirstSyncPending } from "~/lib/sync/firstSync";
-import { holdPage, requireSession, sessionContext } from "~/lib/auth/session";
+import { holdPage, onSessionUser, requireSession, sessionContext } from "~/lib/auth/session";
 import { FrameAnnouncement, FrameHeader, FramePage, FrameServices, loadReportSender } from "./FrameBody";
 import { LayoutChunk } from "./layoutChunk";
 import { JotButton } from "./JotButton";
@@ -28,7 +30,9 @@ import { termsGate } from "./termsGate";
 import { useEasyFrame } from "./useEasyFrame";
 import { useFrameGroup } from "./useFrameGroup";
 import { useUpdateNotice } from "./useUpdateNotice";
-import { useScrolledDown } from "./useScrolledDown";
+
+// The kit's `PrefetchLink`s (the tabs, the add menus) load their pages' code with it.
+setPrefetcher(prefetchPage);
 
 // Shared by web + native. Do not export a server `loader` or `action` from /app routes.
 
@@ -95,14 +99,13 @@ export async function clientLoader({ context }: Route.ClientLoaderArgs) {
  * - `StuckNotice` (lazy): `useStuckNotice`, a toast with Reload when the local database stops answering after a resume;
  * - `ReportSender` (lazy): sends problem reports waiting on the device, with a toast when one was refused;
  * - `PullToRefresh`: in the installed app, a pull down from the top reloads;
- * - `useKeptFilesRunner`: keeps the user's wanted documents on the device for opening offline.
+ * - `useKeptFilesRunner`: keeps the user's wanted documents on the device for opening offline;
+ * - `resumeBrowserReminders` (lazy): saves this browser's reminders again when the sign-in is a new one.
  *
  * The header stays at the top of the screen (fixed, over an in-flow spacer of
- * its full height, so it never moves the page): 64px at the top of the page,
- * 48px once the page has scrolled a few pixels (`useScrolledDown`), its height
- * eased by app.css's `--app-header-h`, which sticky headings below it use as
- * their `top`. Its controls keep their size, each with a 44px hit area
- * (`hitArea`) that fits the compact height, so they stay as easy to tap.
+ * its height), 48px at every scroll position: app.css's `--app-header-h`,
+ * which sticky headings below it use as their `top`. Each of its controls has
+ * a 44px hit area (`hitArea`) that fits that height.
  *
  * The account's settings pages (`/app/settings` and under it) keep the header
  * and tab bar of the group last opened on this device, while it's still theirs
@@ -126,6 +129,20 @@ export default function AppLayout({ loaderData }: Route.ComponentProps) {
   useSavedLanguage(user.id);
   useUpdateNotice();
   useKeptFilesRunner(user.id);
+  // This browser's reminders, saved under a sign-in that has ended: now and at each session check.
+  // The code loads only then (the app has its own).
+  useEffect(() => {
+    if (import.meta.env.BUILD_TARGET === "native") return;
+    const settle = () => {
+      if (!pushMarkDue(user.id)) return;
+      import("~/lib/calendars/browserReminders").then(
+        ({ resumeBrowserReminders }) => resumeBrowserReminders(user.id),
+        (e: unknown) => console.error("Couldn't load the browser's reminders", e),
+      );
+    };
+    settle();
+    return onSessionUser(settle);
+  }, [user.id]);
   const { pathname } = useLocation();
   // The route's group or, on the settings pages, the remembered one.
   const { groupId, rows } = useFrameGroup(user.id, pathname);
@@ -137,7 +154,6 @@ export default function AppLayout({ loaderData }: Route.ComponentProps) {
   const quickEntry = !!useRouteLoaderData<GroupContext>("group")?.canLog && !!groupFrame;
   // Its shortcut (`/`, Cmd/Ctrl+K) works where the button shows.
   useOfferQuickEntry(quickEntry);
-  const compact = useScrolledDown();
   return (
     <>
       <FrameHeader
@@ -147,7 +163,6 @@ export default function AppLayout({ loaderData }: Route.ComponentProps) {
         rows={rows}
         easy={easy}
         pathname={pathname}
-        compact={compact}
       />
       <FrameAnnouncement user={user} pathname={pathname} />
       <OfflineBanner />
@@ -192,7 +207,11 @@ export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
         <Button to={appUrls.home()} variant="primary">
           {t("error.back")}
         </Button>
-        {userId !== null && <Button onClick={problem.open}>{t("account.report")}</Button>}
+        {userId !== null && (
+          <Button variant="outlined" onClick={problem.open}>
+            {t("account.report")}
+          </Button>
+        )}
       </div>
       {userId === null && <SupportHelp />}
       {problem.sheet}

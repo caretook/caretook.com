@@ -13,14 +13,26 @@ import * as signIn from "./sign-in";
 import { getByCss } from "../../test/locators";
 import { HANDBACK_REFUSED } from "~/lib/native/passkeyHandback";
 
-// The system browser the app opens the passkey handback in (lib/native).
-const systemBrowser = vi.hoisted(() => ({ opened: [] as string[] }));
-vi.mock("@capacitor/browser", () => ({
-  Browser: {
-    open: ({ url }: { url: string }) => Promise.resolve(void systemBrowser.opened.push(url)),
-    close: () => Promise.resolve(),
-  },
+// Where the app opens the passkey handback (lib/native): an Android phone's
+// system browser, or an iPhone's sign-in window, which the person closes.
+const systemBrowser = vi.hoisted(() => ({
+  opened: [] as string[],
+  windowed: [] as string[],
+  available: true,
 }));
+vi.mock("@capacitor/browser", () => ({
+  Browser: { open: ({ url }: { url: string }) => Promise.resolve(void systemBrowser.opened.push(url)) },
+}));
+vi.mock("@capacitor/core", () => ({
+  registerPlugin: () => ({
+    available: () => Promise.resolve({ available: systemBrowser.available }),
+    start: ({ url }: { url: string }) => {
+      systemBrowser.windowed.push(url);
+      return Promise.resolve({ cancelled: true });
+    },
+  }),
+}));
+import { rgba } from "@caretook/ui/test";
 import { labelled } from "../../test/required";
 
 // B-130: a session check the server rate-limits twice, on a device with
@@ -69,6 +81,17 @@ const expectHelpLink = async () => {
   const help = getByCss("a[data-sign-in-help]");
   await expect.element(help).toHaveAttribute("href", `${HELP_SITE}${HELP_PAGES.signIn}`);
   await expect.element(help).toHaveAttribute("target", "_blank");
+};
+
+/** Another way to sign in: a button with an edge of its own, as wide as the primary above it. */
+const expectOutlined = async (name: string, primary: string) => {
+  const other = page.getByRole("button", { name });
+  await expect.element(other).toBeVisible();
+  const style = getComputedStyle(other.element());
+  expect(style.borderTopStyle).toBe("solid");
+  expect(rgba(style.borderTopColor)[3]).toBeGreaterThan(0);
+  const main = page.getByRole("button", { name: primary, exact: true }).element();
+  expect(other.element().getBoundingClientRect().width).toBe(main.getBoundingClientRect().width);
 };
 
 const open = async (url: string) => {
@@ -120,7 +143,7 @@ describe("the ways to sign in", () => {
     };
     const to = "/app/groups/g-1/planner";
     await open(`/sign-in?redirectTo=${encodeURIComponent(to)}`);
-    await expect.element(page.getByRole("button", { name: "Sign in with a passkey" })).toBeVisible();
+    await expectOutlined("Sign in with a passkey", "Continue");
     await expect
       .element(page.getByRole("textbox", { name: "Email" }))
       .toHaveAttribute("autocomplete", "username webauthn");
@@ -134,7 +157,7 @@ describe("the ways to sign in", () => {
         before,
       );
       await expect.element(page.getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
-      await expect.element(page.getByRole("button", { name: "Email me a sign-in link" })).toBeVisible();
+      await expectOutlined("Email me a sign-in link", "Sign in");
       await expect
         .element(page.getByRole("link", { name: "Forgot password?" }))
         .toHaveAttribute("href", "/reset-password");
@@ -163,6 +186,9 @@ describe("the ways to sign in", () => {
         expect(link.element().getBoundingClientRect().top).toBeGreaterThanOrEqual(
           address.getBoundingClientRect().bottom,
         );
+        const title = page.getByRole("heading", { level: 1 }).element().getBoundingClientRect().left;
+        expect(address.getBoundingClientRect().left).toBe(title);
+        expect(link.element().getBoundingClientRect().left).toBe(title);
         expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth);
       }
       await applyLanguage("en");
@@ -187,6 +213,7 @@ describe("the ways to sign in", () => {
     await userEvent.click(page.getByRole("button", { name: "Email me a sign-in link" }));
     await expect.element(page.getByRole("textbox", { name: "Code" })).toBeVisible();
     expect(sent).toMatchObject([{ email: "robin@example.test" }]);
+    await expectOutlined("Send a new link and code", "Sign in");
   });
 
   // The server's 401 for a wrong password (sign-in.mjs's old second test).
@@ -336,6 +363,7 @@ describe("two-factor sign-in", () => {
     await expect.element(page.getByText(TWO_FACTOR_ASK)).toBeVisible();
     await expect.element(codeBox()).toHaveFocus();
     expect(document.body.textContent).not.toContain("Ways to sign in");
+    await expectOutlined("Use a backup code", "Sign in");
     await userEvent.fill(codeBox(), "135 790");
     await userEvent.click(page.getByRole("button", { name: "Sign in" }));
     await expect.element(landed()).toHaveTextContent(TO);
@@ -799,7 +827,7 @@ describe("the passkey offer after sign-in", () => {
 });
 
 // In the app, whose origin can't use passkeys: the button opens the handback
-// page on the web origin in the system browser, with a fresh challenge, and
+// page on the web origin outside the WebView, with a fresh challenge, and
 // the WebView asks for no passkey itself (lib/native/passkeySignIn).
 describe("passkey sign-in in the app", () => {
   const API = "https://caretook.example";
@@ -809,14 +837,14 @@ describe("passkey sign-in in the app", () => {
     vi.unstubAllEnvs();
     vi.unstubAllGlobals();
     Object.defineProperty(navigator.credentials, "get", { value: realGet, configurable: true });
-    systemBrowser.opened.length = 0;
+    Object.assign(systemBrowser, { opened: [], windowed: [], available: true });
     sessionStorage.clear();
   });
 
-  const inTheApp = () => {
+  const inTheApp = (platform: "ios" | "android" = "ios") => {
     vi.stubEnv("BUILD_TARGET", "native");
     vi.stubEnv("VITE_API_ORIGIN", API);
-    vi.stubGlobal("Capacitor", { isNativePlatform: () => true, getPlatform: () => "ios" });
+    vi.stubGlobal("Capacitor", { isNativePlatform: () => true, getPlatform: () => platform });
     const ceremonies: unknown[] = [];
     Object.defineProperty(navigator.credentials, "get", {
       configurable: true,
@@ -829,7 +857,7 @@ describe("passkey sign-in in the app", () => {
   };
 
   test("the button opens the handback page in the system browser, with a challenge and no ceremony here", async () => {
-    const ceremonies = inTheApp();
+    const ceremonies = inTheApp("android");
     sessionAnswers(() => Response.json(null));
     await open(accountUrls.signIn("password", "/landed/groups/g-1"));
     await userEvent.click(page.getByRole("button", { name: "Sign in with a passkey" }));
@@ -845,6 +873,31 @@ describe("passkey sign-in in the app", () => {
     expect(systemBrowser.opened[0]).not.toContain(started.verifier!);
     expect(ceremonies).toEqual([]);
     await expect.element(page.getByRole("button", { name: "Sign in with a passkey" })).toBeEnabled();
+  });
+
+  test("on an iPhone the page opens in Apple's window; closed, the button is back with no error", async () => {
+    const ceremonies = inTheApp();
+    sessionAnswers(() => Response.json(null));
+    await open(accountUrls.signIn("password", "/landed/groups/g-1"));
+    await userEvent.click(page.getByRole("button", { name: "Sign in with a passkey" }));
+    await expect.poll(() => systemBrowser.windowed.length).toBe(1);
+    await expect.element(page.getByRole("button", { name: "Sign in with a passkey" })).toBeEnabled();
+    expect(page.getByRole("alert").elements()).toHaveLength(0);
+    expect(systemBrowser.opened).toEqual([]);
+    expect(ceremonies).toEqual([]);
+  });
+
+  test("an iPhone without that window gets no passkey button, and the passkey-only step says so", async () => {
+    inTheApp();
+    systemBrowser.available = false;
+    sessionAnswers(() => Response.json(null));
+    const screen = await open("/sign-in");
+    await expect.element(page.getByRole("button", { name: "Continue" })).toBeVisible();
+    expect(page.getByRole("button", { name: "Sign in with a passkey" }).elements()).toHaveLength(0);
+    await screen.unmount();
+    await open("/sign-in?step=passkey");
+    await expect.element(page.getByRole("alert")).toHaveTextContent(authMessages.passkeyUnsupported);
+    expect(page.getByRole("button", { name: "Sign in with a passkey" }).elements()).toHaveLength(0);
   });
 
   test("a refused handback sends the app back to sign-in, which says so", async () => {

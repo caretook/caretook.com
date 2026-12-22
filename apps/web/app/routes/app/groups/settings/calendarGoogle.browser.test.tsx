@@ -69,6 +69,8 @@ const googleServer = (role: GroupRole, google: GoogleStatus) => {
           role,
           remindersOn: false,
           reminderLeads: ["eveningBefore", 60],
+          doseDueOn: false,
+          doseUnmarkedOn: false,
           detailsConsent: false,
           detailsConsentAt: null,
           detailsConsentVersion: null,

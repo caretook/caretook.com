@@ -205,6 +205,23 @@ describe("FCM", () => {
       sendFcm(FCM_TOKEN, message, { account, send: google(() => json(401, { error: "invalid_grant" })) }),
     ).resolves.toEqual({ result: "failed", reason: "config" });
   });
+
+  it("calls only a key no retry mends a config failure, not Google busy or out of reach", async () => {
+    const tokenAnswer = (answer: () => Response, key = account) =>
+      sendFcm(FCM_TOKEN, message, { account: key, send: () => Promise.resolve().then(answer) });
+    const config = { result: "failed", reason: "config" };
+    await expect(tokenAnswer(() => json(503, {}))).resolves.toEqual({ result: "failed", status: 503 });
+    await expect(tokenAnswer(() => json(429, {}))).resolves.toEqual({ result: "failed", status: 429 });
+    await expect(
+      tokenAnswer(() => {
+        throw new TypeError("fetch failed");
+      }),
+    ).resolves.toEqual({ result: "failed", reason: "network" });
+    await expect(tokenAnswer(() => json(400, { error: "invalid_grant" }))).resolves.toEqual(config);
+    await expect(tokenAnswer(() => json(200, {}), { ...account, privateKey: "not a key" })).resolves.toEqual(
+      config,
+    );
+  });
 });
 
 describe("sendPushTo", () => {

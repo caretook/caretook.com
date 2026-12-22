@@ -1,0 +1,1 @@
+ALTER TABLE "session" ADD COLUMN "push_reminders_off" boolean DEFAULT false NOT NULL;

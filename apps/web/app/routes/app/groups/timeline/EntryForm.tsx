@@ -27,7 +27,7 @@ import { SymptomGate } from "./SymptomGate";
 import { useEntryFormSave } from "./useEntryFormSave";
 import { useSymptomGate } from "./useSymptomGate";
 import { VitalReadingsFields } from "./VitalReadingsFields";
-import { DEVICE_FUTURE_SKEW_MS } from "@caretook/data/domain";
+import { DEVICE_FUTURE_SKEW_MS, hasFilesSheet } from "@caretook/data/domain";
 
 /** The latest time a symptom, vital or nutrition entry can be given: now plus the device's skew, or a later stored time. */
 const latestTime = (stored?: string) => {
@@ -54,8 +54,8 @@ const latestTime = (stored?: string) => {
  * (`useSymptomGate`): an exact match takes the catalog's spelling, a similar
  * one asks first ("Use <name>" or "Add new").
  *
- * A new symptom takes files (`NewEntryFiles`; not on the demo, `onDemo`),
- * which the action stores once it has saved. A vital takes none. Every new
+ * A new symptom or vital takes files (`NewEntryFiles`; not on the demo, `onDemo`),
+ * which the action stores once it has saved. Food and drink takes none. Every new
  * entry takes tags (`HeldTags`), put on it the same way.
  */
 export function EntryForm({
@@ -214,7 +214,7 @@ export function EntryForm({
         </Field>
       )}
 
-      {!entry && kind === "symptom" && !onDemo() && <NewEntryFiles key={resetKey} busy={busy} />}
+      {!entry && hasFilesSheet(kind) && !onDemo() && <NewEntryFiles key={`files-${resetKey}`} busy={busy} />}
       {!entry && <HeldTags key={`tags-${resetKey}`} target="entry" />}
 
       {result && !result.ok && !issues.length && <Message tone="error">{result.error}</Message>}

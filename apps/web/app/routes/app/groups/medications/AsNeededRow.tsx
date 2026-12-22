@@ -1,7 +1,11 @@
 import { Message } from "~/components/ui";
 import { useWords } from "~/lib/i18n/useWords";
-import { ExtraDoseWarning, MedicationCard } from "~/components/medications";
-import { AsNeededLogButton, useAsNeededLog } from "./AsNeededLog";
+import {
+  AsNeededLogButton,
+  ExtraDoseWarning,
+  MedicationCard,
+  useAsNeededLog,
+} from "~/components/medications";
 import type { AsNeededToday, DueDoses } from "@caretook/data/schema";
 import { asNeededCountText, nextAllowedText, overMaxText } from "@caretook/data/schema";
 

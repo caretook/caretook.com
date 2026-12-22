@@ -1,3 +1,4 @@
+import type { FileOwner } from "@caretook/data/domain";
 import type { Editor } from "@tiptap/react";
 import type { Ref } from "react";
 import type { BindNoteDocOptions, NoteDocParts } from "~/lib/live-notes/notes.sync";
@@ -18,10 +19,9 @@ import { useText } from "~/lib/i18n/useText";
 import { bindNoteDoc, createNoteDoc } from "~/lib/live-notes/notes.sync";
 import { useOtherGroupProviders } from "~/lib/providers/otherGroupProviders.sync";
 import { createProvider, importProviders } from "~/lib/providers/providers.sync";
-import { useOnline } from "~/lib/sync/useOnline";
 import { MentionTargets } from "./MentionChip";
 import { MentionPopup, mentionOptionId } from "./MentionPopup";
-import { BAR, BOX, ROUNDED, TEXT_ROOM } from "./noteFrame";
+import { BAR, BOX, ROUNDED, textRoom } from "./noteFrame";
 import { NoteFullScreen } from "./NoteFullScreen";
 import { NotePhoto, NotePhotoOwner } from "./NotePhoto";
 import { ProviderMention, useMentionPopup } from "./useMentionPopup";
@@ -68,17 +68,18 @@ export type LiveNotesEditorHandle = {
  * the chips but offers no popup (a writer who can't add providers).
  *
  * Photos: every document can hold them (a `notePhoto` line, the file's
- * id), shown as the file's preview when it is one of the entry's files on
- * this device (the document's id is the entry's), opening its sheet; else a
+ * id), shown as the file's preview when it is one of `owner`'s files on
+ * this device (`owner` is the entry or record the notes are of), opening its sheet; else a
  * photo-icon line. With `onAddPhoto`, writers get an add-photo button
- * (disabled offline) that awaits it and places the returned file's photo at
+ * that awaits it and places the returned file's photo at
  * the cursor (nothing on null).
  *
  * `fullScreen` (the entry page) adds an "Open full screen" button, readers
  * included: the same editor moves into a modal over the page, edge to edge,
  * its bar headed by the given `title` and `aside` (B-962; on the page the
  * bar has no title, the page has its heading); the button again or Escape
- * brings it back, focus on the button.
+ * brings it back, focus on the button. The box is then half the screen tall;
+ * without it, it starts about three lines high. Both grow with the text.
  *
  * Without `canWrite`, on the page, it reads as plain text: no box around it
  * (`data-note-plain`), the full-screen button alone above the text's end,
@@ -98,6 +99,7 @@ export function LiveNotesEditor({
   mentionPopup = true,
   fullScreen,
   members,
+  owner,
   onAddPhoto,
   ...options
 }: BindNoteDocOptions & {
@@ -122,7 +124,9 @@ export function LiveNotesEditor({
   ref?: Ref<LiveNotesEditorHandle>;
   /** Offer a full-screen view, headed by its `title`. */
   fullScreen?: NoteFullScreenOptions;
-  /** Adds a photo as the entry's file: its id to place in the note, or null for none. */
+  /** What the notes are of, whose files its photos are. Keep it the same object between renders. */
+  owner: FileOwner;
+  /** Adds a photo as the owner's file: its id to place in the note, or null for none. */
   onAddPhoto?: () => Promise<string | null>;
 }) {
   const t = useText(entryWords);
@@ -159,7 +163,7 @@ export function LiveNotesEditor({
     onImport: onImport ?? ((choice, source) => importInto(db, groupId, choice, source)),
     members,
   });
-  const photoOwner = useMemo(() => ({ groupId, entryId: documentId }), [groupId, documentId]);
+  const photoOwner = useMemo(() => ({ groupId, owner }), [groupId, owner]);
   const targets = useMemo(
     () => ({
       groupId,
@@ -170,6 +174,8 @@ export function LiveNotesEditor({
     [groupId, providers, members, linkMentions],
   );
 
+  // The page's choice, the same for as long as the editor is mounted.
+  const tall = !!fullScreen;
   const editor = useEditor({
     // Rendered in the browser only (the /app shell has no server data).
     immediatelyRender: false,
@@ -191,7 +197,7 @@ export function LiveNotesEditor({
         role: "textbox",
         ...(canWriteRef.current ? {} : { "aria-readonly": "true" }),
         // Plain by CSS, from the frame: these are read only on an editor update, and the role is live.
-        class: `live-notes ${TEXT_ROOM} outline-none`,
+        class: `live-notes ${textRoom(tall)} outline-none`,
       }),
     },
   });
@@ -417,12 +423,10 @@ function Toolbar({
 /**
  * Places a photo where the cursor is: awaits `onAddPhoto` (the page's picker
  * and upload), then inserts the photo with the file's id at the selection as
- * it is then (Yjs maps it through others' edits meanwhile). Adding needs a
- * connection, so offline it is disabled, as the profile's Add is.
+ * it is then (Yjs maps it through others' edits meanwhile).
  */
 function AddPhoto({ editor, onAddPhoto }: { editor: Editor; onAddPhoto: () => Promise<string | null> }) {
   const t = useText(entryWords);
-  const online = useOnline();
   const [busy, setBusy] = useState(false);
   const add = async () => {
     setBusy(true);
@@ -441,7 +445,7 @@ function AddPhoto({ editor, onAddPhoto }: { editor: Editor; onAddPhoto: () => Pr
       size="sm"
       // Not a toggle, but among them: the toggles' off look (outlined), so the bar reads as one set.
       variant="outlined"
-      disabled={!online || busy}
+      disabled={busy}
       onMouseDown={(e) => e.preventDefault()}
       onClick={() => void add()}
       data-add-photo=""

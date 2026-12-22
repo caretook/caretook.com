@@ -1,14 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { sha256, verifierMatches } from "./nativeHandback";
+import { verifierMatches } from "./nativeHandback";
+import { sha256 } from "./pkce";
 
 describe("the handback's verifier check", () => {
-  it("hashes as PKCE's S256 (RFC 7636's example)", async () => {
-    expect(await sha256("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk")).toBe(
-      "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
-    );
-  });
-
   it("takes only the verifier of the challenge, in its shape", async () => {
     const verifier = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
     const challenge = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";

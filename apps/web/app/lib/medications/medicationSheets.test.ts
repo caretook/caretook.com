@@ -3,6 +3,8 @@ import {
   doseSheetHome,
   editMedicationGuard,
   MEDICATION_SHEET_STATE,
+  medicationSheetPart,
+  medicationSheetStateAt,
   medicationTabOf,
   newMedicationGuard,
   newPassGuard,
@@ -134,6 +136,23 @@ describe("openedFromApp", () => {
     expect(openedFromPasses(PASS_SHEET_STATE)).toBe(true);
     expect(openedFromPasses(MEDICATION_SHEET_STATE)).toBe(false);
     expect(openedFromPasses(undefined)).toBe(false);
+  });
+});
+
+describe("medicationSheetPart", () => {
+  it("is the part a link asked for, which still closes back to its opener; null for any other state", () => {
+    for (const part of ["providers", "refills"] as const) {
+      expect(medicationSheetPart(medicationSheetStateAt(part))).toBe(part);
+      expect(openedFromApp(medicationSheetStateAt(part))).toBe(true);
+    }
+    for (const state of [
+      MEDICATION_SHEET_STATE,
+      { ...MEDICATION_SHEET_STATE, part: "history" },
+      { part: "refills" },
+      "refills",
+      null,
+    ])
+      expect(medicationSheetPart(state)).toBeNull();
   });
 });
 

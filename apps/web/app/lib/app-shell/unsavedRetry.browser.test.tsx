@@ -86,7 +86,7 @@ const setAside = async (call: UploadCall) => {
 };
 
 describe("Try again on a set-aside write", () => {
-  test("sends each op with the metadata and write of the first send, and what's applied leaves the list", async () => {
+  test("sends each op with the metadata, write and key of the first send, and what's applied leaves the list", async () => {
     await queueWrite();
     const { call, sent, state } = server();
     const ids = await setAside(call);
@@ -100,6 +100,7 @@ describe("Try again on a set-aside write", () => {
     ]);
     const writes = new Set(first.map((op) => op.write));
     expect([...writes]).toEqual([expect.any(Number)]);
+    expect(new Set(first.map((op) => op.key)).size).toBe(4);
 
     sent.length = 0;
     state.up = true;
@@ -108,17 +109,20 @@ describe("Try again on a set-aside write", () => {
     expect(await loadUnsaved(db)).toEqual([]);
   });
 
-  test("a record with no metadata sends none", async () => {
+  test("a record with no metadata and no key sends neither", async () => {
     await queueWrite();
     const { call, sent, state } = server();
     const ids = await setAside(call);
-    // As a record kept before the column.
-    await db.powersync.execute("UPDATE unsaved_change SET metadata = NULL");
+    // As a record kept before the columns.
+    await db.powersync.execute("UPDATE unsaved_change SET metadata = NULL, upload_key = NULL");
     sent.length = 0;
     state.up = true;
     await retryUnsaved(db, ids, call);
     expect(sent[0]).toHaveLength(4);
-    for (const op of sent[0]!) expect(op).not.toHaveProperty("metadata");
+    for (const op of sent[0]!) {
+      expect(op).not.toHaveProperty("metadata");
+      expect(op).not.toHaveProperty("key");
+    }
     expect(await loadUnsaved(db)).toEqual([]);
   });
 

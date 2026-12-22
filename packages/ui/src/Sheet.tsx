@@ -64,7 +64,7 @@ const OVERLAY = "fixed inset-0 z-50 flex justify-center bg-(--sheet-scrim) backd
 const FULL_OVERLAY = `${OVERLAY} items-stretch pt-(--sheet-top) sm:items-center sm:p-4`;
 const CENTER_OVERLAY = `${OVERLAY} items-center pr-[max(1rem,env(safe-area-inset-right))] pl-[max(1rem,env(safe-area-inset-left))]`;
 const FULL_PANEL =
-  "bg-base-100 sm:rounded-box h-[calc(100dvh-var(--sheet-top))] w-full overflow-y-auto overscroll-contain pt-[max(0.75rem,env(safe-area-inset-top))] pr-[max(1rem,env(safe-area-inset-right))] pb-[max(1rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] shadow-xl sm:h-auto sm:max-h-[92dvh] sm:max-w-lg sm:px-11 sm:pt-0 sm:pb-11";
+  "bg-base-100 sm:rounded-box h-[calc(100dvh-var(--sheet-top))] w-full overflow-y-auto overscroll-contain pt-[max(0.75rem,env(safe-area-inset-top))] pr-[max(1rem,env(safe-area-inset-right))] pb-[max(1rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] shadow-xl sm:h-auto sm:max-h-[92dvh] sm:max-w-lg sm:pt-0";
 // A card's title and Close sit in its top padding: the padding is 44px on
 // every side (`p-11`), the title row fills the top band, and Close (32px, its
 // hit area 44px) is centred in the top-right corner's 44px square, so the
@@ -76,18 +76,27 @@ const FULL_PANEL =
 // needed for its forms, so it keeps its narrow insets and the row above the
 // content.
 const CENTER_HEADER = "-mx-(--sheet-inset) flex min-h-11 items-center justify-between gap-2 pl-3.5";
-const FULL_HEADER = "mb-1.5 flex items-center justify-between gap-2 sm:-mx-11 sm:mb-0 sm:min-h-11 sm:pl-3.5";
+const FULL_HEADER = "mb-1.5 flex items-center justify-between gap-2 sm:mb-0 sm:min-h-11 sm:pl-3.5";
+// The full placement's side and bottom padding from `sm`, and the header's reach back over it.
+const FULL_INSET = {
+  default: { panel: "sm:px-11 sm:pb-11", header: "sm:-mx-11" },
+  title: { panel: "sm:px-3.5 sm:pb-3.5", header: "sm:-mx-3.5" },
+} as const;
 // The card's side padding is `--sheet-inset`, shared with its content: see `SHEET_BLEED`.
 const CENTER_PANEL =
   "bg-base-100 rounded-box max-h-full w-full max-w-lg overflow-y-auto overscroll-contain shadow-xl motion-safe:transition-[height] motion-safe:duration-(--motion) motion-safe:ease-(--motion-ease)";
 const CENTER_INSET = "[--sheet-inset:2.75rem]";
 const NARROW_INSET = "[--sheet-inset:1rem] sm:[--sheet-inset:2.75rem]";
+// The title's own start (`CENTER_HEADER`'s `pl-3.5`), so title and content share one left edge.
+const TITLE_INSET = "[--sheet-inset:0.875rem]";
+const INSET = { default: CENTER_INSET, narrow: NARROW_INSET, title: TITLE_INSET } as const;
 
 /**
  * `placement="full"` (the default): the full screen on phones (below `sm`: the whole viewport, no gap above for
  * the header, the safe-area insets kept, its own scroll, its top the visible area's:
  * `useViewportInsets`), a centered dialog on
- * wider screens, named by its
+ * wider screens (`inset="title"` lines its content up with the title there, as
+ * a filter sheet's), named by its
  * `title` (React Aria: focus moves in and is trapped, Escape, a tap outside
  * and Close close it, and focus returns to the opener). Its overlay is
  * `z-50`, above the tab bar (`z-40`).
@@ -104,7 +113,9 @@ const NARROW_INSET = "[--sheet-inset:1rem] sm:[--sheet-inset:2.75rem]";
  * height it can take. `titleButton` shows in the title's place, for a title
  * that is itself a button (Jot's, with its ?); the heading is then read only.
  * Its side and bottom padding is 2.75rem; `inset="narrow"` makes it 1rem below
- * `sm`, for a card whose content needs the width (Jot's).
+ * `sm`, for a card whose content needs the width (Jot's); `inset="title"`
+ * makes it 0.875rem at every width, so the content lines up with the title
+ * (a filter sheet's).
  *
  * Sheets are routes, so they usually close by unmounting. React Aria then
  * returns focus only when its own bookkeeping allows; as a backstop, if focus
@@ -139,8 +150,11 @@ export function Sheet({
   /** `true` watches the whole sheet; a selector watches just that form (a sheet that also lists and saves). */
   guardChanges?: boolean | string;
   placement?: "full" | "center";
-  /** A centred card only: less padding at phone width. */
-  inset?: "narrow";
+  /**
+   * `title`: the content lines up with the title (a full sheet's does below `sm` anyway).
+   * `narrow`, a centred card only: less padding at phone width.
+   */
+  inset?: "narrow" | "title";
   children: ReactNode;
 }) {
   const [opener] = useState(findOpener);
@@ -168,6 +182,7 @@ export function Sheet({
 
   const words = useKitText();
   const center = placement === "center";
+  const fullInset = FULL_INSET[inset === "title" ? "title" : "default"];
   const visible = useViewportInsets();
   const [contentHeight, contentRef] = useMeasuredHeight(center && isOpen);
 
@@ -175,7 +190,7 @@ export function Sheet({
     <FocusedDialog className="outline-none">
       {({ close }) => (
         <>
-          <div className={center ? CENTER_HEADER : FULL_HEADER}>
+          <div className={center ? CENTER_HEADER : `${FULL_HEADER} ${fullInset.header}`}>
             <Heading slot="title" className={titleButton ? "sr-only" : "min-w-0 text-lg font-semibold"}>
               {title}
             </Heading>
@@ -248,7 +263,7 @@ export function Sheet({
           data-sheet="panel"
           data-closing={closing || undefined}
           className={
-            center ? `${CENTER_PANEL} ${inset === "narrow" ? NARROW_INSET : CENTER_INSET}` : FULL_PANEL
+            center ? `${CENTER_PANEL} ${INSET[inset ?? "default"]}` : `${FULL_PANEL} ${fullInset.panel}`
           }
           style={center && contentHeight !== null ? { height: contentHeight } : undefined}
         >

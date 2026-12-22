@@ -44,7 +44,7 @@ export default function Features() {
   const words = CONTENT[language];
   return (
     <>
-      <PageIntro content={words.intro} />
+      <PageIntro content={words.intro} scene="features" />
       <GroupNav groups={words.groups} label={FRAME_WORDS[language].sections.onThisPage} />
       {words.groups.map((group, i) => (
         <ProductTour

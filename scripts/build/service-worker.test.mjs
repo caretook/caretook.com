@@ -13,6 +13,8 @@ const files = [
   "Font-Variable-k1.woff2",
   "Font-Italic-Variable-k2.woff2",
   "logo-m3.png",
+  "blue-ridge-t6.svg",
+  "blue-ridge-dark-u7.svg",
   "utils-c3.js",
   "notes-e5.js",
   "manifest-h8.js",
@@ -26,7 +28,7 @@ const files = [
 ];
 
 describe("precacheList", () => {
-  it("lists the shell and the offline page first, then every JS, CSS and font file in assets/ once, and the SQLite WASM", () => {
+  it("lists the shell and the offline page first, then every JS, CSS and font file in assets/ once, the horizon and the SQLite WASM", () => {
     expect(precacheList({ files: [...files, "root-a1.js"] })).toEqual([
       "/app",
       "/offline.html",
@@ -34,6 +36,8 @@ describe("precacheList", () => {
       "/assets/Font-Variable-k1.woff2",
       "/assets/IDBBatchAtomicVFS-r5.js",
       "/assets/app-b2.css",
+      "/assets/blue-ridge-dark-u7.svg",
+      "/assets/blue-ridge-t6.svg",
       "/assets/manifest-h8.js",
       "/assets/notes-e5.js",
       "/assets/root-a1.js",

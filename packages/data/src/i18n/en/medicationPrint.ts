@@ -8,6 +8,8 @@ export const medicationPrint = defineNamespace("medicationPrint", {
     nothingToDo: "Nothing to do",
     backToList: "Back to medications",
     deleted: "This medication was deleted.",
+    // The button in an empty section; `providers.add` and `refills.add` are its full name.
+    add: "Add",
     details: {
       title: "Details",
       type: "Type",
@@ -22,12 +24,14 @@ export const medicationPrint = defineNamespace("medicationPrint", {
     providers: {
       title: "Prescriber and pharmacy",
       none: "No prescriber or pharmacy yet.",
+      add: "Add a prescriber or pharmacy",
       prescriber: "Prescriber",
       pharmacy: "Pharmacy",
     },
     refills: {
       title: "Refills",
       none: "No refill details yet.",
+      add: "Add refill details",
       lastFilled: "Last filled",
       quantity: "Quantity",
       refillsLeft: "Refills left",

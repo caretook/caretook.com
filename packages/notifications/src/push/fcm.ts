@@ -65,7 +65,23 @@ type Fetch = (url: string, init: RequestInit & { body: string }) => Promise<Resp
 
 let held: { token: string; clientEmail: string; until: number } | null = null;
 
-/** An access token for `account`, traded again when near its end. Throws when Google refuses. */
+/** Google gave no access token: with its `status`, or null when our own key couldn't sign. */
+class NoAccessToken extends Error {
+  constructor(readonly status: number | null) {
+    super(`no access token: ${status ?? "the key can't sign"}`);
+  }
+}
+
+const assertionOf = (account: FcmAccount, now: number) => {
+  try {
+    return fcmAssertion(account, now);
+  } catch {
+    // The crypto error could hold part of the key.
+    throw new NoAccessToken(null);
+  }
+};
+
+/** An access token for `account`, traded again when near its end. Throws `NoAccessToken` when Google refuses. */
 export const fcmAccessToken = async (account: FcmAccount, send: Fetch = fetch, now = Date.now()) => {
   if (held && held.clientEmail === account.clientEmail && now < held.until) return held.token;
   const response = await send(TOKEN_URL, {
@@ -73,11 +89,11 @@ export const fcmAccessToken = async (account: FcmAccount, send: Fetch = fetch, n
     headers: { "content-type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({
       grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
-      assertion: fcmAssertion(account, now),
+      assertion: assertionOf(account, now),
     }).toString(),
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
-  if (!response.ok) throw new Error(`token ${response.status}`);
+  if (!response.ok) throw new NoAccessToken(response.status);
   const { access_token: token, expires_in: seconds } = (await response.json()) as {
     access_token?: unknown;
     expires_in?: unknown;
@@ -128,6 +144,19 @@ const isTimeout = (error: unknown) =>
   error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError");
 
 /**
+ * Why there's no access token: `config` only for a key that can't sign or that
+ * Google refuses, which no retry mends. Google busy, or not reached, may pass.
+ */
+const tokenFailure = (error: unknown): PushResult => {
+  if (error instanceof NoAccessToken) {
+    const { status } = error;
+    const passes = status !== null && (status >= 500 || status === 408 || status === 429);
+    return passes ? { result: "failed", status } : { result: "failed", reason: "config" };
+  }
+  return { result: "failed", reason: isTimeout(error) ? "timeout" : "network" };
+};
+
+/**
  * Send one message to one Android phone. Never throws and never logs: the
  * token names the device. `gone` means the token is dead.
  */
@@ -140,7 +169,7 @@ export const sendFcm = async (
   try {
     access = await fcmAccessToken(account, send);
   } catch (error) {
-    return { result: "failed", reason: isTimeout(error) ? "timeout" : "config" };
+    return tokenFailure(error);
   }
   try {
     const response = await send(`https://fcm.googleapis.com/v1/projects/${account.projectId}/messages:send`, {

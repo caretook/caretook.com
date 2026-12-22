@@ -1,0 +1,103 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 60;
+	objects = {
+		7A5000000000000000000001 /* TapSpeed.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A5000000000000000000002 /* TapSpeed.swift */; };
+		7A5000000000000000000002 /* TapSpeed.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TapSpeed.swift; sourceTree = "<group>"; };
+		7A5000000000000000000003 /* TapSpeed.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = TapSpeed.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		7A5000000000000000000004 = {
+			isa = PBXGroup;
+			children = (
+				7A5000000000000000000002 /* TapSpeed.swift */,
+				7A5000000000000000000003 /* TapSpeed.xctest */,
+			);
+			sourceTree = "<group>";
+		};
+		7A5000000000000000000005 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				7A5000000000000000000001 /* TapSpeed.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		7A5000000000000000000006 /* TapSpeed */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 7A5000000000000000000008 /* Build configuration list for PBXNativeTarget "TapSpeed" */;
+			buildPhases = (
+				7A5000000000000000000005 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = TapSpeed;
+			productName = TapSpeed;
+			productReference = 7A5000000000000000000003 /* TapSpeed.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		7A5000000000000000000007 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				LastUpgradeCheck = 2600;
+			};
+			buildConfigurationList = 7A5000000000000000000009 /* Build configuration list for PBXProject "TapSpeed" */;
+			compatibilityVersion = "Xcode 15.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 7A5000000000000000000004;
+			productRefGroup = 7A5000000000000000000004;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				7A5000000000000000000006 /* TapSpeed */,
+			);
+		};
+		7A500000000000000000000A /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.caretook.tapspeed;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		7A500000000000000000000B /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ONLY_ACTIVE_ARCH = YES;
+			};
+			name = Debug;
+		};
+		7A5000000000000000000008 /* Build configuration list for PBXNativeTarget "TapSpeed" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				7A500000000000000000000A /* Debug */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		7A5000000000000000000009 /* Build configuration list for PBXProject "TapSpeed" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				7A500000000000000000000B /* Debug */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+	};
+	rootObject = 7A5000000000000000000007 /* Project object */;
+}

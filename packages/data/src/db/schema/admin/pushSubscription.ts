@@ -13,7 +13,7 @@ const toldAt = (name: string) =>
 
 // The devices push notifications go to, one row each: a browser (web push),
 // an Android phone (FCM) or an iPhone (APNs). Staff turn a device on for
-// problem reports and invite requests (`staff`); a member for event reminders
+// problem reports and invite requests (`staff`); a member for reminders
 // (`reminders`); one browser can be both. A device belongs to its account and
 // goes with it; one only a member's reminders use also goes when the sign-in that turned
 // them on ends (`session_id`), so a phone signed out of stops getting pushes.
@@ -38,7 +38,7 @@ export const pushSubscriptionSchema = pgTable(
     token: text("token").unique("push_subscription_token_unique"),
     // Which APNs host the iPhone's token is for, as the app reported it (apns only).
     apnsEnvironment: text("apns_environment", { enum: APNS_ENVIRONMENTS }),
-    // What it is told of: staff notifications, a member's event reminders.
+    // What it is told of: staff notifications, a member's reminders.
     staff: boolean("staff").notNull().default(false),
     reminders: boolean("reminders").notNull().default(false),
     // The sign-in that turned reminders on; its end removes the device. Null for a staff device, reminders on it or not.

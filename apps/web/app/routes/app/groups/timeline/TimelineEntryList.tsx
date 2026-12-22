@@ -25,7 +25,7 @@ import {
   useOpenTodoCounts,
   useRemindMe,
   useSeriesScope,
-  useSymptomFileCounts,
+  useEntryFileCounts,
 } from "~/components/entry";
 import { EmptyState, Message, NO_FILTERS, Notice } from "~/components/ui";
 import { upcomingTitle } from "~/lib/appointments/upcomingLabels";
@@ -51,7 +51,7 @@ import { foldPassLogs } from "./dayItems";
 import { NewerEntries } from "./NewerEntries";
 import { PassLogItem } from "./PassLogItem";
 import { PeriodMarkerItem } from "./PeriodMarkerItem";
-import { COLUMN_CAP, ROWS_BOX } from "./layout";
+import { ROWS_BOX } from "./layout";
 import { offscreenRowsClass, ROW_SIZE, settledDays } from "./offscreenRows";
 import { summariesByDay } from "./daySummary";
 import { DaySummaryLine } from "./DaySummaryLine";
@@ -63,8 +63,6 @@ import { useJumpLanding } from "./useJumpLanding";
 import { useReturnAnchor } from "./useReturnAnchor";
 import { useGroupRecordTags } from "~/components/tags";
 
-// The entries' column (1024 px from `lg`), shared with the quick-add bar and the filter chips.
-export { COLUMN_CAP } from "./layout";
 import { canChangeEntry, parseSearch } from "@caretook/data/domain";
 
 const NO_SEARCH = { q: "", state: "none" } as const;
@@ -249,8 +247,8 @@ export function TimelineEntryList({
   const group = useGroup();
   // The open-todo marks: one live query for the group (none in easy mode).
   const openTodos = useOpenTodoCounts(groupId, !easy);
-  // The symptoms' file marks: one live query for the group, easy mode included.
-  const fileCounts = useSymptomFileCounts(groupId);
+  // The symptoms', vitals' and doses' file marks: one live query for the group, easy mode included.
+  const fileCounts = useEntryFileCounts(groupId);
   // Edit and Delete: writers on every row, an Easy helper on the rows they made (`canChangeEntry`).
   const mayChange = (createdBy: string | null) =>
     canWrite || canChangeEntry({ role: group.role, userId: group.userId, entry: { createdBy } });
@@ -410,7 +408,7 @@ export function TimelineEntryList({
       <section
         ref={list}
         aria-labelledby="timeline-heading"
-        className={`space-y-4 ${COLUMN_CAP} ${data.jump ? "pb-16" : ""} ${data.jump?.bounded ? "[overflow-anchor:none]" : ""}`}
+        className={`space-y-4 ${data.jump ? "pb-16" : ""} ${data.jump?.bounded ? "[overflow-anchor:none]" : ""}`}
         data-easy-list={easy ? "" : undefined}
       >
         <h2 id="timeline-heading" className="sr-only">
@@ -471,6 +469,12 @@ export function TimelineEntryList({
                       authorName={data.nameOf(it.entries[0]!.createdBy)}
                       authorImage={data.imageOf(it.entries[0]!.createdBy)}
                       authorHidden={easy || !authorAvatars}
+                      filesOf={(id) => {
+                        const count = fileCounts.get(id);
+                        return count
+                          ? { count, to: appUrls.timelineFiles(groupId, id, { search }) }
+                          : undefined;
+                      }}
                       sheetTo={
                         it.entries.every((e) => mayChange(e.createdBy))
                           ? appUrls.passSheet(groupId, it.id, { search })

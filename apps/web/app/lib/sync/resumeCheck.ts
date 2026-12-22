@@ -42,16 +42,21 @@ const TEXT_FIELD = [
   '[contenteditable]:not([contenteditable="false"])',
 ].join(", ");
 
+/** The selects someone changed on this page. */
+type Picked = Pick<WeakSet<Element>, "has">;
+
 /**
  * Whether a form's control is off its default: a select, a tick, a radio or a
  * picked file. React sets a tick's default as it mounts, controlled or not, but
- * marks no default option on a controlled select: that one can't be told, so it
- * counts as unchanged, or an untouched form would never reload.
+ * marks no default option on a controlled select: that one counts as changed
+ * once someone picked in it (`watchPicked`), the first value again included.
  */
-const isChanged = (control: Element) => {
+const isChanged = (control: Element, picked: Picked) => {
   if (control instanceof HTMLSelectElement) {
     const options = [...control.options];
-    return options.some((o) => o.defaultSelected) && options.some((o) => o.selected !== o.defaultSelected);
+    return options.some((o) => o.defaultSelected)
+      ? options.some((o) => o.selected !== o.defaultSelected)
+      : picked.has(control);
   }
   return (
     control instanceof HTMLInputElement &&
@@ -64,15 +69,27 @@ const isChanged = (control: Element) => {
  * focused, text in one, or a form's changed control (outside a form, a tick or
  * a choice saves at once).
  */
-const openOrTyped = () => {
+const openOrTyped = (picked: Picked) => {
   if (document.querySelector('dialog[open], [role="dialog"]')) return true;
   if (document.activeElement?.closest(TEXT_FIELD)) return true;
-  if ([...document.forms].some((form) => [...form.elements].some(isChanged))) return true;
+  if ([...document.forms].some((form) => [...form.elements].some((control) => isChanged(control, picked))))
+    return true;
   return [...document.querySelectorAll(TEXT_FIELD)].some((field) =>
     field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement
       ? field.value !== ""
       : !!field.textContent?.trim(),
   );
+};
+
+/** Remembers each select changed on the document (none on the server), until `stop`. */
+const watchPicked = () => {
+  const picked = new WeakSet<Element>();
+  if (typeof document === "undefined") return { picked, stop: () => undefined };
+  const onChange = ({ target }: Event) => {
+    if (target instanceof HTMLSelectElement) picked.add(target);
+  };
+  document.addEventListener("change", onChange, true);
+  return { picked, stop: () => document.removeEventListener("change", onChange, true) };
 };
 
 type ResumeOptions = Pick<ReloadEnv, "build" | "storage"> & {
@@ -97,8 +114,10 @@ export const watchResume = ({
   build,
   reload,
   now = () => Date.now(),
-  busy = openOrTyped,
+  busy,
 }: ResumeOptions): (() => void) => {
+  const { picked, stop: stopPicked } = watchPicked();
+  const isBusy = busy ?? (() => openOrTyped(picked));
   let stopped = false;
   /** Ends the running check without a verdict. */
   let drop: (() => void) | null = null;
@@ -114,7 +133,7 @@ export const watchResume = ({
       if (drop !== end) return;
       end();
       console.error(`Local database stuck after a resume: ${reason}`);
-      if (!busy() && claimReload({ build, storage, now: now() }, RELOAD_KEY, RELOAD_GUARD_MS)) reload();
+      if (!isBusy() && claimReload({ build, storage, now: now() }, RELOAD_KEY, RELOAD_GUARD_MS)) reload();
       else stuckDatabase.set(now());
     };
     const answered = () => {
@@ -144,6 +163,7 @@ export const watchResume = ({
   return () => {
     stopped = true;
     page.removeEventListener("visibilitychange", onVisibility);
+    stopPicked();
     drop?.();
     stuckDatabase.set(null);
   };
