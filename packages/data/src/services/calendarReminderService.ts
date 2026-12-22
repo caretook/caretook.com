@@ -29,7 +29,7 @@ import type { AppError } from "../errors";
 
 // What the reminder sweep reads, as the system: for
 // every group where a current member has reminders on, its recipient, those
-// members (address, language, leads, consent), the appointments and their
+// members (address, language, leads), the appointments and their
 // assignees' open todos starting in a window, and those members' overrides.
 // Not a model service: one sweep reads across groups with direct queries,
 // like the outbox's. The sweep itself (planning, notify) is
@@ -50,7 +50,6 @@ export type ReminderRecipientMember = {
   /** Their saved language, else English: the reminder's words. */
   language: Language;
   leads: ReminderLead[];
-  detailsConsent: boolean;
 };
 
 export type ReminderTodoInput = CalendarTodoInput & { assigneeId: string | null; createdAt: string };
@@ -58,7 +57,6 @@ export type ReminderTodoInput = CalendarTodoInput & { assigneeId: string | null;
 export type ReminderGroupInputs = {
   groupId: string;
   recipient: { displayName: string; timeZone: string };
-  groupAllowsDetails: boolean;
   members: ReminderRecipientMember[];
   entries: CalendarEntryInput[];
   todos: ReminderTodoInput[];
@@ -98,8 +96,6 @@ export const reminderInputs = async ({ from, to, tx }: { from: Date; to: Date; t
         email: userSchema.email,
         preferences: userSchema.preferences,
         leads: setting.reminderLeads,
-        consentAt: setting.detailsConsentAt,
-        consentVersion: setting.detailsConsentVersion,
       })
       .from(setting)
       .innerJoin(
@@ -126,7 +122,6 @@ export const reminderInputs = async ({ from, to, tx }: { from: Date; to: Date; t
     db
       .select({
         groupId: careGroupSchema.id,
-        allows: careGroupSchema.detailsOutsideAllowed,
         name: careRecipientSchema.name,
         preferredName: careRecipientSchema.preferredName,
         timeZone: careRecipientSchema.timeZone,
@@ -209,7 +204,6 @@ export const reminderInputs = async ({ from, to, tx }: { from: Date; to: Date; t
   return groups.map((g): ReminderGroupInputs => ({
     groupId: g.groupId,
     recipient: { displayName: g.preferredName || g.name, timeZone: g.timeZone },
-    groupAllowsDetails: g.allows,
     members: members
       .filter((m) => m.groupId === g.groupId)
       .map((m) => ({
@@ -217,7 +211,6 @@ export const reminderInputs = async ({ from, to, tx }: { from: Date; to: Date; t
         email: m.email,
         language: savedOrDefault(m.preferences),
         leads: m.leads,
-        detailsConsent: hasDetailsConsent(m),
       })),
     entries: entries
       .filter((e) => e.groupId === g.groupId)
@@ -227,6 +220,47 @@ export const reminderInputs = async ({ from, to, tx }: { from: Date; to: Date; t
       .filter((o) => o.groupId === g.groupId)
       .map((o) => ({ userId: o.userId, entryId: o.entryId, mode: o.mode, leads: o.leads })),
   }));
+};
+
+/** Who still wants reminders in a group, and what their emails may say. */
+export type HeldReminders = {
+  groupAllowsDetails: boolean;
+  /** By user id: only members with reminders on. */
+  members: ReadonlyMap<string, { detailsConsent: boolean }>;
+};
+
+/**
+ * One group's reminder switches and consents as they stand, held until `tx`
+ * ends: reminders or details turned off, a member leaving, the owners keeping
+ * details in or the group's deletion waits, then stops what `tx` queued, so no
+ * reminder slips in behind it. Nobody, in a group deleted meanwhile.
+ */
+export const holdReminderGroup = async (tx: Tx, groupId: string): Promise<HeldReminders | AppError> => {
+  const setting = memberCalendarSettingSchema;
+  return query(async () => {
+    // The group first, as its deletion takes it, then the settings. A share
+    // lock, not a key share: the owners' details switch is a column of its row.
+    const [group] = await tx
+      .select({ allows: careGroupSchema.detailsOutsideAllowed })
+      .from(careGroupSchema)
+      .where(eq(careGroupSchema.id, groupId))
+      .for("share");
+    if (!group) return { groupAllowsDetails: false, members: new Map() };
+    const rows = await tx
+      .select({
+        userId: setting.userId,
+        consentAt: setting.detailsConsentAt,
+        consentVersion: setting.detailsConsentVersion,
+      })
+      .from(setting)
+      .where(and(eq(setting.groupId, groupId), eq(setting.remindersOn, true)))
+      .orderBy(setting.userId)
+      .for("share");
+    return {
+      groupAllowsDetails: group.allows,
+      members: new Map(rows.map((m) => [m.userId, { detailsConsent: hasDetailsConsent(m) }])),
+    };
+  });
 };
 
 /** A member who gets dose pings in a group, and which kinds. */

@@ -13,6 +13,7 @@ import {
   newError,
   notificationOutboxSchema as outbox,
   pushSubscriptionService,
+  retryOnDeadlock,
   txOrDb,
   withTransaction,
 } from "@caretook/data";
@@ -45,6 +46,9 @@ import { emails, ENGLISH } from "@caretook/data/i18n";
 // A reminder put aside when its member withdrew details consent is written
 // again without details and queued under its old key, while its
 // item is still ahead, unmoved, and theirs to be reminded of.
+// Before a group's are queued, who wants them and what they may say is read
+// again under locks, so a switch, a leave or a withdrawal that came meanwhile
+// counts; one that comes later waits, then stops what was queued.
 // Delivery starts after the commit. Each is in the member's saved language.
 // Each is also pushed to the member's devices with reminders on: its own row, keyed `<email's key>:push`
 // so whatever stops the email's reminders stops it too, and its words only
@@ -151,14 +155,15 @@ const putAsideItem = (group: ReminderGroupInputs, items: ReminderItem[], userId:
 /**
  * One run: plan and queue the reminders due in `(lastRun, now]`. Returns
  * what it did, or an error when the reads or the outbox fail (nothing is
- * recorded then, so the next run catches up).
+ * recorded then, so the next run catches up). Run again after a deadlock: an
+ * account's deletion locks its row, then its groups; this, the other way round.
  */
 export const sweepReminders = async (
   now: Date = new Date(),
   { deliver = true, sender }: { deliver?: boolean; sender?: Sender } = {},
 ) => {
-  const result = await withTransaction(
-    async (tx): Promise<ReminderSweepResult | ReturnType<typeof newError>> => {
+  const result = await retryOnDeadlock(() =>
+    withTransaction(async (tx): Promise<ReminderSweepResult | ReturnType<typeof newError>> => {
       const lastRun = await calendarReminderService.lockLastRun(tx);
       if (isError(lastRun)) return lastRun;
       const summary: ReminderSweepResult = {
@@ -183,9 +188,28 @@ export const sweepReminders = async (
         summary.groups++;
         const members = new Map(group.members.map((m) => [m.userId, m]));
         const items = itemsOf(group, now, to);
+        const aside = putAside.filter((r) => readReminderKey(r.key)?.groupId === group.groupId);
+        const planned = planReminders({
+          items,
+          settings: group.members.map((m) => ({
+            userId: m.userId,
+            remindersOn: true,
+            leads: m.leads,
+            timeZone: group.recipient.timeZone,
+          })),
+          overrides: group.overrides,
+          assignees: Object.fromEntries(group.todos.map((t) => [t.id, t.assigneeId])),
+          now,
+          lastRun,
+        });
+        if (!aside.length && !planned.length) continue;
+        const held = await calendarReminderService.holdReminderGroup(tx, group.groupId);
+        if (isError(held)) return held;
+        const sends = planned.filter((send) => held.members.has(send.userId));
 
-        for (const row of putAside.filter((r) => readReminderKey(r.key)?.groupId === group.groupId)) {
-          const member = members.get(readReminderKey(row.key)!.userId);
+        for (const row of aside) {
+          const { userId } = readReminderKey(row.key)!;
+          const member = held.members.has(userId) ? members.get(userId) : undefined;
           const item = member && putAsideItem(group, items, member.userId, row.key);
           if (!member || !item) continue;
           const unsubscribe = reminderUnsubscribePath(member.userId, group.groupId);
@@ -194,7 +218,7 @@ export const sweepReminders = async (
           const requeued = await requeueSkipped(item.kind === "todo" ? "todoDue" : "appointmentReminder", {
             id: row.id,
             because: calendarSettingService.DETAILS_WITHDRAWN,
-            // Always generic: the consent read above may predate the withdrawal.
+            // Always generic: its details were withdrawn.
             data: reminderEmailData(send, "generic", unsubscribe, emailWords(member.language)),
             language: member.language,
             tx,
@@ -211,19 +235,6 @@ export const sweepReminders = async (
           }
         }
 
-        const sends = planReminders({
-          items,
-          settings: group.members.map((m) => ({
-            userId: m.userId,
-            remindersOn: true,
-            leads: m.leads,
-            timeZone: group.recipient.timeZone,
-          })),
-          overrides: group.overrides,
-          assignees: Object.fromEntries(group.todos.map((t) => [t.id, t.assigneeId])),
-          now,
-          lastRun,
-        });
         summary.planned += sends.length;
         const pushers = sends.length
           ? await pushSubscriptionService.withReminderDevices([...members.keys()], tx)
@@ -236,8 +247,8 @@ export const sweepReminders = async (
           const unsubscribe = reminderUnsubscribePath(send.userId, send.groupId);
           if (!unsubscribe) return newError({ code: "calendarReminderService:noKey" });
           const level = shareLevel({
-            memberConsent: member.detailsConsent,
-            groupAllowsDetails: group.groupAllowsDetails,
+            memberConsent: held.members.get(send.userId)?.detailsConsent ?? false,
+            groupAllowsDetails: held.groupAllowsDetails,
           });
           const queued = await notify(send.item.kind === "todo" ? "todoDue" : "appointmentReminder", {
             to: member.email,
@@ -282,7 +293,7 @@ export const sweepReminders = async (
 
       const recorded = await calendarReminderService.setLastRun(tx, now);
       return isError(recorded) ? recorded : summary;
-    },
+    }),
   );
   if (!isError(result) && deliver) deliverSoon(result.ids, { sender });
   return result;
