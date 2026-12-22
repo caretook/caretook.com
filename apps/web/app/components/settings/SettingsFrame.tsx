@@ -14,13 +14,6 @@ export type SettingsOutsideLink = Omit<SettingsItem, "path"> & {
 
 const ROW = `${PRESS_BG} md:active:bg-base-300 flex items-center gap-3 px-4 py-3 md:rounded-field md:px-3 md:py-2`;
 
-/**
- * In the side nav a label always takes the room of its bold self (an unseen
- * copy in the same cell), so a row picked never wraps and moves those below it.
- */
-const LABEL =
-  "grid md:after:invisible md:after:font-semibold md:after:content-[attr(data-label)] md:after:[grid-area:1/1]";
-
 /** A row's icon, label and phone-only description, then its `end` mark. */
 function RowContent({ item, end }: { item: Omit<SettingsItem, "path">; end: ReactNode }) {
   const Icon = item.icon;
@@ -28,8 +21,15 @@ function RowContent({ item, end }: { item: Omit<SettingsItem, "path">; end: Reac
     <>
       <Icon aria-hidden="true" className="text-base-content/70 size-5 shrink-0 md:size-4" />
       <span className="min-w-0 flex-1">
-        <span data-label={item.label} className={LABEL}>
+        {/* In the side nav a label takes the room of its bold self (an unseen
+            copy in the same cell), so picking a row never wraps it and moves those below. */}
+        <span className="grid">
           <span className="[grid-area:1/1]">{item.label}</span>
+          <span
+            aria-hidden="true"
+            data-label={item.label}
+            className="invisible hidden font-semibold [grid-area:1/1] before:content-[attr(data-label)] md:block"
+          />
         </span>
         <span className="text-base-content/70 block text-sm font-normal md:hidden">{item.description}</span>
       </span>
