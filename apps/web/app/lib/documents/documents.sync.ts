@@ -20,6 +20,7 @@ import {
   fileOwnerOf,
   fileVisibleTo,
   isRestorable,
+  SHEET_FILE_KINDS,
   STORED_DOCUMENT_KINDS,
 } from "@caretook/data/domain";
 import { useMemo } from "react";
@@ -189,11 +190,14 @@ export const toRemovedDocuments = (
     return [{ ...document, removedAt, removedBy: row.updated_by ?? "" }];
   });
 
-/** The live, stored files on the group's live symptoms, newest first (`ownerFilesQuery`'s rows, for them all). */
-export const symptomFilesQuery = (groupId: string): LocalQuery => ({
+/** `SHEET_FILE_KINDS` as SQL literals. */
+const SHEET_FILE_KINDS_SQL = SHEET_FILE_KINDS.map((kind) => `'${kind}'`).join(", ");
+
+/** The live, stored files on the group's live symptoms, vitals and doses, newest first (`ownerFilesQuery`'s rows, for them all). */
+export const sheetFilesQuery = (groupId: string): LocalQuery => ({
   sql: `SELECT d.* FROM recipient_document d
         JOIN timeline_entry e ON e.id = d.entry_id AND e.group_id = d.group_id
-        WHERE d.group_id = ? AND e.kind = 'symptom' AND e.deleted_at IS NULL
+        WHERE d.group_id = ? AND e.kind IN (${SHEET_FILE_KINDS_SQL}) AND e.deleted_at IS NULL
           AND d.deleted_at IS NULL AND d.state = 'ready'
         ORDER BY d.created_at DESC, d.id DESC`,
   params: [groupId],

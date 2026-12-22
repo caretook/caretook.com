@@ -455,11 +455,38 @@ describe("files on an entry", () => {
           details: { readings: [{ type: "heartRate", value: 72 }] },
         }),
       )!.id;
+    const nutrition = async () =>
+      ok(
+        await timelineEntryService.create(w.u.caretaker.ctx, {
+          ...logged(),
+          kind: "nutrition",
+          title: "Oatmeal",
+          details: { item: "food", portion: "half" },
+        }),
+      )!.id;
+    const dose = async () => {
+      const medication = ok(
+        await medicationService.create(w.u.caretaker.ctx, {
+          groupId: w.groupId,
+          name: "Zinc",
+          schedule: { type: "asNeeded" },
+        }),
+      )!;
+      return ok(
+        await timelineEntryService.create(w.u.caretaker.ctx, {
+          ...logged(),
+          kind: "dose",
+          details: { medicationId: medication.id, status: "given" },
+        }),
+      )!.id;
+    };
     return {
       ...w,
       note,
       symptom,
       vital,
+      nutrition,
+      dose,
       owner: api("owner"),
       caretaker: api("caretaker"),
       viewer: api("viewer"),
@@ -597,10 +624,17 @@ describe("files on an entry", () => {
     );
   });
 
-  it("refuses a vital, and hides a deleted symptom's files from links", async () => {
+  it("takes files on a vital and a dose, and refuses food and drink", async () => {
     const w = await entryWorld();
-    const vital = await w.vital("caretaker");
-    expect(await codesOf(beginOn(w.caretaker, w.groupId, vital))).toBe("NOT_FOUND:documentService:notFound");
+    for (const entryId of [await w.vital("caretaker"), await w.dose()])
+      expect(await addOn(w.caretaker, w.groupId, entryId)).toMatchObject({ entryId, state: "ready" });
+    expect(await codesOf(beginOn(w.caretaker, w.groupId, await w.nutrition()))).toBe(
+      "NOT_FOUND:documentService:notFound",
+    );
+  });
+
+  it("hides a deleted symptom's files from links", async () => {
+    const w = await entryWorld();
 
     const entryId = await w.symptom("caretaker");
     const file = await addOn(w.caretaker, w.groupId, entryId);

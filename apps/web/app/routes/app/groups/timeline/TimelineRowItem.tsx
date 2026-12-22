@@ -5,6 +5,7 @@ import type { TimelineEntry } from "~/lib/core/rpc";
 import type { NoteBlock } from "~/lib/live-notes/noteRichText";
 import type { LinkedProviderName } from "~/lib/providers/entryProviders";
 
+import { hasFilesSheet } from "@caretook/data/domain";
 import { memo, useSyncExternalStore } from "react";
 import { TimelineEntryRow } from "~/components/entry";
 import { canReschedule } from "~/lib/appointments/eventReschedule";
@@ -139,10 +140,10 @@ function RowItem({
       onRemind={remindable ? () => actions.remind(entry) : undefined}
       search={marks}
       files={
-        fileCount ? { count: fileCount, to: appUrls.symptomFiles(groupId, entry.id, { search }) } : undefined
+        fileCount ? { count: fileCount, to: appUrls.timelineFiles(groupId, entry.id, { search }) } : undefined
       }
       fileNotice={
-        entry.kind === "symptom" ? (
+        hasFilesSheet(entry.kind) ? (
           <>
             {mayChange && <FailedFiles entryId={entry.id} />}
             <RefusedFiles entryId={entry.id} mayRetry={mayChange} />

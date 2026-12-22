@@ -70,9 +70,9 @@ export type EntryViewProps = {
   elsewhere?: boolean;
   /** How many open todos it links: the "1 todo" mark (not in easy mode). */
   openTodos?: number;
-  /** A symptom's files: the "2 files" mark and the list it opens (easy mode too). */
+  /** A symptom's, vital's or dose's files: the "2 files" mark and the list it opens (easy mode too). */
   files?: { count: number; to: string };
-  /** A symptom's files that couldn't be attached, under the files mark (the timeline's rows only). */
+  /** Those of its files that couldn't be attached, under the files mark (the timeline's rows only). */
   fileNotice?: ReactNode;
   /**
    * Its tags, from the list's one query: two chips, then "+N", for

@@ -9,10 +9,10 @@ import { useText } from "~/lib/i18n/useText";
 import { FileNotice, usePressedFocus } from "./FileNotice";
 
 /**
- * On a symptom's row, for whoever holds them on this device: a notice per
- * file of the symptom's the server refused, read live from the outbox, and
+ * On a symptom's, vital's or dose's row, for whoever holds them on this device: a notice per
+ * file of the entry's the server refused, read live from the outbox, and
  * per one being tried again (with the refusal it had, busy). It names the
- * file and why, offers Retry when the person may change the symptom
+ * file and why, offers Retry when the person may change the entry
  * (`mayRetry`), and Remove (no confirm, Undo in its toast) always.
  */
 export function RefusedFiles({ entryId, mayRetry }: { entryId: string; mayRetry: boolean }) {

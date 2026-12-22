@@ -25,7 +25,7 @@ export type { UpcomingCardExtras, UpcomingPlace } from "./UpcomingEntryCard";
 export { UpcomingEntryCard } from "./UpcomingEntryCard";
 export { useOpenTodoCounts } from "./useOpenTodoCounts";
 export { OpenTodosMark } from "./OpenTodosMark";
-export { useSymptomFileCounts } from "./FilesMark";
+export { FilesMark, useEntryFileCounts } from "./FilesMark";
 export { useCopyLink } from "./CopyLinkButton";
 export { EntryOpenTarget } from "./EntryOpenTarget";
 export { entryChoiceLabel, EventLinkPicker } from "./EventLinkPicker";

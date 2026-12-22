@@ -93,18 +93,31 @@ export const isRestorable = (deletedAt: string, now: number = Date.now()) =>
 
 /**
  * The timeline entries files go on. Apart from the kinds with live text
- * (`NOTE_DOCUMENT_KINDS`): a symptom takes files but has no live document.
+ * (`NOTE_DOCUMENT_KINDS`): a symptom, vital or dose takes files but has no live document.
  */
 export const ENTRY_FILE_KINDS = [
   "note",
   "event",
   "labResults",
   "symptom",
+  "vital",
+  "dose",
 ] as const satisfies readonly TimelineEntryKind[];
 
 /** Whether an entry of `kind` may have files. */
 export const canHaveFiles = (kind: string): kind is (typeof ENTRY_FILE_KINDS)[number] =>
   ENTRY_FILE_KINDS.some((k) => k === kind);
+
+/** The kinds with files but no page of their own: their files open over the timeline, and their rows say how many. */
+export const SHEET_FILE_KINDS = [
+  "symptom",
+  "vital",
+  "dose",
+] as const satisfies readonly (typeof ENTRY_FILE_KINDS)[number][];
+
+/** Whether an entry of `kind` has its files in sheets over the timeline. */
+export const hasFilesSheet = (kind: string | null | undefined): kind is (typeof SHEET_FILE_KINDS)[number] =>
+  SHEET_FILE_KINDS.some((k) => k === kind);
 
 /** Every kind a stored document has: the profile's kinds, an entry's file and a file on a record's notes. */
 export const STORED_DOCUMENT_KINDS = [...DOCUMENT_KINDS, ENTRY_FILE_KIND, NOTE_FILE_KIND] as const;

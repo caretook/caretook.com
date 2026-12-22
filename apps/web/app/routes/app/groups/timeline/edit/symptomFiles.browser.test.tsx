@@ -25,7 +25,7 @@ import * as editRoute from "./route";
 // nothing), a tap opens the note's file sheet over the timeline, which closes
 // back to the edit sheet with the band as it was left, open (opened by its
 // link, to the timeline with its filters), with Remove and Undo; with the name changed and not saved, a tap asks "Discard changes?". A
-// vital's sheet has no band, and a note's file isn't opened here. Fictional drawn images only, on the stand-in server.
+// vital's and a dose's sheets have the band too, food and drink's hasn't, and a note's file isn't opened here. Fictional drawn images only, on the stand-in server.
 
 const T = "/app/groups/:groupId/timeline";
 const ROUTES: DeviceRoute[] = [
@@ -41,6 +41,9 @@ const ROUTES: DeviceRoute[] = [
 
 const SYMPTOM = fx.symptom({ id: "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2fb031", name: "Rash on the arm" });
 const VITAL = fx.vital({ id: "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2fb032" });
+const ZINC = fx.medication({ name: "Zinc", strength: "50 mg" });
+const DOSE = fx.dose({ medicationId: ZINC.id });
+const OATMEAL = fx.nutrition();
 const FILE = {
   id: "6c1d5f20-9b32-4d8f-8e22-1b2c3d4e5f61",
   kind: "entry",
@@ -86,7 +89,7 @@ const open = async (
     url,
     role: "owner",
     connected: true,
-    fixtures: [SAM, SYMPTOM, VITAL, NOTE, documentRows(store, "owner")],
+    fixtures: [SAM, SYMPTOM, VITAL, ZINC, DOSE, OATMEAL, NOTE, documentRows(store, "owner")],
     api: calls.record(documentHandlers(store, "owner", () => push())),
   });
   push = () => device.sync(documentRows(store, "owner"));
@@ -171,8 +174,29 @@ describe("a symptom's edit sheet", () => {
     await expect.poll(device.location).toBe(TIMELINE_URL);
   });
 
-  test("a vital's sheet has no Files band", async () => {
-    await open(VITAL);
+  test.each([
+    ["a vital", VITAL],
+    ["a dose", DOSE],
+  ])("%s's sheet takes a photo, which opens over the timeline and closes back", async (_, entry) => {
+    const device = await open(entry);
+    const field = await found(() => band()?.querySelector<HTMLInputElement>("input[type=file]"));
+    const chosen = new DataTransfer();
+    chosen.items.add(new File([await drawnJpeg(640, 400)], "screen.jpg", { type: "image/jpeg" }));
+    field.files = chosen.files;
+    field.dispatchEvent(new Event("change", { bubbles: true }));
+    await userEvent.click(await found(toggle));
+    const link = await found(() => band()?.querySelector<HTMLElement>("[data-document] a"));
+    const [file] = device.store.documents.filter((d) => d.entryId === entry.id);
+    expect(file).toMatchObject({ kind: "entry", name: "screen.jpg", state: "ready" });
+    await userEvent.click(link);
+    await opened();
+    expect(device.location()).toBe(`${TIMELINE_URL}/${entry.id}/files/${file?.id}`);
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(device.location).toBe(editUrl(entry.id));
+  });
+
+  test("food and drink's sheet has no Files band", async () => {
+    await open(OATMEAL);
     await found(() => panel()?.querySelector("[data-entry-edit-tags]"));
     expect(band()).toBeNull();
   });

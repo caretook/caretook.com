@@ -6,6 +6,7 @@ import { useFetcher } from "react-router";
 import { Plus } from "lucide-react";
 import { common, timelineForms } from "@caretook/data/i18n";
 import { MEDICATION_LIMITS } from "@caretook/data/schema";
+import { FilesMark } from "~/components/entry";
 import { MedicationNameLine, type NamedMedication } from "~/components/medications";
 import { Button, ChoiceGroup, Field, FormFooter, Message, unfinishedDay } from "~/components/ui";
 import { DateTimeField } from "~/components/ui/date";
@@ -35,10 +36,13 @@ export type PassLogDose = {
 export function PassLogForm({
   doses,
   choices,
+  filesOf,
   onDone,
   onCancel,
 }: {
   doses: PassLogDose[];
+  /** A dose's files: how many (0 for none), and the list they open in. */
+  filesOf: (doseId: string) => { count: number; to: string };
   /** The group's current medications, as the Dose sheet offers them. */
   choices: DoseChoice[];
   onDone: () => void;
@@ -72,7 +76,7 @@ export function PassLogForm({
       >
         <input type="hidden" name="intent" value="save" />
         {doses.map((dose) => (
-          <DoseFields key={dose.id} dose={dose} issueFor={issueFor} />
+          <DoseFields key={dose.id} dose={dose} files={filesOf(dose.id)} issueFor={issueFor} />
         ))}
         {result && !result.ok && (
           <Message tone="error">{issues.length ? t("pass.checkDoses") : result.error}</Message>
@@ -128,14 +132,16 @@ export function PassLogForm({
 }
 
 /**
- * One dose's fields under its medication's name. The note folds to "Add note"
+ * One dose's fields under its medication's name and the way to its files (leaving typed changes asks first). The note folds to "Add note"
  * until it has text or a refusal, or is asked for; folded, it isn't posted.
  */
 function DoseFields({
   dose,
+  files,
   issueFor,
 }: {
   dose: PassLogDose;
+  files: { count: number; to: string };
   issueFor: (path: string) => string | undefined;
 }) {
   const t = useText(timelineForms);
@@ -161,6 +167,7 @@ function DoseFields({
       data-sheet-arrives=""
     >
       <MedicationNameLine as="h3" id={headingId} medication={dose.medication} />
+      <FilesMark {...files} describedBy={headingId} />
       <input type="hidden" name={DOSE_IDS_FIELD} value={dose.id} data-sheet-aside="" />
       <ChoiceGroup
         name={doseField("status", dose.id)}

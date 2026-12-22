@@ -12,7 +12,7 @@ import {
   documentsQuery,
   ownerFilesQuery,
   removedDocumentsQuery,
-  symptomFilesQuery,
+  sheetFilesQuery,
   toDocument,
   toDocuments,
   toRemovedDocuments,
@@ -139,7 +139,7 @@ describe("documents on the device", () => {
     expect(device(rows, removedDocumentsQuery("g1", null))).toEqual([]);
   });
 
-  it("finds the ready files on the group's live symptoms, and no other entry's", () => {
+  it("finds the ready files on the group's live symptoms, vitals and doses, and no other entry's", () => {
     const file = (id: string, entry: string, overrides: Partial<DocumentRow> = {}) =>
       row({ id, kind: "entry", entry_id: entry, ...overrides });
     const files = [
@@ -147,6 +147,8 @@ describe("documents on the device", () => {
       file("b", "bruise"),
       file("gone", "rash", { deleted_at: "2026-11-23T08:00:00.000000Z" }),
       file("pending", "rash", { state: "pending" }),
+      file("p", "pulse"),
+      file("z", "zinc"),
       file("c", "note"),
       file("d", "deleted"),
       file("e", "elsewhere", { group_id: "g2" }),
@@ -158,16 +160,20 @@ describe("documents on the device", () => {
       deleted_at: null,
       ...overrides,
     });
-    const found = device(files, symptomFilesQuery("g1"), [
+    const found = device(files, sheetFilesQuery("g1"), [
       entry("rash"),
       entry("bruise"),
+      entry("pulse", { kind: "vital" }),
+      entry("zinc", { kind: "dose" }),
       entry("note", { kind: "note" }),
       entry("deleted", { deleted_at: "2026-11-23T08:00:00.000000Z" }),
       entry("elsewhere", { group_id: "g2" }),
     ]);
-    expect(found.map((r) => [r.id, r.entry_id])).toEqual([
-      ["b", "bruise"],
+    expect(found.map((r) => [r.id, r.entry_id]).sort()).toEqual([
       ["a", "rash"],
+      ["b", "bruise"],
+      ["p", "pulse"],
+      ["z", "zinc"],
     ]);
   });
 

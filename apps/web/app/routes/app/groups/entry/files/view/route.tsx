@@ -5,7 +5,7 @@ import type { ProfileSaved } from "~/lib/profiles/profileSave";
 import type { DeviceRow, timelineEntries } from "~/lib/sync/schema";
 import type { EntryPageRow } from "~/lib/timeline/entryPage.sync";
 
-import { audienceChoices, canChangeEntry, canChangeEntryText } from "@caretook/data/domain";
+import { audienceChoices, canChangeEntry, canChangeEntryText, hasFilesSheet } from "@caretook/data/domain";
 import { profilePages } from "@caretook/data/i18n";
 import { isWriterRole } from "@caretook/data/permissions";
 import { useMemo } from "react";
@@ -42,13 +42,13 @@ import { failedProfileSave } from "~/lib/profiles/profileSave";
 
 // Shared by web + native. `…/entries/:entryId/files/:documentId`: one file of a
 // note or event in a sheet (the profile's document view), for everyone who
-// sees the entry; a symptom's is `timeline/:entryId/files/:documentId`, and a
+// sees the entry; a symptom's, vital's or dose's is `timeline/:entryId/files/:documentId`, and a
 // provider's, medication's, care period's and todo's is `files/:documentId`
 // under its page. Whoever may change the files there (an entry's, not once it is
 // rescheduled; a record's, writers) renames and removes it (both gated here too), and marks a photo disturbing or clears the mark,
 // online, with Undo.
 // A missing or removed file, another owner's, or a deleted owner lands on the
-// owner's page; over the timeline, on the timeline, as anything but a symptom does.
+// owner's page; over the timeline, on the timeline, as an entry with a page does.
 
 /** What the address's file is on: each page's route names its own id. */
 type OwnerParams = Partial<Record<"entryId" | "providerId" | "medicationId" | "periodId" | "todoId", string>>;
@@ -80,7 +80,7 @@ const mayRemoveFile = (
   return canChangeEntryText({ mayChange: canChangeEntry({ role, userId, entry }), deleted: false, entry });
 };
 
-/** Whether the sheet is over the group's timeline (a symptom's file), not the owner's page. */
+/** Whether the sheet is over the group's timeline (a symptom's, vital's or dose's file), not the owner's page. */
 const overTimeline = (groupId: string, { pathname }: { pathname: string }) =>
   pathname.startsWith(`${appUrls.timeline(groupId)}/`);
 
@@ -101,7 +101,7 @@ export async function clientLoader({ request, params, context }: Route.ClientLoa
   const document = toDocuments(rows).find((d) => d.id === params.documentId);
   const url = new URL(request.url);
   const misplaced =
-    overTimeline(group.id, url) && (ownerRows[0] as EntryPageRow | undefined)?.kind !== "symptom";
+    overTimeline(group.id, url) && !hasFilesSheet((ownerRows[0] as EntryPageRow | undefined)?.kind);
   if (!ownerRows.length || !document || misplaced) throw redirect(homeOf(group.id, owner, url));
   return { ownerRows, rows, userId: user.id };
 }

@@ -4,7 +4,7 @@ import { entrySections } from "@caretook/data/i18n";
 import { Paperclip } from "lucide-react";
 import { useMemo } from "react";
 import { Link } from "react-router";
-import { symptomFilesQuery, toDocuments } from "~/lib/documents/documents.sync";
+import { sheetFilesQuery, toDocuments } from "~/lib/documents/documents.sync";
 import { useText } from "~/lib/i18n/useText";
 import { useLiveQuery } from "~/lib/sync";
 import { SHEET_LINK_STATE } from "~/lib/timeline/timelineSheet";
@@ -12,11 +12,11 @@ import { SHEET_LINK_STATE } from "~/lib/timeline/timelineSheet";
 const NO_ROWS: DocumentRow[] = [];
 
 /**
- * How many files each symptom has, by entry id, live: one query for the whole
+ * How many files each symptom, vital and dose has, by entry id, live: one query for the whole
  * group, never one per row, counted through `toDocuments` as the list shows them.
  */
-export function useSymptomFileCounts(groupId: string) {
-  const q = symptomFilesQuery(groupId);
+export function useEntryFileCounts(groupId: string) {
+  const q = sheetFilesQuery(groupId);
   const rows = useLiveQuery<DocumentRow>(q.sql, q.params, NO_ROWS);
   return useMemo(() => {
     const counts = new Map<string, number>();
@@ -27,11 +27,13 @@ export function useSymptomFileCounts(groupId: string) {
 }
 
 /**
- * A symptom's files on the timeline: "2 files", in `OpenTodosMark`'s look. A
+ * A symptom's, vital's or dose's files on the timeline: "2 files", in `OpenTodosMark`'s look. A
  * link to their list sheet (`to`), above the row's stretched open target, so
- * people who can't open the symptom get to its files too.
+ * people who can't open the entry get to its files too. With none (a round's
+ * sheet offers the way to add one) it says "Files". `describedBy` is the id of
+ * what they are the files of, where the link's place doesn't say.
  */
-export function FilesMark({ count, to }: { count: number; to: string }) {
+export function FilesMark({ count, to, describedBy }: { count: number; to: string; describedBy?: string }) {
   const t = useText(entrySections);
   return (
     <Link
@@ -39,10 +41,11 @@ export function FilesMark({ count, to }: { count: number; to: string }) {
       state={SHEET_LINK_STATE}
       preventScrollReset
       className="text-muted relative z-10 flex w-fit items-center gap-1 py-1.5 text-xs hover:underline"
+      aria-describedby={describedBy}
       data-files-mark={count}
     >
       <Paperclip className="size-3.5 shrink-0" aria-hidden="true" />
-      {t("files.stack", { count })}
+      {count ? t("files.stack", { count }) : t("files.title")}
     </Link>
   );
 }
