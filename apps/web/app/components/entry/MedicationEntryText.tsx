@@ -7,6 +7,7 @@ import { useGroup } from "~/lib/app-shell/group";
 import { keepUnits } from "~/lib/core/keepUnits";
 import { useMedicationLinkState } from "~/lib/medications/medicationOrigin";
 import { entryMedication, medicationLabel } from "~/lib/medications/medicationEntries";
+import { useFirstSyncDone } from "~/lib/sync";
 import type { ParsedSearch } from "@caretook/data/domain";
 import { highlightRanges } from "@caretook/data/domain";
 
@@ -16,7 +17,7 @@ import { highlightRanges } from "@caretook/data/domain";
  * 2 tablets"). The name is text where the row opens on tap (`rowOpens`), so a
  * row has one target, and for the easy roles. A deleted medication is greyed
  * "Removed medication", never a link; its change is one greyed line, "Removed
- * medication changed" (`removed`).
+ * medication changed" (`removed`). A name still on its way holds its place.
  */
 export function MedicationHeading({
   entry,
@@ -43,6 +44,7 @@ export function MedicationHeading({
   const { id: groupId, easyRole } = useGroup();
   // Its page's Back comes back here.
   const linkState = useMedicationLinkState();
+  const firstSyncDone = useFirstSyncDone();
   if (removed)
     return (
       <p className={`text-faint font-semibold break-words ${className}`} data-medication-entry data-removed>
@@ -56,13 +58,21 @@ export function MedicationHeading({
       </p>
     );
   const medication = entryMedication(entry);
+  // Not read yet, or before the first sync is done: it may still arrive.
+  const awaited = medication === undefined || (medication === null && !firstSyncDone);
   const label = medicationLabel(medication);
   const shown = (
     <Highlight text={keepUnits(label)} ranges={search ? highlightRanges(label, search) : undefined} />
   );
   return (
     <p className={`font-semibold break-words ${className}`} data-medication-entry>
-      {medication && !medication.deletedAt && !easyRole && !rowOpens ? (
+      {awaited ? (
+        <span
+          aria-hidden="true"
+          className="skeleton inline-block h-[1em] w-24 align-text-bottom"
+          data-name-awaited
+        />
+      ) : medication && !medication.deletedAt && !easyRole && !rowOpens ? (
         <Link
           to={appUrls.medication(groupId, medication.id)}
           state={linkState}

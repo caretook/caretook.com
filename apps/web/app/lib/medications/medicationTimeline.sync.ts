@@ -49,7 +49,14 @@ export const toEntryMedication = (row: EntryMedicationRow): EntryMedication => (
   deletedAt: row.deleted_at ? fromLocalTimestamp(row.deleted_at) : null,
 });
 
+/** What a query shows until it first answers: told from an empty answer by its identity. */
 const NO_ROWS: EntryMedicationRow[] = [];
+
+/** A lookup by id for `withMedication`: null for one not on the device, undefined until the query has answered. */
+const lookupOf = (rows: EntryMedicationRow[]) => {
+  const byId = new Map(rows.map((row) => [row.id, toEntryMedication(row)]));
+  return (medicationId: string) => byId.get(medicationId) ?? (rows === NO_ROWS ? undefined : null);
+};
 
 /**
  * The timeline's medications, live, by id (`timelineMedicationsQuery`), and
@@ -66,10 +73,7 @@ export function useTimelineMedications(
 ) {
   const query = timelineMedicationsQuery(groupId, filters, limit, cutoff, before);
   const rows = useLiveQuery<EntryMedicationRow>(query.sql, query.params, initial);
-  const medicationOf = useMemo(() => {
-    const byId = new Map(rows.map((row) => [row.id, toEntryMedication(row)]));
-    return (medicationId: string) => byId.get(medicationId);
-  }, [rows]);
+  const medicationOf = useMemo(() => lookupOf(rows), [rows]);
   return { medicationOf, rows };
 }
 
@@ -87,10 +91,7 @@ export const groupEntryMedicationsQuery = (groupId: string): LocalQuery => ({
 export function useGroupEntryMedications(groupId: string) {
   const query = groupEntryMedicationsQuery(groupId);
   const rows = useLiveQuery<EntryMedicationRow>(query.sql, query.params, NO_ROWS);
-  return useMemo(() => {
-    const byId = new Map(rows.map((row) => [row.id, toEntryMedication(row)]));
-    return (medicationId: string) => byId.get(medicationId);
-  }, [rows]);
+  return useMemo(() => lookupOf(rows), [rows]);
 }
 
 export type DoseChoiceRow = DeviceRow<typeof medications, "id" | "name" | "strength" | "dose" | "type"> & {
