@@ -32,11 +32,11 @@ Rules, tests: [components](components.md).
 - `Sheet`: full screen below `sm`, else centred (`placement="center"`: a card under the top inset, over a keyboard); title (or `titleButton`), Close in a 44px band; `SHEET_BLEED` (44px; `inset` `narrow`: 16px under `sm`; `title`: 14px); focus in at mount, back to the opener (after a toast too). Dismissals play the exit (`useSheetExit`), the topmost holding a path change for it (not search, hash, a submission, reduced motion, `isSamePage`, its own close); a save plays it on its caller's move. `guardChanges`: a changed form asks "Discard changes?", not on save.
 - 🟡 **Never a modal over a sheet**, but a confirm or the tag picker. Help (`useHelp`, `HelpButton`, `HelpPanel`): unfolds in a `Sheet` (`inPlace`: Jot's), else a dialog.
 - **Accents** (`ui/accents.ts`): `ACCENTS`, `accentClass(accent | "neutral", "solid" | "soft" | "text")` over the `--color-hue-*` tokens; nothing else names one, none is a status colour. `IconChip`: `aria-hidden` unless labelled.
-- `UserAvatar`: `look` over `image`.
+- `UserAvatar`: `look` first.
 - `Field` gives its control `id`, `aria-invalid`, `aria-describedby`; a `warning` line (not invalid) if no error. `kind` (`input`, `select`, `textarea`): `<kind> w-full`, `<kind>-error` on error (`fieldControlClass`). Resting edge: `--color-field-border` (3:1; notes' box too).
 - **Required fields pass `required`** (`Field`, `ChoiceGroup`, `CheckField`, `DateTimeField`, `DayField`, `TimeSelect`): an `aria-hidden` `*` after the label (`text-error-ink`), `aria-required`, no native `required` (`CheckField` `nativeRequired`: consent boxes). No "(optional)".
 - `CheckField`, `ToggleField` (input props, `label`, `help?`, `error?`, `size="sm"`): a native checkbox (toggle: `role="switch"`), label beside, help and error describing it. `ChoiceGroup` `help?` under its label; `labelAside` (`Field` too): a control beside it.
-- `IconSelect` (`options` `{ value, label, icon }`): when tiles make a phone's form scroll.
+- `IconSelect` (`options` `{ value, label, icon }`): when tiles make a form scroll.
 - `Card` (`id?`, `title?`, `headingId?`, `actions?`): titled, a `section`.
 - `List` (`{ label? }`): a `ul` box with dividers (`LIST_BOX`: for own rows). `ListRow` (`{ to?, trailing? }`, `data-*` on the `li`): with `to` one stretched link, `trailing` controls above it; for `href` or `state`, hand-write it.
 - `DetailHeader`: `icon`, `tone` (`primary`, `neutral`, `muted`) or `media`; `title` the `h1` (`titleProps`; wraps beside the actions); `badges` (`STATUS_TONE`), `details` (`detailsProps`), `editors`, `actions`: each a `data-region`, empty: nothing.
@@ -45,7 +45,7 @@ Rules, tests: [components](components.md).
 - `TabNav` (`{ label, tabs: [{ label, to, match?, current?, icon?, count?, replace? }] }`): a `nav` of links; a tab claims its path and below (`match` replaces, `current` overrides), the first `aria-current="page"`; `count` a badge; 44px; a sliding underline (`label` unique per screen).
 - `FormTabs` (`{ label, tabs: [{ id, label, panel, hasContent?, error?, icon?, count? }], defaultTab? }`): hidden panels stay mounted, Save outside; a tab shows filled or errored (`error`, an invalid field on it); `revealField(form, field?)` shows a field's tab (a fold opens on `REVEAL`) and focuses it (or the first `aria-invalid`).
 - `Message` (`tone`): `error` `role="alert"`, else `status`; stays mounted empty.
-- `Notice` (`{ tone, icon?, action? }`): a soft alert (ours, not daisyUI's), its icon and role (`role` overrides; `"none"` in a live region); `action`: `to` or `onAction`. `ref`: `useLostFocus(gone)`.
+- `Notice` (`{ tone, icon?, action? }`): a soft alert (not daisyUI's), its icon and role (`role` overrides; `"none"` in a live region); `action`: `to` or `onAction`. `ref`: `useLostFocus(gone)`.
 - `EmptyState`: an outlined action (`name`: in full; `state`); `icon`, `accent`.
 - `toast({ message, action?, secondAction?, undo?, timeout?, nudge? })` → id, `dismissToast(id)`: newest 3 (1 small `nudge`, alone); actions run once; 10 s, Undo 20 s (`null` stays), hover holds. Phones: room at the end (`--toast-height`).
 - `Loading` (`label`, `lines?`: a `Skeleton`).
@@ -55,7 +55,7 @@ Rules, tests: [components](components.md).
 
 ## Page, headings and tokens (`/app` only)
 
-- `Page`: a page's one `main` (not print, error, first sync). `width`: default (640px of content), `frame` (`lg`: 1024px: **the tabs, Profile, Search, Care periods, Lab results**), `wide` (`max-w-4xl`). No page caps its own column; **free text on a framed page takes `TEXT_CAP`** (75ch).
+- `Page`: a page's one `main` (not print, error, first sync). `width`: default (640px of content), `frame` (`lg`: 1024px: **the tabs, Profile, Search, Care periods, Lab results**), `wide` (`max-w-4xl`). No page caps its column; **free text on a framed page takes `TEXT_CAP`** (75ch).
 - Section pages: `PageHeader`.
 - **Heading scale** (`ui/styles.ts`): `TITLE_PAGE`, `TITLE_DAY` (days, Todos' sections), `TITLE_SECTION` (sections, cards), `TITLE_SUB`.
 - **Tokens:** `text-muted`, `text-faint`; text on solid `primary` is white in dark. `LINK` (`link text-primary-ink`); text and icons take `text-<tone>-ink`, never `text-<tone>`. `ui/styles.ts`: `ICON_SM`/`ICON`/`ICON_LG`, `COUNT_BADGE`, `CHOICE_BUTTON`, `CHOICE_TILE`.
