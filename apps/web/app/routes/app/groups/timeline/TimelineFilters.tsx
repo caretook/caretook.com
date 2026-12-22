@@ -44,7 +44,7 @@ type NamedTag = { id: string; name: string; color?: string | null };
  * is saved to the recent searches the search page lists.
  *
  * Easy mode keeps the search behind a Search button (Filter, Date, Search,
- * each with its word, in a row that wraps), so it isn't taken for quick
+ * each outlined with its word, in a row that wraps), so it isn't taken for quick
  * entry: the button slides the field open under the row (`Collapse`) and
  * Escape closes it; while it's closed, a "Matching “…”" chip stands for the
  * search, its x clearing it.
@@ -150,7 +150,7 @@ export function FilterChips({
           <div className="flex flex-wrap items-center gap-1.5">
             <Button
               ref={filterButton}
-              variant="ghost"
+              variant="outlined"
               icon={ListFilter}
               className="min-h-11 text-base"
               aria-haspopup="dialog"
@@ -162,7 +162,7 @@ export function FilterChips({
             <TimelineDayPicker label={t("day.goTo")} easy />
             <Button
               ref={searchButton}
-              variant="ghost"
+              variant="outlined"
               icon={Search}
               className="min-h-11 text-base"
               expanded={field.open}

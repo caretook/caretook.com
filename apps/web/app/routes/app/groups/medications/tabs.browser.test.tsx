@@ -20,7 +20,7 @@ import {
 
 // The Medications page's three tabs (B-226, B-424): one header (the title,
 // Print, and for writers the `+` menu: Medication, Pass) over Schedule
-// (Today), the list (the allergies, search, Filter and the list) and Passes
+// (Today), the list (search, Filter and the list) and Passes
 // (the group's rounds), each tab its own URL, the add sheet opening over
 // Schedule or the list and closing back to it, the list's search kept.
 // On the fixed clock (10:00), so a medication a few minutes back is due. What
@@ -51,7 +51,6 @@ const currentTab = () =>
 /** What the page shows, by part. */
 const parts = () => ({
   today: !!document.querySelector<HTMLElement>("main [data-today]"),
-  allergies: !!document.querySelector<HTMLElement>("main [data-allergies]"),
   search: !!document.querySelector<HTMLElement>('main input[type="search"]'),
   filter: !!document.querySelector<HTMLElement>("main [data-filter-button]"),
   list: !!document.querySelector<HTMLElement>('main ul[aria-label="Current medications"]'),
@@ -108,7 +107,6 @@ describe("the tabs", () => {
     expect(currentTab()).toEqual(["Schedule"]);
     expect(parts()).toEqual({
       today: true,
-      allergies: false,
       search: false,
       filter: false,
       list: false,
@@ -123,7 +121,6 @@ describe("the tabs", () => {
     await expect.poll(() => listNames("Current medications")).toContain("Donepezil 5 mg");
     expect(parts()).toEqual({
       today: false,
-      allergies: true,
       search: true,
       filter: true,
       list: true,
@@ -145,6 +142,13 @@ describe("the tabs", () => {
     await expect.poll(currentTab).toEqual(["Schedule"]);
     await expect.poll(() => parts().today).toBe(true);
     expect(parts().passes).toBe(false);
+  });
+
+  test("the bare address opens Schedule, its tab current", async () => {
+    const device = await open(SCHEDULE.replace(/\/schedule$/, ""));
+    await expect.poll(device.location).toBe(SCHEDULE);
+    await expect.poll(currentTab).toEqual(["Schedule"]);
+    await expect.poll(() => parts().today).toBe(true);
   });
 
   test("a viewer reads the three tabs with neither the + nor the dose buttons, Print only", async () => {

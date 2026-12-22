@@ -130,7 +130,7 @@ export const contentEs = {
           ],
           image: {
             name: "med-details",
-            alt: "La página de un medicamento: metformina, con receta, mañana y noche para la diabetes tipo 2, con su alergia a la penicilina, quién lo recetó y la farmacia, cada uno con un botón para llamar, y 2 resurtidos restantes.",
+            alt: "La página de un medicamento: metformina, con receta, mañana y noche para la diabetes tipo 2, con quién lo recetó y la farmacia, cada uno con un botón para llamar, y 2 resurtidos restantes.",
           },
         },
         {

@@ -1,6 +1,6 @@
-import { planner } from "@caretook/data/i18n";
+import { entryPage, planner } from "@caretook/data/i18n";
 import { TAG_PARAM } from "@caretook/data/schema";
-import { Page, PageHeader } from "~/components/ui";
+import { BackLink, Page, PageHeader } from "~/components/ui";
 import type { Route } from "./+types/route";
 import type { ShouldRevalidateFunctionArgs } from "react-router";
 
@@ -8,6 +8,7 @@ import { useState } from "react";
 import { useLocation } from "react-router";
 import { useMemberLookOf } from "~/lib/care-groups/useMemberLooks";
 import { ShowOnlyContext } from "~/components/entry";
+import { appUrls } from "~/lib/app-shell/appUrls";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { pageTitle } from "~/lib/app-shell/pageTitle";
 import { formatOrList } from "~/lib/core/format";
@@ -39,7 +40,8 @@ import { useUpcomingData } from "./useUpcomingData";
 // `?subtasks=own` lists each dated todo on its own row. A row's kind icon and
 // avatar keep the other filters (`upcomingShowOnly`).
 // For the easy roles it's the list alone, read-only: no Add, tabs, filters
-// or row menus (they tick only their own todos).
+// or row menus (they tick only their own todos), under a link back to the
+// timeline, as they have no tab bar.
 
 export const meta = () => [{ title: pageTitle(textOf(planner)("title")) }];
 
@@ -68,6 +70,7 @@ export default function Planner({ loaderData, params }: Route.ComponentProps) {
   const { groupId } = params;
   const { easyRole } = useGroup();
   const t = useText(planner);
+  const page = useText(entryPage);
   const words = useWords();
   // The box filters as you type; the URL follows (see `SearchFilterBar`). The easy roles have no box.
   const urlQuery = plannerQueryOf(useLocation().search);
@@ -93,7 +96,10 @@ export default function Planner({ loaderData, params }: Route.ComponentProps) {
   return (
     <Page width="frame" data-planner>
       {easyRole ? (
-        <PageHeader title={t("title")} />
+        <>
+          <BackLink to={appUrls.timeline(groupId)} label={page("back.timeline")} className="min-h-11" />
+          <PageHeader title={t("title")} />
+        </>
       ) : (
         <PlannerHeader
           view="upcoming"

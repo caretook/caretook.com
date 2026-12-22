@@ -5,12 +5,13 @@
 // quoted phrases in order, exclusions never marked, plus a light English
 // stemmer standing in for the tokenizers' (so "walked" marks "walking").
 
+import type { HighlightRange } from "@caretook/ui/types";
 import type { ParsedSearch, SearchTerm } from "./search";
 
 import { foldSearchText, prefixForms } from "./search";
 
-/** A matched stretch of text: `text.slice(start, end)`. Always whole words. */
-export type HighlightRange = { start: number; end: number };
+/** A matched stretch of text (the UI kit's, which splits text by them: `highlightParts`). Here always whole words. */
+export type { HighlightRange };
 
 export type Snippet = {
   /** About `length` characters on word boundaries, whitespace collapsed, "…" where it was cut. */
@@ -98,19 +99,6 @@ export const highlightRanges = (text: string | null | undefined, parsed: ParsedS
     else merged.push({ ...r });
   }
   return merged;
-};
-
-/** Split `text` into plain and matched parts, for rendering. */
-export const highlightParts = (text: string, ranges: readonly HighlightRange[]) => {
-  const parts: { text: string; match: boolean }[] = [];
-  let at = 0;
-  for (const r of ranges) {
-    if (r.start > at) parts.push({ text: text.slice(at, r.start), match: false });
-    parts.push({ text: text.slice(r.start, r.end), match: true });
-    at = r.end;
-  }
-  if (at < text.length) parts.push({ text: text.slice(at), match: false });
-  return parts;
 };
 
 const SPACE = /\s/;

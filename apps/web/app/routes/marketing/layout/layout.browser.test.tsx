@@ -316,7 +316,7 @@ describe("the header's current page and the footer's groups", () => {
   test.each([
     ["/", layoutContent, ""],
     ["/es", layoutContentEs, "/es"],
-  ])("%s's footer ends Help, Contact, Support us, Sign in, and fits at 320", async (path, content, base) => {
+  ])("%s's footer ends FAQ, Support, Help, Contact, Sign in; fits at 320", async (path, content, base) => {
     const { footer: words, pages } = content;
     const { screen } = await openMarketing(path, {
       width: 320,
@@ -324,10 +324,11 @@ describe("the header's current page and the footer's groups", () => {
     });
     const nav = screen.getByRole("navigation", { name: words.siteNavLabel });
     await expect.element(nav).toBeVisible();
-    expect(listLinks(nav.element()).slice(-4)).toEqual([
+    expect(listLinks(nav.element()).slice(-5)).toEqual([
+      [pages.faq, `${base}/faq`],
+      [pages.support, `${base}/support`],
       [words.help, HELP_SITE],
       [pages.contact, `${base}/contact`],
-      [pages.support, `${base}/support`],
       [words.signIn, MARKETING_LINKS.signIn],
     ]);
     expect(scrollsSideways()).toBe(false);

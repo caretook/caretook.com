@@ -517,7 +517,7 @@ const insert = (table, row) => {
   );
   return `DELETE FROM ${table} WHERE id = '${row.id}'`;
 };
-// The seeded person has no allergy on record; the pictures that show the list get one.
+// The seeded person has no allergy on record; the profile's picture gets one.
 const allergy = () =>
   insert("recipient_allergy", {
     id: STAGED.allergy,
@@ -637,11 +637,9 @@ const STAGES = {
         refills_left: "2",
       }),
       ...untag("provider_id IS NOT NULL"),
-      allergy(),
     ],
     ready: async (page) => {
       await page.locator("main h1", { hasText: /^Metformin 500\smg$/ }).waitFor({ timeout: 45_000 });
-      await page.locator("main", { hasText: "Penicillin" }).waitFor({ timeout: 30_000 });
     },
   },
   // The timeline filtered to medication changes: the last few days hold a start

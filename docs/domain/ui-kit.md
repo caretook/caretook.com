@@ -4,9 +4,11 @@ Rules, tests: [components](components.md).
 
 ## What's in it
 
-- **`@caretook/ui`** (`packages/ui`): primitives, `theme.css`, `./test`, `./gallery`; no app import (`boundary.test.ts`), nothing one app's. **Screens import `~/components/ui`**: the kit and the app's parts (avatars, filters, `TimeSelect`, …).
+- **`@caretook/ui`** (`packages/ui`): primitives, `./test`, `./gallery`; no app import (`boundary.test.ts`). **Screens import `~/components/ui`**: the kit and the app's parts (avatars, filters, `TimeSelect`, …).
 - **Words:** `KitWords`, error text, date `locale` from `KitProvider` (English: `kitWords.ts`); `AppKit` (root, `test/device.tsx`) passes `useSettings`, a hook each part calls where it renders (a page's language); no React Aria.
-- **Theme:** an app's CSS: `tailwindcss`, `@caretook/ui/theme.css`, `@source` the kit's `src`.
+- **Theme:** an app's CSS: `tailwindcss`, `@caretook/ui/theme.css`, then its own colour, unlayered on `:root, [data-theme]`, each a `light-dark()`: `--color-primary`, `--color-primary-content`, `--primary-ink` (not `--color-primary-ink`). Dark surfaces mix from it.
+- **Logo:** `LogoTile` holds an app's drawing (64-unit grid), `Logo` its `mark`, `name`, `tagline?`; ours: `brand/`. The favicon is each app's file.
+- **`./types`** (`kitTypes.ts`, pure): avatar and tag ids, `highlightParts`. `@caretook/data` reads it: a new id needs a migration.
 - **Versions:** `packages/ui/package.json`'s `version`, raised for another app; on a released `main` commit `pnpm ui:tag --push` tags `ui-v<version>`. Another app: `"@caretook/ui": "github:caretook/caretook.com#ui-v<version>&path:packages/ui"`, the same peer pins, `ssr.noExternal: ["@caretook/ui"]`.
 - **Primitives** import no feature folder; **only the kit and `ui/` import React Aria** (lint).
 - `ui/tooltip`, `ui/date`, `ui/combobox`, `ui/typed`: own entries. `DateTimeField`: a zone if not the device's; `InlineCalendars`: one open. **A form's day is `ui/date`'s `DayField`** (`min`; Clear unless `required`). With either, submit asks `ui`'s `unfinishedDay(form)` first (a blank keeps the old). In a `ConfirmDialog`: `InlineCalendars`.
@@ -24,26 +26,26 @@ Rules, tests: [components](components.md).
 - `Button`: `variant` (default `secondary`, the page's own fill: **on the page or a band, `outlined`**; `link`: `LINK` with the hit area), `size`, `shape`, `block` (`buttonClass.ts`, also under `TOOL_CIRCLE`, chips, the date field, `Menu`'s trigger); `icon` (square unless shaped); `pressed` (`outlined`: its off look), `expanded`, `controls`; `busy`+`busyLabel`; `type=button`; `aria-disabled` keeps focus, its handler ignores it; `to` a router link, `href` an `<a>`. Quiet fills: `OUTLINED`, `GHOST_FILL`, `GHOST_BG` (non-`btn`s). `hitArea`: 44px.
 - **Taps show at once:** `PRESS_BG`, `PRESS_OVER` (stretched links); reduced motion too. Code ahead: `PrefetchLink`, `PrefetchPage`, never React Router's.
 - `Menu`'s trigger: a `buttonClass` look (`className` outer only); `scrollable`: 320px; `MenuStub` till a press mounts it; one column, ≤ 100vw−1.5rem. Nav link: `navLinkClass`. Solid `danger`: a confirm, a delete-only form, overdue Given all.
-- `FormFooter` (forms only): Cancel (`{ label, to }` or `{ label, onCancel }`) then submit (`submitLabel`, `busy`, `busyLabel`, `submitDisabled`, `danger`, `size`); right or `align="start"`; `status` slot.
-- `ConfirmDialog`/`useShowModal`: `confirmVariant` `danger` (default) or `primary`; waits out an open menu; `busy`: nothing closes it; ignores a late close. `TypedConfirmDialog` (`ui/typed`, not the shell) adds `typed` (`{ label, matches, inputMode?, name? }`): confirm waits for `matches`; `onConfirm(text)`.
-- `ChoiceDialog` (≤ 3 `choices`, `onChoose(id)`): `ConfirmDialog`'s rules.
-- `PageHeader` `icon`, `accent`: soft title chip. `add`: a `label` and `to`, `onPress` or `items` (`menuLabel`); a primary `sm` icon `+` after `actions`.
+- `FormFooter` (forms only): Cancel (`{ label, to }` or `{ label, onCancel }`) then submit; right or `align="start"`; `status` slot.
+- `ConfirmDialog`/`useShowModal`: `confirmVariant` `danger` (default) or `primary`; waits out an open menu; `busy`: nothing closes it; ignores a late close. `TypedConfirmDialog` (`ui/typed`, not the shell) adds `typed`: confirm waits for `matches`; `onConfirm(text)`.
+- `ChoiceDialog` (≤ 3 `choices`): `ConfirmDialog`'s rules.
+- `PageHeader` `icon`, `accent`: soft title chip. `add`: a `label` and `to`, `onPress` or `items`; a primary icon `+` last.
 - `Chevron` (`open`; `closed`: `right`|`down`). `Collapse` (`open`, `id`, `axis` `block`|`inline`): closed: inert, hidden, mounted; the toggle keeps `aria-expanded`/`aria-controls`. `ScrollFade`: capped flex.
 - `Sheet`: full screen below `sm`, else centred (`placement="center"`: a card under the top inset, over a keyboard); title (or `titleButton`), Close in a 44px band; `SHEET_BLEED` (44px; `inset` `narrow`: 16px under `sm`; `title`: 14px); focus in at mount, back to the opener (after a toast too). Dismissals play the exit (`useSheetExit`), the topmost holding a path change for it (not search, hash, a submission, reduced motion, `isSamePage`, its own close); a save plays it on its caller's move. `guardChanges`: a changed form asks "Discard changes?", not on save.
 - 🟡 **Never a modal over a sheet**, but a confirm or the tag picker. Help (`useHelp`, `HelpButton`, `HelpPanel`): unfolds in a `Sheet` (`inPlace`: Jot's), else a dialog.
-- **Accents** (`ui/accents.ts`): `ACCENTS`, `accentClass(accent | "neutral", "solid" | "soft" | "text")` over the `--color-hue-*` tokens; nothing else names one, none is a status colour. `IconChip`: `aria-hidden` unless labelled.
+- **Accents** (`accentClass`, over the `--color-hue-*` tokens, fixed for every app): nothing else names one, none is a status colour. `IconChip`: `aria-hidden` unless labelled.
 - `UserAvatar`: `look` first.
 - `Field` gives its control `id`, `aria-invalid`, `aria-describedby`; a `warning` line (not invalid) if no error. `kind` (`input`, `select`, `textarea`): `<kind> w-full`, `<kind>-error` on error (`fieldControlClass`). Resting edge: `--color-field-border` (3:1; notes' box too).
 - **Required fields pass `required`** (`Field`, `ChoiceGroup`, `CheckField`, `DateTimeField`, `DayField`, `TimeSelect`): an `aria-hidden` `*` after the label (`text-error-ink`), `aria-required`, no native `required` (`CheckField` `nativeRequired`: consent boxes). No "(optional)".
-- `CheckField`, `ToggleField` (input props, `label`, `help?`, `error?`, `size="sm"`): a native checkbox (toggle: `role="switch"`), label beside, help and error describing it. `ChoiceGroup` `help?` under its label; `labelAside` (`Field` too): a control beside it.
+- `CheckField`, `ToggleField` (input props, `label`, `help?`, `error?`, `size="sm"`): a native checkbox (toggle: `role="switch"`). `ChoiceGroup` `help?` under its label; `labelAside` (`Field` too): a control beside it.
 - `IconSelect` (`options` `{ value, label, icon }`): when tiles make a form scroll.
 - `Card` (`id?`, `title?`, `headingId?`, `actions?`): titled, a `section`.
-- `List` (`{ label? }`): a `ul` box with dividers (`LIST_BOX`: for own rows). `ListRow` (`{ to?, trailing? }`, `data-*` on the `li`): with `to` one stretched link, `trailing` controls above it; for `href` or `state`, hand-write it.
+- `List`: a `ul` box with dividers (`LIST_BOX`: for own rows). `ListRow` (`to?`, `trailing?`): with `to` one stretched link, `trailing` controls above it; for `href` or `state`, hand-write it.
 - `DetailHeader`: `icon`, `tone` (`primary`, `neutral`, `muted`) or `media`; `title` the `h1` (`titleProps`; wraps beside the actions); `badges` (`STATUS_TONE`), `details` (`detailsProps`), `editors`, `actions`: each a `data-region`, empty: nothing.
 - `ChipGroup`: links a `nav` (`aria-current`), buttons a `ul` (`aria-pressed`; `wrap`).
 - `ComboBox`: `options`, controlled `inputValue`, `onSelect`, `onCreate?` (last), `sections`; caller filters; `opensOn` `focus` (default) or `typing`; `reopenOn`, `focusOnMount`, `control` (in a `Field`), `multiline`.
-- `TabNav` (`{ label, tabs: [{ label, to, match?, current?, icon?, count?, replace? }] }`): a `nav` of links; a tab claims its path and below (`match` replaces, `current` overrides), the first `aria-current="page"`; `count` a badge; 44px; a sliding underline (`label` unique per screen).
-- `FormTabs` (`{ label, tabs: [{ id, label, panel, hasContent?, error?, icon?, count? }], defaultTab? }`): hidden panels stay mounted, Save outside; a tab shows filled or errored (`error`, an invalid field on it); `revealField(form, field?)` shows a field's tab (a fold opens on `REVEAL`) and focuses it (or the first `aria-invalid`).
+- `TabNav` (`label`, `tabs`): a `nav` of links; a tab claims its path and below (`match` replaces, `current` overrides), the first `aria-current="page"`; `count` a badge; 44px; a sliding underline (`label` unique per screen).
+- `FormTabs` (`label`, `tabs`, `defaultTab?`): hidden panels stay mounted, Save outside; a tab shows filled or errored (`error`, an invalid field on it); `revealField(form, field?)` shows a field's tab (a fold opens on `REVEAL`) and focuses it (or the first `aria-invalid`).
 - `Message` (`tone`): `error` `role="alert"`, else `status`; stays mounted empty.
 - `Notice` (`{ tone, icon?, action? }`): a soft alert (not daisyUI's), its icon and role (`role` overrides; `"none"` in a live region); `action`: `to` or `onAction`. `ref`: `useLostFocus(gone)`.
 - `EmptyState`: an outlined action (`name`: in full; `state`); `icon`, `accent`.
@@ -55,7 +57,7 @@ Rules, tests: [components](components.md).
 
 ## Page, headings and tokens (`/app` only)
 
-- `Page`: a page's one `main` (not print, error, first sync). `width`: default (640px of content), `frame` (`lg`: 1024px: **the tabs, Profile, Search, Care periods, Lab results**), `wide` (`max-w-4xl`). No page caps its column; **free text on a framed page takes `TEXT_CAP`** (75ch).
+- `Page`: a page's one `main` (not print, error, first sync). `width`: default (640px of content), `frame` (`lg`: 1024px: **the tabs, Profile, Search, Care periods, Lab results**), `wide` (settings). No page caps its column; **free text on a framed page takes `TEXT_CAP`** (75ch).
 - Section pages: `PageHeader`.
 - **Heading scale** (`ui/styles.ts`): `TITLE_PAGE`, `TITLE_DAY` (days, Todos' sections), `TITLE_SECTION` (sections, cards), `TITLE_SUB`.
 - **Tokens:** `text-muted`, `text-faint`; text on solid `primary` is white in dark. `LINK` (`link text-primary-ink`); text and icons take `text-<tone>-ink`, never `text-<tone>`. `ui/styles.ts`: `ICON_SM`/`ICON`/`ICON_LG`, `COUNT_BADGE`, `CHOICE_BUTTON`, `CHOICE_TILE`.

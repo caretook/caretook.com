@@ -4,10 +4,9 @@ import { foldSearchText } from "@caretook/data/domain";
 import { ENGLISH, findText, medications, type Words } from "@caretook/data/i18n";
 import { activeWords } from "../i18n/useWords";
 
-// The recipient's allergies, in words: one line per allergy, the region's
-// three states, and the medication form's warning. Pure: web:unit tests it;
-// the list, a medication's page, the allergies sheet, the printed sheets and
-// the name field use it.
+// The recipient's allergies, in words: one line per allergy, their three
+// states, and the medication form's warning. Pure: web:unit tests it; the
+// profile, the printed sheets and the name field use it.
 
 export type AllergyLike = {
   id: string;
@@ -43,7 +42,7 @@ export const allergyText = (allergy: Omit<AllergyLike, "id">, words: Words = act
     : matchText(allergy, words);
 };
 
-/** The region's three states: allergies on file, "No known allergies", or nothing recorded yet. */
+/** The three states: allergies on file, "No known allergies", or nothing recorded yet. */
 export type AllergyState<A extends AllergyLike = AllergyLike> =
   { kind: "recorded"; allergies: A[] } | { kind: "none" } | { kind: "notRecorded" };
 
@@ -58,7 +57,7 @@ export const allergyState = <A extends AllergyLike>(
       ? { kind: "none" }
       : { kind: "notRecorded" };
 
-/** The region's line: "Penicillin (hives, severe) · Sulfa", "No known allergies" or "Allergies not recorded". */
+/** Them in one line: "Penicillin (hives, severe) · Sulfa", "No known allergies" or "Allergies not recorded". */
 export const allergySummary = (state: AllergyState, words: Words = activeWords()) =>
   state.kind === "recorded"
     ? state.allergies.map((allergy) => allergyText(allergy, words)).join(" · ")

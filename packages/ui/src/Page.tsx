@@ -5,7 +5,8 @@ type PageProps = Omit<ComponentPropsWithoutRef<"main">, "children"> & {
    * The column's width, with `bands` too (the bands' columns). `frame` is a
    * main page's: the default column, and from `lg` the one wide column those
    * pages share, so nothing moves sideways between them. `wide` is for a page
-   * that needs more than one column's width.
+   * that needs more than one column's width (settings: a list beside the open
+   * page); from `lg` it is `frame`'s.
    */
   width?: "default" | "frame" | "wide";
   /**
@@ -20,7 +21,7 @@ type PageProps = Omit<ComponentPropsWithoutRef<"main">, "children"> & {
 const COLUMN = {
   default: "[--page-column:42rem]",
   frame: "[--page-column:42rem] lg:[--page-column:66rem]",
-  wide: "[--page-column:56rem]",
+  wide: "[--page-column:56rem] lg:[--page-column:66rem]",
 };
 
 /**

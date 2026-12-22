@@ -3,13 +3,15 @@ import type { ActionResult } from "~/lib/core/api";
 import type { Answered } from "~/lib/auth/refusedFor";
 
 import { members } from "@caretook/data/i18n";
+import { ORPCError } from "@orpc/client";
 import { load, toActionResult } from "~/lib/core/api";
 import { rpc } from "~/lib/core/rpc";
 import { refusedFor } from "~/lib/auth/refusedFor";
+import { errorText } from "~/lib/i18n/errorText";
 import { textOf } from "~/lib/i18n/text";
 import { isNetworkError } from "~/lib/sync/networkError";
 
-// How the group's settings subpages (`details`, `members`) talk to the
+// How the group's settings subpages (Details' tabs, `members`) talk to the
 // server. Names, members and roles come from the device's local copy; the
 // date of birth doesn't sync, so it comes from the API, and every change
 // goes through the API too: online only.
@@ -55,3 +57,23 @@ export function shouldRevalidate({ actionResult, defaultShouldRevalidate }: Shou
   if (result && !result.ok) return false;
   return defaultShouldRevalidate;
 }
+
+/** What an unknown intent says, in the language in use now. */
+export const unknownAction = () => textOf(members)("unknownAction");
+
+/** An Undo's write through the API: a refusal or no connection fails the Undo. */
+export const undoWith = async (send: () => Promise<unknown>): Promise<{ ok: boolean }> => {
+  try {
+    await send();
+    return { ok: true };
+  } catch {
+    return { ok: false };
+  }
+};
+
+/** A refused delete's reason: the care group rules' messages are written for people. */
+export const groupRefusal = (e: unknown): string | null => {
+  if (!(e instanceof ORPCError)) return null;
+  const code = (e.data as { code?: unknown } | undefined)?.code;
+  return typeof code === "string" && code.startsWith("careGroupService:") ? errorText(e) : null;
+};

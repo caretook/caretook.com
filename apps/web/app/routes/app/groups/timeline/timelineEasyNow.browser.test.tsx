@@ -20,8 +20,8 @@ import { clearUndo } from "~/lib/medications/passUndo";
 import { forgetRecentLines, recordLine } from "~/lib/assistant/recentLines";
 import * as timeline from "./route";
 import { chooseEasyMode } from "./timelineWorld";
-import { textContrast } from "@caretook/ui/test";
-import { found, waitUntil } from "../../../../../test/found";
+import { rgba, textContrast } from "@caretook/ui/test";
+import { found, TEST_NOW, waitUntil } from "../../../../../test/found";
 import { addDays, localDate, dayInZone, timeInZone } from "@caretook/data/domain";
 
 // Easy mode's Upcoming block, on the test device (offline):
@@ -41,6 +41,11 @@ const ROUTES: DeviceRoute[] = [
 ];
 const URL = `/app/groups/${TEST_GROUP.id}/timeline`;
 
+/** The recipient's clock `h` hours ago (no earlier than midnight): a pass then is overdue. */
+const hoursBack = (h: number) => {
+  const [hour = 0] = timeInZone(new Date(TEST_NOW), TEST_TIME_ZONE).split(":").map(Number);
+  return `${String(Math.max(0, hour - h)).padStart(2, "0")}:00`;
+};
 /** Ten minutes ago by the recipient's clock (just after midnight, midnight itself). */
 const dueTime = () => {
   const now = new Date();
@@ -69,6 +74,10 @@ const open = (role: GroupRole, fixtures: Fixture[] = [...MEDS, VISIT], theme?: "
 
 const now = () => document.querySelector<HTMLElement>("[data-easy-now]");
 const give = () => [...(now()?.querySelectorAll<HTMLButtonElement>("[data-easy-give]") ?? [])];
+/** The next appointment's lines: its name, then its time. */
+const nextLines = () =>
+  [...(now()?.querySelectorAll("button[data-easy-next] > span > span") ?? [])].map((el) => el.textContent);
+const TIME = /^\S.*\d:\d\d [AP]M$/;
 const doses = async (device: Awaited<ReturnType<typeof open>>) =>
   device.query<{ id: string }>("SELECT id FROM timeline_entry WHERE kind = 'dose' AND deleted_at IS NULL");
 
@@ -114,9 +123,7 @@ describe("the Upcoming block", () => {
       // The heading's icon reads at 3:1 on what it sits on.
       expect(textContrast(await found(() => now()?.querySelector("h2 svg")))).toBeGreaterThanOrEqual(3);
       expect(give()[0]?.textContent).toBe("Give evening meds (2)");
-      await expect
-        .poll(() => now()?.querySelector("[data-easy-next]")?.textContent)
-        .toMatch(/^Next: Visit with Dr\. Lark · /);
+      await expect.poll(nextLines).toEqual(["Visit with Dr. Lark", expect.stringMatching(TIME)]);
       expect(now()?.textContent).not.toContain("Call the pharmacy");
       // It comes before the quick-entry box.
       const box = document.querySelector("[data-quick-entry]")!;
@@ -160,6 +167,53 @@ describe("the Upcoming block", () => {
     await expect.poll(async () => (await doses(device)).length).toBe(3);
   });
 
+  test("a Give button whose name wraps keeps its tick on the first line; one that fits keeps the big button's height; the overdue one is the red one", async () => {
+    const LONG = medicationPass({
+      name: "Evening, after dinner and before the bedtime story",
+      time: hoursBack(3),
+    });
+    const pill = fx.medication({
+      name: "Atenolol",
+      schedule: { type: "scheduled", slots: [{ passId: LONG.id }] },
+    });
+    chooseEasyMode();
+    await renderWithDevice({
+      route: ROUTES,
+      url: URL,
+      role: null,
+      width: 390,
+      fixtures: [fx.member({ userId: TEST_USER.id, role: "easy_helper" }), ...MEDS, LONG, pill],
+    });
+    await waitUntil(() => give().length === 2, "both passes");
+    const long = await found(() => give().find((b) => b.dataset.easyGive?.includes(LONG.id)));
+    const short = await found(() => give().find((b) => b.dataset.easyGive?.includes(EVENING.id)));
+    // Drawn from the passes an earlier test left remembered, they start off and grey, then fade in.
+    await waitUntil(
+      () => [long, short].every((b) => !b.matches(":disabled") && !b.getAnimations().length),
+      "both on, their fade over",
+    );
+    const linesOf = (button: HTMLElement) => {
+      const range = document.createRange();
+      range.selectNodeContents(button.lastChild!);
+      return [...range.getClientRects()];
+    };
+    const [first, second] = linesOf(long);
+    const wraps = !!first && !!second && second.top >= first.bottom - 1;
+    expect(wraps).toBe(true);
+    for (const button of [long, short]) {
+      const tick = button.querySelector("svg")!.getBoundingClientRect();
+      const line = linesOf(button)[0]!;
+      expect(Math.abs(tick.top + tick.height / 2 - (line.top + line.height / 2))).toBeLessThanOrEqual(2);
+    }
+    const red = (el: Element) => {
+      const [r, g, b] = rgba(getComputedStyle(el).backgroundColor);
+      return r > 1.5 * Math.max(g, b);
+    };
+    expect([red(long), red(short)]).toEqual([true, false]);
+    expect(linesOf(short)).toHaveLength(1);
+    expect(short.getBoundingClientRect().height).toBe(48);
+  });
+
   test.each(["viewer", "easy_viewer"] as const)(
     "a %s: the due pass and the next appointment as text, no Given all",
     async (role) => {
@@ -168,9 +222,7 @@ describe("the Upcoming block", () => {
       await expect
         .poll(() => now()?.querySelector("[data-easy-due]")?.textContent)
         .toMatch(/^(Due now|Overdue): Evening · 2 medications$/);
-      await expect
-        .poll(() => now()?.querySelector("[data-easy-next]")?.textContent)
-        .toMatch(/^Next: Visit with Dr\. Lark/);
+      await expect.poll(nextLines).toEqual(["Visit with Dr. Lark", expect.stringMatching(TIME)]);
       // No Given all: the one button is the next appointment's, which opens the list (B-191).
       expect(
         [...(now()?.querySelectorAll("button") ?? [])].map((b) => b.getAttribute("aria-expanded")),
@@ -200,7 +252,7 @@ describe("the next appointment opens the next five upcoming items", () => {
   // Given out of order.
   const SEVEN = [HEARING, EYE, VISIT, FAX, DENTAL, THERAPY, CALL];
 
-  const toggle = () => page.getByRole("button", { name: /^Next: / });
+  const toggle = () => page.getByRole("button", { name: /^Call about the walker/ });
   const list = () => document.querySelector<HTMLElement>("[data-easy-upcoming]");
   const items = () => [...(list()?.querySelectorAll<HTMLLIElement>("[data-easy-upcoming-item]") ?? [])];
   const titleOf = (li: Element) =>
@@ -211,11 +263,16 @@ describe("the next appointment opens the next five upcoming items", () => {
       .find((li) => titleOf(li) === title)!
       .querySelector("a")!;
 
-  test("a tap opens the next five in Upcoming's order without navigating; See all; a second tap closes it", async () => {
+  test("a tap opens the next five in Upcoming's order without navigating; See all with the count; a second tap closes it", async () => {
     const device = await open("caretaker", SEVEN);
     await expect.element(toggle()).toBeVisible();
     // The next appointment: the soonest timed entry.
-    expect(toggle().element().textContent).toMatch(/^Next: Call about the walker · .* · \+5 more$/);
+    const [name, when, ...rest] = [...toggle().element().querySelectorAll("span > span")];
+    expect(name?.textContent).toBe("Call about the walker");
+    expect(when?.textContent).toMatch(TIME);
+    expect(rest).toEqual([]);
+    const top = when?.getBoundingClientRect().top;
+    expect(top).toBeGreaterThanOrEqual(name?.getBoundingClientRect().bottom ?? Infinity);
     await expect.element(toggle()).toHaveAttribute("aria-expanded", "false");
     expect(list()?.hasAttribute("data-open")).toBe(false);
     // Nothing mounts (and no query runs) before the first open.
@@ -249,7 +306,7 @@ describe("the next appointment opens the next five upcoming items", () => {
     // Open again: See all goes to the Planner.
     await userEvent.click(toggle());
     await expect.poll(() => list()?.inert).toBe(false);
-    await userEvent.click(page.getByRole("link", { name: "See all" }).last());
+    await userEvent.click(page.getByRole("link", { name: "See all 7 upcoming", exact: true }));
     await expect.element(page.getByRole("heading", { name: "Planner page" })).toBeVisible();
     expect(device.location()).toBe(appUrls.planner(TEST_GROUP.id));
   });
@@ -270,7 +327,7 @@ describe("the next appointment opens the next five upcoming items", () => {
     const VAN = todo({ title: "Book the van", dueOn: today, parentId: TRIP.id });
     const BAG = todo({ title: "Pack the bag", parentId: TRIP.id });
     await open("caretaker", [VISIT, TRIP, VAN, BAG]);
-    await userEvent.click(toggle());
+    await userEvent.click(page.getByRole("button", { name: /^Visit with Dr\. Lark/ }));
     const item = (day: string) => list()?.querySelector(`[data-easy-upcoming-item="tree:${TRIP.id}:${day}"]`);
     await waitUntil(() => !!item(today) && !!item(addDays(today, 3)), "the trip's two days");
     // Today: the step's branch, its parent a dimmed context row.
@@ -295,6 +352,8 @@ describe("the next appointment opens the next five upcoming items", () => {
     expect(whole.querySelector(`[data-todo="${TRIP.id}"]`)?.closest("li")?.textContent).toContain(
       "Pack the bag",
     );
+    // Three of them, all listed: no count.
+    await expect.element(page.getByRole("link", { name: "See all", exact: true })).toBeVisible();
     // The list only shows: no ticks.
     expect(list()?.querySelectorAll("input[type=checkbox]")).toHaveLength(0);
   });

@@ -46,7 +46,7 @@ describe("landingPaths", () => {
   });
 
   it("keeps any other target, and the group list, as it is", () => {
-    expect(landingPaths("/app/settings/units")).toEqual(["/app/settings/units"]);
+    expect(landingPaths("/app/settings/display")).toEqual(["/app/settings/display"]);
     expect(landingPaths("/app?groups=1")).toEqual(["/app"]);
   });
 });

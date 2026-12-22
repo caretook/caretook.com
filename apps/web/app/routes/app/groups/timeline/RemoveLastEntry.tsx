@@ -57,8 +57,8 @@ export function RemoveLastEntry({ groupId, userId, now }: { groupId: string; use
     <div className="space-y-1" data-remove-last="">
       {id && isEntryKind(kind) && (
         <Button
-          variant="ghost"
-          className="text-base"
+          variant="outlined"
+          className="min-h-11 text-base"
           aria-disabled={isPaused || undefined}
           onKeyDown={(e) => {
             if (e.repeat && e.key === "Enter") e.preventDefault();

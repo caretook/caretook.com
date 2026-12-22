@@ -1,6 +1,7 @@
 import { isNoindex } from "../../../lib/marketing/noindex";
 import { absoluteUrl } from "./meta";
-import { PRERENDER_PATHS, SITE_ADDRESSES } from "./pages";
+import { SITE_ADDRESSES } from "./pages";
+import { PRERENDER_PATHS } from "./prerender";
 
 /**
  * Paths crawlers stay out of: the app, staff pages, invites and access codes,

@@ -31,7 +31,8 @@ export const easyUpcomingQuery = (groupId: string, now: Date | number): LocalQue
  * Planner's day trees (`plannerDayTrees`): `todos` are the
  * trees' rows (`todoTreesQuery`), cut per day through `through` (the
  * horizon's last day, "YYYY-MM-DD"); a parent's tree on its day, a step's
- * branch under its ancestors on the step's.
+ * branch under its ancestors on the step's. `total` counts them before that
+ * cut (what "See all" opens), so it too leaves out what is past the horizon.
  */
 export const easyUpcomingItems = <E extends TimedEntry, K extends TreeTodo>(
   entries: readonly E[],
@@ -40,14 +41,13 @@ export const easyUpcomingItems = <E extends TimedEntry, K extends TreeTodo>(
   viewerZone: string,
   todoZone: string,
   through?: string,
-): (E | PlannerTree<K>)[] => {
+): { items: (E | PlannerTree<K>)[]; total: number } => {
   const sections = upcomingSections(
     entries.filter((e) => inUpcomingHorizon(e, now)),
     now,
     viewerZone,
   );
   const trees = plannerDayTrees(todoTrees(todos, { now, timeZone: todoZone }), now, todoZone, { through });
-  return withDueTodos(sections, trees, now, viewerZone, todoZone)
-    .flatMap((section) => section.items)
-    .slice(0, EASY_UPCOMING_CAP);
+  const all = withDueTodos(sections, trees, now, viewerZone, todoZone).flatMap((section) => section.items);
+  return { items: all.slice(0, EASY_UPCOMING_CAP), total: all.length };
 };
