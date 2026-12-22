@@ -80,7 +80,7 @@ export function SettingsFrame({
       <nav
         aria-label={title}
         data-settings-nav
-        className={`${atList ? "" : "hidden md:block"} md:w-64 md:shrink-0`}
+        className={`${atList ? "" : "hidden md:block"} md:w-56 md:shrink-0 lg:w-64`}
       >
         {atList ? (
           <h1 className={`mb-4 ${TITLE_PAGE}`}>{title}</h1>

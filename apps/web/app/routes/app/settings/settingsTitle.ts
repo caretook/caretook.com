@@ -4,7 +4,8 @@ import { settings } from "@caretook/data/i18n";
 import { pageTitle } from "~/lib/app-shell/pageTitle";
 import { textOf } from "~/lib/i18n/text";
 
-const ACCOUNT_TABS = ["account", "contact", "sign-in", "data"] as const;
+/** The Account row's tabs, in order: the row's own page, then those it covers. */
+export const ACCOUNT_TABS = ["account", "contact", "sign-in", "data"] as const;
 type AccountTab = (typeof ACCOUNT_TABS)[number];
 const isAccountTab = (page: AccountSettingsPage): page is AccountTab =>
   ACCOUNT_TABS.some((tab) => tab === page);

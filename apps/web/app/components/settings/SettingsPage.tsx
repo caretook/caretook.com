@@ -15,27 +15,24 @@ import { useText } from "~/lib/i18n/useText";
  * One subpage: its heading, then `offlineNotice` while the page loaded
  * without a connection (it loads again once the connection is back). `id`
  * names the page as a whole (`data-section`) when it is one part rather than
- * several cards; `headingId` lets a control on the page be named by the heading.
+ * several cards.
  * A `tabbed` page is one of `SettingsTabs`' tabs, which draw the heading: the
  * page is only named by its `title`.
  */
 export function SettingsPage({
   id,
   title,
-  headingId,
   offlineNotice,
   tabbed = false,
   children,
 }: {
   id?: string;
   title: string;
-  headingId?: string;
   tabbed?: boolean;
   offlineNotice?: string;
   children: ReactNode;
 }) {
-  const ownId = useId();
-  const heading = headingId ?? ownId;
+  const heading = useId();
   useRevalidateWhenOnline(!!offlineNotice);
   return (
     <section

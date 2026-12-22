@@ -3,7 +3,7 @@ import type { DeviceRoute } from "../../../test/device";
 import { useLayoutEffect } from "react";
 import { Link, useNavigate } from "react-router";
 import { frame as frameText } from "@caretook/data/i18n";
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { HELP_SITE } from "~/lib/app-shell/helpSite";
 import { textOf } from "~/lib/i18n/text";
@@ -198,8 +198,11 @@ test("the account's rows, in order; Flags isn't in production's", () => {
 });
 
 test("a group's rows, in order; the demo has no Assistants", () => {
+  onTestFinished(() => void vi.unstubAllEnvs());
   const ids = () => groupSettingsPages(TEST_GROUP.id).map((row) => row.id);
   expect(ids()).toEqual(["details", "members", "assistants", "calendar", "tags", "recent"]);
+  vi.stubEnv("APP_ENV", "demo");
+  expect(ids()).toEqual(["details", "members", "calendar", "tags", "recent"]);
 });
 
 describe("Help, the row that leaves the app", () => {

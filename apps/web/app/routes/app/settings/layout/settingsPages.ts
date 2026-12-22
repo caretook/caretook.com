@@ -7,6 +7,7 @@ import { CloudAlert, Flag, MonitorSmartphone, SlidersHorizontal, UserRound } fro
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { flagsTestable } from "~/lib/app-shell/flags";
 import { BUILD_APP_ENV } from "~/lib/marketing/noindex";
+import { ACCOUNT_TABS } from "../settingsTitle";
 
 /** The list's rows: `ACCOUNT_SETTINGS_PAGES` but Account's other tabs. */
 type AccountSettingsRow = keyof typeof settings.text.pages & AccountSettingsPage;
@@ -34,7 +35,7 @@ const page = (
 export const accountSettings = (
   appEnv: string | undefined,
 ): (SettingsItem & { id: AccountSettingsRow })[] => [
-  page("account", UserRound, ["contact", "sign-in", "data"]),
+  page("account", UserRound, ACCOUNT_TABS.slice(1)),
   page("display", SlidersHorizontal),
   page("devices", MonitorSmartphone),
   page("not-saved", CloudAlert),
