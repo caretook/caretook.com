@@ -2,9 +2,11 @@ import type { ApiOutputs } from "~/lib/core/rpc";
 
 import QRCode from "qrcode";
 import { buttonClass } from "~/components/ui/buttonClass";
-import { describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import { HOLD_MS } from "~/lib/core/useHold";
 import { renderWithDevice } from "../../../../test/device";
+import { holdTimers } from "../../../../test/holdTimers";
 import { getByCss } from "../../../../test/locators";
 import * as print from "../access-codes-print/route";
 import { openAdmin, postedForms } from "../adminWorld";
@@ -21,6 +23,10 @@ import * as accessCodes from "./route";
 // same `qrcode` options as here.
 
 type AccessCodeDto = ApiOutputs["admin"]["accessCode"]["list"][number];
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 let n = 0;
 const code = (v: Partial<AccessCodeDto> = {}): AccessCodeDto => ({
@@ -83,6 +89,7 @@ describe("/admin/access-codes", () => {
     let codes: AccessCodeDto[] = [];
     const made = code({ code: "CARE-WX8Y-Z9AB", label: "Library flyer", maxUses: 25 });
     const next = code({ code: "CARE-JK2L-MN3P", label: "Market stall", maxUses: 25 });
+    const hold = holdTimers(HOLD_MS);
     // The answer waits until both clicks are in.
     let answer = () => {};
     const clicked = new Promise<void>((resolve) => (answer = resolve));
@@ -111,6 +118,8 @@ describe("/admin/access-codes", () => {
     expect(posted.posts).toEqual([post]);
     expect(cells(made.code)[2]).toBe("0 of 25");
 
+    await expect.poll(hold.size).toBe(1);
+    hold.run();
     await userEvent.fill(page.getByLabelText("Label"), "Market stall");
     await userEvent.click(page.getByRole("button", { name: "Create code" }));
     await expect.element(page.getByRole("status")).toHaveTextContent("Created CARE-JK2L-MN3P.");
