@@ -15,7 +15,7 @@ import { dayInZone } from "@caretook/data/domain";
  * The calendar button that jumps the timeline to a day: a small popover with a
  * native date input (latest: the viewer's today) and Go. `floating` is the
  * look beside Back to today; otherwise it's the toolbar's circle (with `easy`,
- * a button with the icon and the word).
+ * an outlined button with the icon and the word).
  */
 export function TimelineDayPicker({
   label,
@@ -32,7 +32,7 @@ export function TimelineDayPicker({
     <Popover
       label={easy ? t("day.word") : label}
       dialogLabel={t("day.goTo")}
-      variant={floating ? "outlined" : "ghost"}
+      variant={floating || easy ? "outlined" : "ghost"}
       size={easy ? "md" : "sm"}
       shape={easy ? undefined : "square"}
       className={easy ? "min-h-11 text-base" : floating ? undefined : CIRCLE}

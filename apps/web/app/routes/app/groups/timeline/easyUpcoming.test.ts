@@ -22,7 +22,19 @@ const event = (id: string, startsIn: number, lasts = HOUR) => ({
 });
 
 const ids = (at: Date, entries: ReturnType<typeof event>[]) =>
-  easyUpcomingItems(entries, NO_TODOS, at, LA, LA).map((item) => ("id" in item ? item.id : item.key));
+  easyUpcomingItems(entries, NO_TODOS, at, LA, LA).items.map((item) => ("id" in item ? item.id : item.key));
+
+const todoNode = (id: string, dueOn: string | null, parentId: string | null = null): TreeTodo => ({
+  id,
+  assigneeId: null,
+  assigneeName: null,
+  dueOn,
+  dueTime: null,
+  doneAt: null,
+  createdAt: "2026-11-10T12:00:00.000Z",
+  parentId,
+  deletedAt: null,
+});
 
 describe("easyUpcomingQuery", () => {
   const key = (at: string) => JSON.stringify(easyUpcomingQuery(GROUP, new Date(at)));
@@ -57,30 +69,27 @@ describe("easyUpcomingItems", () => {
     const rows = Array.from({ length: EASY_UPCOMING_CAP + 2 }, (_, i) => event(`e${i}`, (i + 1) * HOUR));
     expect(ids(NOW, rows)).toHaveLength(EASY_UPCOMING_CAP);
   });
+
+  it("counts them all before the cut, todos too, but nothing past the horizon", () => {
+    const rows = Array.from({ length: EASY_UPCOMING_CAP }, (_, i) => event(`e${i}`, (i + 1) * HOUR));
+    const todos = [todoNode("soon", "2026-11-20"), todoNode("far", "2027-06-01")];
+    const past = event("out", 90 * DAY);
+    const { items, total } = easyUpcomingItems([...rows, past], todos, NOW, LA, LA, "2027-02-16");
+    expect(items).toHaveLength(EASY_UPCOMING_CAP);
+    expect(total).toBe(EASY_UPCOMING_CAP + 1);
+  });
 });
 
 describe("easyUpcomingItems' todos (todo-subtasks-3)", () => {
-  const node = (id: string, dueOn: string | null, parentId: string | null = null): TreeTodo => ({
-    id,
-    assigneeId: null,
-    assigneeName: null,
-    dueOn,
-    dueTime: null,
-    doneAt: null,
-    createdAt: "2026-11-10T12:00:00.000Z",
-    parentId,
-    deletedAt: null,
-  });
-
   it("lists a parent's tree on its day, and a step's branch on the step's, through the horizon", () => {
     const todos = [
-      node("trip", "2026-11-20"),
-      node("pack", null, "trip"),
-      node("tickets", "2026-11-19", "trip"),
-      node("later", "2026-12-30"),
+      todoNode("trip", "2026-11-20"),
+      todoNode("pack", null, "trip"),
+      todoNode("tickets", "2026-11-19", "trip"),
+      todoNode("later", "2026-12-30"),
     ];
     // No entries: every item is a day tree.
-    const items = easyUpcomingItems([], todos, NOW, LA, LA, "2026-11-25").filter((item) =>
+    const items = easyUpcomingItems([], todos, NOW, LA, LA, "2026-11-25").items.filter((item) =>
       isPlannerTree(item),
     );
     expect(items.map((item) => item.key)).toEqual(["tree:trip:2026-11-19", "tree:trip:2026-11-20"]);

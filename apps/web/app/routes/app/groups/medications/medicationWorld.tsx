@@ -15,6 +15,7 @@ import * as passesTab from "./passes/route";
 import * as weekSheet from "./print/week/route";
 import * as printSheet from "./print/route";
 import * as listTab from "./list/route";
+import * as medicationsIndex from "./index/route";
 import * as medications from "./route";
 import * as scheduleTab from "./schedule/route";
 import { zonedInstant } from "@caretook/data/domain";
@@ -240,6 +241,12 @@ export const MEDICATION_ROUTES: DeviceRoute[] = [
     path: "/app/groups/:groupId/medications",
     module: medications,
     children: [
+      // The index: a child at its parent's own path.
+      {
+        path: "/app/groups/:groupId/medications",
+        id: "medications-index",
+        module: medicationsIndex,
+      },
       {
         path: "/app/groups/:groupId/medications/schedule",
         module: scheduleTab,
