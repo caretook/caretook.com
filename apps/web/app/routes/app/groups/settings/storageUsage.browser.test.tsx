@@ -2,16 +2,16 @@ import type { DeviceRoute } from "../../../../../test/device";
 
 import { describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import * as account from "~/routes/app/settings/account/route";
+import * as data from "~/routes/app/settings/data/route";
 import * as settingsLayoutAccount from "~/routes/app/settings/layout/route";
-import * as details from "./details/route";
+import * as groupData from "./data/route";
 import * as settingsLayout from "./layout/route";
 import { apiCalls, refusal } from "../../../../../test/api";
 import { renderWithDevice } from "../../../../../test/device";
 import { TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
 
 // Storage used by documents: the group's bytes against 1 GB on the group's
-// details page, the person's against 2 GB on the account page, and neither
+// Data tab, the person's against 2 GB on the account's Data tab, and neither
 // while offline. What the numbers are is the server's: documents.usage for
 // the group, documents.myUsage (no group needed) for the person.
 
@@ -20,7 +20,7 @@ const GROUP_ROUTES: DeviceRoute[] = [
   {
     path: BASE,
     module: settingsLayout,
-    children: [{ path: `${BASE}/details`, module: details }],
+    children: [{ path: `${BASE}/data`, module: groupData }],
   },
   // Where deleting the group goes.
   { path: "/app", module: { default: () => null } },
@@ -29,7 +29,7 @@ const ACCOUNT_ROUTES: DeviceRoute[] = [
   {
     path: "/app/settings",
     module: settingsLayoutAccount,
-    children: [{ path: "/app/settings/account", module: account }],
+    children: [{ path: "/app/settings/data", module: data }],
   },
 ];
 const MB = 1024 ** 2;
@@ -50,7 +50,7 @@ const open = (target: "group" | "account", connected = true, usage: () => unknow
   });
   return renderWithDevice({
     route: target === "group" ? GROUP_ROUTES : ACCOUNT_ROUTES,
-    url: target === "group" ? `/app/groups/${TEST_GROUP.id}/settings/details` : "/app/settings/account",
+    url: target === "group" ? `/app/groups/${TEST_GROUP.id}/settings/data` : "/app/settings/data",
     api,
     connected,
     // The account card needs no group: the device has none.
@@ -94,7 +94,7 @@ describe("storage used", () => {
     const calls = apiCalls();
     const device = await renderWithDevice({
       route: GROUP_ROUTES,
-      url: `/app/groups/${TEST_GROUP.id}/settings/details`,
+      url: `/app/groups/${TEST_GROUP.id}/settings/data`,
       role: "owner",
       api: calls.record({
         "documents.usage": () => refusal("documentService:notFound"),
@@ -130,7 +130,7 @@ describe("storage used", () => {
     "offline, the %s page shows none and asks nothing",
     async (target) => {
       const calls = await open(target, false);
-      await expect.element(page.getByRole("heading", { level: 1 })).toBeVisible();
+      await expect.element(page.getByRole("region", { name: /^Download/ })).toBeVisible();
       expect(document.querySelector("[data-storage-used]")).toBeNull();
       expect(calls.of("documents.usage")).toEqual([]);
       expect(calls.of("documents.myUsage")).toEqual([]);

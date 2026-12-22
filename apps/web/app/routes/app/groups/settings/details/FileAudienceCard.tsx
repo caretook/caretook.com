@@ -12,7 +12,7 @@ import { useText } from "~/lib/i18n/useText";
 import { FOR_USER_FIELD } from "~/lib/auth/refusedFor";
 
 /**
- * Group settings Details' "Who sees new files" card: the audience a new
+ * Group settings Sharing's "Who sees new files" card: the audience a new
  * profile document and a new file on a note or event start at. Read live from
  * the device; saved online through the API (`careGroup.update`'s
  * `documentAudience` and `entryFileAudience`). The page shows it to owners and
@@ -82,6 +82,7 @@ function FileAudienceForm({
         name="documentAudience"
         label={t("details.files.documents")}
         choices={FILE_AUDIENCES}
+        layout="list"
         value={documents}
         onChange={setDocuments}
       />
@@ -89,6 +90,7 @@ function FileAudienceForm({
         name="entryFileAudience"
         label={t("details.files.entries")}
         choices={FILE_AUDIENCES}
+        layout="list"
         value={entries}
         onChange={setEntries}
       />

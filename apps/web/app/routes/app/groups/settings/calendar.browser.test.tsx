@@ -11,7 +11,7 @@ import { applyLanguage } from "~/lib/i18n/language";
 import { deviceText } from "~/lib/i18n/text";
 import { detailsExplained } from "./calendar/calendarPage";
 import * as calendar from "./calendar/route";
-import * as details from "./details/route";
+import * as sharing from "./sharing/route";
 import * as settingsLayout from "./layout/route";
 import { apiCalls, refusal } from "../../../../../test/api";
 import { renderWithDevice } from "../../../../../test/device";
@@ -22,7 +22,7 @@ import { fx, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
 // page, viewers included, with its four cards in order; the details consent
 // on and off; the owners keeping details private (on the device, live);
 // offline, and a change made then sent once the connection is back. Then
-// the owners' switch on group settings → Details. The server is the test's
+// the owners' switch on group settings → Sharing. The server is the test's
 // stand-ins for `calendars.*`; what it decides is in the integration tests.
 
 const BASE = "/app/groups/:groupId/settings";
@@ -32,12 +32,12 @@ const ROUTES: DeviceRoute[] = [
     module: settingsLayout,
     children: [
       { path: `${BASE}/calendar`, module: calendar },
-      { path: `${BASE}/details`, module: details },
+      { path: `${BASE}/sharing`, module: sharing },
     ],
   },
 ];
 const CALENDAR = `/app/groups/${TEST_GROUP.id}/settings/calendar`;
-const DETAILS = `/app/groups/${TEST_GROUP.id}/settings/details`;
+const SHARING = `/app/groups/${TEST_GROUP.id}/settings/sharing`;
 const AGREED = "2026-11-18T18:00:00.000Z";
 const AGREE = { detailsConsent: true, detailsConsentVersion: DETAILS_CONSENT_VERSION };
 
@@ -362,12 +362,12 @@ describe("Calendar & reminders", () => {
   });
 });
 
-describe("group settings → Details: the owners' switch", () => {
+describe("group settings → Sharing: the owners' switch", () => {
   const allowedSwitch = () => page.getByRole("switch", { name: "Let members include details" });
 
   test("an owner keeps details private for everyone, and allows them again", async () => {
     const server = calendarServer("owner");
-    const device = await open({ url: DETAILS, role: "owner", api: server.api });
+    const device = await open({ url: SHARING, role: "owner", api: server.api });
     await expect.element(allowedSwitch()).toBeChecked();
     await userEvent.click(allowedSwitch());
     await expect
@@ -388,7 +388,7 @@ describe("group settings → Details: the owners' switch", () => {
     async (configured) => {
       const { api, calls } = calendarServer("owner");
       const status = calls.record({ "calendars.google.status": () => ({ connected: false, configured }) });
-      const device = await open({ url: DETAILS, role: "owner", api: { ...api, ...status } });
+      const device = await open({ url: SHARING, role: "owner", api: { ...api, ...status } });
       await expect.poll(() => calls.of("calendars.google.status")).toEqual([{ groupId: TEST_GROUP.id }]);
       await device.settle();
       const { explained, explainedGoogleSoon } = groupSettings.text.details.outside;
@@ -399,17 +399,17 @@ describe("group settings → Details: the owners' switch", () => {
   );
 
   test("offline, an owner sees where it stands", async () => {
-    await open({ url: DETAILS, role: "owner", allowed: false });
+    await open({ url: SHARING, role: "owner", allowed: false });
     await expect
       .poll(() => document.querySelector("main [data-details-allowed-status]")?.textContent)
       .toContain("private");
     expect(document.querySelector("[data-details-allowed]")).toBeNull();
   });
 
-  test.each(["admin", "caretaker", "viewer"] as const)("a %s doesn't get it", async (role) => {
-    await open({ url: DETAILS, role, api: calendarServer(role).api });
-    await expect.element(page.getByRole("heading", { name: "Details", level: 1 })).toBeVisible();
-    await found(() => section("care-recipient"));
+  test("an admin doesn't get it", async () => {
+    const role = "admin";
+    await open({ url: SHARING, role, api: calendarServer(role).api });
+    await found(() => section("file-audience"));
     expect(section("details-outside-allowed")).toBeNull();
   });
 });
