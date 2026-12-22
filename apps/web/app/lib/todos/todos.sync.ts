@@ -4,7 +4,7 @@ import type { ActionResult, Refusal } from "../core/api";
 import type { NoteDocParts } from "../live-notes/noteStart.sync";
 import type { SyncDb } from "../sync/index";
 import type { Computed, Filled, Loose } from "../sync/deviceRow";
-import type { careGroupMembers, careRecipients, DeviceRow, providers, timelineEntries } from "../sync/schema";
+import type { careGroupMembers, careRecipients, DeviceRow, timelineEntries } from "../sync/schema";
 import type { EntryRow, LocalQuery } from "../timeline/timeline.sync";
 
 import {
@@ -44,7 +44,7 @@ import {
 } from "@caretook/data/domain";
 import { eq, getTableColumns, inArray, sql } from "drizzle-orm";
 import { invalid, refuse } from "../core/api";
-import { noteDocuments, noteUpdates, recordTags, timelineEntryTodos, todos } from "../sync/schema";
+import { noteDocuments, noteUpdates, providers, recordTags, timelineEntryTodos, todos } from "../sync/schema";
 import { recordTagRow } from "../tags/tags.sync";
 import {
   forbidden,
@@ -428,6 +428,8 @@ export type TodoInput = {
   assigneeName?: string | null;
   /** A saved person of the group, in place of a member or a name. */
   contactId?: string | null;
+  /** A new person it's assigned to (`addAndAssign`): their row, written first in the same local write. */
+  newPerson?: typeof providers.$inferInsert;
   dueOn?: string | null;
   dueTime?: string | null;
   providerId?: string | null;
@@ -486,14 +488,19 @@ export const plannedTodo = async (
     entryIds: _entryIds,
     addEntryIds: _addEntryIds,
     removeEntryIds: _removeEntryIds,
+    newPerson,
     ...fields
   } = input;
-  const parsed = todoCreateZSchema.safeParse({ groupId, ...fields });
+  const parsed = todoCreateZSchema.safeParse({
+    groupId,
+    ...fields,
+    ...(newPerson && { contactId: newPerson.id }),
+  });
   if (!parsed.success) return invalid(TODO_INVALID, parsed.error);
   const { groupId: _g, recipientId: _r, id: _id, ...content } = parsed.data;
   const assignee = await assigneeRefusal(db, groupId, content.assigneeId);
   if (assignee) return assignee;
-  const contact = await contactRefusal(db, groupId, content.contactId);
+  const contact = newPerson ? null : await contactRefusal(db, groupId, content.contactId);
   if (contact) return contact;
   const links = await linkRefusal(db, groupId, content);
   if (links) return links;
@@ -629,7 +636,8 @@ export const createTodo = async (db: SyncDb, groupId: string, input: TodoInput):
     ? await planRollup(db, { id: row.id, parentId: row.parentId, doneAt: null, deletedAt: null })
     : null;
   await db.drizzle.transaction(async (tx) => {
-    // The todo first, so the upload queue has it before its links.
+    // A new person before the todo that names them, and it before its links, as the upload queue sends them.
+    if (input.newPerson) await tx.insert(providers).values(input.newPerson);
     await tx.insert(todos).values(row);
     for (const entryId of linked) {
       await tx.insert(timelineEntryTodos).values(entryTodoRow(db, groupId, entryId, row.id));
@@ -678,8 +686,10 @@ export const updateTodo = async (
     entryIds: _entryIds,
     addEntryIds = [],
     removeEntryIds = [],
+    newPerson,
     ...patch
-  }: TodoUpdateInput & Pick<TodoInput, "entryId" | "entryIds" | "addEntryIds" | "removeEntryIds">,
+  }: TodoUpdateInput &
+    Pick<TodoInput, "entryId" | "entryIds" | "addEntryIds" | "removeEntryIds" | "newPerson">,
 ): Promise<TodoUpdateResult> => {
   const existing = await liveTodo(db, id);
   if (!existing) return todoMissing;
@@ -687,7 +697,7 @@ export const updateTodo = async (
   if (isTodoCompleter(group?.role)) return completionOnly;
   if (!isTodoWriter(group?.role)) return forbidden as Refusal;
 
-  const shape = todoUpdateZSchema.safeParse(patch);
+  const shape = todoUpdateZSchema.safeParse(newPerson ? { ...patch, contactId: newPerson.id } : patch);
   if (!shape.success) return invalid(TODO_INVALID, shape.error);
   const defined = oneAssignee(
     Object.fromEntries(Object.entries(shape.data).filter(([, v]) => v !== undefined)),
@@ -701,7 +711,7 @@ export const updateTodo = async (
     const assignee = await assigneeRefusal(db, existing.groupId, content.assigneeId);
     if (assignee) return assignee;
   }
-  if (content.contactId !== existing.contactId) {
+  if (content.contactId !== existing.contactId && content.contactId !== newPerson?.id) {
     const contact = await contactRefusal(db, existing.groupId, content.contactId);
     if (contact) return contact;
   }
@@ -734,6 +744,7 @@ export const updateTodo = async (
       edit.content.assigneeId !== current.assigneeId ||
       edit.content.assigneeName !== current.assigneeName ||
       edit.content.contactId !== current.contactId;
+    if (newPerson) await tx.insert(providers).values(newPerson);
     // A new rule or due day moves the anchor; no rule clears all three (as todoService).
     await updateTodoRow(
       tx,

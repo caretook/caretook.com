@@ -15,7 +15,8 @@ export const UNASSIGNED_OPTION = "\u0000unassigned";
 
 export type AssigneeMember = { userId: string; name: string | null };
 
-const fold = (text: string) =>
+/** A name as names are compared: case, accents and outer spaces ignored. */
+export const fold = (text: string) =>
   text
     .normalize("NFD")
     .replace(/\p{Diacritic}/gu, "")
@@ -32,7 +33,8 @@ export const memberName = (
   return member.userId === meId ? t("members.nameYou", { name }) : name;
 };
 
-const matches = (name: string, typed: string) => {
+/** Whether every typed word starts a word of the name. */
+export const matchesName = (name: string, typed: string) => {
   const words = fold(name).split(/\s+/);
   return fold(typed)
     .split(/\s+/)
@@ -50,7 +52,7 @@ export const assigneeOptions = (
     a.userId === meId ? -1 : b.userId === meId ? 1 : (a.name ?? "").localeCompare(b.name ?? ""),
   );
   const found = sorted
-    .filter((m) => !typed.trim() || matches(m.name ?? "", typed))
+    .filter((m) => !typed.trim() || matchesName(m.name ?? "", typed))
     .map((m) => ({ id: m.userId, label: memberName(m, meId, t) }));
   return typed.trim() ? found : [{ id: UNASSIGNED_OPTION, label: t("members.unassigned") }, ...found];
 };

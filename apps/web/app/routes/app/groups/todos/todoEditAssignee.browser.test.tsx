@@ -25,17 +25,17 @@ const ID = "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f9a01";
 const SAM = fx.person({ id: "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f9a02", name: "Sam Okafor" });
 const JUDY = fx.person({ id: "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f9a03", name: "Judy Vance" });
 
-type Assignee = { assigneeId?: string | null; assigneeName?: string | null };
+type Assignee = { assigneeId?: string | null; assigneeName?: string | null; contactId?: string | null };
 const row = (assignee: Assignee) => todo({ id: ID, title: "Call the pharmacy", ...assignee });
 
 type Device = Awaited<ReturnType<typeof renderWithDevice>>;
 
-const edit = async (assignee: Assignee) => {
+const edit = async (assignee: Assignee, people: ReturnType<typeof fx.provider>[] = []) => {
   const device = await renderWithDevice({
     route: ROUTES,
     url: `${LIST}/${ID}/edit`,
     role: "owner",
-    fixtures: [SAM, JUDY, row(assignee)],
+    fixtures: [SAM, JUDY, people, row(assignee)],
   });
   await expect.element(dialog()).toBeInTheDocument();
   return device;
@@ -50,7 +50,7 @@ const meanwhile = async (device: Device, assignee: Assignee) => {
 const clear = () => userEvent.click(dialog().getByRole("button", { name: "Clear the assignee" }));
 const choose = async (name: string) => {
   await userEvent.click(page.getByRole("combobox", { name: "Assign to" }));
-  await userEvent.click(page.getByRole("option", { name }));
+  await userEvent.click(page.getByRole("option", { name: new RegExp(`^${name}`) }));
 };
 const retitle = () => userEvent.fill(dialog().getByRole("textbox", { name: "Todo" }), "Call the clinic");
 
@@ -118,6 +118,32 @@ describe("the assignee changed in the sheet", () => {
     expect(await patches(device)).toMatchObject([
       { op: "PATCH", type: "todo", data: { assignee_id: SAM.id, assignee_name: null } },
     ]);
+  });
+
+  test("a saved person is written alone; a typed name is saved with the edit, and its Undo takes back both", async () => {
+    const BOB = fx.provider({
+      id: "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f9a04",
+      type: "neighbor",
+      name: "Bob Kowalski",
+    });
+    const device = await edit({ contactId: BOB.id }, [BOB]);
+    await clear();
+    await userEvent.click(page.getByRole("combobox", { name: "Assign to" }));
+    await userEvent.keyboard("Dee");
+    await userEvent.click(page.getByRole("option", { name: "Add “Dee”" }));
+    await save();
+    const held = async () =>
+      (
+        await device.query<{ name: string }>(
+          "SELECT p.name FROM todo t JOIN provider p ON p.id = t.contact_id AND p.deleted_at IS NULL",
+        )
+      ).map((r) => r.name);
+    expect(await held()).toEqual(["Dee"]);
+    await userEvent.click(page.getByRole("button", { name: "Undo" }));
+    await expect.poll(held).toEqual(["Bob Kowalski"]);
+    await expect
+      .poll(() => device.query("SELECT id FROM provider WHERE deleted_at IS NULL"))
+      .toEqual([{ id: BOB.id }]);
   });
 
   test.each([{ from: { assigneeId: SAM.id } }, { from: { assigneeName: "Aunt May" } }])(

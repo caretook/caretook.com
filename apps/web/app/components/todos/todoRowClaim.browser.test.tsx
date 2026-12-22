@@ -201,7 +201,7 @@ test("Fill it's Undo on an event's Todos leaves it with whoever another device g
     fixtures: [JUDY, SAM, LARK, VISIT, [FREE], entryTodo(VISIT.id, FREE.id)],
   });
   await userEvent.click(await found(() => ROW()?.querySelector<HTMLElement>("[data-fill-need]") ?? null));
-  await userEvent.click(page.getByRole("option", { name: "Judy Marsh", exact: true }));
+  await userEvent.click(page.getByRole("option", { name: /^Judy Marsh/ }));
   await expect.poll(() => who(device)).toBe(JUDY.id);
   await device.sync({ ...FREE, row: { ...FREE.row, assignee_id: SAM.id } });
   await expect.poll(() => who(device)).toBe(SAM.id);

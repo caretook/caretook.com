@@ -25,7 +25,7 @@ const TodoFillPicker = lazy(() => import("./TodoFillPicker").then((m) => ({ defa
  * With `fill` (the todo's page, and the todos listed on an entry's or a
  * todo's page), a todo writer (`isTodoWriter`; never an easy role) also has
  * "Fill it" beside "I'll take it" (`FillNeed`, as an event's roles have),
- * whose picker assigns the todo to a member or a typed name, with Undo.
+ * whose picker (`AssignBox`) assigns the todo to a member or a saved person, with Undo.
  * Escape puts focus back on "Fill it".
  *
  * Imported from here, not `components/todos`, which the shell loads.

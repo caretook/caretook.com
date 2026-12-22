@@ -28,9 +28,6 @@ export default {
     assignee: {
       legend: "Asignada a",
       label: "Asignar a",
-      placeholder: "Sin asignar: cualquiera puede hacerla",
-      noMembers: "Ningún miembro coincide",
-      create: 'Asignar a "{{name}}" (no está en el grupo)',
       outside: "{{name}} (no está en el grupo)",
       clear: "Quitar la persona asignada",
       nobody: "Sin asignar (cualquiera)",
@@ -91,6 +88,7 @@ export default {
         waiting_many: "{{done}} de {{count}} de pasos hechos. Queda hecha cuando se completen todos.",
         waiting_other: "{{done}} de {{count}} pasos hechos. Queda hecha cuando se completen todos.",
       },
+      text: { due: "{{title}} ({{due}})" },
       subtasks: "Pasos",
       notes: {
         title: "Notas",

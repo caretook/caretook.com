@@ -12,7 +12,9 @@ import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { sessionContext } from "~/lib/auth/session";
 import { useText } from "~/lib/i18n/useText";
 import { useZoneNote } from "~/lib/profiles/useZoneNote";
+import { addAndAssign } from "~/lib/providers/assignees.sync";
 import { useLiveQuery } from "~/lib/sync";
+import { undoTodoPerson } from "~/lib/todos/todoPeople.sync";
 import {
   linkedLiveEntries,
   restoreDues,
@@ -23,7 +25,7 @@ import {
 } from "~/lib/todos/todos.sync";
 import { readRows } from "~/lib/timeline/timeline.sync";
 import { TodoForm } from "../TodoForm";
-import { todoFromForm } from "../todoFormData";
+import { newPersonFromForm, todoFromForm } from "../todoFormData";
 import {
   loadLinkChoices,
   loadMembers,
@@ -75,11 +77,17 @@ export async function clientAction({
   const group = getGroup(context);
   const { db } = context.get(sessionContext);
   const id = params.todoId;
-  const input = todoFromForm(await request.formData());
+  const form = await request.formData();
+  const input = todoFromForm(form);
+  const name = newPersonFromForm(form);
   const [row] = await readRows<TodoRow>(db, todoQuery(id));
   const linkedBefore = await linkedLiveEntries(db, id);
-  const result = await updateTodo(db, id, input);
+  const added = name
+    ? await addAndAssign(db, group.id, name, (newPerson) => updateTodo(db, id, { ...input, newPerson }))
+    : null;
+  const result = added ?? (await updateTodo(db, id, input));
   if (!result.ok) return result;
+  const person = added?.ok ? added.person : null;
   const before = row ? toTodo(row) : null;
   if (!before) return { ok: true };
   // Undo writes the changed fields back through the same save; its links as a whole list;
@@ -99,6 +107,7 @@ export async function clientAction({
     },
     after: {
       ...fields,
+      ...(person && { contactId: person.id }),
       entryIds: [...(await linkedLiveEntries(db, id))].sort(),
       ...dueFields(clamped, () => ({ dueOn: saved?.dueOn ?? null, dueTime: saved?.dueTime ?? null })),
     },
@@ -116,7 +125,10 @@ export async function clientAction({
           removeEntryIds: now.filter((entryId) => !entryIds.includes(entryId)),
         }),
       });
-      return todo.ok && dues.length ? restoreDues(db, dues) : todo;
+      if (!todo.ok) return todo;
+      // A person saved with the edit goes with it, unless they've been used since.
+      if (person) await undoTodoPerson(db, id, person);
+      return dues.length ? restoreDues(db, dues) : todo;
     },
   });
   return { ok: true };

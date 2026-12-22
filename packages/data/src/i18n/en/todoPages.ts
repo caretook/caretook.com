@@ -25,9 +25,6 @@ export const todoPages = defineNamespace("todoPages", {
   assignee: {
     legend: "Assigned to",
     label: "Assign to",
-    placeholder: "Unassigned: anyone can do it",
-    noMembers: "No members match",
-    create: 'Assign to "{{name}}" (not in the group)',
     outside: "{{name}} (not in the group)",
     clear: "Clear the assignee",
     nobody: "Unassigned (anyone)",
@@ -90,6 +87,8 @@ export const todoPages = defineNamespace("todoPages", {
       waiting_one: "{{done}} of {{count}} steps done. It's done when they are.",
       waiting_other: "{{done}} of {{count}} steps done. It's done when they are.",
     },
+    // A text message about the todo, for someone who can't see it here.
+    text: { due: "{{title}} ({{due}})" },
     subtasks: "Steps",
     notes: {
       title: "Notes",

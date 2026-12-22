@@ -1,35 +1,10 @@
 import type { ProviderType } from "@caretook/data/schema";
-import type { LucideIcon } from "lucide-react";
 
 import { providerParts } from "@caretook/data/i18n";
-import {
-  Building2,
-  Fence,
-  HandHeart,
-  IdCard,
-  Microscope,
-  Pill,
-  Smile,
-  Star,
-  Stethoscope,
-  UserRound,
-  UsersRound,
-} from "lucide-react";
+import { Star } from "lucide-react";
 import { tagColorClass } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
-
-export const PROVIDER_TYPE_ICONS: Record<ProviderType, LucideIcon> = {
-  clinician: Stethoscope,
-  practice: Building2,
-  pharmacy: Pill,
-  lab: Microscope,
-  other: IdCard,
-  aide: HandHeart,
-  relative: UsersRound,
-  friend: Smile,
-  neighbor: Fence,
-  person: UserRound,
-};
+import { PROVIDER_TYPE_ICONS } from "./providerTypeIcons";
 
 /** Each type's color, from the tag palette (its contrast holds in both themes); Other and a person whose kind isn't set stay plain. */
 const TYPE_COLOR: Record<ProviderType, string | null> = {

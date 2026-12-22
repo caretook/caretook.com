@@ -28,6 +28,20 @@ export const entryMembers = defineNamespace("entryMembers", {
   },
   // The sheet's row for "Add a person" when no Gave or Measured row holds it.
   people: { title: "People", none: "None" },
+  // The box that gives someone a todo or a role: members, saved people, a new person.
+  assign: {
+    placeholder: "Name",
+    members: "Members",
+    helped: "Helped before",
+    others: "Other people",
+    kind: "{{kind}} · not in this group",
+    notInGroup: "Not in this group",
+    add: "Add “{{name}}”",
+    none: "Type a name to add someone",
+    saved: "{{name}} saved to Providers and assigned",
+    wontSee: "{{name}} isn't in this group and won't see this.",
+    addPhone: "Add a phone number",
+  },
   add: {
     label: "Add a person",
     roles: "Add as",

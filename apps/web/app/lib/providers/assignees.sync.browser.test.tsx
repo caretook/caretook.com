@@ -1,0 +1,108 @@
+import type { HelpedBeforeRow } from "./assignees.sync";
+import type { TodoRow } from "../todos/todos.sync";
+
+import { describe, expect, test } from "vitest";
+import { openDevice } from "../../../test/device";
+import { fx, hoursAgo, todo, TEST_GROUP } from "../../../test/fixtures";
+import { readRows } from "../timeline/timeline.sync";
+import { undoTodoPerson } from "../todos/todoPeople.sync";
+import { todoQuery, updateTodo } from "../todos/todos.sync";
+import { addAndAssign, helpedBeforeQuery } from "./assignees.sync";
+import { providerQuery, updateProvider } from "./providers.sync";
+
+// Saving a typed name as a person with a todo, and taking both back.
+
+const TODO = "3c0e7a12-4b9d-4d3e-9f26-1a8b3c5d7e01";
+const OTHER = "3c0e7a12-4b9d-4d3e-9f26-1a8b3c5d7e02";
+const SAM = fx.person({ id: "3c0e7a12-4b9d-4d3e-9f26-1a8b3c5d7e03", name: "Sam Okafor" });
+const person = (n: number, name: string, v: Parameters<typeof fx.provider>[0] = {}) =>
+  fx.provider({ id: `3c0e7a12-4b9d-4d3e-9f26-1a8b3c5d8e0${n}`, type: "person", name, ...v });
+
+const setup = async () => {
+  const device = await openDevice({ fixtures: [SAM, todo({ id: TODO }), todo({ id: OTHER })] });
+  const { db } = device;
+  const saved = await addAndAssign(db, TEST_GROUP.id, "Dee Alvarez", (newPerson) =>
+    updateTodo(db, TODO, { newPerson }),
+  );
+  if (!saved.ok) throw new Error(saved.error);
+  const { person: dee } = saved;
+  const state = async () => {
+    const [who] = await readRows<{ deleted_at: string | null }>(db, providerQuery(dee.id));
+    const [row] = await readRows<TodoRow>(db, todoQuery(TODO));
+    return { gone: !!who?.deleted_at, contact: row?.contact_id ?? null, member: row?.assignee_id ?? null };
+  };
+  return { device, db, dee, state };
+};
+
+test("one tap saves the person and assigns them, the person first in one write", async () => {
+  const { device, dee, state } = await setup();
+  expect(await state()).toEqual({ gone: false, contact: dee.id, member: null });
+  const ops = await device.queued();
+  expect(ops.map(({ op, type }) => [op, type])).toEqual([
+    ["PUT", "provider"],
+    ["PATCH", "todo"],
+  ]);
+});
+
+test("a refused assignment saves no one", async () => {
+  const { db } = await setup();
+  const people = () => readRows(db, { sql: "SELECT id FROM provider", params: [] });
+  const before = await people();
+  const refused = await addAndAssign(db, TEST_GROUP.id, "Bea Lund", (newPerson) =>
+    updateTodo(db, crypto.randomUUID(), { newPerson }),
+  );
+  expect(refused.ok).toBe(false);
+  expect(await people()).toEqual(before);
+});
+
+describe("Undo", () => {
+  test("takes back both", async () => {
+    const { db, dee, state } = await setup();
+    expect(await undoTodoPerson(db, TODO, dee)).toEqual({ ok: true });
+    expect(await state()).toEqual({ gone: true, contact: null, member: null });
+  });
+
+  test("keeps a person edited since", async () => {
+    const { db, dee, state } = await setup();
+    await updateProvider(db, dee.id, { phones: [{ label: "Mobile", number: "(555) 010-6000" }] });
+    await undoTodoPerson(db, TODO, dee);
+    expect(await state()).toEqual({ gone: false, contact: null, member: null });
+  });
+
+  test("keeps a person given something else since", async () => {
+    const { db, dee, state } = await setup();
+    await updateTodo(db, OTHER, { contactId: dee.id });
+    await undoTodoPerson(db, TODO, dee);
+    expect(await state()).toEqual({ gone: false, contact: null, member: null });
+  });
+
+  test("leaves who the todo was given to since", async () => {
+    const { db, dee, state } = await setup();
+    await updateTodo(db, TODO, { assigneeId: SAM.id });
+    await undoTodoPerson(db, TODO, dee);
+    expect(await state()).toEqual({ gone: true, contact: null, member: SAM.id });
+  });
+});
+
+test("who helped: the last given something first, then the rest by name; no place, past or deleted one", async () => {
+  const [early, late, never, past, gone] = [
+    person(1, "Bob Kowalski"),
+    person(2, "Carla Nguyen", { type: "aide" }),
+    person(3, "Ada Finch", { type: "friend" }),
+    person(4, "Hal Stone", { status: "past" }),
+    person(5, "Ivy Moss", { deletedAt: hoursAgo(1) }),
+  ];
+  const { db } = await openDevice({
+    fixtures: [
+      [early, late, never, past, gone, person(6, "Corner Pharmacy", { type: "pharmacy" })],
+      todo({ contactId: early.id, updatedAt: hoursAgo(48) }),
+      todo({ contactId: late.id, updatedAt: hoursAgo(2) }),
+    ],
+  });
+  const rows = await readRows<HelpedBeforeRow>(db, helpedBeforeQuery(TEST_GROUP.id));
+  expect(rows.map((r) => [r.name, !!r.helped_at])).toEqual([
+    ["Carla Nguyen", true],
+    ["Bob Kowalski", true],
+    ["Ada Finch", false],
+  ]);
+});

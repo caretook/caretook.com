@@ -1,5 +1,5 @@
 import type { AssigneeChoice } from "./AssigneeField";
-import type { AssigneeMember } from "~/lib/care-groups/memberOptions";
+import type { AssignMember } from "~/lib/care-groups/assignOptions";
 import type { LinkChoices } from "./todoSheet";
 import type { ActionResult, FieldIssue } from "~/lib/core/api";
 import type { LinkPick } from "~/lib/todos/linkOptions";
@@ -21,12 +21,12 @@ import { TodoRepeat } from "./TodoRepeat";
 
 const issueFor = (issues: FieldIssue[], path: string) => issues.find((i) => i.path === path)?.message;
 
-const choiceOf = (todo: Pick<LocalTodo, "assigneeId" | "assigneeName"> | undefined): AssigneeChoice =>
-  todo?.assigneeId
-    ? { kind: "member", userId: todo.assigneeId }
-    : todo?.assigneeName
-      ? { kind: "name", name: todo.assigneeName }
-      : { kind: "none" };
+/** Whose a todo is, as the field starts: a saved person deleted since is nobody. */
+const choiceOf = (todo: LocalTodo): AssigneeChoice => {
+  if (todo.assigneeId) return { userId: todo.assigneeId };
+  if (todo.contactId) return todo.contact && { contactId: todo.contactId, name: todo.contact.name };
+  return todo.assigneeName ? { name: todo.assigneeName } : null;
+};
 
 /**
  * A new todo's prefills besides its due day: quick entry's Edit (a member's
@@ -82,7 +82,7 @@ export function TodoForm({
 }: {
   /** Editing this todo; omit to add one. */
   todo?: LocalTodo;
-  members: readonly AssigneeMember[];
+  members: readonly AssignMember[];
   meId: string;
   /** A new todo's due day (a prefill). */
   dueOn?: string | null;
@@ -137,7 +137,9 @@ export function TodoForm({
     result && !result.ok && (issues.length === 0 || unshown.length > 0)
       ? (unshown[0]?.message ?? result.error)
       : undefined;
-  const assigneeError = issueFor(issues, FIELD.assigneeId) ?? issueFor(issues, FIELD.assigneeName);
+  const assigneeError = [FIELD.assigneeId, FIELD.contactId, FIELD.assigneeName]
+    .map((field) => issueFor(issues, field))
+    .find(Boolean);
 
   return (
     <fetcher.Form
@@ -167,12 +169,13 @@ export function TodoForm({
       <AssigneeField
         members={members}
         meId={meId}
-        initial={choiceOf(
-          todo ??
-            (prefill?.assigneeId && members.some((m) => m.userId === prefill.assigneeId)
-              ? { assigneeId: prefill.assigneeId, assigneeName: null }
-              : undefined),
-        )}
+        initial={
+          todo
+            ? choiceOf(todo)
+            : prefill?.assigneeId && members.some((m) => m.userId === prefill.assigneeId)
+              ? { userId: prefill.assigneeId }
+              : null
+        }
         onlyChanged={!!todo}
         error={assigneeError}
       />

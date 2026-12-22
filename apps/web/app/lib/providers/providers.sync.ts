@@ -75,7 +75,8 @@ export type LocalProvider = {
   updatedBy: string;
 };
 
-const isProviderType = (value: string | null): value is ProviderType =>
+/** Whether a stored type is one this build knows. */
+export const isProviderType = (value: string | null): value is ProviderType =>
   (PROVIDER_TYPES as readonly (string | null)[]).includes(value);
 
 /**
