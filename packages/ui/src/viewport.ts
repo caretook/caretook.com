@@ -25,9 +25,10 @@ export type ViewportInsets = { top: number; bottom: number };
  * past the screen's top, under the status bar; Safari in a tab keeps
  * `offsetTop` at 0, which hid this.
  *
- * The iPhone app scrolls it too, and there `innerHeight` shrinks by the same
- * amount while the layout viewport keeps its height (`clientHeight`), so once
- * scrolled the larger of the two is the layout's. A touch's `clientY` and
+ * The iPhone app scrolls it too, and there `innerHeight` can shrink by the same
+ * amount (when focus did the scrolling) while the layout viewport keeps its
+ * height (`clientHeight`), so once scrolled the larger of the two is the
+ * layout's. A touch's `clientY` and
  * `getBoundingClientRect` count from the visible area there, not the layout's
  * top: they can't tell whether `offsetTop` is right (it is).
  */
