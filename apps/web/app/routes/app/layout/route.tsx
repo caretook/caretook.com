@@ -18,8 +18,9 @@ import { enterApp } from "~/lib/i18n/language";
 import { useSavedLanguage } from "~/lib/i18n/savedLanguage";
 import { useText } from "~/lib/i18n/useText";
 import { syncUserId } from "~/lib/sync";
+import { pushMarkDue } from "~/lib/native/pushMark";
 import { isFirstSyncPending } from "~/lib/sync/firstSync";
-import { holdPage, requireSession, sessionContext } from "~/lib/auth/session";
+import { holdPage, onSessionUser, requireSession, sessionContext } from "~/lib/auth/session";
 import { FrameAnnouncement, FrameHeader, FramePage, FrameServices, loadReportSender } from "./FrameBody";
 import { LayoutChunk } from "./layoutChunk";
 import { JotButton } from "./JotButton";
@@ -99,7 +100,8 @@ export async function clientLoader({ context }: Route.ClientLoaderArgs) {
  * - `StuckNotice` (lazy): `useStuckNotice`, a toast with Reload when the local database stops answering after a resume;
  * - `ReportSender` (lazy): sends problem reports waiting on the device, with a toast when one was refused;
  * - `PullToRefresh`: in the installed app, a pull down from the top reloads;
- * - `useKeptFilesRunner`: keeps the user's wanted documents on the device for opening offline.
+ * - `useKeptFilesRunner`: keeps the user's wanted documents on the device for opening offline;
+ * - `resumeBrowserReminders` (lazy): saves this browser's reminders again when the sign-in is a new one.
  *
  * The header stays at the top of the screen (fixed, over an in-flow spacer of
  * its full height, so it never moves the page): 64px at the top of the page,
@@ -130,6 +132,20 @@ export default function AppLayout({ loaderData }: Route.ComponentProps) {
   useSavedLanguage(user.id);
   useUpdateNotice();
   useKeptFilesRunner(user.id);
+  // This browser's reminders, saved under a sign-in that has ended: now and at each session check.
+  // The code loads only then (the app has its own).
+  useEffect(() => {
+    if (import.meta.env.BUILD_TARGET === "native") return;
+    const settle = () => {
+      if (!pushMarkDue(user.id)) return;
+      import("~/lib/calendars/browserReminders").then(
+        ({ resumeBrowserReminders }) => resumeBrowserReminders(user.id),
+        (e: unknown) => console.error("Couldn't load the browser's reminders", e),
+      );
+    };
+    settle();
+    return onSessionUser(settle);
+  }, [user.id]);
   const { pathname } = useLocation();
   // The route's group or, on the settings pages, the remembered one.
   const { groupId, rows } = useFrameGroup(user.id, pathname);

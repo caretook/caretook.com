@@ -77,16 +77,37 @@ async function set(token: string): Promise<void> {
   await (await loadPlugin()).SecureStoragePlugin.set({ key: KEY, value: token });
 }
 
-/** Forget the token (sign-out). Nothing on the web. */
-async function clear(): Promise<void> {
-  if (!isNativeApp()) return;
-  cached = null;
+/** Take the token out of the phone's storage; false (logged) if that failed and it is still there. */
+async function remove(): Promise<boolean> {
   try {
     await (await loadPlugin()).SecureStoragePlugin.remove({ key: KEY });
   } catch (error) {
     // Nothing stored is nothing to remove; any other failure leaves the token on the device.
-    if (!notStored(error)) console.error("Token store: couldn't remove the session token", error);
+    if (!notStored(error)) {
+      console.error("Token store: couldn't remove the session token", error);
+      return false;
+    }
   }
+  return true;
+}
+
+/** Forget the token (sign-out). Nothing on the web. */
+async function clear(): Promise<void> {
+  if (!isNativeApp()) return;
+  cached = null;
+  await remove();
+}
+
+/**
+ * Give up a token that can't be read. Resolves whether it is gone: one that
+ * can't be removed either may be read again some day, so it is still counted
+ * as there (`readable` asks the phone again).
+ */
+async function discard(): Promise<boolean> {
+  if (!isNativeApp()) return true;
+  const gone = await remove();
+  if (gone) cached = null;
+  return gone;
 }
 
 /** The `Authorization` header for the stored token, or none. */
@@ -95,7 +116,7 @@ async function header(): Promise<Record<string, string>> {
   return token ? { authorization: `Bearer ${token}` } : {};
 }
 
-export const tokenStore = { get, readable, set, clear, header };
+export const tokenStore = { get, readable, set, clear, discard, header };
 
 /** Tests only: forget the in-memory copy. */
 export const resetTokenCache = () => {

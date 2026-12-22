@@ -46,8 +46,7 @@ export function useAppLinks() {
   useEffect(
     () =>
       keepPushToken(
-        (device, signal) =>
-          import("../core/rpc").then(({ rpc }) => rpc.push.device.turnOn(device, { signal })),
+        (device, signal) => import("../core/rpc").then(({ rpc }) => rpc.push.device.keep(device, { signal })),
         whoSignsIn,
       ),
     [],

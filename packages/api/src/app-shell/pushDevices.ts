@@ -29,6 +29,14 @@ export const pushDevices = {
     return { on: true };
   }),
 
+  /**
+   * The device saved again without a press (a new token, a sign-in back after a
+   * lapse): `on` false once reminders were turned off in this sign-in.
+   */
+  keep: authedProcedure.input(pushDeviceZSchema).handler(async ({ context, input }) => ({
+    on: unwrap(await pushSubscriptionService.keep(context, input)),
+  })),
+
   turnOff: authedProcedure.input(pushDeviceKeyZSchema).handler(async ({ context, input }) => {
     unwrap(await pushSubscriptionService.turnOffReminders(context, input));
     return { on: false };

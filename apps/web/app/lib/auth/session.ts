@@ -1,4 +1,4 @@
-import type { PushSpared } from "../native/push";
+import type { PushSpared } from "../native/pushMark";
 import type { SyncDb } from "../sync";
 
 import { createContext, redirect } from "react-router";
