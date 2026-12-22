@@ -19,6 +19,8 @@ Gradle runs on `JAVA_HOME` (Android Studio's bundled one: `export JAVA_HOME="/Ap
 
 `android/gradle.properties` sets `android.r8.proguardAndroidTxt.disallowed=false`: `@powersync/capacitor` 0.10.3's own Gradle file names `proguard-android.txt`, which AGP 9 refuses; its release build doesn't minify, so nothing changes. Drop it once the plugin is fixed.
 
+The iPhone app installs on iOS 16.4 or later (`IPHONEOS_DEPLOYMENT_TARGET`, four places in `project.pbxproj`): its scripts need Safari 16.4. `Package.swift` says `.v16`, as `cap sync` writes only the major version there.
+
 ## Building
 
 `pnpm native:ios` and `pnpm native:android` (root `package.json`, `scripts/build/native.mjs`) build the native SPA and copy it into the project (`cap sync`):
