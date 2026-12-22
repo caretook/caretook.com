@@ -50,25 +50,22 @@ export type LogoProps = {
  */
 export function Logo({ mark, name, tagline, size = "header", wordHiddenBelow }: LogoProps) {
   const s = LOGO_SIZES[size];
-  const hidden = wordHiddenBelow === "sm" ? "max-sm:sr-only" : "";
   return (
     <span className={`flex items-center ${s.gap}`} data-logo>
       {mark(`${s.mark} shrink-0`)}
-      <span className={`flex flex-col ${hidden}`}>
+      <span className={`flex flex-col ${wordHiddenBelow ? "max-sm:sr-only" : ""}`}>
         <span className={`${s.name} ${LOGO_NAME}`} data-logo-part="name">
           {name}
         </span>
+        {/* The space parts the two in a heading's name. */}{" "}
         {tagline && (
-          <>
-            {" "}
-            <span
-              className={`${s.tagline} ${s.tuck} ${LOGO_TAGLINE}`}
-              aria-hidden={size === "hero" ? undefined : true}
-              data-logo-part="tagline"
-            >
-              {tagline}
-            </span>
-          </>
+          <span
+            className={`${s.tagline} ${s.tuck} ${LOGO_TAGLINE}`}
+            aria-hidden={size === "hero" ? undefined : true}
+            data-logo-part="tagline"
+          >
+            {tagline}
+          </span>
         )}
       </span>
     </span>
