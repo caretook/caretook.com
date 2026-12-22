@@ -14,7 +14,7 @@ type Page = (typeof MARKETING_PAGES)[number];
 const inLegalColumn = (page: Page) => page.area === "legal" || page.id === "accessibility";
 const SITE_PAGES = MARKETING_PAGES.filter((p) => !inLegalColumn(p));
 /** Listed after Help, which isn't one of the site's pages. */
-const AFTER_HELP: readonly Page["id"][] = ["contact", "support"];
+const AFTER_HELP: readonly Page["id"][] = ["contact"];
 const LEGAL_PAGES = MARKETING_PAGES.filter(inLegalColumn);
 
 const linkClass = "link link-hover text-base-content/80";

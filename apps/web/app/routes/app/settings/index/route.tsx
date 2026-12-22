@@ -9,7 +9,7 @@ import { settingsMeta } from "../settingsTitle";
 
 export const meta = () => settingsMeta();
 
-const FIRST = ACCOUNT_SETTINGS[0]?.path ?? appUrls.settings("units");
+const FIRST = ACCOUNT_SETTINGS[0]?.path ?? appUrls.settings("account");
 
 export function clientLoader() {
   if (isWideSettings()) throw redirect(FIRST);

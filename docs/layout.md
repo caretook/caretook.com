@@ -1,6 +1,6 @@
 # Repository layout
 
-Where things live. Moved out of AGENTS.md.
+Where things live.
 
 ```
 docker-compose.yml        dev Postgres :5434, PowerSync :8080 + storage; docker-compose.test.yml → :5435
@@ -9,6 +9,7 @@ tsconfig.eslint.json      type-aware lint's one program over the repo (B-1423: o
 powersync/                service.yaml, sync-config.yaml (Sync Streams)
 docs/                     orchestration.md: the human guide to branches, the inbox and running PRDs (README.md links it)
                           agents/ (the agents' role handbooks; loops.md is a stub), layout.md (this file), domain/<area>.md (AGENTS.md's area index)
+docs/brand/               the brand kit: index.html shows all of it
 plans/                    fixes-rules.md and security-review.md; the inbox, tracker, PRDs and plans live in the inbox store (git-ignored copies here)
 scripts/browser-checks/   Playwright Test specs (<check>.spec.mjs), run by risa browser
 scripts/build/            build budget, check build and service worker scripts

@@ -135,14 +135,14 @@ test("a layout change made offline reaches the server; units too", { tag: "@smok
       { timeout: 20_000 },
     ).catch(() => {});
 
-    // Units: open Settings → Units inside the app while online (so the
+    // Units: open Settings → Display inside the app while online (so the
     // timeline's code stays loaded), then go offline and choose °C.
     await test.step("units: the server starts in °F", () => {
       expect(serverTemp()).toBe("f");
     });
     await page.locator('header [data-region="user"] button[aria-label^="Account menu for"]').click();
     await page.getByRole("menuitem", { name: "Settings", exact: true }).click();
-    await page.locator('nav[data-settings-nav] a[href="/app/settings/units"]').click({ timeout: 30_000 });
+    await page.locator('nav[data-settings-nav] a[href="/app/settings/display"]').click({ timeout: 30_000 });
     const tempRadio = (unit) => page.locator(`input[name="temperature"][value="${unit}"]`);
     await expect(tempRadio("c")).toBeVisible({ timeout: 30_000 });
     await test.step("units: °F is chosen", async () => {
@@ -152,7 +152,6 @@ test("a layout change made offline reaches the server; units too", { tag: "@smok
     await assetsSettled(page);
     d.offline(true);
     await tempRadio("c").click();
-    await page.getByRole("button", { name: "Save", exact: true }).click();
     // Kept on the device (what the page says about it is a component test).
     await expect.poll(() => pendingOf(page, "temperature"), { timeout: 10_000 }).toBe("c");
     await test.step("units offline: the server still has °F", () => {

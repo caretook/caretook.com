@@ -20,6 +20,8 @@ import {
   TEST_USER,
 } from "../../../../../../test/fixtures";
 import { found } from "../../../../../../test/found";
+import { holdTimers } from "../../../../../../test/holdTimers";
+import { SAVED_HOLD_MS } from "~/lib/core/useSaveOnce";
 import { documentHandlers, drawnJpeg, newDocumentStore } from "../../profile/documentsWorld";
 import { EntryForm } from "../EntryForm";
 import { attachEntryFile, failedFiles } from "../FailedFiles";
@@ -44,6 +46,7 @@ beforeEach(async () => {
   await forgetDeviceFiles();
 });
 afterEach(async () => {
+  vi.restoreAllMocks();
   document.removeEventListener("formdata", notePosted);
   delete (navigator as { onLine?: boolean }).onLine;
   await forgetDeviceFiles();
@@ -442,6 +445,7 @@ describe("a photo picked while logging anything else", () => {
 });
 
 test("a double click on Save writes one symptom; a stopped, refused or finished save lets the next through", async () => {
+  const hold = holdTimers(SAVED_HOLD_MS);
   const device = await renderWithDevice({
     route: {
       path: "/app/groups/:groupId/timeline/new/:kind",
@@ -472,6 +476,7 @@ test("a double click on Save writes one symptom; a stopped, refused or finished 
     // The second press comes once the first is being written, before the button is off.
     await userEvent.dblClick(button);
     await expect.poll(() => name.value).toBe("");
+    hold.run();
   }
   await device.settle();
   expect(await saved()).toEqual(["Fictional itch", "Fictional rash"]);

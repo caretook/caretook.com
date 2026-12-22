@@ -137,6 +137,6 @@ describe("isTabBarHidden", () => {
   });
   it("shows it on the settings pages, outside the group", () => {
     expect(isTabBarHidden(appUrls.settings(), G)).toBe(false);
-    expect(isTabBarHidden(appUrls.settings("units"), G)).toBe(false);
+    expect(isTabBarHidden(appUrls.settings("display"), G)).toBe(false);
   });
 });

@@ -99,14 +99,14 @@ describe("iconGroup", () => {
   });
 
   it("puts an icon the first /app load reaches in `icons`", () => {
-    const settings = route("routes/app/settings/units/route.tsx");
+    const settings = route("routes/app/settings/display/route.tsx");
     expect(iconGroup([settings, route("routes/app/groups/timeline/route.tsx")], get)).toBe("icons");
     // The frame's lazy parts load with it.
     expect(iconGroup([app("routes/app/layout/GroupMenuPeriod.tsx")], get)).toBe("icons");
   });
 
   it("puts an icon only the app's other pages reach in `icons-pages`", () => {
-    expect(iconGroup([route("routes/app/settings/units/route.tsx")], get)).toBe("icons-pages");
+    expect(iconGroup([route("routes/app/settings/display/route.tsx")], get)).toBe("icons-pages");
     // Imported by nothing the build kept: nobody public loads it.
     expect(iconGroup([], get)).toBe("icons-pages");
   });

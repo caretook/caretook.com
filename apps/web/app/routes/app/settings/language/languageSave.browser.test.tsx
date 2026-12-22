@@ -13,7 +13,7 @@ import { refusal } from "../../../../../test/api";
 import { TEST_USER } from "../../../../../test/fixtures";
 import { found, waitUntil } from "../../../../../test/found";
 import { LanguageChoice } from "./LanguageChoice";
-import * as route from "./route";
+import * as route from "../display/route";
 
 // The order of choices: each language's load and each save settles when the test says.
 
@@ -51,8 +51,8 @@ const pickLanguage: typeof chooseLanguage = async (language) => {
 
 const module = {
   ...route,
-  default: ({ loaderData: { userId, ...settings } }: { loaderData: { userId: string } & MySettings }) => (
-    <LanguageChoice userId={userId} settings={settings} pickLanguage={pickLanguage} />
+  default: ({ loaderData }: { loaderData: { userId: string; settings: MySettings } }) => (
+    <LanguageChoice {...loaderData} pickLanguage={pickLanguage} />
   ),
 };
 
@@ -60,8 +60,8 @@ const module = {
 const open = async (saved: Language = "en") => {
   cacheSettings(TEST_USER.id, { language: saved });
   const device = await renderWithDevice({
-    route: { path: "/app/settings/language", module },
-    url: "/app/settings/language",
+    route: { path: "/app/settings/display", module },
+    url: "/app/settings/display",
     frame: true,
     api: { "me.updatePreferences": (input) => saves.wait(input) },
   });

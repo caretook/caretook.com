@@ -24,7 +24,7 @@ import {
 // before and no others, and a part with nothing to show leaves no band.
 
 const onPage = () => !!document.querySelector("main .ProseMirror") && !!document.querySelector("main h1");
-const PARTS = ["Allergies", "Details", "Prescriber and pharmacy", "Refills"];
+const PARTS = ["Details", "Prescriber and pharmacy", "Refills"];
 
 describe("the medication page's bands", () => {
   test("a writer's bands in order, the linked todos a band of their own", async () => {

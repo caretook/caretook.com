@@ -5,7 +5,7 @@ import { afterEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import * as entry from "~/routes/app/groups/entry/route";
 import * as settingsLayout from "~/routes/app/settings/layout/route";
-import * as timelineSettings from "~/routes/app/settings/timeline/route";
+import * as display from "~/routes/app/settings/display/route";
 import { jot as jotText } from "@caretook/data/i18n";
 import { cacheSettings } from "~/lib/app-shell/me";
 import { applyLanguage } from "~/lib/i18n/language";
@@ -44,7 +44,7 @@ const ROUTES: DeviceRoute[] = [
   {
     path: "/app/settings",
     module: settingsLayout,
-    children: [{ path: "/app/settings/timeline", module: timelineSettings }],
+    children: [{ path: "/app/settings/display", module: display }],
   },
 ];
 const TIMELINE_URL = `/app/groups/${TEST_GROUP.id}/timeline`;
@@ -478,7 +478,7 @@ describe("the account setting", () => {
     const calls = apiCalls();
     localStorage.setItem(TOGGLE_KEY, "full");
     await open({
-      url: "/app/settings/timeline",
+      url: "/app/settings/display",
       api: calls.record({
         "me.get": () => ({ units: {}, timelineView: "rows", easyMode: "full" }),
         "me.updatePreferences": () => null,

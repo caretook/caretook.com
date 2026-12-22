@@ -1,8 +1,13 @@
 import { groupHome, HOME, searchString } from "../core/urls";
 
-/** A group's settings subpages, in list order (`…/settings/<page>`). */
+/**
+ * A group's settings subpages (`…/settings/<page>`): the list's rows
+ * (`settingsPages.ts`), each followed by the other tabs it covers.
+ */
 export const GROUP_SETTINGS_PAGES = [
   "details",
+  "sharing",
+  "data",
   "members",
   "assistants",
   "calendar",

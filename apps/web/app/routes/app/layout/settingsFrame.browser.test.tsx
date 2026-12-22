@@ -11,7 +11,7 @@ import { textOf } from "~/lib/i18n/text";
 import * as home from "~/routes/app/home/route";
 import * as settingsIndex from "~/routes/app/settings/index/route";
 import * as settingsLayout from "~/routes/app/settings/layout/route";
-import * as units from "~/routes/app/settings/units/route";
+import * as display from "~/routes/app/settings/display/route";
 import { renderWithDevice } from "../../../../test/device";
 import { found } from "../../../../test/found";
 import { fx, TEST_GROUP, TEST_USER } from "../../../../test/fixtures";
@@ -29,12 +29,12 @@ const ROUTES: DeviceRoute[] = [
     module: settingsLayout,
     children: [
       { path: "/app/settings", id: "settings-index", module: settingsIndex },
-      { path: "/app/settings/units", module: units },
+      { path: "/app/settings/display", module: display },
     ],
   },
 ];
 
-const UNITS = "/app/settings/units";
+const DISPLAY = "/app/settings/display";
 const G = `/app/groups/${TEST_GROUP.id}`;
 
 /** A second group the user is in: Grandpa Lou's. */
@@ -51,11 +51,11 @@ const open = ({
   ...options
 }: { remembered?: string | null } & Parameters<typeof renderWithDevice>[0] = {}) => {
   if (remembered) rememberGroup(TEST_USER.id, remembered);
-  return renderWithDevice({ route: ROUTES, url: UNITS, frame: true, ...options });
+  return renderWithDevice({ route: ROUTES, url: DISPLAY, frame: true, ...options });
 };
 
 const header = () => document.querySelector("body header")!;
-const heading = () => page.getByRole("heading", { name: "Units", level: 1 });
+const heading = () => page.getByRole("heading", { name: "Display", level: 1 });
 const userButton = () => page.getByRole("button", { name: `Account menu for ${TEST_USER.name}` });
 const groupButton = () => page.getByRole("button", { name: /switch care group$/ });
 const search = () => header().querySelector('[data-region="search"] a');
@@ -126,7 +126,7 @@ describe("a settings page, with a remembered group", () => {
     await expect.poll(() => window.scrollY).toBeGreaterThan(0);
     const last = [...document.querySelectorAll("main button, main input, main a")].at(-1);
     const r = (last ?? document.body).getBoundingClientRect();
-    expect(last?.textContent).toBeTruthy();
+    expect(last?.textContent || last?.getAttribute("aria-label")).toBeTruthy();
     expect(r.bottom).toBeLessThanOrEqual(tabBar.getBoundingClientRect().top);
     expect(last?.contains(document.elementFromPoint(r.left + r.width / 2, r.bottom - 4))).toBe(true);
 

@@ -29,8 +29,8 @@ export type AdminApi = ReturnType<typeof apiFor>;
  * Signed out → sign-in; anyone else, a group's owner included, gets a plain
  * 404, so the pages don't announce themselves. With `capability`, staff
  * without it get the same 404. Staff whose two-factor sign-in is required
- * and off go to Account settings to turn it on. /admin opens only to a session
- * signed in with a passkey (B-3116): staff with none go to Account settings'
+ * and off go to Account's Sign-in tab to turn it on. /admin opens only to a session
+ * signed in with a passkey (B-3116): staff with none go to the same tab's
  * Passkeys card to add one, and staff with one who signed in another way to
  * sign-in's passkey step, which comes back here. The session is read live, never from the
  * cookie cache (B-140), as staff procedures read it.
@@ -46,9 +46,9 @@ export const requireStaff = async (request: Request, capability?: StaffCapabilit
     throw new Response("Not found", { status: 404 });
   // A full page load: a tapped notification reuses a window by the address it was loaded at, so one
   // loaded at /admin must not come to show the app.
-  if (await needsTwoFactor(authUser)) throw redirectDocument(appUrls.settings("account"));
+  if (await needsTwoFactor(authUser)) throw redirectDocument(appUrls.settings("sign-in"));
   const passkey = staffPasskeyNeedFor(authUser);
-  if (passkey === "add") throw redirectDocument(`${appUrls.settings("account")}#passkeys-heading`);
+  if (passkey === "add") throw redirectDocument(`${appUrls.settings("sign-in")}#passkeys-heading`);
   if (passkey === "sign-in") {
     const { pathname, search } = new URL(request.url);
     throw redirectDocument(accountUrls.passkeyStep(pathname + search));

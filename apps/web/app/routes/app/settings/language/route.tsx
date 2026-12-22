@@ -1,20 +1,7 @@
-import type { Route } from "./+types/route";
-
-import { loadSettings } from "~/lib/app-shell/me";
-import { sessionContext } from "~/lib/auth/session";
 import { settingsMeta } from "../settingsTitle";
-import { LanguageChoice } from "./LanguageChoice";
 
-// `/app/settings/language`. Shared by web + native: client-only data.
+// `/app/settings/language`, an old address: Display has its choices.
 
-export const meta = () => settingsMeta("language");
+export const meta = () => settingsMeta("display");
 
-export async function clientLoader({ request, context }: Route.ClientLoaderArgs) {
-  const { user } = context.get(sessionContext);
-  return { userId: user.id, ...(await loadSettings(request, user.id)) };
-}
-
-export default function LanguageSettings({ loaderData }: Route.ComponentProps) {
-  const { userId, ...settings } = loaderData;
-  return <LanguageChoice userId={userId} settings={settings} />;
-}
+export { ToDisplay as default } from "../toDisplay";

@@ -87,12 +87,6 @@ export function pageAt(pathname: string): { id: MarketingPageId; language: Langu
   return found ? { id: found.id, language: found.language } : null;
 }
 
-/** Resource routes the web build also prerenders. */
-export const MARKETING_RESOURCES = ["/sitemap.xml", "/robots.txt"] as const;
-
-/** Every path the web build prerenders to static files: each page in each of its languages. */
-export const PRERENDER_PATHS: string[] = [...SITE_ADDRESSES.map((a) => a.path), ...MARKETING_RESOURCES];
-
 /** Where the site's calls to action go, outside the marketing pages. */
 export const MARKETING_LINKS = {
   signIn: "/sign-in",

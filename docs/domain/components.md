@@ -16,7 +16,7 @@
 - **Callers pass data, labels and callbacks**, at most an outer `className` (`Field`, `ChoiceGroup`: the control's too). Primitives own ARIA names, presses, focus, layers (sheets, modals `z-50`; tab bar `z-40`; sticky `z-10`). daisyUI classes, tokens only. **Surfaces:** `base-200` is the page (`body`), `base-100` a card on it, `base-300` its border, dividers, quiet fill. Every `input`, `select`, `textarea` takes `--color-field` (light 94%, dark 18%, white in print), as do the notes editor's frame and toolbar; ghost inputs transparent, disabled `base-200` edged `base-300`, placeholders `text-faint`; overlays share `SURFACE`, tool buttons `TOOL_CIRCLE`.
 - **Every menu is `ui/Menu`**: callers pass `label`, `menuLabel`, `items` (pure `menuModel.ts`); its trigger `title`, `data-*`. An item has a label, description, icon (`chip`: a record kind's), danger tone, disabled, and `onAction` or `href` (a link's `state` via `linkOptions`). Sections take a title, a non-interactive `header`, `selection` (`menuitemradio`). A `MenuGroup` expands in place, indented (menu stays open; opens closed).
 - **Filters** (`filterModel.ts`): `ui/filters`' `FilterSheet` (lazy, not in the `ui` index; `short`: a centred card) and `ui/ActiveFilters` (chips, Undo). A list hands `ui/SearchFilterBar` a `sheet` (sections, `ListChoiceSpec`s, state, count, rows' `noun`, extra chips, `available`: the choices that show something; `keepAvailable` drops the rest); `readListChoices`/`writeListChoices` map it to the URL (any-of repeats its parameter; unknowns drop). The result line shows with any chip; `?q=` is no filter.
-- **One press, one save:** adding forms, buttons: `lib/core/useSaveOnce` (no `busy`); `lib/core/useHold` holds a pressed row 500 ms past its write.
+- **One press, one save:** adding forms, buttons: `lib/core/useSaveOnce` (no `busy`). Forms, and rows by `lib/core/useHold`, hold 500 ms more.
 - **Toasts** (`toast()`): done actions, Undo, news, nudges; never errors, medical facts, an action's only path, unsynced changes (but a first failed sync; the header badge stays).
 - **One entry actions menu** (`entry/EntryActions`, `entryActionItems`): Edit, Delete (symptoms, vitals); Delete only (notes, events).
 - **Hooks own state (data, callbacks, no JSX); components, markup.** Live data: hooks over `useLiveQuery`, never `getSync()` in render. Pure logic: modules. `Intl` formatters cached per zone.
@@ -25,8 +25,8 @@
 - **Motion:** `--motion-fast` (120 ms), `--motion` (240 ms), one ease-out, under `prefers-reduced-motion: no-preference`; buttons fade and press to 0.97. Overlays fade on `--motion` (popovers `motion-overlay`); tooltips don't. Tests: reduced motion per file (`cdp()`), else a tenth (`setup.ts`; real: `realMotion()`).
 - **A row that opens on tap has no link in its text** (a viewer's name may stay one); anything else tappable in it looks like a control.
 - **Forms:** logging sheets: compact, required fields first; 🟡 set-up forms: commonest first, record links on the first screen. 🟡 One Tags row everywhere, held until an add's first save.
-- **Size:** route ~100 lines, component 150.
-- **Settings pages:** `SettingsPage` (`offlineNotice`), `SettingsCard`, `SettingsFrame`, `SaveRow`.
+- **Size:** route ~100 lines, part 150.
+- **Settings:** `SettingsPage` (`tabbed`), `SettingsTabs`, `SettingsCard`, `SettingsFrame`, `SaveRow`.
 - **Light pages** (sign-in, account forms, `/connect`, marketing) import `~/components/ui/plain`, not `~/components/ui` ([ui-kit](ui-kit.md)).
 
 ## Component tests
@@ -39,7 +39,7 @@
 - **Settle:** `device.settle()` (after a write or sync) waits for live queries, held sync results, then a quiet frame and task; settles at mount (`settle: false`: first paint; `{ timeout }` caps it). After a saving click, poll the screen (settle sees the database), its added list or line too (it moves rows); read a faded color once `getAnimations()` is empty. `closeDevices` waits out a session check; cap idle waits (`requestIdleCallback` `timeout`).
 - **Server-loaded and auth routes:** a `DeviceRoute` with a server `loader`/`action` takes `loaderData`, `actionResult` (value or function), else throws. `~/.server/*` resolves to throwing stubs (`apps/web/test/server/`). An `api` key starting with `/` answers that path with plain JSON.
 - **Fixtures:** `fx` builders cover every synced kind. Worlds (`*World.tsx`) by routes. Helpers: `refusal(code)`, `apiCalls()`, `commands.colorScheme(...)`, `commands.media("print" | "screen" | null)`.
-- **Keep files cheap** (render ~200ms): one screen, many checks; siblings, one file; `shortHold` timers; shared controls' proof and shared paths' matrix (`failedSaveFor`, roles) once, one elsewhere; reduced motion unless a slide is claimed; merging spares `quarantine.txt`'s tests; CI is CPU-bound: cut mounts, not waits
+- **Keep files cheap** (~200ms a render): one screen, many checks; siblings, one file; `shortHold` timers; shared controls' proof and shared paths' matrix (`failedSaveFor`, roles) once, one elsewhere; reduced motion unless a slide is claimed; merging spares `quarantine.txt`'s tests; CI is CPU-bound: cut mounts, not waits
 - **No fixed copy** (B-907): find controls by role and name, other text by the code's constant or builder, `data-*` hook or state. `toHaveTextContent(str)` is exact.
 - **Gotchas:**
   - Test Back by a `BackProbe` (`navigate(-1)`), not `history.back()`.

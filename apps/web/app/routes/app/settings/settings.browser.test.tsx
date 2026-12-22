@@ -6,9 +6,14 @@ import { page, userEvent } from "vitest/browser";
 import { legalLinks } from "~/lib/auth/legalLinks";
 import * as home from "~/routes/app/home/route";
 import * as account from "./account/route";
+import * as accountTabs from "./accountTabs/route";
+import * as contact from "./contact/route";
+import * as data from "./data/route";
+import * as display from "./display/route";
 import * as settingsIndex from "./index/route";
 import * as language from "./language/route";
 import * as settingsLayout from "./layout/route";
+import * as signIn from "./sign-in/route";
 import * as timelineLayout from "./timeline/route";
 import * as units from "./units/route";
 import { refusal } from "../../../../test/api";
@@ -20,9 +25,10 @@ import { deviceText } from "~/lib/i18n/text";
 import { LANGUAGE_KEY } from "~/lib/i18n/language";
 import { setView, TIMELINE_ROUTES, TIMELINE_URL, view, world } from "../groups/timeline/timelineWorld";
 
-// Account settings (ui.mjs's settings steps): Units and Timeline layout as
-// named radiogroups that the arrow keys move, and Account (the frame by width
-// is settingsFrame.browser.test.tsx's).
+// Account settings (ui.mjs's settings steps): Display's cards, their choices
+// named radiogroups that the arrow keys move and that save on tap, the old
+// addresses that lead there, and Account's tabs (the frame by width is
+// settingsFrame.browser.test.tsx's).
 // Then the layout choice in Settings and the timeline's toggle as one
 // preference (settings-layout.mjs's steps), against a stand-in for the
 // account's server copy. Offline, a change kept pending on the device and
@@ -38,7 +44,18 @@ const ROUTES: DeviceRoute[] = [
       { path: "/app/settings/units", module: units },
       { path: "/app/settings/language", module: language },
       { path: "/app/settings/timeline", module: timelineLayout },
-      { path: "/app/settings/account", module: account },
+      { path: "/app/settings/display", module: display },
+      {
+        path: "/app/settings",
+        id: "account-tabs",
+        module: accountTabs,
+        children: [
+          { path: "/app/settings/account", module: account },
+          { path: "/app/settings/contact", module: contact },
+          { path: "/app/settings/sign-in", module: signIn },
+          { path: "/app/settings/data", module: data },
+        ],
+      },
     ],
   },
 ];
@@ -55,50 +72,40 @@ const pendingLine = () => page.getByRole("status").filter({ hasText: settingsTex
 
 // One width: what these pages hold doesn't change with it (the frame by width is settingsFrame.browser.test.tsx's).
 describe("the settings pages", () => {
-  test("Units: five named choices, one unit chosen in each; an arrow key moves the choice; with the session gone, a saved change is pending on the device, with no error", async () => {
-    await open("/app/settings/units", undefined, goneApi);
-    await expect.element(page.getByRole("heading", { name: "Units", level: 1 })).toBeVisible();
+  test("Display's units: five named choices, one unit chosen in each, that the arrow keys move; with the session gone, a tapped unit is pending on the device at once, with no error", async () => {
+    await open("/app/settings/display", undefined, goneApi);
+    await expect.element(page.getByRole("heading", { name: "Display", level: 1 })).toBeVisible();
+    const units = page.getByRole("region", { name: "Units" });
     const names = ["Temperature", "Weight", "Blood sugar", "Fluid volume", "Food energy"];
-    expect(page.getByRole("radiogroup").elements()).toHaveLength(names.length);
+    expect(units.getByRole("radiogroup").elements()).toHaveLength(names.length);
     for (const name of names)
       expect(
-        page.getByRole("radiogroup", { name }).getByRole("radio", { checked: true }).elements(),
+        units.getByRole("radiogroup", { name }).getByRole("radio", { checked: true }).elements(),
       ).toHaveLength(1);
 
-    const temperature = page.getByRole("radiogroup", { name: "Temperature" }).getByRole("radio");
-    const radios = temperature.elements() as HTMLInputElement[];
-    const before = radios.findIndex((r) => r.checked);
-    radios[before]!.focus();
-    await userEvent.keyboard("{ArrowRight}");
-    const after = radios.findIndex((r) => r.checked);
-    expect(after).not.toBe(before);
-    expect(after).toBeGreaterThanOrEqual(0);
-
     await userEvent.click(getByCss('input[name="temperature"][value="c"]'));
-    await userEvent.click(page.getByRole("button", { name: "Save", exact: true }));
     await expect.element(pendingLine()).toBeVisible();
     expect(page.getByRole("alert").elements()).toHaveLength(0);
     expect(gonePending()).toMatchObject({ units: { temperature: "c" } });
+
+    const checked = () =>
+      document.querySelector<HTMLInputElement>('input[name="temperature"]:checked')?.value;
+    getByCss('input[name="temperature"][value="c"]').element().focus();
+    await userEvent.keyboard("{ArrowRight}");
+    await expect.poll(checked).toBe("f");
+    expect(gonePending()).toMatchObject({ units: { temperature: "f" } });
   });
 
-  test("Timeline layout: the layout, named by the page's heading (Condensed or Full), then easy mode; with the session gone, a chosen layout is pending on the device, with no error", async () => {
-    await open("/app/settings/timeline", undefined, goneApi);
-    const group = page.getByRole("radiogroup", { name: "Timeline layout" });
-    await expect.element(group).toBeVisible();
-    expect(
-      group
-        .getByRole("radio")
-        .elements()
-        .map((r) => r.getAttribute("aria-label")),
-    ).toEqual(["Condensed", "Full"]);
-    expect(page.getByRole("radiogroup").elements()).toHaveLength(2);
-    expect(
+  test("Display's timeline layout (Condensed or Full), then easy mode; with the session gone, a chosen layout is pending on the device, with no error", async () => {
+    await open("/app/settings/display", undefined, goneApi);
+    const options = (name: string) =>
       page
-        .getByRole("radiogroup", { name: "Easy mode" })
+        .getByRole("radiogroup", { name })
         .getByRole("radio")
         .elements()
-        .map((r) => r.getAttribute("aria-label")),
-    ).toEqual(["Always", "Never"]);
+        .map((r) => r.getAttribute("aria-label"));
+    await expect.poll(() => options("Timeline layout")).toEqual(["Condensed", "Full"]);
+    expect(options("Easy mode")).toEqual(["Always", "Never"]);
 
     await userEvent.click(getByCss('input[name="timelineView"][value="cards"]'));
     await expect.element(pendingLine()).toBeVisible();
@@ -106,21 +113,60 @@ describe("the settings pages", () => {
     expect(gonePending()).toEqual({ timelineView: "cards" });
   });
 
-  test("Account: the name to edit, the current email, Sign out, and the three legal pages", async () => {
+  test("two quick taps on two units, the first save still out: the server ends with both", async () => {
+    const saves: unknown[] = [];
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await open("/app/settings/display", undefined, {
+      "me.updatePreferences": async (input: unknown) => {
+        saves.push(input);
+        if (saves.length === 1) await held;
+        return { preferences: input };
+      },
+    });
+    await userEvent.click(getByCss('input[name="temperature"][value="c"]'));
+    await expect.poll(() => saves).toHaveLength(1);
+    await userEvent.click(getByCss('input[name="weight"][value="kg"]'));
+    release();
+    await expect.element(page.getByRole("status").filter({ hasText: "Saved." })).toBeVisible();
+    // Each save is the whole of the units, so the last is what the server keeps.
+    expect(saves.at(-1)).toMatchObject({ units: { temperature: "c", weight: "kg" } });
+  });
+
+  test.each(["units", "language", "timeline"])(
+    "the old address %s opens Display, with its search and hash",
+    async (old) => {
+      const device = await open(`/app/settings/${old}?from=mail#layout-heading`);
+      await expect.element(page.getByRole("heading", { name: "Display", level: 1 })).toBeVisible();
+      expect(device.location() + device.hash()).toBe("/app/settings/display?from=mail#layout-heading");
+    },
+  );
+
+  test("Account: each tab shows its own cards and no other's, under one heading; Sign out is Profile's last", async () => {
     await open("/app/settings/account");
-    await expect.element(page.getByText(TEST_USER.email)).toBeVisible();
+    const cards = () =>
+      [...document.querySelectorAll<HTMLElement>("main section [data-section]")].map(
+        (el) => el.dataset.section,
+      );
+    const tab = (name: string) => userEvent.click(page.getByRole("link", { name, exact: true }));
+    const heading = page.getByRole("heading", { level: 1 });
+    await expect.poll(cards).toEqual(["avatar", "name", "email"]);
+    // Its card has no title. What it does is layout/signOut.browser.test.tsx's.
+    const controls = [...document.querySelectorAll("main section button:not(dialog *)")];
+    expect(controls.at(-1)).toBe(page.getByRole("button", { name: "Sign out" }).element());
+    await expect.element(heading).toHaveTextContent("Account");
     await expect.element(page.getByRole("textbox", { name: /Your name/ })).toHaveValue(TEST_USER.name);
     expect(document.querySelector('main [data-field="email"]')?.textContent?.trim()).toBe(TEST_USER.email);
-    // Beside the Avatar card's radios, the Password card's two fields and the Email card's one, the name is the page's only input.
-    const inputs = [...document.querySelectorAll('main input:not([type="radio"], [type="hidden"])')];
-    expect(
-      inputs.filter((i) => !i.closest('[data-section="password"], [data-section="email"]')),
-    ).toHaveLength(1);
-    expect(document.querySelectorAll('main [data-section="password"] input[type="password"]')).toHaveLength(
-      2,
-    );
-    // What it does is layout/signOut.browser.test.tsx's.
-    await expect.element(page.getByRole("button", { name: "Sign out" })).toBeVisible();
+
+    await tab("Contact");
+    await expect.element(page.getByRole("region", { name: "Contact", exact: true })).toBeVisible();
+    await tab("Sign-in");
+    await expect.poll(cards).toEqual(["password", "two-factor", "passkeys"]);
+    await tab("Data");
+    await expect.element(page.getByRole("region", { name: "Delete my account" })).toBeVisible();
+    // Storage needs a connection.
+    expect(cards()).toEqual(["export", "legal", "delete-account"]);
+    await expect.element(heading).toHaveTextContent("Account");
     // The three legal pages, each opening in a new tab.
     for (const { label, href } of legalLinks(import.meta.env.VITE_API_ORIGIN)) {
       const link = page.getByRole("link", { name: label, exact: true });
@@ -170,14 +216,14 @@ describe("the timeline layout: Settings and the timeline's toggle change one pre
       .filter((r) => r.checked)
       .map((r) => r.getAttribute("aria-label"))
       .join(",");
-  /** Settings through the account menu, then its Timeline layout subpage (the list at 420). */
+  /** Settings through the account menu, then its Display subpage (the list at 420). */
   const openSettings = async (device: Awaited<ReturnType<typeof openOn>>) => {
     await userEvent.click(page.getByRole("button", { name: `Account menu for ${TEST_USER.name}` }));
     await userEvent.click(page.getByRole("menuitem", { name: "Settings" }));
     await expect.poll(device.location).toBe("/app/settings");
-    await userEvent.click(page.getByRole("link", { name: /^Timeline layout/ }));
+    await userEvent.click(page.getByRole("link", { name: /^Display/ }));
     await expect.element(layout()).toBeVisible();
-    expect(device.location()).toBe("/app/settings/timeline");
+    expect(device.location()).toBe("/app/settings/display");
   };
   /** The timeline through the frame's own link to it. */
   const openTimelineFromHeader = async (device: Awaited<ReturnType<typeof openOn>>) => {
@@ -195,7 +241,7 @@ describe("the timeline layout: Settings and the timeline's toggle change one pre
     await setView("Condensed");
     // Settings opens while the toggle's save is still on its way.
     const opening = openSettings(device);
-    await expect.poll(device.location).toBe("/app/settings/timeline");
+    await expect.poll(device.location).toBe("/app/settings/display");
     expect(server.prefs.timelineView).toBe("cards");
     server.release();
     await opening;
@@ -228,11 +274,11 @@ describe("the timeline layout: Settings and the timeline's toggle change one pre
   });
 });
 
-test("Language: the picker alone, named by the heading; a choice saves and the page switches with no reload", async () => {
+test("Language, named by its card's heading: a choice saves and the page switches with no reload", async () => {
   const saves: unknown[] = [];
   const device = await renderWithDevice({
     route: ROUTES,
-    url: "/app/settings/language",
+    url: "/app/settings/display",
     frame: true,
     api: {
       "me.updatePreferences": (input: unknown) => {
@@ -243,19 +289,18 @@ test("Language: the picker alone, named by the heading; a choice saves and the p
   });
   const group = page.getByRole("radiogroup", { name: "Language" });
   await expect.element(group.getByRole("radio", { name: "English" })).toBeChecked();
-  expect(page.getByRole("radiogroup").elements()).toHaveLength(1);
-  const shownHeading = page.getByRole("heading", { level: 1, name: "Language" }).element();
+  const shownHeading = page.getByRole("heading", { name: "Language" }).element();
 
   await userEvent.click(group.getByRole("radio", { name: "Español" }));
-  await expect.element(page.getByRole("heading", { level: 1, name: "Idioma" })).toBeVisible();
+  await expect.element(page.getByRole("heading", { name: "Idioma" })).toBeVisible();
   await expect
     .element(page.getByRole("radiogroup", { name: "Idioma" }).getByRole("radio", { name: "Español" }))
     .toBeChecked();
   await expect.element(page.getByRole("status").filter({ hasText: "Saved." })).toBeVisible();
   expect(saves).toEqual([{ language: "es" }]);
   // The same element, its words changed: the page never loaded again.
-  expect(page.getByRole("heading", { level: 1, name: "Idioma" }).element()).toBe(shownHeading);
-  expect(device.location()).toBe("/app/settings/language");
+  expect(page.getByRole("heading", { name: "Idioma" }).element()).toBe(shownHeading);
+  expect(device.location()).toBe("/app/settings/display");
   expect(deviceText.language).toBe("es");
   expect(localStorage.getItem(LANGUAGE_KEY)).toBe("es");
   expect(document.cookie).toContain(`${LANGUAGE_KEY}=es`);
@@ -271,7 +316,7 @@ describe("offline: a change is pending on the device and applies at once", () =>
     JSON.parse(localStorage.getItem(PENDING_KEY) ?? "null") as Record<string, unknown> | null;
 
   test("Units: °C is saved on this device, pending, with no error; the vitals sheet then shows °C", async () => {
-    const settings = await open("/app/settings/units");
+    const settings = await open("/app/settings/display");
     const celsius = await found(() =>
       document.querySelector<HTMLInputElement>('input[name="temperature"][value="c"]'),
     );
@@ -279,7 +324,6 @@ describe("offline: a change is pending on the device and applies at once", () =>
       true,
     );
     await userEvent.click(celsius);
-    await userEvent.click(page.getByRole("button", { name: "Save", exact: true }));
     await expect.element(page.getByRole("status").filter({ hasText: "on this device" })).toBeVisible();
     expect(page.getByRole("alert").elements()).toHaveLength(0);
     expect(pending()).toMatchObject({ units: { temperature: "c" } });

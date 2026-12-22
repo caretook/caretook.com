@@ -10,7 +10,7 @@ import { useText } from "~/lib/i18n/useText";
 import { FOR_USER_FIELD } from "~/lib/auth/refusedFor";
 
 /**
- * The owners' "Details outside Caretook" switch (calendars):
+ * The owners' switch for what members may send outside Caretook (calendars):
  * online, through `calendars.group.setDetailsAllowed`, as `userId` (the user
  * the page was loaded for). `allowed` is the
  * device's copy (live); the choice shows while it saves and until the

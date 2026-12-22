@@ -4,7 +4,7 @@ import type { CallEntry, LimitDef } from "./callLimits";
 import { readFileSync } from "node:fs";
 import { createAuth } from "@caretook/auth";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { PRERENDER_PATHS } from "../../../apps/web/app/routes/marketing/site/pages";
+import { PRERENDER_PATHS } from "../../../apps/web/app/routes/marketing/site/prerender";
 import { composeRoutes } from "../../../apps/web/app/routes";
 import { BETTER_AUTH_COPIED_FROM, CALL_LIMITS, LIMITS, surfaceOf } from "./callLimits";
 
