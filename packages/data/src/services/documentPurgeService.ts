@@ -1,12 +1,21 @@
 import type { SQL, SQLWrapper } from "drizzle-orm";
 import type { PurgeLimits, Tx } from "../db";
 import type { StoredFileRemoval } from "../db/schema";
+import type { FileOwnerColumns } from "../domain/documents/documentRules";
 import type { AppError } from "../errors";
 import type { FileStore } from "../files";
 
 import { and, asc, eq, exists, gt, inArray, isNotNull, lt, or } from "drizzle-orm";
 import { dbMayFail, getDb, PURGE_BATCH_SIZE, PURGE_MAX_BATCHES, withTransaction } from "../db";
-import { recipientDocumentSchema, storedFileRemovalSchema, timelineEntrySchema } from "../db/schema";
+import {
+  carePeriodSchema,
+  medicationSchema,
+  providerSchema,
+  recipientDocumentSchema,
+  storedFileRemovalSchema,
+  timelineEntrySchema,
+  todoSchema,
+} from "../db/schema";
 import { DAY_MS } from "../domain/core/time";
 import { PURGE_AFTER_MS } from "../domain/documents/documentRules";
 import { isError } from "../errors";
@@ -14,8 +23,8 @@ import { LINK_SECONDS } from "../files";
 import { logError } from "../logging";
 
 // The daily purge of stored files, for good: files removed more than 30 days
-// ago, files of notes and events deleted more than 30 days ago, and uploads
-// never confirmed within a day. And the objects of deleted groups, queued by
+// ago, files whose entry, provider, medication, care period or todo was
+// deleted more than 30 days ago, and uploads never confirmed within a day. And the objects of deleted groups, queued by
 // their deletion (`storedFileRemovalSchema`). Not a model service: it runs as the system,
 // across every group. Each batch is one `DELETE … RETURNING` whose `WHERE`
 // holds the rule again, so a row restored since it was picked stays; its
@@ -37,7 +46,6 @@ export const PENDING_PURGE_AFTER_MS = DAY_MS;
 export const QUEUED_PURGE_AFTER_MS = 6 * LINK_SECONDS * 1000;
 
 const d = recipientDocumentSchema;
-const e = timelineEntrySchema;
 const q = storedFileRemovalSchema;
 
 const iso = (ms: number) => new Date(ms).toISOString();
@@ -52,7 +60,7 @@ type Rule = {
 export type PurgeResult = {
   /** Removed files purged. */
   removed: number;
-  /** Files of deleted notes and events purged. */
+  /** Files of deleted entries, providers, medications, care periods and todos purged. */
   entryDeleted: number;
   /** Uploads never confirmed, purged. */
   unconfirmed: number;
@@ -65,38 +73,70 @@ export type PurgeResult = {
   objectsFailed: number;
 };
 
-const rules = (now: number): Record<Exclude<keyof PurgeResult, "groupDeleted" | "objectsFailed">, Rule> => {
-  const removedWhere = and(isNotNull(d.deletedAt), lt(d.deletedAt, iso(now - PURGE_AFTER_MS)))!;
-  const entryGone = and(
-    eq(e.groupId, d.groupId),
-    eq(e.id, d.entryId),
-    isNotNull(e.deletedAt),
-    lt(e.deletedAt, iso(now - PURGE_AFTER_MS)),
+/** The tables a file's owner is in, by the column that names it. */
+const OWNER_TABLES = {
+  entryId: timelineEntrySchema,
+  providerId: providerSchema,
+  medicationId: medicationSchema,
+  carePeriodId: carePeriodSchema,
+  todoId: todoSchema,
+} as const satisfies Record<keyof FileOwnerColumns, unknown>;
+
+/** The files whose owner, named by `column`, was deleted over 30 days before `now`. */
+const ownerDeleted = (column: keyof FileOwnerColumns, now: number): Rule => {
+  // One type for every table: only the columns they share are read.
+  const o = OWNER_TABLES[column] as typeof timelineEntrySchema;
+  const db = getDb();
+  const gone = and(
+    eq(o.groupId, d.groupId),
+    eq(o.id, d[column]),
+    isNotNull(o.deletedAt),
+    lt(o.deletedAt, iso(now - PURGE_AFTER_MS)),
   )!;
+  return {
+    where: exists(db.select({ id: o.id }).from(o).where(gone)),
+    pick: (limit) =>
+      db.select({ id: d.id }).from(d).innerJoin(o, gone).orderBy(asc(o.deletedAt), asc(d.id)).limit(limit),
+  };
+};
+
+/** Each rule, in the order they run, with the count it adds to. */
+const rules = (now: number): [Exclude<keyof PurgeResult, "groupDeleted" | "objectsFailed">, Rule][] => {
+  const removedWhere = and(isNotNull(d.deletedAt), lt(d.deletedAt, iso(now - PURGE_AFTER_MS)))!;
   const pendingWhere = and(eq(d.state, "pending"), lt(d.createdAt, iso(now - PENDING_PURGE_AFTER_MS)))!;
   const db = getDb();
-  return {
-    removed: {
-      where: removedWhere,
-      pick: (limit) =>
-        db.select({ id: d.id }).from(d).where(removedWhere).orderBy(asc(d.deletedAt), asc(d.id)).limit(limit),
-    },
-    entryDeleted: {
-      where: exists(db.select({ id: e.id }).from(e).where(entryGone)),
-      pick: (limit) =>
-        db
-          .select({ id: d.id })
-          .from(d)
-          .innerJoin(e, entryGone)
-          .orderBy(asc(e.deletedAt), asc(d.id))
-          .limit(limit),
-    },
-    unconfirmed: {
-      where: pendingWhere,
-      pick: (limit) =>
-        db.select({ id: d.id }).from(d).where(pendingWhere).orderBy(asc(d.createdAt), asc(d.id)).limit(limit),
-    },
-  };
+  return [
+    [
+      "removed",
+      {
+        where: removedWhere,
+        pick: (limit) =>
+          db
+            .select({ id: d.id })
+            .from(d)
+            .where(removedWhere)
+            .orderBy(asc(d.deletedAt), asc(d.id))
+            .limit(limit),
+      },
+    ],
+    ...(Object.keys(OWNER_TABLES) as (keyof FileOwnerColumns)[]).map((column): ["entryDeleted", Rule] => [
+      "entryDeleted",
+      ownerDeleted(column, now),
+    ]),
+    [
+      "unconfirmed",
+      {
+        where: pendingWhere,
+        pick: (limit) =>
+          db
+            .select({ id: d.id })
+            .from(d)
+            .where(pendingWhere)
+            .orderBy(asc(d.createdAt), asc(d.id))
+            .limit(limit),
+      },
+    ],
+  ];
 };
 
 /** Remove one stored object; false, logged by its key, when it fails to go. */
@@ -290,7 +330,7 @@ export const purge = async ({
     groupDeleted: 0,
     objectsFailed: 0,
   };
-  for (const [name, rule] of Object.entries(rules(now)) as [keyof ReturnType<typeof rules>, Rule][]) {
+  for (const [name, rule] of rules(now)) {
     const { rows, failed, error } = await purgeRule(rule, store, limits);
     result[name] += rows;
     result.objectsFailed += failed;

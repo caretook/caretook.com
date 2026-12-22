@@ -11,6 +11,7 @@ const blob = vi.hoisted(() => {
     BlobNotFoundError,
     issueSignedToken: vi.fn(),
     presignUrl: vi.fn(),
+    get: vi.fn(),
     head: vi.fn(),
     del: vi.fn(),
   };
@@ -50,6 +51,16 @@ describe("which store", () => {
     expect(
       asLocalFileStore(fileStore({ NODE_ENV: "development", BLOB_READ_WRITE_TOKEN: TOKEN })),
     ).not.toBeNull();
+  });
+});
+
+describe("reading", () => {
+  it("gives the stored bytes from the private store, and null for a missing key", async () => {
+    blob.get.mockResolvedValueOnce({ statusCode: 200, stream: new Response(new Uint8Array([1, 2, 3])).body });
+    expect(await store().read("k-file")).toEqual(new Uint8Array([1, 2, 3]));
+    expect(blob.get).toHaveBeenCalledWith("k-file", { access: "private", token: TOKEN });
+    blob.get.mockResolvedValueOnce(null);
+    expect(await store().read("k-gone")).toBeNull();
   });
 });
 

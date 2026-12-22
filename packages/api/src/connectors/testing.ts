@@ -248,7 +248,7 @@ export const mcpPost = (handler: McpHandler, token: string | null, body: unknown
 
 /** A tool's answer: its text, its structured content, and isError for a refusal the model can fix. */
 export type ToolResult = {
-  content: { type: string; text: string }[];
+  content: { type: string; text: string; data?: string; mimeType?: string }[];
   structuredContent: Record<string, unknown> & { url?: string | null; entryIds?: string[]; todoId?: string };
   isError?: boolean;
 };
@@ -267,8 +267,9 @@ export const callTool = async (
   args: Record<string, unknown> = {},
 ) => toolResultOf(await mcpPost(handler, token, toolRequest(name, args)));
 
-/** A result's text, its parts joined by newlines. */
-export const textOf = (result: ToolResult) => result.content.map((c) => c.text).join("\n");
+/** A result's text, its text parts joined by newlines. */
+export const textOf = (result: ToolResult) =>
+  result.content.flatMap((c) => (c.type === "text" ? [c.text] : [])).join("\n");
 
 /** Every UUID in a text. */
 export const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;

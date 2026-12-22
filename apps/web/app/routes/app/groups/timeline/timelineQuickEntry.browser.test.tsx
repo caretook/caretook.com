@@ -133,7 +133,7 @@ describe("symptoms and the group's catalog (symptom-catalog)", () => {
   const queuedTypes = async (device: Awaited<ReturnType<typeof open>>) =>
     (await device.queued()).filter((w) => w.type === "symptom_type").map((w) => [w.op, w.data?.name]);
 
-  test("an exact match takes the catalog's name; a name like nothing in it is added; neither asks", async () => {
+  test('an exact match takes the catalog\'s name; a name like nothing in it is added; neither asks; a similar name saves as the closest one on Enter, unasked; "Add … as new" saves the name as typed, its catalog row in the same write (symptom-catalog-2)', async () => {
     const device = await openWithCatalog();
     await type("KNEE   pain 4", ["symptom"]);
     await waitUntil(() => cardWith("Knee pain 4"), "the catalog's spelling");
@@ -152,10 +152,9 @@ describe("symptoms and the group's catalog (symptom-catalog)", () => {
     await expect.poll(async () => (await saved(device)).length).toBe(2);
     expect(await saved(device)).toContainEqual({ name: "Hiccups", symptom_type_id: typeId("Hiccups") });
     expect(await catalogNames(device)).toEqual(["Hiccups", "Knee pain", "Nausea"]);
-  });
+    const queuedBase = await queuedTypes(device);
 
-  test('a similar name saves as the closest one on Enter, unasked; "Add … as new" saves the name as typed, its catalog row in the same write (symptom-catalog-2)', async () => {
-    const device = await openWithCatalog();
+    // A similar name saves as the closest one on Enter, unasked.
     await type("knee pian 4", ["symptom"]);
     await expect.poll(() => symptomDefault()?.textContent).toContain("Saves as Knee pain");
     expect(defaultChoices()).toEqual(["Add “Knee pian” as new"]);
@@ -166,22 +165,26 @@ describe("symptoms and the group's catalog (symptom-catalog)", () => {
     expect(saveButton()?.disabled).toBe(false);
 
     await userEvent.keyboard("{Enter}");
-    await expect.poll(status).toBe("Saved 1 entry");
-    expect(await saved(device)).toEqual([{ name: "Knee pain", symptom_type_id: typeId("Knee pain") }]);
-    expect(await catalogNames(device)).toEqual(["Knee pain", "Nausea"]);
-    expect(await queuedTypes(device)).toEqual([]);
+    await expect.poll(async () => (await saved(device)).length).toBe(3);
+    expect((await saved(device)).filter((r) => r.name === "Knee pain")).toEqual([
+      { name: "Knee pain", symptom_type_id: typeId("Knee pain") },
+      { name: "Knee pain", symptom_type_id: typeId("Knee pain") },
+    ]);
+    expect(await catalogNames(device)).toEqual(["Hiccups", "Knee pain", "Nausea"]);
+    expect(await queuedTypes(device)).toEqual(queuedBase);
     await expect.element(box()).toHaveValue("");
 
+    // "Add … as new" saves the name as typed, its catalog row in the same write (symptom-catalog-2).
     await type("knee pian 4", ["symptom"]);
     await userEvent.click(page.getByRole("button", { name: "Add “Knee pian” as new" }));
     await expect.poll(symptomDefault).toBeNull();
     expect(cardWith("Knee pian 4")).toBeTruthy();
     await userEvent.click(box());
     await userEvent.keyboard("{Enter}");
-    await expect.poll(async () => (await saved(device)).length).toBe(2);
+    await expect.poll(async () => (await saved(device)).length).toBe(4);
     expect(await saved(device)).toContainEqual({ name: "Knee pian", symptom_type_id: typeId("Knee pian") });
-    expect(await catalogNames(device)).toEqual(["Knee pain", "Knee pian", "Nausea"]);
-    expect(await queuedTypes(device)).toEqual([["PUT", "Knee pian"]]);
+    expect(await catalogNames(device)).toEqual(["Hiccups", "Knee pain", "Knee pian", "Nausea"]);
+    expect(await queuedTypes(device)).toEqual([...queuedBase, ["PUT", "Knee pian"]]);
   });
 
   test("tapping another similar name uses it", async () => {
@@ -208,7 +211,7 @@ describe("the box and its cards", () => {
   const entryCount = async (device: Awaited<ReturnType<typeof open>>) =>
     (await device.query<{ n: number }>("SELECT count(*) AS n FROM timeline_entry"))[0]?.n;
 
-  test('a vital, a dose and a symptom: three cards, saved together, offline, on the timeline and queued for upload; prose with "and" stays one note; a note beside a vital is saved and stays on the timeline', async () => {
+  test('a vital, a dose and a symptom: three cards, saved together, offline, on the timeline and queued for upload; prose with "and" stays one note; a note beside a vital is saved and stays on the timeline; names: the box and cards are named, and the cards announced politely once typing settles; the card goes to the day, writes nothing, records no line and clears the box; Enter goes too; a day ahead is blocked; a mention of going keeps its save cards; a dose opens the Dose sheet on its medication, with its status, amount and note; Edit opens the Dose sheet with the amount empty', async () => {
     const device = await open();
     await expect.element(box()).toBeVisible();
     await type("bp 130/85 hr 72, gave metformin, pain 4 left knee", ["vital", "dose", "symptom"]);
@@ -262,64 +265,8 @@ describe("the box and its cards", () => {
     await expect.poll(status).toBe("Saved 2 entries");
     expect(device.location()).toBe(TIMELINE_URL);
     await waitUntil(() => !!rowWith("Grandma had a good day"), "the note's preview on the timeline");
-  });
 
-  test("an alternative chip switches a card's kind; Remove drops one card and keeps the rest", async () => {
-    const device = await open();
-    await type("bp 120/80, dizzy");
-    expect(cardKinds()).toEqual(["vital", "symptom"]);
-    const chips = page.getByRole("list", { name: 'Other ways to save "dizzy"' });
-    expect(chips.getByRole("button", { name: "Make it an event" }).query()).toBeTruthy();
-    await userEvent.click(chips.getByRole("button", { name: "Make it a note" }));
-    await waitUntil(() => cardKinds().join() === "vital,note");
-    expect(
-      page
-        .getByRole("list", { name: 'Other ways to save "dizzy"' })
-        .getByRole("button", { name: "Make it a symptom" })
-        .query(),
-    ).toBeTruthy();
-
-    await userEvent.click(page.getByRole("button", { name: 'Remove "bp 120/80"' }));
-    await waitUntil(() => cardKinds().join() === "note");
-    expect(saveButton()?.textContent).toBe("Save");
-    await userEvent.click(await found(saveButton));
-    await expect.poll(() => device.location()).toMatch(/\/entries\//);
-    const kinds = await device.query<{ kind: string }>(
-      "SELECT kind FROM timeline_entry WHERE created_at > ? ORDER BY kind",
-      [at(new Date(Date.now() - 60_000))],
-    );
-    expect(kinds.map((k) => k.kind)).toEqual(["note"]);
-  });
-
-  test("the user's units are used and an explicit unit wins; an unusual value warns but saves", async () => {
-    localStorage.setItem(
-      `caretook:settings:${TEST_USER.id}`,
-      JSON.stringify({ units: { temperature: "c" } }),
-    );
-    const device = await open();
-    await type("temp 37.5");
-    expect(plain(cards()[0]?.querySelector("[data-quick-title]"))).toBe("Temp 37.5 °C");
-    await userEvent.fill(box(), "temp 99.5f");
-    await waitUntil(() => plain(cards()[0]?.querySelector("[data-quick-title]")) === "Temp 37.5 °C");
-    await userEvent.click(await found(saveButton));
-    await expect.poll(status).toBe("Saved 1 entry");
-    const [row] = await device.query<{ details: string }>(
-      "SELECT details FROM timeline_entry WHERE kind = 'vital'",
-    );
-    const value = (JSON.parse(row!.details) as { readings: { value: number }[] }).readings[0]!.value;
-    expect(value).toBeCloseTo(37.5, 2);
-
-    await type("hr 140");
-    await waitUntil(() => !!cards()[0]?.querySelector("[data-quick-notice]"));
-    expect(saveButton()?.disabled).toBe(false);
-    await userEvent.click(await found(saveButton));
-    await expect
-      .poll(async () => (await device.query("SELECT id FROM timeline_entry WHERE kind = 'vital'")).length)
-      .toBe(2);
-  });
-
-  test("names: the box and cards are named, and the cards announced politely once typing settles; the card goes to the day, writes nothing, records no line and clears the box; Enter goes too; a day ahead is blocked; a mention of going keeps its save cards; a dose opens the Dose sheet on its medication, with its status, amount and note; Edit opens the Dose sheet with the amount empty", async () => {
-    const device = await open();
+    // Names, the day and Edit.
     await type("gave metformin, pain 4", ["dose", "symptom"]);
     expect(page.getByRole("list", { name: "To save" }).query()).toBeTruthy();
     expect(page.getByRole("button", { name: 'Edit "gave metformin"' }).query()).toBeTruthy();
@@ -329,6 +276,7 @@ describe("the box and its cards", () => {
     await expect.poll(() => live.textContent).toBe("2 cards: Dose, Metformin 500 mg; Symptom, Pain 4");
     expect(document.querySelector("[data-quick-status]")?.getAttribute("role")).toBe("status");
     const before = await entryCount(device);
+    const queuedBefore = await device.queued();
     const recentBefore = recentLines();
 
     await userEvent.fill(box(), "go to PT tomorrow");
@@ -358,7 +306,7 @@ describe("the box and its cards", () => {
     await expect.element(box()).toHaveValue("");
     await device.settle();
     expect(await entryCount(device)).toBe(before);
-    expect(await device.queued()).toEqual([]);
+    expect(await device.queued()).toEqual(queuedBefore);
     expect(recentLines()).toBe(recentBefore);
     await type("refused 1 tablet acetaminophen spat it out", ["dose"]);
     await userEvent.click(page.getByRole("button", { name: /^Edit / }));
@@ -381,22 +329,61 @@ describe("the box and its cards", () => {
     await expect.element(page.getByRole("textbox", { name: /Amount/ })).toHaveValue("");
   });
 
-  test("viewers get no box, and a viewer's batch is refused", async () => {
-    const device = await open({ role: "viewer" });
-    await waitUntil(() => !!rowWith("Older note"), "the timeline");
-    expect(document.querySelector("[data-quick-entry]")).toBeNull();
-    const result = await runActions(device.db, TEST_GROUP.id, [
-      { type: "addNote", text: "Hello", occurredAt: new Date().toISOString() },
-    ]);
-    expect(result).toMatchObject({ ok: false, index: null });
-  });
-});
-
-describe("the box never gets stuck", () => {
-  const clearButton = () => page.getByRole("button", { name: "Clear", exact: true });
-
-  test("removing cards never strands the box: the second stays removed on an edit, Clear empties it, and after removing a card and deleting the text the line works again", async () => {
+  test("an alternative chip switches a card's kind; Remove drops one card and keeps the rest", async () => {
     const device = await open();
+    await type("bp 120/80, dizzy");
+    expect(cardKinds()).toEqual(["vital", "symptom"]);
+    const chips = page.getByRole("list", { name: 'Other ways to save "dizzy"' });
+    expect(chips.getByRole("button", { name: "Make it an event" }).query()).toBeTruthy();
+    await userEvent.click(chips.getByRole("button", { name: "Make it a note" }));
+    await waitUntil(() => cardKinds().join() === "vital,note");
+    expect(
+      page
+        .getByRole("list", { name: 'Other ways to save "dizzy"' })
+        .getByRole("button", { name: "Make it a symptom" })
+        .query(),
+    ).toBeTruthy();
+
+    await userEvent.click(page.getByRole("button", { name: 'Remove "bp 120/80"' }));
+    await waitUntil(() => cardKinds().join() === "note");
+    expect(saveButton()?.textContent).toBe("Save");
+    await userEvent.click(await found(saveButton));
+    await expect.poll(() => device.location()).toMatch(/\/entries\//);
+    const kinds = await device.query<{ kind: string }>(
+      "SELECT kind FROM timeline_entry WHERE created_at > ? ORDER BY kind",
+      [at(new Date(Date.now() - 60_000))],
+    );
+    expect(kinds.map((k) => k.kind)).toEqual(["note"]);
+  });
+
+  test("the user's units are used and an explicit unit wins; an unusual value warns but saves; removing cards never strands the box: the second stays removed on an edit, Clear empties it, and after removing a card and deleting the text the line works again", async () => {
+    localStorage.setItem(
+      `caretook:settings:${TEST_USER.id}`,
+      JSON.stringify({ units: { temperature: "c" } }),
+    );
+    const device = await open();
+    await type("temp 37.5");
+    expect(plain(cards()[0]?.querySelector("[data-quick-title]"))).toBe("Temp 37.5 °C");
+    await userEvent.fill(box(), "temp 99.5f");
+    await waitUntil(() => plain(cards()[0]?.querySelector("[data-quick-title]")) === "Temp 37.5 °C");
+    await userEvent.click(await found(saveButton));
+    await expect.poll(status).toBe("Saved 1 entry");
+    const [row] = await device.query<{ details: string }>(
+      "SELECT details FROM timeline_entry WHERE kind = 'vital'",
+    );
+    const value = (JSON.parse(row!.details) as { readings: { value: number }[] }).readings[0]!.value;
+    expect(value).toBeCloseTo(37.5, 2);
+
+    await type("hr 140");
+    await waitUntil(() => !!cards()[0]?.querySelector("[data-quick-notice]"));
+    expect(saveButton()?.disabled).toBe(false);
+    await userEvent.click(await found(saveButton));
+    await expect
+      .poll(async () => (await device.query("SELECT id FROM timeline_entry WHERE kind = 'vital'")).length)
+      .toBe(2);
+
+    // Removing cards never strands the box.
+    const clearButton = () => page.getByRole("button", { name: "Clear", exact: true });
     await expect.element(clearButton()).not.toBeInTheDocument();
     await type("bp 120/80, dizzy", ["vital", "symptom"]);
     await userEvent.click(page.getByRole("button", { name: 'Remove "dizzy"' }));
@@ -424,7 +411,18 @@ describe("the box never gets stuck", () => {
     await userEvent.click(box());
     await userEvent.keyboard("{Enter}");
     await expect.poll(status).toBe("Saved 1 entry");
-    expect(await device.query("SELECT id FROM timeline_entry WHERE kind = 'vital'")).toHaveLength(1);
+    // The two before it, and this one.
+    expect(await device.query("SELECT id FROM timeline_entry WHERE kind = 'vital'")).toHaveLength(3);
+  });
+
+  test("viewers get no box, and a viewer's batch is refused", async () => {
+    const device = await open({ role: "viewer" });
+    await waitUntil(() => !!rowWith("Older note"), "the timeline");
+    expect(document.querySelector("[data-quick-entry]")).toBeNull();
+    const result = await runActions(device.db, TEST_GROUP.id, [
+      { type: "addNote", text: "Hello", occurredAt: new Date().toISOString() },
+    ]);
+    expect(result).toMatchObject({ ok: false, index: null });
   });
 });
 

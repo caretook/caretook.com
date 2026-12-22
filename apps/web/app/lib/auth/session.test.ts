@@ -43,6 +43,8 @@ vi.mock("../documents/deviceFiles", async (original) => ({
 }));
 const forget = vi.hoisted(() => vi.fn((_options?: { keepPending?: true | { of: string } }) => undefined));
 
+const token = vi.hoisted(() => ({ readable: vi.fn(() => Promise.resolve(true)), clear: vi.fn() }));
+vi.mock("../native/tokenStore", () => ({ tokenStore: token }));
 vi.mock("./auth-client", () => ({ authClient: auth }));
 vi.mock("../sync", () => sync);
 vi.mock("./forgetUserData", async (original) => {
@@ -113,6 +115,7 @@ beforeEach(() => {
   files.waitingCount.mockReset().mockResolvedValue(0);
   files.forgetDeviceFiles.mockReset().mockResolvedValue(undefined);
   auth.getSession.mockResolvedValue({ data: null, error: null });
+  token.readable.mockResolvedValue(true);
 });
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -247,6 +250,31 @@ describe("a pending sign-out names its session (B-730)", () => {
     expect(await redirectOf(requireSession(request()))).toBe("/sign-in");
     expect(auth.signOut).not.toHaveBeenCalled();
     expect(JSON.parse(localStorage.getItem(PENDING)!)).toMatchObject({ session: "s1" });
+  });
+});
+
+describe("a phone whose keychain can't be read", () => {
+  beforeEach(() => token.readable.mockResolvedValue(false));
+
+  it("keeps the cached user and their copy, asking the server nothing", async () => {
+    localStorage.setItem("caretook:session-user", JSON.stringify(USER));
+    localStorage.setItem(`caretook:session-confirmed:${USER.id}`, String(Date.now() - 60 * 60 * 1000));
+    const session = await requireSession(request());
+    expect(session.user.id).toBe(USER.id);
+    expect(auth.getSession).not.toHaveBeenCalled();
+    expect(sync.closeSync).not.toHaveBeenCalled();
+    expect(forget).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["naming its session", markerFor("s1")],
+    ["naming none", "1"],
+  ])("leaves a sign-out (%s) owed to the server", async (_name, marker) => {
+    localStorage.setItem(PENDING, marker);
+    expect(await redirectOf(requireSession(request()))).toBe("/sign-in");
+    expect(auth.signOut).not.toHaveBeenCalled();
+    expect(token.clear).not.toHaveBeenCalled();
+    expect(localStorage.getItem(PENDING)).toBe(marker);
   });
 });
 
@@ -424,7 +452,7 @@ describe("endSession: the server ended the session", () => {
     sync.countWaiting.mockResolvedValue(2);
     expect(await endSession()).toBe("keep");
     expect(sync.closeSync).toHaveBeenCalledWith({ keep: true, userId: USER.id });
-    expect(forget).toHaveBeenCalledWith({ keepPending: true });
+    expect(forget).toHaveBeenCalledWith({ keepPending: true, push: { pauseFor: USER.id } });
     expect(localStorage.getItem("caretook:session-user")).toBeNull();
   });
 
@@ -432,7 +460,7 @@ describe("endSession: the server ended the session", () => {
     sync.countWaiting.mockResolvedValue(0);
     expect(await endSession()).toBe("wipe");
     expect(sync.closeSync).toHaveBeenCalledWith();
-    expect(forget).toHaveBeenCalledWith({});
+    expect(forget).toHaveBeenCalledWith({ push: { pauseFor: USER.id } });
   });
 
   it("wipes it with only files waiting to upload, sparing that person's", async () => {
@@ -440,13 +468,28 @@ describe("endSession: the server ended the session", () => {
     files.waitingCount.mockResolvedValue(1);
     expect(await endSession()).toBe("wipe");
     expect(files.waitingCount).toHaveBeenCalledWith(USER.id);
-    expect(forget).toHaveBeenCalledWith({ keepPending: { of: USER.id } });
+    expect(forget).toHaveBeenCalledWith({ keepPending: { of: USER.id }, push: { pauseFor: USER.id } });
   });
 
   it("is what a signed-out answer does for a cached user", async () => {
     sync.countWaiting.mockResolvedValue(1);
     expect(await redirectOf(requireSession(request()))).toBe("/sign-in");
     expect(sync.closeSync).toHaveBeenCalledWith({ keep: true, userId: USER.id });
+  });
+});
+
+describe("whose reminders on a phone outlast a wipe", () => {
+  it("nobody's when the person signs out", async () => {
+    localStorage.setItem("caretook:session-user", JSON.stringify(USER));
+    await wipeDevice();
+    expect(forget).toHaveBeenCalledWith({});
+  });
+
+  it("the owner's, as they are, when their kept copy's time is up", async () => {
+    localStorage.setItem("caretook:sync-owner", USER.id);
+    localStorage.setItem("caretook:sync-kept", "1000");
+    await expireKeptCopy(1001 + KEPT_COPY_LIMIT_MS);
+    expect(forget).toHaveBeenCalledWith({ push: { keepFor: USER.id } });
   });
 });
 

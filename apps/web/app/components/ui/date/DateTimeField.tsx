@@ -1,5 +1,5 @@
 import type { ZonedDateTime } from "@internationalized/date";
-import type { SegmentStep } from "./DateFieldFrame";
+import type { SegmentStep } from "@caretook/ui/date";
 
 import { now, parseAbsolute } from "@internationalized/date";
 import { useState } from "react";
@@ -7,7 +7,7 @@ import { common } from "@caretook/data/i18n";
 import { localTimeZone } from "~/lib/core/format";
 import { steppedMinute } from "~/lib/core/timeOfDay";
 import { useText } from "~/lib/i18n/useText";
-import { DateFieldFrame } from "./DateFieldFrame";
+import { DateFieldFrame } from "@caretook/ui/date";
 
 /**
  * Date and time, typed segment by segment (keyboard and screen-reader

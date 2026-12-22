@@ -3,22 +3,22 @@ import type { DeviceRoute } from "../../../test/device";
 import { useLayoutEffect } from "react";
 import { Link, useNavigate } from "react-router";
 import { frame as frameText } from "@caretook/data/i18n";
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { HELP_SITE } from "~/lib/app-shell/helpSite";
 import { textOf } from "~/lib/i18n/text";
 import * as account from "~/routes/app/settings/account/route";
 import * as settingsIndex from "~/routes/app/settings/index/route";
 import * as settingsLayout from "~/routes/app/settings/layout/route";
-import * as timelineLayout from "~/routes/app/settings/timeline/route";
-import * as language from "~/routes/app/settings/language/route";
-import * as units from "~/routes/app/settings/units/route";
+import * as display from "~/routes/app/settings/display/route";
+import * as accountTabs from "~/routes/app/settings/accountTabs/route";
+import * as detailsTabs from "~/routes/app/groups/settings/detailsTabs/route";
 import * as groupDetails from "~/routes/app/groups/settings/details/route";
 import * as groupIndex from "~/routes/app/groups/settings/index/route";
 import * as groupLayout from "~/routes/app/groups/settings/layout/route";
 import * as groupMembers from "~/routes/app/groups/settings/members/route";
 import { groupSettingsPages } from "~/routes/app/groups/settings/layout/settingsPages";
-import { ACCOUNT_SETTINGS } from "~/routes/app/settings/layout/settingsPages";
+import { ACCOUNT_SETTINGS, accountSettings } from "~/routes/app/settings/layout/settingsPages";
 import { renderWithDevice } from "../../../test/device";
 import { found } from "../../../test/found";
 import { fx, TEST_GROUP } from "../../../test/fixtures";
@@ -68,10 +68,13 @@ const ACCOUNT_ROUTES: DeviceRoute[] = [
     module: { ...settingsLayout, default: LayoutWithBack },
     children: [
       { path: "/app/settings", id: "settings-index", module: settingsIndex },
-      { path: "/app/settings/units", module: units },
-      { path: "/app/settings/language", module: language },
-      { path: "/app/settings/timeline", module: timelineLayout },
-      { path: "/app/settings/account", module: account },
+      {
+        path: "/app/settings",
+        id: "account-tabs",
+        module: accountTabs,
+        children: [{ path: "/app/settings/account", module: account }],
+      },
+      { path: "/app/settings/display", module: display },
     ],
   },
 ];
@@ -82,7 +85,12 @@ const GROUP_ROUTES: DeviceRoute[] = [
     module: groupLayout,
     children: [
       { path: GS, id: "group-settings-index", module: groupIndex },
-      { path: `${GS}/details`, module: groupDetails },
+      {
+        path: GS,
+        id: "details-tabs",
+        module: detailsTabs,
+        children: [{ path: `${GS}/details`, module: groupDetails }],
+      },
       { path: `${GS}/members`, module: groupMembers },
     ],
   },
@@ -181,6 +189,20 @@ test("account settings at 1280: the index opens the first subpage beside the sid
   expect(current()).toEqual([`${second[0]}=page`]);
   expect(shown(nav())).toBe(true);
   expect(shown(backLink(index, heading))).toBe(false);
+});
+
+test("the account's rows, in order; Flags isn't in production's", () => {
+  const ids = (env: string) => accountSettings(env).map((row) => row.id);
+  expect(ids("staging")).toEqual(["account", "display", "devices", "not-saved", "flags"]);
+  expect(ids("production")).toEqual(["account", "display", "devices", "not-saved"]);
+});
+
+test("a group's rows, in order; the demo has no Assistants", () => {
+  onTestFinished(() => void vi.unstubAllEnvs());
+  const ids = () => groupSettingsPages(TEST_GROUP.id).map((row) => row.id);
+  expect(ids()).toEqual(["details", "members", "assistants", "calendar", "tags", "recent"]);
+  vi.stubEnv("APP_ENV", "demo");
+  expect(ids()).toEqual(["details", "members", "calendar", "tags", "recent"]);
 });
 
 describe("Help, the row that leaves the app", () => {

@@ -1,3 +1,5 @@
+import type { PushSpared } from "../native/pushMark";
+
 import { forgetGroups } from "../app-shell/lastGroup";
 import { forgetSettings } from "../app-shell/me";
 import { forgetMyAvatar } from "../app-shell/myAvatar";
@@ -11,6 +13,8 @@ import { forgetToggles } from "../assistant/easyModeToggle";
 import { clearRecentActions } from "../app-shell/recentActions";
 import { forgetDeviceFiles } from "../documents/deviceFiles";
 import { forgetGroupKeys } from "../documents/groupKey";
+import { endPushMark } from "../native/pushMark";
+import { forgetTakenPlans } from "../profiles/takenPlans";
 import { forgetUsageQueue } from "../usage-analytics/usage";
 import { clearChangesKept, pendingEntries } from "./keptChanges";
 
@@ -21,8 +25,9 @@ import { clearChangesKept, pendingEntries } from "./keptChanges";
  * tips panel, easy-mode toggles, and the usage events waiting to be sent
  * (`forgetUsageQueue`, everyone's, whatever `keepPending` says); and, in memory, the recent actions and what
  * their Undos keep (`clearRecentActions`), and the groups' file keys
- * (`forgetGroupKeys`); and, in IndexedDB, the device's kept and waiting files
- * (`forgetDeviceFiles`, started here, its failure logged). Sign-out runs it (`wipeDevice`), and so does opening
+ * (`forgetGroupKeys`); in sessionStorage and memory, the insurance plans the
+ * server took ahead of the device's copy (`forgetTakenPlans`); and, in IndexedDB, the device's kept and waiting files
+ * (`forgetDeviceFiles`, started here, its failure logged), and in the app the files handed to the share sheet (`forgetSharedFiles`) and the phone's push token (`endNativePush`); a browser forgets only whose reminders are on there (`endPushMark`). Sign-out runs it (`wipeDevice`), and so does opening
  * the local database for a different user (`open` in lib/sync/client.ts), so
  * the next person on a shared device sees none of it (B-317).
  *
@@ -35,13 +40,20 @@ import { clearChangesKept, pendingEntries } from "./keptChanges";
  *   they're opening the database after it did. All of them or, with storage
  *   refusing one, none.
  *
- * Without it, the mark saying changes are kept goes too. The same `keepPending`
+ * `push` spares one person's reminders on this device: paused as their sign-in
+ * lapses, or left as they are for the file's opener or a kept copy's owner
+ * (`PushSpared`). Its own option: `keepPending` is left out when no changes wait.
+ *
+ * Without `keepPending`, the mark saying changes are kept goes too. The same `keepPending`
  * spares the same people's files waiting to upload; kept files always go.
  *
  * Everything but the files is done before it returns; it returns the files'
  * wipe, which always resolves (a failure is logged), for a caller to wait on.
  */
-export const forgetUserData = ({ keepPending }: { keepPending?: true | { of: string } } = {}) => {
+export const forgetUserData = ({
+  keepPending,
+  push,
+}: { keepPending?: true | { of: string }; push?: PushSpared } = {}) => {
   const kept = keepPending ? pendingEntries(keepPending === true ? undefined : keepPending.of) : [];
   forgetSettings();
   forgetMyAvatar();
@@ -56,9 +68,22 @@ export const forgetUserData = ({ keepPending }: { keepPending?: true | { of: str
   forgetUsageQueue();
   clearRecentActions();
   forgetGroupKeys();
-  const files = forgetDeviceFiles({ keepWaiting: keepPending }).catch((e: unknown) =>
+  forgetTakenPlans();
+  let files = forgetDeviceFiles({ keepWaiting: keepPending }).catch((e: unknown) =>
     console.error("forgetDeviceFiles failed", e),
   );
+  // The app's shared exports and documents, and its pushes (lib/native); the web build drops this.
+  if (import.meta.env.BUILD_TARGET === "native")
+    files = Promise.all([
+      files,
+      import("../native/platform")
+        .then(({ forgetSharedFiles }) => forgetSharedFiles())
+        .catch((e: unknown) => console.error("forgetSharedFiles failed", e)),
+      import("../native/push")
+        .then(({ endNativePush }) => endNativePush(push))
+        .catch((e: unknown) => console.error("endNativePush failed", e)),
+    ]).then(() => undefined);
+  else endPushMark(push);
   if (!keepPending) clearChangesKept();
   try {
     for (const [key, value] of kept) localStorage.setItem(key, value);

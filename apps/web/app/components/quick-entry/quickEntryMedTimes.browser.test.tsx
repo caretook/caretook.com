@@ -142,18 +142,6 @@ describe("a med time's card counts what Save writes", () => {
     expect(await w.given()).toEqual([]);
   });
 
-  test("every 4 hours from due, in its round: offers the count Save writes, and Save writes those", async () => {
-    fixClock(at("14:05"));
-    const w = await open(comfort(), lateTen);
-    await expect.element(suggestButton()).toHaveAccessibleName(DUE_BUTTON);
-    await typeUntil("gave comfort meds", "Given all · 2 medications");
-    await userEvent.click(saveButton());
-    await expect.poll(async () => (await w.given()).length).toBe(2);
-    const given = await w.given();
-    expect(given.map((d) => d.medicationId).sort()).toEqual(w.medications.map((m) => m.id).sort());
-    expect(given.every((d) => d.scheduledFor === "14:00" && d.status === "given")).toBe(true);
-  });
-
   test("a 23:30 clock med time at 00:10 offers last night's round, and Save gives it", async () => {
     fixClock(at("00:10"));
     const bedtime = medicationPass({ name: "Bedtime", time: "23:30" });
@@ -304,7 +292,7 @@ describe("a med time's card counts what Save writes", () => {
       return { ...w, refusal };
     };
 
-    test("at a typed time: Save refuses with the card's words", async () => {
+    test("at a typed time, and with no typed time: Save refuses with the card's words, nothing left today", async () => {
       const w = await given();
       await typeUntil("gave comfort meds at 10:05", nothingAtThatTime("Comfort"));
       const card = cards()[0]!;
@@ -314,27 +302,23 @@ describe("a med time's card counts what Save writes", () => {
       const result = await w.refusal(at("10:05").toISOString(), new Set([0]));
       expect(result).toMatchObject({ ok: false, error: nothingAtThatTime("Comfort"), index: 0 });
       expect(await w.given()).toEqual([]);
-    });
 
-    test("with no typed time: Save refuses with the card's words, nothing left today", async () => {
-      const w = await given();
       await typeUntil("gave comfort meds", nothingLeftToday("Comfort"));
-      const card = cards()[0]!;
-      expect(card.querySelector("[data-quick-blocking]")?.textContent).toBe(
+      expect(cards()[0]?.querySelector("[data-quick-blocking]")?.textContent).toBe(
         "Nothing is left to give in Comfort today.",
       );
       expect(saveButton().disabled).toBe(true);
-      // Save's runner, given the card's line: the same text.
-      const result = await w.refusal(new Date().toISOString());
-      expect(result).toMatchObject({ ok: false, error: nothingLeftToday("Comfort"), index: 0 });
+      const today = await w.refusal(new Date().toISOString());
+      expect(today).toMatchObject({ ok: false, error: nothingLeftToday("Comfort"), index: 0 });
       expect(await w.given()).toEqual([]);
     });
   });
 
-  test("a typed time between an interval's rounds warns on the card, as Save gives none", async () => {
+  test("every 4 hours from due, in its round: offers the count Save writes; a typed time between rounds warns on the card, as Save gives none; and Save writes the round's count", async () => {
     // Now (14:05) 14:00's round has both; at 12:30 11:00's doses are too close.
     fixClock(at("14:05"));
     const w = await open(comfort(), lateTen);
+    await expect.element(suggestButton()).toHaveAccessibleName(DUE_BUTTON);
     await typeUntil("gave comfort meds", "Given all · 2 medications");
     await typeUntil("gave comfort meds at 12:30 pm", nothingAtThatTime("Comfort"));
     const card = cards()[0]!;
@@ -347,5 +331,10 @@ describe("a med time's card counts what Save writes", () => {
     await typeUntil("gave comfort meds", "Given all · 2 medications");
     expect(saveButton().disabled).toBe(false);
     expect(await w.given()).toEqual([]);
+    await userEvent.click(saveButton());
+    await expect.poll(async () => (await w.given()).length).toBe(2);
+    const given = await w.given();
+    expect(given.map((d) => d.medicationId).sort()).toEqual(w.medications.map((m) => m.id).sort());
+    expect(given.every((d) => d.scheduledFor === "14:00" && d.status === "given")).toBe(true);
   });
 });

@@ -8,6 +8,7 @@ import * as settingsLayout from "./layout/route";
 import * as members from "./members/route";
 import { apiCalls, refusal } from "../../../../../test/api";
 import * as details from "./details/route";
+import * as sharing from "./sharing/route";
 import { found } from "../../../../../test/found";
 import { forgetCalendarSettings } from "~/lib/calendars/calendarSettings";
 import * as calendar from "./calendar/route";
@@ -193,10 +194,11 @@ describe("easy tiles", () => {
         .toEqual([{ groupId: TEST_GROUP.id, easyTiles: { mode: "fixed" } }]);
     });
 
-    test("a caretaker reads the choice, and follows another device's change", async () => {
+    test("a caretaker reads the choice, and follows another device's change, and sees no Who sees new files card", async () => {
       const device = await open({ role: "caretaker", api: {} });
       await expect.poll(shown).toEqual(["Tiles: Learned from use"]);
       expect(card().getByRole("radio").elements()).toHaveLength(0);
+      expect(page.getByRole("region", { name: "Who sees new files" }).elements()).toHaveLength(0);
       await device.sync(
         fx.group({
           easyTiles: JSON.stringify({
@@ -260,6 +262,8 @@ describe("demo locks", () => {
       role: "owner",
       remindersOn: false,
       reminderLeads: ["eveningBefore", 60],
+      doseDueOn: false,
+      doseUnmarkedOn: false,
       detailsConsent: false,
       detailsConsentAt: null,
       detailsConsentVersion: null,
@@ -315,16 +319,16 @@ describe("demo locks", () => {
 });
 
 describe("file audience", () => {
-  // Group settings Details' "Who sees new files" card: owners and admins, online,
+  // Group settings Sharing's "Who sees new files" card: owners and admins, online,
   // pick the audience a new profile document and a new file on a note or event
   // start at, through careGroup.update, with Undo; others see no card, and
   // offline it shows the two levels read-only.
 
   const BASE = "/app/groups/:groupId/settings";
   const ROUTES: DeviceRoute[] = [
-    { path: BASE, module: settingsLayout, children: [{ path: `${BASE}/details`, module: details }] },
+    { path: BASE, module: settingsLayout, children: [{ path: `${BASE}/sharing`, module: sharing }] },
   ];
-  const DETAILS = `/app/groups/${TEST_GROUP.id}/settings/details`;
+  const SHARING = `/app/groups/${TEST_GROUP.id}/settings/sharing`;
   const ONLINE = {
     "careGroup.recipient": () => ({ id: "r", name: "June Moreno", preferredName: "Grandma June" }),
   };
@@ -339,7 +343,7 @@ describe("file audience", () => {
   } = {}) =>
     renderWithDevice({
       route: ROUTES,
-      url: DETAILS,
+      url: SHARING,
       role,
       fixtures: [fx.group({ documentAudience: "writers", entryFileAudience: "everyone" }), fx.recipient()],
       api: api && { ...ONLINE, ...api },
@@ -356,6 +360,13 @@ describe("file audience", () => {
   afterEach(() => clearRecentActions());
 
   describe("the Who sees new files card", () => {
+    test("offline, an owner sees the two levels read-only", async () => {
+      await open();
+      await expect.element(card().getByText("Writers and above")).toBeVisible();
+      await expect.element(card().getByText("Everyone")).toBeVisible();
+      expect(card().element().querySelectorAll("input, button, form")).toHaveLength(0);
+    });
+
     test("an owner changes the profile default; only it is sent, and Undo puts back Writers", async () => {
       const calls = apiCalls();
       await open({ api: calls.record({ "careGroup.update": () => null }) });
@@ -378,19 +389,6 @@ describe("file audience", () => {
           { groupId: TEST_GROUP.id, documentAudience: "admins" },
           { groupId: TEST_GROUP.id, documentAudience: "writers" },
         ]);
-    });
-
-    test("a caretaker sees no card", async () => {
-      await open({ role: "caretaker", api: {} });
-      await expect.element(page.getByRole("region", { name: "Easy mode tiles" })).toBeVisible();
-      expect(card().elements()).toHaveLength(0);
-    });
-
-    test("offline, an owner sees the two levels read-only", async () => {
-      await open();
-      await expect.element(card().getByText("Writers and above")).toBeVisible();
-      await expect.element(card().getByText("Everyone")).toBeVisible();
-      expect(card().element().querySelectorAll("input, button, form")).toHaveLength(0);
     });
   });
 });

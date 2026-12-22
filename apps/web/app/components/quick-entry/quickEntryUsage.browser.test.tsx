@@ -108,7 +108,7 @@ afterEach(() => {
 });
 
 describe("Jot's usage events", () => {
-  test("a parsed line of two kinds saves as one jot.saved with both kinds, and the close after it is no abandon", async () => {
+  test("a parsed line of two kinds saves as one jot.saved with both kinds, and the close after it is no abandon; two parts of one kind track that kind once; a card's kind changed by hand saves with kindChanged; a line read only as a note saves with noteFallback", async () => {
     await open();
     await type("bp 120/80, t: call the pharmacy", ["vital", "todo"]);
     await submit();
@@ -128,15 +128,13 @@ describe("Jot's usage events", () => {
       ],
     ]);
     holdsNone("pharmacy", "bp");
-  });
 
-  test("two parts of one kind track that kind once; a card's kind changed by hand saves with kindChanged; a line read only as a note saves with noteFallback", async () => {
-    await open();
+    await reopen();
     await type("bp 120/80, bp 118/76", ["vital", "vital"]);
     await submit();
     await expect
-      .poll(() => named("jot.saved").map(([, fields]) => fields))
-      .toEqual([expect.objectContaining({ parts: "two", kinds: ["vital"], kindChanged: false })]);
+      .poll(() => named("jot.saved").map(([, fields]) => fields)[1])
+      .toEqual(expect.objectContaining({ parts: "two", kinds: ["vital"], kindChanged: false }));
     await waitUntil(() => !sheetOpen(), "the sheet to close");
 
     await reopen();
@@ -150,7 +148,7 @@ describe("Jot's usage events", () => {
     await waitUntil(() => CARDS()[1]?.dataset.quickCard !== "todo", "the card's new kind");
     await submit();
     await expect
-      .poll(() => named("jot.saved").map(([, fields]) => fields)[1])
+      .poll(() => named("jot.saved").map(([, fields]) => fields)[2])
       .toEqual(expect.objectContaining({ kindChanged: true }));
     await waitUntil(() => !sheetOpen(), "the sheet to close");
 
@@ -158,7 +156,7 @@ describe("Jot's usage events", () => {
     await type("the garden looked lovely", ["note"]);
     await submit();
     await expect
-      .poll(() => named("jot.saved").map(([, fields]) => fields)[2])
+      .poll(() => named("jot.saved").map(([, fields]) => fields)[3])
       .toEqual(expect.objectContaining({ mode: "parsed", kinds: ["note"], noteFallback: true }));
     holdsNone("garden");
   });

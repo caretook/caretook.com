@@ -7,16 +7,10 @@ export default {
   text: {
     title: "Configuración",
     pages: {
-      units: {
-        label: "Unidades",
-        description: "Cómo ves la temperatura, el peso, el azúcar en la sangre y los líquidos",
-      },
-      language: { label: "Idioma", description: "English o Español" },
-      timeline: { label: "Diseño de la cronología", description: "Compacto o completo" },
-      account: { label: "Cuenta", description: "Tu nombre y correo, y cerrar sesión" },
-      contact: {
-        label: "Datos de contacto",
-        description: "Tus teléfonos, correo y dirección, para tus grupos de cuidado",
+      account: { label: "Cuenta", description: "Tu perfil, tus datos de contacto, el acceso y tus datos" },
+      display: {
+        label: "Pantalla",
+        description: "Idioma, unidades, diseño de la cronología y modo fácil",
       },
       devices: {
         label: "Dispositivos",
@@ -30,6 +24,13 @@ export default {
         label: "Funciones en prueba",
         description: "Activa o desactiva funciones sin terminar en este dispositivo, para probar",
       },
+    },
+    accountTabs: {
+      label: "Páginas de la cuenta",
+      account: "Perfil",
+      contact: "Contacto",
+      "sign-in": "Acceso",
+      data: "Datos",
     },
     helpSite: {
       label: "Ayuda (en inglés)",
@@ -65,8 +66,8 @@ export default {
       cards: "Completo",
     },
     units: {
+      title: "Unidades",
       help: "Cómo ves los signos vitales. Cada persona de tus grupos de cuidado puede elegir sus propias unidades.",
-      choose: "Elige una unidad para cada medida.",
       measure: {
         temperature: "Temperatura",
         weight: "Peso",
@@ -76,6 +77,7 @@ export default {
       },
     },
     timeline: {
+      title: "Diseño de la cronología",
       help: "Cómo se ven los registros en tus cronologías. También puedes cambiarlo en la propia cronología.",
       easyMode: "Modo fácil",
       easyHelp:

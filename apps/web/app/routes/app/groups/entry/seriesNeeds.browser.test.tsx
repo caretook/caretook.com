@@ -139,12 +139,19 @@ describe("every visit", () => {
     expect((await seriesRoles(device)).map((r) => r.user_id)).toEqual([null]);
   });
 
-  test("only this visit marks it alone", async () => {
-    const device = await open(VISIT.id);
+  test("only this visit marks it alone; a group's own role on a visit is marked at once, nothing asked, for this visit alone", async () => {
+    const SITTER = groupRole("Night sitter");
+    const role = customRole(SITTER.id);
+    const device = await open(VISIT.id, [SITTER]);
     await toggle("driver");
     await choose(need.scope.only);
     await waitUntil(() => !!BOX("driver")()?.checked, "Driver, ticked");
     expect(await needingDriver(device)).toEqual(["2026-11-20"]);
+    expect(await seriesRoles(device)).toEqual([]);
+
+    await userEvent.click(await found(BOX(role)));
+    await waitUntil(() => !!BOX(role)()?.checked, "the group's role, ticked");
+    expect(SCOPE()).toBeNull();
     expect(await seriesRoles(device)).toEqual([]);
   });
 });
@@ -159,20 +166,21 @@ describe("nothing asked", () => {
       { id: entryNeedId(SINGLE.id, "driver") },
     ]);
   });
-
-  test("for a group's own role on a visit: this visit alone", async () => {
-    const SITTER = groupRole("Night sitter");
-    const role = customRole(SITTER.id);
-    const device = await open(VISIT.id, [SITTER]);
-    await toggle(role);
-    await waitUntil(() => !!BOX(role)()?.checked, "the group's role, ticked");
-    expect(SCOPE()).toBeNull();
-    expect(await seriesRoles(device)).toEqual([]);
-  });
 });
 
-test("a split keeps the need and another's standing claim on the new series, queued before its visits", async () => {
-  const device = await openDevice({ fixtures: [MEMBERS, DIALYSIS, VISITS, SERIES_NEED, ROSA_EVERY] });
+test("a split keeps the need and another's standing claim on the new series, queued before its visits, and copies no standing claim of someone no longer in the group", async () => {
+  const GONE = fx.user({ id: "3f8b2d17-6c4e-4a90-b1d5-9e2a7c0f4b83", name: "Milo Fairbanks" });
+  const device = await openDevice({
+    fixtures: [
+      MEMBERS,
+      GONE,
+      DIALYSIS,
+      VISITS,
+      SERIES_NEED,
+      ROSA_EVERY,
+      seriesRole(DIALYSIS.id, "driver", { userId: GONE.id }),
+    ],
+  });
   const res = await applySeriesEdit(device.db, {
     visitId: VISIT.id,
     scope: "later",
@@ -192,28 +200,4 @@ test("a split keeps the need and another's standing claim on the new series, que
   expect(at(`appointment_series_role PUT ${seriesRoleId(next, "driver", null)}`)).toBe(1);
   expect(at(`appointment_series_role PUT ${seriesRoleId(next, "driver", ROSA.id)}`)).toBe(2);
   expect(firstNewVisit).toBeGreaterThan(2);
-});
-
-test("a split copies the need but not the standing claim of someone no longer in the group", async () => {
-  const GONE = fx.user({ id: "3f8b2d17-6c4e-4a90-b1d5-9e2a7c0f4b83", name: "Milo Fairbanks" });
-  const device = await openDevice({
-    fixtures: [
-      MEMBERS,
-      GONE,
-      DIALYSIS,
-      VISITS,
-      SERIES_NEED,
-      seriesRole(DIALYSIS.id, "driver", { userId: GONE.id }),
-    ],
-  });
-  const res = await applySeriesEdit(device.db, {
-    visitId: VISIT.id,
-    scope: "later",
-    change: { action: "edit", rule: "FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,WE,FR,SA" },
-    now: NOW,
-  });
-  if (!res.ok || !res.seriesId) throw new Error(res.ok ? "no new series" : res.error);
-  expect(await seriesRoles(device, res.seriesId)).toEqual([
-    { id: seriesRoleId(res.seriesId, "driver", null), user_id: null, from_series_id: null },
-  ]);
 });

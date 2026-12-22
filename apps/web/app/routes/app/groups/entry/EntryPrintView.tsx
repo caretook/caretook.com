@@ -8,7 +8,7 @@ import { isLabResultsDetails } from "@caretook/data/schema";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { usePreviewState } from "~/components/documents";
 import { NotePhotoLine, NoteRichText } from "~/components/entry/NoteRichText";
-import { entryFilesQuery, toDocuments } from "~/lib/documents/documents.sync";
+import { ownerFilesQuery, toDocuments } from "~/lib/documents/documents.sync";
 import { useLiveRows } from "~/lib/sync/useLiveRows";
 import { useText, useLanguage } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
@@ -113,7 +113,7 @@ const photoIds = (blocks: readonly NoteBlock[] | null): string[] =>
  * is settled at once.
  */
 function usePrintPhotos(entryId: string, blocks: readonly NoteBlock[] | null) {
-  const query = entryFilesQuery(entryId);
+  const query = ownerFilesQuery({ entryId });
   const { rows, fresh } = useLiveRows<DocumentRow>(query.sql, query.params, NO_ROWS);
   const files = useMemo(() => new Map(toDocuments(rows).map((d) => [d.id, d])), [rows]);
   const [done, setDone] = useState<ReadonlySet<string>>(() => new Set());

@@ -104,7 +104,7 @@ export default function Providers({ loaderData, params }: Route.ComponentProps) 
   const list = directoryList(providers, shown, recordTags);
 
   return (
-    <Page>
+    <Page width="frame">
       <PageHeader
         title={t("title")}
         {...sectionAccent("providers", { easy: group.easyRole })}

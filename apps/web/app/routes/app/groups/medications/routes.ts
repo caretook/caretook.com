@@ -1,4 +1,4 @@
-import { type RouteConfigEntry, route } from "@react-router/dev/routes";
+import { type RouteConfigEntry, index, route } from "@react-router/dev/routes";
 
 // Sheets over a tab, which stays mounted underneath (`new` is static, so it
 // ranks above `:medicationId/edit`). The same modules serve both tabs, so
@@ -17,10 +17,10 @@ const sheets = (tab: "schedule" | "list"): RouteConfigEntry[] => [
 // The Medications page (the header and its three tabs: Schedule and the
 // list, each with the sheets as children, and Passes, with the add-pass
 // sheet), a medication's page and the print pages (children of
-// `groups/:groupId`). Plain `medications` has no index and no redirect:
-// every link goes to a tab.
+// `groups/:groupId`). Plain `medications` redirects to Schedule.
 export const medicationRoutes: RouteConfigEntry[] = [
   route("medications", "routes/app/groups/medications/route.tsx", [
+    index("routes/app/groups/medications/index/route.tsx"),
     // Static segments, so they rank above `medications/:medicationId`.
     route("schedule", "routes/app/groups/medications/schedule/route.tsx", sheets("schedule")),
     // The list's Log opens the timeline's Dose sheet over the list, which it closes back onto.
@@ -34,6 +34,8 @@ export const medicationRoutes: RouteConfigEntry[] = [
     ]),
   ]),
   route("medications/:medicationId", "routes/app/groups/medication/route.tsx"),
+  // One file of its notes.
+  route("medications/:medicationId/files/:documentId", "routes/app/groups/medication/files/view/route.tsx"),
   // The printable sheet (a static segment, so it ranks above `:medicationId`).
   route("medications/print", "routes/app/groups/medications/print/route.tsx"),
   // The weekly bedside sheet (`?start=YYYY-MM-DD`; a static segment, like print).

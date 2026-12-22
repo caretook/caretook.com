@@ -1,9 +1,18 @@
-import { careGroupMemberService, timelineEntryService, todoModel, todoService } from "@caretook/data";
+import {
+  careGroupMemberService,
+  entryProviderService,
+  providerService,
+  timelineEntryService,
+  todoModel,
+  todoService,
+} from "@caretook/data";
+import { entryProviderId } from "@caretook/data/schema";
 import { nextTodoId } from "@caretook/data/series";
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { createWorld, ok, system } from "../../data/test/fixtures";
-import { clientFor, outcomes, putOp, sqliteTime } from "./testing";
+import { countStatements } from "../../data/test/statements";
+import { clientFor, deleteOp, keyed, outcomes, patchOp, putOp, sqliteTime } from "./testing";
 
 // sync.upload: a PUT is a create, replayed at most (B-288). A replay changes
 // nothing, whatever the uploader's role now, and the follow-ups a PUT carries
@@ -111,5 +120,128 @@ describe("sync.upload: a replayed PUT (B-288)", () => {
     const late = putOp("todo", id, todoRow(w, { deleted_at: AT }));
     expect(await outcomes(w.api("caretaker"), [late])).toEqual(["applied"]);
     expect(await stored(id)).toMatchObject({ title: "Call Corner Pharmacy", deletedAt: null });
+  });
+});
+
+describe("sync.upload: a change sent again with its key (B-3060)", () => {
+  const noteTitled = async (title: string) => {
+    const w = await world();
+    const { id } = ok(
+      await timelineEntryService.create(w.u.caretaker.ctx, {
+        groupId: w.group.id,
+        recipientId: w.recipient.id,
+        kind: "note",
+        title,
+        occurredAt: AT,
+        timeZone: "America/Los_Angeles",
+      }),
+    )!;
+    const titleNow = async (entry = id) =>
+      ok(await timelineEntryService.getById(system, entry, { includeDeleted: true }))?.title;
+    const retitle = (to: string, write?: number) =>
+      patchOp("timeline_entry", id, { title: to, updated_at: AT }, write);
+    /** A co-member's edit, in between. */
+    const editedSince = async () =>
+      ok(await timelineEntryService.update(w.u.admin.ctx, id, { title: "Slept well, woke at 6" }));
+    return { w, id, titleNow, retitle, editedSince, api: w.api("caretaker") };
+  };
+
+  it("leaves a co-member's newer edit, and answers applied", async () => {
+    const { api, titleNow, retitle, editedSince } = await noteTitled("Slept");
+    const edit = keyed(retitle("Slept well", 5), "device-a:5");
+    expect(await outcomes(api, [edit])).toEqual(["applied"]);
+    expect(await titleNow()).toBe("Slept well");
+    await editedSince();
+    // Grouped and flagged otherwise on this try: still the same change.
+    expect(await outcomes(api, [{ ...edit, write: 9, metadata: "x" }])).toEqual(["applied"]);
+    expect(await titleNow()).toBe("Slept well, woke at 6");
+  });
+
+  it("runs again with no key, with other content, and from another user", async () => {
+    const { w, api, titleNow, retitle, editedSince } = await noteTitled("Slept");
+    const edit = retitle("Slept well");
+    expect(await outcomes(api, [edit])).toEqual(["applied"]);
+    await editedSince();
+    expect(await outcomes(api, [edit])).toEqual(["applied"]);
+    expect(await titleNow()).toBe("Slept well");
+
+    expect(await outcomes(api, [keyed(edit, "k:1")])).toEqual(["applied"]);
+    const other = keyed(retitle("Slept badly"), "k:1");
+    expect(await outcomes(api, [other])).toEqual(["applied"]);
+    expect(await titleNow()).toBe("Slept badly");
+    // Now that one is the change the key names.
+    await editedSince();
+    expect(await outcomes(api, [other])).toEqual(["applied"]);
+    expect(await titleNow()).toBe("Slept well, woke at 6");
+
+    expect(await outcomes(w.api("owner"), [other])).toEqual(["applied"]);
+    expect(await titleNow()).toBe("Slept badly");
+  });
+
+  it("runs a refused write again whole", async () => {
+    const { w, api, titleNow, retitle } = await noteTitled("Slept");
+    const todo = randomUUID();
+    const write = [
+      keyed(retitle("Slept well", 3), "k:1"),
+      keyed(patchOp("todo", todo, { title: "Call Corner Pharmacy", updated_at: AT }, 3), "k:2"),
+    ];
+    expect(await outcomes(api, write)).not.toContain("applied");
+    expect(await titleNow()).toBe("Slept");
+    // The todo it needed is there now.
+    expect(await outcomes(w.api("admin"), [putOp("todo", todo, todoRow(w))])).toEqual(["applied"]);
+    expect(await outcomes(api, write)).toEqual(["applied", "applied"]);
+    expect(await titleNow()).toBe("Slept well");
+    expect((await stored(todo))?.title).toBe("Call Corner Pharmacy");
+  });
+
+  it("skips only the repeat inside a write", async () => {
+    const { w, api, titleNow, retitle, editedSince } = await noteTitled("Slept");
+    const edit = keyed(retitle("Slept well", 3), "k:1");
+    expect(await outcomes(api, [edit])).toEqual(["applied"]);
+    await editedSince();
+    const todo = randomUUID();
+    const write = [edit, keyed(putOp("todo", todo, todoRow(w), 3), "k:2")];
+    expect(await outcomes(api, write)).toEqual(["applied", "applied"]);
+    expect(await titleNow()).toBe("Slept well, woke at 6");
+    expect((await stored(todo))?.title).toBe("Call the pharmacy");
+  });
+
+  it("applies one change uploaded twice at once a single time", async () => {
+    const { w, api, titleNow, retitle } = await noteTitled("Slept");
+    const edit = keyed(retitle("Slept well"), "k:1");
+    const { result, sql } = await countStatements(() =>
+      Promise.all([outcomes(api, [edit]), outcomes(w.api("caretaker"), [edit])]),
+    );
+    expect(result).toEqual([["applied"], ["applied"]]);
+    expect(sql.filter((text) => /^update "timeline_entry"/i.test(text.trim()))).toHaveLength(1);
+    expect(await titleNow()).toBe("Slept well");
+  });
+
+  it("leaves a link someone made again after its removal", async () => {
+    const { w, id, api } = await noteTitled("Slept");
+    const provider = ok(
+      await providerService.create(w.u.admin.ctx, {
+        groupId: w.group.id,
+        type: "clinician",
+        name: "Dr. Example",
+      }),
+    )!;
+    const link = async () =>
+      ok(
+        await entryProviderService.link(w.u.admin.ctx, {
+          groupId: w.group.id,
+          entryId: id,
+          providerId: provider.id,
+        }),
+      );
+    const linked = async () =>
+      ok(await entryProviderService.listForEntry(system, id)).data.map((l) => l.providerId);
+    await link();
+    const off = keyed(deleteOp("timeline_entry_provider", entryProviderId(id, provider.id)), "k:1");
+    expect(await outcomes(api, [off])).toEqual(["applied"]);
+    expect(await linked()).toEqual([]);
+    await link();
+    expect(await outcomes(api, [off])).toEqual(["applied"]);
+    expect(await linked()).toEqual([provider.id]);
   });
 });

@@ -216,7 +216,7 @@ const TSC = "--filter ./apps/* --filter ./packages/* --no-bail --no-sort --no-re
 const ESLINT = "exec eslint .";
 const PRETTIER = "exec prettier --write --list-different --cache .";
 const UNIT =
-  "exec vitest run --project data:unit --project web:unit --project notifications:unit --project server:unit --project project:unit";
+  "exec vitest run --project data:unit --project web:unit --project notifications:unit --project ui:unit --project server:unit --project project:unit";
 const ALL = "exec vitest run --project !tooling:browser --project !project:tooling";
 // A failed test's result, as Vitest's JSON report has it.
 const failedTest = (message) => ({ status: "failed", failureMessages: [message] });
@@ -321,7 +321,7 @@ describe("check-body.sh", () => {
     expect(afterStatic(r)).toEqual([
       UNIT,
       "exec vitest run --project integration a.int.test.ts",
-      "exec vitest run --project web:components b.browser.test.tsx",
+      "exec vitest run --project web:components --project ui:components b.browser.test.tsx",
       "docs:budget",
     ]);
   });
@@ -339,14 +339,14 @@ describe("check-body.sh", () => {
     );
     expect(afterStatic(both)).toEqual([
       UNIT,
-      `exec vitest run --project web:components --project web:components:ny ${today} b.browser.test.tsx`,
+      `exec vitest run --project web:components --project ui:components --project web:components:ny ${today} b.browser.test.tsx`,
       "docs:budget",
     ]);
     const la = body(["slice", "base", "b.browser.test.tsx"], "", ny);
     expect(la.status).toBe(0);
     expect(afterStatic(la)).toEqual([
       UNIT,
-      "exec vitest run --project web:components b.browser.test.tsx",
+      "exec vitest run --project web:components --project ui:components b.browser.test.tsx",
       "docs:budget",
     ]);
   });
@@ -354,7 +354,9 @@ describe("check-body.sh", () => {
   it("an own file whose name only a longer included path contains runs in one zone", () => {
     writeFileSync(join(root, "b.browser.test.tsx"), "");
     const r = body(["slice", "base", "b.browser.test.tsx"], "", { STUB_NY: "xb.browser.test.tsx" });
-    expect(afterStatic(r)).toContain("exec vitest run --project web:components b.browser.test.tsx");
+    expect(afterStatic(r)).toContain(
+      "exec vitest run --project web:components --project ui:components b.browser.test.tsx",
+    );
   });
 
   it("a slice check adds the tests check-companions.mjs names for the diff, once (B-1805)", () => {
@@ -434,7 +436,7 @@ describe("check-body.sh", () => {
     expect(afterStatic(r)).toEqual([
       UNIT,
       "exec vitest run --changed base --passWithNoTests --project integration",
-      "exec vitest run --project web:components b.browser.test.tsx",
+      "exec vitest run --project web:components --project ui:components b.browser.test.tsx",
       "docs:budget",
     ]);
   });
@@ -470,7 +472,7 @@ describe("check-body.sh", () => {
         UNIT,
         "exec vitest run --changed base --passWithNoTests --project integration",
         `exec vitest run --project integration ${limits}`,
-        `exec vitest run --project web:components ${shape}`,
+        `exec vitest run --project web:components --project ui:components ${shape}`,
         "docs:budget",
         "build:budget",
       ]);
@@ -981,7 +983,7 @@ describe("check-body.sh step times and slowest files", () => {
 
 describe("check-body.sh reruns a failed test file", () => {
   const rerun = (...files) =>
-    `exec vitest run --no-file-parallelism --project data:unit --project web:unit --project notifications:unit --project server:unit --project project:unit ${files.join(" ")}`;
+    `exec vitest run --no-file-parallelism --project data:unit --project web:unit --project notifications:unit --project ui:unit --project server:unit --project project:unit ${files.join(" ")}`;
 
   it("a file that passes alone passes the check and is reported as a flake", () => {
     const r = body(["slice", "base"], "", { STUB_TESTS: "a.test.ts:1,ok.test.ts:0" });
@@ -1046,7 +1048,7 @@ describe("check-body.sh reruns a failed test file", () => {
     const vitest = (r) =>
       r.ran.filter((c) => c.startsWith("exec vitest run") && c.includes("web:components"));
     const alone = (...files) =>
-      `exec vitest run --no-file-parallelism --project web:components ${files.join(" ")}`;
+      `exec vitest run --no-file-parallelism --project web:components --project ui:components ${files.join(" ")}`;
 
     it("runs it once and fails with the first run's code", () => {
       const r = check(["w.browser.test.tsx:1"], { "w.browser.test.tsx": whole });
@@ -1054,7 +1056,9 @@ describe("check-body.sh reruns a failed test file", () => {
       expect(r.step).toBe("components");
       expect(r.failed).toEqual(["w.browser.test.tsx"]);
       expect(r.flaky).toEqual([]);
-      expect(vitest(r)).toEqual(["exec vitest run --project web:components w.browser.test.tsx"]);
+      expect(vitest(r)).toEqual([
+        "exec vitest run --project web:components --project ui:components w.browser.test.tsx",
+      ]);
       expect(r.out).toContain("all its tests failed the same way, so no rerun: w.browser.test.tsx");
     });
 

@@ -36,7 +36,7 @@ import { KIND_META, TODO_CHIP } from "~/lib/timeline/entryDisplay";
 import type { KindChip } from "~/lib/timeline/entryDisplay";
 import { page, userEvent } from "vitest/browser";
 import { renderWithDevice } from "../../../../../test/device";
-import { rgba } from "../../../../../test/contrast";
+import { rgba } from "@caretook/ui/test";
 import { medicationTypeFill } from "~/components/medications";
 import { accentClass } from "~/components/ui";
 import { entryKind, entryKinds } from "@caretook/data/labels/timeline";

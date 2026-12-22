@@ -24,6 +24,7 @@ describe("PERSONAL_ACCESS_EXCLUDED", () => {
       "verification",
       "jwks",
       "two_factor",
+      "passkey",
       "rate_limit",
       "rate_limit_hit",
     ]) {

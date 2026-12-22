@@ -8,7 +8,7 @@ import { confirmedSessionId } from "~/lib/auth/pendingSignOut";
 import { cachedSessionUser } from "~/lib/auth/session";
 import * as settingsLayout from "../layout/route";
 import { NO_PASSWORD_YET, PASSWORD_CHANGED, WRONG_CURRENT_PASSWORD } from "./PasswordCard";
-import * as account from "./route";
+import * as signIn from "../sign-in/route";
 import { renderWithDevice } from "../../../../../test/device";
 import { TEST_USER } from "../../../../../test/fixtures";
 
@@ -18,12 +18,12 @@ import { TEST_USER } from "../../../../../test/fixtures";
 // remembered session the new one. That the other sessions and assistants
 // really end is the server's, pinned in its integration tests.
 
-const URL = "/app/settings/account";
+const URL = "/app/settings/sign-in";
 const ROUTES: DeviceRoute[] = [
   {
     path: "/app/settings",
     module: settingsLayout,
-    children: [{ path: URL, module: account }],
+    children: [{ path: URL, module: signIn }],
   },
 ];
 

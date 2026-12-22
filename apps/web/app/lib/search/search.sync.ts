@@ -41,11 +41,11 @@ export { matchingTagIds } from "./tagMatch";
 // one group.
 
 /**
- * The index's format. Bump it when the tables, the tokenizer or what a
+ * The index's format. Bump it when the tables, their triggers, the tokenizer or what a
  * search document holds change: devices then rebuild their index on the
  * next open.
  */
-export const SEARCH_INDEX_VERSION = 7;
+export const SEARCH_INDEX_VERSION = 8;
 
 /** bm25 weights for (title, body): a match in a title-like field ranks above one in the text. */
 const WEIGHTS = "4.0, 1.0";

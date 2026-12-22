@@ -86,6 +86,22 @@ export const STORAGE_VARIABLES = [
   "FILES_AWS_ROLE_ARN",
 ] as const;
 
+/**
+ * The app link group (routes/web/wellKnown.ts), set in Vercel
+ * only, read at run time: the Apple team id and the Android signing keys'
+ * fingerprints. All or none: none serves no app link files, one alone opens
+ * links on one platform only.
+ */
+export const APP_LINK_VARIABLES = ["APPLE_TEAM_ID", "ANDROID_CERT_SHA256"] as const;
+
+/**
+ * The Apple push group (packages/notifications push/apns.ts), set in Vercel
+ * only, read at run time: the `.p8` key in base64, its id and the team's. All
+ * or none: some of them reads as "off", with reminders silently unsent.
+ * `FCM_SERVICE_ACCOUNT`, Android's, is one variable: unset, or whole.
+ */
+export const APNS_VARIABLES = ["APNS_KEY_P8", "APNS_KEY_ID", "APNS_TEAM_ID"] as const;
+
 /** Every variable this check knows (the deploy workflows' secrets are checked against it). */
 export const DEPLOY_ENV_VARIABLES: readonly string[] = [
   ...REQUIRED,
@@ -107,6 +123,48 @@ export const isDeployTarget = (value: string | undefined): value is DeployTarget
   (DEPLOY_TARGETS as readonly string[]).includes(value ?? "");
 
 const value = (env: Env, name: string) => env[name]?.trim() ?? "";
+
+/** Apple's ids, a team's and a key's. */
+const TEAM_ID = /^[A-Z0-9]{10}$/;
+const FINGERPRINT = /^([0-9A-F]{2}:){31}[0-9A-F]{2}$/;
+
+/**
+ * The Apple team id (`APPLE_TEAM_ID`), or null when unset or not one. The
+ * check below and the app link files (routes/web/wellKnown.ts) both read it here.
+ */
+export const appleTeamId = (env: Env = process.env) => {
+  const id = value(env, "APPLE_TEAM_ID");
+  return id && TEAM_ID.test(id) ? id : null;
+};
+
+/** The Android signing fingerprints (`ANDROID_CERT_SHA256`, upper case), or null when unset or any isn't one. */
+export const androidFingerprints = (env: Env = process.env) => {
+  const list = value(env, "ANDROID_CERT_SHA256")
+    .split(",")
+    .map((print) => print.trim().toUpperCase())
+    .filter(Boolean);
+  return list.length > 0 && list.every((print) => FINGERPRINT.test(print)) ? list : null;
+};
+
+const fromBase64 = (encoded: string) => Buffer.from(encoded, "base64").toString("utf8");
+
+/** Does base64 `encoded` hold a private key's PEM (what Apple's `.p8` file is)? */
+const isPrivateKey = (encoded: string) =>
+  /^-----BEGIN (EC )?PRIVATE KEY-----\s[\s\S]+-----END (EC )?PRIVATE KEY-----\s*$/.test(fromBase64(encoded));
+
+/** The service account's fields the server needs (push/fcm.ts `fcmAccount`; deployEnv.test.ts keeps them in step). */
+const SERVICE_ACCOUNT_FIELDS = ["project_id", "client_email", "private_key"];
+
+/** Does base64 `encoded` hold a Google service account's JSON? */
+const isServiceAccount = (encoded: string) => {
+  try {
+    const file = JSON.parse(fromBase64(encoded)) as Record<string, unknown> | null;
+    return SERVICE_ACCOUNT_FIELDS.every((field) => typeof file?.[field] === "string");
+  } catch {
+    // The parser's message could hold part of the key: the problem names the variable alone.
+    return false;
+  }
+};
 
 const parseUrl = (raw: string): URL | undefined => {
   try {
@@ -278,6 +336,28 @@ export function checkDeployEnv(
   if (storageSet.length > 0 && storageSet.length < STORAGE_VARIABLES.length)
     for (const name of STORAGE_VARIABLES)
       if (!has(name)) problem(name, "is not set (documents storage needs all of them or none)");
+
+  // The app link files: both or neither, each its shape.
+  const appLinksSet = APP_LINK_VARIABLES.filter(has);
+  if (appLinksSet.length === 1)
+    for (const name of APP_LINK_VARIABLES)
+      if (!has(name)) problem(name, "is not set (the app link files need both or neither)");
+  if (has("APPLE_TEAM_ID") && appleTeamId(env) === null)
+    problem("APPLE_TEAM_ID", "must be the ten-character Apple team id");
+  if (has("ANDROID_CERT_SHA256") && androidFingerprints(env) === null)
+    problem("ANDROID_CERT_SHA256", "must be SHA-256 fingerprints (AB:CD:…), comma-separated");
+
+  // The phones' push keys: Apple's three or none, each key its shape.
+  const apnsSet = APNS_VARIABLES.filter(has);
+  if (apnsSet.length > 0 && apnsSet.length < APNS_VARIABLES.length)
+    for (const name of APNS_VARIABLES)
+      if (!has(name)) problem(name, "is not set (iPhone push needs all of them or none)");
+  if (has("APNS_KEY_P8") && !isPrivateKey(value(env, "APNS_KEY_P8")))
+    problem("APNS_KEY_P8", "must be Apple's .p8 key file, in base64");
+  for (const name of ["APNS_KEY_ID", "APNS_TEAM_ID"])
+    if (has(name) && !TEAM_ID.test(value(env, name))) problem(name, "must be Apple's ten-character id");
+  if (has("FCM_SERVICE_ACCOUNT") && !isServiceAccount(value(env, "FCM_SERVICE_ACCOUNT")))
+    problem("FCM_SERVICE_ACCOUNT", "must be a service account's JSON key file, in base64");
 
   // The seed's accounts on a public staging or demo need a secret password.
   if ((target === "staging" || target === "demo") && has("SEED_USER_PASSWORD")) {

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { localTimeZone } from "~/lib/core/format";
 import { currentHourTime, minuteOptions } from "~/lib/core/timeOfDay";
-import { Field } from "./Field";
+import { Field } from "@caretook/ui/plain";
 import { common } from "@caretook/data/i18n";
 import { useText } from "~/lib/i18n/useText";
 import { useFormat } from "~/lib/i18n/useFormat";

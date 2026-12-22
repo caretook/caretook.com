@@ -18,7 +18,7 @@ export type FirstSyncActions = {
   /** Whether PowerSync has its connection. Without one it retries by itself, and a reload could land on an error page. */
   connected: () => boolean;
   reconnect: () => void;
-  /** Takes the one automatic reload the guard allows (never on native). */
+  /** Takes the one automatic reload the guard allows (on native too: Try again's reload is what clears it there, B-3186). */
   mayReload: () => boolean;
   reload: () => void;
 };

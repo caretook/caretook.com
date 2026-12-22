@@ -58,6 +58,8 @@ const become = async (device: Device, role: GroupRole) => {
   await device.sync(me(role));
   await device.settle();
 };
+/** The same, for a test that waits on what it brings (the notice, the sheet closing) anyway. */
+const becomeThen = (device: Device, role: GroupRole) => device.sync(me(role));
 
 /** A caretaker's new event from a provider's page, nothing saved. */
 const openDraft = async (role: GroupRole = "caretaker") => {
@@ -132,7 +134,7 @@ describe("made an Easy helper with a provider on the draft", () => {
     // The draft's editor loads late and takes focus as it does: from the title, that would save the event.
     await waitUntil(() => document.activeElement === EDITOR(), "the editor focused");
     await typeIn(TITLE, "Check");
-    await become(device, "easy_helper");
+    await becomeThen(device, "easy_helper");
     await found(LOST);
     expect(chips()).toEqual([]);
     expect(TITLE()?.value).toBe("Check");
@@ -153,7 +155,7 @@ describe("made an Easy helper with a provider on the draft", () => {
     await waitUntil(() => document.activeElement === EDITOR(), "the editor focused");
     await openSection("with");
     (await found(ADD_LINK)).focus();
-    await become(device, "easy_helper");
+    await becomeThen(device, "easy_helper");
     const ok = await found(() => LOST()?.querySelector("button"));
     await expect.poll(() => document.activeElement === ok).toBe(true);
     await userEvent.click(ok);
@@ -171,19 +173,22 @@ describe("made an Easy helper with a provider on the draft", () => {
       const device = await openDraft();
       await openSheet();
       (await found(el)).focus();
-      await become(device, "easy_helper");
+      await becomeThen(device, "easy_helper");
       await expect.poll(SHEET).toBeNull();
       const ok = await found(() => LOST()?.querySelector("button"));
       await expect.poll(() => document.activeElement === ok).toBe(true);
     });
 
-  test("text typed after saves the event, its text kept", async () => {
+  test("text typed after saves the event, its text kept; the notice reads in Spanish", async () => {
     const device = await openDraft();
     await become(device, "easy_helper");
     await typeIn(EDITOR, "Bring a blanket");
     await savedUnlinked(device, { title: "Event" });
     expect(EDITOR()?.textContent).toContain("Bring a blanket");
     await expect.poll(async () => (await device.queued()).map((op) => op.type)).toContain("note_update");
+    await applyLanguage("es");
+    await expect.poll(() => LOST()?.textContent).toContain("profesionales de salud");
+    expect(LOST()?.querySelector("button")?.textContent).toBe("Aceptar");
   });
 
   test("a provider deleted meanwhile is no error either", async () => {
@@ -196,7 +201,7 @@ describe("made an Easy helper with a provider on the draft", () => {
 
   test("quick entry's draft saves with its title and place, and neither provider", async () => {
     const device = await openQuickDraft();
-    await become(device, "easy_helper");
+    await becomeThen(device, "easy_helper");
     await found(LOST);
     expect(chips()).toEqual([]);
     await typeIn(EDITOR, "Bring the list");
@@ -208,7 +213,7 @@ describe("made an Easy helper with a provider on the draft", () => {
     await userEvent.click(await found(REPEAT));
     await userEvent.selectOptions(await found(PRESET), "weekly");
     await userEvent.click(await found(DONE));
-    await become(device, "easy_helper");
+    await becomeThen(device, "easy_helper");
     await found(LOST);
     await found(REPEAT_LOST);
     await typeIn(TITLE, "Checkup{Enter}");
@@ -241,15 +246,6 @@ describe("made an Easy helper with a provider on the draft", () => {
     await userEvent.click(await found(DONE));
     await expect.poll(async () => (await device.query("SELECT id FROM appointment_series")).length).toBe(1);
     expect(await linked(device)).toEqual([]);
-  });
-
-  test("the notice reads in Spanish", async () => {
-    const device = await openDraft();
-    await applyLanguage("es");
-    await become(device, "easy_helper");
-    const lost = await found(LOST);
-    expect(lost.textContent).toContain("profesionales de salud");
-    expect(lost.querySelector("button")?.textContent).toBe("Aceptar");
   });
 });
 

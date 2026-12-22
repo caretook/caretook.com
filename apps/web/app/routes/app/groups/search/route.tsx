@@ -72,7 +72,7 @@ export default function SearchPage({ loaderData, params }: Route.ComponentProps)
   const periods = useSearchPeriods(params.groupId, loaderData.periodRows, group.recipient?.timeZone ?? "UTC");
   const currentPeriod = findPeriodChoice(periods, period);
   return (
-    <Page data-search-page>
+    <Page width="frame" data-search-page>
       <PageHeader title={t("title")} />
       <SearchFilters
         form={

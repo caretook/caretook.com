@@ -1,6 +1,6 @@
 import { ListTodo, Pencil, Pill, Stethoscope } from "lucide-react";
 import { Badge, Button, DetailHeader, STATUS_TONE, UserAvatar, ViaTag } from "~/components/ui";
-import { Example } from "../Example";
+import { Example } from "@caretook/ui/gallery";
 
 export function DetailHeaderSection() {
   const edit = (

@@ -80,7 +80,7 @@ export function TwoFactorNoticeView({ user, pathname }: { user: SessionUser; pat
         tone="warning"
         icon={ShieldCheck}
         data-two-factor-notice={requirement}
-        action={{ label: t("twoFactor.open"), to: appUrls.settings("account") }}
+        action={{ label: t("twoFactor.open"), to: appUrls.settings("sign-in") }}
         className="mx-auto mt-2 max-w-2xl"
       >
         {requirement === "grace" ? t("twoFactor.grace", { date }) : t("twoFactor.required")}

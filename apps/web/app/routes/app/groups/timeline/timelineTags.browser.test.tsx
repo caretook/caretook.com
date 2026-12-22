@@ -89,7 +89,6 @@ describe("quick tags on rows", () => {
       const earlier = Array.from({ length: i }, (_, n) => `Follow up ${n}`);
       await expect.poll(listed).toBe(["Care home move", ...earlier, "Knee", "Urgent"].join(","));
       await toggle("Urgent");
-      await device.settle();
       await expect.poll(() => chipsOf(text)).toBe("Urgent");
 
       // A name the group has, in another case: no Add, and Enter puts that tag on.
@@ -97,7 +96,6 @@ describe("quick tags on rows", () => {
       await expect.poll(listed).toBe("Knee");
       expect(ADD()).toBeNull();
       await userEvent.keyboard("{Enter}");
-      await device.settle();
       await expect.poll(() => chipsOf(text)).toBe("Knee,Urgent");
 
       // A new name: added to the group's list and put on in one step; the box clears.
@@ -105,7 +103,6 @@ describe("quick tags on rows", () => {
       await userEvent.fill(await found(FILTER), name);
       await expect.poll(() => ADD()?.textContent).toBe(`Add “${name}”`);
       await userEvent.click(await found(ADD));
-      await device.settle();
       await expect.poll(() => FILTER()?.value).toBe("");
       await expect.poll(() => chipsOf(text)).toBe(`${name},Knee`);
       await expect.poll(() => moreOf(text)).toBe("+1");
@@ -169,7 +166,6 @@ describe("quick tags on rows", () => {
     watch.disconnect();
     expect(painted.every(Boolean)).toBe(true);
     await toggle("Urgent");
-    await device.settle();
     await expect.poll(() => chipsOf("Walked to the mailbox")).toBe("Care home move,Knee");
     await expect.poll(() => moreOf("Walked to the mailbox")).toBeNull();
     await closePicker();
@@ -181,7 +177,6 @@ describe("quick tags on rows", () => {
     await expect.poll(() => chipsOf("Walked to the mailbox")).toBe("Knee");
     await openPicker("Sore knee");
     await toggle("Urgent");
-    await device.settle();
     await expect.poll(() => chipsOf("Sore knee")).toBe("Urgent");
     await closePicker();
     stayed();
@@ -278,7 +273,6 @@ describe("the chips", () => {
 
     // Deleted on another device: its row and chips go; its links stay in the table.
     await device.sync(fx.note({ id: NOTE.id, occurredAt: NOTE_AT, deletedAt: minutesAgo(0) }));
-    await device.settle();
     await expect.poll(() => chipsOf("Walked to the mailbox")).toBe("");
     expect(rowWith("Walked to the mailbox")).toBeUndefined();
     expect(document.querySelectorAll(`[data-tag-chip="${MOVE.id}"]`)).toHaveLength(0);

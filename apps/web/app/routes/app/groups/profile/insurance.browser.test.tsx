@@ -1,10 +1,12 @@
 import { frame, profilePages } from "@caretook/data/i18n";
+import { heldLook } from "@caretook/ui/test";
 import { afterEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { clearRecentActions, recentActions } from "~/lib/app-shell/recentActions";
 import { refusal } from "../../../../../test/api";
 import { TEST_GROUP } from "../../../../../test/fixtures";
+import { found } from "../../../../../test/found";
 import { getByCss } from "../../../../../test/locators";
 import { DETAILS, errorOf, openProfile, PROFILE_URL, rowsFor } from "./profileWorld";
 
@@ -64,6 +66,14 @@ const open = (options: Parameters<typeof openProfile>[0] = {}) =>
 afterEach(() => clearRecentActions());
 
 describe("a plan's sheet", () => {
+  test("a plan's row looks pressed while held: its link's stretched part fills", async () => {
+    await open();
+    const link = await found(() => document.querySelector("main li[data-plan] a:has([data-plan-title])"));
+    link.scrollIntoView({ block: "center" });
+    const { rest, held } = await heldLook(link, link, "::before");
+    expect(held.backgroundColor).not.toBe(rest.backgroundColor);
+  });
+
   test("Add opens an empty plan; without a member ID it's refused there; made Primary it moves the old one, and Undo puts the list back, keeping a plan added elsewhere", async () => {
     const device = await open();
     await userEvent.click(page.getByRole("link", { name: "Add a plan" }));
@@ -105,8 +115,14 @@ describe("a plan's sheet", () => {
     expect(device.server.details.insurance.find((p) => p.id === MUTUAL.id)).toEqual(MUTUAL);
   });
 
-  test("Remove takes the plan off at once; Undo brings it back, at the next free rank when its own was taken", async () => {
+  test("a save that changes nothing offers no Undo; Remove takes the plan off at once; Undo brings it back, at the next free rank when its own was taken", async () => {
     const device = await open({ url: planUrl(MEDICARE.id) });
+    await save();
+    await closed(device);
+    await device.settle();
+    expect(recentActions(TEST_GROUP.id)).toEqual([]);
+    await userEvent.click(page.getByRole("link", { name: /Medicare/ }).first());
+    await expect.poll(device.location).toBe(planUrl(MEDICARE.id));
     await remove();
     await closed(device);
     await expect.poll(band).toEqual(["secondary EMH-100200-01"]);
@@ -126,7 +142,7 @@ describe("a plan's sheet", () => {
     expect(kept(device)).toEqual(["primary 1EG4-TE5-MK99"]);
   });
 
-  test("an Undo that can't be done says why: six plans by then, or the plan gone", async () => {
+  test("an Undo that can't be done says why: six plans by then, or the plan gone; with six plans Add is off and says why", async () => {
     const device = await open({ url: planUrl(MUTUAL.id) });
     await remove();
     await closed(device);
@@ -138,14 +154,11 @@ describe("a plan's sheet", () => {
     await expect.element(page.getByText(/6 plans is the most/).last()).toBeVisible();
     expect(device.server.details.insurance).toHaveLength(6);
     expect(device.calls.of(CALL)).toHaveLength(1);
-  });
-
-  test("a save that changes nothing offers no Undo", async () => {
-    const device = await open({ url: planUrl(MEDICARE.id) });
-    await save();
-    await closed(device);
-    await device.settle();
-    expect(recentActions(TEST_GROUP.id)).toEqual([]);
+    const add = getByCss("main button[data-add-plan]");
+    await expect.element(add).toBeDisabled();
+    await expect
+      .element(add)
+      .toHaveAccessibleDescription(profilePages.text.insurance.most.replace("{{limit}}", "6"));
   });
 
   test.each([
@@ -192,18 +205,5 @@ describe("the band", () => {
     await expect.element(getByCss("main button[data-add-plan]")).toBeDisabled();
     const links = [...document.querySelectorAll("main li[data-plan] a")].map((a) => a.getAttribute("href"));
     expect(links).toEqual(["tel:5550107300", "tel:5550107310"]);
-  });
-
-  test("with six plans Add is off and says why", async () => {
-    const device = await open();
-    await elsewhere(device, (plans) => [
-      ...plans,
-      ...Array.from({ length: 4 }, (_, i) => ({ ...LATE, id: LATE.id.replace(/3$/, String(4 + i)) })),
-    ]);
-    const add = getByCss("main button[data-add-plan]");
-    await expect.element(add).toBeDisabled();
-    await expect
-      .element(add)
-      .toHaveAccessibleDescription(profilePages.text.insurance.most.replace("{{limit}}", "6"));
   });
 });

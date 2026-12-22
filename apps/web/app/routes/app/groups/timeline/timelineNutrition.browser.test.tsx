@@ -154,11 +154,23 @@ describe("What suggests what the group has logged", () => {
     expect(value("energy")).toBe("70");
   });
 
-  test("a picked drink fills an empty amount, saved exactly in fl oz; a typed one stays", async () => {
+  test("a past drink typed before switching to Drink fills its amount, and back the food's once it has a portion; a picked drink fills an empty amount, saved exactly in fl oz; a typed one stays", async () => {
     inUnits({ volume: "fl oz" });
-    const device = await openAdd([drink("Apple juice", 3, 240), drink("Tea", 2, 100)]);
+    const device = await openAdd([
+      drink("Apple juice", 3, 240),
+      drink("Tea", 2, 100),
+      drink("Milk", 3, 240),
+      food("Milk", 2, "half", 100),
+    ]);
+    await expect.poll(suggestions).toEqual(["Milk"]);
+    await fill("title", "Milk");
     await pick("Drink");
-    await expect.poll(suggestions).toHaveLength(2);
+    await expect.poll(() => value("volume")).toBe("8.1");
+    await pick("Food");
+    await pick("Ate half");
+    await expect.poll(() => value("energy")).toBe("100");
+    await pick("Drink");
+    await expect.poll(suggestions).toHaveLength(3);
     await fill("volume", "5");
     await fill("title", "Tea");
     await device.settle();
@@ -171,18 +183,6 @@ describe("What suggests what the group has logged", () => {
       "SELECT json_extract(details, '$.volume') AS volume FROM timeline_entry WHERE title = 'Apple juice'",
     );
     expect(saved.map((s) => s.volume)).toEqual([240, 240]);
-  });
-
-  test("a past drink typed before switching to Drink fills its amount", async () => {
-    await openAdd([drink("Milk", 3, 240), food("Milk", 2, "half", 100)]);
-    await expect.poll(suggestions).toEqual(["Milk"]);
-    await fill("title", "Milk");
-    await pick("Drink");
-    await expect.poll(() => value("volume")).toBe("240");
-    // And back: the food's, once it has a portion.
-    await pick("Food");
-    await pick("Ate half");
-    await expect.poll(() => value("energy")).toBe("100");
   });
 
   test("opening an entry fills nothing in, nor does switching its Food and Drink", async () => {

@@ -39,6 +39,7 @@ The demo is a third environment (`demo`, below): its own database on staging's N
   - `risa ci blame` compares a `file` or `brake` verdict with dev's tip and exits 0 all dev's, 2 some the branch's, 5 unknown (an infra, truncated or flaky dev result, a quarantined test that didn't pass on dev, or a named test in a file dev couldn't load stays unknown). `risa ci file` files flakes.
   - Filing keeps a `[ci-key <key>]` in the item's first note. `backlog ci-file` is one locked commit, never amended, pushed without force. A dev brake posts one notice, withdrawn by a later blame that passes its key. Done items' quarantine entries leave on any write and in `risa tidy`.
   - A dev commit changing only the brake list or the quarantine isn't drift and keeps a check pass; a branch changing only a list still needs a check.
+- **CodeQL** (`.github/workflows/codeql.yml`; its alerts are under Security → Code scanning): JavaScript/TypeScript, the workflows and Java on every push to `staging` and `main`, on each release candidate and weekly, without a build. Swift, which needs a macOS build with the packages installed, only when `apps/web/ios`, the lockfile or the workflow changes (a candidate: from `staging`), and weekly. No pull request starts it: a candidate is scanned from its `ci/candidate/` push, and its results go to its PR into `staging`. `risa ci promote` doesn't wait for them, so a finding can arrive after the merge. [GitHub's default setup must stay off](#1-github).
 - Vercel's own Git deploys are off (`apps/web/vercel.json`: `git.deploymentEnabled: false`). The app's deploy Action is the only way the app's code goes live. The help site is the exception: Vercel deploys it from Git, `staging` and `main` only ([The docs site](#the-docs-site)). There are no per-PR previews.
 - Tool versions: the Vercel and PowerSync CLIs are pinned in `tools/deploy/package.json` (its own pnpm settings, `minimumReleaseAge` kept) and the deploy jobs install them from its lockfile. Node comes from `.nvmrc`, pnpm from `package.json`'s `packageManager`.
 
@@ -98,13 +99,19 @@ Staging only:
 
 ### Vercel only
 
-| Name                     | Value                                                                                                                                                                         |
-| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `APP_ENV`                | `staging` or `production` (GitHub derives it from the branch, Vercel needs it set)                                                                                            |
-| `DATABASE_MAX_POOL`      | optional, e.g. `5`: each function instance has its own pool (the default is 10)                                                                                               |
-| `PUSH_VAPID_PUBLIC_KEY`  | optional, with the private key: staff notifications ([below](#staff-notifications)); plain                                                                                    |
-| `PUSH_VAPID_PRIVATE_KEY` | the pair's private key: mark it sensitive                                                                                                                                     |
-| `OPENAI_APPS_CHALLENGE`  | the code from OpenAI's plugin dashboard, not a secret: production only and only in Vercel, redeploy after setting it; unset, `/.well-known/openai-apps-challenge` answers 404 |
+| Name                     | Value                                                                                                                                                                                                    |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `APP_ENV`                | `staging` or `production` (GitHub derives it from the branch, Vercel needs it set)                                                                                                                       |
+| `DATABASE_MAX_POOL`      | optional, e.g. `5`: each function instance has its own pool (the default is 10)                                                                                                                          |
+| `PUSH_VAPID_PUBLIC_KEY`  | optional, with the private key: staff notifications ([below](#staff-notifications)); plain                                                                                                               |
+| `PUSH_VAPID_PRIVATE_KEY` | the pair's private key: mark it sensitive                                                                                                                                                                |
+| `APNS_KEY_P8`            | optional, with `APNS_KEY_ID` and `APNS_TEAM_ID`: event reminders on iPhones; the APNs key file, base64; sensitive ([native apps](native-apps.md#hand-off-c-at-wave-2s-start-push-and-the-store-records)) |
+| `APNS_KEY_ID`            | the APNs key's Key ID, plain                                                                                                                                                                             |
+| `APNS_TEAM_ID`           | the Apple Developer team id, plain                                                                                                                                                                       |
+| `FCM_SERVICE_ACCOUNT`    | optional: event reminders on Android phones; the Firebase service account's JSON key file, base64; sensitive                                                                                             |
+| `OPENAI_APPS_CHALLENGE`  | the code from OpenAI's plugin dashboard, not a secret: production only and only in Vercel, redeploy after setting it; unset, `/.well-known/openai-apps-challenge` answers 404                            |
+| `APPLE_TEAM_ID`          | optional, with `ANDROID_CERT_SHA256` (both or neither): the Apple Developer team id, not a secret; serves `/.well-known/apple-app-site-association` ([native apps](native-apps.md))                      |
+| `ANDROID_CERT_SHA256`    | the Android signing keys' SHA-256 fingerprints, comma-separated, not secret; serves `/.well-known/assetlinks.json`                                                                                       |
 
 - **Build-time values must not be Vercel "sensitive" variables.** `vercel pull` leaves sensitive values empty, and the build reads `APP_ENV`, `APP_URL` and `VITE_POWERSYNC_URL` (prerendered pages and the client bundle). Mark the real secrets sensitive; leave those plain.
 - Never set in Vercel: `FIRST_ACCOUNT_EMAIL` (GitHub only, set for the [first account](#7-first-deploy-staff-seed) and deleted after), `MIGRATIONS_DATABASE_URL`, `SEED_USER_PASSWORD`, `VERCEL_TOKEN`, `POWERSYNC_ADMIN_TOKEN`.
@@ -113,7 +120,7 @@ Staging only:
 
 ### 1. GitHub
 
-0. **The plan:** environments, environment secrets and rulesets need a **public** repository on GitHub Free, or GitHub Team for a private one. `caretook/caretook.com` is **public** (org on Free). So nothing secret is ever committed, and no workflow may run on `pull_request` or `pull_request_target` (forks could then reach the Actions); every workflow is `push` to `staging`/`main` or `workflow_dispatch`.
+0. **The plan:** environments, environment secrets and rulesets need a **public** repository on GitHub Free, or GitHub Team for a private one. `caretook/caretook.com` is **public** (org on Free). So nothing secret is ever committed, and no workflow may run on `pull_request` or `pull_request_target` (forks could then reach the Actions); every workflow is `push` to `staging`/`main` (CI and candidate scans: to `ci/**`), a `schedule` or `workflow_dispatch`.
 1. Make the repository visible to `gh` (`gh auth login`, `gh repo view` works). If it says "not found", the token lacks the org: `gh auth refresh -h github.com -s repo,admin:org`.
 2. **Environments** (Settings → Environments): `staging` and `production`.
    - Deployment branches: `staging` only for `staging`, `main` only for `production` and [`demo`](#the-demo). This also limits the manual Actions to those branches' code.
@@ -124,6 +131,7 @@ Staging only:
    4c. **Codex** (ChatGPT's GitHub connector, bot `chatgpt-codex-connector`) auto-reviews every PR into `dev` and each push to it; `risa review` reads its verdict, and AGENTS.md's _Review guidelines_ steer it.
 5. Actions settings: default workflow permissions read-only; artifact and log retention 7 days; fork PR workflows need approval for all outside contributors.
    - **Run logs are public** (public repo) for those 7 days. Secrets are masked, but a manual Action's inputs print: never put health details or anyone else's address in one, and delete a run that shows a staff email (`gh run delete <id>`) until B-183 masks the inputs.
+   - **CodeQL** (Settings → Advanced Security → Code scanning): GitHub's **default setup stays off**, since `codeql.yml` does the scanning and GitHub refuses a workflow's uploads while default setup is on. **The switch, once** (the user's step, B-3205): before the first candidate that holds `codeql.yml` is cut (its scan uploads too), turn it off with `gh api -X PATCH repos/caretook/caretook.com/code-scanning/default-setup -f state=not-configured`; once merged, check that the CodeQL run on `staging` is green in all four languages (`gh run list --workflow codeql.yml`; if it ran too early, `gh workflow run codeql.yml --ref staging`).
 6. Org security: **require two-factor** for members (Settings → Authentication security; the web UI only, the API ignores it).
 
 ### 2. Neon (Postgres)
@@ -190,7 +198,7 @@ Staging only:
    - production: `caretook.com`, and `www.caretook.com` redirecting (308) to it;
    - staging: `staging.caretook.com`. Its noindex comes from `APP_ENV=staging` (robots.txt and the page meta) and `vercel.json`'s `X-Robots-Tag` on that host.
 4. **Off:** Web Analytics, Speed Insights and log drains (no analytics that can see health data). Don't buy longer log retention (Observability Plus). The runtime log retention is in `data-copies.md`.
-5. **Cron:** `vercel.json` runs `/api/cron/outbox` (email) and `/api/cron/calendar` (the calendar steps in order: reminders, Google push, Google pull, series top-up) every minute, and `/api/cron/files` (the documents purge, see _Documents storage_) daily at 04:17 UTC; Vercel sends `CRON_SECRET` as the bearer. Crons run on production deployments only, which is what both projects deploy.
+5. **Cron:** `vercel.json` runs `/api/cron/outbox` (email) and `/api/cron/calendar` (the calendar steps in order: reminders, dose pings, Google push, Google pull, Google cleanup, staff notifications, series top-up) every minute, and `/api/cron/files` (the documents purge, see _Documents storage_) daily at 04:17 UTC; Vercel sends `CRON_SECRET` as the bearer. Crons run on production deployments only, which is what both projects deploy.
 6. **Headers:** confirmed on staging: on a function's response the function's own header wins (one `Content-Security-Policy`, the full nonce policy; `/app`, `/sign-in`); prerendered and static files (`/`, `/features/`) get `vercel.json`'s short policy plus the page's `<meta>` CSP. Both match `docs/domain/security-headers.md`.
 7. `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID` and `VERCEL_TOKEN` into the GitHub environment.
 

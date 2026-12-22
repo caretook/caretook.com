@@ -50,6 +50,6 @@ export const layoutContentEs = {
     terms: "Términos",
     "health-data-privacy": "Aviso sobre datos de salud del consumidor",
     accessibility: "Accesibilidad",
-    support: "Apoyar a Caretook",
+    support: "Apóyanos",
   },
 } satisfies LayoutContent;

@@ -102,7 +102,7 @@ const deleteFromMenu = async () => {
 };
 
 describe("a new event from Add > Event", () => {
-  test("a future one goes to Upcoming, labelled Planner", async () => {
+  test("a future one goes to Upcoming, labelled Planner; deleting one moved to the past goes to Past", async () => {
     const device = await openPlanner({ role: "caretaker", url: PAST_URL });
     const id = (await addEvent(device, "Lab results review"))!;
     await moveTo(device, id, 2 * DAY);
@@ -110,6 +110,12 @@ describe("a new event from Add > Event", () => {
     await goBack();
     await expect.poll(() => device.location()).toBe(PLANNER_URL);
     await expect.element(item(id)).toBeInTheDocument();
+
+    // A second new event, moved to the past and then deleted, leaves to Past.
+    const wrong = (await addEvent(device, "Wrong day"))!;
+    await moveTo(device, wrong, -DAY);
+    await deleteFromMenu();
+    await expect.poll(() => device.location()).toBe(PAST_URL);
   });
 
   // In progress, all-day today: plannerReturn.test.ts.
@@ -139,14 +145,6 @@ describe("a new event from Add > Event", () => {
     await addEvent(device, null);
     await goBack();
     await expect.poll(() => device.location()).toBe(TODOS_URL);
-  });
-
-  test("deleting it goes to the Planner by its time", async () => {
-    const device = await openPlanner({ role: "caretaker" });
-    const id = (await addEvent(device, "Wrong day"))!;
-    await moveTo(device, id, -DAY);
-    await deleteFromMenu();
-    await expect.poll(() => device.location()).toBe(PAST_URL);
   });
 });
 

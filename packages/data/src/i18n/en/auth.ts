@@ -5,13 +5,18 @@ export const auth = defineNamespace("auth", {
   signIn: {
     title: "Sign in · Caretook",
     heading: "Sign in to Caretook",
-    ways: "Ways to sign in",
     password: "Password",
     email: "Email",
     submit: "Sign in",
     submitting: "Signing in…",
     forgot: "Forgot password?",
-    sendEmail: "Send email",
+    continue: "Continue",
+    passkey: "Sign in with a passkey",
+    signingInAs: "Signing in as {{email}}",
+    otherEmail: "Use another email",
+    sendEmail: "Email me a sign-in link",
+    passkeyStep: "This page needs a passkey sign-in. Sign in with your passkey to go on.",
+    backToApp: "Back to Caretook",
     sending: "Sending…",
     code: "Code",
     resend: "Send a new link and code",
@@ -138,6 +143,31 @@ export const auth = defineNamespace("auth", {
     },
   },
   // Caretook's terms, asked once of an account made through an app, before anything else in Caretook.
+  // After a sign-in without a passkey, on a device that can make one (B-3117).
+  passkeyOffer: {
+    title: "Set up a passkey · Caretook",
+    heading: "Sign in faster next time",
+    intro:
+      "Set up a passkey on this device to sign in with Face ID, Touch ID or your screen lock: no password, no emailed link.",
+    setUp: "Set up passkey",
+    settingUp: "Setting up…",
+    notNow: "Not now",
+    cancelled: "No passkey was set up. Try again, or choose Not now.",
+  },
+  // The passkey handback page (web only): the app's passkey sign-in, in the phone's browser.
+  nativePasskey: {
+    title: "Sign in to the app · Caretook",
+    heading: "Sign in to the Caretook app",
+    intro: "Sign in with your passkey here, then you’ll go back to the app.",
+    signIn: "Sign in with a passkey",
+    signingIn: "Signing in…",
+    back: "Back to the Caretook app",
+    done: "You’re signed in. If the app didn’t open, tap Back to the Caretook app.",
+    noChallenge:
+      "This page only works from the Caretook app. Open the app and choose Sign in with a passkey.",
+    goBack: "Go back to the Caretook app and try again.",
+    refused: "That passkey sign-in didn’t finish. Try again, or continue with your email.",
+  },
   agree: {
     title: "Caretook’s terms · Caretook",
     heading: "Caretook’s terms",
@@ -189,5 +219,8 @@ export const auth = defineNamespace("auth", {
     offlineTooLong: "You've been offline for 3 days. Sign in to keep going.",
     offline: "Couldn't reach Caretook. Check your connection and try again.",
     failed: "Something went wrong. Try again.",
+    passkeyCancelled: "No passkey was used. Try again, or continue with your email.",
+    passkeyUnsupported: "This browser can't use passkeys. Continue with your email.",
+    passkeyFailed: "That passkey didn't work. It may have been removed. Continue with your email.",
   },
 });

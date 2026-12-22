@@ -1,4 +1,10 @@
+import type { FileOwner } from "@caretook/data/domain";
+
+import { carePeriodUrls } from "../care-periods/urls";
 import { groupHome, segment } from "../core/urls";
+import { medicationUrls } from "../medications/urls";
+import { providerUrls } from "../providers/urls";
+import { todoUrls } from "../todos/urls";
 
 /** The recipient's profile's edit sheets, in the order the page shows them (`…/profile/<sheet>`). */
 export const PROFILE_SHEETS = ["basics", "location", "note", "routine", "contact", "emergency"] as const;
@@ -8,6 +14,16 @@ const isProfileSheet = (sheet: unknown): sheet is ProfileSheet =>
 
 /** The profile's bands a link can land on: their HTML ids. */
 export const PROFILE_ANCHORS = { allergies: "allergies" } as const;
+
+/** The page of what a file is on: the entry's, or the record's. */
+const ownerPage = (groupId: string, owner: FileOwner) => {
+  if ("entryId" in owner) return `${groupHome(groupId)}/entries/${segment(owner.entryId)}`;
+  const { subject, id } = owner.noteOf;
+  if (subject === "provider") return providerUrls.provider(groupId, id);
+  if (subject === "medication") return medicationUrls.medication(groupId, id);
+  if (subject === "carePeriod") return carePeriodUrls.period(groupId, id);
+  return todoUrls.todo(groupId, id);
+};
 
 export const profileUrls = {
   /**
@@ -45,5 +61,10 @@ export const profileUrls = {
     `${groupHome(groupId)}/profile/documents/${segment(documentId)}`,
   /** One file of a note or event: its sheet, a page of the entry's own. */
   entryFile: (groupId: string, entryId: string, documentId: string) =>
-    `${groupHome(groupId)}/entries/${segment(entryId)}/files/${segment(documentId)}`,
+    `${ownerPage(groupId, { entryId })}/files/${segment(documentId)}`,
+  /** The page of what a file is on: an entry's, a provider's, a medication's, a care period's or a todo's. */
+  fileOwner: ownerPage,
+  /** One file of an entry or a record: its sheet, under that page. */
+  ownerFile: (groupId: string, owner: FileOwner, documentId: string) =>
+    `${ownerPage(groupId, owner)}/files/${segment(documentId)}`,
 } as const;

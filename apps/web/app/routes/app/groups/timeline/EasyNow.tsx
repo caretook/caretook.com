@@ -17,6 +17,14 @@ import { duePasses, isPassDueNow, givePassText, medicationCountText, passTitle }
 export const EASY_NOW_UNDO = "easyNow";
 
 /**
+ * A long name wraps, so the button grows, and its tick stays with the first
+ * line: the margin puts the 20px icon in the middle of a 28px line. The
+ * padding keeps a one-line button at the big button's 48px.
+ */
+const GIVE =
+  "h-auto min-h-12 items-start justify-start py-2.25 text-start text-xl [&>svg]:mt-1 [&>svg]:shrink-0";
+
+/**
  * One due pass's big Given all, with its own error. Each has its own
  * `usePassLog`, so a tap on one while another's write is out still logs.
  * `given`: logged, and holding its place a moment longer.
@@ -43,7 +51,7 @@ function GivePass({
         size="lg"
         block
         icon={CheckCheck}
-        className="justify-start text-xl"
+        className={GIVE}
         disabled={busy || given || !fresh}
         data-easy-give={pass.key}
         onClick={() => void holdFor(() => givenAll(pass, { place: EASY_NOW_UNDO }))}
@@ -75,12 +83,10 @@ export function EasyNow({
   groupId,
   canWrite,
   next,
-  className = "",
 }: {
   groupId: string;
   canWrite: boolean;
   next?: ReactNode;
-  className?: string;
 }) {
   const t = useText(timelineToday);
   const words = useWords();
@@ -105,7 +111,7 @@ export function EasyNow({
   return (
     <section
       aria-label={t("now.heading")}
-      className={`space-y-3 ${shows ? EASY_BLOCK : ""} ${className}`}
+      className={`space-y-3 ${shows ? EASY_BLOCK : ""}`}
       data-easy-now=""
     >
       {shows && (

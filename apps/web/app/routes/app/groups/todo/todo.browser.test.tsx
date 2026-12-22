@@ -85,7 +85,7 @@ describe("the todo page", () => {
     await expect.element(heading("Call the pharmacy")).toBeInTheDocument();
     expect(badge()).toBe("Overdue");
     await expect.element(ASSIGNEE()).toHaveTextContent("you");
-    await expect.element(DUE()).toMatchTextContent(/Overdue · 2 days/);
+    await expect.element(DUE()).toMatchTextContent(/2 days late$/);
     // B-1022: Edit lives in the ⋯; the header's only action is the menu.
     expect(
       [...ACTIONS().element().querySelectorAll("a, button")].map((b) => b.getAttribute("aria-label")),
@@ -296,7 +296,6 @@ describe("tags on the todo page and its edit sheet", () => {
     await found(() => document.querySelector("[data-tag-picker]"));
     await userEvent.click(page.getByRole("checkbox", { name: "Urgent" }));
     await userEvent.click(page.getByRole("checkbox", { name: "Pharmacy" }));
-    await device.settle();
     await expect.poll(() => chips("[data-todo-tags]")).toBe("Pharmacy");
     expect(await linksOf(device)).toEqual(["Pharmacy"]);
     await userEvent.click(page.getByRole("button", { name: "Done", exact: true }));
@@ -330,11 +329,9 @@ describe("tags on the todo page and its edit sheet", () => {
     await expect.poll(() => chips(sheet)).toBe("Pharmacy");
 
     await pick("Urgent", "[role=dialog]");
-    await device.settle();
     await expect.poll(() => chips(sheet)).toBe("Pharmacy,Urgent");
     await userEvent.click(page.getByRole("button", { name: "Done", exact: true }));
     await userEvent.click(page.getByCss("[role=dialog]").getByRole("button", { name: "Remove tag Urgent" }));
-    await device.settle();
     await expect.poll(() => chips(sheet)).toBe("Pharmacy");
     expect(await linksOf(device)).toEqual(["Pharmacy"]);
     // Each tap its own write: nothing touched the todo, and the sheet is still open.

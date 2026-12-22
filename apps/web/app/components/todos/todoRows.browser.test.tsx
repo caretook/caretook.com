@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import { heldLook } from "@caretook/ui/test";
 import { renderWithDevice, renderInRouter } from "../../../test/device";
 import { shortHold } from "../../../test/holdTimers";
 import { LEAVE_MS, TICK_HOLD_MS } from "~/lib/core/useHold";
@@ -18,7 +19,7 @@ import { TodoRow } from "./TodoRow";
 import type { TodoRowLook } from "./TodoRow";
 import { membersQuery } from "~/lib/timeline/timeline.sync";
 import type { MemberRow } from "~/lib/timeline/timeline.sync";
-import { waitUntil } from "../../../test/found";
+import { found, waitUntil } from "../../../test/found";
 
 describe("todo tick failure", () => {
   // A tick or Undo whose local write throws (B-527): the person is told, no
@@ -182,6 +183,65 @@ describe("todo tree", () => {
     return items;
   };
 
+  describe("steps that swap places", () => {
+    test("slide from where they were, whatever their heights; the first render slides nothing", async () => {
+      const NOW = Date.parse(at);
+      const LONG = todo(MOVERS, "Book the movers, and ask each for a price ".repeat(4), { parentId: MOVE });
+      const [root] = todoTrees([TODOS[0]!, TODOS[1]!, TODOS[2]!, LONG], {
+        now: NOW,
+        timeZone: TEST_TIME_ZONE,
+      });
+      function Swapping() {
+        const [swapped, setSwapped] = useState(false);
+        const children = swapped ? [...root!.children].reverse() : root!.children;
+        return (
+          <>
+            <button type="button" onClick={() => setSwapped(true)}>
+              Swap
+            </button>
+            <TodoTree
+              trees={[{ ...root!, children }]}
+              nameOf={() => "Sam Okafor"}
+              now={NOW}
+              timeZone={TEST_TIME_ZONE}
+              onTick={() => undefined}
+              busy={false}
+            />
+          </>
+        );
+      }
+      await renderWithDevice({ element: <Swapping />, url: `/app/groups/${TEST_GROUP.id}/todos` });
+      const steps = [
+        await found(() => rowOf(PACK).element()),
+        await found(() => rowOf(MOVERS).element()),
+      ].map((row) => row.closest("li")!);
+      expect(steps.flatMap((li) => li.getAnimations())).toEqual([]);
+      const before = steps.map((li) => li.getBoundingClientRect().top);
+      // Not `userEvent`: the slide is short, and could be over before it answers.
+      (page.getByRole("button", { name: "Swap" }).element() as HTMLButtonElement).click();
+      await Promise.resolve();
+      const slides = steps.map((li) => li.getAnimations().find((a) => !(a instanceof CSSTransition)));
+      for (const slide of slides) {
+        slide?.pause();
+        if (slide) slide.currentTime = 0;
+      }
+      for (const [i, li] of steps.entries()) {
+        const from = li.getBoundingClientRect().top;
+        slides[i]?.finish();
+        const to = li.getBoundingClientRect().top;
+        expect({
+          i,
+          fromOldPlace: Math.abs(from - (before[i] ?? 0)) < 2,
+          moved: Math.abs(to - from) > 20,
+        }).toEqual({
+          i,
+          fromOldPlace: true,
+          moved: true,
+        });
+      }
+    });
+  });
+
   describe("the todo tree", () => {
     test("lists a context ancestor with the match under it, and nothing else; adds nothing without adding", async () => {
       await show({ matches: (t) => t.id === TAPE });
@@ -323,6 +383,32 @@ describe("Tick box", () => {
       expect(open?.querySelector("[data-tick-mark]")).toBeNull();
       expect(open?.hasAttribute("data-drawing")).toBe(false);
     });
+  });
+});
+
+describe("a tick box held down", () => {
+  test("fills, by itself or by its label, ticked or not; a disabled one doesn't", async () => {
+    await renderInRouter(
+      <>
+        {[false, true].map((checked) => (
+          <label key={String(checked)}>
+            <TickBox checked={checked} onChange={() => undefined} /> {checked ? "Ticked" : "Open"} dose
+          </label>
+        ))}
+        <TickBox aria-label="Not mine" checked={false} disabled readOnly />
+      </>,
+    );
+    const fills = async (el: Element, box: Element = el) => {
+      const { rest, held } = await heldLook(el, box);
+      return rest.backgroundColor !== held.backgroundColor;
+    };
+    for (const name of ["Open dose", "Ticked dose"]) {
+      const box = page.getByRole("checkbox", { name }).element();
+      const label = await found(() => box.closest("label"));
+      expect(await fills(box), name).toBe(true);
+      expect(await fills(label, box), `${name}, by its label`).toBe(true);
+    }
+    expect(await fills(page.getByRole("checkbox", { name: "Not mine" }).element())).toBe(false);
   });
 });
 

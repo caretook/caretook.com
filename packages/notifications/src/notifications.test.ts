@@ -89,6 +89,7 @@ const SAMPLES: { [N in keyof typeof NOTIFICATIONS]: Parameters<typeof renderNoti
   demoBackLink: { token: "magicTokenDEMO" },
   firstAccountCode: { code: "CARE-7K3M-Q9TD" },
   waitlistInvite: { code: "CARE-7K3M-Q9TD", firstName: "Robin" },
+  passkeyChanged: { name: "Avery", change: "added", supportEmail: "support@example.com" },
 };
 
 // Notifications whose email carries no link.
@@ -207,10 +208,10 @@ describe("the registry", () => {
     const signIn = await render("signInEmail");
     const [magic] = extractLinks(signIn.html);
     const url = new URL(magic ?? "");
-    expect(`${url.origin}${url.pathname}`).toBe(`${APP_URL}/api/auth/magic-link/verify`);
+    // The app's page with the button, never the endpoint a preview's fetch would use up (B-3109).
+    expect(`${url.origin}${url.pathname}`).toBe(`${APP_URL}/sign-in-link`);
     expect(url.searchParams.get("token")).toBe("magicTokenABC");
-    expect(url.searchParams.get("callbackURL")).toBe("/app/groups/x/timeline");
-    expect(url.searchParams.get("errorCallbackURL")).toBe("/sign-in?with=email&expired=1");
+    expect(url.searchParams.get("next")).toBe("/app/groups/x/timeline");
     // One email, both ways in: the link and the code, in HTML and plain text.
     expect(signIn.html).toContain("135790");
     expect(signIn.text).toContain("135790");
@@ -361,7 +362,7 @@ describe("the demo's mail kinds", () => {
 
   it.each([
     ["demoFirstLink", "/verify-email", "next"],
-    ["demoBackLink", "/api/auth/magic-link/verify", "callbackURL"],
+    ["demoBackLink", "/sign-in-link", "next"],
   ] as const)("%s carries one link, to %s, that lands in /app", async (name, path, landing) => {
     const out = await renderNotification(name, SAMPLES[name], ctx);
     if ("code" in out) throw new Error(String(out.code));
@@ -633,7 +634,7 @@ describe("twoFactorChanged", () => {
 
   it.each(changes)("%s links only to the account settings and names the support address", async (change) => {
     const out = await render({ ...sample, change });
-    const link = `${APP_URL}/app/settings/account`;
+    const link = `${APP_URL}/app/settings/sign-in`;
     expect(extractLinks(out.html)).toEqual([link]);
     expect(out.text.match(/https?:\/\/[^\s\])]+/g)).toEqual([link]);
     for (const body of [out.html, out.text]) {
@@ -660,6 +661,39 @@ describe("twoFactorChanged", () => {
   it("carries no secret and reaches a suppressed address", () => {
     expect(NOTIFICATIONS.twoFactorChanged).not.toMatchObject({ sensitive: true });
     expect(SUPPRESSION_EXEMPT).toContain("twoFactorChanged");
+  });
+});
+
+describe("passkeyChanged", () => {
+  const sample = SAMPLES.passkeyChanged;
+  const changes = ["added", "removed"] as const;
+  const render = async (data: typeof sample) => {
+    const out = await renderNotification("passkeyChanged", data, ctx);
+    if ("code" in out) throw new Error(String(out.code));
+    return out;
+  };
+
+  it("gives each change its own subject and body", async () => {
+    const outs = await Promise.all(changes.map((change) => render({ ...sample, change })));
+    expect(new Set(outs.map((o) => o.subject)).size).toBe(changes.length);
+    expect(new Set(outs.map((o) => o.text)).size).toBe(changes.length);
+  });
+
+  it.each(changes)("%s links only to the account settings and names the support address", async (change) => {
+    const out = await render({ ...sample, change });
+    const link = `${APP_URL}/app/settings/sign-in`;
+    expect(extractLinks(out.html)).toEqual([link]);
+    for (const body of [out.html, out.text]) expect(body).toContain(sample.supportEmail);
+  });
+
+  it("refuses an unknown change", async () => {
+    const out = await renderNotification("passkeyChanged", { ...sample, change: "renamed" as never }, ctx);
+    expect(out).toMatchObject({ code: "notify:invalidData", meta: { issues: [{ path: "change" }] } });
+  });
+
+  it("carries no secret and reaches a suppressed address", () => {
+    expect(NOTIFICATIONS.passkeyChanged).not.toMatchObject({ sensitive: true });
+    expect(SUPPRESSION_EXEMPT).toContain("passkeyChanged");
   });
 });
 

@@ -253,7 +253,7 @@ describe("linking", () => {
     await focusedOn(ADD_LINK);
   });
 
-  test("two providers on an event: each chip opens the provider's page and has no ×; removing one in the sheet deletes its link", async () => {
+  test("two providers on an event: each chip opens the provider's page and has no ×; removing one in the sheet deletes its link; a new name is added as a clinician and linked in one write (the provider queued before its link), staying on the entry; the same provider linked here and on another device is one link and one chip (its id comes from the pair)", async () => {
     const device = await open(entryUrl(VISIT.id));
     await pick("cardio", "Dr. Samuel Patel");
     await waitUntil(() => chips().length === 1);
@@ -275,39 +275,35 @@ describe("linking", () => {
       "PUT",
       "DELETE",
     ]);
-    await closeSheet();
-    await openSection("with");
-    await userEvent.click(await found(() => WITH()?.querySelector(`li[data-chip="${PATEL.id}"] a`)));
-    await expect.poll(() => device.location()).toBe(providerUrl(PATEL.id));
-  });
 
-  test("a new name: added as a clinician and linked in one write (the provider queued before its link), staying on the entry", async () => {
-    const device = await open(entryUrl(VISIT.id));
     await pick("Dr. Rosa Lin", named(sheet.search.addProvider, "Dr. Rosa Lin"));
     await waitUntil(() => chips().some((c) => c.text === "Dr. Rosa Lin"), "the new chip");
     const [made] = await device.query<{ id: string; type: string }>(
       "SELECT id, type FROM provider WHERE name = 'Dr. Rosa Lin'",
     );
     expect(made?.type).toBe("clinician");
-    expect(await linkedIds(device, VISIT.id)).toEqual([made!.id]);
+    expect(await linkedIds(device, VISIT.id)).toEqual([PATEL.id, made!.id].sort());
     expect(device.location()).toBe(entryUrl(VISIT.id));
+    const madeLink = entryProviderId(VISIT.id, made!.id);
     const order = (await device.queued())
-      .filter((w) => w.type === "provider" || w.type === "timeline_entry_provider")
+      .filter((w) => w.id === made!.id || w.id === madeLink)
       .map((w) => [w.op, w.type, w.id]);
     expect(order).toEqual([
       ["PUT", "provider", made!.id],
-      ["PUT", "timeline_entry_provider", entryProviderId(VISIT.id, made!.id)],
+      ["PUT", "timeline_entry_provider", madeLink],
     ]);
-  });
 
-  test("the same provider linked here and on another device is one link and one chip (its id comes from the pair)", async () => {
-    const device = await open(entryUrl(VISIT.id));
     await pick("westside", "Westside Family Medicine");
-    await waitUntil(() => chips().length === 1);
+    await waitUntil(() => chips().some((c) => c.text === "Westside Family Medicine"), "the chip");
     await device.sync(fx.link(VISIT.id, WESTSIDE.id, { createdBy: "another-member" }));
     await device.settle();
-    expect(chips().map((c) => c.text)).toEqual(["Westside Family Medicine"]);
-    expect(await linkedIds(device, VISIT.id)).toEqual([WESTSIDE.id]);
+    expect(chips().filter((c) => c.text === "Westside Family Medicine")).toHaveLength(1);
+    expect(await linkedIds(device, VISIT.id)).toEqual([PATEL.id, made!.id, WESTSIDE.id].sort());
+
+    await closeSheet();
+    await openSection("with");
+    await userEvent.click(await found(() => WITH()?.querySelector(`li[data-chip="${PATEL.id}"] a`)));
+    await expect.poll(() => device.location()).toBe(providerUrl(PATEL.id));
   });
 
   test("a provider deleted on another device: its chip is greyed “Removed provider” and not a link, scrubbed or not; the entry is otherwise unchanged", async () => {

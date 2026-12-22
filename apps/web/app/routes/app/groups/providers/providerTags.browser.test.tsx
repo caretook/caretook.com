@@ -160,7 +160,16 @@ describe("tags on a provider", () => {
     expect(ACTIONS()).toBeNull();
   });
 
-  test("a directory row's chips are plain, with no ⋯; a tap beside the chips opens it", async () => {
+  test("the directory's rows show two chips, then +N, for a viewer too", async () => {
+    await open(PROVIDERS_URL, "viewer");
+    await expect.poll(() => rowChips(PATEL.id)).toBe("Care home move,Heart,+1");
+    expect(rowChips(CORNERSTONE.id)).toBe("Care home move");
+    expect(rowChips(ALVAREZ.id)).toBe("");
+  });
+});
+
+describe("the directory's Tag filter", () => {
+  test("a directory row's chips are plain, with no ⋯; a tap beside the chips opens it; ?tag= narrows the list, keeps the type and the search, and survives as a chip", async () => {
     const device = await open(PROVIDERS_URL);
     const row = `main li[data-provider-id="${ALVAREZ.id}"]`;
     await found(() => document.querySelector(row));
@@ -175,19 +184,7 @@ describe("tags on a provider", () => {
     expect(document.elementFromPoint(line.left - 4, line.top + line.height / 2)).toBe(
       patel.querySelector("a[data-provider-name]"),
     );
-  });
 
-  test("the directory's rows show two chips, then +N, for a viewer too", async () => {
-    await open(PROVIDERS_URL, "viewer");
-    await expect.poll(() => rowChips(PATEL.id)).toBe("Care home move,Heart,+1");
-    expect(rowChips(CORNERSTONE.id)).toBe("Care home move");
-    expect(rowChips(ALVAREZ.id)).toBe("");
-  });
-});
-
-describe("the directory's Tag filter", () => {
-  test("?tag= narrows the list, keeps the type and the search, and survives as a chip", async () => {
-    const device = await open(PROVIDERS_URL);
     await chooseFilter("Heart");
     await expect.poll(() => params(device).tag).toBe(HEART.id);
     await expect.poll(() => listNames("Current providers")).toEqual(["Dr. Samuel Patel"]);
@@ -217,5 +214,10 @@ describe("the directory's Tag filter", () => {
     await open(PROVIDERS_URL, "owner", directory());
     await openFilterSheet();
     expect(sheetSections().map(([title]) => title)).toEqual(["Type"]);
+    // Each type leads with its own mark, as its rows do.
+    const types = [...document.querySelectorAll<HTMLElement>("[data-filter-option]")];
+    expect(types.length).toBeGreaterThan(0);
+    for (const type of types)
+      expect(type.querySelector(`[data-provider-type="${type.dataset.filterOption}"]`)).not.toBeNull();
   });
 });

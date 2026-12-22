@@ -18,7 +18,6 @@ import { useWords } from "~/lib/i18n/useWords";
 import { nextEventTitle, nextStripText } from "~/lib/appointments/upcomingLabels";
 import { todoStripText, todoStripWho } from "~/lib/todos/todoStrip";
 import { KIND_META } from "~/lib/timeline/entryDisplay";
-import { COLUMN_CAP } from "./layout";
 import { TodayMedicationsRow } from "./TodayMedicationsRow";
 import { TodayRoleRows } from "./TodayRoleRows";
 import { TodayRow, TodayRowSkeleton } from "./TodayRow";
@@ -125,7 +124,7 @@ export function TodayCard({
       aria-labelledby="today-card-heading"
       data-today-card
       data-collapsed={collapsed ? "" : undefined}
-      className={`rounded-box border-base-300 bg-base-100 overflow-hidden border ${COLUMN_CAP}`}
+      className="rounded-box border-base-300 bg-base-100 overflow-hidden border"
     >
       <h2 id="today-card-heading" className="text-sm">
         <button

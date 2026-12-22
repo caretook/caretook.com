@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Caretook</string>
+    <string name="title_activity_main">Caretook</string>
+    <string name="package_name">com.caretook.app</string>
+    <string name="custom_url_scheme">com.caretook.app</string>
+</resources>

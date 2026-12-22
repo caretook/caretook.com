@@ -6,14 +6,15 @@ import { frame } from "@caretook/data/i18n";
 import { memo } from "react";
 import { Link, Outlet } from "react-router";
 import { Search } from "lucide-react";
-import { FullLogo } from "~/components/brand";
+import { BRAND, FullLogo } from "~/components/brand";
 import { DemoNotice, PageSearch } from "~/components/shell";
 import { IconButton, ToastRegion } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
+import { toMyGroup } from "~/lib/care-groups/myGroups.sync";
 import { useText } from "~/lib/i18n/useText";
 import { Announcement } from "./Announcement";
 import { DemoWaitlist } from "./DemoWaitlist";
-import { GroupMenu } from "./GroupMenu";
+import { displayName, GroupMenu } from "./GroupMenu";
 import { LayoutChunk, layoutChunk } from "./layoutChunk";
 import { PullToRefresh } from "./PullToRefresh";
 import { SectionNav } from "./SectionNav";
@@ -39,7 +40,12 @@ export const loadReportSender = layoutChunk((chunks) => chunks.reportSender());
 /** Records page opens for usage counts (`UsageRecorder`), off the first load. */
 const loadUsageRecorder = layoutChunk((chunks) => chunks.usageRecorder());
 
-/** The header (fixed) and the spacer that holds its height in the page's flow. */
+/**
+ * The header (fixed) and the spacer that holds its height in the page's flow.
+ * It reads as an app's bar, not a site's: no logo (only the demo keeps it,
+ * with its ribbon). The group menu leads, or where there is none, the group's
+ * name (the easy frame) or Caretook's as a plain title, the link to `/app`.
+ */
 export const FrameHeader = memo(function FrameHeader({
   user,
   groupId,
@@ -47,7 +53,6 @@ export const FrameHeader = memo(function FrameHeader({
   rows,
   easy,
   pathname,
-  compact,
 }: {
   user: SessionUser;
   /** The frame's group (the route's or, on the settings pages, the remembered one). */
@@ -57,27 +62,35 @@ export const FrameHeader = memo(function FrameHeader({
   rows: GroupRow[];
   easy: EasyModeState | null;
   pathname: string;
-  compact: boolean;
 }) {
   const t = useText(frame);
+  const group = rows.find((row) => row.id === groupId);
   return (
     <>
-      {/* The header's full height in the page's flow, before it, so the announcement stays right after the header. */}
-      <div aria-hidden="true" className="h-16 print:hidden" data-app-header-space="" />
+      {/* The header's height in the page's flow, before it, so the announcement stays right after the header. */}
+      <div aria-hidden="true" className="h-(--app-header-h) print:hidden" data-app-header-space="" />
       {/* The phone's 16px gutter up to `lg`: at 640 the section links and search need the room (headerFit). */}
-      {/* Fixed (z-40: over the page's sticky headings and the offline strip, under sheets) at --app-header-h. */}
+      {/* Fixed (z-40: over the page's sticky headings and the offline strip, under sheets) at --app-header-h; */}
+      {/* its top padding is the notch's inset (app.css). */}
       <header
         data-app-header=""
-        data-compact={compact ? "" : undefined}
-        className="navbar fixed inset-x-0 top-0 z-40 h-(--app-header-h) min-h-(--app-header-h) gap-2 border-b border-base-300 bg-base-100/95 px-4 py-0 backdrop-blur lg:px-6 print:hidden"
+        className="navbar fixed inset-x-0 top-0 z-40 h-(--app-header-h) min-h-(--app-header-h) gap-2 border-b border-base-300 bg-base-100/95 px-4 pt-[env(safe-area-inset-top,0px)] pb-0 backdrop-blur lg:px-6 print:hidden"
       >
         <div data-region="group" className="flex min-w-0 flex-1 items-center gap-2">
-          <Link
-            to={appUrls.home()}
-            className={`shrink-0 origin-left rounded-field motion-safe:transition-transform motion-safe:duration-(--motion) motion-safe:ease-(--motion-ease) ${compact ? "scale-[0.85]" : ""}`}
-          >
-            <FullLogo wordHiddenBelow={groupId ? "sm" : undefined} />
-          </Link>
+          {(import.meta.env.DEMO_BUILD || !groupFrame) && (
+            <Link
+              to={appUrls.home()}
+              className={`rounded-field ${import.meta.env.DEMO_BUILD ? "shrink-0 origin-left scale-[0.85]" : "min-w-0"}`}
+            >
+              {import.meta.env.DEMO_BUILD ? (
+                <FullLogo wordHiddenBelow={groupId ? "sm" : undefined} />
+              ) : (
+                <span data-app-title="" className="block truncate text-base font-semibold">
+                  {group ? displayName(toMyGroup(group)) : BRAND.name}
+                </span>
+              )}
+            </Link>
+          )}
           {groupFrame && <GroupMenu groupId={groupFrame} rows={rows} />}
           <div data-region="status" className="flex shrink-0 items-center">
             <SyncIndicator />

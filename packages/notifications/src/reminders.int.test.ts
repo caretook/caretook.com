@@ -1,4 +1,7 @@
 import type * as Data from "@caretook/data";
+import type { ApnsTransport } from "./push/apns";
+import type { PushServices } from "./push/send";
+
 import type { OutgoingMessage, Sender } from "./senders";
 
 import {
@@ -12,18 +15,21 @@ import {
   isError,
   notificationOutboxSchema as outbox,
   providerService,
+  pushSubscriptionService,
   todoService,
   timelineEntryModel,
   timelineEntryService,
   userService,
 } from "@caretook/data";
 import { calendar, emails } from "@caretook/data/i18n/server";
-import { DETAILS_CONSENT_VERSION, memberCalendarSettingSchema } from "@caretook/data/schema";
-import { randomUUID } from "node:crypto";
-import { eq, inArray, sql } from "drizzle-orm";
+import { DETAILS_CONSENT_VERSION, memberCalendarSettingSchema, sessionSchema } from "@caretook/data/schema";
+import { generateKeyPairSync, randomUUID } from "node:crypto";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createGroup, createUser, ok, system } from "../../data/test/fixtures";
-import { deliverDue, notify } from "./outbox";
+import { forgetFcmAccessToken } from "./push/fcm";
+import { deliverDue, notify, purgeSent } from "./outbox";
+import { NO_PUSH_DEVICES } from "./push/outboxPush";
 import { handleReminderUnsubscribe, sweepReminders } from "./reminders";
 import { createMemorySender } from "./senders";
 import { addDays, dayInZone, zonedInstant } from "@caretook/data/domain";
@@ -557,6 +563,22 @@ describe("a queued reminder after its member's access or consent ends", { timeou
     }
   });
 
+  // Each lands after the sweep read who wants reminders, before it queues any.
+  it.each(revocations)("keeps to it when the member %s while the sweep runs", async (what, revoke) => {
+    const w = await setup();
+    await w.remindersOn(w.ben, { reminderLeads: [60], ...consent });
+    await w.addAppointment();
+    afterSweepRead.run = async () => {
+      afterSweepRead.run = null;
+      ok(await revoke(w));
+    };
+    const { sent } = await sweep(HOUR_BEFORE);
+    // Without consent, or with details kept in, the reminder still goes, plain.
+    const plain = what.includes("details");
+    expect(to(sent, w.ben.user.email)).toHaveLength(plain ? 1 : 0);
+    for (const message of sent) expect(JSON.stringify(message)).not.toMatch(/Dialysis|Riverside/);
+  });
+
   it("sends nothing claimed in the same sweep once it's revoked mid-sweep", async () => {
     const w = await setup();
     const id = await failedOnce(w);
@@ -586,5 +608,281 @@ describe("a queued reminder after its member's access or consent ends", { timeou
     ok(await deliverDue({ ids: [first.id, id], sender }));
     expect(to(memory.sent, w.ben.user.email)).toEqual([]);
     expect(to(memory.sent, w.ana.user.email)).toHaveLength(1);
+  });
+});
+
+// A reminder pushed to a member's phone or browser: beside the email, for an
+// appointment only, to each device with reminders on, in words that say when
+// and never what. The services are stand-ins: nothing leaves the machine.
+describe("reminder pushes", { timeout: 30_000 }, () => {
+  type Person = Awaited<ReturnType<typeof createUser>>;
+  /** `who`'s device with reminders on, tied to a sign-in of theirs. */
+  const phoneOf = async (who: Person, kind: "apns" | "web" | "fcm" = "apns") => {
+    const sessionId = randomUUID();
+    await getDb()
+      .insert(sessionSchema)
+      .values({
+        id: sessionId,
+        userId: who.user.id,
+        token: `fictional-${sessionId}`,
+        expiresAt: new Date("2099-01-01T00:00:00Z"),
+      });
+    const device =
+      kind === "apns"
+        ? { kind, token: randomUUID().replaceAll("-", "").repeat(2), environment: "sandbox" as const }
+        : kind === "fcm"
+          ? { kind, token: `fictional:${randomUUID()}` }
+          : {
+              kind,
+              endpoint: `https://web.push.apple.com/fictional-${randomUUID()}`,
+              keys: { p256dh: "B".repeat(87), auth: "B".repeat(22) },
+            };
+    const ctx = { authUser: { ...who.ctx.authUser, sessionId } };
+    ok(await pushSubscriptionService.register(ctx, device));
+    return device;
+  };
+  /** Stand-in services: what each phone and browser got, and what Apple answers. */
+  const services = (apple: { status: number; body: string } = { status: 200, body: "" }) => {
+    const apns = vi.fn<ApnsTransport>().mockResolvedValue(apple);
+    const webPush = vi.fn().mockResolvedValue({});
+    const key = generateKeyPairSync("ec", { namedCurve: "P-256" });
+    return {
+      apns,
+      webPush,
+      push: {
+        web: { publicKey: "fictional-public", privateKey: "fictional-private" },
+        apns: {
+          p8: key.privateKey.export({ type: "pkcs8", format: "pem" }).toString(),
+          keyId: "KEY1234567",
+          teamId: "TEAM123456",
+        },
+        fcm: null,
+        transports: { apns, webPush },
+      },
+    };
+  };
+  const pushSweep = async (now: Date, push: PushServices) => {
+    const res = await sweepReminders(now, { deliver: false });
+    if (isError(res)) throw new Error(String(res.code));
+    const sender = createMemorySender();
+    const delivered = await deliverDue({ ids: res.ids, sender, push });
+    if (isError(delivered)) throw new Error(String(delivered.code));
+    return { ...res, sent: sender.sent };
+  };
+  const pushRows = (ids: string[]) =>
+    getDb()
+      .select()
+      .from(outbox)
+      .where(and(inArray(outbox.id, ids), eq(outbox.channel, "push")));
+
+  it("pushes an appointment's reminder to each of the member's devices, beside the email, saying only when", async () => {
+    const { ana, ben, group, remindersOn, addAppointment } = await setup();
+    await remindersOn(ana, { reminderLeads: [60] });
+    await remindersOn(ben, { reminderLeads: [60] });
+    await addAppointment();
+    const phone = await phoneOf(ana);
+    await phoneOf(ana, "web");
+    const { apns, webPush, push } = services();
+
+    const { ids, sent, pushed } = await pushSweep(HOUR_BEFORE, push);
+    expect(pushed).toBe(1);
+    expect(to(sent, ana.user.email)).toHaveLength(1);
+    expect(to(sent, ben.user.email)).toHaveLength(1);
+    expect(apns).toHaveBeenCalledOnce();
+    expect(webPush).toHaveBeenCalledOnce();
+    const request = apns.mock.calls[0]![0];
+    expect(request.path).toBe(`/3/device/${phone.token}`);
+    const body = JSON.parse(request.body) as {
+      aps: { alert: { title: string; body: string } };
+      path: string;
+    };
+    expect(body.aps.alert.title).toBe("Caretook reminder");
+    expect(body.aps.alert.body).toMatch(/^Event .* at 9:00 AM$/);
+    expect(body.path).toContain(`/app/groups/${group.id}`);
+    for (const secret of ["Dialysis", "Riverside", "Edith"]) expect(request.body).not.toContain(secret);
+    expect((await pushRows(ids)).map((r) => [r.recipientUserId, r.status])).toEqual([[ana.user.id, "sent"]]);
+
+    // The cron again: nothing new.
+    expect((await pushSweep(plus(HOUR_BEFORE, 1), push)).pushed).toBe(0);
+  });
+
+  it("pushes a todo's reminder to its assignee's phone beside the email, never its title", async () => {
+    const { ana, ben, group, remindersOn } = await setup();
+    await remindersOn(ana, { reminderLeads: [60] });
+    await remindersOn(ben, { reminderLeads: [60] });
+    const todo = ok(
+      await todoService.create(ana.ctx, {
+        groupId: group.id,
+        title: "Pick up the prescription",
+        assigneeId: ana.user.id,
+        dueOn: DAY,
+        dueTime: "09:00",
+      }),
+    )!;
+    await phoneOf(ana);
+    await phoneOf(ben);
+    const { apns, push } = services();
+    const { ids, sent, pushed } = await pushSweep(HOUR_BEFORE, push);
+    expect(to(sent, ana.user.email).map((m) => m.name)).toEqual(["todoDue"]);
+    expect(pushed).toBe(1);
+    expect(apns).toHaveBeenCalledOnce();
+    const request = apns.mock.calls[0]![0].body;
+    const body = JSON.parse(request) as { aps: { alert: { body: string } }; path: string };
+    expect(body.aps.alert.body).toMatch(/^Todo due .*9:00 AM$/);
+    expect(body.path).toContain(`/app/groups/${group.id}/todos/${todo.id}`);
+    expect(request).not.toContain("prescription");
+    expect((await pushRows(ids)).map((r) => [r.recipientUserId, r.name])).toEqual([[ana.user.id, "todoDue"]]);
+    expect((await pushSweep(plus(HOUR_BEFORE, 1), push)).pushed).toBe(0);
+  });
+
+  it("deletes a device Apple says is gone, and skips the push when none is left", async () => {
+    const { ana, remindersOn, addAppointment } = await setup();
+    await remindersOn(ana, { reminderLeads: [60] });
+    await addAppointment();
+    await phoneOf(ana);
+    const { push } = services({ status: 410, body: '{"reason":"Unregistered"}' });
+    const { ids } = await pushSweep(HOUR_BEFORE, push);
+    expect((await pushRows(ids)).map((r) => [r.status, r.lastError])).toEqual([["skipped", NO_PUSH_DEVICES]]);
+    expect(ok(await pushSubscriptionService.reminderDevicesOf(ana.user.id))).toEqual([]);
+  });
+
+  describe("with two devices, one of them failing", () => {
+    const TAKEN = { status: 200, body: "" };
+    const BUSY = { status: 503, body: '{"reason":"ServiceUnavailable"}' };
+    /** Ana's iPhone takes the push and her second one answers `second`; the row after a first delivery. */
+    const twoPhones = async (second: { status: number; body: string }) => {
+      const { ana, remindersOn, addAppointment } = await setup();
+      await remindersOn(ana, { reminderLeads: [60] });
+      await addAppointment();
+      const [good, bad] = [await phoneOf(ana), await phoneOf(ana)];
+      const { apns, push } = services();
+      const answers = { second };
+      apns.mockImplementation((request) =>
+        Promise.resolve(request.path.endsWith(bad.token!) ? answers.second : TAKEN),
+      );
+      const { ids } = await pushSweep(HOUR_BEFORE, push);
+      const [row] = await pushRows(ids);
+      /** Make the row due again (with `set`) and deliver it; resolves with it, and which phones were called. */
+      const again = async (set: Partial<typeof outbox.$inferInsert> = {}) => {
+        await getDb()
+          .update(outbox)
+          .set({ nextAttemptAt: sql`now()`, ...set })
+          .where(eq(outbox.id, row!.id));
+        apns.mockClear();
+        ok(await deliverDue({ ids: [row!.id], sender: createMemorySender(), push }));
+        const called = apns.mock.calls.map(([r]) => (r.path.endsWith(bad.token!) ? "second" : "first"));
+        return { called, row: (await pushRows([row!.id]))[0]! };
+      };
+      expect(good.token).not.toBe(bad.token);
+      return { row: row!, again, answers, push };
+    };
+    const FAR = "2099-01-01T00:00:00Z";
+
+    it("tries again only the one that missed it, then is sent", async () => {
+      const { row, again, answers } = await twoPhones(BUSY);
+      expect([row.status, row.pushedDeviceIds.length]).toEqual(["pending", 1]);
+      answers.second = TAKEN;
+      const next = await again({ expiresAt: FAR });
+      expect(next.called).toEqual(["second"]);
+      expect([next.row.status, next.row.pushedDeviceIds.length]).toEqual(["sent", 2]);
+    });
+
+    it.each([
+      ["at its last try", { expiresAt: FAR, attempts: 7 }, ["second"]],
+      ["when a retry would come too late", { expiresAt: sql`now() + interval '5 seconds'` }, ["second"]],
+      ["when its time is past", { expiresAt: sql`now() - interval '1 second'` }, []],
+    ])("ends as sent %s, the other never taking it", async (_name, set, called) => {
+      const { again } = await twoPhones(BUSY);
+      const next = await again(set as Partial<typeof outbox.$inferInsert>);
+      expect([next.called, next.row.status]).toEqual([called, "sent"]);
+    });
+
+    it("tries an Android phone again when Google was busy, the iPhone having it", async () => {
+      const { ana, remindersOn, addAppointment } = await setup();
+      await remindersOn(ana, { reminderLeads: [60] });
+      await addAppointment();
+      await phoneOf(ana);
+      await phoneOf(ana, "fcm");
+      const { push } = services();
+      const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+      forgetFcmAccessToken();
+      const { ids } = await pushSweep(HOUR_BEFORE, {
+        ...push,
+        fcm: {
+          projectId: "fictional",
+          clientEmail: "push@fictional.example",
+          privateKey: privateKey.export({ type: "pkcs8", format: "pem" }).toString(),
+        },
+        transports: { ...push.transports, fetch: () => Promise.resolve(new Response("", { status: 503 })) },
+      });
+      const [row] = await pushRows(ids);
+      expect([row!.status, row!.pushedDeviceIds.length]).toEqual(["pending", 1]);
+    });
+
+    it("is sent at once beside a device whose key is missing", async () => {
+      const { ana, remindersOn, addAppointment } = await setup();
+      await remindersOn(ana, { reminderLeads: [60] });
+      await addAppointment();
+      await phoneOf(ana);
+      await phoneOf(ana, "web");
+      const { push } = services();
+      const { ids } = await pushSweep(HOUR_BEFORE, { ...push, web: null });
+      expect((await pushRows(ids)).map((r) => r.status)).toEqual(["sent"]);
+    });
+
+    it("fails for good when none ever takes it", async () => {
+      const { ana, remindersOn, addAppointment } = await setup();
+      await remindersOn(ana, { reminderLeads: [60] });
+      await addAppointment();
+      await phoneOf(ana);
+      const down = services(BUSY);
+      const failing = await pushSweep(HOUR_BEFORE, down.push);
+      expect((await pushRows(failing.ids)).map((r) => r.status)).toEqual(["pending"]);
+      await getDb()
+        .update(outbox)
+        .set({ nextAttemptAt: sql`now()`, attempts: 7, expiresAt: FAR })
+        .where(inArray(outbox.id, failing.ids));
+      ok(await deliverDue({ ids: failing.ids, sender: createMemorySender(), push: down.push }));
+      expect((await pushRows(failing.ids)).map((r) => r.status)).toEqual(["failed"]);
+    });
+  });
+
+  it("skips a push whose words have stopped being true, and purges it like an email", async () => {
+    const { ana, remindersOn, addAppointment } = await setup();
+    await remindersOn(ana, { reminderLeads: [60] });
+    await addAppointment();
+    await phoneOf(ana);
+    const res = await sweepReminders(HOUR_BEFORE, { deliver: false });
+    if (isError(res)) throw new Error(String(res.code));
+    const [row] = await pushRows(res.ids);
+    expect(Date.parse(row!.expiresAt!)).toBe(NINE.getTime());
+    await getDb()
+      .update(outbox)
+      .set({ expiresAt: sql`now() - interval '1 second'` })
+      .where(eq(outbox.id, row!.id));
+    const { apns, push } = services();
+    ok(await deliverDue({ ids: [row!.id], sender: createMemorySender(), push }));
+    expect(apns).not.toHaveBeenCalled();
+    expect(await pushRows([row!.id])).toMatchObject([{ status: "skipped", lastError: "expired" }]);
+    await getDb()
+      .update(outbox)
+      .set({ sentAt: sql`now() - interval '31 days'` })
+      .where(eq(outbox.id, row!.id));
+    ok(await purgeSent());
+    expect(await pushRows([row!.id])).toEqual([]);
+  });
+
+  it("stops a queued push with the email when the member turns reminders off", async () => {
+    const { ana, group, remindersOn, addAppointment } = await setup();
+    await remindersOn(ana, { reminderLeads: [60] });
+    await addAppointment();
+    await phoneOf(ana);
+    const res = await sweepReminders(HOUR_BEFORE, { deliver: false });
+    if (isError(res)) throw new Error(String(res.code));
+    ok(await calendarSettingService.update(ana.ctx, group.id, { remindersOn: false }));
+    const { apns, push } = services();
+    ok(await deliverDue({ ids: res.ids, sender: createMemorySender(), push }));
+    expect(apns).not.toHaveBeenCalled();
+    expect((await pushRows(res.ids)).map((r) => r.status)).toEqual(["skipped"]);
   });
 });

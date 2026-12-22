@@ -93,37 +93,6 @@ describe("full screen", () => {
     expect(EDITOR()?.textContent).toBe("Slept well through the night");
   });
 
-  test("a viewer, who can't edit, opens it full screen to read", async () => {
-    const entry = note();
-    await renderWithDevice({
-      route: ROUTE,
-      url: entryPath(entry.id),
-      role: "viewer",
-      fixtures: [SAM, entry],
-    });
-    await waitUntil(() => !!EDITOR()?.textContent?.includes("Slept well"), "the note's text");
-    expect(!!TOOLBAR()).toBe(false);
-    // B-2088: on the page it reads as plain text, no taller than its one line.
-    expect(look(await found(PLAIN))).toEqual(NO_BOX);
-    expect(look(await found(BAR))).toEqual(NO_BOX);
-    expect(height(EDITOR())).toBeCloseTo(height(EDITOR()?.firstElementChild), 0);
-
-    await userEvent.click(await found(OPEN));
-    await waitUntil(() => !!FULL()?.open, "the full-screen dialog");
-    expect(FULL()?.contains(EDITOR())).toBe(true);
-    expect(EDITOR()?.textContent).toBe("Slept well");
-    expect(EDITOR()?.getAttribute("contenteditable")).toBe("false");
-    expect(!!TOOLBAR()).toBe(false);
-    // B-962: still the title and Exit in the bar.
-    expect(BAR_TITLE()?.textContent).toBe("Night shift");
-    expect(!!EXIT() && BAR()?.contains(EXIT())).toBe(true);
-    expect(PLAIN()).toBeNull();
-
-    await userEvent.keyboard("{Escape}");
-    await waitUntil(() => !FULL()?.open, "the dialog closed");
-    await waitUntil(() => document.activeElement === OPEN(), "focus on the button");
-  });
-
   test("a viewer's empty note says so, with no text box or full-screen button, until text arrives", async () => {
     const entry = fx.note({ title: "Night shift", text: "", occurredAt: hoursAgo(3) });
     const device = await renderWithDevice({
@@ -144,7 +113,7 @@ describe("full screen", () => {
     expect(EMPTY()).toBeNull();
   });
 
-  test("a writer made a viewer loses the box and a viewer made a writer gets it back, in the same editor", async () => {
+  test("a writer made a viewer loses the box and, who can't edit, opens it full screen to read; a viewer made a writer gets the box back, in the same editor", async () => {
     const entry = note();
     const device = await renderWithDevice({
       route: ROUTE,
@@ -162,6 +131,25 @@ describe("full screen", () => {
     await waitUntil(() => editor.getAttribute("contenteditable") === "false", "the editor turning read only");
     expect(height(editor)).toBeLessThan(boxed);
     expect(editor.getAttribute("contenteditable")).toBe("false");
+    expect(!!TOOLBAR()).toBe(false);
+    expect(look(await found(BAR))).toEqual(NO_BOX);
+    // B-2088: on the page it reads as plain text, no taller than its one line.
+    expect(height(EDITOR())).toBeCloseTo(height(EDITOR()?.firstElementChild), 0);
+
+    await userEvent.click(await found(OPEN));
+    await waitUntil(() => !!FULL()?.open, "the full-screen dialog");
+    expect(FULL()?.contains(EDITOR())).toBe(true);
+    expect(EDITOR()?.textContent).toBe("Slept well");
+    expect(EDITOR()?.getAttribute("contenteditable")).toBe("false");
+    expect(!!TOOLBAR()).toBe(false);
+    // B-962: still the title and Exit in the bar.
+    expect(BAR_TITLE()?.textContent).toBe("Night shift");
+    expect(!!EXIT() && BAR()?.contains(EXIT())).toBe(true);
+    expect(PLAIN()).toBeNull();
+
+    await userEvent.keyboard("{Escape}");
+    await waitUntil(() => !FULL()?.open, "the dialog closed");
+    await waitUntil(() => document.activeElement === OPEN(), "focus on the button");
 
     await device.sync(me("caretaker"));
     await waitUntil(() => !PLAIN() && !!TOOLBAR(), "the box again");

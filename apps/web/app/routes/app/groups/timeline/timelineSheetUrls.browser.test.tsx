@@ -259,6 +259,16 @@ describe("the edit sheet", () => {
   });
 });
 
+describe("a mistyped sheet URL", () => {
+  test("new/food, opened directly or from a link, is the timeline, filters kept, with no form", async () => {
+    const device = await open(`${T}/new/food${VITALS}`);
+    await expect.poll(device.location).toBe(`${T}${VITALS}`);
+    await waitUntil(() => rows().length > 0, "the timeline");
+    expect(dialog()).toBeNull();
+    expect(document.body.textContent).not.toMatch(/Not found|Something went wrong/);
+  });
+});
+
 describe("a viewer", () => {
   test("new/symptom is the timeline, filters kept, with no form", async () => {
     const device = await open(`${T}/new/symptom${VITALS}`, "viewer");

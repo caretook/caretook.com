@@ -1,14 +1,12 @@
-import type { AppError, DueDose, DueDosesInput, DueMedication } from "@caretook/data";
+import type { AppError, DueDose, DueDosesInput } from "@caretook/data";
 import type { ToolContext } from "../registry";
 
 import {
   dueDoses,
+  dueDosesService,
   isError,
   medicationPassService,
-  medicationService,
-  normalizeSchedule,
   scheduleWithPasses,
-  timelineEntryService,
 } from "@caretook/data";
 import {
   asNeededRounds,
@@ -22,78 +20,12 @@ import {
   type DueDoses,
   type PlannedDose,
 } from "@caretook/data/schema";
-import { addDays, dayInZone, dueFeedWindow, isDueFeedMedication, titledWarning } from "@caretook/data/domain";
-import { entriesBetween } from "./readSupport";
+import { addDays, dayInZone, titledWarning } from "@caretook/data/domain";
 import { asMember } from "./shared";
 
-/**
- * The group's due doses now in the recipient's zone, as the device reads them
- * (`dueFeedWindow`): doses since yesterday began, each interval medication's
- * answers before then, and the schedule changes; with what they're read from.
- */
-const loadDue = async (ctx: ToolContext, timeZone: string) => {
-  const meds = await medicationService.list(asMember(ctx), { groupId: ctx.groupId });
-  if (isError(meds)) return meds;
-  const passes = await medicationPassService.list(asMember(ctx), {
-    groupId: ctx.groupId,
-    includeDeleted: true,
-  });
-  if (isError(passes)) return passes;
-
-  const feed = dueFeedWindow(dayInZone(ctx.now, timeZone), timeZone);
-  const from = feed.answersBefore.toISOString();
-  const entries = await entriesBetween(ctx, { kinds: ["dose"], from });
-  if (isError(entries)) return entries;
-  const changes = await timelineEntryService.scheduleChanges(asMember(ctx), {
-    groupId: ctx.groupId,
-    from: feed.changesFrom.toISOString(),
-  });
-  if (isError(changes)) return changes;
-
-  const medications = meds.data.filter(isDueFeedMedication).flatMap((m): DueMedication[] => {
-    const schedule = normalizeSchedule(m.schedule);
-    if (!schedule) return [];
-    return [
-      {
-        id: m.id,
-        name: m.name,
-        strength: m.strength,
-        dose: m.dose,
-        // As stored, as the app and the save read it: a day before its Med time changed keeps its clock slot.
-        schedule,
-        status: m.status,
-        deletedAt: m.deletedAt,
-        createdAt: m.createdAt,
-        startedOn: m.startedOn,
-        stoppedOn: m.stoppedOn,
-      },
-    ];
-  });
-  const doses = entries.flatMap((e): DueDose[] => {
-    const details = e.details as DueDose["details"] | null;
-    if (!details?.medicationId) return [];
-    // ISO, as the last answers are: the core orders doses by the text.
-    return [{ id: e.id, occurredAt: new Date(e.occurredAt).toISOString(), details, createdBy: e.createdBy }];
-  });
-  const lastAnswers = await timelineEntryService.lastAnswers(asMember(ctx), {
-    groupId: ctx.groupId,
-    medications: medications.map((m) => ({ ...m, schedule: scheduleWithPasses(m.schedule, passes.data) })),
-    before: from,
-    dosesFrom: feed.dosesFrom.toISOString(),
-  });
-  if (isError(lastAnswers)) return lastAnswers;
-
-  const input: DueDosesInput = {
-    medications,
-    passes: passes.data,
-    doses,
-    lastAnswers,
-    changes,
-    now: ctx.now,
-    timeZone,
-  };
-  return { due: dueDoses(input), input };
-};
+/** The group's due doses now, with what they're read from. */
+const loadDue = (ctx: ToolContext, timeZone: string) =>
+  dueDosesService.loadDueDoses(asMember(ctx), { groupId: ctx.groupId, timeZone, now: ctx.now });
 
 /**
  * The slot a dose of `dose.medicationId` at `at` is written against, as the

@@ -5,16 +5,7 @@ import type { GroupSetupStep } from "~/lib/app-shell/groupSetup";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { renderWithDevice } from "../../../../../test/device";
-import {
-  allergy,
-  condition,
-  fx,
-  recordTag,
-  tag,
-  TEST_GROUP,
-  TEST_RECIPIENT,
-  TEST_USER,
-} from "../../../../../test/fixtures";
+import { allergy, condition, fx, TEST_GROUP, TEST_RECIPIENT, TEST_USER } from "../../../../../test/fixtures";
 import { heldChips, holdTags, storedTags } from "../../../../../test/heldTags";
 import { found } from "../../../../../test/found";
 import { getByCss } from "../../../../../test/locators";
@@ -105,15 +96,6 @@ const setupPage = () => document.querySelector("[data-setup-page]");
 const addedList = () => document.querySelector("[data-setup-added]");
 
 beforeEach(() => localStorage.clear());
-
-describe("the providers step", () => {
-  test("lists each added provider with its tags (B-1007)", async () => {
-    const provider = fx.provider({ name: "Dr. Imani Castellanos" });
-    const team = tag("Cardiology team");
-    await open(SETUP, "owner", { fixtures: [provider, team, recordTag(team.id, provider.id, "providerId")] });
-    await expect.poll(() => addedList()?.textContent).toContain("Cardiology team");
-  });
-});
 
 const stepDone = (id: string) =>
   document.querySelector(`[data-setup-step="${id}"]`)?.hasAttribute("data-done");

@@ -121,6 +121,7 @@ export function ConditionForm({
         yearName={CONDITION_FIELD.sinceYear}
         monthName={CONDITION_FIELD.sinceMonth}
         yearLabel={t("conditions.form.sinceYear")}
+        monthLabel={t("conditions.form.sinceMonth")}
         year={condition?.sinceYear}
         month={condition?.sinceMonth}
         yearError={yearError}
@@ -131,6 +132,7 @@ export function ConditionForm({
           yearName={CONDITION_FIELD.endYear}
           monthName={CONDITION_FIELD.endMonth}
           yearLabel={t("conditions.form.endYear")}
+          monthLabel={t("conditions.form.month")}
           year={condition?.endYear}
           month={condition?.endMonth}
           yearError={endYearError}
@@ -204,6 +206,7 @@ function YearMonthFields({
   yearName,
   monthName,
   yearLabel,
+  monthLabel,
   year,
   month,
   yearError,
@@ -212,6 +215,7 @@ function YearMonthFields({
   yearName: string;
   monthName: string;
   yearLabel: string;
+  monthLabel: string;
   year: number | null | undefined;
   month: number | null | undefined;
   yearError: string | undefined;
@@ -235,7 +239,7 @@ function YearMonthFields({
           />
         )}
       </Field>
-      <Field kind="select" label={t("conditions.form.month")} error={monthError}>
+      <Field kind="select" label={monthLabel} error={monthError}>
         {(control) => (
           <select {...control} name={monthName} value={chosen} onChange={(e) => setChosen(e.target.value)}>
             <option value="">{t("conditions.form.noMonth")}</option>

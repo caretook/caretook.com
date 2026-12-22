@@ -45,9 +45,9 @@ export const contentEs = {
           id: "quick-entry",
           label: "Jot",
           // Differs from the English on purpose: outside English, Jot saves one plain note (`jotMode`).
-          heading: "Anótalo con Jot, escrito o hablado",
+          heading: "Anótalo con Jot, como lo dirías",
           paragraphs: [
-            "Escrito o hablado, todo va en un mismo cuadro. Jot lo guarda como una nota en español.",
+            "Escribe una línea, o díctala con tu teléfono, y todo va en un mismo cuadro. Jot lo guarda como una nota en español.",
           ],
           image: {
             name: "quick-entry",
@@ -130,7 +130,7 @@ export const contentEs = {
           ],
           image: {
             name: "med-details",
-            alt: "La página de un medicamento: metformina, con receta, mañana y noche para la diabetes tipo 2, con su alergia a la penicilina, quién lo recetó y la farmacia, cada uno con un botón para llamar, y 2 resurtidos restantes.",
+            alt: "La página de un medicamento: metformina, con receta, mañana y noche para la diabetes tipo 2, con quién lo recetó y la farmacia, cada uno con un botón para llamar, y 2 resurtidos restantes.",
           },
         },
         {
@@ -273,7 +273,7 @@ export const contentEs = {
           ],
           image: {
             name: "offline",
-            alt: "La cronología de Grandma Edie en un teléfono sin conexión: una insignia de Sin conexión en el encabezado y un aviso que dice que los cambios se guardan en el dispositivo y se sincronizan al reconectar, con los registros de hoy a la vista.",
+            alt: "La cronología de Grandma Edie en un teléfono sin conexión: una nube tachada en el encabezado y un aviso que dice que los cambios se guardan en el dispositivo y se sincronizan al reconectar, con los registros de hoy a la vista.",
           },
         },
         {

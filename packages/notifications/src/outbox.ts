@@ -1,9 +1,11 @@
 import type { AppError, OutboxStatus, PurgeLimits, Tx } from "@caretook/data";
+import type { PushDelivery } from "./push/outboxPush";
 import type { Language } from "@caretook/data/language";
 import type { NotificationDefinition } from "./define";
 import type { NotificationName } from "./registry";
 import type { NotificationData } from "./render";
 import type { Sender } from "./senders";
+import type { PushServices } from "./push/send";
 
 import {
   EXPIRED_ERROR,
@@ -35,6 +37,8 @@ import { linkBuilder } from "./links";
 import { NOTIFICATIONS } from "./registry";
 import { renderNotification } from "./render";
 import { getSender } from "./senders";
+import { deliverPushRow } from "./push/outboxPush";
+import { pushServices } from "./push/send";
 
 /** A message is marked failed after this many attempts. */
 export const MAX_ATTEMPTS = 8;
@@ -58,6 +62,7 @@ export const SUPPRESSION_EXEMPT: readonly NotificationName[] = [
   "approveEmailChange",
   "confirmNewEmail",
   "twoFactorChanged",
+  "passkeyChanged",
   "demoFirstLink",
   "demoBackLink",
   // With no staff yet, nobody could clear the suppression.
@@ -438,14 +443,21 @@ const claim = (limit: number, ids?: readonly string[]) => {
  * right before its send: one gone or no longer `sending` is left alone, and one
  * emptied or past its expiry is skipped (`expired`) without calling the
  * sender. So is a failed one whose next try would fall at or after its expiry.
+ * A push some device took already (`PushDelivery`) is `sent` in each of those
+ * cases, the last try's too: the member was reminded.
  */
 export const deliverDue = async ({
   limit = BATCH_LIMIT,
   ids,
   sender,
-}: { limit?: number; ids?: readonly string[]; sender?: Sender } = {}): Promise<
-  DeliverySummary | AppError
-> => {
+  push,
+}: {
+  limit?: number;
+  ids?: readonly string[];
+  sender?: Sender;
+  /** The push services (tests); from env by default. */
+  push?: PushServices;
+} = {}): Promise<DeliverySummary | AppError> => {
   const claimed = await dbMayFail(() => claim(Math.min(limit, BATCH_LIMIT), ids), "notify:deliver");
   if (isError(claimed)) return claimed;
 
@@ -467,23 +479,35 @@ export const deliverDue = async ({
   // Suppressed addresses (a hard bounce or a complaint), checked once for the batch.
   const exempt = (name: string) => SUPPRESSION_EXEMPT.some((n) => n === name);
   const suppressed = await emailSuppressionService.suppressedAmong(
-    claimed.filter((row) => !exempt(row.name)).map((row) => row.recipient),
+    claimed.filter((row) => row.channel === "email" && !exempt(row.name)).map((row) => row.recipient),
   );
+  let services = push;
   if (isError(suppressed)) logError("mail: couldn't read the suppressions", suppressed);
 
   // An UPDATE returns rows in no set order: send the first due first.
   claimed.sort((a, b) => Date.parse(a.nextAttemptAt) - Date.parse(b.nextAttemptAt));
   for (const row of claimed) {
-    let result: Awaited<ReturnType<Sender["send"]>>;
+    let result: Awaited<ReturnType<Sender["send"]>> | PushDelivery;
     try {
       const current = await readAgain(row.id);
       if (current === null) continue;
       if (isError(current)) {
         // Unknown whether it may still go: try again later rather than risk it.
         logError("mail: couldn't read a message again", current, { recordId: row.id });
-        result = { status: "error", error: "Couldn't read the message again" };
+        result = {
+          status: "error",
+          error: "Couldn't read the message again",
+          reached: row.pushedDeviceIds.length > 0,
+        };
+      } else if (current.dead && current.row.pushedDeviceIds.length > 0) {
+        // The member was reminded on some device; the others' time is up.
+        result = { status: "sent" };
       } else if (current.dead) {
         result = { status: "skipped", reason: EXPIRED_ERROR };
+      } else if (row.channel === "push") {
+        // A push goes to the member's devices, not an inbox: no suppression.
+        services ??= pushServices();
+        result = await deliverPushRow(current.row, services);
       } else if (exempt(row.name)) {
         result = await via.send(messageOf(current.row, config));
       } else if (isError(suppressed)) {
@@ -498,11 +522,21 @@ export const deliverDue = async ({
       result = { status: "error", error: errorText(error) };
     }
     // A retry that could only arrive too late is not scheduled.
+    const tooLate = expiredBy(row, Date.now() + retryDelayMs(row.attempts));
     if (
       result.status === "error" &&
-      row.attempts < MAX_ATTEMPTS &&
-      expiredBy(row, Date.now() + retryDelayMs(row.attempts))
+      "reached" in result &&
+      result.reached &&
+      (row.attempts >= MAX_ATTEMPTS || tooLate)
     ) {
+      // Some device has it: the member was reminded, so this is no failure to alarm about.
+      logError("push: gave up on some of a member's devices", result.error, {
+        notification: row.name,
+        recordId: row.id,
+        attempts: row.attempts,
+      });
+      result = { status: "sent" };
+    } else if (result.status === "error" && row.attempts < MAX_ATTEMPTS && tooLate) {
       result = { status: "skipped", reason: EXPIRED_ERROR };
     }
 
@@ -620,8 +654,8 @@ export const purgeFailed = async ({
 /**
  * One cron run: deliver what's due, then purge old sent and failed rows, old
  * rate-limit rows (ours and Better Auth's), and expired sessions, OAuth
- * tokens, unused OAuth clients and problem reports closed long ago
- * (retentionService).
+ * tokens, unused OAuth clients, problem reports closed long ago and old
+ * upload receipts (retentionService).
  */
 export const sweepOutbox = async (opts: { sender?: Sender; limit?: number } = {}) => {
   const delivered = await deliverDue(opts);
@@ -644,6 +678,7 @@ export const sweepOutbox = async (opts: { sender?: Sender; limit?: number } = {}
       retention.accessTokens +
       retention.refreshTokens +
       retention.clients +
-      retention.problemReports,
+      retention.problemReports +
+      retention.uploadReceipts,
   };
 };

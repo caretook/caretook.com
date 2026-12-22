@@ -9,7 +9,14 @@ import { useText } from "~/lib/i18n/useText";
 export function NewGroupLink() {
   const t = useText(groupPages);
   return (
-    <Button to={appUrls.newGroup()} state={NEW_GROUP_LINK_STATE} size="sm" icon={Plus} data-new-group-link="">
+    <Button
+      to={appUrls.newGroup()}
+      state={NEW_GROUP_LINK_STATE}
+      variant="outlined"
+      size="sm"
+      icon={Plus}
+      data-new-group-link=""
+    >
       {t("home.new")}
     </Button>
   );

@@ -17,6 +17,7 @@ import {
 import { setBackgroundRunner, sharedMemorySender } from "@caretook/notifications";
 import { createUser } from "../../data/test/fixtures";
 import { getAuth } from ".";
+import { TWO_FACTOR_HEADER, withAuthCors } from "./host";
 import { TWO_FACTOR_ANSWER, twoFactorPlugin, twoFactorStepUrl } from "./twoFactorGate";
 import { twoFactorNotice } from "./twoFactorNotice";
 
@@ -176,7 +177,7 @@ const signInEmail = async (email: string, callbackURL: string) => {
   const { text } = await lastMail(email, "signInEmail");
   return {
     code: text.match(/^\s*(\d{6})\s*$/m)?.[1] ?? "",
-    token: linkIn(text, "/api/auth/magic-link/verify").searchParams.get("token") ?? "",
+    token: linkIn(text, "/sign-in-link").searchParams.get("token") ?? "",
   };
 };
 
@@ -277,6 +278,41 @@ describe("signing in with two-factor on", () => {
     expect(device.cookies.has(CHALLENGE_COOKIE)).toBe(true);
     expect(await sessions(account.id)).toBe(before);
     await finish(device, account);
+  });
+
+  it("finishes in the native app, which keeps no cookies: the challenge rides a header both ways", async () => {
+    const account = await enrolled();
+    const { code } = await signInEmail(account.email, "/app");
+    // The app's calls go through the same wrapper as /api/auth's (here for this
+    // origin; on a deploy, the app's origins) and carry no cookie of their own.
+    const handle = withAuthCors(
+      (req) => getAuth().handler(req),
+      () => [ORIGIN],
+    );
+    const post = (path: string, body: unknown, extra: Record<string, string> = {}) =>
+      handle(
+        new Request(`${ORIGIN}/api/auth${path}`, {
+          method: "POST",
+          headers: { origin: ORIGIN, "content-type": "application/json", ...extra },
+          body: JSON.stringify(body),
+        }),
+      );
+    const asked = await post("/sign-in/email-otp", { email: account.email, otp: code });
+    expect(await asked.json()).toEqual(TWO_FACTOR_ANSWER);
+    const challenge = asked.headers.get(TWO_FACTOR_HEADER);
+    expect(challenge).toMatch(new RegExp(`^${CHALLENGE_COOKIE}=.+`));
+
+    const totp = { code: await codeFor(account.secret) };
+    expect((await post("/two-factor/verify-totp", totp)).status).toBe(401);
+    const done = await post("/two-factor/verify-totp", totp, { [TWO_FACTOR_HEADER]: challenge ?? "" });
+    expect(done.status).toBe(200);
+    const token = done.headers.get("set-auth-token");
+    expect(token).toBeTruthy();
+    expect(done.headers.get(TWO_FACTOR_HEADER)).toBe(`${CHALLENGE_COOKIE}=`);
+    const session = await getAuth().api.getSession({
+      headers: new Headers({ authorization: `Bearer ${token}` }),
+    });
+    expect(session?.user.id).toBe(account.id);
   });
 
   it("sends the email link to the code step, then on to where it was going", async () => {

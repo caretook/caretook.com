@@ -1,7 +1,5 @@
 import { localDate } from "@caretook/data/domain";
-
-/** How long the saved file's URL stays: a browser may still be reading a large file after the click. */
-const URL_KEPT_MS = 60_000;
+import { saveFile } from "~/lib/native/platform";
 
 /** The longest the group's name part of a file name goes, in characters (code points). */
 const NAME_PART_MAX = 40;
@@ -23,12 +21,6 @@ export const exportFileName = ({ groupName, now = new Date() }: { groupName?: st
   return `caretook-export-${part ? `${part}-` : ""}${day}.json`;
 };
 
-/** Save `content` as a JSON file through the browser's download. */
-export const saveJson = (name: string, content: unknown) => {
-  const url = URL.createObjectURL(new Blob([JSON.stringify(content, null, 2)], { type: "application/json" }));
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = name;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), URL_KEPT_MS);
-};
+/** Save `content` as a JSON file: the browser's download, or the share sheet in the app. */
+export const saveJson = (name: string, content: unknown) =>
+  saveFile(name, new Blob([JSON.stringify(content, null, 2)], { type: "application/json" }));

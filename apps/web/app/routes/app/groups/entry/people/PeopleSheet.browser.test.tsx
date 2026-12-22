@@ -123,19 +123,13 @@ describe("the list", () => {
     expect(await device.queued()).toEqual([]);
   });
 
-  test("closed and opened again, focus goes back to what opened it", async () => {
-    await open(MAY);
+  test("closed and opened again, focus goes back to what opened it; the Roles needed tab links to its help page, and a press leaves the sheet open", async () => {
+    await openOn(needsModule, [MAY]);
     await userEvent.keyboard("{Escape}");
     await expect.poll(SHEET).toBeNull();
     await focusedOn(OPEN);
     await userEvent.click(await found(OPEN));
     await shows([MAY_ROW]);
-  });
-});
-
-describe("the Roles needed tab", () => {
-  test("links to its help page, and a press leaves the sheet open", async () => {
-    await openOn(needsModule);
     await userEvent.click(page.getByRole("tab", { name: sheet.needs.title }));
     const link = await pressHelpLink("eventRoles");
     expect(link.href).toBe(`${HELP_SITE}${HELP_PAGES.eventRoles}`);
@@ -241,29 +235,24 @@ describe("focus after a removal", () => {
 });
 
 describe("the writer role lost", () => {
-  for (const role of ["viewer"] as const) {
-    test(`made ${role} the sheet closes, and stays closed when the role is back`, async () => {
-      const device = await open(MAY);
-      await shows([MAY_ROW]);
-      await become(device, role);
-      await expect.poll(SHEET).toBeNull();
-      await become(device, "caretaker");
-      expect(SHEET()).toBeNull();
-      await userEvent.click(await found(OPEN));
-      await shows([MAY_ROW]);
-    });
-  }
-
-  test("while it asks, the question goes too and removes nobody", async () => {
-    const device = await open(FORMER);
+  test("while it asks, the question goes too and removes nobody; made a viewer the sheet closes, and stays closed when the role is back", async () => {
+    const device = await open(MAY, FORMER);
+    await shows([MAY_ROW, [person.former, roles.phoneSupport]]);
     await pressRemove(person.former);
     await found(DIALOG);
     await become(device, "viewer");
     await expect.poll(SHEET).toBeNull();
     await become(device, "caretaker");
     await userEvent.click(await found(OPEN));
-    await waitUntil(() => rows().length === 1);
+    await waitUntil(() => rows().length === 2);
     expect(DIALOG()).toBeNull();
     expect(await device.queued()).toEqual([]);
+
+    await become(device, "viewer");
+    await expect.poll(SHEET).toBeNull();
+    await become(device, "caretaker");
+    expect(SHEET()).toBeNull();
+    await userEvent.click(await found(OPEN));
+    await shows([MAY_ROW, [person.former, roles.phoneSupport]]);
   });
 });

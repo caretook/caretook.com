@@ -25,7 +25,10 @@ import { common } from "@caretook/data/i18n";
 function SiteHeader({ waitlist }: { waitlist: boolean }) {
   if (import.meta.env.BUILD_TARGET === "native") return null;
   return (
-    <div className="contents text-lg [@media(display-mode:standalone)]:hidden" data-site-header>
+    <div
+      className="contents text-lg [@media(display-mode:standalone)]:hidden [[data-native-app]_&]:hidden"
+      data-site-header
+    >
       <SkipLink />
       <MarketingHeader waitlist={waitlist} />
     </div>
@@ -93,7 +96,8 @@ export function AuthCard({
       <main
         id="main"
         tabIndex={-1}
-        className="flex flex-1 items-center justify-center px-4 py-8 focus:outline-none"
+        // From the top, so the title stays put as the card's height changes; clear of the notch with no header.
+        className="flex flex-1 items-start justify-center px-4 pt-[calc(2rem+env(safe-area-inset-top,0px))] pb-8 focus:outline-none"
       >
         {card}
       </main>
@@ -102,7 +106,14 @@ export function AuthCard({
 }
 
 /** An email field (the same on every account form). */
-export function EmailField({ defaultValue }: { defaultValue?: string }) {
+export function EmailField({
+  defaultValue,
+  autoComplete = "email",
+}: {
+  defaultValue?: string;
+  /** `username webauthn` where the box also offers this device's passkeys (sign-in). */
+  autoComplete?: string;
+}) {
   const t = useText(auth);
   return (
     <Field kind="input" label={t("signIn.email")} required>
@@ -111,7 +122,7 @@ export function EmailField({ defaultValue }: { defaultValue?: string }) {
           {...control}
           type="email"
           name="email"
-          autoComplete="email"
+          autoComplete={autoComplete}
           defaultValue={defaultValue}
           required
         />

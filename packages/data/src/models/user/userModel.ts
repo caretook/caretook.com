@@ -11,7 +11,7 @@ import type {
 
 import { and, eq, gt, sql } from "drizzle-orm";
 import { dbMayFail, getDb } from "../../db";
-import { careGroupMemberSchema, sessionSchema, userSchema } from "../../db/schema";
+import { careGroupMemberSchema, passkeySchema, sessionSchema, userSchema } from "../../db/schema";
 import { isError, newError } from "../../errors";
 import * as baseModel from "../base";
 
@@ -117,13 +117,19 @@ export const getByEmail = async (email: string, args: QueryCommonArgs) => {
   return user;
 };
 
-/** What a session's AuthUser is built from: the account's role, state and two-factor, and its group roles. */
+/**
+ * What a session's AuthUser is built from: the account's role, state,
+ * two-factor and passkeys, its group roles, and whether this session was a
+ * passkey sign-in.
+ */
 export type AuthFacts = {
   id: string;
   roleNames: PermissionRoleName[];
   disabledAt: string | null;
   groupRoles: Record<string, GroupRoleName>;
   twoFactorEnabled: boolean;
+  hasPasskey: boolean;
+  passkeySignIn: boolean;
 };
 
 /**
@@ -143,6 +149,9 @@ export const getAuthFacts = async (id: string, sessionId: string): Promise<AuthF
           role: userSchema.role,
           disabledAt: userSchema.disabledAt,
           twoFactorEnabled: userSchema.twoFactorEnabled,
+          hasPasskey: sql<boolean>`exists (select 1 from ${passkeySchema} where ${passkeySchema.userId} = ${userSchema.id})`,
+          // One session row joins; the aggregate only satisfies the group by.
+          passkeySignIn: sql<boolean>`bool_or(${sessionSchema.signedInWithPasskey})`,
           groupRoles: sql<Record<string, GroupRoleName>>`coalesce(
             jsonb_object_agg(${careGroupMemberSchema.groupId}, ${careGroupMemberSchema.role})
               filter (where ${careGroupMemberSchema.id} is not null),
@@ -171,5 +180,7 @@ export const getAuthFacts = async (id: string, sessionId: string): Promise<AuthF
     disabledAt: row.disabledAt,
     groupRoles: row.groupRoles,
     twoFactorEnabled: row.twoFactorEnabled,
+    hasPasskey: row.hasPasskey === true,
+    passkeySignIn: row.passkeySignIn === true,
   };
 };

@@ -2,7 +2,7 @@
 // are read from the dev mailbox (/dev/mail.json: the dev server, or a check
 // build on a localhost APP_URL). Smoke mode runs tests 1, 5 and 10. One test
 // per old step:
-//   1. "Send email" sends one email with a link and a code (B-96); the link
+//   1. "Email me a sign-in link" sends one email with a link and a code (B-96); the link
 //      signs in; an unknown email gets no mail and no account; a used link says so.
 //   2. The same email's 6-digit code, typed into the page, signs in; a wrong
 //      or expired code is refused; an unknown email gets no mail. (The
@@ -51,7 +51,17 @@
 // memberships, and test 13's group and code too), and example.com's
 // per-domain sign-up hits, so a check build's limits don't refuse its
 // sign-ups after a few runs in an hour.
-import { BASE, DEV_FAMILY, PASSWORD, expect, psql, randomIp, signIn, test } from "./fixtures.mjs";
+import {
+  BASE,
+  DEV_FAMILY,
+  PASSWORD,
+  continueToPassword,
+  expect,
+  psql,
+  randomIp,
+  signIn,
+  test,
+} from "./fixtures.mjs";
 
 const SYSTEM = "00000000-0000-0000-0000-000000000000";
 const RUN = `inv${Date.now().toString(36)}`;
@@ -193,6 +203,17 @@ const alert = (page) => page.locator('[role="alert"]').first();
 const heading = (page) => page.locator("main h1").first();
 const pathOf = (link) => new URL(link).pathname;
 const pathAndSearch = (link) => new URL(link).pathname + new URL(link).search;
+/**
+ * Opens an emailed one-time link as a person does: the page, then its Continue,
+ * which alone uses the link (B-3109: a link preview fetches it and never taps).
+ */
+const openEmailed = async (page, link) => {
+  await page.goto(pathAndSearch(link));
+  await page
+    .locator("main a, main button")
+    .filter({ hasText: exact("Continue") })
+    .click({ timeout: 15_000 });
+};
 
 /** Signed in and on /app, not the sign-in form. */
 const expectOnApp = async (page, timeout = 45_000) => {
@@ -306,14 +327,14 @@ test("1. sign in with an emailed link", { tag: "@smoke" }, async ({ device }) =>
   const { page: p } = await device("link");
   // The Email tab itself is a component test (sign-in.browser.test.tsx).
   await p.goto("/sign-in?with=email");
-  await expect(submit(p, "Send email")).toBeVisible();
+  await expect(submit(p, "Email me a sign-in link")).toBeVisible();
   await p.locator('input[name="email"]').fill(linkUser);
-  await doublePress(submit(p, "Send email"));
+  await doublePress(submit(p, "Email me a sign-in link"));
   await expect(status(p)).toHaveText(/^Check your email/, { timeout: 15_000 });
   await expect(p.locator('input[name="code"]')).toBeVisible();
 
   const mail = await waitForMail(linkUser, "signInEmail");
-  const link = mail.links.find((l) => l.includes("/api/auth/magic-link/verify"));
+  const link = mail.links.find((l) => l.includes("/sign-in-link?token="));
   await test.step("the form says to check the email, and shows a code box", async () => {
     expect(await status(p).textContent()).toContain(linkUser);
   });
@@ -332,16 +353,16 @@ test("1. sign in with an emailed link", { tag: "@smoke" }, async ({ device }) =>
   });
 
   await test.step("the emailed link signs in and lands on /app", async () => {
-    await p.goto(pathAndSearch(link));
+    await openEmailed(p, link);
     await expectOnApp(p);
   });
 
   const { page: u } = await device("link-unknown");
   await test.step("an unknown email gets no mail, and no account is created", async () => {
     await u.goto("/sign-in?with=email");
-    await expect(submit(u, "Send email")).toBeVisible();
+    await expect(submit(u, "Email me a sign-in link")).toBeVisible();
     await u.locator('input[name="email"]').fill(unknown);
-    await submit(u, "Send email").click();
+    await submit(u, "Email me a sign-in link").click();
     await expect(status(u)).toHaveText(/^Check your email/, { timeout: 15_000 });
     await mailSettled(unknown);
     expect(await mailTo(unknown)).toHaveLength(0);
@@ -350,7 +371,7 @@ test("1. sign in with an emailed link", { tag: "@smoke" }, async ({ device }) =>
 
   // The link works once: a second use goes back to sign-in and says so.
   await test.step("a used link is refused with a plain message, and doesn't sign in", async () => {
-    await u.goto(pathAndSearch(link));
+    await openEmailed(u, link);
     await u.waitForURL((url) => url.pathname === "/sign-in", { timeout: 15_000 });
     await expect(alert(u)).toContainText("expired or was already used", { timeout: 15_000 });
     expect(await isOnApp(u)).toBe(false);
@@ -363,9 +384,9 @@ test("2. sign in with an emailed code", async ({ device }) => {
   const unknown = email("nobody2");
   const { page: p } = await device("code");
   await p.goto("/sign-in?with=email");
-  await expect(submit(p, "Send email")).toBeVisible();
+  await expect(submit(p, "Email me a sign-in link")).toBeVisible();
   await p.locator('input[name="email"]').fill(codeUser);
-  await doublePress(submit(p, "Send email"));
+  await doublePress(submit(p, "Email me a sign-in link"));
   await expect(status(p)).toHaveText(/^Check your email/, { timeout: 15_000 });
   await expect(p.locator('input[name="code"]')).toBeVisible();
   const mail = await waitForMail(codeUser, "signInEmail");
@@ -411,9 +432,9 @@ test("2. sign in with an emailed code", async ({ device }) => {
   const { page: e } = await device("code-expired");
   await test.step("an expired code is refused", async () => {
     await e.goto("/sign-in?with=email");
-    await expect(submit(e, "Send email")).toBeVisible();
+    await expect(submit(e, "Email me a sign-in link")).toBeVisible();
     await e.locator('input[name="email"]').fill(codeUser);
-    await submit(e, "Send email").click();
+    await submit(e, "Email me a sign-in link").click();
     await expect(e.locator('input[name="code"]')).toBeVisible({ timeout: 15_000 });
     const second = await waitForMail(codeUser, "signInEmail", 2);
     const secondCode = codeIn(second.text);
@@ -428,9 +449,9 @@ test("2. sign in with an emailed code", async ({ device }) => {
 
   await test.step("an unknown email: the same message, and no code is sent", async () => {
     await e.goto("/sign-in?with=email");
-    await expect(submit(e, "Send email")).toBeVisible();
+    await expect(submit(e, "Email me a sign-in link")).toBeVisible();
     await e.locator('input[name="email"]').fill(unknown);
-    await submit(e, "Send email").click();
+    await submit(e, "Email me a sign-in link").click();
     await expect(status(e)).toHaveText(/^Check your email/, { timeout: 15_000 });
     await mailSettled(unknown);
     expect(await mailTo(unknown)).toHaveLength(0);
@@ -443,6 +464,8 @@ test("3. reset a password by email", async ({ device }) => {
   const unknown = email("nobody3");
   const { page: p } = await device("reset");
   await p.goto("/sign-in");
+  // Forgot password? sits under the password step, as on every address.
+  await continueToPassword(p, resetUser);
   await mainLink(p, "Forgot password?").click();
   await p.waitForURL((u) => u.pathname === "/reset-password");
   await expect(submit(p, "Email me a link")).toBeVisible();
@@ -470,8 +493,7 @@ test("3. reset a password by email", async ({ device }) => {
 
   await test.step("the old password stops working", async () => {
     await p.goto("/sign-in");
-    await expect(submit(p, "Sign in")).toBeVisible();
-    await p.locator('input[name="email"]').fill(resetUser);
+    await continueToPassword(p, resetUser);
     await p.locator('input[name="password"]').fill(PASSWORD);
     await submit(p, "Sign in").click();
     await expect(alert(p)).toHaveText("That email and password don't match an account.", {
@@ -512,8 +534,8 @@ test("4. an unverified account is held at verification", async ({ device }) => {
   const unverifiedUser = createAccount("unverified", { verified: false });
   const { page: p } = await device("unverified");
   await p.goto("/sign-in");
+  await continueToPassword(p, unverifiedUser);
   await expect(submit(p, "Sign in")).toBeVisible();
-  await p.locator('input[name="email"]').fill(unverifiedUser);
   await p.locator('input[name="password"]').fill(PASSWORD);
   await submit(p, "Sign in").click();
 
@@ -548,7 +570,7 @@ test("4. an unverified account is held at verification", async ({ device }) => {
   const link = latest.links.find((l) => l.includes("/verify-email?token="));
   await test.step("the verification link is on APP_URL, and confirms the email", async () => {
     expect(link?.startsWith(`${BASE}/`), link).toBe(true);
-    await p.goto(pathAndSearch(link));
+    await openEmailed(p, link);
     await expect(heading(p)).toHaveText("Email confirmed", { timeout: 15_000 });
     expect(psql(`SELECT email_verified FROM "user" WHERE email = '${unverifiedUser}'`)).toBe("t");
   });
@@ -651,8 +673,8 @@ test("6-7. an existing account joins; another account is refused; decline", asyn
     await p.goto(pathOf(link));
     await mainLink(p, "Sign in").click();
     await p.waitForURL((u) => u.pathname === "/sign-in");
+    await continueToPassword(p, existing);
     await expect(submit(p, "Sign in")).toBeVisible();
-    await p.locator('input[name="email"]').fill(existing);
     await p.locator('input[name="password"]').fill(PASSWORD);
     await submit(p, "Sign in").click();
     await p.waitForURL((u) => u.pathname === pathOf(link), { timeout: 30_000 });
@@ -887,7 +909,7 @@ test("10. a link: sign up through it, ask to join, approved", { tag: "@smoke" },
   await test.step("the confirmation link signs them in and brings them back to the link", async () => {
     const verify = await waitForMail(joiner, "verifyEmail");
     const verifyLink = verify.links.find((l) => l.includes("/verify-email?token="));
-    await p.goto(pathAndSearch(verifyLink));
+    await openEmailed(p, verifyLink);
     await expect(heading(p)).toHaveText("Email confirmed", { timeout: 20_000 });
     await mainLink(p, "Continue to Caretook").click();
     await p.waitForURL((u) => u.pathname === path, { timeout: 30_000 });
@@ -1080,7 +1102,7 @@ test("13. /join: sign up with a code, confirm, the new group opens; a closed cod
   await test.step("the confirmed link opens the new group on its setup pages; Later reaches its timeline", async () => {
     const mail = await waitForMail(joiner, "verifyEmail");
     const link = mail.links.find((l) => l.includes("/verify-email?token="));
-    await p.goto(pathAndSearch(link));
+    await openEmailed(p, link);
     await expect(heading(p)).toHaveText("Email confirmed", { timeout: 20_000 });
     await mainLink(p, "Continue to Caretook").click();
     await p.waitForURL((u) => /\/setup\/providers$/.test(u.pathname), { timeout: 45_000 });

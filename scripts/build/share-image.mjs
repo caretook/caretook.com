@@ -1,7 +1,8 @@
 // The share image: renders apps/web/public/og-default.svg (the lockup) to
 // og-default.png at 1200×630, in headless Chromium through Playwright, with
 // the site's typeface (apps/web/app/fonts/) so the words look as they do on
-// the site. Run it by hand after changing the SVG, and commit both files:
+// the site, and the horizon the SVG links to (components/brand/blue-ridge.svg)
+// put inline. Run it by hand after changing either, and commit both files:
 //
 //   node scripts/build/share-image.mjs
 //
@@ -20,6 +21,11 @@ const face = (name, style) =>
   `@font-face { font-family: "Atkinson Hyperlegible Next"; font-weight: 200 800; font-style: ${style};
     src: url("data:font/woff2;base64,${font(name)}") format("woff2"); }`;
 
+const HORIZON = "../app/components/brand/blue-ridge.svg";
+const card = readFileSync(file("public/og-default.svg"), "utf8");
+if (!card.includes(`href="${HORIZON}"`)) throw new Error(`og-default.svg has no image linking to ${HORIZON}`);
+const horizon = readFileSync(file(`public/${HORIZON}`)).toString("base64");
+
 const html = `<!doctype html>
 <meta charset="utf-8">
 <style>
@@ -28,7 +34,7 @@ const html = `<!doctype html>
   html, body { margin: 0; }
   svg { display: block; }
 </style>
-${readFileSync(file("public/og-default.svg"), "utf8")}`;
+${card.replace(HORIZON, `data:image/svg+xml;base64,${horizon}`)}`;
 
 const browser = await chromium.launch();
 try {

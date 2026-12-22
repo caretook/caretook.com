@@ -12,6 +12,16 @@ export type PushKeys = { publicKey: string; privateKey: string };
 /** One device's push address and message keys, as its browser gave them. */
 export type PushDevice = { endpoint: string; p256dh: string; auth: string };
 
+/** A row's browser address and keys, or null for a phone (staff devices are always browsers). */
+export const webDeviceOf = (row: {
+  endpoint: string | null;
+  p256dh: string | null;
+  auth: string | null;
+}): PushDevice | null =>
+  row.endpoint && row.p256dh && row.auth
+    ? { endpoint: row.endpoint, p256dh: row.p256dh, auth: row.auth }
+    : null;
+
 /** What the service worker shows. `tag` also tells the push service which kind to keep the newest of. */
 export type PushMessage = { title: string; body: string; path: string; tag: string };
 
@@ -37,8 +47,15 @@ export const pushKeys = (env: NodeJS.ProcessEnv = process.env): PushKeys | null 
   return publicKey && privateKey ? { publicKey, privateKey } : null;
 };
 
-/** How long the push service holds a message for a device it can't reach. */
-const TTL_SECONDS = 24 * 60 * 60;
+/** The longest any push service holds a message for a device it can't reach. */
+const MAX_HOLD_SECONDS = 24 * 60 * 60;
+
+/** How long a push service may hold a message: to `expiresAt` (ISO), when it stops being true, a day at most. */
+export const holdSeconds = (expiresAt: string | null | undefined, now = Date.now()) =>
+  expiresAt
+    ? Math.min(MAX_HOLD_SECONDS, Math.max(0, Math.floor((Date.parse(expiresAt) - now) / 1000)))
+    : MAX_HOLD_SECONDS;
+
 const TIMEOUT_MS = 10_000;
 // web-push throws on an http subject, which every local build's APP_URL is.
 const FALLBACK_SUBJECT = "mailto:support@example.com";
@@ -62,10 +79,14 @@ class SendAgent extends Agent {
  * Send one message to one device. Never throws and never logs: a failure's
  * error holds the device's push address. `gone` means the address is dead.
  */
-export const sendPush = async (
+export const sendWebPush = async (
   device: PushDevice,
   message: PushMessage,
-  { keys, send = sendNotification }: { keys: PushKeys; send?: typeof sendNotification },
+  {
+    keys,
+    send = sendNotification,
+    expiresAt,
+  }: { keys: PushKeys; send?: typeof sendNotification; expiresAt?: string | null },
 ): Promise<PushResult> => {
   let deadline: ReturnType<typeof setTimeout> | undefined;
   const agent = new SendAgent();
@@ -75,7 +96,7 @@ export const sendPush = async (
       { endpoint: device.endpoint, keys: { p256dh: device.p256dh, auth: device.auth } },
       JSON.stringify(message),
       {
-        TTL: TTL_SECONDS,
+        TTL: holdSeconds(expiresAt),
         urgency: "high",
         topic: message.tag,
         agent,

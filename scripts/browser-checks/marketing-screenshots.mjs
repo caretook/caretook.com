@@ -517,7 +517,7 @@ const insert = (table, row) => {
   );
   return `DELETE FROM ${table} WHERE id = '${row.id}'`;
 };
-// The seeded person has no allergy on record; the pictures that show the list get one.
+// The seeded person has no allergy on record; the profile's picture gets one.
 const allergy = () =>
   insert("recipient_allergy", {
     id: STAGED.allergy,
@@ -554,13 +554,14 @@ const STAGES = {
   },
   // Todos and events together: a few of each for today and tomorrow (physical
   // therapy, a family dinner, the doctor), their notes, addresses
-  // and tags left out so they fit; the rest moved away.
+  // and tags left out so they fit; the rest moved away, every repeating event
+  // too (one falls tomorrow only on some weekdays, therapy among them).
   planner: {
     path: "planner",
     apply: () => [
       ...todosAway("title NOT IN ('Pick up groceries', 'Call the pharmacy about the refill')"),
       ...eventsAway(
-        "title NOT IN ('Dinner at Aunt June''s', 'Physical therapy', 'Cardiology follow-up: Dr. Patel')",
+        "series_id IS NOT NULL OR title NOT IN ('Dinner at Aunt June''s', 'Physical therapy', 'Cardiology follow-up: Dr. Patel')",
       ),
       ...dayEarlier("Cardiology follow-up: Dr. Patel"),
       ...dayEarlier("Physical therapy"),
@@ -636,11 +637,9 @@ const STAGES = {
         refills_left: "2",
       }),
       ...untag("provider_id IS NOT NULL"),
-      allergy(),
     ],
     ready: async (page) => {
       await page.locator("main h1", { hasText: /^Metformin 500\smg$/ }).waitFor({ timeout: 45_000 });
-      await page.locator("main", { hasText: "Penicillin" }).waitFor({ timeout: 30_000 });
     },
   },
   // The timeline filtered to medication changes: the last few days hold a start

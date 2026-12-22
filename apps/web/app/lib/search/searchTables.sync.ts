@@ -83,12 +83,18 @@ export const createSearchTables = async (db: SqlRunner) => {
     const storage = `ps_data__${source.table}`;
     if (!existing.has(storage)) continue;
     for (const op of OPERATIONS) {
+      // Never a conflict to resolve: an outer statement's conflict policy overrides a
+      // trigger's own, and PowerSync's core (0.5) writes synced rows by UPSERT, which
+      // turned `INSERT OR IGNORE` here into a failed sync on a row marked twice in one
+      // batch (an insert, then an update).
+      const id = source.id.replace("ROW", op.row);
       await db.execute(
         `CREATE TRIGGER IF NOT EXISTS ${triggerName(source.table, op.name)}
          AFTER ${op.event} ON ${storage} FOR EACH ROW
          BEGIN
-           INSERT OR IGNORE INTO search_dirty (source, id)
-           VALUES ('${source.table}', ${source.id.replace("ROW", op.row)});
+           INSERT INTO search_dirty (source, id)
+           SELECT '${source.table}', ${id}
+           WHERE NOT EXISTS (SELECT 1 FROM search_dirty WHERE source = '${source.table}' AND id = ${id});
          END`,
       );
     }

@@ -1,14 +1,16 @@
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
-import { APP_HEADER } from "~/lib/app-shell/appHeader";
+import { APP_HEADER_HEIGHT } from "~/lib/app-shell/appHeader";
+import { applyLanguage } from "~/lib/i18n/language";
 import { renderWithDevice } from "../../../../test/device";
 import { fx, TEST_GROUP, TEST_USER } from "../../../../test/fixtures";
 import { PROBE } from "../../../../test/probe";
 
 // B-848: across the medium widths (the header's section links show from
-// `sm`, 640px; icons only below `lg`), the links never run into the Caretook
-// link, the group menu or the account menu, every link stays on screen, and a
-// long recipient name truncates in the group menu instead of pushing them.
+// `sm`, 640px), the links never run into the group menu or the account
+// menu, every link stays on screen, and a long recipient name truncates in
+// the group menu instead of pushing them. Below `lg` the links show their
+// words only while the group's whole name fits beside them (B-3253).
 
 /** A second group whose recipient has a long name. */
 const LONG = {
@@ -30,68 +32,146 @@ const header = () => document.querySelector("body header")!;
 const groupButton = () => page.getByRole("button", { name: /switch care group$/ });
 const userButton = () => page.getByRole("button", { name: `Account menu for ${TEST_USER.name}` });
 const searchLink = () => page.getByRole("link", { name: "Search this care group" });
-const LINKS = '[data-region="sections"] nav[aria-label="Group sections"] a';
+const LINKS = '[data-region="sections"] nav a';
 
 type Box = Pick<DOMRect, "left" | "top" | "right" | "bottom">;
 
 const intersects = (a: Box, b: Box) =>
   a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 
-// The widths that differ: the narrowest with links, both sides of the `lg`
-// break (icons only, then labelled) and a long name where it is tightest.
+const links = () => [...document.querySelectorAll<HTMLElement>(LINKS)];
+/** Each link's word is on screen (icons alone keep it for screen readers), all four alike. */
+const worded = () => {
+  const shown = new Set(links().map((a) => a.querySelector("span")!.getBoundingClientRect().width > 8));
+  expect(shown.size, "all four words or none").toBe(1);
+  return shown.has(true);
+};
+const nameCut = () => {
+  const name = header().querySelector("[data-group-name]")!;
+  return name.scrollWidth > name.clientWidth;
+};
+
+// The widths that differ: the narrowest with links, a tablet, and both sides
+// of the `lg` break, from which the words always show. `fits`: the words and
+// the whole name do.
 const CASES = [
-  ["a short name", TEST_GROUP.id, [1024]],
-  ["a long name", LONG.id, [640, 1023, 1024]],
+  ["a short name", TEST_GROUP.id, "en", { 640: false, 820: true, 1024: true }],
+  ["a long name", LONG.id, "en", { 640: false, 820: false, 1023: true, 1024: true }],
+  ["a short name in Spanish", TEST_GROUP.id, "es", { 768: false, 820: true, 1023: true }],
+  ["a long name in Spanish", LONG.id, "es", { 820: false, 1023: true }],
 ] as const;
 
 describe("the header at medium widths", () => {
-  for (const [label, groupId, widths] of CASES)
-    for (const width of widths)
-      test(`at ${width}, ${label}: the section links clear the group menu and the account menu`, async () => {
-        await renderWithDevice({
-          route: PROBE,
-          url: `/app/groups/${groupId}/timeline`,
-          frame: true,
-          width,
-          fixtures: [fx.note({ text: "Slept well" }), ...longGroup],
-        });
-        await expect.element(groupButton()).toBeVisible();
-        await expect.element(userButton()).toBeVisible();
-        const links = [...document.querySelectorAll(LINKS)];
-        expect(links.map((a) => a.textContent?.trim())).toEqual([
-          "Timeline",
-          "Planner",
-          "Medications",
-          "Providers",
-        ]);
-        const group = groupButton().element().getBoundingClientRect();
-        const brand = header().querySelector('[data-region="group"] a')!.getBoundingClientRect();
-        const user = userButton().element().getBoundingClientRect();
+  afterEach(() => applyLanguage("en"));
+
+  for (const [label, groupId, language, widths] of CASES)
+    test(`${label}: words only where the whole name fits too, and the links clear the group menu and the account menu`, async () => {
+      await applyLanguage(language);
+      await renderWithDevice({
+        route: PROBE,
+        url: `/app/groups/${groupId}/timeline`,
+        frame: true,
+        fixtures: [fx.note({ text: "Slept well" }), ...longGroup],
+      });
+      await expect.poll(() => links().length).toBe(4);
+      await expect.poll(() => header().querySelector("[data-group-name]")).not.toBeNull();
+      const menu = header().querySelector("button:has([data-group-name])")!;
+      const account = header().querySelector('[data-region="user"] button')!;
+      for (const [at, fits] of Object.entries(widths)) {
+        await page.viewport(Number(at), 900);
+        await expect.poll(worded, { message: `words at ${at}` }).toBe(fits);
+        if (fits && Number(at) < 1024) expect(nameCut(), `the whole name at ${at}`).toBe(false);
+        const group = menu.getBoundingClientRect();
+        const user = account.getBoundingClientRect();
         const viewport = document.documentElement.clientWidth;
-        for (const link of links) {
+        for (const link of links()) {
           const r = link.getBoundingClientRect();
-          const name = link.textContent?.trim();
-          expect(intersects(r, brand), `${name} and the Caretook link`).toBe(false);
+          const name = `${link.textContent?.trim()} at ${at}`;
           expect(intersects(r, group), `${name} and the group menu`).toBe(false);
           expect(intersects(r, user), `${name} and the account menu`).toBe(false);
           expect(r.left, `${name} on screen`).toBeGreaterThanOrEqual(0);
           expect(r.right, `${name} on screen`).toBeLessThanOrEqual(viewport);
-          // Icons only below `lg`, labelled from it.
-          expect(r.width, `${name}'s width`).toSatisfy((w: number) => (width < 1024 ? w < 48 : w > 60));
         }
-        expect(group.left, "the group menu after the Caretook link").toBeGreaterThanOrEqual(brand.right);
         expect(group.right, "the group menu before the links").toBeLessThanOrEqual(
-          links[0]!.getBoundingClientRect().left,
+          links()[0]!.getBoundingClientRect().left,
         );
         expect(group.width, "the group menu keeps room for its name").toBeGreaterThan(80);
         expect(user.right).toBeLessThanOrEqual(viewport);
         expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(viewport);
-      });
+      }
+      // Back to the first width, the first answer: it never depends on what showed before.
+      const [first, fitsFirst] = Object.entries(widths)[0]!;
+      await page.viewport(Number(first), 900);
+      await expect.poll(worded, { message: `words back at ${first}` }).toBe(fitsFirst);
+    });
+});
+
+// B-3192: the header is an app's bar: no logo, the group menu leading on the
+// page's gutter, or a plain title where there is no menu. The demo keeps its logo.
+
+describe("what leads the header", () => {
+  const logo = () => header().querySelector("[data-logo]");
+  const home = () => header().querySelector<HTMLAnchorElement>('[data-region="group"] > a');
+  const open = async (
+    role: "owner" | "easy_helper",
+    fixtures = [fx.group()],
+    groupId: string = TEST_GROUP.id,
+  ) => {
+    await renderWithDevice({
+      route: PROBE,
+      url: `/app/groups/${groupId}/timeline`,
+      frame: true,
+      width: 390,
+      role,
+      fixtures,
+    });
+    await expect.element(userButton()).toBeVisible();
+  };
+  afterEach(() => void vi.unstubAllEnvs());
+
+  test("the group menu, its name on the 16px gutter", async () => {
+    await open("owner");
+    await expect.element(groupButton()).toBeVisible();
+    expect(logo()).toBeNull();
+    expect(home()).toBeNull();
+    const name = groupButton().element().querySelector(".truncate");
+    expect(name?.getBoundingClientRect().left).toBeCloseTo(16, 0);
+  });
+
+  test("with no group menu, the group's name as a plain title, linking home", async () => {
+    await open("easy_helper");
+    await expect.poll(() => home()?.textContent).toBe("Grandma June");
+    expect(logo()).toBeNull();
+    expect(home()?.getAttribute("href")).toBe("/app");
+  });
+
+  test("on the demo the logo stays, and fits a phone beside a long name, Ask to join and the rest", async () => {
+    vi.stubEnv("DEMO_BUILD", "true");
+    await open("owner", longGroup, LONG.id);
+    await expect.element(groupButton()).toBeVisible();
+    await expect.poll(() => logo()?.checkVisibility()).toBe(true);
+    const shown = [...header().querySelectorAll("a, button")]
+      .filter((el) => el.checkVisibility() && !el.closest("dialog"))
+      .map((el) => ({
+        name: el.getAttribute("aria-label") ?? el.textContent,
+        box: el.getBoundingClientRect(),
+      }));
+    const overlaps = shown.flatMap((a, i) =>
+      shown
+        .slice(i + 1)
+        .flatMap((b) =>
+          intersects(a.box, b.box)
+            ? [`${a.name} ${JSON.stringify(a.box)} / ${b.name} ${JSON.stringify(b.box)}`]
+            : [],
+        ),
+    );
+    expect(overlaps).toEqual([]);
+    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(document.documentElement.clientWidth);
+  });
 });
 
 // B-1143: search, the group menu and the account menu each take a tap at
-// least 44×44px (a hit area around the 32px look), at the header's full height
-// and compact, without the areas overlapping or the header growing or wrapping.
+// least 44×44px (a hit area around the 32px look), without the areas overlapping or the header growing or wrapping.
 
 const TAP = 44;
 
@@ -119,7 +199,7 @@ afterEach(() => {
 
 describe("the header's tap targets", () => {
   for (const width of [320, 640])
-    test(`at ${width}, full height then compact: search and both menus take a 44px tap, apart`, async () => {
+    test(`at ${width}, at the top and scrolled: search and both menus take a 44px tap, apart`, async () => {
       await renderWithDevice({
         route: PROBE,
         url: `/app/groups/${TEST_GROUP.id}/timeline`,
@@ -128,9 +208,9 @@ describe("the header's tap targets", () => {
         fixtures: [fx.note({ text: "Slept well" })],
       });
       await expect.element(userButton()).toBeVisible();
-      for (const compact of [false, true]) {
-        const expected = compact ? APP_HEADER.compact : APP_HEADER.full;
-        if (compact) {
+      for (const scrolled of [false, true]) {
+        const expected = APP_HEADER_HEIGHT;
+        if (scrolled) {
           document.body.style.minHeight = "4000px";
           window.scrollTo(0, 600);
           await expect.poll(() => window.scrollY).toBe(600);
@@ -193,7 +273,7 @@ describe("the header's tap targets", () => {
 const badge = () => header().querySelector('[data-region="status"] [role="status"]:not(.sr-only)');
 
 describe("the sync badge", () => {
-  for (const width of [320, 640, 1024])
+  for (const width of [320, 640, 820, 1024])
     test(`at ${width}: going offline shows it right after the group menu; search, the links and the account menu stay put`, async () => {
       const device = await renderWithDevice({
         route: PROBE,
@@ -221,6 +301,7 @@ describe("the sync badge", () => {
           ] as const;
         });
       const before = fixed();
+      if (width === 820) expect(worded(), "words at 820").toBe(true);
 
       device.connect(false);
       await expect.poll(badge).not.toBeNull();

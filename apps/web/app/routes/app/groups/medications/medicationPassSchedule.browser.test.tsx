@@ -356,7 +356,6 @@ describe("an interval Med time", () => {
     await startAdding();
     await userEvent.fill(await found(() => passAmount(COMFORT.id)), "5 mg");
     expect((await removePass(device.db, COMFORT.id)).ok).toBe(true);
-    await device.settle();
     await expect.poll(() => FORM()?.querySelector(`[data-pass-slot="${COMFORT.id}"]`)).toBeNull();
     await userEvent.click(submit());
     await expect.poll(() => SHEET()).toBeNull();

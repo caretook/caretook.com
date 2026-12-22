@@ -52,6 +52,8 @@ const joinWithReload = {
 
 const ROUTES: DeviceRoute[] = [
   { path: "/join/:code", module: joinWithReload },
+  // On through the passkey offer after the new account signs in (B-3117).
+  { path: "/passkey-offer", module: { default: () => <h1>Set up a passkey</h1> } },
   {
     path: "/verify-email",
     module: {
@@ -195,7 +197,9 @@ describe("/join/:code", () => {
     await userEvent.click(page.getByRole("button", { name: "Continue" }));
 
     await userEvent.click(page.getByRole("button", { name: "Create care group" }));
-    await expect.poll(device.location).toBe("/verify-email?email=rose.example%40example.com");
+    await expect
+      .poll(device.location)
+      .toBe("/verify-email?email=rose.example%40example.com&next=%2Fpasskey-offer");
     expect(calls.of("accessCode.signUp")).toEqual([
       {
         code: CODE,
@@ -214,9 +218,9 @@ describe("/join/:code", () => {
         forNobody: true,
       },
     ]);
-    // The confirmation link goes on to /app, which opens the only group.
+    // The confirmation link goes on through the passkey offer (B-3117) to /app, which opens the only group.
     expect(calls.of("/api/auth/send-verification-email")).toEqual([
-      { email: "rose.example@example.com", callbackURL: "/app" },
+      { email: "rose.example@example.com", callbackURL: "/passkey-offer" },
     ]);
   });
 
@@ -233,7 +237,7 @@ describe("/join/:code", () => {
     await userEvent.fill(field("Their name"), "Rose Example");
     await userEvent.click(legalBox());
     await userEvent.click(page.getByRole("button", { name: "Create care group" }));
-    await expect.poll(device.location).toBe("/app");
+    await expect.poll(device.location).toBe("/passkey-offer");
     expect(calls.of("/api/auth/sign-in/email")).toEqual([
       { email: "rose.example@example.com", password: "a long fictional passphrase" },
     ]);
@@ -401,7 +405,9 @@ describe("Create care group on a stale tab, someone signed in since the page was
     nothingMade(opened);
 
     await create();
-    await expect.poll(opened.device.location).toBe("/verify-email?email=rose.example%40example.com");
+    await expect
+      .poll(opened.device.location)
+      .toBe("/verify-email?email=rose.example%40example.com&next=%2Fpasskey-offer");
     expect(opened.calls.of("accessCode.signUp")).toHaveLength(1);
   });
 
@@ -438,7 +444,9 @@ describe("Create care group on a stale tab, someone signed in since the page was
     comeBack();
     await askedAgain();
     await create();
-    await expect.poll(opened.device.location).toBe("/verify-email?email=rose.example%40example.com");
+    await expect
+      .poll(opened.device.location)
+      .toBe("/verify-email?email=rose.example%40example.com&next=%2Fpasskey-offer");
     expect(opened.calls.of("accessCode.signUp")).toHaveLength(2);
   });
 

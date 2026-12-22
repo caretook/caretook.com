@@ -8,16 +8,18 @@ import * as signIn from "../sign-in";
 import * as invite from "./invite/route";
 import * as join from "./join/route";
 import * as resetPassword from "./reset-password/route";
+import * as signInLink from "./sign-in-link/route";
 import * as verifyEmail from "./verify-email/route";
 
-// The marketing header over the five signed-out account pages: in a browser
-// only (not the installed app, not the native build), above a card centered
-// in what's left of the screen.
+// The marketing header over the six signed-out account pages: in a browser
+// only (not the installed app, not the native build), above a card that hangs
+// a fixed distance from the top of what's left of the screen.
 
 const PAGES: [name: string, path: string, module: DeviceRoute["module"], url: string][] = [
   ["sign-in", "/sign-in", signIn, "/sign-in"],
   ["reset password", "/reset-password", resetPassword, "/reset-password"],
   ["verify email", "/verify-email", verifyEmail, "/verify-email?email=rose.example@example.com"],
+  ["sign-in link", "/sign-in-link", signInLink, "/sign-in-link?token=fictional-token"],
   ["invite", "/invite/:token", invite, "/invite/tok-fictional"],
   ["join", "/join/:code", join, "/join/CARE-DEMO-0001"],
 ];
@@ -45,7 +47,8 @@ const banner = () => page.getByRole("banner");
 const box = (selector: string) => document.querySelector(selector)?.getBoundingClientRect();
 const card = () => document.querySelector("main .card")?.getBoundingClientRect();
 const scrolls = () => document.documentElement.scrollHeight > window.innerHeight;
-const middle = (r?: DOMRect) => (r ? (r.top + r.bottom) / 2 : NaN);
+/** How far the card hangs below the header, or below the screen's top with none. */
+const HANGS = 32;
 
 /** The stylesheet's rules for the installed app, applied now (Chromium can't emulate the display mode). */
 const undo: (() => void)[] = [];
@@ -70,18 +73,16 @@ afterEach(() => {
 });
 
 describe.each(PAGES)("%s", (name, path, module, url) => {
-  test("shows the site's header, with one main; the installed app hides it, the skip link too, and centers the card as before", async () => {
+  test("shows the site's header, with one main; the installed app hides it, the skip link too, and the card hangs as far from the top as from the header", async () => {
     await open(path, module, url);
     await expect.element(banner()).toBeVisible();
     await expect.element(page.getByRole("link", { name: "Caretook home" })).toHaveAttribute("href", "/");
     expect(document.querySelectorAll("main")).toHaveLength(1);
     expect(document.querySelectorAll("main header")).toHaveLength(0);
+    expect(card()?.top).toBe((box("header")?.bottom ?? NaN) + HANGS);
     if (name === "sign-in") {
-      // The card is centered in what's left, and the page doesn't scroll.
-      const header = box("header");
-      expect(box("main")?.top).toBe(header?.bottom);
+      // The page fills the screen and doesn't scroll.
       expect(box("main")?.bottom).toBe(window.innerHeight);
-      expect(middle(card())).toBeCloseTo(middle(box("main")), 0);
       expect(scrolls()).toBe(false);
     }
 
@@ -94,7 +95,7 @@ describe.each(PAGES)("%s", (name, path, module, url) => {
     await expect.element(banner()).not.toBeInTheDocument();
     await expect.element(page.getByRole("link", { name: "Skip to content" })).not.toBeInTheDocument();
     expect(box("main")?.top).toBe(0);
-    expect(middle(card())).toBeCloseTo(middle(box("main")), 0);
+    expect(card()?.top).toBe(HANGS);
   });
 });
 
@@ -111,6 +112,16 @@ describe.each(PAGES.filter(([name]) => name === "sign-in" || name === "join"))(
     });
   },
 );
+
+test("sign-in's title stays put from the email step to the password step", async () => {
+  await openSignIn();
+  const title = () => box("main h1")?.top;
+  const before = title();
+  await userEvent.fill(page.getByLabelText(labelled("Email")), "rose.example@example.com");
+  await userEvent.click(page.getByRole("button", { name: "Continue" }));
+  await expect.element(page.getByLabelText(labelled("Password"))).toBeVisible();
+  expect(title()).toBe(before);
+});
 
 describe("the waitlist button on sign-in", () => {
   const gone = () => expect(document.querySelector("header")?.textContent).not.toContain("Ask to join");
@@ -131,8 +142,9 @@ describe("the header on an account page", () => {
     const skip = page.getByRole("link", { name: "Skip to content" });
     expect(document.querySelector("a")).toBe(skip.element());
     await userEvent.fill(page.getByLabelText(labelled("Email")), "rose.example@example.com");
+    await userEvent.click(page.getByRole("button", { name: "Continue" }));
     await userEvent.fill(page.getByLabelText(labelled("Password")), "a long fictional passphrase");
-    await userEvent.click(page.getByRole("button", { name: "Sign in" }));
+    await userEvent.click(page.getByRole("button", { name: "Sign in", exact: true }));
     const alert = page.getByRole("alert");
     await expect.element(alert).toBeVisible();
     (skip.element() as HTMLElement).focus();

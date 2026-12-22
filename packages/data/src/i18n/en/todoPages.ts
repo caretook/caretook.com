@@ -9,7 +9,7 @@ export const todoPages = defineNamespace("todoPages", {
   },
   filters: {
     search: "Search todos",
-    placeholder: "Type to search todos",
+    placeholder: "Search todos",
     label: "Filter todos",
   },
   sheet: {
@@ -77,13 +77,15 @@ export const todoPages = defineNamespace("todoPages", {
     due: {
       none: "No due date",
       at: "{{day}} at {{time}}",
+      // Under the due day; the badge beside the title says Overdue.
+      late_one: "{{count}} day late",
+      late_other: "{{count}} days late",
     },
     doneBy: "Done by {{name}} · {{day}} at {{time}}",
     doneByMe: "Done by you · {{day}} at {{time}}",
     someone: "someone",
     badge: { done: "Done", overdue: "Overdue" },
     status: {
-      title: "Status",
       // `count` is how many subtasks it has.
       waiting_one: "{{done}} of {{count}} steps done. It's done when they are.",
       waiting_other: "{{done}} of {{count}} steps done. It's done when they are.",

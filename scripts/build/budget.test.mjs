@@ -244,6 +244,26 @@ describe("checkBudget: lazy-only modules", () => {
   });
 });
 
+describe("checkBudget: slow selectors", () => {
+  const { forbiddenCss } = JSON.parse(readFileSync(new URL("./budget.json", import.meta.url), "utf8"));
+
+  it("refuses a :has() on a child's place, nested or flat, spaced or not", () => {
+    for (const text of [
+      ".alert{display:grid;&:has(>:nth-child(2)){grid-template-columns:auto}}",
+      ".alert:has( > :nth-child(3)) { display: grid; }",
+    ]) {
+      const found = checkBudget({ ...listing(), styles: { "assets/root.css": text } }, { ...budget, forbiddenCss });
+      expect(found, text).toEqual([{ kind: "css", file: "assets/root.css", pattern: ":has(>:nth-child(" }]);
+      expect(formatViolation(found[0])).toContain("assets/root.css");
+    }
+  });
+
+  it("passes another :has()", () => {
+    const styles = { "assets/root.css": ".row:has(>a:active){color:red}" };
+    expect(checkBudget({ ...listing(), styles }, { ...budget, forbiddenCss })).toEqual([]);
+  });
+});
+
 describe("packageOf", () => {
   it("names the package, scoped or not, or keeps our own path", () => {
     expect(packageOf("/r/node_modules/.pnpm/p/node_modules/@tiptap/core/dist/a.js")).toBe("@tiptap/core");
@@ -347,7 +367,7 @@ describe("the app's own budget (budget.json)", () => {
   // Every /app page loads the ui index: an export of the combo box from it brings React Aria's ComboBox
   // and ListBox, with their strings in every language, into the shell (B-2915).
   it("keeps the combo box out of the /app shell", () => {
-    const module = "/Users/x/caretook/apps/web/app/components/ui/combobox/ComboBox.tsx";
+    const module = "/Users/x/caretook/packages/ui/src/combobox/ComboBox.tsx";
     const found = checkBudget(listing({ "app.js": { gzip: 50, modules: [module] } }), real);
     expect(found).toContainEqual(expect.objectContaining({ kind: "forbidden", group: "app", module }));
   });

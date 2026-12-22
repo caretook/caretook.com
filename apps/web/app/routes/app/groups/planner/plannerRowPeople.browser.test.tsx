@@ -2,11 +2,12 @@ import type { EntryMemberRole } from "@caretook/data/schema";
 import type { Device } from "../../../../../test/device";
 import type { GroupRole } from "../../../../../test/fixtures";
 
+import { customRole } from "@caretook/data/domain";
 import { entryMembers as words } from "@caretook/data/i18n";
 import { PowerSyncDatabase } from "@powersync/web";
 import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { entryMember, entryNeed, fx, TEST_USER } from "../../../../../test/fixtures";
+import { entryMember, entryNeed, fx, groupRole, TEST_USER } from "../../../../../test/fixtures";
 import { fixClock, found, waitUntil } from "../../../../../test/found";
 import { getByCss } from "../../../../../test/locators";
 import { recordReads } from "../../../../../test/reads";
@@ -25,6 +26,7 @@ import {
   SAM,
   THERAPY,
 } from "./plannerWorld";
+import { applyLanguage } from "~/lib/i18n/language";
 import { UPCOMING_TICK_MS } from "./useUpcomingData";
 
 // The people on the Planner's event cards, and the roles they need, on one
@@ -124,60 +126,100 @@ describe("taking a role on a card", () => {
     expect(await rowsOn(device)).toContainEqual({ id: mine(CARDIOLOGY.id, "phoneSupport").id, claimed: 1 });
   });
 
-  test("a tap on the counts beside the button opens the event", async () => {
+  test("an easy role's claim button and 'N needed' are 44px tall at normal size; a caretaker's keep the row's small size", async () => {
+    const needs = [NEEDS_DRIVER, entryNeed(THERAPY.id, "driver"), entryNeed(THERAPY.id, "phoneSupport")];
+    const size = async (get: () => HTMLElement | null) => {
+      const button = await found(get);
+      return {
+        height: button.getBoundingClientRect().height,
+        text: parseFloat(getComputedStyle(button).fontSize),
+      };
+    };
+    const easy = await openPlanner({ role: "easy_viewer", extra: needs });
+    for (const get of [() => CLAIM(), () => MENU(THERAPY.id)]) {
+      const { height, text } = await size(get);
+      expect(height).toBeGreaterThanOrEqual(44);
+      expect(text).toBeGreaterThanOrEqual(14);
+    }
+    await easy.screen.unmount();
+
+    await openPlanner({ role: "caretaker", extra: needs });
+    for (const get of [() => CLAIM(), () => MENU(THERAPY.id)])
+      expect((await size(get)).height).toBeLessThan(32);
+  });
+
+  test.each(["en", "es"] as const)(
+    "on a 320px phone (%s) an easy role's button stays inside its card, however long the role's name",
+    async (language) => {
+      const LONG = groupRole("Overnight companion and breakfast helper");
+      const asRow = customRole(LONG.row.id) as string as EntryMemberRole;
+      onTestFinished(async () => void (await applyLanguage("en")));
+      await applyLanguage(language);
+      await openPlanner({
+        role: "easy_helper",
+        width: 320,
+        extra: [NEEDS_DRIVER, LONG, entryNeed(THERAPY.id, asRow), sams(THERAPY.id, "going")],
+      });
+      for (const id of [CARDIOLOGY.id, THERAPY.id]) {
+        const button = await found(() => itemEl(id)?.querySelector<HTMLElement>("[data-claim]"));
+        const card = await found(() => itemEl(id));
+        expect(button.getBoundingClientRect().left).toBeGreaterThanOrEqual(card.getBoundingClientRect().left);
+        expect(button.getBoundingClientRect().right).toBeLessThanOrEqual(card.getBoundingClientRect().right);
+        expect(button.scrollWidth).toBeLessThanOrEqual(button.clientWidth);
+        expect(card.scrollWidth).toBeLessThanOrEqual(card.clientWidth);
+      }
+      expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(document.documentElement.clientWidth);
+    },
+  );
+
+  test("an event with no one on it and nothing needed has nothing; a tap on the counts beside the button opens the event", async () => {
     const device = await openPlanner({ role: "viewer", extra: [NEEDS_DRIVER, sams(CARDIOLOGY.id, "going")] });
     await found(CLAIM);
+    expect(REGION(RIDE.id)).toBeNull();
     const counts = getByCss(`[data-upcoming-item="${CARDIOLOGY.id}"] [data-people-stack=people]`);
     await userEvent.click(counts, { force: true });
     await expect.poll(() => device.location()).toBe(entryUrl(CARDIOLOGY.id));
     expect(await rowsOn(device)).toHaveLength(1);
   });
-
-  test("an event with no one on it and nothing needed has nothing", async () => {
-    await openPlanner({ extra: [NEEDS_DRIVER] });
-    await found(CLAIM);
-    expect(REGION(RIDE.id)).toBeNull();
-  });
 });
 
-test("a cancelled event: its people's counts, and nothing to press", async () => {
-  await openPlanner({
-    role: "viewer",
-    extra: [entryNeed(DENTIST.id, "driver"), mine(DENTIST.id), sams(DENTIST.id, "going")],
-  });
-  await found(() => REGION(DENTIST.id));
-  expect(COUNT("people", DENTIST.id)).toBe("1");
-  expect(REGION(DENTIST.id)?.querySelector("[data-chip]")).toBeNull();
-  expect(REGION(DENTIST.id)?.querySelectorAll("button")).toHaveLength(0);
-});
-
-test("Going's count reads before its avatars, the roles are their holders only, the line ending on them", async () => {
-  await openPlanner({ role: "viewer", extra: [mine(CARDIOLOGY.id), sams(CARDIOLOGY.id, "going")] });
-  await found(() => REGION()?.querySelector("[data-people-stack=roles] [role=group]"));
-  const going = REGION()?.querySelector("[data-people-stack=people]");
-  expect(going?.lastElementChild?.getAttribute("role")).toBe("group");
-  expect(going?.firstElementChild?.matches("[role=group]")).toBe(false);
-  const held = REGION()?.querySelector("[data-people-stack=roles]");
-  expect([...(held?.children ?? [])].map((el) => el.getAttribute("role"))).toEqual(["group"]);
-});
-
-test("the 'with …' line shows each provider's type icon", async () => {
-  await openPlanner({ role: "viewer" });
-  const icon = (id: string) => itemEl(id)?.querySelector("[data-with] [data-provider-type]") ?? null;
-  await found(() => icon(CARDIOLOGY.id));
-  expect(icon(CARDIOLOGY.id)?.getAttribute("data-provider-type")).toBe("clinician");
-  expect(icon(THERAPY.id)?.getAttribute("data-provider-type")).toBe("other");
-});
-
-test("a wrapped name in the 'with …' line keeps its comma on its last word's line (B-2879)", async () => {
+test("a cancelled event: its people's counts, and nothing to press; Going's count reads before its avatars, the roles are their holders only, the line ending on them; the 'with …' line shows each provider's type icon; a wrapped name in it keeps its comma on its last word's line (B-2879)", async () => {
   const visit = fx.event({ title: "Discharge planning", occurredAt: laTime(1, 13) });
   // Both long enough to wrap, so whichever comes first has the comma.
   const north = fx.provider({ name: "Northern Valley Regional Rehabilitation and Home Nursing Center" });
   const south = fx.provider({ name: "Southern Valley Regional Rehabilitation and Home Nursing Center" });
   await openPlanner({
     role: "viewer",
-    extra: [visit, north, south, fx.link(visit.id, north.id), fx.link(visit.id, south.id)],
+    extra: [
+      entryNeed(DENTIST.id, "driver"),
+      mine(DENTIST.id),
+      sams(DENTIST.id, "going"),
+      mine(CARDIOLOGY.id),
+      sams(CARDIOLOGY.id, "going"),
+      visit,
+      north,
+      south,
+      fx.link(visit.id, north.id),
+      fx.link(visit.id, south.id),
+    ],
   });
+  await found(() => REGION(DENTIST.id));
+  expect(COUNT("people", DENTIST.id)).toBe("1");
+  expect(REGION(DENTIST.id)?.querySelector("[data-chip]")).toBeNull();
+  expect(REGION(DENTIST.id)?.querySelectorAll("button")).toHaveLength(0);
+
+  await found(() => REGION()?.querySelector("[data-people-stack=roles] [role=group]"));
+  const going = REGION()?.querySelector("[data-people-stack=people]");
+  expect(going?.lastElementChild?.getAttribute("role")).toBe("group");
+  expect(going?.firstElementChild?.matches("[role=group]")).toBe(false);
+  const held = REGION()?.querySelector("[data-people-stack=roles]");
+  expect([...(held?.children ?? [])].map((el) => el.getAttribute("role"))).toEqual(["group"]);
+
+  const icon = (id: string) => itemEl(id)?.querySelector("[data-with] [data-provider-type]") ?? null;
+  await found(() => icon(CARDIOLOGY.id));
+  expect(icon(CARDIOLOGY.id)?.getAttribute("data-provider-type")).toBe("clinician");
+  expect(icon(THERAPY.id)?.getAttribute("data-provider-type")).toBe("other");
+
   const names = () => [...(itemEl(visit.id)?.querySelectorAll<HTMLElement>("[data-with-name]") ?? [])];
   await waitUntil(() => names().length === 2, "both names");
   const first = names()[0]!;

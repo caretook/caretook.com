@@ -3,11 +3,11 @@ import type { MenuEntry } from "~/components/ui";
 import { BookOpen, Printer } from "lucide-react";
 import { canReadRecipient } from "@caretook/data/domain";
 import { medicationPrint } from "@caretook/data/i18n";
-import { PrefetchPageLinks } from "react-router";
-import { Button, Menu } from "~/components/ui";
+import { Button, Menu, PrefetchPage } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useGroup } from "~/lib/app-shell/group";
 import { useText } from "~/lib/i18n/useText";
+import { canPrint } from "~/lib/native/platform";
 
 /** The booklet sheets a page's Print menu can list one by one, with their names. */
 export type NamedSheet = "front" | "routine" | "emergency" | "contacts";
@@ -21,7 +21,8 @@ export type NamedSheet = "front" | "routine" | "emergency" | "contacts";
  * the member's role doesn't get in the booklet is left out (the emergency
  * sheet, as its booklet page: `canReadRecipient(role, "details")`); the easy
  * roles, which get Not found on the booklet, see no Print at all. The
- * booklet's module is fetched now, so it opens offline.
+ * booklet's module is fetched now, so it opens offline. None in the app,
+ * which can't print (people print from the web).
  */
 export function PagePrint({
   sheets,
@@ -34,7 +35,7 @@ export function PagePrint({
 }) {
   const group = useGroup();
   const t = useText(medicationPrint);
-  if (group.easyRole) return null;
+  if (group.easyRole || !canPrint()) return null;
   const shown = sheets.filter((id) => id !== "emergency" || canReadRecipient(group.role, "details"));
   if (shown.length === 0 && items.length === 0) return null;
   const together = appUrls.booklet(group.id, shown);
@@ -82,7 +83,7 @@ export function PagePrint({
       >
         <Printer className="size-4" aria-hidden="true" />
       </Menu>
-      <PrefetchPageLinks page={appUrls.booklet(group.id)} />
+      <PrefetchPage page={appUrls.booklet(group.id)} />
     </>
   );
 }

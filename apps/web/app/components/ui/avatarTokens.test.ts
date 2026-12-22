@@ -4,10 +4,12 @@ import { AVATAR_COLORS } from "../../../../../packages/data/src/db/schema/app-sh
 import { TAG_COLORS } from "../../../../../packages/data/src/db/schema/tags/tagRules";
 import { tagColorClass } from "./tagLook";
 
-// The avatar color tokens, read from the stylesheet: readable in both themes,
-// and never close to a status or section color.
+// The avatar color tokens, read from the stylesheets (the app's, and the kit's theme for the
+// section hues): readable in both themes, and never close to a status or section color.
 
-const css = readFileSync(new URL("../../app.css", import.meta.url), "utf8");
+const css = ["../../app.css", "../../../../../packages/ui/src/theme.css"]
+  .map((file) => readFileSync(new URL(file, import.meta.url), "utf8"))
+  .join("\n");
 
 type Oklch = { l: number; c: number; h: number };
 
@@ -47,7 +49,7 @@ const hueDistance = (x: number, y: number) => {
   return Math.min(d, 360 - d);
 };
 
-/** error, warning, success and info (app.css's accents comment). */
+/** error, warning, success and info (the kit theme's accents comment). */
 const STATUS_HUES = [13, 84, 163, 233];
 const SECTION_HUES = ["indigo", "teal", "orange", "lime", "plum", "pink"].map(
   (hue) => token(`hue-${hue}`).light.h,

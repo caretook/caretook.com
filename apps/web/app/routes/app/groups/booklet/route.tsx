@@ -14,6 +14,7 @@ import { pageTitle } from "~/lib/app-shell/pageTitle";
 import { BOOKLET_PAGES_PARAM, bookletSelection, pageText, pagesParam } from "~/lib/booklet/booklet";
 import { textOf } from "~/lib/i18n/text";
 import { useText } from "~/lib/i18n/useText";
+import { canPrint } from "~/lib/native/platform";
 import { useWords } from "~/lib/i18n/useWords";
 import { BOOKLET_PAGES } from "./pages";
 
@@ -108,7 +109,12 @@ export default function Booklet({ loaderData, params }: Route.ComponentProps) {
         <h1 className={TITLE_PAGE}>{t("setup.title")}</h1>
         <fieldset className="space-y-3" data-booklet-checklist="">
           <legend className={`${TITLE_SECTION} mb-2`}>{t("setup.pagesToPrint")}</legend>
-          <Button size="sm" onClick={() => ask(anyTicked ? [] : ids)} data-booklet-pick-all="">
+          <Button
+            variant="outlined"
+            size="sm"
+            onClick={() => ask(anyTicked ? [] : ids)}
+            data-booklet-pick-all=""
+          >
             {anyTicked ? t("setup.unselectAll") : t("setup.selectAll")}
           </Button>
           {selection.map(({ page, selected }) => (
@@ -122,15 +128,18 @@ export default function Booklet({ loaderData, params }: Route.ComponentProps) {
             />
           ))}
         </fieldset>
-        <Button
-          variant="primary"
-          size="sm"
-          icon={Printer}
-          disabled={!anyTicked}
-          onClick={() => window.print()}
-        >
-          {t("setup.print")}
-        </Button>
+        {/* Not in the app, which can't print (lib/native). */}
+        {canPrint() && (
+          <Button
+            variant="primary"
+            size="sm"
+            icon={Printer}
+            disabled={!anyTicked}
+            onClick={() => window.print()}
+          >
+            {t("setup.print")}
+          </Button>
+        )}
         {/* On its own line, under Print: both are inline. */}
         <div>
           <HelpPageLink page="booklet" />

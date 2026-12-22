@@ -1,7 +1,6 @@
 // Medication pieces shared by routes (the medication page, the list and its sheets, the printed sheets,
 // the Dose sheet, the setup pages' medications step).
 export { MedicationStatusActions } from "./MedicationStatusActions";
-export { AllergiesRegion } from "./AllergiesRegion";
 export { PrintAllergies } from "./PrintAllergies";
 export { PrintConditions } from "./PrintConditions";
 export { PassCard, PASS_TONE } from "./PassCard";
@@ -12,6 +11,8 @@ export { MarkDoseDialog } from "./MarkDoseDialog";
 export type { Marking } from "./MarkDoseDialog";
 export { PassUndoStatus } from "./PassUndoStatus";
 export { usePassLog, undoPassLog, offerUndoToast, UndoToastProvider, useUndoToast } from "./usePassLog";
+export { AsNeededLogButton, useAsNeededLog } from "./AsNeededLog";
+export { useMedicationLog } from "./MedicationLog";
 export { NameField } from "./NameField";
 export { MedicationCard } from "./MedicationCard";
 export { ActionsColumn } from "./ActionsColumn";

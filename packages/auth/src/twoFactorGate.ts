@@ -29,6 +29,12 @@ export const TWO_FACTOR_ANSWER = { twoFactorRedirect: true, twoFactorMethods: ["
  * Ways in that make a session the plugin doesn't gate (it gates only
  * `/sign-in/email`): the email code, the email link and verification's
  * automatic sign-in. Every new path that makes a session belongs here.
+ *
+ * Bar one, on purpose: a passkey sign-in (`/passkey/verify-authentication`).
+ * A passkey is discoverable and user-verified (Face ID, Touch ID or the
+ * device's PIN: auth.ts), so it is the second factor itself; its session is
+ * never swapped for a challenge (passkey.int.test.ts says so). It is the only
+ * session-making path left ungated. (Adding a passkey makes none: passkeys.ts.)
  */
 const GATED_PATHS: ReadonlySet<string> = new Set([
   "/sign-in/email-otp",

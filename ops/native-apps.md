@@ -1,0 +1,111 @@
+# The native apps: building, running and the console steps
+
+How the iPhone and Android apps are built, run on simulators and a phone, and set up in Apple's and Google's consoles. The apps are Capacitor 9 wrapped around the native build (`BUILD_TARGET=native`, a static SPA in `apps/web/build/native/client`); the projects live in `apps/web/ios/` and `apps/web/android/`, the config in `apps/web/capacitor.config.ts`.
+
+- **Bundle id:** `com.caretook.app` on both (permanent once an app record exists).
+- **No secret goes in this folder or the repo**: signing keys, the APNs key and Firebase's service account stay in the owner's keychain, password manager or the deploy's secrets. Values here are placeholders: `<…>`.
+
+## What this Mac needs
+
+| Tool           | Version                                                  | Why                                                                         |
+| -------------- | -------------------------------------------------------- | --------------------------------------------------------------------------- |
+| Xcode          | 26 or later, signed in to the team (Settings → Accounts) | the iOS project, simulators, a phone by cable                               |
+| CocoaPods      | not needed                                               | the iOS project uses Swift Package Manager                                  |
+| Android Studio | current (2026.2 bundles JDK 25, which runs Gradle)       | Android SDK 37, AGP 9, the emulator                                         |
+| JDK 21         | Temurin 21: `brew install --cask temurin@21` (password)  | Capacitor 9's plugins compile with a Java 21 toolchain (`jvmToolchain(21)`) |
+| Android SDK    | platform 37, build-tools, an emulator image (API 30+)    | installed from Android Studio's SDK Manager                                 |
+
+Gradle runs on `JAVA_HOME` (Android Studio's bundled one: `export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"`) and finds the installed JDK 21 for the plugins' toolchain by itself.
+
+`android/gradle.properties` sets `android.r8.proguardAndroidTxt.disallowed=false`: `@powersync/capacitor` 0.10.3's own Gradle file names `proguard-android.txt`, which AGP 9 refuses; its release build doesn't minify, so nothing changes. Drop it once the plugin is fixed.
+
+## Building
+
+`pnpm native:ios` and `pnpm native:android` (root `package.json`, `scripts/build/native.mjs`) build the native SPA and copy it into the project (`cap sync`):
+
+- `--server dev` (the default for a local run): the API is a dev server on this Mac. iOS simulators reach it at `http://localhost:<port>`, the Android emulator at `http://10.0.2.2:<port>`; `APP_ENV` is unset, which a native build's feature flags read as production (`lib/app-shell/flags.ts`), so unfinished features stay hidden, as in a store build. The dev server needs `NATIVE_APP_ORIGINS=1` (in `apps/web/.env`) to accept the app's origins.
+- `--server staging`: the API is `https://staging.caretook.com`, `APP_ENV=staging` (test tracks; testers use fictional groups only).
+- `--server production`: `https://caretook.com`, `APP_ENV=production`, so unfinished features stay hidden (store builds).
+
+Staging and production also need that instance's PowerSync URL, which isn't in the repo: `VITE_POWERSYNC_URL=https://….powersync.journeyapps.com pnpm native:ios --server staging`. Copy it from the PowerSync dashboard (the instance's URL) or from the Vercel project's environment variables (`VITE_POWERSYNC_URL`, plain). The build refuses without it.
+
+**Build before you open the project**, every time you start in a checkout (a fresh one, or after a pull): the build writes what Xcode and Gradle read (the SPA, `cap sync`'s package list). Opened first, Xcode says "Missing package product 'CapApp-SPM'" and Android Studio misses the plugins; build, then reopen. Then open it: `pnpm --filter @caretook/web exec cap open ios` (Xcode) or `cap open android` (Android Studio), pick a simulator or the phone, and run.
+
+### Android from the command line
+
+Against a dev server started with `NATIVE_APP_ORIGINS=1 pnpm dev` (a worktree's own port: `--port` names it):
+
+```sh
+node scripts/build/native.mjs android --server dev --port <port>
+cd apps/web/android
+JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home" ANDROID_HOME=~/Library/Android/sdk ./gradlew assembleDebug
+~/Library/Android/sdk/emulator/emulator -avd <avd> -no-window -no-audio &   # or start it from Device Manager
+~/Library/Android/sdk/platform-tools/adb install -r -g app/build/outputs/apk/debug/app-debug.apk
+```
+
+- **`-g` matters:** Android 17 (API 37) blocks an app from private addresses (the emulator's `10.0.2.2`) unless it holds `ACCESS_LOCAL_NETWORK`. The debug manifest (`app/src/debug/AndroidManifest.xml`) declares it with the cleartext config for `10.0.2.2`; `-g` grants it at install. Release builds have neither.
+- **Mixed content:** the app's page is `https://localhost` and the dev server is plain http, so `--server dev` sets `android.allowMixedContent` (only then).
+- **Inspecting the WebView:** debug builds expose it to `chrome://inspect`, or by hand: `adb forward tcp:9333 localabstract:webview_devtools_remote_$(adb shell pidof com.caretook.app)`, then `http://localhost:9333/json` lists the page's DevTools socket.
+- **Offline:** `adb shell svc wifi disable` and `svc data disable` (then `enable`).
+- **Backup:** `adb shell bmgr backupnow com.caretook.app` answers "Backup is not allowed" (the device copy isn't encrypted yet, B-145).
+
+## Sign-in in the app
+
+Email code, link and password work as on the web, against whichever server the build names. A passkey opens Apple's sign-in window (iOS 17.4 or later) or Android's browser on that server and comes back to the app; it works on a simulator against the dev server (its passkeys are `localhost`'s). There an iPhone comes back by the app's scheme; the https way back needs a deployed site serving the association file (`APPLE_TEAM_ID`) and a real iPhone.
+
+After a staging release that changes it, with a new test build on each phone: sign in with a passkey in the iPhone app and in the Android app; cancel once and try again. Universal links and App Links need a deployed site (hand-off b). How it works: [native](../docs/domain/native.md).
+
+## Running on a phone by cable
+
+- **iPhone:** in Xcode, the App target → Signing & Capabilities → Team: the Caretook team (hand-off a). Plug in the phone, trust the Mac, turn on Developer Mode (Settings → Privacy & Security), pick it in Xcode's device menu and run. A development build signs with the team's development certificate; Associated Domains (universal links) need the team's App ID, not a free personal team.
+- **Android:** turn on Developer options and USB debugging, plug in, accept the Mac's key, pick the phone in Android Studio and run. A debug build signs with `~/.android/debug.keystore`.
+
+## Hand-off a: before wave 1's sign-in checks
+
+1. **Android Studio:** update to the current release (Settings → Check for updates, or a fresh download from developer.android.com). Then SDK Manager: Android SDK Platform 37, and in SDK Tools the Command-line Tools (latest) and Emulator. Device Manager: create a Pixel with a current system image.
+2. **Apple Developer** (developer.apple.com → Certificates, Identifiers & Profiles → Identifiers → +):
+   - an **App ID** `com.caretook.app`, description "Caretook", with **Associated Domains** and **Push Notifications** ticked;
+   - the **Team ID** (Membership details, ten characters): it goes into `APPLE_TEAM_ID` and the Xcode project;
+   - Xcode → Settings → Accounts: signed in with the Apple ID on that team.
+3. **Android signing fingerprints** for App Links: the debug key's SHA-256 (`keytool -list -v -keystore ~/.android/debug.keystore -alias androiddebugkey -storepass android`, the `SHA256:` line). The upload key (Play) comes in wave 2.
+
+## Hand-off b: once wave 1 lands
+
+A staging cut and deploy carrying the sign-in server changes, with these set on staging:
+
+| Variable              | Value                                                                      |
+| --------------------- | -------------------------------------------------------------------------- |
+| `NATIVE_APP_ORIGINS`  | `1`                                                                        |
+| `APPLE_TEAM_ID`       | the Team ID from hand-off a                                                |
+| `ANDROID_CERT_SHA256` | the SHA-256 fingerprints (colon-separated hex), comma-separated if several |
+
+Universal links and App Links need a real https domain serving `/.well-known/apple-app-site-association` and `/.well-known/assetlinks.json` (each a 404 until both variables are set), so the phone build is tried against staging, not the dev server.
+
+## Hand-off c: at wave 2's start (push and the store records)
+
+Each key is shown or downloaded once: keep it in the password manager, never in the repo.
+
+1. **The APNs key** (developer.apple.com → Certificates, Identifiers & Profiles → Keys → +): name "Caretook push", tick **Apple Push Notifications service (APNs)**, environment **Sandbox & Production**, scope the team. Download the `.p8` and note its **Key ID**. One key serves cable builds (sandbox) and TestFlight and store builds (production); each device tells the server which it is.
+2. **Firebase** (console.firebase.google.com → Add project): name "Caretook", **Google Analytics off** (no analytics tool sees health data). Then:
+   - Add app → Android, package `com.caretook.app`, no nickname or SHA needed. Download `google-services.json` to `apps/web/android/app/google-services.json` on this Mac (git ignores it; the Android build applies Google's plugin only when it's there).
+   - Project settings → Service accounts → **Generate new private key**: a JSON file, for the server's FCM sends.
+3. **The store records:**
+   - App Store Connect → Apps → + New App: iOS, name **Caretook**, language English (U.S.), bundle id `com.caretook.app`, SKU `caretook-ios`, full access.
+   - Play Console → Create app: **Caretook**, English (United States), App, Free; accept the declarations. Nothing more until the first upload (part 5).
+4. **The push secrets on staging** (the Vercel staging project only, marked sensitive: no workflow reads them), all of a group or none: with some of Apple's three missing, or any value not its shape, the server answers 503 and logs the variable's name (`checkDeployEnv`):
+
+| Variable              | Value                                                                   |
+| --------------------- | ----------------------------------------------------------------------- |
+| `APNS_KEY_P8`         | the `.p8` file, base64: `base64 -i AuthKey_<KEYID>.p8 \| tr -d '\n'`    |
+| `APNS_KEY_ID`         | the key's ten-character Key ID                                          |
+| `APNS_TEAM_ID`        | the Team ID (hand-off a)                                                |
+| `FCM_SERVICE_ACCOUNT` | the service account JSON, base64: `base64 -i <file>.json \| tr -d '\n'` |
+
+Push reaches staging once wave 2 lands and staging deploys with these set; until then they're unused.
+
+## Test tracks: TestFlight and Play internal testing
+
+Release builds go against staging (`--server staging`): testers use fictional groups only, never real care data. `--release` refuses a missing `--server`, and each release's build number is higher than the last (minutes since 2026). It needs hand-off c's store records.
+
+- **iPhone:** `VITE_POWERSYNC_URL=<staging's> pnpm native:ios --release --server staging` archives and uploads to App Store Connect (`ios/ExportOptions.plist`; Xcode's signed-in account, automatic signing; the token's push host is production). After processing (about 15 minutes) the build is in App Store Connect → TestFlight: add an **Internal Testing** group, add testers by Apple ID, tick the build. Testers install TestFlight and accept the email. Encryption is declared exempt (HTTPS only, `ITSAppUsesNonExemptEncryption`), so there's no question per build.
+- **Android:** once, make an upload key and keep it (and its passwords) in the password manager: `keytool -genkeypair -v -keystore ~/caretook-upload.jks -alias upload -keyalg RSA -keysize 4096 -validity 10000`. Then, with `ANDROID_UPLOAD_KEYSTORE` (its path), `ANDROID_UPLOAD_KEYSTORE_PASSWORD`, `ANDROID_UPLOAD_KEY_ALIAS` (`upload`) and `ANDROID_UPLOAD_KEY_PASSWORD` in the shell: `VITE_POWERSYNC_URL=<staging's> pnpm native:android --release --server staging` makes `apps/web/android/app/build/outputs/bundle/release/app-release.aab` (it refuses without the key or `google-services.json`). Play Console → Test and release → Testing → **Internal testing** → Create release: accept **Play App Signing**, upload the bundle, save and roll out; under Testers make a list of tester emails and send them the opt-in link. Then add Play's app-signing key's SHA-256 (Setup → App signing) to staging's `ANDROID_CERT_SHA256`, comma-separated beside the debug one, so App Links open the installed build.

@@ -9,7 +9,7 @@ export default {
     pages: {
       details: {
         label: "Detalles",
-        description: "El nombre del grupo de cuidado y la zona horaria de la persona a tu cuidado",
+        description: "El nombre del grupo de cuidado, quién ve los archivos nuevos y sus datos",
       },
       members: { label: "Miembros", description: "Quién está en el grupo de cuidado y sus roles" },
       assistants: {
@@ -21,25 +21,18 @@ export default {
         description: "Tus correos de recordatorio, el feed del calendario y lo que dicen",
       },
       tags: {
-        label: "Etiquetas",
-        description: "Las etiquetas del grupo: sus nombres, colores y cuántos elementos tiene cada una",
-      },
-      symptoms: {
-        label: "Síntomas",
+        label: "Etiquetas, síntomas y roles",
         description:
-          "Los síntomas que registra el grupo: cuántas entradas tiene cada uno y cómo archivar los que ya no se necesitan",
-      },
-      roles: {
-        label: "Roles",
-        description: "Lo que las personas pueden hacer en un evento: los roles predefinidos y los del grupo",
+          "Las etiquetas del grupo, los síntomas que registra y lo que las personas pueden hacer en un evento",
       },
       recent: {
         label: "Acciones recientes",
         description: "Lo que hiciste en este dispositivo en la última media hora, con Deshacer",
       },
     },
+    detailsTabs: { label: "Páginas de detalles", details: "Grupo", sharing: "Compartir", data: "Datos" },
+    catalogTabs: "Páginas de etiquetas, síntomas y roles",
     details: {
-      title: "Detalles",
       group: { title: "Grupo de cuidado", name: "Nombre" },
       recipient: {
         title: "Persona a tu cuidado",
@@ -73,10 +66,11 @@ export default {
         about:
           "La opción inicial de quién puede ver un archivo cuando se agrega. Quien lo agrega puede elegir otro nivel, y se puede cambiar después en el archivo.",
         documents: "Documentos nuevos del perfil",
-        entries: "Archivos nuevos en notas, eventos y síntomas",
+        entries:
+          "Archivos nuevos en la cronología, los profesionales de salud, los medicamentos, los períodos de cuidado y las tareas",
       },
       outside: {
-        title: "Detalles fuera de Caretook",
+        title: "Lo que los miembros pueden enviar fuera de Caretook",
         explained:
           "Los miembros pueden elegir incluir títulos, lugares y profesionales de salud en sus propios correos de recordatorio, feeds de calendario y Google Calendar. Desactiva esto para que lo que sale de Caretook sea genérico para todos.",
         explainedGoogleSoon:
@@ -109,10 +103,10 @@ export default {
         "Se necesita conexión para cargar esta configuración. Los cambios que hagas sin conexión esperan aquí hasta que la página se cargue otra vez con conexión y tu sesión iniciada.",
     },
     roles: {
-      title: "Roles",
+      title: "Roles en eventos",
       section: "Configuración del grupo",
       about: "Lo que las personas pueden hacer en un evento.",
-      list: "Roles",
+      list: "Roles en eventos",
       builtIn: "Predefinido",
       addedBy: "Agregado por {{name}}",
       addedByMember: "Agregado por un miembro",

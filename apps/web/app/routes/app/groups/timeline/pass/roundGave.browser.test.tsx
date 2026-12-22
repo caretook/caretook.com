@@ -147,9 +147,13 @@ describe("Change", () => {
     expect(option("Ivo Marsh").query()).toBeNull();
   });
 
-  test("different Gaves show every person, the logger too, and a typed name once", async () => {
+  test("different Gaves show every person, the logger too, and a typed name once; Reset names only who it takes off, not the logger", async () => {
     const device = await open([gave(A, { userId: ROSA.id })]);
     await shows("Rosa Delgado", YOU);
+    // Reset names only who it takes off, not the logger.
+    await reset();
+    await shows(YOU);
+    await expect.element(TOAST("Rosa Delgado")).toBeVisible();
     await device.screen.unmount();
     await open([gave(A, { name: "Aunt May" }), gave(B, { name: "Aunt may" })]);
     await expect.poll(() => people().map((p) => p.toLowerCase())).toEqual(["aunt may"]);
@@ -218,14 +222,6 @@ describe("Reset", () => {
     const toast = TOAST(name, "Ivo Marsh");
     await expect.element(toast).toBeVisible();
     expect(toast.getByRole("button", { name: "Undo" }).query()).toBeNull();
-  });
-
-  test("names only who it takes off, not the logger", async () => {
-    await open([gave(A, { userId: ROSA.id })]);
-    await shows("Rosa Delgado", YOU);
-    await reset();
-    await shows(YOU);
-    await expect.element(TOAST("Rosa Delgado")).toBeVisible();
   });
 });
 

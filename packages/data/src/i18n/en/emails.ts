@@ -198,6 +198,20 @@ export const emails = defineNamespace("emails", {
     footer:
       "If this wasn't you, or you didn't expect it, change your password and write to {{support}} so we can look into it.",
   },
+  passkeyChanged: {
+    added: {
+      subject: "A passkey was added to your Caretook account",
+      sentence:
+        "A passkey was added to your Caretook account. It can now sign in with Face ID, Touch ID or the device's screen lock.",
+    },
+    removed: {
+      subject: "A passkey was removed from your Caretook account",
+      sentence: "A passkey was removed from your Caretook account. It can no longer sign in.",
+    },
+    button: "Open account settings",
+    footer:
+      "If this wasn't you, or you didn't expect it, change your password and write to {{support}} so we can look into it.",
+  },
   waitlistInvite: {
     subject: "Your invitation to Caretook",
     preview: "Your spot on Caretook is ready.",

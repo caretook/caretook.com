@@ -300,15 +300,6 @@ describe("filling it", () => {
     expect(await needIds(device)).toEqual([DRIVER_ID]);
     await focusedOn(FILL("driver"));
   });
-
-  test("a former member doesn't fill it", async () => {
-    await open(NEEDS_DRIVER, FORMER);
-    await shows(["driver", [person.former], true]);
-    await openPicker("driver");
-    await userEvent.click(option("Rosa Delgado"));
-    await expect.poll(FILL("driver")).toBeNull();
-    await focusedOn(REMOVE("driver", "Rosa Delgado"));
-  });
 });
 
 describe("taking someone out", () => {
@@ -349,8 +340,14 @@ describe("taking someone out", () => {
     expect(await people(device)).toEqual(before);
   });
 
-  test("a former member asks first, and then has no Undo", async () => {
+  test("a former member doesn't fill it, asks first when taken out, and then has no Undo", async () => {
     const device = await open(NEEDS_DRIVER, FORMER);
+    await shows(["driver", [person.former], true]);
+    await openPicker("driver");
+    await userEvent.click(option("Rosa Delgado"));
+    await expect.poll(FILL("driver")).toBeNull();
+    await focusedOn(REMOVE("driver", "Rosa Delgado"));
+    const written = await people(device);
     await userEvent.click(await found(REMOVE("driver", person.former)));
     const dialog = await found(DIALOG);
     expect(dialog.textContent).toContain(
@@ -358,17 +355,17 @@ describe("taking someone out", () => {
     );
     await userEvent.keyboard("{Escape}");
     await expect.poll(DIALOG).toBeNull();
-    expect(await device.queued()).toEqual([]);
+    expect(await people(device)).toEqual(written);
 
     await userEvent.click(await found(REMOVE("driver", person.former)));
     await found(DIALOG);
     await userEvent.click(
       page.getByRole("dialog").getByRole("button", { name: remove.confirm, exact: true }),
     );
-    await shows(["driver", [], true]);
+    await shows(["driver", ["Rosa Delgado"], false]);
     expect((await found(TOAST)).querySelector("[data-toast-action]")).toBeNull();
-    expect(await people(device)).toEqual([]);
-    await focusedOn(FILL("driver"));
+    expect(await people(device)).toEqual(written.filter((w) => w.user_id === ROSA.id));
+    await focusedOn(REMOVE("driver", "Rosa Delgado"));
   });
 });
 
@@ -384,11 +381,16 @@ describe("a draft", () => {
     expect(order.indexOf("timeline_entry")).toBeLessThan(order.indexOf("timeline_entry_need"));
   });
 
-  test("that can't be saved: nothing is marked, and it says so", async () => {
+  test("that can't be saved: nothing is marked, and it says so, for a tick and for a new role", async () => {
     refuseSave = true;
     const device = await openDraft();
     await tick("driver");
     await expect.poll(() => PANEL()?.querySelector("[role=alert]")?.textContent).toContain(need.notSaved);
+    expect(ticked()).toEqual([]);
+    expect(await device.queued()).toEqual([]);
+    await name("Night sitter");
+    await expect.poll(() => PANEL()?.querySelector("[role=alert]")?.textContent).toContain(need.notSaved);
+    await expect.poll(() => BOX(AS_SITTER)()).toBeNull();
     expect(ticked()).toEqual([]);
     expect(await device.queued()).toEqual([]);
   });
@@ -443,27 +445,22 @@ const writes = async (device: Device) =>
 const needOf = (role: EntryRole) => entryNeedId(VISIT.id, role);
 
 describe("the group's own roles", () => {
-  test("one is a row after the built-ins, ticked and unticked, and the row stays", async () => {
-    const device = await open(INTERPRETER);
+  test("one is a row after the built-ins, ticked and unticked, and the row stays; one needed with no row on the device is a row as Role, and can be unticked", async () => {
+    const device = await open(INTERPRETER, entryNeed(VISIT.id, AS_SITTER));
     await expect.poll(rowRoles).toEqual([
       ["going", roles.going],
       ["driver", roles.driver],
       ["phoneSupport", roles.phoneSupport],
       [AS_INTERPRETER, "Interpreter"],
+      [AS_SITTER, roles.unknown],
     ]);
-    await tick(AS_INTERPRETER);
-    await shows([AS_INTERPRETER, [], true]);
-    expect(await needIds(device)).toEqual([needOf(AS_INTERPRETER)]);
-    await tick(AS_INTERPRETER);
-    await shows();
-    expect(await needIds(device)).toEqual([]);
-    expect(rowRoles()).toContainEqual([AS_INTERPRETER, "Interpreter"]);
-  });
-
-  test("one needed with no row on the device is a row as Role, and can be unticked", async () => {
-    const device = await open(entryNeed(VISIT.id, AS_SITTER));
     await shows([AS_SITTER, [], true]);
-    expect(rowRoles()).toContainEqual([AS_SITTER, roles.unknown]);
+    await tick(AS_INTERPRETER);
+    await shows([AS_INTERPRETER, [], true], [AS_SITTER, [], true]);
+    expect(await needIds(device)).toContain(needOf(AS_INTERPRETER));
+    await tick(AS_INTERPRETER);
+    await shows([AS_SITTER, [], true]);
+    expect(rowRoles()).toContainEqual([AS_INTERPRETER, "Interpreter"]);
     await tick(AS_SITTER);
     await shows();
     expect(await needIds(device)).toEqual([]);
@@ -570,15 +567,5 @@ describe("New role", () => {
     await shows(["going", [], true], ["driver", [], true], [AS_INTERPRETER, [], true]);
     expect(await groupRoles(device)).toEqual([[INTERPRETER.id, "Interpreter"]]);
     expect((await writes(device)).map(([type]) => type)).toEqual(Array(3).fill("timeline_entry_need"));
-  });
-
-  test("a refused write shows its error, and nothing is stored", async () => {
-    refuseSave = true;
-    const device = await openDraft();
-    await name("Night sitter");
-    await expect.poll(() => PANEL()?.querySelector("[role=alert]")?.textContent).toContain(need.notSaved);
-    await expect.poll(() => BOX(AS_SITTER)()).toBeNull();
-    expect(ticked()).toEqual([]);
-    expect(await device.queued()).toEqual([]);
   });
 });

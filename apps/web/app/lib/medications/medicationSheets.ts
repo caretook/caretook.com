@@ -14,6 +14,19 @@ import { withoutSheetParams } from "../timeline/urls";
 /** History state on a link that opens a medication sheet (from a tab or a medication's page). */
 export const MEDICATION_SHEET_STATE = { medicationSheet: true } as const;
 
+/** The parts a medication's page can open its edit sheet at: Prescriber and Pharmacy, and the Refills tab. */
+const SHEET_PARTS = ["providers", "refills"] as const;
+export type MedicationSheetPart = (typeof SHEET_PARTS)[number];
+
+/** `MEDICATION_SHEET_STATE` for a link that opens the edit sheet at `part`. */
+export const medicationSheetStateAt = (part: MedicationSheetPart) => ({ ...MEDICATION_SHEET_STATE, part });
+
+/** The part the edit sheet's link asked for, or null (it opens at its start). */
+export const medicationSheetPart = (state: unknown): MedicationSheetPart | null =>
+  typeof state === "object" && state !== null && "part" in state && openedFromApp(state)
+    ? (SHEET_PARTS.find((part) => part === state.part) ?? null)
+    : null;
+
 /** Whether a sheet was opened by one of this app's links (so closing it can go back). */
 export const openedFromApp = (state: unknown) =>
   typeof state === "object" && state !== null && "medicationSheet" in state;

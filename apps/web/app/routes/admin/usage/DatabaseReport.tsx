@@ -8,7 +8,7 @@ import { EmptyState, LINK } from "~/components/ui";
 import { adminDay, adminTime } from "../accountDisplay";
 import { AdminCard } from "../AdminCard";
 import { adminUrls } from "../adminUrls";
-import { CountTable, number } from "./CountTable";
+import { CountTable, number, UsageTable } from "./CountTable";
 
 // The database's counts on /admin/usage: accounts made and signed in and
 // groups made in the period, each group's items added by kind (names and
@@ -64,6 +64,7 @@ export function DatabaseReport({ days, database, links }: Pick<UsageData, "days"
         ) : (
           <CountTable
             id="usage-database-groups"
+            stack="Items added by group"
             columns={["Group", "Total", ...DATABASE_COUNT_KINDS.map((kind) => KIND_LABELS[kind])]}
             rows={database.groups.map((g) => ({
               key: g.id,
@@ -78,29 +79,21 @@ export function DatabaseReport({ days, database, links }: Pick<UsageData, "days"
           Every account, the latest signed in first. A sign-in shows while its session lasts: signing out or a
           session's expiry removes it.
         </p>
-        <div className="overflow-x-auto">
-          <table className="table" aria-labelledby="usage-accounts">
-            <thead>
-              <tr>
-                <th scope="col">Account</th>
-                <th scope="col">Made</th>
-                <th scope="col">Last sign-in</th>
-              </tr>
-            </thead>
-            <tbody>
-              {database.accounts.map((a) => (
-                <tr key={a.id} data-row={a.id}>
-                  <th scope="row" className="font-normal break-all">
-                    {named(a.name ?? a.email, adminUrls.user(a.id), links.users)}
-                    {a.name && <div className="text-muted text-sm">{a.email}</div>}
-                  </th>
-                  <td>{adminDay(a.createdAt)}</td>
-                  <td>{a.lastSignInAt ? adminTime(a.lastSignInAt) : "Never"}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <UsageTable
+          id="usage-accounts"
+          stack="Accounts"
+          columns={["Account", "Made", "Last sign-in"]}
+          rows={database.accounts.map((a) => ({
+            key: a.id,
+            label: (
+              <>
+                {named(a.name ?? a.email, adminUrls.user(a.id), links.users)}
+                {a.name && <div className="text-muted text-sm">{a.email}</div>}
+              </>
+            ),
+            cells: [adminDay(a.createdAt), a.lastSignInAt ? adminTime(a.lastSignInAt) : "Never"],
+          }))}
+        />
       </AdminCard>
     </>
   );

@@ -1,5 +1,5 @@
 import { Highlight } from "~/components/ui";
-import { Example } from "../Example";
+import { Example } from "@caretook/ui/gallery";
 
 const TEXT = "Rosa slept well and ate a full breakfast.";
 

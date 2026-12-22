@@ -168,7 +168,7 @@ describe("the group's own roles in the step", () => {
 });
 
 describe("New role", () => {
-  test("opens the form with focus in the name; Back changes nothing; Add role presses the new chip", async () => {
+  test("opens the form with focus in the name; Back changes nothing; Add role presses the new chip; Escape closes the sheet with nothing written", async () => {
     const device = await openRoles([rosa("going")]);
     await userEvent.click(await found(PILL));
     await focusedOn(NAME);
@@ -186,6 +186,12 @@ describe("New role", () => {
     expect(FORM()).toBeNull();
     expect(chips()).toContainEqual([AS_SITTER, "night Sitter"]);
     expect(pressed()).toEqual(["going", AS_SITTER]);
+    expect(await device.queued()).toEqual([]);
+
+    await userEvent.click(await found(PILL));
+    await found(NAME);
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(SHEET).toBeNull();
     expect(await device.queued()).toEqual([]);
   });
 
@@ -270,16 +276,6 @@ describe("New role", () => {
     expect(await people(device)).toEqual([]);
   });
 
-  test("Escape closes the sheet with nothing written", async () => {
-    const device = await openRoles([rosa("going")]);
-    await name("Night sitter");
-    await userEvent.click(await found(PILL));
-    await found(NAME);
-    await userEvent.keyboard("{Escape}");
-    await expect.poll(SHEET).toBeNull();
-    expect(await device.queued()).toEqual([]);
-  });
-
   test("a member who can't write has no pill", async () => {
     await openNew([], "viewer");
     await found(STEP);
@@ -359,23 +355,19 @@ describe("Keep in our common roles", () => {
     expect(await people(device)).toContainEqual([AS_INTERPRETER, "Ivo Marsh"]);
   });
 
-  test("in Roles needed, unchecked, a role for the event alone is stored and needed; checked, a common one", async () => {
-    const device = await openNeeds();
+  test("in Roles needed, unchecked, a role for the event alone is stored and needed; checked, a common one; a common role's name with the box off ticks that one and writes no role", async () => {
+    const device = await openNeeds([INTERPRETER]);
     await nameKept(NEEDS_PILL, CAKE, false);
     await expect.poll(() => NEED_BOX(AS_CAKE)()?.checked).toBe(true);
     await nameKept(NEEDS_PILL, "Night sitter", true);
     await expect.poll(() => NEED_BOX(AS_SITTER)()?.checked).toBe(true);
-    expect(await roleRows(device)).toEqual([
-      [HERE_ONLY, CAKE, VISIT.id],
-      [SITTER.id, "Night sitter", null],
-    ]);
-    expect(await needs(device)).toEqual([AS_CAKE, AS_SITTER].sort());
-  });
-
-  test("in Roles needed, a common role's name with the box off ticks that one", async () => {
-    const device = await openNeeds([INTERPRETER]);
     await nameKept(NEEDS_PILL, "Interpreter", false);
     await expect.poll(() => NEED_BOX(AS_INTERPRETER)()?.checked).toBe(true);
-    expect(await roleRows(device)).toEqual([[INTERPRETER.id, "Interpreter", null]]);
+    expect(await roleRows(device)).toEqual([
+      [HERE_ONLY, CAKE, VISIT.id],
+      [INTERPRETER.id, "Interpreter", null],
+      [SITTER.id, "Night sitter", null],
+    ]);
+    expect(await needs(device)).toEqual([AS_CAKE, AS_SITTER, AS_INTERPRETER].sort());
   });
 });

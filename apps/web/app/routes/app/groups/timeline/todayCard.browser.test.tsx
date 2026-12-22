@@ -124,7 +124,7 @@ afterEach(() => {
 const clock = (time: string) => clockText(time, { ...ENGLISH, locale: localeFor("en") });
 
 describe("the Today card's rows", () => {
-  test("only rows with something to say; none at all hides the card; a row arrives with its data", async () => {
+  test("only rows with something to say; none at all hides the card; a row arrives with its data; each row's status, words and link: an icon and words for screen readers (a calm row has neither); See all to its full view on every row but vitals", async () => {
     const device = await open([DAY_NOTE, todo({ title: "Fax the form", dueOn: "2027-06-12" })]);
     await expect.element(page.getByText("A day")).toBeInTheDocument();
     // Once the medications and todos have answered (skeletons until then), nothing is left.
@@ -142,10 +142,9 @@ describe("the Today card's rows", () => {
     expect((CARD()?.compareDocumentPosition(list) ?? 0) & 4).toBeTruthy();
     await openCard();
     expect(row("vitals")?.checkVisibility()).toBe(true);
-  });
 
-  test("each row's status, words and link: an icon and words for screen readers (a calm row has neither); See all to its full view on every row but vitals", async () => {
-    await open([...EVERYTHING, fx.event({ title: "Dentist", occurredAt: clockMoment(26 * 60) })]);
+    await device.sync([CARDIOLOGY, fx.event({ title: "Dentist", occurredAt: clockMoment(26 * 60) })]);
+    await device.settle();
     await expect.poll(shownRows).toEqual(["vitals", "appointment", "medications", "todos"]);
     const look = (name: string) => {
       const r = row(name)!;
@@ -414,7 +413,7 @@ describe("the medications row", () => {
 });
 
 describe("the todos row", () => {
-  test("overdue: red, my late todo first, +N more counting today's; done on another device, it goes", async () => {
+  test("overdue: red, my late todo first, +N more counting today's; done on another device, it goes; a step due today is named itself (no tree on one line); its link is the Todos page's", async () => {
     const SAM = fx.person({ name: "Sam Okafor", role: "caretaker" });
     type TodoValues = Parameters<typeof todo>[0] & { id: string };
     const id = () => crypto.randomUUID();
@@ -446,13 +445,12 @@ describe("the todos row", () => {
     await device.sync(done(sams));
     await device.settle();
     await expect.poll(() => row("todos")).toBeNull();
-  });
 
-  test("a step due today is named itself (no tree on one line); its link is the Todos page's", async () => {
     // B-941: the parent is due later, its step today.
     const trip = todo({ title: "Plan the clinic trip", dueOn: "2027-06-12" });
     const step = todo({ title: "Book the ride", dueOn: TODAY, parentId: trip.id });
-    await open([DAY_NOTE, trip, step]);
+    await device.sync([trip, step]);
+    await device.settle();
     const named = () => row("todos")?.querySelector<HTMLElement>("[data-todo]") ?? null;
     await expect.poll(() => named()?.textContent).toBe("Today: Book the ride");
     expect(named()?.dataset.todo).toBe(step.id);
@@ -498,9 +496,9 @@ describe("collapsing the card", () => {
   const part = (name: string) =>
     summary()?.querySelector<HTMLElement>(`[data-summary-part="${name}"]`) ?? null;
 
-  test("collapsed on load, an overdue dose too; red overdue and orange due-soon counts lead the line; closed, no row takes focus", async () => {
+  test("collapsed on load, an overdue dose too; red overdue and orange due-soon counts lead the line; closed, no row takes focus; on a narrow phone the counts stay whole and the rest is cut off; the line counts only today's events, not the ones on later days", async () => {
     // 1 dose overdue; due soon: 2 doses due now, 1 in 30 min, Cardiology in an hour. The walker (no time) is due at 19:00.
-    await open(EVERYTHING);
+    const device = await open(EVERYTHING);
     await expect.poll(shownRows).toHaveLength(4);
     await expect
       .poll(() => summary()?.textContent)
@@ -532,21 +530,8 @@ describe("collapsing the card", () => {
     await expect.poll(expanded).toBe("false");
     expect(region().inert).toBe(true);
     await expect.poll(() => row("vitals")?.checkVisibility({ visibilityProperty: true })).toBe(false);
-  });
 
-  test("the line counts only today's events, not the ones on later days", async () => {
-    // Cardiology (in an hour) is due soon; one more later today; two on later days.
-    await open([
-      ...EVERYTHING,
-      fx.event({ title: "Physio", occurredAt: clockMoment(3 * 60) }),
-      fx.event({ title: "Dentist", occurredAt: clockMoment(26 * 60) }),
-      fx.event({ title: "Podiatry", occurredAt: clockMoment(8 * 24 * 60) }),
-    ]);
-    await expect.poll(() => summary()?.textContent).toContain("BP 130/85 mmHg · 1 event · 1 todo today");
-  });
-
-  test("on a narrow phone the counts stay whole; the rest is cut off", async () => {
-    await renderWithDevice({ route: ROUTES, url: TIMELINE_URL, fixtures: EVERYTHING, width: 320 });
+    await page.viewport(320, 900);
     await expect.poll(() => part("soon")?.textContent).toBe(" · 4 due soon");
     const box = toggle().getBoundingClientRect();
     for (const name of ["overdue", "soon"]) {
@@ -556,5 +541,14 @@ describe("collapsing the card", () => {
     }
     const rest = part("rest")!;
     expect(rest.scrollWidth).toBeGreaterThan(rest.clientWidth);
+
+    // Cardiology (in an hour) is due soon; one more later today; two on later days.
+    await device.sync([
+      fx.event({ title: "Physio", occurredAt: clockMoment(3 * 60) }),
+      fx.event({ title: "Dentist", occurredAt: clockMoment(26 * 60) }),
+      fx.event({ title: "Podiatry", occurredAt: clockMoment(8 * 24 * 60) }),
+    ]);
+    await device.settle();
+    await expect.poll(() => summary()?.textContent).toContain("BP 130/85 mmHg · 1 event · 1 todo today");
   });
 });

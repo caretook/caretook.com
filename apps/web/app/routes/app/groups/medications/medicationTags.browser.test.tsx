@@ -152,14 +152,6 @@ describe("tags on a medication", () => {
     expect(await linksOf(device, made?.id ?? "")).toEqual(["Knee", "Trial"]);
   });
 
-  test("a writer's list row chips are plain, with no ⋯", async () => {
-    await open(LIST);
-    await expect.poll(() => rowChips(LISINOPRIL.id)).toBe("Care home move,Heart,+1");
-    expect(document.querySelector(`${row(LISINOPRIL.id)} button[aria-label^="Remove tag"]`)).toBeNull();
-    expect(document.querySelector(`${row(METFORMIN.id)} [data-quick-tag-add]`)).toBeNull();
-    expect(document.querySelector(`${row(LISINOPRIL.id)} button[aria-haspopup]`)).toBeNull();
-  });
-
   test("a viewer sees two chips then +N on the rows, every chip on the page, and nothing to press", async () => {
     const rows = await open(LIST, "viewer");
     await expect.poll(() => rowChips(LISINOPRIL.id)).toBe("Care home move,Heart,+1");
@@ -226,8 +218,12 @@ describe("the list's Tag filter", () => {
     await expect.poll(() => params(device)).toEqual({ q: "l", tag: HEART.id });
   });
 
-  test("each Tag choice leads with its tag's swatch, an uncolored tag's an empty ring", async () => {
+  test("a writer's list row chips are plain, with no ⋯; each Tag choice leads with its tag's swatch, an uncolored tag's an empty ring", async () => {
     await open(LIST);
+    await expect.poll(() => rowChips(LISINOPRIL.id)).toBe("Care home move,Heart,+1");
+    expect(document.querySelector(`${row(LISINOPRIL.id)} button[aria-label^="Remove tag"]`)).toBeNull();
+    expect(document.querySelector(`${row(METFORMIN.id)} [data-quick-tag-add]`)).toBeNull();
+    expect(document.querySelector(`${row(LISINOPRIL.id)} button[aria-haspopup]`)).toBeNull();
     await openSheet();
     const swatch = (name: string) =>
       SHEET()

@@ -13,12 +13,15 @@ import {
   stopReason as STOP_REASON_LABELS,
 } from "@caretook/data/labels/medications";
 import { changeText } from "@caretook/data/schema";
+import { appUrls } from "~/lib/app-shell/appUrls";
 import { getSync } from "~/lib/sync";
 import * as medicationPage from "./route";
 import * as provider from "../provider/route";
 import {
   daysAgo,
   dialogButton,
+  DOSES_SQL,
+  type DoseRow,
   ELM,
   GROUP,
   LARK,
@@ -151,23 +154,18 @@ describe("the page", () => {
     );
   });
 
-  test("the Reason and the refill quantity keep a number with its unit (B-2928)", async () => {
+  test("the Reason and the refill quantity keep a number with its unit (B-2928); refills show on the page, the refill wrote no change entry, and only the pharmacy is listed", async () => {
     const reason = "Keep glucose under 180 mg/dL";
     await open(medicationUrl(LATANOPROST.id), {
       fixtures: [world(), { ...LATANOPROST, row: { ...LATANOPROST.row, reason } }],
     });
-    await waitUntil(onPage, "the page");
-    const shown = (id: string) => document.querySelector(`main [data-detail="${id}"] dd`)?.textContent;
-    expect(shown("reason")).toBe("Keep glucose under 180\u00a0mg/dL");
-    expect(shown("quantity")).toBe("1 bottle (2.5\u00a0mL)");
-  });
-
-  test("refills show on the page, the refill wrote no change entry, and only the pharmacy is listed", async () => {
-    await open(medicationUrl(LATANOPROST.id));
     await waitUntil(
       () => onPage() && !!document.querySelector<HTMLElement>("main li[data-medication-provider]"),
       "the page",
     );
+    const shown = (id: string) => document.querySelector(`main [data-detail="${id}"] dd`)?.textContent;
+    expect(shown("reason")).toBe("Keep glucose under 180\u00a0mg/dL");
+    expect(shown("quantity")).toBe("1 bottle (2.5\u00a0mL)");
     const state = medPage();
     expect(state.rows.quantity).toBe("1 bottle (2.5 mL)");
     expect(state.rows["refills-left"]).toBe("3");
@@ -180,36 +178,78 @@ describe("the page", () => {
   });
 });
 
-describe("the notes", () => {
-  test("the seeded notes show in the editor, writable for a caretaker; the ⋯ lists Edit, Manage tags and the status actions, each with an icon, and Edit opens the sheet", async () => {
-    const device = await open(medicationUrl(METFORMIN.id), { role: "caretaker" });
-    await waitUntil(() => !!NOTES()?.textContent?.includes("applesauce"), "the notes");
-    const state = medPage();
-    expect(state.editable).toBe("true");
-    expect(state.actions).toBe(true);
-    // Edit is in the ⋯ menu, not a button beside it, and has an icon.
-    expect(document.querySelector<HTMLElement>("main [data-edit-medication]")).toBeNull();
-    await userEvent.click(
-      await found(() => document.querySelector<HTMLElement>('main button[aria-label^="Actions for"]')),
+describe("Log", () => {
+  const LOG = () =>
+    document.querySelector<HTMLElement>(
+      'main header [data-region="actions"] :is([data-log-dose], [data-log-as-needed])',
     );
-    await found(() => menuItem("Edit"));
-    const items = [...document.querySelectorAll<HTMLElement>("[role=menuitem]")];
-    expect(items.map((m) => m.textContent?.trim())).toEqual([
-      "Edit",
-      "Manage tags",
-      "Mark completed",
-      "Discontinue…",
-      "Delete",
-    ]);
-    expect(items.every((m) => m.querySelector("svg"))).toBe(true);
-    await userEvent.click(await found(() => menuItem("Edit")));
-    await expect.poll(device.location).toBe(`${LIST}/${METFORMIN.id}/edit`);
+  const ONCE = fx.medication({ name: "Ondansetron", schedule: { type: "asNeeded", maxPerDay: 1 } });
+
+  test("an as-needed one logs a dose now, from its page, and asks first once past its maximum", async () => {
+    const device = await open(medicationUrl(ONCE.id), { fixtures: [world(), ONCE] });
+    const doses = async () =>
+      (await device.query<DoseRow>(DOSES_SQL)).filter((d) => d.medicationId === ONCE.id).length;
+    await userEvent.click(await found(LOG));
+    await expect.poll(doses).toBe(1);
+    await waitUntil(() => medPage().history.some((h) => h.kind === "dose"), "the dose in the history");
+    // The press's hold, then the count the warning reads.
+    await expect
+      .poll(async () => {
+        if (!OPEN_DIALOG()) await userEvent.click(await found(LOG));
+        return !!OPEN_DIALOG();
+      })
+      .toBe(true);
+    expect(await doses()).toBe(1);
+    await userEvent.click(await found(() => dialogButton("Log anyway")));
+    await expect.poll(doses).toBe(2);
+    expect(device.location()).toBe(medicationUrl(ONCE.id));
   });
 
-  test("a viewer reads the notes read-only, with no Edit or status actions", async () => {
+  test("a one-tap log offers Undo as a toast, as Schedule does, which takes back that dose", async () => {
+    const device = await open(medicationUrl(ONCE.id), { fixtures: [world(), ONCE] });
+    const doses = async () =>
+      (await device.query<DoseRow>(DOSES_SQL)).filter((d) => d.medicationId === ONCE.id).length;
+    await userEvent.click(await found(LOG));
+    const toast = page.getByRole("alertdialog", { name: "Ondansetron logged" });
+    await expect.element(toast).toBeVisible();
+    await expect.poll(doses).toBe(1);
+    await userEvent.click(toast.getByRole("button", { name: "Undo" }));
+    await expect.poll(doses).toBe(0);
+    await expect.element(toast).not.toBeInTheDocument();
+    await waitUntil(
+      () => !medPage().history.some((h) => h.kind === "dose"),
+      "the dose gone from the history",
+    );
+  });
+
+  test("a scheduled one opens the Dose sheet on it, and closing it comes back to the page", async () => {
+    const device = await open(medicationUrl(LISINOPRIL.id));
+    await userEvent.click(await found(LOG));
+    await expect.element(page.getByRole("dialog", { name: "Log a dose" })).toBeVisible();
+    expect(device.location()).toBe(appUrls.medicationListDose(GROUP, LISINOPRIL.id));
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(() => device.location()).toBe(medicationUrl(LISINOPRIL.id));
+    await waitUntil(onPage, "the page again");
+  });
+
+  test.each([
+    ["a viewer", LISINOPRIL, "viewer"],
+    ["a stopped medication", OXYBUTYNIN, "caretaker"],
+  ] as const)("%s has none", async (_, medication, role) => {
+    const device = await open(medicationUrl(medication.id), { role });
+    await waitUntil(onPage, "the page");
+    await device.settle();
+    expect(LOG()).toBeNull();
+  });
+});
+
+describe("the notes", () => {
+  test("a viewer reads the notes read-only, with no Edit, status or Delete actions", async () => {
     await open(medicationUrl(METFORMIN.id), { role: "viewer" });
     await waitUntil(() => !!NOTES()?.textContent?.includes("applesauce"), "the notes");
     expect(medPage()).toMatchObject({ editable: "false", readonly: "true", actions: false });
+    expect(document.querySelector('main button[aria-label="Actions for Metformin 500 mg"]')).toBeNull();
+    expect(menuItem("Delete")).toBeUndefined();
   });
 });
 
@@ -437,12 +477,16 @@ describe("deleting it here", () => {
       f.row.details.includes(`"medicationId":"${METFORMIN.id}"`),
   )?.id;
 
-  test("confirming Delete leaves for the list with Undo; the row is scrubbed; Undo brings it back with its notes and history, the kept history in the PATCH", async () => {
+  test("the seeded notes show in the editor, writable for a caretaker; confirming Delete leaves for the list with Undo; the row is scrubbed; Undo brings it back with its notes and history, the kept history in the PATCH; the ⋯ lists Edit, Manage tags and the status actions, each with an icon, and Edit opens the sheet", async () => {
     const device = await open(medicationUrl(METFORMIN.id), {
       role: "caretaker",
       fixtures: [world(), DOSE_CHANGED],
     });
     await waitUntil(() => onPage() && !!NOTES()?.textContent?.includes("applesauce"), "the page");
+    expect(medPage().editable).toBe("true");
+    expect(medPage().actions).toBe(true);
+    // Edit is in the ⋯ menu, not a button beside it.
+    expect(document.querySelector<HTMLElement>("main [data-edit-medication]")).toBeNull();
     const schedule = (
       await device.query<{ schedule: string }>("SELECT schedule FROM medication WHERE id = ?", [METFORMIN.id])
     )[0]?.schedule;
@@ -506,14 +550,22 @@ describe("deleting it here", () => {
       }),
       said(METFORMIN.id, { change: "started", after: { name: "Metformin" } }),
     ]);
-  });
 
-  test("a viewer sees no Delete", async () => {
-    await open(medicationUrl(METFORMIN.id), { role: "viewer" });
-    await waitUntil(onPage, "the page");
-    expect(medPage().actions).toBe(false);
-    expect(document.querySelector(`main button[aria-label="Actions for ${TITLE}"]`)).toBeNull();
-    expect(menuItem("Delete")).toBeUndefined();
+    await userEvent.click(
+      await found(() => document.querySelector<HTMLElement>('main button[aria-label^="Actions for"]')),
+    );
+    await found(() => menuItem("Edit"));
+    const items = [...document.querySelectorAll<HTMLElement>("[role=menuitem]")];
+    expect(items.map((m) => m.textContent?.trim())).toEqual([
+      "Edit",
+      "Manage tags",
+      "Mark completed",
+      "Discontinue…",
+      "Delete",
+    ]);
+    expect(items.every((m) => m.querySelector("svg"))).toBe(true);
+    await userEvent.click(await found(() => menuItem("Edit")));
+    await expect.poll(device.location).toBe(`${LIST}/${METFORMIN.id}/edit`);
   });
 });
 

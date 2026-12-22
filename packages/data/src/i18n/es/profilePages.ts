@@ -197,6 +197,7 @@ export default {
           groupFull: "No se subió: el almacenamiento de este grupo de cuidado está lleno.",
           personFull: "No se subió: ya usaste todo tu almacenamiento.",
           notFound: "No se subió: el registro en que estaba ya no existe.",
+          recordNotFound: "No se subió: aquello en lo que estaba ya no existe.",
           notAllowed: "No se subió: ya no puedes agregar archivos aquí.",
           other: "No se subió: fue rechazado.",
         },

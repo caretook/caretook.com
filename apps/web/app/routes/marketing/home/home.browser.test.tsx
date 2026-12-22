@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { BRAND } from "~/components/brand";
-import { textContrast } from "../../../../test/contrast";
+import { textContrast } from "@caretook/ui/test";
 import { found } from "../../../../test/found";
 import { STORY_OPENING } from "../about/story";
 import { openMarketing, scrollsSideways } from "../marketingWorld";

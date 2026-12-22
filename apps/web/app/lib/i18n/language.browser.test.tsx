@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { Field } from "~/components/ui/plain";
+import { AppKit } from "~/components/ui/AppKit";
 import { cacheSettings, forgetSettings } from "~/lib/app-shell/me";
 import { AuthCard } from "~/routes/account/AuthCard";
 import * as signIn from "~/routes/sign-in";
@@ -56,9 +57,10 @@ describe("sign-in in Spanish", () => {
     await startLanguage();
     await open("/sign-in");
     await expect.element(heading()).toHaveTextContent(SPANISH);
-    await expect.element(page.getByLabelText(labelled("Correo electrónico"))).toBeVisible();
+    await userEvent.fill(page.getByLabelText(labelled("Correo electrónico")), "someone@example.com");
+    await userEvent.click(page.getByRole("button", { name: "Continuar" }));
     await expect.element(page.getByLabelText(labelled("Contraseña"))).toBeVisible();
-    await expect.element(page.getByRole("button", { name: "Iniciar sesión" })).toBeVisible();
+    await expect.element(page.getByRole("button", { name: "Iniciar sesión", exact: true })).toBeVisible();
     await expect.element(page.getByRole("link", { name: "¿Olvidaste tu contraseña?" })).toBeVisible();
   });
 
@@ -94,7 +96,12 @@ describe("sign-in in Spanish", () => {
       </AuthCard>
     );
     const Stub = createRoutesStub([{ path: "/sign-in", Component: Form }]);
-    await render(<Stub initialEntries={["/sign-in"]} />);
+    // The root's kit settings (`AppKit`), as on the real page.
+    await render(
+      <AppKit>
+        <Stub initialEntries={["/sign-in"]} />
+      </AppKit>,
+    );
     await expect
       .element(page.getByRole("textbox", { name: "Zone" }))
       .toHaveAccessibleDescription("Zona horaria desconocida");
@@ -111,8 +118,9 @@ describe("sign-in in Spanish", () => {
   test("a switch changes the page in place, an error on it included", async () => {
     await open("/sign-in");
     await userEvent.fill(page.getByLabelText(labelled("Email")), "someone@example.com");
+    await userEvent.click(page.getByRole("button", { name: "Continue" }));
     await userEvent.fill(page.getByLabelText(labelled("Password")), "not the password");
-    await userEvent.click(page.getByRole("button", { name: "Sign in" }));
+    await userEvent.click(page.getByRole("button", { name: "Sign in", exact: true }));
     await expect
       .element(page.getByRole("alert"))
       .toHaveTextContent("That email and password don't match an account.");
@@ -121,9 +129,9 @@ describe("sign-in in Spanish", () => {
     await expect
       .element(page.getByRole("alert"))
       .toHaveTextContent("Ese correo y esa contraseña no coinciden con ninguna cuenta.");
-    await expect
-      .element(page.getByLabelText(labelled("Correo electrónico")))
-      .toHaveValue("someone@example.com");
+    // Still the password step, for the address typed.
+    await expect.element(page.getByText(/^Inicias sesión como someone@example.com/)).toBeVisible();
+    await expect.element(page.getByLabelText(labelled("Contraseña"))).toHaveValue("not the password");
   });
 });
 

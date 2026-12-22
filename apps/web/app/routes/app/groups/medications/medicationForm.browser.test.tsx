@@ -717,7 +717,7 @@ describe("the status actions", () => {
     expect(listNames("Completed and discontinued medications")).toContain(TITLE);
   });
 
-  test("Restart brings it back with a Resumed entry; Mark completed requires nothing and is dated today; Restart in the edit sheet works too, and closes back to the page", async () => {
+  test("Restart brings it back with a Resumed entry; Mark completed requires nothing and is dated today; Restart in the edit sheet works too, and closes back to the page; a cleared stop date is stored as none, and the page says the date is unknown", async () => {
     const stopped = {
       ...LOSARTAN,
       row: { ...LOSARTAN.row, status: "discontinued", stop_reason: "ineffective", stopped_on: "2026-01-02" },
@@ -771,10 +771,7 @@ describe("the status actions", () => {
     await expect.poll(() => !SHEET() && device.location()).toBe(medicationUrl(LOSARTAN.id));
     await device.settle();
     expect(await medication(device, LOSARTAN.id)).toMatchObject({ status: "current" });
-  });
 
-  test("a cleared stop date is stored as none, and the page says the date is unknown", async () => {
-    const device = await open(medicationUrl(LOSARTAN.id));
     await pageAction(TITLE, "Mark completed");
     await clearDay("stoppedOn", OPEN_DIALOG);
     await expect.poll(() => postedDay("stoppedOn", OPEN_DIALOG)).toBe("");
@@ -1277,7 +1274,7 @@ describe("an unknown schedule", () => {
   const schedule = async (device: Awaited<ReturnType<typeof open>>, id: string) =>
     JSON.parse(String((await medication(device, id)).schedule)) as Record<string, unknown>;
 
-  test("choosing Unknown shows no schedule fields and saves it; editing opens on Unknown and saving another field keeps it", async () => {
+  test("choosing Unknown shows no schedule fields and saves it; editing opens on Unknown and saving another field keeps it; on the list its line says the schedule is unknown, and Log records a dose now with no scheduled time", async () => {
     const device = await open(`${LIST}/new`);
     await waitUntil(() => !!FORM(), "the add sheet");
     await userEvent.fill(await found(() => field("name")), "Melatonin");
@@ -1300,17 +1297,19 @@ describe("an unknown schedule", () => {
     await expect.poll(() => !!SHEET()).toBe(false);
     await device.settle();
     expect(await schedule(device, id)).toEqual({ type: "unknown" });
-  });
 
-  test("on the list its line says the schedule is unknown, and Log records a dose now with no scheduled time", async () => {
-    const MELATONIN = fx.medication({ name: "Melatonin", dose: "1 tablet", schedule: { type: "unknown" } });
-    const device = await open(LIST, { fixtures: [world(), MELATONIN] });
-    const row = () => document.querySelector<HTMLElement>(`main li[data-medication-id="${MELATONIN.id}"]`);
+    // On the list its line says the schedule is unknown, and Log records a dose now with no scheduled time.
+    await userEvent.click(getByCss("main a[href$='/medications/list']"));
+    await expect.poll(device.location).toBe(LIST);
+    const row = () =>
+      [...document.querySelectorAll<HTMLElement>("main li[data-medication-id]")].find((li) =>
+        li.textContent?.includes("Melatonin"),
+      );
     const line = await found(() => row()?.querySelector("[data-medication-summary]"));
     expect(line.textContent).toContain("Schedule unknown");
     await userEvent.click(await found(() => row()?.querySelector<HTMLElement>("[data-log-as-needed]")));
     const doses = () =>
-      device.query<DoseRow>(DOSES_SQL).then((rows) => rows.filter((d) => d.medicationId === MELATONIN.id));
+      device.query<DoseRow>(DOSES_SQL).then((rows) => rows.filter((d) => d.medicationId === id));
     await expect.poll(async () => (await doses()).length).toBe(1);
     const [dose] = await doses();
     expect(dose).toMatchObject({ status: "given", scheduledFor: null });

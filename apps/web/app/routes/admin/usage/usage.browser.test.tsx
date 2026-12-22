@@ -168,6 +168,9 @@ const openUsage = async (
 const row = (table: string, key: string) =>
   page.getByRole("table", { name: table }).element().querySelector(`[data-row="${key}"]`)?.textContent;
 
+const stacked = (list: string, key: string) =>
+  page.getByRole("list", { name: list }).element().querySelector(`[data-row="${key}"]`)?.textContent;
+
 describe("/admin/usage", () => {
   it("shows the summary's counts and asks again for the chosen period", async () => {
     const { device, asked, askedWebsite } = await openUsage(SUMMARY, WEBSITE);
@@ -227,16 +230,40 @@ describe("/admin/usage", () => {
     expect(document.querySelector('[data-database="accountsMade"] dd')?.textContent).toBe("5");
     expect(document.querySelector('[data-database="accountsSignedIn"] dd')?.textContent).toBe("3");
     expect(document.querySelector('[data-database="groupsMade"] dd')?.textContent).toBe("2");
-    // Group, total, then notes, symptoms, events, vitals, doses, food, labs, todos, medications, providers, files.
-    expect(row("Items added by group", GROUP_ID)).toBe("Rivera Family940003002000");
+    // On a phone the two wide tables are lists: each row's name whole, then
+    // each column named. Group, total, then notes, symptoms, events, vitals,
+    // doses, food, labs, todos, medications, providers, files.
+    expect(stacked("Items added by group", GROUP_ID)).toBe(
+      "Rivera FamilyTotal9Notes4Symptoms0Events0Vitals0Doses3Food and drink0Lab results0Todos2Medications0Providers0Files0",
+    );
+    expect(stacked("Accounts", DANA_ID)).toBe(
+      "Dana Riveradana@example.comMadeJun 1, 2027Last sign-inJun 7, 2027, 3:30 PM UTC",
+    );
+    expect(stacked("Accounts", SAM_ID)).toBe("sam@example.comMadeJun 2, 2027Last sign-inNever");
+    expect(page.getByRole("table", { name: "Items added by group" }).query()).toBeNull();
+    // B-3126: nothing in either card scrolls sideways (the 12-column table did).
+    for (const id of ["usage-database-groups", "usage-accounts"]) {
+      const card = document.getElementById(id)?.closest("section");
+      const wide = [...(card?.querySelectorAll<HTMLElement>("*") ?? [])].filter(
+        (el) => el.checkVisibility() && el.scrollWidth > el.clientWidth + 1,
+      );
+      expect(wide).toEqual([]);
+    }
     await expect
       .element(page.getByRole("link", { name: "Rivera Family" }))
       .toHaveAttribute("href", `/admin/groups/${GROUP_ID}`);
-    expect(row("Accounts", DANA_ID)).toBe("Dana Riveradana@example.comJun 1, 2027Jun 7, 2027, 3:30 PM UTC");
-    expect(row("Accounts", SAM_ID)).toBe("sam@example.comJun 2, 2027Never");
     await expect
       .element(page.getByRole("link", { name: "sam@example.com" }))
       .toHaveAttribute("href", `/admin/users/${SAM_ID}`);
+
+    // A wide screen keeps the tables.
+    await page.viewport(1280, 900);
+    await expect.element(page.getByRole("table", { name: "Items added by group" })).toBeVisible();
+    expect(row("Items added by group", GROUP_ID)).toBe("Rivera Family940003002000");
+    expect(row("Accounts", DANA_ID)).toBe("Dana Riveradana@example.comJun 1, 2027Jun 7, 2027, 3:30 PM UTC");
+    expect(row("Accounts", SAM_ID)).toBe("sam@example.comJun 2, 2027Never");
+    expect(page.getByRole("list", { name: "Accounts" }).query()).toBeNull();
+    await page.viewport(420, 900);
     expect(askedDatabase).toEqual([30]);
   });
 

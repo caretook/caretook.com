@@ -8,4 +8,6 @@ export const todoRoutes: RouteConfigEntry[] = [
     route(":todoId/edit", "routes/app/groups/todos/edit/route.tsx"),
   ]),
   route("todos/:todoId", "routes/app/groups/todo/route.tsx"),
+  // One file of its notes.
+  route("todos/:todoId/files/:documentId", "routes/app/groups/todo/files/view/route.tsx"),
 ];

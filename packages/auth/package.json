@@ -5,13 +5,15 @@
   "sideEffects": false,
   "exports": {
     ".": "./src/index.ts",
-    "./client": "./src/client.ts"
+    "./client": "./src/client.ts",
+    "./pkce": "./src/pkce.ts"
   },
   "scripts": {
     "typecheck": "tsc"
   },
   "dependencies": {
     "@better-auth/oauth-provider": "1.7.25",
+    "@better-auth/passkey": "1.7.25",
     "@caretook/data": "workspace:*",
     "@caretook/notifications": "workspace:*",
     "better-auth": "1.7.25",

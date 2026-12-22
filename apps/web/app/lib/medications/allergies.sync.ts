@@ -93,7 +93,7 @@ export function useAllergy(groupId: string, allergyId: string, initial: AllergyR
   return useMemo(() => (row ? toAllergy(row) : null), [row]);
 }
 
-/** A loader's first read, so the region renders complete before the live queries take over. */
+/** A loader's first read, so what shows them renders complete before the live queries take over. */
 export async function loadAllergies(db: SyncDb, groupId: string): Promise<AllergyRows> {
   const [allergyRows, statusRows] = await Promise.all([
     readRows<AllergyRow>(db, allergiesQuery(groupId)),

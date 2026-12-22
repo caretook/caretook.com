@@ -225,7 +225,7 @@ describe("on the probe at 420, light", () => {
 
 describe("at 420, light", () => {
   const layout = LAYOUT;
-  test("the timeline's menus: each row's ⋯, and the + menu (which stays on the timeline)", async () => {
+  test("the timeline's menus: each row's ⋯, and the + menu (which stays on the timeline); the add and edit sheets (the + menu's closes on Escape with focus back on the + button); the field's error; the calendar inside a sheet (Escape closes only it); Add another reading's menu; the + menu's Vitals: a group that expands in place to the vital types, the menu staying open; Blood pressure opens the vital sheet for it", async () => {
     const device = await open(TIMELINE, layout);
     await expect.poll(rows).toBe(4);
     await menu(rowActions("note"), {
@@ -238,54 +238,7 @@ describe("at 420, light", () => {
     });
     await menu(addButton, { name: "Add to Today", count: 7 });
     expect(device.location()).toBe(TIMELINE);
-  });
 
-  test("the + menu's Vitals: a group that expands in place to the vital types, the menu staying open; Blood pressure opens the vital sheet for it", async () => {
-    const device = await open(TIMELINE, layout);
-    await expect.poll(rows).toBe(4);
-    await userEvent.click(addButton());
-    const vitals = page.getByRole("menuitem", { name: "Vitals" });
-    await expect.element(vitals).toHaveAttribute("aria-expanded", "false");
-    await userEvent.click(vitals);
-    await expect.element(vitals).toHaveAttribute("aria-expanded", "true");
-    expect(document.querySelector(MENU)).not.toBeNull();
-    const types = [...document.querySelectorAll(`${ITEMS}[data-menu-group-item]`)].map((el) =>
-      el.textContent?.trim(),
-    );
-    expect(types).toEqual(VITAL_TYPES.map((t) => VITALS[t].label));
-    await userEvent.click(page.getByRole("menuitem", { name: "Blood pressure" }));
-    await expect.poll(() => document.querySelector(MENU)).toBeNull();
-    await expect.poll(device.location).toBe(`${TIMELINE}/new/vital?type=bloodPressure`);
-    await expect.poll(() => nameOf(top())).toBe("Add vitals");
-  });
-
-  test("the timeline's chips and toggles: Filter opens a sheet whose kind filter is a list of toggles, none on; a tap filters and presses it; Show N entries returns focus; View options a named menu with the layouts, one checked", async () => {
-    const device = await open(TIMELINE, layout);
-    const filter = page.getByRole("button", { name: "Filter", exact: true });
-    await userEvent.click(filter);
-    await expect.element(page.getByRole("dialog", { name: "Filter entries" })).toBeVisible();
-    const kinds = page.getByRole("list", { name: "Kind" });
-    const symptoms = kinds.getByRole("button", { name: "Symptoms", exact: true });
-    await expect.element(symptoms).toHaveAttribute("aria-pressed", "false");
-    expect(kinds.element().querySelectorAll('button[aria-pressed="true"]')).toHaveLength(0);
-    await userEvent.click(symptoms);
-    await expect.poll(device.location).toBe(`${TIMELINE}?kind=symptom`);
-    await expect.element(symptoms).toHaveAttribute("aria-pressed", "true");
-    await closeFilters();
-    await expect.poll(() => document.activeElement?.getAttribute("aria-label")).toBe("Filter, 1 on");
-    const viewOptions = () => page.getByRole("button", { name: "View options" }).element() as HTMLElement;
-    await menu(viewOptions, { name: "View options" });
-    await userEvent.click(viewOptions());
-    await expect.poll(() => document.querySelector(MENU)).not.toBeNull();
-    const layouts = [...document.querySelectorAll('[role="menuitemradio"]')].slice(0, 2);
-    expect(layouts.map((r) => r.textContent?.trim())).toEqual(["Condensed", "Full"]);
-    expect(layouts.filter((r) => r.getAttribute("aria-checked") === "true")).toHaveLength(1);
-    await userEvent.keyboard("{Escape}");
-  });
-
-  test("the add and edit sheets (the + menu's closes on Escape with focus back on the + button); the field's error; the calendar inside a sheet (Escape closes only it); Add another reading's menu", async () => {
-    await open(TIMELINE, layout);
-    await expect.poll(rows).toBe(4);
     await overlay(() => must('main ol > li a[aria-label^="Edit symptom"]'), { name: "Edit symptom" });
 
     // A symptom with no name: labelled, invalid, described by its error.
@@ -330,6 +283,45 @@ describe("at 420, light", () => {
     await expect.poll(() => document.querySelector("dialog[open]")).not.toBeNull();
     await userEvent.click(page.getByRole("button", { name: "Discard" }));
     await expect.poll(() => document.querySelector('[role="dialog"]')).toBeNull();
+
+    await userEvent.click(addButton());
+    const vitals = page.getByRole("menuitem", { name: "Vitals" });
+    await expect.element(vitals).toHaveAttribute("aria-expanded", "false");
+    await userEvent.click(vitals);
+    await expect.element(vitals).toHaveAttribute("aria-expanded", "true");
+    expect(document.querySelector(MENU)).not.toBeNull();
+    const types = [...document.querySelectorAll(`${ITEMS}[data-menu-group-item]`)].map((el) =>
+      el.textContent?.trim(),
+    );
+    expect(types).toEqual(VITAL_TYPES.map((t) => VITALS[t].label));
+    await userEvent.click(page.getByRole("menuitem", { name: "Blood pressure" }));
+    await expect.poll(() => document.querySelector(MENU)).toBeNull();
+    await expect.poll(device.location).toBe(`${TIMELINE}/new/vital?type=bloodPressure`);
+    await expect.poll(() => nameOf(top())).toBe("Add vitals");
+  });
+
+  test("the timeline's chips and toggles: Filter opens a sheet whose kind filter is a list of toggles, none on; a tap filters and presses it; Show N entries returns focus; View options a named menu with the layouts, one checked", async () => {
+    const device = await open(TIMELINE, layout);
+    const filter = page.getByRole("button", { name: "Filter", exact: true });
+    await userEvent.click(filter);
+    await expect.element(page.getByRole("dialog", { name: "Filter entries" })).toBeVisible();
+    const kinds = page.getByRole("list", { name: "Kind" });
+    const symptoms = kinds.getByRole("button", { name: "Symptoms", exact: true });
+    await expect.element(symptoms).toHaveAttribute("aria-pressed", "false");
+    expect(kinds.element().querySelectorAll('button[aria-pressed="true"]')).toHaveLength(0);
+    await userEvent.click(symptoms);
+    await expect.poll(device.location).toBe(`${TIMELINE}?kind=symptom`);
+    await expect.element(symptoms).toHaveAttribute("aria-pressed", "true");
+    await closeFilters();
+    await expect.poll(() => document.activeElement?.getAttribute("aria-label")).toBe("Filter, 1 on");
+    const viewOptions = () => page.getByRole("button", { name: "View options" }).element() as HTMLElement;
+    await menu(viewOptions, { name: "View options" });
+    await userEvent.click(viewOptions());
+    await expect.poll(() => document.querySelector(MENU)).not.toBeNull();
+    const layouts = [...document.querySelectorAll('[role="menuitemradio"]')].slice(0, 2);
+    expect(layouts.map((r) => r.textContent?.trim())).toEqual(["Condensed", "Full"]);
+    expect(layouts.filter((r) => r.getAttribute("aria-checked") === "true")).toHaveLength(1);
+    await userEvent.keyboard("{Escape}");
   });
 
   test("the entry page: its ⋯ has the row's items; the time chip's popover and its inline calendar (Escape closes only the calendar)", async () => {

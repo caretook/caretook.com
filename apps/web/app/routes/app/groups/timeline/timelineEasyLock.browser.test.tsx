@@ -5,7 +5,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { cdp, page, userEvent } from "vitest/browser";
 import * as home from "~/routes/app/home/route";
 import * as settingsLayout from "~/routes/app/settings/layout/route";
-import * as timelineSettings from "~/routes/app/settings/timeline/route";
+import * as display from "~/routes/app/settings/display/route";
 import { renderWithDevice } from "../../../../../test/device";
 import { at, fx, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
 import { entryDeletedLabel } from "~/components/entry";
@@ -47,7 +47,7 @@ const ROUTES: DeviceRoute[] = [
   {
     path: "/app/settings",
     module: settingsLayout,
-    children: [{ path: "/app/settings/timeline", module: timelineSettings }],
+    children: [{ path: "/app/settings/display", module: display }],
   },
 ];
 const base = `/app/groups/${TEST_GROUP.id}`;

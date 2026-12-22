@@ -70,7 +70,7 @@ export default function Periods({ loaderData, params }: Route.ComponentProps) {
   const name = group.recipient?.displayName || group.displayName;
 
   return (
-    <Page>
+    <Page width="frame">
       <PageHeader
         title={t("title")}
         {...sectionAccent("periods", { easy: group.easyRole })}

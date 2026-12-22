@@ -109,6 +109,7 @@ describe("helpFaults", () => {
       "[x](https://caretook.com/c/) [x](mailto:a@example.com) ![x](./c.png) [![x](/c.png)](/b/)",
       "<a href={there}>x</a> <a href={`/c/${there}/`}>x</a>",
       `<a href={"/c/" + there}>x</a>`,
+      `<a href={"https://help.caretook.com/c/" + there}>x</a> <a href={\`https://help.caretook.com/c/\${there}/\`}>x</a>`,
     ].join("\n\n");
     expect(faultsIn(source)).toEqual([]);
   });

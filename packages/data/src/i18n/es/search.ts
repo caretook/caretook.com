@@ -8,7 +8,7 @@ export default {
     title: "Búsqueda",
     field: {
       label: "Buscar en {{name}}",
-      placeholder: "Busca notas, profesionales de salud, medicamentos, tareas…",
+      placeholder: "Buscar en todo",
     },
     status: {
       unavailable: "La búsqueda no está disponible en este dispositivo por ahora.",

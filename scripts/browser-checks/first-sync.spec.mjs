@@ -23,12 +23,25 @@
 // 8. A stream that went silent while the app was away is replaced on coming back.
 // 9. A page that goes to the background saves nothing more that comes in, sends its last change,
 //    then stops syncing, and catches up once shown.
-//    These three run as an iPhone, which turns PowerSync's shared worker off.
+// 10. A page that keeps the notes' file locked: the next page to open says so, under the lock name
+//    PowerSync really uses, and opens once the file is free.
+//    These four run as an iPhone, which turns PowerSync's shared worker off.
 //
 // Times are from pressing "Sign in", and in 6 from the page starting to load. Each
 // slow run is a new device (a new context: its own PowerSync database and shared worker).
 import { readFileSync } from "node:fs";
-import { BASE, PASSWORD, expect, psql, randomIp, signIn, test, waitFor } from "./fixtures.mjs";
+import {
+  BASE,
+  PASSWORD,
+  continueToPassword,
+  expect,
+  passwordSubmit,
+  psql,
+  randomIp,
+  signIn,
+  test,
+  waitFor,
+} from "./fixtures.mjs";
 
 // PowerSync's URL as the app sees it (apps/web/.env), so the proxy knows which traffic to hold.
 const webEnv = (() => {
@@ -86,7 +99,7 @@ const caretakerGroup = () =>
 
 async function signInTimed(page, { redirectTo, hold, proxy, ready = READY.timeline } = {}) {
   await page.goto(redirectTo ? `/sign-in?redirectTo=${encodeURIComponent(redirectTo)}` : "/sign-in");
-  await page.locator('input[name="email"]').fill("caretaker@example.com");
+  await continueToPassword(page, "caretaker@example.com");
   await page.locator('input[name="password"]').fill(PASSWORD);
   await page.evaluate(`window.__ready = ${JSON.stringify(ready)}`);
   await page.evaluate(RECORDER);
@@ -94,7 +107,7 @@ async function signInTimed(page, { redirectTo, hold, proxy, ready = READY.timeli
     proxy.hold(PS_PORT);
     setTimeout(() => proxy.release(), HOLD_MS);
   }
-  await page.locator('form button[type="submit"]').click();
+  await passwordSubmit(page).click();
   return waitForFirstRow(page);
 }
 
@@ -151,6 +164,16 @@ test("a normal sign-in, a reload, a sheet's URL and a new group", { tag: "@smoke
   await test.step("a sheet's URL loaded as a page opens the sheet with its vital type", async () => {
     await page.goto(`${path}/new/vital?kind=vital&type=heartRate`);
     await expect(dialog.locator('input[name="vital.0.type"]')).toHaveValue("heartRate", { timeout: 20_000 });
+  });
+  await test.step("a mistyped sheet URL loaded as a page is the timeline, filters kept, with no error", async () => {
+    const before = errors.length;
+    await page.goto(`${path}/new/food?kind=vital`);
+    await page.waitForURL((url) => url.pathname === path && url.search === "?kind=vital", {
+      timeout: 20_000,
+    });
+    await expect(page.locator("main ol").first()).toBeVisible({ timeout: 20_000 });
+    await expect(dialog).toHaveCount(0);
+    expect(errors.slice(before)).toEqual([]);
   });
 
   // A new care group: careGroup.create on the server, then the group syncs
@@ -543,4 +566,45 @@ test("a page in the background leaves the notes free, and catches up once shown"
     deleteGroups(tag);
     psql(`DELETE FROM todo WHERE title LIKE '${tag}%'`);
   }
+});
+
+/** The start of the file lock's name, as the app looks for it. */
+const FILE_LOCK = /^const LOCK_PREFIX = "(.+)";$/m.exec(
+  readFileSync(new URL("../../apps/web/app/lib/sync/fileLocked.ts", import.meta.url), "utf8"),
+)?.[1];
+
+test("a page that finds the notes locked by another says so, and opens once they're free", async ({
+  device,
+}) => {
+  const { context, page: first } = await device("phone", IPHONE);
+  await syncsInPage(context);
+  await signIn(first, "member@example.com");
+  await waitFor(first, isSynced, { timeout: 30_000 });
+  // A transaction that stays open until the test ends it, as in a page put to sleep there.
+  await first.evaluate(
+    () =>
+      new Promise((opened) => {
+        window.__transaction = window.caretookSync.powersync.writeTransaction(async () => {
+          const ended = new Promise((resolve) => (window.__endTransaction = resolve));
+          opened();
+          await ended;
+        });
+      }),
+  );
+  const held = await first.evaluate(async () => (await navigator.locks.query()).held.map(({ name }) => name));
+  expect(FILE_LOCK, "the app's name for the lock").toBeTruthy();
+  expect(held, "PowerSync's lock on the file").toContainEqual(
+    expect.stringMatching(new RegExp(`^${FILE_LOCK}`)),
+  );
+
+  const second = await context.newPage();
+  await second.goto("/app");
+  const locked = second.getByText("Caretook is open in another tab or window");
+  await expect(locked).toBeVisible({ timeout: 25_000 });
+  await first.evaluate(async () => {
+    window.__endTransaction();
+    await window.__transaction;
+  });
+  await waitFor(second, canRead, { message: "the second page opens the notes", timeout: 20_000 });
+  await expect(locked).toHaveCount(0);
 });

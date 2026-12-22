@@ -194,14 +194,16 @@ describe("an account's page", () => {
     expect(document.querySelector('[data-help-action="resetTwoFactor"]')).toBeNull();
   });
 
-  test("signing one session out takes a reason, posts that session, and the page loses it; admin: Disable takes a reason and says how many sessions it signed out", async () => {
+  test("signing one session out takes a reason, posts that session, and the page loses it; admin: Disable takes a reason and says how many sessions it signed out; the staff role waits for a different choice, then confirms in the role's words", async () => {
     const { device, posts } = await openUser({
       answer: (form) => ({
         ok: true,
         message:
           form.get("intent") === "disable"
             ? accountActionDoneMessage("disable", { revoked: 2 })
-            : helpDoneMessage("revokeSession"),
+            : form.get("intent") === "setRole"
+              ? accountActionDoneMessage("setRole", { role: formString(form, "role") })
+              : helpDoneMessage("revokeSession"),
       }),
     });
     await confirmWithReason(
@@ -222,6 +224,19 @@ describe("an account's page", () => {
       .element(device.screen.getByRole("status"))
       .toHaveTextContent(accountActionDoneMessage("disable", { revoked: 2 }));
     expect(posts.at(-1)).toEqual({ intent: "disable", reason: "Compromised" });
+
+    const change = device.screen.getByRole("button", { name: "Change role" });
+    await expect.element(change).toBeDisabled();
+    await userEvent.selectOptions(device.screen.getByRole("combobox", { name: /Staff role/ }), "Support");
+    await confirmWithReason(change, "Make Support", "Joined support");
+    await expect
+      .element(
+        device.screen
+          .getByRole("status")
+          .filter({ hasText: accountActionDoneMessage("setRole", { role: "support" }) }),
+      )
+      .toBeVisible();
+    expect(posts.at(-1)).toEqual({ role: "support", intent: "setRole", reason: "Joined support" });
   });
 
   test("a password reset: the dialog closes with a status; a refusal stays in the dialog", async () => {
@@ -279,18 +294,6 @@ describe("an account's page", () => {
     expect(section("account")).toBeNull();
   });
 
-  test("an unconfirmed account also gets Resend confirmation email", async () => {
-    const { device } = await openUser({
-      page: (p) => ({ ...p, account: { ...p.account, emailVerified: false } }),
-    });
-    await expect
-      .element(device.screen.getByRole("button", { name: "Resend confirmation email" }))
-      .toBeVisible();
-    await expect
-      .poll(() => document.querySelector('[data-user-section="account"] [data-badge="unverified"]'))
-      .not.toBeNull();
-  });
-
   test("a disabled account: who, when and why, the Disabled badge, Re-enable, and no emails to send", async () => {
     const { device, posts } = await openUser({
       page: (p) => ({
@@ -324,28 +327,12 @@ describe("an account's page", () => {
     expect(posts).toEqual([{ intent: "enable", reason: "A mistake" }]);
   });
 
-  test("admin: the staff role waits for a different choice, then confirms in the role's words", async () => {
-    const { device, posts } = await openUser({
-      answer: (form) => ({
-        ok: true,
-        message: accountActionDoneMessage("setRole", { role: formString(form, "role") }),
-      }),
-    });
-    const change = device.screen.getByRole("button", { name: "Change role" });
-    await expect.element(change).toBeDisabled();
-    await userEvent.selectOptions(device.screen.getByRole("combobox", { name: /Staff role/ }), "Support");
-    await confirmWithReason(change, "Make Support", "Joined support");
-    await expect
-      .element(device.screen.getByRole("status"))
-      .toHaveTextContent(accountActionDoneMessage("setRole", { role: "support" }));
-    expect(posts).toEqual([{ role: "support", intent: "setRole", reason: "Joined support" }]);
-  });
-
   test("your own page: a note, and no disable or role controls", async () => {
     await openUser({ isSelf: true });
     const admin = await found(() => section("admin"));
     expect(admin.querySelector("[data-self-note]")).not.toBeNull();
     expect(admin.querySelectorAll("button, select")).toHaveLength(0);
+    expect(document.querySelector('[data-help-action="delete"]')).toBeNull();
   });
 
   test("staff without users.limits see the limit but no form", async () => {
@@ -354,6 +341,7 @@ describe("an account's page", () => {
     expect(groups.textContent).toContain("Started 2 of 3 (default)");
     expect(groups.querySelector("[data-group-limit-controls]")).toBeNull();
     expect(groups.querySelectorAll("input, button")).toHaveLength(0);
+    expect(document.querySelector('[data-help-action="delete"]')).toBeNull();
   });
 
   test("changing the limit waits for a new number, takes a reason, posts both, and the section shows it", async () => {
@@ -383,9 +371,13 @@ describe("an account's page", () => {
       .toBe("Started 2 of 5");
   });
 
-  test("support: two-factor on in the sign-in methods, but never Reset two-factor, the help actions, and no Access card", async () => {
+  test("support: two-factor on in the sign-in methods, but never Reset two-factor, the help actions, and no Access card; an unconfirmed account also gets Resend confirmation email", async () => {
     const { device } = await openUser({
-      page: (p) => ({ ...p, signIn: { ...p.signIn, twoFactor: true } }),
+      page: (p) => ({
+        ...p,
+        account: { ...p.account, emailVerified: false },
+        signIn: { ...p.signIn, twoFactor: true },
+      }),
       staff: "support",
       canDisable: false,
       canSetRole: false,
@@ -397,6 +389,12 @@ describe("an account's page", () => {
     expect(document.querySelector('[data-help-action="resetTwoFactor"]')).toBeNull();
     await expect.element(device.screen.getByRole("button", { name: "Sign out everywhere" })).toBeVisible();
     expect(section("admin")).toBeNull();
+    await expect
+      .element(device.screen.getByRole("button", { name: "Resend confirmation email" }))
+      .toBeVisible();
+    await expect
+      .poll(() => document.querySelector('[data-user-section="account"] [data-badge="unverified"]'))
+      .not.toBeNull();
   });
 
   test("admin: Reset two-factor takes a reason, posts it and says what it did; a refusal stays in the dialog", async () => {
@@ -577,8 +575,6 @@ describe("Delete account", () => {
   });
 
   test.for<[string, Options]>([
-    ["support", { staff: "support", canDisable: false, canSetRole: false }],
-    ["your own page", { isSelf: true }],
     ["an admin's account", { page: (p) => ({ ...p, account: { ...p.account, role: "admin" } }) }],
     ["a support account", { page: (p) => ({ ...p, account: { ...p.account, role: "support" } }) }],
   ])("%s: no control", async ([, options]) => {

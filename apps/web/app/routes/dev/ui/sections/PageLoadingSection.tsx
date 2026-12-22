@@ -1,5 +1,5 @@
 import { PageLoading } from "~/components/ui";
-import { Example } from "../Example";
+import { Example } from "@caretook/ui/gallery";
 
 // Each example is a page's `main` in a framed box; Go back does nothing here.
 const noop = () => undefined;

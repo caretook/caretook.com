@@ -3,15 +3,16 @@
 
 import type { FrameSection } from "~/lib/app-shell/groupSections";
 
-import { memo, useState } from "react";
+import { memo, useRef, useState } from "react";
 import { frame } from "@caretook/data/i18n";
-import { Link, useNavigation } from "react-router";
-import { ICON, navLinkClass } from "~/components/ui";
+import { useNavigation } from "react-router";
+import { ICON, navLinkClass, PRESS_OVER, PrefetchLink } from "~/components/ui";
 import { GROUP_SECTIONS, isTabBarHidden, sectionCurrent } from "~/lib/app-shell/groupSections";
 import { useKeyboardOpen } from "~/lib/app-shell/keyboard";
 import { useInSetupFlow } from "~/lib/app-shell/setupFlow";
 import { useText } from "~/lib/i18n/useText";
 import { JotButton } from "./JotButton";
+import { useFittingLabels } from "./useFittingLabels";
 
 /**
  * The pathname the sections should show as current: the one being navigated
@@ -25,9 +26,10 @@ function useTargetPathname(pathname: string): string {
 
 /**
  * The header's `sections` region on wide screens: links to the group's
- * sections. Below `lg` they're icons only (the label stays as screen-reader
- * text and is the hover hint), so from `sm` to `lg` they leave the group menu
- * and the account menu room (B-848).
+ * sections, with their words from `lg`. Below it the words show only while
+ * all four fit beside the group's whole name (`useFittingLabels`), else none
+ * do (the label stays as screen-reader text and is the hover hint), so the
+ * links never run into the group menu or the account menu (B-848).
  */
 export const SectionNav = memo(function SectionNav({
   groupId,
@@ -38,24 +40,27 @@ export const SectionNav = memo(function SectionNav({
 }) {
   const t = useText(frame);
   const target = useTargetPathname(pathname);
+  const nav = useRef<HTMLElement>(null);
+  useFittingLabels(nav, GROUP_SECTIONS.map((section) => t(`sections.${section.id}`)).join());
   return (
-    <nav aria-label={t("sections.label")}>
+    <nav ref={nav} aria-label={t("sections.label")} className="group/sections">
       <ul className="flex items-center gap-1">
         {GROUP_SECTIONS.map((section) => {
           const current = sectionCurrent(section, target, groupId);
           const Icon = section.icon;
           return (
             <li key={section.id}>
-              <Link
+              <PrefetchLink
                 to={section.path(groupId)}
-                prefetch="render"
                 aria-current={current}
                 title={t(`sections.${section.id}`)}
                 className={navLinkClass(!!current)}
               >
                 <Icon className={ICON} aria-hidden="true" />
-                <span className="motion-tab-label max-lg:sr-only">{t(`sections.${section.id}`)}</span>
-              </Link>
+                <span className="motion-tab-label max-lg:group-data-[labels=icons]/sections:sr-only">
+                  {t(`sections.${section.id}`)}
+                </span>
+              </PrefetchLink>
             </li>
           );
         })}
@@ -67,8 +72,8 @@ export const SectionNav = memo(function SectionNav({
 /**
  * The phone tab bar under the outlet (hidden on the entry page): a thin
  * rounded bar (`--tab-bar-bar`, 48px) floating clear of the screen's edges,
- * `--tab-bar-bottom` up (just above the home indicator where there's a bottom
- * safe area, `app.css`), on a translucent surface of its own over a strong
+ * `--tab-bar-bottom` up (the bottom safe area, less 13px on iOS, where that
+ * still clears the home indicator, `app.css`), on a translucent surface of its own over a strong
  * blur (`--tab-bar-glass`, over `--tab-bar-surface`: light `base-100` in
  * light, `base-300` in dark; solid where `backdrop-filter` isn't supported).
  * The group's sections split in two halves (`data-tab-bar-half`): the first
@@ -86,7 +91,8 @@ export const SectionNav = memo(function SectionNav({
  * motion. The clip that keeps a pill in its half is the half's
  * (`overflow-hidden`), not the bar's, so the raised circle isn't cut off. The
  * links round like the pill, so the focus ring, drawn inside the link in the
- * bar's content colour, follows it. Each link is named by its section
+ * bar's content colour, follows it; pressed, a link fills the tint's shape at
+ * once (`PRESS_OVER`, clipped to its content box), before the pill moves. Each link is named by its section
  * (`aria-label`, and the same `title`). It's fixed, so it also renders a
  * spacer of `--tab-bar-height` (the bar, the circle's rise, its gap and its
  * bottom offset) in the page flow: the last thing on any group screen scrolls
@@ -185,19 +191,18 @@ function TabBarHalf({
         const current = sectionCurrent(section, target, groupId);
         const Icon = section.icon;
         return (
-          <Link
+          <PrefetchLink
             key={section.id}
             to={section.path(groupId)}
-            prefetch="render"
             aria-current={current}
             aria-label={t(`sections.${section.id}`)}
             title={t(`sections.${section.id}`)}
-            className={`relative flex min-w-11 flex-1 items-center justify-center rounded-full focus-visible:-outline-offset-2! focus-visible:outline-(--tab-bar-content)! ${
+            className={`relative flex min-w-11 flex-1 items-center justify-center rounded-full bg-clip-content p-1 ${PRESS_OVER} focus-visible:-outline-offset-2! focus-visible:outline-(--tab-bar-content)! ${
               current ? "text-(--nav-current-ink)" : "text-(--tab-bar-content)/75"
             }`}
           >
             <Icon className="size-5" aria-hidden="true" />
-          </Link>
+          </PrefetchLink>
         );
       })}
     </div>

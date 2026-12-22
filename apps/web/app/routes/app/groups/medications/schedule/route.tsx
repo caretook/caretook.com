@@ -11,7 +11,7 @@ import { textOf } from "~/lib/i18n/text";
 import { loadDueDoses, useDueDoses } from "~/lib/medications/dueDoses.sync";
 import { onlyMedicationSheetChanged } from "~/lib/medications/medicationSheets";
 import { logDose } from "~/lib/medications/medications.sync";
-import { todayDoseFromForm } from "../todayDose";
+import { todayDoseFromForm } from "~/lib/medications/todayDose";
 import { TodaySection } from "../TodaySection";
 
 // Shared by web + native. The Medications page's Schedule tab (where the
@@ -56,12 +56,13 @@ export function shouldRevalidate({
 
 export default function MedicationSchedule({ loaderData, params }: Route.ComponentProps) {
   const group = useGroup();
-  const { due, passes } = useDueDoses(params.groupId, loaderData.due);
+  const { due, passes, fresh } = useDueDoses(params.groupId, loaderData.due);
   return (
     <>
       <TodaySection
         due={due}
         passes={passes}
+        fresh={fresh}
         groupId={params.groupId}
         userId={group.userId}
         canWrite={group.canWrite}

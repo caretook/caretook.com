@@ -86,7 +86,7 @@ describe("the easy roles' Planner", () => {
       const device = await open(role, TIMELINE, [VISIT, MINE]);
       await waitUntil(isEasy, "the easy view");
       await userEvent.click(
-        await found(() => document.querySelector<HTMLButtonElement>("[data-easy-next] button")),
+        await found(() => document.querySelector<HTMLButtonElement>("button[data-easy-next]")),
       );
       await waitUntil(() => !!document.querySelector("[data-easy-upcoming-all]"), "See all");
       await userEvent.click(page.getByRole("link", { name: "See all", exact: true }));
@@ -105,6 +105,13 @@ describe("the easy roles' Planner", () => {
       expect(document.querySelectorAll('main button[aria-label^="Actions for"]')).toHaveLength(0);
       expect(document.querySelectorAll('main a[aria-label^="Show only"]')).toHaveLength(0);
       expect(deadLinks()).toEqual([]);
+
+      // The way back, above the title.
+      const back = page.getByRole("link", { name: "Timeline", exact: true });
+      expect(back.element().getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+      await userEvent.click(back);
+      await expect.poll(device.location).toBe(TIMELINE);
+      await waitUntil(isEasy, "the easy view again");
     },
   );
 

@@ -183,29 +183,32 @@ function LocationForm({ location, onClose }: { location: RecipientLocation; onCl
           />
         )}
       </Field>
-      <Field kind="input" label={t("location.state")} error={error("state")}>
-        {(control) => (
-          <input
-            {...control}
-            name="state"
-            value={state}
-            onChange={(e) => setState(e.target.value)}
-            maxLength={HOME_LIMITS.state + 20}
-            autoComplete="off"
-          />
-        )}
-      </Field>
-      <Field kind="input" label={t("location.zip")} error={error("zip")}>
-        {(control) => (
-          <input
-            {...control}
-            name="zip"
-            defaultValue={opened.zip ?? ""}
-            maxLength={HOME_LIMITS.zip + 20}
-            autoComplete="off"
-          />
-        )}
-      </Field>
+      {/* State and ZIP share a row, as a form's short pairs do (Strength and Dose, a condition's year and month). */}
+      <div className="grid grid-cols-2 gap-3" data-state-zip="">
+        <Field kind="input" label={t("location.state")} error={error("state")}>
+          {(control) => (
+            <input
+              {...control}
+              name="state"
+              value={state}
+              onChange={(e) => setState(e.target.value)}
+              maxLength={HOME_LIMITS.state + 20}
+              autoComplete="off"
+            />
+          )}
+        </Field>
+        <Field kind="input" label={t("location.zip")} error={error("zip")}>
+          {(control) => (
+            <input
+              {...control}
+              name="zip"
+              defaultValue={opened.zip ?? ""}
+              maxLength={HOME_LIMITS.zip + 20}
+              autoComplete="off"
+            />
+          )}
+        </Field>
+      </div>
       <Field
         kind="select"
         label={t("location.timeZone")}

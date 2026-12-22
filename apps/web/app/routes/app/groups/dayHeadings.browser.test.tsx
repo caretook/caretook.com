@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { TITLE_DAY } from "~/components/ui";
-import { rgba } from "../../../../test/contrast";
+import { rgba } from "@caretook/ui/test";
 import { renderWithDevice } from "../../../../test/device";
 import { fx, todo } from "../../../../test/fixtures";
 import { fixClock, found } from "../../../../test/found";

@@ -10,20 +10,20 @@ import {
 
 describe("shouldMaterialize", () => {
   it("waits for a real change", () => {
-    expect(shouldMaterialize({ saved: false, text: "", title: "" })).toBe(false);
-    expect(shouldMaterialize({ saved: false, text: " \n ", title: "  " })).toBe(false);
+    expect(shouldMaterialize({ saved: false, hasContent: false, title: "" })).toBe(false);
+    expect(shouldMaterialize({ saved: false, hasContent: false, title: "  " })).toBe(false);
   });
 
-  it("saves on the first text in the document", () => {
-    expect(shouldMaterialize({ saved: false, text: "A", title: "" })).toBe(true);
+  it("saves on the first text or photo in the document", () => {
+    expect(shouldMaterialize({ saved: false, hasContent: true, title: "" })).toBe(true);
   });
 
   it("saves on the first title", () => {
-    expect(shouldMaterialize({ saved: false, text: "", title: "Morning" })).toBe(true);
+    expect(shouldMaterialize({ saved: false, hasContent: false, title: "Morning" })).toBe(true);
   });
 
   it("never saves twice", () => {
-    expect(shouldMaterialize({ saved: true, text: "A", title: "Morning" })).toBe(false);
+    expect(shouldMaterialize({ saved: true, hasContent: true, title: "Morning" })).toBe(false);
   });
 });
 

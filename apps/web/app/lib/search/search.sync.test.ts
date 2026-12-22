@@ -82,10 +82,18 @@ const makeStore = () => {
       .prepare(`INSERT OR REPLACE INTO ps_data__${table} (id, data) VALUES (?, ?)`)
       .run(id, JSON.stringify(data));
   };
+  // How PowerSync's core 0.5 writes a synced row: an UPSERT, whose conflict policy
+  // overrides the triggers' own.
+  const upsert = (table: string, id: string, row: Record<string, unknown>) =>
+    sqlite
+      .prepare(
+        `INSERT INTO ps_data__${table} (id, data) VALUES (?, ?) ON CONFLICT (id) DO UPDATE SET data = excluded.data`,
+      )
+      .run(id, JSON.stringify(row));
   const remove = (table: string, id: string) =>
     sqlite.prepare(`DELETE FROM ps_data__${table} WHERE id = ?`).run(id);
   const db = { powersync: store } as unknown as SyncDb;
-  return { sqlite, store, put, remove, db };
+  return { sqlite, store, put, upsert, remove, db };
 };
 
 const G1 = "g1";
@@ -261,6 +269,20 @@ describe("the device search index", () => {
     s.remove("timeline_entry", "e-walk");
     await indexSearchChanges(s.store);
     expect(await ids(s, "morning")).toEqual([]);
+  });
+
+  it("takes synced rows written by UPSERT that mark one item twice before the indexer runs", async () => {
+    const update = (id: string, text: string) =>
+      s.upsert("note_update", id, {
+        group_id: G1,
+        document_id: "e-walk",
+        data: encodeNoteDoc(noteDocFromText(text)),
+      });
+    update("nu1", "First line");
+    update("nu2", "Second line about the garden");
+    update("nu2", "Second line about the garden, edited");
+    await indexSearchChanges(s.store);
+    expect(await ids(s, "garden")).toEqual(["e-walk"]);
   });
 
   it("groups the page's results by type, title matches first, with totals", async () => {

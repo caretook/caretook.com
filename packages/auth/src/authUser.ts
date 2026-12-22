@@ -48,5 +48,8 @@ export const getAuthUser = async (
     roleNames: facts.roleNames,
     groupRoles: facts.groupRoles,
     twoFactorEnabled: facts.twoFactorEnabled,
+    hasPasskey: facts.hasPasskey,
+    passkeySignIn: facts.passkeySignIn,
+    sessionId: session.session.id,
   };
 };

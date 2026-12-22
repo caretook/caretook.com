@@ -137,12 +137,11 @@ describe("search: the tag filter", () => {
   });
 
   test("a tag with text narrows every section to its matches; the conditions section goes", async () => {
-    const device = await open("?q=knee");
+    await open("?q=knee");
     await expect.poll(results).toContain(`condition:${KNEE_CONDITION.id}`);
     expect(results()).toContain(`entry:${UNTAGGED_NOTE.id}`);
-    await device.screen.unmount();
 
-    await open(`?q=knee&tag=${URGENT.id}`);
+    await chooseTag("Urgent");
     // Within a section, the index's order (rank) holds: compare as sets.
     await expect
       .poll(() => results().sort())
@@ -197,18 +196,20 @@ describe("search: the tag filter", () => {
     expect(currentTag()).toBeNull();
   });
 
-  test("with nothing searched the sheet's button is Done, and a tag lists all it's on", async () => {
-    await open("");
+  test("with nothing searched the sheet's button is Done, and a tag lists all it's on, a tag put on here showing at once; typing a tag's name finds what carries it, as title matches, with the tag's chip; -word still drops one; a tag nothing matching carries says so", async () => {
+    const device = await open("");
     await openSheet();
     await expect.element(sheet().getByRole("button", { name: "Done", exact: true })).toBeVisible();
     await userEvent.click(sheet().getByRole("button", { name: "Knee", exact: true }));
     await expect.element(sheet().getByRole("button", { name: "Show 1 item" })).toBeVisible();
     await closeSheet();
     await expect.poll(results).toEqual([`medication:${METFORMIN.id}`]);
-  });
+    expect(await tagRecord(device.db, KNEE.id, "entry", UNTAGGED_NOTE.id)).toEqual({ ok: true });
+    await device.settle();
+    await expect.poll(results).toEqual([`medication:${METFORMIN.id}`, `entry:${UNTAGGED_NOTE.id}`]);
+    await userEvent.click(await found(tagOn));
+    await expect.poll(currentTag).toBeNull();
 
-  test("typing a tag's name finds what carries it, as title matches, with the tag's chip; -word still drops one; a tag nothing matching carries says so", async () => {
-    const device = await open("");
     const field = await found(() => document.querySelector<HTMLInputElement>("[data-search-field]"));
     await userEvent.type(field, "blood");
     await expect.poll(() => device.location()).toBe(`${BASE}?q=blood`);
@@ -239,14 +240,6 @@ describe("search: the tag filter", () => {
     await chooseTag("Knee");
     await expect.poll(statusLine).toBe(resultCountText([], "walk", "Knee"));
     expect(results()).toEqual([]);
-  });
-
-  test("a tag put on here shows in the list at once", async () => {
-    const device = await open(`?tag=${KNEE.id}`);
-    await expect.poll(results).toEqual([`medication:${METFORMIN.id}`]);
-    expect(await tagRecord(device.db, KNEE.id, "entry", UNTAGGED_NOTE.id)).toEqual({ ok: true });
-    await device.settle();
-    await expect.poll(results).toEqual([`medication:${METFORMIN.id}`, `entry:${UNTAGGED_NOTE.id}`]);
   });
 
   test("a result's tag chip follows a rename or recolor of its tag (B-979)", async () => {

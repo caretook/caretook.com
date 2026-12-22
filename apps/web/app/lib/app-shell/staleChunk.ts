@@ -47,15 +47,18 @@ export type ReloadEnv = {
 };
 
 /**
- * Takes the one reload the guard allows: false on native, without storage, or
- * within `guardMs` of the last one marked under `key` (a failed chunk's, unless given).
+ * Takes the one reload the guard allows: false without storage, within
+ * `guardMs` of the last one marked under `key` (a failed chunk's, unless given),
+ * or on native unless `onNative` (its chunks ship inside the app, but a stuck
+ * first sync clears on a reload there too, B-3186).
  */
 export function claimReload(
   { build, storage, now }: ReloadEnv,
   key = RELOAD_KEY,
   guardMs = GUARD_MS,
+  onNative = false,
 ): boolean {
-  if (build === "native" || !storage) return false;
+  if ((build === "native" && !onNative) || !storage) return false;
   try {
     const last = Number(storage.getItem(key));
     if (Number.isFinite(last) && last > 0 && now - last < guardMs) return false;

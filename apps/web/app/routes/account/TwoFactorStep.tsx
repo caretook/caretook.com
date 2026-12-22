@@ -87,10 +87,10 @@ export function TwoFactorStep({
           {t("signIn.submit")}
         </Button>
       </Form>
-      <div className="flex flex-col items-center gap-1 text-sm">
+      <div className="flex flex-col items-center gap-3 text-sm">
         <Button
-          variant="ghost"
-          size="sm"
+          variant="outlined"
+          block
           disabled={busy}
           onClick={() => setIntent(backup ? "two-factor-totp" : "two-factor-backup")}
         >

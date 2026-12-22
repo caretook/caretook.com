@@ -3,6 +3,7 @@ import type { ActionResult, CreateResult, FieldIssue } from "~/lib/core/api";
 import type { LocalPass } from "~/lib/medications/medicationPasses.sync";
 import type { IntervalAnchors } from "~/lib/medications/medicationFormData";
 import type { LocalMedication, MedicationNameRow } from "~/lib/medications/medications.sync";
+import type { MedicationSheetPart } from "~/lib/medications/medicationSheets";
 import type { LocalCondition } from "~/lib/profiles/conditions.sync";
 import type { LocalProvider } from "~/lib/providers/providers.sync";
 
@@ -97,6 +98,7 @@ export function MedicationForm({
   draft,
   today,
   essentials = false,
+  startAt = null,
   onDone,
   onCancel,
 }: {
@@ -119,6 +121,8 @@ export function MedicationForm({
   intervalAnchors?: IntervalAnchors | null;
   /** Only the first screen, through For: no tabs, so no Details or Refills (the setup pages). */
   essentials?: boolean;
+  /** Where it opens: on the Refills tab, or at the Prescriber picker, focused. Null: at its start. */
+  startAt?: MedicationSheetPart | null;
   /** After a save; adding one passes the new medication's id. The form itself never navigates. */
   onDone: (id?: string) => void;
   /** Without it there's no Cancel (the setup pages' form stays on its page). */
@@ -165,6 +169,17 @@ export function MedicationForm({
     // flushSync renders the switch before the focus (ProviderForm does the same).
     if (target) requestAnimationFrame(() => revealField(form, target));
   }, [fetcher.state, fetcher.data, onDone]);
+
+  // On the next frame, once the sheet has taken focus itself: a field with focus inside it keeps it.
+  useEffect(() => {
+    if (startAt !== "providers") return;
+    const frame = requestAnimationFrame(() => {
+      const picker = formRef.current?.querySelector('[data-provider-picker="prescriber"]');
+      revealField(formRef.current, picker?.querySelector('input:not([type="hidden"]), button') ?? undefined);
+      picker?.scrollIntoView({ block: "center" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [startAt]);
 
   const unshown = issues.filter((i) => !isFieldIssue(i.path));
   const general =
@@ -367,6 +382,7 @@ export function MedicationForm({
       ) : (
         <FormTabs
           label={t("form.sections")}
+          defaultTab={startAt === "refills" ? "refills" : undefined}
           tabs={[
             { id: "essentials", label: t("form.essentials"), panel: essentialFields },
             {

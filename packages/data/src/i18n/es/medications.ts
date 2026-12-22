@@ -7,10 +7,8 @@ export default {
   text: {
     allergies: {
       title: "Alergias",
-      lead: "Alergias:",
       none: "Sin alergias conocidas",
       notRecorded: "Alergias sin registrar",
-      manage: "Administrar<hidden> las alergias en el perfil</hidden>",
       withReaction: {
         mild: "{{substance}} ({{reaction}}, leve)",
         moderate: "{{substance}} ({{reaction}}, moderada)",
@@ -119,6 +117,7 @@ export default {
       interval: "Cada ciertas horas",
       asNeeded: "Según se necesite",
       unknown: "Desconocido",
+      nothingToday: "No hay nada programado para hoy.",
       startsTomorrow: "{{name}} empieza mañana a las {{time}}",
       everyDay: "Todos los días.",
       everyDayZone: "Todos los días. {{note}}.",

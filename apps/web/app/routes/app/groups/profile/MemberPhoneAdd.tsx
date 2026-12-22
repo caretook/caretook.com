@@ -76,7 +76,12 @@ export function MemberPhoneAdd({
       data-sheet-aside=""
     >
       <p className="font-medium">{t("emergency.addPhoneFor", { name: member.name })}</p>
-      <PhoneFields initial={undefined} issues={result && !result.ok ? result.issues : []} />
+      {/* Enter is this editor's own (below): the label box mustn't submit the sheet's form. */}
+      <PhoneFields
+        initial={undefined}
+        issues={result && !result.ok ? result.issues : []}
+        enterSubmits={false}
+      />
       <p className="text-muted text-sm">{t("emergency.phoneHelp", { name: member.name })}</p>
       {result && !result.ok && <Message tone="error">{result.error}</Message>}
       <div className="flex gap-2">

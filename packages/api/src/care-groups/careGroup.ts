@@ -143,8 +143,8 @@ export const careGroup = {
    * value. Other members get a 403, non-members a 404. The Assistants switch
    * (`connectorsEnabled`, connectors) is owners' only (an admin gets a 403);
    * turning it off disconnects every member's assistant, and turning it on
-   * reconnects none. Read only (`connectorsReadOnly`) is owners' only too
-   * and disconnects no one.
+   * reconnects none. Read only (`connectorsReadOnly`) and letting assistants
+   * see files (`connectorsFilesEnabled`) are owners' only too and disconnect no one.
    */
   update: managerProcedure
     .input(
@@ -158,6 +158,7 @@ export const careGroup = {
           entryFileAudience: z.enum(FILE_AUDIENCES).optional(),
           connectorsEnabled: z.boolean().optional(),
           connectorsReadOnly: z.boolean().optional(),
+          connectorsFilesEnabled: z.boolean().optional(),
         }),
     )
     .handler(async ({ context, input }) => {
@@ -170,6 +171,9 @@ export const careGroup = {
         ...(input.entryFileAudience !== undefined && { entryFileAudience: input.entryFileAudience }),
         ...(input.connectorsEnabled !== undefined && { connectorsEnabled: input.connectorsEnabled }),
         ...(input.connectorsReadOnly !== undefined && { connectorsReadOnly: input.connectorsReadOnly }),
+        ...(input.connectorsFilesEnabled !== undefined && {
+          connectorsFilesEnabled: input.connectorsFilesEnabled,
+        }),
       };
       if (Object.keys(data).length === 0)
         return { id: group.id, name: group.name, easyTiles: group.easyTiles, ...audiencesOf(group) };

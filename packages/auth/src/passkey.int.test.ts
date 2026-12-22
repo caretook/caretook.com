@@ -1,0 +1,439 @@
+import { createHash, generateKeyPairSync, randomBytes, sign } from "node:crypto";
+import { hashPassword } from "better-auth/crypto";
+import { and, eq } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import {
+  accountSchema,
+  getDb,
+  notificationOutboxSchema,
+  passkeySchema,
+  sessionSchema,
+  userSchema,
+} from "@caretook/data";
+import { setBackgroundRunner } from "@caretook/notifications";
+import { createUser } from "../../data/test/fixtures";
+import { getAuth, getAuthUser } from ".";
+
+// Passkeys against Better Auth's own plugin (@better-auth/passkey 1.7.25),
+// every request through the handler as a browser sends it. A software
+// authenticator (a P-256 key from node:crypto, signing as a platform
+// authenticator would, user verified) stands in for the device. Each test
+// makes its own account.
+
+const ORIGIN = process.env.BETTER_AUTH_URL ?? "http://localhost:5173";
+const RP_ID = new URL(ORIGIN).hostname;
+const PASSWORD = "correct horse battery staple";
+const SESSION_COOKIE = "better-auth.session_token";
+
+const pending: Promise<unknown>[] = [];
+beforeAll(() => setBackgroundRunner((work) => void pending.push(work)));
+afterAll(() => setBackgroundRunner(null));
+
+// ---------------------------------------------------------------------------
+// A software authenticator
+// ---------------------------------------------------------------------------
+
+const b64url = (bytes: Uint8Array | Buffer) => Buffer.from(bytes).toString("base64url");
+const sha256 = (data: Uint8Array | string) => createHash("sha256").update(data).digest();
+
+/** CBOR (RFC 8949), only what WebAuthn's structures need: ints, bytes, text and maps. */
+const cbor = (value: unknown): Buffer => {
+  const head = (major: number, n: number) => {
+    if (n < 24) return Buffer.from([(major << 5) | n]);
+    if (n < 0x100) return Buffer.from([(major << 5) | 24, n]);
+    const b = Buffer.alloc(3);
+    b[0] = (major << 5) | 25;
+    b.writeUInt16BE(n, 1);
+    return b;
+  };
+  if (typeof value === "number") return value >= 0 ? head(0, value) : head(1, -1 - value);
+  if (typeof value === "string")
+    return Buffer.concat([head(3, Buffer.byteLength(value)), Buffer.from(value)]);
+  if (value instanceof Uint8Array) return Buffer.concat([head(2, value.length), Buffer.from(value)]);
+  if (value instanceof Map) {
+    const parts = [...value].flatMap(([k, v]) => [cbor(k), cbor(v)]);
+    return Buffer.concat([head(5, value.size), ...parts]);
+  }
+  throw new Error(`cbor: ${typeof value}`);
+};
+
+// Flags: user present, user verified, attested credential data.
+const UP = 0x01;
+const UV = 0x04;
+const AT = 0x40;
+
+/** A platform authenticator holding one discoverable passkey. */
+class Authenticator {
+  readonly keys = generateKeyPairSync("ec", { namedCurve: "P-256" });
+  readonly credentialId = randomBytes(16);
+  userHandle = "";
+  counter = 0;
+
+  constructor(readonly verified = true) {}
+
+  private flags(extra = 0) {
+    return UP | (this.verified ? UV : 0) | extra;
+  }
+
+  private counterBytes() {
+    const b = Buffer.alloc(4);
+    b.writeUInt32BE(this.counter);
+    return b;
+  }
+
+  /** The browser's answer to `navigator.credentials.create` for these options. */
+  create(options: { challenge: string; user: { id: string } }, origin = ORIGIN) {
+    this.userHandle = options.user.id;
+    const jwk = this.keys.publicKey.export({ format: "jwk" });
+    const cose = cbor(
+      new Map<number, unknown>([
+        [1, 2],
+        [3, -7],
+        [-1, 1],
+        [-2, Buffer.from(jwk.x ?? "", "base64url")],
+        [-3, Buffer.from(jwk.y ?? "", "base64url")],
+      ]),
+    );
+    const idLength = Buffer.alloc(2);
+    idLength.writeUInt16BE(this.credentialId.length);
+    const authData = Buffer.concat([
+      sha256(RP_ID),
+      Buffer.from([this.flags(AT)]),
+      this.counterBytes(),
+      Buffer.alloc(16),
+      idLength,
+      this.credentialId,
+      cose,
+    ]);
+    const attestationObject = cbor(
+      new Map<string, unknown>([
+        ["fmt", "none"],
+        ["attStmt", new Map()],
+        ["authData", authData],
+      ]),
+    );
+    const clientData = JSON.stringify({ type: "webauthn.create", challenge: options.challenge, origin });
+    return {
+      id: b64url(this.credentialId),
+      rawId: b64url(this.credentialId),
+      type: "public-key",
+      authenticatorAttachment: "platform",
+      response: {
+        clientDataJSON: b64url(Buffer.from(clientData)),
+        attestationObject: b64url(attestationObject),
+        transports: ["internal"],
+      },
+    };
+  }
+
+  /** The browser's answer to `navigator.credentials.get` for these options. */
+  get(options: { challenge: string }) {
+    this.counter += 1;
+    const authData = Buffer.concat([sha256(RP_ID), Buffer.from([this.flags()]), this.counterBytes()]);
+    const clientData = Buffer.from(
+      JSON.stringify({ type: "webauthn.get", challenge: options.challenge, origin: ORIGIN }),
+    );
+    const signature = sign("sha256", Buffer.concat([authData, sha256(clientData)]), this.keys.privateKey);
+    return {
+      id: b64url(this.credentialId),
+      rawId: b64url(this.credentialId),
+      type: "public-key",
+      authenticatorAttachment: "platform",
+      response: {
+        clientDataJSON: b64url(clientData),
+        authenticatorData: b64url(authData),
+        signature: b64url(signature),
+        userHandle: this.userHandle,
+      },
+    };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// A browser
+// ---------------------------------------------------------------------------
+
+/** A browser's cookies for one device: what the responses set, minus what they expired. */
+class Device {
+  readonly cookies = new Map<string, string>();
+
+  take(res: Response) {
+    for (const line of res.headers.getSetCookie()) {
+      const [pair = "", ...attributes] = line.split(";").map((part) => part.trim());
+      const at = pair.indexOf("=");
+      const name = pair.slice(0, at);
+      const value = pair.slice(at + 1);
+      const expired = attributes.some((a) => a.toLowerCase() === "max-age=0");
+      if (expired || !value) this.cookies.delete(name);
+      else this.cookies.set(name, value);
+    }
+    return res;
+  }
+
+  headers(extra: Record<string, string> = {}) {
+    const cookie = [...this.cookies].map(([name, value]) => `${name}=${value}`).join("; ");
+    return new Headers({ origin: ORIGIN, ...(cookie ? { cookie } : {}), ...extra });
+  }
+
+  async post(path: string, body: unknown) {
+    const res = await getAuth().handler(
+      new Request(`${ORIGIN}/api/auth${path}`, {
+        method: "POST",
+        headers: this.headers({ "content-type": "application/json" }),
+        body: JSON.stringify(body),
+      }),
+    );
+    return this.take(res);
+  }
+
+  async get(path: string) {
+    const res = await getAuth().handler(
+      new Request(`${ORIGIN}/api/auth${path}`, { headers: this.headers(), redirect: "manual" }),
+    );
+    return this.take(res);
+  }
+
+  /** This device's live session, or null. */
+  async session() {
+    return getAuth().api.getSession({ headers: this.headers(), query: { disableCookieCache: true } });
+  }
+}
+
+/** A verified account with a password, signed in on a new device. */
+const signedIn = async () => {
+  const login = await createUser("passkey");
+  await getDb().update(userSchema).set({ emailVerified: true }).where(eq(userSchema.id, login.user.id));
+  await getDb()
+    .insert(accountSchema)
+    .values({
+      userId: login.user.id,
+      providerId: "credential",
+      accountId: login.user.id,
+      password: await hashPassword(PASSWORD),
+    });
+  const device = new Device();
+  expect((await device.post("/sign-in/email", { email: login.user.email, password: PASSWORD })).status).toBe(
+    200,
+  );
+  return { id: login.user.id, email: login.user.email, device };
+};
+
+/** Adds a passkey from `device` (signed in): the plugin's two steps. */
+const register = async (device: Device, authenticator: Authenticator, extra: object = {}) => {
+  const options = await device.get("/passkey/generate-register-options");
+  if (options.status !== 200) return options;
+  const response = authenticator.create(
+    (await options.json()) as { challenge: string; user: { id: string } },
+  );
+  return device.post("/passkey/verify-registration", { response, ...extra });
+};
+
+/** Signs in with the passkey on `device`, from the email box (no address sent). */
+const passkeySignIn = async (device: Device, authenticator: Authenticator) => {
+  const options = await device.get("/passkey/generate-authenticate-options");
+  expect(options.status).toBe(200);
+  const response = authenticator.get((await options.json()) as { challenge: string });
+  return device.post("/passkey/verify-authentication", { response });
+};
+
+const passkeysOf = async (userId: string) =>
+  getDb().select().from(passkeySchema).where(eq(passkeySchema.userId, userId));
+
+const flagOf = async (device: Device) => {
+  const token = (await device.session())?.session.token;
+  if (!token) return null;
+  const [row] = await getDb()
+    .select({ flag: sessionSchema.signedInWithPasskey })
+    .from(sessionSchema)
+    .where(eq(sessionSchema.token, token));
+  return row?.flag ?? null;
+};
+
+// ---------------------------------------------------------------------------
+
+describe("adding a passkey", () => {
+  it("needs a session", async () => {
+    expect((await new Device().get("/passkey/generate-register-options")).status).toBe(401);
+    expect((await new Device().post("/passkey/verify-registration", { response: {} })).status).toBe(401);
+  });
+
+  it("stores a discoverable, verified passkey for the signed-in account and lists it", async () => {
+    const { id, device } = await signedIn();
+    const options = await device.get("/passkey/generate-register-options");
+    const json = (await options.json()) as {
+      rp: { name: string; id: string };
+      authenticatorSelection: { residentKey: string; userVerification: string };
+    };
+    expect(json.rp).toEqual({ name: "Caretook", id: RP_ID });
+    expect(json.authenticatorSelection).toMatchObject({
+      residentKey: "required",
+      userVerification: "required",
+    });
+
+    expect((await register(device, new Authenticator())).status).toBe(200);
+    expect(await passkeysOf(id)).toHaveLength(1);
+    const list = await device.get("/passkey/list-user-passkeys");
+    expect(((await list.json()) as unknown[]).length).toBe(1);
+  });
+
+  it("refuses an authenticator that didn't verify the user", async () => {
+    const { id, device } = await signedIn();
+    expect((await register(device, new Authenticator(false))).status).toBe(400);
+    expect(await passkeysOf(id)).toEqual([]);
+  });
+
+  it("never makes a session, whatever the request asks", async () => {
+    const { id, device } = await signedIn();
+    const before = await getDb().$count(sessionSchema, eq(sessionSchema.userId, id));
+    const res = await register(device, new Authenticator(), { createSession: true });
+    expect(res.status).toBe(200);
+    expect(await res.json()).not.toHaveProperty("session");
+    expect(await getDb().$count(sessionSchema, eq(sessionSchema.userId, id))).toBe(before);
+  });
+});
+
+describe("signing in with a passkey", () => {
+  it("signs in with no address, and says so on the session; a password session doesn't", async () => {
+    const { id, device } = await signedIn();
+    expect(await flagOf(device)).toBe(false);
+    const authenticator = new Authenticator();
+    expect((await register(device, authenticator)).status).toBe(200);
+
+    const phone = new Device();
+    const res = await passkeySignIn(phone, authenticator);
+    expect(res.status).toBe(200);
+    expect(phone.cookies.has(SESSION_COOKIE)).toBe(true);
+    expect((await phone.session())?.user.id).toBe(id);
+    expect(await flagOf(phone)).toBe(true);
+  });
+
+  it("counts as two-factor: a session, never a challenge, while a password still gets one", async () => {
+    const { id, email, device } = await signedIn();
+    const authenticator = new Authenticator();
+    expect((await register(device, authenticator)).status).toBe(200);
+    await getDb().update(userSchema).set({ twoFactorEnabled: true }).where(eq(userSchema.id, id));
+
+    const laptop = new Device();
+    const password = await laptop.post("/sign-in/email", { email, password: PASSWORD });
+    // Two-factor is on (the flag the gates read; no app enrolled here).
+    expect(await password.json()).toMatchObject({ twoFactorRedirect: true });
+    expect(await laptop.session()).toBeNull();
+
+    const phone = new Device();
+    const res = await passkeySignIn(phone, authenticator);
+    expect(res.status).toBe(200);
+    expect(await res.json()).not.toHaveProperty("twoFactorRedirect");
+    expect((await phone.session())?.user.id).toBe(id);
+    expect(await flagOf(phone)).toBe(true);
+  });
+
+  it("refuses a disabled account", async () => {
+    const { id, device } = await signedIn();
+    const authenticator = new Authenticator();
+    expect((await register(device, authenticator)).status).toBe(200);
+    await getDb()
+      .update(userSchema)
+      .set({ disabledAt: "2026-01-01T12:00:00.000Z" })
+      .where(eq(userSchema.id, id));
+
+    const phone = new Device();
+    const res = await passkeySignIn(phone, authenticator);
+    expect(res.status).toBeGreaterThanOrEqual(400);
+    expect(await phone.session()).toBeNull();
+  });
+
+  it("refuses a passkey the account no longer has", async () => {
+    const { device } = await signedIn();
+    const authenticator = new Authenticator();
+    expect((await register(device, authenticator)).status).toBe(200);
+    const [row] = await getDb()
+      .select()
+      .from(passkeySchema)
+      .where(eq(passkeySchema.credentialID, b64url(authenticator.credentialId)));
+    expect((await device.post("/passkey/delete-passkey", { id: row?.id })).status).toBe(200);
+
+    const phone = new Device();
+    expect((await passkeySignIn(phone, authenticator)).status).toBe(401);
+    expect(await phone.session()).toBeNull();
+  });
+
+  it("keeps the flag on a session that replaces a passkey session (a password change)", async () => {
+    const { device } = await signedIn();
+    const authenticator = new Authenticator();
+    expect((await register(device, authenticator)).status).toBe(200);
+    const phone = new Device();
+    expect((await passkeySignIn(phone, authenticator)).status).toBe(200);
+    const changed = await phone.post("/change-password", {
+      currentPassword: PASSWORD,
+      newPassword: "another correct horse staple",
+    });
+    expect(changed.status).toBe(200);
+    expect(await flagOf(phone)).toBe(true);
+  });
+});
+
+describe("the session's auth facts", () => {
+  it("say whether the account has a passkey and whether this session was a passkey's", async () => {
+    const { device } = await signedIn();
+    const facts = async (d: Device) => {
+      const user = await getAuthUser(d.headers(), { live: true });
+      if (!user || "code" in user) throw new Error("no auth user");
+      return { hasPasskey: user.hasPasskey, passkeySignIn: user.passkeySignIn };
+    };
+    expect(await facts(device)).toEqual({ hasPasskey: false, passkeySignIn: false });
+    const authenticator = new Authenticator();
+    expect((await register(device, authenticator)).status).toBe(200);
+    expect(await facts(device)).toEqual({ hasPasskey: true, passkeySignIn: false });
+    const phone = new Device();
+    expect((await passkeySignIn(phone, authenticator)).status).toBe(200);
+    expect(await facts(phone)).toEqual({ hasPasskey: true, passkeySignIn: true });
+  });
+});
+
+describe("the passkey endpoints we don't serve", () => {
+  it("never renames one (/passkey/update-passkey)", async () => {
+    const { device } = await signedIn();
+    expect((await device.post("/passkey/update-passkey", { id: "x", name: "y" })).status).toBe(404);
+  });
+});
+
+describe("removing a passkey", () => {
+  it("removes only the account's own", async () => {
+    const owner = await signedIn();
+    expect((await register(owner.device, new Authenticator())).status).toBe(200);
+    const [row] = await passkeysOf(owner.id);
+    const stranger = await signedIn();
+    expect((await stranger.device.post("/passkey/delete-passkey", { id: row?.id })).status).toBe(401);
+    expect(await passkeysOf(owner.id)).toHaveLength(1);
+  });
+});
+
+describe("the email when a passkey is added or removed", () => {
+  const notices = async (to: string) => {
+    while (pending.length) await Promise.allSettled(pending.splice(0));
+    const rows = await getDb()
+      .select()
+      .from(notificationOutboxSchema)
+      .where(
+        and(eq(notificationOutboxSchema.recipient, to), eq(notificationOutboxSchema.name, "passkeyChanged")),
+      )
+      .orderBy(notificationOutboxSchema.createdAt);
+    return rows.map(({ subject }) => subject.match(/\b(added|removed)\b/)?.[1]);
+  };
+
+  it("is queued once on add and once on removal", async () => {
+    const { id, email, device } = await signedIn();
+    expect((await register(device, new Authenticator())).status).toBe(200);
+    expect(await notices(email)).toEqual(["added"]);
+    const [row] = await passkeysOf(id);
+    expect((await device.post("/passkey/delete-passkey", { id: row?.id })).status).toBe(200);
+    expect(await notices(email)).toEqual(["added", "removed"]);
+  });
+
+  it("isn't sent for a refused add or removal", async () => {
+    const { email, device } = await signedIn();
+    expect((await register(device, new Authenticator(false))).status).toBe(400);
+    expect((await device.post("/passkey/delete-passkey", { id: crypto.randomUUID() })).status).not.toBe(200);
+    expect(await notices(email)).toEqual([]);
+  });
+});

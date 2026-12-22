@@ -2,8 +2,8 @@ import type { Route } from "./+types/route";
 
 import { useMemo } from "react";
 import { medicationPages } from "@caretook/data/i18n";
-import { Outlet, PrefetchPageLinks, useLocation } from "react-router";
-import { Page, PageHeader, TabNav } from "~/components/ui";
+import { Outlet, useLocation } from "react-router";
+import { Page, PageHeader, TabNav, PrefetchPage } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useGroup } from "~/lib/app-shell/group";
 import { pageTitle } from "~/lib/app-shell/pageTitle";
@@ -17,11 +17,11 @@ import { useAddMenu } from "./useAddMenu";
 // Shared by web + native. The Medications page's frame: one header (the
 // title, Print, and for writers the `+` menu: Medication, Pass) over three
 // tabs, each its own route with its own loader and live queries: Schedule
-// (`schedule/`, today's doses), the list (`list/`, the allergies, search,
+// (`schedule/`, today's doses), the list (`list/`, search,
 // filters and every medication) and Passes (`passes/`, the group's rounds).
 // The add, edit and allergies sheets open over Schedule or the list (their
-// children), the add-pass sheet over Passes. Plain `medications` has no tab
-// of its own: every link goes to one.
+// children), the add-pass sheet over Passes. Plain `medications` opens
+// Schedule (`index/`).
 
 export const meta = () => [{ title: pageTitle(textOf(medicationPages)("title")) }];
 
@@ -41,7 +41,7 @@ export default function Medications({ params }: Route.ComponentProps) {
   );
 
   return (
-    <Page>
+    <Page width="frame">
       <PageHeader
         title={t("title")}
         {...section}
@@ -56,7 +56,7 @@ export default function Medications({ params }: Route.ComponentProps) {
         }
       />
       {/* The sheets' modules, loaded ahead, so they open offline too. */}
-      {group.canWrite && add.prefetch.map((page) => <PrefetchPageLinks key={page} page={page} />)}
+      {group.canWrite && add.prefetch.map((page) => <PrefetchPage key={page} page={page} />)}
 
       <TabNav label={t("tabs.label")} tabs={tabs} />
 

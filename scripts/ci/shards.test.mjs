@@ -483,6 +483,61 @@ describe("refreshing the table", () => {
     expect(booked(["1"])).toEqual({ "app/a.test.ts": 2.7, "app/b.test.ts": 4.1, "app/c.test.ts": 5.4 });
   });
 
+  it("books a prune with --changed-since: the pruned files keep their speed-up, the others the runner's pace", () => {
+    // A runner 1.2× slow; three files were pruned to half their time (0.6× here).
+    const before = {
+      "app/a.test.ts": 4,
+      "app/b.test.ts": 6,
+      "app/c.test.ts": 8,
+      "app/d.test.ts": 4,
+      "app/e.test.ts": 6,
+      "app/f.test.ts": 8,
+    };
+    const pruned = new Set(["app/d.test.ts", "app/e.test.ts", "app/f.test.ts"]);
+    const log = [
+      "##[group]Run node scripts/ci/test-job.mjs --shard=1/1",
+      ...Object.entries(before).map(
+        ([f, s]) => ` ✓  web:unit  ${f} (1 test) ${Math.round(s * (pruned.has(f) ? 600 : 1200))}ms`,
+      ),
+    ].join("\n");
+    const booked = (/** @type {((project: string, file: string) => boolean) | undefined} */ paceSkip) => {
+      /** @type {string[]} */ const written = [];
+      refresh(
+        "1",
+        {
+          gh: (a) => (a[0] === "run" ? JSON.stringify({ jobs: [{ name: "unit-1", databaseId: 2 }] }) : log),
+          write: (text) => written.push(text),
+          log: () => {},
+          ceiling: {
+            previous: () => ({ "web:unit": before }),
+            read: () => ({}),
+            write: () => {},
+            filePrune: () => false,
+            warn: () => {},
+          },
+        },
+        { paceSkip },
+      );
+      return JSON.parse(written[0])["web:unit"];
+    };
+    expect(booked((_, file) => pruned.has(file))).toEqual({
+      "app/a.test.ts": 4,
+      "app/b.test.ts": 6,
+      "app/c.test.ts": 8,
+      "app/d.test.ts": 2,
+      "app/e.test.ts": 3,
+      "app/f.test.ts": 4,
+    });
+    // Without it, the median pace (0.9) takes part of the prune for the runner's and raises the others.
+    expect(booked(undefined)["app/a.test.ts"]).toBeGreaterThan(4);
+    expect(refreshArgs(["--changed-since", "abc1234", "1", "2"])).toMatchObject({
+      runIds: ["1", "2"],
+      changedSince: "abc1234",
+    });
+    expect(() => refreshArgs(["--changed-since", "abc1234", "--no-pace", "1"])).toThrow(/run ids alone/);
+    expect(() => refreshArgs(["--changed-since", "HEAD", "1"])).toThrow(/takes a commit/);
+  });
+
   it("refuses an unknown flag", () => {
     expect(() => refreshArgs(["--nopace", "1"])).toThrow(/unknown flag --nopace/);
   });
@@ -1141,6 +1196,7 @@ describe("the refresh of a suite-wide change", () => {
       runIds: [],
       noPace: false,
       change: { pace: 0.95, commit: CHANGE },
+      changedSince: null,
     });
     for (const [args, why] of /** @type {[string[], RegExp][]} */ ([
       [["--pace", "0.95"], /go together/],

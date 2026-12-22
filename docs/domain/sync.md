@@ -1,29 +1,30 @@
 # Sync: PowerSync
 
-- Each device keeps a SQLite copy; writes upload through **our** API (`sync.upload`), so permissions and audits apply. Last write wins per row; live notes merge (Yjs).
-- **Hosting:** PowerSync Cloud; locally `journeyapps/powersync-service:1.28.3`.
+- Each device keeps a SQLite copy; writes upload through **our** API (`sync.upload`), so permissions and audits apply. Last write wins.
+- **Hosting:** PowerSync Cloud; locally `powersync-service:1.28.3`.
 - **Sync Streams** (`powersync/sync-config.yaml`, edition 3). **Queries name their columns**: add one there, then restart `powersync`.
   - `care_groups`: a bucket per member's group: the care tables (most with soft-deleted rows), and the link tables `medication_condition`, `condition_manager`, `timeline_entry_todo`, `timeline_entry_event` (hard deletes).
   - `member_profiles`: co-members' `PUBLIC_PROFILE_FIELDS`, `FROM public_profile AS "user"`.
   - `care_group_writers`: `care_recipient_details` and `care_recipient_home_address`. PowerSync rejects `role IN (...)`: it lists `viewer`, `easy_helper`, `easy_viewer`: **add every new non-writer role**.
   - `care_group_managers`: files at `admins` (`manager_groups` also excludes `caretaker`; **exclude every new non-manager role there too**). Ready files by audience: `care_groups` `everyone`, writers also `writers`, managers `admins` (`audienceStreams.int.test.ts` vs `fileVisibleTo`).
 - **Publication** (`powersync`): the care tables, `public_profile`, never `user`. Migrations never `SET TABLE` (drops the rest).
-- **Local:** `datastore:start` waits for it; `datastore:reset` freshens slot, storage. `serve` and browser checks refuse a trailing stack (`stack.sh behind`): reset. JWKS: `PS_JWKS_URL`.
-- **Upload** (`sync.upload`, `packages/api/src/sync.ts`): ops in order onto **services** via `UPLOAD_REGISTRY` (`syncRegistry.ts`); other tables, `__proto__` too, → `sync:readOnlyTable`. **A write** (consecutive ops sharing `write`, the device's transaction id; none: its own) runs in one `withTransaction`, `tx` in the context. ≤ 100 ops, or the limit in one write.
+- **Local:** `datastore:reset` freshens slot, storage. `serve`, browser checks refuse a trailing one: reset. JWKS: `PS_JWKS_URL`.
+- **Upload** (`sync.upload`, `packages/api/src/sync.ts`): ops in order onto **services** via `UPLOAD_REGISTRY` (`syncRegistry.ts`); other tables → `sync:readOnlyTable`. **A write** (consecutive ops sharing `write`, the device's transaction id; none: its own) runs in one `withTransaction`, `tx` in the context. ≤ 100 ops, or the limit in one write.
   - Scrubbed rows sync as updates. Restores carry scrubbed columns; mappers (`toProvider`, `toPass`) keep a deleted row with an empty name and drop only a nameless live (half-synced) one.
   - One `softDelete(spec)` handler per soft-delete care table (in `syncRegistry.ts`): PUT → `upsert`, PATCH → `update` (`remove` when it sets `deleted_at`), DELETE → `remove`; a PATCH clearing `deleted_at` → the spec's `restore` if any (null → `applied`). A changed group or recipient → `immutable`; a reader who can't write → `permissions:unauthorized`. Booleans arrive 1/0, JSON as text. Doses: [medications](medications.md).
   - Each entry exports its column lists (`content`, `fixed`, `handled`, `serverSet`); a PATCH naming another → `sync:unknownColumn`. `via`, `connectors_enabled` sync down only.
   - `todo` hooks: a PATCH of only `done_at`/`done_by` is `complete`/`reopen` ([todos](todos.md)); transitions lock the row (`FOR UPDATE`) first; the twin is `put` (a tick's never creates); `parent_id` is `createOnly`. Live notes: PUT → `create`/`appendUpdate` (the device's `subject`), else read-only. Link tables (`linkTable`): PUT → link (a repeat is one row), DELETE → unlink, PATCH → `sync:readOnlyTable`. `condition_manager`: a PATCH of only `updated_at` is the unlink at that save's time (`changedAt` keys the derived entry id; `occurred_at`: the earlier of it and now). `care_recipient`: no-known PATCHes.
   - **A PUT is create-if-absent** (services' `upsert` returns `Upserted { created, row }`): an existing row stays; its follow-ups (`deleted_at` → remove, `afterPut`) run only with the create.
+  - **Sent twice, applied once:** each op's `key` (none: old apps) leaves a receipt in its write's `tx` (`uploadReceiptService`, 30 days, not `note_update`); same key and content: `applied`, skipped.
   - **Results**, one per op: `applied`; `rejected` (a 4xx rolls it back: that op its code, the rest `sync:writeRefused` + `refusedId`; the loop goes on); `failed` (`sync:failed`, a throw: at the write's first op; then a database probe: a 200 and stop, or a 500, no try counted). `40P01`/`40001` retries the write once. A NUL → `sync:invalid`.
-  - **Statement budget** (`syncStatements.int.test.ts`): provider PATCH 5, ten ops 32. `inline` specs skip the savepoint: only if `remove` writes nothing before `notFound`.
+  - **Statement budget** (`syncStatements.int.test.ts`): provider PATCH 5, ten ops 32; keys: one more. `inline` specs skip the savepoint: only if `remove` writes nothing before `notFound`.
 - **Timestamps:** `…T21:45:25.229000Z`; local writes match (`toLocalTimestamp`).
-- **Device:** `apps/web/app/lib/sync/`; queries and local writes: `lib/<area>/<name>.sync.ts` (guard: `libLayout.test.ts`). Local writes: Zod schemas, check `canWrite`/`canLog`, refuse by `refuse`/`invalid`, write changed columns (`core/changedColumns.ts`, JSON by value; read by `json.ts`).
+- **Device:** `apps/web/app/lib/sync/`; queries and local writes: `lib/<area>/<name>.sync.ts`. Local writes: Zod, `canWrite`/`canLog`, refuse by `refuse`/`invalid`, write changed columns (`core/changedColumns.ts`, JSON by value; read by `json.ts`).
   - **One save, one transaction:** every multi-row `*.sync.ts` save, ≤ `SYNC_WRITE_LIMIT` (1000, `@caretook/data/domain`) ops.
   - **Raw reads** (lints): `DeviceRow` rows; lists ORDER BY unless one row.
   - `schema.ts`: Drizzle sqlite tables; `LOCAL_ONLY_TABLES` (never synced, cleared with the copy): `unsaved_change`.
-  - `uploader.ts` (`uploadQueued`) sends whole writes (`write`: the entry's `transactionId`): ≤ 100 ops, or one write ≤ the limit; one over goes 100 at a time, no `write`. A refused write's ops go in `unsaved_change` (a multi-op write shares `line_key` `write:<id>`; `:taken` also toasts: `takenNotice.ts`). A `failed` write: acked up to it, tries on its first entry (`uploadTries.ts`); 5 over ≥ 2 min sets it aside whole. A whole-request 400 resends write by write. "Changes not saved": a line per `line_key`; Try again resends it whole (`retryUnsaved`).
-  - Uploads: while open. `client.ts`: database, connector, **lazy**.
+  - `uploader.ts` (`uploadQueued`) sends whole writes (`write`: the entry's `transactionId`): ≤ 100 ops, or one write ≤ the limit; one over goes 100 at a time, no `write`. A refused write's ops go in `unsaved_change` (a multi-op write shares `line_key` `write:<id>`; `:taken` also toasts: `takenNotice.ts`). A `failed` write: acked up to it, tries on its first entry (`uploadTries.ts`); 5 over ≥ 2 min sets it aside whole. A whole-request 400 resends write by write. "Changes not saved": a line per `line_key`; Try again (`retryUnsaved`) resends it whole.
+  - Uploads: while open. `client.ts`: database ([native](native.md#device-copy)), connector, **lazy**.
     - One user's data per device (owner: localStorage); another's wipes it.
     - Wipe (`wipeTables`): `disconnectAndClear`, `uploadTries` keys, `VACUUM`, **keeps the IndexedDB file** (a blocked delete blocks opens); OPFS goes. `closeKept` closes without clearing (`caretook:sync-kept`, never another's).
     - `fetchCredentials` calls `/api/auth/token`. A 401 (it or an upload) asks about the session (`askAfterRefusal`): only signed out rechecks.
@@ -35,8 +36,8 @@
   - `resumeCheck.ts`: shown again, a read failing twice or over 8 s reloads (1/5 min), else `stuckDatabase`.
   - `index.ts`: `countWaiting` (`ps_crud`), `useLiveQuery` (a watch per SQL+params), `latestLiveRows`, `useSyncState(select?)`.
   - **First sync:** `waitForFirstSync` waits ≤ 1 s for `isFirstSyncDone`.
-    - A loader missing its group throws `notOnDevice(db)`: 404 after the first sync, else a 503 shown as `FirstSyncPending` (reruns after).
-    - Stuck: `firstSyncRecovery.ts` reconnects at 10 s, reloads at 30 s (1/5 min), no wipe.
+    - A loader missing its group throws `notOnDevice(db)`: 404 after it, else a 503 shown as `FirstSyncPending` (reruns).
+    - Stuck: `firstSyncRecovery.ts` reconnects at 10 s, reloads at 30 s (1/5 min). Staging: `FirstSyncNumbers`.
   - **Session:** `lib/auth/session.ts` `requireSession(request)`: session check, DB open. A confirmed online check records `caretook:session-confirmed:<userId>`. `sessionOutcome` (`sessionRules.ts`):
     - None, 401 or 403 is **signed out**: `endSession()`, then sign-in.
     - **Unsent changes are never wiped unasked** (`localCopyFate`): a session ending with changes waiting keeps its owner's copy (`closeSync({ keep: true })`; another's open or 30 days wipes it). With none, pending settings stay (`keptChanges.ts`, same terms). Sign-out asks first (`useSignOut`, `SignOutForm`). Offline, it wipes, then leaves `caretook:sign-out-pending`, finished before a session check or sign-in: `finishPendingSignOut` ends only the confirmed `session`, else drops the marker.
@@ -46,7 +47,6 @@
     - **The device answers first:** confirmed within 15 min: at once (rechecked after 1 min); a load's first waits ≤ 3 s.
     - /app's `clientMiddleware` runs it per navigation (`sessionContext`).
   - **Settings cache** (`lib/app-shell/me.ts`, per user, not synced): **change with `saveSettings`** (caches, queues `caretook:settings-pending:<userId>`, calls `updatePreferences`: `"saved"`, offline `"pending"`, else dropped). `loadSettings`: cache first (`settingsPlan`), else waits ≤ 3 s. **The avatar queues apart** (`myAvatar.ts`, `caretook:avatar-pending:<userId>`, `null` clears; retried on mount, `online`, tab shown; not `updatePreferences`); only a 4xx drops it.
-- ✅ **Production** (`powersync/service.production.example.yaml`, [runbook](../../ops/runbook.md)): PowerSync Cloud (US) on Neon's direct URL with `sslmode: verify-full`, as `caretook_replication` (REPLICATION). Client auth: JWKS `<APP_URL>/api/auth/jwks`, audience `POWERSYNC_URL`; no admin token. Deploys push `sync-config.yaml`.
-  - **Grants come from `sync-config.yaml`** (`packages/data/src/db/roles/syncConfig.ts`): the replication role's SELECT and the `powersync` publication list exactly the columns the streams read. It refuses `*`, unknown columns, functions.
+- ✅ **Production** (`service.production.example.yaml`, [runbook](../../ops/runbook.md)): PowerSync Cloud (US) on Neon's direct URL, `sslmode: verify-full`, as `caretook_replication` (REPLICATION). Client auth: JWKS `<APP_URL>/api/auth/jwks`, audience `POWERSYNC_URL`; no admin token. Deploys push `sync-config.yaml`.
+  - **Grants come from `sync-config.yaml`** (`db/roles/syncConfig.ts`): the replication role's SELECT and the `powersync` publication list exactly the columns the streams read. It refuses `*`, unknown columns, functions.
   - **The snapshot runs `SELECT *`**: a synced table lists every column in its stream or is in `REPLICATION_WHOLE_TABLES` (a table-level grant; the rest reach PowerSync's storage only). Guards: `roles.int.test.ts`, `rolesSql.test.ts`.
-- 🟡 Untested: deleting a group drops its buckets.

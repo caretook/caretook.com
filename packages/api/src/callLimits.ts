@@ -192,6 +192,11 @@ export const CALL_LIMITS: Record<string, CallEntry> = {
   "account.delete": { kind: "signed-in", limits: ["ip.signedInCeiling", "user.deleteAccount"] },
   "problemReports.send": { kind: "signed-in", limits: ["ip.signedInCeiling", "user.problemReport"] },
   "usage.record": signedIn,
+  "push.device.setup": signedIn,
+  "push.device.status": signedIn,
+  "push.device.turnOn": signedIn,
+  "push.device.keep": signedIn,
+  "push.device.turnOff": signedIn,
   "careGroup.listMine": signedIn,
   "careGroup.members": signedIn,
   "careGroup.memberStatuses": signedIn,
@@ -378,6 +383,19 @@ export const CALL_LIMITS: Record<string, CallEntry> = {
   "/api/auth/two-factor/generate-backup-codes": authSession("betterAuth.twoFactor"),
   "/api/auth/two-factor/verify-totp": { ...authPublic("betterAuth.twoFactor"), kind: "email-sending" },
   "/api/auth/two-factor/verify-backup-code": authPublic("betterAuth.twoFactor"),
+  // Passkeys (@better-auth/passkey, no rules of its own: Better Auth's
+  // default). Adding, listing and removing need a session; a passkey
+  // sign-in's two steps are public and send no address, so our per-address
+  // limits don't apply. Adding or removing one emails the account.
+  "/api/auth/passkey/generate-register-options": authSession(),
+  "/api/auth/passkey/verify-registration": { ...authSession(), kind: "email-sending" },
+  "/api/auth/passkey/list-user-passkeys": authSession(),
+  "/api/auth/passkey/delete-passkey": { ...authSession(), kind: "email-sending" },
+  "/api/auth/passkey/generate-authenticate-options": authPublic(),
+  "/api/auth/passkey/verify-authentication": authPublic(),
+  // The native app's passkey handback: the page's session mints a one-time code, the app redeems it.
+  "/api/auth/native-handback/mint": authSession(),
+  "/api/auth/native-handback/redeem": authPublic(),
   "/api/auth/get-session": authSession(),
   "/api/auth/sign-out": authSession(),
   "/api/auth/verify-password": authSession(),
@@ -448,6 +466,17 @@ export const CALL_LIMITS: Record<string, CallEntry> = {
     limits: [],
     unlimited: "one environment variable, no database work",
   },
+  // The phones' app link files.
+  "/.well-known/apple-app-site-association": {
+    kind: "public",
+    limits: [],
+    unlimited: "one environment variable, no database work",
+  },
+  "/.well-known/assetlinks.json": {
+    kind: "public",
+    limits: [],
+    unlimited: "one environment variable, no database work",
+  },
   "/api/v1/*": { kind: "connector", limits: ["appApi.ip", "appApi.grant"] },
   "/api/page-count": { kind: "public", limits: ["pageCount.ip"] },
   "/api/calendar/:file": { kind: "public", limits: ["feed.ip", "feed.token"] },
@@ -483,5 +512,23 @@ export const CALL_LIMITS: Record<string, CallEntry> = {
   "/api/webhooks/resend": { kind: "webhook", limits: ["secret.webhook"] },
   // The staff pages' loaders call the admin procedures in process.
   "/admin/*": { kind: "staff", limits: ["user.default"] },
+  // The sign-in email's link page (B-3109); its Continue goes to /api/auth/magic-link/verify, listed above.
+  "/sign-in-link": {
+    kind: "public",
+    limits: [],
+    unlimited: "a client-only page: no server loader or action; its form goes to magic-link/verify",
+  },
+  // The native app's passkey handback page; its calls are passkey sign-in's and native-handback/mint, listed above.
+  "/native/passkey": {
+    kind: "public",
+    limits: [],
+    unlimited: "a client-only page: no server loader or action",
+  },
+  // Where the handback's https way back lands outside the app: words only, it calls nothing.
+  "/native/return": {
+    kind: "public",
+    limits: [],
+    unlimited: "a static page: no server loader or action",
+  },
   "/dev/*": { kind: "public", limits: [], unlimited: "a 404 in production" },
 };

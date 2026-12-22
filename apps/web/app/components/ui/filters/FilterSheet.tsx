@@ -3,11 +3,9 @@ import type { FoldContext } from "./FilterFold";
 import type { FilterNoun, FilterSheetOption, FilterSheetSection, FilterState } from "../filterModel";
 
 import { useState } from "react";
-import { Button } from "../Button";
+import { Button, Sheet, ToggleField } from "@caretook/ui";
 import { FilterFold } from "./FilterFold";
 import { clearAll, foldedSummary, sectionsOn } from "../filterModel";
-import { Sheet } from "../Sheet";
-import { ToggleField } from "../ToggleField";
 import { common } from "@caretook/data/i18n";
 import { useText } from "~/lib/i18n/useText";
 
@@ -48,11 +46,18 @@ const startOpen = (sections: readonly FilterSheetSection[], state: FilterState) 
  * any with a choice on; a folded one is one line naming what is on (a
  * person section's avatars first). `keepOpen` opens them all, and the
  * switch beside them sets it. `short` is a centred card with every section open.
+ * Either way the content lines up with the title.
  * The folds start over each time it opens.
  */
 export function FilterSheet({ isOpen, onOpenChange, title, short = false, ...body }: FilterSheetProps) {
   return (
-    <Sheet isOpen={isOpen} onOpenChange={onOpenChange} title={title} placement={short ? "center" : "full"}>
+    <Sheet
+      isOpen={isOpen}
+      onOpenChange={onOpenChange}
+      title={title}
+      placement={short ? "center" : "full"}
+      inset="title"
+    >
       <FilterSheetBody {...body} short={short} onDone={() => onOpenChange(false)} />
     </Sheet>
   );

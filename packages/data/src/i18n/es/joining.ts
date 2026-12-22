@@ -161,6 +161,12 @@ export default {
       send: "Enviarme un enlace",
       sendAnother: "Enviar otro enlace",
     },
+    link: {
+      title: "Iniciar sesión · Caretook",
+      heading: "Inicia sesión en Caretook",
+      tap: "Toca Continuar para usar tu enlace.",
+      continue: "Continuar",
+    },
     verify: {
       title: "Confirma tu correo electrónico · Caretook",
       confirmedHeading: "Correo electrónico confirmado",

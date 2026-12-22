@@ -71,7 +71,7 @@ afterEach(async () => {
 });
 
 describe("a session the server ended", () => {
-  test("with a change waiting: kept for its owner, nothing else cached about them", async () => {
+  test("with a change waiting: kept for its owner, nothing else cached about them; someone else opening a kept copy clears it first", async () => {
     const db = await openFor(TEST_USER.id);
     await writeNote(db);
     leaveUserKeys();
@@ -90,12 +90,8 @@ describe("a session the server ended", () => {
     const again = await openFor(TEST_USER.id);
     expect(await queueLength(again)).toBe(1);
     expect(localStorage.getItem("caretook:sync-kept")).toBeNull();
-  });
 
-  test("someone else opening a kept copy clears it first", async () => {
-    const db = await openFor(TEST_USER.id);
-    await writeNote(db);
-    leaveUserKeys();
+    // Kept again, someone else opening it clears it first.
     expect(await endSession()).toBe("keep");
     const other = await openFor(OTHER_USER);
     expect(await queueLength(other)).toBe(0);
@@ -216,22 +212,22 @@ describe("an unsent settings change when the server ended the session with nothi
       expect(Math.abs(Date.now() - Number(localStorage.getItem(MARK)))).toBeLessThan(60_000);
     });
 
-  test("only the ended user's own changes are kept, matched by the whole id", async () => {
+  test("only the ended user's own changes are kept, matched by the whole id; an explicit sign-out, or an account deletion's, deletes them and the mark", async () => {
     leaveChanges(`${TEST_USER.id}0`);
     leaveChanges(OTHER_USER);
     await ended();
     expect(caretookKeys()).toEqual([...keysOf(TEST_USER.id), MARK].sort());
+    // An explicit sign-out, or an account deletion's, deletes them and the mark.
+    await wipeDevice();
+    expect(caretookKeys()).toEqual([]);
   });
 
-  test("the same person's next open keeps them, wipes the rest, and clears the mark", async () => {
+  test("the same person's next open keeps them, wipes the rest, and clears the mark; someone else's open then deletes them, even where one id starts the other", async () => {
     await ended();
     localStorage.setItem(`caretook:lastGroup:${TEST_USER.id}`, TEST_GROUP.id);
-    await openFor(TEST_USER.id);
+    const db = await openFor(TEST_USER.id);
     expect(caretookKeys()).toEqual([...keysOf(TEST_USER.id), "caretook:sync-owner"].sort());
-  });
-
-  test("someone else's open deletes them, even where one id starts the other", async () => {
-    await ended();
+    await closeHandle(db);
     await openFor(TEST_USER.id.slice(0, -1));
     expect(caretookKeys()).toEqual(["caretook:sync-owner"]);
   });
@@ -242,12 +238,6 @@ describe("an unsent settings change when the server ended the session with nothi
     expect(await expireKeptCopy(at + KEPT_COPY_LIMIT_MS)).toBe(false);
     expect(caretookKeys()).toEqual([...keysOf(TEST_USER.id), MARK].sort());
     await expireKeptCopy(at + KEPT_COPY_LIMIT_MS + 1);
-    expect(caretookKeys()).toEqual([]);
-  });
-
-  test("an explicit sign-out, or an account deletion's, deletes them and the mark", async () => {
-    await ended();
-    await wipeDevice();
     expect(caretookKeys()).toEqual([]);
   });
 

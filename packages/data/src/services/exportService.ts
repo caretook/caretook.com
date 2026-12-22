@@ -161,10 +161,16 @@ export const EXPORT_SPEC = {
     reminderOverrideSchema: table(reminderOverrideModel, { parents: { entryId: "timelineEntrySchema" } }),
     // A list of the finished documents the member sees (the model narrows by kind); never a key
     // nor the id its file was sealed under.
-    // The files aren't in it. An entry's files leave with their entry.
+    // The files aren't in it. A file on an entry or a record leaves with it.
     recipientDocumentSchema: table(recipientDocumentModel, {
       omit: ["wrappedKey", "fileKey", "previewKey", "sealedAs", "state"],
-      parents: { entryId: "timelineEntrySchema" },
+      parents: {
+        entryId: "timelineEntrySchema",
+        providerId: "providerSchema",
+        medicationId: "medicationSchema",
+        carePeriodId: "carePeriodSchema",
+        todoId: "todoSchema",
+      },
       rows: { state: { type: "eq", value: "ready" } },
     }),
   },

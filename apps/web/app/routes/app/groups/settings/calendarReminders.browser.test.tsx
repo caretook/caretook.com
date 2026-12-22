@@ -3,19 +3,20 @@ import type { GroupRole } from "../../../../../test/fixtures";
 import type { CalendarChange, CalendarSettings } from "~/lib/calendars/calendarSettings";
 
 import { DETAILS_CONSENT_VERSION } from "@caretook/data/schema";
-import { beforeEach, describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { forgetCalendarSettings, withChange } from "~/lib/calendars/calendarSettings";
 import { connections } from "@caretook/data/i18n";
 import { clockText } from "@caretook/data/domain";
 import { leadsCapNote } from "~/lib/calendars/reminderChoices";
 import { activeWords } from "~/lib/i18n/useWords";
+import { dropPushMark, endPushMark, markPush, pushMarked, readPushMark } from "~/lib/native/pushMark";
 import * as calendar from "./calendar/route";
 import * as settingsLayout from "./layout/route";
 import { apiCalls } from "../../../../../test/api";
 import { renderWithDevice } from "../../../../../test/device";
 import { found } from "../../../../../test/found";
-import { fx, TEST_GROUP } from "../../../../../test/fixtures";
+import { fx, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
 
 // The Reminders card on Calendar & reminders: turning reminder emails on, picking up to three lead times, the
 // note on todos, a viewer's own, and offline with nothing on the device. The
@@ -40,6 +41,8 @@ const defaults = (role: GroupRole, v: Partial<CalendarSettings> = {}): CalendarS
   role,
   remindersOn: false,
   reminderLeads: ["eveningBefore", 60],
+  doseDueOn: false,
+  doseUnmarkedOn: false,
   detailsConsent: false,
   detailsConsentAt: null,
   detailsConsentVersion: null,
@@ -142,6 +145,149 @@ describe("the Reminders card", () => {
     await open({});
     await found(() => card()?.querySelector("[data-reminders-unknown]"));
     await expect.poll(() => card()?.querySelector("[data-reminders-on]")).toBeNull();
+  });
+});
+
+// The push switch on the device in hand: here a browser, whose subscription
+// and permission are stand-ins (the address is made up). Sending is the
+// server's, in the integration tests.
+describe("the Reminders card's push switch", () => {
+  const pushSwitch = () => page.getByRole("switch", { name: "Also notify me on this device" });
+  const ENDPOINT = "https://fcm.googleapis.com/fcm/send/fictional-device";
+  const KEYS = { p256dh: "B".repeat(87), auth: "B".repeat(22) };
+
+  /** The browser's permission, and a subscription it already holds. */
+  const browser = (permission: NotificationPermission) => {
+    vi.spyOn(Notification, "permission", "get").mockReturnValue(permission);
+    vi.spyOn(navigator.serviceWorker, "getRegistration").mockResolvedValue({
+      pushManager: {
+        getSubscription: () => Promise.resolve({ toJSON: () => ({ endpoint: ENDPOINT, keys: KEYS }) }),
+      },
+    } as unknown as ServiceWorkerRegistration);
+  };
+  const pushServer = (on: boolean, v: Partial<CalendarSettings> = { remindersOn: true }) => {
+    const server = calendarServer("caretaker", v);
+    const device = { on };
+    const api = {
+      ...server.api,
+      ...server.calls.record({
+        "push.device.setup": () => ({ publicKey: "fictional-public-key" }),
+        "push.device.status": () => ({ on: device.on }),
+        "push.device.turnOn": () => ((device.on = true), { on: true }),
+        "push.device.keep": () => ((device.on = true), { on: true }),
+        "push.device.turnOff": () => ((device.on = false), { on: false }),
+      }),
+    };
+    return { server, api };
+  };
+  afterEach(() => {
+    dropPushMark();
+    vi.restoreAllMocks();
+  });
+
+  test("is hidden where this device can't be notified", async () => {
+    const server = calendarServer("caretaker", { remindersOn: true });
+    await open({ api: server.api });
+    await expect.element(onSwitch()).toBeChecked();
+    expect(document.querySelector("main [data-reminders-push]")).toBeNull();
+  });
+
+  test("shows for a dose switch alone, without the emails' lead times, and hides with every reminder off", async () => {
+    browser("granted");
+    const { server, api } = pushServer(false, {});
+    await open({ api });
+    const unmarked = page.getByRole("switch", { name: "When doses aren't marked an hour later" });
+    await expect.element(unmarked).not.toBeChecked();
+    await expect.poll(() => document.querySelector("main [data-reminders-push]")).toBeNull();
+
+    await userEvent.click(unmarked);
+    await expect.poll(() => updates(server)).toEqual([{ groupId: TEST_GROUP.id, doseUnmarkedOn: true }]);
+    await expect.element(pushSwitch()).toBeVisible();
+    await expect.element(onSwitch()).not.toBeChecked();
+    expect(card()?.querySelector("[data-reminder-leads]")).toBeNull();
+
+    await userEvent.click(unmarked);
+    await expect.poll(() => document.querySelector("main [data-reminders-push]")).toBeNull();
+  });
+
+  test("turns reminders on for this browser with its subscription, and off again", async () => {
+    browser("granted");
+    const { server, api } = pushServer(false);
+    await open({ api });
+    await expect.element(pushSwitch()).not.toBeChecked();
+    await userEvent.click(pushSwitch());
+    await expect.element(pushSwitch()).toBeChecked();
+    expect(server.calls.of("push.device.turnOn")).toEqual([{ kind: "web", endpoint: ENDPOINT, keys: KEYS }]);
+    await userEvent.click(pushSwitch());
+    await expect.element(pushSwitch()).not.toBeChecked();
+    expect(server.calls.of("push.device.turnOff")).toEqual([{ kind: "web", endpoint: ENDPOINT }]);
+  });
+
+  test("is on again after a sign-in that lapsed, and marked for the next lapse until it's turned off", async () => {
+    browser("granted");
+    markPush(true, TEST_USER.id);
+    endPushMark({ pauseFor: TEST_USER.id });
+    const { server, api } = pushServer(false);
+    await open({ api });
+    await expect.element(pushSwitch()).toBeChecked();
+    expect(server.calls.of("push.device.keep")).toEqual([{ kind: "web", endpoint: ENDPOINT, keys: KEYS }]);
+    expect(pushMarked()).toBe(true);
+    await userEvent.click(pushSwitch());
+    await expect.element(pushSwitch()).not.toBeChecked();
+    expect(readPushMark()).toBeNull();
+  });
+
+  test("keeps the pause for the next try when the save after a lapse fails", async () => {
+    browser("granted");
+    markPush(true, TEST_USER.id);
+    endPushMark({ pauseFor: TEST_USER.id });
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const { api } = pushServer(false);
+    api["push.device.keep"] = () => {
+      throw new Error("server down");
+    };
+    await open({ api });
+    await expect.element(pushSwitch()).not.toBeChecked();
+    expect(readPushMark()?.state).toBe("paused");
+  });
+
+  test("asks permission on the press, then turns reminders on for the new subscription", async () => {
+    const state = { permission: "default" as NotificationPermission, subscribed: false };
+    vi.spyOn(Notification, "permission", "get").mockImplementation(() => state.permission);
+    const ask = vi.spyOn(Notification, "requestPermission").mockImplementation(() => {
+      state.permission = "granted";
+      return Promise.resolve("granted");
+    });
+    const subscription = { toJSON: () => ({ endpoint: ENDPOINT, keys: KEYS }) };
+    const registration = {
+      pushManager: {
+        getSubscription: () => Promise.resolve(state.subscribed ? subscription : null),
+        subscribe: () => {
+          state.subscribed = true;
+          return Promise.resolve(subscription);
+        },
+      },
+    } as unknown as ServiceWorkerRegistration;
+    vi.spyOn(navigator.serviceWorker, "getRegistration").mockResolvedValue(registration);
+    vi.spyOn(navigator.serviceWorker, "ready", "get").mockReturnValue(Promise.resolve(registration));
+    const { server, api } = pushServer(false);
+    await open({ api });
+    await expect.element(pushSwitch()).not.toBeChecked();
+    expect(ask).not.toHaveBeenCalled();
+    await userEvent.click(pushSwitch());
+    await expect.element(pushSwitch()).toBeChecked();
+    expect(ask).toHaveBeenCalledOnce();
+    expect(server.calls.of("push.device.turnOn")).toEqual([{ kind: "web", endpoint: ENDPOINT, keys: KEYS }]);
+  });
+
+  test("says so, and can't be turned on, when the browser refused notifications", async () => {
+    browser("denied");
+    const { api } = pushServer(false);
+    await open({ api });
+    await expect.element(pushSwitch()).toBeDisabled();
+    await expect
+      .element(page.getByText("Notifications are off for Caretook in this device's settings."))
+      .toBeVisible();
   });
 });
 

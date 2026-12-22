@@ -3,6 +3,8 @@
 interface ImportMetaEnv {
   /** Origin of the web server, for the native app. Empty on the web (same origin). */
   readonly VITE_API_ORIGIN?: string;
+  /** The native app's APNs host: `production` in a release build (TestFlight, the store), else unset (sandbox). */
+  readonly VITE_APNS_ENVIRONMENT?: string;
   /** The deploy target (`staging` | `production`), baked in at build; unset in dev, tests and check builds. */
   readonly APP_ENV?: string;
   /** Is this the demo build (`APP_ENV` is `demo`)? A literal the build folds (vite.config.ts's `demoStart`). */

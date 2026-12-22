@@ -1,8 +1,8 @@
-import type { Rgba } from "../../../../test/contrast";
+import type { Rgba } from "@caretook/ui/test";
 
 import { afterEach, expect, test, vi } from "vitest";
 import { commands, userEvent } from "vitest/browser";
-import { over, ratio, rgba, surfaceOf, textContrast } from "../../../../test/contrast";
+import { over, ratio, rgba, surfaceOf, textContrast } from "@caretook/ui/test";
 import { homeContentEs } from "../home/content.es";
 import { contentEs as featuresEs } from "../features/content.es";
 import { layoutContentEs } from "../layout/content.es";
@@ -34,12 +34,29 @@ test.for<[string, number]>([
     expect(document.querySelectorAll("h1")).toHaveLength(1);
     expect(document.querySelector("[data-lockup]")).toBeNull();
     expect(scrollsSideways(), "no horizontal scroll").toBe(false);
-    const eager = [...document.querySelectorAll("main img")].filter(
-      (img) => (img as HTMLImageElement).loading !== "lazy",
+    // Pictures, that is: the horizon's figures are a few hundred bytes at the top of the page.
+    const eager = [...document.querySelectorAll<HTMLImageElement>("main img")].filter(
+      (img) => img.loading !== "lazy" && !img.closest(".horizon"),
     );
     expect(eager.length, "eager images").toBeLessThanOrEqual(1);
   },
 );
+
+// The story in the main pages' horizon (B-3271): each its own scene, in Spanish too; the others the house alone.
+test.for<[string, string | null]>([
+  ["/", null],
+  ["/features", "features"],
+  ["/es/about", "about"],
+  ["/faq", "faq"],
+  ["/support", "support"],
+  ["/contact", null],
+  ["/privacy", null],
+])("%s's horizon has the scene %s", async ([path, scene]) => {
+  const { screen } = await openMarketing(path, { supportLink: "https://buy.stripe.com/test_example" });
+  await expect.element(screen.getByRole("heading", { level: 1 })).toBeVisible();
+  const figures = [...document.querySelectorAll<HTMLImageElement>(".horizon img")].map((img) => img.src);
+  expect(figures).toEqual(scene ? [expect.stringContaining(`/story/${scene}.svg`)] : []);
+});
 
 // The Spanish home and features pages: Spanish words from the address, one h1 each.
 test("/es and /es/features render in Spanish", async () => {

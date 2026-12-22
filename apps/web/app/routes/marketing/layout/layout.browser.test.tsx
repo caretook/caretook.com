@@ -3,7 +3,7 @@ import { cdp, page, userEvent } from "vitest/browser";
 import { LANGUAGE_COOKIE, LANGUAGE_NAMES } from "@caretook/data/language";
 import { BRAND } from "~/components/brand";
 import { HELP_SITE } from "~/lib/app-shell/helpSite";
-import { ratio, rgba } from "../../../../test/contrast";
+import { ratio, rgba } from "@caretook/ui/test";
 import { renderInRouter } from "../../../../test/device";
 import { found } from "../../../../test/found";
 import { contentEs as aboutEs } from "../about/content.es";
@@ -314,14 +314,21 @@ describe("the header's current page and the footer's groups", () => {
   });
 
   test.each([
-    ["/", layoutContent.footer],
-    ["/es", layoutContentEs.footer],
-  ])("%s links the help site in the footer, before Sign in, and fits at 320", async (path, words) => {
-    const { screen } = await openMarketing(path, { width: 320 });
+    ["/", layoutContent, ""],
+    ["/es", layoutContentEs, "/es"],
+  ])("%s's footer ends FAQ, Support, Help, Contact, Sign in; fits at 320", async (path, content, base) => {
+    const { footer: words, pages } = content;
+    const { screen } = await openMarketing(path, {
+      width: 320,
+      supportLink: "https://buy.stripe.com/test_fictional",
+    });
     const nav = screen.getByRole("navigation", { name: words.siteNavLabel });
     await expect.element(nav).toBeVisible();
-    expect(listLinks(nav.element()).slice(-2)).toEqual([
+    expect(listLinks(nav.element()).slice(-5)).toEqual([
+      [pages.faq, `${base}/faq`],
+      [pages.support, `${base}/support`],
       [words.help, HELP_SITE],
+      [pages.contact, `${base}/contact`],
       [words.signIn, MARKETING_LINKS.signIn],
     ]);
     expect(scrollsSideways()).toBe(false);

@@ -1,10 +1,4 @@
-/**
- * The timeline's widths and the header's shared look. Below `lg` both caps
- * are moot (the page is `max-w-2xl`); from `lg` the page spans the window.
- */
-
-/** The entries' column, the header, the Today card, Live now, the quick-add bar and the filter chips: 1024 px, centred on the page. */
-export const COLUMN_CAP = "mx-auto max-w-5xl";
+// The looks the timeline's blocks share. Its width is the page's (`Page`'s `width="frame"`).
 
 /** The box an entry list (and an empty Today) sits in: bordered, rounded, lightly raised. */
 export const ROWS_BOX = "rounded-box border-base-300 bg-base-100 overflow-hidden border shadow-sm";

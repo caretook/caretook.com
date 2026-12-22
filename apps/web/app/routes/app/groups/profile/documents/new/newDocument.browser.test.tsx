@@ -34,6 +34,24 @@ describe("new document audience", () => {
 
   const save = () => userEvent.click(page.getByRole("button", { name: "Save" }));
 
+  test("the sheet asks the file, what it is, its name, and who can see it last", async () => {
+    await openProfile({ url: NEW_URL, role: "admin" });
+    await fill();
+    const names = [
+      ...document.querySelectorAll<HTMLInputElement>(
+        "[data-document-form] :is(input, select, textarea)[name]",
+      ),
+    ]
+      .map((el) => el.name)
+      .filter((name, i, all) => all.indexOf(name) === i);
+    expect(names.filter((name) => ["file", "kind", "name", "audience"].includes(name))).toEqual([
+      "file",
+      "kind",
+      "name",
+      "audience",
+    ]);
+  });
+
   describe("the audience the add sheet posts", () => {
     test("a level it can't read shows on the field and sends nothing", async () => {
       const device = await openProfile({ url: NEW_URL, role: "admin" });

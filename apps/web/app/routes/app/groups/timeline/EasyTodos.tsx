@@ -30,11 +30,9 @@ import { useEasyTodos } from "./useEasyTodos";
  */
 export function EasyTodos({
   nameOf,
-  className = "",
 }: {
   /** A member's name, for a context row's assignee and a done step's line. */
   nameOf: (userId: string) => string;
-  className?: string;
 }) {
   const group = useGroup();
   const t = useText(timelineToday);
@@ -57,7 +55,7 @@ export function EasyTodos({
   useFoldFrom(card, tickHold.leaving);
   if (!ready)
     return (
-      <div className={`h-32 ${className}`} aria-hidden="true" data-easy-skeleton="todos">
+      <div className="h-32" aria-hidden="true" data-easy-skeleton="todos">
         <Skeleton lines={5} />
       </div>
     );
@@ -70,7 +68,7 @@ export function EasyTodos({
       ref={card}
       data-todos-leaving={tickHold.leaving ? "" : undefined}
       aria-label={t("todos.heading")}
-      className={`space-y-3 ${EASY_BLOCK} ${fresh ? "" : STALE} ${className}`}
+      className={`space-y-3 ${EASY_BLOCK} ${fresh ? "" : STALE}`}
       data-easy-todos=""
       data-stale={fresh ? undefined : ""}
     >

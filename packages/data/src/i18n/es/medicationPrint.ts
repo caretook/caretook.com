@@ -9,6 +9,7 @@ export default {
       nothingToDo: "No hay nada que hacer",
       backToList: "Volver a medicamentos",
       deleted: "Este medicamento se eliminó.",
+      add: "Agregar",
       details: {
         title: "Detalles",
         type: "Tipo",
@@ -23,12 +24,14 @@ export default {
       providers: {
         title: "Quien receta y farmacia",
         none: "Todavía no hay quien receta ni farmacia.",
+        add: "Agregar quien receta o farmacia",
         prescriber: "Quien receta",
         pharmacy: "Farmacia",
       },
       refills: {
         title: "Resurtidos",
         none: "Todavía no hay detalles de resurtido.",
+        add: "Agregar detalles de resurtido",
         lastFilled: "Último surtido",
         quantity: "Cantidad",
         refillsLeft: "Resurtidos restantes",

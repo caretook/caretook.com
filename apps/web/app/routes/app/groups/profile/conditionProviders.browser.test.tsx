@@ -64,21 +64,22 @@ const open = (role: "owner" | "caretaker" | "viewer", url: string) =>
   openProfile({ role, connected: false, url, fixtures: WORLD });
 
 describe("a condition's sheet", () => {
-  test.each(["caretaker", "viewer"] as const)(
-    "as %s: shows who diagnosed it and who manages it, each opening their page",
-    async (role) => {
-      await open(role, conditionUrl(AFIB.id));
-      await expect
-        .poll(() => viewLine("managedBy"))
-        .toEqual([
-          ["Dr. Ana Ortiz", `/app/groups/${TEST_GROUP.id}/providers/${ORTIZ.id}`],
-          ["Dr. Mei Lee", `/app/groups/${TEST_GROUP.id}/providers/${LEE.id}`],
-        ]);
-      expect(viewLine("diagnosedBy")).toEqual([
+  const shown = async () => {
+    await expect
+      .poll(() => viewLine("managedBy"))
+      .toEqual([
+        ["Dr. Ana Ortiz", `/app/groups/${TEST_GROUP.id}/providers/${ORTIZ.id}`],
         ["Dr. Mei Lee", `/app/groups/${TEST_GROUP.id}/providers/${LEE.id}`],
       ]);
-    },
-  );
+    expect(viewLine("diagnosedBy")).toEqual([
+      ["Dr. Mei Lee", `/app/groups/${TEST_GROUP.id}/providers/${LEE.id}`],
+    ]);
+  };
+
+  test("as caretaker: shows who diagnosed it and who manages it, each opening their page", async () => {
+    await open("caretaker", conditionUrl(AFIB.id));
+    await shown();
+  });
 
   test('a deleted provider is greyed "Removed provider" and not a link', async () => {
     await open("caretaker", conditionUrl(GOUT.id));
@@ -86,9 +87,9 @@ describe("a condition's sheet", () => {
     expect(viewLine("managedBy")).toEqual([["Removed provider", null]]);
   });
 
-  test("a provider deleted (and scrubbed) on another device turns grey while the sheet is open", async () => {
+  test("as viewer: shows who diagnosed it and who manages it, each opening their page; a provider deleted (and scrubbed) on another device turns grey while the sheet is open", async () => {
     const device = await open("viewer", conditionUrl(AFIB.id));
-    await expect.poll(() => viewLine("diagnosedBy").length).toBe(1);
+    await shown();
     await device.sync(fx.provider({ id: LEE.id, name: "", specialty: null, deletedAt: at() }));
     await device.settle();
     expect(viewLine("diagnosedBy")).toEqual([["Removed provider", null]]);

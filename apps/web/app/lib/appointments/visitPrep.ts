@@ -278,7 +278,8 @@ const labLines = (window: VisitWindow, data: VisitPrepData, words: Words) => {
     dayText(occurredAt, allDay ? { timeZone, now: data.now } : data, words);
   const flagged = ({ result }: DatedLabResult) => (labFlag(result) ? 0 : 1);
   return (
-    latestLabResults(data.labs ?? [], window)
+    // The visit's day is the recipient's (B-3102).
+    latestLabResults(data.labs ?? [], { ...window, dayZone: data.timeZone })
       // A machine order: the same section whichever language it's written in.
       .sort(
         ({ latest: a }, { latest: b }) =>

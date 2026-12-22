@@ -53,7 +53,7 @@ export function SymptomGate({
             {t("gate.use", { name: type.name })}
           </Button>
         ))}
-        <Button size={size} {...ownPress(onAddNew)} data-add-symptom="">
+        <Button variant="outlined" size={size} {...ownPress(onAddNew)} data-add-symptom="">
           {t("gate.addNew")}
         </Button>
       </div>

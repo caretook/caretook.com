@@ -156,13 +156,6 @@ describe.each(RULES)("a dose, then its med time, in one batch, %s", (_, rule) =>
   const give: Step = { give: at("10:05") };
   const morphine: Mark = { name: "Morphine", when: at("10:05") };
 
-  test("is written once", async () => {
-    const w = await open(rule);
-    const res = await w.sameAsApart([morphine, give], first);
-    expect(res.ok && res.byAction.map((ids) => ids.length)).toEqual([1, 2]);
-    expect(res.ok && new Set(res.ids).size).toBe(3);
-  });
-
   // One device for them all: each starts by clearing the last one's doses.
   const BATCHES: [string, Step[]][] = [
     ["skipped", [{ ...morphine, status: "skipped" }, give]],
@@ -182,13 +175,12 @@ describe.each(RULES)("a dose, then its med time, in one batch, %s", (_, rule) =>
     ["the next round", [morphine, { give: at("14:10") }]],
     ["with something else between", [morphine, { name: "Tylenol", when: at("09:50") }, give]],
   ];
-  test("writes what two saves write, whatever the dose", async () => {
+  test("is written once; writes what two saves write, whatever the dose; that is the whole round, leaves nothing: refused at the med time, nothing written", async () => {
     const w = await open(rule);
+    const once = await w.sameAsApart([morphine, give], first);
+    expect(once.ok && once.byAction.map((ids) => ids.length)).toEqual([1, 2]);
+    expect(once.ok && new Set(once.ids).size).toBe(3);
     for (const [name, steps] of BATCHES) await w.sameAsApart(steps, first, name);
-  });
-
-  test("that is the whole round, leaves nothing: refused at the med time, nothing written", async () => {
-    const w = await open(rule);
     const all = ["Morphine", "Senna", "Zofran"].map((name): Step => ({ name, when: at("10:05") }));
     expect(await w.sameAsApart([...all, give])).toMatchObject({
       ok: false,

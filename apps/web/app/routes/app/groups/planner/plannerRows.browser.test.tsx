@@ -1,5 +1,7 @@
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { rgba } from "@caretook/ui/test";
+import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import { Link, useNavigate } from "react-router";
 import {
   todo,
   entryMember,
@@ -14,10 +16,12 @@ import { fixClock, found, waitUntil } from "../../../../../test/found";
 import {
   NOW,
   openPlanner,
+  PLANNER_ROUTES,
   PAST_URL,
   PLANNER_URL,
   TODOS_URL,
   CARDIOLOGY,
+  entryUrl,
   itemEl,
   laTime,
   SAM,
@@ -114,6 +118,30 @@ describe("planner add todo", () => {
         .toBeInTheDocument();
     });
   });
+});
+
+test("Call and Directions: outlined and 44px tall for an easy role, neither for a caretaker", async () => {
+  fixClock(NOW);
+  onTestFinished(() => void vi.useRealTimers());
+  const looks = async () => {
+    await waitUntil(() => itemEl(CARDIOLOGY.id)?.querySelectorAll("[data-action]").length === 2, "both");
+    return [...itemEl(CARDIOLOGY.id)!.querySelectorAll<HTMLElement>("[data-action]")].map((el) => ({
+      kind: el.dataset.action,
+      edge: rgba(getComputedStyle(el).borderTopColor)[3] > 0,
+      tall: el.getBoundingClientRect().height >= 44,
+    }));
+  };
+  const easy = await openPlanner({ role: "easy_viewer" });
+  expect(await looks()).toEqual([
+    { kind: "call", edge: true, tall: true },
+    { kind: "map", edge: true, tall: true },
+  ]);
+  await easy.screen.unmount();
+  await openPlanner({ role: "caretaker" });
+  expect(await looks()).toEqual([
+    { kind: "call", edge: false, tall: false },
+    { kind: "map", edge: false, tall: false },
+  ]);
 });
 
 describe("planner custom role", () => {
@@ -383,7 +411,7 @@ describe("planner spanish", () => {
     clearRecentActions();
   });
 
-  test("a day heading, a repeat mark and the tick's undo message are Spanish", async () => {
+  test("a day heading, a repeat mark and the tick's undo message are Spanish; an empty Upcoming under a search names it in Spanish", async () => {
     await openPlanner({ extra: [DIALYSIS, VISIT, MINE] });
     const headings = () => [...document.querySelectorAll("[data-day] h3")].map((h) => h.textContent);
     await expect.poll(headings).toContain("Hoy");
@@ -395,15 +423,82 @@ describe("planner spanish", () => {
     const toast = page.getByRole("alertdialog", { name: "Hecha: Pick up the walker" });
     await expect.element(toast).toBeInTheDocument();
     await expect.element(toast.getByRole("button", { name: "Deshacer" })).toBeInTheDocument();
-  });
 
-  test("an empty Upcoming under a search names it in Spanish", async () => {
-    await openPlanner({ url: `${PLANNER_URL}?q=zzz` });
+    await userEvent.fill(page.getByRole("searchbox"), "zzz");
     await expect.poll(MAIN).toContain("No hay eventos ni tareas próximos que coincidan con “zzz”.");
   });
 
   test("an empty Past under a search names it in Spanish", async () => {
     await openPlanner({ url: `${PAST_URL}?q=zzz` });
     await expect.poll(MAIN).toContain("No hay eventos pasados ni tareas hechas que coincidan con “zzz”.");
+  });
+});
+
+describe("a long Upcoming opened by a tap", () => {
+  /** In the entry page's place: a way to the Planner, and a step back in history. */
+  function Entry() {
+    const navigate = useNavigate();
+    return (
+      <main>
+        <Link to={PLANNER_URL}>Open the Planner</Link>
+        <button type="button" onClick={() => void navigate(-1)}>
+          Go back
+        </button>
+      </main>
+    );
+  }
+  const items = () => [...document.querySelectorAll("main [data-upcoming-item]")];
+  /** Each count of rows the list has had, and where its first row was then. */
+  const watch = () => {
+    const seen: { count: number; top: number }[] = [];
+    const observer = new MutationObserver(() => {
+      const rows = items();
+      if (rows.length && rows.length !== seen.at(-1)?.count)
+        seen.push({ count: rows.length, top: rows[0]!.getBoundingClientRect().top });
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+    return { seen, stop: () => observer.disconnect() };
+  };
+
+  beforeEach(() => fixClock(NOW));
+  afterEach(() => vi.useRealTimers());
+
+  test("shows a screenful first, then the rest below it, nothing moving; Back has every row at once", async () => {
+    const visits = Array.from({ length: 40 }, (_, i) =>
+      fx.event({ title: `Visit ${i}`, occurredAt: laTime(7 + i, 9) }),
+    );
+    await openPlanner({
+      route: PLANNER_ROUTES.map((route) =>
+        route.path.endsWith("/entries/:entryId") ? { ...route, module: { default: Entry } } : route,
+      ),
+      url: entryUrl(CARDIOLOGY.id),
+      extra: visits,
+    });
+    const opening = watch();
+    await userEvent.click(page.getByRole("link", { name: "Open the Planner" }));
+    await waitUntil(() => items().length > visits.length, "every row");
+    opening.stop();
+    const [first, ...rest] = opening.seen;
+    expect(rest.length).toBeGreaterThan(0);
+    for (const { count, top } of rest) {
+      expect(count).toBeGreaterThan(first?.count ?? Infinity);
+      expect(top).toBe(first?.top);
+    }
+
+    const all = items().length;
+    await userEvent.click(
+      await found(() =>
+        document.querySelector(
+          "main [data-upcoming-item] a[data-entry-open], main [data-upcoming-item] a[href*='/entries/']",
+        ),
+      ),
+    );
+    const back = page.getByRole("button", { name: "Go back" });
+    await expect.element(back).toBeVisible();
+    const returning = watch();
+    await userEvent.click(back);
+    await waitUntil(() => items().length > 0, "the Planner again");
+    returning.stop();
+    expect(returning.seen.map(({ count }) => count)).toEqual([all]);
   });
 });

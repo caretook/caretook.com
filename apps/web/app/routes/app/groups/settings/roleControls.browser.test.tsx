@@ -2,7 +2,10 @@ import { renderWithDevice } from "../../../../../test/device";
 import type { DeviceRoute, Device } from "../../../../../test/device";
 import { afterEach, expect, test, describe } from "vitest";
 import { applyLanguage } from "~/lib/i18n/language";
+import * as catalogTabs from "./catalogTabs/route";
+import * as groupData from "./data/route";
 import * as details from "./details/route";
+import * as detailsTabs from "./detailsTabs/route";
 import * as settingsLayout from "./layout/route";
 import { TEST_GROUP, entryMember, entryNeed, fx, groupRole } from "../../../../../test/fixtures";
 import type { GroupRole } from "../../../../../test/fixtures";
@@ -13,6 +16,7 @@ import { builtInRoleRowId, groupRoleId } from "@caretook/data/schema";
 import { page, userEvent } from "vitest/browser";
 import * as settingsIndex from "./index/route";
 import * as rolesPage from "./roles/route";
+import * as tagsPage from "./tags/route";
 import { textOf } from "~/lib/i18n/text";
 import { roleText } from "~/lib/timeline/entryMembersText";
 
@@ -22,7 +26,21 @@ describe("settings spanish", () => {
 
   const BASE = "/app/groups/:groupId/settings";
   const ROUTES: DeviceRoute[] = [
-    { path: BASE, module: settingsLayout, children: [{ path: `${BASE}/details`, module: details }] },
+    {
+      path: BASE,
+      module: settingsLayout,
+      children: [
+        {
+          path: BASE,
+          id: "details-tabs",
+          module: detailsTabs,
+          children: [
+            { path: `${BASE}/details`, module: details },
+            { path: `${BASE}/data`, module: groupData },
+          ],
+        },
+      ],
+    },
   ];
   const DETAILS = `/app/groups/${TEST_GROUP.id}/settings/details`;
 
@@ -37,17 +55,17 @@ describe("settings spanish", () => {
     await renderWithDevice({ route: ROUTES, url: DETAILS, role: "owner", api: ONLINE });
     const heading = await found(() => document.querySelector("main h1"));
     expect(heading.textContent).toBe("Detalles");
-    expect(details.meta()[0]?.title).toBe("Detalles · Configuración del grupo · Caretook");
+    expect(details.meta()[0]?.title).toBe("Grupo · Detalles · Caretook");
 
     const note = await found(() => document.querySelector("[data-profile-note]"));
     expect(note.querySelector("a")?.textContent).toMatch(/^el perfil de /);
     expect(document.querySelector("[data-section=easy-tiles]")?.textContent).toContain(
       "Botones del modo fácil",
     );
-    expect(document.querySelector("[data-section=delete-group]")?.textContent).toContain(
-      "Eliminar el grupo de cuidado",
-    );
     expect(document.querySelector("nav")?.textContent).toContain("Acciones recientes");
+    await userEvent.click(page.getByRole("link", { name: "Datos", exact: true }));
+    const remove = await found(() => document.querySelector("[data-section=delete-group]"));
+    expect(remove.textContent).toContain("Eliminar el grupo de cuidado");
   });
 });
 
@@ -65,7 +83,15 @@ describe("role settings", () => {
       module: settingsLayout,
       children: [
         { path: BASE, id: "group-settings-index", module: settingsIndex },
-        { path: `${BASE}/roles`, module: rolesPage },
+        {
+          path: BASE,
+          id: "catalog-tabs",
+          module: catalogTabs,
+          children: [
+            { path: `${BASE}/tags`, module: tagsPage },
+            { path: `${BASE}/roles`, module: rolesPage },
+          ],
+        },
       ],
     },
   ];
@@ -105,17 +131,14 @@ describe("role settings", () => {
     ]);
 
   describe("the Roles page", () => {
-    test("the settings list shows Roles after Symptoms, and it opens the page, listing each role with where it came from, whether it's hidden and how often it's used, live", async () => {
+    test("the settings list's Tags, symptoms & roles row, then its Event roles tab, opens the page, listing each role with where it came from, whether it's hidden and how often it's used, live", async () => {
       const device = await open("owner", SETTINGS);
-      const item = await found(() => document.querySelector<HTMLElement>('[data-settings-item="roles"]'));
-      const ids = [...document.querySelectorAll("[data-settings-item]")].map((el) =>
-        el.getAttribute("data-settings-item"),
-      );
-      expect(ids.indexOf("roles")).toBe(ids.indexOf("symptoms") + 1);
-      expect(item.textContent).toContain(t("roles.title"));
-      await userEvent.click(item);
+      await userEvent.click(await found(() => document.querySelector('[data-settings-item="tags"]')));
+      await userEvent.click(page.getByRole("link", { name: t("roles.title"), exact: true }));
       await expect.poll(device.location).toBe(ROLES);
-      await expect.element(page.getByRole("heading", { level: 1, name: t("roles.title") })).toBeVisible();
+      await expect
+        .element(page.getByRole("heading", { level: 1, name: t("pages.tags.label") }))
+        .toBeVisible();
       expect(document.querySelector("main")?.textContent).toContain(t("roles.about"));
       await found(LIST);
       const builtIn = t("roles.builtIn");

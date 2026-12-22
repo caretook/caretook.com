@@ -40,7 +40,7 @@ export const MARKETING_PAGES = [
     translations: ["es"],
   },
   { id: "accessibility", path: "/accessibility", label: "Accessibility", area: "site", translations: ["es"] },
-  { id: "support", path: "/support", label: "Support Caretook", area: "site", translations: ["es"] },
+  { id: "support", path: "/support", label: "Support us", area: "site", translations: ["es"] },
 ] as const satisfies readonly MarketingPage[];
 
 export type MarketingPageId = (typeof MARKETING_PAGES)[number]["id"];
@@ -86,12 +86,6 @@ export function pageAt(pathname: string): { id: MarketingPageId; language: Langu
   const found = SITE_ADDRESSES.find((address) => address.path === path);
   return found ? { id: found.id, language: found.language } : null;
 }
-
-/** Resource routes the web build also prerenders. */
-export const MARKETING_RESOURCES = ["/sitemap.xml", "/robots.txt"] as const;
-
-/** Every path the web build prerenders to static files: each page in each of its languages. */
-export const PRERENDER_PATHS: string[] = [...SITE_ADDRESSES.map((a) => a.path), ...MARKETING_RESOURCES];
 
 /** Where the site's calls to action go, outside the marketing pages. */
 export const MARKETING_LINKS = {

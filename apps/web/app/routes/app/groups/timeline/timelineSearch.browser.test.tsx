@@ -1,4 +1,5 @@
 import type { DeviceOptions } from "../../../../../test/device";
+import { boxedFocus } from "../../../../../test/focusRing";
 import { plainInputFontSize } from "../../../../../test/inputProbe";
 import type { Fixture } from "../../../../../test/fixtures";
 
@@ -150,12 +151,25 @@ describe("searching the timeline", () => {
     const outer = box.closest(".input")!.getBoundingClientRect();
     expect([outer.height, outer.top]).toEqual([f.height, f.top]);
     expect(getComputedStyle(box).fontSize).toBe(plainInputFontSize());
+    // Focused, it shows one ring, round the whole box.
+    box.focus();
+    const { rings, oneRing } = boxedFocus(box);
+    expect(rings).toEqual(oneRing);
   });
 
-  test("a reload keeps the search with the kind filter, shown in the field; the empty state names it; emptying the field clears only the search", async () => {
+  test("a reload keeps the search with the kind filter, shown in the field; the result line counts the search's matches within the filter, follows a changed search, and says none match when nothing does; the empty state names it; emptying the field clears only the search", async () => {
     const device = await open("?kind=symptom&q=quince");
     await expect.poll(() => texts().length).toBe(3);
     expect((await found(field)).value).toBe("quince");
+    // The result line counts the search's matches within the filter; the search alone adds no chip.
+    expect(chipStarting("Matching")).toBeUndefined();
+    await expect.poll(resultCount).toBe(3);
+    await userEvent.type(await found(field), " alpha");
+    await expect.poll(() => texts().length).toBe(1);
+    await expect.poll(resultCount).toBe(1);
+    await userEvent.type(await found(field), " zzzz");
+    await expect.poll(() => document.querySelector("[data-empty]")).not.toBeNull();
+    await expect.poll(resultText).toBe(activeWords().of(common)("kit.filterSheet.showNone.entries"));
     await device.screen.unmount();
 
     const empty = await open("?kind=vital&q=quince");
@@ -167,24 +181,10 @@ describe("searching the timeline", () => {
     expect(params(empty.location()).get("kind")).toBe("vital");
   });
 
-  test("the result line counts the search's matches within the filter, not the whole filter, follows a changed search, and says none match when nothing does; the search alone adds no chip", async () => {
-    const device = await open("?q=quince");
+  test("the search alone adds no chip", async () => {
+    await open("?q=quince");
     await expect.poll(() => texts().length).toBe(3);
     expect(document.querySelector("[data-active-filters]")).toBeNull();
-    await device.screen.unmount();
-
-    await open("?kind=symptom&q=quince");
-    await expect.poll(() => texts().length).toBe(3);
-    expect(chipStarting("Matching")).toBeUndefined();
-    await expect.poll(resultCount).toBe(3);
-
-    await userEvent.type(await found(field), " alpha");
-    await expect.poll(() => texts().length).toBe(1);
-    await expect.poll(resultCount).toBe(1);
-
-    await userEvent.type(await found(field), " zzzz");
-    await expect.poll(() => document.querySelector("[data-empty]")).not.toBeNull();
-    await expect.poll(resultText).toBe(activeWords().of(common)("kit.filterSheet.showNone.entries"));
   });
 
   test("Back after opening a match comes back to the search", async () => {
@@ -298,7 +298,7 @@ describe("highlights and snippets", () => {
   });
 
   test("cards at 1280 mark matches with no snippet (all the text shows); without a search nothing is marked", async () => {
-    const device = await open("?q=plumber", { fixtures: [world(), marked], width: 1280 });
+    await open("?q=plumber", { fixtures: [world(), marked], width: 1280 });
     await expect.poll(() => !!rowWith("Visit note")).toBe(true);
     await found(() => document.querySelector('button[aria-label="View options"]'));
     await setView("Full");
@@ -307,11 +307,10 @@ describe("highlights and snippets", () => {
     const card = rowWith("Visit note")!;
     expect(card.querySelectorAll("mark").length).toBeGreaterThanOrEqual(1);
     expect(card.querySelector("[data-snippet]")).toBeNull();
-    await device.screen.unmount();
-
-    await open("?kind=symptom", { fixtures: [world(), marked] });
-    await expect.poll(() => !!rowWith("Plumber sore knee")).toBe(true);
-    expect(marksIn(rowWith("Plumber sore knee"))).toEqual([]);
+    // Without a search nothing is marked.
+    await userEvent.clear(await found(field));
+    await expect.poll(() => marksIn(rowWith("Plumber sore knee")).length).toBe(0);
+    expect(rowWith("Plumber sore knee")).toBeDefined();
   });
 });
 

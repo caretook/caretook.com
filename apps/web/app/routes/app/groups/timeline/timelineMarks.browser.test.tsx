@@ -9,7 +9,7 @@ import {
   entryTodo,
   todo,
 } from "../../../../../test/fixtures";
-import type { GroupRole } from "../../../../../test/fixtures";
+import type { Fixtures, GroupRole } from "../../../../../test/fixtures";
 import { waitUntil, found } from "../../../../../test/found";
 import { PREVIEWS_SQL, recordReads } from "../../../../../test/reads";
 import {
@@ -23,11 +23,13 @@ import {
   setView,
   chooseAuthorAvatars,
 } from "./timelineWorld";
+import { plain } from "../medications/medicationWorld";
 import { renderWithDevice } from "../../../../../test/device";
 import type { DeviceRoute } from "../../../../../test/device";
 import { userEvent, page } from "vitest/browser";
 import * as editSheet from "./edit/route";
 import * as filesSheet from "./files/route";
+import * as passSheet from "./pass/route";
 import * as timeline from "./route";
 import { GROUP_STORAGE_LIMIT } from "@caretook/data/domain";
 import { profilePages, timelineForms } from "@caretook/data/i18n";
@@ -91,7 +93,8 @@ describe("timeline documents", () => {
 });
 
 describe("timeline files mark", () => {
-  // The files mark: a symptom with files says how many on its row, live, and the
+  // The files mark: a symptom, vital or dose with files says how many on its row (a round's dose in
+  // the round's list and its sheet), live, and the
   // mark opens their list for everyone, while the rest of a writer's row still
   // opens the edit sheet. PDFs' rows only: their list shows an icon, no bytes.
 
@@ -103,6 +106,7 @@ describe("timeline files mark", () => {
       children: [
         { path: `${T}/:entryId/files`, module: filesSheet },
         { path: `${T}/:entryId/edit`, module: editSheet },
+        { path: `${T}/pass/:passLogId/edit`, module: passSheet },
       ],
     },
   ];
@@ -142,6 +146,23 @@ describe("timeline files mark", () => {
         file("6c1d5f20-9b32-4d8f-8e22-1b2c3d4e5f84", NOTE.id),
       ],
     });
+
+  // One dose logged alone, and two in one round.
+  const ZINC = fx.medication({ name: "Zinc", strength: "50 mg" });
+  const IRON = fx.medication({ name: "Iron", strength: "65 mg" });
+  const PULSE = fx.vital({ readings: [{ type: "heartRate", value: 72 }] });
+  const DOSE = fx.dose({ medicationId: ZINC.id });
+  const PASS_LOG = "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2fb0a1";
+  const roundDose = (medicationId: string) =>
+    fx.dose({
+      medicationId,
+      details: JSON.stringify({ medicationId, status: "given", amount: "1 tablet", passLogId: PASS_LOG }),
+    });
+  const [ROUND_ZINC, ROUND_IRON] = [roundDose(ZINC.id), roundDose(IRON.id)];
+  const two = (entryId: string) => [file(crypto.randomUUID(), entryId), file(crypto.randomUUID(), entryId)];
+  const openOn = (role: GroupRole, fixtures: Fixtures) =>
+    renderWithDevice({ route: ROUTES, url: TIMELINE_URL, role, fixtures: [SAM, ZINC, IRON, fixtures] });
+  const sheetTitle = () => document.querySelector('[data-sheet="panel"] h2');
 
   const markOf = (text: string) => rowWith(text)?.querySelector<HTMLElement>("[data-files-mark]") ?? null;
   const countOf = (text: string) => markOf(text)?.dataset.filesMark;
@@ -188,6 +209,56 @@ describe("timeline files mark", () => {
       await expect.poll(device.location).toBe(`${TIMELINE_URL}?kind=symptom`);
       await userEvent.click(await found(() => openOf(rowWith("Rash on the arm")!)));
       await expect.poll(device.location).toBe(`${TIMELINE_URL}/${RASH.id}/edit?kind=symptom`);
+    });
+
+    test.each([
+      ["a vital", PULSE, "72 bpm"],
+      ["a dose", DOSE, "Zinc 50 mg"],
+    ])(
+      "%s's row says how many, and a viewer opens their list, named as the row is",
+      async (_, entry, name) => {
+        const device = await openOn("viewer", [entry, two(entry.id)]);
+        const mark = await found(() => markOf(name));
+        expect(mark.textContent).toContain("2");
+        await userEvent.click(mark);
+        await expect.poll(device.location).toBe(`${TIMELINE_URL}/${entry.id}/files`);
+        await expect.poll(listed).toBe(2);
+        expect(plain(sheetTitle())).toContain(name);
+      },
+    );
+
+    test("a round's opened list marks the dose that has files, and opens them", async () => {
+      const device = await openOn("viewer", [ROUND_ZINC, ROUND_IRON, two(ROUND_IRON.id)]);
+      await userEvent.click(await found(() => document.querySelector("[data-pass-log-toggle]")));
+      const inDose = (id: string) =>
+        document.querySelector<HTMLElement>(`[data-dose="${id}"] [data-files-mark]`);
+      const mark = await found(() => inDose(ROUND_IRON.id));
+      expect(inDose(ROUND_ZINC.id)).toBeNull();
+      await userEvent.click(mark);
+      await expect.poll(device.location).toBe(`${TIMELINE_URL}/${ROUND_IRON.id}/files`);
+      await expect.poll(listed).toBe(2);
+    });
+
+    test("a round's sheet leads to each dose's files, asking first once something is typed", async () => {
+      const device = await openOn("owner", [ROUND_ZINC, ROUND_IRON, two(ROUND_IRON.id)]);
+      const passUrl = `${TIMELINE_URL}/pass/${PASS_LOG}/edit`;
+      await userEvent.click(await found(() => document.querySelector(`main a[href="${passUrl}"]`)), {
+        force: true,
+      });
+      const link = (id: string) =>
+        document.querySelector<HTMLElement>(`[data-pass-dose="${id}"] [data-files-mark]`);
+      await expect.poll(() => link(ROUND_IRON.id)?.dataset.filesMark).toBe("2");
+      await userEvent.click(await found(() => link(ROUND_ZINC.id)));
+      await expect.poll(device.location).toBe(`${TIMELINE_URL}/${ROUND_ZINC.id}/files`);
+      await found(() => document.querySelector('[data-sheet="panel"] [data-add-document]'));
+      await userEvent.keyboard("{Escape}");
+      await expect.poll(device.location).toBe(passUrl);
+
+      const amount = `[data-pass-dose="${ROUND_ZINC.id}"] input[name^=amount]`;
+      await userEvent.fill(await found(() => document.querySelector<HTMLInputElement>(amount)), "2 tablets");
+      await userEvent.click(await found(() => link(ROUND_ZINC.id)));
+      await expect.element(page.getByRole("heading", { name: "Discard changes?" })).toBeVisible();
+      expect(device.location()).toBe(passUrl);
     });
   });
 });
@@ -457,7 +528,7 @@ describe("timeline via", () => {
   beforeEach(() => chooseAuthorAvatars());
 
   describe("the via tag", () => {
-    test("rows: on entries added through an assistant, and not on others", async () => {
+    test("rows: on entries added through an assistant, and not on others; cards: under the text as on rows, and not on others", async () => {
       await openTimeline({ fixtures });
       await waitUntil(() => rows().length === 3, "three rows");
       expect(tagOf("Walked to the mailbox")?.textContent).toBe("via Claude");
@@ -466,11 +537,7 @@ describe("timeline via", () => {
       expect(tagOf("Sore knee")).toBeNull();
       // Still the member's entry: the author chip is unchanged.
       expect(rowWith("71")?.querySelector("a[data-author]")?.getAttribute("data-author")).toBe(SAM.id);
-    });
 
-    test("cards: under the text as on rows, and not on others", async () => {
-      await openTimeline({ fixtures });
-      await waitUntil(() => rows().length === 3, "three rows");
       await setView("Full");
       await waitUntil(() => !!tagOf("Walked to the mailbox"), "the card's tag");
       const card = rowWith("Walked to the mailbox")!;

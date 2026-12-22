@@ -6,6 +6,7 @@ import { MAX_REMINDER_LEADS } from "@caretook/data/schema";
 import { ORPCError } from "@orpc/client";
 import { useEffect, useState } from "react";
 import { CheckField, FormFooter, Loading, Message, Sheet } from "~/components/ui";
+import { FIELD_LABEL } from "~/components/ui/styles";
 import { useGroup } from "~/lib/app-shell/group";
 import { remindSummary } from "~/lib/calendars/remindMe";
 import { rpc } from "~/lib/core/rpc";
@@ -133,7 +134,7 @@ export function RemindMeSheet({
           </fieldset>
           {mode === "extra" && (
             <fieldset className="flex flex-col gap-2 pl-8" data-remind-leads="">
-              <legend className="mb-1 text-sm font-medium">{t("remind.when")}</legend>
+              <legend className={FIELD_LABEL}>{t("remind.when")}</legend>
               {leadChoices(leads, words).map((choice) => (
                 <CheckField
                   key={choice.lead}

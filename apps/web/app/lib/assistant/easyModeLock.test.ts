@@ -18,6 +18,7 @@ const ALLOWED = [
   `${base}/planner/`,
   `${base}/todos/${TODO}`,
   `${base}/todos/${TODO}/`,
+  `${base}/todos/${TODO}/files/6c1d5f20-9b32-4d8f-8e22-1b2c3d4e5f21`,
   `${base}/search`,
   `${base}/lab-results`,
   `${base}/lab-results/`,

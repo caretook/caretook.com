@@ -518,21 +518,12 @@ describe("Back to Jot's draft while its first save runs", () => {
     expect(said).not.toHaveBeenCalled();
   });
 
-  test("a provider dropped, a place typed, then a title: the event has both, without them", async () => {
-    const made = await back(titled);
-    await dropProvider();
-    await fill(PLACE_FIELD, "12 Elm St");
-    await fill(TITLE_FIELD, "Yearly checkup");
-    expect(await released(made)).toEqual([
-      { id: made.id, title: "Yearly checkup", place: "12 Elm St", series_id: null },
-    ]);
-    expect(await made.device.query("SELECT id FROM timeline_entry_provider")).toEqual([]);
-  });
-
-  test("a repeat picked and a title: the event is its series' first visit", async () => {
+  test("a provider dropped, a place typed, a repeat picked, then a title: the event has them, without the provider, as its series' first visit", async () => {
     const title = "Yearly checkup";
     const made = await back(titled);
+    await dropProvider();
     await repeatWeekly();
+    await fill(PLACE_FIELD, "12 Elm St");
     await fill(TITLE_FIELD, title);
     made.write.open();
     const series = () => made.device.query<{ id: string }>("SELECT id FROM appointment_series");
@@ -541,8 +532,10 @@ describe("Back to Jot's draft while its first save runs", () => {
     expect(event).toMatchObject({
       id: made.id,
       title,
+      place: "12 Elm St",
       series_id: (await series())[0]!.id,
     });
+    expect(await made.device.query("SELECT id FROM timeline_entry_provider")).toEqual([]);
     expect(await documents(made.device, made.id)).toHaveLength(1);
   });
 
@@ -802,12 +795,6 @@ describe("a change made while the draft's first save is held", () => {
   });
 
   describe("with a provider on the draft", () => {
-    test("its opening title typed back: that title", async () => {
-      const made = await saving(jot, "Checkup");
-      await title("Dr. Elena Alvarez");
-      expect(await released(made)).toMatchObject({ title: "Dr. Elena Alvarez" });
-    });
-
     test("while they're linked", async () => {
       const made = await saving(jot, "Checkup");
       const { drizzle } = made.device.db;
@@ -828,10 +815,11 @@ describe("a change made while the draft's first save is held", () => {
       await expect.poll(chips).toEqual(["Dr. Elena Alvarez"]);
     });
 
-    test("one dropped: the event is without them", async () => {
+    test("its opening title typed back: that title; one dropped: the event is without them", async () => {
       const made = await saving(jot, "Checkup");
+      await title("Dr. Elena Alvarez");
       await dropProvider();
-      await released(made);
+      expect(await released(made)).toMatchObject({ title: "Dr. Elena Alvarez" });
       expect(await made.device.query("SELECT id FROM timeline_entry_provider")).toEqual([]);
     });
   });

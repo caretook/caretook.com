@@ -1,11 +1,11 @@
-import type { Rgba } from "../../../test/contrast";
+import type { Rgba } from "@caretook/ui/test";
 
 import { AVATAR_COLORS } from "@caretook/data/schema";
 import { Heart } from "lucide-react";
 import { afterEach, expect, test } from "vitest";
 import { commands, page } from "vitest/browser";
 
-import { rgba, surfaceOf } from "../../../test/contrast";
+import { rgba, surfaceOf } from "@caretook/ui/test";
 import { renderInRouter } from "../../../test/device";
 import { accentClass, ACCENTS, avatarColorClass, Badge, ChipList, IconChip } from "./index";
 

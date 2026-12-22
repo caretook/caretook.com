@@ -302,4 +302,10 @@ describe("watchStaleChunks", () => {
     expect(event.defaultPrevented).toBe(false);
     expect(claimReload({ build: "native", storage, now: 3 })).toBe(false);
   });
+
+  it("lets a stuck first sync take its one guarded reload on native too (B-3186)", () => {
+    const storage = memoryStorage();
+    expect(claimReload({ build: "native", storage, now: 1_000 }, "first-sync", 60_000, true)).toBe(true);
+    expect(claimReload({ build: "native", storage, now: 2_000 }, "first-sync", 60_000, true)).toBe(false);
+  });
 });

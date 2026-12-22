@@ -39,6 +39,8 @@ const defaults = (role: GroupRole, v: Partial<CalendarSettings> = {}): CalendarS
   role,
   remindersOn: false,
   reminderLeads: ["eveningBefore", 60],
+  doseDueOn: false,
+  doseUnmarkedOn: false,
   detailsConsent: false,
   detailsConsentAt: null,
   detailsConsentVersion: null,

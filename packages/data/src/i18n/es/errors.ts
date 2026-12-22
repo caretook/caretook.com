@@ -48,6 +48,10 @@ export default {
         required: "Activa la verificación en dos pasos en la configuración de tu cuenta para hacer esto",
       },
       legal: { required: "Acepta los términos de Caretook para hacer esto" },
+      passkey: {
+        required:
+          "Inicia sesión con una llave de acceso para hacer esto. Primero agrega una en la configuración de tu cuenta",
+      },
       calendarSettingService: {
         notMember: "No encontramos el grupo de cuidado",
         invalid: "Esta configuración del calendario no se puede guardar así",

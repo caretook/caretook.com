@@ -1,7 +1,7 @@
 import type { LocalCondition } from "~/lib/profiles/conditions.sync";
 
 import { ClipboardPlus } from "lucide-react";
-import { Badge, STATUS_TONE } from "~/components/ui";
+import { Badge, STATUS_TONE, TEXT_CAP } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { labelWords } from "@caretook/data/i18n";
 import { conditionStatus } from "@caretook/data/labels/conditions";
@@ -59,7 +59,7 @@ export function ConditionResultItem({
           )}
         </p>
         {line && (
-          <p className="text-muted text-sm break-words">
+          <p className={`text-muted text-sm break-words ${TEXT_CAP}`}>
             <Marked text={line} search={search} />
           </p>
         )}

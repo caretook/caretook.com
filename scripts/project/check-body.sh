@@ -71,7 +71,7 @@
 set -euo pipefail
 here=$(CDPATH= cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 mode=$1 base=$2; shift 2
-unit=(--project data:unit --project web:unit --project notifications:unit --project server:unit --project project:unit)
+unit=(--project data:unit --project web:unit --project notifications:unit --project ui:unit --project server:unit --project project:unit)
 state=${RISA_CHECK_STATE:-}
 work=$(mktemp -d)
 # The step being timed and its start; the last one's seconds are written at exit.
@@ -570,7 +570,7 @@ else
     targets=()
   fi
   if ((${#own_browser[@]})); then
-    projects=(--project web:components) targets=("${own_browser[@]}")
+    projects=(--project web:components --project ui:components) targets=("${own_browser[@]}")
     ((ny == 0)) || projects+=(--project web:components:ny)
     # The browser lease's wait is bounded well inside the check's own limit: a
     # full run elsewhere holds a slot for its whole length, and waiting it out

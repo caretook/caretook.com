@@ -143,6 +143,7 @@ export const FOREIGN_KEY_USES: Record<ImportedTable, Record<string, ForeignKeyUs
   todo: {
     note_document_todo_fk: { as: "document", column: noteDocumentSchema.todoId },
     record_tag_todo_fk: { as: "part", column: recordTagSchema.todoId },
+    recipient_document_todo_fk: { as: "part", column: recipientDocumentSchema.todoId },
     timeline_entry_todo_todo_fk: {
       as: "part",
       column: timelineEntryTodoSchema.todoId,
@@ -154,6 +155,7 @@ export const FOREIGN_KEY_USES: Record<ImportedTable, Record<string, ForeignKeyUs
   medication: {
     note_document_medication_fk: { as: "document", column: noteDocumentSchema.medicationId },
     record_tag_medication_fk: { as: "part", column: recordTagSchema.medicationId },
+    recipient_document_medication_fk: { as: "part", column: recipientDocumentSchema.medicationId },
     medication_condition_medication_fk: {
       as: "part",
       column: medicationConditionSchema.medicationId,
@@ -164,6 +166,7 @@ export const FOREIGN_KEY_USES: Record<ImportedTable, Record<string, ForeignKeyUs
   provider: {
     note_document_provider_fk: { as: "document", column: noteDocumentSchema.providerId },
     record_tag_provider_fk: { as: "part", column: recordTagSchema.providerId },
+    recipient_document_provider_fk: { as: "part", column: recipientDocumentSchema.providerId },
     medication_prescriber_fk: { as: "name", column: medicationSchema.prescriberId },
     medication_pharmacy_fk: { as: "name", column: medicationSchema.pharmacyId },
     recipient_condition_diagnosed_by_fk: { as: "name", column: recipientConditionSchema.diagnosedById },
@@ -196,6 +199,7 @@ export const FOREIGN_KEY_USES: Record<ImportedTable, Record<string, ForeignKeyUs
   allergy: {},
   carePeriod: {
     note_document_care_period_fk: { as: "document", column: noteDocumentSchema.carePeriodId },
+    recipient_document_care_period_fk: { as: "part", column: recipientDocumentSchema.carePeriodId },
   },
   medTime: {},
 };

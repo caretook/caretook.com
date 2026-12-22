@@ -54,6 +54,21 @@ const add = defineTool({
   handler: () => Promise.resolve({ text: "Added", structured: {} }),
 });
 
+const picture = defineTool({
+  name: "picture",
+  title: "Picture",
+  description: "Words and a picture.",
+  scope: "read",
+  input: z.object({}),
+  annotations: READ_ANNOTATIONS,
+  handler: (_input, { files }) =>
+    Promise.resolve({
+      text: files,
+      structured: { files },
+      images: [{ mimeType: "image/png", data: "aGk=" }],
+    }),
+});
+
 const TOOLS: Tool[] = [echo, refuse, broken, add];
 
 const MEMBER_ID = "00000000-0000-4000-8000-000000000001";
@@ -64,6 +79,7 @@ const group = (n: number, name: string, scope: ToolContext["scope"], extra: Part
   role: scope === "readWrite" ? ("caretaker" as const) : ("viewer" as const),
   scope,
   readOnlyByOwner: false,
+  filesEnabled: false,
   grantId: `00000000-0000-4000-8000-00000000020${n}`,
   consentVersion: CONNECTOR_CONSENT_VERSION,
   ...extra,
@@ -100,6 +116,41 @@ const bodyOf = async (message: unknown, scope?: ToolContext["scope"]) => {
     error?: { code: number; message: string; data?: unknown };
   };
 };
+
+describe("a tool's pictures", () => {
+  const contentOf = async (tool: Tool, args = {}) => {
+    const reply = await handleMcp(request(1, "tools/call", { name: tool.name, arguments: args }), ctx(), [
+      tool,
+    ]);
+    return reply.kind === "response" && "result" in reply.body
+      ? (reply.body.result as { content: unknown }).content
+      : null;
+  };
+
+  it("come as image blocks after the text; an answer without any is its text alone", async () => {
+    expect(await contentOf(picture)).toEqual([
+      { type: "text", text: "off" },
+      { type: "image", data: "aGk=", mimeType: "image/png" },
+    ]);
+    expect(await contentOf(echo, { words: "hello" })).toEqual([{ type: "text", text: "hello" }]);
+  });
+
+  it("may be sent only where the owner allows files and the consent named them", async () => {
+    const filesFor = async (extra: Partial<VerifiedGroup>) => {
+      const reply = await handleMcp(
+        request(1, "tools/call", { name: "picture" }),
+        connectionOf([group(1, "Maple House", "read", extra)]),
+        [picture],
+      );
+      return reply.kind === "response" && "result" in reply.body
+        ? (reply.body.result as { structuredContent: { files: string } }).structuredContent.files
+        : null;
+    };
+    expect(await filesFor({ filesEnabled: true })).toBe("allowed");
+    expect(await filesFor({ filesEnabled: true, consentVersion: "2026-12-19" })).toBe("reconnect");
+    expect(await filesFor({ filesEnabled: false, consentVersion: "2026-12-19" })).toBe("off");
+  });
+});
 
 describe("handleMcp", () => {
   it("initializes with the client's version when it's one we speak", async () => {

@@ -61,13 +61,17 @@ const openAdd = async (fixtures: ReturnType<typeof fx.symptom>[] = []) => {
 };
 
 describe("the add sheet", () => {
-  test("marks exactly its required fields; a log's time defaults to the current minute; no name shows a field error and writes nothing; the footer is Cancel then submit, and Cancel closes without asking or saving", async () => {
+  test("marks exactly its required fields; When comes before Notes; a log's time defaults to the current minute; no name shows a field error and writes nothing; the footer is Cancel then submit, and Cancel closes without asking or saving", async () => {
     fixClock(new Date(2027, 5, 9, 12, 7));
     const device = await openAdd();
     expect(requiredLabels(SHEET())).toEqual(["Symptom", "When"]);
     expect(NAME()?.getAttribute("aria-required")).toBe("true");
     const notes = SHEET()?.querySelector("textarea[name=body]");
     expect(notes?.hasAttribute("aria-required")).toBe(false);
+    const when = SHEET()?.querySelector("[data-type]");
+    expect(
+      (when?.compareDocumentPosition(notes as Node) ?? 0) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
     expect(segments().minute).toBe("07");
 
     await userEvent.click(await found(SUBMIT));
@@ -261,11 +265,4 @@ describe("a refused save", () => {
     await userEvent.click(await found(SUBMIT));
     await expect.element(temperature).toHaveFocus();
   });
-});
-
-test("When comes before Notes in the form", async () => {
-  await openAdd();
-  const notes = await found(NOTES);
-  const when = await found(() => SHEET()?.querySelector("[data-type]"));
-  expect(when.compareDocumentPosition(notes) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });

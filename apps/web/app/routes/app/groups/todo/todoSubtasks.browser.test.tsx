@@ -159,29 +159,6 @@ describe("the Subtasks band", () => {
     await expect.element(band()).not.toBeInTheDocument();
   });
 
-  test("a viewer sees the band and ticks only their own subtask", async () => {
-    await open(TOP_FIELDS.id, "viewer");
-    await expect.element(heading("Get ready for the move")).toBeInTheDocument();
-    const list = tree();
-    await expect.element(list.getByRole("link", { name: "Pack the kitchen" })).toBeInTheDocument();
-    await expect.element(list.getByRole("link", { name: "Label the boxes" })).toBeInTheDocument();
-    expect(list.getByRole("checkbox").all()).toHaveLength(1);
-    await expect.element(list.getByRole("link", { name: "Buy tape" })).toBeInTheDocument();
-    // Neither add: no field, and no row's quick add.
-    await expect.element(ADD()).not.toBeInTheDocument();
-    expect(document.querySelectorAll("[data-todo-quick-add]")).toHaveLength(0);
-
-    await userEvent.click(list.getByRole("checkbox", { name: "Mark “Label the boxes” done" }));
-    await expect.element(PROGRESS()).toHaveTextContent("1 of 2 done");
-    await expect
-      .element(
-        page
-          .getByRole("alertdialog", { name: "Done: Label the boxes" })
-          .getByRole("button", { name: "Undo" }),
-      )
-      .toBeInTheDocument();
-  });
-
   test("ticking the last open subtask leaves the parent open; the toast's Mark done ticks it", async () => {
     const packed = todo({ ...PACK_FIELDS, doneAt: hoursAgo(1), doneBy: SAM_ID });
     await open(TOP_FIELDS.id, "caretaker", [SAM, TOP, packed, LABEL]);
@@ -206,7 +183,7 @@ describe("the Subtasks band", () => {
 });
 
 describe("a subtask's page", () => {
-  test("links to its parent", async () => {
+  test("links to its parent; a viewer sees the band and ticks only their own subtask", async () => {
     const device = await open(LABEL_FIELDS.id, "viewer");
     await expect.element(heading("Label the boxes")).toBeInTheDocument();
     const up = getByCss("[data-todo-parent]");
@@ -215,6 +192,26 @@ describe("a subtask's page", () => {
     await expect.element(heading("Get ready for the move")).toBeInTheDocument();
     expect(device.location()).toBe(pageOf(TOP_FIELDS.id));
     await expect.element(getByCss("[data-todo-parent]")).not.toBeInTheDocument();
+
+    // The parent's page, still as a viewer: the band, and only their own subtask ticks.
+    const list = tree();
+    await expect.element(list.getByRole("link", { name: "Pack the kitchen" })).toBeInTheDocument();
+    await expect.element(list.getByRole("link", { name: "Label the boxes" })).toBeInTheDocument();
+    expect(list.getByRole("checkbox").all()).toHaveLength(1);
+    await expect.element(list.getByRole("link", { name: "Buy tape" })).toBeInTheDocument();
+    // Neither add: no field, and no row's quick add.
+    await expect.element(ADD()).not.toBeInTheDocument();
+    expect(document.querySelectorAll("[data-todo-quick-add]")).toHaveLength(0);
+
+    await userEvent.click(list.getByRole("checkbox", { name: "Mark “Label the boxes” done" }));
+    await expect.element(PROGRESS()).toHaveTextContent("1 of 2 done");
+    await expect
+      .element(
+        page
+          .getByRole("alertdialog", { name: "Done: Label the boxes" })
+          .getByRole("button", { name: "Undo" }),
+      )
+      .toBeInTheDocument();
   });
 
   test("its parent deleted while it's open: the page says it's deleted", async () => {
@@ -406,21 +403,17 @@ describe("a parent's tick", () => {
   const MINE = { assigneeId: TEST_USER.id };
   const MY_TOP = todo({ ...TOP_FIELDS, ...MINE });
 
-  test("a viewer's own parent with someone else's open subtask waits, with its n of m", async () => {
-    await open(TOP_FIELDS.id, "viewer", [SAM, MY_TOP, PACK, LABEL]);
+  test("a viewer's own parent with someone else's open subtask waits, with its n of m; once every open subtask is theirs it ticks the parent and them", async () => {
+    const device = await open(TOP_FIELDS.id, "viewer", [SAM, MY_TOP, PACK, LABEL]);
     await expect.element(heading("Get ready for the move")).toBeInTheDocument();
-    await expect
-      .element(page.getByRole("button", { name: "Mark “Get ready for the move” done" }))
-      .toBeDisabled();
+    const markDone = page.getByRole("button", { name: "Mark “Get ready for the move” done" });
+    await expect.element(markDone).toBeDisabled();
     await expect
       .poll(() => document.querySelector("[data-completion-progress]")?.textContent)
       .toContain("0 of 2");
-  });
 
-  test("a viewer whose every open subtask is theirs ticks the parent and them", async () => {
-    const packed = todo({ ...PACK_FIELDS, doneAt: hoursAgo(1), doneBy: SAM_ID });
-    const device = await open(TOP_FIELDS.id, "viewer", [SAM, MY_TOP, packed, LABEL]);
-    const markDone = page.getByRole("button", { name: "Mark “Get ready for the move” done" });
+    // Someone else's subtask is done: every open one is theirs.
+    await device.sync([todo({ ...PACK_FIELDS, doneAt: hoursAgo(1), doneBy: SAM_ID })]);
     await expect.element(markDone).toBeEnabled();
 
     await userEvent.click(markDone);
@@ -445,13 +438,7 @@ describe("deleting a parent", () => {
     expect(document.querySelector("dialog[open]")).toBeNull();
   };
 
-  test("the toast names every subtask that went with it", async () => {
-    await openParty(PARTY.id);
-    // Its two subtasks and the invites' three.
-    await deleteFromPage("Plan the party", "Deleted: Plan the party and 5 steps");
-  });
-
-  test("opened from its own step's page, which went with it, it leaves for the list (B-2499)", async () => {
+  test("the toast names every subtask that went with it; opened from its own step's page, which went with it, it leaves for the list (B-2499)", async () => {
     const device = await openParty(HALL.id);
     await userEvent.click(getByCss("[data-todo-parent]").getByRole("link", { name: "Plan the party" }));
     await deleteFromPage("Plan the party", "Deleted: Plan the party and 5 steps");

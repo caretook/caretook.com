@@ -117,8 +117,8 @@ describe("the care booklet", () => {
     ).toEqual(tables.map(() => "auto"));
   });
 
-  test("an owner sees the checklist, all ticked, under a Back link, and the front page: the profile, allergies and conditions, the header in her zone; unticking the front page empties ?pages= and disables Print; Print prints the ticked pages", async () => {
-    const device = await open();
+  test("an owner sees the checklist, all ticked, under a Back link, and the front page: the profile, allergies and conditions, the header in her zone; unticking the front page empties ?pages= and disables Print; Print prints the ticked pages; opened first, Back goes to the timeline even after ticks replaced the entry", async () => {
+    const device = await open({ route: [ROUTE, PROBE] });
     await expect.poll(() => ticked().front).toBe(true);
     expect(picks().every((p) => p.endsWith("+"))).toBe(true);
     // Back, the one link above the checklist: opened first (no page before it), it goes to the timeline.
@@ -169,13 +169,7 @@ describe("the care booklet", () => {
     await expect.poll(device.location).toBe(`${URL}?pages=`);
     await expect.poll(() => picks().every((p) => p.endsWith("-"))).toBe(true);
     await expect.element(printButton()).toBeDisabled();
-  });
 
-  test("opened first, Back goes to the timeline even after a tick replaced the entry", async () => {
-    const device = await open({ route: [ROUTE, PROBE] });
-    await expect.poll(() => ticked().front).toBe(true);
-    await userEvent.click(page.getByRole("checkbox", { name: /Profile/ }));
-    await expect.poll(device.location).not.toBe(URL);
     await userEvent.click(page.getByRole("link", { name: "Back", exact: true }));
     await expect.poll(device.location).toBe(`/app/groups/${TEST_GROUP.id}/timeline`);
   });

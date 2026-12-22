@@ -3,14 +3,12 @@ import type { chooseLanguage } from "~/lib/i18n/chooseLanguage";
 
 import { common } from "@caretook/data/i18n";
 import { LanguagePicker } from "~/components/i18n/LanguagePicker";
-import { SaveStatusLine, SettingsCard, SettingsPage } from "~/components/settings";
+import { SaveStatusLine, SettingsCard } from "~/components/settings";
 import { useMySettings } from "~/lib/app-shell/me";
 import { useLanguage, useText } from "~/lib/i18n/useText";
 import { useLanguageChoice } from "./useLanguageChoice";
 
-const HEADING = "language-heading";
-
-/** The page. Until a language is chosen, the one on screen is marked. */
+/** The language, a card on Display. Until a language is chosen, the one on screen is marked. */
 export function LanguageChoice({
   userId,
   settings,
@@ -25,11 +23,10 @@ export function LanguageChoice({
   const { language } = useMySettings(userId, settings);
   const { value, status, choose } = useLanguageChoice(userId, language, useLanguage(), pickLanguage);
   return (
-    <SettingsPage title={t("language.label")} headingId={HEADING}>
-      <SettingsCard>
-        <LanguagePicker labelledBy={HEADING} value={value} onChange={choose} />
-        <SaveStatusLine status={status} />
-      </SettingsCard>
-    </SettingsPage>
+    <SettingsCard id="language" title={t("language.label")}>
+      {/* `SettingsCard` names its heading `<id>-heading`. */}
+      <LanguagePicker labelledBy="language-heading" value={value} onChange={choose} />
+      <SaveStatusLine status={status} />
+    </SettingsCard>
   );
 }

@@ -82,6 +82,30 @@ export const accountSettings = defineNamespace("accountSettings", {
     },
   },
   legal: { title: "Legal" },
+  passkeys: {
+    title: "Passkeys",
+    intro:
+      "Sign in with Face ID, Touch ID or your device's screen lock, with no password or emailed link. A passkey counts as two-factor.",
+    none: "No passkeys yet.",
+    staffNeeded:
+      "As Caretook staff, you need a passkey to open the admin pages: add one here, then sign in with it.",
+    loading: "Loading your passkeys…",
+    fallbackName: "Passkey",
+    added: "Added {{date}}",
+    add: "Add a passkey",
+    adding: "Adding…",
+    remove: "Remove",
+    removeLabel: "Remove {{name}}, added {{date}}",
+    removeTitle: "Remove this passkey?",
+    removeMessage:
+      "It won't sign in to your account any more. On that device, sign in with your password or an emailed link instead.",
+    removing: "Removing…",
+    removed: "Passkey removed.",
+    addedNotice: "Passkey added. Next time, sign in with it from the email box.",
+    cancelled: "No passkey was added.",
+    already: "This device already has a passkey for your account.",
+    unsupported: "This browser can't make passkeys.",
+  },
   twoFactor: {
     title: "Two-factor sign-in",
     off: "Turn it on to ask for a code from an authenticator app each time you sign in, so your password alone can't open your account.",

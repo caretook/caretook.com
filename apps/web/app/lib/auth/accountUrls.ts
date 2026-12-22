@@ -34,12 +34,20 @@ const nextParam = (to: string | null | undefined) => {
   return next === safeRedirect(null) ? undefined : next;
 };
 
+const PASSKEY_OFFER = "/passkey-offer";
+
 export const accountUrls = {
   signIn: (method: SignInMethod = "password", redirectTo?: string | null) =>
     `/sign-in${searchString({ with: method === "password" ? undefined : method, redirectTo: nextParam(redirectTo) })}`,
   /** The second step, the authenticator's code (the server sends an emailed link's sign-in here too). */
   twoFactor: (redirectTo?: string | null) =>
     `/sign-in${searchString({ step: "two-factor", redirectTo: nextParam(redirectTo) })}`,
+  /**
+   * Sign-in's passkey step: the passkey alone, for someone signed in another
+   * way whom /admin asks to sign in with theirs (B-3116), then on to `redirectTo`.
+   */
+  passkeyStep: (redirectTo?: string | null) =>
+    `/sign-in${searchString({ step: "passkey", redirectTo: nextParam(redirectTo) })}`,
   /** Back to the password form when the second step has ended. */
   twoFactorEnded: (end: TwoFactorEnd, redirectTo?: string | null) =>
     `/sign-in${searchString({ reason: `two-factor-${end}`, redirectTo: nextParam(redirectTo) })}`,
@@ -58,6 +66,16 @@ export const accountUrls = {
     `/accounts/${encodeURIComponent(slug)}/invites${searchString({ page: page && page > 1 ? String(page) : undefined })}`,
   /** A staff access code's page (`/join/CARE-…`): an account and a new care group. */
   join: (code: string) => `/join/${encodeURIComponent(code)}`,
+  /**
+   * The passkey offer after a sign-in without one (B-3117), then on to `next`.
+   * An offer already is left as it is: a link's sign-in on a two-factor
+   * account carries it through the code step, and it wraps once.
+   */
+  passkeyOffer: (next?: string | null) => {
+    const to = safeRedirect(next);
+    if (to === PASSKEY_OFFER || to.startsWith(`${PASSKEY_OFFER}?`)) return to;
+    return `${PASSKEY_OFFER}${searchString({ next: nextParam(to) })}`;
+  },
   /** Caretook's terms, asked before anything else of an account that owes them, then on to `redirectTo`. */
   agree: (redirectTo?: string | null) => `/agree${searchString({ redirectTo: nextParam(redirectTo) })}`,
   verifyEmail: (email?: string | null, next?: string | null) =>

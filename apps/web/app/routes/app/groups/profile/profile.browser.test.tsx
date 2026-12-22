@@ -92,6 +92,55 @@ describe("the ways in", () => {
   );
 });
 
+// Print is a menu of the booklet's profile sheets, each opening the booklet with it alone ticked.
+const picks = () =>
+  [...document.querySelectorAll<HTMLInputElement>("main [data-booklet-pick]")].map(
+    (box) => box.dataset.bookletPick,
+  );
+const ticked = () =>
+  [...document.querySelectorAll<HTMLInputElement>("main [data-booklet-pick]")]
+    .filter((box) => box.checked)
+    .map((box) => box.dataset.bookletPick);
+const menuItems = () =>
+  [...document.querySelectorAll<HTMLElement>("[role=menuitem]")].map((m) => m.textContent?.trim());
+const follow = async (device: Awaited<ReturnType<typeof openProfile>>, item: string, id: string) => {
+  await userEvent.click(page.getByRole("button", { name: "Print", exact: true }));
+  await expect.poll(menuItems).toContain(item);
+  const items = menuItems();
+  await userEvent.click(page.getByRole("menuitem", { name: item }));
+  await expect.poll(device.location).toBe(`${BOOKLET_URL}?pages=${id}`);
+  await expect.poll(picks).toContain("front");
+  expect(ticked()).toEqual([id]);
+  return items;
+};
+
+describe("the birth line", () => {
+  test.each([
+    ["shares a line where it fits, a dot between", 420, false],
+    ["puts the age on a line of its own where it doesn't, with no dot", 320, true],
+  ])("%s", async (_, width, wraps) => {
+    await openProfile();
+    await expect.poll(h1).toBe("Grandma June");
+    const line = await found(() => document.querySelector<HTMLElement>("main [data-birthday]"));
+    // Its room beside the header's buttons, without them deciding it.
+    line.style.width = `${width - 200}px`;
+    const start = line.getBoundingClientRect().left;
+    const [born, age] = [...line.querySelectorAll("[data-birth-piece]")].map((el) =>
+      el.getBoundingClientRect(),
+    );
+    // The first piece's dot is under the clip: its words start where the line does.
+    expect(born?.left).toBeCloseTo(start, 0);
+    if (wraps) {
+      expect(age?.top).toBeGreaterThanOrEqual((born?.bottom ?? 0) - 1);
+      expect(age?.left).toBeCloseTo(start, 0);
+    } else {
+      expect(age?.top).toBeCloseTo(born?.top ?? 0, 0);
+      expect((age?.left ?? 0) - (born?.right ?? 0)).toBeGreaterThan(8);
+    }
+    expect(getComputedStyle(line).overflowX).toBe("hidden");
+  });
+});
+
 describe("the page by role", () => {
   test("an owner: the name, full name, birthday and age, Basics, the note, the writers' cards, Print and Edit; Contact calls, texts, emails and maps, and Insurance shows each plan by rank with a call", async () => {
     await openProfile();
@@ -99,7 +148,7 @@ describe("the page by role", () => {
     await expect.element(getByCss("main [data-full-name]")).toHaveTextContent(JUNE.name);
     await expect
       .element(getByCss("main [data-birthday]"))
-      .toHaveTextContent(`Born June 2, 1940 · ${juneAge()}`);
+      .toHaveTextContent(`Born June 2, 1940 ${juneAge()}`);
     expect(basicsLines()).toMatchObject({
       codeStatus: "DNR",
       primaryLanguage: "English",
@@ -136,17 +185,31 @@ describe("the page by role", () => {
     });
   });
 
-  test("a caretaker: the same page, with Edit, Print and the writers' cards", async () => {
-    await openProfile({ role: "caretaker" });
+  test("a caretaker: the same page, with Edit, Print and the writers' cards; Print's menu has the four sheets, and the emergency sheet opens alone, with the emergency contacts", async () => {
+    const device = await openProfile({ role: "caretaker", routes: [BOOKLET_ROUTE] });
     await expect.poll(h1).toBe("Grandma June");
     expect(sections()).toEqual(WRITER_SECTIONS);
     expect(editLink("[data-edit-basics]")).not.toBeNull();
     expect(printMenu()).not.toBeNull();
     await expect.element(getByCss("main [data-viewer-more]")).not.toBeInTheDocument();
+
+    expect(await follow(device, "Emergency sheet", "emergency")).toEqual([
+      "Profile",
+      "Daily routine",
+      "Emergency sheet",
+      "Care team contacts",
+    ]);
+    const contacts = () =>
+      [
+        ...document.querySelectorAll(
+          "main [data-booklet-page=emergency] [data-emergency-sheet] [data-sheet-contact] [data-sheet-name]",
+        ),
+      ].map((el) => el.textContent?.trim());
+    await expect.poll(contacts).toContain(SAM.name);
   });
 
-  test("a viewer: the basics and note, Print but no Edit, no writers' cards, the caretakers line, and no details row", async () => {
-    const device = await openProfile({ role: "viewer" });
+  test("a viewer, even offline: the basics and note, Print but no Edit, no writers' cards, the caretakers line, and no details row; Print's menu and booklet have neither the emergency sheet nor its content", async () => {
+    const device = await openProfile({ role: "viewer", connected: false, routes: [BOOKLET_ROUTE] });
     await expect.poll(h1).toBe("Grandma June");
     expect(sections()).toEqual(["basics", "location", "allergies", "conditions", "note"]);
     expect(basicsLines().codeStatus).toBe("DNR");
@@ -155,6 +218,15 @@ describe("the page by role", () => {
     expect(printMenu()).not.toBeNull();
     await expect.element(getByCss("main [data-viewer-more]")).toBeInTheDocument();
     expect(await detailsRows(device)).toBe(0);
+
+    expect(await follow(device, "Profile", "front")).not.toContain("Emergency sheet");
+    expect(picks()).not.toContain("emergency");
+    expect(document.querySelector("main [data-booklet-page=emergency]")).toBeNull();
+    expect(document.querySelector("main [data-emergency-sheet]")).toBeNull();
+    // Its content: the heading and an outside emergency contact (a viewer's device has no details row).
+    const text = document.querySelector("main")?.textContent ?? "";
+    expect(text).not.toContain("Emergency information");
+    expect(text).not.toContain(DETAILS.outsideContacts[0]!.name as string);
   });
 
   const guarded: [GroupRole, string][] = [
@@ -184,6 +256,17 @@ describe("the page by role", () => {
     await device.settle();
     expect(h1()).toBe("Nana June");
     await expect.element(getByCss("main [data-note]")).toHaveTextContent("Now uses a walker.");
+  });
+
+  test("on a wide screen a long note stops at a readable width inside its wide band", async () => {
+    const device = await openProfile({ role: "viewer", width: 1280 });
+    await expect.poll(h1).toBe("Grandma June");
+    await device.sync(fx.recipient({ ...JUNE, notes: "Sit on her left and speak slowly. ".repeat(12) }));
+    await device.settle();
+    const note = await found(() => document.querySelector<HTMLElement>("main [data-note]"));
+    const band = await found(() => note.parentElement);
+    expect(band.getBoundingClientRect().width).toBeGreaterThan(1000);
+    expect(note.getBoundingClientRect().width).toBeLessThan(850);
   });
 
   test("a writer demoted to viewer loses the writers' cards without a reload, and gets them back", async () => {
@@ -216,57 +299,6 @@ describe("the page by role", () => {
   });
 });
 
-describe("Print is a menu of the booklet's profile sheets, each opening the booklet with it alone ticked", () => {
-  const picks = () =>
-    [...document.querySelectorAll<HTMLInputElement>("main [data-booklet-pick]")].map(
-      (box) => box.dataset.bookletPick,
-    );
-  const ticked = () =>
-    [...document.querySelectorAll<HTMLInputElement>("main [data-booklet-pick]")]
-      .filter((box) => box.checked)
-      .map((box) => box.dataset.bookletPick);
-  const menuItems = () =>
-    [...document.querySelectorAll<HTMLElement>("[role=menuitem]")].map((m) => m.textContent?.trim());
-  const follow = async (role: GroupRole, item: string, id: string) => {
-    const device = await openProfile({ role, routes: [BOOKLET_ROUTE] });
-    await userEvent.click(page.getByRole("button", { name: "Print", exact: true }));
-    await expect.poll(menuItems).toContain(item);
-    const items = menuItems();
-    await userEvent.click(page.getByRole("menuitem", { name: item }));
-    await expect.poll(device.location).toBe(`${BOOKLET_URL}?pages=${id}`);
-    await expect.poll(picks).toContain("front");
-    expect(ticked()).toEqual([id]);
-    return items;
-  };
-
-  test("a caretaker's menu has the four sheets; the emergency sheet opens alone, with the emergency contacts", async () => {
-    expect(await follow("caretaker", "Emergency sheet", "emergency")).toEqual([
-      "Profile",
-      "Daily routine",
-      "Emergency sheet",
-      "Care team contacts",
-    ]);
-    const contacts = () =>
-      [
-        ...document.querySelectorAll(
-          "main [data-booklet-page=emergency] [data-emergency-sheet] [data-sheet-contact] [data-sheet-name]",
-        ),
-      ].map((el) => el.textContent?.trim());
-    await expect.poll(contacts).toContain(SAM.name);
-  });
-
-  test("a viewer's menu and booklet have neither the emergency sheet nor its content", async () => {
-    expect(await follow("viewer", "Profile", "front")).not.toContain("Emergency sheet");
-    expect(picks()).not.toContain("emergency");
-    expect(document.querySelector("main [data-booklet-page=emergency]")).toBeNull();
-    expect(document.querySelector("main [data-emergency-sheet]")).toBeNull();
-    // Its content: the heading and an outside emergency contact (a viewer's device has no details row).
-    const text = document.querySelector("main")?.textContent ?? "";
-    expect(text).not.toContain("Emergency information");
-    expect(text).not.toContain(DETAILS.outsideContacts[0]!.name as string);
-  });
-});
-
 describe("offline", () => {
   test("the page reads from the device; every Edit is disabled and says it needs a connection; Print stays; online again they're links", async () => {
     const device = await openProfile({ connected: false });
@@ -295,12 +327,6 @@ describe("offline", () => {
     for (const s of ["note", "routine", "contact", "emergency"])
       expect(editLink(`[data-edit-sheet="${s}"]`), s).not.toBeNull();
     await expect.element(getByCss("main [data-needs-connection]")).not.toBeInTheDocument();
-  });
-
-  test.each<GroupRole>(["viewer"])("a %s offline still has Print, the booklet's menu", async (role) => {
-    await openProfile({ role, connected: false });
-    await expect.poll(h1).toBe("Grandma June");
-    expect(printMenu()).not.toBeNull();
   });
 
   test("a sheet opened offline says it needs a connection, and Save is disabled", async () => {

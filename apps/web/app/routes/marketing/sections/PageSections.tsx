@@ -1,3 +1,5 @@
+import type { ComponentProps } from "react";
+
 import { Notice } from "~/components/ui/plain";
 
 import { FRAME_WORDS } from "../layout/frameWords";
@@ -15,7 +17,10 @@ import type { FaqGroup, PageIntroContent } from "./types";
  */
 
 /** A page's opening, with its only `h1`. */
-export function PageIntro({ content }: { content: PageIntroContent }) {
+export function PageIntro({
+  content,
+  scene,
+}: { content: PageIntroContent } & ComponentProps<typeof Horizon>) {
   return (
     <section aria-labelledby="page-heading" className={OPENING}>
       <div className={`${CONTAINER} pt-7 pb-3 min-[901px]:pt-10`}>
@@ -29,7 +34,7 @@ export function PageIntro({ content }: { content: PageIntroContent }) {
           {content.lead}
         </p>
       </div>
-      <Horizon />
+      <Horizon scene={scene} />
     </section>
   );
 }

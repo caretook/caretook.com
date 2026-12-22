@@ -1,5 +1,5 @@
 import { AvatarStack } from "~/components/ui";
-import { Example } from "../Example";
+import { Example } from "@caretook/ui/gallery";
 
 const PEOPLE = [
   { id: "1", name: "Rosa Delgado" },

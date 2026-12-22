@@ -12,7 +12,7 @@ import {
   staffPushWindow,
 } from "@caretook/data/domain";
 import { staffCan } from "@caretook/data/schema";
-import { pushFailureCause, pushKeys, sendPush } from "./webPush";
+import { pushFailureCause, pushKeys, sendWebPush, webDeviceOf } from "./webPush";
 
 // Tells staff devices of new problem reports and invite requests, a step of
 // the calendar cron. It looks for what is new instead of being told by the
@@ -44,12 +44,12 @@ const PAGE_SIZE = 100;
 export const sweepStaffPush = async ({
   now = new Date(),
   env = process.env,
-  send = sendPush,
+  send = sendWebPush,
   pageSize = PAGE_SIZE,
 }: {
   now?: Date;
   env?: NodeJS.ProcessEnv;
-  send?: typeof sendPush;
+  send?: typeof sendWebPush;
   pageSize?: number;
 } = {}): Promise<StaffPushSweepResult | null | AppError> => {
   const keys = pushKeys(env);
@@ -91,13 +91,14 @@ export const sweepStaffPush = async ({
       );
       const written = await Promise.all(
         due.map(async ({ device, kind }): Promise<null | AppError> => {
-          const { id, endpoint, p256dh, auth } = device;
-          const answer = await send({ endpoint, p256dh, auth }, staffPushMessage(kind, { demo }), { keys });
+          const web = webDeviceOf(device);
+          if (!web) return null;
+          const answer = await send(web, staffPushMessage(kind, { demo }), { keys });
           answers.push(answer);
           if (answer.result === "failed") return null;
           return answer.result === "sent"
-            ? pushSubscriptionService.markTold(id, kind, window.to)
-            : pushSubscriptionService.drop(id);
+            ? pushSubscriptionService.markTold(device.id, kind, window.to)
+            : pushSubscriptionService.drop(device.id);
         }),
       );
       const unwritten = written.find((error) => error !== null);

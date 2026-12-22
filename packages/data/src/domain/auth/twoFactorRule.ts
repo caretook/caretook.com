@@ -16,18 +16,21 @@ export type TwoFactorRequirement = "none" | "grace" | "required";
 /**
  * What two-factor asks of this account at `now`. `requiredFrom` is the
  * setting's ISO date-time (null: never required); the moment itself counts
- * as required. An absent `twoFactorEnabled` reads as off.
+ * as required. A passkey on the account meets it as an authenticator app
+ * does (a2839): it is a second factor itself. An absent `twoFactorEnabled`
+ * or `hasPasskey` reads as off.
  */
 export const twoFactorRequirement = (
   {
     roleNames,
     groupRoles,
     twoFactorEnabled,
-  }: Pick<AuthUser, "roleNames" | "groupRoles" | "twoFactorEnabled">,
+    hasPasskey,
+  }: Pick<AuthUser, "roleNames" | "groupRoles" | "twoFactorEnabled" | "hasPasskey">,
   requiredFrom: string | null | undefined,
   now: Date,
 ): TwoFactorRequirement => {
-  if (twoFactorEnabled || !requiredFrom) return "none";
+  if (twoFactorEnabled || hasPasskey || !requiredFrom) return "none";
   const manages = Object.values(groupRoles ?? {}).some(isManagerRole);
   if (!manages && !isStaff(roleNames)) return "none";
   return now.getTime() < Date.parse(requiredFrom) ? "grace" : "required";

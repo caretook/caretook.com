@@ -78,13 +78,15 @@ export default {
       due: {
         none: "Sin fecha límite",
         at: "{{day}} a las {{time}}",
+        late_one: "{{count}} día de retraso",
+        late_many: "{{count}} de días de retraso",
+        late_other: "{{count}} días de retraso",
       },
       doneBy: "Hecha por {{name}} · {{day}} a las {{time}}",
       doneByMe: "Hecha por ti · {{day}} a las {{time}}",
       someone: "alguien",
       badge: { done: "Hecha", overdue: "Vencida" },
       status: {
-        title: "Estado",
         waiting_one: "{{done}} de {{count}} paso hecho. Queda hecha cuando se complete.",
         waiting_many: "{{done}} de {{count}} de pasos hechos. Queda hecha cuando se completen todos.",
         waiting_other: "{{done}} de {{count}} pasos hechos. Queda hecha cuando se completen todos.",

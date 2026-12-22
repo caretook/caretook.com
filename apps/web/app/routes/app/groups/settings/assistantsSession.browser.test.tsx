@@ -6,6 +6,7 @@ import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { OTHER_USER, sessionOf, switchableUser, switchSession } from "../../settings/account/sessionWorld";
 import * as assistants from "./assistants/route";
+import * as catalogTabs from "./catalogTabs/route";
 import * as settingsLayout from "./layout/route";
 import * as symptoms from "./symptoms/route";
 import { connectPage } from "@caretook/data/i18n";
@@ -31,7 +32,12 @@ const ROUTES: DeviceRoute[] = [
     module: settingsLayout,
     children: [
       { path: `${BASE}/assistants`, module: assistants },
-      { path: `${BASE}/symptoms`, module: symptoms },
+      {
+        id: "catalogTabs",
+        path: BASE,
+        module: catalogTabs,
+        children: [{ path: `${BASE}/symptoms`, module: symptoms }],
+      },
     ],
   },
   { path: "/sign-in", module: { default: () => <main data-at="/sign-in" /> } },
@@ -72,7 +78,7 @@ const ANSWERS: Api = {
 
 const card = (id: string) => getByCss(`main [data-section="${id}"]`);
 const toggle = () => getByCss("[data-assistants-switch]");
-const readOnly = () => getByCss("[data-assistants-read-only-switch]");
+const readOnly = () => getByCss("[data-assistants-choice='setReadOnly']");
 const dialog = () => getByCss("dialog[open]");
 const row = (id: string) => getByCss(`[data-symptom-row="${id}"]`);
 const replaceWith = () => getByCss("dialog[open] [data-symptom-replace-with]");
@@ -302,14 +308,14 @@ describe("once a load learns of them, nothing the first person had open is left 
     const shown = userMenu();
     learn();
     // Its own click: the open dialog covers the page's links.
-    const link = page.getByCss(`nav[data-settings-nav] a[href='${change.url}']`);
+    const link = page.getByCss(`main nav a[href='${change.url}']`);
     (link.element() as HTMLElement).click();
     await expect.poll(userMenu).not.toBe(shown);
     await expect.element(page.getByCss("dialog[open]")).not.toBeInTheDocument();
   });
 
   test("and what's done then is done as them", async () => {
-    const { device, learn } = await open({ url: ASSISTANTS });
+    const { learn } = await open({ url: ASSISTANTS });
     const shown = userMenu();
     learn();
     await again("assistants");
@@ -323,6 +329,5 @@ describe("once a load learns of them, nothing the first person had open is left 
     };
     await userEvent.click(readOnly());
     await expect.poll(() => named).toEqual([OTHER_USER.id]);
-    await device.settle();
   });
 });

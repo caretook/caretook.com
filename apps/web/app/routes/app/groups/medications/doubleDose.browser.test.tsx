@@ -3,7 +3,7 @@ import type { DoseRow } from "./medicationWorld";
 
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
-import { textContrast } from "../../../../../test/contrast";
+import { textContrast } from "@caretook/ui/test";
 import { fixClock, found } from "../../../../../test/found";
 import { renderWithDevice } from "../../../../../test/device";
 import { fx, medicationPass, TEST_TIME_ZONE } from "../../../../../test/fixtures";

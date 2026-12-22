@@ -52,9 +52,9 @@ export const content = {
         {
           id: "quick-entry",
           label: "Jot",
-          heading: "Jot it down, typed or spoken",
+          heading: "Jot it down the way you’d say it",
           paragraphs: [
-            "Typed or spoken, it all goes in one box. Jot sorts the vital reading, the symptom, and the note into the right records for you to check.",
+            "Type a line, or use your phone’s dictation, and it all goes in one box. Jot sorts the vital reading, the symptom, and the note into the right records for you to check.",
           ],
           image: {
             name: "quick-entry",
@@ -135,7 +135,7 @@ export const content = {
           ],
           image: {
             name: "med-details",
-            alt: "One medication's page: metformin, a prescription taken morning and evening for type 2 diabetes, with her penicillin allergy, the prescriber and pharmacy, each with a call button, and 2 refills left.",
+            alt: "One medication's page: metformin, a prescription taken morning and evening for type 2 diabetes, with the prescriber and pharmacy, each with a call button, and 2 refills left.",
           },
         },
         {
@@ -281,7 +281,7 @@ export const content = {
           ],
           image: {
             name: "offline",
-            alt: "Grandma Edie's timeline on a phone while offline: an Offline badge in the header and a banner saying changes save on the device and sync on reconnecting, with today's entries still showing.",
+            alt: "Grandma Edie's timeline on a phone while offline: a crossed-out cloud in the header and a banner saying changes save on the device and sync on reconnecting, with today's entries still showing.",
           },
         },
         {

@@ -15,6 +15,7 @@
     "./language": "./src/db/schema/app-shell/language.ts",
     "./pageSources": "./src/domain/admin/pageSources.ts",
     "./deployedEnvs": "./src/utils/deployedEnvs.ts",
+    "./push": "./src/constants/push.ts",
     "./series": "./src/db/schema/appointments/series.ts",
     "./noteDocumentKinds": "./src/db/schema/live-notes/noteDocumentKinds.ts"
   },
@@ -37,6 +38,7 @@
   "dependencies": {
     "@aws-sdk/client-kms": "3.1188.0",
     "@aws-sdk/credential-provider-web-identity": "3.972.94",
+    "@caretook/ui": "workspace:*",
     "@googleapis/calendar": "20.2.0",
     "@vercel/blob": "2.9.0",
     "@vercel/functions": "3.11.3",

@@ -1,0 +1,204 @@
+#!/usr/bin/env node
+// Build a native app: the native SPA (`BUILD_TARGET=native`)
+// built against one server, then copied into the Capacitor project (`cap sync`).
+//
+//   node scripts/build/native.mjs <ios|android> [--server dev|staging|production] [--port <n>]
+//   node scripts/build/native.mjs <ios|android> --release --server staging|production
+//   (pnpm native:ios, pnpm native:android)
+//
+// --release makes a test-track or store build after the sync: iOS archives and
+// uploads to App Store Connect (Xcode's signed-in account, automatic signing);
+// Android makes a signed bundle (the upload key from env) to upload to Play.
+// Its build number rises each time (minutes since 2026). It names its server:
+// a release never defaults to one.
+//
+// The server sets where the app finds the API (`VITE_API_ORIGIN`) and which
+// environment it is (`APP_ENV`, read by feature flags at build):
+// - dev (the default): a dev server on this Mac (the iOS simulator reaches it
+//   at localhost, the Android emulator at 10.0.2.2), on `WEB_PORT` (a loop's
+//   apps/web/.env) or --port; `APP_ENV` unset, which a native build's flags
+//   read as production (lib/app-shell/flags.ts). Its PowerSync is the stack's
+//   (`VITE_POWERSYNC_URL`, its host made the simulator's).
+// - staging: https://staging.caretook.com, `APP_ENV=staging` (test tracks).
+// - production: https://caretook.com, `APP_ENV=production`, so unfinished
+//   features stay hidden (store builds, B-564).
+// Staging and production take `VITE_POWERSYNC_URL` from the environment (that
+// instance's URL, which the repo doesn't hold). Steps: ops/native-apps.md.
+
+import { spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+export const PLATFORMS = ["ios", "android"];
+export const SERVERS = ["dev", "staging", "production"];
+
+/** The deployed servers' origins. */
+export const SERVER_ORIGINS = {
+  staging: "https://staging.caretook.com",
+  production: "https://caretook.com",
+};
+
+/** The dev server's host as each platform's simulator sees this Mac. */
+const DEV_HOSTS = { ios: "localhost", android: "10.0.2.2" };
+
+/** The dev server's port unless `--port` says otherwise. */
+export const DEV_PORT = 5173;
+
+/** The local stack's PowerSync unless the env names another (docker-compose.yml). */
+const DEV_POWERSYNC_URL = "http://localhost:8080";
+
+/** `url` with a loopback host made `host`, as a simulator sees this Mac. */
+const seenFrom = (url, host) => {
+  const parsed = new URL(url);
+  if (parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1") parsed.hostname = host;
+  return parsed.origin;
+};
+
+/**
+ * Read the command line: the platform, `--server` (dev by default), `--port`
+ * and `--release`. Throws a usage message on anything else, and on a release
+ * that doesn't name a deployed server.
+ */
+export function parseArgs(argv) {
+  const [platform, ...rest] = argv;
+  if (!PLATFORMS.includes(platform)) throw new Error(`usage: native.mjs <${PLATFORMS.join("|")}> [--server …]`);
+  const options = { platform, server: "dev" };
+  let named = false;
+  for (let i = 0; i < rest.length; i++) {
+    const flag = rest[i];
+    if (flag === "--release") {
+      options.release = true;
+      continue;
+    }
+    const value = rest[++i];
+    if (flag === "--server" && SERVERS.includes(value)) {
+      options.server = value;
+      named = true;
+    } else if (flag === "--port" && /^\d+$/.test(value ?? "")) options.port = Number(value);
+    else throw new Error(`unknown or incomplete option: ${flag}${value ? ` ${value}` : ""}`);
+  }
+  if (options.release && (!named || options.server === "dev"))
+    throw new Error("--release needs --server staging or --server production");
+  return options;
+}
+
+/** Where build numbers start: one a minute since, so each release's is higher than the last. */
+const BUILD_EPOCH = Date.UTC(2026, 0, 1);
+
+/** The build number for a release made at `now` (iOS CFBundleVersion, Android versionCode). */
+export const buildNumber = (now = Date.now()) => Math.floor((now - BUILD_EPOCH) / 60_000);
+
+/** The upload key an Android release is signed with (Play App Signing re-signs it); never in the repo. */
+export const ANDROID_UPLOAD_KEY_ENV = [
+  "ANDROID_UPLOAD_KEYSTORE",
+  "ANDROID_UPLOAD_KEYSTORE_PASSWORD",
+  "ANDROID_UPLOAD_KEY_ALIAS",
+  "ANDROID_UPLOAD_KEY_PASSWORD",
+];
+
+/**
+ * The commands a release runs after the sync, in `web` (apps/web), as
+ * `[command, args, cwd]`. Throws on what would make a useless upload: an
+ * Android build without its upload key or google-services.json (no push).
+ */
+export function releaseSteps({ platform, number, web, env, hasGoogleServices }) {
+  if (platform === "ios") {
+    const archive = `build/release/ios-${number}.xcarchive`;
+    const project = ["-project", "ios/App/App.xcodeproj"];
+    return [
+      [
+        "xcodebuild",
+        [...project, "-scheme", "App", "-configuration", "Release", "-destination", "generic/platform=iOS",
+          "-archivePath", archive, "-allowProvisioningUpdates", "archive", `CURRENT_PROJECT_VERSION=${number}`],
+        web,
+      ],
+      [
+        "xcodebuild",
+        ["-exportArchive", "-archivePath", archive, "-exportPath", `build/release/ios-${number}`,
+          "-exportOptionsPlist", "ios/ExportOptions.plist", "-allowProvisioningUpdates"],
+        web,
+      ],
+    ];
+  }
+  const missing = ANDROID_UPLOAD_KEY_ENV.filter((name) => !env[name]?.trim());
+  if (missing.length) throw new Error(`an Android release needs the upload key: ${missing.join(", ")} (ops/native-apps.md)`);
+  if (!hasGoogleServices)
+    throw new Error("an Android release needs apps/web/android/app/google-services.json, or it gets no push (ops/native-apps.md)");
+  return [["./gradlew", ["bundleRelease", `-PcaretookVersionCode=${number}`], `${web}android`]];
+}
+
+/**
+ * The build's environment for `server` on `platform`, over `env` (the
+ * caller's). Throws when staging or production has no `VITE_POWERSYNC_URL`.
+ */
+export function nativeEnv({ platform, server, port, release }, env = process.env) {
+  // NATIVE_SERVER: for capacitor.config.ts (`cap sync` reads it), which lets only a dev build call plain http.
+  const build = { ...env, BUILD_TARGET: "native", NATIVE_SERVER: server };
+  // Only a release says production (below): a stray one would send Xcode's tokens to the wrong host.
+  delete build.VITE_APNS_ENVIRONMENT;
+  if (server === "dev") {
+    const host = DEV_HOSTS[platform];
+    delete build.APP_ENV;
+    return {
+      ...build,
+      VITE_API_ORIGIN: `http://${host}:${port ?? (Number(env.WEB_PORT) || DEV_PORT)}`,
+      VITE_POWERSYNC_URL: seenFrom(env.VITE_POWERSYNC_URL?.trim() || DEV_POWERSYNC_URL, host),
+    };
+  }
+  const powersync = env.VITE_POWERSYNC_URL?.trim();
+  if (!powersync?.startsWith("https://"))
+    throw new Error(`--server ${server} needs VITE_POWERSYNC_URL: that instance's https URL (ops/native-apps.md)`);
+  const deployed = { ...build, VITE_API_ORIGIN: SERVER_ORIGINS[server], VITE_POWERSYNC_URL: powersync, APP_ENV: server };
+  // A release's iPhone token is for Apple's production host (TestFlight and the store); Xcode's is the sandbox's.
+  if (release && platform === "ios") deployed.VITE_APNS_ENVIRONMENT = "production";
+  return deployed;
+}
+
+const run = (command, args, options) => {
+  const result = spawnSync(command, args, { stdio: "inherit", ...options });
+  if (result.status !== 0) process.exit(result.status ?? 1);
+};
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  let options;
+  let env;
+  try {
+    options = parseArgs(process.argv.slice(2));
+    // A dev build reads the worktree's ports as the dev server does; real env vars win.
+    if (options.server === "dev") {
+      try {
+        process.loadEnvFile(new URL("../../apps/web/.env", import.meta.url));
+      } catch (e) {
+        if (e.code !== "ENOENT") throw e;
+      }
+    }
+    env = nativeEnv(options);
+  } catch (error) {
+    console.error(error.message);
+    process.exit(64);
+  }
+  console.log(`native ${options.platform}: API ${env.VITE_API_ORIGIN}, APP_ENV ${env.APP_ENV ?? "(unset)"}`);
+  const web = fileURLToPath(new URL("../../apps/web/", import.meta.url));
+  run("pnpm", ["exec", "react-router", "build"], { cwd: web, env });
+  run("pnpm", ["exec", "cap", "sync", options.platform], { cwd: web, env });
+  if (options.release) {
+    const number = buildNumber();
+    let steps;
+    try {
+      steps = releaseSteps({
+        platform: options.platform,
+        number,
+        web,
+        env,
+        hasGoogleServices: existsSync(`${web}android/app/google-services.json`),
+      });
+    } catch (error) {
+      console.error(error.message);
+      process.exit(64);
+    }
+    const studioJava = "/Applications/Android Studio.app/Contents/jbr/Contents/Home";
+    const toolEnv = { ...env, JAVA_HOME: env.JAVA_HOME || studioJava };
+    for (const [command, args, cwd] of steps) run(command, args, { cwd, env: toolEnv });
+    console.log(`native ${options.platform}: release build ${number} (${options.server})`);
+  }
+}

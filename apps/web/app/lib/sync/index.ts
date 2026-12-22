@@ -295,6 +295,7 @@ export const firstSyncActions: FirstSyncActions = {
       { build: import.meta.env.BUILD_TARGET, storage, now: Date.now() },
       FIRST_SYNC_RELOAD_KEY,
       FIRST_SYNC_RELOAD_GUARD_MS,
+      true,
     );
   },
   reload: () => window.location.reload(),

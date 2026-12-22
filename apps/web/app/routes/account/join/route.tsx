@@ -167,7 +167,8 @@ export async function clientAction({ request, params }: Route.ClientActionArgs):
     if (e instanceof ORPCError && e.code === "UNAUTHORIZED") return someoneIn();
     return { error: isNetworkError(e) ? { said: "offline" } : callRefusal(e), issues: [] };
   }
-  const next = appUrls.home();
+  // Through the passkey offer, as after any sign-in without one (B-3117).
+  const next = accountUrls.passkeyOffer(appUrls.home());
   if (created.verified) {
     // A waitlist invite's code with the address it went to: that email proved
     // it, so this signs straight in (B-3103). Refused (someone signed in

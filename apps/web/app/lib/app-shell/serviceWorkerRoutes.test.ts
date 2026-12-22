@@ -13,7 +13,7 @@ describe("routeRequest", () => {
     expect(route("/app/", "navigate")).toBe("shell");
     expect(route("/app/groups/g1/timeline", "navigate")).toBe("shell");
     expect(route("/app/groups/g1/providers/p1?sheet=1", "navigate")).toBe("shell");
-    expect(route("/app/settings/units", "navigate")).toBe("shell");
+    expect(route("/app/settings/display", "navigate")).toBe("shell");
   });
 
   // B-788: the network first, the offline page only when it fails (networkOrOffline).

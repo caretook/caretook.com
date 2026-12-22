@@ -12,6 +12,7 @@ import { invite } from "./care-groups/invites";
 import { joinRequest } from "./care-groups/joinRequests";
 import { me } from "./app-shell/me";
 import { problemReports } from "./app-shell/problemReports";
+import { pushDevices } from "./app-shell/pushDevices";
 import { publicForms } from "./marketing/publicForms";
 import { search } from "./search/search";
 import { sync } from "./sync";
@@ -36,6 +37,7 @@ export const router = {
   calendars,
   documents,
   problemReports,
+  push: { device: pushDevices },
   usage,
 };
 export type Router = typeof router;

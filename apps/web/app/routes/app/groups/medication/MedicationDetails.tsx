@@ -2,6 +2,7 @@ import type { LocalMedication } from "~/lib/medications/medications.sync";
 
 import { labelWords, medicationPrint } from "@caretook/data/i18n";
 import { medicationType } from "@caretook/data/labels/medicationTypes";
+import { Plus } from "lucide-react";
 import { Fragment } from "react";
 import { Fact, Facts } from "~/components/facts";
 import { RecordLink } from "~/components/links";
@@ -10,6 +11,7 @@ import { appUrls } from "~/lib/app-shell/appUrls";
 import { keepUnits } from "~/lib/core/keepUnits";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
+import { medicationSheetStateAt } from "~/lib/medications/medicationSheets";
 import { KIND_META } from "~/lib/timeline/entryDisplay";
 import { PROFILE_SHEET_STATE } from "~/lib/profiles/profileSheetLink";
 import { useZoneNote } from "~/lib/profiles/useZoneNote";
@@ -111,8 +113,18 @@ export function MedicationDetails({
   );
 }
 
-/** The refill details: last filled, quantity, refills left, Rx number (only what's set). */
-export function MedicationRefills({ medication }: { medication: LocalMedication }) {
+/**
+ * The refill details: last filled, quantity, refills left, Rx number (only
+ * what's set). With none, writers get Add, which opens the edit sheet at them
+ * and comes back here.
+ */
+export function MedicationRefills({
+  medication,
+  canWrite,
+}: {
+  medication: LocalMedication;
+  canWrite: boolean;
+}) {
   const t = useText(medicationPrint);
   const words = useWords();
   const refills = [
@@ -132,7 +144,21 @@ export function MedicationRefills({ medication }: { medication: LocalMedication 
   return (
     <Section title={t("page.refills.title")} id="refills" data-medication-refills="">
       {refills.length === 0 ? (
-        <EmptyState>{t("page.refills.none")}</EmptyState>
+        <EmptyState
+          action={
+            canWrite
+              ? {
+                  label: t("page.add"),
+                  name: t("page.refills.add"),
+                  icon: Plus,
+                  to: appUrls.editMedication(medication.groupId, medication.id, "list"),
+                  state: medicationSheetStateAt("refills"),
+                }
+              : undefined
+          }
+        >
+          {t("page.refills.none")}
+        </EmptyState>
       ) : (
         <Facts>
           {refills.map(([id, label, value]) => (

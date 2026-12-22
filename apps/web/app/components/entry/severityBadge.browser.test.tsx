@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { textContrast } from "../../../test/contrast";
+import { textContrast } from "@caretook/ui/test";
 import { renderInRouter } from "../../../test/device";
 import { at, fx } from "../../../test/fixtures";
 import { found, waitUntil } from "../../../test/found";

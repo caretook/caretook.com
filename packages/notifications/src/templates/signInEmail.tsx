@@ -19,13 +19,10 @@ export const signInEmail = defineNotification({
   }),
   email: (data, { link, language, words }) => {
     const t = words.of(emails);
-    // Better Auth's endpoint checks the token, sets the session and
-    // redirects; a used or expired link goes back to sign-in to say so.
-    const href = link("/api/auth/magic-link/verify", {
-      token: data.token,
-      callbackURL: data.next,
-      errorCallbackURL: "/sign-in?with=email&expired=1",
-    });
+    // The app's page, whose button goes on to Better Auth's endpoint (it
+    // checks the token, sets the session and redirects): a link preview
+    // fetches the link but never taps, so it can't use it up (B-3109).
+    const href = link("/sign-in-link", { token: data.token, next: data.next });
     return {
       // The code stays out of the subject and the preview, which a lock
       // screen shows (and the outbox keeps the subject after delivery).

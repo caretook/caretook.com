@@ -89,7 +89,8 @@ describe("opening the timeline on a day", () => {
     expect(medications.map((m) => m.id)).toEqual([inMed.id]);
   });
 
-  test("a far day comes first, with no newer rows, no Today heading, and no notice", async () => {
+  // B-1611: the sheet counted the whole timeline, newer days and upcoming entries too.
+  test("a far day comes first, with no newer rows, no Today heading, and no notice; the Filter sheet's Show count is the rows the jumped-to window lists", async () => {
     await openTimeline({ fixtures: farWorld(), query: `?day=${key(40)}` });
     await waitUntil(() => rows().length > 0);
     expect(headingIds()[0]).toBe(`day-${key(40)}`);
@@ -98,12 +99,6 @@ describe("opening the timeline on a day", () => {
     expect(rowWith("Pharmacy pickup")).toBeUndefined();
     expect(notice()).toBeNull();
     expect(backToToday()).toBeTruthy();
-  });
-
-  // B-1611: the sheet counted the whole timeline, newer days and upcoming entries too.
-  test("the Filter sheet's Show count is the rows the jumped-to window lists", async () => {
-    await openTimeline({ fixtures: farWorld(), query: `?day=${key(40)}` });
-    await waitUntil(() => rows().length > 0);
     await openFilters();
     const shownCount = () => Number(/\d+/.exec(showButton()?.textContent ?? "")?.[0]);
     await expect.poll(shownCount).toBe(rows().length);

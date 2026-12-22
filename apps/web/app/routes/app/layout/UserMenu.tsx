@@ -26,6 +26,7 @@ import { openHelp } from "~/lib/app-shell/helpLink";
 import { useMyAvatar } from "~/lib/app-shell/myAvatar";
 import { readTheme, setTheme } from "~/lib/app-shell/theme";
 import { useText } from "~/lib/i18n/useText";
+import { openExternal } from "~/lib/native/platform";
 
 const THEME_ITEMS = [
   { id: "system", icon: Monitor },
@@ -141,7 +142,7 @@ export const UserMenu = memo(function UserMenu({
                       icon: ShieldCheck,
                       onAction: () =>
                         admin.kind === "external"
-                          ? void window.open(admin.href, "_blank", "noopener")
+                          ? void openExternal(admin.href)
                           : window.location.assign(admin.href),
                     },
                   ]

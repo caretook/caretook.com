@@ -154,7 +154,7 @@ const shiftDay = async (steps: number) => {
 };
 
 describe("a note in one tap", () => {
-  test("a draft has the time chip, no Share yet and a ⋯ of Manage providers and Manage caretakers alone, and leaving without typing writes nothing; Note opens the draft with the cursor in it, now as its time; the first keystroke saves it and replaces the URL; a title saves", async () => {
+  test("a draft has the time chip, no Share yet and a ⋯ of Manage providers and Manage caretakers alone, and leaving without typing writes nothing; Note opens the draft with the cursor in it, now as its time; the first keystroke saves it and replaces the URL; a title saves; a note from a past day's + starts at 12:00 that day, and saves with that time", async () => {
     const device = await open(TIMELINE);
     await waitUntil(() => !!addButton());
     const before = await counts(device);
@@ -211,12 +211,8 @@ describe("a note in one tap", () => {
     // Its row shows the document as its body, with no "live notes" block.
     await waitUntil(() => document.body.textContent.includes("first words"));
     expect(/live notes/i.test(document.body.innerText)).toBe(false);
-  });
-});
 
-describe("a note from a past day's +", () => {
-  test("starts at 12:00 that day, and saves with that time", async () => {
-    const device = await open(TIMELINE);
+    // A past day's +: the note starts at 12:00 that day, and saves with that time.
     await waitUntil(() => !!addButton());
     // Physical therapy's day (two days back): its heading has its own +.
     const key = new Date(Date.now() - 48 * 3_600_000).toLocaleDateString("en-CA");
@@ -236,8 +232,8 @@ describe("a note from a past day's +", () => {
 
     await userEvent.keyboard("from that day");
     await expect.poll(() => device.location()).toMatch(ON_ENTRY);
-    const row = (await stored(device, idOf(device.location())))!;
-    expect(Date.parse(row.occurred_at)).toBe(noon);
+    const pastRow = (await stored(device, idOf(device.location())))!;
+    expect(Date.parse(pastRow.occurred_at)).toBe(noon);
   });
 });
 

@@ -51,12 +51,8 @@ export const demoBackLink = defineNotification({
   email: (data, ctx) =>
     demoEmail(
       "back",
-      // As signInEmail's: a used or expired link goes back to sign-in to say so.
-      ctx.link("/api/auth/magic-link/verify", {
-        token: data.token,
-        callbackURL: data.next,
-        errorCallbackURL: "/sign-in?with=email&expired=1",
-      }),
+      // As signInEmail's: the app's page, whose button uses the link (B-3109).
+      ctx.link("/sign-in-link", { token: data.token, next: data.next }),
       ctx,
     ),
 });

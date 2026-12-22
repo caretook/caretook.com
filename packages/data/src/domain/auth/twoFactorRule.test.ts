@@ -78,4 +78,11 @@ describe("twoFactorRequirement", () => {
     expect(twoFactorRequirement(withRole("owner"), from, BEFORE)).toBe("grace");
     expect(twoFactorRequirement(withRole("owner"), from, AT)).toBe("required");
   });
+
+  it("is met by a passkey on the account, as by an authenticator app", () => {
+    for (const user of [withRole("owner"), { roleNames: ["admin"] as const }]) {
+      expect(twoFactorRequirement({ ...user, hasPasskey: true }, FROM, AFTER)).toBe("none");
+      expect(twoFactorRequirement({ ...user, hasPasskey: false }, FROM, AFTER)).toBe("required");
+    }
+  });
 });

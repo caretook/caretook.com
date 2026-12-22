@@ -201,18 +201,6 @@ afterEach(() => {
 });
 
 describe("a provider event, from the new-event page", () => {
-  test("by Edit: an untouched draft becomes Jot's, nothing is written, and Back is the page before", async () => {
-    const device = await onNew(NEW_EVENT);
-    await jot("saw Dr. Alvarez", "event");
-    await userEvent.click(await found(EDIT));
-    await titled("Dr. Elena Alvarez");
-    await expect.poll(chips).toEqual(["Dr. Elena Alvarez"]);
-    await landed(device);
-    expect(device.location()).toBe(NEW_EVENT);
-    expect(await entries(device)).toEqual([]);
-    await back(device, HOME);
-  });
-
   // By Save: an untouched draft becomes Jot's and nothing is written until it is typed in; the page's
   // way back to the Planner stays.
   test("Jot's draft saves once, under its own address, the page and its text staying as they are", async () => {
@@ -295,12 +283,15 @@ describe("a provider event, from the new-event page", () => {
     expect(device.location()).toBe(HOME);
   });
 
-  test("a second from Jot's own draft opens too, and Back opens the first as Jot filled it", async () => {
+  test("by Edit: an untouched draft becomes Jot's, nothing is written; a second by Save from Jot's own draft opens too, and Back opens the first as Jot filled it, then the page before", async () => {
     const device = await onNew(NEW_EVENT);
     await jot("saw Dr. Alvarez", "event");
-    await save();
+    await userEvent.click(await found(EDIT));
     await titled("Dr. Elena Alvarez");
+    await expect.poll(chips).toEqual(["Dr. Elena Alvarez"]);
     await landed(device);
+    expect(device.location()).toBe(NEW_EVENT);
+    expect(await entries(device)).toEqual([]);
     await jot("saw Dr. Lee", "event");
     await save();
     await titled("Dr. Sandra Lee");
@@ -331,8 +322,11 @@ describe("a provider event, from the new-event page", () => {
     expect(JSON.stringify(state)).not.toContain(LEE.id);
     await back(device, HOME);
   });
+});
 
-  test("from a new note's page it's a page of its own, and Back is the note's", async () => {
+describe("what Jot writes and opens, from a new entry's page", () => {
+  test("from a new note's page an event is a page of its own, and Back is the note's; a note opens on its own page, focus in its empty field", async () => {
+    const [line, kind] = ["n: Went for a walk", "note"];
     const device = await onNew(NEW_NOTE);
     await jot("saw Dr. Alvarez", "event");
     await save();
@@ -340,13 +334,6 @@ describe("a provider event, from the new-event page", () => {
     await landed(device);
     expect(await entries(device)).toEqual([]);
     await back(device, NEW_NOTE);
-  });
-});
-
-describe("what Jot writes and opens, from a new entry's page", () => {
-  test("a note opens on its own page, focus in its empty field", async () => {
-    const [url, line, kind] = [NEW_NOTE, "n: Went for a walk", "note"];
-    const device = await onNew(url);
     await jot(line, kind);
     await save();
     await expect.poll(() => device.location()).toMatch(ON_ENTRY);

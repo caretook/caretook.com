@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { LoadingMark } from "~/components/brand";
 import { appUrls } from "~/lib/app-shell/appUrls";
-import { Button } from "./Button";
+import { Button } from "@caretook/ui";
 import { common } from "@caretook/data/i18n";
 import { useText } from "~/lib/i18n/useText";
 
@@ -88,7 +88,7 @@ export function PageLoading({
                   {t("kit.tryAgain")}
                 </Button>
               )}
-              <Button size="sm" onClick={onBack ?? goBack} data-page-loading-back="">
+              <Button variant="outlined" size="sm" onClick={onBack ?? goBack} data-page-loading-back="">
                 {backLabel ?? t("kit.goBack")}
               </Button>
             </div>

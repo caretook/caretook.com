@@ -125,7 +125,8 @@ function EntryPage({ loaderData, params }: Route.ComponentProps) {
     ensureStored: live.ensureStored,
   });
   // A photo placed in the note is the stored entry's file, added by whoever may change its text (not on the demo).
-  const photo = useAddPhoto(entry.id);
+  const owner = useMemo(() => ({ entryId: entry.id }), [entry.id]);
+  const photo = useAddPhoto(owner);
   const canAddPhoto = live.stored && canWriteText && !onDemo();
 
   const label = labelWords({ entryKind }, entry.kind, words);
@@ -262,6 +263,7 @@ function EntryPage({ loaderData, params }: Route.ComponentProps) {
               onImport={mentions.onImport}
               // The easy roles can't open a provider's page.
               linkMentions={!easyRole}
+              owner={owner}
               onAddPhoto={canAddPhoto ? photo.onAddPhoto : undefined}
               // B-765: the same editor full screen, for a long note; readers too.
               fullScreen={{

@@ -206,11 +206,18 @@ describe("cancel and undo", () => {
     expect((await stored(device.db, HEARING.id)).cancelled_at).toBeNull();
   });
 
-  test("a viewer sees cancelled ones labelled on Upcoming and the timeline, and their device refuses a cancel or an undo", async () => {
+  test("a viewer sees cancelled ones labelled on Upcoming and the timeline, and their device refuses a cancel, an undo or a reschedule", async () => {
     const device = await openPlanner({ role: "viewer" });
     expect(rowOf(DENTIST.id)).toMatchObject({ cancelled: true, struck: true });
     expect((await uncancelEvent(device.db, DENTIST.id)).ok).toBe(false);
     expect((await cancelEvent(device.db, CARDIOLOGY.id, "no")).ok).toBe(false);
+    const refused = await rescheduleEvent(device.db, CARDIOLOGY.id, {
+      occurredAt: new Date(NOW.getTime() + 9 * DAY).toISOString(),
+      endsAt: null,
+      allDay: false,
+      keepOldAsCancelled: true,
+    });
+    expect(refused.ok).toBe(false);
     expect(await device.queued()).toEqual([]);
     await device.screen.unmount();
 
@@ -277,8 +284,47 @@ describe("reschedule", () => {
     text: "Ask about the drops",
   });
 
-  test("an upcoming event's sheet starts with Keep on; keeping the old one opens the new event 3 days later, as long, with its title, provider and notes; the old one cancelled, linking to it; one transaction queued", async () => {
+  test("one local transaction: a failure inside it leaves no new rows, nothing queued, and the old event as it was; an upcoming event's sheet starts with Keep on; keeping the old one opens the new event 3 days later, as long, with its title, provider and notes; the old one cancelled, linking to it; one transaction queued", async () => {
     const device = await openPlanner({ extra: [NEURO, fx.link(NEURO.id, TRAN.id)] });
+    const db = device.db;
+    const count = async () =>
+      (
+        await db.powersync.getAll(
+          "SELECT (SELECT count(*) FROM timeline_entry) AS e, (SELECT count(*) FROM note_document) AS d, (SELECT count(*) FROM note_update) AS u, (SELECT count(*) FROM timeline_entry_provider) AS l, (SELECT count(*) FROM ps_crud) AS q",
+        )
+      )[0];
+    const before = await count();
+    const wrap = <T extends object>(target: T, override: Record<string, unknown>): T =>
+      new Proxy(target, {
+        get: (t, k) => {
+          if (typeof k === "string" && k in override) return override[k];
+          const v: unknown = Reflect.get(t, k);
+          return typeof v === "function" ? (v as (...a: unknown[]) => unknown).bind(t) : v;
+        },
+      });
+    const drizzle = wrap(db.drizzle, {
+      transaction: (fn: (tx: unknown) => Promise<unknown>) =>
+        db.drizzle.transaction((tx) =>
+          fn(
+            wrap(tx, {
+              update: () => {
+                throw new Error("injected");
+              },
+            }),
+          ),
+        ),
+    });
+    await expect(
+      rescheduleEvent({ ...db, drizzle }, NEURO.id, {
+        occurredAt: new Date(NOW.getTime() + 8 * DAY).toISOString(),
+        endsAt: null,
+        allDay: false,
+        keepOldAsCancelled: true,
+      }),
+    ).rejects.toThrow("injected");
+    expect(await count()).toEqual(before);
+    const intact = await stored(db, NEURO.id);
+    expect([intact.cancelled_at, intact.rescheduled_to]).toEqual([null, null]);
     await openMenu(rowActions(NEURO.id));
     await openSheet();
     await expect.poll(() => KEEP()?.checked).toBe(true);
@@ -372,61 +418,6 @@ describe("reschedule", () => {
     expect((await device.queued()).slice(queuedBefore)).toEqual([
       expect.objectContaining({ op: "PATCH", type: "timeline_entry", id: CARDIOLOGY.id }),
     ]);
-  });
-
-  test("a viewer's device refuses a reschedule", async () => {
-    const device = await openPlanner({ role: "viewer" });
-    const res = await rescheduleEvent(device.db, CARDIOLOGY.id, {
-      occurredAt: new Date(NOW.getTime() + 9 * DAY).toISOString(),
-      endsAt: null,
-      allDay: false,
-      keepOldAsCancelled: true,
-    });
-    expect(res.ok).toBe(false);
-    expect(await device.queued()).toEqual([]);
-  });
-
-  test("one local transaction: a failure inside it leaves no new rows, nothing queued, and the old event as it was", async () => {
-    const device = await openPlanner({ extra: [NEURO, fx.link(NEURO.id, TRAN.id)] });
-    const db = device.db;
-    const count = async () =>
-      (
-        await db.powersync.getAll(
-          "SELECT (SELECT count(*) FROM timeline_entry) AS e, (SELECT count(*) FROM note_document) AS d, (SELECT count(*) FROM note_update) AS u, (SELECT count(*) FROM timeline_entry_provider) AS l, (SELECT count(*) FROM ps_crud) AS q",
-        )
-      )[0];
-    const before = await count();
-    const wrap = <T extends object>(target: T, override: Record<string, unknown>): T =>
-      new Proxy(target, {
-        get: (t, k) => {
-          if (typeof k === "string" && k in override) return override[k];
-          const v: unknown = Reflect.get(t, k);
-          return typeof v === "function" ? (v as (...a: unknown[]) => unknown).bind(t) : v;
-        },
-      });
-    const drizzle = wrap(db.drizzle, {
-      transaction: (fn: (tx: unknown) => Promise<unknown>) =>
-        db.drizzle.transaction((tx) =>
-          fn(
-            wrap(tx, {
-              update: () => {
-                throw new Error("injected");
-              },
-            }),
-          ),
-        ),
-    });
-    await expect(
-      rescheduleEvent({ ...db, drizzle }, NEURO.id, {
-        occurredAt: new Date(NOW.getTime() + 8 * DAY).toISOString(),
-        endsAt: null,
-        allDay: false,
-        keepOldAsCancelled: true,
-      }),
-    ).rejects.toThrow("injected");
-    expect(await count()).toEqual(before);
-    const old = await stored(db, NEURO.id);
-    expect([old.cancelled_at, old.rescheduled_to]).toEqual([null, null]);
   });
 });
 

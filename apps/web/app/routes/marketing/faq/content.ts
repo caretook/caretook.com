@@ -158,7 +158,7 @@ export const content = {
         {
           question: "Can I connect my own AI assistant like Claude or ChatGPT?",
           answer: [
-            "Yes, if an owner of your care group has turned it on (it's off until they do). When you connect, what you can see in that group goes to the AI vendor you chose, under that vendor's terms. Members' and the care recipient's contact details aren't sent unless someone put them in a note, an appointment's place or other text, and we keep no record of what the assistant read, only that you connected and when it was last used.",
+            "Yes, if an owner of your care group has turned it on (it's off until they do). When you connect, what you can see in that group goes to the AI vendor you chose, under that vendor's terms. Members' and the care recipient's contact details aren't sent unless someone put them in a note, an appointment's place or other text, or they show in a picture. Photos and documents aren't sent unless an owner lets assistants see files. We keep no record of what the assistant read, only that you connected and when it was last used.",
             "You can disconnect in Settings, then Devices, and an owner can switch it off for the whole group.",
           ],
         },
@@ -180,6 +180,12 @@ export const content = {
             "Yes. Notes and appointments are written together: everyone sees each other's words appear, and nothing anyone types is lost, even if one of you was offline.",
           ],
         },
+        {
+          question: "Can our appointments show up in my own calendar?",
+          answer: [
+            "Yes. Each of you can turn on a private calendar feed, a standard iCal link that Apple Calendar, Google Calendar and Outlook can subscribe to. It shows the group's appointments, and todos with a due day. You can also get reminder emails before each appointment.",
+          ],
+        },
       ],
     },
     {
@@ -189,7 +195,7 @@ export const content = {
         {
           question: "Can we get our records out?",
           answer: [
-            "Yes. You can export a care group's records as a file to keep or take elsewhere, at any time. Photos and documents are listed in it, not included.",
+            "Yes. You can export a care group's records as a JSON file, a standard format other programs can read, to keep or take elsewhere, at any time. Each of you can also get your own copy, with your account and everything you can see, from Download my data in Settings, as a JSON file too. Photos and documents are listed in them, not included.",
           ],
         },
         {

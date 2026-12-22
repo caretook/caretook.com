@@ -218,7 +218,7 @@ export function PeriodForm({
               checked={dateOnly}
               onChange={(e) => setDateOnly(e.target.checked)}
             />
-            {zoneNote && <p className={`${FIELD_HELP} text-end text-xs`}>{zoneNote}</p>}
+            {zoneNote && <p className={`${FIELD_HELP} text-end`}>{zoneNote}</p>}
           </div>
         )}
         {essentials && zoneNote && <p className="text-muted text-sm">{zoneNote}</p>}

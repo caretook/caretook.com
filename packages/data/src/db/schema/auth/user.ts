@@ -56,6 +56,11 @@ export const userSchema = pgTable(
     // Whether sign-in asks for a second factor (Better Auth's two-factor
     // plugin, which writes it). Never synced, never self-writable.
     twoFactorEnabled: boolean("two_factor_enabled").notNull().default(false),
+    // When the account last signed in (B-3124): set as each session is made
+    // (auth's session hook), so it outlasts signing out and the session
+    // sweep. Readers take the later of it and the newest session. Never
+    // synced, never self-writable.
+    lastSignInAt: timestamp("last_sign_in_at", { precision: 3, mode: "string", withTimezone: true }),
     ...timestamps,
     ...audits,
   },

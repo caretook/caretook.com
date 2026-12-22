@@ -8,7 +8,7 @@ import { renderInRouter } from "../../../../test/device";
 import { found } from "../../../../test/found";
 import { applyLanguage } from "../../../lib/i18n/language";
 import { textOf } from "../../../lib/i18n/text";
-import { unfinishedDay } from "../unfinishedDay";
+import { unfinishedDay } from "@caretook/ui";
 import { DayField } from "./index";
 
 const kit = textOf(common);

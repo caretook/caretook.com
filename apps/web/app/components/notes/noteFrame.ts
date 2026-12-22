@@ -9,5 +9,12 @@ export const ROUNDED = "rounded-t-box top-(--app-header-h)";
 /** The box a writer types in, on the page. */
 export const BOX = "bg-(--color-field) rounded-box border border-(--color-field-border)";
 
-/** The text's own room: the editor's, and none while plain. */
-export const TEXT_ROOM = "min-h-[50vh] px-4 py-3 in-data-note-plain:min-h-0 in-data-note-plain:p-0";
+/** The text's own padding, and no room at all while plain. */
+const TEXT_ROOM = "px-4 py-3 in-data-note-plain:min-h-0 in-data-note-plain:p-0";
+
+/**
+ * The text's room, the editor's and its stand-in's alike: `tall` (where the
+ * editor offers full screen, the entry page) half the screen, else about
+ * three lines. Either grows with the text.
+ */
+export const textRoom = (tall: boolean) => `${tall ? "min-h-[50vh]" : "min-h-24"} ${TEXT_ROOM}`;

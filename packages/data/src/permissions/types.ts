@@ -27,6 +27,12 @@ export type AuthUser = {
   groupRoles?: Readonly<Record<string, GroupRoleName>>;
   /** Whether the account has two-factor sign-in on. Optional: absent reads as off. */
   twoFactorEnabled?: boolean;
+  /** Whether the account has a passkey. Optional: absent reads as none. */
+  hasPasskey?: boolean;
+  /** Whether this session was signed in with a passkey. Optional: absent reads as not. */
+  passkeySignIn?: boolean;
+  /** The session's id, for what lasts only as long as this sign-in (a member's push device). Optional: absent in-process. */
+  sessionId?: string;
 };
 
 /**

@@ -29,6 +29,8 @@ export type CalendarSettings = ApiOutputs["calendars"]["settings"]["get"];
 export type CalendarChange = {
   remindersOn?: boolean;
   reminderLeads?: ReminderLead[];
+  doseDueOn?: boolean;
+  doseUnmarkedOn?: boolean;
   detailsConsent?: boolean;
   /** The wording's version this device showed when the member turned details on. */
   detailsConsentVersion?: string;
@@ -65,6 +67,8 @@ export const withChange = (settings: CalendarSettings, change: CalendarChange): 
   const next = { ...settings };
   if (change.remindersOn !== undefined) next.remindersOn = change.remindersOn;
   if (change.reminderLeads !== undefined) next.reminderLeads = change.reminderLeads;
+  if (change.doseDueOn !== undefined) next.doseDueOn = change.doseDueOn;
+  if (change.doseUnmarkedOn !== undefined) next.doseUnmarkedOn = change.doseUnmarkedOn;
   const consentChanges =
     change.detailsConsent !== undefined &&
     (change.detailsConsent !== settings.detailsConsent || settings.detailsConsentStale);
@@ -87,6 +91,8 @@ export const leftAfterSending = (pending: CalendarChange, sent: CalendarChange):
   const left: CalendarChange = { ...pending };
   if (same(left.remindersOn, sent.remindersOn)) delete left.remindersOn;
   if (same(left.reminderLeads, sent.reminderLeads)) delete left.reminderLeads;
+  if (same(left.doseDueOn, sent.doseDueOn)) delete left.doseDueOn;
+  if (same(left.doseUnmarkedOn, sent.doseUnmarkedOn)) delete left.doseUnmarkedOn;
   // The consent and its version are one answer: they go together.
   if (
     sent.detailsConsent !== undefined &&
@@ -132,9 +138,13 @@ export const withCurrentConsent = (cached: CalendarSettings): CalendarSettings =
   return { ...cached, detailsConsent: false, detailsConsentStale: true, shareLevel: "generic" };
 };
 
+type DoseSwitches = "doseDueOn" | "doseUnmarkedOn";
+/** A cached copy: one from before the dose switches has neither. */
+type CachedSettings = Omit<CalendarSettings, DoseSwitches> & Partial<Pick<CalendarSettings, DoseSwitches>>;
+
 const readCache = (key: string) => {
-  const cached = readJson<CalendarSettings>(PREFIX + key);
-  return cached && withCurrentConsent(cached);
+  const cached = readJson<CachedSettings>(PREFIX + key);
+  return cached && withCurrentConsent({ doseDueOn: false, doseUnmarkedOn: false, ...cached });
 };
 const readPending = (key: string) => {
   const stored = readJson<CalendarChange>(PENDING_PREFIX + key);

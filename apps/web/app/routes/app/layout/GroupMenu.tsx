@@ -5,7 +5,7 @@ import type { MenuPeriod } from "./GroupMenuPeriod";
 import type { SetupMenu } from "./SetupMenuStep";
 import type { GroupRow } from "~/lib/care-groups/myGroups.sync";
 
-import { ChevronDown, MapPin, Plus, Printer, Settings, UserRound } from "lucide-react";
+import { ChevronDown, MapPin, Plus, Printer, Settings, UserRound, Users } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
 import { useLocation, useNavigate, useNavigation, useRouteLoaderData } from "react-router";
 import { frame } from "@caretook/data/i18n";
@@ -19,7 +19,7 @@ import { LayoutChunk, layoutChunk, startChunk } from "./layoutChunk";
 import { NO_GROUPS } from "./useFrameGroup";
 
 /** What a group is called in the header: its recipient (preferred name first), then the group's name. */
-const displayName = (group: MyGroup) => group.recipient?.displayName || group.name;
+export const displayName = (group: MyGroup) => group.recipient?.displayName || group.name;
 
 const NO_SETUP: SetupMenu = { items: [], destinations: () => [] };
 
@@ -35,13 +35,17 @@ startChunk(loadPeriod);
  * The header's `group` region on `/app/groups/:groupId/*` and, for the
  * remembered group, the settings pages (`useFrameGroup`, whose live `rows` it
  * takes): the current group's display name as a menu listing every group on this device (live,
- * so it works offline), the current one checked. Choosing one opens its
+ * so it works offline), each with the people icon, so its name lines up with
+ * the actions' below, the current one checked. Choosing one opens its
  * timeline; "New care group" opens the New care group sheet (closing it
  * comes back); then, after a separator, "Finish setting up" (for the person
  * who sets the group up, while a setup step is left: it opens the first
  * unfinished one, whatever nudge they turned off), "<Name>'s profile", "Care
  * periods", "Print care booklet" (the whole booklet; not for the easy roles,
  * whom the booklet turns away) and "Group settings" (last).
+ *
+ * It leads the header, its name on the page's gutter (its padding and border
+ * pulled back) and a little larger than a button's; on the demo it follows the logo.
  *
  * With a care period, the button shows the current period's type icon after
  * the name (the period's name as its text and hover hint).
@@ -117,7 +121,7 @@ export function GroupMenu({ groupId, rows }: { groupId: string; rows: GroupRow[]
         variant="ghost"
         size="sm"
         hitArea
-        className="min-w-0 shrink gap-1 px-2 font-semibold"
+        className={`min-w-0 shrink gap-1 px-2 font-semibold ${import.meta.env.DEMO_BUILD ? "" : "-ml-[calc(0.5rem+1px)] text-base"}`}
         placement="bottom start"
         width="lg"
         items={[
@@ -128,6 +132,7 @@ export function GroupMenu({ groupId, rows }: { groupId: string; rows: GroupRow[]
             items: groups.map((group) => ({
               id: group.id,
               label: displayName(group),
+              icon: Users,
               description: group.recipient && group.name ? group.name : undefined,
             })),
             selection: { selected: groupId, onChange: (id) => void navigate(appUrls.timeline(id)) },
@@ -168,7 +173,9 @@ export function GroupMenu({ groupId, rows }: { groupId: string; rows: GroupRow[]
           },
         ]}
       >
-        <span className="truncate">{name}</span>
+        <span className="truncate" data-group-name="">
+          {name}
+        </span>
         {PeriodIcon && periodLabel && (
           // The button's label already names the period; this is the hover hint and the checks' hook.
           <span title={periodLabel} data-period-icon={period?.type} className="flex shrink-0">

@@ -123,7 +123,6 @@ describe("timeline back", () => {
       const device = await openTimeline({ fixtures: [...world(40), medication, dose] });
       await waitUntil(() => !!rowWith("Quinapril"), "the dose's row");
       await scrollTo(PAGE_SIZE + 1);
-      await device.settle();
       await openLastNote(PAGE_SIZE);
       await userEvent.click(await found(() => button("Go back")));
       await waitUntil(() => rows().length > PAGE_SIZE, "the restored timeline");

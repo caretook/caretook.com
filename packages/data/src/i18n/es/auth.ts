@@ -8,13 +8,19 @@ export default {
     signIn: {
       title: "Iniciar sesión · Caretook",
       heading: "Inicia sesión en Caretook",
-      ways: "Formas de iniciar sesión",
       password: "Contraseña",
       email: "Correo electrónico",
       submit: "Iniciar sesión",
       submitting: "Iniciando sesión…",
       forgot: "¿Olvidaste tu contraseña?",
-      sendEmail: "Enviar correo",
+      continue: "Continuar",
+      passkey: "Iniciar sesión con una llave de acceso",
+      signingInAs: "Inicias sesión como {{email}}",
+      otherEmail: "Usar otro correo",
+      sendEmail: "Envíame un enlace para iniciar sesión",
+      passkeyStep:
+        "Esta página pide iniciar sesión con una llave de acceso. Inicia sesión con la tuya para continuar.",
+      backToApp: "Volver a Caretook",
       sending: "Enviando…",
       code: "Código",
       resend: "Enviar un enlace y un código nuevos",
@@ -139,6 +145,30 @@ export default {
         invalid: "No funcionó. Vuelve a cargar la página e inténtalo de nuevo.",
       },
     },
+    passkeyOffer: {
+      title: "Configura una llave de acceso · Caretook",
+      heading: "Inicia sesión más rápido la próxima vez",
+      intro:
+        "Configura una llave de acceso en este dispositivo para iniciar sesión con Face ID, Touch ID o el bloqueo de pantalla: sin contraseña ni enlace por correo.",
+      setUp: "Configurar llave de acceso",
+      settingUp: "Configurando…",
+      notNow: "Ahora no",
+      cancelled: "No se configuró ninguna llave de acceso. Vuelve a intentarlo o elige Ahora no.",
+    },
+    nativePasskey: {
+      title: "Iniciar sesión en la app · Caretook",
+      heading: "Inicia sesión en la app de Caretook",
+      intro: "Inicia sesión aquí con tu llave de acceso y luego volverás a la app.",
+      signIn: "Iniciar sesión con una llave de acceso",
+      signingIn: "Iniciando sesión…",
+      back: "Volver a la app de Caretook",
+      done: "Has iniciado sesión. Si la app no se abrió, toca Volver a la app de Caretook.",
+      noChallenge:
+        "Esta página solo funciona desde la app de Caretook. Abre la app y elige Iniciar sesión con una llave de acceso.",
+      goBack: "Vuelve a la app de Caretook e inténtalo de nuevo.",
+      refused:
+        "No se completó el inicio de sesión con la llave de acceso. Vuelve a intentarlo o continúa con tu correo.",
+    },
     agree: {
       title: "Términos de Caretook · Caretook",
       heading: "Términos de Caretook",
@@ -192,6 +222,9 @@ export default {
       offlineTooLong: "Llevas 3 días sin conexión. Inicia sesión para continuar.",
       offline: "No pudimos conectar con Caretook. Revisa tu conexión y vuelve a intentarlo.",
       failed: "Algo salió mal. Vuelve a intentarlo.",
+      passkeyCancelled: "No se usó ninguna llave de acceso. Vuelve a intentarlo o continúa con tu correo.",
+      passkeyUnsupported: "Este navegador no puede usar llaves de acceso. Continúa con tu correo.",
+      passkeyFailed: "Esa llave de acceso no funcionó. Puede que la hayan quitado. Continúa con tu correo.",
     },
   },
 } satisfies Translation<typeof auth>;

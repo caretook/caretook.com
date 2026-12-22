@@ -13,8 +13,7 @@ import { ListFilter } from "lucide-react";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { ActiveFilters } from "./ActiveFilters";
 import { keepAvailable, readListChoices, sectionsOn, writeListChoices } from "./filterModel";
-import { IconButton } from "./IconButton";
-import { CIRCLE } from "./styles";
+import { CIRCLE, IconButton } from "@caretook/ui";
 import { common } from "@caretook/data/i18n";
 import { useText } from "~/lib/i18n/useText";
 

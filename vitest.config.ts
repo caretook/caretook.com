@@ -22,6 +22,10 @@ import { RERUN_CONFIGS, RERUN_PACKAGES } from "./scripts/project/rerun-triggers.
 //   data:unit    pure functions, no database (packages/data *.test.ts)
 //   web:unit     pure apps/web logic (apps/web/app *.test.ts)
 //   notifications:unit  templates, links and the allowlist (packages/notifications *.test.ts)
+//   ui:unit      the kit's pure parts and its boundary (packages/ui *.test.ts, *.test.tsx)
+//   ui:components  the kit's components alone in real headless Chromium
+//                (packages/ui *.browser.test.tsx): the kit's own Vite config and
+//                setup (packages/ui/test/), nothing of the app's
 //   server:unit  packages/auth and packages/api's pure parts (*.test.ts): origins,
 //                the client IP, /rpc's CORS answer; no database. And the help
 //                site's scripts (apps/docs *.test.mjs), which import none of its packages
@@ -199,6 +203,22 @@ const SCRATCH_NODE = "**/*.scratch.test.ts";
 const SCRATCH_BROWSER = "**/*.scratch.browser.test.tsx";
 const SCRATCH_INT = "**/*.scratch.int.test.ts";
 const scratch = process.env.VITEST_SCRATCH === "1";
+// Chromium as every component project runs it.
+const browserSettings = (zone: string) => ({
+  enabled: true,
+  headless: true,
+  // The device's zone (the seeds' by default) and an English locale, so
+  // times and dates read the same on every machine.
+  provider: playwright({
+    contextOptions: { timezoneId: zone, locale: "en-US" },
+    ...(browserLaunchOptions() && { launchOptions: browserLaunchOptions() }),
+  }),
+  instances: [{ browser: "chromium" as const }],
+  viewport: { width: 420, height: 900 },
+  screenshotFailures: false,
+  // Page-level commands for tests (apps/web/test/commands.ts).
+  commands: deviceCommands,
+});
 const componentsProject = (
   name: string,
   zone: string,
@@ -251,21 +271,27 @@ const componentsProject = (
     // Vitest's 50 (`POLL_INTERVAL` there): the suite polls thousands of times, and
     // half a 50 ms gap went by, on average, after each screen was ready (B-2574).
     expect: { poll: { timeout: 5000, interval: 10 } },
-    browser: {
-      enabled: true,
-      headless: true,
-      // The device's zone (the seeds' by default) and an English locale, so
-      // times and dates read the same on every machine.
-      provider: playwright({
-        contextOptions: { timezoneId: zone, locale: "en-US" },
-        ...(browserLaunchOptions() && { launchOptions: browserLaunchOptions() }),
-      }),
-      instances: [{ browser: "chromium" }],
-      viewport: { width: 420, height: 900 },
-      screenshotFailures: false,
-      // Page-level commands for tests (apps/web/test/commands.ts).
-      commands: deviceCommands,
-    },
+    browser: browserSettings(zone),
+  },
+});
+
+// The kit's component tests: its own Vite config (Tailwind, its theme) and setup, in the
+// test zone, run beside `web:components` on the same lease and settings.
+const uiComponentsProject = (port: number) => ({
+  extends: "./packages/ui/vite.config.ts",
+  plugins: [browserLeasePlugin()],
+  test: {
+    name: "ui:components",
+    api: { port },
+    root: "./packages/ui",
+    include: ["src/**/*.browser.test.tsx"],
+    exclude: [...configDefaults.exclude, SCRATCH_BROWSER],
+    setupFiles: ["./test/setup.ts"],
+    globalSetup: [fileURLToPath(new URL("./apps/web/test/browserLease.ts", import.meta.url))],
+    maxWorkers: 2,
+    sequence: { groupOrder: 1 },
+    expect: { poll: { timeout: 5000, interval: 10 } },
+    browser: browserSettings(testZone()),
   },
 });
 
@@ -334,6 +360,16 @@ export default defineConfig({
         },
       },
       {
+        // The kit's pure parts, its setup and its boundary.
+        test: {
+          name: "ui:unit",
+          ...unit,
+          root: "./packages/ui",
+          include: ["*.test.ts", "{src,test}/**/*.test.{ts,tsx}"],
+          exclude: [...configDefaults.exclude, "**/*.browser.test.tsx", SCRATCH_NODE],
+        },
+      },
+      {
         // @caretook/auth and @caretook/api without a database: what imports
         // no db call (host.ts, the /rpc handler's CORS answer). Plus the help site's
         // scripts, with nothing from apps/docs' own install, which CI's unit job lacks.
@@ -391,6 +427,7 @@ export default defineConfig({
       // its own port, since the two run at once. A New York-only skip names its
       // item (`inSecondZone`, apps/web/test/zone.ts); never the shared quarantine.
       componentsProject("web:components:ny", SECOND_ZONE, await freePort(), NY_INCLUDE),
+      uiComponentsProject(await freePort()),
       ...(scratch
         ? [
             {

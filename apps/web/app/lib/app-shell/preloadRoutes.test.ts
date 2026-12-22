@@ -1,7 +1,7 @@
 import type { RouteManifest } from "./preloadRoutes";
 
-import { describe, expect, it } from "vitest";
-import { landingChunks, landingPaths, preloadModules } from "./preloadRoutes";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { landingChunks, landingPaths, prefetchPage, preloadModules } from "./preloadRoutes";
 
 // The shape of the web build's manifest around /app (ids, paths and parents as
 // React Router writes them; chunk names made up).
@@ -46,7 +46,7 @@ describe("landingPaths", () => {
   });
 
   it("keeps any other target, and the group list, as it is", () => {
-    expect(landingPaths("/app/settings/units")).toEqual(["/app/settings/units"]);
+    expect(landingPaths("/app/settings/display")).toEqual(["/app/settings/display"]);
     expect(landingPaths("/app?groups=1")).toEqual(["/app"]);
   });
 });
@@ -84,10 +84,21 @@ describe("landingChunks", () => {
 
 /** Just enough of a document for `preloadModules`: a head that holds links. */
 function fakeDocument(existing: string[] = []) {
-  type Link = { rel: string; href: string; getAttribute: (name: string) => string };
+  type Link = {
+    rel: string;
+    href: string;
+    onerror?: () => void;
+    remove: () => void;
+    getAttribute: (name: string) => string;
+  };
   const links: Link[] = [];
   const createElement = () => {
-    const link: Link = { rel: "", href: "", getAttribute: () => link.href };
+    const link: Link = {
+      rel: "",
+      href: "",
+      remove: () => void links.splice(links.indexOf(link), 1),
+      getAttribute: () => link.href,
+    };
     return link;
   };
   const head = {
@@ -111,5 +122,46 @@ describe("preloadModules", () => {
       ["modulepreload", "/assets/ui.js"],
       ["modulepreload", "/assets/timeline.js"],
     ]);
+  });
+});
+
+describe("prefetchPage", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("links each of a page's files once, whichever group or link asks; offline it asks later", () => {
+    const { doc, links } = fakeDocument();
+    const navigator = { onLine: false };
+    vi.stubGlobal("window", { __reactRouterManifest: manifest });
+    vi.stubGlobal("document", doc);
+    vi.stubGlobal("navigator", navigator);
+    const timeline = (n: number) => `/app/groups/00000000-0000-4000-8000-00000000000${n}/timeline`;
+    prefetchPage(timeline(1));
+    expect(links).toEqual([]);
+    navigator.onLine = true;
+    for (const n of [1, 1, 2]) prefetchPage(timeline(n));
+    const files = links.map((link) => link.href);
+    expect(files).toContain("/assets/timeline.js");
+    expect(new Set(files).size).toBe(files.length);
+  });
+
+  it("asks again for a file that didn't load, and for what was asked offline, with the next page", () => {
+    const { doc, links } = fakeDocument();
+    const navigator = { onLine: false };
+    vi.stubGlobal("window", { __reactRouterManifest: manifest });
+    vi.stubGlobal("document", doc);
+    vi.stubGlobal("navigator", navigator);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const linked = (file: string) => links.filter((link) => link.href === file).length;
+    prefetchPage("/app/settings");
+    navigator.onLine = true;
+    prefetchPage("/app/groups/g1/providers");
+    expect(linked("/assets/settings.js")).toBe(1);
+
+    links.find((link) => link.href === "/assets/providers.js")!.onerror!();
+    expect(linked("/assets/providers.js")).toBe(0);
+    expect(warn).toHaveBeenCalledOnce();
+    prefetchPage("/app/settings");
+    expect(linked("/assets/providers.js")).toBe(1);
+    warn.mockRestore();
   });
 });

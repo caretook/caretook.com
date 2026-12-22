@@ -55,6 +55,7 @@ import {
   expect,
   psql,
   signIn,
+  signInWithPasskey,
   signOut,
   test,
 } from "./fixtures.mjs";
@@ -396,7 +397,8 @@ test("staff: /admin is staff only, an action is audited, the banner reaches /app
         }).then((r) => r.status),
       { value, reason },
     );
-  await signIn(A, "admin@example.com", PASSWORD, { home: true });
+  // /admin opens only to a passkey sign-in (B-3116).
+  await signInWithPasskey(A, "admin@example.com");
   await signIn(member, "member@example.com", PASSWORD, { home: true });
   try {
     await test.step("member@ (not staff): every /admin page is a 404", async () => {
@@ -496,7 +498,7 @@ test("deleting a group: it leaves another member's device on the next sync", asy
     await signIn(M, "member@example.com", PASSWORD, { home: true });
 
     await test.step("the owner deletes it; the member's next sync takes it off their device", async () => {
-      await M.goto(`/app/groups/${GROUP}/settings/details`);
+      await M.goto(`/app/groups/${GROUP}/settings/data`);
       const card = M.locator('main [data-section="delete-group"]');
       // The setup nudge (dismissing setup makes member@ due one) can open over
       // the button once the device's facts arrive, or after it's found: close

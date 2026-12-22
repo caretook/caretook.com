@@ -88,6 +88,7 @@ const accountColumns = {
   disabledBy: userSchema.disabledBy,
   disabledReason: userSchema.disabledReason,
   twoFactorEnabled: userSchema.twoFactorEnabled,
+  lastSignInAt: userSchema.lastSignInAt,
 };
 
 const accountRow = async (userId: string, tx?: Tx) => {

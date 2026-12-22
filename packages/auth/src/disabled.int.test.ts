@@ -126,7 +126,7 @@ describe("a disabled account", () => {
     // A link and a code asked for before the disable.
     await sendSignInEmail(login.email);
     const before = (await mailTo(login.email)).find((m) => m.name === "signInEmail")!;
-    const linkToken = linkIn(before.text, "/api/auth/magic-link/verify").searchParams.get("token")!;
+    const linkToken = linkIn(before.text, "/sign-in-link").searchParams.get("token")!;
     const code = codeIn(before.text);
 
     expect(await disable(admin, login.user.id, "Reported as compromised")).toEqual({ revoked: 1 });

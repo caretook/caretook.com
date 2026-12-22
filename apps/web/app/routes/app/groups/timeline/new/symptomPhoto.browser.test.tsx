@@ -1,3 +1,5 @@
+import type { Fixtures } from "../../../../../../test/fixtures";
+
 import { common, profilePages, timelineForms } from "@caretook/data/i18n";
 import { MAX_FILE_BYTES, MAX_FILE_SIZE_TEXT } from "@caretook/data/domain";
 import { DEFAULT_UNITS } from "@caretook/data/schema";
@@ -8,18 +10,27 @@ import { forgetDeviceFiles, waiting } from "~/lib/documents/deviceFiles";
 import { drainOutbox, useWaiting } from "~/lib/documents/uploadOutbox";
 import { apiCalls } from "../../../../../../test/api";
 import { openDevice, renderWithDevice } from "../../../../../../test/device";
-import { newId, symptomType, TEST_GROUP, TEST_RECIPIENT, TEST_USER } from "../../../../../../test/fixtures";
+import {
+  fx,
+  medicationPass,
+  newId,
+  symptomType,
+  TEST_GROUP,
+  TEST_RECIPIENT,
+  TEST_USER,
+} from "../../../../../../test/fixtures";
 import { found } from "../../../../../../test/found";
 import { documentHandlers, drawnJpeg, newDocumentStore } from "../../profile/documentsWorld";
 import { EntryForm } from "../EntryForm";
-import { attachSymptomFile, failedFiles } from "../FailedFiles";
+import { attachEntryFile, failedFiles } from "../FailedFiles";
 import { takeFiles } from "../pickedFiles";
-import { chooseEasyMode, openTimeline, rowOf, SAM, TIMELINE_URL } from "../timelineWorld";
+import { chooseEasyMode, openTimeline, rowOf, SAM, TIMELINE_ROUTES, TIMELINE_URL } from "../timelineWorld";
+import * as newDose from "../new-dose/route";
 import { clientAction } from "./route";
 
 // A photo picked while logging a symptom: the symptom saves at once, the photo
-// waits on the device under its id and uploads once the symptom is sent. Only
-// a symptom takes files. Fictional drawn images only, on the stand-in server.
+// waits on the device under its id and uploads once the symptom is sent. A vital and
+// one dose take files the same way; a round and food and drink don't. Fictional drawn images only, on the stand-in server.
 
 let online = true;
 /** The files' key as each reading of a form posted it (one submit reads it more than once). */
@@ -195,7 +206,7 @@ describe("a photo picked while logging a symptom", () => {
       .toBe("swelling.jpg:waiting");
   });
 
-  test("a text file picked beside a photo is refused at once, named with its reason; the rest is kept", async () => {
+  test("a text file picked beside a photo is refused at once, named with its reason; the rest is kept; two files refused while both are checked are both named", async () => {
     const { device } = await open();
     await nameIt("Fictional bruise");
     await pick(await photo("bruise.jpg"));
@@ -208,19 +219,7 @@ describe("a photo picked while logging a symptom", () => {
     );
     expect(await entries(device)).toEqual([]);
 
-    // The next pick clears the line; saving writes the symptom with the photo alone.
-    await pick(await photo("elbow.jpg"));
-    expect(refusedLine()).toBe("");
-    await userEvent.click(page.getByRole("button", { name: "Remove elbow.jpg" }));
-    await save();
-    expect(await entries(device)).toMatchObject([{ kind: "symptom" }]);
-    await expect.poll(async () => (await waiting(TEST_USER.id)).map((f) => f.name)).toEqual(["bruise.jpg"]);
-    expect(notices()).toEqual([]);
-  });
-
-  test("two files refused while both are checked are both named", async () => {
-    await open();
-    await pick(await photo("bruise.jpg"));
+    // Two files refused while both are checked are both named.
     await choose(textFile(), hugePdf());
     await expect
       .poll(() =>
@@ -233,6 +232,15 @@ describe("a photo picked while logging a symptom", () => {
         ]),
       );
     expect(picked()).toEqual(["bruise.jpg"]);
+
+    // The next pick clears the line; saving writes the symptom with the photo alone.
+    await pick(await photo("elbow.jpg"));
+    expect(refusedLine()).toBe("");
+    await userEvent.click(page.getByRole("button", { name: "Remove elbow.jpg" }));
+    await save();
+    expect(await entries(device)).toMatchObject([{ kind: "symptom" }]);
+    await expect.poll(async () => (await waiting(TEST_USER.id)).map((f) => f.name)).toEqual(["bruise.jpg"]);
+    expect(notices()).toEqual([]);
   });
 
   test("a file that can't be read when picked is kept for the save, and the failed check is logged", async () => {
@@ -256,7 +264,7 @@ describe("a photo picked while logging a symptom", () => {
     await pick(await photo("bruise.jpg"));
     await save();
     const [symptom] = await entries(device);
-    await attachSymptomFile(
+    await attachEntryFile(
       device.db,
       TEST_GROUP.id,
       symptom?.id ?? "",
@@ -333,8 +341,7 @@ describe("a photo picked while logging a symptom", () => {
       const file = Object.assign(new File(["Fictional"], name), { arrayBuffer: read });
       return { file, read, fail };
     };
-    const attach = (file: File, id?: string) =>
-      attachSymptomFile(device.db, TEST_GROUP.id, entryId, file, id);
+    const attach = (file: File, id?: string) => attachEntryFile(device.db, TEST_GROUP.id, entryId, file, id);
 
     const first = unreadable("rash.jpg");
     first.fail();
@@ -393,6 +400,64 @@ describe("a photo picked while logging a symptom", () => {
 
 /** The form with nothing to close it: after a save it's empty, for the next entry. */
 const StaysOpen = () => <EntryForm units={DEFAULT_UNITS} />;
+
+describe("a photo picked while logging anything else", () => {
+  const DOSE_PATH = "/app/groups/:groupId/timeline/new/dose";
+  const [timeline, ...others] = TIMELINE_ROUTES;
+  const ROUTES = [
+    { ...timeline!, children: [{ path: DOSE_PATH, module: newDose }, ...(timeline!.children ?? [])] },
+    ...others,
+  ];
+  const openSheet = async (path: string, fixtures: Fixtures = []) => {
+    const device = await openTimeline({ route: ROUTES, url: `${TIMELINE_URL}/new/${path}`, fixtures });
+    await found(() => sheet()?.querySelector("button[type=submit]"));
+    return device;
+  };
+  const fill = async (field: string, value: string) =>
+    userEvent.fill(await found(() => sheet()?.querySelector<HTMLInputElement>(field)), value);
+  const ZINC = fx.medication({ name: "Zinc", schedule: { type: "asNeeded" } });
+
+  test.each([
+    {
+      what: "a vital",
+      kind: "vital",
+      path: "vital?type=heartRate",
+      fixtures: [] as Fixtures,
+      type: () => fill('input[inputmode="numeric"]', "72"),
+    },
+    { what: "a dose", kind: "dose", path: "dose", fixtures: ZINC, type: () => Promise.resolve() },
+    {
+      what: "a new medication's dose",
+      kind: "dose",
+      path: "dose",
+      fixtures: [] as Fixtures,
+      type: () => fill('input[name="name"]', "Ibuprofen"),
+    },
+  ])("$what: it lands on that entry", async ({ kind, path, fixtures, type }) => {
+    const device = await openSheet(path, fixtures);
+    await type();
+    await pick(await photo("screen.jpg"));
+    await save();
+    expectNoneKept();
+    const [entry] = await device.query<{ id: string }>("SELECT id FROM timeline_entry WHERE kind = ?", [
+      kind,
+    ]);
+    await expect
+      .poll(async () => (await waiting(TEST_USER.id)).map((f) => [f.name, f.target]))
+      .toEqual([["screen.jpg", { entryId: entry?.id }]]);
+  });
+
+  test("an as-needed round offers no picker, nor does food and drink", async () => {
+    const aids = medicationPass({ name: "Bedtime aids", timing: JSON.stringify({ type: "asNeeded" }) });
+    const slots = [{ passId: aids.id }];
+    const balm = fx.medication({ name: "Fictional balm", schedule: { type: "scheduled", slots } });
+    await openSheet(`dose?pass=${aids.id}`, [aids, balm]);
+    expect(filesField()).toBeNull();
+    await cancel();
+    await openSheet("nutrition");
+    expect(filesField()).toBeNull();
+  });
+});
 
 test("a double click on Save writes one symptom; a stopped, refused or finished save lets the next through", async () => {
   const device = await renderWithDevice({
