@@ -12,12 +12,14 @@ import {
   problemReportSchema,
   registeredAppSchema,
   sessionSchema,
+  uploadReceiptSchema,
 } from "../db/schema";
 import { PROBLEM_REPORT_KEEP_DAYS } from "../domain/admin/problemReportRules";
 import { DAY_MS } from "../domain/core/time";
+import { UPLOAD_RECEIPT_DAYS } from "./uploadReceiptService";
 
-// Retention for Better Auth's own tables (what nobody can use any more) and
-// for closed problem reports: deleted by the outbox cron's sweep, in batches
+// Retention for Better Auth's own tables (what nobody can use any more),
+// closed problem reports and old upload receipts: deleted by the outbox cron's sweep, in batches
 // like the sent-mail purge. Not a model service: the tables are system-only,
 // so the queries are direct, like the rate limits'.
 
@@ -30,6 +32,7 @@ export type RetentionPurged = {
   refreshTokens: number;
   clients: number;
   problemReports: number;
+  uploadReceipts: number;
 };
 
 /**
@@ -41,7 +44,8 @@ export type RetentionPurged = {
  * names, stays). Deleting a
  * client cascades to its connector grants, so one with any grant never
  * qualifies. Problem reports (words and picture) go once staff closed them
- * over PROBLEM_REPORT_KEEP_DAYS ago; an open one stays, however old. Each
+ * over PROBLEM_REPORT_KEEP_DAYS ago; an open one stays, however old. Upload
+ * receipts go UPLOAD_RECEIPT_DAYS after the change came in. Each
  * kind goes oldest first, at most `maxBatches` batches a run: the rest waits
  * for the next one. Returns how many of each.
  */
@@ -51,6 +55,7 @@ export const purge = async ({ now = Date.now(), ...limits }: { now?: number } & 
   const at = new Date(now);
   const registeredBefore = new Date(now - UNUSED_CLIENT_DAYS * DAY_MS);
   const closedBefore = new Date(now - PROBLEM_REPORT_KEEP_DAYS * DAY_MS).toISOString();
+  const receivedBefore = new Date(now - UPLOAD_RECEIPT_DAYS * DAY_MS).toISOString();
   const db = getDb();
   const access = oauthAccessTokenSchema;
   const refresh = oauthRefreshTokenSchema;
@@ -119,6 +124,14 @@ export const purge = async ({ now = Date.now(), ...limits }: { now?: number } & 
       },
       limits,
     );
-    return { sessions, accessTokens, refreshTokens, clients, problemReports };
+    const uploadReceipts = await deleteInBatches(
+      {
+        table: uploadReceiptSchema,
+        where: lt(uploadReceiptSchema.receivedAt, receivedBefore),
+        oldest: uploadReceiptSchema.receivedAt,
+      },
+      limits,
+    );
+    return { sessions, accessTokens, refreshTokens, clients, problemReports, uploadReceipts };
   }, "retentionService:purge");
 };

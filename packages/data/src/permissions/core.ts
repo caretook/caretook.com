@@ -9,4 +9,7 @@ export const CORE_PERMISSIONS = {
   rateLimitHitSchema: SYSTEM_ONLY_SCHEMA,
 
   rateLimitSchema: SYSTEM_ONLY_SCHEMA,
+
+  // Which uploaded changes were applied, written directly (uploadReceiptService).
+  uploadReceiptSchema: SYSTEM_ONLY_SCHEMA,
 } as const satisfies PartialPermissions;

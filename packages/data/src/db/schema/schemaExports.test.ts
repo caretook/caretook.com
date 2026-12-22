@@ -765,6 +765,7 @@ const SCHEMA_EXPORTS = [
   "unreadSchedule",
   "updateConditionActionZSchema",
   "updateEntryActionZSchema",
+  "uploadReceiptSchema",
   "usageEventSchema",
   "userContactSchema",
   "userContactUpdateZSchema",
