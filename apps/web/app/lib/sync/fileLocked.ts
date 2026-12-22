@@ -6,7 +6,8 @@
 
 /**
  * The lock PowerSync's worker takes for each use of the file (web 2.7:
- * `MultiDatabaseServer`), the file's name following. Recheck on upgrade.
+ * `MultiDatabaseServer`), the file's name following. The first-sync browser
+ * check reads this name and meets the real lock: it fails on a rename.
  */
 const LOCK_PREFIX = "db-lock-";
 
