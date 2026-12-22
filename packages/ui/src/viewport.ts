@@ -24,6 +24,12 @@ export type ViewportInsets = { top: number; bottom: number };
  * alone leaves it counting from the layout's top, and a centred one rides up
  * past the screen's top, under the status bar; Safari in a tab keeps
  * `offsetTop` at 0, which hid this.
+ *
+ * The iPhone app scrolls it too, and there `innerHeight` shrinks by the same
+ * amount while the layout viewport keeps its height (`clientHeight`), so once
+ * scrolled the larger of the two is the layout's. A touch's `clientY` and
+ * `getBoundingClientRect` count from the visible area there, not the layout's
+ * top: they can't tell whether `offsetTop` is right (it is).
  */
 export function useViewportInsets(): ViewportInsets {
   const [insets, setInsets] = useState<ViewportInsets>({ top: 0, bottom: 0 });
@@ -33,7 +39,9 @@ export function useViewportInsets(): ViewportInsets {
     const update = () => {
       const zoomed = viewport.scale > 1.01;
       const top = zoomed ? 0 : Math.max(0, Math.round(viewport.offsetTop));
-      const covered = window.innerHeight - viewport.height - viewport.offsetTop;
+      const layoutHeight =
+        top > 0 ? Math.max(window.innerHeight, document.documentElement.clientHeight) : window.innerHeight;
+      const covered = layoutHeight - viewport.height - viewport.offsetTop;
       const bottom = zoomed ? 0 : Math.max(0, Math.round(covered));
       setInsets((was) => (was.top === top && was.bottom === bottom ? was : { top, bottom }));
     };
