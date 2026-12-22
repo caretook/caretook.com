@@ -11,6 +11,7 @@ export default {
     avatar: {
       title: "Avatar",
       color: "Color",
+      groupColor: "Cada grupo de cuidado te da un color hasta que elijas uno.",
       icon: "Ícono",
       default: "Predeterminado",
       colors: {

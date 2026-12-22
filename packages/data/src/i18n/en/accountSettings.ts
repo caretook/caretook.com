@@ -8,6 +8,8 @@ export const accountSettings = defineNamespace("accountSettings", {
   avatar: {
     title: "Avatar",
     color: "Color",
+    // Under the colors, while none is chosen.
+    groupColor: "Each care group gives you a color until you pick one.",
     icon: "Icon",
     default: "Default",
     colors: {

@@ -116,6 +116,8 @@ export const settings = defineNamespace("settings", {
   assistants: {
     title: "Connected assistants",
     none: "You haven't connected an AI assistant to a care group.",
+    // A link to that group's Assistants page.
+    connect: "How to connect an assistant to {{group}}",
     // Stands for a group whose name isn't known, inside the sentences below.
     unnamedGroup: "a care group",
     connected: "Connected {{when}}",

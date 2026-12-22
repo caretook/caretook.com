@@ -60,18 +60,6 @@ export const waitForMembership = async (
   }
 };
 
-/** A member's look: their membership and their avatar choice (`memberLooksQuery`). */
-export type MemberLookRow = DeviceRow<typeof careGroupMembers, "id" | "user_id" | "created_at"> &
-  DeviceRow<typeof users, "avatar_color" | "avatar_icon">;
-
-/** The group's members with their avatar choices, for the member-aware avatar. */
-export const memberLooksQuery = (groupId: string) => ({
-  sql: `SELECT m.id, m.user_id, m.created_at, u.avatar_color, u.avatar_icon
-        FROM care_group_member m LEFT JOIN "user" u ON u.id = m.user_id
-        WHERE m.group_id = ?`,
-  params: [groupId],
-});
-
 /** A member with who invited them and when they joined (the Members page). */
 export type MemberDetailRow = Filled<
   DeviceRow<
@@ -142,6 +130,28 @@ export const waitForMemberDetails = async (
       sameDetails({ ...memberShare(row), relationship: null }, { ...seen, relationship: null })
     )
       return true;
+    if (Date.now() >= end) return false;
+    await new Promise((resolve) => setTimeout(resolve, POLL_MS));
+  }
+};
+
+/**
+ * After changing a member's role online, wait (up to `ms`) for it to sync
+ * back, so the row shows it when the form closes. False on a timeout (it
+ * shows when it lands).
+ */
+export const waitForMemberRole = async (
+  db: SyncDb,
+  { groupId, userId, role }: { groupId: string; userId: string; role: string },
+  ms = 5_000,
+): Promise<boolean> => {
+  const query = {
+    sql: `SELECT 1 AS here FROM care_group_member WHERE group_id = ? AND user_id = ? AND role = ? LIMIT 1`,
+    params: [groupId, userId, role],
+  };
+  const end = Date.now() + ms;
+  for (;;) {
+    if ((await readRows<Computed<{ here: number }>>(db, query)).length > 0) return true;
     if (Date.now() >= end) return false;
     await new Promise((resolve) => setTimeout(resolve, POLL_MS));
   }

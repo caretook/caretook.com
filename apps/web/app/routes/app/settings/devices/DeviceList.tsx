@@ -90,6 +90,7 @@ export function DeviceList({ userId, devices }: { userId: string; devices: Devic
       {others.length > 0 ? (
         <div className="pt-2">
           <Button
+            variant="outlined"
             icon={LogOut}
             data-sign-out-others=""
             disabled={busy}

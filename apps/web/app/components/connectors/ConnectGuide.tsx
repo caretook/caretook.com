@@ -1,4 +1,4 @@
-import type { GuideGroup, GuidePlace } from "~/lib/connectors/connectGuide";
+import type { GuideGroup } from "~/lib/connectors/connectGuide";
 import { AskOwners } from "./ask";
 
 import { connections } from "@caretook/data/i18n";
@@ -14,21 +14,19 @@ type CopyState = "copied" | "failed" | null;
 
 /**
  * How to connect a member's own Claude or ChatGPT (B-193): the
- * MCP address with Copy, each client's steps and help page. With no group
- * allowing assistants it says so instead; a viewer is told their assistant
- * only reads. With `askGroupId` (a group's page, for a member who isn't an
+ * MCP address with Copy, each client's steps and help page. While the group
+ * doesn't allow assistants it says so instead; a viewer is told their
+ * assistant only reads. With `askGroupId` (for a member who isn't an
  * owner), the off note comes with the button that asks the owners to turn
  * it on. The wording is `lib/connectors/connectGuide`.
  */
 export function ConnectGuide({
-  place,
-  groups,
+  group,
   canToggle = false,
   askGroupId,
   userId,
 }: {
-  place: GuidePlace;
-  groups: readonly GuideGroup[];
+  group: GuideGroup;
   canToggle?: boolean;
   askGroupId?: string;
   /** The user the page was loaded for, whom asking names. */
@@ -36,7 +34,7 @@ export function ConnectGuide({
 }) {
   const t = useText(connections);
   const words = useWords();
-  const view = guideView(place, groups, canToggle, words);
+  const view = guideView(group, canToggle, words);
   // Native apps give the web address, not `capacitor://localhost`.
   const url = mcpUrl(import.meta.env.VITE_API_ORIGIN, window.location.origin);
   const [copy, setCopy] = useState<CopyState>(null);

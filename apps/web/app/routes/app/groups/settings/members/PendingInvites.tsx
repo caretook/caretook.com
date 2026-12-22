@@ -5,7 +5,8 @@ import { members } from "@caretook/data/i18n";
 import { Mail } from "lucide-react";
 import { useState } from "react";
 import { useFetcher } from "react-router";
-import { Button, Card, ConfirmDialog, EmptyState, List, ListRow, Message } from "~/components/ui";
+import { SettingsList } from "~/components/settings";
+import { Button, ConfirmDialog, EmptyState, List, ListRow, Message } from "~/components/ui";
 import { useFormat } from "~/lib/i18n/useFormat";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
@@ -40,7 +41,7 @@ export function PendingInvites({
   const revokeResult = revokeFetcher.state === "idle" ? revokeFetcher.data : undefined;
 
   return (
-    <Card title={t("pending.title")} data-pending-invites="">
+    <SettingsList title={t("pending.title")} data-pending-invites="">
       {invites.length ? (
         <List>
           {invites.map((invite) => (
@@ -67,7 +68,7 @@ export function PendingInvites({
         onConfirm={confirmRevoke}
         onClose={() => setRevoking(null)}
       />
-    </Card>
+    </SettingsList>
   );
 }
 

@@ -115,7 +115,7 @@ export default {
         explainedGoogleSoon:
           'Los correos, tu suscripción de calendario y Google Calendar (próximamente) dicen solo "Evento para {{recipient}}", la hora y un enlace de vuelta a Caretook.',
         unknown: "Se necesita conexión para mostrar tu elección.",
-        toggle: "Incluir títulos, lugares y profesionales de salud",
+        toggle: "Incluir detalles",
         forbidden: "Los propietarios de tu grupo mantienen los detalles privados.",
         stale: "El texto cambió desde que aceptaste el {{date}}. Activa esto para aceptar de nuevo.",
         agreed: "Aceptaste el {{date}}.",
@@ -205,16 +205,9 @@ export default {
           "Los asistentes están desactivados para este grupo de cuidado. Actívalos arriba y luego conecta el tuyo.",
         member:
           "Los asistentes están desactivados para este grupo de cuidado, así que una conexión aún no funcionaría. Solo un propietario puede activarlos.",
-        account:
-          "Ninguno de tus grupos de cuidado permite asistentes todavía, así que una conexión no funcionaría. Un propietario los activa en Configuración del grupo → Asistentes.",
       },
-      viewer: {
-        group:
-          "Aquí eres observador, así que tu asistente puede leer este grupo de cuidado, pero no agregarle nada.",
-        account:
-          "Eres observador en los grupos de cuidado que permiten asistentes, así que tu asistente puede leer, pero no agregar nada.",
-        some: "Donde eres observador, tu asistente puede leer, pero no agregar nada.",
-      },
+      viewer:
+        "Aquí eres observador, así que tu asistente puede leer este grupo de cuidado, pero no agregarle nada.",
       claude: {
         help: "Ayuda de Claude sobre conectores personalizados",
         steps: {

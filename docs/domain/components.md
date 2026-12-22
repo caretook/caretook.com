@@ -16,17 +16,17 @@
 - **Callers pass data, labels and callbacks**, at most an outer `className` (`Field`, `ChoiceGroup`: the control's too). Primitives own ARIA names, presses, focus, layers (sheets, modals `z-50`; tab bar `z-40`; sticky `z-10`). daisyUI classes, tokens only. **Surfaces:** `base-200` is the page (`body`), `base-100` a card on it, `base-300` its border, dividers, quiet fill. Every `input`, `select`, `textarea` takes `--color-field` (light 94%, dark 18%, white in print), as do the notes editor's frame and toolbar; ghost inputs transparent, disabled `base-200` edged `base-300`, placeholders `text-faint`; overlays share `SURFACE`, tool buttons `TOOL_CIRCLE`.
 - **Every menu is `ui/Menu`**: callers pass `label`, `menuLabel`, `items` (pure `menuModel.ts`); its trigger `title`, `data-*`. An item has a label, description, icon (`chip`: a record kind's), danger tone, disabled, and `onAction` or `href` (a link's `state` via `linkOptions`). Sections take a title, a non-interactive `header`, `selection` (`menuitemradio`). A `MenuGroup` expands in place, indented (menu stays open; opens closed).
 - **Filters** (`filterModel.ts`): `ui/filters`' `FilterSheet` (lazy, not in the `ui` index; `short`: a centred card) and `ui/ActiveFilters` (chips, Undo). A list hands `ui/SearchFilterBar` a `sheet` (sections, `ListChoiceSpec`s, state, count, rows' `noun`, extra chips, `available`: the choices that show something; `keepAvailable` drops the rest); `readListChoices`/`writeListChoices` map it to the URL (any-of repeats its parameter; unknowns drop). The result line shows with any chip; `?q=` is no filter.
-- **One press, one save:** adding forms, buttons: `lib/core/useSaveOnce` (no `busy`). Forms, and rows by `lib/core/useHold`, hold 500 ms more.
+- **One press, one save:** forms, buttons: `lib/core/useSaveOnce` (no `busy`). Forms hold `SAVED_HOLD_MS` more, rows (`lib/core/useHold`) `HOLD_MS`.
 - **Toasts** (`toast()`): done actions, Undo, news, nudges; never errors, medical facts, an action's only path, unsynced changes (but a first failed sync; the header badge stays).
 - **One entry actions menu** (`entry/EntryActions`, `entryActionItems`): Edit, Delete (symptoms, vitals); Delete only (notes, events).
 - **Hooks own state (data, callbacks, no JSX); components, markup.** Live data: hooks over `useLiveQuery`, never `getSync()` in render. Pure logic: modules. `Intl` formatters cached per zone.
 - **List rows: `memo` by content** (`TimelineRowItem`, `UpcomingCardItem`), plain props, callbacks once per list; sheets render no rows.
-- **A main page's add control is the header's `+`** (`PageHeader` `add`, writers); others left of it.
+- **A main page's add is the header's `+`** (`PageHeader` `add`, writers); others left of it.
 - **Motion:** `--motion-fast` (120 ms), `--motion` (240 ms), one ease-out, under `prefers-reduced-motion: no-preference`; buttons fade and press to 0.97. Overlays fade on `--motion` (popovers `motion-overlay`); tooltips don't. Tests: reduced motion per file (`cdp()`), else a tenth (`setup.ts`; real: `realMotion()`).
-- **A row that opens on tap has no link in its text** (a viewer's name may stay one); anything else tappable in it looks like a control.
+- **A row that opens on tap has no link in its text** (a viewer's name may); anything else tappable looks like a control.
 - **Forms:** logging sheets: compact, required fields first; 🟡 set-up forms: commonest first, record links on the first screen. 🟡 One Tags row everywhere, held until an add's first save.
 - **Size:** route ~100 lines, part 150.
-- **Settings:** `SettingsPage` (`tabbed`), `SettingsTabs`, `SettingsCard`, `SettingsFrame`, `SaveRow`.
+- **Settings:** `SettingsPage` (`tabbed`), `SettingsTabs`, `SettingsCard`, `SettingsList`, `SettingsFrame`, `SaveRow`.
 - **Light pages** (sign-in, account forms, `/connect`, marketing) import `~/components/ui/plain`, not `~/components/ui` ([ui-kit](ui-kit.md)).
 
 ## Component tests

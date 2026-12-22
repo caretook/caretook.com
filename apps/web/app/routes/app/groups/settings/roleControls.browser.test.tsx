@@ -71,7 +71,7 @@ describe("settings spanish", () => {
 
 describe("role settings", () => {
   // The Roles page in group settings: Going, Driver and Phone support, then the
-  // group's own roles A to Z, each with "Built in" or who added it, "Hidden"
+  // group's own roles A to Z, each with "Built in" or who added it, "Archived"
   // when it is, and how many live events and notes use it, live as entries
   // sync in. Which rows and counts the query gives is
   // rolesPage.sync.browser.test.tsx's; this is the screen. Every name is made up.
@@ -144,9 +144,9 @@ describe("role settings", () => {
       const builtIn = t("roles.builtIn");
       expect(listed()).toEqual([
         [roleText("going", undefined), line(builtIn, used(1))],
-        [roleText("driver", undefined), line(builtIn, t("roles.hidden"), used(1))],
+        [roleText("driver", undefined), line(builtIn, t("roles.archived"), used(1))],
         [roleText("phoneSupport", undefined), line(builtIn, used(0))],
-        ["Cook", line(t("roles.addedByMember"), t("roles.hidden"), used(0))],
+        ["Cook", line(t("roles.addedByMember"), t("roles.archived"), used(0))],
         ["Interpreter", line(t("roles.addedBy", { name: "Sam Okafor" }), used(2))],
       ]);
 
@@ -168,7 +168,7 @@ describe("role settings", () => {
 });
 
 describe("role settings controls", () => {
-  // The Roles page's controls: owners and admins hide a role (Undo in the
+  // The Roles page's controls: owners and admins archive a role (Undo in the
   // toast puts it back) and show it, and rename the group's own with the New
   // role form, filled in, which says why a name is refused; writers only add
   // one with + New role; readers get no controls. The writes' rules are
@@ -204,33 +204,33 @@ describe("role settings controls", () => {
   const nameField = () => page.getByRole("textbox", { name: people("sheet.newRole.name") });
 
   describe.each<GroupRole>(["owner", "admin"])("an %s", (role) => {
-    test("hides Driver, Undo puts it back, then hides and shows it; renames one of the group's own roles, refused a name another role has", async () => {
+    test("archives Driver, Undo puts it back, then archives and unarchives it; renames one of the group's own roles, refused a name another role has", async () => {
       const device = await open(role);
       await found(() => ROW(DRIVER_ROW));
       // Built-ins can't be renamed.
       expect(ROW(DRIVER_ROW)?.querySelector("[data-role-rename]")).toBeNull();
 
-      await userEvent.click(button(t("roles.hide", { name: DRIVER })));
+      await userEvent.click(button(t("roles.archive", { name: DRIVER })));
       await expect.poll(() => hiddenIn(device, DRIVER_ROW)).toBe(1);
       await device.settle();
-      await expect.poll(() => factsOf(DRIVER_ROW)).toContain(t("roles.hidden"));
-      const toast = page.getByRole("alertdialog", { name: t("roles.hiddenToast", { name: DRIVER }) });
+      await expect.poll(() => factsOf(DRIVER_ROW)).toContain(t("roles.archived"));
+      const toast = page.getByRole("alertdialog", { name: t("roles.archivedToast", { name: DRIVER }) });
       await userEvent.click(toast.getByRole("button", { name: UNDO }));
       await expect.poll(() => hiddenIn(device, DRIVER_ROW)).toBe(0);
       await device.settle();
-      await expect.poll(() => factsOf(DRIVER_ROW)).not.toContain(t("roles.hidden"));
+      await expect.poll(() => factsOf(DRIVER_ROW)).not.toContain(t("roles.archived"));
 
-      await userEvent.click(button(t("roles.hide", { name: DRIVER })));
+      await userEvent.click(button(t("roles.archive", { name: DRIVER })));
       await expect.poll(() => hiddenIn(device, DRIVER_ROW)).toBe(1);
       await device.settle();
-      const show = button(t("roles.show", { name: DRIVER }));
+      const show = button(t("roles.unarchive", { name: DRIVER }));
       await expect.element(show).toBeVisible();
       // Focus stays on the button it became.
       expect(document.activeElement).toBe(show.element());
       await userEvent.click(show);
       await expect.poll(() => hiddenIn(device, DRIVER_ROW)).toBe(0);
       await device.settle();
-      await expect.poll(() => factsOf(DRIVER_ROW)).not.toContain(t("roles.hidden"));
+      await expect.poll(() => factsOf(DRIVER_ROW)).not.toContain(t("roles.archived"));
 
       await found(() => ROW(interpreter.id));
       await userEvent.click(button(t("roles.rename", { name: "Interpreter" })));

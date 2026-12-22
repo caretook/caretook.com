@@ -370,53 +370,58 @@ const tagRow = async (db: SyncDb, tagId: string) => {
 };
 
 /**
- * Rename a tag (`canRenameTag`: writers any, an Easy helper one they
- * created); every record carrying it shows the new name. A name another tag
- * holds, in any case or spacing, is refused (`mergeTags` joins two). The key is
- * the device's copy: the server derives its own.
+ * Change a tag's name, color or both in one write (`canRenameTag`: writers
+ * any, an Easy helper one they created); every record carrying it follows. What
+ * isn't given isn't written. A name another tag holds, in any case or spacing,
+ * is refused, the color with it (`mergeTags` joins two). The key is the
+ * device's copy: the server derives its own. A color is a palette id
+ * (`TAG_COLORS`), or null to clear it (the neutral chip, what Undo puts back on
+ * a tag that had none).
  */
-export const renameTag = async (db: SyncDb, tagId: string, name: string): Promise<ActionResult> => {
-  const parsed = tagNameZSchema.safeParse(name);
-  if (!parsed.success)
-    return {
-      ok: false,
-      error: "The tag is invalid",
-      issues: parsed.error.issues.map(({ message }) => ({ path: "name", message })),
-    };
+export const editTag = async (
+  db: SyncDb,
+  tagId: string,
+  { name, color }: { name?: string; color?: string | null },
+): Promise<ActionResult> => {
+  const named = tagNameZSchema.optional().safeParse(name);
+  if (!named.success)
+    return refuse(
+      "The tag is invalid",
+      named.error.issues.map(({ message }) => ({ path: "name", message })),
+    );
+  const colored = tagColorZSchema.nullable().optional().safeParse(color);
+  if (!colored.success) return refuse("Choose one of the tag colors.");
   const tag = await tagRow(db, tagId);
   if (!tag) return tagMissing;
   if (!canRenameTag((await groupFor(db, tag.groupId))?.role, tag, db.userId)) return notAllowed;
 
-  const key = tagKey(parsed.data);
-  const [holder] = await readRows<DeviceRow<typeof tags, "id">>(db, {
-    sql: "SELECT id FROM tag WHERE group_id = ? AND name_key = ? AND id != ?",
-    params: [tag.groupId, key, tagId],
-  });
-  if (holder) return refuse("The group already has a tag with that name.");
+  const key = named.data === undefined ? undefined : tagKey(named.data);
+  if (key !== undefined) {
+    const [holder] = await readRows<DeviceRow<typeof tags, "id">>(db, {
+      sql: "SELECT id FROM tag WHERE group_id = ? AND name_key = ? AND id != ?",
+      params: [tag.groupId, key, tagId],
+    });
+    if (holder) {
+      const taken = "The group already has a tag with that name.";
+      return refuse(taken, [{ path: "name", message: taken }]);
+    }
+  }
+  // Drizzle leaves an undefined column alone.
   await db.drizzle
     .update(tags)
-    .set({ name: parsed.data, nameKey: key, updatedAt: nowTimestamp(), updatedBy: db.userId })
+    .set({
+      name: named.data,
+      nameKey: key,
+      color: colored.data,
+      updatedAt: nowTimestamp(),
+      updatedBy: db.userId,
+    })
     .where(and(eq(tags.id, tagId), eq(tags.groupId, tag.groupId)));
   return { ok: true };
 };
 
-/**
- * Recolor a tag (rename's rule, `canRenameTag`): a palette id
- * (`TAG_COLORS`), or null to clear it (the neutral chip, what Undo puts
- * back on a tag that had none); every record carrying it shows the new color.
- */
-export const recolorTag = async (db: SyncDb, tagId: string, color: string | null): Promise<ActionResult> => {
-  const parsed = tagColorZSchema.nullable().safeParse(color);
-  if (!parsed.success) return refuse("Choose one of the tag colors.");
-  const tag = await tagRow(db, tagId);
-  if (!tag) return tagMissing;
-  if (!canRenameTag((await groupFor(db, tag.groupId))?.role, tag, db.userId)) return notAllowed;
-  await db.drizzle
-    .update(tags)
-    .set({ color: parsed.data, updatedAt: nowTimestamp(), updatedBy: db.userId })
-    .where(and(eq(tags.id, tagId), eq(tags.groupId, tag.groupId)));
-  return { ok: true };
-};
+/** Rename a tag: `editTag`'s name alone (the picker's editor). */
+export const renameTag = (db: SyncDb, tagId: string, name: string) => editTag(db, tagId, { name });
 
 /**
  * Delete a tag (owners only): its links and the tag go in one local
