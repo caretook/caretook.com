@@ -152,7 +152,7 @@ describe("the Easy feelings form", () => {
   const pickFeeling = (n: string) =>
     userEvent.click(page.getByRole("radio", { name: new RegExp(`^${n},`) }), { force: true });
 
-  test("asks about a similar name; a double click on Save opens the prompt, not the photo picker it moves Add Image under; a click of its own does", async () => {
+  test("asks about a similar name; a double click on Save opens the prompt, not the photo picker it moves Add image under; a click of its own does", async () => {
     const device = await openEasy();
     await pickFeeling("5");
     // Counts the file picker's openings, and keeps the browser's own from opening.
@@ -168,7 +168,7 @@ describe("the Easy feelings form", () => {
     const addImage = await found(
       () => SHEET()?.querySelector<HTMLButtonElement>("[data-add-document]") ?? null,
     );
-    // The second press landing on Add Image as the prompt moves it (a synthetic click: only `detail` tells it apart).
+    // The second press landing on Add image as the prompt moves it (a synthetic click: only `detail` tells it apart).
     addImage.dispatchEvent(new MouseEvent("click", { detail: 2, bubbles: true, cancelable: true }));
     await device.settle();
     expect(picks).toBe(0);
