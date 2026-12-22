@@ -5,20 +5,20 @@ import type { ReactNode } from "react";
  * too: `mark` sizes the mark, `tuck` pulls the tagline up under the name.
  */
 export const LOGO_SIZES = {
-  header: { gap: "gap-2", mark: "size-9", name: "text-xl", tagline: "text-xs leading-none", tuck: "-mt-px" },
+  header: { gap: "gap-2", mark: "size-9", name: "text-xl", tagline: "text-xs", tuck: "-mt-px" },
   /** A few steps below `header`, for a footer's logos, so they don't compete with it. */
   footer: {
     gap: "gap-1.5",
     mark: "size-7",
     name: "text-base",
-    tagline: "text-[0.625rem] leading-none",
+    tagline: "text-[0.625rem]",
     tuck: "-mt-px",
   },
   hero: {
     gap: "gap-4 sm:gap-5",
     mark: "size-16 sm:size-24",
     name: "text-5xl sm:text-7xl",
-    tagline: "text-xl leading-none sm:text-3xl",
+    tagline: "text-xl sm:text-3xl",
     tuck: "-mt-0.5 sm:-mt-1.5",
   },
 } as const;
@@ -27,11 +27,11 @@ export type LogoSize = keyof typeof LOGO_SIZES;
 
 /** The logo's two lines, at any size: the name, and the tagline's look. */
 export const LOGO_NAME = "leading-none font-bold tracking-tight";
-export const LOGO_TAGLINE = "font-normal text-primary-ink";
+export const LOGO_TAGLINE = "leading-none font-normal text-primary-ink";
 
 export type LogoProps = {
-  /** Draws the app's mark (a `LogoTile`) with the classes it's given: its size here. */
-  mark: (className: string) => ReactNode;
+  /** The app's mark: a function component with no hooks (its drawing in a `LogoTile`), given its size here as `className`. */
+  mark: (props: { className: string }) => ReactNode;
   /** The app's name. */
   name: string;
   tagline?: string;
@@ -52,7 +52,7 @@ export function Logo({ mark, name, tagline, size = "header", wordHiddenBelow }: 
   const s = LOGO_SIZES[size];
   return (
     <span className={`flex items-center ${s.gap}`} data-logo>
-      {mark(`${s.mark} shrink-0`)}
+      {mark({ className: `${s.mark} shrink-0` })}
       <span className={`flex flex-col ${wordHiddenBelow ? "max-sm:sr-only" : ""}`}>
         <span className={`${s.name} ${LOGO_NAME}`} data-logo-part="name">
           {name}
@@ -61,7 +61,7 @@ export function Logo({ mark, name, tagline, size = "header", wordHiddenBelow }: 
         {tagline && (
           <span
             className={`${s.tagline} ${s.tuck} ${LOGO_TAGLINE}`}
-            aria-hidden={size === "hero" ? undefined : true}
+            aria-hidden={size !== "hero" || undefined}
             data-logo-part="tagline"
           >
             {tagline}

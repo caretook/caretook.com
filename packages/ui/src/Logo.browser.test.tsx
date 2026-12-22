@@ -6,7 +6,7 @@ import { Logo, LogoTile } from "./index";
 
 // An app fills the logo with its own drawing, name and tagline; the kit holds the layout.
 
-const mark = (className: string) => (
+const mark = ({ className }: { className: string }) => (
   <LogoTile className={className}>
     <circle data-own-drawing="" cx="32" cy="32" r="14" />
   </LogoTile>

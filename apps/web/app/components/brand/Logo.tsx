@@ -77,21 +77,20 @@ export function BackLogo({ lead, size = "header" }: { lead: string; size?: "head
  * link around it keeps its name on narrow screens. On the demo build the mark
  * wears the `DemoRibbon` and the logo's text ends in "Demo".
  */
-export function FullLogo({ size, wordHiddenBelow }: Pick<LogoProps, "size" | "wordHiddenBelow">) {
+export function FullLogo(props: Pick<LogoProps, "size" | "wordHiddenBelow">) {
   const logo = (
     <Logo
-      name={BRAND.name}
-      tagline={BRAND.tagline}
-      size={size}
-      wordHiddenBelow={wordHiddenBelow}
-      mark={(className) => {
-        const mark = <LogoMark className={className} />;
-        return import.meta.env.DEMO_BUILD ? (
-          <DemoRibbon words={wordHiddenBelow ?? "always"}>{mark}</DemoRibbon>
-        ) : (
-          mark
-        );
-      }}
+      {...BRAND}
+      {...props}
+      mark={
+        import.meta.env.DEMO_BUILD
+          ? ({ className }) => (
+              <DemoRibbon words={props.wordHiddenBelow ?? "always"}>
+                <LogoMark className={className} />
+              </DemoRibbon>
+            )
+          : LogoMark
+      }
     />
   );
   // `DEMO_BUILD` is a literal at build: no other build holds the ribbon or this wrapper.
