@@ -21,7 +21,12 @@ export function summary(name, runs) {
     response: of((run) => run.response),
     settled: of((run) => run.settled),
     gap: of((run) => run.gap),
-    marks: Object.fromEntries(marks.map((key) => [key, of((run) => run.marks[key])])),
+    marks: Object.fromEntries(
+      marks.map((key) => {
+        const seen = runs.filter((run) => run.marks?.[key] !== undefined).length;
+        return [key, { ...of((run) => run.marks?.[key]), seen, runs: runs.length }];
+      }),
+    ),
   };
 }
 
@@ -30,7 +35,10 @@ const cell = (s) => (s ? `${s.median} (${Math.round(s.min)}-${Math.round(s.max)}
 /** The rows as a Markdown table: medians, with the range, in ms. */
 export function table(engine, rows, load) {
   const lines = rows.map((row) => {
-    const more = Object.entries(row.marks).map(([key, s]) => `${key} ${cell(s)}`);
+    const more = Object.entries(row.marks).map(
+      // A keyboard that didn't come up each time must show.
+      ([key, s]) => `${key} ${cell(s)}${s.seen < s.runs ? `, only ${s.seen} of ${s.runs} times` : ""}`,
+    );
     return `| ${row.name} | ${cell(row.response)} | ${cell(row.settled)} | ${cell(row.gap)} | ${more.join("; ")} |`;
   });
   return [
