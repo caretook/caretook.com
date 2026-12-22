@@ -1,5 +1,5 @@
 import type { DeviceRoute } from "../../../../../../test/device";
-import type { Fixture } from "../../../../../../test/fixtures";
+import type { Fixture, Fixtures } from "../../../../../../test/fixtures";
 
 import { ERRORS } from "@caretook/data/errors";
 import { expect, test } from "vitest";
@@ -30,7 +30,7 @@ const ROLE = "careGroup.changeRole";
 const WHO = { groupId: TEST_GROUP.id, userId: SAM.id };
 
 /** An owner on Members with Sam, a viewer; each saved change syncs back. `refuse`: the role's refusal, while it says so. */
-const open = async (refuse: () => boolean = () => false) => {
+const open = async (refuse: () => boolean = () => false, more: Fixtures = []) => {
   const calls = apiCalls();
   const now: { role: string; relationship?: string } = { role: "viewer" };
   const push: { sync?: (row: Fixture) => Promise<void> } = {};
@@ -38,7 +38,7 @@ const open = async (refuse: () => boolean = () => false) => {
     route: ROUTES,
     url: MEMBERS,
     role: "owner",
-    fixtures: [SAM, sam(now)],
+    fixtures: [SAM, sam(now), more],
     api: calls.record({
       "careGroup.recipient": () => ({ id: "r", name: "June Moreno", preferredName: "Grandma June" }),
       "invite.listForGroup": () => [],
@@ -110,6 +110,37 @@ test("a refused role keeps the sheet open with the reason and what was chosen; a
   await saveMember();
   await closed();
   expect(saves()).toHaveLength(2);
+});
+
+test("details typed, saved with a refused role, then taken back are sent back too", async () => {
+  const { saves } = await open(() => true);
+  await chooseFor("Sam Okafor", "Edit");
+  await userEvent.selectOptions(roleField(), "admin");
+  await userEvent.fill(relationship(), "Nephew");
+  await saveMember();
+  await expect.element(memberSheet().getByRole("alert")).toBeVisible();
+  await userEvent.selectOptions(roleField(), "viewer");
+  await userEvent.clear(relationship());
+  await saveMember();
+  await closed();
+  expect(saves()).toEqual([
+    { path: DETAILS, input: { ...WHO, relationship: "Nephew" } },
+    { path: ROLE, input: { ...WHO, role: "admin" } },
+    { path: DETAILS, input: { ...WHO, relationship: "" } },
+  ]);
+});
+
+test("at 360, a long name and relationship show whole beside the menu, and nothing scrolls sideways", async () => {
+  const LONG_NAME = "Maximiliana Josephine Featherstonehaugh-Abernathy";
+  const long = fx.user({ id: "3b6f0d2a-9c41-4e7a-b5d8-1f2e3a4b5c02", name: LONG_NAME });
+  const relationship = "Grand-niece, visits on weekends from out of town";
+  await open(undefined, [long, fx.member({ userId: long.id, role: "caretaker", relationship })]);
+  await page.viewport(360, 900);
+  await expect.element(menuOf(LONG_NAME)).toBeInViewport({ ratio: 1 });
+  const row = page.getByRole("listitem").filter({ hasText: LONG_NAME }).element();
+  for (const el of [row, ...row.querySelectorAll("p, [data-member-relationship]")])
+    expect(el.scrollWidth).toBeLessThanOrEqual(Math.max(el.clientWidth, el.getBoundingClientRect().width));
+  expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(360);
 });
 
 test("a role someone else changed while the sheet was open isn't sent back", async () => {

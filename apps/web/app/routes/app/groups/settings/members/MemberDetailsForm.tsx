@@ -1,5 +1,6 @@
 import type { ActionResult } from "~/lib/core/api";
 import type { MemberDetailRow } from "~/lib/care-groups/members.sync";
+import type { MemberDetails } from "~/lib/profiles/memberDetails";
 import type { MemberStatus } from "./memberStatus";
 
 import { common, members } from "@caretook/data/i18n";
@@ -23,6 +24,9 @@ import { roleAbout, roleName } from "./roleText";
 
 /** The role's field, and the role the sheet opened with. */
 export const ROLE_FIELD = { role: "role", before: "roleBefore" } as const;
+
+/** A save's answer. `details`: saved, though the role after them was refused. */
+export type MemberSaveResult = ActionResult & { details?: MemberDetails };
 
 /**
  * A member's edit sheet, opened from their row's menu: their role (`roles`: the
@@ -62,14 +66,17 @@ export function EditMemberDetails({
   const format = useFormat();
   // What the sheet opened with, so a change that syncs in meanwhile doesn't empty what was typed or get put back.
   const [opened] = useState(() => memberDetails(member));
+  // What the details are changed from: as opened, then as last saved.
+  const [before, setBefore] = useState(opened);
   const [openedRole] = useState(member.role ?? "");
   const [role, setRole] = useState(openedRole);
   const roleHelp = useHelp();
-  const fetcher = useFetcher<ActionResult>();
+  const fetcher = useFetcher<MemberSaveResult>();
   const busy = fetcher.state !== "idle";
   const { submitOnce } = useSaveOnce(fetcher.state, fetcher.data);
   const result = busy ? undefined : fetcher.data;
   const saved = !!result?.ok;
+  if (result?.details && result.details !== before) setBefore(result.details);
   useEffect(() => {
     if (saved) onClose();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- closes once, on the save, whatever the row passes
@@ -96,7 +103,7 @@ export function EditMemberDetails({
         <input type="hidden" name="intent" value="updateDetails" />
         <input type="hidden" name="userId" value={member.user_id} />
         <input type="hidden" name={FOR_USER_FIELD} value={userId} />
-        <input type="hidden" name={DETAILS_FIELD.before} value={JSON.stringify(opened)} />
+        <input type="hidden" name={DETAILS_FIELD.before} value={JSON.stringify(before)} />
         {(history || signedIn) && (
           <div className="text-muted text-sm">
             {history && <p data-member-history="">{history}</p>}

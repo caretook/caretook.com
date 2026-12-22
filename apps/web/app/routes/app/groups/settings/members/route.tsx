@@ -4,6 +4,8 @@ import type { MemberDetailRow } from "~/lib/care-groups/members.sync";
 import type { ContactNoticeAnswer } from "@caretook/data/schema";
 import type { InviteActionResult } from "./inviteApi";
 import type { LinkActionResult } from "./linkApi";
+import type { MemberSaveResult } from "./MemberDetailsForm";
+import type { MemberDetails } from "~/lib/profiles/memberDetails";
 
 import { members as membersText } from "@caretook/data/i18n";
 import { ORPCError } from "@orpc/client";
@@ -25,9 +27,10 @@ import {
   waitForMembershipGone,
 } from "~/lib/care-groups/members.sync";
 import { readRows } from "~/lib/timeline/timeline.sync";
-import { failedSaveFor, loadRecipientProfile } from "../api";
+import { failedSave, failedSaveFor, loadRecipientProfile } from "../api";
 import { MEMBER_ROLES } from "../groupSettings";
 import { type ContactDifference, NOTICE_FIELD, type NoticeAnswered } from "./ContactNotice";
+import { refusedFor } from "~/lib/auth/refusedFor";
 import { asShownTo, FOR_USER_FIELD, refusedAs } from "./forUser";
 import { inviteAction, isInviteIntent, loadInvites } from "./inviteApi";
 import { emailInviteRoles } from "./invites";
@@ -121,7 +124,9 @@ export async function clientAction({
   request,
   params,
   context,
-}: Route.ClientActionArgs): Promise<Answered | NoticeAnswered | InviteActionResult | LinkActionResult> {
+}: Route.ClientActionArgs): Promise<
+  Answered | Answered<MemberSaveResult> | NoticeAnswered | InviteActionResult | LinkActionResult
+> {
   const { groupId } = params;
   const form = await request.formData();
   const intent = formString(form, "intent");
@@ -137,10 +142,15 @@ export async function clientAction({
       const role = MEMBER_ROLES.find((known) => known === chosen);
       const changed = form.has(ROLE_FIELD.role) && chosen !== formString(form, ROLE_FIELD.before);
       if (changed && !role) return { ok: false, error: t("chooseRole"), issues: [] };
-      const refused = await saveDetails(context, groupId, form);
+      const { refused, saved } = await saveDetails(context, groupId, form);
       if (refused || !changed || !role) return refused ?? { ok: true };
       const userId = formString(form, "userId");
-      await rpc.careGroup.changeRole({ groupId, userId, role }, named);
+      try {
+        await rpc.careGroup.changeRole({ groupId, userId, role }, named);
+      } catch (e) {
+        // The details are saved all the same: the sheet, still open, counts from them.
+        return await refusedFor(e, forUser, { ...failedSave(e, memberRefusal), details: saved });
+      }
       await waitForMemberRole(context.get(sessionContext).db, { groupId, userId, role });
       return { ok: true };
     }
@@ -168,26 +178,27 @@ export async function clientAction({
 /**
  * Save a member's details: only what was changed in the sheet (nothing
  * changed saves nothing), then wait for the row to have them. Answers what
- * refused them, or null.
+ * refused them, or the details as saved (neither when nothing changed).
  */
 const saveDetails = async (
   context: Route.ClientActionArgs["context"],
   groupId: string,
   form: FormData,
-): Promise<Answered | null> => {
+): Promise<{ refused?: Answered; saved?: MemberDetails }> => {
   const { input, phoneRows } = detailsFromForm(form);
-  if (!Object.keys(input).length) return null;
+  if (!Object.keys(input).length) return {};
   try {
     const saved = await rpc.careGroup.updateMemberDetails(
       { groupId, userId: formString(form, "userId"), ...input },
       asShownTo(form),
     );
     await waitForMemberDetails(context.get(sessionContext).db, groupId, saved);
-    return null;
+    return { saved };
   } catch (e) {
     const result = isNetworkError(e) ? refuse(textOf(membersText)("offline")) : toActionResult(e);
-    if (result.ok || !result.issues.length) return refusedAs(e, form, result);
-    return refuse(textOf(membersText)("details.check"), issuesForRows(result.issues, phoneRows));
+    if (result.ok || !result.issues.length) return { refused: await refusedAs(e, form, result) };
+    const refused = refuse(textOf(membersText)("details.check"), issuesForRows(result.issues, phoneRows));
+    return { refused };
   }
 };
 

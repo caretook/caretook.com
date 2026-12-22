@@ -84,4 +84,10 @@ describe("members' account status", () => {
     await expect.element(memberSheet()).toBeVisible();
     expect(document.querySelector("[data-member-history], [data-member-signed-in]")).toBeNull();
   });
+
+  test("offline, an owner sees none", async () => {
+    await open("owner");
+    await ready();
+    for (const id of [TEST_USER.id, NEW.id, SEEN.id]) expect(await statusOf(id)).toBeNull();
+  });
 });

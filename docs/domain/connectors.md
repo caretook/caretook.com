@@ -67,7 +67,7 @@ A member's assistant reads what they see in the groups they tick, writes by quic
 ## Managing connections
 
 - oRPC: `connector.listMine`, `listForGroup` (owners and admins; 404 non-members), `revoke`.
-- Group settings → Assistants (owners' switches; admins: Disconnect), guide; Settings → Devices.
+- Group settings → Assistants (owners' switches; admins: Disconnect), guide; Devices links to it.
 
 ## Tests
 
