@@ -27,7 +27,7 @@ export function RemindersCard({ groupId, userId, settings }: CalendarCardProps) 
   const { status, save } = useCalendarSave(userId, groupId);
   const capId = useId();
   const leads = settings?.reminderLeads ?? [];
-  const push = useReminderPush();
+  const push = useReminderPush(userId);
 
   return (
     <SettingsCard id="reminders" title={t("calendar.reminders.title")}>

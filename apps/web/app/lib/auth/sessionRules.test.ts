@@ -15,6 +15,7 @@ import {
   shouldRecheck,
   withTimeout,
   withoutAnswer,
+  TokenUnreadable,
 } from "./sessionRules";
 
 const now = Date.parse("2026-11-19T12:00:00Z");
@@ -136,8 +137,9 @@ describe("askSession", () => {
     expect(await askSession(s.ask, s.wait)).toEqual({ kind: "signedOut" });
   });
 
-  it("is unknown when the network fails, and rethrows anything else", async () => {
+  it("is unknown when the network fails or the token can't be read, and rethrows anything else", async () => {
     expect(await askSession(server(new TypeError("Failed to fetch")).ask)).toEqual({ kind: "unknown" });
+    expect(await askSession(server(new TokenUnreadable()).ask)).toEqual({ kind: "unknown" });
     await expect(askSession(server(new Error("bug")).ask)).rejects.toThrow("bug");
   });
 });

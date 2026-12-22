@@ -4,7 +4,7 @@ import { pushDeviceKeyOf } from "@caretook/data/domain";
 import { useCallback, useEffect, useState } from "react";
 import { currentDevice, startPushOnDevice } from "~/lib/admin/pushDevice";
 import { rpc } from "~/lib/core/rpc";
-import { isNativeApp } from "~/lib/native/platform";
+import { isNativeApp, nativePlatform } from "~/lib/native/platform";
 import { markPush, pushMarked } from "~/lib/native/pushMark";
 import { nativePushDevice, nativePushPermission, pushTokenSettled, startNativePush } from "~/lib/native/push";
 
@@ -37,8 +37,11 @@ const webDevice = (device: {
 type Look = { state: ReminderPushState; publicKey: string | null; device?: PushDeviceInput };
 
 /** The device in hand and whether it's on, without asking anything of the person. */
-const look = async (): Promise<Look> => {
+const look = async (userId: string): Promise<Look> => {
   if (isNativeApp()) {
+    // A switch that turns on where the server can't reach this kind of phone would promise nothing.
+    const reach = await rpc.push.device.setup();
+    if (!(nativePlatform() === "ios" ? reach.apns : reach.fcm)) return { state: "hidden", publicKey: null };
     const permission = await nativePushPermission();
     if (permission === "blocked") return { state: "blocked", publicKey: null };
     if (permission === "notAsked") return { state: "off", publicKey: null };
@@ -48,7 +51,7 @@ const look = async (): Promise<Look> => {
     // Reading the token may have started its save: ask once that is done.
     await pushTokenSettled();
     const { on } = await rpc.push.device.status(pushDeviceKeyOf(device));
-    markPush(on);
+    markPush(on, userId);
     return { state: on ? "on" : "off", publicKey: null, device };
   }
   if (!browserCanPush()) return { state: "hidden", publicKey: null };
@@ -74,7 +77,8 @@ const start = async (
   return "device" in started ? { device: webDevice(started.device) } : started;
 };
 
-export function useReminderPush() {
+/** `userId`: the member whose reminders they are, for the phone's mark (`pushMark.ts`). */
+export function useReminderPush(userId: string) {
   const [state, setState] = useState<ReminderPushState>("checking");
   const [publicKey, setPublicKey] = useState<string | null>(null);
   const [device, setDevice] = useState<PushDeviceInput | null>(null);
@@ -83,7 +87,7 @@ export function useReminderPush() {
 
   useEffect(() => {
     let live = true;
-    look().then(
+    look(userId).then(
       (found) => {
         if (!live) return;
         setPublicKey(found.publicKey);
@@ -95,7 +99,7 @@ export function useReminderPush() {
     return () => {
       live = false;
     };
-  }, []);
+  }, [userId]);
 
   const turnOn = useCallback(async () => {
     setProblem(null);
@@ -108,7 +112,7 @@ export function useReminderPush() {
         return;
       }
       await rpc.push.device.turnOn(started.device);
-      if (isNativeApp()) markPush(true);
+      if (isNativeApp()) markPush(true, userId);
       setDevice(started.device);
       setState("on");
     } catch {
@@ -116,7 +120,7 @@ export function useReminderPush() {
     } finally {
       setBusy(false);
     }
-  }, [publicKey]);
+  }, [publicKey, userId]);
 
   const turnOff = useCallback(async () => {
     setProblem(null);
@@ -131,19 +135,19 @@ export function useReminderPush() {
       if (!held) return setProblem("notSaved");
       // The mark first, so no token is saved from here on; then one already
       // on its way (`keepPushToken`), which must not turn reminders back on.
-      if (isNativeApp()) markPush(false);
+      if (isNativeApp()) markPush(false, userId);
       const last = isNativeApp() ? await pushTokenSettled() : null;
       await rpc.push.device.turnOff(pushDeviceKeyOf(held));
       if (last && last.kind !== "web" && held.kind !== "web" && last.token !== held.token)
         await rpc.push.device.turnOff(pushDeviceKeyOf(last));
       setState("off");
     } catch {
-      if (isNativeApp()) markPush(true);
+      if (isNativeApp()) markPush(true, userId);
       setProblem("notSaved");
     } finally {
       setBusy(false);
     }
-  }, [device]);
+  }, [device, userId]);
 
   return {
     state,

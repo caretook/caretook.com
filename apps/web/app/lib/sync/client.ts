@@ -241,7 +241,8 @@ const takeFile = async (powersync: AbstractPowerSyncDatabase, userId: string) =>
     writeOwner(owner?.startsWith(leaving("")) ? owner : leaving(owner ?? ""));
     if (!testDatabase && powersyncUrl()) await takeOverSync(powersync);
     // The previous user's settings, recent searches and lines go too (B-317).
-    void forgetUserData({ keepPending: { of: userId } });
+    // Not the opener's own reminders on a phone: their sign-in has just brought them back.
+    void forgetUserData({ keepPending: { of: userId }, push: { keepFor: userId } });
     // The search index holds the same text, outside PowerSync's tables.
     await dropSearchTables(powersync);
     await wipeTables(powersync);

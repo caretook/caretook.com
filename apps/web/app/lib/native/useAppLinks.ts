@@ -1,8 +1,10 @@
+import type { SignedIn } from "./push";
+
 import { useEffect } from "react";
 import { useNavigate } from "react-router";
 import { appLinkTarget } from "./appLinks";
 import { handbackCodeOf, HANDBACK_REFUSED } from "./passkeyHandback";
-import { onAppLink } from "./platform";
+import { isNativeApp, onAppLink, onResume, tidySharedFiles } from "./platform";
 import { keepPushToken, onPushTap } from "./push";
 
 /**
@@ -10,7 +12,8 @@ import { keepPushToken, onPushTap } from "./push";
  * The passkey handback's return (Android's; an iPhone's window answers itself) signs in and goes on where sign-in was headed;
  * a refused one goes back to sign-in, which says so. An invite, an access code
  * or an `/app` link opens that screen, and so does a tapped reminder push. A
- * phone with reminders on keeps its push token saved.
+ * phone with reminders on keeps its push token saved, and old shared files are
+ * deleted as the app starts and comes back.
  * Nothing on the web. The handback's
  * finish (with the auth client) loads only when its link comes: the root's
  * chunk stays small.
@@ -33,12 +36,45 @@ export function useAppLinks() {
     [navigate],
   );
   useEffect(() => onPushTap((path) => void navigate(path)), [navigate]);
+  // Shared files past their day go without waiting for another share.
+  useEffect(() => {
+    if (!isNativeApp()) return;
+    void tidySharedFiles();
+    return onResume(() => void tidySharedFiles());
+  }, []);
   // The API client loads only when there is a token to save.
   useEffect(
-    () => keepPushToken((device) => import("../core/rpc").then(({ rpc }) => rpc.push.device.turnOn(device))),
+    () =>
+      keepPushToken(
+        (device, signal) =>
+          import("../core/rpc").then(({ rpc }) => rpc.push.device.turnOn(device, { signal })),
+        whoSignsIn,
+      ),
     [],
   );
 }
+
+/** Who is signed in now and at each session check. The session's code, which /app loads anyway, isn't the root's. */
+const whoSignsIn: SignedIn = (fn) => {
+  let stopped = false;
+  let stop = () => {};
+  import("../auth/session").then(
+    ({ cachedSessionUser, onSessionUser }) => {
+      if (stopped) return;
+      const tell = () => {
+        const user = cachedSessionUser();
+        if (user) fn(user.id);
+      };
+      stop = onSessionUser(tell);
+      tell();
+    },
+    (e: unknown) => console.error("Couldn't follow who signs in", e),
+  );
+  return () => {
+    stopped = true;
+    stop();
+  };
+};
 
 /** `useAppLinks` as the root's component (loaded lazily there: root.tsx). */
 export function AppLinks() {

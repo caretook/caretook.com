@@ -19,6 +19,7 @@ const keychain = vi.hoisted(() => {
         ? Promise.resolve({ value: true })
         : Promise.reject(new Error("Item with given key does not exist")),
     ),
+    keys: vi.fn(() => Promise.resolve({ value: [...items.keys()] })),
   };
 });
 
@@ -26,7 +27,7 @@ const keychain = vi.hoisted(() => {
 // to the native side that rejects, so resolving a promise to it fails.
 vi.mock("capacitor-secure-storage-plugin", () => ({
   SecureStoragePlugin: new Proxy(
-    { get: keychain.get, set: keychain.set, remove: keychain.remove },
+    { get: keychain.get, set: keychain.set, remove: keychain.remove, keys: keychain.keys },
     {
       get: (target, name: string) =>
         name in target
@@ -38,7 +39,7 @@ vi.mock("capacitor-secure-storage-plugin", () => ({
 
 import { resetTokenCache, tokenStore } from "./tokenStore";
 
-const runAs = (platform: "ios" | "web") => {
+const runAs = (platform: "ios" | "android" | "web") => {
   vi.stubEnv("BUILD_TARGET", platform === "web" ? "web" : "native");
   vi.stubGlobal(
     "Capacitor",
@@ -100,11 +101,38 @@ describe("tokenStore", () => {
     expect(logged).toHaveBeenCalledTimes(2);
   });
 
+  it("is readable with a token or none, and not while the keychain refuses, after which the same token is sent", async () => {
+    runAs("ios");
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(await tokenStore.readable()).toBe(true);
+    resetTokenCache();
+    keychain.items.set("caretook.session-token", "signed.token");
+    keychain.get.mockRejectedValueOnce(new Error("errSecInteractionNotAllowed"));
+    expect(await tokenStore.readable()).toBe(false);
+    expect(await tokenStore.readable()).toBe(true);
+    // Kept from that read: the request after it needn't ask again.
+    keychain.get.mockClear();
+    expect(await tokenStore.header()).toEqual({ authorization: "Bearer signed.token" });
+    expect(keychain.get).not.toHaveBeenCalled();
+  });
+
+  it("tells Android's failing keystore, which answers as if nothing were stored, from an empty one", async () => {
+    runAs("android");
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(await tokenStore.readable()).toBe(true);
+    resetTokenCache();
+    keychain.items.set("caretook.session-token", "signed.token");
+    keychain.get.mockRejectedValueOnce(new Error("Item with given key does not exist"));
+    expect(await tokenStore.readable()).toBe(false);
+    expect(await tokenStore.get()).toBe("signed.token");
+  });
+
   it("holds nothing on the web, where the session is the cookie", async () => {
     runAs("web");
     await tokenStore.set("signed.token");
     expect(await tokenStore.get()).toBeNull();
     expect(await tokenStore.header()).toEqual({});
+    expect(await tokenStore.readable()).toBe(true);
     await tokenStore.clear();
     expect(keychain.set).not.toHaveBeenCalled();
     expect(keychain.remove).not.toHaveBeenCalled();
