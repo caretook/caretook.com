@@ -2,7 +2,8 @@ import type { PushDeviceInput } from "@caretook/data/domain";
 
 import { pushDeviceKeyOf } from "@caretook/data/domain";
 import { useCallback, useEffect, useState } from "react";
-import { currentDevice, startPushOnDevice } from "~/lib/admin/pushDevice";
+import { startPushOnDevice } from "~/lib/admin/pushDevice";
+import { browserCanPush, resumeBrowserReminders, webDevice } from "~/lib/calendars/browserReminders";
 import { rpc } from "~/lib/core/rpc";
 import { isNativeApp, nativePlatform } from "~/lib/native/platform";
 import { markPush, pushMarked } from "~/lib/native/pushMark";
@@ -19,20 +20,6 @@ import { nativePushDevice, nativePushPermission, pushTokenSettled, startNativePu
 export type ReminderPushState = "hidden" | "checking" | "blocked" | "off" | "on";
 
 export type ReminderPushProblem = "dismissed" | "failed" | "notSaved";
-
-const browserCanPush = () =>
-  typeof window !== "undefined" &&
-  "serviceWorker" in navigator &&
-  "PushManager" in window &&
-  "Notification" in window;
-
-const webDevice = (device: {
-  endpoint: string;
-  keys: { p256dh: string; auth: string };
-}): PushDeviceInput => ({
-  kind: "web",
-  ...device,
-});
 
 type Look = { state: ReminderPushState; publicKey: string | null; device?: PushDeviceInput };
 
@@ -58,10 +45,12 @@ const look = async (userId: string): Promise<Look> => {
   const { publicKey } = await rpc.push.device.setup();
   if (!publicKey) return { state: "hidden", publicKey };
   if (Notification.permission === "denied") return { state: "blocked", publicKey };
-  const subscribed = await currentDevice();
-  if (!subscribed) return { state: "off", publicKey };
-  const device = webDevice(subscribed);
+  // Back from a lapsed sign-in, they may be on their way on again: ask once that is done.
+  await resumeBrowserReminders(userId);
+  const device = await webDevice();
+  if (!device) return { state: "off", publicKey };
   const { on } = await rpc.push.device.status(pushDeviceKeyOf(device));
+  markPush(on, userId);
   return { state: on ? "on" : "off", publicKey, device };
 };
 
@@ -71,13 +60,13 @@ const start = async (
 ): Promise<{ device: PushDeviceInput } | { refused: "blocked" | "dismissed" | "failed" }> => {
   if (isNativeApp()) return startNativePush();
   if (!publicKey) return { refused: "failed" };
-  const existing = Notification.permission === "granted" ? await currentDevice() : null;
-  if (existing) return { device: webDevice(existing) };
+  const existing = Notification.permission === "granted" ? await webDevice() : null;
+  if (existing) return { device: existing };
   const started = await startPushOnDevice(publicKey);
-  return "device" in started ? { device: webDevice(started.device) } : started;
+  return "device" in started ? { device: { kind: "web", ...started.device } } : started;
 };
 
-/** `userId`: the member whose reminders they are, for the phone's mark (`pushMark.ts`). */
+/** `userId`: the member whose reminders they are, for this device's mark (`pushMark.ts`). */
 export function useReminderPush(userId: string) {
   const [state, setState] = useState<ReminderPushState>("checking");
   const [publicKey, setPublicKey] = useState<string | null>(null);
@@ -112,7 +101,7 @@ export function useReminderPush(userId: string) {
         return;
       }
       await rpc.push.device.turnOn(started.device);
-      if (isNativeApp()) markPush(true, userId);
+      markPush(true, userId);
       setDevice(started.device);
       setState("on");
     } catch {
@@ -126,23 +115,19 @@ export function useReminderPush(userId: string) {
     setProblem(null);
     setBusy(true);
     try {
-      const held =
-        device ??
-        (isNativeApp()
-          ? await nativePushDevice()
-          : await currentDevice().then((found) => found && webDevice(found)));
+      const held = device ?? (await (isNativeApp() ? nativePushDevice() : webDevice()));
       // The server still sends to a device we can't name: it stays on, and the person can try again.
       if (!held) return setProblem("notSaved");
       // The mark first, so no token is saved from here on; then one already
       // on its way (`keepPushToken`), which must not turn reminders back on.
-      if (isNativeApp()) markPush(false, userId);
+      markPush(false, userId);
       const last = isNativeApp() ? await pushTokenSettled() : null;
       await rpc.push.device.turnOff(pushDeviceKeyOf(held));
       if (last && last.kind !== "web" && held.kind !== "web" && last.token !== held.token)
         await rpc.push.device.turnOff(pushDeviceKeyOf(last));
       setState("off");
     } catch {
-      if (isNativeApp()) markPush(true, userId);
+      markPush(true, userId);
       setProblem("notSaved");
     } finally {
       setBusy(false);

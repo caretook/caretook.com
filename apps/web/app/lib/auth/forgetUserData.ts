@@ -1,4 +1,4 @@
-import type { PushSpared } from "../native/push";
+import type { PushSpared } from "../native/pushMark";
 
 import { forgetGroups } from "../app-shell/lastGroup";
 import { forgetSettings } from "../app-shell/me";
@@ -13,6 +13,7 @@ import { forgetToggles } from "../assistant/easyModeToggle";
 import { clearRecentActions } from "../app-shell/recentActions";
 import { forgetDeviceFiles } from "../documents/deviceFiles";
 import { forgetGroupKeys } from "../documents/groupKey";
+import { endPushMark } from "../native/pushMark";
 import { forgetTakenPlans } from "../profiles/takenPlans";
 import { forgetUsageQueue } from "../usage-analytics/usage";
 import { clearChangesKept, pendingEntries } from "./keptChanges";
@@ -26,7 +27,7 @@ import { clearChangesKept, pendingEntries } from "./keptChanges";
  * their Undos keep (`clearRecentActions`), and the groups' file keys
  * (`forgetGroupKeys`); in sessionStorage and memory, the insurance plans the
  * server took ahead of the device's copy (`forgetTakenPlans`); and, in IndexedDB, the device's kept and waiting files
- * (`forgetDeviceFiles`, started here, its failure logged), and in the app the files handed to the share sheet (`forgetSharedFiles`) and the phone's push token (`endNativePush`). Sign-out runs it (`wipeDevice`), and so does opening
+ * (`forgetDeviceFiles`, started here, its failure logged), and in the app the files handed to the share sheet (`forgetSharedFiles`) and the phone's push token (`endNativePush`); a browser forgets only whose reminders are on there (`endPushMark`). Sign-out runs it (`wipeDevice`), and so does opening
  * the local database for a different user (`open` in lib/sync/client.ts), so
  * the next person on a shared device sees none of it (B-317).
  *
@@ -39,7 +40,7 @@ import { clearChangesKept, pendingEntries } from "./keptChanges";
  *   they're opening the database after it did. All of them or, with storage
  *   refusing one, none.
  *
- * `push` spares one person's reminders on a phone: paused as their sign-in
+ * `push` spares one person's reminders on this device: paused as their sign-in
  * lapses, or left as they are for the file's opener or a kept copy's owner
  * (`PushSpared`). Its own option: `keepPending` is left out when no changes wait.
  *
@@ -82,6 +83,7 @@ export const forgetUserData = ({
         .then(({ endNativePush }) => endNativePush(push))
         .catch((e: unknown) => console.error("endNativePush failed", e)),
     ]).then(() => undefined);
+  else endPushMark(push);
   if (!keepPending) clearChangesKept();
   try {
     for (const [key, value] of kept) localStorage.setItem(key, value);
