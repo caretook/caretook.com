@@ -136,6 +136,15 @@ const ownerSql = (owner: FileOwner) => {
   throw new Error("A file's owner has no id");
 };
 
+/** The entry's or record's own row, while it is live in the group. */
+export const liveOwnerQuery = (groupId: string, owner: FileOwner): LocalQuery => {
+  const { table, id } = ownerSql(owner);
+  return {
+    sql: `SELECT * FROM ${table} WHERE id = ? AND group_id = ? AND deleted_at IS NULL`,
+    params: [id, groupId],
+  };
+};
+
 /** The live, stored files on an entry or a record, newest first. */
 export const ownerFilesQuery = (owner: FileOwner): LocalQuery => {
   const { column, id } = ownerSql(owner);

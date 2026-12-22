@@ -1,3 +1,4 @@
+import type { FileOwner } from "@caretook/data/domain";
 import type { ReactNodeViewProps } from "@tiptap/react";
 import type { LocalDocument } from "~/lib/documents/documents.sync";
 
@@ -13,17 +14,17 @@ import { useOwnerFiles } from "~/lib/documents/documents.sync";
 import { ENTRY_FILE_STATE } from "~/lib/documents/entryFileLink";
 import { useText } from "~/lib/i18n/useText";
 
-/** Whose files the editor's photos are: the group, and the entry the document belongs to. */
-export const NotePhotoOwner = createContext<{ groupId: string; entryId: string }>({
+/** Whose files the editor's photos are: the group, and the entry or record the document belongs to. */
+export const NotePhotoOwner = createContext<{ groupId: string; owner: FileOwner }>({
   groupId: "",
-  entryId: "",
+  owner: { entryId: "" },
 });
 
 /**
  * The photo's line in the editor: its file's preview, opening the file's
  * sheet on tap; a picture marked disturbing shows the warning in its place
- * until Show. A file that isn't on this device (not arrived yet, another
- * note's, a provider's document) or was removed shows the photo-icon line.
+ * until Show. A file that isn't on this device (not arrived yet, or on
+ * something else) or was removed shows the photo-icon line.
  */
 function NotePhotoView({ node }: ReactNodeViewProps) {
   const id = typeof node.attrs.id === "string" && node.attrs.id ? node.attrs.id : null;
@@ -35,12 +36,12 @@ function NotePhotoView({ node }: ReactNodeViewProps) {
 }
 
 function PlacedPhoto({ id }: { id: string }) {
-  const { groupId, entryId } = useContext(NotePhotoOwner);
-  const file = useOwnerFiles({ entryId }).find((d) => d.id === id);
+  const { groupId, owner } = useContext(NotePhotoOwner);
+  const file = useOwnerFiles(owner).find((d) => d.id === id);
   if (!file) return <NotePhotoLine id={id} />;
   const photo = (
     <Link
-      to={appUrls.entryFile(groupId, entryId, id)}
+      to={appUrls.ownerFile(groupId, owner, id)}
       state={ENTRY_FILE_STATE}
       className="block w-fit max-w-full focus-visible:outline-2"
       data-note-photo-link={id}

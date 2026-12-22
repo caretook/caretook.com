@@ -255,6 +255,7 @@ function TwoEditors({ noteId, photo }: { noteId: string; photo: string }) {
   const shared = {
     db,
     documentId: noteId,
+    owner: { entryId: noteId },
     groupId,
     canWrite: true,
     initial: { snapshot: null, updates: [] },

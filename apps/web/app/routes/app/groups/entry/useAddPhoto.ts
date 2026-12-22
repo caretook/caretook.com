@@ -1,7 +1,8 @@
-import type { FileOwner } from "@caretook/data/domain";
+import type { FileNoteSubject, FileOwner } from "@caretook/data/domain";
 import type { ChangeEvent } from "react";
 
-import { useCallback, useRef } from "react";
+import { useCallback, useMemo, useRef } from "react";
+import { onDemo } from "~/lib/marketing/noindex";
 import { DOCUMENT_ACCEPT } from "../profile/documents/DocumentForm";
 import { useAddEntryFile } from "./useAddEntryFile";
 
@@ -62,4 +63,16 @@ export function useAddPhoto(owner: FileOwner) {
     },
   } as const;
   return { onAddPhoto, input };
+}
+
+/**
+ * A record's page's add-photo (a provider's, medication's, care period's or
+ * todo's): `owner` for the editor and the Files band, and, for whoever may
+ * write its notes (not on the demo), `onAddPhoto` and its hidden `input`.
+ */
+export function useRecordPhoto(subject: FileNoteSubject, id: string, mayWrite: boolean) {
+  const owner = useMemo<FileOwner>(() => ({ noteOf: { subject, id } }), [subject, id]);
+  const { onAddPhoto, input } = useAddPhoto(owner);
+  const canAdd = mayWrite && !onDemo();
+  return { owner, onAddPhoto: canAdd ? onAddPhoto : undefined, input: canAdd ? input : null };
 }

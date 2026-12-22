@@ -28,6 +28,8 @@ import { useMedicationConditions } from "~/lib/profiles/medicationConditions.syn
 import { useSchedulePasses } from "~/lib/medications/medicationPasses.sync";
 import { useMentionProviders } from "~/lib/providers/mentionProviders.sync";
 import { changeMedicationStatus, medicationQuery, toMedication } from "~/lib/medications/medications.sync";
+import { EntryFiles } from "../entry/EntryFiles";
+import { useRecordPhoto } from "../entry/useAddPhoto";
 import { loadMedication } from "./loadMedication";
 import { MedicationDetails, MedicationRefills } from "./MedicationDetails";
 import { MedicationExtraDoses } from "./MedicationExtraDoses";
@@ -107,6 +109,7 @@ function MedicationPage({ loaderData, params }: Route.ComponentProps) {
   const { state: allergies } = useAllergies(groupId, loaderData.allergies);
   const conditions = useMedicationConditions(medicationId, loaderData.conditionRows);
   const { ensureSaved, saveError } = useMedicationNotes(medicationId, loaderData.hasDocument);
+  const photo = useRecordPhoto("medication", medicationId, canWrite);
   // The group's providers, for mentions in the notes (chips only: nothing links here).
   const mentionProviders = useMentionProviders(groupId);
   const title = medicationTitle(medication);
@@ -203,7 +206,11 @@ function MedicationPage({ loaderData, params }: Route.ComponentProps) {
               initial={loaderData.initial}
               ensureSaved={ensureSaved}
               providers={mentionProviders}
+              owner={photo.owner}
+              onAddPhoto={photo.onAddPhoto}
             />
+            {photo.input && <input {...photo.input} />}
+            <EntryFiles owner={photo.owner} canAdd={canWrite} />
           </Section>
 
           <LinkedTodos link={{ medicationId }} band />

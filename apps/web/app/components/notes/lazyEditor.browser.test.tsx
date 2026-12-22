@@ -58,6 +58,7 @@ function Notes() {
           label="Night notes"
           {...shared}
           documentId={ids.writer}
+          owner={{ entryId: ids.writer }}
           canWrite
           initial={filled}
         />
@@ -67,6 +68,7 @@ function Notes() {
           label="Day notes"
           {...shared}
           documentId={ids.viewer}
+          owner={{ entryId: ids.viewer }}
           canWrite={false}
           initial={blank}
         />

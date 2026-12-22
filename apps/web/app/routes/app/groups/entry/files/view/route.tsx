@@ -1,10 +1,14 @@
 import type { Route } from "./+types/route";
-import type { TimelineEntry } from "~/lib/core/rpc";
+import type { FileOwner } from "@caretook/data/domain";
 import type { DocumentRow } from "~/lib/documents/documents.sync";
 import type { ProfileSaved } from "~/lib/profiles/profileSave";
+import type { DeviceRow, timelineEntries } from "~/lib/sync/schema";
+import type { EntryPageRow } from "~/lib/timeline/entryPage.sync";
 
 import { audienceChoices, canChangeEntry, canChangeEntryText } from "@caretook/data/domain";
 import { profilePages } from "@caretook/data/i18n";
+import { isWriterRole } from "@caretook/data/permissions";
+import { useMemo } from "react";
 import { redirect, useLocation } from "react-router";
 import { Sheet } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
@@ -12,14 +16,13 @@ import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { useCloseSheet } from "~/lib/app-shell/useCloseSheet";
 import { sessionContext } from "~/lib/auth/session";
 import { formString } from "~/lib/core/form";
-import { ownerFilesQuery, toDocuments, useOwnerFiles } from "~/lib/documents/documents.sync";
+import { liveOwnerQuery, ownerFilesQuery, toDocuments, useOwnerFiles } from "~/lib/documents/documents.sync";
 import { openedFromEntry } from "~/lib/documents/entryFileLink";
 import { removeDocument } from "~/lib/documents/removeDocument";
 import { textOf } from "~/lib/i18n/text";
 import { useText } from "~/lib/i18n/useText";
 import { useLiveQuery } from "~/lib/sync";
 import { useOnline } from "~/lib/sync/useOnline";
-import { entrySql, readEntryRows } from "~/lib/timeline/entryPage.sync";
 import { readRows, toTimelineEntry } from "~/lib/timeline/timeline.sync";
 import { withoutSheetParams } from "~/lib/timeline/urls";
 import {
@@ -39,46 +42,68 @@ import { failedProfileSave } from "~/lib/profiles/profileSave";
 
 // Shared by web + native. `…/entries/:entryId/files/:documentId`: one file of a
 // note or event in a sheet (the profile's document view), for everyone who
-// sees the entry; a symptom's is `timeline/:entryId/files/:documentId`. Whoever may change the entry's files (not once it is
-// rescheduled) renames and removes it (both gated here too), and marks a photo disturbing or clears the mark,
+// sees the entry; a symptom's is `timeline/:entryId/files/:documentId`, and a
+// provider's, medication's, care period's and todo's is `files/:documentId`
+// under its page. Whoever may change the files there (an entry's, not once it is
+// rescheduled; a record's, writers) renames and removes it (both gated here too), and marks a photo disturbing or clears the mark,
 // online, with Undo.
-// A missing or removed file, another entry's, or a deleted entry lands on the
-// entry's page; over the timeline, on the timeline, as anything but a symptom does.
+// A missing or removed file, another owner's, or a deleted owner lands on the
+// owner's page; over the timeline, on the timeline, as anything but a symptom does.
+
+/** What the address's file is on: each page's route names its own id. */
+type OwnerParams = Partial<Record<"entryId" | "providerId" | "medicationId" | "periodId" | "todoId", string>>;
+const ownerOf = ({ entryId, providerId, medicationId, periodId, todoId }: OwnerParams): FileOwner => {
+  if (providerId) return { noteOf: { subject: "provider", id: providerId } };
+  if (medicationId) return { noteOf: { subject: "medication", id: medicationId } };
+  if (periodId) return { noteOf: { subject: "carePeriod", id: periodId } };
+  if (todoId) return { noteOf: { subject: "todo", id: todoId } };
+  return { entryId: entryId ?? "" };
+};
+
+/** The owner's row: an entry's in full, a record's for its being there. */
+type OwnerRow = DeviceRow<typeof timelineEntries, "id">;
 
 /**
- * Whether someone may rename or remove the entry's files: as Add, whoever may change the
- * entry while it is neither deleted (no row) nor rescheduled.
+ * Whether someone may rename or remove the owner's files: as Add. An entry's, whoever may change it
+ * while it is neither deleted (no row) nor rescheduled; a live record's, writers.
  */
 const mayRemoveFile = (
   role: string | null | undefined,
   userId: string | null | undefined,
-  entry: TimelineEntry | null,
-) =>
-  !!entry &&
-  canChangeEntryText({ mayChange: canChangeEntry({ role, userId, entry }), deleted: false, entry });
+  owner: FileOwner,
+  [row]: readonly OwnerRow[],
+) => {
+  if (!row) return false;
+  if (!("entryId" in owner)) return isWriterRole(role);
+  const entry = toTimelineEntry(row as EntryPageRow);
+  if (!entry) return false;
+  return canChangeEntryText({ mayChange: canChangeEntry({ role, userId, entry }), deleted: false, entry });
+};
 
-/** Whether the sheet is over the group's timeline (a symptom's file), not the entry's page. */
+/** Whether the sheet is over the group's timeline (a symptom's file), not the owner's page. */
 const overTimeline = (groupId: string, { pathname }: { pathname: string }) =>
   pathname.startsWith(`${appUrls.timeline(groupId)}/`);
 
-/** The page under the sheet: the timeline with its filters, or the entry's. */
-const homeOf = (groupId: string, entryId: string, at: { pathname: string; search: string }) =>
+/** The page under the sheet: the timeline with its filters, or the owner's. */
+const homeOf = (groupId: string, owner: FileOwner, at: { pathname: string; search: string }) =>
   overTimeline(groupId, at)
     ? appUrls.timeline(groupId, withoutSheetParams(at.search))
-    : appUrls.entry(groupId, entryId);
+    : appUrls.fileOwner(groupId, owner);
 
 export async function clientLoader({ request, params, context }: Route.ClientLoaderArgs) {
   const group = getGroup(context);
   const { db, user } = context.get(sessionContext);
-  const [entryRows, rows] = await Promise.all([
-    readEntryRows(db, params.entryId, group.id),
-    readRows<DocumentRow>(db, ownerFilesQuery({ entryId: params.entryId })),
+  const owner = ownerOf(params);
+  const [ownerRows, rows] = await Promise.all([
+    readRows<OwnerRow>(db, liveOwnerQuery(group.id, owner)),
+    readRows<DocumentRow>(db, ownerFilesQuery(owner)),
   ]);
   const document = toDocuments(rows).find((d) => d.id === params.documentId);
   const url = new URL(request.url);
-  const misplaced = overTimeline(group.id, url) && entryRows[0]?.kind !== "symptom";
-  if (!entryRows.length || !document || misplaced) throw redirect(homeOf(group.id, params.entryId, url));
-  return { entryRows, rows, userId: user.id };
+  const misplaced =
+    overTimeline(group.id, url) && (ownerRows[0] as EntryPageRow | undefined)?.kind !== "symptom";
+  if (!ownerRows.length || !document || misplaced) throw redirect(homeOf(group.id, owner, url));
+  return { ownerRows, rows, userId: user.id };
 }
 
 export async function clientAction({
@@ -91,14 +116,14 @@ export async function clientAction({
   const form = await request.formData();
   const forUser = formString(form, FOR_USER_FIELD);
   const name = renameRequested(form);
-  const [entryRows, rows] = await Promise.all([
-    readEntryRows(db, params.entryId, group.id),
-    readRows<DocumentRow>(db, ownerFilesQuery({ entryId: params.entryId })),
+  const owner = ownerOf(params);
+  const [ownerRows, rows] = await Promise.all([
+    readRows<OwnerRow>(db, liveOwnerQuery(group.id, owner)),
+    readRows<DocumentRow>(db, ownerFilesQuery(owner)),
   ]);
-  const entry = entryRows[0] ? toTimelineEntry(entryRows[0]) : null;
   const document = toDocuments(rows).find((d) => d.id === params.documentId);
-  // Only whoever may change the entry's files renames or removes one, as the hidden controls say.
-  const mayRemove = mayRemoveFile(group.role, user.id, entry);
+  // Only whoever may change the owner's files renames or removes one, as the hidden controls say.
+  const mayRemove = mayRemoveFile(group.role, user.id, owner, ownerRows);
   if (!mayRemove || !document)
     return { ok: false, error: textOf(profilePages)("errors.nothingToDo"), issues: [] };
   if (name) return renameDocument(document, name, forUser);
@@ -112,17 +137,18 @@ export async function clientAction({
 
 export { shouldRevalidate } from "~/lib/core/revalidate";
 
-export default function EntryFileSheet({ loaderData, params }: Route.ComponentProps) {
+export default function OwnerFileSheet({ loaderData, params }: Route.ComponentProps) {
   const t = useText(profilePages);
   const group = useGroup();
   const online = useOnline();
-  const { entryId, documentId } = params;
+  const { documentId } = params;
+  const owner = useMemo(() => ownerOf(params), [params]);
   // Back to the page it was opened from; opened by a link or a reload, the page under it replaces it.
-  const close = useCloseSheet(openedFromEntry, homeOf(group.id, entryId, useLocation()));
-  const entryRows = useLiveQuery(entrySql, [entryId, group.id], loaderData.entryRows);
-  const entry = entryRows[0] ? toTimelineEntry(entryRows[0]) : null;
-  const canRemove = mayRemoveFile(group.role, group.userId, entry);
-  const document = useOwnerFiles({ entryId }, loaderData.rows).find((d) => d.id === documentId);
+  const close = useCloseSheet(openedFromEntry, homeOf(group.id, owner, useLocation()));
+  const live = liveOwnerQuery(group.id, owner);
+  const ownerRows = useLiveQuery<OwnerRow>(live.sql, live.params, loaderData.ownerRows);
+  const canRemove = mayRemoveFile(group.role, group.userId, owner, ownerRows);
+  const document = useOwnerFiles(owner, loaderData.rows).find((d) => d.id === documentId);
   const { remove, removedHere, busy, refusal } = useDocumentRemoval(close, loaderData.userId);
   const rename = useDocumentRename(loaderData.userId);
 

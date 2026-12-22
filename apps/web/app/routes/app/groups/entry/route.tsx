@@ -263,6 +263,7 @@ function EntryPage({ loaderData, params }: Route.ComponentProps) {
               onImport={mentions.onImport}
               // The easy roles can't open a provider's page.
               linkMentions={!easyRole}
+              owner={owner}
               onAddPhoto={canAddPhoto ? photo.onAddPhoto : undefined}
               // B-765: the same editor full screen, for a long note; readers too.
               fullScreen={{
