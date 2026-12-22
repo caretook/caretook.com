@@ -217,9 +217,10 @@ const heldBack = async (locks: LockManager) => {
  * syncing, which then drops its stream for 5 s. It asks the browser, as this
  * page may not have heard of the loss yet, and inside the step's transaction:
  * a page that takes the lock after the answer starts from the file once that
- * step is in it. Only "stop" always passes, and, with a warning, every step the
- * browser can't answer for: syncing goes before guarding. Nothing here runs where a shared
- * worker syncs: the steps are the worker's.
+ * step is in it. The hold is looked at again there too. Only "stop" always
+ * passes, and, with a warning, every step the browser can't answer for: syncing
+ * goes before guarding. Nothing here runs where a shared worker syncs: the
+ * steps are the worker's.
  */
 export const guardSyncSteps = (steps: SyncSteps, locks = deviceLocks()) => {
   if (!locks) return;
@@ -238,11 +239,24 @@ export const guardSyncSteps = (steps: SyncSteps, locks = deviceLocks()) => {
       return false;
     }
   };
-  const writeTransaction: Transact = (run, options) =>
-    steps.writeTransaction(async (tx) => {
-      if (await isStreamElsewhere()) throw new TurnLostError();
-      return run(tx);
-    }, options);
+  const isHeld = () => !!pageLocks(locks)?.hold;
+  // A step may wait for the file, and the page be hidden meanwhile. It then gives the transaction back with
+  // nothing written and starts over once shown: waiting inside it would keep the file's lock.
+  const HELD = Symbol("held back");
+  const writeTransaction: Transact = async <T>(
+    run: (tx: never) => Promise<T>,
+    options?: { timeoutMs: number },
+  ) => {
+    for (;;) {
+      const done = await steps.writeTransaction<T | typeof HELD>(async (tx) => {
+        if (isHeld()) return HELD;
+        if (await isStreamElsewhere()) throw new TurnLostError();
+        return isHeld() ? HELD : run(tx);
+      }, options);
+      if (done !== HELD) return done as T;
+      await heldBack(locks);
+    }
+  };
   const guarded = Object.create(steps, { writeTransaction: { value: writeTransaction } }) as SyncSteps;
   steps.control = async (step, payload) => {
     if (step === "stop") return control.call(steps, step, payload);
