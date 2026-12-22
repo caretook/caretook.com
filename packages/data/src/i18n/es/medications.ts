@@ -119,6 +119,7 @@ export default {
       interval: "Cada ciertas horas",
       asNeeded: "Según se necesite",
       unknown: "Desconocido",
+      nothingToday: "No hay nada programado para hoy.",
       startsTomorrow: "{{name}} empieza mañana a las {{time}}",
       everyDay: "Todos los días.",
       everyDayZone: "Todos los días. {{note}}.",

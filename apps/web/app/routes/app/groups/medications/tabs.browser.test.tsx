@@ -147,6 +147,13 @@ describe("the tabs", () => {
     expect(parts().passes).toBe(false);
   });
 
+  test("the bare address opens Schedule, its tab current", async () => {
+    const device = await open(SCHEDULE.replace(/\/schedule$/, ""));
+    await expect.poll(device.location).toBe(SCHEDULE);
+    await expect.poll(currentTab).toEqual(["Schedule"]);
+    await expect.poll(() => parts().today).toBe(true);
+  });
+
   test("a viewer reads the three tabs with neither the + nor the dose buttons, Print only", async () => {
     const device = await open(SCHEDULE, "viewer");
     await expect

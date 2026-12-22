@@ -136,6 +136,31 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+describe("nothing scheduled", () => {
+  const NOTHING = textOf(medications)("schedule.nothingToday");
+  const says = () => TODAY()?.textContent?.includes(NOTHING) ?? false;
+
+  test.each(["caretaker", "viewer"] as const)("a %s with no medications is told so", async (role) => {
+    await renderWithDevice({ route: MEDICATION_ROUTES, url: SCHEDULE, role, fixtures: [RECIPIENT_HERE] });
+    await expect.poll(says).toBe(true);
+    await expect.element(page.getByRole("heading", { name: "Today", exact: true })).toBeVisible();
+  });
+
+  test("never once the day's doses are all given, or beside an as-needed medication", async () => {
+    const given = await open([DONEPEZIL]);
+    for (const time of [T1, T2]) {
+      await userEvent.click(await found(() => slot(DONEPEZIL.id, time)?.querySelector("[data-give]")));
+      await expect.poll(() => slotState(DONEPEZIL.id, time)).toBe("given");
+    }
+    expect(says()).toBe(false);
+    await given.screen.unmount();
+
+    const asNeeded = await open([ONDANSETRON]);
+    await asNeeded.settle();
+    expect(says()).toBe(false);
+  });
+});
+
 describe("times of their own", () => {
   test("both slots due; one tap on Given logs the slot now with the medication's dose, queued; Skipped… asks for a note, then marks the slot skipped with it; a log the device refuses shows its error on the row, and no toast", async () => {
     // A dose longer than a dose may be (made elsewhere): its Given can't be written.

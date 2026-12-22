@@ -4,7 +4,7 @@ import type { PassLike, DoseSlot, DueDoses, DuePass } from "@caretook/data/schem
 import { clockText } from "@caretook/data/domain";
 import { common, medications } from "@caretook/data/i18n";
 import { useMemo, useState } from "react";
-import { List, TITLE_DAY, TITLE_SUB } from "~/components/ui";
+import { EmptyState, List, TITLE_DAY, TITLE_SUB } from "~/components/ui";
 import { DoseSlotRow, MarkDoseDialog, PassCard, UndoToastProvider } from "~/components/medications";
 import { useZoneNote } from "~/lib/profiles/useZoneNote";
 import { useMemberNames } from "~/lib/care-groups/memberNames.sync";
@@ -49,13 +49,15 @@ const blocksOf = (passes: readonly DuePass[]): Block[] => {
  * (`firstDosesTomorrow`); under As needed, each as-needed
  * Med time as one group (`AsNeededPassGroup`, in the passes' order), then the
  * as-needed medications in none, each with today's count; and yesterday's missed doses on one line. Viewers see it
- * all without logging controls. Hidden when there's nothing scheduled, as
- * needed or starting tomorrow. Every dose logged here offers Undo as a toast ("Tylenol logged ·
+ * all without logging controls. With none of these it says nothing is
+ * scheduled today, once the device has answered (`fresh`), never that all was
+ * given: given doses stay listed. Every dose logged here offers Undo as a toast ("Tylenol logged ·
  * Undo", `UndoToastProvider`), not an inline line.
  */
 export function TodaySection({
   due,
   passes,
+  fresh,
   groupId,
   userId,
   canWrite,
@@ -63,6 +65,8 @@ export function TodaySection({
   due: DueDoses;
   /** The group's passes (deleted ones too), for their names and as-needed Med times. */
   passes: readonly PassLike[];
+  /** The device has answered: until then, nothing shows in place of nothing scheduled. */
+  fresh: boolean;
   groupId: string;
   userId: string;
   canWrite: boolean;
@@ -79,7 +83,8 @@ export function TodaySection({
   const inRounds = new Set(rounds.flatMap((r) => r.medications.map((a) => a.medication.id)));
   const ownAsNeeded = due.asNeeded.filter((a) => !inRounds.has(a.medication.id));
   const missed = missedText(due.missed, words);
-  if (!due.slots.length && !due.asNeeded.length && !starting.length && !missed) return null;
+  const empty = !due.slots.length && !due.asNeeded.length && !starting.length && !missed;
+  if (empty && !fresh) return null;
 
   return (
     <UndoToastProvider value={true}>
@@ -90,6 +95,8 @@ export function TodaySection({
           </h2>
           {zoneNote && <p className="text-muted text-sm">{zoneNote}</p>}
         </div>
+
+        {empty && <EmptyState>{t("schedule.nothingToday")}</EmptyState>}
 
         {blocks.map((block) => (
           <section
