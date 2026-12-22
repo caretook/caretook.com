@@ -86,7 +86,7 @@ export async function attachSymptomFile(
     let failed: FailedFile | undefined;
     await addFileToEntry(db, {
       groupId,
-      entryId,
+      owner: { entryId },
       file,
       whenOffline: "wait",
       hold: true,

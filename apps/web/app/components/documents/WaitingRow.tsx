@@ -4,6 +4,7 @@ import { profilePages, timelineForms } from "@caretook/data/i18n";
 import { CloudUpload, TriangleAlert } from "lucide-react";
 import { useCallback, useId, useLayoutEffect, useRef, useSyncExternalStore } from "react";
 import { Button, toast } from "~/components/ui";
+import { ownerOf } from "~/lib/documents/addDocument";
 import { refusalWhileRetried } from "~/lib/documents/refusalWhileRetried";
 import { removeWaiting } from "~/lib/documents/removeDocument";
 import { openWaitingPreview, retryWaiting } from "~/lib/documents/uploadOutbox";
@@ -15,13 +16,16 @@ import { DocumentThumb } from "./DocumentThumb";
 
 /** The refusals with words of their own; any other says only that it was refused. */
 const REASONS = ["groupFull", "personFull", "notFound", "notAllowed"] as const;
-type Reason = (typeof REASONS)[number] | "other";
+type Reason = (typeof REASONS)[number] | "recordNotFound" | "other";
 
-/** Which words a refusal code takes: `notFound` only for a file on a note or event (the entry is gone). */
+/** Which words a refusal code takes: `notFound` only for a file on an entry or a record (it is gone). */
 const reasonOf = (code: string, entry: WaitingEntry): Reason => {
   const known = REASONS.find((reason) => reason === code.replace(/^documentService:/, ""));
-  if (!known || (known === "notFound" && !("entryId" in entry.target))) return "other";
-  return known;
+  if (!known) return "other";
+  if (known !== "notFound") return known;
+  const owner = ownerOf(entry.target);
+  if (!owner) return "other";
+  return "entryId" in owner ? "notFound" : "recordNotFound";
 };
 
 /** The words' key for `entry`, refused with `code`: the same in the files' lists and on a symptom's row. */

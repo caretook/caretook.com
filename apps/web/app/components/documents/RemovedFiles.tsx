@@ -1,3 +1,4 @@
+import type { FileOwner } from "@caretook/data/domain";
 import type { DocumentRow, RemovedDocument } from "~/lib/documents/documents.sync";
 
 import { profilePages } from "@caretook/data/i18n";
@@ -24,13 +25,13 @@ const TICK_MS = 60 * 60_000;
 
 /**
  * The files an owner or admin may bring back where they were: removed in the
- * last 30 days from an entry, or (`entryId` null) from the profile, and theirs
+ * last 30 days from an entry or a record, or (`owner` null) from the profile, and theirs
  * to see. None for anyone else.
  */
-export function useRemovedFiles(groupId: string, entryId: string | null): RemovedDocument[] {
+export function useRemovedFiles(groupId: string, owner: FileOwner | null): RemovedDocument[] {
   const { role } = useGroup();
   // No group has an empty id: nothing to read for anyone else.
-  const query = removedDocumentsQuery(isManagerRole(role) ? groupId : "", entryId);
+  const query = removedDocumentsQuery(isManagerRole(role) ? groupId : "", owner);
   const { rows } = useLiveRows<DocumentRow>(query.sql, query.params, NO_ROWS);
   const now = useNow(TICK_MS);
   return useMemo(() => toRemovedDocuments(rows, role, now), [rows, role, now]);

@@ -1,3 +1,4 @@
+import type { FileOwner } from "@caretook/data/domain";
 import type { AddDocumentResult } from "~/lib/documents/addDocument";
 import type { SyncDb } from "~/lib/sync";
 
@@ -27,7 +28,7 @@ type AddOptions = {
 };
 
 /**
- * Adds a file to a note, event or symptom under its own name: the new file's
+ * Adds a file to an entry or a record under its own name: the new file's
  * id, or null when it was refused, the refusal shown as a toast in the
  * profile's words. With `whenOffline: "wait"` the file may wait on the device
  * (`addEntryFile`), a toast saying so when the server can't be reached, and nothing is thrown. For
@@ -37,13 +38,13 @@ export async function addFileToEntry(
   db: SyncDb,
   {
     groupId,
-    entryId,
+    owner,
     file,
     whenOffline,
     hold,
     onRefused,
     since,
-  }: { groupId: string; entryId: string; file: File } & AddOptions,
+  }: { groupId: string; owner: FileOwner; file: File } & AddOptions,
 ): Promise<string | null> {
   const t = textOf(profilePages);
   const name = file.name.trim().slice(0, DOCUMENT_NAME_MAX).trim() || t("documents.kinds.other");
@@ -51,7 +52,7 @@ export async function addFileToEntry(
   const added = whenOffline
     ? await addEntryFile(db, {
         ...add,
-        entryId,
+        owner,
         hold,
         since,
         // Connected, it uploads by itself shortly; its row in the band says it waits.
@@ -61,7 +62,7 @@ export async function addFileToEntry(
         console.error("Couldn't store a file to upload later", error);
         return { ok: false, refusal: "failed", error };
       })
-    : await addDocument(db, { ...add, target: { entryId } });
+    : await addDocument(db, { ...add, target: owner });
   if (added.ok) {
     if (!added.waiting && !added.arrived) toast({ message: t("documents.sheet.notYetHere") });
     return added.id;
@@ -80,10 +81,10 @@ export async function addFileToEntry(
  * and the note's add-photo, which leaves it out, so a photo is placed in a
  * note online only.
  */
-export function useAddEntryFile(entryId: string, { whenOffline }: Pick<AddOptions, "whenOffline"> = {}) {
+export function useAddEntryFile(owner: FileOwner, { whenOffline }: Pick<AddOptions, "whenOffline"> = {}) {
   const { id: groupId } = useGroup();
   return useCallback(
-    (file: File) => addFileToEntry(getSync(), { groupId, entryId, file, whenOffline }),
-    [groupId, entryId, whenOffline],
+    (file: File) => addFileToEntry(getSync(), { groupId, owner, file, whenOffline }),
+    [groupId, owner, whenOffline],
   );
 }

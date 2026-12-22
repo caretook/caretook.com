@@ -20,8 +20,8 @@ export function useSymptomFileCounts(groupId: string) {
   const rows = useLiveQuery<DocumentRow>(q.sql, q.params, NO_ROWS);
   return useMemo(() => {
     const counts = new Map<string, number>();
-    for (const { entryId } of toDocuments(rows))
-      if (entryId) counts.set(entryId, (counts.get(entryId) ?? 0) + 1);
+    for (const { owner } of toDocuments(rows))
+      if (owner && "entryId" in owner) counts.set(owner.entryId, (counts.get(owner.entryId) ?? 0) + 1);
     return counts;
   }, [rows]);
 }

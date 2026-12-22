@@ -48,7 +48,7 @@ export default function SymptomFilesSheet({ loaderData, params }: Route.Componen
       {entry && canHaveFiles(entry.kind) && (
         <EntryFiles
           bare
-          entryId={entry.id}
+          owner={{ entryId: entry.id }}
           canAdd={canChangeEntry({ role: group.role, userId: group.userId, entry })}
           to={(id) => appUrls.symptomFile(group.id, entry.id, id, { search })}
         />

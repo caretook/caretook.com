@@ -75,15 +75,11 @@ export const fileOwnerOf = (row: FileOwnerColumns): FileOwner | null => {
   return null;
 };
 
-/** The id of the entry or record `owner` is. */
-export const fileOwnerId = (owner: FileOwner) => ("entryId" in owner ? owner.entryId : owner.noteOf.id);
-
-/** Whether two owners are the same one (both null: the profile). */
-export const sameFileOwner = (a: FileOwner | null, b: FileOwner | null) =>
-  a === null || b === null
-    ? a === b
-    : fileOwnerId(a) === fileOwnerId(b) &&
-      ("noteOf" in a ? a.noteOf.subject : null) === ("noteOf" in b ? b.noteOf.subject : null);
+/** One text per owner, to compare two by (null, a profile's document, has its own). */
+export const fileOwnerKey = (owner: FileOwner | null) => {
+  if (!owner) return "profile";
+  return "entryId" in owner ? `entry:${owner.entryId}` : `${owner.noteOf.subject}:${owner.noteOf.id}`;
+};
 
 /**
  * How long a removed file, or a deleted entry's or record's file, is kept before the purge

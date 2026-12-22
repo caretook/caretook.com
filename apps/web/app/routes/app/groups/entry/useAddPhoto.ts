@@ -1,3 +1,4 @@
+import type { FileOwner } from "@caretook/data/domain";
 import type { ChangeEvent } from "react";
 
 import { useCallback, useRef } from "react";
@@ -11,12 +12,12 @@ const PHOTO_ACCEPT = DOCUMENT_ACCEPT.split(",")
 
 /**
  * The note's add-photo: `onAddPhoto` opens the phone's picker for an image
- * and adds the chosen one as the entry's file, giving its id to place in the
+ * and adds the chosen one as a file of the note's owner, giving its id to place in the
  * note; null when the picker is dismissed or the add is refused (a toast
  * says why). `input` goes on a hidden file input the page renders.
  */
-export function useAddPhoto(entryId: string) {
-  const addFile = useAddEntryFile(entryId);
+export function useAddPhoto(owner: FileOwner) {
+  const addFile = useAddEntryFile(owner);
   const field = useRef<HTMLInputElement | null>(null);
   // The open pick's answer; a new pick dismisses one still open.
   const answer = useRef<((file: File | null) => void) | null>(null);

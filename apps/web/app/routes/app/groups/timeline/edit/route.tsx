@@ -160,7 +160,7 @@ export default function EditEntrySheet({ loaderData, params }: Route.ComponentPr
           <EntryFiles
             look="sheet"
             key={entry.id}
-            entryId={entry.id}
+            owner={{ entryId: entry.id }}
             canAdd={canChangeEntry({ role: group.role, userId: group.userId, entry: now })}
             to={(id) => appUrls.symptomFile(group.id, entry.id, id, { search })}
           />

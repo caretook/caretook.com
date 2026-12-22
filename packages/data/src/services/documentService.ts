@@ -19,6 +19,7 @@ import {
   FILE_KEY_BYTES,
   FILE_NOTE_SUBJECTS,
   fileOwnerColumns,
+  fileOwnerKey,
   fileOwnerOf,
   GROUP_STORAGE_LIMIT,
   isImageMime,
@@ -27,7 +28,6 @@ import {
   PERSON_STORAGE_LIMIT,
   STORED_DOCUMENT_KINDS,
   isRestorable,
-  sameFileOwner,
 } from "../domain/documents/documentRules";
 import { canChangeEntryText } from "../domain/timeline/entryRules";
 import { SYSTEM_USER } from "../constants";
@@ -344,7 +344,7 @@ export const begin = async (ctx: ServiceContext, input: DocumentBeginInput) => {
         own &&
         own.groupId === groupId &&
         own.kind === kind &&
-        sameFileOwner(fileOwnerOf(own), owner) &&
+        fileOwnerKey(fileOwnerOf(own)) === fileOwnerKey(owner) &&
         own.name === name &&
         own.mime === mime &&
         own.fileBytes === fileBytes &&

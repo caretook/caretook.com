@@ -12,7 +12,7 @@ import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { useCloseSheet } from "~/lib/app-shell/useCloseSheet";
 import { sessionContext } from "~/lib/auth/session";
 import { formString } from "~/lib/core/form";
-import { entryFilesQuery, toDocuments, useEntryFiles } from "~/lib/documents/documents.sync";
+import { ownerFilesQuery, toDocuments, useOwnerFiles } from "~/lib/documents/documents.sync";
 import { openedFromEntry } from "~/lib/documents/entryFileLink";
 import { removeDocument } from "~/lib/documents/removeDocument";
 import { textOf } from "~/lib/i18n/text";
@@ -72,7 +72,7 @@ export async function clientLoader({ request, params, context }: Route.ClientLoa
   const { db, user } = context.get(sessionContext);
   const [entryRows, rows] = await Promise.all([
     readEntryRows(db, params.entryId, group.id),
-    readRows<DocumentRow>(db, entryFilesQuery(params.entryId)),
+    readRows<DocumentRow>(db, ownerFilesQuery({ entryId: params.entryId })),
   ]);
   const document = toDocuments(rows).find((d) => d.id === params.documentId);
   const url = new URL(request.url);
@@ -93,7 +93,7 @@ export async function clientAction({
   const name = renameRequested(form);
   const [entryRows, rows] = await Promise.all([
     readEntryRows(db, params.entryId, group.id),
-    readRows<DocumentRow>(db, entryFilesQuery(params.entryId)),
+    readRows<DocumentRow>(db, ownerFilesQuery({ entryId: params.entryId })),
   ]);
   const entry = entryRows[0] ? toTimelineEntry(entryRows[0]) : null;
   const document = toDocuments(rows).find((d) => d.id === params.documentId);
@@ -122,7 +122,7 @@ export default function EntryFileSheet({ loaderData, params }: Route.ComponentPr
   const entryRows = useLiveQuery(entrySql, [entryId, group.id], loaderData.entryRows);
   const entry = entryRows[0] ? toTimelineEntry(entryRows[0]) : null;
   const canRemove = mayRemoveFile(group.role, group.userId, entry);
-  const document = useEntryFiles(entryId, loaderData.rows).find((d) => d.id === documentId);
+  const document = useOwnerFiles({ entryId }, loaderData.rows).find((d) => d.id === documentId);
   const { remove, removedHere, busy, refusal } = useDocumentRemoval(close, loaderData.userId);
   const rename = useDocumentRename(loaderData.userId);
 

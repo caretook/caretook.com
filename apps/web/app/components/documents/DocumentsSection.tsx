@@ -3,7 +3,7 @@ import type { LocalDocument } from "~/lib/documents/documents.sync";
 import type { WaitingEntry } from "~/lib/documents/uploadOutbox";
 import type { PreviewState } from "./blobUrl";
 
-import { ENTRY_FILE_KIND, documentVisibleTo } from "@caretook/data/domain";
+import { ENTRY_FILE_KIND, NOTE_FILE_KIND, documentVisibleTo } from "@caretook/data/domain";
 import { profilePages } from "@caretook/data/i18n";
 import { ChevronRight, Plus, Smartphone } from "lucide-react";
 import { useCallback } from "react";
@@ -196,7 +196,7 @@ function DocumentRow({
           <span className="font-medium wrap-break-word" data-document-name="">
             {document.name}
           </span>
-          {document.kind !== ENTRY_FILE_KIND && (
+          {document.kind !== ENTRY_FILE_KIND && document.kind !== NOTE_FILE_KIND && (
             <span className="text-muted block text-sm" data-document-kind-label="">
               {t(`documents.kinds.${document.kind}`)}
             </span>

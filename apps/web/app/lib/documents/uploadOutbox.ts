@@ -1,13 +1,14 @@
+import type { FileOwner } from "@caretook/data/domain";
 import type { SyncDb } from "../sync/index";
 import type { DocumentTarget } from "./addDocument";
 import type { WaitingFile } from "./deviceFiles";
 
-import { PENDING_HOLD_MINUTES } from "@caretook/data/domain";
+import { fileOwnerKey, PENDING_HOLD_MINUTES } from "@caretook/data/domain";
 import { useMemo, useSyncExternalStore } from "react";
 import { asksToWait, oneAtATime, refusalCode, refuses } from "../core/outboxRules";
 import { rpc } from "../core/rpc";
 import { syncUserId } from "../sync/index";
-import { beginFields, upload, UploadFailed } from "./addDocument";
+import { beginFields, ownerOf, upload, UploadFailed } from "./addDocument";
 import {
   clearRefused,
   markBegun,
@@ -24,12 +25,12 @@ import {
   waitingFileKey,
 } from "./deviceFiles";
 import { FILE_AAD, open, PREVIEW_AAD, seal, wrapFileKey } from "./documentFile";
-import { documentOnDevice, entryOnItsWay } from "./documents.sync";
+import { documentOnDevice, ownerOnItsWay } from "./documents.sync";
 import { groupKeyFor } from "./groupKey";
 import { isNetworkError } from "../sync/networkError";
 
 // The outbox: files added offline (`addDocument`'s `whenOffline: "wait"`), or
-// held while their entry is on its way up (`addEntryFile`), stored sealed in `deviceFiles` until they upload. The drain takes the open
+// held while the entry or record they're on is on its way up (`addEntryFile`), stored sealed in `deviceFiles` until they upload. The drain takes the open
 // user's entries oldest first: the group key, the file key wrapped under it
 // (once, kept with the entry, so a repeat `begin` is the same document's),
 // `begin`, the PUTs, `confirm`, then the entry is marked confirmed and stays,
@@ -39,9 +40,9 @@ import { isNetworkError } from "../sync/networkError";
 // confirmed entry again. An entry
 // answered `exists` past the server's hold asks `confirm` first, so one whose
 // mark failed after its confirm isn't uploaded again as a second document. A file on
-// an entry waits while the entry may still be on its way (`entryOnItsWay`:
-// PowerSync's upload queue isn't empty, or the entry was set aside), so the
-// entry reaches the server first. No connection, a "slow down" (408, 429), a store
+// an entry or a record waits while that may still be on its way (`ownerOnItsWay`:
+// PowerSync's upload queue isn't empty, or its create was set aside), so it
+// reaches the server first. No connection, a "slow down" (408, 429), a store
 // fault, a store 403 (an expired link; up to `STORE_FORBIDDEN_TRIES`) or a
 // server fault leave the entry for the next drain; any other
 // refusal, the store's 4xx too (`storeRefused`), stays on it (`refused`, its
@@ -71,8 +72,8 @@ export type WaitingEntry = {
   firstId: string;
 };
 
-/** Where screens list waiting files: the profile's documents, or one note's or event's Files. */
-export type WaitingTarget = "profile" | { entryId: string };
+/** Where screens list waiting files: the profile's documents, or the Files of one entry or record. */
+export type WaitingTarget = "profile" | FileOwner;
 
 /**
  * How many store 403s a waiting file takes before it's refused for good: a
@@ -230,18 +231,19 @@ const uploadOne = async (drain: Drain, entry: WaitingFile, again = true): Promis
     }
     // A partial upload the server dropped: the next `begin` starts it afresh.
     if (code === "documentService:sizeMismatch") return "next";
-    // The entry it's on may still be on its way up.
-    if (
-      code === "documentService:notFound" &&
-      "entryId" in entry.target &&
-      (await entryOnItsWay(db, entry.target.entryId))
-    )
-      return "next";
+    // What it's on may still be on its way up.
+    if (code === "documentService:notFound" && (await ownerWaits(db, entry))) return "next";
     if (closing.aborted) return "stop";
     console.warn(`Outbox: document ${id} was refused (${code})`);
     await markRefused(userId, id, code);
     return "next";
   }
+};
+
+/** Whether what the file is on may still be on its way up; never for a profile's document. */
+const ownerWaits = async (db: SyncDb, { target }: WaitingFile) => {
+  const owner = ownerOf(target);
+  return !!owner && ownerOnItsWay(db, owner);
 };
 
 /** One pass over the drain's waiting files; false when it ended for want of a connection. */
@@ -255,7 +257,7 @@ const drainOnce = async (drain: Drain): Promise<boolean> => {
       continue;
     }
     if (entry.refused) continue;
-    if ("entryId" in entry.target && (await entryOnItsWay(db, entry.target.entryId))) continue;
+    if (await ownerWaits(db, entry)) continue;
     // Removed meanwhile (its Remove, or another tab's drain).
     const current = await waitingFile(userId, entry.id);
     if (!current || current.refused || current.confirmed) continue;
@@ -373,19 +375,13 @@ const entriesNow = () =>
 /** The open user's waiting files, oldest first, live. */
 const useAllWaiting = () => useSyncExternalStore(subscribe, entriesNow, () => NONE);
 
-const atTarget = (entry: WaitingEntry, target: WaitingTarget) =>
-  target === "profile"
-    ? !("entryId" in entry.target)
-    : "entryId" in entry.target && entry.target.entryId === target.entryId;
-
 /** The open user's files waiting to upload to `groupId` at `target` (refused ones too), oldest first, live. */
 export const useWaiting = (groupId: string, target: WaitingTarget) => {
   const all = useAllWaiting();
-  const entryId = target === "profile" ? null : target.entryId;
+  const key = fileOwnerKey(target === "profile" ? null : target);
   return useMemo(
-    () =>
-      all.filter((entry) => entry.groupId === groupId && atTarget(entry, entryId ? { entryId } : "profile")),
-    [all, groupId, entryId],
+    () => all.filter((entry) => entry.groupId === groupId && fileOwnerKey(ownerOf(entry.target)) === key),
+    [all, groupId, key],
   );
 };
 

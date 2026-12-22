@@ -9,7 +9,7 @@ import { Link } from "react-router";
 import { DisturbingWarning, usePreview } from "~/components/documents";
 import { NotePhotoLine } from "~/components/entry/NoteRichText";
 import { appUrls } from "~/lib/app-shell/appUrls";
-import { useEntryFiles } from "~/lib/documents/documents.sync";
+import { useOwnerFiles } from "~/lib/documents/documents.sync";
 import { ENTRY_FILE_STATE } from "~/lib/documents/entryFileLink";
 import { useText } from "~/lib/i18n/useText";
 
@@ -36,7 +36,7 @@ function NotePhotoView({ node }: ReactNodeViewProps) {
 
 function PlacedPhoto({ id }: { id: string }) {
   const { groupId, entryId } = useContext(NotePhotoOwner);
-  const file = useEntryFiles(entryId).find((d) => d.id === id);
+  const file = useOwnerFiles({ entryId }).find((d) => d.id === id);
   if (!file) return <NotePhotoLine id={id} />;
   const photo = (
     <Link
