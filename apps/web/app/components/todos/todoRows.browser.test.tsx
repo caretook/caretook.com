@@ -183,6 +183,65 @@ describe("todo tree", () => {
     return items;
   };
 
+  describe("steps that swap places", () => {
+    test("slide from where they were, whatever their heights; the first render slides nothing", async () => {
+      const NOW = Date.parse(at);
+      const LONG = todo(MOVERS, "Book the movers, and ask each for a price ".repeat(4), { parentId: MOVE });
+      const [root] = todoTrees([TODOS[0]!, TODOS[1]!, TODOS[2]!, LONG], {
+        now: NOW,
+        timeZone: TEST_TIME_ZONE,
+      });
+      function Swapping() {
+        const [swapped, setSwapped] = useState(false);
+        const children = swapped ? [...root!.children].reverse() : root!.children;
+        return (
+          <>
+            <button type="button" onClick={() => setSwapped(true)}>
+              Swap
+            </button>
+            <TodoTree
+              trees={[{ ...root!, children }]}
+              nameOf={() => "Sam Okafor"}
+              now={NOW}
+              timeZone={TEST_TIME_ZONE}
+              onTick={() => undefined}
+              busy={false}
+            />
+          </>
+        );
+      }
+      await renderWithDevice({ element: <Swapping />, url: `/app/groups/${TEST_GROUP.id}/todos` });
+      const steps = [
+        await found(() => rowOf(PACK).element()),
+        await found(() => rowOf(MOVERS).element()),
+      ].map((row) => row.closest("li")!);
+      expect(steps.flatMap((li) => li.getAnimations())).toEqual([]);
+      const before = steps.map((li) => li.getBoundingClientRect().top);
+      // Not `userEvent`: the slide is short, and could be over before it answers.
+      (page.getByRole("button", { name: "Swap" }).element() as HTMLButtonElement).click();
+      await Promise.resolve();
+      const slides = steps.map((li) => li.getAnimations().find((a) => !(a instanceof CSSTransition)));
+      for (const slide of slides) {
+        slide?.pause();
+        if (slide) slide.currentTime = 0;
+      }
+      for (const [i, li] of steps.entries()) {
+        const from = li.getBoundingClientRect().top;
+        slides[i]?.finish();
+        const to = li.getBoundingClientRect().top;
+        expect({
+          i,
+          fromOldPlace: Math.abs(from - (before[i] ?? 0)) < 2,
+          moved: Math.abs(to - from) > 20,
+        }).toEqual({
+          i,
+          fromOldPlace: true,
+          moved: true,
+        });
+      }
+    });
+  });
+
   describe("the todo tree", () => {
     test("lists a context ancestor with the match under it, and nothing else; adds nothing without adding", async () => {
       await show({ matches: (t) => t.id === TAPE });
