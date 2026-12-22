@@ -16,7 +16,7 @@ export const content = {
       "How Caretook collects, uses and protects your information and your family's health information, and the choices you have.",
   },
   heading: "Privacy policy",
-  lastUpdated: "2026-12-21",
+  lastUpdated: "2026-12-22",
   draft: false,
   intro: [
     "Caretook helps a family keep track of someone's care. That means you trust us with health information about a person you love. This policy explains what we collect, why, who can see it, and what you can do about it.",
@@ -116,7 +116,7 @@ export const content = {
         { subheading: "An AI assistant you connect" },
         "If you choose to connect your own AI assistant, the information you can see in the groups you connect it to is sent to the AI vendor you chose. See [Connecting your own AI assistant](#own-assistant).",
         { subheading: "Notifications on your devices" },
-        "Notifications are off unless you turn them on for a device. If you do, each reminder of an event goes through the service that delivers notifications to that device: Apple's for an iPhone, Google's (Firebase Cloud Messaging) for an Android phone, or the push service of your browser's maker (such as Google, Apple or Mozilla) for a browser. A browser's message is encrypted, so its push service can't read it. On a phone, Apple or Google can read the notification, so it says only that there is an event and when (such as \"Event today at 9:00 AM\"): never the name of the person being cared for, a title, a place or a provider. These services also see the device's address and when each message is sent. They are not our service providers: they work under their own terms, not a contract with us. Notifications stop on a device when you turn them off there or sign out on it.",
+        "Notifications are off unless you turn them on for a device. If you do, each reminder of an event, a todo or a dose goes through the service that delivers notifications to that device: Apple's for an iPhone, Google's (Firebase Cloud Messaging) for an Android phone, or the push service of your browser's maker (such as Google, Apple or Mozilla) for a browser. A browser's message is encrypted, so its push service can't read it. On a phone, Apple or Google can read the notification, so it says only that there is an event, that a todo is due, or that something is due or not marked yet, and when (such as \"Event today at 9:00 AM\", \"Todo due today\" or \"Not marked yet: 8:00 AM\"): never the name of the person being cared for, a medicine, a title, a place or a provider. These services also see the device's address and when each message is sent. They are not our service providers: they work under their own terms, not a contract with us. Notifications stop on a device when you turn them off there or sign out on it.",
         { subheading: "Service providers" },
         "We use service providers to host the Service, store and sync data, send email, and run the AI tools our staff may use. We use them only to run the Service. Each handles information under its own published terms. Our current service providers are:",
         {

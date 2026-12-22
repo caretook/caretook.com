@@ -17,7 +17,7 @@ export const content = {
       "What consumer health data Caretook collects, why, who it's shared with, and how to use your rights under Washington's My Health My Data Act.",
   },
   heading: "Consumer health data privacy notice",
-  lastUpdated: "2026-12-21",
+  lastUpdated: "2026-12-22",
   draft: false,
   intro: [
     "Caretook is built to hold health information about someone you care for. Washington's My Health My Data Act, and similar laws in other states, give people specific rights over that kind of information. This notice explains how those rights work at Caretook.",
@@ -114,7 +114,7 @@ export const content = {
             "Google, or the company behind another calendar app, when a member connects that calendar.",
             "The vendor of an AI assistant, when a member connects it (see [Connecting your own AI assistant](#own-assistant)).",
             "Service providers (processors) that run the Service on our behalf, named below.",
-            "Apple, Google or a browser's maker, when a member turns on notifications for a device: each event's reminder goes through the service that delivers that device's notifications. A phone's notification says only that there is an event and when; a browser's is encrypted so its push service can't read it. These services are not our processors and work under their own terms (see our [Privacy policy](/privacy#sharing)).",
+            "Apple, Google or a browser's maker, when a member turns on notifications for a device: each reminder of an event, a todo or a dose goes through the service that delivers that device's notifications. A phone's notification says only that there is an event, that a todo is due, or that something is due or not marked yet, and when: never a medicine or a name. A browser's is encrypted so its push service can't read it. These services also see when each one is sent, dose reminders included. These services are not our processors and work under their own terms (see our [Privacy policy](/privacy#sharing)).",
             "Google Maps, when someone taps an address to see it on a map: their device opens Google Maps with that address.",
             "Government authorities and others, if required by law, subpoena or court order, or when we believe in good faith that it is necessary to protect someone's safety.",
             "Another company, if Caretook is involved in a merger, acquisition or sale of assets, as described in our [Privacy policy](/privacy#sharing).",

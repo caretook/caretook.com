@@ -17,7 +17,7 @@ export type PushApi = Pick<AdminApi["admin"]["push"], "status" | "turnOn" | "tur
 export type PushAnswer = {
   intent: string;
   on: boolean | null;
-  /** Whether the browser's subscription carries their event reminders too, when the server said. */
+  /** Whether the browser's subscription carries their reminders too, when the server said. */
   reminds?: boolean;
   said?: { tone: "success" | "error"; text: string };
 };

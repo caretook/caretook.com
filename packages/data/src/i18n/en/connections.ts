@@ -17,15 +17,20 @@ export const connections = defineNamespace("connections", {
     },
     reminders: {
       title: "Reminders",
-      explained: "Emails before events and todos in this group, at the times you pick.",
+      explained: "Reminders for this group, by email or as notifications on your devices.",
       todosNote: "Todos assigned to you remind you the morning they're due, or 1 h before a due time.",
       cap: "Pick up to {{max}}.",
       unknown: "Needs a connection to show your reminders.",
       on: "Email me reminders",
       when: "When",
+      doses: {
+        note: "Dose reminders come only to devices with notifications on. With no signal they can come late or not at all, so don't rely on them as an alarm.",
+        due: "When doses are due",
+        unmarked: "When doses aren't marked an hour later",
+      },
       push: {
         on: "Also notify me on this device",
-        note: "Events only, at the same times, for every group whose reminders are on. It says when, not what.",
+        note: "For every care group you have reminders on in. It says when, not what.",
         blocked: "Notifications are off for Caretook in this device's settings.",
         dismissed: "Notifications weren't allowed. Turn this on again and choose Allow.",
         failed: "This device couldn't turn notifications on. Try again later.",

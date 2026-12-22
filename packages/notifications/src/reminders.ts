@@ -46,8 +46,7 @@ import { emails, ENGLISH } from "@caretook/data/i18n";
 // again without details and queued under its old key, while its
 // item is still ahead, unmoved, and theirs to be reminded of.
 // Delivery starts after the commit. Each is in the member's saved language.
-// An appointment's reminder is also pushed to the member's devices with
-// reminders on (a todo's isn't yet): its own row, keyed `<email's key>:push`
+// Each is also pushed to the member's devices with reminders on: its own row, keyed `<email's key>:push`
 // so whatever stops the email's reminders stops it too, and its words only
 // the day and time.
 // Members have no zone of their own yet, so the recipient's zone is theirs.
@@ -226,7 +225,7 @@ export const sweepReminders = async (
           lastRun,
         });
         summary.planned += sends.length;
-        const pushers = sends.some((send) => send.item.kind !== "todo")
+        const pushers = sends.length
           ? await pushSubscriptionService.withReminderDevices([...members.keys()], tx)
           : new Set<string>();
         if (isError(pushers)) return pushers;
@@ -260,11 +259,11 @@ export const sweepReminders = async (
             summary.ids.push(queued.id);
           }
 
-          if (send.item.kind === "todo" || !pushers.has(send.userId)) continue;
+          if (!pushers.has(send.userId)) continue;
           const words = reminderPushText(send.item, send.timeZone, now, emailWords(member.language));
           const pushed = await notifyPush({
             userId: send.userId,
-            name: "appointmentReminder",
+            name: send.item.kind === "todo" ? "todoDue" : "appointmentReminder",
             ...words,
             path: send.item.appUrl,
             tag: pushTag(send.item.uid),

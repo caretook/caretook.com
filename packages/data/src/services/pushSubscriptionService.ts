@@ -136,7 +136,7 @@ export const turnOff = async (ctx: ServiceContext, endpoint: string): Promise<nu
 
 /**
  * Staff: whether the caller's own browser at `endpoint` is also told of their
- * event reminders, so its subscription must stay when staff notifications end.
+ * reminders, so its subscription must stay when staff notifications end.
  */
 export const alsoReminds = async (ctx: ServiceContext, endpoint: string): Promise<boolean | AppError> => {
   const userId = callerId(ctx);
@@ -257,7 +257,7 @@ export const drop = async (id: string): Promise<null | AppError> => {
 };
 
 // ---------------------------------------------------------------------------
-// A member's devices, for event reminders
+// A member's devices, for reminders
 // ---------------------------------------------------------------------------
 
 /** The member calling, and the sign-in the device will last as long as. */
@@ -309,7 +309,7 @@ const saveReminderDevice = async (
 };
 
 /**
- * Member: turn event reminders on for the device the caller holds (a browser,
+ * Member: turn reminders on for the device the caller holds (a browser,
  * an Android phone, an iPhone), tied to this sign-in: signing out on it, or
  * the session ending any way, removes it. A browser that is their staff device
  * too isn't tied: it stays the account's, as staff devices are. One row per
@@ -365,7 +365,7 @@ export const keep = async (ctx: ServiceContext, input: PushDeviceInput): Promise
   );
 };
 
-/** Member: whether event reminders are on for the caller's device at `key`. */
+/** Member: whether reminders are on for the caller's device at `key`. */
 export const reminderStatus = async (
   ctx: ServiceContext,
   key: PushDeviceKey,
@@ -385,7 +385,7 @@ export const reminderStatus = async (
   return isError(rows) ? rows : rows.length > 0;
 };
 
-/** Member: turn event reminders off for the caller's device at `key`. Null when done, or when they have none there. */
+/** Member: turn reminders off for the caller's device at `key`. Null when done, or when they have none there. */
 export const turnOffReminders = async (ctx: ServiceContext, key: PushDeviceKey): Promise<null | AppError> => {
   const member = memberOf(ctx);
   if (isError(member)) return member;
@@ -406,7 +406,7 @@ export type ReminderDevice = Pick<
   "id" | "kind" | "endpoint" | "p256dh" | "auth" | "token" | "apnsEnvironment"
 >;
 
-/** The system: `userId`'s devices with event reminders on. For the server only: they hold addresses and tokens. */
+/** The system: `userId`'s devices with reminders on. For the server only: they hold addresses and tokens. */
 export const reminderDevicesOf = (userId: string) =>
   dbMayFail(
     (): Promise<ReminderDevice[]> =>
@@ -426,7 +426,7 @@ export const reminderDevicesOf = (userId: string) =>
     "pushSubscriptionService:query",
   );
 
-/** The system: which of `userIds` have a device with event reminders on (in `tx`, for the sweep). */
+/** The system: which of `userIds` have a device with reminders on (in `tx`, for the sweep). */
 export const withReminderDevices = async (
   userIds: readonly string[],
   tx?: ServiceContext["tx"],

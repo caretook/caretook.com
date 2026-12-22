@@ -5,6 +5,7 @@ import type { IntervalRule } from "./intervalRule";
 
 import { addDays } from "../../../domain/core/entryTiming";
 import { dayInZone, startOfDay, timeInZone, zonedInstant } from "../../../domain/core/zonedDay";
+import { DOSE_OVERDUE_AFTER_MINUTES } from "../../../domain/medications/dosePush";
 import { intervalWindowMinutes } from "./intervalRule";
 import { intervalRounds, intervalSlots } from "./intervalSlots";
 import { hasNoSlot, slotAmount } from "./medication";
@@ -48,7 +49,7 @@ export type DueDose = {
 };
 
 /** How long after its time an unanswered slot turns overdue, in minutes (it is due from its time). */
-export const OVERDUE_AFTER_MINUTES = 60;
+export const OVERDUE_AFTER_MINUTES = DOSE_OVERDUE_AFTER_MINUTES;
 
 export type SlotState = "upcoming" | "due" | "overdue" | "given" | "skipped" | "refused" | "missed";
 
@@ -78,6 +79,11 @@ export type DoseSlot = {
    * order. Empty unless `dose` was given too.
    */
   extra: DueDose[];
+  /**
+   * True on an unanswered interval slot whose rule a schedule change has
+   * ended: `missed`, but nobody is waiting for it. Left out otherwise.
+   */
+  ended?: boolean;
 };
 
 export type AsNeededToday = {
@@ -602,6 +608,7 @@ const ownIntervalSlots = (medication: DueMedication, input: IntervalInput): Dose
         state: ended && isOpenState(instance.state) ? "missed" : instance.state,
         dose: instance.dose,
         extra: [],
+        ...(ended && !instance.dose && { ended: true }),
       }));
     addExtras(slots, rule, recent.filter(inSpan(span)));
     return slots;
@@ -700,6 +707,7 @@ const sharedRoundSlots = (medications: readonly DueMedication[], input: Interval
           state,
           dose,
           extra: [],
+          ...(ended && !dose && { ended: true }),
         });
       }
       addExtras(

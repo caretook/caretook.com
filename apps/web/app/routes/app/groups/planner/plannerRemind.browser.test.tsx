@@ -38,6 +38,8 @@ const settings = (v: Partial<CalendarSettings> = {}): CalendarSettings => ({
   role: "caretaker",
   remindersOn: true,
   reminderLeads: ["eveningBefore", 60],
+  doseDueOn: false,
+  doseUnmarkedOn: false,
   detailsConsent: false,
   detailsConsentAt: null,
   detailsConsentVersion: null,

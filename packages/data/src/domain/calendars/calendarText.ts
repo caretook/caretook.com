@@ -93,6 +93,10 @@ const moment = (instant: string, timeZone: string, words: Words) => ({
 const withPeriod = ({ time, period }: { time: string; period: string }) =>
   period ? `${time} ${period}` : time;
 
+/** A time of day alone, as every push writes it: "9:00 AM" ("9:00 a.m." in Spanish). */
+export const pushClock = (instant: string, timeZone: string, words: Words) =>
+  withPeriod(clock(instant, timeZone, words));
+
 /**
  * When it is, in `timeZone`: "Thu, Nov 19 · 9:00–10:00 AM PST", "Thu, Nov 19
  * · 11:30 AM–1:00 PM PST", "Thu, Nov 19 · All day" (no zone), "Thu, Nov 19 ·
@@ -218,22 +222,24 @@ export const reminderPushUntil = (
 
 /**
  * What a reminder says on a lock screen, in `timeZone` at `now`: "Event today
- * at 3:00 PM", "Event tomorrow at 9:00 AM", "Event today" (all day). Never a
+ * at 3:00 PM", "Event tomorrow at 9:00 AM", "Event today" (all day), and a
+ * todo's "Todo due today at 3:00 PM", "Todo due today". Never a
  * title, place, name or provider, whatever the member shares: anyone near the
  * phone can read it, and Apple's and Google's push services carry it. The
  * details are a tap away.
  */
 export const reminderPushText = (
-  item: Pick<CalendarItem, "start" | "allDay">,
+  item: Pick<CalendarItem, "kind" | "start" | "allDay">,
   timeZone: string,
   now: Date,
   words: Words = ENGLISH,
 ): ReminderPushText => {
   const t = words.of(calendar);
   const { day, which } = pushDay(item, timeZone, now);
-  const time = item.allDay ? "" : withPeriod(clock(item.start, timeZone, words));
+  const time = item.allDay ? "" : pushClock(item.start, timeZone, words);
+  const kind = item.kind === "todo" ? "todo" : "event";
   const body = item.allDay
-    ? t(`push.${which}AllDay`, { day: dayText(day, words) })
-    : t(`push.${which}`, { day: dayText(day, words), time });
+    ? t(`push.${kind}.${which}AllDay`, { day: dayText(day, words) })
+    : t(`push.${kind}.${which}`, { day: dayText(day, words), time });
   return { title: t("push.title"), body };
 };

@@ -1,34 +1,23 @@
-import type { DueDose, DueMedication } from "@caretook/data";
+import type { DoseSlot } from "@caretook/data/schema";
 
 import {
   doseText,
   intervalText,
-  dueDoses,
+  dueDosesService,
   duePasses,
   isError,
-  medicationPassService,
-  medicationService,
   medicationTitle,
-  normalizeSchedule,
   passTitle,
-  scheduleWithPasses,
   slotStateText,
-  timelineEntryService,
 } from "@caretook/data";
 import { z } from "zod";
 import { defineTool, READ_ANNOTATIONS } from "../registry";
 import { zonedIso } from "../time";
-import { entriesBetween } from "./readSupport";
 import { asMember, loadGroup, loadMembers } from "./shared";
 import { doseIds } from "./textIds";
-import { dayInZone, dueFeedWindow, isDueFeedMedication } from "@caretook/data/domain";
 
 /** One slot as the assistant sees it, in the recipient's zone. */
-const toSlot = (
-  slot: ReturnType<typeof dueDoses>["slots"][number],
-  timeZone: string,
-  who: Map<string, string | null>,
-) => ({
+const toSlot = (slot: DoseSlot, timeZone: string, who: Map<string, string | null>) => ({
   medicationId: slot.medication.id,
   medication: medicationTitle(slot.medication),
   // "every 4 hours, from when given" for a medication every few hours, else null.
@@ -70,73 +59,14 @@ export const todaysDoses = defineTool({
     if (isError(members)) return members;
     const who = new Map(members.map((m) => [m.id, m.name]));
 
-    const meds = await medicationService.list(asMember(ctx), { groupId: ctx.groupId });
-    if (isError(meds)) return meds;
-    const passes = await medicationPassService.list(asMember(ctx), {
+    const read = await dueDosesService.loadDueDoses(asMember(ctx), {
       groupId: ctx.groupId,
-      includeDeleted: true,
-    });
-    if (isError(passes)) return passes;
-
-    // The due feed in the recipient's zone (`dueFeedWindow`), as the device reads it:
-    // doses since yesterday began, the answers before then and the schedule changes.
-    const feed = dueFeedWindow(dayInZone(ctx.now, timeZone), timeZone);
-    const from = feed.answersBefore.toISOString();
-    const entries = await entriesBetween(ctx, { kinds: ["dose"], from });
-    if (isError(entries)) return entries;
-    const changes = await timelineEntryService.scheduleChanges(asMember(ctx), {
-      groupId: ctx.groupId,
-      from: feed.changesFrom.toISOString(),
-    });
-    if (isError(changes)) return changes;
-
-    // Read through their med times. Stopped ones too, as the device takes them
-    // (`isDueFeedMedication`): their doses answered an interval med time's rounds.
-    const medications = meds.data.filter(isDueFeedMedication).flatMap((m): DueMedication[] => {
-      const schedule = normalizeSchedule(m.schedule);
-      if (!schedule) return [];
-      return [
-        {
-          id: m.id,
-          name: m.name,
-          strength: m.strength,
-          dose: m.dose,
-          schedule: scheduleWithPasses(schedule, passes.data),
-          status: m.status,
-          deletedAt: m.deletedAt,
-          createdAt: m.createdAt,
-          startedOn: m.startedOn,
-          stoppedOn: m.stoppedOn,
-        },
-      ];
-    });
-    const doses = entries.flatMap((e): DueDose[] => {
-      const details = e.details as DueDose["details"] | null;
-      if (!details?.medicationId) return [];
-      // ISO, as the last answers are: the core orders doses by the text.
-      const occurredAt = new Date(e.occurredAt).toISOString();
-      return [{ id: e.id, occurredAt, details, createdBy: e.createdBy }];
-    });
-
-    // Each interval medication's answers before then, with the feed's days of doses: a from-given one goes on from them.
-    const lastAnswers = await timelineEntryService.lastAnswers(asMember(ctx), {
-      groupId: ctx.groupId,
-      medications,
-      before: from,
-      dosesFrom: feed.dosesFrom.toISOString(),
-    });
-    if (isError(lastAnswers)) return lastAnswers;
-
-    const due = dueDoses({
-      medications,
-      passes: passes.data,
-      doses,
-      lastAnswers,
-      changes,
-      now: ctx.now,
       timeZone,
+      now: ctx.now,
     });
-    const rounds = duePasses(due, passes.data).map((pass) => ({
+    if (isError(read)) return read;
+    const { due, input } = read;
+    const rounds = duePasses(due, input.passes).map((pass) => ({
       // The med time's id, what give_pass takes; null for a medication's own time.
       passId: pass.passId,
       name: passTitle(pass),

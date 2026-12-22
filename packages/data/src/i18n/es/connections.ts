@@ -21,16 +21,21 @@ export default {
       },
       reminders: {
         title: "Recordatorios",
-        explained: "Correos antes de los eventos y las tareas de este grupo, a las horas que elijas.",
+        explained: "Recordatorios de este grupo, por correo o como notificaciones en tus dispositivos.",
         todosNote:
           "Las tareas que te asignan te lo recuerdan la mañana en que vencen, o 1 h antes de la hora de vencimiento.",
         cap: "Elige hasta {{max}}.",
         unknown: "Se necesita conexión para mostrar tus recordatorios.",
         on: "Enviarme recordatorios por correo",
         when: "Cuándo",
+        doses: {
+          note: "Los recordatorios de dosis solo llegan a dispositivos con las notificaciones activadas. Sin señal pueden llegar tarde o no llegar, así que no cuentes con ellos como alarma.",
+          due: "Cuando toquen dosis",
+          unmarked: "Cuando una hora después no estén marcadas",
+        },
         push: {
           on: "Avisarme también en este dispositivo",
-          note: "Solo eventos, a las mismas horas, en cada grupo con recordatorios activados. Dice cuándo, no qué.",
+          note: "Para cada grupo de cuidado en el que tengas recordatorios activados. Dice cuándo, no qué.",
           blocked: "Las notificaciones de Caretook están desactivadas en los ajustes de este dispositivo.",
           dismissed: "No se permitieron las notificaciones. Vuelve a activarlo y elige Permitir.",
           failed: "Este dispositivo no pudo activar las notificaciones. Inténtalo más tarde.",

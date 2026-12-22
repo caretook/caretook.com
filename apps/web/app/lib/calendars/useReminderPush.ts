@@ -10,7 +10,7 @@ import { isNativeApp, nativePlatform } from "~/lib/native/platform";
 import { markPush, pushMarkDue, pushMarked } from "~/lib/native/pushMark";
 import { nativePushDevice, nativePushPermission, pushTokenSettled, startNativePush } from "~/lib/native/push";
 
-// Event reminders pushed to the device in hand: the phone (Apple's or
+// Reminders pushed to the device in hand: the phone (Apple's or
 // Google's token) in the app, the browser (a web push subscription) on the
 // web. Whether it is on is the server's to say; the device only says whether
 // it can. Permission is asked only on the press that turns it on. Turning it

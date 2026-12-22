@@ -210,9 +210,12 @@ export type { CalendarFeed } from "./calendarFeedService";
 import * as reminderOverrideService from "./reminderOverrideService";
 export { reminderOverrideService };
 export type { ReminderChoice } from "./reminderOverrideService";
+// Not in `services`: no model behind it (a group's due doses, read from several).
+import * as dueDosesService from "./dueDosesService";
+export { dueDosesService };
 import * as calendarReminderService from "./calendarReminderService";
 export { calendarReminderService };
-export type { ReminderGroupInputs } from "./calendarReminderService";
+export type { DosePushGroup, ReminderGroupInputs } from "./calendarReminderService";
 // Google Calendar: no model (system-only tables).
 import * as googleConnectionService from "./googleConnectionService";
 export { googleConnectionService };

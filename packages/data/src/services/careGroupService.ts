@@ -127,7 +127,8 @@ const dbFails = <T>(run: () => PromiseLike<T>) => dbMayFail(run, "careGroupServi
  * The group's mail still waiting to go: skipped (`groupDeleted`) with its
  * body emptied, never sent. Mail being sent expires now and stays `sending`,
  * so a send that succeeds is recorded and no other try is made. The outbox keeps no group id, so a row is the group's by what it
- * carries: a reminder's key (`reminder:<user>:<group>:…`), a link into the
+ * carries: a reminder's or a dose ping's key (`reminder:<user>:<group>:…`,
+ * `dose:<user>:<group>:…`), a link into the
  * group (`/app/groups/<id>`: join requests, assistants, staff changes,
  * reminders), or an invite of the group's (`groupInvite:<id>:…`,
  * `ownerInvite:<id>:…`). Inside `tx`, before the invites cascade away.
@@ -181,6 +182,7 @@ const skipGroupMail = (tx: Tx, groupId: string) =>
           inArray(outbox.status, ["pending", "sending"]),
           or(
             like(outbox.idempotencyKey, `reminder:%:${groupId}:%`),
+            like(outbox.idempotencyKey, `dose:%:${groupId}:%`),
             sql`position(${`/app/groups/${groupId}`} in ${outbox.text}) > 0`,
             ...inviteKeys,
             ...appInviteKeys,
