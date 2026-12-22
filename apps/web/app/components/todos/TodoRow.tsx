@@ -18,7 +18,7 @@ import { TodoTick } from "./TodoTick";
 import { TodoPartOf, TodoProgressMark } from "./TodoTreeMarks";
 import { TickBox } from "./TickBox";
 import { GUIDE_INDENT, guideIndent, STEP_LINE, stepElbow, stepsBelow } from "./todoGuides";
-import { Highlight, ViaTag } from "~/components/ui";
+import { Highlight, PRESS_OVER, ViaTag } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useGroup } from "~/lib/app-shell/group";
 import { useWords } from "~/lib/i18n/useWords";
@@ -288,7 +288,7 @@ export function TodoRow({
             <Link
               to={appUrls.todo(group.id, todo.id)}
               state={linkState}
-              className={`link link-hover block text-xl font-medium break-words ${todo.doneAt ? "text-faint line-through" : ""}`}
+              className={`link link-hover ${PRESS_OVER} block rounded-sm text-xl font-medium break-words ${todo.doneAt ? "text-faint line-through" : ""}`}
               data-todo-title
             >
               {titleText}
@@ -370,7 +370,7 @@ export function TodoRow({
               to={appUrls.todo(group.id, todo.id)}
               // The page's way back keeps the list's chip.
               state={linkState}
-              className={`link-hover block font-medium break-words ${todo.doneAt ? "text-faint line-through" : ""}`}
+              className={`link-hover ${PRESS_OVER} block rounded-sm font-medium break-words ${todo.doneAt ? "text-faint line-through" : ""}`}
               data-todo-title
             >
               {titleText}

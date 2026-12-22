@@ -3,7 +3,7 @@ import type { PeriodMarker } from "~/lib/care-periods/periodMarkers";
 import type { LocalCarePeriod } from "~/lib/care-periods/carePeriods.sync";
 
 import { Link } from "react-router";
-import { ICON_SM } from "~/components/ui";
+import { ICON_SM, PRESS_BG } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { markerSentence, markerText, periodTypeMeta } from "~/lib/care-periods/periodDisplay";
 import { useLanguage } from "~/lib/i18n/useText";
@@ -40,7 +40,7 @@ export function PeriodMarkerItem({
       <Link
         to={appUrls.period(groupId, marker.id)}
         aria-label={markerSentence(words, timeZone, language)}
-        className="hover:bg-base-200 focus-visible:outline-primary flex items-center gap-2.5 px-3 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:-outline-offset-2"
+        className={`hover:bg-base-200 ${PRESS_BG} focus-visible:outline-primary flex items-center gap-2.5 px-3 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:-outline-offset-2`}
       >
         <span className="bg-base-300/70 text-muted inline-flex size-6 shrink-0 items-center justify-center rounded-full">
           <Icon className={ICON_SM} strokeWidth={2.25} aria-hidden="true" />

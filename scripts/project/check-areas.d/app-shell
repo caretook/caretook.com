@@ -93,3 +93,6 @@ apps/web/ios/                            -
 apps/web/android/                        -
 apps/web/capacitor.config.ts             -
 apps/web/app/lib/native/                 -
+apps/web/app/routes/app/layout/SectionNav.tsx tap-speed
+apps/web/app/routes/app/layout/JotButton.tsx tap-speed
+apps/web/app/lib/app-shell/preloadRoutes.ts tap-speed

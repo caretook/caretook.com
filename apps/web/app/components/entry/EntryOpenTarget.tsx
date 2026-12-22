@@ -2,6 +2,7 @@ import type { EntryOpen } from "~/lib/timeline/entryOpen";
 import type { TimelineEntry } from "~/lib/core/rpc";
 
 import { Link } from "react-router";
+import { PRESS_OVER } from "~/components/ui";
 import { useLanguage } from "~/lib/i18n/useText";
 import { openLabel } from "~/lib/timeline/entryLabels";
 import { SHEET_LINK_STATE } from "~/lib/timeline/timelineSheet";
@@ -22,7 +23,7 @@ export function EntryOpenTarget({ open, entry }: { open: EntryOpen; entry: Timel
       to={open.to}
       state={open.state ?? (open.sheet ? SHEET_LINK_STATE : undefined)}
       preventScrollReset={open.sheet}
-      className="hover:bg-base-content/5 focus-visible:outline-primary absolute inset-0 cursor-pointer rounded-[inherit] focus-visible:-outline-offset-2 focus-visible:outline-2"
+      className={`${PRESS_OVER} hover:bg-base-content/5 focus-visible:outline-primary absolute inset-0 cursor-pointer rounded-[inherit] focus-visible:-outline-offset-2 focus-visible:outline-2`}
       aria-label={openLabel(entry, open.sheet, language)}
       data-entry-open=""
     />

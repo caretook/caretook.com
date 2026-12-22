@@ -14,6 +14,7 @@
   "together": { "lucide-react": ["icons", "icons-pages", "icons-marketing", "icons-public"] },
   "keepOut": { "public": ["icons", "icons-pages"], "sign-in": ["icons-marketing"], "app": ["icons-pages"] },
   "lazyOnly": ["@tiptap/", "prosemirror-"],
+  "forbiddenCss": [":has(>:nth-child("],
   "noRoutesIn": ["entry", "root"],
   "textIn": {
     "entry": ["common"],

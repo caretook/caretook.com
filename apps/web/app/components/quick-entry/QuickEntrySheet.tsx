@@ -10,6 +10,7 @@ import { useLanguage } from "~/lib/i18n/useText";
 import {
   closeQuickEntry,
   holdQuickEntryField,
+  afterSheetPaints,
   openQuickEntry,
   useQuickEntryOffered,
   useQuickEntryOpen,
@@ -40,7 +41,7 @@ import { useOpeningTapGuard } from "./useOpeningTapGuard";
  * Readers get it too: their lines show no Save (the box's role rule).
  * `/` and Cmd/Ctrl+K open it (`useQuickEntryShortcut`); from any opener it
  * opens with the box focused, in the opener's own handler (`openQuickEntry`),
- * so a phone's keyboard comes up with it. A centred card sized to the box
+ * so a phone's keyboard comes up with it (in the iPhone app, once the sheet shows). A centred card sized to the box
  * (`placement="center"`), above the on-screen keyboard. The title and
  * the ? beside it are one button, for the tips. For a moment after it opens,
  * a tap outside it is ignored (`useOpeningTapGuard`), so a double tap on Jot
@@ -72,7 +73,7 @@ export function QuickEntrySheet() {
   // screen reader's press).
   useEffect(() => holdQuickEntryField(() => field.current), []);
   useEffect(() => {
-    if (shown) focusWhenThere(field);
+    if (shown) afterSheetPaints(() => focusWhenThere(field));
   }, [shown]);
   useQuickEntryShortcut({ on: keys, open: openQuickEntry, field });
   // A quick double tap on Jot leaves it open: its second tap lands on the backdrop (B-1506).

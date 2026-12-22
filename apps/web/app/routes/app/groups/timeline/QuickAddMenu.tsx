@@ -7,8 +7,8 @@ import { entryKind } from "@caretook/data/labels/timeline";
 import { vital } from "@caretook/data/labels/vitals";
 import { VITAL_TYPES } from "@caretook/data/schema";
 import { Plus } from "lucide-react";
-import { PrefetchPageLinks, useLocation, useNavigate } from "react-router";
-import { ICON, Menu } from "~/components/ui";
+import { useLocation, useNavigate } from "react-router";
+import { ICON, Menu, PrefetchPage } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
@@ -88,8 +88,8 @@ export function QuickAddMenu({ groupId, dayKey, label }: { groupId: string; dayK
 export function QuickAddPrefetch({ groupId }: { groupId: string }) {
   return (
     <>
-      <PrefetchPageLinks page={appUrls.newSheet(groupId, "symptom")} />
-      <PrefetchPageLinks page={appUrls.newDose(groupId)} />
+      <PrefetchPage page={appUrls.newSheet(groupId, "symptom")} />
+      <PrefetchPage page={appUrls.newDose(groupId)} />
     </>
   );
 }
