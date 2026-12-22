@@ -95,7 +95,12 @@ const PLACES: [place: string, role: GroupRole, path: string][] = [
 /** Takes the row's todo: it's theirs, with the × focused, tickable, and the row didn't open. */
 const take = async (path: string, role: GroupRole) => {
   const device = await open(path, role);
-  await userEvent.click(await found(CLAIM));
+  const button = await found(CLAIM);
+  // The easy roles' is big enough to tap; a list row's stays small for anyone else.
+  const { height } = button.getBoundingClientRect();
+  if (role.startsWith("easy_")) expect(height).toBeGreaterThanOrEqual(44);
+  else expect(height).toBeLessThan(32);
+  await userEvent.click(button);
   const x = await found(X);
   expect(await holder(device)).toEqual(MINE);
   await focused(X);

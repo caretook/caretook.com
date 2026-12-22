@@ -40,3 +40,4 @@ apps/web/app/routes/app/groups/profile/sheetUndo.browser.test.tsx	Undo after a p
 apps/web/app/components/quick-entry/quickEntryHelpLink.browser.test.tsx	the link to the cheat sheet in the sheet opened on the cheat sheet itself, it opens a new tab, and the sheet stays with what was typed (B-3033)	B-3080
 apps/web/test/device.browser.test.tsx	a closed device is let go, so a file can open any number of them a screen in the frame, searchable: its database and Wasm memory are freed	B-3274
 packages/ui/src/TabNav.browser.test.tsx	TabNav FormTabs's underline runs along the current tab's foot, and slides to the next	B-3313
+apps/web/app/components/quick-entry/quickEntryUsage.browser.test.tsx	Jot's usage events opening a card's editor tracks jot.editOpened with its kind, and the close it brings is no abandon	B-3323

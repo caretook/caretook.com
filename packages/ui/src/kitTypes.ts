@@ -1,8 +1,9 @@
-// The few data types the kit's looks draw on, for an app with no domain
-// package of its own: the avatar and tag palette ids (the hue tokens'
-// names in theme.css) and how a matched stretch of text splits into parts.
-// Pure and client-safe. An app that keeps its own copies checks they match
-// (this repo's: `apps/web/app/components/ui/kitTypes.test.ts`).
+// The few data types the kit's looks draw on: the avatar and tag palette ids
+// (the hue tokens' names) and how a matched stretch of text splits into parts.
+// Written once, here. Pure and client-safe, with an entry of its own
+// (`@caretook/ui/types`: no React, no styles), which the data package reads
+// too: a new id needs an additive migration there (the `user` and `tag`
+// checks list the ids), and an id must stay valid once stored.
 
 /** The fixed avatar colors a person can pick from. */
 export const AVATAR_COLORS = [

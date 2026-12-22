@@ -117,6 +117,14 @@ describe("taking it and giving it back", () => {
   });
 });
 
+test.each<[GroupRole, boolean]>([
+  ["easy_helper", true],
+  ["viewer", false],
+])("%s: the page's claim button is 44px tall: %s", async (role, tall) => {
+  await open({ role, fixtures: [NEEDS_DRIVER] });
+  expect((await found(CLAIM)).getBoundingClientRect().height >= 44).toBe(tall);
+});
+
 describe("a group's own role", () => {
   const INTERPRETER = groupRole("Interpreter");
   const ROLE = customRole(INTERPRETER.row.id);

@@ -5,7 +5,8 @@
 // SCREENSHOT_ORIGIN, nothing else) and no /app or sync chunk, the header's
 // call to action opening the waitlist dialog, a waitlist address opened and
 // closed for real, every page in each of its languages loading with one
-// h1 and its pictures served as WebP from that host, sitemap.xml and robots.txt as files, and a
+// h1, its app pictures served as WebP from that host and its horizon scene as SVG
+// from the site itself, sitemap.xml and robots.txt as files, and a
 // legal page's in-page links landing below the sticky header. No sign-in. The
 // forms through the server: joining stores the entry with its page and UTM
 // source (checked with psql), the 11th call a minute from one address is
@@ -199,31 +200,42 @@ test("a waitlist address opens the dialog; closed, it is gone, the page scrolls,
   ).toEqual([]);
 });
 
-test("every marketing page loads with one h1 and no /app or sync chunk; its pictures serve as WebP", async ({
+test("every marketing page loads with one h1 and no /app or sync chunk; its app pictures serve as WebP, its scenes as SVG", async ({
   site,
 }) => {
-  const imageUrls = new Set();
+  // By where an image sits, never by its address: an app picture (sections/PageSections.tsx's
+  // `data-shot`) that falls back to a file of ours still fails. Any image but a scene is held to its rule.
+  const pictures = new Set();
+  const scenes = new Set();
   for (const path of PAGES) {
     await test.step(`${path}: one h1`, async () => {
       await site.page.goto(path);
       await expect(site.page.locator("h1")).toHaveCount(1, { timeout: 15_000 });
-      for (const src of await site.page.locator("main img").evaluateAll((imgs) => imgs.map((i) => i.src)))
-        imageUrls.add(src);
+      const images = await site.page
+        .locator("main img")
+        .evaluateAll((imgs) => imgs.map((i) => ({ src: i.src, scene: i.closest(".horizon") !== null })));
+      for (const { src, scene } of images) (scene ? scenes : pictures).add(src);
     });
   }
   expect(site.requested.filter((u) => APP_CHUNK.test(u))).toEqual([]);
-  const missing = [];
-  for (const u of [...imageUrls].filter(Boolean)) {
-    const res = await fetch(u);
-    if (
-      new URL(u).origin !== SCREENSHOT_ORIGIN ||
-      !res.ok ||
-      !res.headers.get("content-type")?.startsWith("image/webp")
-    )
-      missing.push(`${u} ${res.status} ${res.headers.get("content-type")}`);
-  }
-  expect(imageUrls.size).toBeGreaterThan(0);
-  expect(missing, "every picture serves as WebP from the pictures' host").toEqual([]);
+  const misserved = async (urls, from, type) => {
+    const wrong = [];
+    for (const u of urls) {
+      const res = await fetch(u);
+      if (new URL(u).origin !== from || !res.ok || !res.headers.get("content-type")?.startsWith(type))
+        wrong.push(`${u} ${res.status} ${res.headers.get("content-type")}`);
+    }
+    return wrong;
+  };
+  expect(pictures.size).toBeGreaterThan(0);
+  expect(
+    await misserved(pictures, SCREENSHOT_ORIGIN, "image/webp"),
+    "every app picture serves as WebP from the pictures' host",
+  ).toEqual([]);
+  expect(
+    await misserved(scenes, origin, "image/svg+xml"),
+    "every horizon scene serves as SVG from the site itself",
+  ).toEqual([]);
 });
 
 // What each lists is site/seo.test.ts's: here, that the build serves them, with

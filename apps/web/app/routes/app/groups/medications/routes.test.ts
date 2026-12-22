@@ -19,6 +19,8 @@ describe("the medications routes", () => {
     expect(frame?.file).toBe("routes/app/groups/medications/route.tsx");
     const tabs = (frame?.children ?? []).map((r) => [r.path, r.file]);
     expect(tabs).toEqual([
+      // The bare address, which opens Schedule.
+      [undefined, "routes/app/groups/medications/index/route.tsx"],
       ["schedule", "routes/app/groups/medications/schedule/route.tsx"],
       ["list", "routes/app/groups/medications/list/route.tsx"],
       ["passes", "routes/app/groups/medications/passes/route.tsx"],

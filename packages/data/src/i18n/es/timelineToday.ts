@@ -6,14 +6,13 @@ export default {
   reviewed: false,
   text: {
     toggle: { full: "Aplicación completa", easy: "Modo fácil" },
-    header: { today: "Hoy" },
     now: {
       heading: "Próximamente",
       dueList: "Para ahora",
       overdueLine: "Con retraso: {{pass}} · {{medications}}",
       dueLine: "Toca ahora: {{pass}} · {{medications}}",
     },
-    next: { list: "Lo próximo", seeAll: "Ver todo" },
+    next: { list: "Lo próximo", seeAll: "Ver todo", seeAllCount: "Ver los {{count}} próximos" },
     tiles: { label: "Registrar algo", choose: "Elegir los botones" },
     todos: { heading: "Mis tareas", seeAll: "Ver todo", seeAllCount: "Ver las {{count}} tareas" },
     removeLast: "Quitar mi último registro",
