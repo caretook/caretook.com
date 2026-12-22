@@ -228,7 +228,7 @@ export const TimelineEntryRow = memo(function TimelineEntryRow({
           <>
             {cancelled && <CancelledBadge label={cancelled} />}
             {entry.via && (
-              <p className="inline-block">
+              <p className="me-2 inline-block">
                 <ViaTag via={entry.via} />
               </p>
             )}
@@ -308,7 +308,7 @@ export const CANCELLED_TEXT = "text-faint line-through";
 /** "Cancelled", below a cancelled event's text. An inline block, so the line through its text skips it. */
 export function CancelledBadge({ label }: { label: string }) {
   return (
-    <p className="inline-block" data-cancelled-label>
+    <p className="me-2 inline-block" data-cancelled-label>
       <Badge>{label}</Badge>
     </p>
   );
