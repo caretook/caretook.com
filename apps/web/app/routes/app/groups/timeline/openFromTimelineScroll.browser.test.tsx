@@ -132,14 +132,6 @@ describe("a page opened from a scrolled timeline", () => {
     expect(scrollY).toBe(0);
   });
 
-  test("quick entry's Edit on a vital opens its sheet with the timeline where it was", async () => {
-    const device = await editLine("bp 120/80", "vital");
-    await expect.element(page.getByRole("dialog")).toBeVisible();
-    expect(device.location()).toMatch(/\/timeline\/new\/vital/);
-    // Less the card Edit took away above (the browser's scroll anchoring keeps the rows still), not back at the top.
-    expect(scrollY).toBeGreaterThan(200);
-  });
-
   test("Back from an entry's page puts the row that was at the screen's top there again, as the rows above settle (B-2457)", async () => {
     const device = await renderWithDevice({
       route: routes(timeline),

@@ -3,7 +3,7 @@ import type { Fixtures } from "../../../../../test/fixtures";
 
 import { customRole } from "@caretook/data/domain";
 import { entryMembers as words } from "@caretook/data/i18n";
-import { entryNeedId, seriesRoleId } from "@caretook/data/schema";
+import { seriesRoleId } from "@caretook/data/schema";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { clearToasts } from "~/components/ui";
@@ -17,7 +17,7 @@ import { openPeople } from "./entrySectionsWorld";
 // A role needed on every visit of a repeating event, from the entry page's
 // Roles needed: the question which visits, what the device writes for every
 // visit (the series' row and each upcoming visit's need), unmarking with Undo,
-// where nothing is asked, and a split keeping the roles on the new series
+// and a split keeping the roles on the new series
 // ahead of its visits in the upload queue. The device is offline throughout.
 // Every name is made up.
 
@@ -153,18 +153,6 @@ describe("every visit", () => {
     await waitUntil(() => !!BOX(role)()?.checked, "the group's role, ticked");
     expect(SCOPE()).toBeNull();
     expect(await seriesRoles(device)).toEqual([]);
-  });
-});
-
-describe("nothing asked", () => {
-  test("on a single event: Driver is marked at once", async () => {
-    const device = await open(SINGLE.id);
-    await toggle("driver");
-    await waitUntil(() => !!BOX("driver")()?.checked, "Driver, ticked");
-    expect(SCOPE()).toBeNull();
-    expect(await device.query("SELECT id FROM timeline_entry_need WHERE entry_id = ?", [SINGLE.id])).toEqual([
-      { id: entryNeedId(SINGLE.id, "driver") },
-    ]);
   });
 });
 

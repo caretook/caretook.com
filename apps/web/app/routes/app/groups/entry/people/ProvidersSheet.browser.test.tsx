@@ -4,7 +4,7 @@ import type { EntryPageData } from "../loadEntry";
 import type { LiveEntry } from "../useLiveEntry";
 
 import { entryMembers as words, shellText } from "@caretook/data/i18n";
-import { PROVIDER_LIMITS } from "@caretook/data/schema";
+import { entryProviderId, PROVIDER_LIMITS } from "@caretook/data/schema";
 import { useEffect, useState } from "react";
 import { beforeEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
@@ -12,7 +12,7 @@ import { clearToasts } from "~/components/ui";
 import { renderWithDevice } from "../../../../../../test/device";
 import { at, fx, TEST_GROUP } from "../../../../../../test/fixtures";
 import { found } from "../../../../../../test/found";
-import { LINDQVIST, secondGroup } from "../../providers/providerWorld";
+import { SECOND_GROUP, secondGroup } from "../../providers/providerWorld";
 import * as entryRoute from "../route";
 import { useLiveEntry } from "../useLiveEntry";
 import { ProvidersSheet } from "./ProvidersSheet";
@@ -26,6 +26,10 @@ const VISIT = fx.event({ title: "Knee check" });
 const LEE = fx.provider({ name: "Dr. Sandra Lee" });
 const PRACTICE = fx.provider({ type: "practice", name: "Maplewood Family Clinic" });
 const PHARMACY = fx.provider({ type: "pharmacy", name: "Birchline Pharmacy" });
+
+/** The second group's practice and its clinician. */
+const HARBOR = fx.provider({ groupId: SECOND_GROUP.id, type: "practice", name: "Harbor Clinic" });
+const OKAFOR = fx.provider({ groupId: SECOND_GROUP.id, name: "Dr. Nia Okafor", practiceId: HARBOR.id });
 
 const GONE = fx.provider({ name: "Dr. Omar Finch", deletedAt: at() });
 
@@ -148,19 +152,38 @@ describe("linking", () => {
     expect(OPTION("Dr. Sandra Lee")()).toBeUndefined();
   });
 
-  test("a new one by the typed name is a clinician; another group's match is copied here and linked", async () => {
-    const device = await open(secondGroup());
+  test("a new one by the typed name is a clinician, queued before its link; another group's match is copied here with its practice and linked", async () => {
+    const device = await open(secondGroup(), HARBOR, OKAFOR);
+    const stored = async (name: string) =>
+      (
+        await device.query<{ id: string; practice_id: string | null }>(
+          "SELECT id, practice_id FROM provider WHERE group_id = ? AND name = ?",
+          [TEST_GROUP.id, name],
+        )
+      )[0];
+    const writes = async () =>
+      (await device.queued())
+        .filter((w) => w.type === "provider" || w.type === "timeline_entry_provider")
+        .map((w) => w.id);
     await pick("Dr. Ana Wren", fill(sheet.search.addProvider, "Dr. Ana Wren"));
     await expect.poll(() => linked(device)).toEqual(["clinician:Dr. Ana Wren"]);
-    await pick("grace", "Dr. Grace Lindqvist");
-    await expect
-      .poll(() => linked(device))
-      .toEqual(["clinician:Dr. Ana Wren", "clinician:Dr. Grace Lindqvist"]);
-    const copies = await device.query<{ id: string }>(
-      "SELECT p.id FROM provider p JOIN timeline_entry_provider l ON l.provider_id = p.id AND l.group_id = p.group_id WHERE p.name = 'Dr. Grace Lindqvist'",
-    );
-    expect(copies).toHaveLength(1);
-    expect(copies[0]?.id).not.toBe(LINDQVIST.id);
+    const made = (await stored("Dr. Ana Wren"))?.id ?? "";
+    // The provider uploads before its link.
+    const first = [made, entryProviderId(VISIT.id, made)];
+    expect(await writes()).toEqual(first);
+    await pick("okafor", "Dr. Nia Okafor");
+    await expect.poll(() => linked(device)).toEqual(["clinician:Dr. Ana Wren", "clinician:Dr. Nia Okafor"]);
+    const copy = await stored("Dr. Nia Okafor");
+    const practice = await stored("Harbor Clinic");
+    expect(copy?.practice_id).toBe(practice?.id);
+    expect([copy?.id, practice?.id]).not.toContain(OKAFOR.id);
+    // The practice, the clinician, then the link.
+    expect(await writes()).toEqual([
+      ...first,
+      practice?.id,
+      copy?.id,
+      entryProviderId(VISIT.id, copy?.id ?? ""),
+    ]);
   });
 });
 

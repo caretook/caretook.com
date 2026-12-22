@@ -174,11 +174,9 @@ describe("a symptom's edit sheet", () => {
     await expect.poll(device.location).toBe(TIMELINE_URL);
   });
 
-  test.each([
-    ["a vital", VITAL],
-    ["a dose", DOSE],
-  ])("%s's sheet takes a photo, which opens over the timeline and closes back", async (_, entry) => {
-    const device = await open(entry);
+  // A dose's sheet has the same band (`EntryFiles` in the route, for every kind that takes files).
+  test("a vital's sheet takes a photo, which opens over the timeline and closes back", async () => {
+    const device = await open(VITAL);
     const field = await found(() => band()?.querySelector<HTMLInputElement>("input[type=file]"));
     const chosen = new DataTransfer();
     chosen.items.add(new File([await drawnJpeg(640, 400)], "screen.jpg", { type: "image/jpeg" }));
@@ -186,13 +184,13 @@ describe("a symptom's edit sheet", () => {
     field.dispatchEvent(new Event("change", { bubbles: true }));
     await userEvent.click(await found(toggle));
     const link = await found(() => band()?.querySelector<HTMLElement>("[data-document] a"));
-    const [file] = device.store.documents.filter((d) => d.entryId === entry.id);
+    const [file] = device.store.documents.filter((d) => d.entryId === VITAL.id);
     expect(file).toMatchObject({ kind: "entry", name: "screen.jpg", state: "ready" });
     await userEvent.click(link);
     await opened();
-    expect(device.location()).toBe(`${TIMELINE_URL}/${entry.id}/files/${file?.id}`);
+    expect(device.location()).toBe(`${TIMELINE_URL}/${VITAL.id}/files/${file?.id}`);
     await userEvent.keyboard("{Escape}");
-    await expect.poll(device.location).toBe(editUrl(entry.id));
+    await expect.poll(device.location).toBe(editUrl(VITAL.id));
   });
 
   test("food and drink's sheet has no Files band", async () => {

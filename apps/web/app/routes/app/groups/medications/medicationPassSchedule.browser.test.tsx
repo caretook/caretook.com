@@ -11,7 +11,6 @@ import { createPass, removePass } from "~/lib/medications/medicationPasses.sync"
 import { renderWithDevice } from "../../../../../test/device";
 import { fx, medicationPass, TEST_GROUP } from "../../../../../test/fixtures";
 import {
-  dialogButton,
   errorOf,
   EVENING,
   field,
@@ -473,17 +472,9 @@ describe("a named time", () => {
     (await device.query<{ schedule: string }>("SELECT schedule FROM medication WHERE name = 'Baclofen'"))[0]
       ?.schedule;
 
-  test("discarded, nothing is written; saved, the med time goes up before the medication that names it, and the next medication's form offers it to tick", async () => {
+  test("saved, the med time goes up before the medication that names it, and the next medication's form offers it to tick", async () => {
     const device = await open(LIST);
     const before = (await device.queued()).length;
-    await startAdding();
-    await addTime("12:00");
-    await userEvent.fill(await found(() => nameBoxes()[0]), "Noon");
-    await userEvent.keyboard("{Escape}");
-    await userEvent.click(await found(() => dialogButton("Discard")));
-    await expect.poll(SHEET).toBeNull();
-    expect(await device.queued()).toHaveLength(before);
-
     await startAdding();
     await addTime("12:00");
     await userEvent.fill(await found(() => nameBoxes()[0]), "Noon");

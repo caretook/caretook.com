@@ -16,7 +16,6 @@ import { todoTrees } from "~/lib/todos/todoTreeView";
 import { useState, Profiler } from "react";
 import { TickBox } from "./TickBox";
 import { TodoRow } from "./TodoRow";
-import type { TodoRowLook } from "./TodoRow";
 import { membersQuery } from "~/lib/timeline/timeline.sync";
 import type { MemberRow } from "~/lib/timeline/timeline.sync";
 import { found, waitUntil } from "../../../test/found";
@@ -264,7 +263,7 @@ describe("todo tree", () => {
       await show({ adding: true, matches: (t) => t.id === PACK });
       await expect.element(rowOf(PACK)).toBeVisible();
       expect(rowOf(MOVE).element().querySelector("[data-todo-menu]")).toBeNull();
-      expect(await menuItems("Pack the kitchen")).toContain("Add step");
+      expect(rowOf(PACK).element().querySelector("[data-todo-menu]")).not.toBeNull();
     });
 
     test("with adding, a viewer gets no quick add and no ⋯", async () => {
@@ -278,8 +277,8 @@ describe("todo tree", () => {
 
 describe("todo undo close", () => {
   // The tick's Undo toast closed with its x ends its offer: the next tick
-  // starts a fresh "Done: <title>" whose Undo reopens only that todo. A tick
-  // while the toast is still up joins it, as before.
+  // starts a fresh "Done: <title>" whose Undo reopens only that todo. (A tick
+  // while the toast is still up joins it: todos.browser.test.tsx.)
 
   const FIRST = { id: "3b8f2c10-6a4d-4e7b-9c21-5d0e8f1a7001", title: "Water the ferns" };
   const SECOND = { id: "3b8f2c10-6a4d-4e7b-9c21-5d0e8f1a7002", title: "Fold the laundry" };
@@ -313,22 +312,11 @@ describe("todo undo close", () => {
   afterEach(() => clearTodoUndo());
 
   describe("closing a todo's Undo toast", () => {
-    test("a tick before the toast is closed joins it; closed with its x, the next tick starts a fresh offer whose Undo reopens only that todo", async () => {
+    test("closed with its x, the next tick starts a fresh offer whose Undo reopens only that todo", async () => {
       const device = await open();
       await expect
         .element(page.getByRole("checkbox", { name: `Mark “${FIRST.title}” done` }))
         .toBeInTheDocument();
-
-      await tick(FIRST.title);
-      await expect.element(undoToast(`Done: ${FIRST.title}`)).toBeInTheDocument();
-      await movedToDone(FIRST.title);
-      await tick(SECOND.title);
-      const both = undoToast("Done: 2 to-dos");
-      await expect.element(both).toBeInTheDocument();
-      await expect.poll(() => document.querySelectorAll("[data-todo-undo-toast]").length).toBe(1);
-      await userEvent.click(both.getByRole("button", { name: "Undo" }));
-      await expect.poll(() => done(device, FIRST.id)).toBe(false);
-      await expect.poll(() => done(device, SECOND.id)).toBe(false);
 
       await tick(FIRST.title);
       const first = undoToast(`Done: ${FIRST.title}`);
@@ -446,13 +434,13 @@ describe("todo row", () => {
     claimed: false,
   };
 
-  const show = (look: TodoRowLook) =>
+  const show = () =>
     renderWithDevice({
       element: (
         <ul>
           <TodoRow
             todo={MOVE}
-            look={look}
+            look="context"
             nameOf={() => "Sam Okafor"}
             now={Date.now()}
             timeZone={TEST_TIME_ZONE}
@@ -467,20 +455,12 @@ describe("todo row", () => {
 
   describe("a todo row", () => {
     test("in the context look has no tick and links to its todo", async () => {
-      await show("context");
+      await show();
       const row = getByCss(`[data-todo="${ID}"]`);
       expect(row.getByRole("checkbox").all()).toHaveLength(0);
       await expect
         .element(row.getByRole("link", { name: MOVE.title }))
         .toHaveAttribute("href", `/app/groups/${TEST_GROUP.id}/todos/${ID}`);
-    });
-
-    test("in the list look has its tick", async () => {
-      await show("list");
-      const row = getByCss(`[data-todo="${ID}"]`);
-      await expect
-        .element(row.getByRole("checkbox", { name: `Mark “${MOVE.title}” done` }))
-        .toBeInTheDocument();
     });
   });
 

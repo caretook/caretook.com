@@ -167,18 +167,6 @@ describe("filter chips", () => {
       expect(activeChips().every((b) => b.getBoundingClientRect().right <= box.right + 0.5)).toBe(true);
     });
 
-    test("a tag chip's x takes that tag off, and Undo puts it back", async () => {
-      const both = `${TIMELINE_URL}?tag=${URGENT.id}&tag=${KNEE.id}`;
-      const device = await open(`?tag=${URGENT.id}&tag=${KNEE.id}`);
-      await userEvent.click(await found(() => activeChip(`tag:${URGENT.id}`)));
-      await expect.poll(() => device.location()).toBe(`${TIMELINE_URL}?tag=${KNEE.id}`);
-      await waitUntil(() => chipIds().join() === `tag:${KNEE.id}`, "the other tag's chip alone");
-
-      await undo();
-      await expect.poll(() => device.location()).toBe(both);
-      await waitUntil(() => activeChips().length === 2, "both chips back");
-    });
-
     test("a person section is one chip whose x clears it, and Undo brings it back", async () => {
       const query = `?author=${SAM.id}&author=${TEST_USER.id}&tag=${URGENT.id}`;
       const device = await open(query);

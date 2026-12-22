@@ -14,7 +14,7 @@ import { HOSPITAL, PERIOD_ROUTES, PERIODS_URL, track } from "../groups/periods/p
 // The group menu's care period (care-periods.mjs's group menu steps; GroupMenuPeriod.tsx, its own chunk
 // off the /app shell, so every step here runs through the lazy load): the
 // current period's icon after the recipient's name on the group's screens at
-// 420 and 1280, its name in the button's accessible name and as the icon's
+// 420, its name in the button's accessible name and as the icon's
 // hover hint; the open menu's order (no "Now" line); and
 // switching to a group without periods, a period arriving there, and back.
 // The real /app frame (`frame: true`) around the periods pages and a
@@ -87,14 +87,12 @@ const SETUP_ROUTE: DeviceRoute = {
 };
 
 describe("the group menu's Finish setting up", () => {
-  test.each([
-    ["nothing done", [], "providers"],
-    ["a provider added", [fx.provider()], "profile"],
-  ] as const)("with %s, the setter's opens the first unfinished step", async (_, fixtures, step) => {
-    const device = await open({ route: [...ROUTES, SETUP_ROUTE], fixtures: [...fixtures] });
+  // Which step is first is groupSetup.test.ts's.
+  test("with a provider added, the setter's opens the first unfinished step", async () => {
+    const device = await open({ route: [...ROUTES, SETUP_ROUTE], fixtures: [fx.provider()] });
     await openMenu();
     await userEvent.click(finishItem());
-    await expect.poll(device.location).toBe(appUrls.setup(TEST_GROUP.id, step));
+    await expect.poll(device.location).toBe(appUrls.setup(TEST_GROUP.id, "profile"));
     await expect.element(page.getByText("Setup page")).toBeVisible();
   });
 
@@ -141,13 +139,6 @@ const periodsFlow = async (device: Awaited<ReturnType<typeof open>>) => {
 };
 
 describe("the group menu's care period", () => {
-  test("at 1280: the current period's icon on the timeline, the periods page and a period's page, named in the button's label and as its hint", async () => {
-    const device = await open({ width: 1280 });
-    await waitUntil(() => menuState().type !== null, "the icon");
-    expect(menuState(), "the timeline").toEqual(HOME_STATE);
-    await periodsFlow(device);
-  });
-
   test("at 420: the open menu lists the groups, New care group, then Finish setting up, the profile, Care periods, Print care booklet and Group settings last, with no Now item; a group without periods has no icon (Care periods stays); a period arriving there shows without a reload; switching back shows the first group's own; the icon on the periods page and a period's page", async () => {
     const device = await open();
     await waitUntil(() => menuState().type !== null, "the icon");

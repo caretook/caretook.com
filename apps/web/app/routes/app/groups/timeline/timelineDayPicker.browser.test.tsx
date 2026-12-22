@@ -3,7 +3,7 @@ import { page, userEvent } from "vitest/browser";
 import { at, fx } from "../../../../../test/fixtures";
 import { found, waitUntil } from "../../../../../test/found";
 import { dayKeyIn } from "~/lib/timeline/timelineDays";
-import { activeChip, chooseEasyMode, frames, openTimeline, rows, rowWith, world } from "./timelineWorld";
+import { activeChip, frames, openTimeline, rows, rowWith, world } from "./timelineWorld";
 
 // The date button: the toolbar's popover and the one beside Back to today.
 
@@ -48,17 +48,12 @@ const landedOn = async (text: string) => {
 };
 
 describe("the timeline's date picker", () => {
-  test.each(["full", "easy"] as const)(
-    "a viewer picks a past day and lands on it (%s view)",
-    async (mode) => {
-      if (mode === "easy") chooseEasyMode();
-      const device = await openTimeline({ role: "viewer", fixtures: farWorld() });
-      // Easy mode's button is named by the word on it.
-      await pick(mode === "easy" ? "Date" : "Go to a day", key(40));
-      await landedOn("Forty days back");
-      expect(paramsOf(device.location()).get("day")).toBe(key(40));
-    },
-  );
+  test("a viewer picks a past day and lands on it", async () => {
+    const device = await openTimeline({ role: "viewer", fixtures: farWorld() });
+    await pick("Go to a day", key(40));
+    await landedOn("Forty days back");
+    expect(paramsOf(device.location()).get("day")).toBe(key(40));
+  });
 
   test("it opens on the current jump day, the button beside Back to today jumps again, and picking the same day again scrolls back to it", async () => {
     await openTimeline({ fixtures: farWorld(), query: `?day=${key(40)}` });

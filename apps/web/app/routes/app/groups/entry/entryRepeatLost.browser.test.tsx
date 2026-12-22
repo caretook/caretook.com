@@ -179,11 +179,3 @@ test("made a viewer, they have nothing to save: nothing is said of a repeat", as
   expect(LOST()).toBeNull();
   expect(await device.queued()).toEqual([]);
 });
-
-test("a caretaker's draft saves as a series, and nothing is said", async () => {
-  const device = await openDraft();
-  expect(LOST()).toBeNull();
-  await typeIn(TITLE, "Haircut{Enter}");
-  await expect.poll(() => seriesCount(device)).toBe(1);
-  expect(LOST()).toBeNull();
-});

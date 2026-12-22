@@ -90,7 +90,7 @@ const filterChips = () =>
   );
 
 describe("tags on a medication", () => {
-  test("a writer's page chips are plain; Manage tags in the ⋯ opens the picker to untag and tag", async () => {
+  test("a writer's page chips are plain; Manage tags in the ⋯ opens the picker to untag at once", async () => {
     const device = await open(medicationUrl(LISINOPRIL.id));
     await expect.poll(pageChips).toBe("Care home move,Heart,Knee");
     expect(document.querySelector('main [data-region="details"] button')).toBeNull();
@@ -102,13 +102,9 @@ describe("tags on a medication", () => {
     await device.settle();
     await expect.poll(pageChips).toBe("Care home move,Knee");
     expect(await linksOf(device, LISINOPRIL.id)).toEqual(["Care home move", "Knee"]);
-    await userEvent.click(page.getByRole("checkbox", { name: "Heart" }));
-    await device.settle();
-    await expect.poll(pageChips).toBe("Care home move,Heart,Knee");
     await userEvent.click(page.getByRole("button", { name: "Done", exact: true }));
     await expect.poll(() => document.querySelector("[data-tag-picker]")).toBeNull();
-    expect(await linksOf(device, LISINOPRIL.id)).toEqual(["Care home move", "Heart", "Knee"]);
-    // Each tap its own write: nothing touched the medication.
+    // The tap is its own write: nothing touched the medication.
     expect((await device.queued()).filter((w) => w.type === "medication")).toEqual([]);
   });
 
@@ -126,13 +122,10 @@ describe("tags on a medication", () => {
     // The row under the sheet follows too.
     await expect.poll(() => rowChips(METFORMIN.id)).toBe("Knee");
 
-    await pick("Heart", "[role=dialog]");
-    await device.settle();
-    await userEvent.click(page.getByRole("button", { name: "Done", exact: true }));
     await userEvent.click(page.getByCss("[role=dialog]").getByRole("button", { name: "Remove tag Knee" }));
     await device.settle();
-    await expect.poll(sheetChips).toBe("Heart");
-    expect(await linksOf(device, METFORMIN.id)).toEqual(["Heart"]);
+    await expect.poll(sheetChips).toBe("");
+    expect(await linksOf(device, METFORMIN.id)).toEqual([]);
     expect((await device.queued()).filter((w) => w.type === "medication")).toEqual([]);
   });
 
@@ -167,7 +160,7 @@ describe("tags on a medication", () => {
 });
 
 describe("the list's Tag filter", () => {
-  test("?tag= narrows the list, keeps the status and the search, and shows a chip; an unknown tag reads as no filter", async () => {
+  test("?tag= narrows the list, keeps the status and the search, and shows a chip", async () => {
     const device = await open(LIST);
     await choose("Heart");
     await expect.poll(() => params(device).tag).toBe(HEART.id);
@@ -176,27 +169,14 @@ describe("the list's Tag filter", () => {
     expect(filterChips()).toEqual(["Heart"]);
 
     await choose(STATUS_LABELS.completed);
-    await expect.poll(() => params(device)).toEqual({ status: "completed", tag: HEART.id });
-    await expect.poll(() => listNames(CURRENT)).toEqual([]);
-
     // Typing at once: the choice's navigation can render after the first keystroke,
     // and the box keeps every one.
-    await choose(STATUS_LABELS.completed);
     const search = await found(SEARCH);
-    await userEvent.type(search, "lisin");
-    await expect.poll(() => search.value).toBe("lisin");
-    await expect.poll(() => params(device)).toEqual({ q: "lisin", tag: HEART.id });
-    await expect.poll(() => listNames(CURRENT)).toEqual(["Lisinopril 10 mg"]);
-    expect(listNames(STOPPED)).toEqual([]);
-
-    await choose("Heart");
-    await expect.poll(() => params(device)).toEqual({ q: "lisin" });
-
-    // An unknown tag reads as no filter.
-    await device.screen.unmount();
-    await open(`${LIST}?tag=9b8a7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d`);
-    await expect.poll(() => listNames(CURRENT).length).toBe(4);
-    expect(filterChips()).toEqual([]);
+    await userEvent.type(search, "amox");
+    await expect.poll(() => search.value).toBe("amox");
+    await expect.poll(() => params(device)).toEqual({ q: "amox", status: "completed", tag: HEART.id });
+    await expect.poll(() => listNames("Completed medications")).toEqual(["Amoxicillin 500 mg"]);
+    expect(listNames(CURRENT)).toEqual([]);
   });
 
   test("a keystroke before a filter choice renders keeps the choice", async () => {

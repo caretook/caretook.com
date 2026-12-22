@@ -60,27 +60,22 @@ const invalid = (issues: { path: string[]; message: string }[]) =>
   );
 
 describe("the waitlist dialog", () => {
-  test.each([
-    ["/?utm_source=x#waitlist", "/?utm_source=x", homeContent.waitlist],
-    ["/es?utm_source=x#waitlist", "/es?utm_source=x", homeContentEs.waitlist],
-  ])(
-    "%s opens it with focus inside; the button and Escape close it and take the hash away, not the query",
-    async (at, left, words) => {
-      const { screen } = await openWaitlist(at);
-      await expect.element(screen.getByRole("dialog", { name: words.heading })).toBeVisible();
-      await expect.poll(holdsFocus).toBe(true);
-      await userEvent.click(screen.getByRole("button", { name: words.close }));
-      await expect.poll(address).toBe(left);
-      expect(isOpen()).toBe(false);
+  test("/es?utm_source=x#waitlist opens it with focus inside; the button and Escape close it and take the hash away, not the query", async () => {
+    const [at, left, words] = ["/es?utm_source=x#waitlist", "/es?utm_source=x", homeContentEs.waitlist];
+    const { screen } = await openWaitlist(at);
+    await expect.element(screen.getByRole("dialog", { name: words.heading })).toBeVisible();
+    await expect.poll(holdsFocus).toBe(true);
+    await userEvent.click(screen.getByRole("button", { name: words.close }));
+    await expect.poll(address).toBe(left);
+    expect(isOpen()).toBe(false);
 
-      await goTo(at);
-      await expect.poll(isOpen).toBe(true);
-      await expect.poll(holdsFocus).toBe(true);
-      await userEvent.keyboard("{Escape}");
-      await expect.poll(address).toBe(left);
-      expect(isOpen()).toBe(false);
-    },
-  );
+    await goTo(at);
+    await expect.poll(isOpen).toBe(true);
+    await expect.poll(holdsFocus).toBe(true);
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(address).toBe(left);
+    expect(isOpen()).toBe(false);
+  });
 
   test("going to another address closes it, and that address stays; Back opens it again", async () => {
     await openWaitlist();
@@ -133,14 +128,10 @@ describe("the waitlist dialog's size", () => {
     return { left, top, width, height, scrolls: el.scrollHeight > el.clientHeight };
   };
 
-  // An iPhone 17, and the height Safari leaves there with its bars showing.
-  test.each([
-    ["/#waitlist", 874],
-    ["/#waitlist", 700],
-    ["/es#waitlist", 874],
-    ["/es#waitlist", 700],
-  ])("%s at 402x%i covers the screen and doesn't scroll", async (at, height) => {
-    await openWaitlist(at, { width: 402, height });
+  // An iPhone 17 at the height Safari leaves with its bars showing, in Spanish: the longest words in the least room.
+  test("/es#waitlist at 402x700 covers the screen and doesn't scroll", async () => {
+    const height = 700;
+    await openWaitlist("/es#waitlist", { width: 402, height });
     await expect.poll(fit).toEqual({ left: 0, top: 0, width: across(), height, scrolls: false });
   });
 

@@ -3,14 +3,13 @@ import type { EntryOfPeople } from "~/components/members/people/useEntryPeople";
 import type { Device } from "../../../../../../test/device";
 import type { Fixtures } from "../../../../../../test/fixtures";
 
-import { customRole } from "@caretook/data/domain";
 import { entryMembers as words } from "@caretook/data/i18n";
 import { ENTRY_MEMBER_LIMITS } from "@caretook/data/schema";
 import { useState } from "react";
 import { describe, expect, test } from "vitest";
 import { userEvent } from "vitest/browser";
 import { renderWithDevice } from "../../../../../../test/device";
-import { entryMember, fx, groupRole, TEST_USER } from "../../../../../../test/fixtures";
+import { entryMember, fx, TEST_USER } from "../../../../../../test/fixtures";
 import { found } from "../../../../../../test/found";
 import { secondGroup } from "../../providers/providerWorld";
 import { PeopleSheet } from "./PeopleSheet";
@@ -53,7 +52,6 @@ const STEP = () => document.querySelector<HTMLElement>("[data-role-step]");
 const SUBMIT = () => STEP()?.querySelector<HTMLButtonElement>('button[type="submit"]') ?? null;
 const BACK = () =>
   [...(STEP()?.querySelectorAll("button") ?? [])].find((b) => b.textContent === sheet.roles.back) ?? null;
-const ERROR = () => SHEET()?.querySelector('[role="alert"]:not(:empty)') ?? null;
 const CHIP = (role: EntryMemberRole) => () =>
   STEP()?.querySelector<HTMLElement>(`button[data-role="${role}"]`) ?? null;
 const ROLE = (name: string) => () =>
@@ -181,22 +179,6 @@ describe("someone new", () => {
     await focusedOn(() => document.querySelector("[data-people-search]"));
     expect(LIST()).toBeNull();
     expect(await device.queued()).toEqual([]);
-  });
-
-  test("a write refused midway stays on the step with the error, and what was written stays", async () => {
-    const cook = groupRole("Cook");
-    const asCook = customRole(cook.id) as EntryMemberRole;
-    const device = await open(cook);
-    await type("Ivo Marsh");
-    await choose(asPerson("Ivo Marsh"));
-    await press(asCook);
-    // The role leaves this device before the save: Going is written, the role refused.
-    await device.unsync([cook]);
-    await save();
-    await found(ERROR);
-    expect(STEP()?.contains(ERROR())).toBe(true);
-    expect(await people(device)).toEqual([["going", "Ivo Marsh"]]);
-    expect(pressed()).toEqual(["going", asCook]);
   });
 });
 

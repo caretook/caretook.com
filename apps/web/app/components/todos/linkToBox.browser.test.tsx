@@ -5,17 +5,7 @@ import { page, userEvent } from "vitest/browser";
 import { renderWithDevice } from "../../../test/device";
 import type { Fixture } from "../../../test/fixtures";
 
-import {
-  at,
-  condition,
-  fx,
-  medicationCondition,
-  recordTag,
-  tag,
-  todo,
-  TEST_GROUP,
-  TEST_USER,
-} from "../../../test/fixtures";
+import { at, condition, fx, recordTag, tag, todo, TEST_GROUP, TEST_USER } from "../../../test/fixtures";
 import { shortHold } from "../../../test/holdTimers";
 import { LINK_SEARCH_DEBOUNCE_MS } from "./useLinkSearch";
 import { forgetRecentlyViewed, recordView } from "../../lib/core/recentlyViewed";
@@ -26,8 +16,8 @@ import { LinkToBox } from "./LinkToBox";
 // order, never a todo, a condition, another entry kind or a cancelled
 // event; each choice with its type's icon and a second line; what's linked
 // left out. The options' words are `linkOptions.test.ts`'s. Then the
-// typed type words (no type buttons), and what the box finds by (B-946's
-// phones and linked conditions, B-988, B-989), and what the empty box
+// typed type words (no type buttons), and what the box finds by (B-988,
+// B-989), and what the empty box
 // suggests (B-947); their order is `linkOptions.test.ts`'s.
 
 const HOUR = 3_600_000;
@@ -127,13 +117,9 @@ describe("the Link to box", () => {
     // Never a todo, a condition, a dose or a cancelled event.
     for (const gone of ["Call the Lark office", "Lark syndrome", "Lark checkup", "with food"])
       expect(texts.join(" ")).not.toContain(gone);
-    // The type words: typed first or last, one narrows to its type.
+    // The type words: typed first or last, one narrows to its type (each word: linkOptions.test.ts).
     await search("provider lark");
     await expect.poll(names).toEqual(["Dr. Mira LarkCardiology"]);
-    await search("lark meds");
-    await expect.poll(() => names().map((t) => t.slice(0, 9))).toEqual(["Metformin"]);
-    await search("notes lark");
-    await expect.poll(() => names().map((t) => t.slice(0, 14))).toEqual(["Asked Dr. Lark"]);
     await search("lark events");
     await expect.poll(() => names().map((t) => t.slice(0, 14))).toEqual(["Lark follow-up"]);
   });
@@ -154,37 +140,20 @@ describe("the Link to box", () => {
   });
 });
 
-// What the box finds by: names, practices, phones, brands, reasons, linked
-// conditions, places, an event's providers, a note's text and tag names.
-const PRACTICE = fx.provider({
-  id: "5b2d8e61-3c7a-4f19-9e04-1d6a2c8b0b01",
-  type: "practice",
-  name: "Brookside Neurology Group",
-  specialty: null,
-  phones: [],
-});
+// What the box finds by, over the index: names, places and tag names. The
+// index's own (practices, phones, reasons, linked conditions and renames, an
+// event's providers, a note's text) is lib/search/search.sync's tests'.
 const LEE = fx.provider({
   id: "5b2d8e61-3c7a-4f19-9e04-1d6a2c8b0b02",
   name: "Dr. Ana Lee",
   specialty: "Neurology",
-  practiceId: PRACTICE.id,
-  phones: [{ label: "Office", number: "(555) 010-0134" }],
 });
-const GLUCOPHAGE = fx.medication({
-  id: "5b2d8e61-3c7a-4f19-9e04-1d6a2c8b0b03",
-  name: "Metformin (Glucophage)",
-  strength: "500 mg",
-  reason: "Blood sugar",
-});
-const PREDIABETES = condition({ id: "5b2d8e61-3c7a-4f19-9e04-1d6a2c8b0b04", name: "Prediabetes" });
-const FOR_PREDIABETES = medicationCondition(GLUCOPHAGE.id, PREDIABETES.id);
 const NEURO = fx.event({
   id: "5b2d8e61-3c7a-4f19-9e04-1d6a2c8b0b05",
   title: "Neuro visit",
   place: "Harbor Clinic",
   occurredAt: when(4 * DAY),
 });
-const WITH_LEE = fx.link(NEURO.id, LEE.id);
 const WALKER = fx.note({
   id: "5b2d8e61-3c7a-4f19-9e04-1d6a2c8b0b06",
   occurredAt: when(-2 * DAY),
@@ -202,47 +171,15 @@ const EYE = fx.event({
 });
 const MOVING = tag("Moving day");
 const BOXES_TAGGED = recordTag(MOVING.id, BOXES.id);
-const FINDS = [
-  PRACTICE,
-  LEE,
-  GLUCOPHAGE,
-  PREDIABETES,
-  FOR_PREDIABETES,
-  NEURO,
-  WITH_LEE,
-  WALKER,
-  BOXES,
-  MOVING,
-  BOXES_TAGGED,
-  EYE,
-];
+const FINDS = [LEE, NEURO, WALKER, BOXES, MOVING, BOXES_TAGGED, EYE];
 
 describe("what the Link to box finds by", () => {
-  test("finds a provider by name with a type word, practice and phone; a medication by brand, reason and linked condition; an event by its place and its provider, a note by its text, an item by its tag's name; renaming a tag, or tagging and untagging, refreshes an open tag-name search (B-989)", async () => {
+  test("finds a provider by name with a type word, an event by its place, an item by its tag's name; what a type word doesn't match is searched as typed; renaming a tag, or tagging and untagging, refreshes an open tag-name search (B-989)", async () => {
     const device = await show([], () => {}, FINDS);
     await search("provider lee");
     await expect.poll(() => names().map((t) => t.slice(0, 11))).toEqual(["Dr. Ana Lee"]);
-    const finds = async (text: string, name: string) => {
-      await search(text);
-      await expect.poll(() => names().some((t) => t.startsWith(name)), { message: text }).toBe(true);
-    };
-    await finds("brookside", "Dr. Ana Lee");
-    await finds("555 010 0134", "Dr. Ana Lee");
-    await finds("glucophage", "Metformin (Glucophage)");
-    await finds("prediabetes", "Metformin (Glucophage)");
-
-    // The condition renamed: the medication is found by its new name, not its old one.
-    await device.sync([condition({ id: PREDIABETES.id, name: "Insulin resistance" })]);
-    await device.settle();
-    await search("insulin");
-    await expect.poll(() => names().some((t) => t.startsWith("Metformin (Glucophage)"))).toBe(true);
-    await search("prediabetes");
-    await expect.poll(names).toEqual([]);
-
-    // By a place, an event's provider, a note's text and a tag's name.
+    // By a place and a tag's name.
     await search("harbor");
-    await expect.poll(() => names().map((t) => t.slice(0, 11))).toEqual(["Neuro visit"]);
-    await search("event lee");
     await expect.poll(() => names().map((t) => t.slice(0, 11))).toEqual(["Neuro visit"]);
     await search("moving");
     await expect.poll(() => names().map((t) => t.slice(0, 15))).toEqual(["Packed the kitc"]);

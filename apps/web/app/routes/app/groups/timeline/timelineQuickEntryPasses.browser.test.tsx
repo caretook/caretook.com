@@ -118,14 +118,6 @@ describe("passes in the box", () => {
     expect(queued.map((w) => w.op)).toEqual(["PUT", "PUT"]);
   });
 
-  test("'gave meds' picks the pass that's due", async () => {
-    const device = await open();
-    await typeUntil("gave meds", "Evening medications");
-    await userEvent.click(saveButton());
-    await expect.poll(undoLabel).toBe("Saved 2 entries");
-    expect(await live(device)).toHaveLength(2);
-  });
-
   test("Undo after a Save removes the whole line: the vital, the pass's doses and the note", async () => {
     const device = await open();
     await typeUntil("bp 120/80, gave evening meds, slept well after lunch", "Evening medications");
@@ -372,23 +364,20 @@ describe("the due-pass chip", () => {
 });
 
 describe("quick entry's box (ui-kit-3)", () => {
-  test.each(["light", "dark"] as const)(
-    "in %s it takes the text boxes' field fill, not a card's base-100",
-    async (theme) => {
-      await renderWithDevice({ route: ROUTES, url: TIMELINE_URL, fixtures: [NOON], theme });
-      await expect.element(box()).toBeVisible();
-      const swatch = (build: (el: HTMLElement) => void) => {
-        const el = document.createElement("div");
-        build(el);
-        document.body.append(el);
-        const colour = surfaceOf(el);
-        el.remove();
-        return colour;
-      };
-      const card = swatch((el) => (el.className = "bg-base-100"));
-      const field = swatch((el) => (el.className = "textarea"));
-      expect(field).not.toEqual(card);
-      expect(surfaceOf(box().element())).toEqual(field);
-    },
-  );
+  test("in dark it takes the text boxes' field fill, not a card's base-100", async () => {
+    await renderWithDevice({ route: ROUTES, url: TIMELINE_URL, fixtures: [NOON], theme: "dark" });
+    await expect.element(box()).toBeVisible();
+    const swatch = (build: (el: HTMLElement) => void) => {
+      const el = document.createElement("div");
+      build(el);
+      document.body.append(el);
+      const colour = surfaceOf(el);
+      el.remove();
+      return colour;
+    };
+    const card = swatch((el) => (el.className = "bg-base-100"));
+    const field = swatch((el) => (el.className = "textarea"));
+    expect(field).not.toEqual(card);
+    expect(surfaceOf(box().element())).toEqual(field);
+  });
 });

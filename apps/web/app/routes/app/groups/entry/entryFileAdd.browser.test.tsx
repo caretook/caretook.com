@@ -153,18 +153,7 @@ describe("the stand-in file store", () => {
 });
 
 describe("adding a file to an entry", () => {
-  test("a writer adds a photo to an event: it lists in the band under its file name", async () => {
-    const device = await open(EVENT);
-    await found(band);
-    await pick(new File([await drawnJpeg(640, 400)], "rash.jpg", { type: "image/jpeg" }));
-    const row = await found(() => band()?.querySelector("[data-document]"));
-    expect(row.querySelector("[data-document-name]")?.textContent).toBe("rash.jpg");
-    expect(row.querySelector("[data-document-kind-label]")).toBeNull();
-    expect(device.calls.of("documents.begin")).toMatchObject([{ kind: "entry", entryId: EVENT.id }]);
-    expect(device.store.documents).toMatchObject([{ kind: "entry", entryId: EVENT.id, state: "ready" }]);
-  });
-
-  test("Add reads Add Image with the editor's add-image icon, opens the picker and adds the chosen file", async () => {
+  test("Add reads Add Image with the editor's add-image icon, opens the picker and adds the chosen file to the event, listed under its file name", async () => {
     const device = await open(EVENT);
     const add = await found(addButton);
     expect(add.getAttribute("aria-label")).toBe("Add Image");
@@ -185,7 +174,10 @@ describe("adding a file to an entry", () => {
     await userEvent.click(press);
     expect(opened).toBe(1);
     await pick(new File([await drawnJpeg(640, 400)], "scan.jpg", { type: "image/jpeg" }));
-    await found(() => band()?.querySelector("[data-document]"));
+    const row = await found(() => band()?.querySelector("[data-document]"));
+    expect(row.querySelector("[data-document-name]")?.textContent).toBe("scan.jpg");
+    expect(row.querySelector("[data-document-kind-label]")).toBeNull();
+    expect(device.calls.of("documents.begin")).toMatchObject([{ kind: "entry", entryId: EVENT.id }]);
     expect(device.store.documents).toMatchObject([{ kind: "entry", entryId: EVENT.id, state: "ready" }]);
   });
 
@@ -213,12 +205,6 @@ describe("adding a file to an entry", () => {
 
   test("an Easy helper has no Files band on another's note", async () => {
     await open(THEIR_NOTE, { role: "easy_helper" });
-    await found(() => document.querySelector("[data-region=title]"));
-    expect(band()).toBeNull();
-  });
-
-  test("a viewer has no Add, and no band on a note with no files", async () => {
-    await open(MY_NOTE, { role: "viewer" });
     await found(() => document.querySelector("[data-region=title]"));
     expect(band()).toBeNull();
   });

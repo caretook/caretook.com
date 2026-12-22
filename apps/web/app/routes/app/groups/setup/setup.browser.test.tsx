@@ -63,7 +63,6 @@ const ROUTES = [
 ];
 const BASE = `/app/groups/${TEST_GROUP.id}`;
 const SETUP = `${BASE}/setup/providers`;
-const JOT_PAGE = `${BASE}/setup/jot`;
 const INSTALL_PAGE = `${BASE}/setup/install`;
 const TIMELINE = `${BASE}/timeline`;
 const hoursAgo = (h: number) => new Date(Date.now() - h * 3_600_000).toISOString();
@@ -407,32 +406,26 @@ describe("Later", () => {
     expect(box.right).toBeLessThanOrEqual(window.innerWidth);
   };
 
-  test.each<[string, string, readonly GroupSetupStep[]]>([
-    ["each step, then the last", SETUP, GROUP_SETUP_STEPS],
-    ["the install page", INSTALL_PAGE, []],
-  ])(
-    "on a phone, near the top of %s; it lands on the Timeline, with opened saved pending",
-    async (_, url, steps) => {
-      const device = await open(url, "owner", {
-        width: 390,
-        height: 844,
-        fixtures: [fx.recipient({ preferredName: LONG_NAME })],
-      });
-      for (const [i, id] of steps.entries()) {
-        await expect.poll(() => setupPage()?.getAttribute("data-setup-page")).toBe(id);
-        // Every step's title or description says the person's name.
-        expect(document.querySelector("[data-setup-page] > header")?.textContent).toContain(LONG_NAME);
-        laterOnFirstScreen();
-        const onward = steps[i + 1];
-        if (onward) await next(onward);
-      }
+  // The install page's is the same frame's.
+  test("on a phone, near the top of each step, then the last; it lands on the Timeline, with opened saved pending", async () => {
+    const device = await open(SETUP, "owner", {
+      width: 390,
+      height: 844,
+      fixtures: [fx.recipient({ preferredName: LONG_NAME })],
+    });
+    for (const [i, id] of GROUP_SETUP_STEPS.entries()) {
+      await expect.poll(() => setupPage()?.getAttribute("data-setup-page")).toBe(id);
+      // Every step's title or description says the person's name.
+      expect(document.querySelector("[data-setup-page] > header")?.textContent).toContain(LONG_NAME);
       laterOnFirstScreen();
-      await expect.poll(() => pending()?.groupSetup?.[TEST_GROUP.id]?.opened).toBe(true);
-      await userEvent.click(later());
-      await expect.poll(device.location).toBe(TIMELINE);
-      expect(pending()?.groupSetup?.[TEST_GROUP.id]?.opened).toBe(true);
-    },
-  );
+      const onward = GROUP_SETUP_STEPS[i + 1];
+      if (onward) await next(onward);
+    }
+    await expect.poll(() => pending()?.groupSetup?.[TEST_GROUP.id]?.opened).toBe(true);
+    await userEvent.click(later());
+    await expect.poll(device.location).toBe(TIMELINE);
+    expect(pending()?.groupSetup?.[TEST_GROUP.id]?.opened).toBe(true);
+  });
 });
 
 describe("who gets the pages", () => {
@@ -442,18 +435,9 @@ describe("who gets the pages", () => {
     await expect.poll(setupPage).not.toBeNull();
   });
 
-  test("the removed Try Jot URL goes to the first step, as any unknown step", async () => {
-    const device = await open(JOT_PAGE, "owner");
-    await expect.poll(device.location).toBe(SETUP);
-    await expect.poll(setupPage).not.toBeNull();
-  });
-
-  test.each([
-    ["an invited caretaker", "caretaker"],
-    ["a second owner", "owner"],
-    ["a viewer", "viewer"],
-  ] as const)("%s opening the URL lands on the Timeline, recording nothing", async (_, role) => {
-    const device = await open(SETUP, role, { after: true });
+  // Who sets a group up, by role and who joined first: groupSetup.test.ts's `setsUpGroup`.
+  test("a second owner opening the URL lands on the Timeline, recording nothing", async () => {
+    const device = await open(SETUP, "owner", { after: true });
     await expect.poll(device.location).toBe(TIMELINE);
     expect(setupPage()).toBeNull();
     expect(pending()).toBeNull();

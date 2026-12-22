@@ -118,11 +118,12 @@ const COMFORT = "Comfort medications";
 
 afterEach(() => clearUndo());
 
-describe.each(RULES)("a med time, then its dose, in one line, %s", (_, rule) => {
-  const others = (time: string) => [...(rule ? [] : [`Zofran at ${time}`]), `Senna at ${time}`];
+// The rule only picks the slot (the next describe): what the cards do is one rule's.
+describe("a med time, then its dose, in one line, at a clock time", () => {
+  const others = (time: string) => [`Zofran at ${time}`, `Senna at ${time}`];
 
   test("says so on the dose card, and Save writes both", async () => {
-    const w = await open(rule);
+    const w = await open(null);
     await type(w.device, LINE, COMFORT, "Morphine");
     await expect.poll(notices).toEqual([null, NOTICE]);
     await saveLine();
@@ -130,7 +131,7 @@ describe.each(RULES)("a med time, then its dose, in one line, %s", (_, rule) => 
   });
 
   test("a dose before the med time has none, and is written once", async () => {
-    const w = await open(rule);
+    const w = await open(null);
     await type(w.device, "gave morphine at 10:05 and gave comfort meds at 10:05", "Morphine", COMFORT);
     expect(notices()).toEqual([null, null]);
     await saveLine();
@@ -138,7 +139,7 @@ describe.each(RULES)("a med time, then its dose, in one line, %s", (_, rule) => 
   });
 
   test("a dose saved before the line leaves the med time without it: none", async () => {
-    const w = await open(rule);
+    const w = await open(null);
     await w.log("Morphine", at("10:05"));
     await type(w.device, LINE, COMFORT, "Morphine");
     await expect.poll(notices).toEqual([null, alreadyGiven(at("10:05"))]);
@@ -146,12 +147,9 @@ describe.each(RULES)("a med time, then its dose, in one line, %s", (_, rule) => 
     await expect.poll(w.doses).toEqual(["Morphine at 10:05", "Morphine at 10:05", ...others("10:05")].sort());
   });
 
-  // The rule only picks the slot: what the cards do is one rule's.
-  if (rule) return;
-
   // One screen, each line typed in place of the last: the cards are the line's alone.
   test("a dose skipped, as needed or in another med time has none; follows the cards removed, the reading chosen and the line; goes when the dose is saved elsewhere meanwhile", async () => {
-    const w = await open(rule);
+    const w = await open(null);
     for (const [dose, name] of [
       ["skipped morphine at 10:05", "Morphine"],
       ["gave tylenol at 10:05", "Tylenol"],

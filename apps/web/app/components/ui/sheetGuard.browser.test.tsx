@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { cdp, page, userEvent } from "vitest/browser";
 
 import { renderInRouter } from "../../../test/device";
@@ -127,22 +127,21 @@ const WAYS = [
   { way: "Back", act: () => Promise.resolve(pressBack()) },
 ] as const;
 
-describe.each(WAYS)("$way", ({ way, act }) => {
-  // Close and a tap outside on an unchanged sheet: sheetExit.browser.test.tsx.
-  const unchangedToo = way === "Escape" || way === "Back";
-  test(`${unchangedToo ? "an unchanged form closes without asking; " : ""}a changed form asks; Keep editing keeps the values, Discard closes`, async () => {
-    const { location, screen } = await openSheet();
-    if (unchangedToo) {
-      await act();
-      await expect.poll(location).toBe("/");
-      await expect.poll(overlay).toBeNull();
-      await userEvent.click(screen.getByRole("link", { name: "Open the sheet" }));
-      await expect.element(page.getByRole("dialog", { name: "Edit" })).toBeVisible();
-      await expect.poll(() => getComputedStyle(overlay()!).opacity).toBe("1");
-    }
-    await userEvent.fill(nameField(), "Changed");
+// Close and a tap outside on an unchanged sheet: primitives.browser.test.tsx and sheetExit.browser.test.tsx.
+test("an unchanged form closes without asking, by Escape or Back; a changed one asks, by Close, Escape, a tap outside or Back; Keep editing keeps the values, Discard closes", async () => {
+  const { location, screen } = await openSheet();
+  for (const { act } of WAYS.filter(({ way }) => way === "Escape" || way === "Back")) {
     await act();
-    await expect.poll(asked).toBe(true);
+    await expect.poll(location).toBe("/");
+    await expect.poll(overlay).toBeNull();
+    await userEvent.click(screen.getByRole("link", { name: "Open the sheet" }));
+    await expect.element(page.getByRole("dialog", { name: "Edit" })).toBeVisible();
+    await expect.poll(() => getComputedStyle(overlay()!).opacity).toBe("1");
+  }
+  await userEvent.fill(nameField(), "Changed");
+  for (const { way, act } of WAYS) {
+    await act();
+    await expect.poll(asked, { message: way }).toBe(true);
     await expect.element(page.getByRole("heading", { name: "Discard changes?" })).toBeVisible();
     expect(location()).toBe("/sheet");
 
@@ -150,13 +149,13 @@ describe.each(WAYS)("$way", ({ way, act }) => {
     await expect.poll(asked).toBe(false);
     await expect.element(nameField()).toHaveValue("Changed");
     expect(location()).toBe("/sheet");
-
-    await act();
-    await expect.poll(asked).toBe(true);
-    await discard();
-    await expect.poll(location).toBe("/");
-    await expect.poll(overlay).toBeNull();
-  });
+  }
+  // Discard after Back is the stacked sheets' below.
+  await userEvent.keyboard("{Escape}");
+  await expect.poll(asked).toBe(true);
+  await discard();
+  await expect.poll(location).toBe("/");
+  await expect.poll(overlay).toBeNull();
 });
 
 describe("a date field that remounts (B-3010)", () => {
@@ -244,7 +243,7 @@ describe("a date field that remounts (B-3010)", () => {
 });
 
 describe("what counts as a change, and leaving on purpose", () => {
-  test("typing a value back to its start is no change; a value a sync put there before the first touch is no change; saving a changed form closes without asking; so does a confirmed delete, a choice that saves and the form's own Cancel", async () => {
+  test("typing a value back to its start is no change; a value a sync put there before the first touch is no change; saving a changed form closes without asking; so does a confirmed delete (Escape closes only its confirm), a choice that saves and the form's own Cancel", async () => {
     const { location, screen } = await openSheet();
     const reopen = async () => {
       await userEvent.click(screen.getByRole("link", { name: "Open the sheet" }));
@@ -275,7 +274,15 @@ describe("what counts as a change, and leaving on purpose", () => {
 
     await reopen();
     await userEvent.fill(nameField(), "Changed");
-    await userEvent.click(page.getByRole("button", { name: "Delete" }));
+    // Escape closes only the confirm, focus back on what opened it.
+    const del = page.getByRole("button", { name: "Delete", exact: true });
+    await userEvent.click(del);
+    await expect.poll(asked).toBe(true);
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(asked).toBe(false);
+    expect(location()).toBe("/sheet");
+    await expect.poll(() => document.activeElement).toBe(del.element());
+    await userEvent.click(del);
     await userEvent.click(page.getByRole("button", { name: "Yes, delete" }));
     await expect.poll(location).toBe("/");
     await expect.poll(overlay).toBeNull();
@@ -432,13 +439,20 @@ describe("a sheet on top of a changed one (B-602)", () => {
     return view;
   }
 
-  test("Escape closes only the top sheet, without asking; Back asks, Keep editing keeps both, Discard leaves", async () => {
+  test("Escape closes only the top sheet, without asking, then asks about the one under it; Back asks, Keep editing keeps both, Discard leaves; one blocker", async () => {
+    const warn = vi.spyOn(console, "warn");
     const { location } = await openStacked();
     await userEvent.keyboard("{Escape}");
     await expect.poll(() => document.querySelectorAll('[data-sheet="panel"]').length).toBe(1);
     expect(asked()).toBe(false);
     expect(location()).toBe("/sheet");
     await expect.element(nameField()).toHaveValue("Changed");
+    // Escape reaches the sheet that holds focus, so wait for it to come back.
+    await expect.poll(() => panel()?.contains(document.activeElement)).toBe(true);
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(asked).toBe(true);
+    await keep();
+    await expect.poll(asked).toBe(false);
 
     await userEvent.click(page.getByRole("button", { name: "More" }));
     await expect.element(page.getByRole("dialog", { name: "More" })).toBeVisible();
@@ -453,6 +467,8 @@ describe("a sheet on top of a changed one (B-602)", () => {
     await discard();
     await expect.poll(location).toBe("/");
     await expect.poll(overlay).toBeNull();
+    expect(warn.mock.calls.flat().join(" ")).not.toContain("one blocker");
+    warn.mockRestore();
   });
 });
 

@@ -418,33 +418,15 @@ describe("a photo picked while logging anything else", () => {
   };
   const fill = async (field: string, value: string) =>
     userEvent.fill(await found(() => sheet()?.querySelector<HTMLInputElement>(field)), value);
-  const ZINC = fx.medication({ name: "Zinc", schedule: { type: "asNeeded" } });
 
-  test.each([
-    {
-      what: "a vital",
-      kind: "vital",
-      path: "vital?type=heartRate",
-      fixtures: [] as Fixtures,
-      type: () => fill('input[inputmode="numeric"]', "72"),
-    },
-    { what: "a dose", kind: "dose", path: "dose", fixtures: ZINC, type: () => Promise.resolve() },
-    {
-      what: "a new medication's dose",
-      kind: "dose",
-      path: "dose",
-      fixtures: [] as Fixtures,
-      type: () => fill('input[name="name"]', "Ibuprofen"),
-    },
-  ])("$what: it lands on that entry", async ({ kind, path, fixtures, type }) => {
-    const device = await openSheet(path, fixtures);
-    await type();
+  // A vital's sheet is the symptom's form (`EntryForm`), a listed medication's dose this one's (`DoseForm`).
+  test("a new medication's dose: it lands on that entry", async () => {
+    const device = await openSheet("dose");
+    await fill('input[name="name"]', "Ibuprofen");
     await pick(await photo("screen.jpg"));
     await save();
     expectNoneKept();
-    const [entry] = await device.query<{ id: string }>("SELECT id FROM timeline_entry WHERE kind = ?", [
-      kind,
-    ]);
+    const [entry] = await device.query<{ id: string }>("SELECT id FROM timeline_entry WHERE kind = 'dose'");
     await expect
       .poll(async () => (await waiting(TEST_USER.id)).map((f) => [f.name, f.target]))
       .toEqual([["screen.jpg", { entryId: entry?.id }]]);

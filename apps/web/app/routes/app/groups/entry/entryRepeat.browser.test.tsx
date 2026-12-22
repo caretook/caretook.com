@@ -13,8 +13,8 @@ import { renderWithDevice } from "../../../../../test/device";
 // Repeating appointments on the test device: the repeat field and its preview in a new appointment's sheet,
 // saving a draft as a series offline (the series and every visit in one
 // local transaction, queued for upload), no Repeat on a note, the repeat text
-// on a visit's page (viewers too), and the repeat mark in the Planner, the
-// timeline and the Today card. The rules themselves are repeatRule.test.ts's
+// on a visit's page (viewers too), and the repeat mark in the timeline and the
+// Today card (the Planner's is plannerSeries.browser.test.tsx's). The rules themselves are repeatRule.test.ts's
 // and seriesVisits.test.ts's; the upload is syncAppointmentSeries.int.test.ts's.
 // The clock is the Planner tests': Wed 2026-11-18, 10:00 AM in Los Angeles.
 
@@ -26,7 +26,6 @@ const VIEWER_TIME =
 const GROUP = TEST_GROUP.id;
 const NEW_EVENT = `/app/groups/${GROUP}/entries/new?kind=event`;
 const NEW_NOTE = `/app/groups/${GROUP}/entries/new?kind=note`;
-const PLANNER = `/app/groups/${GROUP}/planner`;
 const TIMELINE = `/app/groups/${GROUP}/timeline`;
 const entryPath = (id: string) => `/app/groups/${GROUP}/entries/${id}`;
 const ON_ENTRY = /\/entries\/([0-9a-f-]{36})$/;
@@ -106,16 +105,7 @@ describe("the repeat field", () => {
       `Wed, Dec 2, ${VIEWER_TIME}`,
     ]);
 
-    await userEvent.click(await found(() => dayChip("Mon")));
-    await userEvent.click(await found(() => dayChip("Fri")));
-    expect(PREVIEW_TEXT()).toBe("Every Mon, Wed, Fri at 10:00 AM");
-    expect(PREVIEW_NEXT()).toEqual([
-      `Wed, Nov 18, ${VIEWER_TIME}`,
-      `Fri, Nov 20, ${VIEWER_TIME}`,
-      `Mon, Nov 23, ${VIEWER_TIME}`,
-    ]);
-
-    for (const day of ["Mon", "Wed", "Fri"]) await userEvent.click(await found(() => dayChip(day)));
+    await userEvent.click(await found(() => dayChip("Wed")));
     expect(PROBLEM()).toBeTruthy();
     expect(sheetButton("Done")?.getAttribute("aria-disabled")).toBe("true");
 
@@ -188,7 +178,7 @@ describe("the repeat field", () => {
 });
 
 describe("saving a series", () => {
-  test("offline: the series and every visit through 90 days in one transaction, the draft its first visit, shown in the Planner with the mark", async () => {
+  test("offline: the series and every visit through 90 days in one transaction, the draft its first visit", async () => {
     const device = await open(NEW_EVENT);
     await openRepeat();
     await choose("weekly");
@@ -238,28 +228,6 @@ describe("saving a series", () => {
     // The page is the first visit now, and says how it repeats.
     await expect.poll(ENTRY_REPEAT_TEXT).toBe("Every Mon, Wed, Fri at 10:00 AM");
     expect(REPEAT_BUTTON()).toBeNull();
-
-    // Back to the timeline, whose Today card has this series' next visit; then on to the Planner.
-    const shown = (sel: string) => () =>
-      [...document.querySelectorAll<HTMLElement>(sel)].find((el) => el.offsetParent) ?? null;
-    const link = (href: string) => shown(`main a[href="${href}"]`);
-    await userEvent.click(await found(link(TIMELINE)));
-    // The card starts collapsed on every load: open it to reach its rows.
-    await userEvent.click(
-      await found(() =>
-        document.querySelector<HTMLElement>('main [data-today-toggle][aria-expanded="false"]'),
-      ),
-    );
-    const next = await found(shown("main [data-next]"));
-    expect(next.parentElement?.querySelector("[data-repeat-mark]")).not.toBeNull();
-    await userEvent.click(await found(link(PLANNER)));
-    await expect.poll(() => device.location()).toBe(PLANNER);
-    await expect
-      .poll(() => document.querySelectorAll("main [data-upcoming-item] [data-repeat-mark]").length)
-      .toBeGreaterThan(10);
-    const fridayRow = document.querySelector<HTMLElement>(`main [data-upcoming-item="${visits[1]!.id}"]`)!;
-    expect(fridayRow.textContent).toContain("Dialysis");
-    expect(fridayRow.querySelector("[data-repeat-mark]")).not.toBeNull();
   });
 
   test("a note has no Repeat (a reminder is a todo)", async () => {

@@ -147,11 +147,10 @@ describe("timeline files mark", () => {
       ],
     });
 
-  // One dose logged alone, and two in one round.
+  // A vital, and two doses in one round.
   const ZINC = fx.medication({ name: "Zinc", strength: "50 mg" });
   const IRON = fx.medication({ name: "Iron", strength: "65 mg" });
   const PULSE = fx.vital({ readings: [{ type: "heartRate", value: 72 }] });
-  const DOSE = fx.dose({ medicationId: ZINC.id });
   const PASS_LOG = "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2fb0a1";
   const roundDose = (medicationId: string) =>
     fx.dose({
@@ -187,14 +186,11 @@ describe("timeline files mark", () => {
       expect(countOf("Rash on the arm")).toBe("2");
     });
 
-    test.each([
-      ["a viewer", "viewer", false],
-      ["easy mode", "owner", true],
-    ] as const)("%s: a tap opens the list, with as many files as it says", async (_, role, easy) => {
-      if (easy) chooseEasyMode();
-      const device = await open(role);
+    test("easy mode: a tap opens the list, with as many files as it says", async () => {
+      chooseEasyMode();
+      const device = await open("owner");
       const mark = await found(() => markOf("Rash on the arm"));
-      expect(!!mark.closest("[data-easy-list]")).toBe(easy);
+      expect(!!mark.closest("[data-easy-list]")).toBe(true);
       await userEvent.click(mark);
       await expect.poll(device.location).toBe(`${TIMELINE_URL}/${RASH.id}/files`);
       await expect.poll(listed).toBe(2);
@@ -211,21 +207,16 @@ describe("timeline files mark", () => {
       await expect.poll(device.location).toBe(`${TIMELINE_URL}/${RASH.id}/edit?kind=symptom`);
     });
 
-    test.each([
-      ["a vital", PULSE, "72 bpm"],
-      ["a dose", DOSE, "Zinc 50 mg"],
-    ])(
-      "%s's row says how many, and a viewer opens their list, named as the row is",
-      async (_, entry, name) => {
-        const device = await openOn("viewer", [entry, two(entry.id)]);
-        const mark = await found(() => markOf(name));
-        expect(mark.textContent).toContain("2");
-        await userEvent.click(mark);
-        await expect.poll(device.location).toBe(`${TIMELINE_URL}/${entry.id}/files`);
-        await expect.poll(listed).toBe(2);
-        expect(plain(sheetTitle())).toContain(name);
-      },
-    );
+    test("a vital's row says how many, and a viewer opens their list, named as the row is", async () => {
+      const name = "72 bpm";
+      const device = await openOn("viewer", [PULSE, two(PULSE.id)]);
+      const mark = await found(() => markOf(name));
+      expect(mark.textContent).toContain("2");
+      await userEvent.click(mark);
+      await expect.poll(device.location).toBe(`${TIMELINE_URL}/${PULSE.id}/files`);
+      await expect.poll(listed).toBe(2);
+      expect(plain(sheetTitle())).toContain(name);
+    });
 
     test("a round's opened list marks the dose that has files, and opens them", async () => {
       const device = await openOn("viewer", [ROUND_ZINC, ROUND_IRON, two(ROUND_IRON.id)]);
