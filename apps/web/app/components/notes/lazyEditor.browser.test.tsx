@@ -36,6 +36,8 @@ const WORDS = "Slept through the night";
 const filled = { snapshot: encodeNoteDoc(noteDocFromText(WORDS)), updates: [] };
 const blank = { snapshot: null, updates: [] };
 
+/** Two empty boxes a writer types in: one on a page that offers full screen, one on a page that doesn't. */
+const EMPTY = ["tall", "short"] as const;
 const box = (name: string) => document.querySelector<HTMLElement>(`[data-editor="${name}"]`);
 const editorIn = (name: string) => box(name)?.querySelector<HTMLElement>(".ProseMirror") ?? null;
 
@@ -44,7 +46,7 @@ const writer: { handle: LiveNotesEditorHandle | null } = { handle: null };
 
 function Notes() {
   const [db] = useState(getSync);
-  const [ids] = useState(() => ({ writer: newId(), viewer: newId() }));
+  const [ids] = useState(() => ({ writer: newId(), viewer: newId(), tall: newId(), short: newId() }));
   const ref = useRef<LiveNotesEditorHandle>(null);
   useEffect(() => {
     writer.handle = ref.current;
@@ -71,6 +73,18 @@ function Notes() {
           initial={blank}
         />
       </div>
+      {EMPTY.map((name) => (
+        <div key={name} data-editor={name}>
+          <LiveNotesEditor
+            label={name}
+            {...shared}
+            documentId={ids[name]}
+            canWrite
+            initial={blank}
+            fullScreen={name === "tall" ? { title: "Checkup" } : undefined}
+          />
+        </div>
+      ))}
     </>
   );
 }
@@ -88,6 +102,12 @@ test("a note shows read-only before its editor arrives, then the editor takes ty
   expect(box("viewer")?.textContent).toBe(EMPTY_TEXT);
   expect(editorIn("writer")).toBeNull();
 
+  // An empty box is shorter where there's no full screen, and the editor takes its preview's room.
+  const height = (name: string) => box(name)?.getBoundingClientRect().height ?? 0;
+  const before = EMPTY.map(height);
+  expect(before[1]).toBeGreaterThan(0);
+  expect(before[1]).toBeLessThan(before[0]!);
+
   // Nothing is typed into it.
   await userEvent.click(preview);
   await userEvent.keyboard("zz");
@@ -102,6 +122,8 @@ test("a note shows read-only before its editor arrives, then the editor takes ty
   await waitUntil(() => editor.textContent === WORDS, "the editor's text");
   await waitUntil(() => document.activeElement === editor, "the editor focused");
   expect(box("writer")?.querySelector("[data-note-preview]")).toBeNull();
+  await waitUntil(() => EMPTY.every((name) => editorIn(name)), "the empty editors");
+  EMPTY.forEach((name, i) => expect(Math.abs(height(name) - before[i]!)).toBeLessThan(2));
   await waitUntil(
     () => box("viewer")?.querySelector("[data-note-empty]")?.textContent === EMPTY_TEXT,
     "the viewer's empty line",

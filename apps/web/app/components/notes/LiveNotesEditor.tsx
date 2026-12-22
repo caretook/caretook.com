@@ -21,7 +21,7 @@ import { createProvider, importProviders } from "~/lib/providers/providers.sync"
 import { useOnline } from "~/lib/sync/useOnline";
 import { MentionTargets } from "./MentionChip";
 import { MentionPopup, mentionOptionId } from "./MentionPopup";
-import { BAR, BOX, ROUNDED, TEXT_ROOM } from "./noteFrame";
+import { BAR, BOX, ROUNDED, textRoom } from "./noteFrame";
 import { NoteFullScreen } from "./NoteFullScreen";
 import { NotePhoto, NotePhotoOwner } from "./NotePhoto";
 import { ProviderMention, useMentionPopup } from "./useMentionPopup";
@@ -78,7 +78,8 @@ export type LiveNotesEditorHandle = {
  * included: the same editor moves into a modal over the page, edge to edge,
  * its bar headed by the given `title` and `aside` (B-962; on the page the
  * bar has no title, the page has its heading); the button again or Escape
- * brings it back, focus on the button.
+ * brings it back, focus on the button. The box is then half the screen tall;
+ * without it, it starts about three lines high. Both grow with the text.
  *
  * Without `canWrite`, on the page, it reads as plain text: no box around it
  * (`data-note-plain`), the full-screen button alone above the text's end,
@@ -170,6 +171,8 @@ export function LiveNotesEditor({
     [groupId, providers, members, linkMentions],
   );
 
+  // The page's choice, the same for as long as the editor is mounted.
+  const tall = !!fullScreen;
   const editor = useEditor({
     // Rendered in the browser only (the /app shell has no server data).
     immediatelyRender: false,
@@ -191,7 +194,7 @@ export function LiveNotesEditor({
         role: "textbox",
         ...(canWriteRef.current ? {} : { "aria-readonly": "true" }),
         // Plain by CSS, from the frame: these are read only on an editor update, and the role is live.
-        class: `live-notes ${TEXT_ROOM} outline-none`,
+        class: `live-notes ${textRoom(tall)} outline-none`,
       }),
     },
   });
