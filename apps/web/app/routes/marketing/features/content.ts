@@ -135,7 +135,7 @@ export const content = {
           ],
           image: {
             name: "med-details",
-            alt: "One medication's page: metformin, a prescription taken morning and evening for type 2 diabetes, with her penicillin allergy, the prescriber and pharmacy, each with a call button, and 2 refills left.",
+            alt: "One medication's page: metformin, a prescription taken morning and evening for type 2 diabetes, with the prescriber and pharmacy, each with a call button, and 2 refills left.",
           },
         },
         {

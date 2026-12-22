@@ -1,6 +1,6 @@
 import type { Rgba } from "../test";
 
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, onTestFinished, test } from "vitest";
 
 import { over, ratio, rgba, surfaceOf, textContrast } from "../test";
 import { renderInRouter } from "../test/render";
@@ -183,6 +183,36 @@ describe.each(THEMES)("in %s", (theme) => {
     for (const [name, contrast, min] of measured)
       expect.soft(contrast, `${name}, ${theme}`).toBeGreaterThanOrEqual(min);
   });
+});
+
+/** Restyle the page as a browser without `color-mix` reads it: its `@supports` blocks gone, nested ones too. */
+const dropColorMix = () => {
+  const text = (rule: CSSRule): string => {
+    if (rule instanceof CSSSupportsRule && rule.conditionText.includes("color-mix")) return "";
+    if (!(rule instanceof CSSGroupingRule || rule instanceof CSSStyleRule)) return rule.cssText;
+    const own = rule instanceof CSSStyleRule ? rule.style.cssText : "";
+    const head = rule.cssText.slice(0, rule.cssText.indexOf("{"));
+    return `${head}{${own}${[...rule.cssRules].map(text).join("\n")}}`;
+  };
+  const sheets = [...document.styleSheets].filter((sheet) => !sheet.disabled);
+  const old = document.createElement("style");
+  old.textContent = sheets.flatMap((sheet) => [...sheet.cssRules].map(text)).join("\n");
+  sheets.forEach((sheet) => (sheet.disabled = true));
+  document.head.append(old);
+  onTestFinished(() => {
+    old.remove();
+    sheets.forEach((sheet) => (sheet.disabled = false));
+  });
+};
+
+test.each(THEMES)("without color-mix, a %s page has the tuned colours and stays readable", async (theme) => {
+  dropColorMix();
+  await renderInRouter(<Surfaces />, { theme });
+  for (const [token, tuned] of Object.entries(TUNED))
+    if (tuned[theme]) expect.soft(painted(document, token), token).toEqual(rgba(tuned[theme]));
+  for (const [name, contrast, min] of measure())
+    // `bg-primary/15` is a Tailwind utility, with Tailwind's own fallback.
+    if (!name.includes("ink on its tint")) expect.soft(contrast, name).toBeGreaterThanOrEqual(min);
 });
 
 test.each(PRIMARIES)("no dark surface keeps the default tint with primary %o", async (primary) => {

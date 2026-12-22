@@ -5,11 +5,9 @@ import type { MedicationRow } from "~/lib/medications/medications.sync";
 import { activeTag } from "@caretook/data/schema";
 import { useMemo, useState } from "react";
 import { Outlet, useLocation } from "react-router";
-import { AllergiesRegion } from "~/components/medications";
 import { useGroupRecordTags, useGroupTags } from "~/components/tags";
-import { getGroup, useGroup } from "~/lib/app-shell/group";
+import { getGroup } from "~/lib/app-shell/group";
 import { sessionContext } from "~/lib/auth/session";
-import { loadAllergies, useAllergies } from "~/lib/medications/allergies.sync";
 import { useDueDoses } from "~/lib/medications/dueDoses.sync";
 import { medicationChoices, medicationList, parseMedicationFilters } from "~/lib/medications/medicationList";
 import { loadSchedulePasses, useSchedulePasses } from "~/lib/medications/medicationPasses.sync";
@@ -20,24 +18,22 @@ import { readRows } from "~/lib/timeline/timeline.sync";
 import { MedicationFilterRow } from "../MedicationFilters";
 import { MedicationList } from "../MedicationList";
 
-// Shared by web + native. The Medications page's list tab: the recipient's
-// allergies, then the group's medications, read from the device's local copy
+// Shared by web + native. The Medications page's list tab: the group's medications, read from the device's local copy
 // (live, so it works offline and follows other members' changes). Search
 // (`?q=`), the status (`?status=`), the types (`?type=`, repeated) and the tags (`?tag=`,
 // repeated) live in the URL (the search box, then the filter sheet for the rest);
 // the list is filtered and ordered on the device
 // (`lib/medications/medicationList.ts`). The header above it is the layout's.
 
-/** Every medication in the group (not deleted), the passes and the allergies: the first render's rows. */
+/** Every medication in the group (not deleted) and the passes: the first render's rows. */
 export async function clientLoader({ params, context }: Route.ClientLoaderArgs) {
   getGroup(context);
   const { db } = context.get(sessionContext);
-  const [rows, passRows, allergies] = await Promise.all([
+  const [rows, passRows] = await Promise.all([
     readRows<MedicationRow>(db, medicationsQuery(params.groupId)),
     loadSchedulePasses(db, params.groupId),
-    loadAllergies(db, params.groupId),
   ]);
-  return { rows, passRows, allergies };
+  return { rows, passRows };
 }
 
 /**
@@ -60,7 +56,6 @@ export function shouldRevalidate({
 }
 
 export default function MedicationListTab({ loaderData, params }: Route.ComponentProps) {
-  const group = useGroup();
   const { search } = useLocation();
   const filters = parseMedicationFilters(search);
 
@@ -68,7 +63,6 @@ export default function MedicationListTab({ loaderData, params }: Route.Componen
   const rows = useLiveQuery<MedicationRow>(query.sql, query.params, loaderData.rows);
   const medications = useMemo(() => toMedications(rows), [rows]);
   const passes = useSchedulePasses(params.groupId, loaderData.passRows);
-  const { state: allergies } = useAllergies(params.groupId, loaderData.allergies);
   // Today's doses, for an as-needed Log's "Log anyway?" (read as Schedule does).
   const { due, ready: dueReady } = useDueDoses(params.groupId);
   // Tags: the rows' chips, and the filter (an unknown or deleted tag is none).
@@ -83,8 +77,6 @@ export default function MedicationListTab({ loaderData, params }: Route.Componen
 
   return (
     <>
-      <AllergiesRegion groupId={params.groupId} state={allergies} canWrite={group.canWrite} />
-
       <MedicationFilterRow
         value={text}
         urlQuery={filters.q}

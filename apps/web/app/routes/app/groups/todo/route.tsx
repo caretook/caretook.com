@@ -213,7 +213,7 @@ function TodoPage({ loaderData, params }: Route.ComponentProps) {
               linkMentions={!group.easyRole}
             />
             {photo.input && <input {...photo.input} />}
-            <EntryFiles owner={photo.owner} canAdd={group.canWrite} />
+            <EntryFiles owner={photo.owner} canAdd={group.canWrite} look="flush" />
           </Section>
 
           <TodoLinks groupId={groupId} todo={todo} loaded={loaderData.linkRows} linkPages={!group.easyRole} />
