@@ -649,9 +649,10 @@ button.btn[aria-disabled="true"]:not(:disabled) {
 /* Accents (ui-kit-3): six hues for sections and kinds of entry, in the gaps
    between the status colours (error 13, warning 84, success 163, info 233),
    so a colour never implies urgency. Each has a solid, a tint and a text
-   colour per theme; the solids share one content colour (`--hue-content`, above: dark's is tinted by
-   `primary`, like the surfaces; the hues are fixed for every app). Dark tints
-   sit a notch dim (35%, low chroma) so a name beside them is the brightest text.
+   colour per theme; the solids share one content colour (`--hue-content`,
+   above: dark's is tinted by `primary`, like the surfaces; the hues are fixed
+   for every app). Dark tints sit a notch dim (35%, low chroma) so a name beside
+   them is the brightest text.
    Only `accents.ts` names these. */
 @theme inline {
   --color-hue-content: var(--hue-content);
