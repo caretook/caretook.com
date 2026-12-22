@@ -156,6 +156,7 @@
   --tab-bar-jot: 3.75rem;
   --tab-bar-jot-rise: 0.6rem;
   --tab-bar-jot-gap: 4.25rem;
+  --jot-corner: 3.125rem;
   --tab-bar-height: calc(
     var(--tab-bar-bar) + var(--tab-bar-jot-rise) + var(--tab-bar-gap) + var(--tab-bar-bottom)
   );
@@ -247,7 +248,7 @@ body:has([data-page-loading-startup="steady"]) {
 }
 @media (width >= 40rem) {
   [data-toast-region] {
-    max-width: calc(100vw - 2 * (1.5rem + 3.125rem + env(safe-area-inset-right, 0px)));
+    max-width: calc(100vw - 2 * (1.5rem + var(--jot-corner) + env(safe-area-inset-right, 0px)));
   }
 }
 
@@ -255,7 +256,7 @@ body:has([data-page-loading-startup="steady"]) {
    toast, so it never covers the header or a page's title. A gap above the
    bottom edge and its safe area; on phones while the tab bar shows, that gap
    above the Jot circle; from `sm` level with the corner Jot button
-   (`JotButton`: 50px, 1.5rem in from the right and bottom), its sides
+   (`JotButton`: --jot-corner wide, 50px, 1.5rem in from the right and bottom), its sides
    stopping short of it with a 0.5rem gap.
 
    While it shows, a toast sits 0.5rem above it (--offline-lift: its height,
@@ -275,7 +276,7 @@ body:has([data-page-loading-startup="steady"]) {
 @media (width >= 40rem) {
   [data-offline-banner] {
     bottom: calc(1.5rem + env(safe-area-inset-bottom, 0px));
-    padding-inline: calc(1.5rem + 3.125rem + 0.5rem + env(safe-area-inset-right, 0px));
+    padding-inline: calc(1.5rem + var(--jot-corner) + 0.5rem + env(safe-area-inset-right, 0px));
   }
   :root:has([data-offline-strip]) {
     --offline-lift: calc(var(--offline-height, 0px) + 1rem);

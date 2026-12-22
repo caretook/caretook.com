@@ -218,7 +218,7 @@ fieldset:disabled :is(.input, .select, .textarea) {
    over the on-screen keyboard where the browser overlays it
    (`--toast-keyboard`, from the visual viewport; it covers the safe area, and
    the bar and the corner Jot button hide then, B-664). From `sm` its width
-   stops short of the corner Jot button (`JotButton`: 56px, 1.5rem in from the
+   stops short of the corner Jot button (`JotButton`: 50px, 1.5rem in from the
    right) on both sides, so it never needs to rise over it.
 
    It sat too high (B-1139): on phones it was offset by the whole
