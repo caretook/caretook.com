@@ -38,6 +38,8 @@ export default {
           note: "Para cada grupo de cuidado en el que tengas recordatorios activados. Dice cuándo, no qué.",
           blocked: "Las notificaciones de Caretook están desactivadas en los ajustes de este dispositivo.",
           dismissed: "No se permitieron las notificaciones. Vuelve a activarlo y elige Permitir.",
+          unsupported:
+            "Este navegador no puede recibir notificaciones. Llegan a la app de Caretook para el teléfono.",
           failed: "Este dispositivo no pudo activar las notificaciones. Inténtalo más tarde.",
           notSaved: "No se pudo cambiar. Revisa tu conexión e inténtalo de nuevo.",
         },

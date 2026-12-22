@@ -192,6 +192,24 @@ describe("the Reminders card's push switch", () => {
     expect(document.querySelector("main [data-reminders-push]")).toBeNull();
   });
 
+  test("a browser that can't be notified says so once a dose ping is on, with no switch", async () => {
+    const server = calendarServer("caretaker", { remindersOn: true });
+    const calls = apiCalls();
+    const api = {
+      ...server.api,
+      ...calls.record({ "push.device.setup": () => ({ publicKey: null }) }),
+    };
+    await open({ api });
+    const note = page.getByCss("main [data-reminders-no-push]");
+    const due = page.getByRole("switch", { name: "When doses are due" });
+    await expect.element(due).not.toBeChecked();
+    await expect.poll(() => calls.of("push.device.setup")).toHaveLength(1);
+    await expect.element(note).not.toBeInTheDocument();
+    await userEvent.click(due);
+    await expect.element(note).toBeVisible();
+    await expect.element(pushSwitch()).not.toBeInTheDocument();
+  });
+
   test("shows for a dose switch alone, without the emails' lead times, and hides with every reminder off", async () => {
     browser("granted");
     const { server, api } = pushServer(false, {});
