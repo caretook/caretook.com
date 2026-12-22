@@ -148,6 +148,7 @@ export function TodoQuickAdd({
           {!compact && (
             <Button
               type="submit"
+              variant="outlined"
               icon={Plus}
               disabled={!value.trim()}
               busy={busy}

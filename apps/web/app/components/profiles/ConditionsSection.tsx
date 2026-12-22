@@ -105,7 +105,12 @@ export function ConditionsSection({
         <div className="flex flex-wrap items-center justify-between gap-2" data-conditions-not-recorded="">
           <p className="text-muted text-sm">{shared("conditions.notRecorded")}</p>
           {canWrite && (
-            <Button size="sm" onClick={() => setNoKnown(true)} data-record-no-known-conditions="">
+            <Button
+              variant="outlined"
+              size="sm"
+              onClick={() => setNoKnown(true)}
+              data-record-no-known-conditions=""
+            >
               {shared("conditions.none")}
             </Button>
           )}

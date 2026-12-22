@@ -53,10 +53,10 @@ export default function Welcome() {
       </p>
       {isManagerRole(role) && (
         <div data-welcome-manage="" className="flex flex-wrap gap-2">
-          <Button to={appUrls.inviteMember(id)} state={SETUP_FLOW_MARK} variant="secondary">
+          <Button to={appUrls.inviteMember(id)} state={SETUP_FLOW_MARK} variant="outlined">
             {t("welcome.invite")}
           </Button>
-          <Button to={appUrls.groupSettings(id)} variant="secondary">
+          <Button to={appUrls.groupSettings(id)} variant="outlined">
             {t("welcome.settings")}
           </Button>
         </div>

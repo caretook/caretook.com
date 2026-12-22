@@ -19,7 +19,12 @@ export function BackToToday({ groupId }: { groupId: string }) {
       className="pointer-events-none fixed inset-x-0 bottom-0 z-30 mb-(--tab-bar-height) flex justify-center gap-2 p-2 sm:mb-0 print:hidden"
     >
       <div className="pointer-events-auto flex gap-2">
-        <Button to={appUrls.timeline(groupId, clearDay(search))} size="sm" data-back-to-today="">
+        <Button
+          to={appUrls.timeline(groupId, clearDay(search))}
+          variant="outlined"
+          size="sm"
+          data-back-to-today=""
+        >
           {t("back.today")}
         </Button>
         <TimelineDayPicker label={t("back.anotherDay")} floating />

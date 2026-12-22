@@ -212,7 +212,11 @@ export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
         <Button to={appUrls.home()} variant="primary">
           {t("error.back")}
         </Button>
-        {userId !== null && <Button onClick={problem.open}>{t("account.report")}</Button>}
+        {userId !== null && (
+          <Button variant="outlined" onClick={problem.open}>
+            {t("account.report")}
+          </Button>
+        )}
       </div>
       {userId === null && <SupportHelp />}
       {problem.sheet}

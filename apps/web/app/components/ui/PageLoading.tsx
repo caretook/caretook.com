@@ -88,7 +88,7 @@ export function PageLoading({
                   {t("kit.tryAgain")}
                 </Button>
               )}
-              <Button size="sm" onClick={onBack ?? goBack} data-page-loading-back="">
+              <Button variant="outlined" size="sm" onClick={onBack ?? goBack} data-page-loading-back="">
                 {backLabel ?? t("kit.goBack")}
               </Button>
             </div>
