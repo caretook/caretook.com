@@ -82,6 +82,9 @@ const CENTER_PANEL =
   "bg-base-100 rounded-box max-h-full w-full max-w-lg overflow-y-auto overscroll-contain shadow-xl motion-safe:transition-[height] motion-safe:duration-(--motion) motion-safe:ease-(--motion-ease)";
 const CENTER_INSET = "[--sheet-inset:2.75rem]";
 const NARROW_INSET = "[--sheet-inset:1rem] sm:[--sheet-inset:2.75rem]";
+// The title's own start (`CENTER_HEADER`'s `pl-3.5`), so title and content share one left edge.
+const TITLE_INSET = "[--sheet-inset:0.875rem]";
+const INSET = { default: CENTER_INSET, narrow: NARROW_INSET, title: TITLE_INSET } as const;
 
 /**
  * `placement="full"` (the default): the full screen on phones (below `sm`: the whole viewport, no gap above for
@@ -104,7 +107,9 @@ const NARROW_INSET = "[--sheet-inset:1rem] sm:[--sheet-inset:2.75rem]";
  * height it can take. `titleButton` shows in the title's place, for a title
  * that is itself a button (Jot's, with its ?); the heading is then read only.
  * Its side and bottom padding is 2.75rem; `inset="narrow"` makes it 1rem below
- * `sm`, for a card whose content needs the width (Jot's).
+ * `sm`, for a card whose content needs the width (Jot's); `inset="title"`
+ * makes it 0.875rem at every width, so the content lines up with the title
+ * (a short filter sheet's).
  *
  * Sheets are routes, so they usually close by unmounting. React Aria then
  * returns focus only when its own bookkeeping allows; as a backstop, if focus
@@ -139,8 +144,8 @@ export function Sheet({
   /** `true` watches the whole sheet; a selector watches just that form (a sheet that also lists and saves). */
   guardChanges?: boolean | string;
   placement?: "full" | "center";
-  /** A centred card only: less padding at phone width. */
-  inset?: "narrow";
+  /** A centred card only: less padding at phone width (`narrow`), or the title's own at every width (`title`). */
+  inset?: "narrow" | "title";
   children: ReactNode;
 }) {
   const [opener] = useState(findOpener);
@@ -247,9 +252,7 @@ export function Sheet({
           ref={panelRef}
           data-sheet="panel"
           data-closing={closing || undefined}
-          className={
-            center ? `${CENTER_PANEL} ${inset === "narrow" ? NARROW_INSET : CENTER_INSET}` : FULL_PANEL
-          }
+          className={center ? `${CENTER_PANEL} ${INSET[inset ?? "default"]}` : FULL_PANEL}
           style={center && contentHeight !== null ? { height: contentHeight } : undefined}
         >
           {center ? (
