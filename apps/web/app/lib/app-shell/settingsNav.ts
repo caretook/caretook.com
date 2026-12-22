@@ -13,6 +13,8 @@ export type SettingsItem = {
   description: string;
   icon: LucideIcon;
   path: string;
+  /** The other paths the row stands for: its page's other tabs. */
+  covers?: readonly string[];
 };
 
 /**
@@ -28,11 +30,15 @@ export const isSettingsList = (pathname: string, listPath: string) => trimmed(pa
 
 /**
  * The `aria-current` value for `item`'s link on `pathname`: "page" on the
- * subpage itself, "true" on a page inside it, otherwise undefined.
+ * subpage itself, "true" on a path it covers or a page inside either,
+ * otherwise undefined.
  */
 export function settingsCurrent(item: SettingsItem, pathname: string): "page" | "true" | undefined {
   const path = trimmed(pathname);
-  const own = trimmed(item.path);
-  if (path === own) return "page";
-  return path.startsWith(`${own}/`) ? "true" : undefined;
+  if (path === trimmed(item.path)) return "page";
+  const inside = [item.path, ...(item.covers ?? [])].some((covered) => {
+    const own = trimmed(covered);
+    return path === own || path.startsWith(`${own}/`);
+  });
+  return inside ? "true" : undefined;
 }

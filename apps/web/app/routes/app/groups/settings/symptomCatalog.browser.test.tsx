@@ -111,13 +111,8 @@ describe("the Symptoms page", () => {
   const countOf = (id: string) =>
     document.querySelector<HTMLElement>(`[data-symptom-row="${id}"] [data-symptom-entries]`);
 
-  test("a viewer: the settings list opens the page; active symptoms A to Z with live counts, then Archived, no merged one, no controls; a count links to the timeline filtered to that symptom (plain text at 0) and following it filters", async () => {
-    const device = await open("viewer", undefined, SETTINGS);
-    const item = await found(() => document.querySelector<HTMLElement>('[data-settings-item="symptoms"]'));
-    expect(item.textContent).toContain("Symptoms");
-    await userEvent.click(item);
-    await expect.poll(device.location).toBe(SYMPTOMS);
-    await expect.element(page.getByRole("heading", { level: 1, name: "Symptoms" })).toBeVisible();
+  test("a viewer: active symptoms A to Z with live counts, then Archived, no merged one, no controls; a count links to the timeline filtered to that symptom (plain text at 0) and following it filters", async () => {
+    const device = await open("viewer");
     await found(() => LIST("active"));
     expect(listed("active")).toEqual(["Nausea · 2 entries", "Sore knee · 0 entries"]);
     expect(listed("archived")).toEqual(["Dizziness · 1 entry"]);

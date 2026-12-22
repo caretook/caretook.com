@@ -42,7 +42,7 @@ export default function GroupRoles({ loaderData }: Route.ComponentProps) {
   const controls = useRoleControls();
 
   return (
-    <SettingsPage title={t("roles.title")}>
+    <SettingsPage tabbed title={t("roles.title")}>
       <SettingsCard id="roles">
         <p className="text-muted text-sm">{t("roles.about")}</p>
         <List label={t("roles.list")} data-role-list="">

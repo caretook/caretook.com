@@ -21,7 +21,16 @@ function RowContent({ item, end }: { item: Omit<SettingsItem, "path">; end: Reac
     <>
       <Icon aria-hidden="true" className="text-base-content/70 size-5 shrink-0 md:size-4" />
       <span className="min-w-0 flex-1">
-        <span className="block">{item.label}</span>
+        {/* In the side nav a label takes the room of its bold self (an unseen
+            copy in the same cell), so picking a row never wraps it and moves those below. */}
+        <span className="grid">
+          <span className="[grid-area:1/1]">{item.label}</span>
+          <span
+            aria-hidden="true"
+            data-label={item.label}
+            className="invisible hidden font-semibold [grid-area:1/1] before:content-[attr(data-label)] md:block"
+          />
+        </span>
         <span className="text-base-content/70 block text-sm font-normal md:hidden">{item.description}</span>
       </span>
       {end}
@@ -46,7 +55,8 @@ function RowContent({ item, end }: { item: Omit<SettingsItem, "path">; end: Reac
  * screen readers meet it once. A tap responds at once, before the subpage's
  * loader finishes: `aria-current` follows the pending navigation (as
  * `SectionNav` and `TabNav` do), and the tapped item shows a small spinner
- * (`data-pending`, `aria-busy`) until the subpage renders. A cancelled
+ * (`data-pending`, `aria-busy`) until the subpage renders; moving between
+ * the tabs a row covers shows none. A cancelled
  * navigation leaves `navigation.location` unset, so both fall back.
  */
 export function SettingsFrame({
@@ -70,7 +80,7 @@ export function SettingsFrame({
       <nav
         aria-label={title}
         data-settings-nav
-        className={`${atList ? "" : "hidden md:block"} md:w-56 md:shrink-0`}
+        className={`${atList ? "" : "hidden md:block"} md:w-56 md:shrink-0 lg:w-64`}
       >
         {atList ? (
           <h1 className={`mb-4 ${TITLE_PAGE}`}>{title}</h1>
@@ -80,7 +90,8 @@ export function SettingsFrame({
         <ul className="rounded-box bg-base-100 divide-base-200 divide-y shadow-sm md:divide-y-0 md:bg-transparent md:shadow-none">
           {items.map((item) => {
             const current = settingsCurrent(item, target);
-            const pending = target !== pathname && current === "page";
+            // Not between two tabs of the row already open.
+            const pending = !!current && !settingsCurrent(item, pathname);
             return (
               <li key={item.id}>
                 <Link

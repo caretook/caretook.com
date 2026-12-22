@@ -105,7 +105,7 @@ const QUOTED: Record<string, readonly string[]> = {
     ...keys("groupPages", "new.preferred"),
     ...keys("frame", "group.settings"),
     ...keys("members", "title", "roleHelp.link"),
-    ...keys("settings", "pages.contact.label"),
+    ...keys("settings", "pages.account.label", "accountTabs.contact"),
     ...keys("entryMembers", "roles.driver"),
   ],
   "everyday/giving-medications.mdx": [
@@ -281,7 +281,7 @@ const QUOTED: Record<string, readonly string[]> = {
     ...keys("labels", "filterName.assignee", "todoWho.unassigned"),
     ...keys("timelineToday", "card.heading"),
     ...keys("frame", "group.settings"),
-    ...keys("groupSettings", "pages.roles.label"),
+    ...keys("groupSettings", "pages.tags.label", "roles.title"),
     ...keys("common", "kit.undo"),
   ],
   "everyday/todos.mdx": [
@@ -371,7 +371,7 @@ const QUOTED: Record<string, readonly string[]> = {
   "easy/easy-mode.mdx": [
     ...keys("timelineToday", "now.heading", "todos.heading", "removeLast", "toggle.easy", "toggle.full"),
     ...keys("jot", "tiles.feel.he", "tiles.medicines.he", "tiles.note.he"),
-    ...keys("settings", "pages.timeline.label", "timeline.easyMode", "timeline.easyAlways"),
+    ...keys("settings", "pages.display.label", "timeline.easyMode", "timeline.easyAlways"),
     ...keys("labels", "role.easy_helper", "role.easy_viewer", "roleGroup.easier"),
     ...keys("frame", "sections.medications", "sections.providers", "account.settings", "group.settings"),
     ...keys("members", "title"),
@@ -389,10 +389,11 @@ const QUOTED: Record<string, readonly string[]> = {
     ...ROLES,
     ...keys("frame", "group.settings", "account.settings"),
     ...keys("members", "title", "roleHelp.link"),
-    ...keys("settings", "pages.contact.label"),
+    ...keys("settings", "pages.account.label", "accountTabs.contact"),
     ...keys(
       "groupSettings",
       "pages.details.label",
+      "detailsTabs.sharing",
       "details.outside.label",
       "pages.calendar.label",
       "details.files.title",
@@ -412,11 +413,11 @@ const QUOTED: Record<string, readonly string[]> = {
     ...keys("labels", "role.owner", "role.viewer"),
     ...keys("entryMembers", "person.former"),
     ...keys("accountSettings", "export.group.title"),
-    ...keys("groupSettings", "pages.details.label", "details.delete.title"),
+    ...keys("groupSettings", "pages.details.label", "detailsTabs.data", "details.delete.title"),
   ],
   "account/your-data.mdx": [
     ...keys("frame", "account.settings", "group.settings"),
-    ...keys("settings", "pages.account.label"),
+    ...keys("settings", "pages.account.label", "accountTabs.data"),
     ...keys(
       "accountSettings",
       "export.title",
@@ -425,7 +426,7 @@ const QUOTED: Record<string, readonly string[]> = {
       "delete.title",
       "delete.button",
     ),
-    ...keys("groupSettings", "pages.details.label"),
+    ...keys("groupSettings", "pages.details.label", "detailsTabs.data"),
     ...keys("entryMembers", "person.former"),
   ],
   "account/sign-in.mdx": [
@@ -446,7 +447,13 @@ const QUOTED: Record<string, readonly string[]> = {
     ),
     ...keys("joining", "reset.heading", "reset.send", "reset.save", "verify.heading", "verify.sendNew"),
     ...keys("frame", "account.settings"),
-    ...keys("settings", "pages.account.label", "pages.devices.label", "devices.signOutOthers"),
+    ...keys(
+      "settings",
+      "pages.account.label",
+      "accountTabs.sign-in",
+      "pages.devices.label",
+      "devices.signOutOthers",
+    ),
     ...keys(
       "accountSettings",
       "twoFactor.title",

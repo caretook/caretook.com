@@ -26,7 +26,7 @@ export const twoFactorChanged = defineNotification({
         <EmailLayout language={language} preview={sentence}>
           <Paragraph>{greeting(data.name, words)}</Paragraph>
           <Paragraph>{sentence}</Paragraph>
-          <ButtonLink href={link("/app/settings/account")}>{t("twoFactorChanged.button")}</ButtonLink>
+          <ButtonLink href={link("/app/settings/sign-in")}>{t("twoFactorChanged.button")}</ButtonLink>
           <Muted>{t("twoFactorChanged.footer", { support: data.supportEmail })}</Muted>
         </EmailLayout>
       ),

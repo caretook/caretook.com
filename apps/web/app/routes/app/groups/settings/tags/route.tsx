@@ -45,7 +45,7 @@ export default function GroupTags({ loaderData }: Route.ComponentProps) {
   const uses = useGroupTagUses(group.id, loaderData.uses);
 
   return (
-    <SettingsPage title={t("settings.title")}>
+    <SettingsPage tabbed title={t("settings.title")}>
       <SettingsCard id="tags">
         <p className="text-muted text-sm">{t("settings.description")}</p>
         {tags.length ? (

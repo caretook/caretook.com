@@ -85,7 +85,7 @@ function GroupSwitch({ group, userId }: { group: AppGroupsItem; userId: string }
           <RichText
             of={auth}
             k="appGroups.refused.twoFactor"
-            parts={{ settings: <Link to={appUrls.settings("account")} className={LINK} /> }}
+            parts={{ settings: <Link to={appUrls.settings("sign-in")} className={LINK} /> }}
           />
         </Message>
       )}

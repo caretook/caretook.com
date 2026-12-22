@@ -6,13 +6,16 @@ import { GROUP_SETUP_STEPS, isGroupSetupStep } from "./groupSetupSteps";
 /** `/app?groups=1`: show the list of groups rather than going on to one. */
 export const GROUP_LIST_PARAM = "groups";
 
-/** The account's settings subpages, in list order (`/app/settings/<page>`). */
+/**
+ * The account's settings subpages (`/app/settings/<page>`): the list's rows
+ * (`settingsPages.ts`), each followed by the other tabs it covers.
+ */
 export const ACCOUNT_SETTINGS_PAGES = [
-  "units",
-  "language",
-  "timeline",
   "account",
   "contact",
+  "sign-in",
+  "data",
+  "display",
   "devices",
   "not-saved",
   "flags",

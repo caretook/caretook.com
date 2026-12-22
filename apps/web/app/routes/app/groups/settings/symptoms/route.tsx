@@ -80,7 +80,7 @@ export default function GroupSymptoms({ loaderData }: Route.ComponentProps) {
 
   return (
     // Another user is another page: no dialog the last one opened is left in it.
-    <SettingsPage key={userId} title={t("symptoms.title")}>
+    <SettingsPage key={userId} tabbed title={t("symptoms.title")}>
       <SettingsCard id="symptoms">
         <p className="text-muted text-sm">{t("symptoms.about")}</p>
         {active.length ? (

@@ -498,7 +498,7 @@ test("deleting a group: it leaves another member's device on the next sync", asy
     await signIn(M, "member@example.com", PASSWORD, { home: true });
 
     await test.step("the owner deletes it; the member's next sync takes it off their device", async () => {
-      await M.goto(`/app/groups/${GROUP}/settings/details`);
+      await M.goto(`/app/groups/${GROUP}/settings/data`);
       const card = M.locator('main [data-section="delete-group"]');
       // The setup nudge (dismissing setup makes member@ due one) can open over
       // the button once the device's facts arrive, or after it's found: close

@@ -17,6 +17,7 @@ export function AudienceField({
   error,
   label,
   disabled,
+  layout,
 }: {
   name: string;
   choices: readonly FileAudience[];
@@ -26,6 +27,8 @@ export function AudienceField({
   /** Words for what the file is, when a page shows more than one field (the group's two defaults). */
   label?: string;
   disabled?: boolean;
+  /** `list`: one choice a row, where they wrap unevenly in one. */
+  layout?: "row" | "list";
 }) {
   const t = useText(profilePages);
   const options = choices.map((audience) => ({
@@ -41,6 +44,7 @@ export function AudienceField({
       onChange={onChange}
       error={error}
       disabled={disabled}
+      layout={layout}
     />
   );
 }

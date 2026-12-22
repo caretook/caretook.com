@@ -109,10 +109,8 @@ describe("the Tags page", () => {
   test("an owner: the settings list opens the page; tags A to Z with live counts; Delete after a confirm naming the count, the records staying; the counts following another device", async () => {
     const device = await open("owner", SETTINGS);
     const item = await found(() => document.querySelector<HTMLElement>('[data-settings-item="tags"]'));
-    expect(item.textContent).toContain("Tags");
     await userEvent.click(item);
     await expect.poll(device.location).toBe(TAGS);
-    await expect.element(page.getByRole("heading", { level: 1, name: "Tags" })).toBeVisible();
     await found(LIST);
     expect(listed()).toEqual(["Bills - 0 items", "Knee jade 1 item", "Urgent coral 3 items"]);
 

@@ -57,7 +57,7 @@ Rules, tests: [components](components.md).
 
 ## Page, headings and tokens (`/app` only)
 
-- `Page`: a page's one `main` (not print, error, first sync). `width`: default (640px of content), `frame` (`lg`: 1024px: **the tabs, Profile, Search, Care periods, Lab results**), `wide` (`max-w-4xl`). No page caps its column; **free text on a framed page takes `TEXT_CAP`** (75ch).
+- `Page`: a page's one `main` (not print, error, first sync). `width`: default (640px of content), `frame` (`lg`: 1024px: **the tabs, Profile, Search, Care periods, Lab results**), `wide` (settings). No page caps its column; **free text on a framed page takes `TEXT_CAP`** (75ch).
 - Section pages: `PageHeader`.
 - **Heading scale** (`ui/styles.ts`): `TITLE_PAGE`, `TITLE_DAY` (days, Todos' sections), `TITLE_SECTION` (sections, cards), `TITLE_SUB`.
 - **Tokens:** `text-muted`, `text-faint`; text on solid `primary` is white in dark. `LINK` (`link text-primary-ink`); text and icons take `text-<tone>-ink`, never `text-<tone>`. `ui/styles.ts`: `ICON_SM`/`ICON`/`ICON_LG`, `COUNT_BADGE`, `CHOICE_BUTTON`, `CHOICE_TILE`.
