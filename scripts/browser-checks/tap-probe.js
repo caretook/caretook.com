@@ -225,6 +225,8 @@
             aim();
             base = looks(mine.elements);
           } else {
+            // Before `done` is noted: the frame that shows the result counts too.
+            if (pending.has("settled")) out.gap = Math.max(out.gap ?? 0, now - previous);
             const done = it.done(page, memo);
             if (!noted.has("response") && (done || looks(mine.elements) !== base))
               note("response", (at) => (out.response = at - down));
@@ -232,7 +234,6 @@
             for (const key of wanted)
               if (up !== undefined && it.also[key](page, memo))
                 note(key, (at) => (out.marks[key] = Math.max(0, at - up)));
-            if (pending.has("settled")) out.gap = Math.max(out.gap ?? 0, now - previous);
           }
           previous = now;
           if (

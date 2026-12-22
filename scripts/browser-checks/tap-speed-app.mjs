@@ -119,8 +119,8 @@ function pageDriver({ control, group, password, names, rounds, hold }) {
             if (timing) await tell("/note", { note: `${name}: the press missed it, again` });
             const at = await window.__tap.start(name, group);
             window.__tap.arm();
-            // As they are: in the app the page's places are the screen's, keyboard up too
-            // (`visualViewport.offsetTop` says otherwise there, and is wrong).
+            // As they are: in the app `getBoundingClientRect` counts from the visible part,
+            // keyboard up too, so `visualViewport.offsetTop` is in them already.
             await tell("/press", { ...at, hold });
             timing = await window.__tap.result();
           }
