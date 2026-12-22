@@ -7,10 +7,8 @@ export default {
   text: {
     allergies: {
       title: "Alergias",
-      lead: "Alergias:",
       none: "Sin alergias conocidas",
       notRecorded: "Alergias sin registrar",
-      manage: "Administrar<hidden> las alergias en el perfil</hidden>",
       withReaction: {
         mild: "{{substance}} ({{reaction}}, leve)",
         moderate: "{{substance}} ({{reaction}}, moderada)",

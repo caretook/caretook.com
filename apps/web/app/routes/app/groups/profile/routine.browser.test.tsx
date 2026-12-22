@@ -5,8 +5,6 @@ import { getByCss } from "../../../../../test/locators";
 import { JUNE, openProfile, sections, errorOf, PROFILE_URL, rowsFor, sheetUrl } from "./profileWorld";
 import { page, userEvent } from "vitest/browser";
 import { bandNames, bandsAlternate } from "../../../../../test/bands";
-import { renderInRouter } from "../../../../../test/device";
-import { AllergiesRegion } from "~/components/medications";
 import { buttonClass } from "~/components/ui/buttonClass";
 
 describe("routine band", () => {
@@ -191,7 +189,7 @@ describe("profile bands", () => {
     const { backgroundColor, borderTopColor, borderTopWidth } = getComputedStyle(el);
     return { backgroundColor, borderTopColor, borderTopWidth };
   };
-  const probeLook = (beside: Element, variant: "outlined" | "ghost", size: "sm" | "xs") => {
+  const probeLook = (beside: Element, variant: "outlined", size: "sm") => {
     const probe = document.createElement("button");
     probe.className = buttonClass({ variant, size });
     beside.parentElement!.append(probe);
@@ -244,27 +242,6 @@ describe("profile bands", () => {
         expect(restingLook(action), selector).toEqual(probeLook(action, "outlined", "sm"));
         expect(action.querySelector("svg"), selector).not.toBeNull();
       }
-    });
-
-    test.each(THEMES)("Manage is bordered with an icon on a banded page only, in %s", async (theme) => {
-      await renderInRouter(
-        <>
-          <div data-banded="">
-            <AllergiesRegion groupId="g" state={{ kind: "none" }} canWrite band />
-          </div>
-          <div data-listed="">
-            <AllergiesRegion groupId="g" state={{ kind: "none" }} canWrite />
-          </div>
-        </>,
-        { theme },
-      );
-      await expect.poll(() => document.querySelectorAll("[data-manage-allergies]").length).toBe(2);
-      const banded = document.querySelector("[data-banded] [data-manage-allergies]")!;
-      const listed = document.querySelector("[data-listed] [data-manage-allergies]")!;
-      expect(restingLook(banded)).toEqual(probeLook(banded, "outlined", "sm"));
-      expect(banded.querySelector("svg")).not.toBeNull();
-      expect(restingLook(listed)).toEqual(probeLook(listed, "ghost", "xs"));
-      expect(listed.querySelector("svg")).toBeNull();
     });
 
     test("a viewer sees their sections and the more-details line, still alternating", async () => {
