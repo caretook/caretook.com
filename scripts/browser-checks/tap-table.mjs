@@ -15,7 +15,8 @@ const stat = (list) =>
 /** A tap's runs (`window.__tap.result()`) as its row. */
 export function summary(name, runs) {
   const of = (pick) => stat(runs.map(pick).filter((n) => n !== undefined));
-  const marks = [...new Set(runs.flatMap((run) => Object.keys(run.marks ?? {})))];
+  // Those looked for, seen or not: a keyboard that never came up must show too.
+  const marks = [...new Set(runs.flatMap((run) => run.wanted ?? []))];
   return {
     name,
     response: of((run) => run.response),
@@ -30,7 +31,8 @@ export function summary(name, runs) {
   };
 }
 
-const cell = (s) => (s ? `${s.median} (${Math.round(s.min)}-${Math.round(s.max)})` : "none");
+const cell = (s) =>
+  s?.median !== undefined ? `${s.median} (${Math.round(s.min)}-${Math.round(s.max)})` : "none";
 
 /** The rows as a Markdown table: medians, with the range, in ms. */
 export function table(engine, rows, load) {

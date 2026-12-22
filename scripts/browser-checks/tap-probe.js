@@ -168,6 +168,12 @@
       const out = { marks: {} };
       let down;
       let up;
+      // Until the press, the target there now: the app may draw its row anew after `start`.
+      const aim = () => {
+        const el = it.target(page, memo);
+        if (el && el !== mine.el) Object.assign(mine, { el, elements: around(el) });
+      };
+      aim();
       let base = looks(mine.elements);
       let previous = performance.now();
       // Not a task after the frame: React's own work (a new page's effects) can be ahead of it in
@@ -181,6 +187,7 @@
       addEventListener(
         "pointerdown",
         ({ target }) => {
+          aim();
           const { el } = mine;
           out.missed = !(el.contains(target) || target.contains(el) || target.closest("label")?.contains(el));
         },
@@ -200,6 +207,7 @@
       const wanted = Object.keys(it.also ?? {}).filter(
         (key) => key !== "keyboard" || !!window.Capacitor?.isNativePlatform?.(),
       );
+      out.wanted = wanted;
       const pending = new Set(["response", "settled", ...wanted]);
       const noted = new Set();
       const note = (key, set) => {
@@ -213,8 +221,10 @@
       mine.done = new Promise((resolve) => {
         const step = () => {
           const now = performance.now();
-          if (down === undefined) base = looks(mine.elements);
-          else {
+          if (down === undefined) {
+            aim();
+            base = looks(mine.elements);
+          } else {
             const done = it.done(page, memo);
             if (!noted.has("response") && (done || looks(mine.elements) !== base))
               note("response", (at) => (out.response = at - down));
