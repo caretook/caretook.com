@@ -1,44 +1,16 @@
+import type { AvatarColor, AvatarIcon } from "@caretook/ui/types";
+
+import { AVATAR_COLORS, AVATAR_ICONS } from "@caretook/ui/types";
 import { z } from "zod";
 
 // The avatar catalog (client-safe, pure): the fixed colors and icons a member
-// can choose from. Stored values are these ids, never free text or URLs. A new
-// id needs an additive migration (the `user` checks list them), and an id must
-// stay valid once stored.
+// can choose from, written in the UI kit. Stored values are these ids, never
+// free text or URLs. A new id needs an additive migration (the `user` checks
+// list them), and an id must stay valid once stored.
 
-export const AVATAR_COLORS = [
-  "coral",
-  "ochre",
-  "moss",
-  "fern",
-  "jade",
-  "sky",
-  "blue",
-  "violet",
-  "orchid",
-  "rose",
-] as const;
+export { AVATAR_COLORS, AVATAR_ICONS };
+export type { AvatarColor, AvatarIcon };
 
-export const AVATAR_ICONS = [
-  "flower",
-  "leaf",
-  "tree",
-  "sun",
-  "moon",
-  "star",
-  "cloud",
-  "mountain",
-  "bird",
-  "cat",
-  "dog",
-  "fish",
-  "coffee",
-  "music",
-  "anchor",
-  "feather",
-] as const;
-
-export type AvatarColor = (typeof AVATAR_COLORS)[number];
-export type AvatarIcon = (typeof AVATAR_ICONS)[number];
 /** A member's choice; null is the default. */
 export type AvatarChoice = { color: AvatarColor | null; icon: AvatarIcon | null };
 
