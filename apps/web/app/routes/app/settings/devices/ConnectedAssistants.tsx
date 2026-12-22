@@ -4,7 +4,7 @@ import { connectPage, settings } from "@caretook/data/i18n";
 import { Bot } from "lucide-react";
 import { useState } from "react";
 import { useFetcher } from "react-router";
-import { SettingsCard } from "~/components/settings";
+import { SettingsList } from "~/components/settings";
 import { Button, ConfirmDialog, EmptyState, List, ListRow, Message } from "~/components/ui";
 import { FOR_USER_FIELD } from "~/lib/auth/refusedFor";
 import { useFormat } from "~/lib/i18n/useFormat";
@@ -50,7 +50,7 @@ export function ConnectedAssistants({
   };
 
   return (
-    <SettingsCard id="connected-assistants" title={t("assistants.title")}>
+    <SettingsList id="connected-assistants" title={t("assistants.title")}>
       {connections.length === 0 ? (
         <EmptyState>{t("assistants.none")}</EmptyState>
       ) : (
@@ -102,6 +102,6 @@ export function ConnectedAssistants({
         onConfirm={confirm}
         onClose={() => setPending(null)}
       />
-    </SettingsCard>
+    </SettingsList>
   );
 }

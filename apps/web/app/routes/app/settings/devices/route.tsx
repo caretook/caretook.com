@@ -6,7 +6,7 @@ import type { DeviceRow } from "./devices";
 
 import { settings } from "@caretook/data/i18n";
 import { ORPCError } from "@orpc/client";
-import { SettingsCard, SettingsPage } from "~/components/settings";
+import { SettingsList, SettingsPage } from "~/components/settings";
 import { sessionContext } from "~/lib/auth/session";
 import { myGroupsQuery } from "~/lib/care-groups/myGroups.sync";
 import { formString } from "~/lib/core/form";
@@ -130,10 +130,9 @@ export default function DevicesSettings({ loaderData }: Route.ComponentProps) {
       offlineNotice={online ? undefined : t("devices.offline")}
     >
       {online && (
-        <SettingsCard>
-          <p className="text-muted text-sm">{t("devices.help")}</p>
+        <SettingsList id="sessions" help={t("devices.help")}>
           <DeviceList key={userId} userId={userId} devices={devices} />
-        </SettingsCard>
+        </SettingsList>
       )}
       {online && (
         <ConnectedAssistants key={`assistants-${userId}`} userId={userId} connections={connections} />

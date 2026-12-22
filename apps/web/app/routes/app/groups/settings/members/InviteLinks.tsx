@@ -7,9 +7,9 @@ import { Copy, Link2, Share2 } from "lucide-react";
 import { ORPCError } from "@orpc/client";
 import { useEffect, useRef, useState } from "react";
 import { useFetcher } from "react-router";
+import { SettingsList } from "~/components/settings";
 import {
   Button,
-  Card,
   ConfirmDialog,
   EmptyState,
   Field,
@@ -212,7 +212,7 @@ export function InviteLinks({
   const revokeResult = revokeFetcher.state === "idle" ? revokeFetcher.data : undefined;
 
   return (
-    <Card title={t("link.listTitle")} data-invite-links="">
+    <SettingsList title={t("link.listTitle")} data-invite-links="">
       {links.length ? (
         <List>
           {links.map((link) => (
@@ -237,7 +237,7 @@ export function InviteLinks({
         onConfirm={confirmRevoke}
         onClose={() => setRevoking(null)}
       />
-    </Card>
+    </SettingsList>
   );
 }
 

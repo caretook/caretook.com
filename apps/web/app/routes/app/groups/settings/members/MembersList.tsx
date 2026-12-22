@@ -8,7 +8,7 @@ import { canEditMemberDetails } from "@caretook/data/domain";
 import { isGroupRoleName, isManagerRole } from "@caretook/data/permissions";
 import { useState } from "react";
 import { useFetcher } from "react-router";
-import { SettingsCard } from "~/components/settings";
+import { SettingsList } from "~/components/settings";
 import { ConfirmDialog, List, useHelp } from "~/components/ui";
 import { useLiveQuery } from "~/lib/sync";
 import { memberDetailsQuery } from "~/lib/care-groups/members.sync";
@@ -78,7 +78,7 @@ export function Members({
   const explainsRoles = online && isManagerRole(myRole);
 
   return (
-    <SettingsCard
+    <SettingsList
       id="member-list"
       title={t("list.title")}
       actions={explainsRoles && <RoleHelpButton help={roleHelp} />}
@@ -127,6 +127,6 @@ export function Members({
           onClose={() => setConfirming(null)}
         />
       )}
-    </SettingsCard>
+    </SettingsList>
   );
 }

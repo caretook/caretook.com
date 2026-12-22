@@ -2,7 +2,7 @@ import type { Route } from "./+types/route";
 import type { RolesPageRow } from "~/lib/timeline/rolesPage.sync";
 
 import { groupSettings } from "@caretook/data/i18n";
-import { SettingsCard, SettingsPage } from "~/components/settings";
+import { SettingsList, SettingsPage } from "~/components/settings";
 import { HelpPageLink } from "~/components/shell";
 import { List } from "~/components/ui";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
@@ -43,8 +43,7 @@ export default function GroupRoles({ loaderData }: Route.ComponentProps) {
 
   return (
     <SettingsPage tabbed title={t("roles.title")}>
-      <SettingsCard id="roles">
-        <p className="text-muted text-sm">{t("roles.about")}</p>
+      <SettingsList id="roles" help={t("roles.about")}>
         <List label={t("roles.list")} data-role-list="">
           {rows.map((row) => (
             <RoleSettingsRow key={row.id} row={row} controls={controls} />
@@ -52,7 +51,7 @@ export default function GroupRoles({ loaderData }: Route.ComponentProps) {
         </List>
         {controls.add && <AddRole onName={(name) => controls.addRole(name, rows)} />}
         <HelpPageLink page="eventRoles" />
-      </SettingsCard>
+      </SettingsList>
     </SettingsPage>
   );
 }
