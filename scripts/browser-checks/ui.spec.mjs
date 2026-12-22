@@ -14,12 +14,12 @@
 // routes/app/groups/settings/groupSettings.browser.test.tsx).
 import { DEV_FAMILY_TIMELINE, addButton, addToTimeline, expect, signIn, test } from "./fixtures.mjs";
 
-/** Lightness (0–1) of the first opaque background at or above `el`: oklch from daisyUI 5, or rgb. */
+/** Lightness (0–1) of the first opaque background at or above `el`: oklch or oklab (a mixed one) from the theme, or rgb. */
 const lightness = (el) => {
   for (; el; el = el.parentElement) {
     const bg = getComputedStyle(el).backgroundColor;
     if (!bg || bg === "transparent" || /rgba\(.*, 0\)$/.test(bg)) continue;
-    const ok = bg.match(/oklch\(([\d.]+)(%?)/);
+    const ok = bg.match(/okl(?:ch|ab)\(([\d.]+)(%?)/);
     if (ok) return ok[2] ? Number(ok[1]) / 100 : Number(ok[1]);
     const rgb = bg.match(/rgba?\(([\d.]+),? ([\d.]+),? ([\d.]+)/);
     if (rgb) return (0.2126 * rgb[1] + 0.7152 * rgb[2] + 0.0722 * rgb[3]) / 255;
