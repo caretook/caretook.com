@@ -51,10 +51,15 @@ class PasskeySession: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticationPresentati
                     opened = nil
                     if let back {
                         call.resolve(["url": back.absoluteString])
-                    } else if (error as? ASWebAuthenticationSessionError)?.code == .canceledLogin {
+                        return
+                    }
+                    // iOS says `canceledLogin` too when this app isn't tied to the address's domain,
+                    // but then gives a reason, which a person's own cancel has none of.
+                    let reason = (error as NSError?)?.userInfo[NSLocalizedFailureReasonErrorKey] as? String
+                    if reason == nil, (error as? ASWebAuthenticationSessionError)?.code == .canceledLogin {
                         call.resolve(["cancelled": true])
                     } else {
-                        call.reject("The sign-in window failed", nil, error)
+                        call.reject("The sign-in window failed: \(reason ?? "no reason given")", nil, error)
                     }
                 }
             }

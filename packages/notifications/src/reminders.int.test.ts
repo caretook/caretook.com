@@ -1,6 +1,7 @@
 import type * as Data from "@caretook/data";
 import type { ApnsTransport } from "./push/apns";
 import type { PushServices } from "./push/send";
+
 import type { OutgoingMessage, Sender } from "./senders";
 
 import {
@@ -26,6 +27,7 @@ import { generateKeyPairSync, randomUUID } from "node:crypto";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createGroup, createUser, ok, system } from "../../data/test/fixtures";
+import { forgetFcmAccessToken } from "./push/fcm";
 import { deliverDue, notify, purgeSent } from "./outbox";
 import { NO_PUSH_DEVICES } from "./push/outboxPush";
 import { handleReminderUnsubscribe, sweepReminders } from "./reminders";
@@ -599,7 +601,7 @@ describe("a queued reminder after its member's access or consent ends", { timeou
 describe("reminder pushes", { timeout: 30_000 }, () => {
   type Person = Awaited<ReturnType<typeof createUser>>;
   /** `who`'s device with reminders on, tied to a sign-in of theirs. */
-  const phoneOf = async (who: Person, kind: "apns" | "web" = "apns") => {
+  const phoneOf = async (who: Person, kind: "apns" | "web" | "fcm" = "apns") => {
     const sessionId = randomUUID();
     await getDb()
       .insert(sessionSchema)
@@ -612,11 +614,13 @@ describe("reminder pushes", { timeout: 30_000 }, () => {
     const device =
       kind === "apns"
         ? { kind, token: randomUUID().replaceAll("-", "").repeat(2), environment: "sandbox" as const }
-        : {
-            kind,
-            endpoint: `https://web.push.apple.com/fictional-${randomUUID()}`,
-            keys: { p256dh: "B".repeat(87), auth: "B".repeat(22) },
-          };
+        : kind === "fcm"
+          ? { kind, token: `fictional:${randomUUID()}` }
+          : {
+              kind,
+              endpoint: `https://web.push.apple.com/fictional-${randomUUID()}`,
+              keys: { p256dh: "B".repeat(87), auth: "B".repeat(22) },
+            };
     const ctx = { authUser: { ...who.ctx.authUser, sessionId } };
     ok(await pushSubscriptionService.register(ctx, device));
     return device;
@@ -766,6 +770,28 @@ describe("reminder pushes", { timeout: 30_000 }, () => {
       const { again } = await twoPhones(BUSY);
       const next = await again(set as Partial<typeof outbox.$inferInsert>);
       expect([next.called, next.row.status]).toEqual([called, "sent"]);
+    });
+
+    it("tries an Android phone again when Google was busy, the iPhone having it", async () => {
+      const { ana, remindersOn, addAppointment } = await setup();
+      await remindersOn(ana, { reminderLeads: [60] });
+      await addAppointment();
+      await phoneOf(ana);
+      await phoneOf(ana, "fcm");
+      const { push } = services();
+      const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+      forgetFcmAccessToken();
+      const { ids } = await pushSweep(HOUR_BEFORE, {
+        ...push,
+        fcm: {
+          projectId: "fictional",
+          clientEmail: "push@fictional.example",
+          privateKey: privateKey.export({ type: "pkcs8", format: "pem" }).toString(),
+        },
+        transports: { ...push.transports, fetch: () => Promise.resolve(new Response("", { status: 503 })) },
+      });
+      const [row] = await pushRows(ids);
+      expect([row!.status, row!.pushedDeviceIds.length]).toEqual(["pending", 1]);
     });
 
     it("is sent at once beside a device whose key is missing", async () => {

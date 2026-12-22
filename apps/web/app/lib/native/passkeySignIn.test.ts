@@ -76,6 +76,22 @@ describe("passkey sign-in on an iPhone", () => {
     expect(mocks.redeem).not.toHaveBeenCalled();
   });
 
+  it("a second start, which closes the first's window, still signs in", async () => {
+    asPhone("ios");
+    let close = (_answer: { cancelled: true }) => undefined as void;
+    mocks.start.mockImplementationOnce(() => new Promise((resolve) => (close = resolve)));
+    const first = startPasskeySignIn("/app", API);
+    await vi.waitFor(() => expect(mocks.start).toHaveBeenCalledOnce());
+    let finish = (_answer: { url: string }) => undefined as void;
+    mocks.start.mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)));
+    const second = startPasskeySignIn("/app/groups/g1", API);
+    await vi.waitFor(() => expect(mocks.start).toHaveBeenCalledTimes(2));
+    close({ cancelled: true });
+    await expect(first).resolves.toBe("cancelled");
+    finish({ url: RETURN });
+    await expect(second).resolves.toEqual({ ok: true, redirectTo: "/app/groups/g1" });
+  });
+
   it("is refused when the window fails or the server refuses the code", async () => {
     asPhone("ios");
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});

@@ -137,5 +137,9 @@ export const deliverPushRow = async (
       error: `push failed: ${failures.map(pushFailureCause).join(", ")}`,
       reached,
     };
+  if (failures.length > 0)
+    logError("push: a member's device can't be reached with this deploy's keys", "config", {
+      recordId: row.id,
+    });
   return reached ? { status: "sent" } : { status: "skipped", reason: NO_PUSH_DEVICES };
 };

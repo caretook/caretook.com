@@ -7,7 +7,14 @@
 
 import { authClient } from "../auth/auth-client";
 import { sessionChanged } from "../auth/sessionEpoch";
-import { handbackCodeOf, handbackPageUrl, keepStarted, makeVerifier, takeStarted } from "./passkeyHandback";
+import {
+  dropStarted,
+  handbackCodeOf,
+  handbackPageUrl,
+  keepStarted,
+  makeVerifier,
+  takeStarted,
+} from "./passkeyHandback";
 import { nativePlatform, openExternal } from "./platform";
 
 /** Apple's sign-in window, the app's own plugin. */
@@ -58,10 +65,10 @@ export async function startPasskeySignIn(
   try {
     const answer = await (await loadSession()).PasskeySession.start({ url: page });
     if ("url" in answer) return await finishPasskeySignIn(new URL(answer.url), apiOrigin);
-    takeStarted();
+    dropStarted(verifier);
     return "cancelled";
   } catch (error) {
-    takeStarted();
+    dropStarted(verifier);
     console.error("Passkey sign-in: Apple's sign-in window failed", error);
     return { ok: false, refused: true };
   }

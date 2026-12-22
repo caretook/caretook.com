@@ -494,7 +494,11 @@ export const deliverDue = async ({
       if (isError(current)) {
         // Unknown whether it may still go: try again later rather than risk it.
         logError("mail: couldn't read a message again", current, { recordId: row.id });
-        result = { status: "error", error: "Couldn't read the message again" };
+        result = {
+          status: "error",
+          error: "Couldn't read the message again",
+          reached: row.pushedDeviceIds.length > 0,
+        };
       } else if (current.dead && current.row.pushedDeviceIds.length > 0) {
         // The member was reminded on some device; the others' time is up.
         result = { status: "sent" };

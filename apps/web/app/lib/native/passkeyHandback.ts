@@ -70,6 +70,12 @@ export async function makeVerifier(): Promise<{ verifier: string; challenge: str
   return { verifier, challenge: await sha256(verifier) };
 }
 
+/** Forget the handback started with `verifier`, not one started since. */
+export const dropStarted = (verifier: string, storage: Storage = sessionStorage) => {
+  const started = takeStarted(undefined, storage);
+  if (started && started.verifier !== verifier) keepStarted(started, storage);
+};
+
 /** How long a started handback waits for its return: the code lives 3 minutes, the person a little longer. */
 export const HANDBACK_WAIT_MS = 10 * 60 * 1000;
 
