@@ -29,8 +29,8 @@ const DETAILS = "careGroup.updateMemberDetails";
 const ROLE = "careGroup.changeRole";
 const WHO = { groupId: TEST_GROUP.id, userId: SAM.id };
 
-/** An owner on Members with Sam, a viewer; each saved change syncs back. `refuse`: the role's refusal, while it says so. */
-const open = async (refuse: () => boolean = () => false, more: Fixtures = []) => {
+/** An owner on Members with Sam, a viewer; each saved change syncs back. `refuse`: the role's refusal, while it says so. `theirs`: contact details changed elsewhere, as a save answers them. */
+const open = async (refuse: () => boolean = () => false, more: Fixtures = [], theirs = {}) => {
   const calls = apiCalls();
   const now: { role: string; relationship?: string } = { role: "viewer" };
   const push: { sync?: (row: Fixture) => Promise<void> } = {};
@@ -48,7 +48,7 @@ const open = async (refuse: () => boolean = () => false, more: Fixtures = []) =>
       [DETAILS]: async (input) => {
         now.relationship = (input as { relationship: string }).relationship;
         await push.sync?.(sam(now));
-        return { userId: SAM.id, relationship: now.relationship, ...NO_CONTACT, share: null };
+        return { userId: SAM.id, relationship: now.relationship, ...NO_CONTACT, ...theirs, share: null };
       },
       [ROLE]: async (input) => {
         if (refuse()) return refusal("careGroupMemberService:lastOwner");
@@ -128,6 +128,21 @@ test("details typed, saved with a refused role, then taken back are sent back to
     { path: ROLE, input: { ...WHO, role: "admin" } },
     { path: DETAILS, input: { ...WHO, relationship: "" } },
   ]);
+});
+
+test("after a refused role, a second Save leaves alone a detail someone else changed while the sheet was open", async () => {
+  let refused = true;
+  const { saves } = await open(() => refused, [], { email: "sam.new@example.com" });
+  await chooseFor("Sam Okafor", "Edit");
+  await userEvent.selectOptions(roleField(), "admin");
+  await userEvent.fill(relationship(), "Nephew");
+  await saveMember();
+  await expect.element(memberSheet().getByRole("alert")).toBeVisible();
+  refused = false;
+  await saveMember();
+  await closed();
+  const role = { path: ROLE, input: { ...WHO, role: "admin" } };
+  expect(saves()).toEqual([{ path: DETAILS, input: { ...WHO, relationship: "Nephew" } }, role, role]);
 });
 
 test("at 360, a long name and relationship show whole beside the menu, and nothing scrolls sideways", async () => {

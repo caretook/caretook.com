@@ -178,14 +178,14 @@ export async function clientAction({
 /**
  * Save a member's details: only what was changed in the sheet (nothing
  * changed saves nothing), then wait for the row to have them. Answers what
- * refused them, or the details as saved (neither when nothing changed).
+ * refused them, or what the sheet's next save differs from (neither when nothing changed).
  */
 const saveDetails = async (
   context: Route.ClientActionArgs["context"],
   groupId: string,
   form: FormData,
 ): Promise<{ refused?: Answered; saved?: MemberDetails }> => {
-  const { input, phoneRows } = detailsFromForm(form);
+  const { input, phoneRows, after } = detailsFromForm(form);
   if (!Object.keys(input).length) return {};
   try {
     const saved = await rpc.careGroup.updateMemberDetails(
@@ -193,7 +193,7 @@ const saveDetails = async (
       asShownTo(form),
     );
     await waitForMemberDetails(context.get(sessionContext).db, groupId, saved);
-    return { saved };
+    return { saved: after };
   } catch (e) {
     const result = isNetworkError(e) ? refuse(textOf(membersText)("offline")) : toActionResult(e);
     if (result.ok || !result.issues.length) return { refused: await refusedAs(e, form, result) };

@@ -25,7 +25,7 @@ import { roleAbout, roleName } from "./roleText";
 /** The role's field, and the role the sheet opened with. */
 export const ROLE_FIELD = { role: "role", before: "roleBefore" } as const;
 
-/** A save's answer. `details`: saved, though the role after them was refused. */
+/** A save's answer. `details`: what the next save differs from, as these saved though the role after them was refused. */
 export type MemberSaveResult = ActionResult & { details?: MemberDetails };
 
 /**
@@ -66,7 +66,8 @@ export function EditMemberDetails({
   const format = useFormat();
   // What the sheet opened with, so a change that syncs in meanwhile doesn't empty what was typed or get put back.
   const [opened] = useState(() => memberDetails(member));
-  // What the details are changed from: as opened, then as last saved.
+  // What the details are changed from: as opened, then with what a save here sent. Never the
+  // server's whole answer: a detail someone else changed meanwhile would be put back.
   const [before, setBefore] = useState(opened);
   const [openedRole] = useState(member.role ?? "");
   const [role, setRole] = useState(openedRole);
