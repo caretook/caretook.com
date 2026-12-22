@@ -35,7 +35,8 @@ streams:
       # `connectors_enabled`: the owners' Assistants switch (connectors).
       # `details_outside_allowed`: the owners' "Details outside Caretook" switch (appointments-2).
       # `connectors_read_only`: the owners' read-only choice for assistants (assistant-access).
-      - SELECT id, name, easy_tiles, created_at, updated_at, created_by, updated_by, connectors_enabled, details_outside_allowed, connectors_read_only, document_audience, entry_file_audience FROM care_group WHERE id IN my_groups
+      # `connectors_files_enabled`: the owners' choice that assistants see files.
+      - SELECT id, name, easy_tiles, created_at, updated_at, created_by, updated_by, connectors_enabled, details_outside_allowed, connectors_read_only, connectors_files_enabled, document_audience, entry_file_audience FROM care_group WHERE id IN my_groups
       # `invited_by` and `created_at`: who invited each member and when they joined (the Members page).
       # `relationship`, and the group's own contact details for the member (`contact_*`);
       # `shared_fields`: what it sees of their account's, for older app versions;
@@ -201,18 +202,19 @@ streams:
         SELECT id, group_id, series_id, role, user_id, from_series_id, created_at, updated_at, created_by, updated_by
         FROM appointment_series_role WHERE group_id IN my_groups
       # The recipient's documents every member sees (a DNR or advance directive,
-      # and "other") and the files on notes and events (`entry`, with their
-      # `entry_id`), once stored (`state` ready) and only at audience `everyone`,
-      # removed ones included (so deletes reach devices, and Undo). The wrapped
+      # and "other"), the files on timeline entries (`entry`, with their
+      # `entry_id`) and those on a record's notes (`note`, with that record's
+      # id), once stored (`state` ready) and only at audience `everyone`, removed ones included (so deletes reach devices, and Undo). The wrapped
       # key is useless without the group's key, which never syncs. ID and
       # insurance cards, and narrower audiences, come in the streams below; a
       # file whose audience changes moves between them on the next sync.
       - >-
-        SELECT id, group_id, recipient_id, kind, entry_id, name, mime, file_bytes, preview_bytes, file_key,
-        preview_key, wrapped_key, state, disturbing_reason, audience, sealed_as, deleted_at, created_at,
-        updated_at, created_by, updated_by
+        SELECT id, group_id, recipient_id, kind, entry_id, provider_id, medication_id, care_period_id, todo_id,
+        name, mime, file_bytes, preview_bytes, file_key, preview_key, wrapped_key, state, disturbing_reason,
+        audience, sealed_as, deleted_at, created_at, updated_at, created_by, updated_by
         FROM recipient_document WHERE group_id IN my_groups
-        AND (kind = 'directive' OR kind = 'other' OR kind = 'entry') AND audience = 'everyone' AND state = 'ready'
+        AND (kind = 'directive' OR kind = 'other' OR kind = 'entry' OR kind = 'note')
+        AND audience = 'everyone' AND state = 'ready'
 
   # The recipient's sensitive details (phones, email, insurance,
   # outside contacts) and their home's street for owners, admins and caretakers only (WRITER_ROLES in
@@ -239,9 +241,9 @@ streams:
       # at audience `everyone` or `writers` (`fileVisibleTo`; ID and insurance
       # cards at either, as the details above). `admins` is the next stream's.
       - >-
-        SELECT id, group_id, recipient_id, kind, entry_id, name, mime, file_bytes, preview_bytes, file_key,
-        preview_key, wrapped_key, state, disturbing_reason, audience, sealed_as, deleted_at, created_at,
-        updated_at, created_by, updated_by
+        SELECT id, group_id, recipient_id, kind, entry_id, provider_id, medication_id, care_period_id, todo_id,
+        name, mime, file_bytes, preview_bytes, file_key, preview_key, wrapped_key, state, disturbing_reason,
+        audience, sealed_as, deleted_at, created_at, updated_at, created_by, updated_by
         FROM recipient_document WHERE group_id IN writer_groups
         AND (audience = 'everyone' OR audience = 'writers') AND state = 'ready'
 
@@ -260,9 +262,9 @@ streams:
         AND role != 'easy_helper' AND role != 'easy_viewer'
     queries:
       - >-
-        SELECT id, group_id, recipient_id, kind, entry_id, name, mime, file_bytes, preview_bytes, file_key,
-        preview_key, wrapped_key, state, disturbing_reason, audience, sealed_as, deleted_at, created_at,
-        updated_at, created_by, updated_by
+        SELECT id, group_id, recipient_id, kind, entry_id, provider_id, medication_id, care_period_id, todo_id,
+        name, mime, file_bytes, preview_bytes, file_key, preview_key, wrapped_key, state, disturbing_reason,
+        audience, sealed_as, deleted_at, created_at, updated_at, created_by, updated_by
         FROM recipient_document WHERE group_id IN manager_groups
         AND audience = 'admins' AND state = 'ready'
 

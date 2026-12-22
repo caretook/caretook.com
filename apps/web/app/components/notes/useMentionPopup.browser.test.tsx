@@ -67,6 +67,7 @@ function Notes({
       label="Notes"
       db={db}
       documentId={DOC}
+      owner={{ entryId: DOC }}
       groupId={id}
       canWrite={canWrite}
       initial={{ snapshot: null, updates: [] }}

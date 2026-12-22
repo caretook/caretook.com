@@ -9,4 +9,6 @@ export const providerRoutes: RouteConfigEntry[] = [
     route(":providerId/edit", "routes/app/groups/providers/edit/route.tsx"),
   ]),
   route("providers/:providerId", "routes/app/groups/provider/route.tsx"),
+  // One file of its notes.
+  route("providers/:providerId/files/:documentId", "routes/app/groups/provider/files/view/route.tsx"),
 ];

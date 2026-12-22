@@ -1,13 +1,14 @@
+import type { FileOwner } from "@caretook/data/domain";
 import type { SyncDb } from "../sync/index";
 import type { DocumentTarget } from "./addDocument";
 import type { WaitingFile } from "./deviceFiles";
 
-import { PENDING_HOLD_MINUTES } from "@caretook/data/domain";
+import { fileOwnerKey } from "@caretook/data/domain";
 import { useMemo, useSyncExternalStore } from "react";
 import { asksToWait, oneAtATime, refusalCode, refuses } from "../core/outboxRules";
 import { rpc } from "../core/rpc";
 import { syncUserId } from "../sync/index";
-import { beginFields, upload, UploadFailed } from "./addDocument";
+import { beginFields, ownerOf, upload, UploadFailed } from "./addDocument";
 import {
   clearRefused,
   markBegun,
@@ -15,7 +16,6 @@ import {
   markRefused,
   markStoreForbidden,
   onWaitingChange,
-  replaceWaiting,
   restoreWaiting,
   settle,
   settleConfirmed,
@@ -23,25 +23,26 @@ import {
   waitingFile,
   waitingFileKey,
 } from "./deviceFiles";
-import { FILE_AAD, open, PREVIEW_AAD, seal, wrapFileKey } from "./documentFile";
-import { documentOnDevice, entryOnItsWay } from "./documents.sync";
+import { open, PREVIEW_AAD, wrapFileKey } from "./documentFile";
+import { documentOnDevice, ownerOnItsWay } from "./documents.sync";
 import { groupKeyFor } from "./groupKey";
 import { isNetworkError } from "../sync/networkError";
 
 // The outbox: files added offline (`addDocument`'s `whenOffline: "wait"`), or
-// held while their entry is on its way up (`addEntryFile`), stored sealed in `deviceFiles` until they upload. The drain takes the open
+// held while the entry or record they're on is on its way up (`addEntryFile`), stored sealed in `deviceFiles` until they upload. The drain takes the open
 // user's entries oldest first: the group key, the file key wrapped under it
 // (once, kept with the entry, so a repeat `begin` is the same document's),
 // `begin`, the PUTs, `confirm`, then the entry is marked confirmed and stays,
 // still shown, until its ready row is on the device (or a day has passed): the
 // kept-files runner's watch on ready rows settles it as the row arrives
 // (`settleArrived`), a drain does too as a fallback, and never begins a
-// confirmed entry again. An entry
-// answered `exists` past the server's hold asks `confirm` first, so one whose
-// mark failed after its confirm isn't uploaded again as a second document. A file on
-// an entry waits while the entry may still be on its way (`entryOnItsWay`:
-// PowerSync's upload queue isn't empty, or the entry was set aside), so the
-// entry reaches the server first. No connection, a "slow down" (408, 429), a store
+// confirmed entry again. An entry keeps its id however long it waits (the server
+// holds an unfinished one anew on a repeat `begin`), so a note can place it before
+// it uploads. One answered `exists` asks `confirm`, so one whose
+// mark failed after its confirm is known to be uploaded; else it's refused. A file on
+// an entry or a record waits while that may still be on its way (`ownerOnItsWay`:
+// PowerSync's upload queue isn't empty, or its create was set aside), so it
+// reaches the server first. No connection, a "slow down" (408, 429), a store
 // fault, a store 403 (an expired link; up to `STORE_FORBIDDEN_TRIES`) or a
 // server fault leave the entry for the next drain; any other
 // refusal, the store's 4xx too (`storeRefused`), stays on it (`refused`, its
@@ -51,9 +52,6 @@ import { isNetworkError } from "../sync/networkError";
 // other entry and saying nothing; the file it was on is neither refused nor
 // settled, so it waits (or stays confirmed) for the next sign-in's drain. Logs name the document id and the error
 // object, never a key or byte.
-
-/** How long the server holds a pending row for its adder's repeat `begin`. */
-export const BEGIN_HOLD_MS = PENDING_HOLD_MINUTES * 60 * 1000;
 
 /** A waiting file as screens show it: no bytes, no key. */
 export type WaitingEntry = {
@@ -67,12 +65,10 @@ export type WaitingEntry = {
   refused?: string;
   /** Uploaded, its row not on the device yet: it shows, but no longer counts as waiting. */
   confirmed?: true;
-  /** The id it was first stored under: it stays when the file is sealed again under a new id. */
-  firstId: string;
 };
 
-/** Where screens list waiting files: the profile's documents, or one note's or event's Files. */
-export type WaitingTarget = "profile" | { entryId: string };
+/** Where screens list waiting files: the profile's documents, or the Files of one entry or record. */
+export type WaitingTarget = "profile" | FileOwner;
 
 /**
  * How many store 403s a waiting file takes before it's refused for good: a
@@ -80,24 +76,6 @@ export type WaitingTarget = "profile" | { entryId: string };
  * `begin` hands out fresh ones.
  */
 export const STORE_FORBIDDEN_TRIES = 3;
-
-/** The entry's file and preview sealed again under a new id, with the file key they already have. */
-const resealed = async (userId: string, entry: WaitingFile) => {
-  const id = crypto.randomUUID();
-  const fileKey = await waitingFileKey(entry);
-  const reseal = async (sealed: Uint8Array<ArrayBuffer>, from: string, to: string) =>
-    seal(fileKey, await open(fileKey, sealed, from), to);
-  const file = await reseal(entry.file, FILE_AAD(entry.id), FILE_AAD(id));
-  const preview = entry.preview && (await reseal(entry.preview, PREVIEW_AAD(entry.id), PREVIEW_AAD(id)));
-  const { target, name, audience, groupId, mime } = entry;
-  const stored = await replaceWaiting(
-    userId,
-    entry.id,
-    { userId, id, groupId, mime, target, name, ...(audience ? { audience } : {}), file, preview, fileKey },
-    { addedAt: entry.addedAt },
-  );
-  return stored ? waitingFile(userId, id) : null;
-};
 
 /** How long a confirmed entry waits for its row before it goes anyway. */
 const CONFIRMED_KEEP_MS = 24 * 60 * 60 * 1000;
@@ -158,7 +136,7 @@ const readyOnServer = async ({ userId, closing }: Drain, id: string): Promise<bo
  */
 type Outcome = "unreachable" | "stop" | "next";
 
-const uploadOne = async (drain: Drain, entry: WaitingFile, again = true): Promise<Outcome> => {
+const uploadOne = async (drain: Drain, entry: WaitingFile): Promise<Outcome> => {
   const { db, userId, closing } = drain;
   const { id, groupId } = entry;
   const context = { context: { forUser: userId } };
@@ -213,35 +191,30 @@ const uploadOne = async (drain: Drain, entry: WaitingFile, again = true): Promis
     if (code === "documentService:exists") {
       if (await settleOnDevice(drain, id)) return "next";
       if (closing.aborted) return "stop";
-      // Past the hold the server's pending row isn't this entry's any more: it goes as a new document,
-      // unless the server already has it ready (a confirm that went through, its mark failing after).
-      if (again && entry.begun && Date.now() - entry.begun.at > BEGIN_HOLD_MS) {
-        const ready = await readyOnServer(drain, id);
-        if (ready === null) return "next";
-        if (ready) {
-          await uploaded(drain, id);
-          return "next";
-        }
-        if (closing.aborted) return "stop";
-        const next = await resealed(userId, entry);
-        return next ? uploadOne(drain, next, false) : "next";
+      // The server may have it ready: a confirm that went through, its mark failing after.
+      const ready = await readyOnServer(drain, id);
+      if (ready === null) return "next";
+      if (ready) {
+        await uploaded(drain, id);
+        return "next";
       }
-      return "next";
+      // Removed there, or not this upload's: refused, below.
     }
     // A partial upload the server dropped: the next `begin` starts it afresh.
     if (code === "documentService:sizeMismatch") return "next";
-    // The entry it's on may still be on its way up.
-    if (
-      code === "documentService:notFound" &&
-      "entryId" in entry.target &&
-      (await entryOnItsWay(db, entry.target.entryId))
-    )
-      return "next";
+    // What it's on may still be on its way up.
+    if (code === "documentService:notFound" && (await ownerWaits(db, entry))) return "next";
     if (closing.aborted) return "stop";
     console.warn(`Outbox: document ${id} was refused (${code})`);
     await markRefused(userId, id, code);
     return "next";
   }
+};
+
+/** Whether what the file is on may still be on its way up; never for a profile's document. */
+const ownerWaits = async (db: SyncDb, { target }: WaitingFile) => {
+  const owner = ownerOf(target);
+  return !!owner && ownerOnItsWay(db, owner);
 };
 
 /** One pass over the drain's waiting files; false when it ended for want of a connection. */
@@ -255,7 +228,7 @@ const drainOnce = async (drain: Drain): Promise<boolean> => {
       continue;
     }
     if (entry.refused) continue;
-    if ("entryId" in entry.target && (await entryOnItsWay(db, entry.target.entryId))) continue;
+    if (await ownerWaits(db, entry)) continue;
     // Removed meanwhile (its Remove, or another tab's drain).
     const current = await waitingFile(userId, entry.id);
     if (!current || current.refused || current.confirmed) continue;
@@ -325,10 +298,8 @@ const toEntry = ({
   addedAt,
   refused,
   confirmed,
-  firstId,
 }: WaitingFile): WaitingEntry => ({
   id,
-  firstId: firstId ?? id,
   groupId,
   target,
   name,
@@ -373,19 +344,13 @@ const entriesNow = () =>
 /** The open user's waiting files, oldest first, live. */
 const useAllWaiting = () => useSyncExternalStore(subscribe, entriesNow, () => NONE);
 
-const atTarget = (entry: WaitingEntry, target: WaitingTarget) =>
-  target === "profile"
-    ? !("entryId" in entry.target)
-    : "entryId" in entry.target && entry.target.entryId === target.entryId;
-
 /** The open user's files waiting to upload to `groupId` at `target` (refused ones too), oldest first, live. */
 export const useWaiting = (groupId: string, target: WaitingTarget) => {
   const all = useAllWaiting();
-  const entryId = target === "profile" ? null : target.entryId;
+  const key = fileOwnerKey(target === "profile" ? null : target);
   return useMemo(
-    () =>
-      all.filter((entry) => entry.groupId === groupId && atTarget(entry, entryId ? { entryId } : "profile")),
-    [all, groupId, entryId],
+    () => all.filter((entry) => entry.groupId === groupId && fileOwnerKey(ownerOf(entry.target)) === key),
+    [all, groupId, key],
   );
 };
 
@@ -410,17 +375,16 @@ export const discardWaiting = async (id: string): Promise<WaitingFile | null> =>
 /**
  * Try the refused waiting file `entry` again, as `db`'s user: its refusal
  * goes, the outbox drains, and it resolves to whether the file still waits
- * (there, neither uploaded nor refused: no connection, say). It's found by its
- * first id, since past the server's hold it goes under a new one. Throws,
+ * (there, neither uploaded nor refused: no connection, say). Throws,
  * doing nothing, when `db` isn't the open user's database.
  */
-export const retryWaiting = async (db: SyncDb, entry: Pick<WaitingEntry, "id" | "firstId">) => {
+export const retryWaiting = async (db: SyncDb, entry: Pick<WaitingEntry, "id">) => {
   const userId = syncUserId();
   if (!userId || userId !== db.userId)
     throw new Error(`Outbox: document ${entry.id} wasn't retried: its database isn't the open user's`);
   await clearRefused(userId, entry.id);
   await drainOutbox(db, userId);
-  const now = (await waiting(userId)).find((file) => (file.firstId ?? file.id) === entry.firstId);
+  const now = await waitingFile(userId, entry.id);
   return !!now && !now.refused && !now.confirmed;
 };
 

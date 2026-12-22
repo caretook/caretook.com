@@ -6,8 +6,14 @@ import { sql } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
 import { createWorld, ok } from "../../../test/fixtures";
 import { GROUP_ROLE_NAMES, isManagerRole } from "../../constants/roles";
-import { ENTRY_FILE_KIND, FILE_AUDIENCES, STORED_DOCUMENT_KINDS, fileVisibleTo } from "../../domain";
-import { timelineEntryService } from "../../services";
+import {
+  ENTRY_FILE_KIND,
+  FILE_AUDIENCES,
+  NOTE_FILE_KIND,
+  STORED_DOCUMENT_KINDS,
+  fileVisibleTo,
+} from "../../domain";
+import { providerService, timelineEntryService } from "../../services";
 import { getDb } from "../client";
 import { recipientDocumentSchema } from "../schema";
 import { SYNC_CONFIG_PATH } from "./applyRoles";
@@ -77,6 +83,10 @@ describe("the recipient_document streams", () => {
       }),
     );
     if (!entry) throw new Error("Fixture failed: note not readable");
+    const provider = ok(
+      await providerService.create(u.owner.ctx, { groupId, type: "clinician", name: "Dr. Imogen Vale" }),
+    );
+    if (!provider) throw new Error("Fixture failed: provider not readable");
     for (const kind of STORED_DOCUMENT_KINDS)
       for (const audience of FILE_AUDIENCES)
         for (const ready of [true, false]) {
@@ -90,6 +100,7 @@ describe("the recipient_document streams", () => {
               recipientId: recipient.id,
               kind,
               entryId: kind === ENTRY_FILE_KIND ? entry.id : null,
+              providerId: kind === NOTE_FILE_KIND ? provider.id : null,
               name: `${kind} ${audience}`,
               mime: "application/pdf",
               fileBytes: 100,

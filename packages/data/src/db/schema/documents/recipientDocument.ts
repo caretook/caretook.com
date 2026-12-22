@@ -19,16 +19,22 @@ import {
   ENTRY_FILE_KIND,
   FILE_AUDIENCES,
   IMAGE_MIMES,
+  NOTE_FILE_KIND,
   STORED_DOCUMENT_KINDS,
 } from "../../../domain/documents/documentRules";
 import { careGroupSchema } from "../care-groups/careGroup";
+import { carePeriodSchema } from "../care-periods/carePeriod";
+import { medicationSchema } from "../medications/medication";
 import { careRecipientSchema } from "../profiles/careRecipient";
+import { providerSchema } from "../providers/provider";
 import { timelineEntrySchema } from "../timeline/timelineEntry";
+import { todoSchema } from "../todos/todo";
 import { audits, enumCheck, id, timestamps } from "../core/columns";
 
 // The care recipient's documents: an ID, an insurance card, a DNR or advance
-// directive, or another paper on the profile, or a file on a note or event
-// (kind `entry`, with its `entryId`). The bytes live in the file store, sealed on the
+// directive, or another paper on the profile, a file on a timeline entry (kind
+// `entry`, with its `entryId`), or one on the notes of a provider, medication,
+// care period or todo (kind `note`, with that record's id). The bytes live in the file store, sealed on the
 // device with a random key per file; the row holds that key wrapped by the
 // group's key, and the store's keys (random ids, nothing about the file).
 
@@ -67,8 +73,13 @@ export const recipientDocumentSchema = pgTable(
       .references(() => careGroupSchema.id, { onDelete: "cascade" }),
     recipientId: uuid("recipient_id").notNull(),
     kind: text("kind", { enum: STORED_DOCUMENT_KINDS }).notNull(),
-    // The note or event a file of kind `entry` is on; null for the profile's kinds.
+    // The entry a file of kind `entry` is on; null for the other kinds.
     entryId: uuid("entry_id"),
+    // The record a file of kind `note` is on: exactly one is set; null for the other kinds.
+    providerId: uuid("provider_id"),
+    medicationId: uuid("medication_id"),
+    carePeriodId: uuid("care_period_id"),
+    todoId: uuid("todo_id"),
     // "Medicare card", "DNR 2026".
     name: text("name").notNull(),
     mime: text("mime", { enum: DOCUMENT_MIMES }).notNull(),
@@ -106,8 +117,33 @@ export const recipientDocumentSchema = pgTable(
       columns: [t.groupId, t.entryId],
       foreignColumns: [timelineEntrySchema.groupId, timelineEntrySchema.id],
     }).onDelete("cascade"),
+    // A record is in the document's group; a hard delete takes its files with it.
+    foreignKey({
+      name: "recipient_document_provider_fk",
+      columns: [t.groupId, t.providerId],
+      foreignColumns: [providerSchema.groupId, providerSchema.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "recipient_document_medication_fk",
+      columns: [t.groupId, t.medicationId],
+      foreignColumns: [medicationSchema.groupId, medicationSchema.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "recipient_document_care_period_fk",
+      columns: [t.groupId, t.carePeriodId],
+      foreignColumns: [carePeriodSchema.groupId, carePeriodSchema.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "recipient_document_todo_fk",
+      columns: [t.groupId, t.todoId],
+      foreignColumns: [todoSchema.groupId, todoSchema.id],
+    }).onDelete("cascade"),
     index("recipient_document_group_idx").on(t.groupId),
     index("recipient_document_entry_idx").on(t.entryId),
+    index("recipient_document_provider_idx").on(t.providerId),
+    index("recipient_document_medication_idx").on(t.medicationId),
+    index("recipient_document_care_period_idx").on(t.carePeriodId),
+    index("recipient_document_todo_idx").on(t.todoId),
     // The person's usage counts the bytes they added, across groups.
     index("recipient_document_created_by_idx").on(t.createdBy),
     enumCheck("recipient_document_kind_check", t.kind, STORED_DOCUMENT_KINDS),
@@ -115,6 +151,11 @@ export const recipientDocumentSchema = pgTable(
     check(
       "recipient_document_entry_check",
       sql`(${t.kind} = ${sql.raw(`'${ENTRY_FILE_KIND}'`)}) = (${t.entryId} IS NOT NULL)`,
+    ),
+    // A file on a record's notes has exactly one record, and only such a file has one.
+    check(
+      "recipient_document_note_check",
+      sql`num_nonnulls(${t.providerId}, ${t.medicationId}, ${t.carePeriodId}, ${t.todoId}) = (CASE WHEN ${t.kind} = ${sql.raw(`'${NOTE_FILE_KIND}'`)} THEN 1 ELSE 0 END)`,
     ),
     enumCheck("recipient_document_mime_check", t.mime, DOCUMENT_MIMES),
     enumCheck("recipient_document_state_check", t.state, DOCUMENT_STATES),

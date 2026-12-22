@@ -10,10 +10,10 @@ import { handOverFiles } from "./pickedFiles";
 type PickedFile = { id: string; file: File };
 
 /**
- * The new symptom form's files: a Files row (`FormRow`) with the band's compact
+ * The files of the form logging a new symptom, vital or dose: a Files row (`FormRow`) with the band's compact
  * Add, and under it what was picked so far by name, each with Remove (not while the form saves). They are kept in
  * memory while this is mounted; each submit hands them over to the action
- * (`pickedFiles.ts`), which stores them once the symptom has saved. The hidden
+ * (`pickedFiles.ts`), which stores them once the entry has saved. The hidden
  * `pickedFiles` posts their key; until then it holds their names, for the
  * sheet's "Discard changes?", which reads fields: the picker itself is emptied
  * after each pick, so the same file can be picked again. A file is checked
@@ -21,7 +21,7 @@ type PickedFile = { id: string; file: File };
  * be refused leaves the picked files and is named with its reason under them
  * (each of several whose checks overlap), until the next pick. A check that
  * throws refuses nothing (it is logged), and a save that comes before the
- * check ends is caught after it (`attachSymptomFile`).
+ * check ends is caught after it (`attachEntryFile`).
  */
 export function NewEntryFiles({ busy }: { busy: boolean }) {
   const t = useText(entrySections);

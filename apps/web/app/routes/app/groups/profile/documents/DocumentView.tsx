@@ -4,7 +4,7 @@ import type { OpenedDocument } from "~/lib/documents/openDocument";
 import type { DocumentRenaming } from "./useDocumentRename";
 import type { ReactNode } from "react";
 
-import { DISTURBING_REASON_MAX, ENTRY_FILE_KIND, isImageMime } from "@caretook/data/domain";
+import { DISTURBING_REASON_MAX, ENTRY_FILE_KIND, isImageMime, NOTE_FILE_KIND } from "@caretook/data/domain";
 import { common, profile as profileText, profilePages } from "@caretook/data/i18n";
 import { FileText, Pencil, Smartphone, TriangleAlert } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -227,7 +227,7 @@ async function sharePdf(url: string, name: string) {
 
 function KindLabel({ kind }: { kind: LocalDocument["kind"] }) {
   const t = useText(profilePages);
-  if (kind === ENTRY_FILE_KIND) return null;
+  if (kind === ENTRY_FILE_KIND || kind === NOTE_FILE_KIND) return null;
   return (
     <p className="text-muted" data-document-kind-label="">
       {t(`documents.kinds.${kind}`)}

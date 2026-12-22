@@ -44,6 +44,8 @@ import {
   quickAddFromForm,
 } from "../doseFormData";
 import { DoseForm } from "../DoseForm";
+import { attachEntryFile } from "../FailedFiles";
+import { takeFiles } from "../pickedFiles";
 import { doseSheetHome } from "~/lib/medications/medicationSheets";
 import { useCloseSheet } from "../sheet";
 import { newDoseGuard } from "../sheetGuard";
@@ -93,12 +95,14 @@ export async function clientLoader({ request, params, context }: Route.ClientLoa
  * A local write; live queries show it at once, and PowerSync uploads it. A
  * new medication is written with its dose in one transaction, and offers
  * the "Added … · Add details" notice for when the sheet has closed. The form's
- * tags go on the dose, or on each dose of a round (`saveHeldTags`).
+ * tags go on the dose, or on each dose of a round (`saveHeldTags`), and the files
+ * picked with one dose on it (`attachEntryFile`), as a symptom's do.
  */
 export async function clientAction({ request, context }: Route.ClientActionArgs): Promise<ActionResult> {
   const group = getGroup(context);
   const { db } = context.get(sessionContext);
   const form = await request.formData();
+  const files = takeFiles(formString(form, "pickedFiles"));
   // An as-needed Med time: one dose of each of its current medications, as one round.
   if (asNeededPassOf(formString(form, "medicationId"))) {
     const rows = await loadDueDoses(db, group.id);
@@ -115,6 +119,7 @@ export async function clientAction({ request, context }: Route.ClientActionArgs)
     const result = await logDose(db, group.id, doseFromForm(form));
     if (!result.ok) return result;
     await saveHeldTags(db, group.id, "entry", [result.id], form);
+    for (const file of files) await attachEntryFile(db, group.id, result.id, file);
     return { ok: true };
   }
   const result = await logDoseOfNewMedication(db, group.id, quickAdd);
@@ -126,6 +131,7 @@ export async function clientAction({ request, context }: Route.ClientActionArgs)
     name: quickAdd.medication.name.trim(),
     from: new URL(request.url).pathname,
   });
+  for (const file of files) await attachEntryFile(db, group.id, result.doseId, file);
   return { ok: true };
 }
 

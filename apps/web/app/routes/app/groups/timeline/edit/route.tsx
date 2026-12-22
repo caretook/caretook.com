@@ -43,7 +43,7 @@ import { canLinkToEvent, isSymptomDetails } from "@caretook/data/schema";
 // medication change, a missing, deleted or other group's entry, or a viewer,
 // lands on the timeline. A dose's, vital's or nutrition entry's people (`EntryPeople`) and the
 // tags (`QuickTags`) sit under the form: each tap is its own local write,
-// never part of Save. A symptom's files (`EntryFiles`) sit there too, each
+// never part of Save. A symptom's, vital's or dose's files (`EntryFiles`) sit there too, each
 // opening over the timeline, and a symptom's, vital's or dose's events
 // (`EntryEvents`), each tap its own write too. A symptom's or vital's save offers Undo (`recordEdit`).
 
@@ -160,9 +160,9 @@ export default function EditEntrySheet({ loaderData, params }: Route.ComponentPr
           <EntryFiles
             look="sheet"
             key={entry.id}
-            entryId={entry.id}
+            owner={{ entryId: entry.id }}
             canAdd={canChangeEntry({ role: group.role, userId: group.userId, entry: now })}
-            to={(id) => appUrls.symptomFile(group.id, entry.id, id, { search })}
+            to={(id) => appUrls.timelineFile(group.id, entry.id, id, { search })}
           />
         </div>
       )}

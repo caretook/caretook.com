@@ -4,10 +4,10 @@ import { useCallback, useRef, useState } from "react";
 import { shouldMaterialize } from "~/lib/live-notes/liveEntry";
 import { getSync } from "~/lib/sync";
 import { createProviderDocument } from "~/lib/providers/providers.sync";
-import { noteText } from "@caretook/data/domain";
+import { noteHasContent } from "@caretook/data/domain";
 
 /**
- * The provider's notes document, made on the first real change (text), like
+ * The provider's notes document, made on the first real change (text or a photo), like
  * a draft entry's: `ensureSaved` for `LiveNotesEditor`, and the error when
  * making it failed.
  */
@@ -17,7 +17,7 @@ export function useProviderNotes(providerId: string, hasDocument: boolean) {
   const ensureSaved = useCallback(
     async (doc: Y.Doc) => {
       if (saved.current) return true;
-      if (!shouldMaterialize({ saved: false, text: noteText(doc), title: "" })) return false;
+      if (!shouldMaterialize({ saved: false, hasContent: noteHasContent(doc), title: "" })) return false;
       const res = await createProviderDocument(getSync(), providerId);
       if (!res.ok) {
         setSaveError(res.error);
