@@ -28,6 +28,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createGroup, createUser, ok, system } from "../../data/test/fixtures";
 import { sweepDosePush } from "./dosePush";
 import { deliverDue } from "./outbox";
+import { DOSE_NOT_DUE } from "./push/dosePushDue";
 import { createMemorySender } from "./senders";
 
 // The dose pings' sweep on the test database: who gets which, once each, what
@@ -67,6 +68,7 @@ beforeEach(async () => {
 afterEach(() => {
   broken.clear();
   afterLoad.run = null;
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
@@ -142,6 +144,23 @@ const said = async (ids: string[]) =>
     .map((r) => [r.recipientUserId, r.text] as const)
     .sort((a, b) => a[1].localeCompare(b[1]));
 
+/** A stand-in for Apple, which takes every push until told otherwise. */
+const apple = () => {
+  const apns = vi.fn<ApnsTransport>().mockResolvedValue({ status: 200, body: "" });
+  const { privateKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
+  const push = {
+    web: null,
+    apns: {
+      p8: privateKey.export({ type: "pkcs8", format: "pem" }).toString(),
+      keyId: "KEY1234567",
+      teamId: "TEAM123456",
+    },
+    fcm: null,
+    transports: { apns },
+  };
+  return { apns, push };
+};
+
 describe("sweepDosePush", { timeout: 30_000 }, () => {
   it("sends each member only the kinds they turned on, once, emails off, a viewer included", async () => {
     const { ana, ben, cy, groupId, switches } = await setup();
@@ -179,18 +198,7 @@ describe("sweepDosePush", { timeout: 30_000 }, () => {
       await phoneOf(who);
     }
     const { ids } = await sweep(HOUR_LATER);
-    const apns = vi.fn<ApnsTransport>().mockResolvedValue({ status: 200, body: "" });
-    const { privateKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
-    const push = {
-      web: null,
-      apns: {
-        p8: privateKey.export({ type: "pkcs8", format: "pem" }).toString(),
-        keyId: "KEY1234567",
-        teamId: "TEAM123456",
-      },
-      fcm: null,
-      transports: { apns },
-    };
+    const { apns, push } = apple();
     ok(await deliverDue({ ids, sender: createMemorySender(), push }));
     const alerts = apns.mock.calls.map(
       ([request]) => (JSON.parse(request.body) as { aps: { alert: unknown } }).aps.alert,
@@ -332,6 +340,34 @@ describe("sweepDosePush", { timeout: 30_000 }, () => {
       expect(await statuses()).toEqual({ doseDue: "skipped", doseUnmarked: "pending" });
       await switches(ben, { doseUnmarkedOn: false });
       expect(await statuses()).toEqual({ doseDue: "skipped", doseUnmarked: "skipped" });
+    });
+
+    it("is tried again only while a dose at its moment is open", async () => {
+      const { ana, medicationIds, switches, mark } = await setup();
+      await switches(ana, { doseUnmarkedOn: true });
+      await phoneOf(ana);
+      const { ids } = await sweep(HOUR_LATER);
+      const { apns, push } = apple();
+      apns.mockResolvedValue({ status: 503, body: "" });
+      // The due doses are read at the clock's time; the database keeps its own.
+      vi.useFakeTimers({ toFake: ["Date"], now: plus(62) });
+      const tryNow = async () => {
+        await getDb()
+          .update(outbox)
+          .set({ nextAttemptAt: sql`now()` })
+          .where(inArray(outbox.id, ids));
+        ok(await deliverDue({ ids, sender: createMemorySender(), push }));
+        return (await rowsOf(ids)).map((r) => [r.status, r.lastError]);
+      };
+      await tryNow();
+      await mark(medicationIds[0]!, "given");
+      expect(await tryNow()).toMatchObject([["pending", expect.stringContaining("push failed")]]);
+      expect(apns).toHaveBeenCalledTimes(2);
+
+      await mark(medicationIds[1]!, "given");
+      apns.mockResolvedValue({ status: 200, body: "" });
+      expect(await tryNow()).toEqual([["skipped", DOSE_NOT_DUE]]);
+      expect(apns).toHaveBeenCalledTimes(2);
     });
 
     it("stops when the member leaves", async () => {

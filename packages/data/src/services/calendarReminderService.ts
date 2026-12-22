@@ -274,6 +274,12 @@ export type DosePushGroup = { groupId: string; timeZone: string; members: DosePu
  */
 export const dosePushInputs = () => readDosePush();
 
+/** One group's `dosePushInputs` as they stand now, or null when nobody wants any. */
+export const dosePushGroup = async (groupId: string): Promise<DosePushGroup | null | AppError> => {
+  const groups = await readDosePush({ groupId });
+  return isError(groups) ? groups : (groups[0] ?? null);
+};
+
 /**
  * One group's `dosePushInputs` as they stand, held until `tx` ends: a switch
  * turned off, a member leaving or the group's deletion waits, then stops what
@@ -296,11 +302,11 @@ export const holdDosePushGroup = async (
   return isError(groups) ? groups : (groups[0] ?? null);
 };
 
-/** `dosePushInputs`, or one group's with its settings locked against a change until `tx` ends. */
-const readDosePush = async (held?: { tx: Tx; groupId: string }): Promise<DosePushGroup[] | AppError> => {
+/** `dosePushInputs`, or one group's; in a `tx`, its settings are locked against a change until that ends. */
+const readDosePush = async (one?: { groupId: string; tx?: Tx }): Promise<DosePushGroup[] | AppError> => {
   const setting = memberCalendarSettingSchema;
   const rows = await query(() => {
-    const read = txOrDb(held?.tx)
+    const read = txOrDb(one?.tx)
       .select({
         groupId: setting.groupId,
         timeZone: careRecipientSchema.timeZone,
@@ -324,11 +330,11 @@ const readDosePush = async (held?: { tx: Tx; groupId: string }): Promise<DosePus
           or(eq(setting.doseDueOn, true), eq(setting.doseUnmarkedOn, true)),
           isNull(userSchema.disabledAt),
           notInArray(careGroupMemberSchema.role, [...EASY_ROLE_NAMES]),
-          held && eq(setting.groupId, held.groupId),
+          one && eq(setting.groupId, one.groupId),
         ),
       )
       .orderBy(setting.groupId, setting.userId);
-    return held ? read.for("share", { of: setting }) : read;
+    return one?.tx ? read.for("share", { of: setting }) : read;
   });
   if (isError(rows)) return rows;
   const groups = new Map<string, DosePushGroup>();

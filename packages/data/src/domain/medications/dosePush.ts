@@ -104,3 +104,15 @@ export const dosePushKey = ({
   ...whose
 }: Pick<DosePushSend, "kind" | "at"> & { userId: string; groupId: string }) =>
   `${dosePushKeyStart(whose)}${at}`;
+
+/** What a dose ping's key names, or null when it isn't one. */
+export const readDosePushKey = (key: string) => {
+  const [start, userId, groupId, kind, ...at] = key.split(":");
+  const known = DOSE_PUSH_KINDS.find((k) => k === kind);
+  return start === "dose" && userId && groupId && known && at.length
+    ? { userId, groupId, kind: known, at: at.join(":") }
+    : null;
+};
+
+/** Whether a dose at the moment `at` (a ping's) is still open, as `due` has it. */
+export const isDosePushOpen = (due: Pick<DueDoses, "matched">, at: string) => openMoments(due).has(at);

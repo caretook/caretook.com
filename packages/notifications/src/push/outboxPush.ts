@@ -15,6 +15,7 @@ import {
 } from "@caretook/data";
 import { eq } from "drizzle-orm";
 import { pushFailureCause } from "../webPush";
+import { DOSE_NOT_DUE, isPushStillDue } from "./dosePushDue";
 import { sendPushTo } from "./send";
 
 // A push in the outbox: one row per message to a member, delivered to each of
@@ -100,7 +101,8 @@ const noteTaken = async (id: string, taken: string[]) => {
  * deleted. While any fails in a way that may pass, the answer is an error, so
  * the row is retried for them alone. Else it is sent when any device took it,
  * now or before; an error when only a missing key is left; and a skip with no
- * device to get it.
+ * device to get it. A dose ping sent late whose dose was answered meanwhile
+ * goes to no more devices (`isPushStillDue`).
  */
 export const deliverPushRow = async (
   row: typeof outbox.$inferSelect,
@@ -108,6 +110,14 @@ export const deliverPushRow = async (
 ): Promise<PushDelivery> => {
   if (!row.recipientUserId || !row.push) return { status: "skipped", reason: NO_PUSH_DEVICES };
   const before = row.pushedDeviceIds;
+  const due = await isPushStillDue(row);
+  if (isError(due))
+    return {
+      status: "error",
+      error: "Couldn't read whether the dose is still due",
+      reached: before.length > 0,
+    };
+  if (!due) return before.length > 0 ? { status: "sent" } : { status: "skipped", reason: DOSE_NOT_DUE };
   const devices = await pushSubscriptionService.reminderDevicesOf(row.recipientUserId);
   if (isError(devices))
     return { status: "error", error: "Couldn't read the push devices", reached: before.length > 0 };
