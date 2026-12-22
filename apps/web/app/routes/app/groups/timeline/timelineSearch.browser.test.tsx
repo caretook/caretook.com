@@ -1,4 +1,5 @@
 import type { DeviceOptions } from "../../../../../test/device";
+import { boxedFocus } from "../../../../../test/focusRing";
 import { plainInputFontSize } from "../../../../../test/inputProbe";
 import type { Fixture } from "../../../../../test/fixtures";
 
@@ -88,13 +89,15 @@ const vitals = () => document.querySelector('[data-today-row="vitals"]')?.textCo
 beforeEach(() => shortHold(SEARCH_DEBOUNCE_MS));
 
 describe("searching the timeline", () => {
-  test("typing in the field narrows the list, carries q in the URL, is announced, and keeps narrowing; the Today card's appointment and vitals; the Filter sheet over it; Enter keeps it as a recent search", async () => {
+  test("typing in the field (one focus ring, round its box) narrows the list, carries q in the URL, is announced, and keeps narrowing; the Today card's appointment and vitals; the Filter sheet over it; Enter keeps it as a recent search", async () => {
     const device = await open();
     await expect.poll(vitals).toMatch(/Latest vitals: /);
     await device.settle();
     const vitalsBefore = vitals();
 
     await userEvent.type(await found(field), "quince");
+    const { rings, oneRing } = boxedFocus(await found(field));
+    expect(rings).toEqual(oneRing);
     await expect.poll(() => texts().length).toBe(3);
     expect(texts().every((t) => t.includes("Quince"))).toBe(true);
     expect(params(device.location()).get("q")).toBe("quince");

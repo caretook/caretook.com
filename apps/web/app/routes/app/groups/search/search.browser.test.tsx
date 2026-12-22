@@ -1,4 +1,5 @@
 import type { DeviceOptions, DeviceRoute } from "../../../../../test/device";
+import { boxedFocus } from "../../../../../test/focusRing";
 import { plainInputFontSize } from "../../../../../test/inputProbe";
 import type { Fixture } from "../../../../../test/fixtures";
 
@@ -157,7 +158,7 @@ const searchFor = async (text: string) => {
 beforeEach(() => shortHold(200));
 
 describe("the header's magnifier", () => {
-  test("it opens the search page with the field focused", async () => {
+  test("it opens the search page with the field focused, one ring round its box", async () => {
     const device = await renderWithDevice({
       route: ROUTES,
       url: `/app/groups/${G}/timeline`,
@@ -168,6 +169,8 @@ describe("the header's magnifier", () => {
     await userEvent.click(device.screen.getByRole("link", { name: "Search this care group" }));
     await expect.poll(() => device.location()).toBe(searchUrl());
     await expect.poll(() => document.activeElement === field()).toBe(true);
+    const { rings, oneRing } = boxedFocus(field());
+    expect(rings).toEqual(oneRing);
   });
 
   test("at 420 it shows on group screens, on the settings pages too, and never elsewhere outside a group", async () => {
