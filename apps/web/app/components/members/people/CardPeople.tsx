@@ -4,6 +4,7 @@ import type { MemberRow } from "~/lib/timeline/timeline.sync";
 
 import { entryMembers as entryMembersText } from "@caretook/data/i18n";
 import { Menu, Message } from "~/components/ui";
+import { useGroupIfAny } from "~/lib/app-shell/group";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { roleText } from "~/lib/timeline/entryMembersText";
@@ -61,6 +62,7 @@ export function CardPeople({
   const t = useText(entryMembersText);
   const { meId } = usePeopleNames(members);
   const menuLook = useClaimLook(true);
+  const easyRole = useGroupIfAny()?.easyRole ?? false;
   const words = useWords();
   const roleWord = (role: EntryRole) => roleText(role, roleNames, words);
   const { region, acted, error, claim, release } = useClaims({ entryId, read, meId, roleWord, onGone });
@@ -80,7 +82,8 @@ export function CardPeople({
         label={roleWord(event ? "going" : "with")}
       />
     ),
-    event && (roles.roles.length > 0 || roles.open.length > 0) && (
+    // An easy role's big button wraps to a line of its own, so with no holders there's nothing for a dot to lead to.
+    event && (roles.roles.length > 0 || (roles.open.length > 0 && !easyRole)) && (
       <PeopleStack
         key="roles"
         read={roles}
