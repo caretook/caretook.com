@@ -5,7 +5,7 @@ import { connections as connectionsText } from "@caretook/data/i18n";
 import { Bot } from "lucide-react";
 import { useState } from "react";
 import { useFetcher } from "react-router";
-import { SettingsCard } from "~/components/settings";
+import { SettingsList } from "~/components/settings";
 import { Button, ConfirmDialog, EmptyState, List, ListRow, Message } from "~/components/ui";
 import { useFormat } from "~/lib/i18n/useFormat";
 import { useText } from "~/lib/i18n/useText";
@@ -44,7 +44,7 @@ export function GroupConnections({
   };
 
   return (
-    <SettingsCard id="group-connections" title={t("assistants.connections.title")}>
+    <SettingsList id="group-connections" title={t("assistants.connections.title")}>
       {connections.length === 0 ? (
         <EmptyState>{t("assistants.connections.none")}</EmptyState>
       ) : (
@@ -102,6 +102,6 @@ export function GroupConnections({
         onConfirm={confirm}
         onClose={() => setPending(null)}
       />
-    </SettingsCard>
+    </SettingsList>
   );
 }
