@@ -17,7 +17,7 @@ import { MAX_TODO_DEPTH } from "@caretook/data/domain";
 import { TAG_TARGET_COLUMNS, TAG_TARGETS } from "@caretook/data/schema";
 import { windowLinksQuery } from "../providers/providers.sync";
 import { readRows } from "../timeline/timeline.sync";
-import { todoRowSql } from "../todos/todoRowSql";
+import { todoRowSql } from "../todos/todoRow.sync";
 
 // The search page's local reads (and the planner's Tags tab's, which shows the
 // same result items): the rows behind the index's matches, one query per type

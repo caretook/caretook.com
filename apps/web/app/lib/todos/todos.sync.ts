@@ -56,7 +56,7 @@ import {
   readRows,
 } from "../timeline/timeline.sync";
 import { entryTodoRow } from "./entryTodos.sync";
-import { todoRowSql } from "./todoRowSql";
+import { todoRowSql } from "./todoRow.sync";
 
 // Todos on this device: local queries for `useLiveQuery` and loaders, and
 // local writes that validate with the shared Zod schemas and check the role

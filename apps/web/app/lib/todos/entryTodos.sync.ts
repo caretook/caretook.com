@@ -10,7 +10,7 @@ import { refuse } from "../core/api";
 import { timelineEntryTodos } from "../sync/schema";
 import { forbidden, groupFor, nowTimestamp, readRows } from "../timeline/timeline.sync";
 import { isTodoWriter } from "@caretook/data/domain";
-import { todoRowSql } from "./todoRowSql";
+import { todoRowSql } from "./todoRow.sync";
 
 // Which todos a timeline entry links, on this device: the entry ↔
 // todo links (`timeline_entry_todo`), many to many. Writes queue for upload,
