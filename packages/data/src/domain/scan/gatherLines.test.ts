@@ -43,6 +43,9 @@ describe("gatherLines", () => {
       ["TAKE 1 TABLET DAILY", "TAKE 2 TABLETS DAILY"],
       ["TAKE ONE TABLET BY MOUTH ONCE DAILY", "TAKE ONE TABLET BY MOUTH TWICE DAILY"],
       ["WARFARIN 2.5 MG", "25 MG TABLET"],
+      ["TAKE 1 1/2 TABLETS DAILY", "TAKE 1/2 TABLETS DAILY"],
+      ["TAKE 1 1/2 TABLETS DAILY", "TAKE 1 TABLETS DAILY"],
+      ["TAKE 1 TABLET EVERY 12 HOURS", "TAKE 1 TABLET EVERY HOURS"],
     ] as const)
       for (const id of ["a", "b"]) {
         const read = watch([[line("a", one, 0)], 900], [[line(id, other, 0)], 300]);
@@ -53,6 +56,48 @@ describe("gatherLines", () => {
     expect(
       watch([[line("a", "LISINOPRIL TABLET", 0)], 900], [[line("a", "LISINOPRII TABLET", 0)], 300]),
     ).toEqual(["LISINOPRIL TABLET"]);
+    expect(
+      watch([[line("a", "TAKE 1 TABLET BY MOUTH", 0)], 900], [[line("a", "TAKE 1 TABLFT BY MOUTH", 0)], 300]),
+    ).toEqual(["TAKE 1 TABLET BY MOUTH"]);
+  });
+
+  it("drops a piece whose end the edge of view cut, its last letters read as others", () => {
+    const whole = "LISINOPRIL 10 MG TABLET";
+    for (const piece of ["TINOPRIL 10 MG TAB3", "UNOPRIL 10 MG TAB", "LISINOPRIL 10 3", "7OPRIL 10 MG TT"])
+      expect(watch([[line("a", whole, 0)], 900], [[line("b", piece, 0)], 400])).toEqual([whole]);
+    const filled = "DATE FILLED: 12/04/2026";
+    for (const piece of ["DATE FILLED: 12/0O", "L04/2026", "TLED: 12/04/2026"])
+      expect(watch([[line("a", filled, 0)], 900], [[line("a", piece, 0)], 400])).toEqual([filled]);
+  });
+
+  it("never drops a piece that says another number or unit", () => {
+    for (const [whole, piece] of [
+      ["LISINOPRIL 10 MG TABLET", "LISINOPRIL 16"],
+      ["LEVOTHYROXINE 75 MCG TABLET", "LEVOTHYROXINE 75 MG"],
+      ["TAKE 1 TABLET BY MOUTH", "2 TABLET BY"],
+    ] as const)
+      expect(watch([[line("a", whole, 0)], 900], [[line("b", piece, 0)], 400])).toHaveLength(2);
+  });
+
+  it("joins two pieces that overlap but for the words the edge cut", () => {
+    expect(
+      watch([[line("a", "ONCE DAILY IN Y", 0)], 400], [[line("b", "7ILY IN THE MORNING", 0)], 400]),
+    ).toEqual(["ONCE DAILY IN THE MORNING"]);
+  });
+
+  it("marks the parts of a row that never joined, not two lines side by side", () => {
+    const parts = (...moments: SeenLine[][]) => {
+      let state = NOTHING_GATHERED;
+      moments.forEach((lines, i) => (state = gatherLines(state, lines, i * 500)));
+      return gatheredLines(gatherLines(state, [], moments.length * 500)).map(({ part }) => part);
+    };
+    const refills = line("c", "REFILLS: 2", 90);
+    expect(parts([line("a", "AMLODIPINE", 0), refills], [line("b", "5 MG TABLET", 0), refills])).toEqual([
+      true,
+      true,
+      undefined,
+    ]);
+    expect(parts([line("a", "QTY: 30", 0), line("b", "REFILLS: 2", 0, 250)])).toEqual([undefined, undefined]);
   });
 
   it("keeps a bracket at the seam", () => {

@@ -129,6 +129,43 @@ describe("medicationTarget's rules", () => {
     expect(from(4).unsure).toContain("directions");
   });
 
+  it("reads no name, date or directions from a part of a row, and says nothing against the rest", () => {
+    const part = (text: string, y: number) => ({
+      text,
+      box: { x: 0, y, width: 200, height: 20 },
+      part: true as const,
+    });
+    const { values, unsure } = target().read({
+      lines: [
+        part("METFORMIN HCL", 0),
+        part("TAKE 1 TABLET BY", 40),
+        part("NT BY MOUTH", 40),
+        part("DATE FILLED:", 80),
+        part("1/30/2026", 80),
+      ],
+      barcodes: [],
+    });
+    for (const key of ["name", "directions", "lastFilledOn"] as const) {
+      expect(values[key]).toBeUndefined();
+      expect(unsure).not.toContain(key);
+    }
+  });
+
+  it("keeps the name two readings of a row agree on, not one with more of it beside", () => {
+    const named = (...texts: string[]) =>
+      target().read({
+        lines: texts.map((text) => ({
+          text,
+          box: { x: 0, y: 0, width: 200, height: 20 },
+          part: true as const,
+        })),
+        barcodes: [],
+      }).values.name;
+    expect(named("LISINOPRIL 10 MG TABLET", "LISINOPRIL 16 MG TABLET")).toBe("Lisinopril");
+    expect(named("LISINOPRIL 10 MG TABLET", "GLIPIZIDE-LIS")).toBeUndefined();
+    expect(named("METFORMIN HCL 500 MG TAB", "ER 500 MG TAB")).toBeUndefined();
+  });
+
   it("leaves a strength unsure when its start may be cut: a part of a row, on top of another", () => {
     const at = (text: string, x: number) => ({ text, box: { x, y: 0, width: 200, height: 20 } });
     const { values, unsure } = target().read({

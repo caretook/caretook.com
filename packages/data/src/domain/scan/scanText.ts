@@ -5,9 +5,10 @@ export type ScanBox = { x: number; y: number; width: number; height: number };
 
 /**
  * One printed line as read. `id`: the reader's own, the same while it follows the line. `tilt`: how far it leans,
- * in radians, clockwise; its box is then its own width and height round its middle, not yet turned level.
+ * in radians, clockwise; its box is then its own width and height round its middle, not yet turned level. `part`:
+ * a piece of a row whose rest was seen but couldn't be joined to it.
  */
-export type ScanLine = { text: string; box?: ScanBox; id?: string; tilt?: number };
+export type ScanLine = { text: string; box?: ScanBox; id?: string; tilt?: number; part?: true };
 
 /** A barcode's digits (or a square code's text) and its kind, as the reader names it ("ean13"). */
 export type ScanBarcode = { value: string; kind: string };

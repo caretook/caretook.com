@@ -224,6 +224,13 @@ const needsMore = (text: string) => {
   return NEEDS_MORE.has(last) || /^\d+$/.test(last);
 };
 
+/** Whether two lines are one row's. */
+const inRow = (a: ScanLine, b: ScanLine) =>
+  !!a.box &&
+  !!b.box &&
+  Math.abs(a.box.y + a.box.height / 2 - b.box.y - b.box.height / 2) <
+    0.7 * Math.max(a.box.height, b.box.height);
+
 /** Whether two lines stand on top of each other, as no two printed ones can: parts of one the camera didn't join. */
 const onTop = (a: ScanLine, b: ScanLine) =>
   !!a.box &&
@@ -231,6 +238,32 @@ const onTop = (a: ScanLine, b: ScanLine) =>
   inColumn(a, b) &&
   Math.abs(a.box.y + a.box.height / 2 - b.box.y - b.box.height / 2) <
     0.5 * Math.min(a.box.height, b.box.height);
+
+/** Whether a line is only a part of its row, or one of two readings of it. */
+const isTorn = (line: ScanLine, lines: readonly ScanLine[]) =>
+  !!line.part || lines.some((other) => other !== line && onTop(other, line));
+
+/** Whether `ours` says this word of another reading, maybe cut or misread by a letter or two; a salt or release exactly. */
+const explains = (ours: readonly string[], word: string) =>
+  ours.includes(word) ||
+  (!isRelease(word) &&
+    !isSaltOrSpelledRelease(word) &&
+    (!/^\p{L}{3,}$/u.test(word) ||
+      ours.some(
+        (our) =>
+          lettersApart(our, word, 1) <= 1 ||
+          (word.length > 4 && (our.endsWith(word.slice(2)) || our.startsWith(word.slice(0, -2)))),
+      )));
+/** Whether another part of this line's row says a word it doesn't: more of the name, maybe before it. */
+const mayLackName = (line: ScanLine, lines: readonly ScanLine[]) =>
+  isTorn(line, lines) &&
+  (!strengthIn(line.text) ||
+    lines.some(
+      (other) =>
+        other !== line &&
+        inRow(other, line) &&
+        !words(other.text).every((word) => formOf(word) || explains(words(line.text), word)),
+    ));
 
 /** A word no directions are made of. */
 const isStrange = (word: string | undefined) =>
@@ -308,6 +341,7 @@ const directionsIn = (lines: readonly ScanLine[], isName: (line: string) => bool
   const runs: string[] = [];
   const cut = new Set<string>();
   let ranIn = false;
+  let torn = false;
   lines.forEach((start, i) => {
     if (used.has(start) || !VERB.test(start.text) || NOT_A_DOSE.test(start.text)) return;
     // The first line is held to the same rule, or "TAKE" before a garbled name would open directions.
@@ -320,9 +354,11 @@ const directionsIn = (lines: readonly ScanLine[], isName: (line: string) => bool
     const [last, after] = end < 0 ? [] : under.slice(end);
     const goesOn = !!last && !/\p{L}/u.test(last.text) && !!after && !directionsEnd(after.text, isName);
     for (const line of found) used.add(line);
-    ranIn ||= found.some(
-      (line) => endsInDrug(line.text) || lines.some((other) => other !== line && onTop(other, line)),
-    );
+    // Two readings in one place are unsure; a part whose row may still come whole is only not yet read.
+    ranIn ||= found.some((line) => endsInDrug(line.text) || (!line.part && isTorn(line, lines)));
+    torn ||= found.some((line) => isTorn(line, lines));
+    // What stopped them may be the rest of them, misread: "TAKE 1 TABLET" / "JRY EVENING".
+    torn ||= !!last && isTorn(last, lines) && !OTHER_LINE.test(last.text);
     const run = found
       .map((line) => line.text.trim())
       .join(" ")
@@ -338,7 +374,7 @@ const directionsIn = (lines: readonly ScanLine[], isName: (line: string) => bool
   const one = from.every((run) => ` ${said(longest)} `.includes(` ${said(run)} `));
   if (!one || ranIn) return { answer: { unsure: true }, lines: used };
   // Not all in view yet: nothing to tick, and nothing said against what comes.
-  return { answer: { value: cut.has(longest) ? undefined : longest || undefined }, lines: used };
+  return { answer: { value: torn || cut.has(longest) ? undefined : longest || undefined }, lines: used };
 };
 
 // ---------------------------------------------------------------------------
@@ -484,9 +520,12 @@ const nameFrom = (
   i: number,
   matchName: LabelLists["matchName"],
   torn: ReadonlySet<string>,
+  lacking: ReadonlySet<string>,
 ) => {
   let { text, cut } = nameOn(lines[i]!, matchName);
   let line = lines[i]!;
+  // More of it may stand in the rest of its row, before it too: "GLIPIZIDE-" and "METFORMIN HCL".
+  cut ||= lacking.has(line);
   let next = i + 1;
   for (; next < lines.length; next++) {
     const open = ENDS_OPEN.test(line);
@@ -520,20 +559,25 @@ const namesIn = (
   lines: readonly string[],
   { matchName, nearestNames }: LabelLists,
   torn: ReadonlySet<string>,
+  lacking: ReadonlySet<string>,
 ) => {
   const known: string[] = [];
   const refused: string[] = [];
+  let unsure = false;
   const unknown: string[] = [];
   const isName = isNameLine(matchName);
   for (let i = 0; i < lines.length;) {
     const line = lines[i]!;
     if (isName(line)) {
-      const { text, cut, next } = nameFrom(lines, i, matchName, torn);
+      const { text, cut, next } = nameFrom(lines, i, matchName, torn, lacking);
       // "HCL" at the end of one part of a row and the start of the next: not joined, so not whole.
       const twice = new Set(words(text)).size < words(text).length;
       const name = cut || twice ? null : matchName(text);
       if (name) known.push(name);
-      else refused.push(text);
+      else {
+        refused.push(text);
+        unsure ||= !torn.has(line);
+      }
       i = next;
       continue;
     }
@@ -548,7 +592,7 @@ const namesIn = (
     }
     i++;
   }
-  return { known, refused, unknown };
+  return { known, refused, unknown, unsure };
 };
 
 /** A prescription's number, not a phone's. */
@@ -601,15 +645,14 @@ export function readLabel(
   const rest = lines.filter((line) => !directions.lines.has(line)).map((line) => line.text);
 
   // Parts of a row the camera didn't join, or two readings of one.
-  const torn = new Set(
-    lines.filter((line) => lines.some((o) => o !== line && onTop(o, line))).map((line) => line.text),
-  );
-  /** A name or a date in a torn part may be only a part of one. */
+  const torn = new Set(lines.filter((line) => isTorn(line, lines)).map((line) => line.text));
+  /**
+   * A name or a date in a torn part may be only a part of one. Empty, not unsure: the rest of the row may still come,
+   * and one that ticked but is said no more is dropped at the end.
+   */
   const unlessTorn = (read: (some: readonly string[]) => Answer): Answer => {
     const answer = read(rest);
-    return answer.value && rest.some((line) => torn.has(line) && read([line]).value)
-      ? { unsure: true }
-      : answer;
+    return answer.value && rest.some((line) => torn.has(line) && line.includes(answer.value!)) ? {} : answer;
   };
   // A strength that starts a torn part may have lost its first digits.
   const drugs = rest.flatMap((line) => {
@@ -622,9 +665,11 @@ export function readLabel(
     rest.filter((line) => line.trim()),
     { matchName, nearestNames },
     torn,
+    new Set(lines.filter((line) => mayLackName(line, lines)).map((line) => line.text)),
   );
   // Unsure, not only empty: a shorter name may have ticked before the rest of it came into view.
-  const name: Answer = names.refused.length ? { unsure: true } : only(names.known);
+  // Empty while a part of its row may still come.
+  const name: Answer = names.unsure ? { unsure: true } : names.refused.length ? {} : only(names.known);
   const asRead = names.refused.length ? names.refused : name.value || name.unsure ? [] : names.unknown;
   const drugLines = [...drugs.map(({ line }) => line), ...rest.filter((line) => isName(line))];
   const forms = drugLines.map(formIn);
