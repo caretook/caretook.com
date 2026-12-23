@@ -53,7 +53,7 @@ export const create = (ctx: ServiceContext, input: AccessCodeCreateInput) =>
     if (refused) return refused;
     const expiresAt = new Date(Date.now() + input.expiresInDays * DAY_MS).toISOString();
     for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
-      const code = formatAccessCode(randomBytes(8));
+      const code = formatAccessCode(randomBytes);
       const taken = await accessCodeModel.getByCode(code, { tx });
       if (isError(taken)) return taken;
       if (taken) continue;
