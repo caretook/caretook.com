@@ -7,6 +7,7 @@ import { useMemo, useState } from "react";
 import { Outlet, useLocation } from "react-router";
 import { useGroupRecordTags, useGroupTags } from "~/components/tags";
 import { getGroup } from "~/lib/app-shell/group";
+import { isFirstLoad } from "~/lib/core/revalidate";
 import { sessionContext } from "~/lib/auth/session";
 import { useDueDoses } from "~/lib/medications/dueDoses.sync";
 import { medicationChoices, medicationList, parseMedicationFilters } from "~/lib/medications/medicationList";
@@ -50,6 +51,7 @@ export function shouldRevalidate({
   defaultShouldRevalidate,
 }: ShouldRevalidateFunctionArgs) {
   if (formMethod) return false;
+  if (isFirstLoad()) return true;
   if (currentUrl.pathname === nextUrl.pathname) return false;
   if (nextParams.groupId && onlyMedicationSheetChanged(nextParams.groupId, currentUrl, nextUrl)) return false;
   return defaultShouldRevalidate;

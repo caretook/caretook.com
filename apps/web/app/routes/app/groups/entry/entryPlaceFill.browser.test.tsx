@@ -12,7 +12,7 @@ import { offered } from "../../../../../test/locators";
 import { fixClock, found } from "../../../../../test/found";
 import { entryUrl, laTime, NOW, PLANNER_ROUTES } from "../planner/plannerWorld";
 import { option, PICKER, SECOND_GROUP, secondGroup, suggestion } from "../providers/providerWorld";
-import { addLink, openSection } from "./entrySectionsWorld";
+import { addLink, openSection, sectionToggle } from "./entrySectionsWorld";
 
 // Putting a provider on an event fills its empty place with their office, from
 // the providers sheet and from the one-tap suggestions; never on a note or on a visit still on its series. What each provider gives is
@@ -195,3 +195,44 @@ for (const { what, id } of [
     expect(await entryWrites(device)).toEqual([]);
     expect(SCOPE()).toBeNull();
   });
+
+describe("the other way: a place chosen suggests who works there", () => {
+  const SEEING_OPEN = () => sectionToggle("with")?.getAttribute("aria-expanded") === "true";
+  const choose = async (name: string) => {
+    await openSection("place");
+    await userEvent.click(await found(PLACE));
+    await userEvent.click(await found(() => option(name)));
+  };
+
+  test("it opens Seeing with them, and a tap links one and leaves the place", async () => {
+    const device = await open(EMPTY.id);
+    await choose("Maplewood Family Clinic");
+    await expect.poll(SEEING_OPEN).toBe(true);
+    await userEvent.click(await found(() => suggestion("Dr. Sandra Lee")));
+    await expect.poll(() => links(device)).toBe(1);
+    await device.settle();
+    expect(await entryWrites(device)).toEqual([["PATCH", CLINIC_PLACE, null]]);
+  });
+
+  test("on a new event too, whose save the choice makes", async () => {
+    await renderWithDevice({
+      route: PLANNER_ROUTES,
+      url: entryUrl("new?kind=event"),
+      fixtures: [CLINIC, LEE],
+    });
+    await choose("Maplewood Family Clinic");
+    await expect.poll(SEEING_OPEN).toBe(true);
+    expect(suggestion("Dr. Sandra Lee")).not.toBeNull();
+  });
+
+  test("a place it had when opened leaves Seeing closed, with them inside", async () => {
+    const held = fx.event({ title: "Knee check", occurredAt: laTime(3, 9), text: "", place: CLINIC_PLACE });
+    const device = await open(held.id, held);
+    await openSection("with");
+    await found(() => suggestion("Dr. Sandra Lee"));
+    await device.screen.unmount();
+    await open(held.id, held);
+    await found(() => sectionToggle("with"));
+    expect(SEEING_OPEN()).toBe(false);
+  });
+});

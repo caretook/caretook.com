@@ -9,7 +9,7 @@ import { Pencil } from "lucide-react";
 import { Link } from "react-router";
 import { Fact, Facts } from "~/components/facts";
 import { memberContact } from "~/components/providers";
-import { Button, LINK, Section } from "~/components/ui";
+import { Button, LINK, Section, TEXT_CAP } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useGroup } from "~/lib/app-shell/group";
 import { roleName } from "~/lib/care-groups/roleText";
@@ -75,7 +75,7 @@ export function PersonDetails({
         )}
         {saved.length > 0 && (
           <Fact label={t("member.savedAs")} wide data-detail="savedAs">
-            <span className="font-medium">{saved.join(", ")}</span>
+            <span className={`block font-medium ${TEXT_CAP}`}>{saved.join(", ")}</span>
           </Fact>
         )}
         {contacts.map(
@@ -83,7 +83,7 @@ export function PersonDetails({
             specialty &&
             !saysRelationship(type) && (
               <Fact key={id} label={parts(`form.specialty.${type}`)} wide data-detail="specialty">
-                <span className="font-medium">{specialty}</span>
+                <span className={`block font-medium ${TEXT_CAP}`}>{specialty}</span>
               </Fact>
             ),
         )}

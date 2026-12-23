@@ -5,6 +5,7 @@ import type { GroupContext } from "~/lib/app-shell/groupContext";
 import { common, frame } from "@caretook/data/i18n";
 import { useEffect, useLayoutEffect } from "react";
 import { isRouteErrorResponse, useLocation, useRouteLoaderData } from "react-router";
+import { markAppShown } from "~/lib/core/revalidate";
 import { useOfferQuickEntry } from "~/lib/assistant/quickEntryOpen";
 import { FirstSyncPending } from "~/components/shell";
 import { useReportProblem } from "~/components/problem-report";
@@ -126,6 +127,7 @@ export default function AppLayout({ loaderData }: Route.ComponentProps) {
   const { user } = loaderData;
   // Another person's session, whichever check finds it, replaces this page.
   useLayoutEffect(() => holdPage(user.id), [user.id]);
+  useEffect(markAppShown, []);
   useSavedLanguage(user.id);
   useUpdateNotice();
   useKeptFilesRunner(user.id);

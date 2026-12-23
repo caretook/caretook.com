@@ -139,7 +139,7 @@ function MedicationPage({ loaderData, params }: Route.ComponentProps) {
   }, [deleted, navigate, listUrl]);
 
   return (
-    <Page bands>
+    <Page bands width="frame">
       <Section>
         <BackLink to={back.url} label={back.label} />
 

@@ -7,7 +7,7 @@ import { NoteRichText } from "~/components/entry/NoteRichText";
 import { EmptyState } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
 import { previewRichText } from "~/lib/live-notes/notes.sync";
-import { BAR, BOX, ROUNDED, textRoom } from "./noteFrame";
+import { BAR, BOX, ROUNDED, TEXT_LINES, textRoom } from "./noteFrame";
 
 const NO_MARKS = () => undefined;
 
@@ -59,7 +59,7 @@ export function NotePreview({
       aria-multiline="true"
       aria-readonly="true"
       // A viewer's text has no room of its own, as the editor's plain look.
-      className={canWrite ? textRoom(fullScreen) : undefined}
+      className={canWrite ? `${textRoom(fullScreen)} ${TEXT_LINES}` : TEXT_LINES}
       hidden={!canWrite && empty}
     >
       <NoteRichText blocks={blocks ?? []} marks={NO_MARKS} />
