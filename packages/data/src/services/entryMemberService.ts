@@ -94,16 +94,11 @@ const fillAgain = async (ctx: ServiceContext, tx: Tx, row: TimelineEntryMember) 
 
 /**
  * Whether `contactId` is a live saved person of the group: a person, never a
- * place. A `copied` row's may have been made a place since: they stay.
+ * place. A `copied` row's may have been made a place since: they stay. Their row
+ * is held until `tx` ends, so a delete of them waits and then sees this link.
  */
-const isLiveContact = async (
-  ctx: ServiceContext,
-  tx: Tx,
-  groupId: string,
-  contactId: string,
-  { copied }: { copied: boolean },
-) => {
-  const contact = await providerModel.getById(contactId, { ...ctx, tx });
+const isLiveContact = async (tx: Tx, groupId: string, contactId: string, { copied }: { copied: boolean }) => {
+  const contact = await providerModel.lockLive(contactId, tx, "share");
   if (isError(contact)) return contact;
   return contact?.groupId === groupId.toLowerCase() && (copied || isPersonType(contact.type));
 };
@@ -216,7 +211,7 @@ export const link = (
     const fits = await fitsEntry({ ...ctx, tx }, entry, role);
     if (isError(fits)) return fits;
     if (!fits) return newError({ code: "entryMemberService:wrongRole" });
-    const isContact = contactId ? await isLiveContact(ctx, tx, groupId, contactId, { copied }) : null;
+    const isContact = contactId ? await isLiveContact(tx, groupId, contactId, { copied }) : null;
     if (isError(isContact)) return isContact;
     if ((userId && !held) || isContact === false)
       return copied ? writeNothing(ctx, tx, groupId) : newError({ code: "entryMemberService:notMember" });
