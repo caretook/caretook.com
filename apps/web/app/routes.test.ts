@@ -46,6 +46,12 @@ const WEB_ONLY_FILES = new Set(
 );
 const WEB_ONLY_PATH = /^\/(api|rpc|admin|dev|mcp|connect|\.well-known)(\/|$)/;
 
+it("has the scan's own check in a native check build only", () => {
+  const checks = (routes: Flat[]) => routes.filter((r) => r.file.includes("scan-check")).length;
+  expect([WEB, NATIVE, flatten(composeRoutes(false, true))].map(checks)).toEqual([0, 0, 0]);
+  expect(checks(flatten(composeRoutes(true, true)))).toBe(1);
+});
+
 describe.each(Object.entries(TARGETS))("the %s route config", (_, routes) => {
   it("has each route id once", () => {
     const ids = routes.map(routeId);

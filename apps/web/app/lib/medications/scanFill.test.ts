@@ -1,0 +1,129 @@
+import type { ScannedMedication } from "@caretook/data/domain";
+import type { PickableProvider } from "../providers/providerPicker";
+import type { ScanFill } from "./scanFill";
+
+import { describe, expect, it } from "vitest";
+import { fillFromScan, suggestProvider } from "./scanFill";
+
+const NOTHING: ScannedMedication = {
+  name: "",
+  nameRead: null,
+  strength: null,
+  form: null,
+  directions: null,
+  quantity: null,
+  refillsLeft: null,
+  rxNumber: null,
+  lastFilledOn: null,
+  type: null,
+  schedule: null,
+  prescriberName: null,
+  pharmacyName: null,
+};
+const contact = (
+  id: string,
+  name: string,
+  type: PickableProvider["type"],
+  deletedAt: string | null = null,
+) => ({
+  id,
+  name,
+  type,
+  specialty: null,
+  placeIds: [],
+  status: "current" as const,
+  isPrimary: false,
+  deletedAt,
+});
+const CONTACTS = [
+  contact("ana", "Ana Sample", "clinician"),
+  contact("elm", "Elm Street Pharmacy", "pharmacy"),
+];
+
+const fill = (
+  scan: Partial<ScannedMedication>,
+  posted: Record<string, string> = {},
+  { before = {}, touched = {} }: { before?: ScanFill; touched?: { type?: boolean; schedule?: boolean } } = {},
+) => {
+  const form = new FormData();
+  for (const [name, value] of Object.entries(posted)) form.set(name, value);
+  return fillFromScan({
+    scan: { ...NOTHING, ...scan },
+    posted: form,
+    before,
+    touched: { type: false, schedule: false, ...touched },
+    providers: CONTACTS,
+    turn: Object.keys(before).length ? 2 : 1,
+  });
+};
+
+describe("fillFromScan", () => {
+  it("fills what's empty and leaves what the person typed", () => {
+    const next = fill({ name: "Lisinopril", strength: "10 mg", refillsLeft: 0 }, { strength: "20 mg" });
+    expect(next.name).toEqual({ value: "Lisinopril", scan: 1 });
+    expect(next.strength).toBeUndefined();
+    expect(next.refillsLeft?.value).toBe("0");
+  });
+
+  it("puts a second label in the first one's place, and keeps what was corrected since", () => {
+    const before = fill({ name: "Lisinopril", strength: "10 mg", rxNumber: "7000001" });
+    const posted = { name: "Lisinopril", strength: "15 mg", rxNumber: "7000001" };
+    const next = fill({ name: "Metformin", strength: "500 mg" }, posted, { before });
+    expect(next.name?.value).toBe("Metformin");
+    expect(next.strength).toEqual(before.strength);
+    // Not left beside another medicine's name.
+    expect(next.rxNumber).toEqual({ value: "", scan: 2 });
+  });
+
+  it("leaves out what is too long, never cut", () => {
+    expect(fill({ directions: "take ".repeat(300) }).directions).toBeUndefined();
+    expect(fill({ refillsLeft: 1000 }).refillsLeft).toBeUndefined();
+  });
+
+  it("offers an unsure name only while there's none", () => {
+    const nameRead = { text: "LISINOPRII", nearest: ["Lisinopril"] };
+    expect(fill({ nameRead }).nameRead).toEqual(nameRead);
+    expect(fill({ nameRead }, { name: "Lisinopril" }).nameRead).toBeNull();
+  });
+
+  it("proposes the schedule of the directions it read, else unknown; never over the person's", () => {
+    const schedule = { type: "asNeeded" as const };
+    expect(fill({ directions: "TAKE 1 AS NEEDED", schedule }).schedule).toMatchObject({
+      value: schedule,
+      proposed: true,
+    });
+    expect(fill({ directions: "USE AS DIRECTED" }).schedule).toMatchObject({
+      value: { type: "unknown" },
+      proposed: false,
+    });
+    expect(fill({ schedule }, { directions: "Every other day" }).schedule).toBeUndefined();
+    expect(fill({ schedule }, {}, { touched: { schedule: true } }).schedule).toBeUndefined();
+  });
+
+  it("sets the type a label or box says, unless the person chose one", () => {
+    expect(fill({ type: "otc" }).type?.value).toBe("otc");
+    expect(fill({ type: "otc" }, {}, { touched: { type: true } }).type).toBeUndefined();
+    expect(fill({ strength: "5 mg" }, {}, { before: fill({ type: "otc" }) }).type?.value).toBe(
+      "prescription",
+    );
+  });
+
+  it("picks the contact there is, offers a new one, and leaves a chosen one", () => {
+    const next = fill({ prescriberName: "Dr. Ana Sample, MD", pharmacyName: "Maple Example Pharmacy" });
+    expect(next.prescriber?.value).toEqual({ id: "ana", newName: "" });
+    expect(next.pharmacy?.value).toEqual({ id: null, newName: "Maple Example Pharmacy" });
+    expect(fill({ prescriberName: "Ben Sample" }, { prescriberId: "other" }).prescriber).toBeUndefined();
+  });
+});
+
+it("suggests no contact of the wrong kind, a removed one, or one of two alike", () => {
+  expect(suggestProvider(CONTACTS, "pharmacy", "Ana Sample").id).toBeNull();
+  expect(
+    suggestProvider([contact("x", "Ana Sample", "clinician", "2026-01-01")], "prescriber", "Ana Sample"),
+  ).toEqual({
+    id: null,
+    newName: "Ana Sample",
+  });
+  const twins = [contact("1", "Ana Sample", "clinician"), contact("2", "Dr. Ana Sample", "clinician")];
+  expect(suggestProvider(twins, "prescriber", "Ana Sample")).toEqual({ id: null, newName: "" });
+});

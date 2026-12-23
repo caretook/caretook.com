@@ -1,0 +1,7 @@
+# Scanning a label (docs/domain/scan.md): unit-tested rules, component-tested screens.
+packages/data/src/domain/scan/   -
+apps/web/app/lib/scan/           -
+scripts/scan-check/              -
+scripts/data/                    -
+apps/web/native-data/            -
+apps/web/app/components/scan/    -

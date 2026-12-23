@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleDisplayName</key>
-        <string>Caretook</string>
+        <string>$(APP_DISPLAY_NAME)</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -48,13 +48,14 @@
 	</array>
 	<!-- A file field that takes pictures offers the camera, and iOS ends an app that opens it without this. -->
 	<key>NSCameraUsageDescription</key>
-	<string>Caretook uses the camera when you take a photo to add to your care group or to a problem report.</string>
+	<string>Caretook uses the camera for photos you add to your care group or a problem report, and to read a medicine label. A label's picture isn't kept or sent.</string>
 	<!-- A dev build calls the dev server on this Mac over http (scripts/build/native.mjs); nothing else is plain http. -->
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
+	<!-- Its Spanish: es.lproj/InfoPlist.strings. -->
 	<key>UIViewControllerBasedStatusBarAppearance</key>
 	<true/>
 	<key>ITSAppUsesNonExemptEncryption</key>

@@ -1,0 +1,98 @@
+import type { Settled } from "./settle";
+
+import { describe, expect, it } from "vitest";
+import { finalReading, settle, settledReading } from "./settle";
+
+/** The state after each reading, 300 ms apart; null is a reading that saw two values. */
+const after = (...rx: (string | null | undefined)[]) => {
+  let state: Settled<"rx"> = {};
+  rx.forEach((value, i) => {
+    state = settle(
+      state,
+      { values: value ? { rx: value } : {}, unsure: value === null ? ["rx"] : [] },
+      i * 300,
+    );
+  });
+  return settledReading(state);
+};
+
+describe("settle", () => {
+  it("ticks after three like readings in a row, not two", () => {
+    expect(after("123", "123").values).toEqual({});
+    expect(after("123", "123", undefined, "123").values).toEqual({});
+    expect(after("10MG", "10 mg", "10 mg").values).toEqual({ rx: "10MG" });
+  });
+
+  it("never takes one number or unit for a part of another", () => {
+    const thrice = (value: string) => [value, value, value];
+    for (const [first, then] of [
+      ["2 mg", "2.5 mg"],
+      ["5 mg", "2.5 mg"],
+      ["5 mg", ".5 mg"],
+      ["5 mg", "2 5 mg"],
+      ["5 mg", "5-325 mg"],
+      ["75 g", "75 mg"],
+      ["75 mg", "75 mcg"],
+      ["TAKE 1 TABLET", "TAKE 1.5 TABLETS"],
+      ["TAKE 1 TABLET", "TAKE 1 1/2 TABLETS"],
+      ["TAKE 2 TABLETS", "TAKE 1/2 TABLETS"],
+    ] as const)
+      expect([then, after(...thrice(first), ...thrice(then))]).toEqual([
+        then,
+        { values: {}, unsure: ["rx"] },
+      ]);
+    expect(after(...thrice("2.5 mg"), ...thrice("25 mg"))).toEqual({ values: {}, unsure: ["rx"] });
+  });
+
+  it("doesn't tick on three readings in an instant", () => {
+    let state: Settled<"rx"> = {};
+    for (const at of [0, 10, 20]) state = settle(state, { values: { rx: "1" }, unsure: [] }, at);
+    expect(settledReading(state).values).toEqual({});
+  });
+
+  it("keeps a tick through a flicker or a gap", () => {
+    expect(after("123", "123", "123", "128", undefined).values).toEqual({ rx: "123" });
+  });
+
+  it("empties a field two steady values were seen for, for good", () => {
+    const one = ["111", "111", "111"];
+    expect(after(...one, "222", "222", "222", ...one)).toEqual({ values: {}, unsure: ["rx"] });
+    expect(after(...one, null, null, null)).toEqual({ values: {}, unsure: ["rx"] });
+  });
+
+  it("lets a line read whole take a part's place, but no number grow", () => {
+    const part = ["TAKE 1 TABLET", "TAKE 1 TABLET", "TAKE 1 TABLET"];
+    const whole = part.map((text) => `${text} DAILY`);
+    expect(after(...part, ...whole).values).toEqual({ rx: whole[0] });
+    expect(after(...whole, ...part).values).toEqual({ rx: whole[0] });
+    expect(after("3", "3", "3", "30", "30", "30").unsure).toEqual(["rx"]);
+  });
+
+  it("ends unsure of what was read but never ticked, so nothing else fills it", () => {
+    let state: Settled<"rx" | "qty"> = {};
+    for (const [i, rx] of ["111", "222"].entries())
+      state = settle(state, { values: { rx }, unsure: [] }, i * 300);
+    expect(settledReading(state)).toEqual({ values: {}, unsure: [] });
+    expect(finalReading(state)).toEqual({ values: {}, unsure: ["rx"] });
+  });
+
+  it("grows as a bottle turns: words in the middle, a cut word whole, but never a number", () => {
+    const thrice = (value: string) => [value, value, value];
+    const whole = "TAKE 1 TABLET BY MOUTH ONCE DAILY";
+    expect(after(...thrice("TAKE 1 TAB ONCE DAILY"), ...thrice(whole)).values).toEqual({ rx: whole });
+    expect(after(...thrice("TAKE 1 TABLET"), ...thrice("TAKE 10 TABLETS")).unsure).toEqual(["rx"]);
+  });
+
+  it("ends without a ticked value the last reading no longer says", () => {
+    let state: Settled<"rx"> = {};
+    for (let i = 0; i < 4; i++) state = settle(state, { values: { rx: "TAKE 1" }, unsure: [] }, i * 300);
+    expect(finalReading(state)).toEqual({ values: { rx: "TAKE 1" }, unsure: [] });
+    for (const reading of [
+      { values: {}, unsure: [] },
+      { values: {}, unsure: ["rx" as const] },
+      { values: { rx: "TAKE 2" }, unsure: [] },
+      { values: { rx: "TAKE 1 DAILY" }, unsure: [] },
+    ])
+      expect(finalReading(settle(state, reading, 1200))).toEqual({ values: {}, unsure: ["rx"] });
+  });
+});

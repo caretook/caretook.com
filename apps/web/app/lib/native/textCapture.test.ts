@@ -1,0 +1,117 @@
+import type * as Capture from "./textCapture";
+import type { CaptureFailure } from "./textCapture";
+
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const plugin = vi.hoisted(() => ({
+  loaded: 0,
+  available: vi.fn(() => Promise.resolve({ camera: true, model: false })),
+  start: vi.fn((): Promise<{ ok: true } | { failed: string }> => Promise.resolve({ ok: true })),
+  stop: vi.fn(() => Promise.resolve()),
+  sortText: vi.fn(() => new Promise<never>(() => undefined)),
+  listeners: new Map<string, Set<(data: unknown) => void>>(),
+}));
+// As Capacitor's proxy does, the plugin answers any property, `then` too, so resolving a promise to it hangs.
+vi.mock("@capacitor/core", () => ({
+  registerPlugin: () => {
+    plugin.loaded++;
+    const own = {
+      available: plugin.available,
+      start: plugin.start,
+      stop: plugin.stop,
+      sortText: plugin.sortText,
+      addListener: (event: string, fn: (data: unknown) => void) => {
+        const set = plugin.listeners.get(event) ?? new Set();
+        plugin.listeners.set(event, set.add(fn));
+        return Promise.resolve({ remove: () => Promise.resolve(void set.delete(fn)) });
+      },
+    };
+    return new Proxy(own, {
+      get: (target, name: string) =>
+        name in target ? target[name as keyof typeof target] : () => new Promise(() => undefined),
+    });
+  },
+}));
+
+const emit = (event: string, data: unknown) => plugin.listeners.get(event)?.forEach((fn) => fn(data));
+const listening = () => [...plugin.listeners.values()].reduce((n, set) => n + set.size, 0);
+
+let capture: typeof Capture;
+const WINDOW = { x: 0, y: 0, width: 390, height: 400 };
+const begin = () => {
+  const onText = vi.fn();
+  const onEnded = vi.fn<(why: CaptureFailure) => void>();
+  return { onText, onEnded, started: capture.startCapture({ window: WINDOW, onText, onEnded }) };
+};
+
+beforeEach(async () => {
+  vi.resetModules();
+  plugin.loaded = 0;
+  plugin.listeners.clear();
+  vi.stubEnv("BUILD_TARGET", "native");
+  vi.stubGlobal("Capacitor", { isNativePlatform: () => true, getPlatform: () => "ios" });
+  capture = await import("./textCapture");
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  vi.clearAllMocks();
+  vi.useRealTimers();
+});
+
+describe("text capture", () => {
+  it("loads nothing on the web, and says it can't", async () => {
+    vi.unstubAllGlobals();
+    vi.stubEnv("BUILD_TARGET", "web");
+    expect(await capture.canCapture()).toBe(false);
+    expect(await begin().started).toEqual({ failed: "unsupported" });
+    expect(await capture.readPicture(new Blob(["x"]))).toEqual({ failed: true });
+    expect(plugin.loaded).toBe(0);
+  });
+
+  it("answers why it didn't start, an unknown reason as failed, and listens to nothing after", async () => {
+    for (const [said, kind] of [
+      ["cameraDenied", "cameraDenied"],
+      ["unsupported", "unsupported"],
+      ["NSError 12: some text", "failed"],
+    ] as const) {
+      plugin.start.mockResolvedValueOnce({ failed: said });
+      expect(await begin().started).toEqual({ failed: kind });
+      expect(listening()).toBe(0);
+    }
+  });
+
+  it("hands on what is seen until it ends by itself, then says why once", async () => {
+    const { onText, onEnded, started } = begin();
+    expect(await started).toEqual({ ok: true });
+    const seen = { lines: [{ text: "QTY: 30" }], barcodes: [] };
+    emit("text", seen);
+    expect(onText).toHaveBeenCalledExactlyOnceWith(seen);
+    emit("ended", { why: "left" });
+    expect(onEnded).toHaveBeenCalledExactlyOnceWith("left");
+    expect(listening()).toBe(0);
+  });
+
+  it("leaves nothing running when stopped before the start has finished", async () => {
+    let finish: (answer: { ok: true }) => void = () => undefined;
+    plugin.start.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
+    const { onText, onEnded, started } = begin();
+    await vi.waitFor(() => expect(plugin.start).toHaveBeenCalled());
+    await capture.stopCapture();
+    expect(plugin.stop).toHaveBeenCalled();
+    finish({ ok: true });
+    expect(await started).toEqual({ failed: "stopped" });
+    emit("text", { lines: [], barcodes: [] });
+    emit("ended", { why: "left" });
+    expect(onText).not.toHaveBeenCalled();
+    expect(onEnded).not.toHaveBeenCalled();
+    expect(listening()).toBe(0);
+  });
+
+  it("gives up on a model that never answers", async () => {
+    vi.useFakeTimers();
+    const sorted = capture.sortText([{ key: "name", hint: "" }], "text");
+    await vi.advanceTimersByTimeAsync(capture.SORT_LIMIT_MS);
+    expect(await sorted).toEqual({ failed: "timeout" });
+  });
+});

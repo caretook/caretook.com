@@ -31,12 +31,15 @@ export function ProviderPickerField({
   kind: role,
   providers,
   initialId,
+  initialNew,
   error,
 }: {
   /** Which one this is (not `role`, an ARIA attribute name). */
   kind: ProviderRole;
   providers: readonly LocalProvider[];
   initialId: string | null;
+  /** A new contact's name to start with (a scan's), written only on Save. */
+  initialNew?: string;
   error?: string;
 }) {
   const t = useText(medications);
@@ -50,6 +53,7 @@ export function ProviderPickerField({
       emptyText={t(`providers.${role}.none`)}
       providers={providers}
       initialId={initialId}
+      initialNew={initialNew}
       error={error}
     />
   );
