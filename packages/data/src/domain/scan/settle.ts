@@ -1,6 +1,6 @@
 import type { Reading } from "./target";
 
-import { scanTokens } from "./scanText";
+import { isNumber, isUnit, scanTokens } from "./scanText";
 
 /** A field ticks after this many like readings, over at least `STEADY_READINGS_MS`. */
 const STEADY_READINGS = 3;
@@ -23,18 +23,32 @@ const extendsIt = (whole: string, part: string) =>
   ` ${scanTokens(whole).join(" ")} `.includes(` ${scanTokens(part).join(" ")} `);
 
 const isOrWasCut = (word: string, part: string) =>
-  word === part || (/^\p{L}+$/u.test(part) && (word.startsWith(part) || word.endsWith(part)));
+  word === part ||
+  (!isNumber(part) && !isUnit(part) && !isUnit(word) && (word.startsWith(part) || word.endsWith(part)));
 
 /**
  * `whole` says every word of `part` in order, and more: a turned bottle fills in the ends of all its rows, so
  * words come in the middle of directions too. A word may have been cut by the bottle's edge ("THE MO"), never a
- * number: "3" is no part of "30".
+ * number or a unit: "3" is no part of "30", nor "2" of "2.5", nor "g" of "mg". A number beside one of `part`'s
+ * makes it another amount ("1" and "1 1/2").
  */
 const growsFrom = (whole: string, part: string) => {
   const words = scanTokens(part);
   let at = 0;
-  for (const word of scanTokens(whole)) if (words[at] !== undefined && isOrWasCut(word, words[at]!)) at++;
-  return at === words.length;
+  let between: string[] = [];
+  const beside = (word: string | undefined, added: string | undefined) =>
+    word !== undefined && added !== undefined && isNumber(word) && isNumber(added);
+  for (const word of scanTokens(whole)) {
+    const next = words[at];
+    if (next === undefined || !isOrWasCut(word, next)) {
+      between.push(word);
+      continue;
+    }
+    if (beside(words[at - 1], between[0]) || beside(next, between.at(-1))) return false;
+    between = [];
+    at++;
+  }
+  return at === words.length && !beside(words.at(-1), between[0]);
 };
 
 const steady = (field: Settling): Settling => {

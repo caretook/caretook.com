@@ -139,6 +139,36 @@ describe("medicationTarget's rules", () => {
     expect(unsure).toContain("strength");
   });
 
+  it("reads no directions that stop short: at a word that needs another, or at a number with more under it", () => {
+    const directions = (...texts: string[]) => {
+      const { values, unsure } = target().read({ lines: texts.map((text) => ({ text })), barcodes: [] });
+      return values.directions ?? (unsure.includes("directions") ? "unsure" : undefined);
+    };
+    expect(directions("TAKE 1 TABLET DAILY FOR", "7", "DAYS")).toBeUndefined();
+    expect(directions("TAKE 1 TABLET DAILY", "7", "DAYS")).toBeUndefined();
+    expect(directions("TOME 1 TABLETA CADA")).toBeUndefined();
+    expect(directions("TAKE 1 TABLET DAILY", "7", "QTY: 30")).toBe("TAKE 1 TABLET DAILY");
+  });
+
+  it("takes no release for the name from a second reading of its row", () => {
+    const at = (text: string, x: number) => ({ text, box: { x, y: 0, width: 300, height: 20 } });
+    const lines = [at("METFORMIN HCL 500 MG TAB", 0), at("XL 500 MG TAB", 40)];
+    expect(target().read({ lines, barcodes: [] }).values.name).toBeUndefined();
+  });
+
+  it("leaves a prescriber, a pharmacy and a date unsure when a part of the row never joined", () => {
+    const at = (text: string, x: number) => ({ text, box: { x, y: 0, width: 300, height: 20 } });
+    for (const [key, whole, part] of [
+      ["prescriberName", "PRESCRIBER: HOLLIN PLACEHOLD MD", "ACEHOLD MD"],
+      ["pharmacyName", "ASPEN INVENTED PHARMACY", "NTED PHARMACY"],
+      ["lastFilledOn", "DATE FILLED: 11/30/20", "FILLED: 11/30/2026"],
+    ] as const) {
+      const { values, unsure } = target().read({ lines: [at(whole, 0), at(part, 40)], barcodes: [] });
+      expect(values[key]).toBeUndefined();
+      expect(unsure).toContain(key);
+    }
+  });
+
   it("leaves a name unsure when a word of it comes twice", () => {
     const { values, unsure } = read("METFORMIN HCL\nHCL 500 MG TABLET");
     expect(values.name).toBeUndefined();

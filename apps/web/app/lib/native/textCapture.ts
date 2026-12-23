@@ -7,6 +7,8 @@
 
 import type { ScanBarcode, ScanBox, ScanLine, ScanText } from "@caretook/data/domain";
 
+import { level } from "@caretook/data/domain";
+
 import { isNativeApp } from "./platform";
 
 /** Why a capture didn't start, or ended by itself. */
@@ -171,7 +173,9 @@ export async function readPicture(file: Blob, fast = false): Promise<ReadStill> 
   try {
     const { TextCapture } = await loadCapture();
     const read = await TextCapture.readPicture({ data: await base64Of(file), fast });
-    return "failed" in read ? { failed: true } : { text: { ...read, pages: 1, pagesRead: 1 } };
+    return "failed" in read
+      ? { failed: true }
+      : { text: { ...read, lines: level(read.lines), pages: 1, pagesRead: 1 } };
   } catch {
     return { failed: true };
   }
@@ -183,7 +187,7 @@ export async function readPdf(file: Blob, fast = false): Promise<ReadStill> {
   try {
     const { TextCapture } = await loadCapture();
     const read = await TextCapture.readPdf({ data: await base64Of(file), fast });
-    return "failed" in read ? { failed: true } : { text: read };
+    return "failed" in read ? { failed: true } : { text: { ...read, lines: level(read.lines) } };
   } catch {
     return { failed: true };
   }

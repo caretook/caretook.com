@@ -130,3 +130,68 @@ describe("a bottle turned", () => {
     expect(reading.final()).toMatchObject({ values: LABEL.fields, unsure: [] });
   });
 });
+
+describe("a misread number", () => {
+  /** The label's rows shown in turn, tilted by some degrees, each for its milliseconds; then Done. */
+  const show = (...moments: [rows: string[], ms: number, degrees?: number][]) => {
+    const reading = liveReading();
+    let at = 0;
+    for (const [rows, ms, degrees = 0] of moments) {
+      const tilt = (degrees * Math.PI) / 180;
+      const lines = rows.map((text, i) => {
+        const [x, y, width] = [10 + text.length * 5, 20 + 26 * i, text.length * 10];
+        const middle = [x * Math.cos(tilt) - y * Math.sin(tilt), x * Math.sin(tilt) + y * Math.cos(tilt)];
+        const box = { x: middle[0]! - width / 2, y: middle[1]! - 10, width, height: 20 };
+        return { id: `${i}`, text, box, tilt };
+      });
+      reading.see({ lines, barcodes: [] }, at);
+      for (const end = at + ms; at < end;) reading.read(target, (at += READ_EVERY_MS));
+    }
+    return reading.final();
+  };
+
+  it("never ends with a strength or a dose that lost its mark, whichever was seen first or longer", () => {
+    const label = (strength: string, dose: string) => [
+      `LISINOPRIL ${strength} TABLET`,
+      `TAKE ${dose} TABLET DAILY`,
+    ];
+    const [right, wrong] = [label("2.5 MG", "1/2"), label("25 MG", "12")];
+    for (const moments of [
+      [
+        [right, 2000],
+        [wrong, 800],
+      ],
+      [
+        [wrong, 2000],
+        [right, 800],
+      ],
+      [
+        [wrong, 800],
+        [right, 4000],
+      ],
+    ] as [string[], number][][]) {
+      const { values, unsure } = show(...moments);
+      expect(values.strength).toBeUndefined();
+      expect(values.directions).toBeUndefined();
+      expect(unsure).toEqual(expect.arrayContaining(["strength", "directions"]));
+    }
+    expect(show([right, 2000]).values).toMatchObject({
+      strength: "2.5 mg",
+      directions: "TAKE 1/2 TABLET DAILY",
+    });
+  });
+
+  it("reads a tilted label's rows in their order", () => {
+    const rows = [
+      "LISINOPRIL 10 MG TABLET",
+      "TAKE 1 TABLET BY MOUTH TWICE DAILY",
+      "FOR 5 DAYS",
+      "REFILLS: 2",
+    ];
+    for (const degrees of [-15, -8, -3, 3, 8, 15])
+      expect(show([rows, 2000, degrees]).values).toMatchObject({
+        directions: "TAKE 1 TABLET BY MOUTH TWICE DAILY FOR 5 DAYS",
+        refillsLeft: "2",
+      });
+  });
+});

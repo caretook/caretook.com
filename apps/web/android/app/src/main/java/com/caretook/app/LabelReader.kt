@@ -18,13 +18,31 @@ import com.google.mlkit.vision.barcode.BarcodeScannerOptions
 import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.Text
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.TextRecognizer
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import java.io.Closeable
+import kotlin.math.atan2
+import kotlin.math.hypot
+import kotlin.math.roundToInt
 
-/** One printed line and where it is, in the picture's own points. */
-class ReadLine(val text: String, val box: Rect)
+/**
+ * One printed line and where it is, in the picture's own points: its own width and height round its middle, and how
+ * far it leans, in radians, clockwise. The page turns the label level.
+ */
+class ReadLine(val text: String, val box: Rect, val tilt: Double)
+
+/** A line's place by its corners, clockwise from its top left: the box round a leaning one reaches its neighbors. */
+private fun placeOf(line: Text.Line): ReadLine? {
+    val at = line.cornerPoints ?: return line.boundingBox?.let { ReadLine(line.text, it, 0.0) }
+    val width = hypot((at[1].x - at[0].x).toDouble(), (at[1].y - at[0].y).toDouble())
+    val height = hypot((at[3].x - at[0].x).toDouble(), (at[3].y - at[0].y).toDouble())
+    val x = at.sumOf { it.x } / 4.0 - width / 2
+    val y = at.sumOf { it.y } / 4.0 - height / 2
+    val box = Rect(x.roundToInt(), y.roundToInt(), (x + width).roundToInt(), (y + height).roundToInt())
+    return ReadLine(line.text, box, atan2((at[1].y - at[0].y).toDouble(), (at[1].x - at[0].x).toDouble()))
+}
 
 /** A barcode's digits and its kind, named as the iPhone names it. */
 class ReadCode(val value: String, val kind: String)
@@ -64,7 +82,7 @@ class LabelReader(private val context: Context) : Closeable {
         val seen = codes.process(image)
         val lines = Tasks.await(said).textBlocks
             .flatMap { it.lines }
-            .mapNotNull { line -> line.boundingBox?.let { ReadLine(line.text, it) } }
+            .mapNotNull(::placeOf)
             .sortedBy { it.box.exactCenterY() }
         val found = runCatching { Tasks.await(seen) }.getOrDefault(emptyList())
             .mapNotNull { code -> code.rawValue?.let { codeOf(it, code.format) } }
@@ -98,7 +116,7 @@ class LabelReader(private val context: Context) : Closeable {
                     } finally {
                         picture.recycle()
                     }
-                    read.lines.mapTo(lines) { ReadLine(it.text, Rect(it.box).apply { offset(0, top) }) }
+                    read.lines.mapTo(lines) { ReadLine(it.text, Rect(it.box).apply { offset(0, top) }, it.tilt) }
                     found += read.codes
                     top += height
                 }

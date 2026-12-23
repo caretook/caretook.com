@@ -12,6 +12,7 @@ import {
   finalReading,
   gatheredLines,
   gatherLines,
+  level,
   NOTHING_GATHERED,
   NOTHING_NUMBERED,
   rowsApart,
@@ -44,7 +45,7 @@ export function liveReading<Key extends string>(): LiveReading<Key> {
   const text = (): ScanText => ({ lines: gatheredLines(gathered), barcodes: [...barcodes.values()] });
   return {
     see(seen, at) {
-      const placed = seen.lines.flatMap((line) => (line.box ? [{ ...line, box: line.box }] : []));
+      const placed = level(seen.lines).flatMap((line) => (line.box ? [{ ...line, box: line.box }] : []));
       // Rows are followed here, not by the reader: Android's follows nothing, and one item of an iPhone's can be
       // the whole label, then its other side.
       numbered = withIds(numbered, placed.flatMap(rowsApart));

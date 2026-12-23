@@ -30,8 +30,35 @@ const watch = (...moments: [lines: SeenLine[], ms: number][]) => {
 describe("gatherLines", () => {
   it("keeps the steady reading over a flicker, whichever came last", () => {
     expect(
-      watch([[line("a", "QTY: 30", 0)], 900], [[line("a", "QTY: 80", 0)], 300], [[line("b", "Q7Y", 90)], 50]),
+      watch([[line("a", "QTY: 30", 0)], 900], [[line("a", "QTY: 80", 0)], 100], [[line("b", "Q7Y", 90)], 50]),
     ).toEqual(["QTY: 30"]);
+  });
+
+  it("keeps two lasting readings that differ in a number, its mark or its unit, under one id or two", () => {
+    for (const [one, other] of [
+      ["WARFARIN 2.5 MG", "WARFARIN 25 MG"],
+      ["TAKE 1/2 TABLET DAILY", "TAKE 12 TABLET DAILY"],
+      ["TAKE 1/2 TABLET DAILY", "TAKE 1 2 TABLET DAILY"],
+      ["LEVOTHYROXINE 75 MCG", "LEVOTHYROXINE 75 MG"],
+      ["TAKE 1 TABLET DAILY", "TAKE 2 TABLETS DAILY"],
+      ["TAKE ONE TABLET BY MOUTH ONCE DAILY", "TAKE ONE TABLET BY MOUTH TWICE DAILY"],
+      ["WARFARIN 2.5 MG", "25 MG TABLET"],
+    ] as const)
+      for (const id of ["a", "b"]) {
+        const read = watch([[line("a", one, 0)], 900], [[line(id, other, 0)], 300]);
+        expect(read).toHaveLength(2);
+        expect(read).toEqual(expect.arrayContaining([one, other]));
+      }
+    // A letter misread is no other value.
+    expect(
+      watch([[line("a", "LISINOPRIL TABLET", 0)], 900], [[line("a", "LISINOPRII TABLET", 0)], 300]),
+    ).toEqual(["LISINOPRIL TABLET"]);
+  });
+
+  it("keeps a bracket at the seam", () => {
+    expect(watch([[line("a", "ASPIRIN (81 MG)", 0)], 400], [[line("a", "81 MG DAILY", 0)], 400])).toEqual([
+      "ASPIRIN (81 MG) DAILY",
+    ]);
   });
 
   it("counts a line back under a new id once, a piece of it too", () => {
@@ -136,6 +163,18 @@ describe("withIds", () => {
   it("keeps two printed lines of which one holds the other's words, seen at once", () => {
     const both = [line("a", "LISINOPRIL-HCTZ 20 MG", 0), line("b", "LISINOPRIL", 60)];
     expect(watch([both, 3000])).toHaveLength(2);
+  });
+});
+
+describe("a row coming back into view", () => {
+  it("doesn't take the id of the row under it", () => {
+    const at = (text: string, y: number, x = 0) => ({
+      text,
+      box: { x, y, width: text.length * 10, height: 20 },
+    });
+    const one = withIds(NOTHING_NUMBERED, [at("TABLET DAILY", 26)]);
+    const two = withIds(one, [at("Y", 0), at("1 TABLET DAILY", 26)]);
+    expect(two.lines.map((l) => l.id)).toEqual(["2", "1"]);
   });
 });
 

@@ -23,6 +23,27 @@ describe("settle", () => {
     expect(after("10MG", "10 mg", "10 mg").values).toEqual({ rx: "10MG" });
   });
 
+  it("never takes one number or unit for a part of another", () => {
+    const thrice = (value: string) => [value, value, value];
+    for (const [first, then] of [
+      ["2 mg", "2.5 mg"],
+      ["5 mg", "2.5 mg"],
+      ["5 mg", ".5 mg"],
+      ["5 mg", "2 5 mg"],
+      ["5 mg", "5-325 mg"],
+      ["75 g", "75 mg"],
+      ["75 mg", "75 mcg"],
+      ["TAKE 1 TABLET", "TAKE 1.5 TABLETS"],
+      ["TAKE 1 TABLET", "TAKE 1 1/2 TABLETS"],
+      ["TAKE 2 TABLETS", "TAKE 1/2 TABLETS"],
+    ] as const)
+      expect([then, after(...thrice(first), ...thrice(then))]).toEqual([
+        then,
+        { values: {}, unsure: ["rx"] },
+      ]);
+    expect(after(...thrice("2.5 mg"), ...thrice("25 mg"))).toEqual({ values: {}, unsure: ["rx"] });
+  });
+
   it("doesn't tick on three readings in an instant", () => {
     let state: Settled<"rx"> = {};
     for (const at of [0, 10, 20]) state = settle(state, { values: { rx: "1" }, unsure: [] }, at);

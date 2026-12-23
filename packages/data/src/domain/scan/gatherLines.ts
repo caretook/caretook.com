@@ -1,5 +1,8 @@
 import type { ScanBox, ScanLine } from "./scanText";
 
+import { DIRECTIONS_WORDS } from "./directionsWords";
+import { isNumber, isUnit, scanTokens } from "./scanText";
+
 // Joins what a live reader sees over time into one label's lines, for a bottle
 // being turned and a sheet held still alike: each item keeps the text it showed
 // longest, a line that comes back under a new id is one line, and the pieces of a
@@ -86,7 +89,7 @@ export function gatherLines(state: Gathered, lines: readonly SeenLine[], at: num
   const ids = new Set(lines.map((line) => line.id));
   // A flicker that has gone says nothing, and would pile up over a long scan.
   for (const [id, track] of Object.entries(tracks))
-    if (!ids.has(id) && ownText(track.held) === null) delete tracks[id];
+    if (!ids.has(id) && !ownTexts(track.held).length) delete tracks[id];
   const drift = driftOf(tracks, lines) ?? state.drift;
   for (const { id, text, box } of lines) {
     const { x, y } = middle(box);
@@ -115,6 +118,44 @@ const afterLetters = (text: string, from: number) => {
   for (let i = 0; i < text.length; i++) if (fold(text[i]!) && seen++ === from) return text.slice(i);
   return "";
 };
+/** The `n` letters and digits of `text` from its `from`th on; from its start, with a mark before them (".5"). */
+const lettersOf = (text: string, from: number, n: number) => {
+  const rest = from ? afterLetters(text, from) : text;
+  return rest.slice(0, rest.length - afterLetters(rest, n).length);
+};
+
+/** A word that is a value: a number, a unit, or a plain word of directions ("ONCE", "TWICE"). */
+const isMeant = (word: string) => isNumber(word) || isUnit(word) || DIRECTIONS_WORDS.has(word);
+/** The words of `a` that `b` lacks, each as often as it does. */
+const lacking = (a: readonly string[], b: readonly string[]) => {
+  const left = [...b];
+  return a.filter((word) => {
+    const at = left.indexOf(word);
+    if (at >= 0) left.splice(at, 1);
+    return at < 0;
+  });
+};
+/** Whether two readings of the same print say two values, not one misread: "2.5" and "25", "MG" and "MCG". */
+const saysOther = (a: string, b: string) => {
+  const [x, y] = [scanTokens(a), scanTokens(b)];
+  return lacking(x, y).some(isMeant) && lacking(y, x).some(isMeant);
+};
+
+/** Whether `whole` holds all of `part`, the marks in its numbers too. */
+const holds = (whole: string, part: string) => {
+  const [x, y] = [fold(whole), fold(part)];
+  for (let at = x.indexOf(y); at >= 0; at = x.indexOf(y, at + 1))
+    if (!saysOther(lettersOf(whole, at, y.length), at ? afterLetters(part, 0) : part)) return true;
+  return false;
+};
+const holdsLetters = (a: string, b: string) => fold(a).includes(fold(b)) || fold(b).includes(fold(a));
+
+/** Whether two texts are one line, misread by a letter or two. */
+const isSlip = (a: string, b: string) => {
+  const [x, y] = [fold(a), fold(b)];
+  const slips = Math.floor(Math.max(x.length, y.length) / 8);
+  return slips > 0 && lettersApart(x, y, slips) <= slips;
+};
 
 /** Whether the `n` letters both share at the seam are whole words of each: "HCL" + "HCL 50 MG". */
 const wholeWords = (left: string, right: string, n: number) =>
@@ -130,11 +171,15 @@ const joinPieces = (left: string, right: string, sameRow = false): string | null
   const [a, b] = [fold(left), fold(right)];
   for (let n = Math.min(a.length, b.length); n >= 1; n--) {
     if (!a.endsWith(b.slice(0, n)) || (n < OVERLAP && !(sameRow && wholeWords(left, right, n)))) continue;
+    // What both say must be the same: "2.5 MG" isn't what "25 MG TABLET" starts with.
+    if (saysOther(afterLetters(left, a.length - n), lettersOf(right, 0, n))) return null;
     const rest = afterLetters(right, n);
     if (!rest) return left;
     // What the right piece has at the seam stays, a space or a mark: "2" + "2.5 MG" is no 25.
     const seam = /[^\p{L}\p{N}]*$/u;
-    return left.replace(seam, "") + seam.exec(right.slice(0, right.length - rest.length))![0] + rest;
+    const closed =
+      /\)\s*$/.test(left) && !right.slice(0, right.length - rest.length).includes(")") ? ")" : "";
+    return left.replace(seam, "") + closed + seam.exec(right.slice(0, right.length - rest.length))![0] + rest;
   }
   return null;
 };
@@ -184,30 +229,33 @@ const isPieceOf = (piece: Line, whole: Line) =>
     [...(whole.beside.get(id) ?? [])].some((said) => fold(said).includes(fold(piece.text))),
   );
 
-/** Two readings as one line's text, or null when they are two lines. */
+/** Two readings as one line's text, or null when they are two lines, or say two values. */
 const merge = (a: Line, b: Line): string | null => {
   const [x, y] = [fold(a.text), fold(b.text)];
   if (seenTogether(a, b)) {
-    if ((y.length >= OVERLAP || samePlace(b, a)) && x.includes(y) && isPieceOf(b, a)) return a.text;
-    if ((x.length >= OVERLAP || samePlace(a, b)) && y.includes(x) && isPieceOf(a, b)) return b.text;
+    if ((y.length >= OVERLAP || samePlace(b, a)) && holds(a.text, b.text) && isPieceOf(b, a)) return a.text;
+    if ((x.length >= OVERLAP || samePlace(a, b)) && holds(b.text, a.text) && isPieceOf(a, b)) return b.text;
     return null;
   }
   const longerHeld = a.held >= b.held ? a.text : b.text;
-  if (x === y) return longerHeld;
+  if (x === y) return saysOther(a.text, b.text) ? null : longerHeld;
   const row = sameRow(a, b);
   if (Math.min(x.length, y.length) >= OVERLAP || row) {
-    if (x.includes(y)) return a.text;
-    if (y.includes(x)) return b.text;
+    if (holds(a.text, b.text)) return a.text;
+    if (holds(b.text, a.text)) return b.text;
   }
-  if (!row) return null;
-  // The same line misread by a letter or two: the reading that lasted wins.
-  const slips = Math.floor(Math.max(x.length, y.length) / 8);
-  if (slips && lettersApart(x, y, slips) <= slips) return longerHeld;
+  if (!row || holdsLetters(a.text, b.text)) return null;
+  // The same line misread by a letter or two: the reading that lasted wins, but not over another value.
+  if (isSlip(a.text, b.text)) return saysOther(a.text, b.text) ? null : longerHeld;
   return joinPieces(a.text, b.text, true) ?? joinPieces(b.text, a.text, true);
 };
 
-/** An item's own text: the one it showed longest, grown by the steady others that overlap it. */
-const ownText = (held: Track["held"]): { text: string; held: number } | null => {
+type Said = { text: string; held: number };
+/**
+ * What an item said: the text it showed longest, grown by the steady others that overlap it, then each steady
+ * text that says something else. Those stand on the same place, so the rules can tell neither.
+ */
+const ownTexts = (held: Track["held"]): Said[] => {
   const all = Object.entries(held);
   const wordMs = new Map<string, number>();
   for (const [text, ms] of all)
@@ -224,22 +272,30 @@ const ownText = (held: Track["held"]): { text: string; held: number } | null => 
     })
     .filter(([text]) => fold(text))
     .sort((a, b) => b[1] - a[1]);
-  if (!steady.length) return null;
+  if (!steady.length) return [];
   let text = steady[0]![0];
   // A reader may keep one id while the row slides past: its texts are then pieces of the row.
   for (let grew = true; grew;) {
     grew = false;
     for (const [other] of steady.slice(1)) {
-      if (fold(text).includes(fold(other))) continue;
-      const joined = fold(other).includes(fold(text))
+      if (holds(text, other)) continue;
+      const joined = holds(other, text)
         ? other
-        : (joinPieces(text, other, true) ?? joinPieces(other, text, true));
+        : holdsLetters(text, other)
+          ? null
+          : (joinPieces(text, other, true) ?? joinPieces(other, text, true));
       if (!joined) continue;
       text = joined;
       grew = true;
     }
   }
-  return { text, held: steady.reduce((sum, [, ms]) => sum + ms, 0) };
+  const said: Said[] = [{ text, held: steady.reduce((sum, [, ms]) => sum + ms, 0) }];
+  for (const [other, ms] of steady)
+    if (
+      !said.some((one) => holds(one.text, other) || (isSlip(one.text, other) && !saysOther(one.text, other)))
+    )
+      said.push({ text: other, held: ms });
+  return said;
 };
 
 /** One pass over the lines, each joined into the first it belongs to; null when none did. */
@@ -271,10 +327,8 @@ const mergeOnce = (lines: readonly Line[]): Line[] | null => {
 export function gatheredLines(state: Gathered): ScanLine[] {
   let lines: Line[] = [];
   for (const [id, track] of Object.entries(state.tracks)) {
-    const own = ownText(track.held);
-    if (!own) continue;
     const { x, y, width, height, beside } = track;
-    lines.push({ ids: [id], beside, ...own, x, y, width, height });
+    for (const said of ownTexts(track.held)) lines.push({ ids: [id], beside, ...said, x, y, width, height });
   }
   for (let next = mergeOnce(lines); next; next = mergeOnce(lines)) lines = next;
   // Rows top to bottom, and left to right within one.
@@ -313,34 +367,40 @@ export const rowsApart = <Placed extends ScanLine & { box: ScanBox }>(
 export type Numbered = { lines: readonly SeenLine[]; next: number };
 export const NOTHING_NUMBERED: Numbered = { lines: [], next: 1 };
 
+/** Whether a row can be the one that said `before` a moment ago. */
+const goesOnFrom = (before: string, text: string) => {
+  const [x, y] = [fold(before), fold(text)];
+  const slips = Math.floor(Math.max(x.length, y.length) / 4);
+  return (
+    holdsLetters(before, text) ||
+    lettersApart(x, y, slips) <= slips ||
+    joinPieces(before, text) !== null ||
+    joinPieces(text, before) !== null
+  );
+};
+
 /**
  * Lines from a reader that follows nothing from one moment to the next, each with
  * the id its line had a moment ago: the nearest one with like text, else a new id.
  */
 export function withIds(previous: Numbered, lines: readonly (ScanLine & { box: ScanBox })[]): Numbered {
-  const free = new Set(previous.lines);
-  let { next } = previous;
-  const numbered = lines.map((line): SeenLine => {
-    const text = fold(line.text);
-    let found: SeenLine | undefined;
-    let least = 1.5 * line.box.height;
-    for (const old of free) {
+  const pairs = lines.flatMap((line, i) =>
+    previous.lines.flatMap((old) => {
       // Across, only what lies between them: a row's middle jumps as words come into view at its end.
       const between =
         Math.max(line.box.x, old.box.x) - Math.min(line.box.x + line.box.width, old.box.x + old.box.width);
       const far = Math.hypot(Math.max(0, between), middle(line.box).y - middle(old.box).y);
-      const before = fold(old.text);
-      const slips = Math.floor(Math.max(text.length, before.length) / 4);
-      const alike =
-        text.includes(before) ||
-        before.includes(text) ||
-        lettersApart(text, before, slips) <= slips ||
-        joinPieces(old.text, line.text) !== null ||
-        joinPieces(line.text, old.text) !== null;
-      if (far < least && alike) [found, least] = [old, far];
-    }
-    if (found) free.delete(found);
-    return { ...line, id: found?.id ?? String(next++) };
-  });
-  return { lines: numbered, next };
+      return far < 1.5 * line.box.height && goesOnFrom(old.text, line.text) ? [{ i, id: old.id, far }] : [];
+    }),
+  );
+  // The nearest pair first, or a row coming into view ("Y") would take the id of the one under it ("DAILY").
+  const ids = new Map<number, string>();
+  const taken = new Set<string>();
+  for (const { i, id } of pairs.sort((a, b) => a.far - b.far)) {
+    if (ids.has(i) || taken.has(id)) continue;
+    ids.set(i, id);
+    taken.add(id);
+  }
+  let { next } = previous;
+  return { lines: lines.map((line, i) => ({ ...line, id: ids.get(i) ?? String(next++) })), next };
 }

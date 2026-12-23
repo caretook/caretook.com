@@ -255,6 +255,7 @@ const DOMAIN_EXPORTS = [
   "keptSummariesMetadata",
   "keptSummariesZSchema",
   "legalCheckboxText",
+  "level",
   "linkLabel",
   "localDate",
   "localTime",

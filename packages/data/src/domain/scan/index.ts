@@ -21,6 +21,7 @@ export {
 export { printedDay } from "./medicationRules";
 export { fieldsToAsk, keepRead } from "./provenance";
 export {
+  level,
   type ScanBarcode,
   type ScanBox,
   type ScanLine,

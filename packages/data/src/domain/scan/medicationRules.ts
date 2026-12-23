@@ -212,6 +212,18 @@ const inColumn = (start: ScanLine, line: ScanLine) => {
   return over >= 0.3 * Math.min(start.box.width, line.box.width);
 };
 
+/** Directions that end here need another word: "… DAILY FOR", "CADA", "TAKE 1". */
+const NEEDS_MORE = new Set(
+  (
+    "a an the for every each by with without and or to at in into on of as from before after until during per " +
+    "un una el la los las al por cada con sin y o de del en para durante hasta antes segun"
+  ).split(" "),
+);
+const needsMore = (text: string) => {
+  const last = words(text).at(-1) ?? "";
+  return NEEDS_MORE.has(last) || /^\d+$/.test(last);
+};
+
 /** Whether two lines stand on top of each other, as no two printed ones can: parts of one the camera didn't join. */
 const onTop = (a: ScanLine, b: ScanLine) =>
   !!a.box &&
@@ -294,27 +306,29 @@ type Directions = { answer: Answer; lines: ReadonlySet<ScanLine> };
 const directionsIn = (lines: readonly ScanLine[], isName: (line: string) => boolean): Directions => {
   const used = new Set<ScanLine>();
   const runs: string[] = [];
+  const cut = new Set<string>();
   let ranIn = false;
   lines.forEach((start, i) => {
     if (used.has(start) || !VERB.test(start.text) || NOT_A_DOSE.test(start.text)) return;
     // The first line is held to the same rule, or "TAKE" before a garbled name would open directions.
     if (directionsEnd(start.text, isName)) return;
     const found = [start];
-    for (const line of lines.slice(i + 1)) {
-      if (!inColumn(start, line)) continue;
-      if (directionsEnd(line.text, isName)) break;
-      found.push(line);
-    }
+    const under = lines.slice(i + 1).filter((line) => inColumn(start, line));
+    const end = under.findIndex((line) => directionsEnd(line.text, isName));
+    found.push(...under.slice(0, end < 0 ? undefined : end));
+    // A number alone is another field's, unless directions go on under it: "FOR" / "7" / "DAYS".
+    const [last, after] = end < 0 ? [] : under.slice(end);
+    const goesOn = !!last && !/\p{L}/u.test(last.text) && !!after && !directionsEnd(after.text, isName);
     for (const line of found) used.add(line);
     ranIn ||= found.some(
       (line) => endsInDrug(line.text) || lines.some((other) => other !== line && onTop(other, line)),
     );
-    runs.push(
-      found
-        .map((line) => line.text.trim())
-        .join(" ")
-        .replace(DIRECTIONS_LABEL, ""),
-    );
+    const run = found
+      .map((line) => line.text.trim())
+      .join(" ")
+      .replace(DIRECTIONS_LABEL, "");
+    runs.push(run);
+    if (goesOn || needsMore(run)) cut.add(run);
   });
   const doses = runs.filter((run) => SAYS_DOSE.test(run));
   const from = doses.length ? doses : runs;
@@ -322,7 +336,9 @@ const directionsIn = (lines: readonly ScanLine[], isName: (line: string) => bool
   const said = (run: string) => scanTokens(run).join(" ");
   const longest = from.reduce((a, b) => (said(b).length > said(a).length ? b : a), "");
   const one = from.every((run) => ` ${said(longest)} `.includes(` ${said(run)} `));
-  return { answer: one && !ranIn ? { value: longest || undefined } : { unsure: true }, lines: used };
+  if (!one || ranIn) return { answer: { unsure: true }, lines: used };
+  // Not all in view yet: nothing to tick, and nothing said against what comes.
+  return { answer: { value: cut.has(longest) ? undefined : longest || undefined }, lines: used };
 };
 
 // ---------------------------------------------------------------------------
@@ -391,7 +407,7 @@ const nameUpTo = (text: string) => {
     .trim();
 };
 
-const prescriberIn = (lines: readonly string[]) =>
+const prescriberIn = (lines: readonly string[]): Answer =>
   only(
     lines.map((line) => {
       const said = PRESCRIBER.exec(line)?.[1];
@@ -402,7 +418,7 @@ const prescriberIn = (lines: readonly string[]) =>
     }),
   );
 
-const pharmacyIn = (lines: readonly string[]) =>
+const pharmacyIn = (lines: readonly string[]): Answer =>
   only(
     lines.map((line) => {
       if (!PHARMACY.test(line) || SENTENCE.test(line)) return;
@@ -463,7 +479,12 @@ const MAY_BE_A_PERSON = /^\W*(?:dr|la|sa)\W*$/i;
  * The name that starts on line `i`, with the lines under it that go on with it ("METOPROLOL SUCCINATE" /
  * "ER 25 MG TABLET"), and the line after the last of them.
  */
-const nameFrom = (lines: readonly string[], i: number, matchName: LabelLists["matchName"]) => {
+const nameFrom = (
+  lines: readonly string[],
+  i: number,
+  matchName: LabelLists["matchName"],
+  torn: ReadonlySet<string>,
+) => {
   let { text, cut } = nameOn(lines[i]!, matchName);
   let line = lines[i]!;
   let next = i + 1;
@@ -480,7 +501,8 @@ const nameFrom = (lines: readonly string[], i: number, matchName: LabelLists["ma
       if (strengthIn(lines[next]!) && !strengthIn(line) && !OTHER_LINE.test(lines[next]!)) cut = true;
       break;
     }
-    if (MAY_BE_A_PERSON.test(lines[next]!)) cut = true;
+    // A torn part is maybe this row again, misread: "xL 500 MG" for "HCL 500 MG".
+    if (MAY_BE_A_PERSON.test(lines[next]!) || torn.has(lines[next]!)) cut = true;
     text +=
       (open ? (/[-/]\s*$/.exec(line)?.[0].trim() ?? " ") : " ") +
       more.text
@@ -494,7 +516,11 @@ const nameFrom = (lines: readonly string[], i: number, matchName: LabelLists["ma
 };
 
 /** Every name on the label: known, or read but not told. */
-const namesIn = (lines: readonly string[], { matchName, nearestNames }: LabelLists) => {
+const namesIn = (
+  lines: readonly string[],
+  { matchName, nearestNames }: LabelLists,
+  torn: ReadonlySet<string>,
+) => {
   const known: string[] = [];
   const refused: string[] = [];
   const unknown: string[] = [];
@@ -502,7 +528,7 @@ const namesIn = (lines: readonly string[], { matchName, nearestNames }: LabelLis
   for (let i = 0; i < lines.length;) {
     const line = lines[i]!;
     if (isName(line)) {
-      const { text, cut, next } = nameFrom(lines, i, matchName);
+      const { text, cut, next } = nameFrom(lines, i, matchName, torn);
       // "HCL" at the end of one part of a row and the start of the next: not joined, so not whole.
       const twice = new Set(words(text)).size < words(text).length;
       const name = cut || twice ? null : matchName(text);
@@ -574,19 +600,28 @@ export function readLabel(
   const directions = directionsIn(lines, isName);
   const rest = lines.filter((line) => !directions.lines.has(line)).map((line) => line.text);
 
-  // A strength at the start of a part of a row the camera didn't join: its first digits may be cut off.
-  const cutStart = new Set(
+  // Parts of a row the camera didn't join, or two readings of one.
+  const torn = new Set(
     lines.filter((line) => lines.some((o) => o !== line && onTop(o, line))).map((line) => line.text),
   );
+  /** A name or a date in a torn part may be only a part of one. */
+  const unlessTorn = (read: (some: readonly string[]) => Answer): Answer => {
+    const answer = read(rest);
+    return answer.value && rest.some((line) => torn.has(line) && read([line]).value)
+      ? { unsure: true }
+      : answer;
+  };
+  // A strength that starts a torn part may have lost its first digits.
   const drugs = rest.flatMap((line) => {
     const read = strengthIn(line);
-    const strength = read && read !== "open" && read.at === 0 && cutStart.has(line) ? "open" : read;
+    const strength = read && read !== "open" && read.at === 0 && torn.has(line) ? "open" : read;
     // "OMEPRAZOLE DR 20 MG" is no doctor's line.
     return strength && (isName(line) || !OTHER_LINE.test(line)) ? [{ line, strength }] : [];
   });
   const names = namesIn(
     rest.filter((line) => line.trim()),
     { matchName, nearestNames },
+    torn,
   );
   // Unsure, not only empty: a shorter name may have ticked before the rest of it came into view.
   const name: Answer = names.refused.length ? { unsure: true } : only(names.known);
@@ -610,8 +645,8 @@ export function readLabel(
     quantity: only(beside(rest, QUANTITY)),
     refillsLeft: refillsIn(rest),
     rxNumber: only(beside(rest, RX).filter((value) => !value || !PHONE_ONLY.test(value))),
-    lastFilledOn: fillDateIn(rest, today),
-    prescriberName: prescriberIn(rest),
-    pharmacyName: pharmacyIn(rest),
+    lastFilledOn: unlessTorn((some) => fillDateIn(some, today)),
+    prescriberName: unlessTorn(prescriberIn),
+    pharmacyName: unlessTorn(pharmacyIn),
   };
 }

@@ -161,7 +161,7 @@ class TextCapturePlugin : Plugin() {
             val across = window.width() / seen.width()
             val down = window.height() / seen.height()
             val lines = page.lines.filter { seen.contains(it.box.centerX(), it.box.centerY()) }.map {
-                ReadLine(it.text, it.box) to RectF(
+                it to RectF(
                     window.left + (it.box.left - seen.left) * across,
                     window.top + (it.box.top - seen.top) * down,
                     window.left + (it.box.right - seen.left) * across,
@@ -288,7 +288,7 @@ class TextCapturePlugin : Plugin() {
             val box = JSObject()
                 .put("x", at.left.toDouble()).put("y", at.top.toDouble())
                 .put("width", at.width().toDouble()).put("height", at.height().toDouble())
-            told.put(JSObject().put("text", line.text).put("box", box))
+            told.put(JSObject().put("text", line.text).put("box", box).put("tilt", line.tilt))
         }
         val found = JSArray()
         for (code in codes) found.put(JSObject().put("value", code.value).put("kind", code.kind))

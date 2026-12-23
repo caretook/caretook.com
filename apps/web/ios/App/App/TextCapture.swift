@@ -156,9 +156,8 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
                 ].map { page.convert($0, from: scanner.view) }
                 let rows = rows(of: text)
                 for (i, row) in (rows ?? [Row(text: text.transcript)]).enumerated() {
-                    var line: [String: Any] = [
-                        "id": "\(item.id.uuidString)/\(i)", "text": row.text, "box": Self.box(row.box(in: corners))
-                    ]
+                    var line = row.place(in: corners)
+                    line["id"] = "\(item.id.uuidString)/\(i)"
                     #if DEBUG
                     // For the label check: how many rows the item held, -1 when their places aren't known.
                     line["split"] = rows.map { $0.count - 1 } ?? -1
@@ -180,19 +179,20 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
         var text: String
         var left: CGFloat = 0, right: CGFloat = 1, top: CGFloat = 0, bottom: CGFloat = 1
 
-        /// Upright, round the row's part of the item whose `corners` go clockwise from the top left.
-        func box(in corners: [CGPoint]) -> CGRect {
+        /// Its middle, its own width and height, and its lean, in the item whose `corners` go clockwise from the
+        /// top left. The page turns the label level: an upright box round a leaning row would reach its neighbors.
+        func place(in corners: [CGPoint]) -> [String: Any] {
             let origin = corners[0]
             let across = CGVector(dx: corners[1].x - origin.x, dy: corners[1].y - origin.y)
             let down = CGVector(dx: corners[3].x - origin.x, dy: corners[3].y - origin.y)
-            func point(_ u: CGFloat, _ v: CGFloat) -> CGPoint {
-                let x: CGFloat = origin.x + u * across.dx + v * down.dx
-                let y: CGFloat = origin.y + u * across.dy + v * down.dy
-                return CGPoint(x: x, y: y)
-            }
-            let points: [CGPoint] = [point(left, top), point(right, top), point(left, bottom), point(right, bottom)]
-            let xs = points.map(\.x), ys = points.map(\.y)
-            return CGRect(x: xs.min()!, y: ys.min()!, width: xs.max()! - xs.min()!, height: ys.max()! - ys.min()!)
+            let u: CGFloat = (left + right) / 2
+            let v: CGFloat = (top + bottom) / 2
+            let x: CGFloat = origin.x + u * across.dx + v * down.dx
+            let y: CGFloat = origin.y + u * across.dy + v * down.dy
+            let width: CGFloat = hypot(across.dx, across.dy) * (right - left)
+            let height: CGFloat = hypot(down.dx, down.dy) * (bottom - top)
+            let box = CGRect(x: x - width / 2, y: y - height / 2, width: width, height: height)
+            return ["text": text, "box": TextCapture.box(box), "tilt": Double(atan2(across.dy, across.dx))]
         }
     }
 
@@ -352,20 +352,16 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
         let width = CGFloat(upright ? image.width : image.height)
         let height = CGFloat(upright ? image.height : image.width)
         var read = Page(bottom: top + height)
-        let found = (text.results ?? []).compactMap { line -> (String, CGRect)? in
-            guard let said = line.topCandidates(1).first?.string else { return nil }
+        var found: [(middle: CGFloat, line: [String: Any])] = []
+        for line in text.results ?? [] {
+            guard let said = line.topCandidates(1).first?.string else { continue }
             // Vision counts up from the picture's foot, in parts of it.
-            let at = line.boundingBox
-            return (
-                said,
-                CGRect(
-                    x: at.minX * width, y: top + (1 - at.maxY) * height,
-                    width: at.width * width, height: at.height * height)
-            )
+            let corners = [line.topLeft, line.topRight, line.bottomRight, line.bottomLeft].map {
+                CGPoint(x: $0.x * width, y: top + (1 - $0.y) * height)
+            }
+            found.append(((corners[0].y + corners[2].y) / 2, Row(text: said).place(in: corners)))
         }
-        for (said, at) in found.sorted(by: { $0.1.midY < $1.1.midY }) {
-            read.lines.append(["text": said, "box": box(at)])
-        }
+        read.lines = found.sorted { $0.middle < $1.middle }.map(\.line)
         for code in codes.results ?? [] {
             guard let value = code.payloadStringValue else { continue }
             read.barcodes.append(["value": value, "kind": barcodes[code.symbology] ?? "other"])
