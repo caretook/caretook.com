@@ -200,6 +200,8 @@ const DOMAIN_EXPORTS = [
   "emptyNoteDoc",
   "encodeNoteDoc",
   "endOfDay",
+  "entryMemberRestoreMetadata",
+  "entryMemberRestoreOf",
   "fieldsFor",
   "fileOwnerColumns",
   "fileOwnerKey",

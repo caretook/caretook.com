@@ -473,6 +473,7 @@ const SCHEMA_EXPORTS = [
   "isMedicationChangeDetails",
   "isNamedPass",
   "isNutritionDetails",
+  "isOnEmergencyList",
   "isOpen",
   "isPassDueNow",
   "isPassMovedDetails",
