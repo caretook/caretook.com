@@ -12,9 +12,11 @@ import {
   userSchema,
 } from "../schema";
 import { DEV_GROUP_ID, DEV_RECIPIENT_ID } from "./careGroups";
+import { DEV_FAMILY_PROVIDERS, seedProviderContent } from "./providers";
 import {
   accountDetails,
   groupDetails,
+  savedDetails,
   sharedContact,
   sharesAnything,
 } from "../../domain/profiles/profileVisibility";
@@ -195,6 +197,7 @@ export const seed = async () => {
         agreed: false,
         sharedFields: member.sharedFields,
         group: groupDetails(null),
+        saved: groupDetails(null),
       });
       if (sharesAnything(share)) {
         await db
@@ -203,5 +206,25 @@ export const seed = async () => {
           .onConflictDoNothing();
       }
     }
+  }
+
+  // Whoever a saved contact is linked to: the group sees what it had saved of them.
+  for (const provider of DEV_FAMILY_PROVIDERS) {
+    const [user] = provider.member
+      ? await db.select({ id: userSchema.id }).from(userSchema).where(eq(userSchema.email, provider.member))
+      : [];
+    const membership = memberships.find((m) => m.userId === user?.id);
+    if (!membership) continue;
+    const { phones, email, address } = seedProviderContent(provider);
+    await db
+      .insert(memberContactShareSchema)
+      .values({
+        id: membership.id,
+        groupId: DEV_GROUP_ID,
+        userId: membership.userId,
+        ...savedDetails([{ phones, email, address }]),
+        ...seedAudits,
+      })
+      .onConflictDoNothing();
   }
 };

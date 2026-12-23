@@ -5,6 +5,7 @@ import {
   careRecipientHomeZSchema,
   emergencyContactService,
   emergencyOrderZSchema,
+  contactMemberService,
   contactNoticeAnswerZSchema,
   memberDetailsZSchema,
   memberSharingService,
@@ -88,7 +89,23 @@ export const profileCareGroup = {
       unwrap(await emergencyContactService.setPrimary(context, input.groupId, input.userId)),
     ),
 
-  /** A member's relationship and contact details for this group: theirs to change, and an owner's or admin's. */
+  /** Merge a saved person with a member they are (owners and admins). Nothing given to either moves. */
+  linkContact: authedProcedure
+    .input(z.object({ groupId: id, contactId: id, userId: id }))
+    .handler(async ({ context, input }) => {
+      unwrap(await contactMemberService.link(context, input));
+      return { contactId: input.contactId, userId: input.userId };
+    }),
+
+  /** Separate a saved person from the member they were merged with (owners and admins); the Undo of merging too. */
+  unlinkContact: authedProcedure
+    .input(z.object({ groupId: id, contactId: id }))
+    .handler(async ({ context, input }) => {
+      unwrap(await contactMemberService.unlink(context, input));
+      return { contactId: input.contactId };
+    }),
+
+  /** A member's relationship and contact details for this group: theirs to change, an owner's or admin's, and a caretaker's for whoever isn't one. */
   updateMemberDetails: authedProcedure
     .input(memberDetailsZSchema.extend({ groupId: id, userId: id }))
     .handler(async ({ context, input }) => {

@@ -326,5 +326,7 @@ export { pushSubscriptionService };
 import * as entryEventService from "./entryEventService";
 export { entryEventService };
 
+import * as contactMemberService from "./contactMemberService";
+export { contactMemberService };
 import * as providerPlaceService from "./providerPlaceService";
 export { providerPlaceService };

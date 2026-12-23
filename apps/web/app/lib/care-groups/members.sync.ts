@@ -88,12 +88,21 @@ export type MemberDetailRow = Filled<
     share_phones: DeviceRow<typeof memberContactShares>["phones"];
     share_email: DeviceRow<typeof memberContactShares>["email"];
     share_address: DeviceRow<typeof memberContactShares>["address"];
+    /** The saved contacts linked to them, as JSON (`linkedContacts`). */
+    contacts: string;
   };
+
+/** The live contacts linked to the member `m`, in the order they were saved, as JSON (`linkedContacts`). */
+const linkedContactsColumn = `(SELECT json_group_array(json_object('id', c.id, 'name', c.name, 'type', c.type,
+            'specialty', c.specialty, 'phones', c.phones, 'email', c.email, 'address', c.address, 'emergencyRank', c.emergency_rank))
+          FROM (SELECT * FROM provider p WHERE p.group_id = m.group_id AND p.member_user_id = m.user_id
+                AND p.deleted_at IS NULL ORDER BY p.created_at, p.id) c) AS contacts`;
 
 export const memberDetailsQuery = (groupId: string) => ({
   sql: `SELECT m.user_id, m.role, u.name, u.image, m.created_at, m.invited_by, i.name AS invited_by_name,
           m.relationship, m.contact_phones, m.contact_email, m.contact_address, m.emergency_rank, m.is_primary_contact, m.emergency_dropped_at,
-          s.phones AS share_phones, s.email AS share_email, s.address AS share_address
+          s.phones AS share_phones, s.email AS share_email, s.address AS share_address,
+          ${linkedContactsColumn}
         FROM care_group_member m
         LEFT JOIN "user" u ON u.id = m.user_id
         LEFT JOIN "user" i ON i.id = m.invited_by

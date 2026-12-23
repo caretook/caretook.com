@@ -993,6 +993,7 @@ export const seed = async (now: number) => {
       agreed: false,
       sharedFields: member.sharedFields,
       group: groupDetails(null),
+      saved: groupDetails(null),
     });
     if (membership && sharesAnything(share)) {
       await db

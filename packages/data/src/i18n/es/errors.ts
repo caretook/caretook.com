@@ -260,6 +260,16 @@ export default {
         practiceInUse: "Hay personas vinculadas a este lugar. Primero pásalas a otro lugar.",
         practiceHasProviders:
           "Hay personas vinculadas a este lugar. Primero pásalas a otro lugar o elimínalas.",
+        linkedToMember: "Este contacto está combinado con un miembro del grupo. Primero sepáralos.",
+      },
+      contactMemberService: {
+        invalid: "Revisa el formulario e inténtalo de nuevo",
+        notFound: "No encontramos el grupo de cuidado",
+        notAllowed: "Solo los propietarios y administradores pueden combinar un contacto con un miembro",
+        contactNotFound: "Ese contacto ya no está. Es posible que se haya eliminado.",
+        notMember: "Ya no es miembro de este grupo",
+        notPerson: "Solo se puede combinar a una persona con un miembro",
+        taken: "Ese contacto ya está combinado con otro miembro",
       },
       providerPlaceService: {
         invalid: "El vínculo con un lugar no es válido",

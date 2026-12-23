@@ -237,6 +237,10 @@ export const providers = sqliteTable(
     hours: text("hours"),
     status: text("status"),
     isPrimary: integer("is_primary"),
+    /** The account this person has; it counts only while that account is a member of the group. */
+    memberUserId: text("member_user_id"),
+    /** Their place in the emergency order, or null. */
+    emergencyRank: integer("emergency_rank"),
     deletedAt: text("deleted_at"),
     createdAt: text("created_at"),
     updatedAt: text("updated_at"),

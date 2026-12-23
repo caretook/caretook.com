@@ -17,6 +17,7 @@ import {
   isStaff,
   normalizeAddress,
   notificationOutboxSchema as outbox,
+  providerSchema as provider,
   registeredAppGroupSchema as appGroup,
   registeredAppMemberSchema as appMember,
   timelineEntrySchema as entry,
@@ -392,6 +393,19 @@ const clearAddress = async (account: Account, held: string[], tx: Tx) => {
 };
 
 /**
+ * The contacts that name the account, in groups they left too: their phones,
+ * email and address go, before the account row does (which empties the name of
+ * it). What the group wrote stays: name, relationship, notes, assignments.
+ */
+const clearContacts = (userId: string, tx: Tx) =>
+  dbFails(() =>
+    tx
+      .update(provider)
+      .set({ phones: [], email: null, address: null, updatedBy: SYSTEM_USER.id, updatedAt: sql`now()` })
+      .where(eq(provider.memberUserId, userId)),
+  );
+
+/**
  * Lock the account's groups, read the blockers again, leave or delete its
  * groups and clear its address, in a savepoint of `tx`. Null when done.
  *
@@ -432,6 +446,8 @@ const leaveAndClear = async (account: Account, actorId: string | null, outer: Tx
         if (left) return left;
       }
 
+      const contacts = await clearContacts(userId, tx);
+      if (isError(contacts)) return contacts;
       const cleared = await clearAddress(account, held, tx);
       if (cleared) return cleared;
       const left = await addressLeft(account, tx);
@@ -450,7 +466,7 @@ const leaveAndClear = async (account: Account, actorId: string | null, outer: Tx
  * are read again: a group they're the only owner of, with others in it, is
  * `lastOwner` (`meta.groups`). A group only they are in goes whole; a shared
  * one they leave, its records staying without them and their open todos
- * unassigned. Then what's kept by their address (`clearAddress`; all of it
+ * unassigned; contacts that name them lose how to reach them. Then what's kept by their address (`clearAddress`; all of it
  * `leaveAndClear`), the audit entry (the actor, the bare id, staff's reason),
  * and the account row, which takes its sessions, sign-in methods, contacts
  * and preferences with it. Their Google calendars, of every group, go after

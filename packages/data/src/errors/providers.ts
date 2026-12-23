@@ -1,3 +1,5 @@
+import { LINKED_TO_MEMBER_MESSAGE } from "../db/schema/providers/provider";
+
 export const PROVIDERS_ERRORS = {
   "providerService:invalid": {
     message: "The provider is invalid",
@@ -17,6 +19,38 @@ export const PROVIDERS_ERRORS = {
   },
   "providerService:practiceHasProviders": {
     message: "People are linked to this place. Move them to another place, or delete them, first.",
+    statusCode: 409,
+  },
+  "providerService:linkedToMember": {
+    message: LINKED_TO_MEMBER_MESSAGE,
+    statusCode: 409,
+  },
+  "contactMemberService:invalid": {
+    message: "Check the form and try again",
+    statusCode: 400,
+  },
+  "contactMemberService:notFound": {
+    message: "Care group not found",
+    statusCode: 404,
+  },
+  "contactMemberService:notAllowed": {
+    message: "Only owners and admins can merge a contact with a member",
+    statusCode: 403,
+  },
+  "contactMemberService:contactNotFound": {
+    message: "That contact is gone. It may have been deleted.",
+    statusCode: 404,
+  },
+  "contactMemberService:notMember": {
+    message: "They aren't a member of this group anymore",
+    statusCode: 404,
+  },
+  "contactMemberService:notPerson": {
+    message: "Only a person can be merged with a member",
+    statusCode: 400,
+  },
+  "contactMemberService:taken": {
+    message: "That contact is already merged with another member",
     statusCode: 409,
   },
   "entryProviderService:invalid": {

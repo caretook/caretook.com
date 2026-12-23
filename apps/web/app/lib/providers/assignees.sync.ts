@@ -90,6 +90,7 @@ const untouched = (
 ) => sql`deleted_at IS NULL AND type = 'person' AND name = ${name} AND specialty IS NULL AND email IS NULL
   AND address IS NULL AND website IS NULL AND COALESCE(phones, '[]') = '[]'
   AND status IS NOT 'past' AND NOT COALESCE(is_primary, 0)
+  AND member_user_id IS NULL AND emergency_rank IS NULL
   AND NOT EXISTS (SELECT 1 FROM note_document WHERE id = provider.id)
   AND NOT EXISTS (SELECT 1 FROM record_tag WHERE provider_id = provider.id)
   AND NOT EXISTS (SELECT 1 FROM recipient_document WHERE provider_id = provider.id)

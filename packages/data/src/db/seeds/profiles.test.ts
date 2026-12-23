@@ -41,6 +41,7 @@ describe("profile seeds", () => {
         agreed: false,
         sharedFields: member.sharedFields,
         group: groupDetails(null),
+        saved: groupDetails(null),
       });
       expect(canBeEmergencyContact(share)).toBe(true);
     }

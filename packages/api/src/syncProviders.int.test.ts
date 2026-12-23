@@ -1,6 +1,7 @@
 import {
   entryPersonId,
   entryProviderId,
+  contactMemberService,
   entryProviderService,
   noteDocumentService,
   providerPlaceId,
@@ -221,6 +222,29 @@ describe("sync.upload: provider", () => {
       name: "Dr. Offline",
       groupId: group.id,
     });
+  });
+});
+
+describe("sync.upload: a contact who is a member", () => {
+  it("never takes who they are or their emergency place from a device, and refuses the delete", async () => {
+    const { owner, viewer, group } = await setup();
+    const id = randomUUID();
+    const set = { member_user_id: viewer.user.id, emergency_rank: 1 };
+    const row = providerRow(group.id, { type: "friend", ...set });
+    const both = [putOp("provider", id, row), patchOp("provider", id, set)];
+    expect(await outcomes(owner.api, both)).toEqual(["applied", "applied"]);
+    const stored = async () => ok(await providerService.getById(owner.ctx, id));
+    expect(await stored()).toMatchObject({ memberUserId: null, emergencyRank: null });
+
+    ok(
+      await contactMemberService.link(owner.ctx, {
+        groupId: group.id,
+        contactId: id,
+        userId: viewer.user.id,
+      }),
+    );
+    expect(await outcomes(owner.api, [deleteOp("provider", id)])).toEqual(["providerService:linkedToMember"]);
+    expect(await stored()).toMatchObject({ memberUserId: viewer.user.id, deletedAt: null });
   });
 });
 

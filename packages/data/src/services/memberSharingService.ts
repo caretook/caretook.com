@@ -1,5 +1,5 @@
 import type { z } from "zod";
-import type { CareGroupMember, SharedField, Tx } from "../db";
+import type { CareGroupMember, Provider, SharedField, Tx } from "../db";
 import type { SharedContact } from "../domain/profiles/profileVisibility";
 import type { ServiceContext } from "./types";
 
@@ -11,6 +11,7 @@ import {
   careGroupMemberModel,
   memberContactNoticeModel,
   memberContactShareModel,
+  providerModel,
   userContactModel,
 } from "../models";
 import { isSystemUser } from "../permissions";
@@ -21,6 +22,8 @@ import {
   canEditMemberDetails,
   contactDiffers,
   groupDetails,
+  heldDetails,
+  savedDetails,
   SHARED_FIELDS,
   sharedContact,
   sharesAnything,
@@ -48,19 +51,31 @@ const accountOf = async (userId: string, tx: Tx) => {
 
 type Account = { account: SharedContact; agreed: boolean };
 
+/** What the member's linked contacts say of them (`listNaming`'s rows of the membership's group). Unscoped. */
+const savedOf = async (tx: Tx, { userId, groupId }: { userId: string; groupId: string }) => {
+  const contacts = await providerModel.listNaming(userId, tx, groupId);
+  return isError(contacts) ? contacts : savedDetails(contacts);
+};
+
 /**
- * Bring one membership's share row in step with the group's own details and
- * the member's account: written when it shows anything, deleted when not. A
+ * Bring one membership's share row in step with the group's own details,
+ * the member's account and what's `saved` on the contacts linked to them: written when it shows anything, deleted when not. A
  * member left with no phone the group sees drops off the emergency list (and
  * loses the primary flag). Returns whether that happened. The caller holds
  * the group's memberships, or made this one.
  */
-const syncShare = async (tx: Tx, membership: CareGroupMember, { account, agreed }: Account) => {
+const syncShare = async (
+  tx: Tx,
+  membership: CareGroupMember,
+  { account, agreed }: Account,
+  saved: SharedContact,
+) => {
   const share = sharedContact({
     account,
     agreed,
     sharedFields: membership.sharedFields,
     group: groupDetails(membership),
+    saved,
   });
   const existing = await memberContactShareModel.getById(membership.id, system(tx));
   if (isError(existing)) return existing;
@@ -105,8 +120,10 @@ export const holdGroupsOf = async (tx: Tx, userId: string) => {
 /**
  * Rebuild every share of `userId` (after their contact details change), or
  * only `groupId`'s (after that membership is made or changes), and close each
- * notice with no difference left. Returns the groups whose emergency list they
- * left, so managers can be told.
+ * notice with no difference left. The caller holds the memberships, as whoever
+ * links a contact to the member or edits a linked one does, so what's read of
+ * those contacts can't change under it. Returns the groups whose emergency
+ * list they left, so managers can be told.
  */
 export const rebuildShares = async (tx: Tx, userId: string, groupId?: string) => {
   const account = await accountOf(userId, tx);
@@ -114,13 +131,17 @@ export const rebuildShares = async (tx: Tx, userId: string, groupId?: string) =>
   const memberships = await careGroupMemberModel.listForUser(userId, tx);
   if (isError(memberships)) return memberships;
 
+  const contacts = await providerModel.listNaming(userId, tx, groupId);
+  if (isError(contacts)) return contacts;
+
   const droppedFrom: string[] = [];
   for (const membership of memberships) {
     if (groupId && membership.groupId !== groupId) continue;
-    const dropped = await syncShare(tx, membership, account);
+    const saved = savedDetails(contacts.filter((c) => c.groupId === membership.groupId));
+    const dropped = await syncShare(tx, membership, account, saved);
     if (isError(dropped)) return dropped;
     if (dropped) droppedFrom.push(membership.groupId);
-    const settled = await closeSettledNotices(tx, membership, account);
+    const settled = await closeSettledNotices(tx, membership, account, saved);
     if (settled) return settled;
   }
   return droppedFrom;
@@ -170,11 +191,33 @@ const saveMembership = async (tx: Tx, membership: CareGroupMember, data: Partial
   return updated[0] ?? membership;
 };
 
+/** Where each detail is kept on a saved contact, and none of it. */
+const CLEARED = { phones: { phones: [] }, email: { email: null }, address: { address: null } } as const;
+
+/** Clear `fields` on the contacts linked to the member, or their old values would show through. */
+const clearSaved = async (tx: Tx, { userId, groupId }: CareGroupMember, fields: readonly SharedField[]) => {
+  if (!fields.length) return null;
+  const contacts = await providerModel.listNaming(userId, tx, groupId);
+  if (isError(contacts)) return contacts;
+  for (const contact of contacts) {
+    const held = fields.filter((field) => savedDetails([contact])[field]);
+    if (!held.length) continue;
+    const res = await providerModel.update({
+      ...system(tx),
+      filter: { id: { type: "eq", value: contact.id } },
+      data: Object.assign({}, ...held.map((field) => CLEARED[field])) as Partial<Provider>,
+    });
+    if (isError(res)) return res;
+  }
+  return null;
+};
+
 /**
- * Change how `userId` is related to the recipient and the group's own contact
- * details for them. Fields left out keep their value; empty clears. By the
- * member themselves, or an owner or admin of the group; a non-member gets
- * not-found. A value someone else sets that differs from the member's account
+ * Change how `userId` is related to the recipient and the contact details the
+ * group holds for them (`heldDetails`). Fields left out, or as they were, keep
+ * their value; empty clears, on the contacts linked to them too. By the
+ * member themselves, an owner or admin of the group, or a caretaker
+ * (`canEditMemberDetails`); a non-member gets not-found. A value someone else sets that differs from the member's account
  * opens that detail's notice, for the member alone: the result never says so,
  * nor whether the account holds anything.
  */
@@ -203,11 +246,14 @@ export const updateDetails = (
     const membership = members.find((m) => m.userId === userId);
     if (!role) return notFound();
     const isSelf = userId === authUser.id;
-    if (!canEditMemberDetails(role, isSelf)) return newError({ code: "memberSharingService:notAllowed" });
+    if (!canEditMemberDetails(role, isSelf, membership?.role))
+      return newError({ code: "memberSharingService:notAllowed" });
     if (!membership) return notFound();
 
     const { relationship } = parsed.data;
-    const before = groupDetails(membership);
+    const linked = await savedOf(tx, membership);
+    if (isError(linked)) return linked;
+    const before = heldDetails(groupDetails(membership), linked);
     const after: SharedContact = {
       phones: parsed.data.phones === undefined ? before.phones : parsed.data.phones,
       email: parsed.data.email === undefined ? before.email : parsed.data.email,
@@ -221,6 +267,12 @@ export const updateDetails = (
       ...Object.fromEntries(changed.map((field) => [GROUP_COLUMN[field], after[field]])),
     });
     if (isError(saved)) return saved;
+    const cleared = await clearSaved(
+      tx,
+      membership,
+      changed.filter((field) => !after[field]),
+    );
+    if (cleared) return cleared;
 
     let dropped = false;
     if (changed.length) {
@@ -251,7 +303,7 @@ export const updateDetails = (
       groupId,
       userId,
       relationship: saved.relationship,
-      ...groupDetails(saved),
+      ...after,
       share: share ? { phones: share.phones, email: share.email, address: share.address } : null,
       droppedFromEmergencyList: dropped,
     };
@@ -264,13 +316,24 @@ export type ContactNotice = {
   account: NonNullable<SharedContact[SharedField]>;
 };
 
+/** The details the group holds for the member, but a saved one only where the account's isn't ticked, which wins over it. */
+const shownHeld = (membership: CareGroupMember, saved: SharedContact) => {
+  const beaten = (field: SharedField) => membership.sharedFields.includes(field);
+  return heldDetails(groupDetails(membership), {
+    phones: beaten("phones") ? null : saved.phones,
+    email: beaten("email") ? null : saved.email,
+    address: beaten("address") ? null : saved.address,
+  });
+};
+
 /** Of the `open` details, those where both values exist and differ. */
 const differing = (
   open: readonly SharedField[],
   membership: CareGroupMember,
   account: SharedContact,
+  saved: SharedContact,
 ): ContactNotice[] => {
-  const group = groupDetails(membership);
+  const group = shownHeld(membership, saved);
   return open.flatMap((field): ContactNotice[] => {
     const [groupValue, accountValue] = [group[field], account[field]];
     if (!groupValue || !accountValue || !contactDiffers(field, group, account)) return [];
@@ -284,18 +347,49 @@ const noticesOf = async (tx: Tx, membership: CareGroupMember) => {
   if (!open.length) return [];
   const held = await accountOf(membership.userId, tx);
   if (isError(held)) return held;
-  return differing(open, membership, held.account);
+  const saved = await savedOf(tx, membership);
+  if (isError(saved)) return saved;
+  return differing(open, membership, held.account, saved);
 };
 
 /**
  * Close the membership's notices the member settled on their account (the
  * same value there now, or none), so a later change of their own opens none.
  */
-const closeSettledNotices = async (tx: Tx, membership: CareGroupMember, { account }: Account) => {
+const closeSettledNotices = async (
+  tx: Tx,
+  membership: CareGroupMember,
+  { account }: Account,
+  saved: SharedContact,
+) => {
   const open = await openNotices(tx, membership.id);
   if (isError(open)) return open;
-  const left = differing(open, membership, account).map(({ field }) => field);
+  const left = differing(open, membership, account, saved).map(({ field }) => field);
   return left.length === open.length ? null : saveNotices(tx, membership, left);
+};
+
+/**
+ * A contact was just linked to the member: open the notice of each detail it
+ * now gives the group that differs from their account's (which isn't ticked,
+ * nor the group's own set). The caller holds the memberships, and rebuilds
+ * the shares after.
+ */
+export const noticeSaved = async (tx: Tx, membership: CareGroupMember) => {
+  const held = await accountOf(membership.userId, tx);
+  if (isError(held)) return held;
+  const saved = await savedOf(tx, membership);
+  if (isError(saved)) return saved;
+  const own = groupDetails(membership);
+  const opened = differing(
+    SHARED_FIELDS.filter((field) => !own[field]),
+    membership,
+    held.account,
+    saved,
+  ).map(({ field }) => field);
+  if (!opened.length) return null;
+  const open = await openNotices(tx, membership.id);
+  if (isError(open)) return open;
+  return saveNotices(tx, membership, [...open, ...opened]);
 };
 
 /** The actor's own membership of the group, its whole list locked; not-found for a non-member. */

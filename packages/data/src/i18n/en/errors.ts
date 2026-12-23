@@ -239,6 +239,16 @@ export const errors = defineNamespace("errors", {
       practiceInUse: "People are linked to this place. Move them to another place first.",
       practiceHasProviders:
         "People are linked to this place. Move them to another place, or delete them, first.",
+      linkedToMember: "This contact is merged with a member of the group. Separate them first.",
+    },
+    contactMemberService: {
+      invalid: "Check the form and try again",
+      notFound: "Care group not found",
+      notAllowed: "Only owners and admins can merge a contact with a member",
+      contactNotFound: "That contact is gone. It may have been deleted.",
+      notMember: "They aren't a member of this group anymore",
+      notPerson: "Only a person can be merged with a member",
+      taken: "That contact is already merged with another member",
     },
     providerPlaceService: {
       invalid: "The link to a place is invalid",

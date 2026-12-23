@@ -1,6 +1,7 @@
 import type { ProviderCreateInput, ProviderUpdateInput, ProviderUpsertInput, Tx } from "../db";
 import type { IncludeDeleted } from "../models/provider";
 import type { ServiceContext } from "./types";
+import type { Provider } from "../db";
 
 import { withTransaction } from "../db";
 import {
@@ -12,10 +13,13 @@ import {
   providerUpdateZSchema,
   providerUpsertZSchema,
 } from "../db/schema";
+import type { AppError } from "../errors";
 import { isError, newError } from "../errors";
-import { careGroupModel, connectorImportUseModel, providerModel } from "../models";
-import { rejectError } from "../permissions";
+import { canEditMemberDetails } from "../domain/profiles/profileVisibility";
+import { careGroupMemberModel, careGroupModel, connectorImportUseModel, providerModel } from "../models";
+import { isSystemUser, rejectError } from "../permissions";
 import { invalid } from "./invalid";
+import { rebuildShares } from "./memberSharingService";
 import * as providerPlaceService from "./providerPlaceService";
 import { createIfAbsent } from "./upserted";
 import { removeAll } from "./removeAll";
@@ -30,6 +34,7 @@ const notFound = () => newError({ code: "providerService:notFound" });
 const practiceInUse = () =>
   newError({ code: "providerService:practiceInUse", meta: { issues: [{ ...PRACTICE_IN_USE_ISSUE }] } });
 
+const linkedToMember = () => newError({ code: "providerService:linkedToMember" });
 const practiceHasProviders = () => newError({ code: "providerService:practiceHasProviders" });
 
 /** Whether any live provider in the group is at one of these places. Deleted ones don't count. */
@@ -57,6 +62,30 @@ const checkPracticeInUse = async (
   const people = await providerPlaceService.peopleAt({ ...ctx, tx }, groupId, [id]);
   if (isError(people)) return people;
   return people.every((p) => canBeAt(p.type, to)) ? null : practiceInUse();
+};
+
+/**
+ * The member a contact is linked to: null when it names no account, or one
+ * that isn't a member of its group now. The group's memberships are locked
+ * first, as whatever changes what the group sees of a member does.
+ */
+const linkedMember = async (tx: Tx, contact: Provider | null) => {
+  if (!contact?.memberUserId) return null;
+  const members = await careGroupMemberModel.lockGroupMembers(contact.groupId, tx);
+  if (isError(members)) return members;
+  const member = members.find((m) => m.userId === contact.memberUserId);
+  return member ? { member, members } : null;
+};
+
+/** Whether the actor may edit a contact linked to a member: who may edit the member's own details. */
+const mayEditLinked = (
+  ctx: ServiceContext,
+  linked: Exclude<Awaited<ReturnType<typeof linkedMember>>, AppError | null>,
+) => {
+  if (isSystemUser(ctx.authUser)) return true;
+  const actorId = ctx.authUser?.id;
+  const role = linked.members.find((m) => m.userId === actorId)?.role;
+  return canEditMemberDetails(role, linked.member.userId === actorId, linked.member.role);
 };
 
 // ---------------------------------------------------------------------------
@@ -93,7 +122,8 @@ export const create = (ctx: ServiceContext, input: ProviderCreateInput) =>
 /**
  * Edit a provider. The group is fixed, and the merged provider must be valid.
  * A new type drops the links to places it rules out (a person who turns out
- * to be a practice).
+ * to be a practice). One linked to a member is edited by who may edit that
+ * member's details, and what the group sees of them follows.
  */
 export const update = (ctx: ServiceContext, id: string, input: ProviderUpdateInput) =>
   withTransaction(async (tx) => {
@@ -101,9 +131,20 @@ export const update = (ctx: ServiceContext, id: string, input: ProviderUpdateInp
     if (!parsed.success) return invalid("providerService:invalid", parsed.error);
     const patch = Object.fromEntries(Object.entries(parsed.data).filter(([, v]) => v !== undefined));
 
-    const existing = await providerModel.getById(id, { ...ctx, tx });
-    if (isError(existing)) return existing;
-    if (!existing) return notFound();
+    const found = await providerModel.getById(id, { ...ctx, tx });
+    if (isError(found)) return found;
+    if (!found) return notFound();
+    let existing = found;
+    let linked = await linkedMember(tx, found);
+    if (isError(linked)) return linked;
+    if (linked) {
+      if (!mayEditLinked(ctx, linked)) return rejectError(ctx.authUser);
+      // Read again now that nothing else can change it.
+      const held = await providerModel.getById(id, { ...ctx, tx });
+      if (isError(held)) return held;
+      if (!held) return notFound();
+      existing = held;
+    }
 
     const merged = providerContentZSchema.safeParse({
       type: existing.type,
@@ -142,7 +183,18 @@ export const update = (ctx: ServiceContext, id: string, input: ProviderUpdateInp
       const dropped = await providerPlaceService.dropUnfit({ ...ctx, tx }, { id, groupId, type });
       if (isError(dropped)) return dropped;
     }
-    return updated[0] ?? null;
+    const row = updated[0] ?? null;
+    // Linked while this waited for the row.
+    if (!linked && row?.memberUserId) {
+      linked = await linkedMember(tx, row);
+      if (isError(linked)) return linked;
+      if (linked && !mayEditLinked(ctx, linked)) return rejectError(ctx.authUser);
+    }
+    if (linked) {
+      const shown = await rebuildShares(tx, linked.member.userId, groupId);
+      if (isError(shown)) return shown;
+    }
+    return row;
   }, ctx);
 
 /**
@@ -224,10 +276,29 @@ export const restoreOwn = (ctx: ServiceContext, id: string, input: ProviderUpdat
     );
   }, ctx);
 
+/** Whether any of these contacts is linked to a member. The actor only learns it of a group they're in. */
+const anyLinked = async (
+  ctx: ServiceContext,
+  tx: Tx,
+  contacts: readonly Pick<Provider, "groupId" | "memberUserId">[],
+) => {
+  for (const { groupId, memberUserId } of contacts) {
+    if (!memberUserId) continue;
+    const visible = await careGroupModel.getById(groupId, { ...ctx, tx });
+    if (isError(visible)) return visible;
+    if (!visible) continue;
+    const role = await careGroupMemberModel.getRole(groupId, memberUserId, { tx });
+    if (isError(role)) return role;
+    if (role) return true;
+  }
+  return false;
+};
+
 /**
  * Soft delete. The provider leaves the directory but syncs as deleted; links
  * stay. A place that live providers are at is refused (409): they move, or are
- * deleted, first. Its row is locked, so a concurrent link to it can't slip in
+ * deleted, first; so is one linked to a member, whose assignments would go:
+ * it's separated first. Its row is locked, so a concurrent link to it can't slip in
  * between.
  */
 export const remove = (ctx: ServiceContext, id: string) =>
@@ -239,6 +310,9 @@ export const remove = (ctx: ServiceContext, id: string) =>
       const inUse = await hasLiveDependents(ctx, tx, { ids: [id], groupId: locked.groupId });
       if (isError(inUse)) return inUse;
       if (inUse) return practiceHasProviders();
+      const linked = await anyLinked(ctx, tx, [locked]);
+      if (isError(linked)) return linked;
+      if (linked) return linkedToMember();
     }
 
     const res = await providerModel.remove({ ...ctx, tx, filter: { id: { type: "eq", value: id } } });
@@ -277,5 +351,8 @@ export const removeMany = (ctx: ServiceContext, groupId: string, ids: readonly s
     const inUse = await hasLiveDependents(ctx, tx, { ids, groupId });
     if (isError(inUse)) return inUse;
     if (inUse) return practiceHasProviders();
+    const linked = await anyLinked(ctx, tx, locked);
+    if (isError(linked)) return linked;
+    if (linked) return linkedToMember();
     return removeAll(providerModel, { ...ctx, tx }, groupId, ids);
   }, ctx);

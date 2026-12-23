@@ -561,11 +561,12 @@ describe("a member's details for one group", () => {
     expect(ok(await details(s, s.admin, { phones: [] })).share).toMatchObject({ phones: [PHONE] });
   });
 
-  it("are refused to caretakers and viewers, and not-found outside the group", async () => {
+  it("are edited by caretakers but not an admin's, by viewers only their own, and not-found outside the group", async () => {
     const s = await setup();
     const of = (who: { ctx: typeof s.owner.ctx }, userId: string) =>
       memberSharingService.updateDetails(who.ctx, s.groupId, userId, { relationship: "Son" });
-    expect(codeOf(await of(s.caretaker, s.viewer.user.id))).toBe("memberSharingService:notAllowed");
+    expect(codeOf(await of(s.caretaker, s.viewer.user.id))).toBe("ok");
+    expect(codeOf(await of(s.caretaker, s.admin.user.id))).toBe("memberSharingService:notAllowed");
     expect(codeOf(await of(s.viewer, s.owner.user.id))).toBe("memberSharingService:notAllowed");
     expect(codeOf(await of(s.outsider, s.viewer.user.id))).toBe("memberSharingService:notFound");
     expect(codeOf(await of(s.outsider, s.outsider.user.id))).toBe("memberSharingService:notFound");

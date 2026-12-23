@@ -276,6 +276,8 @@ export const DEV_FAMILY_TODOS: SeedTodo[] = [
     parent: "Sort out the ride",
   },
   { title: "Lay out her slip-on shoes", dueIn: 2, author: "caretaker@example.com", parent: PATEL_VISIT },
+  // Given to a saved contact who has joined since: it's the member's.
+  { title: "Drop off the spare house key", contact: "leo", author: "member@example.com" },
 ];
 
 export const SECOND_GROUP_TODOS: SeedTodo[] = [

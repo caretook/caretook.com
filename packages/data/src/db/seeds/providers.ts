@@ -41,6 +41,8 @@ export type SeedProvider = {
   hours?: string;
   status?: ProviderStatus;
   isPrimary?: boolean;
+  /** The member of the group they are, by email. */
+  member?: string;
   /** Shared live notes about them (one paragraph per line). */
   notes?: string;
   /** Titles of the group's seeded events and notes they were with. */
@@ -166,6 +168,14 @@ export const DEV_FAMILY_PROVIDERS: SeedProvider[] = [
       { label: "Work", number: "(555) 010-6101" },
     ],
   },
+  // Appended: someone saved before they joined, merged with their membership since. Their phone is the only one the group has.
+  {
+    key: "leo",
+    type: "friend",
+    name: "Leo M.",
+    phones: [{ label: "Mobile", number: "(555) 010-6200" }],
+    member: "viewer@example.com",
+  },
 ];
 
 /** Grandpa Lou's one provider (Lou's Family), so the groups' directories stay separate. */
@@ -252,6 +262,7 @@ export const seedRows = () =>
       id: providerId(i),
       groupId,
       ...seedProviderContent(p),
+      member: p.member ?? null,
     }));
     const places = seedPlaceLinks(groupId, providers, (key) => idByKey.get(key));
     const links = providers.flatMap((p, i) =>
@@ -275,12 +286,14 @@ export const seed = async (now: number) => {
     .where(eq(userSchema.email, AUTHOR_EMAIL));
   if (!author) return;
   const audits = { createdBy: author.id, updatedBy: author.id };
+  const accounts = await db.select({ id: userSchema.id, email: userSchema.email }).from(userSchema);
+  const accountOf = (email: string | null) => accounts.find((u) => u.email === email)?.id ?? null;
 
   for (const { rows, places, links, notes } of seedRows()) {
-    for (const row of rows) {
+    for (const { member, ...row } of rows) {
       await db
         .insert(providerSchema)
-        .values({ ...row, ...audits })
+        .values({ ...row, memberUserId: accountOf(member), ...audits })
         .onConflictDoNothing({ target: providerSchema.id });
     }
     for (const place of places) {

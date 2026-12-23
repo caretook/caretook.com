@@ -57,18 +57,37 @@ export const lockLive = async (id: string, tx: Tx, strength: "update" | "share")
   return rows[0] ?? null;
 };
 
-/** Lock a group's live providers `ids` for the rest of `tx`, as `lockLive`'s `update` does one, in id order. */
+/**
+ * The live contacts that name `userId`'s account, in the order they were saved, of every group or only
+ * `groupId`. Unscoped. They are the member's only where the account is a member: callers know which groups.
+ */
+export const listNaming = (userId: string, tx: Tx, groupId?: string) => {
+  const t = providerSchema;
+  return dbMayFail(
+    () =>
+      tx
+        .select()
+        .from(t)
+        .where(
+          and(eq(t.memberUserId, userId), isNull(t.deletedAt), groupId ? eq(t.groupId, groupId) : undefined),
+        )
+        .orderBy(asc(t.createdAt), asc(t.id)),
+    "providerModel:listNaming",
+  );
+};
+
+/** Lock a group's live providers `ids` for the rest of `tx` and return them, as `lockLive`'s `update` does one, in id order. */
 export const lockLiveMany = async (groupId: string, ids: readonly string[], tx: Tx) => {
   const t = providerSchema;
   const rows = await dbMayFail(
     () =>
       tx
-        .select({ id: t.id })
+        .select()
         .from(t)
         .where(and(eq(t.groupId, groupId), inArray(t.id, [...ids]), isNull(t.deletedAt)))
         .orderBy(asc(t.id))
         .for("update"),
     "providerModel:lock",
   );
-  return isError(rows) ? rows : null;
+  return rows;
 };

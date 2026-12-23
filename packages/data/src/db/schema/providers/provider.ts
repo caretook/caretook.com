@@ -6,6 +6,7 @@ import {
   boolean,
   foreignKey,
   index,
+  integer,
   jsonb,
   pgTable,
   text,
@@ -15,6 +16,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import { careGroupSchema } from "../care-groups/careGroup";
+import { userSchema } from "../auth/user";
 import { audits, enumCheck, id, timestamps } from "../core/columns";
 
 // A care group's directory of providers: clinicians, practices and
@@ -124,6 +126,10 @@ export const PRACTICE_IN_USE_ISSUE = {
 export const PRACTICE_HAS_PROVIDERS_MESSAGE =
   "People are linked to this place. Move them to another place, or delete them, first.";
 
+/** Why a contact who is a member can't be deleted: the same on the device and the server (providerService:linkedToMember). */
+export const LINKED_TO_MEMBER_MESSAGE =
+  "This contact is merged with a member of the group. Separate them first.";
+
 /** A labelled phone number ("Office", "Fax", "After hours"). */
 export type ProviderPhone = { label: string; number: string };
 
@@ -154,6 +160,13 @@ export const providerSchema = pgTable(
     status: text("status", { enum: PROVIDER_STATUSES }).notNull().default("current"),
     // Pinned on top of the list. Any number may be. (`primary` is an SQL keyword.)
     isPrimary: boolean("is_primary").notNull().default(false),
+    // The account this person turned out to have. It counts (they are the
+    // member) only while that account is a member of the group: every reader
+    // asks for that. Set by the system, through contactMemberService.
+    memberUserId: uuid("member_user_id").references(() => userSchema.id, { onDelete: "set null" }),
+    // Their place in the order the group calls in an emergency, among the
+    // members' (null: not on the list). Set by the system.
+    emergencyRank: integer("emergency_rank"),
     deletedAt: timestampColumn("deleted_at"),
     ...timestamps,
     ...audits,
@@ -170,6 +183,7 @@ export const providerSchema = pgTable(
       foreignColumns: [t.groupId, t.id] as [AnyPgColumn, AnyPgColumn],
     }),
     index("provider_group_name_idx").on(t.groupId, t.name),
+    index("provider_member_user_idx").on(t.memberUserId),
     enumCheck("provider_type_check", t.type, PROVIDER_TYPES),
     enumCheck("provider_status_check", t.status, PROVIDER_STATUSES),
   ],

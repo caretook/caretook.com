@@ -123,12 +123,52 @@ describe("editing a member's details for the group", () => {
     await expect.poll(() => text(CT.id)).toContain(PHONE_2);
   });
 
-  test("a caretaker edits only their own", async () => {
+  test("a phone that comes from the saved contact fills the sheet, and clearing it saves as none", async () => {
+    const calls = apiCalls();
+    const contact = (phones: { label: string; number: string }[]) =>
+      fx.provider({
+        id: "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f1c21",
+        type: "friend",
+        name: "Dee W.",
+        phones,
+        memberUserId: CT.id,
+      });
+    const push: { cleared?: () => Promise<void> } = {};
+    const saved = [{ label: "Mobile", number: PHONE }];
+    const device = await open(
+      calls.record({
+        "careGroup.updateMemberDetails": async () => {
+          await push.cleared?.();
+          return { userId: CT.id, relationship: null, phones: null, email: null, address: null, share: null };
+        },
+      }),
+      [ctMember(), contact(saved), contactShare({ memberId: CT_MEMBERSHIP, userId: CT.id, phones: saved })],
+      "owner",
+    );
+    push.cleared = async () => {
+      await device.sync([contact([])]);
+      await device.unsync([{ table: "memberContactShares", id: CT_MEMBERSHIP }]);
+    };
+    await ready();
+    await chooseFor("Dev Caretaker", "Edit");
+    const number = sheet().getByRole("textbox", { name: "Phone 1 number" });
+    await expect.element(number).toHaveValue(PHONE);
+    await sheet().getByRole("button", { name: "Remove phone 1" }).click();
+    await save();
+    await expect.element(sheet()).not.toBeInTheDocument();
+    expect(calls.of("careGroup.updateMemberDetails")).toEqual([
+      { groupId: TEST_GROUP.id, userId: CT.id, phones: [] },
+    ]);
+  });
+
+  test("a viewer edits only their own", async () => {
     const calls = apiCalls();
     await open(
       calls.record({
         "careGroup.updateMemberDetails": () => refusal("memberSharingService:notAllowed"),
       }),
+      undefined,
+      "viewer",
     );
     await ready();
     await expect.poll(() => menuIn(TEST_USER.id)).not.toBeNull();

@@ -283,12 +283,16 @@ const JSON_NAMES: Partial<Record<ImportedTable, (asked: Asked) => SQL>> = {
     return sql`SELECT ${named}::uuid AS id, false AS changed, true AS needed FROM ${t}
       WHERE ${t.groupId} = ${groupId} AND ${t.kind} = 'dose' AND ${isLive(t)} AND ${named} = ANY(${ids}::text[])`;
   },
-  // A series copies its providers to each visit it writes.
+  // A series copies its providers to each visit it writes. And a contact that names an account is someone
+  // the group merged with a member: needed.
   provider: ({ groupId, ids }) => {
     const t = appointmentSeriesSchema;
+    const p = providerSchema;
     return sql`SELECT named.id::uuid AS id, false AS changed, true AS needed
       FROM ${t} CROSS JOIN LATERAL jsonb_array_elements_text(${t.providerIds}) AS named(id)
-      WHERE ${t.groupId} = ${groupId} AND ${isLive(t)} AND lower(named.id) = ANY(${ids}::text[])`;
+      WHERE ${t.groupId} = ${groupId} AND ${isLive(t)} AND lower(named.id) = ANY(${ids}::text[])
+      UNION ALL SELECT ${p.id} AS id, false AS changed, true AS needed FROM ${p}
+      WHERE ${p.groupId} = ${groupId} AND ${p.id} = ANY(${ids}) AND ${p.memberUserId} IS NOT NULL`;
   },
 };
 

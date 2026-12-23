@@ -1,0 +1,214 @@
+import type { ProviderCreateInput } from "../db";
+
+import { describe, expect, it } from "vitest";
+import { createGroup, createUser, createWorld, ok, system } from "../../test/fixtures";
+import { withTransaction } from "../db";
+import { isError } from "../errors";
+import { memberContactShareModel, providerModel } from "../models";
+import {
+  accountDeletionService,
+  careGroupMemberService,
+  contactMemberService,
+  memberSharingService,
+  providerService,
+  userContactService,
+} from ".";
+
+// A saved person linked to a member: who may link, what the group then sees
+// of the member, and what leaving, joining again and deleting the account do.
+
+const codeOf = (res: unknown) => (isError(res) ? res.code : "ok");
+const mobile = (number: string) => [{ label: "Mobile", number }];
+const SAVED = mobile("(555) 010-7001");
+const OWN = mobile("(555) 010-7002");
+const ACCOUNT = mobile("(555) 010-7003");
+
+const setup = async () => {
+  const w = await createWorld({ extras: ["outsider"] });
+  const { groupId } = w;
+  const save = async (input: Partial<ProviderCreateInput> = {}, inGroup = groupId) => {
+    const row = ok(
+      await providerService.create(system, {
+        groupId: inGroup,
+        type: "friend",
+        name: "Dee W.",
+        phones: SAVED,
+        ...input,
+      }),
+    );
+    if (!row) throw new Error("no contact");
+    return row.id;
+  };
+  const link = (contactId: string, who = w.u.viewer, by = w.u.admin) =>
+    contactMemberService.link(by.ctx, { groupId, contactId, userId: who.user.id });
+  const unlink = (contactId: string, by = w.u.admin) =>
+    contactMemberService.unlink(by.ctx, { groupId, contactId });
+  const seen = async (who = w.u.viewer) => {
+    const share = ok(
+      await memberContactShareModel.get({
+        ...system,
+        filter: { groupId: { type: "eq", value: groupId }, userId: { type: "eq", value: who.user.id } },
+      }),
+    );
+    return share && { phones: share.phones, email: share.email, address: share.address };
+  };
+  const contact = async (id: string) => ok(await providerModel.getById(id, system));
+  return { ...w, save, link, unlink, seen, contact };
+};
+
+describe("linking a saved person to a member", () => {
+  it("fills only what the group didn't see, and unlinking gives back what was there", async () => {
+    const s = await setup();
+    const dee = await s.save({ email: "dee@example.com" });
+    const { viewer } = s.u;
+    ok(await memberSharingService.updateDetails(s.u.owner.ctx, s.groupId, viewer.user.id, { phones: OWN }));
+    const before = await s.seen();
+
+    ok(await s.link(dee));
+    expect(await s.seen()).toEqual({ phones: OWN, email: "dee@example.com", address: null });
+    // Again: the same answer, nothing changed.
+    ok(await s.link(dee));
+
+    ok(await s.unlink(dee));
+    expect(await s.seen()).toEqual(before);
+    expect(await s.contact(dee)).toMatchObject({ memberUserId: null, phones: SAVED });
+  });
+
+  it("is refused to a caretaker, and for a place, a deleted, a linked and another group's contact", async () => {
+    const s = await setup();
+    const { caretaker, viewer, outsider, owner } = s.u;
+    const dee = await s.save();
+    expect(codeOf(await s.link(dee, viewer, caretaker))).toBe("contactMemberService:notAllowed");
+    expect(codeOf(await s.link(dee, viewer, outsider))).toBe("contactMemberService:notFound");
+    expect(codeOf(await s.link(dee, outsider))).toBe("contactMemberService:notMember");
+    expect(codeOf(await s.link(await s.save({ type: "practice" })))).toBe("contactMemberService:notPerson");
+
+    const gone = await s.save();
+    ok(await providerService.remove(owner.ctx, gone));
+    expect(codeOf(await s.link(gone))).toBe("contactMemberService:contactNotFound");
+    const { group: other } = await createGroup(owner);
+    expect(codeOf(await s.link(await s.save({}, other.id)))).toBe("contactMemberService:contactNotFound");
+
+    ok(await s.link(dee, caretaker));
+    expect(codeOf(await s.link(dee, viewer))).toBe("contactMemberService:taken");
+    expect(codeOf(await s.unlink(dee, caretaker))).toBe("contactMemberService:notAllowed");
+    // Deleting it would drop what the member was given.
+    expect(codeOf(await providerService.remove(owner.ctx, dee))).toBe("providerService:linkedToMember");
+    expect(codeOf(await providerService.removeMany(owner.ctx, s.groupId, [dee]))).toBe(
+      "providerService:linkedToMember",
+    );
+  });
+
+  it("tells the member, and nobody else, of a detail that differs from their account's", async () => {
+    const s = await setup();
+    const { viewer, admin } = s.u;
+    ok(await userContactService.update(viewer.ctx, { phones: ACCOUNT }));
+    ok(await s.link(await s.save()));
+    const notices = ok(await memberSharingService.contactNotices(viewer.ctx, s.groupId));
+    expect(notices).toEqual([{ field: "phones", group: SAVED, account: ACCOUNT }]);
+    expect(ok(await memberSharingService.contactNotices(admin.ctx, s.groupId))).toEqual([]);
+
+    // Their account's, here: it wins over the saved one from now on.
+    ok(
+      await memberSharingService.answerContactNotice(viewer.ctx, s.groupId, {
+        field: "phones",
+        choice: "account",
+        groupValue: SAVED,
+      }),
+    );
+    expect((await s.seen())?.phones).toEqual(ACCOUNT);
+    expect(ok(await memberSharingService.contactNotices(viewer.ctx, s.groupId))).toEqual([]);
+  });
+
+  it("clears a detail on the contact when it's cleared for the member, and edits follow", async () => {
+    const s = await setup();
+    const { viewer, owner } = s.u;
+    const dee = await s.save({ email: "dee@example.com" });
+    ok(await s.link(dee));
+    ok(await providerService.update(owner.ctx, dee, { email: "dee.w@example.com" }));
+    expect((await s.seen())?.email).toBe("dee.w@example.com");
+
+    const saved = ok(
+      await memberSharingService.updateDetails(viewer.ctx, s.groupId, viewer.user.id, { phones: [] }),
+    );
+    expect(saved).toMatchObject({ phones: null, email: "dee.w@example.com" });
+    expect(await s.contact(dee)).toMatchObject({ phones: [], email: "dee.w@example.com" });
+    expect((await s.seen())?.phones).toBeNull();
+  });
+
+  it("keeps a contact who is an admin from a caretaker's edit", async () => {
+    const s = await setup();
+    const dee = await s.save();
+    ok(await s.link(dee, s.u.admin));
+    expect(codeOf(await providerService.update(s.u.caretaker.ctx, dee, { phones: OWN }))).toBe(
+      "permissions:unauthorized",
+    );
+    ok(await s.unlink(dee));
+    ok(await providerService.update(s.u.caretaker.ctx, dee, { phones: OWN }));
+  });
+});
+
+describe("a linked member who goes", () => {
+  it("leaves the contact as it was saved, and is linked again on joining again", async () => {
+    const s = await setup();
+    const { viewer, caretaker } = s.u;
+    const dee = await s.save();
+    ok(await s.link(dee));
+    ok(await careGroupMemberService.leave(viewer.ctx, s.groupId));
+    expect(await s.contact(dee)).toMatchObject({ phones: SAVED, memberUserId: viewer.user.id });
+    expect(await s.seen()).toBeNull();
+
+    ok(
+      await careGroupMemberService.create(system, {
+        groupId: s.groupId,
+        userId: viewer.user.id,
+        role: "viewer",
+      }),
+    );
+    expect((await s.seen())?.phones).toEqual(SAVED);
+
+    // Someone who left may be linked to another member.
+    ok(await careGroupMemberService.leave(viewer.ctx, s.groupId));
+    ok(await s.link(dee, caretaker));
+    expect((await s.seen(caretaker))?.phones).toEqual(SAVED);
+  });
+
+  it("clears how to reach them when the account goes, in a group left earlier too", async () => {
+    const s = await setup();
+    const { viewer } = s.u;
+    const second = await createUser("second");
+    const { group: left } = await createGroup(second, [{ user: viewer.user, role: "viewer" }]);
+    const details = {
+      phones: SAVED,
+      email: "dee@example.com",
+      address: "1 Example Way",
+      specialty: "Friend",
+    };
+    const here = await s.save(details);
+    const there = await s.save(details, left.id);
+    ok(await s.link(here));
+    ok(
+      await contactMemberService.link(second.ctx, {
+        groupId: left.id,
+        contactId: there,
+        userId: viewer.user.id,
+      }),
+    );
+    ok(await careGroupMemberService.leave(viewer.ctx, left.id));
+
+    ok(
+      await withTransaction((tx) =>
+        accountDeletionService.deleteAccount(tx, { userId: viewer.user.id, actorId: viewer.user.id }),
+      ),
+    );
+    for (const id of [here, there])
+      expect(await s.contact(id)).toMatchObject({
+        name: "Dee W.",
+        specialty: "Friend",
+        phones: [],
+        email: null,
+        address: null,
+        memberUserId: null,
+      });
+  });
+});

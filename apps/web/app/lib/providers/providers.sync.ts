@@ -21,6 +21,7 @@ import {
   canBeAt,
   canHavePlaces,
   isPlaceType,
+  LINKED_TO_MEMBER_MESSAGE,
   parseProviderPhones,
   PRACTICE_HAS_PROVIDERS_MESSAGE,
   PRACTICE_IN_USE_ISSUE,
@@ -76,6 +77,10 @@ export type LocalProvider = {
   hours: string | null;
   status: ProviderStatus;
   isPrimary: boolean;
+  /** The member of the group they are (their user id), or null. */
+  memberId: string | null;
+  /** Their stored place in the emergency order, or null. */
+  emergencyRank: number | null;
   /** ISO 8601, or null. Deleted providers only reach screens through links. */
   deletedAt: string | null;
   createdAt: string;
@@ -111,6 +116,8 @@ export const toProvider = (row: ProviderRow): LocalProvider | null => {
       ? (row.status as ProviderStatus)
       : "current",
     isPrimary: !!row.is_primary,
+    memberId: row.member_id,
+    emergencyRank: row.emergency_rank,
     deletedAt: row.deleted_at ? fromLocalTimestamp(row.deleted_at) : null,
     createdAt: row.created_at ? fromLocalTimestamp(row.created_at) : "",
     updatedAt: row.updated_at ? fromLocalTimestamp(row.updated_at) : "",
@@ -468,7 +475,8 @@ const SCRUBBED_PROVIDER = Object.entries(scrubbedColumns("provider"))
  * This device's copy is scrubbed as the server's trigger scrubs it, and what
  * that clears is returned (`kept`) for `restoreProvider`. A place that live
  * people are at is refused here, not left for the upload to reject
- * (which would bring it back on the next sync with no reason given).
+ * (which would bring it back on the next sync with no reason given), and so is
+ * a person linked to a member.
  * `onlyIf`: a condition on the row, judged by the delete itself; not met, it stays.
  * `metadata` flags the upload.
  */
@@ -483,6 +491,7 @@ export const removeProvider = async (
   if (!(await canWrite(db, existing.groupId))) return forbidden as Refusal;
   const inUse = placeHasPeopleRefusal((await readPeopleHere(db, existing)).length);
   if (inUse) return inUse;
+  if (existing.memberId) return refuse(LINKED_TO_MEMBER_MESSAGE);
   const kept: KeptProvider = {
     id,
     groupId: existing.groupId,

@@ -5,12 +5,15 @@ import { describe, expect, it } from "vitest";
 import {
   accountDetails,
   canBeEmergencyContact,
+  canEditMemberDetails,
   canEditRecipient,
   canManageEmergencyContacts,
   canReadRecipient,
   contactDiffers,
   groupDetails,
+  heldDetails,
   readableRecipientGroups,
+  savedDetails,
   sharedContact,
   sharesAnything,
   visibleSharedFields,
@@ -82,7 +85,7 @@ describe("what a group sees of a member's contact details", () => {
   });
   const none = { phones: null, email: null, address: null };
   const see = (over: Partial<Parameters<typeof sharedContact>[0]>) =>
-    sharedContact({ account, agreed: false, sharedFields: [], group: none, ...over });
+    sharedContact({ account, agreed: false, sharedFields: [], group: none, saved: none, ...over });
 
   it("is nothing of the account's until the member agrees, but what they showed this group before", () => {
     expect(see({})).toEqual(none);
@@ -96,6 +99,32 @@ describe("what a group sees of a member's contact details", () => {
     expect(see({ group })).toEqual({ ...none, phones: OTHER });
     expect(see({ group, agreed: true })).toEqual({ ...account, phones: OTHER });
     expect(visibleSharedFields(see({ group, sharedFields: ["email"] }))).toEqual(["phones", "email"]);
+  });
+
+  it("falls back on what the group had saved of them, per detail and from the first contact that has it", () => {
+    const saved = savedDetails([
+      { phones: [], email: "saved@example.com", address: null },
+      { phones: OTHER, email: "later@example.com", address: null },
+    ]);
+    expect(saved).toEqual({ phones: OTHER, email: "saved@example.com", address: null });
+    expect(see({ saved })).toEqual(saved);
+    expect(see({ saved, sharedFields: ["phones"] })).toEqual({ ...saved, phones: PHONES });
+    expect(see({ saved, sharedFields: ["phones"], account: none })).toEqual(saved);
+    const group = { ...none, email: "group@example.com" };
+    expect(see({ saved, group, sharedFields: ["email"] })).toEqual({ ...saved, email: "group@example.com" });
+    expect(heldDetails(group, saved)).toEqual({ ...saved, email: "group@example.com" });
+  });
+
+  it("is edited by the member, owners and admins, and by caretakers unless they're one of those", () => {
+    const edits = (memberRole: GroupRoleName) =>
+      ROLES.map((role) => canEditMemberDetails(role, false, memberRole));
+    const managers = [true, true, false, false, false, false, false];
+    expect(edits("owner")).toEqual(managers);
+    expect(edits("admin")).toEqual(managers);
+    expect(edits("caretaker")).toEqual([true, true, true, false, false, false, false]);
+    expect(edits("viewer")).toEqual([true, true, true, false, false, false, false]);
+    expect(canEditMemberDetails("easy_viewer", true, "easy_viewer")).toBe(true);
+    expect(canEditMemberDetails(null, true, null)).toBe(false);
   });
 
   it("makes an emergency contact only of someone whose phone it sees", () => {

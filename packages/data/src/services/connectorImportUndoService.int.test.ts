@@ -15,6 +15,7 @@ import {
   carePeriodService,
   careRecipientDetailsService,
   connectorImportService,
+  contactMemberService,
   connectorImportUndoService,
   entryEventService,
   entryTodoService,
@@ -298,6 +299,19 @@ describe("connectorImportUndoService.undo", () => {
     expect(left).not.toContain("vitals");
     expect(left).not.toContain("allergy");
     expect(left).toHaveLength(8);
+  });
+
+  it("keeps a contact who turned out to be a member", async () => {
+    const { groupId, u, items, importItems, undo } = await setup();
+    const { ctx } = u.admin;
+    const { importId, ids } = await importItems(ctx, [items.practice, items.clinician]);
+    const contactId = ids.clinician!;
+    ok(await contactMemberService.link(ctx, { groupId, contactId, userId: u.viewer.user.id }));
+    expect(outcomes(ok(await undo(ctx, importId)).records)).toEqual({
+      clinician: "changed",
+      practice: "neededBy",
+    });
+    expect(ok(await providerService.getById(ctx, contactId))).not.toBeNull();
   });
 
   it("takes the links of what it imported along, and keeps an event or an entry linked to something since", async () => {
