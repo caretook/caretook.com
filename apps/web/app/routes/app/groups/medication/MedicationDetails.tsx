@@ -6,7 +6,7 @@ import { Plus } from "lucide-react";
 import { Fragment } from "react";
 import { Fact, Facts } from "~/components/facts";
 import { RecordLink } from "~/components/links";
-import { EmptyState, Section } from "~/components/ui";
+import { EmptyState, Section, TEXT_CAP } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { keepUnits } from "~/lib/core/keepUnits";
 import { useText } from "~/lib/i18n/useText";
@@ -82,7 +82,7 @@ export function MedicationDetails({
         </Fact>
         {medication.directions && (
           <Fact data-detail="directions" label={t("page.details.directions")} wide>
-            {keepUnits(medication.directions)}
+            <span className={`block ${TEXT_CAP}`}>{keepUnits(medication.directions)}</span>
           </Fact>
         )}
         {conditions.length > 0 && (
@@ -105,7 +105,7 @@ export function MedicationDetails({
         )}
         {medication.reason && (
           <Fact data-detail="reason" label={t("page.details.reason")} wide>
-            {keepUnits(medication.reason)}
+            <span className={`block ${TEXT_CAP}`}>{keepUnits(medication.reason)}</span>
           </Fact>
         )}
       </Facts>

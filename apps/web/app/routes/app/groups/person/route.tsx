@@ -140,7 +140,7 @@ function PersonPage({ loaderData, params }: Route.ComponentProps) {
   const directoryUrl = appUrls.providers(groupId);
   if (gone)
     return (
-      <Page bands>
+      <Page bands width="frame">
         <Section>
           <BackLink to={directoryUrl} label={t("title")} />
           <Notice ref={goneNotice} tone="error" action={{ label: t("page.back"), to: directoryUrl }}>
@@ -163,7 +163,7 @@ function PersonPage({ loaderData, params }: Route.ComponentProps) {
   const saved = new Set(savedByGroup(groupId, { id: personId, contacts }));
 
   return (
-    <Page bands>
+    <Page bands width="frame">
       <Section>
         <BackLink to={directoryUrl} label={t("title")} />
         <DetailHeader
