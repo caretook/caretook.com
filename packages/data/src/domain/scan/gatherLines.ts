@@ -84,6 +84,7 @@ const alike = (a: string, b: string) => {
     y.includes(x) ||
     isCutFrom(a, b) ||
     isCutFrom(b, a) ||
+    isSlip(a, b) ||
     joins.some((text) => text !== null)
   );
 };
@@ -170,15 +171,24 @@ const saysOther = (a: string, b: string) => {
  * of directions with a letter misread is still said ("TABLFT"); a number or a unit never is.
  */
 const losesValue = (a: string, b: string) => {
-  const [x, y] = [scanTokens(a), scanTokens(b)];
+  // A digit inside a word's letters is a letter misread ("EX4MPLE"), not a number: one beside them can be ("10MG").
+  const words = (text: string) =>
+    scanTokens(text.replace(/(?<=\p{L}{2})\p{N}(?=\p{L})|(?<=\p{L})\p{N}(?=\p{L}{2})/gu, "x"));
+  const [x, y] = [words(a), words(b)];
   const lost = (from: readonly string[], to: readonly string[]) => {
     const garbled = lacking(to, from).filter((word) => !isMeant(word));
     return lacking(from, to)
       .filter(isMeant)
       .some((word) => {
-        if (isNumber(word) || isUnit(word)) return true;
+        if (isNumber(word)) return true;
         const slips = Math.max(1, Math.floor(word.length / 4));
-        const at = garbled.findIndex((other) => word.length > 2 && lettersApart(word, other, slips) <= slips);
+        // A unit, or a word of two letters, read as no word of a label's ("MO" for "MG", "BX" for "BY") is a
+        // misreading; read as another unit or word, it is another value.
+        const at = garbled.findIndex((other) =>
+          isUnit(word) || word.length < 3
+            ? other.length === word.length && !isNumber(other) && lettersApart(word, other, 1) <= 1
+            : lettersApart(word, other, slips) <= slips,
+        );
         if (at >= 0) garbled.splice(at, 1);
         return at < 0;
       });

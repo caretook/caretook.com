@@ -61,6 +61,26 @@ describe("gatherLines", () => {
     ).toEqual(["TAKE 1 TABLET BY MOUTH"]);
   });
 
+  it("takes a letter read as a digit inside a word, or a unit read as no unit, for a misreading", () => {
+    for (const [right, misread] of [
+      ["MAPLE EXAMPLE PHARMACY", "MAPLE EX4MPLE PHARMACY"],
+      ["TAKE 1 TABLET BY MOUTH", "TAKE 1 TA8LET BY MOUTH"],
+      ["LISINOPRIL 10 MG TABLET", "LISINOPRIL 10 MO TABLET"],
+      ["TAKE 1 TABLET BY MOUTH AT BEDTIME", "TAKE 1 TABLET BX MOUTH AT BEDTIME"],
+    ] as const)
+      for (const id of ["a", "b"])
+        expect(watch([[line("a", right, 0)], 900], [[line(id, misread, 0)], 300])).toEqual([right]);
+    // A number of its own, a digit beside a word's letters, or another unit, is still another value.
+    for (const [one, other] of [
+      ["LISINOPRIL 10 MG TABLET", "LISINOPRIL 10 ML TABLET"],
+      ["LISINOPRIL 10 MG TABLET", "LISINOPRIL 70 MG TABLET"],
+      ["TAKE 1 TABLET BY MOUTH", "TAKE 1 TABLET 8Y MOUTH"],
+      ["VITAMIN B12 TABLET DAILY", "VITAMIN B1 TABLET DAILY"],
+      ["TAKE 1 TABLET AT 8 AM DAILY", "TAKE 1 TABLET AT 8 PM DAILY"],
+    ] as const)
+      expect(watch([[line("a", one, 0)], 900], [[line("a", other, 0)], 300])).toHaveLength(2);
+  });
+
   it("drops a piece whose end the edge of view cut, its last letters read as others", () => {
     const whole = "LISINOPRIL 10 MG TABLET";
     for (const piece of ["TINOPRIL 10 MG TAB3", "UNOPRIL 10 MG TAB", "LISINOPRIL 10 3", "7OPRIL 10 MG TT"])
