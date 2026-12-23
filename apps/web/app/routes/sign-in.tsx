@@ -644,7 +644,6 @@ export default function SignIn({ loaderData, actionData: answer }: Route.Compone
           <RichText
             of={auth}
             k="signIn.inviteOnly"
-            // eslint-disable-next-line jsx-a11y/anchor-has-content -- RichText puts the sentence's words inside.
             parts={{ ask: <Link to={waitlistPath(language)} className={LINK} /> }}
           />
         </p>
