@@ -195,6 +195,18 @@ export function PeopleSummary({
     else fillWith(role, person, name);
   };
   /**
+   * What stopping someone else says. A saved person's visits put on one at a
+   * time go too (`releaseEveryVisit`), but not those they're on in another
+   * role (`otherRoles`): only a sentence that names the role is true then.
+   */
+  const stoppedText = (holder: StandingHolder, role: string | null, otherRoles: boolean) => {
+    const name = nameOfHolder(holder, nameOfMember);
+    if ("userId" in holder) return sayRole(t, "fill.every.stopped", role, { name });
+    return role === null && otherRoles
+      ? t("noRole.stoppedButRoles", { name })
+      : sayRole(t, "fill.every.stoppedAll", role, { name });
+  };
+  /**
    * Take `role` on every visit, or stop (`taking` false; a writer may stop
    * `holder`, someone else), with Undo of the whole: one move when they hold
    * it here (`here`); else this visit's rows never show it, so focus goes to
@@ -230,13 +242,7 @@ export function PeopleSummary({
         message: !taking
           ? isMine(holder)
             ? sayRole(t, "claim.every.stopped", roleWord(role))
-            : sayRole(
-                t,
-                // A saved person's visits put on one at a time go too (`releaseEveryVisit`).
-                "userId" in holder ? "fill.every.stopped" : "fill.every.stoppedAll",
-                roleWord(role),
-                { name: nameOfHolder(holder, nameOfMember) },
-              )
+            : stoppedText(holder, roleWord(role), "otherRoles" in res && !!res.otherRoles)
           : !held.count
             ? t("claim.every.taken", { count })
             : name && !more.length

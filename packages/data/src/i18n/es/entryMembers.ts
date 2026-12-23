@@ -170,6 +170,7 @@ export default {
       stopLabel: "Quitar a {{name}} de todas las visitas",
       stopped: "{{name}} ya no está en todas las visitas",
       stoppedAll: "{{name}} ya no está en ninguna de las próximas visitas",
+      stoppedButRoles: "{{name}} ya no está en las próximas visitas, salvo donde tiene un rol",
       find: "Busca una persona",
       filled: "{{name}} se encarga",
       fills: "Se necesita a alguien y {{name}} se encarga.",

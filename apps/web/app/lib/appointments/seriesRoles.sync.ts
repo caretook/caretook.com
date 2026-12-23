@@ -112,9 +112,13 @@ export type EveryVisitChange = {
 type Rows = { seriesRoles: SeriesRoleRow[]; needs: NeedRow[]; claims?: ClaimRow[] };
 const NO_ROWS: Rows = { seriesRoles: [], needs: [] };
 
-/** `ended`: the current members and saved people whose standing claim an unmark ended, other than this member (Undo takes none back). */
+/**
+ * `ended`: the current members and saved people whose standing claim an unmark ended, other than this member (Undo takes none back).
+ * `otherRoles`: whoever a stop took off a role is still on an upcoming visit in another.
+ */
 export type EveryVisitResult =
-  { ok: true; change: EveryVisitChange; ended?: string[] } | Extract<ActionResult, { ok: false }>;
+  | { ok: true; change: EveryVisitChange; ended?: string[]; otherRoles?: boolean }
+  | Extract<ActionResult, { ok: false }>;
 
 /** Whether `role` can be needed on every visit: one of an event's built-in roles (the server's rule). */
 export const everyVisitRole = (role: EntryRole) =>
@@ -571,17 +575,21 @@ export const putOnEveryVisit = async (
 /** `who`, a member's id as it's stored. */
 const idOf = (who: Who): Who => ("userId" in who ? { userId: who.userId.toLowerCase() } : who);
 
-/** `who`'s rows on `visitIds` that read as `role`: a member's claimed ones, a saved person's any (none is a claim). */
-const claimsOf = async (db: SyncDb, visitIds: readonly string[], role: EntryRole, who: Who) =>
+/** `who`'s rows on `visitIds`, in any role: a member's claimed ones, a saved person's any (none is a claim). */
+const allClaimsOf = async (db: SyncDb, visitIds: readonly string[], who: Who) =>
   visitIds.length
-    ? (
-        await readRows<ClaimRow>(db, {
-          sql: `SELECT * FROM timeline_entry_member WHERE ${"userId" in who ? "user_id = ? AND claimed = 1" : "contact_id = ?"}
-                  AND entry_id IN (${visitIds.map(() => "?").join(", ")}) ORDER BY id`,
-          params: ["userId" in who ? who.userId : who.contactId, ...visitIds],
-        })
-      ).filter((row) => row.role && readRole("event", row.role as EntryRole) === role)
+    ? await readRows<ClaimRow>(db, {
+        sql: `SELECT * FROM timeline_entry_member WHERE ${"userId" in who ? "user_id = ? AND claimed = 1" : "contact_id = ?"}
+                AND entry_id IN (${visitIds.map(() => "?").join(", ")}) ORDER BY id`,
+        params: ["userId" in who ? who.userId : who.contactId, ...visitIds],
+      })
     : [];
+
+/** Those of them that read as `role`. */
+const claimsOf = async (db: SyncDb, visitIds: readonly string[], role: EntryRole, who: Who) =>
+  (await allClaimsOf(db, visitIds, who)).filter(
+    (row) => row.role && readRole("event", row.role as EntryRole) === role,
+  );
 
 /**
  * Stop `person` (this member, unless a writer names another or a saved person) taking `role` on
@@ -617,7 +625,9 @@ export const releaseEveryVisit = async (
       const visit = visits.get(entry_id ?? "");
       if (visit && !(await isOpenIn(db.drizzle, visit, stored ?? ""))) beside.push(visit.id);
     }
-  return { ok: true, change: { groupId, added: NO_ROWS, removed, beside } };
+  // Only their other roles are left now.
+  const otherRoles = (await allClaimsOf(db, [...visits.keys()], who)).length > 0;
+  return { ok: true, change: { groupId, added: NO_ROWS, removed, beside }, otherRoles };
 };
 
 /**

@@ -88,6 +88,8 @@ const ICON_ITEM = "grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3";
  * `aria-invalid`, `aria-describedby` and classes) go on the text input, with
  * the input's own `name` (it then posts the text) and `maxLength`.
  *
+ * On its own it is a field's full size, so it matches the form around it.
+ *
  * `multiline` makes the field a textarea, as tall as its text, for a value
  * that wraps or holds line breaks (an address): an input would drop them.
  * Enter still picks a highlighted choice; with none, it's the caller's to
@@ -257,9 +259,9 @@ export function ComboBox({
       className={`w-full ${className}`.trim()}
     >
       {multiline ? (
-        <ComboBoxTextArea {...field} className="textarea textarea-sm w-full" {...control} />
+        <ComboBoxTextArea {...field} className="textarea w-full" {...control} />
       ) : (
-        <Input {...field} className="input input-sm w-full" {...control} />
+        <Input {...field} className="input w-full" {...control} />
       )}
       <OpenAfterScroll placing={placing} input={input} listed={listed} onDone={() => setPlacing(null)} />
       <Reopen on={woken} input={input} listed={listed} />
