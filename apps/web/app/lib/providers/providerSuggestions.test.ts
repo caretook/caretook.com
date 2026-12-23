@@ -184,7 +184,7 @@ describe("suggestProviders: the event's place", () => {
     provider("draw", "Westside Lab", "lab", at),
   ];
 
-  it("puts the current people who work there after who is named and before earlier links, those linked lately first", () => {
+  it("puts the current people who work there after who is named and before earlier links, those linked lately first, and never the place itself", () => {
     expect(
       ids({
         providers,
@@ -192,7 +192,7 @@ describe("suggestProviders: the event's place", () => {
         title: "Dr. Patel follow-up",
         history: [link("westside", "Dr. Patel follow-up", 1), link("wu", "Flu shot", 3)],
       }),
-    ).toEqual(["patel", "wu", "alvarez", "maria", "westside"]);
+    ).toEqual(["patel", "wu", "alvarez", "maria"]);
   });
 
   it("suggests nobody for it when the place is none of the group's", () => {

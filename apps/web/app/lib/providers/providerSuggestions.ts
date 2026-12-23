@@ -147,7 +147,7 @@ export const peopleAt = <P extends SuggestibleProvider>(
  * 3. Providers linked to earlier entries with the same title.
  * 4. Providers linked recently (a 14-day half-life, so often and lately wins).
  *
- * Only current, not deleted providers; each once.
+ * Only current, not deleted providers; each once, and never the event's place itself.
  */
 export function suggestProviders<P extends SuggestibleProvider>({
   title,
@@ -163,7 +163,7 @@ export function suggestProviders<P extends SuggestibleProvider>({
   const excluded = new Set(exclude);
   const eligible = new Map(
     providers
-      .filter((p) => !p.deletedAt && p.status === "current" && !excluded.has(p.id))
+      .filter((p) => !p.deletedAt && p.status === "current" && !excluded.has(p.id) && p.id !== placeId)
       .map((p) => [p.id, p]),
   );
   const out: P[] = [];
