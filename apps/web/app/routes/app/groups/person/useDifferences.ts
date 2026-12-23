@@ -2,6 +2,7 @@ import type { ContactDifference } from "../settings/members/ContactNotice";
 
 import { useEffect, useState } from "react";
 import { rpc } from "~/lib/core/rpc";
+import { noDifferences } from "../settings/members/memberActions";
 
 const NONE: ContactDifference[] = [];
 
@@ -17,10 +18,10 @@ export function useDifferences(groupId: string, forUser: string | null, loaded: 
   useEffect(() => {
     if (!forUser) return;
     let live = true;
-    void rpc.me.contactNotices({ groupId }, { context: { forUser } }).then(
-      (differences) => live && setFound(differences),
-      () => live && setFound(NONE),
-    );
+    void rpc.me
+      .contactNotices({ groupId }, { context: { forUser } })
+      .catch(noDifferences)
+      .then((differences) => live && setFound(differences));
     return () => {
       live = false;
     };

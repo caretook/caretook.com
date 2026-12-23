@@ -72,7 +72,7 @@ const WRITES: Api = {
   "invite.createEmail": () => ({ email: EMAIL }),
   "invite.resend": () => ({ email: EMAIL }),
   "invite.revoke": () => ({}),
-  "invite.createLink": () => ({ id: "link-2" }),
+  "invite.createLink": () => ({ invite: { id: "link-2" }, token: "made-up-token" }),
   "joinRequest.approve": () => ({}),
   "joinRequest.decline": () => ({}),
 };
