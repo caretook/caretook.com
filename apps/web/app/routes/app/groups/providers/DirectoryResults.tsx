@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ReactElement } from "react";
 import type { ProvidersView, ProviderType } from "@caretook/data/schema";
 import type { DirectoryList, DirectoryTab, HomePlace, TagsByRecord } from "~/lib/providers/providerDirectory";
 import type { LocalProvider } from "~/lib/providers/providers.sync";
@@ -31,7 +31,7 @@ function ProviderList({
   recordTags?: TagsByRecord;
   view: ProvidersView;
 }) {
-  const rows: ReactNode[] = listed.map((p) => (
+  const rows: ReactElement[] = listed.map((p) => (
     <ProviderListItem
       key={p.id}
       provider={p}

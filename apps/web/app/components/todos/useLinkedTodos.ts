@@ -1,6 +1,6 @@
 import type { DeviceRow, todos as todoTable } from "~/lib/sync/schema";
 import type { LinkedTodoRow, SubtaskProgressRow, TodoLink } from "~/lib/todos/todos.sync";
-import type { MemberRow } from "~/lib/timeline/timeline.sync";
+import type { LocalQuery, MemberRow } from "~/lib/timeline/timeline.sync";
 import type { TodoParentRef } from "./TodoRow";
 
 import { todos as todoText } from "@caretook/data/i18n";
@@ -12,6 +12,7 @@ import { useLiveQuery } from "~/lib/sync";
 import { useLiveRows } from "~/lib/sync/useLiveRows";
 import { useNow } from "~/lib/live-notes/editors.sync";
 import {
+  assignedTodosQuery,
   linkedTodosQuery,
   progressByParent,
   subtaskProgressQuery,
@@ -44,10 +45,20 @@ const NO_ANCESTORS: AncestorRow[] = [];
  */
 export function useLinkedTodos(link: TodoLink, { done = false }: { done?: boolean } = {}) {
   const group = useGroup();
+  return useListedTodos(linkedTodosQuery(group.id, link, { done }));
+}
+
+/** The same for the todos a saved person has (`assignedTodosQuery`). */
+export function useAssignedTodos(contactId: string) {
+  const group = useGroup();
+  return useListedTodos(assignedTodosQuery(group.id, contactId));
+}
+
+function useListedTodos(query: LocalQuery) {
+  const group = useGroup();
   const t = useText(todoText);
   const timeZone = group.recipient?.timeZone || Intl.DateTimeFormat().resolvedOptions().timeZone;
   const now = useNow(60_000);
-  const query = linkedTodosQuery(group.id, link, { done });
   const rows = useLiveQuery<LinkedTodoRow>(query.sql, query.params, NO_TODOS);
   const mq = membersQuery(group.id);
   const { rows: members, fresh: membersAnswered } = useLiveRows<MemberRow>(mq.sql, mq.params, NO_MEMBERS);

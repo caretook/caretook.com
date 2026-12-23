@@ -95,6 +95,12 @@ export const todos = defineNamespace("todos", {
     adding: "Adding…",
   },
   // A provider's, medication's or event's open todos. `you` is only an assignee's chip.
-  linked: { title: "Todos", list: "Open todos", you: "you", formerMember: "Former member" },
+  linked: {
+    title: "Todos",
+    assigned: "Assigned to {{name}}",
+    list: "Open todos",
+    you: "you",
+    formerMember: "Former member",
+  },
   writeFailed: "Couldn't save that. Try again.",
 });

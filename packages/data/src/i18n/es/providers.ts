@@ -88,13 +88,15 @@ export default {
         "Compartidas con el grupo de cuidado: dónde estacionar, por quién preguntar, todo lo que convenga saber.",
       notesHintViewer: "Compartidas con el grupo de cuidado. Puedes ver estas notas.",
     },
-    contact: {
-      title: "Contacto",
-      phone: "Teléfono",
-      text: "Mensaje de texto",
-      email: "Correo electrónico",
-      map: "Dirección",
-      website: "Sitio web",
+    details: { title: "Detalles", noPhone: "Aún no hay número de teléfono", add: "Agregar detalles" },
+    peopleHere: {
+      title: "Personas aquí",
+      add: "Agregar",
+      addName: "Agregar a alguien aquí",
+      find: "Buscar una persona",
+      create: 'Agregar "{{name}}" como persona nueva',
+      none: "Nadie con ese nombre",
+      added: "Se agregó a {{name}}",
     },
     visits: {
       title: "Visitas",

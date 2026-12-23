@@ -85,14 +85,17 @@ export const providers = defineNamespace("providers", {
     notesHint: "Shared with the care group: parking, who to ask for, anything worth knowing.",
     notesHintViewer: "Shared with the care group. You can view these notes.",
   },
-  // What each row of the contact list is.
-  contact: {
-    title: "Contact",
-    phone: "Phone",
-    text: "Text",
-    email: "Email",
-    map: "Address",
-    website: "Website",
+  // The facts on a page; each one's label is the form's (`providerParts.form`).
+  details: { title: "Details", noPhone: "No phone number yet", add: "Add details" },
+  // Who works at a place, on its page.
+  peopleHere: {
+    title: "People here",
+    add: "Add",
+    addName: "Add someone here",
+    find: "Find a person",
+    create: 'Add "{{name}}" as a new person',
+    none: "No one by that name",
+    added: "{{name}} added",
   },
   visits: {
     title: "Visits",

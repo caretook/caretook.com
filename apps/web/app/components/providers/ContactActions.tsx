@@ -6,7 +6,7 @@ import { Button } from "~/components/ui";
 
 // A provider's contact actions (`lib/providers/contactActions.ts`) as icon-button
 // links: the directory's rows, a medication's or todo's providers, an entry's
-// or period's place. (The provider page's labelled list is its ContactList.)
+// or period's place. The provider page has them beside each fact (`ProviderDetails`).
 
 export const ACTION_ICONS: Record<ContactAction["kind"], LucideIcon> = {
   call: Phone,

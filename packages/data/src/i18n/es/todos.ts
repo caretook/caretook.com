@@ -97,7 +97,13 @@ export default {
       subtask: { label: "Nuevo paso", placeholder: "Agrega un paso", add: "Agregar paso" },
       adding: "Agregando…",
     },
-    linked: { title: "Tareas", list: "Tareas pendientes", you: "tú", formerMember: "Exmiembro" },
+    linked: {
+      title: "Tareas",
+      assigned: "A cargo de {{name}}",
+      list: "Tareas pendientes",
+      you: "tú",
+      formerMember: "Exmiembro",
+    },
     writeFailed: "No se pudo guardar. Inténtalo de nuevo.",
   },
 } satisfies Translation<typeof todos>;

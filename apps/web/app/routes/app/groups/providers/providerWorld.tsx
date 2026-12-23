@@ -288,15 +288,14 @@ export const pageHeader = () => ({
     b.textContent.trim(),
   ),
   details: headerDetails(),
-  places: [...document.querySelectorAll<HTMLElement>("main header [data-place-link]")].map((a) =>
-    a.getAttribute("href"),
+  places: [...document.querySelectorAll<HTMLElement>("main [data-provider-details] [data-place-link]")].map(
+    (a) => a.getAttribute("href"),
   ),
 });
 export const contactLinks = () =>
-  [...document.querySelectorAll<HTMLAnchorElement>("main [data-contact-list] a")].map((a) => [
-    a.dataset.action,
-    a.getAttribute("href"),
-  ]);
+  [...document.querySelectorAll<HTMLAnchorElement>("main [data-provider-details] a[data-action]")].map(
+    (a) => [a.dataset.action, a.getAttribute("href")],
+  );
 
 /** The entry header's Providers section: the chips and the suggestions. */
 export const WITH = () => document.querySelector<HTMLElement>('main header [data-region="with"]');

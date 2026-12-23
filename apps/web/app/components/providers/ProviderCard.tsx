@@ -14,6 +14,7 @@ import { appUrls } from "~/lib/app-shell/appUrls";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { listActions } from "~/lib/providers/contactActions";
+import { kindSet } from "~/lib/providers/providerText";
 import { ROW_CHIPS } from "~/lib/tags/tagPicker";
 
 type DataHooks = { [attr: `data-${string}`]: string | undefined };
@@ -88,7 +89,7 @@ export function ProviderCard({
   const condensed = look === "condensed";
   const typeLabel = labelWords({ providerType }, provider.type, words);
   const detailText = [typeLabel, provider.specialty, places].filter(Boolean).join(" · ");
-  const kind = label || provider.type === "person" || provider.type === "place" ? null : typeLabel;
+  const kind = !label && kindSet(provider.type) ? typeLabel : null;
   return (
     <ContactRow
       look={look}

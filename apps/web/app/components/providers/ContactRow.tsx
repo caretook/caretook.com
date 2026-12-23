@@ -14,10 +14,10 @@ const STRETCHED =
  * contact action and the trailing control, without growing their looks; from
  * here because the first two are drawn by controls other screens share.
  */
-const ROW_HIT_AREAS =
+export const ROW_HIT_AREAS =
   "[&_:is([data-quick-tag-add],[data-contact-actions]_a,[data-card-trailing]_button)]:relative [&_:is([data-quick-tag-add],[data-contact-actions]_a,[data-card-trailing]_button)]:before:absolute [&_:is([data-quick-tag-add],[data-contact-actions]_a,[data-card-trailing]_button)]:before:top-1/2 [&_:is([data-quick-tag-add],[data-contact-actions]_a,[data-card-trailing]_button)]:before:left-1/2 [&_:is([data-quick-tag-add],[data-contact-actions]_a,[data-card-trailing]_button)]:before:size-11 [&_:is([data-quick-tag-add],[data-contact-actions]_a,[data-card-trailing]_button)]:before:-translate-1/2";
 /** Room for those areas: between actions, between the last chip's × and Add tag, and between wrapped chip lines. */
-const ROW_HIT_ROOM =
+export const ROW_HIT_ROOM =
   "[&_[data-contact-actions]]:gap-3 [&_[data-tag-chips]]:gap-y-2.5 [&_[data-tag-chips]>li:has(+li>[data-quick-tag-add])]:pr-4";
 
 export type ContactRowProps = {

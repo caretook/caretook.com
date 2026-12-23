@@ -76,6 +76,8 @@ const SAM = fx.person({ name: "Sam Okafor", role: "caretaker" });
 const open = (url: string, options: Partial<Parameters<typeof renderWithDevice>[0]> = {}) =>
   renderWithDevice({ route: ROUTES, url, fixtures: [directory(), SAM, secondGroup()], ...options });
 
+const DETAILS_EDIT = () => document.querySelector<HTMLAnchorElement>("main a[data-edit-details]");
+const detail = (name: string) => document.querySelector<HTMLElement>(`main [data-detail="${name}"]`);
 const notFound = () => page.getByRole("heading", { level: 1, name: "Not found" });
 const mainText = () => document.querySelector<HTMLElement>("main")?.innerText ?? "";
 
@@ -97,30 +99,32 @@ describe("the page", () => {
     expect(document.querySelector('main header [data-region="media"] [data-primary]')).not.toBeNull();
     expect(document.querySelector("main header [data-primary-word]")?.textContent).toBe("Primary");
     expect(contactLinks()).toEqual([
-      ["call", "tel:5550102200"],
-      ["call", "tel:5550102201"],
-      ["call", "tel:5550102210"],
       [
         "map",
         "https://www.google.com/maps/search/?api=1&query=1200%20Westside%20Ave%2C%20Suite%20300%2C%20Springfield%2C%20CA%2090000",
       ],
+      ["call", "tel:5550102200"],
+      ["call", "tel:5550102201"],
+      ["call", "tel:5550102210"],
       ["website", "https://westsidefamily.example/"],
     ]);
     // The map link opens outside the app, safely.
-    const map = document.querySelector<HTMLAnchorElement>('main [data-contact-list] a[data-action="map"]');
+    const map = document.querySelector<HTMLAnchorElement>(
+      'main [data-provider-details] a[data-action="map"]',
+    );
     expect(map?.target).toBe("_blank");
     expect(map?.rel).toBe("noopener noreferrer");
-    const names = [...document.querySelectorAll<HTMLElement>("main [data-contact-list] a")].map((a) =>
-      a.textContent.trim(),
-    );
-    expect(names[0]).toContain("Call Westside Family Medicine, front desk");
-    expect(names[1]).toContain("Fax");
+    const calls = [
+      ...document.querySelectorAll<HTMLElement>('main [data-provider-details] a[data-action="call"]'),
+    ].map((a) => a.getAttribute("aria-label"));
+    expect(calls[0]).toBe("Call Westside Family Medicine, front desk");
+    expect(calls[1]).toContain("fax");
     await expect.poll(() => NOTES()?.getAttribute("contenteditable")).toBe("true");
     expect(
       document.querySelector<HTMLElement>('main [role=toolbar][aria-label="Formatting"]'),
     ).not.toBeNull();
-    // Edit is in the ⋯ (with an icon), not a button beside it; so are Manage tags and Copy.
-    expect(document.querySelector(`main a[href="${providerUrl(WESTSIDE.id)}/edit"]`)).toBeNull();
+    // Edit is under the details, and in the ⋯ with Manage tags and Copy.
+    expect(DETAILS_EDIT()?.getAttribute("href")).toBe(`${providerUrl(WESTSIDE.id)}/edit`);
     await openActions();
     expect(menuItems()).toEqual(["Edit", "Manage tags", "Copy to another group"]);
     expect(document.querySelectorAll("[role=menuitem] svg")).toHaveLength(3);
@@ -162,11 +166,11 @@ describe("the page", () => {
   test("a clinician: both numbers and the email, her practice as a link that opens its page; with no links shows an empty line and no rows; whose practice is deleted (and scrubbed) elsewhere it goes; at two places both are links, A to Z", async () => {
     const device = await open(providerUrl(ALVAREZ.id));
     await waitUntil(
-      () => !!document.querySelector<HTMLElement>("main header a[data-place-link]"),
+      () => !!document.querySelector<HTMLElement>("main [data-provider-details] a[data-place-link]"),
       "the practice link",
     );
     const header = pageHeader();
-    expect(header.details).toMatch(/^Clinician · Internal medicine\s*Westside Family Medicine/);
+    expect(header.details).toBe("Clinician · Internal medicine");
     expect(header.places).toEqual([providerUrl(WESTSIDE.id)]);
     expect(contactLinks()).toEqual([
       ["call", "tel:5550102200,214"],
@@ -175,7 +179,7 @@ describe("the page", () => {
     ]);
     await expect.poll(() => NOTES()?.textContent).toContain("through the portal");
 
-    await userEvent.click(getByCss("main header a[data-place-link]"));
+    await userEvent.click(getByCss("main [data-provider-details] a[data-place-link]"));
     await expect.poll(() => device.location()).toBe(providerUrl(WESTSIDE.id));
     await expect
       .element(page.getByRole("heading", { level: 1, name: "Westside Family Medicine" }))
@@ -184,7 +188,7 @@ describe("the page", () => {
     // Back on the clinician's page.
     await back();
     await waitUntil(
-      () => !!document.querySelector<HTMLElement>("main header a[data-place-link]"),
+      () => !!document.querySelector<HTMLElement>("main [data-provider-details] a[data-place-link]"),
       "the practice link",
     );
     // With no links: the section's empty line and no rows.
@@ -195,14 +199,78 @@ describe("the page", () => {
       fx.provider({ id: WESTSIDE.id, type: "practice", name: "", specialty: null, deletedAt: at() }),
     );
     await waitUntil(
-      () => !document.querySelector<HTMLElement>("main header a[data-place-link]"),
+      () => !document.querySelector<HTMLElement>("main [data-provider-details] a[data-place-link]"),
       "the practice unlinked",
     );
-    expect(pageHeader().details).not.toContain(shellText.text.removedProvider);
+    expect(mainText()).not.toContain(shellText.text.removedProvider);
 
     await device.sync(WESTSIDE);
     await device.sync(providerPlace(ALVAREZ.id, MERCY.id));
     await expect.poll(() => pageHeader().places).toEqual([providerUrl(MERCY.id), providerUrl(WESTSIDE.id)]);
+    // Each place lists her.
+    for (const place of [MERCY, WESTSIDE]) {
+      await userEvent.click(getByCss(`main [data-provider-details] a[href="${providerUrl(place.id)}"]`));
+      await found(() =>
+        document.querySelector(`main [data-people-here] li[data-provider-id="${ALVAREZ.id}"]`),
+      );
+      await back();
+      await found(() => document.querySelector("main [data-provider-details] a[data-place-link]"));
+    }
+  });
+
+  test("a mobile number can be texted, an office one only called; a place shows its hours", async () => {
+    const SAM_ORTIZ = fx.provider({
+      name: "Sam Ortiz",
+      phones: [
+        { label: "Office", number: "(555) 010-3000" },
+        { label: "Mobile", number: "(555) 010-3001" },
+      ],
+      email: null,
+      address: null,
+    });
+    const LAB = fx.provider({ type: "lab", name: "Riverbend Lab", hours: "Mon to Fri, 8 to 5" });
+    const device = await open(providerUrl(SAM_ORTIZ.id), { fixtures: [directory(), SAM_ORTIZ, LAB] });
+    await found(() => detail("phone"));
+    expect(contactLinks()).toEqual([
+      ["call", "tel:5550103000"],
+      ["call", "tel:5550103001"],
+      ["text", "sms:5550103001"],
+    ]);
+    expect(detail("hours")).toBeNull();
+    await device.screen.unmount();
+    await open(providerUrl(LAB.id), { fixtures: [directory(), LAB] });
+    await expect.poll(() => detail("hours")?.textContent).toContain("Mon to Fri, 8 to 5");
+  });
+
+  test("someone saved by name alone shows no kind and no phone yet, and a writer's button opens the form; a missing phone alone isn't listed; a viewer has no button", async () => {
+    const DEE = fx.provider({
+      type: "person",
+      name: "Dee Walker",
+      specialty: null,
+      phones: [],
+      email: null,
+      address: null,
+      website: null,
+    });
+    const device = await open(providerUrl(DEE.id), { fixtures: [directory(), DEE] });
+    await found(() => detail("kind"));
+    expect(detail("phone")).not.toBeNull();
+    expect(pageHeader().details ?? "").toBe("");
+    await userEvent.click(await found(DETAILS_EDIT));
+    await expect.poll(() => device.location()).toBe(`${providerUrl(DEE.id)}/edit`);
+    await userEvent.click(await found(() => formButton("Cancel")));
+    await expect.poll(() => device.location()).toBe(providerUrl(DEE.id));
+    // Once anything is known, what isn't is left out.
+    await device.sync(
+      fx.provider({ id: DEE.id, type: "person", name: "Dee Walker", phones: [], email: "dee@example.com" }),
+    );
+    await expect.poll(() => detail("email")).not.toBeNull();
+    expect([detail("kind"), detail("phone")]).toEqual([null, null]);
+    await device.screen.unmount();
+
+    await open(providerUrl(DEE.id), { fixtures: [directory(), DEE], role: "viewer" });
+    await found(() => detail("kind"));
+    expect(DETAILS_EDIT()).toBeNull();
   });
 
   test("the linked entries, newest first; a tap opens the entry", async () => {

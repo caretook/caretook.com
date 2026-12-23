@@ -216,6 +216,13 @@ export const allActions = (
     websiteAction(name, website, words),
   ]);
 
+/** What a number offers on its owner's page: a call, and a text to a mobile. */
+export const phoneActions = (name: string, phone: ProviderPhone, words?: Words): ContactAction[] =>
+  present([
+    callAction(name, phone, words),
+    phoneLabelKey(phone.label, words) === "Mobile" ? textAction(name, phone, words) : null,
+  ]);
+
 /** One visible contact link: the action, its text and an optional caption. */
 export type ContactDetail = {
   action: ContactAction;
