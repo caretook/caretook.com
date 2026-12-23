@@ -156,6 +156,33 @@ describe("every visit", () => {
   });
 });
 
+test("a new rule keeps a later visit whose only person is a saved one, on its own, and removes an untouched one", async () => {
+  const DEE = fx.provider({ name: "Dee Marsh", type: "neighbor" });
+  const UNTOUCHED = visit(12, "2026-11-30");
+  const device = await openDevice({
+    fixtures: [
+      MEMBERS,
+      DIALYSIS,
+      [PAST, STARTED, VISIT, NEXT, UNTOUCHED],
+      DEE,
+      entryMember(NEXT.id, "driver", { contactId: DEE.id }),
+    ],
+  });
+  // No Mondays from here on: both later visits are on one.
+  const res = await applySeriesEdit(device.db, {
+    visitId: VISIT.id,
+    scope: "later",
+    change: { action: "edit", rule: "FREQ=WEEKLY;INTERVAL=1;BYDAY=WE,FR" },
+    now: NOW,
+  });
+  expect(res.ok).toBe(true);
+  const left = await device.query(
+    "SELECT id, series_detached FROM timeline_entry WHERE id IN (?, ?) AND deleted_at IS NULL",
+    [NEXT.id, UNTOUCHED.id],
+  );
+  expect(left).toEqual([{ id: NEXT.id, series_detached: 1 }]);
+});
+
 test.each([
   ["a saved person", null],
   ["no deleted one", "2026-11-01 00:00:00.000Z"],
