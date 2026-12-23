@@ -50,13 +50,14 @@ export default {
           "El último resultado de cada prueba en los últimos 12 meses, con el rango normal del informe.",
       },
       providers: {
-        title: "Profesionales de salud",
-        purpose: "Quién lo atiende: la especialidad, los teléfonos y la dirección de cada profesional.",
+        title: "Todos los contactos",
+        purpose:
+          "Todas las personas y los lugares guardados en Contactos: su especialidad, teléfonos y dirección.",
       },
       contacts: {
         title: "Contactos del equipo de cuidado",
         purpose:
-          "A quién llamar: el orden de emergencia, el equipo de cuidado, los profesionales con números fuera de horario y las farmacias.",
+          "A quién llamar: el orden de emergencia, el equipo de cuidado, los contactos con números fuera de horario y las farmacias.",
       },
       medicationChanges: {
         title: "Cambios de medicamentos",
@@ -85,14 +86,14 @@ export default {
       none: "No hay resultados de laboratorio de los últimos 12 meses.",
     },
     providers: {
-      none: "Todavía no hay profesionales de salud.",
+      none: "Todavía no hay contactos.",
     },
     contacts: {
       none: "Todavía no hay contactos.",
       sections: {
         callFirst: "Llamar primero",
         careTeam: "Equipo de cuidado",
-        providers: "Profesionales a quienes llamar",
+        providers: "Contactos a los que llamar",
         pharmacies: "Farmacias",
       },
     },

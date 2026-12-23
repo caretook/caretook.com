@@ -142,6 +142,7 @@ test("a doctor at two offices fills nothing, and the place offers both", async (
   await userEvent.keyboard("{Escape}");
   await device.settle();
   expect(await entryWrites(device)).toEqual([]);
+  await openSection("place");
   const box = await found(PLACE);
   expect(box.value).toBe("");
   await userEvent.click(box);

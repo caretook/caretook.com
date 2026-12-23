@@ -64,10 +64,8 @@ describe("add_provider", () => {
     expect(added.isError).toBeFalsy();
     const both = "Corner Pharmacy, Maple Grove Clinic";
     const providerId = added.structuredContent.providerId as string;
-    const url = `${TEST_ORIGIN}/app/groups/${w.group.id}/providers/${providerId}`;
-    expect(textOf(added)).toBe(
-      `Added provider: Dr. Imani Testwell · Cardiology · ${both} · 555-0142\n${url}`,
-    );
+    const url = `${TEST_ORIGIN}/app/groups/${w.group.id}/contacts/${providerId}`;
+    expect(textOf(added)).toBe(`Added contact: Dr. Imani Testwell · Cardiology · ${both} · 555-0142\n${url}`);
     expect(added.structuredContent).toMatchObject({
       providerId,
       url,
@@ -125,7 +123,7 @@ describe("add_provider", () => {
     expect(again.isError).toBeFalsy();
     expect(again.structuredContent).toMatchObject({ providerId: firstId, alreadyThere: true });
     expect(textOf(again)).toBe(
-      `Already in the directory, nothing added: Dr. Rowan Sample\n${TEST_ORIGIN}/app/groups/${w.group.id}/providers/${firstId}`,
+      `Already in the directory, nothing added: Dr. Rowan Sample\n${TEST_ORIGIN}/app/groups/${w.group.id}/contacts/${firstId}`,
     );
     expect(await w.providers()).toHaveLength(count);
 

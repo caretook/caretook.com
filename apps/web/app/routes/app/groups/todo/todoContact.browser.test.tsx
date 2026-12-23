@@ -52,7 +52,7 @@ test("one number: Text opens a message about the todo; the name opens their page
   await open("caretaker", { phones: [MOBILE] });
   const text = await found(TEXT);
   expect(text.getAttribute("href")).toBe("sms:5550106000?&body=Bins%20%26%20recycling");
-  expect(LINK()?.getAttribute("href")).toContain(`/providers/${id(2)}`);
+  expect(LINK()?.getAttribute("href")).toContain(`/contacts/${id(2)}`);
 });
 
 test("several numbers: Text offers each but a fax; a viewer has it too", async () => {
@@ -71,7 +71,7 @@ test("only a fax: nothing to text, so a writer may add a number", async () => {
 
 test("no number: a writer may add one", async () => {
   await open("caretaker");
-  expect((await found(ADD)).getAttribute("href")).toContain(`/providers/${id(2)}/edit`);
+  expect((await found(ADD)).getAttribute("href")).toContain(`/contacts/${id(2)}/edit`);
 });
 
 test.each<GroupRole>(["viewer", "easy_viewer"])(

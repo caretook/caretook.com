@@ -3,14 +3,14 @@ import { defineNamespace } from "../namespace";
 // What importing providers says.
 export const importText = defineNamespace("importText", {
   action: "Import from another group",
-  title: "Import providers",
+  title: "Import contacts",
   fromGroup: "From {{group}}",
   alreadyHere: "Already here",
-  notesStayIn: "Provider notes stay in {{group}}.",
+  notesStayIn: "Contact notes stay in {{group}}.",
   button: "Import {{number}}",
   // What `imported` lists.
-  providers_one: "{{count}} provider",
-  providers_other: "{{count}} providers",
+  providers_one: "{{count}} contact",
+  providers_other: "{{count}} contacts",
   places_one: "{{count}} place",
   places_other: "{{count}} places",
   // Counted by everything in the list.

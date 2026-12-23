@@ -141,7 +141,7 @@ describe("tags on a provider", () => {
     await userEvent.fill(page.getByRole("textbox", { name: "Name" }), "Dr. Imani Castellanos");
     await openMore();
     await holdTags({ picked: ["Knee"], added: ["Trial"] });
-    await userEvent.click(page.getByRole("button", { name: "Add provider" }));
+    await userEvent.click(page.getByRole("button", { name: "Add contact" }));
     await expect.poll(pageChips).toBe("Knee,Trial");
     const [made] = await device.query<{ id: string }>(
       "SELECT id FROM provider WHERE name = 'Dr. Imani Castellanos'",
@@ -183,15 +183,15 @@ describe("the directory's Tag filter", () => {
 
     await chooseFilter("Heart");
     await expect.poll(() => params(device).tag).toBe(HEART.id);
-    await expect.poll(() => listNames("Current providers")).toEqual(["Dr. Samuel Patel"]);
-    expect(listNames("Past providers")).toEqual(["Dr. Alan Whitford"]);
+    await expect.poll(() => listNames("Current contacts")).toEqual(["Dr. Samuel Patel"]);
+    expect(listNames("Past")).toEqual(["Dr. Alan Whitford"]);
     expect(filterChips()).toEqual(["Heart"]);
 
     await chooseFilter("Clinicians");
     await expect.poll(() => params(device)).toEqual({ type: "clinician", tag: HEART.id });
     await userEvent.type(await found(SEARCH), "whit");
-    await expect.poll(() => listNames("Past providers")).toEqual(["Dr. Alan Whitford"]);
-    expect(listNames("Current providers")).toEqual([]);
+    await expect.poll(() => listNames("Past")).toEqual(["Dr. Alan Whitford"]);
+    expect(listNames("Current contacts")).toEqual([]);
     await expect.poll(() => params(device)).toEqual({ q: "whit", type: "clinician", tag: HEART.id });
   });
 

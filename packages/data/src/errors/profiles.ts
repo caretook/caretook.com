@@ -132,7 +132,7 @@ export const PROFILES_ERRORS = {
     statusCode: 404,
   },
   "recipientConditionService:managerNotInGroup": {
-    message: "A condition and the providers who manage it must be in one care group",
+    message: "A condition and the contacts who manage it must be in one care group",
     statusCode: 400,
   },
 } as const;

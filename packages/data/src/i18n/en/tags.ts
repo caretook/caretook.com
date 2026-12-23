@@ -56,7 +56,7 @@ export const tags = defineNamespace("tags", {
     title: "Tags",
     section: "Group settings",
     description:
-      "The care group’s one list of tags, shared by everyone in it. Tags go on timeline entries, to-dos, providers and medications.",
+      "The care group’s one list of tags, shared by everyone in it. Tags go on timeline entries, to-dos, contacts and medications.",
     list: "The group's tags",
     empty: "No tags yet. Add one from any record’s Add tag.",
     items_one: "{{count}} item",

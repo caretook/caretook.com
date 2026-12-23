@@ -29,6 +29,7 @@ import * as period from "./period/route";
 import * as setupProfile from "./profile/route";
 import * as providers from "./providers/route";
 import * as step from "./step/route";
+import * as oldProviders from "../providers/old/route";
 
 // The setup pages on the test device (offline): the providers step adds and
 // lists (with tags), the whole flow (a condition, a
@@ -43,7 +44,8 @@ const ROUTES = [
     path: "/app/groups/:groupId/setup",
     module: layout,
     children: [
-      { path: "/app/groups/:groupId/setup/providers", module: providers },
+      { path: "/app/groups/:groupId/setup/contacts", module: providers },
+      { path: "/app/groups/:groupId/setup/providers", module: oldProviders },
       { path: "/app/groups/:groupId/setup/profile", module: setupProfile },
       { path: "/app/groups/:groupId/setup/medications", module: medications },
       { path: "/app/groups/:groupId/setup/period", module: period },
@@ -63,7 +65,7 @@ const ROUTES = [
   { path: "/app/groups/:groupId/timeline", module: timeline },
 ];
 const BASE = `/app/groups/${TEST_GROUP.id}`;
-const SETUP = `${BASE}/setup/providers`;
+const SETUP = `${BASE}/setup/contacts`;
 const INSTALL_PAGE = `${BASE}/setup/install`;
 const TIMELINE = `${BASE}/timeline`;
 const hoursAgo = (h: number) => new Date(Date.now() - h * 3_600_000).toISOString();
@@ -162,7 +164,7 @@ describe("the whole flow", () => {
     );
     await userEvent.fill(page.getByRole("textbox", { name: "Name" }), "Dr. Imani Castellanos");
     await holdTags({ added: ["Cardiology team"] });
-    await userEvent.click(page.getByRole("button", { name: "Add provider" }));
+    await userEvent.click(page.getByRole("button", { name: "Add contact" }));
     await expect.poll(addedList).not.toBeNull();
     await expect.element(page.getByRole("link", { name: "Dr. Imani Castellanos" })).toBeVisible();
     await expect.element(page.getByRole("textbox", { name: "Name" })).toHaveValue("");
@@ -436,6 +438,12 @@ describe("who gets the pages", () => {
     const device = await open(`${BASE}/setup/bogus`, "owner");
     await expect.poll(device.location).toBe(SETUP);
     await expect.poll(setupPage).not.toBeNull();
+  });
+
+  test("the providers step's old address opens the contacts step, its search kept", async () => {
+    const device = await open(`${BASE}/setup/providers?from=mail`, "owner");
+    await expect.poll(device.location).toBe(`${SETUP}?from=mail`);
+    await expect.poll(() => setupPage()?.getAttribute("data-setup-page")).toBe("providers");
   });
 
   // Who sets a group up, by role and who joined first: groupSetup.test.ts's `setsUpGroup`.

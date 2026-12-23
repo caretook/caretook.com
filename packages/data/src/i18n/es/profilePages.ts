@@ -77,7 +77,7 @@ export default {
       intro: "Quienes respondan los llamarán en este orden, del primero al último.",
       listLabel: "Contactos de emergencia, en orden",
       none: "Aún no hay nadie en la lista.",
-      primary: "Contacto principal (a quien llaman los profesionales de salud)",
+      primary: "Contacto principal (a quien llaman los médicos)",
       primaryNone: "Ninguno",
       moveUp: "Subir a {{name}}",
       moveDown: "Bajar a {{name}}",

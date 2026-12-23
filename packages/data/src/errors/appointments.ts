@@ -20,7 +20,7 @@ export const APPOINTMENTS_ERRORS = {
     statusCode: 400,
   },
   "appointmentSeriesService:providerNotInGroup": {
-    message: "A series' providers must be in this care group",
+    message: "A series' contacts must be in this care group",
     statusCode: 400,
   },
   "timelineEntryService:seriesNotInGroup": {

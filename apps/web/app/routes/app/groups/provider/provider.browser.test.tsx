@@ -349,7 +349,7 @@ describe("mentions in the notes", () => {
     const device = await open(providerUrl(WESTSIDE.id), { fixtures: [directory(), SAM] });
     await typeInNotes(" Ask @alva");
     await waitUntil(() => shown().length === 2, "the match and the add row");
-    expect(shown()).toEqual(["Dr. Elena Alvarez", 'Add "alva" as a provider']);
+    expect(shown()).toEqual(["Dr. Elena Alvarez", 'Add "alva" as a contact']);
     await userEvent.keyboard("{Enter}");
     await waitUntil(() => mentionChips().length === 1, "the chip");
     expect(mentionChips()).toEqual([
@@ -360,8 +360,8 @@ describe("mentions in the notes", () => {
       .toEqual(expect.arrayContaining(["note_update"]));
     expect(await entryLinks(device)).toEqual({ rows: PICKUP_LINKS.length, queued: [] });
     await userEvent.keyboard(" Front desk: @Rosa Lind");
-    await waitUntil(() => shown().includes('Add "Rosa Lind" as a provider'), "the add row");
-    expect(shown()).toEqual(['Add "Rosa Lind" as a provider']);
+    await waitUntil(() => shown().includes('Add "Rosa Lind" as a contact'), "the add row");
+    expect(shown()).toEqual(['Add "Rosa Lind" as a contact']);
     await userEvent.keyboard("{Enter}");
     await waitUntil(() => mentionChips().length === 2, "the second chip");
     const [made] = await device.query<{ id: string; type: string; group_id: string }>(

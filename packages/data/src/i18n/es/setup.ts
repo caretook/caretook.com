@@ -8,7 +8,7 @@ export default {
     meta: { setup: "Configuración inicial", welcome: "Te damos la bienvenida" },
     steps: {
       providers: {
-        label: "Profesionales de salud",
+        label: "Contactos",
         title: "¿Quién ayuda con el cuidado de {{name}}?",
         description:
           "Médicos, clínicas, farmacias y cualquier otra persona. Los medicamentos y las visitas pueden vincularse a ellos.",
@@ -36,13 +36,13 @@ export default {
       nextStep: "Siguiente: {{step}}",
     },
     add: {
-      provider: "Agregar un profesional de salud",
+      provider: "Agregar un contacto",
       medication: "Agregar un medicamento",
       period: "Agregar un período de cuidado",
     },
     added: {
       title: "Agregados",
-      providers: "Profesionales de salud agregados",
+      providers: "Contactos agregados",
       medications: "Medicamentos agregados",
     },
     welcome: {
@@ -100,11 +100,11 @@ export default {
         noteExample: "p. ej., controlada con dieta",
         diagnosedBy: "Diagnóstico de",
         managedBy: "A cargo de",
-        managersChips: "Profesionales de salud a cargo",
-        addManager: "Agregar un profesional de salud a cargo",
-        searchProviders: "Buscar entre los profesionales de salud del grupo",
-        noProviders: "Ningún profesional de salud coincide",
-        noOtherProviders: "Ningún otro profesional de salud coincide",
+        managersChips: "Contactos a cargo",
+        addManager: "Agregar un contacto a cargo",
+        searchProviders: "Buscar entre los contactos del grupo",
+        noProviders: "Ningún contacto coincide",
+        noOtherProviders: "Ningún otro contacto coincide",
         status: "Estado",
         active: "Activa",
         resolved: "Pasada (resuelta)",

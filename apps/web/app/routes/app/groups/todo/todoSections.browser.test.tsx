@@ -50,9 +50,9 @@ describe("todo bands", () => {
   describe("the todo page's bands", () => {
     test("a writer's bands in order", async () => {
       await open(LINKED.id, "caretaker");
-      await onPageWith(LINKED.id, () => bandNames().includes("Linked to"));
+      await onPageWith(LINKED.id, () => bandNames().includes("About"));
       // Subtasks: empty, for the writer's "Add step".
-      expect(bandNames()).toEqual(["(header)", "Details", "Steps", "Notes", "Linked to"]);
+      expect(bandNames()).toEqual(["(header)", "Details", "Steps", "Notes", "About"]);
       expect(completion()).not.toBeNull();
       // Under the facts, not one of them.
       expect(completion()?.closest("dl")).toBeNull();
@@ -63,8 +63,8 @@ describe("todo bands", () => {
       "a viewer it isn't assigned to gets no Status; the bands still alternate (%s)",
       async (theme) => {
         await open(LINKED.id, "viewer", theme);
-        await onPageWith(LINKED.id, () => bandNames().includes("Linked to"));
-        expect(bandNames()).toEqual(["(header)", "Details", "Notes", "Linked to"]);
+        await onPageWith(LINKED.id, () => bandNames().includes("About"));
+        expect(bandNames()).toEqual(["(header)", "Details", "Notes", "About"]);
         expect(document.querySelector("[data-todo-status]")).toBeNull();
         expect(bandsAlternate()).toBe(true);
       },

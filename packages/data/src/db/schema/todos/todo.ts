@@ -179,7 +179,7 @@ export const REPEAT_WITH_SUBTASKS_ISSUE = {
 } as const;
 /** The field issues when a link isn't live in the group (or the event isn't an event). */
 export const BAD_TODO_LINK_ISSUES = {
-  providerId: { path: "providerId", message: "Choose a provider in this care group" },
+  providerId: { path: "providerId", message: "Choose a contact in this care group" },
   medicationId: { path: "medicationId", message: "Choose a medication in this care group" },
   eventId: { path: "eventId", message: "Choose an event in this care group" },
   contactId: { path: "contactId", message: "Choose a person in this care group" },

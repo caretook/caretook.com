@@ -22,7 +22,7 @@ import { issuesForRows, providerFromForm } from "~/lib/providers/providerFormDat
 import { useCloseProviderSheet, useProvidersOutlet } from "../providerSheet";
 import { editProviderGuard } from "../providerSheetGuard";
 
-// Shared by web + native. `providers/:providerId/edit`: the edit sheet, over
+// Shared by web + native. `contacts/:providerId/edit`: the edit sheet, over
 // the directory, with Delete (soft, at once, with the toast's Undo). A
 // place people are still at is refused, said in the sheet. Someone who may not edit them
 // (`mayEditContact`), and a provider that's missing, deleted or in another group, land

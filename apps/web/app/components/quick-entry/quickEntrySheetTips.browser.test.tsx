@@ -18,7 +18,7 @@ import { QUICK_TIPS } from "./QuickEntryHelpRow";
 // as wide as the sheet allows, and their line about the keyboard's microphone
 // where the device has one.
 
-const PROVIDERS_URL = `/app/groups/${TEST_GROUP.id}/providers`;
+const PROVIDERS_URL = `/app/groups/${TEST_GROUP.id}/contacts`;
 const TIMELINE_URL = `/app/groups/${TEST_GROUP.id}/timeline`;
 const ROUTES: DeviceRoute[] = [
   { path: "/app/groups/:groupId/timeline", id: "timeline", module: timeline },

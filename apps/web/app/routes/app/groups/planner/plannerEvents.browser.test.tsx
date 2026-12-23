@@ -403,7 +403,7 @@ describe("reschedule", () => {
     // Manage tags first (no Edit on this page); the chips are plain.
     expect(items).toEqual([
       "Manage tags",
-      "Manage providers",
+      "Manage contacts",
       "Manage people",
       "Prepare for this visit",
       "Reschedule",

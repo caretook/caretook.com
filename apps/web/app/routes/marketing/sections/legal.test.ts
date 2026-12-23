@@ -290,7 +290,7 @@ describe("notifications on a member's devices", () => {
     expect(heading("Notifications on your devices")).toBeLessThan(heading("Service providers"));
     const text = formal[heading("Notifications on your devices") + 1];
     expect(text).toMatch(
-      /never the name of the person being cared for, a medicine, a title, a place or a provider/,
+      /never the name of the person being cared for, a medicine, a title, a place or a contact/,
     );
   });
 });

@@ -37,8 +37,8 @@ export default {
     place: {
       title: "Lugar",
       find: "Buscar un lugar",
-      search: "Busca hospitales, centros y profesionales de salud",
-      noMatch: "Ningún profesional de salud coincide",
+      search: "Busca hospitales, centros y contactos",
+      noMatch: "Ningún contacto coincide",
       add: "Agregar “{{name}}” como lugar nuevo",
       clear: "Quitar el lugar",
       chosen: "Lugar elegido",

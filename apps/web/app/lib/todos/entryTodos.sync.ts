@@ -129,7 +129,7 @@ export const unlinkTodo = async (db: SyncDb, entryId: string, todoId: string): P
 };
 
 // ---------------------------------------------------------------------------
-// The todo page's Linked to
+// The todo page's About
 // ---------------------------------------------------------------------------
 
 /** The documents of a todo's live linked entries, as `NoteDocRow`s (their preview text: `previewText`). */

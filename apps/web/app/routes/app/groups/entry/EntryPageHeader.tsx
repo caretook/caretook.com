@@ -29,7 +29,7 @@ import { EntryFiles } from "./EntryFiles";
 import { EntryLabResults } from "./EntryLabResults";
 import { EntryHeader, EntryTime } from "./EntryHeader";
 import { EntryPeopleSections } from "./EntryPeopleSections";
-import { EntryPlaceRow } from "./EntryPlaceRow";
+import { EntryPlaceSection } from "./EntryPlaceRow";
 import { EntryProvidersSection } from "./EntryProvidersSection";
 import { usePeopleSheet, useProvidersSheet } from "./people/usePeopleSheet";
 import { EntryRepeat } from "./EntryRepeat";
@@ -47,15 +47,15 @@ const TICK_MS = 60_000;
 /**
  * The entry page's header, filled from its live entry: the title, when it
  * happened (a chip for who may change it), who's writing, and, once there's an entry to
- * link to, Share and the ⋯ menu (for writers, Manage providers and Manage
+ * link to, Share and the ⋯ menu (for writers, Manage contacts and Manage
  * caretakers (their sheets, a draft's menu too), an upcoming event's Prepare for this visit (not on a
  * cancelled or rescheduled one), an event's Reschedule, its Cancel or Undo
  * cancel, then Print and Delete (at once, back to where it was opened from,
  * with the toast's Undo: `useEntryRemoval`); for viewers, Print);
- * for events, where it is; for lab results, the report's values; for writers on an event
- * that says the recipient moved, a care period to start; then who's on it, a
- * section each: Providers, Caretakers and (events) Roles, with the roles an
- * event still to come needs; then its Tags and Files, and a note's or lab
+ * for writers on an event that says the recipient moved, a care period to
+ * start; for lab results, the report's values; then a section each: the linked
+ * contacts (Seeing or About), an event's Going to, Caretakers and (events)
+ * Roles, with the roles an event still to come needs; then its Tags and Files, and a note's or lab
  * results' Events.
  * On an upcoming series visit, the ⋯ menu's Edit, Reschedule, Cancel and
  * Delete, and a title, time or place typed here, ask Only this visit or
@@ -172,7 +172,7 @@ export function EntryPageHeader({
           )
         }
         actions={
-          // A draft's menu is Manage providers and Manage people alone: each sheet saves it first.
+          // A draft's menu is Manage contacts and Manage people alone: each sheet saves it first.
           (stored || canManage) && (
             <>
               {stored && <ShareButton title={heading} path={appUrls.entry(groupId, entry.id)} />}
@@ -240,6 +240,15 @@ export function EntryPageHeader({
                 title={currentTitle}
                 pending={pending}
               />
+              {entry.kind === "event" && (
+                <EntryPlaceSection
+                  entryId={entry.id}
+                  place={entry.place}
+                  canWrite={canEditFields}
+                  editRevision={live.editRevision}
+                  onCommit={live.commitPlace}
+                />
+              )}
               <EntryPeopleSections {...people} />
               {stored && <EntryTagsSection entryId={entry.id} createdBy={entry.createdBy} label={heading} />}
               {/* Events before Files: the Files band stays last, right above the editor. */}
@@ -264,18 +273,6 @@ export function EntryPageHeader({
               title={currentTitle}
               occurredAt={entry.occurredAt}
               allDay={entry.allDay}
-            />
-          )
-        }
-        place={
-          !deleted &&
-          entry.kind === "event" && (
-            <EntryPlaceRow
-              key={live.editRevision}
-              entryId={entry.id}
-              place={entry.place}
-              canWrite={canEditFields}
-              onCommit={live.commitPlace}
             />
           )
         }

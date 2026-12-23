@@ -37,7 +37,7 @@ export default {
       add: "Agregar “{{name}}”",
       none: "Escribe un nombre para agregar a alguien",
       done: "Asignada a {{name}}",
-      saved: "Se guardó a {{name}} en Profesionales y se le asignó",
+      saved: "Se guardó a {{name}} en Contactos y se le asignó",
       wontSee: "{{name}} no está en este grupo y no verá esto.",
       addPhone: "Agregar un número de teléfono",
     },
@@ -104,21 +104,21 @@ export default {
         putHeldOthers_other:
           "{{name}} está en {{count}} visitas: {{roles}}. Otras personas siguen en {{held}}",
         new: {
-          put_one: "Se guardó a {{name}} en Profesionales y está en {{count}} visita: {{roles}}",
-          put_many: "Se guardó a {{name}} en Profesionales y está en {{count}} visitas: {{roles}}",
-          put_other: "Se guardó a {{name}} en Profesionales y está en {{count}} visitas: {{roles}}",
+          put_one: "Se guardó a {{name}} en Contactos y está en {{count}} visita: {{roles}}",
+          put_many: "Se guardó a {{name}} en Contactos y está en {{count}} visitas: {{roles}}",
+          put_other: "Se guardó a {{name}} en Contactos y está en {{count}} visitas: {{roles}}",
           putHeld_one:
-            "Se guardó a {{name}} en Profesionales y está en {{count}} visita: {{roles}}. {{holder}} sigue en {{held}}",
+            "Se guardó a {{name}} en Contactos y está en {{count}} visita: {{roles}}. {{holder}} sigue en {{held}}",
           putHeld_many:
-            "Se guardó a {{name}} en Profesionales y está en {{count}} visitas: {{roles}}. {{holder}} sigue en {{held}}",
+            "Se guardó a {{name}} en Contactos y está en {{count}} visitas: {{roles}}. {{holder}} sigue en {{held}}",
           putHeld_other:
-            "Se guardó a {{name}} en Profesionales y está en {{count}} visitas: {{roles}}. {{holder}} sigue en {{held}}",
+            "Se guardó a {{name}} en Contactos y está en {{count}} visitas: {{roles}}. {{holder}} sigue en {{held}}",
           putHeldOthers_one:
-            "Se guardó a {{name}} en Profesionales y está en {{count}} visita: {{roles}}. Otras personas siguen en {{held}}",
+            "Se guardó a {{name}} en Contactos y está en {{count}} visita: {{roles}}. Otras personas siguen en {{held}}",
           putHeldOthers_many:
-            "Se guardó a {{name}} en Profesionales y está en {{count}} visitas: {{roles}}. Otras personas siguen en {{held}}",
+            "Se guardó a {{name}} en Contactos y está en {{count}} visitas: {{roles}}. Otras personas siguen en {{held}}",
           putHeldOthers_other:
-            "Se guardó a {{name}} en Profesionales y está en {{count}} visitas: {{roles}}. Otras personas siguen en {{held}}",
+            "Se guardó a {{name}} en Contactos y está en {{count}} visitas: {{roles}}. Otras personas siguen en {{held}}",
         },
         holds: "{{name}}: todas las visitas",
         stop: "Quitar de todas las visitas",
@@ -151,21 +151,21 @@ export default {
       putHeldOthers_many: "{{name}} está en {{count}} visitas. Otras personas siguen en {{held}}",
       putHeldOthers_other: "{{name}} está en {{count}} visitas. Otras personas siguen en {{held}}",
       new: {
-        put_one: "Se guardó a {{name}} en Profesionales y está en {{count}} visita",
-        put_many: "Se guardó a {{name}} en Profesionales y está en {{count}} visitas",
-        put_other: "Se guardó a {{name}} en Profesionales y está en {{count}} visitas",
+        put_one: "Se guardó a {{name}} en Contactos y está en {{count}} visita",
+        put_many: "Se guardó a {{name}} en Contactos y está en {{count}} visitas",
+        put_other: "Se guardó a {{name}} en Contactos y está en {{count}} visitas",
         putHeld_one:
-          "Se guardó a {{name}} en Profesionales y está en {{count}} visita. {{holder}} sigue en {{held}}",
+          "Se guardó a {{name}} en Contactos y está en {{count}} visita. {{holder}} sigue en {{held}}",
         putHeld_many:
-          "Se guardó a {{name}} en Profesionales y está en {{count}} visitas. {{holder}} sigue en {{held}}",
+          "Se guardó a {{name}} en Contactos y está en {{count}} visitas. {{holder}} sigue en {{held}}",
         putHeld_other:
-          "Se guardó a {{name}} en Profesionales y está en {{count}} visitas. {{holder}} sigue en {{held}}",
+          "Se guardó a {{name}} en Contactos y está en {{count}} visitas. {{holder}} sigue en {{held}}",
         putHeldOthers_one:
-          "Se guardó a {{name}} en Profesionales y está en {{count}} visita. Otras personas siguen en {{held}}",
+          "Se guardó a {{name}} en Contactos y está en {{count}} visita. Otras personas siguen en {{held}}",
         putHeldOthers_many:
-          "Se guardó a {{name}} en Profesionales y está en {{count}} visitas. Otras personas siguen en {{held}}",
+          "Se guardó a {{name}} en Contactos y está en {{count}} visitas. Otras personas siguen en {{held}}",
         putHeldOthers_other:
-          "Se guardó a {{name}} en Profesionales y está en {{count}} visitas. Otras personas siguen en {{held}}",
+          "Se guardó a {{name}} en Contactos y está en {{count}} visitas. Otras personas siguen en {{held}}",
       },
       stopLabel: "Quitar a {{name}} de todas las visitas",
       stopped: "{{name}} ya no está en todas las visitas",
@@ -185,7 +185,8 @@ export default {
       confirm: "Quitar",
     },
     sections: {
-      providers: "Profesionales de salud",
+      seeing: "Con quién",
+      about: "Sobre",
       assigned: "Asignado a",
       roles: "Roles",
       none: "Ninguno",
@@ -202,21 +203,21 @@ export default {
     sheet: {
       list: {
         label: "Quiénes participan",
-        provider: "Profesional de salud",
+        provider: "Contacto",
         remove: "Quitar a {{name}}",
         confirmTitle: "¿Quitar a “{{name}}”?",
       },
       search: {
         label: "Agrega a alguien",
-        newProvider: "Nuevo profesional de salud",
-        addProvider: "Agregar “{{name}}” como profesional de salud",
+        newProvider: "Nuevo contacto",
+        addProvider: "Agregar “{{name}}” como contacto",
         noMatch: "Nadie coincide",
         notSaved: "No se pudo guardar este registro, así que no se vinculó nada.",
       },
       providers: {
-        title: "Profesionales de salud",
-        label: "Profesionales de salud que participan",
-        search: "Agrega un profesional de salud",
+        title: "Contactos",
+        label: "Contactos que participan",
+        search: "Agrega un contacto",
       },
       roles: {
         button: "Rol",

@@ -162,7 +162,7 @@ export default {
     },
     names: { you: "tú", former: "Exmiembro" },
     tagsTab: {
-      kind: { entry: "Cronología", todo: "Tareas", provider: "Profesionales", medication: "Medicamentos" },
+      kind: { entry: "Cronología", todo: "Tareas", provider: "Contactos", medication: "Medicamentos" },
       noItems: "Sin elementos",
       items_one: "{{count}} elemento",
       items_many: "{{count}} de elementos",

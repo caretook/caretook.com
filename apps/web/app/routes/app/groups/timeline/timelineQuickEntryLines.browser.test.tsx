@@ -88,9 +88,9 @@ describe("timeline quick entry new items", () => {
       expect(saved).toEqual([{ name: "Lisinopril", strength: "10 mg", form: "tablet" }]);
     });
 
-    test('"add provider Dr Kim cardiology 555-0100": Save opens Add a provider filled in; closing it comes back to the timeline, writing nothing; Edit opens it too, and a provider with its address saves as the sheet does', async () => {
+    test('"add contact Dr Kim cardiology 555-0100": Save opens Add a contact filled in; closing it comes back to the timeline, writing nothing; Edit opens it too, and a contact with its address saves as the sheet does', async () => {
       const device = await open();
-      await type("add provider Dr Kim cardiology 555-0100 at Riverside", ["provider"]);
+      await type("add contact Dr Kim cardiology 555-0100 at Riverside", ["provider"]);
       const card = cards()[0];
       expect(card?.querySelector("[data-quick-title]")?.textContent).toBe("Dr Kim");
       expect(card?.querySelector("[data-quick-detail]")?.textContent).toBe(
@@ -98,7 +98,7 @@ describe("timeline quick entry new items", () => {
       );
 
       await userEvent.click(await found(saveButton));
-      await expect.poll(() => device.location()).toBe(`${GROUP_URL}/providers/new`);
+      await expect.poll(() => device.location()).toBe(`${GROUP_URL}/contacts/new`);
       await expect.poll(valueOf("data-provider-form", "name")).toBe("Dr Kim");
       expect(valueOf("data-provider-form", "specialty")()).toBe("Cardiology");
       expect(valueOf("data-provider-form", "phoneNumber")()).toBe("555-0100");
@@ -111,13 +111,13 @@ describe("timeline quick entry new items", () => {
       expect(await device.queued()).toEqual([]);
 
       // Edit opens the sheet too; a provider with its address saves as the sheet does.
-      const LINE2 = "add provider dr kim, heart doctor, (555) 555-0100, 12 Main St, Springfield";
+      const LINE2 = "add contact dr kim, heart doctor, (555) 555-0100, 12 Main St, Springfield";
       await type(LINE2, ["provider"]);
       await userEvent.click(page.getByRole("button", { name: `Edit "${LINE2}"` }));
-      await expect.poll(() => device.location()).toBe(`${GROUP_URL}/providers/new`);
+      await expect.poll(() => device.location()).toBe(`${GROUP_URL}/contacts/new`);
       await expect.poll(valueOf("data-provider-form", "address")).toBe("12 Main St, Springfield");
-      await userEvent.click(page.getByRole("button", { name: "Add provider" }));
-      await expect.poll(() => device.location()).toMatch(/\/providers\/[0-9a-f-]{36}$/);
+      await userEvent.click(page.getByRole("button", { name: "Add contact" }));
+      await expect.poll(() => device.location()).toMatch(/\/contacts\/[0-9a-f-]{36}$/);
       const saved = await device.query<{ name: string; specialty: string; address: string }>(
         "SELECT name, specialty, address FROM provider WHERE id <> ?",
         [RIVERSIDE.id],

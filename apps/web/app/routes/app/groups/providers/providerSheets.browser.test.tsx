@@ -202,7 +202,7 @@ describe("adding a provider", () => {
     await expect.poll(() => field("name")?.getAttribute("aria-required")).toBe("true");
     await userEvent.click(sheetButton("Cancel"));
     await expect.poll(() => !FORM() && device.location()).toBe(PROVIDERS_URL);
-    expect(listNames("Current providers")).toEqual(PEOPLE_NAMES);
+    expect(listNames("Current contacts")).toEqual(PEOPLE_NAMES);
     expect(await device.queued()).toEqual([]);
 
     // Validation on the fields: name required, email and website shape, at most six phones (Add disabled at six; a seventh forced in is refused); focus on the first.
@@ -242,9 +242,9 @@ describe("adding a provider", () => {
   test("a clinician with two phones and a practice: saving opens the new provider's page, written and queued whole; Back goes to the directory, where it is, not the form; Primary saves with the rest; a phone's label is a usual kind or any words; the specialty datalist follows the type, and any words save", async () => {
     // From Dr. Patel's page to the directory, so Back has somewhere to go.
     const device = await open({ url: providerUrl(PATEL.id) });
-    await userEvent.click(page.getByRole("link", { name: "Providers" }).first());
+    await userEvent.click(page.getByRole("link", { name: "Contacts" }).first());
     await expect.poll(() => device.location()).toBe(PROVIDERS_URL);
-    await waitUntil(() => listNames("Current providers").length > 0);
+    await waitUntil(() => listNames("Current contacts").length > 0);
     await openAdd();
 
     // The specialty input is linked to a datalist of its type's suggestions, which follow the type.
@@ -324,7 +324,7 @@ describe("adding a provider", () => {
     // The page replaced the sheet's entry: Back is the directory, with no form.
     back();
     await expect.poll(() => device.location()).toBe(PROVIDERS_URL);
-    await expect.poll(() => listNames("Current providers")).toContain("Dr. Nadia Brooks");
+    await expect.poll(() => listNames("Current contacts")).toContain("Dr. Nadia Brooks");
     expect(FORM()).toBeNull();
   });
 
@@ -429,8 +429,8 @@ describe("editing a provider", () => {
     await expect.poll(() => !SHEET() && device.location()).toBe(PROVIDERS_URL);
     await expect.poll(async () => (await stored(device, BROOKS.id))?.status).toBe("past");
     expect((await stored(device, BROOKS.id))?.is_primary).toBe(0);
-    await expect.poll(() => listNames("Past providers")).toContain("Dr. Nadia Brooks");
-    expect(listNames("Current providers")).not.toContain("Dr. Nadia Brooks");
+    await expect.poll(() => listNames("Past")).toContain("Dr. Nadia Brooks");
+    expect(listNames("Current contacts")).not.toContain("Dr. Nadia Brooks");
   });
 
   test("a stored usual label, an own one and a blank one open as they are, and saving keeps all three", async () => {
@@ -509,13 +509,13 @@ describe("editing a provider", () => {
       fixtures: [directory(), BROOKS, BROOKS_NOTES],
     });
     await waitUntil(() => !!FORM());
-    await userEvent.click(await found(() => formButton("Delete provider")));
+    await userEvent.click(await found(() => formButton("Delete contact")));
     await expect.poll(() => !SHEET() && device.location()).toBe(PROVIDERS_URL);
     expect(document.querySelector("dialog[open]")).toBeNull();
     await expect.poll(async () => (await stored(device, BROOKS.id))?.deleted_at).not.toBeNull();
     // Scrubbed here as the server scrubs it.
     expect(await stored(device, BROOKS.id)).toMatchObject({ name: "", phones: "[]" });
-    await expect.poll(() => listNames("Current providers")).not.toContain("Dr. Nadia Brooks");
+    await expect.poll(() => listNames("Current contacts")).not.toContain("Dr. Nadia Brooks");
     expect(await device.queued()).toEqual([
       expect.objectContaining({ op: "PATCH", type: "provider", id: BROOKS.id }),
     ]);
@@ -524,7 +524,7 @@ describe("editing a provider", () => {
     );
 
     await userEvent.click(await found(() => undoButton(BROOKS.id)));
-    await expect.poll(() => listNames("Current providers")).toContain("Dr. Nadia Brooks");
+    await expect.poll(() => listNames("Current contacts")).toContain("Dr. Nadia Brooks");
     const back = await stored(device, BROOKS.id);
     expect(back).toMatchObject({ name: "Dr. Nadia Brooks", deleted_at: null });
     expect(await placesOf(device, BROOKS.id)).toEqual([WESTSIDE.id]);
@@ -553,7 +553,7 @@ describe("editing a provider", () => {
     expect(refused).toEqual(placeHasPeopleRefusal(1));
 
     await waitUntil(() => !!FORM());
-    await userEvent.click(await found(() => formButton("Delete provider")));
+    await userEvent.click(await found(() => formButton("Delete contact")));
     await expect.poll(() => REFUSAL()?.textContent).toBe(placeHasPeopleRefusal(1)?.error);
     expect(document.querySelector("dialog[open]")).toBeNull();
     expect(FORM()).not.toBeNull();
@@ -563,7 +563,7 @@ describe("editing a provider", () => {
 
     expect((await updateProvider(device.db, LINKED.id, { placeIds: [] })).ok).toBe(true);
     await device.settle();
-    await userEvent.click(await found(() => formButton("Delete provider")));
+    await userEvent.click(await found(() => formButton("Delete contact")));
     await expect.poll(async () => (await stored(device, PRACTICE.id))?.deleted_at).not.toBeNull();
     await expect.poll(() => !SHEET() && device.location()).toBe(PROVIDERS_URL);
   });
@@ -585,7 +585,7 @@ describe("the form on one page", () => {
   /** The fields Tab reaches, in order, from the name to the Delete button. */
   const tabOrder = async () => {
     (await found(() => field("name"))).focus();
-    const last = await found(() => formButton("Delete provider"));
+    const last = await found(() => formButton("Delete contact"));
     const seen: string[] = [];
     for (let i = 0; i < 30 && document.activeElement !== last; i++) {
       const name = document.activeElement?.getAttribute("name");
@@ -609,7 +609,7 @@ describe("the form on one page", () => {
       "isPrimary",
       "past",
     ]);
-    const remove = formButton("Delete provider")!;
+    const remove = formButton("Delete contact")!;
     expect(document.activeElement).toBe(remove);
     expect(submit().element().parentElement?.contains(remove)).toBe(false);
     const tags = document.querySelector("[role=dialog] [data-provider-edit-tags]")!;

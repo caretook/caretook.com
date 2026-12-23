@@ -74,7 +74,7 @@ function Screen() {
         Fictional refresh
       </button>
       <p data-loads={fetcher.data?.loads ?? ""} />
-      <Link to={appUrls.providers(TEST_GROUP.id)}>Fictional providers link</Link>
+      <Link to={appUrls.providers(TEST_GROUP.id)}>Fictional contacts link</Link>
     </main>
   );
 }
@@ -113,7 +113,7 @@ describe("the frame's body parts", () => {
 
   test("a navigation renders the parts that show the location, and not the others", async () => {
     const d = await open();
-    await userEvent.click(page.getByRole("link", { name: "Fictional providers link" }));
+    await userEvent.click(page.getByRole("link", { name: "Fictional contacts link" }));
     await expect.poll(() => d.location()).toBe(appUrls.providers(TEST_GROUP.id));
     await d.settle();
     expect(renders.header).toBeGreaterThan(0);

@@ -86,7 +86,7 @@ export const listTodos = defineTool({
     const relatedIds = (t: (typeof todos)[number]) =>
       [
         idSuffix(t.parentId, "step of todo"),
-        idSuffix(t.providerId, "provider"),
+        idSuffix(t.providerId, "contact"),
         idSuffix(t.medicationId, "medication"),
         ...t.linkedEntryIds.map((id) => idSuffix(id, id === t.eventId ? "linked event" : "linked entry")),
       ].join("");

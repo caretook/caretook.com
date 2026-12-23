@@ -131,7 +131,7 @@ const seriesFields = {
   providerIds: z
     .array(z.uuid())
     .max(SERIES_LIMITS.providers)
-    .refine((ids) => new Set(ids).size === ids.length, { error: "A provider is listed twice" })
+    .refine((ids) => new Set(ids).size === ids.length, { error: "A contact is listed twice" })
     .optional()
     .default([]),
   toppedUpThrough: localDate.nullish().transform((v) => v ?? null),

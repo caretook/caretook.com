@@ -2,11 +2,11 @@ import { entries } from "@caretook/data/i18n";
 import { userEvent } from "vitest/browser";
 import { found, waitUntil } from "../../../../../test/found";
 
-// The entry page header's sections (Providers, Caretakers, Roles) start
-// closed but for one with a role needed: tests that reach into one open it
+// The entry page header's sections (Seeing, Going to, Caretakers, Roles)
+// start closed but for one with a role needed and a Going to with a place: tests that reach into one open it
 // first, by its heading, as a person would.
 
-/** The toggle of the entry header's section `region` ("with", "caretakers", "roles"). */
+/** The toggle of the entry header's section `region` ("with", "place", "caretakers", "roles"). */
 export const sectionToggle = (region: string) =>
   document.querySelector<HTMLButtonElement>(`main header [data-region="${region}"] [data-section-toggle]`);
 
@@ -31,11 +31,11 @@ export const openPeople = async (label?: string) => {
   await userEvent.click(await addLink());
   await userEvent.click(await found(() => ADD_PEOPLE(label), { message: "Manage people" }));
 };
-/** Opens the providers sheet: the page's ⋯, then its Manage providers. */
+/** Opens the providers sheet: the page's ⋯, then its Manage contacts. */
 export const openProviders = async () => {
   await userEvent.click(await addLink());
   await userEvent.click(
-    await found(() => ITEM(entries.text.menu.manageProviders), { message: "Manage providers" }),
+    await found(() => ITEM(entries.text.menu.manageProviders), { message: "Manage contacts" }),
   );
 };
 /** Whether the page's ⋯ offers Manage people (no ⋯ offers nothing); the menu is closed again. */

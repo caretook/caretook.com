@@ -10,7 +10,7 @@ export default {
       timeline: "Cronología",
       planner: "Planificador",
       medications: "Medicamentos",
-      providers: "Profesionales",
+      providers: "Contactos",
     },
     group: {
       switch: "{{name}}: cambiar de grupo de cuidado",
@@ -142,7 +142,7 @@ export default {
     deletedLater: "Se eliminó: {{title}} y las visitas siguientes",
     nudge: {
       help: {
-        providers: "¿Quieres agregar a los profesionales que ayudan con el cuidado de {{name}}?",
+        providers: "¿Quieres agregar los contactos que ayudan con el cuidado de {{name}}?",
         profile: "¿Quieres agregar las afecciones de {{name}}?",
         medications: "¿Quieres agregar los medicamentos de {{name}}?",
         period: "¿Quieres indicar dónde se está cuidando a {{name}}?",

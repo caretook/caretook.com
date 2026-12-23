@@ -78,6 +78,6 @@ describe("canAddPicked", () => {
       chosenLabel("A", { deleted: true }),
       chosenLabel("", { deleted: true }),
       chosenLabel("A"),
-    ]).toEqual(["A (new)", "Removed provider", "Removed provider", "A"]);
+    ]).toEqual(["A (new)", "Removed contact", "Removed contact", "A"]);
   });
 });

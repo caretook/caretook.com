@@ -2,15 +2,15 @@ import { LINKED_TO_MEMBER_MESSAGE, ON_EMERGENCY_LIST_MESSAGE } from "../db/schem
 
 export const PROVIDERS_ERRORS = {
   "providerService:invalid": {
-    message: "The provider is invalid",
+    message: "The contact is invalid",
     statusCode: 400,
   },
   "providerService:notFound": {
-    message: "Provider not found",
+    message: "Contact not found",
     statusCode: 404,
   },
   "providerService:immutable": {
-    message: "A provider's group can't change",
+    message: "A contact's group can't change",
     statusCode: 400,
   },
   "providerService:practiceInUse": {
@@ -70,7 +70,7 @@ export const PROVIDERS_ERRORS = {
     statusCode: 409,
   },
   "entryProviderService:invalid": {
-    message: "The provider link is invalid",
+    message: "The contact link is invalid",
     statusCode: 400,
   },
   "entryProviderService:entryNotFound": {
@@ -78,15 +78,15 @@ export const PROVIDERS_ERRORS = {
     statusCode: 404,
   },
   "entryProviderService:providerNotFound": {
-    message: "That provider is gone. They may have been deleted.",
+    message: "That contact is gone. They may have been deleted.",
     statusCode: 404,
   },
   "entryProviderService:wrongKind": {
-    message: "Only notes and events can be linked to providers",
+    message: "Only notes and events can be linked to contacts",
     statusCode: 400,
   },
   "entryProviderService:immutable": {
-    message: "A link's entry and provider must be in its care group",
+    message: "A link's entry and contact must be in its care group",
     statusCode: 400,
   },
   "providerPlaceService:invalid": {
@@ -94,11 +94,11 @@ export const PROVIDERS_ERRORS = {
     statusCode: 400,
   },
   "providerPlaceService:providerNotFound": {
-    message: "That provider is gone. They may have been deleted.",
+    message: "That contact is gone. They may have been deleted.",
     statusCode: 404,
   },
   "providerPlaceService:immutable": {
-    message: "A link's provider and place must be in its care group",
+    message: "A link's contact and place must be in its care group",
     statusCode: 400,
   },
   "providerPlaceService:badPlace": {

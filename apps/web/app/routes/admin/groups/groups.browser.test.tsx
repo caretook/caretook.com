@@ -121,7 +121,7 @@ describe("a group's staff page", () => {
     const { device } = await openGroup();
     await expect.element(device.screen.getByRole("heading", { name: "Park Family", level: 1 })).toBeVisible();
     await found(() => document.querySelector("[data-no-owner]"));
-    expect(document.querySelector("[data-counts]")?.textContent).toBe("0 entries, 1 provider, 2 medications");
+    expect(document.querySelector("[data-counts]")?.textContent).toBe("0 entries, 1 contact, 2 medications");
     await expect
       .element(device.screen.getByRole("link", { name: "Lee Park (lee.park@example.com)" }))
       .toHaveAttribute("href", `/admin/users/${viewer.userId}`);

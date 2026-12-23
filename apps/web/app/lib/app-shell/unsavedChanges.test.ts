@@ -12,7 +12,7 @@ describe("unsavedSentence", () => {
       "Your change to the medication “Lisinopril” wasn't saved: you can't edit in this group any more",
     );
     expect(sentence({ table: "provider", code: "providerService:notFound", label: "Dr. Example" })).toBe(
-      "Your change to the provider “Dr. Example” wasn't saved: it isn't there any more",
+      "Your change to the contact “Dr. Example” wasn't saved: it isn't there any more",
     );
     expect(sentence({ table: "todo", code: "todoService:immutable", label: "Pick up groceries" })).toBe(
       "Your change to the to-do “Pick up groceries” wasn't saved: it can't move to another group or person",

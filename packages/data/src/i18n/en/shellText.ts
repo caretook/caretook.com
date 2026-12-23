@@ -11,7 +11,7 @@ export const shellText = defineNamespace("shellText", {
   editing_one: "{{names}} is editing",
   editing_other: "{{names}} are editing",
   someone: "Someone",
-  removedProvider: "Removed provider",
+  removedProvider: "Removed contact",
   with: "with {{names}}",
   withMore_one: "with {{names}} and {{count}} more",
   withMore_other: "with {{names}} and {{count}} more",

@@ -1,4 +1,4 @@
-// How links open a provider sheet (`providers/new`, `providers/:providerId/edit`):
+// How links open a provider sheet (`contacts/new`, `contacts/:providerId/edit`):
 // with this history state, closing the sheet goes back to where it was opened
 // (the directory or the provider page); without (a typed URL, a reload), it
 // goes to the directory. Used by the directory, the provider page and the sheets

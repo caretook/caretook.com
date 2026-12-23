@@ -134,7 +134,7 @@ export const CONNECTORS_ERRORS = {
     statusCode: 409,
   },
   "assistantActionService:providerGone": {
-    message: "That provider is gone. It may have been deleted.",
+    message: "That contact is gone. It may have been deleted.",
     statusCode: 404,
   },
   "assistantActionService:passGone": {

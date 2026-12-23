@@ -26,9 +26,9 @@ export const INVITE_TTL_DAYS = 7;
  * text and the version together: a recorded version must always mean the
  * words that person saw.
  */
-export const CONSENT_VERSION = "2026-11-18";
+export const CONSENT_VERSION = "2026-12-27";
 export const CONSENT_TEXT =
-  "I understand this care group shares the care recipient's health information with me: their timeline, notes, vitals, medications and providers. I'll keep it private and use it only to help with their care.";
+  "I understand this care group shares the care recipient's health information with me: their timeline, notes, vitals, medications and contacts. I'll keep it private and use it only to help with their care.";
 
 /**
  * What the inviter confirms before an email invite is sent; the invite

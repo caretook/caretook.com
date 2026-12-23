@@ -167,7 +167,7 @@ describe("merging and separating", () => {
     await expect.element(getByCss("[data-detail=savedAs]")).toBeVisible();
     await undo();
     await expect.element(getByCss("[data-detail=savedAs]")).not.toBeInTheDocument();
-    await userEvent.click(page.getByRole("link", { name: "Providers" }).first());
+    await userEvent.click(page.getByRole("link", { name: "Contacts" }).first());
     await expect.poll(device.location).toBe(PROVIDERS_URL);
     await expect.element(page.getByText("Dee Walker")).toBeVisible();
     await expect.element(page.getByText("Jordan Ellis")).toBeVisible();

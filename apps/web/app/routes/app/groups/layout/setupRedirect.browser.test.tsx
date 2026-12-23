@@ -34,7 +34,7 @@ const ROUTES: DeviceRoute[] = [
     path: "/app/groups/:groupId/setup",
     module: layout,
     children: [
-      { path: "/app/groups/:groupId/setup/providers", module: providers },
+      { path: "/app/groups/:groupId/setup/contacts", module: providers },
       { path: "/app/groups/:groupId/setup/profile", module: setupProfile },
       { path: "/app/groups/:groupId/setup/:step?", module: step },
     ],

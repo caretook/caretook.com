@@ -113,7 +113,7 @@ describe("the refusals the local writes make", () => {
     expect(written).toContain("This event was already rescheduled"); // refuse("…")
     expect(written).toContain("This repeat has no visits"); // { path, message: "…" }
     expect(written).toContain("This isn't a repeating visit"); // a file's own helper
-    expect(written).toContain("Check the provider's name"); // what `??` falls back to
+    expect(written).toContain("Check the contact's name"); // what `??` falls back to
     expect(written).toContain("Choose conditions on this care recipient's profile"); // a constant
     expect(written).toContain("The new pharmacy is invalid"); // a template, its constant's words in it
     expect(written).toContain("7 has no medications."); // a template, a name in it

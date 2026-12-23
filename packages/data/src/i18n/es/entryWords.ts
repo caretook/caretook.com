@@ -77,7 +77,7 @@ export default {
       earlierMatching:
         "No hay registros que coincidan el {{day}}. Se muestra el {{shown}}, el día anterior más cercano.",
     },
-    origin: { provider: "Profesional de salud", todo: "Tarea", timeline: "Cronología" },
+    origin: { provider: "Contacto", todo: "Tarea", timeline: "Cronología" },
     editor: {
       toolbar: "Formato",
       bold: "Negrita",
@@ -91,9 +91,9 @@ export default {
       empty: "Aún no hay texto",
     },
     mentions: {
-      list: "Profesionales de salud para mencionar",
-      noMatch: "Ningún profesional de salud coincide",
-      gone: "Ese profesional de salud ya no está en el otro grupo.",
+      list: "Contactos para mencionar",
+      noMatch: "Ningún contacto coincide",
+      gone: "Ese contacto ya no está en el otro grupo.",
       members: "Miembros",
     },
     symptoms: {

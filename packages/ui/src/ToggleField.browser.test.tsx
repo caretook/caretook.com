@@ -15,7 +15,7 @@ describe("ToggleField", () => {
           onChange={(e) => onChange(e.target.checked)}
         />
         <ToggleField
-          label="Include titles, places and providers"
+          label="Include titles, places and contacts"
           help="Shown in your own emails."
           error="Couldn't save."
         />
@@ -33,7 +33,7 @@ describe("ToggleField", () => {
     await expect.element(toggle).toBeChecked();
     expect(onChange).toHaveBeenLastCalledWith(true);
 
-    const described = screen.getByRole("switch", { name: "Include titles, places and providers" });
+    const described = screen.getByRole("switch", { name: "Include titles, places and contacts" });
     await expect.element(described).toHaveAttribute("aria-invalid", "true");
     await expect.element(described).toHaveAccessibleDescription("Shown in your own emails. Couldn't save.");
   });

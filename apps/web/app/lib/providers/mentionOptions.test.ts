@@ -69,7 +69,7 @@ describe("mentionOptions", () => {
 });
 
 describe("the add row", () => {
-  const add = (name: string) => ({ kind: "add", name, label: `Add "${name}" as a provider` });
+  const add = (name: string) => ({ kind: "add", name, label: `Add "${name}" as a contact` });
 
   it("ends the list for writers when no provider has exactly the typed name", () => {
     const rows = mentionChoices(all, "Dr. Chen", { canAdd: true });

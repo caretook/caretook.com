@@ -237,7 +237,7 @@ describe("the kit's coloured text in its fields, messages and combo box (ui-kit-
   test.each(THEMES)("in %s a ComboBox's Create row clears 4.5:1, plain and highlighted", async (theme) => {
     await renderInRouter(
       <ComboBox
-        label="Provider"
+        label="Contact"
         options={[{ id: "p1", label: "Dr. Lena Okafor" }]}
         inputValue="Dr"
         onInputChange={() => {}}
@@ -247,7 +247,7 @@ describe("the kit's coloured text in its fields, messages and combo box (ui-kit-
       />,
       { theme },
     );
-    await userEvent.click(page.getByRole("combobox", { name: "Provider" }));
+    await userEvent.click(page.getByRole("combobox", { name: "Contact" }));
     const row = page.getByRole("option", { name: "Add Dr" });
     await expect.element(row).toBeVisible();
     expect(row.element().hasAttribute("data-focused")).toBe(false);

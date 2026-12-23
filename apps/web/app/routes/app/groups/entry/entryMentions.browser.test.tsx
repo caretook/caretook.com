@@ -161,15 +161,15 @@ describe("mentions on the entry page", () => {
     // The arrows move the highlight, wrapping around the add row.
     await expect.poll(highlighted).toBe("Dr. Samuel Patel");
     await userEvent.keyboard("{ArrowDown}");
-    await expect.poll(highlighted).toBe('Add "card" as a provider');
+    await expect.poll(highlighted).toBe('Add "card" as a contact');
     await userEvent.keyboard("{ArrowDown}");
     await expect.poll(highlighted).toBe("Dr. Samuel Patel");
     await userEvent.keyboard("{ArrowUp}");
-    await expect.poll(highlighted).toBe('Add "card" as a provider');
+    await expect.poll(highlighted).toBe('Add "card" as a contact');
     await userEvent.keyboard("zz");
     await waitUntil(() => !!POPUP()?.querySelector('[role="status"]'), "no match");
     // A writer's only option is then adding the typed name.
-    expect(rows()).toEqual(['Add "cardzz" as a provider']);
+    expect(rows()).toEqual(['Add "cardzz" as a contact']);
 
     await userEvent.keyboard("{Escape}");
     await waitUntil(() => !POPUP(), "the popup closed");
@@ -337,11 +337,11 @@ describe("mentions on the entry page", () => {
     await typeInNotes("Saw @Dr. Sam");
     // Spaces are part of the name; a partial match stays above the add row.
     await waitUntil(() => rows().length === 2, "the match and the add row");
-    expect(rows()).toEqual(["Dr. Samuel Patel", 'Add "Dr. Sam" as a provider']);
+    expect(rows()).toEqual(["Dr. Samuel Patel", 'Add "Dr. Sam" as a contact']);
     await userEvent.keyboard("{Backspace}{Backspace}{Backspace}Chen");
     await waitUntil(() => rows().length === 1, "only the add row");
-    expect(rows()).toEqual(['Add "Dr. Chen" as a provider']);
-    expect(highlighted()).toBe('Add "Dr. Chen" as a provider');
+    expect(rows()).toEqual(['Add "Dr. Chen" as a contact']);
+    expect(highlighted()).toBe('Add "Dr. Chen" as a contact');
     expect(addRow()).not.toBeNull();
     await userEvent.keyboard("{Enter}");
 
@@ -421,7 +421,7 @@ describe("other groups' providers in the popup", () => {
     await userEvent.keyboard("lind");
     await waitUntil(() => headings().length === 1, "the other group's section");
     expect(fromRows()).toEqual([{ name: "From Lou Lindqvist", rows: ["Dr. Grace Lindqvist"] }]);
-    expect(rows()).toEqual(["Dr. Grace Lindqvist", 'Add "lind" as a provider']);
+    expect(rows()).toEqual(["Dr. Grace Lindqvist", 'Add "lind" as a contact']);
     await expect.poll(() => POPUP()?.querySelector('[role="status"]')).toBeNull();
     expect(highlighted()).toBe("Dr. Grace Lindqvist");
     await userEvent.keyboard("{Enter}");

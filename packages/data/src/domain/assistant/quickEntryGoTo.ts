@@ -50,6 +50,7 @@ export const QUICK_ENTRY_PAGES: readonly { phrase: string; page: QuickEntryPage 
   { phrase: "schedule", page: "medicationSchedule" },
   { phrase: "med schedule", page: "medicationSchedule" },
   { phrase: "medication schedule", page: "medicationSchedule" },
+  { phrase: "contacts", page: "providers" },
   { phrase: "providers", page: "providers" },
   { phrase: "doctors", page: "providers" },
   { phrase: "care periods", page: "carePeriods" },

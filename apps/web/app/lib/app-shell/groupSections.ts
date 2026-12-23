@@ -1,7 +1,7 @@
 import type { LucideIcon } from "lucide-react";
 
 import { frame } from "@caretook/data/i18n";
-import { CalendarCheck, Pill, Stethoscope } from "lucide-react";
+import { CalendarCheck, Contact, Pill } from "lucide-react";
 import { TimelineIcon } from "~/components/shell/TimelineIcon";
 import { appUrls } from "./appUrls";
 
@@ -9,7 +9,7 @@ import { appUrls } from "./appUrls";
  * A care group's sections: the destinations of the phone tab bar and the
  * header's section links (`SectionNav`, `TabBar`).
  *
- * **Adding a section** (Medications, Providers, Assistant…) is one entry at
+ * **Adding a section** (Medications, Contacts, Assistant…) is one entry at
  * the end of `GROUP_SECTIONS` plus its route in `routes.ts`. Keep it a plain
  * ordered list: the order is the order on screen, and later PRDs append
  * (additive registry rule; never reorder).
@@ -17,7 +17,7 @@ import { appUrls } from "./appUrls";
  * Two deliberate exceptions: Upcoming and Tasks were merged into Planner,
  * and Tasks' entry was removed; Planner also claims `/todos…` (its Todos tab
  * and a todo's page and sheets). And on the user's word (B-1129) the order
- * is Timeline, Planner, Medications, Providers.
+ * is Timeline, Planner, Medications, Contacts.
  */
 export type GroupSection = {
   id: string;
@@ -66,10 +66,10 @@ export const GROUP_SECTIONS: readonly FrameSection[] = [
   {
     id: "providers",
     label: frame.text.sections.providers,
-    icon: Stethoscope,
+    icon: Contact,
     path: (groupId) => appUrls.providers(groupId),
     // A member's page, opened from its People list.
-    match: (subpath) => under(subpath, "/providers") || under(subpath, "/people"),
+    match: (subpath) => under(subpath, "/contacts") || under(subpath, "/people"),
   },
 ];
 

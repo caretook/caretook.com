@@ -67,14 +67,14 @@ export default {
           "La opción inicial de quién puede ver un archivo cuando se agrega. Quien lo agrega puede elegir otro nivel, y se puede cambiar después en el archivo.",
         documents: "Documentos nuevos del perfil",
         entries:
-          "Archivos nuevos en la cronología, los profesionales de salud, los medicamentos, los períodos de cuidado y las tareas",
+          "Archivos nuevos en la cronología, los contactos, los medicamentos, los períodos de cuidado y las tareas",
       },
       outside: {
         title: "Lo que los miembros pueden enviar fuera de Caretook",
         explained:
-          "Los miembros pueden elegir incluir títulos, lugares y profesionales de salud en sus propios correos de recordatorio, feeds de calendario y Google Calendar. Desactiva esto para que lo que sale de Caretook sea genérico para todos.",
+          "Los miembros pueden elegir incluir títulos, lugares y nombres de contactos en sus propios correos de recordatorio, feeds de calendario y Google Calendar. Desactiva esto para que lo que sale de Caretook sea genérico para todos.",
         explainedGoogleSoon:
-          "Los miembros pueden elegir incluir títulos, lugares y profesionales de salud en sus propios correos de recordatorio, feeds de calendario y Google Calendar (próximamente). Desactiva esto para que lo que sale de Caretook sea genérico para todos.",
+          "Los miembros pueden elegir incluir títulos, lugares y nombres de contactos en sus propios correos de recordatorio, feeds de calendario y Google Calendar (próximamente). Desactiva esto para que lo que sale de Caretook sea genérico para todos.",
         label: "Permitir que los miembros incluyan detalles",
         on: "Los miembros pueden incluir detalles.",
         off: "Los detalles se mantienen privados para todos.",
@@ -82,7 +82,7 @@ export default {
       delete: {
         title: "Eliminar el grupo de cuidado",
         explained:
-          "Al eliminar el grupo de cuidado se borra todo lo que contiene para todos los miembros: la cronología, los medicamentos, los profesionales de salud, las tareas y la configuración. Los asistentes de los miembros dejan de funcionar, y los calendarios de Caretook, con todo lo que se haya escrito en ellos, se eliminan de las cuentas de Google que sigan conectadas. Esto no se puede deshacer.",
+          "Al eliminar el grupo de cuidado se borra todo lo que contiene para todos los miembros: la cronología, los medicamentos, los contactos, las tareas y la configuración. Los asistentes de los miembros dejan de funcionar, y los calendarios de Caretook, con todo lo que se haya escrito en ellos, se eliminan de las cuentas de Google que sigan conectadas. Esto no se puede deshacer.",
         deleting: "Eliminando…",
         confirmTitle: "¿Eliminar {{name}}?",
         typeName: "Escribe {{name}} para confirmar",

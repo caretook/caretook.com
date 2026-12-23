@@ -2,12 +2,12 @@ import { defineNamespace } from "../namespace";
 
 // The providers directory and a provider's page.
 export const providers = defineNamespace("providers", {
-  title: "Providers",
+  title: "Contacts",
   directory: {
-    add: "Add provider",
-    search: "Search providers",
-    placeholder: "Search providers",
-    filter: "Filter providers",
+    add: "Add a contact",
+    search: "Search contacts",
+    placeholder: "Search contacts",
+    filter: "Filter contacts",
     // The two tabs, and the quiet line that leads to the other one's matches.
     tabs: { label: "People and places", people: "People", places: "Places" },
     other: { people: "{{count}} in People", places: "{{count}} in Places" },
@@ -16,8 +16,8 @@ export const providers = defineNamespace("providers", {
     // The kind filter's choice for the people in the group.
     members: "Members",
     all: { people: "People", places: "Places" },
-    current: "Current providers",
-    past: "Past providers",
+    current: "Current contacts",
+    past: "Past",
     count: {
       people_one: "{{count}} person",
       people_other: "{{count}} people",
@@ -82,19 +82,19 @@ export const providers = defineNamespace("providers", {
     separated: "Separated {{name}}",
   },
   sheets: {
-    add: "Add a provider",
+    add: "Add a contact",
     edit: "Edit {{name}}",
     deleted: "Deleted: {{name}}",
   },
   import: {
     from: "Import from",
-    search: "Search providers in {{group}}",
+    search: "Search contacts in {{group}}",
     searchHint: "Search by name, specialty or practice",
-    types: "Provider types",
+    types: "Contact types",
     allTypes: "All",
-    list: "Providers in {{group}}",
-    empty: "No providers in {{group}} yet.",
-    noMatch: "No providers match “{{text}}”.",
+    list: "Contacts in {{group}}",
+    empty: "No contacts in {{group}} yet.",
+    noMatch: "No contacts match “{{text}}”.",
     notOnDevice: "That group isn't on this device.",
   },
   copy: {
@@ -103,8 +103,8 @@ export const providers = defineNamespace("providers", {
   },
   page: {
     actions: "Actions for {{name}}",
-    deleted: "This provider was deleted.",
-    back: "Back to providers",
+    deleted: "This contact was deleted.",
+    back: "Back to contacts",
     notes: "Notes",
     notesLabel: "Notes on {{name}}",
     notesHint: "Shared with the care group: parking, who to ask for, anything worth knowing.",
@@ -132,7 +132,7 @@ export const providers = defineNamespace("providers", {
   },
   linked: {
     title: "Linked entries",
-    empty: "No notes or events yet. Link this provider from a note or event's With row.",
+    empty: "No notes or events yet. Link this contact from a note or an event.",
     formerMember: "Former member",
   },
   // Suggestions for the specialty field, per type: only suggestions; a chosen one is stored as typed.

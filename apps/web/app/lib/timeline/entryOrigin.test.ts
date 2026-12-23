@@ -8,10 +8,10 @@ const from = (url: string, idx: number | null = 2) =>
 
 describe("entryOriginFrom", () => {
   it("names a provider's page and a todo's, keeping the search and the index", () => {
-    expect(from(`${HOME}/providers/p1`)).toEqual({
-      from: `${HOME}/providers/p1`,
+    expect(from(`${HOME}/contacts/p1`)).toEqual({
+      from: `${HOME}/contacts/p1`,
       idx: 2,
-      label: "Provider",
+      label: "Contact",
       where: "provider",
     });
     expect(from(`${HOME}/todos/t1?x=1`, null)).toEqual({
@@ -41,16 +41,16 @@ describe("entryOriginFrom", () => {
     for (const url of [
       `${HOME}/timeline/new/vital`,
       `${HOME}/timeline/e1/edit`,
-      `${HOME}/providers`,
-      `${HOME}/providers/new`,
-      `${HOME}/providers/import`,
-      `${HOME}/providers/p1/edit`,
+      `${HOME}/contacts`,
+      `${HOME}/contacts/new`,
+      `${HOME}/contacts/import`,
+      `${HOME}/contacts/p1/edit`,
       `${HOME}/todos/new`,
       `${HOME}/planner`,
-      `/app/groups/g2/providers/p1`,
-      "https://example.test/app/groups/g1/providers/p1",
-      "//example.test/app/groups/g1/providers/p1",
-      "providers/p1",
+      `/app/groups/g2/contacts/p1`,
+      "https://example.test/app/groups/g1/contacts/p1",
+      "//example.test/app/groups/g1/contacts/p1",
+      "contacts/p1",
     ])
       expect(from(url)).toBeNull();
   });
@@ -61,6 +61,6 @@ describe("entryOriginFrom", () => {
   });
 
   it("takes a missing index as unknown", () => {
-    expect(entryOriginFrom(G, { entryFrom: { from: `${HOME}/providers/p1` } })?.idx).toBeNull();
+    expect(entryOriginFrom(G, { entryFrom: { from: `${HOME}/contacts/p1` } })?.idx).toBeNull();
   });
 });

@@ -58,14 +58,20 @@ export const shareLevel = ({
  * the wording changes in substance: a recorded consent names the version
  * the member saw.
  */
-export const DETAILS_CONSENT_VERSION = "2026-11-20";
+export const DETAILS_CONSENT_VERSION = "2026-12-27";
 export const DETAILS_CONSENT_TEXT =
-  "Include titles, places and providers in my reminder emails, calendar feed and Google Calendar. They then go to my inbox and my calendar provider, under their terms. Notes never leave Caretook.";
+  "Include titles, places and contacts' names in my reminder emails, calendar feed and Google Calendar. They then go to my inbox and my calendar provider, under their terms. Notes never leave Caretook.";
+
+/** The first consent version whose words name everything a detailed event or email sends. */
+const DETAILS_CONSENT_SINCE = "2026-11-20";
 
 /**
- * Whether a member's recorded consent counts: agreed, and to the current
- * wording. Everything that decides a share level asks this, never the time
- * alone, so a bumped version makes older consents generic at the next read.
+ * Whether a member's recorded consent counts: agreed, and to words that
+ * cover what is sent. Versions are ISO dates, so any from the first on does:
+ * later ones only reworded it. Everything that decides a share level asks
+ * this, never the time alone. If more is ever sent, move the first version
+ * up: older consents are then generic at the next read. Turning details on
+ * takes the current version.
  */
 export const hasDetailsConsent = ({
   consentAt,
@@ -73,7 +79,7 @@ export const hasDetailsConsent = ({
 }: {
   consentAt: string | null | undefined;
   consentVersion: string | null | undefined;
-}) => !!consentAt && consentVersion === DETAILS_CONSENT_VERSION;
+}) => !!consentAt && !!consentVersion && consentVersion >= DETAILS_CONSENT_SINCE;
 
 /** What a member's own calendar settings change sends (`calendars.settings.update`). Left out keeps it. */
 export const calendarSettingsChangeZSchema = z.strictObject({

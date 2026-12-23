@@ -15,7 +15,7 @@ import { closeQuickEntry, openQuickEntry } from "~/lib/assistant/quickEntryOpen"
 // real frame around the probe (test/probe.tsx), which shows where it is.
 
 const GROUP = `/app/groups/${TEST_GROUP.id}`;
-const PROVIDERS_URL = `${GROUP}/providers`;
+const PROVIDERS_URL = `${GROUP}/contacts`;
 
 const open = (options: Parameters<typeof renderWithDevice>[0] = {}) =>
   renderWithDevice({ route: [PROBE], url: PROVIDERS_URL, frame: true, ...options });

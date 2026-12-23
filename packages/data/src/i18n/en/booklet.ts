@@ -45,13 +45,13 @@ export const booklet = defineNamespace("booklet", {
       purpose: "Each test's latest result from the past 12 months, with the report's normal range.",
     },
     providers: {
-      title: "Providers",
-      purpose: "Who looks after them: each provider's specialty, phone numbers and address.",
+      title: "All contacts",
+      purpose: "Everyone and everywhere saved in Contacts: each one's specialty, phone numbers and address.",
     },
     contacts: {
       title: "Care team contacts",
       purpose:
-        "Who to call: the emergency order, the care team, providers with after-hours numbers, and pharmacies.",
+        "Who to call: the emergency order, the care team, contacts with after-hours numbers, and pharmacies.",
     },
     medicationChanges: {
       title: "Medication changes",
@@ -80,14 +80,14 @@ export const booklet = defineNamespace("booklet", {
     none: "No lab results from the past 12 months.",
   },
   providers: {
-    none: "No providers yet.",
+    none: "No contacts yet.",
   },
   contacts: {
     none: "No contacts yet.",
     sections: {
       callFirst: "Call first",
       careTeam: "Care team",
-      providers: "Providers to call",
+      providers: "Contacts to call",
       pharmacies: "Pharmacies",
     },
   },

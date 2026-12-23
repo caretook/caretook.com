@@ -8,6 +8,7 @@ import { fixClock, found } from "../../../../../test/found";
 import { fx, TEST_USER } from "../../../../../test/fixtures";
 import { renderWithDevice } from "../../../../../test/device";
 import { entryUrl, NOW, PLANNER_ROUTES } from "../planner/plannerWorld";
+import { openSection } from "./entrySectionsWorld";
 
 // A repeat picked on an event draft, when the one writing it can't set one up
 // any more: the page says the event won't repeat, and it saves as the single
@@ -122,6 +123,7 @@ describe("made an Easy helper with a repeat picked", () => {
     await become(device, "easy_helper");
     await typeIn(EDITOR, "Bring a blanket");
     await savedAsOne(device, { title: "Event" });
+    await openSection("place");
     await typeIn(PLACE, "Room 2{Enter}");
     await savedAsOne(device, { title: "Event", place: "Room 2" });
     expect(EDITOR()?.textContent).toContain("Bring a blanket");

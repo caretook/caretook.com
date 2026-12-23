@@ -23,7 +23,7 @@ const refusal = ({ files }: ToolContext) =>
     : newError({ code: files === "off" ? "connectorTool:filesOff" : "connectorTool:filesReconnect" });
 
 const OWNER_WORDS = {
-  provider: "provider",
+  provider: "contact",
   medication: "medication",
   carePeriod: "care period",
   todo: "todo",
@@ -64,13 +64,13 @@ const describe = (file: ShownFile) =>
 export const listFiles = defineTool({
   name: "list_files",
   title: "List photos and documents",
-  description: `The photos and documents the member can see in the care group, newest first: each one's name, whether it is a picture or a PDF, what it is on (a timeline entry, a provider, a medication, a care period, a todo or the care recipient's profile), when it was added and any warning that it may be disturbing. Only where the group's owner lets assistants see files. Files kept as an ID or an insurance card are never included. At most ${LIST_PAGE_MAX} a page. Use view_file to look at a picture.`,
+  description: `The photos and documents the member can see in the care group, newest first: each one's name, whether it is a picture or a PDF, what it is on (a timeline entry, a contact, a medication, a care period, a todo or the care recipient's profile), when it was added and any warning that it may be disturbing. Only where the group's owner lets assistants see files. Files kept as an ID or an insurance card are never included. At most ${LIST_PAGE_MAX} a page. Use view_file to look at a picture.`,
   scope: "read",
   input: z.object({
     onId: z
       .uuid()
       .optional()
-      .describe("Only the files on this timeline entry, provider, medication, care period or todo (its id)."),
+      .describe("Only the files on this timeline entry, contact, medication, care period or todo (its id)."),
     ...pagingInput,
   }),
   annotations: READ_ANNOTATIONS,

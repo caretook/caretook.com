@@ -80,9 +80,9 @@ describe("refuse and invalid", () => {
         { path: [], message: "Something is off" },
       ],
     };
-    expect(invalid("The provider is invalid", error)).toEqual({
+    expect(invalid("The contact is invalid", error)).toEqual({
       ok: false,
-      error: "The provider is invalid",
+      error: "The contact is invalid",
       issues: [
         { path: "phones.0.number", message: "Enter a phone number" },
         { path: "name", message: "Enter a name" },

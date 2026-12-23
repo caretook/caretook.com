@@ -39,7 +39,7 @@ const GROUP = TEST_GROUP.id;
 const entryPath = (id: string) => `/app/groups/${GROUP}/entries/${id}`;
 const ROUTES = [
   { path: "/app/groups/:groupId/entries/:entryId", module: entryRoute },
-  { path: "/app/groups/:groupId/providers/:providerId", module: providerRoute },
+  { path: "/app/groups/:groupId/contacts/:providerId", module: providerRoute },
   { path: "/app/groups/:groupId/planner", module: plannerRoute },
 ];
 
@@ -403,7 +403,7 @@ describe("on the appointment's page", () => {
 
 describe("on a provider's page", () => {
   test("Prepare for a visit opens the sheet for their next appointment, then its page", async () => {
-    const device = await open(`/app/groups/${GROUP}/providers/${LARK.id}`, { role: "caretaker" });
+    const device = await open(`/app/groups/${GROUP}/contacts/${LARK.id}`, { role: "caretaker" });
     await expect.element(getByCss("[data-next-visit]")).toMatchTextContent(/Visit with Dr\. Lark, /);
     await userEvent.click(PREPARE());
     await previewReady();
@@ -411,16 +411,16 @@ describe("on a provider's page", () => {
     await expect.poll(() => device.location()).toBe(entryPath(APPT.id));
     await waitUntil(() => editorLines()[0]?.startsWith(VISIT_PREP_HEADING), "the section");
     // Its Back returns to the provider (B-936).
-    await userEvent.click(backLink("Provider"));
+    await userEvent.click(backLink("Contact"));
     // The Next line opens it too, with the same way back.
     await userEvent.click(getByCss("a[data-next-visit]"));
     await expect.poll(() => device.location()).toBe(entryPath(APPT.id));
-    await userEvent.click(backLink("Provider"));
-    await expect.poll(() => device.location()).toBe(`/app/groups/${GROUP}/providers/${LARK.id}`);
+    await userEvent.click(backLink("Contact"));
+    await expect.poll(() => device.location()).toBe(`/app/groups/${GROUP}/contacts/${LARK.id}`);
   });
 
   test("with nothing coming up, it offers to add an appointment with them, day first, linked once it's saved", async () => {
-    const device = await open(`/app/groups/${GROUP}/providers/${ORTIZ.id}`, { role: "caretaker" });
+    const device = await open(`/app/groups/${GROUP}/contacts/${ORTIZ.id}`, { role: "caretaker" });
     await userEvent.click(PREPARE());
     await expect
       .element(getByCss("dialog[open]"))
@@ -447,12 +447,12 @@ describe("on a provider's page", () => {
     await device.settle();
     expect(await offersPrepare()).toBe(true);
     await expect
-      .element(backLink("Provider"))
-      .toHaveAttribute("href", `/app/groups/${GROUP}/providers/${ORTIZ.id}`);
+      .element(backLink("Contact"))
+      .toHaveAttribute("href", `/app/groups/${GROUP}/contacts/${ORTIZ.id}`);
   });
 
   test("a viewer gets no Prepare", async () => {
-    const device = await open(`/app/groups/${GROUP}/providers/${LARK.id}`, { role: "viewer" });
+    const device = await open(`/app/groups/${GROUP}/contacts/${LARK.id}`, { role: "viewer" });
     await expect.element(getByCss("[data-provider-name]")).toBeInTheDocument();
     await device.settle();
     await expect.element(PREPARE()).not.toBeInTheDocument();
