@@ -77,10 +77,14 @@ export const settings = defineNamespace("settings", {
   contact: {
     offline: "Needs a connection to show and edit your contact details.",
     check: "Check the highlighted fields.",
-    help: "Saving this page shows these details to everyone in every care group you're in, now or later. A group can have its own details for you, set by you or its owners and admins, and then it sees those instead.",
-    notShown:
-      "Groups you never shared these with don't see them yet. Press Save to show them to all your groups.",
-    sharing: "Set different details for {{group}}",
+    help: "Your groups see these only where you tick them below. A group can also have its own details for you, and then it sees those instead.",
+    // What each group sees: three ticks under each group's name, saved as they're made.
+    groups: {
+      title: "What each group sees",
+      help: "Everyone in a group sees what you tick for it. A group you join later sees nothing until you tick it.",
+      none: "None on your account",
+      offline: "Needs a connection to change what a group sees.",
+    },
     email: "Contact email",
     emailHelp: "Your sign-in email ({{email}}) stays private unless you enter it here.",
     address: "Address",

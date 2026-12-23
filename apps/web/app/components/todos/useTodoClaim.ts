@@ -3,7 +3,7 @@ import type { ActionResult } from "~/lib/core/api";
 import type { LocalTodo, TodoRow } from "~/lib/todos/todos.sync";
 import type { SyncDb } from "~/lib/sync";
 
-import { isUnassigned } from "@caretook/data/domain";
+import { holderIdOf, isUnassigned } from "@caretook/data/domain";
 import { entryMembers as entryMembersText, todos as todoText } from "@caretook/data/i18n";
 import { useState } from "react";
 import { useGroup } from "~/lib/app-shell/group";
@@ -40,8 +40,8 @@ export function useTodoClaim(
   const [error, setError] = useState<string | null>(null);
   const { id, title } = todo;
   const { id: groupId } = useGroup();
-  const isMine = todo.assigneeId === userId;
-  const isOpen = !todo.doneAt && isUnassigned(todo, () => !!todo.contact);
+  const isMine = holderIdOf(todo) === userId;
+  const isOpen = !todo.doneAt && isUnassigned(todo);
   const { region, move } = useClaimMoves({
     // Giving back a done one changes nothing: a done todo shows it already.
     shows: (key, claimed) =>
@@ -97,7 +97,7 @@ export function useTodoClaim(
     const [row] = await readRows<TodoRow>(db, todoQuery(id));
     const now = row && toTodo(row);
     if (!now) return false;
-    return "userId" in person ? now.assigneeId === person.userId : now.contactId === person.contactId;
+    return "userId" in person ? holderIdOf(now) === person.userId : now.contactId === person.contactId;
   };
   /** Saves `name` as a new person and gives them the todo; its Undo takes back both. */
   const fillNew = async (db: SyncDb, name: string) => {

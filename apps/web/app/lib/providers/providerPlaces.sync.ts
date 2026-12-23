@@ -15,7 +15,17 @@ import { providerPlaces, type providers } from "../sync/schema";
 export type ProviderRow = DeviceRow<typeof providers> & {
   /** Its live places' ids, as a JSON list. */
   place_ids: string;
+  /** The member of its group they are: null when it names no account, or one that isn't a member now. */
+  member_id: string | null;
+  /** That member's role in the group. */
+  member_role: string | null;
 };
+
+const memberSql = (alias: string, column: "user_id" | "role") =>
+  `(SELECT m.${column} FROM care_group_member m WHERE m.group_id = ${alias}.group_id AND m.user_id = ${alias}.member_user_id)`;
+
+/** The member of the group a provider (`alias`) is linked to, or null. */
+export const linkedMemberSql = (alias: string) => memberSql(alias, "user_id");
 
 const LIVE_PLACES = (alias: string) => `FROM provider_place l
   JOIN provider w ON w.id = l.place_id AND w.group_id = l.group_id AND w.deleted_at IS NULL
@@ -23,10 +33,11 @@ const LIVE_PLACES = (alias: string) => `FROM provider_place l
 
 /**
  * The columns of a provider (`alias`, its table's name in the query) with its
- * places: what every query read by `toProvider` selects.
+ * places and the member it is linked to: what every query read by `toProvider` selects.
  */
 export const providerColumns = (alias: string) =>
-  `${alias}.*, (SELECT json_group_array(l.place_id) ${LIVE_PLACES(alias)}) AS place_ids`;
+  `${alias}.*, (SELECT json_group_array(l.place_id) ${LIVE_PLACES(alias)}) AS place_ids, ${linkedMemberSql(alias)} AS member_id,
+  ${memberSql(alias, "role")} AS member_role`;
 
 /** A provider's live places' names, as a JSON list (`parsePlaceList`), for a row that has no list of the group's to name them by. */
 export const placeNamesColumn = (alias: string) =>

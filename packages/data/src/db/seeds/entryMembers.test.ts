@@ -50,7 +50,10 @@ describe("entry member seeds", () => {
         its,
         rows
           .filter((r) => r.entryId === id)
-          .map((r) => ({ ...r, contact: r.contactId ? { name: "Bob Kowalski", type: "neighbor" } : null })),
+          .map((r) => ({
+            ...r,
+            contact: r.contactId ? { name: "Bob Kowalski", type: "neighbor", memberId: null } : null,
+          })),
       );
       expect(open.length, content.title ?? id).toBeGreaterThan(0);
       expect(open.length, content.title ?? id).toBeLessThan(its.length);

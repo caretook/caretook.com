@@ -53,7 +53,7 @@ export const listProviders = defineTool({
     if (isError(byRecord)) return byRecord;
 
     const providers = page.items.map((p) => {
-      const business = sharesContactDetails(p.type);
+      const business = sharesContactDetails({ ...p, memberId: p.memberUserId });
       return {
         id: p.id,
         type: p.type,

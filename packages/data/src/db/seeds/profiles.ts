@@ -1,4 +1,4 @@
-import type { ContactValues, InsurancePlan, OutsideContact, SharedField } from "../schema";
+import type { ContactValues, InsurancePlan, SharedField } from "../schema";
 
 import { and, eq, inArray } from "drizzle-orm";
 import { SYSTEM_USER } from "../../constants";
@@ -12,18 +12,20 @@ import {
   userSchema,
 } from "../schema";
 import { DEV_GROUP_ID, DEV_RECIPIENT_ID } from "./careGroups";
+import { DEV_FAMILY_PROVIDERS, seedProviderContent } from "./providers";
 import {
   accountDetails,
   groupDetails,
+  savedDetails,
   sharedContact,
   sharesAnything,
 } from "../../domain/profiles/profileVisibility";
 
 // Profiles for "All the bells and whistles": Grandma Edie's basics, note for helpers and
-// daily routine, her contact details and two insurance plans, an outside
-// emergency contact, contact details and sharing for member@ and
-// caretaker@, and member@ as the primary contact. No member is on the
-// emergency list, so the Members page shows no "Emergency contact" badge
+// daily routine, her contact details and two insurance plans,
+// contact details and sharing for member@ and caretaker@, and member@ as the
+// primary contact. No member is on the emergency list (a saved person is:
+// seeds/providers.ts), so the Members page shows no "Emergency contact" badge
 // (it's what the marketing pictures show). All
 // fictional: 555-01xx numbers, @example.com addresses, made-up member IDs.
 //
@@ -71,21 +73,10 @@ export const RECIPIENT_INSURANCE: InsurancePlan[] = [
   },
 ];
 
-export const OUTSIDE_CONTACTS: OutsideContact[] = [
-  {
-    id: profileId(3),
-    name: "Rosa Example",
-    relationship: "Neighbour",
-    phone: "(555) 010-4410",
-    emergencyRank: 1,
-  },
-];
-
 export const RECIPIENT_DETAILS = {
   phones: [{ label: "Home", number: "(555) 010-2231" }],
   email: "edie.example@example.com",
   insurance: RECIPIENT_INSURANCE,
-  outsideContacts: OUTSIDE_CONTACTS,
 };
 
 type SeedMember = {
@@ -192,9 +183,9 @@ export const seed = async () => {
       // The projection, as memberSharingService would write it.
       const share = sharedContact({
         account: accountDetails(member.contact),
-        agreed: false,
         sharedFields: member.sharedFields,
         group: groupDetails(null),
+        saved: groupDetails(null),
       });
       if (sharesAnything(share)) {
         await db
@@ -203,5 +194,25 @@ export const seed = async () => {
           .onConflictDoNothing();
       }
     }
+  }
+
+  // Whoever a saved contact is linked to: the group sees what it had saved of them.
+  for (const provider of DEV_FAMILY_PROVIDERS) {
+    const [user] = provider.member
+      ? await db.select({ id: userSchema.id }).from(userSchema).where(eq(userSchema.email, provider.member))
+      : [];
+    const membership = memberships.find((m) => m.userId === user?.id);
+    if (!membership) continue;
+    const { phones, email, address } = seedProviderContent(provider);
+    await db
+      .insert(memberContactShareSchema)
+      .values({
+        id: membership.id,
+        groupId: DEV_GROUP_ID,
+        userId: membership.userId,
+        ...savedDetails([{ phones, email, address }]),
+        ...seedAudits,
+      })
+      .onConflictDoNothing();
   }
 };

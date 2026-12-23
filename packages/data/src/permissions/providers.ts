@@ -11,8 +11,19 @@ export const PROVIDERS_PERMISSIONS = {
     groupField: "groupId",
     read: groupEntry(ANY_GROUP_ROLE),
     list: groupEntry(ANY_GROUP_ROLE),
-    create: { ...groupEntry(WRITERS), fields: { deletedAt: SYSTEM_ONLY } },
-    update: { ...groupEntry(WRITERS), fields: { groupId: SYSTEM_ONLY, deletedAt: SYSTEM_ONLY } },
+    create: {
+      ...groupEntry(WRITERS),
+      fields: { deletedAt: SYSTEM_ONLY, memberUserId: SYSTEM_ONLY, emergencyRank: SYSTEM_ONLY },
+    },
+    update: {
+      ...groupEntry(WRITERS),
+      fields: {
+        groupId: SYSTEM_ONLY,
+        deletedAt: SYSTEM_ONLY,
+        memberUserId: SYSTEM_ONLY,
+        emergencyRank: SYSTEM_ONLY,
+      },
+    },
     delete: groupEntry(WRITERS),
   },
 

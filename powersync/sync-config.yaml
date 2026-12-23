@@ -39,7 +39,7 @@ streams:
       - SELECT id, name, easy_tiles, created_at, updated_at, created_by, updated_by, connectors_enabled, details_outside_allowed, connectors_read_only, connectors_files_enabled, document_audience, entry_file_audience FROM care_group WHERE id IN my_groups
       # `invited_by` and `created_at`: who invited each member and when they joined (the Members page).
       # `relationship`, and the group's own contact details for the member (`contact_*`);
-      # `shared_fields`: what it sees of their account's, for older app versions;
+      # `shared_fields`: what they ticked for it to see of their account's (their Contact page);
       # `emergency_rank` and `is_primary_contact`: the emergency list's badges;
       # `emergency_dropped_at`: the managers' note when someone fell off it.
       - >-
@@ -96,7 +96,8 @@ streams:
       # devices, and linked entries can still show the name).
       - >-
         SELECT id, group_id, type, name, specialty, phones, email, address, website, hours,
-        status, is_primary, deleted_at, created_at, updated_at, created_by, updated_by
+        status, is_primary, member_user_id, emergency_rank, deleted_at,
+        created_at, updated_at, created_by, updated_by
         FROM provider WHERE group_id IN my_groups
       # The places each provider works at. Hard deletes.
       - >-
@@ -225,8 +226,8 @@ streams:
         AND (kind = 'directive' OR kind = 'other' OR kind = 'entry' OR kind = 'note')
         AND audience = 'everyone' AND state = 'ready'
 
-  # The recipient's sensitive details (phones, email, insurance,
-  # outside contacts) and their home's street for owners, admins and caretakers only (WRITER_ROLES in
+  # The recipient's sensitive details (phones, email, insurance)
+  # and their home's street for owners, admins and caretakers only (WRITER_ROLES in
   # constants/roles.ts): viewers' and the easy roles' devices never hold them.
   # A role change moves a device in or out on its next sync. PowerSync has no
   # `IN (…)` over a list, so this lists the roles that aren't writers: every
@@ -239,7 +240,7 @@ streams:
         WHERE user_id = auth.user_id() AND role != 'viewer' AND role != 'easy_helper' AND role != 'easy_viewer'
     queries:
       - >-
-        SELECT id, group_id, recipient_id, phones, email, insurance, outside_contacts, updated_at,
+        SELECT id, group_id, recipient_id, phones, email, insurance, updated_at,
         created_at, created_by, updated_by
         FROM care_recipient_details WHERE group_id IN writer_groups
       # The recipient's files for writers' devices only, once stored: every kind

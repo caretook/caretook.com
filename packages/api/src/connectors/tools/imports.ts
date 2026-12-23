@@ -82,14 +82,12 @@ const IMPORT_ID_REFUSALS: Partial<Record<AppError["code"], string>> = {
   "connectorImportUndoService:tooOld": `An import can be undone for ${CONNECTOR_IMPORT_UNDO_DAYS} days from its first call`,
 };
 
-/** Why a record stayed, in words. A contact has no time of its own, so nothing says that a person changed it. */
-const keptWords = (kind: ConnectorImportKind, reason: ConnectorImportUndoKeptReason) => {
+/** Why a record stayed, in words. */
+const keptWords = (reason: ConnectorImportUndoKeptReason) => {
   if (reason === "neededBy") return "another record still here depends on it";
   if (reason === "managersOnly")
     return "only the care group's owners and admins can remove an outside contact";
-  return kind === "outsideContact"
-    ? "the care recipient's details were saved again after it was added, so it can't be told whether it was changed"
-    : "it, or something attached to it, was changed or added since the import";
+  return "it, or something attached to it, was changed or added since the import";
 };
 
 type Kept = Extract<ConnectorImportUndoAnswer, { outcome: "kept" }>;
@@ -97,7 +95,7 @@ type Kept = Extract<ConnectorImportUndoAnswer, { outcome: "kept" }>;
 export const undoImport = defineTool({
   name: "undo_import",
   title: "Undo an import",
-  description: `Take back a whole import (import_records): delete every record it added, over all its calls. Ask the member first, and say what it does: it removes the records for the whole care group, and it can't be undone. Records that were already there before the import are never touched. Kept, and listed with the reason: a record that was changed or added to since, one that another record still depends on (such as a medication with doses logged since), and an outside contact, unless an owner or admin undoes the import and the care recipient's details weren't saved since it was added. Tell the member what was kept. A member undoes their own imports; owners and admins any. An import can be undone for ${CONNECTOR_IMPORT_UNDO_DAYS} days from its first call. list_imports gives the ids.`,
+  description: `Take back a whole import (import_records): delete every record it added, over all its calls. Ask the member first, and say what it does: it removes the records for the whole care group, and it can't be undone. Records that were already there before the import are never touched. Kept, and listed with the reason: a record that was changed or added to since, one that another record still depends on (such as a medication with doses logged since), and an outside contact, unless an owner or admin undoes the import. Tell the member what was kept. A member undoes their own imports; owners and admins any. An import can be undone for ${CONNECTOR_IMPORT_UNDO_DAYS} days from its first call. list_imports gives the ids.`,
   scope: "readWrite",
   input: z.object({
     importId: z.uuid().describe("The import's id, from list_imports or import_records' answer."),
@@ -127,7 +125,7 @@ export const undoImport = defineTool({
         ...(kept.length ? ["Kept (tell the member):"] : []),
         ...kept.map(
           (r) =>
-            `- ${KIND_WORDS[r.kind][0]} ${JSON.stringify(r.externalId)}${idSuffix(r.recordId)}: ${keptWords(r.kind, r.reason)}`,
+            `- ${KIND_WORDS[r.kind][0]} ${JSON.stringify(r.externalId)}${idSuffix(r.recordId)}: ${keptWords(r.reason)}`,
         ),
         ...notSetAgain.map(
           (words) =>
@@ -150,7 +148,7 @@ export const undoImport = defineTool({
           externalId: r.externalId,
           id: r.recordId,
           reason: r.reason,
-          why: keptWords(r.kind, r.reason),
+          why: keptWords(r.reason),
         })),
         alreadyDeleted: gone,
         noKnownAllergiesNotSetAgain: allergyRemoved,

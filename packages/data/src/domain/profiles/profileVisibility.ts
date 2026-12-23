@@ -19,15 +19,8 @@ export const SHARED_FIELDS = ["phones", "email", "address"] as const;
  *   the daily routine (meals, mobility, sleep), likes and dislikes
  * - `homeAddress`: the home's street and ZIP (`care_recipient_home_address`)
  * - `details`: phones, email, insurance (`care_recipient_details`)
- * - `outsideContacts`: people without an account on the emergency list
  */
-export const RECIPIENT_FIELD_GROUPS = [
-  "identity",
-  "basics",
-  "homeAddress",
-  "details",
-  "outsideContacts",
-] as const;
+export const RECIPIENT_FIELD_GROUPS = ["identity", "basics", "homeAddress", "details"] as const;
 export type RecipientFieldGroup = (typeof RECIPIENT_FIELD_GROUPS)[number];
 
 export const RECIPIENT_FIELDS = {
@@ -46,7 +39,6 @@ export const RECIPIENT_FIELDS = {
   ],
   homeAddress: ["street", "zip"],
   details: ["phones", "email", "insurance"],
-  outsideContacts: ["outsideContacts"],
 } as const satisfies Record<RecipientFieldGroup, readonly string[]>;
 
 const EVERYONE: readonly GroupRoleName[] = GROUP_ROLE_NAMES;
@@ -58,7 +50,6 @@ const READ: Record<RecipientFieldGroup, readonly GroupRoleName[]> = {
   basics: EVERYONE,
   homeAddress: EVERYONE,
   details: WRITERS,
-  outsideContacts: WRITERS,
 };
 
 const EDIT: Record<RecipientFieldGroup, readonly GroupRoleName[]> = {
@@ -66,7 +57,6 @@ const EDIT: Record<RecipientFieldGroup, readonly GroupRoleName[]> = {
   basics: WRITERS,
   homeAddress: WRITERS,
   details: WRITERS,
-  outsideContacts: MANAGERS,
 };
 
 type Role = GroupRoleName | null | undefined;
@@ -83,12 +73,31 @@ export const canEditRecipient = (role: Role, group: RecipientFieldGroup) =>
 export const readableRecipientGroups = (role: Role) =>
   RECIPIENT_FIELD_GROUPS.filter((group) => canReadRecipient(role, group));
 
-/** Owners and admins set the emergency order and the primary contact. */
+/** Owners and admins say who the emergency contacts are, in what order, and who is called first. */
 export const canManageEmergencyContacts = (role: Role) => !!role && MANAGERS.includes(role);
 
-/** Owners and admins edit any member's relationship and contact details for the group; everyone else, their own. */
-export const canEditMemberDetails = (role: Role, isSelf: boolean) =>
-  !!role && (isSelf || MANAGERS.includes(role));
+/**
+ * Whether a member with `role` edits a member's relationship and contact details for the group: their own;
+ * owners and admins, anyone's; caretakers, anyone's but an owner's or admin's (`memberRole`).
+ */
+export const canEditMemberDetails = (role: Role, isSelf: boolean, memberRole: Role) =>
+  !!role &&
+  (isSelf ||
+    MANAGERS.includes(role) ||
+    (WRITERS.includes(role) && !!memberRole && !MANAGERS.includes(memberRole)));
+
+/**
+ * Whether a member with `role` edits or deletes a saved contact: writers, but one linked to a `member` as that
+ * member's details are, and an emergency contact only owners and admins. Its notes, tags and assignments don't ask.
+ */
+export const canEditContact = (
+  role: Role,
+  contact: { emergencyRank: number | null; member: { isSelf: boolean; role: Role } | null },
+) => {
+  if (!role || !WRITERS.includes(role)) return false;
+  if (contact.member) return canEditMemberDetails(role, contact.member.isSelf, contact.member.role);
+  return contact.emergencyRank == null || MANAGERS.includes(role);
+};
 
 /** Someone's contact details, null for each they have none of: what a group sees, or one side of it. */
 export type SharedContact = {
@@ -122,27 +131,51 @@ export const accountDetails = (contact: ContactValues | null | undefined) =>
 export const groupDetails = (membership: GroupContactColumns | null | undefined) =>
   details(membership?.contactPhones, membership?.contactEmail, membership?.contactAddress);
 
+/** The contact details saved on someone the group had saved as a contact. */
+type SavedColumns = { phones: ContactPhone[] | null; email: string | null; address: string | null };
+
+/**
+ * What the saved contacts linked to a member say, per detail the first that has one:
+ * `contacts` in the order they were saved (`created_at`, then id).
+ */
+export const savedDetails = (contacts: readonly SavedColumns[]): SharedContact => {
+  const each = contacts.map((c) => details(c.phones, c.email, c.address));
+  return {
+    phones: each.find((c) => c.phones)?.phones ?? null,
+    email: each.find((c) => c.email)?.email ?? null,
+    address: each.find((c) => c.address)?.address ?? null,
+  };
+};
+
+/** The contact details a group holds for a member: its own value for them, else what it had saved. */
+export const heldDetails = (group: SharedContact, saved: SharedContact): SharedContact => ({
+  phones: group.phones ?? saved.phones,
+  email: group.email ?? saved.email,
+  address: group.address ?? saved.address,
+});
+
 /**
  * What a group sees of a member's contact details. Per detail: the group's own
- * value, else the account's when the member `agreed` that their groups see it
- * or it's among the membership's `sharedFields`, else nothing.
+ * value, else the account's when the member ticked it for that group (the
+ * membership's `sharedFields`), else the one `saved` on a contact linked to
+ * them, else nothing.
  */
 export const sharedContact = ({
   account,
-  agreed,
   sharedFields,
   group,
+  saved,
 }: {
   account: SharedContact;
-  agreed: boolean;
   sharedFields: readonly SharedField[] | null | undefined;
   group: SharedContact;
+  saved: SharedContact;
 }): SharedContact => {
-  const shown = (field: SharedField) => agreed || !!sharedFields?.includes(field);
+  const shown = (field: SharedField) => !!sharedFields?.includes(field);
   return {
-    phones: group.phones ?? (shown("phones") ? account.phones : null),
-    email: group.email ?? (shown("email") ? account.email : null),
-    address: group.address ?? (shown("address") ? account.address : null),
+    phones: group.phones ?? (shown("phones") ? account.phones : null) ?? saved.phones,
+    email: group.email ?? (shown("email") ? account.email : null) ?? saved.email,
+    address: group.address ?? (shown("address") ? account.address : null) ?? saved.address,
   };
 };
 

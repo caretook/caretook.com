@@ -237,6 +237,10 @@ export const providers = sqliteTable(
     hours: text("hours"),
     status: text("status"),
     isPrimary: integer("is_primary"),
+    /** The account this person has; it counts only while that account is a member of the group. */
+    memberUserId: text("member_user_id"),
+    /** Their place in the emergency order, or null. */
+    emergencyRank: integer("emergency_rank"),
     deletedAt: text("deleted_at"),
     createdAt: text("created_at"),
     updatedAt: text("updated_at"),
@@ -344,8 +348,8 @@ export const memberContactShares = sqliteTable(
 
 /**
  * The recipient's sensitive details (profiles), on owners', admins' and
- * caretakers' devices only (the `care_group_writers` stream). `phones`,
- * `insurance` and `outside_contacts` are JSON text. Its id is the recipient's.
+ * caretakers' devices only (the `care_group_writers` stream). `phones` and
+ * `insurance` are JSON text. Its id is the recipient's.
  */
 export const careRecipientDetails = sqliteTable(
   "care_recipient_details",
@@ -356,7 +360,6 @@ export const careRecipientDetails = sqliteTable(
     phones: text("phones"),
     email: text("email"),
     insurance: text("insurance"),
-    outsideContacts: text("outside_contacts"),
     updatedAt: text("updated_at"),
   },
   (t) => [index("care_recipient_details_group").on(t.groupId)],

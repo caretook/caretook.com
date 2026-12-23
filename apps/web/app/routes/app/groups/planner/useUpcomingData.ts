@@ -20,7 +20,7 @@ import type { GroupTagRow, TagRow } from "~/lib/tags/tags.sync";
 import type { TodoTreeNode } from "~/lib/todos/todoTreeView";
 import type { UpcomingFilters, UpcomingShow } from "./upcomingFilters";
 
-import { readEntryPeople } from "@caretook/data/domain";
+import { holderIdOf, readEntryPeople } from "@caretook/data/domain";
 import { activeTag } from "@caretook/data/schema";
 import { useMemo, useState } from "react";
 import { useGroup } from "~/lib/app-shell/group";
@@ -84,6 +84,12 @@ import {
 // render's rows (`loadUpcoming`, `loadPast`), and live queries here take
 // over, so other members' changes appear as they sync, and a clock moves
 // items from Upcoming to the Past as their time passes.
+
+/** The name of the member who has a todo, or null. */
+const holderName = (todo: LocalTodo, nameOf: (userId: string) => string) => {
+  const userId = holderIdOf(todo);
+  return userId ? nameOf(userId) : null;
+};
 
 /** How often the clock ticks: an item leaves Upcoming within this long of its end. */
 export const UPCOMING_TICK_MS = 30_000;
@@ -359,12 +365,7 @@ export function useUpcomingData({
   // Who, the tags and the text pick todos; a match keeps its subtree and its ancestors as context.
   const whoAndTextMatch = (t: LocalTodo) =>
     showsTodo(who, t, userId) &&
-    matchesText(
-      tokens,
-      t.title,
-      t.assigneeName ?? t.contact?.name,
-      t.assigneeId ? support.nameOf(t.assigneeId) : null,
-    );
+    matchesText(tokens, t.title, t.assigneeName ?? t.contact?.name, holderName(t, support.nameOf));
   const matches =
     who !== "everyone" || chosen.length || tokens.length
       ? (t: LocalTodo) => tagged(todoTags.get(t.id)) && whoAndTextMatch(t)
@@ -525,12 +526,7 @@ export function usePastEvents({
     pastTags.length || tokens.length
       ? (t: LocalTodo) =>
           (!pastTags.length || !!tagging.todoTags.get(t.id)?.some((l) => chosenIds.has(l.id))) &&
-          matchesText(
-            tokens,
-            t.title,
-            t.assigneeName ?? t.contact?.name,
-            t.assigneeId ? support.nameOf(t.assigneeId) : null,
-          )
+          matchesText(tokens, t.title, t.assigneeName ?? t.contact?.name, holderName(t, support.nameOf))
       : undefined;
   const withTodos = show !== "event" && showsTodos({ author: authors[0] ?? null });
   const doneTrees = withTodos ? pastDoneTrees(doneTodos, at, todoZone, zone, todoMatch) : [];

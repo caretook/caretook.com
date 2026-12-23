@@ -1,4 +1,4 @@
-import type { TodoRow } from "./todos.sync";
+import type { SubtaskProgressRow, TodoRow } from "./todos.sync";
 
 import { nextTodoId } from "@caretook/data/series";
 import { describe, expect, test } from "vitest";
@@ -14,15 +14,18 @@ import {
   TEST_USER,
 } from "../../../test/fixtures";
 import { readRows } from "../timeline/timeline.sync";
+import { claimTodo } from "./todoClaims.sync";
 import {
   assignedTodosQuery,
   completeTodo,
   createTodo,
   doneCountQuery,
+  progressByParent,
   removeTodo,
   reopenTodo,
   restoreTodo,
   skipTodo,
+  subtaskProgressQuery,
   todoQuery,
   todosQuery,
   todoTreesQuery,
@@ -684,7 +687,7 @@ describe("a saved person's todo", () => {
     const all = (await readRows<TodoRow>(db, todoTreesQuery(TEST_GROUP.id))).flatMap((r) => toTodo(r) ?? []);
     expect(new Map(all.map((t) => [t.id, t.contact]))).toEqual(
       new Map([
-        [HERS, { name: "Dee Alvarez", type: "person" }],
+        [HERS, { name: "Dee Alvarez", type: "person", memberId: null }],
         [FREED, null],
       ]),
     );
@@ -701,6 +704,47 @@ describe("a saved person's todo", () => {
     for (const contactId of [place.id, GONE.id])
       expect((await updateTodo(other.db, HERS, { contactId })).ok).toBe(false);
     ok(await updateTodo(db, FREED, { title: "Water the ferns" }));
+  });
+});
+
+describe("a todo of the saved person linked to this member", () => {
+  const ME = fx.provider({
+    id: "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2fb121",
+    type: "friend",
+    name: "Robin E.",
+    memberUserId: TEST_USER.id,
+  });
+  const parent = todo({ id: "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2fb421", title: "Pack", contactId: ME.id });
+  const step = todo({
+    id: "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2fb422",
+    title: "Pack the slippers",
+    contactId: ME.id,
+    parentId: parent.id,
+  });
+  const other = todo({ id: "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2fb423", title: "Sam's", assigneeId: SAM_ID });
+
+  test("is a viewer's own: under Mine, theirs already, and ticked with its steps", async () => {
+    const { db } = await device([ME, parent, step, other], "viewer");
+    const mine = await readRows<TodoRow>(
+      db,
+      todosQuery(TEST_GROUP.id, { done: false, who: "mine", userId: TEST_USER.id }),
+    );
+    expect(mine.map((r) => r.id).sort()).toEqual([parent.id, step.id].sort());
+    const progress = await readRows<SubtaskProgressRow>(db, subtaskProgressQuery(TEST_GROUP.id));
+    expect(progressByParent(progress).get(parent.id)?.openAssignees).toEqual([TEST_USER.id]);
+
+    ok(await claimTodo(db, parent.id));
+    expect(await queued(db)).toEqual([]);
+    ok(await completeTodo(db, parent.id));
+    expect((await read(db, step.id))?.doneBy).toBe(TEST_USER.id);
+    expect((await read(db, parent.id))?.doneBy).toBe(TEST_USER.id);
+    expect((await completeTodo(db, other.id)).ok).toBe(false);
+  });
+
+  test("stays the saved person's when its title is edited", async () => {
+    const { db } = await device([ME, parent]);
+    ok(await updateTodo(db, parent.id, { title: "Pack the bag" }));
+    expect(await read(db, parent.id)).toMatchObject({ assigneeId: null, contactId: ME.id });
   });
 });
 

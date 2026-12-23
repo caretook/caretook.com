@@ -21,6 +21,7 @@ import {
   canBeAt,
   canHavePlaces,
   isPlaceType,
+  LINKED_TO_MEMBER_MESSAGE,
   parseProviderPhones,
   PRACTICE_HAS_PROVIDERS_MESSAGE,
   PRACTICE_IN_USE_ISSUE,
@@ -30,6 +31,7 @@ import {
   providerUpdateZSchema,
 } from "@caretook/data/schema";
 import { scrubbedColumns } from "@caretook/data/domain";
+import { isGroupRoleName, type GroupRoleName } from "@caretook/data/permissions";
 import type { SQL } from "drizzle-orm";
 import { and, eq, getTableColumns, sql } from "drizzle-orm";
 import { invalid, refuse } from "../core/api";
@@ -39,10 +41,12 @@ import {
   canWrite,
   forbidden,
   fromLocalTimestamp,
+  groupFor,
   historyWindow,
   nowTimestamp,
   readRows,
 } from "../timeline/timeline.sync";
+import { mayEditContact } from "./contactAccess";
 import { linkTimes } from "./entryProviders";
 import { planImport } from "./providerImport";
 import { mergedPlaces } from "./providerPlaces";
@@ -76,6 +80,12 @@ export type LocalProvider = {
   hours: string | null;
   status: ProviderStatus;
   isPrimary: boolean;
+  /** The member of the group they are (their user id), or null. */
+  memberId: string | null;
+  /** That member's role in the group. */
+  memberRole: GroupRoleName | null;
+  /** Their stored place in the emergency order, or null. */
+  emergencyRank: number | null;
   /** ISO 8601, or null. Deleted providers only reach screens through links. */
   deletedAt: string | null;
   createdAt: string;
@@ -111,6 +121,9 @@ export const toProvider = (row: ProviderRow): LocalProvider | null => {
       ? (row.status as ProviderStatus)
       : "current",
     isPrimary: !!row.is_primary,
+    memberId: row.member_id,
+    memberRole: isGroupRoleName(row.member_role) ? row.member_role : null,
+    emergencyRank: row.emergency_rank,
     deletedAt: row.deleted_at ? fromLocalTimestamp(row.deleted_at) : null,
     createdAt: row.created_at ? fromLocalTimestamp(row.created_at) : "",
     updatedAt: row.updated_at ? fromLocalTimestamp(row.updated_at) : "",
@@ -257,6 +270,10 @@ const liveProvider = async (db: SyncDb, id: string) => {
   return provider && !provider.deletedAt ? provider : null;
 };
 
+/** Whether this device's user may edit or delete them (`mayEditContact`). */
+const mayEdit = async (db: SyncDb, provider: LocalProvider) =>
+  mayEditContact((await groupFor(db, provider.groupId))?.role, db.userId, provider);
+
 /** The places a save gives someone, ready to write: the rows of the ones typed, and every place's id. */
 type PlannedPlaces = { rows: NewProviderRow[]; placeIds: string[] };
 
@@ -364,7 +381,7 @@ export const updateProvider = async (
 ): Promise<ProviderWriteResult> => {
   const existing = await liveProvider(db, id);
   if (!existing) return providerMissing;
-  if (!(await canWrite(db, existing.groupId))) return forbidden as Refusal;
+  if (!(await mayEdit(db, existing))) return forbidden as Refusal;
 
   const shape = providerUpdateZSchema.safeParse(patch);
   if (!shape.success) return invalid(PROVIDER_INVALID, shape.error);
@@ -389,6 +406,7 @@ export const updateProvider = async (
   });
   if (!merged.success) return invalid(PROVIDER_INVALID, merged.error);
   const { type } = merged.data;
+  if (existing.memberId && isPlaceType(type)) return refuse(LINKED_TO_MEMBER_MESSAGE);
   if (type !== existing.type) {
     const here = await readPeopleHere(db, existing);
     const inUse = placeInUseRefusal(
@@ -468,7 +486,8 @@ const SCRUBBED_PROVIDER = Object.entries(scrubbedColumns("provider"))
  * This device's copy is scrubbed as the server's trigger scrubs it, and what
  * that clears is returned (`kept`) for `restoreProvider`. A place that live
  * people are at is refused here, not left for the upload to reject
- * (which would bring it back on the next sync with no reason given).
+ * (which would bring it back on the next sync with no reason given), and so is
+ * a person linked to a member.
  * `onlyIf`: a condition on the row, judged by the delete itself; not met, it stays.
  * `metadata` flags the upload.
  */
@@ -480,9 +499,10 @@ export const removeProvider = async (
   const [row] = await readRows<ProviderRow>(db, providerQuery(id));
   const existing = row ? toProvider(row) : null;
   if (!row || !existing || existing.deletedAt) return { ok: true, kept: null };
-  if (!(await canWrite(db, existing.groupId))) return forbidden as Refusal;
+  if (!(await mayEdit(db, existing))) return forbidden as Refusal;
   const inUse = placeHasPeopleRefusal((await readPeopleHere(db, existing)).length);
   if (inUse) return inUse;
+  if (existing.memberId) return refuse(LINKED_TO_MEMBER_MESSAGE);
   const kept: KeptProvider = {
     id,
     groupId: existing.groupId,

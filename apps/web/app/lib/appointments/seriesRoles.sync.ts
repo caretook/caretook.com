@@ -12,7 +12,7 @@ import { isPastVisit, readRole, rolesForEntry } from "@caretook/data/domain";
 import { entryNeedId, seriesHolderRoleId, seriesRoleId } from "@caretook/data/schema";
 import { and, eq, inArray, isNotNull, isNull, or } from "drizzle-orm";
 import { refuse } from "../core/api";
-import { contactOf, contactSql, isLivePerson } from "../providers/heldContact.sync";
+import { contactOf, contactSql, isLivePerson, linkedMemberIn } from "../providers/heldContact.sync";
 import {
   appointmentSeriesRoles,
   careGroupMembers,
@@ -55,14 +55,43 @@ export const seriesRolesQuery = (seriesId: string): LocalQuery => ({
   params: [seriesId],
 });
 
-/** Who a write is about, by id. */
-type Who = { userId: string } | { contactId: string };
+/**
+ * Who a write is about, by id: a member (`contactId` beside it: the linked
+ * saved person the role was given to), or a saved person.
+ */
+type Who = { userId: string; contactId?: string } | { contactId: string };
+/** Someone with every id of theirs: a member can have several saved people linked to them. */
+type Whole = { userId?: string; contactIds: readonly string[] };
 
-/** Whether two are the same member or saved person. */
-export const isSameHolder = (a: Who, b: Who) =>
-  "userId" in a
-    ? "userId" in b && a.userId.toLowerCase() === b.userId.toLowerCase()
-    : "contactId" in b && a.contactId === b.contactId;
+const idsOf = (who: Who | Whole): Whole => {
+  if ("contactIds" in who) return who;
+  const { userId, contactId } = who as { userId?: string; contactId?: string };
+  return { userId: userId?.toLowerCase(), contactIds: contactId ? [contactId] : [] };
+};
+
+/** Whether two are the same member or saved person: by either id, as a member and the saved person linked to them are one. */
+export const isSameHolder = (a: Who | Whole, b: Who | Whole) => {
+  const [one, other] = [idsOf(a), idsOf(b)];
+  return (
+    (!!one.userId && one.userId === other.userId) ||
+    one.contactIds.some((id) => other.contactIds.includes(id))
+  );
+};
+
+/** `who` with every id of theirs: a saved person's member, and every saved person linked to that member. */
+const wholeOf = async (db: SyncDb, groupId: string, who: Who): Promise<Whole> => {
+  const given = idsOf(who);
+  const userId = given.userId ?? (await linkedMemberIn(db.drizzle, given.contactIds[0] ?? null));
+  if (!userId) return given;
+  const linked = await db.drizzle
+    .select({ id: providers.id })
+    .from(providers)
+    .where(
+      and(eq(providers.groupId, groupId), eq(providers.memberUserId, userId), isNull(providers.deletedAt)),
+    )
+    .orderBy(providers.createdAt, providers.id);
+  return { userId, contactIds: [...new Set([...given.contactIds, ...linked.map((c) => c.id)])] };
+};
 
 type Named = { user_id: string | null; contact_id: string | null };
 /** Whether a series' row is the need, naming no one. */
@@ -82,7 +111,8 @@ const holderOf = (row: SeriesRoleRow, members: readonly MemberRow[]): StandingHo
   if (!who) return null;
   if ("userId" in who) return members.some((m) => m.user_id === who.userId) ? who : null;
   const contact = contactOf(row.contact);
-  return contact && { ...who, name: contact.name };
+  if (contact?.memberId) return { userId: contact.memberId, contactId: who.contactId };
+  return contact && { contactId: who.contactId, name: contact.name };
 };
 
 /** Who has each role on every visit, by a series' rows. */
@@ -139,10 +169,10 @@ const notNeededEvery = refuse("Nobody is needed for this on every visit anymore"
 const mayTake = (
   rows: readonly SeriesRoleRow[],
   members: readonly MemberRow[],
-  who: Who,
+  who: Whole,
   needing = false,
 ) => {
-  if ("userId" in who && !members.some((m) => m.user_id === who.userId)) return notMember;
+  if (who.userId && !members.some((m) => m.user_id === who.userId)) return notMember;
   if (!needing && !rows.some(isSeriesNeed)) return notNeededEvery;
   const other = rows
     .map((row) => holderOf(row, members))
@@ -446,14 +476,14 @@ export const undoEveryVisit = async (db: SyncDb, change: EveryVisitChange): Prom
   const standing = put.seriesRoles.find((row) => !isSeriesNeed(row));
   const who = standing && namedBy(standing);
   if (who) {
-    if ("contactId" in who && !(await isLivePerson(db.drizzle, change.groupId, who.contactId)))
+    if (!("userId" in who) && !(await isLivePerson(db.drizzle, change.groupId, who.contactId)))
       return notMember;
     const rows = (await readRows<SeriesRoleRow>(db, seriesRolesQuery(standing.series_id ?? ""))).filter(
       (row) => row.role === standing.role,
     );
     const members = await readRows<MemberRow>(db, membersQuery(change.groupId));
     const needing = put.seriesRoles.some(isSeriesNeed);
-    const refused = mayTake(rows, members, who, needing);
+    const refused = mayTake(rows, members, await wholeOf(db, change.groupId, who), needing);
     if (refused) return refused;
   }
   await writeRows(db, put, added, live, new Set(change.beside), { undoing: true });
@@ -494,9 +524,10 @@ export const putOnEveryVisit = async (
   );
   const members = await readRows<MemberRow>(db, membersQuery(groupId));
   const nameOf = nameAmong(members);
-  if ("contactId" in who && !newPerson && !(await isLivePerson(db.drizzle, groupId, who.contactId)))
+  if (!("userId" in who) && !newPerson && !(await isLivePerson(db.drizzle, groupId, who.contactId)))
     return notMember;
-  const refused = mayTake(rows, members, who, writer);
+  const whole = await wholeOf(db, groupId, who);
+  const refused = mayTake(rows, members, whole, writer);
   if (refused) return refused;
   const id = seriesHolderRoleId(seriesId, role, who);
   const visits = await upcomingVisits(db, seriesId, now);
@@ -504,7 +535,12 @@ export const putOnEveryVisit = async (
   const { seriesRoles: need, needs } = writer
     ? await missingNeeds(db, { groupId, seriesId, role }, ids)
     : NO_ROWS;
-  const seriesRoles: SeriesRoleRow[] = rows.some((row) => row.id === id)
+  // Theirs already, by either id: nothing to add.
+  const theirs = rows.some((row) => {
+    const holder = holderOf(row, members);
+    return row.id === id || (!!holder && isSameHolder(holder, whole));
+  });
+  const seriesRoles: SeriesRoleRow[] = theirs
     ? need
     : [
         ...need,
@@ -558,9 +594,7 @@ export const putOnEveryVisit = async (
         const holder = holders.find(
           (row) => row.entry_id === entryId && row.role && readRole("event", row.role as EntryRole) === role,
         );
-        return holder
-          ? [holder.user_id ? nameOf(holder.user_id) : (contactOf(holder.contact)?.name ?? holder.name ?? "")]
-          : [];
+        return holder ? [holderText(holder, nameOf)] : [];
       }),
     ),
   ];
@@ -572,21 +606,34 @@ export const putOnEveryVisit = async (
   };
 };
 
-/** `who`, a member's id as it's stored. */
-const idOf = (who: Who): Who => ("userId" in who ? { userId: who.userId.toLowerCase() } : who);
+/** Who a visit's row names, as the member they are, a saved person or a typed name. */
+const holderText = (
+  row: ClaimRow & { contact: string | null },
+  nameOf: (userId: string | null) => string,
+) => {
+  const contact = contactOf(row.contact);
+  const userId = row.user_id ?? contact?.memberId;
+  return userId ? nameOf(userId) : (contact?.name ?? row.name ?? "");
+};
 
-/** `who`'s rows on `visitIds`, in any role: a member's claimed ones, a saved person's any (none is a claim). */
-const allClaimsOf = async (db: SyncDb, visitIds: readonly string[], who: Who) =>
-  visitIds.length
+/** `who`, a member's id as it's stored. */
+const idOf = (who: Who): Who => ("userId" in who ? { ...who, userId: who.userId.toLowerCase() } : who);
+
+/** `who`'s rows on `visitIds`, in any role, by any id given: a member's claimed ones, a saved person's any (none is a claim). */
+const allClaimsOf = async (db: SyncDb, visitIds: readonly string[], who: Who | Whole) => {
+  const { userId, contactIds } = idsOf(who);
+  return visitIds.length
     ? await readRows<ClaimRow>(db, {
-        sql: `SELECT * FROM timeline_entry_member WHERE ${"userId" in who ? "user_id = ? AND claimed = 1" : "contact_id = ?"}
+        sql: `SELECT * FROM timeline_entry_member WHERE ((user_id = ? AND claimed = 1)
+                  OR contact_id IN (SELECT value FROM json_each(?)))
                 AND entry_id IN (${visitIds.map(() => "?").join(", ")}) ORDER BY id`,
-        params: ["userId" in who ? who.userId : who.contactId, ...visitIds],
+        params: [userId ?? null, JSON.stringify(contactIds), ...visitIds],
       })
     : [];
+};
 
 /** Those of them that read as `role`. */
-const claimsOf = async (db: SyncDb, visitIds: readonly string[], role: EntryRole, who: Who) =>
+const claimsOf = async (db: SyncDb, visitIds: readonly string[], role: EntryRole, who: Who | Whole) =>
   (await allClaimsOf(db, visitIds, who)).filter(
     (row) => row.role && readRole("event", row.role as EntryRole) === role,
   );
@@ -596,6 +643,7 @@ const claimsOf = async (db: SyncDb, visitIds: readonly string[], role: EntryRole
  * every visit of `visitId`'s series: their standing claim, then their claims
  * on its upcoming visits, in one local transaction. A row a writer put them
  * on with for one visit stays; a saved person's can't be told apart, so it goes.
+ * For a writer, a member and every saved person linked to them are one.
  */
 export const releaseEveryVisit = async (
   db: SyncDb,
@@ -608,25 +656,28 @@ export const releaseEveryVisit = async (
   const found = await visitFor(db, visitId, role, !isSameHolder(who, { userId: db.userId }));
   if (!found.ok) return found;
   const { groupId, seriesId } = found;
-  const id = seriesHolderRoleId(seriesId, role, who);
-  const seriesRoles = (await readRows<SeriesRoleRow>(db, seriesRolesQuery(seriesId))).filter(
-    (row) => row.id === id,
-  );
+  const writer = !!(await canWrite(db, groupId));
+  // What the saved person linked to them has is a writer's to take off.
+  const whole = writer ? await wholeOf(db, groupId, who) : idsOf({ userId: db.userId });
+  const seriesRoles = (await readRows<SeriesRoleRow>(db, seriesRolesQuery(seriesId))).filter((row) => {
+    const named = namedBy(row);
+    return row.role === role && !!named && isSameHolder(named, whole);
+  });
   const visits = new Map(
     (await upcomingVisits(db, seriesId, now)).map((visit) => [visit.id, visit] as const),
   );
-  const claims = await claimsOf(db, [...visits.keys()], role, who);
+  const claims = await claimsOf(db, [...visits.keys()], role, whole);
   const removed = { seriesRoles, needs: [], claims };
   await writeRows(db, NO_ROWS, removed);
   // What a claim alone couldn't put back, a writer's Undo does.
   const beside: string[] = [];
-  if (await canWrite(db, groupId))
+  if (writer)
     for (const { entry_id, role: stored } of claims) {
       const visit = visits.get(entry_id ?? "");
       if (visit && !(await isOpenIn(db.drizzle, visit, stored ?? ""))) beside.push(visit.id);
     }
   // Only their other roles are left now.
-  const otherRoles = (await allClaimsOf(db, [...visits.keys()], who)).length > 0;
+  const otherRoles = (await allClaimsOf(db, [...visits.keys()], whole)).length > 0;
   return { ok: true, change: { groupId, added: NO_ROWS, removed, beside }, otherRoles };
 };
 

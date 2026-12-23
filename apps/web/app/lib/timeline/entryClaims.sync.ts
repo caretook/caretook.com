@@ -6,13 +6,14 @@ import type { EntryRow } from "./timeline.sync";
 import {
   ENTRY_MEMBER_CLAIM_METADATA,
   ENTRY_MEMBER_FILL_METADATA,
+  accountOf,
   openRoles,
   readRole,
 } from "@caretook/data/domain";
 import { entryMemberId, entryMemberLinkZSchema } from "@caretook/data/schema";
 import { and, eq, sql } from "drizzle-orm";
 import { invalid, refuse } from "../core/api";
-import { contactOf, contactSql, isLivePerson } from "../providers/heldContact.sync";
+import { contactOf, contactSql, isLivePerson, linkedMemberIn } from "../providers/heldContact.sync";
 import { careGroupMembers, timelineEntryMembers, timelineEntryNeeds } from "../sync/schema";
 import { entryMemberRow } from "./entryMembers.sync";
 import { forbidden, missing, readRows, toTimelineEntry } from "./timeline.sync";
@@ -115,8 +116,12 @@ export const claimIn = async (
   if (userId ? !memberIds.has(userId) : !(contactId && (await isLivePerson(tx, groupId, contactId))))
     return forbidden as Refusal;
   const as = (stored: string) => readRole(entry.kind, stored as EntryRole);
+  // Theirs by either id: a member's own, and that of the saved person linked to them.
+  const account = userId ?? (await linkedMemberIn(tx, contactId));
   const theirs = links.find(
-    (l) => l.userId === userId && l.contactId === contactId && as(l.role) === as(role),
+    (l) =>
+      as(l.role) === as(role) &&
+      (account ? accountOf(l) === account : !!contactId && l.contactId === contactId),
   );
   if (theirs) return { ok: true, id: theirs.id };
   const isOpen = openRoles(entry, needs, links, memberIds).some((one) => one === role);

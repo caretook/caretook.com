@@ -2,16 +2,11 @@ import type { Computed, Filled } from "../sync/deviceRow";
 import type { SyncDb } from "../sync/index";
 import type { DeviceRow, careGroupMembers, memberContactShares, users } from "../sync/schema";
 
-import type { EmergencySave } from "../profiles/emergencyList";
 import type { SharedContact } from "@caretook/data/domain";
-import type { OutsideContact } from "@caretook/data/schema";
 import type { MemberDetails } from "../profiles/memberDetails";
 
-import { emergencyMatches } from "../profiles/emergencyMatches";
 import { memberShare } from "../profiles/memberContact";
 import { memberDetails, sameDetails } from "../profiles/memberDetails";
-import { toRecipientDetails } from "../profiles/recipientDetails";
-import { loadRecipientDetailsRows } from "../profiles/recipientDetails.sync";
 import { readRows } from "../timeline/timeline.sync";
 
 const POLL_MS = 150;
@@ -88,12 +83,21 @@ export type MemberDetailRow = Filled<
     share_phones: DeviceRow<typeof memberContactShares>["phones"];
     share_email: DeviceRow<typeof memberContactShares>["email"];
     share_address: DeviceRow<typeof memberContactShares>["address"];
+    /** The saved contacts linked to them, as JSON (`linkedContacts`). */
+    contacts: string;
   };
+
+/** The live contacts linked to the member `m`, in the order they were saved, as JSON (`linkedContacts`). */
+const linkedContactsColumn = `(SELECT json_group_array(json_object('id', c.id, 'name', c.name, 'type', c.type,
+            'specialty', c.specialty, 'phones', c.phones, 'email', c.email, 'address', c.address, 'emergencyRank', c.emergency_rank))
+          FROM (SELECT * FROM provider p WHERE p.group_id = m.group_id AND p.member_user_id = m.user_id
+                AND p.deleted_at IS NULL ORDER BY p.created_at, p.id) c) AS contacts`;
 
 export const memberDetailsQuery = (groupId: string) => ({
   sql: `SELECT m.user_id, m.role, u.name, u.image, m.created_at, m.invited_by, i.name AS invited_by_name,
           m.relationship, m.contact_phones, m.contact_email, m.contact_address, m.emergency_rank, m.is_primary_contact, m.emergency_dropped_at,
-          s.phones AS share_phones, s.email AS share_email, s.address AS share_address
+          s.phones AS share_phones, s.email AS share_email, s.address AS share_address,
+          ${linkedContactsColumn}
         FROM care_group_member m
         LEFT JOIN "user" u ON u.id = m.user_id
         LEFT JOIN "user" i ON i.id = m.invited_by
@@ -152,28 +156,6 @@ export const waitForMemberRole = async (
   const end = Date.now() + ms;
   for (;;) {
     if ((await readRows<Computed<{ here: number }>>(db, query)).length > 0) return true;
-    if (Date.now() >= end) return false;
-    await new Promise((resolve) => setTimeout(resolve, POLL_MS));
-  }
-};
-
-/**
- * After saving the emergency list online, wait (up to `ms`) for it to sync
- * back, so the profile shows it when the sheet closes. False on a timeout
- * (it shows when it lands).
- */
-export const waitForEmergencyList = async (
-  db: SyncDb,
-  groupId: string,
-  saved: EmergencySave,
-  ms = 5_000,
-): Promise<boolean> => {
-  const end = Date.now() + ms;
-  for (;;) {
-    const members = await loadMemberDetailRows(db, groupId);
-    const [row] = await loadRecipientDetailsRows(db, groupId);
-    const outside: OutsideContact[] = toRecipientDetails(row).outsideContacts;
-    if (emergencyMatches(members, outside, saved)) return true;
     if (Date.now() >= end) return false;
     await new Promise((resolve) => setTimeout(resolve, POLL_MS));
   }

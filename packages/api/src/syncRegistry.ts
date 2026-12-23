@@ -378,7 +378,8 @@ const providerRow = softDelete({
   },
   // Legacy: no stream carries it, and an old client's is accepted and ignored
   // (places are `provider_place` rows).
-  serverSet: ["practice_id"],
+  // Who a saved person is, and their emergency place, are the server's: a device's are ignored.
+  serverSet: ["practice_id", "member_user_id", "emergency_rank"],
   restore: providerService.restoreOwn,
 });
 

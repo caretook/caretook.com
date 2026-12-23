@@ -9,8 +9,10 @@ import { ProviderCard } from "~/components/providers";
 import { useGroupRecordTags } from "~/components/tags";
 import { Button, List, Message, Section, toast } from "~/components/ui";
 import { ComboBox } from "~/components/ui/combobox";
+import { useGroup } from "~/lib/app-shell/group";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
+import { mayEditContact } from "~/lib/providers/contactAccess";
 import { compareNames } from "~/lib/providers/providerDirectory";
 import { canAddPicked, pickerOptions } from "~/lib/providers/providerPicker";
 import { addPersonHere, linkPersonHere, unlinkPersonHere } from "~/lib/providers/peopleHere.sync";
@@ -112,7 +114,7 @@ function AddHere({ place, here }: { place: LocalProvider; here: readonly string[
   );
 }
 
-/** The search: everyone saved who could work here and doesn't yet, then the typed name as a new person. */
+/** The search: everyone saved who could work here, doesn't yet and is yours to edit, then the typed name as a new person. */
 function FindPerson({
   place,
   here,
@@ -128,12 +130,14 @@ function FindPerson({
 }) {
   const t = useText(providers);
   const words = useWords();
+  const { role, userId } = useGroup();
   const [text, setText] = useState("");
   const query = providersQuery(place.groupId);
   const rows = useLiveQuery<ProviderRow>(query.sql, query.params, NO_ROWS);
   const everyone = useMemo(() => toProviders(rows), [rows]);
   const fits = (type: string) => canBeAt(type, place.type);
-  const options = pickerOptions(everyone, fits, text, { exclude: [place.id, ...here] }, words);
+  const mine = everyone.filter((p) => mayEditContact(role, userId, p));
+  const options = pickerOptions(mine, fits, text, { exclude: [place.id, ...here] }, words);
   return (
     <ComboBox
       label={t("peopleHere.find")}

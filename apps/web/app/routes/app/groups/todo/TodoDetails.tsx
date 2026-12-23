@@ -11,7 +11,7 @@ import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { TodoContactName, TodoContactReach } from "./TodoContactReach";
 import { assigneeText, doneByLine, dueLines } from "./todoPage";
-import { todoState, todoRepeatLine } from "@caretook/data/domain";
+import { assigneeOf, todoState, todoRepeatLine } from "@caretook/data/domain";
 
 /**
  * Who the todo is for (taken and given back here, and writers' "Fill it": `TodoClaim`), when it's due (with how many days late it is or its due line while
@@ -43,6 +43,9 @@ export function TodoDetails({
   const doneBy = doneByLine(todo, nameOf, now, timeZone, me, words);
   const overdue = todoState(todo, now, timeZone) === "overdue";
   const repeats = todoRepeatLine(todo, words);
+  const who = assigneeOf(todo);
+  // Someone who isn't a member: they have a page and a number, and won't see the todo here.
+  const person = who.type === "contact" && todo.contact && { id: who.contactId, contact: todo.contact };
   return (
     <Section title={t("page.details.title")} id="details">
       <Facts>
@@ -55,8 +58,8 @@ export function TodoDetails({
               fill
               className={easyRole ? "has-[[data-claim]]:pt-1.5" : undefined}
             >
-              {todo.contactId && todo.contact ? (
-                <TodoContactName contactId={todo.contactId} contact={todo.contact} />
+              {person ? (
+                <TodoContactName contactId={person.id} contact={person.contact} />
               ) : (
                 assigneeText(todo, nameOf, words)
               )}
@@ -91,8 +94,8 @@ export function TodoDetails({
           {doneBy}
         </p>
       )}
-      {!todo.doneAt && todo.contactId && todo.contact && (
-        <TodoContactReach todo={todo} contactId={todo.contactId} due={todo.dueOn && due.day} />
+      {!todo.doneAt && person && (
+        <TodoContactReach todo={todo} contactId={person.id} due={todo.dueOn && due.day} />
       )}
       {status}
     </Section>

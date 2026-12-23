@@ -4,7 +4,9 @@ import {
   careGroupInviteService,
   careGroupMemberService,
   careGroupService,
+  contactMemberService,
   careRecipientDetailsService,
+  emergencyListService,
   careRecipientHomeService,
   careRecipientService,
   dueDoses,
@@ -1227,9 +1229,9 @@ describe("read tools", { timeout: 60_000 }, () => {
     ok(
       await userContactService.update(w.caretaker.ctx, {
         address: "22 Maple Ave\nEugene, OR 97401",
-        agreed: true,
       }),
     );
+    ok(await memberSharingService.setSharedFields(w.caretaker.ctx, w.group.id, ["address"]));
     const places = {
       // As the place picker saves a member's address: "Name, address" on one line.
       "Lunch at Cara's": "caretaker, 22 Maple Ave, Eugene, OR 97401",
@@ -1264,7 +1266,8 @@ describe("read tools", { timeout: 60_000 }, () => {
       [w.caretaker, "7 Pine Rd, Salem, OR 97301"],
       [w.owner, "3 Elm St, Salem, OR 97301"],
     ] as const) {
-      ok(await userContactService.update(member.ctx, { address, agreed: true }));
+      ok(await userContactService.update(member.ctx, { address }));
+      ok(await memberSharingService.setSharedFields(member.ctx, w.group.id, ["address"]));
     }
     const places = {
       "Street only": "7 Pine Rd",
@@ -1644,6 +1647,22 @@ describe("read tools", { timeout: 60_000 }, () => {
       "Elsewhere",
     ])
       expect(text).not.toContain(secret);
+
+    // A doctor who is a member of the group: a member's number, never read out.
+    const doctor = ok(
+      await providerService.create(w.owner.ctx, {
+        groupId: w.group.id,
+        type: "clinician",
+        name: "Dr. Member",
+        phones: [{ label: "Cell", number: "555-0199" }],
+        address: "2 Quiet Ln",
+      }),
+    )!;
+    const membership = { groupId: w.group.id, contactId: doctor.id, userId: w.viewer.user.id };
+    ok(await contactMemberService.link(w.owner.ctx, membership));
+    const known = JSON.stringify(await callTool(handler, token, "list_providers"));
+    expect(known).toContain("Dr. Member");
+    for (const secret of ["555-0199", "2 Quiet Ln"]) expect(known).not.toContain(secret);
 
     const clinicians = await callTool(handler, token, "list_providers", { type: "clinician", limit: 1 });
     expect(clinicians.structuredContent.providers).toHaveLength(1);
@@ -2047,9 +2066,12 @@ describe("read tools: nothing private leaves", { timeout: 60_000 }, () => {
       await careRecipientHomeService.saveHome(w.owner.ctx, w.group.id, { street: secrets.recipientAddress }),
     );
     ok(
-      await careRecipientDetailsService.updateOutsideContacts(w.owner.ctx, w.group.id, [
-        { name: "Rosa Outside", relationship: "Neighbor", phone: secrets.outsidePhone },
-      ]),
+      await emergencyListService.addPerson(w.owner.ctx, w.group.id, {
+        id: crypto.randomUUID(),
+        name: "Rosa Outside",
+        relationship: "Neighbor",
+        phone: secrets.outsidePhone,
+      }),
     );
     for (const who of [w.owner, w.caretaker]) {
       ok(
@@ -2057,9 +2079,9 @@ describe("read tools: nothing private leaves", { timeout: 60_000 }, () => {
           phones: [{ label: "Cell", number: secrets.memberPhone }],
           contactEmail: secrets.memberEmail,
           address: secrets.memberAddress,
-          agreed: true,
         }),
       );
+      ok(await memberSharingService.setSharedFields(who.ctx, w.group.id, ["phones", "email", "address"]));
       ok(
         await memberSharingService.updateDetails(who.ctx, w.group.id, who.user.id, {
           relationship: "Son",

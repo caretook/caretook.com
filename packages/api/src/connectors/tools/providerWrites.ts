@@ -41,7 +41,7 @@ const shown = async (ctx: ToolContext, p: Provider) => {
   if (isError(directory)) return directory;
   const places = await providerPlaceService.placesOf(asMember(ctx), p.groupId, directory.data);
   if (isError(places)) return places;
-  const business = sharesContactDetails(p.type);
+  const business = sharesContactDetails({ ...p, memberId: p.memberUserId });
   const provider = {
     id: p.id,
     type: p.type,

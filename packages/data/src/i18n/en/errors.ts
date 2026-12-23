@@ -199,12 +199,11 @@ export const errors = defineNamespace("errors", {
     careRecipientDetailsService: {
       invalid: "Check the form and try again",
       notAllowed: "Only owners, admins and caretakers can see or change these details",
-      managersOnly: "Only owners and admins can change emergency contacts",
     },
     emergencyContactService: {
       invalid: "Check the emergency contacts and try again",
       notAllowed: "Only owners and admins can change emergency contacts",
-      noPhone: "Only members with a phone number in the group can be emergency contacts",
+      noPhone: "Emergency contacts need a phone number",
     },
     userContactService: { invalid: "Check the form and try again" },
     memberSharingService: {
@@ -239,6 +238,16 @@ export const errors = defineNamespace("errors", {
       practiceInUse: "People are linked to this place. Move them to another place first.",
       practiceHasProviders:
         "People are linked to this place. Move them to another place, or delete them, first.",
+      linkedToMember: "This contact is merged with a member of the group. Separate them first.",
+    },
+    contactMemberService: {
+      invalid: "Check the form and try again",
+      notFound: "Care group not found",
+      notAllowed: "Only owners and admins can merge a contact with a member",
+      contactNotFound: "That contact is gone. It may have been deleted.",
+      notMember: "They aren't a member of this group anymore",
+      notPerson: "Only a person can be merged with a member",
+      taken: "That contact is already merged with another member",
     },
     providerPlaceService: {
       invalid: "The link to a place is invalid",
@@ -364,7 +373,6 @@ export const errors = defineNamespace("errors", {
     yearFrom: "Enter a year from {{min}}",
     yearTo: "Enter a year up to {{max}}",
     atMostPlans: "At most {{max}} insurance plans",
-    atMostContacts: "At most {{max}} outside contacts",
     onePrimary: "Only one plan can be primary",
     oneSecondary: "Only one plan can be secondary",
     onlyRepeat: "Only notes and events repeat",

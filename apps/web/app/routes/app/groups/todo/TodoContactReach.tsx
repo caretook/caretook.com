@@ -13,6 +13,7 @@ import { firstNameOf } from "~/lib/care-groups/personName";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { phoneLabelText, smsHref } from "~/lib/providers/contactActions";
+import { mayEditContact } from "~/lib/providers/contactAccess";
 import { isProviderType, providerQuery, toProvider } from "~/lib/providers/providers.sync";
 import { PROVIDER_SHEET_STATE } from "~/lib/providers/providerSheetLink";
 import { useLiveRows } from "~/lib/sync/useLiveRows";
@@ -103,7 +104,7 @@ export function TodoContactReach({
           {shell("text", { name })}
         </Menu>
       ) : (
-        group.canWrite && (
+        mayEditContact(group.role, group.userId, person) && (
           <Button
             to={appUrls.editProvider(group.id, person.id)}
             state={PROVIDER_SHEET_STATE}

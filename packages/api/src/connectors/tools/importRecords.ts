@@ -9,7 +9,6 @@ import type { Tool, ToolContext } from "../registry";
 
 import {
   carePeriodModel,
-  careRecipientDetailsService,
   connectorImportService,
   isError,
   medicationModel,
@@ -200,13 +199,8 @@ const KINDS = {
     tool: addOutsideContact,
     idOf: idIn("contact"),
     via: false,
-    // Contacts have no table: they live in the recipient's details, which every writer may read.
-    live: async (ctx, ids) => {
-      const details = await careRecipientDetailsService.get(asMember(ctx), ctx.groupId);
-      if (isError(details)) return details;
-      const stored = new Set(details.outsideContacts.map((c) => c.id));
-      return ids.filter((id) => stored.has(id));
-    },
+    // A saved person: there as long as they're saved, on the emergency order or off it.
+    live: async (ctx, ids) => idsOf(await providerModel.list(byIds(ctx, ids))),
   },
   nutrition: { tool: nutritionRecord, idOf: firstEntryId, via: true, dated: true, live: liveEntries },
 } satisfies Partial<Record<ConnectorImportKind, ImportKind>>;

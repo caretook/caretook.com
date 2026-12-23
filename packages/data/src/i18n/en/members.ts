@@ -53,9 +53,9 @@ export const members = defineNamespace("members", {
     related: "How {{member}} is related to {{name}}",
     relatedYours: "How you're related to {{name}}",
     relatedHelp: "For example: daughter, neighbour, aide from Sunrise.",
-    help: "Everyone in this group sees these, and {{name}} can change them. They're for this group only. Where one is empty, the group sees the one on their account, if they show it to their groups.",
+    help: "Everyone in this group sees these, and {{name}} can change them. They're for this group only. Where one is empty, the group sees the one on their account, if they show it to this group.",
     helpYours:
-      "Everyone in this group sees these, and its owners and admins can change them. They're for this group only. Where one is empty, the group sees the one on your account, if you show it to your groups.",
+      "Everyone in this group sees these, and its owners and admins can change them, and so can caretakers unless you're one of those. They're for this group only. Where one is empty, the group sees the one on your account, if you show it to this group.",
     accountLink: "Your account's contact details",
     email: "Contact email",
     address: "Address",
@@ -63,9 +63,10 @@ export const members = defineNamespace("members", {
   },
   // On your own card: someone else set a detail for this group that differs from your account's. Only you see it.
   notice: {
-    title: "{{detail}}: someone else set a different one for this group",
-    group: "In this group:",
-    account: "On your account:",
+    account: "Your account has {{value}}",
+    change: "Change",
+    // The Change button's spoken name: "Address: change".
+    changeDetail: "{{detail}}: change",
     useAccount: "Use my account's here",
     copy: "Copy to my account",
     leave: "Leave it",

@@ -16,7 +16,7 @@ export const contentEs = {
       "Qué datos de salud del consumidor recopila Caretook, para qué, con quién se comparten y cómo ejercer tus derechos según la ley My Health My Data Act de Washington.",
   },
   heading: "Aviso de privacidad sobre datos de salud del consumidor",
-  lastUpdated: "2026-12-25",
+  lastUpdated: "2026-12-26",
   draft: false,
   intro: [
     "Caretook está hecho para guardar información de salud de alguien a quien cuidas. La ley My Health My Data Act de Washington, y leyes similares de otros estados, dan a las personas derechos específicos sobre ese tipo de información. Este aviso explica cómo funcionan esos derechos en Caretook.",
@@ -52,7 +52,7 @@ export const contentEs = {
             "Los períodos de cuidado: dónde se cuidó a la persona, por ejemplo en casa, en un hospital o en un hogar de ancianos, y cuándo.",
             "Los documentos y las fotos, como una identificación, una tarjeta del seguro, una directiva médica o una foto en un registro.",
             "Información sobre profesionales de salud y otras personas que ayudan, como médicos, consultorios y farmacias: nombres, especialidades, teléfonos, correos electrónicos, direcciones, sitios web y notas sobre ellos.",
-            "Las personas cercanas a la persona a la que se cuida: los miembros del grupo, con los datos de contacto que agregan sobre sí mismos, los que los propietarios y administradores del grupo ponen para ellos, y la relación que tienen con esa persona, y el nombre, la relación y el teléfono de los contactos de emergencia de fuera del grupo, que quizá no tengan una cuenta.",
+            "Las personas cercanas a la persona a la que se cuida: los miembros del grupo, con los datos de contacto que agregan sobre sí mismos, los que su grupo pone para ellos, y la relación que tienen con esa persona, y el nombre, la relación y el teléfono de los contactos de emergencia de fuera del grupo, que quizá no tengan una cuenta.",
             "Lo que la app deduce de estos registros, solo para mostrárselo a tu grupo de cuidado, enviar recordatorios a sus miembros o responder a un asistente de IA que conecte un miembro: por ejemplo, las últimas lecturas, una lectura fuera del rango típico o una dosis que toca dar. No creamos deducciones de salud para ningún otro fin.",
             "Lo que nos cuentas sobre la salud de alguien cuando nos escribes o pides unirte a Caretook.",
             "Lo que nos envías cuando informas de un problema: lo que escribes, detalles técnicos que te mostramos antes de enviar y, si la agregas, una imagen, que puede mostrar información de salud de la persona a la que se cuida. El personal de Caretook lo ve. Se borra con tu cuenta, o 90 días después de que cerremos el informe, lo que ocurra primero.",
@@ -108,7 +108,7 @@ export const contentEs = {
         "Categorías de destinatarios con quienes compartimos datos de salud del consumidor:",
         {
           list: [
-            "Los miembros del grupo de cuidado al que pertenecen los datos, según su rol, con consentimiento (consulta [Consentimiento](#consent)). Todos los miembros del grupo pueden ver la dirección de la casa de la persona a la que se cuida. Solo los propietarios, administradores y cuidadores ven sus números de teléfono, su correo electrónico, su seguro y sus contactos de emergencia de fuera del grupo, y los documentos de identificación y del seguro.",
+            "Los miembros del grupo de cuidado al que pertenecen los datos, según su rol, con consentimiento (consulta [Consentimiento](#consent)). Todos los miembros del grupo pueden ver la dirección de la casa de la persona a la que se cuida, y el nombre, la relación y el teléfono de los contactos de emergencia de fuera del grupo. Solo los propietarios, administradores y cuidadores ven los números de teléfono, el correo electrónico y el seguro de la persona a la que se cuida, y los documentos de identificación y del seguro.",
             "Las personas invitadas al grupo o que piden unirse a él: antes de que acepten nada, la invitación les muestra el nombre de la persona a la que se cuida.",
             "Google, o la empresa de otra app de calendario, cuando un miembro conecta ese calendario.",
             "El proveedor de un asistente de IA, cuando un miembro lo conecta (consulta [Cómo conectar tu propio asistente de IA](#own-assistant)).",

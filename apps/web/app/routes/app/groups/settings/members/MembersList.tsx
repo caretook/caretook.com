@@ -94,7 +94,11 @@ export function Members({
               member={member}
               userId={userId}
               isSelf={isSelf}
-              editable={online && isGroupRoleName(myRole) && canEditMemberDetails(myRole, isSelf)}
+              editable={
+                online &&
+                isGroupRoleName(myRole) &&
+                canEditMemberDetails(myRole, isSelf, isGroupRoleName(member.role) ? member.role : null)
+              }
               manages={isManagerRole(myRole)}
               differences={isSelf && online ? differences : NO_DIFFERENCES}
               status={online ? statuses[member.user_id] : undefined}

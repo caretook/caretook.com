@@ -17,7 +17,7 @@ export const content = {
       "What consumer health data Caretook collects, why, who it's shared with, and how to use your rights under Washington's My Health My Data Act.",
   },
   heading: "Consumer health data privacy notice",
-  lastUpdated: "2026-12-25",
+  lastUpdated: "2026-12-26",
   draft: false,
   intro: [
     "Caretook is built to hold health information about someone you care for. Washington's My Health My Data Act, and similar laws in other states, give people specific rights over that kind of information. This notice explains how those rights work at Caretook.",
@@ -53,7 +53,7 @@ export const content = {
             "Care periods: where the person was cared for, such as at home, in a hospital or in a nursing home, and when.",
             "Documents and photos, such as an ID, an insurance card, a medical directive or a photo on an entry.",
             "Information about health care providers and other helpers, such as clinicians, practices and pharmacies: names, specialties, phone numbers, emails, addresses, websites and notes about them.",
-            "The people around the person being cared for: the group's members, with the contact details they add for themselves, the contact details the group's owners and admins enter for them, and how they are related to that person, and the name, relationship and phone number of emergency contacts outside the group, who may not have an account.",
+            "The people around the person being cared for: the group's members, with the contact details they add for themselves, the contact details their group enters for them, and how they are related to that person, and the name, relationship and phone number of emergency contacts outside the group, who may not have an account.",
             "What the app works out from these records, only to show it back to your care group, remind its members or answer an AI assistant a member connects: for example, the latest readings, a reading outside the typical range, or a dose that is due. We do not create health inferences for any other purpose.",
             "What you tell us about someone's health when you write to us or ask to join Caretook.",
             "What you send us when you report a problem: what you write, technical details we show you before you send, and a picture if you add one, which may show health information about the person being cared for. Caretook staff see it. It is deleted with your account, or 90 days after we close the report, whichever comes first.",
@@ -109,7 +109,7 @@ export const content = {
         "Categories of recipients with whom we share consumer health data:",
         {
           list: [
-            "Members of the care group the data belongs to, according to their role, with consent (see [Consent](#consent)). Every member of the group can see the home address of the person being cared for. Only owners, admins and caretakers see their phone numbers, email, insurance and outside emergency contacts, and ID and insurance documents.",
+            "Members of the care group the data belongs to, according to their role, with consent (see [Consent](#consent)). Every member of the group can see the home address of the person being cared for, and the name, relationship and phone number of emergency contacts outside the group. Only owners, admins and caretakers see the phone numbers, email and insurance of the person being cared for, and ID and insurance documents.",
             "People invited to the group or asking to join it: before they agree to anything, the invitation shows them the name of the person being cared for.",
             "Google, or the company behind another calendar app, when a member connects that calendar.",
             "The vendor of an AI assistant, when a member connects it (see [Connecting your own AI assistant](#own-assistant)).",

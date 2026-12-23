@@ -4,13 +4,13 @@ import { ENGLISH, wordsOf } from "@caretook/data/i18n";
 import { serverText } from "@caretook/data/i18n/server";
 import { describe, expect, it } from "vitest";
 import {
-  addableMembers,
   draftName,
   droppedNotes,
   emergencyBadges,
   emergencyEntries,
+  emergencyMembers,
   initialDraft,
-  membersWithoutPhone,
+  newDraft,
   movedText,
 } from "./emergencyList";
 import { memberContactLines } from "./memberContact";
@@ -31,6 +31,7 @@ const member = (over: Partial<EmergencyMemberRow> = {}): EmergencyMemberRow => (
   is_primary_contact: 0,
   emergency_dropped_at: null,
   share_phones: JSON.stringify([{ label: "", number: "555 010 1234" }]),
+  contacts: null,
   ...over,
 });
 
@@ -55,7 +56,7 @@ describe("the emergency list, in English and Spanish", () => {
 
   it("badges no one, one way or both", () => {
     const badges = (rank: number | null, primary: number) =>
-      both((w) => emergencyBadges({ emergency_rank: rank, is_primary_contact: primary }, w));
+      both((w) => emergencyBadges({ emergency_rank: rank, is_primary_contact: primary, contacts: null }, w));
     expect(badges(null, 0)).toEqual([[], []]);
     expect(badges(2, 0)).toEqual([["Emergency contact"], ["Contacto de emergencia"]]);
     expect(badges(1, 1)).toEqual([
@@ -69,18 +70,8 @@ describe("the emergency list, in English and Spanish", () => {
     const named = ["Member", "Miembro"];
     expect(both((w) => emergencyEntries(listed, [], w)[0]?.name)).toEqual(named);
     expect(both((w) => draftName(initialDraft(listed, [], w).entries[0]!, w))).toEqual(named);
-    expect(both((w) => addableMembers([member()], { entries: [], primaryUserId: null }, w)[0]?.name)).toEqual(
-      named,
-    );
-    const none = { entries: [], primaryUserId: null };
-    expect(both((w) => membersWithoutPhone([member({ share_phones: null })], none, w)[0]?.name)).toEqual(
-      named,
-    );
-    const contact = { id: "r", name: " ", relationship: "", phone: "" };
-    expect(both((w) => draftName({ kind: "outside", key: "outside:r", contact }, w))).toEqual([
-      "New contact",
-      "Contacto nuevo",
-    ]);
+    expect(both((w) => emergencyMembers([member()], w)[0]?.name)).toEqual(named);
+    expect(both((w) => draftName(newDraft("r", " "), w))).toEqual(["New contact", "Contacto nuevo"]);
   });
 
   it("says where a row moved", () => {

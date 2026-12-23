@@ -10,11 +10,12 @@ import { appUrls } from "~/lib/app-shell/appUrls";
 import { useText } from "~/lib/i18n/useText";
 import { PROVIDER_SHEET_STATE } from "~/lib/providers/providerSheetLink";
 import { CopyToGroup, useCopyTargets } from "./CopyToGroup";
+import { useEmergencyItem } from "./useEmergencyPlace";
 
 /**
- * The ⋯ on a provider's page, the shape of every `DetailHeader`'s: Edit (a
- * writer's; the directory's sheet, which comes back here), Manage tags (whoever
- * `canTagRecord` allows), then Copy to another group (when you write in
+ * The ⋯ on a provider's page, the shape of every `DetailHeader`'s: Edit (whoever
+ * `mayEditContact` allows; the directory's sheet, which comes back here), Manage tags (whoever
+ * `canTagRecord` allows), Add to or Remove from emergency contacts (owners and admins), then Copy to another group (when you write in
  * another group). Nothing to list, no ⋯. The header's tags are plain chips.
  * `onCopied` gets the copy's status line.
  */
@@ -25,7 +26,7 @@ export function ProviderActions({
   canEdit,
 }: {
   provider: LocalProvider;
-  /** Who saw the Edit button (writers). */
+  /** Who saw the Edit button (`mayEditContact`). */
   canEdit: boolean;
   /** This group as the import sheet names it (the person, else the group). */
   groupName: string;
@@ -42,6 +43,7 @@ export function ProviderActions({
     label: provider.name,
     createdBy: provider.createdBy,
   });
+  const emergency = useEmergencyItem(provider);
   const items: MenuEntry[] = [
     canEdit && {
       id: "edit",
@@ -52,6 +54,7 @@ export function ProviderActions({
       state: PROVIDER_SHEET_STATE,
     },
     manage.item,
+    emergency,
     targets.length > 0 && {
       id: "copy",
       label: copyText("copy.action"),

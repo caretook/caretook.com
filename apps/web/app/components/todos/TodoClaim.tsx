@@ -56,7 +56,7 @@ export function TodoClaim({
   const group = useGroup();
   const { userId } = group;
   const { region, claim, release, fill: assign, acted, error } = useTodoClaim(todo, userId);
-  const open = !todo.doneAt && isUnassigned(todo, () => !!todo.contact);
+  const open = !todo.doneAt && isUnassigned(todo);
   const mine = !todo.doneAt && isOwnTodoClaim(todo, userId);
   const fills = fill && open && isTodoWriter(group.role) && !group.easyRole;
   const [picking, setPicking] = useState(false);

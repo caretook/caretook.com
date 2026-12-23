@@ -1,9 +1,9 @@
 import {
   careGroupService,
   carePeriodService,
-  careRecipientDetailsService,
   connectorImportKeyModel,
   medicationPassService,
+  providerService,
   medicationService,
   timelineEntryService,
 } from "@caretook/data";
@@ -65,7 +65,8 @@ const world = async (role: "owner" | "caretaker") => {
     },
     entries: async () =>
       ok(await timelineEntryService.list(owner.ctx, { groupId: group.id, limit: 200 })).data,
-    contacts: async () => ok(await careRecipientDetailsService.get(owner.ctx, group.id)).outsideContacts,
+    contacts: async () =>
+      ok(await providerService.list(owner.ctx, { groupId: group.id })).data.filter((p) => p.emergencyRank),
   };
 };
 
@@ -123,7 +124,7 @@ describe(
         ids.map((id) => ["alreadyThere", id, false]),
       );
 
-      ok(await careRecipientDetailsService.updateOutsideContacts(w.owner.ctx, w.group.id, []));
+      ok(await providerService.remove(w.owner.ctx, contactId!));
       ok(await carePeriodService.remove(w.owner.ctx, periodId!));
       ok(await medicationPassService.remove(w.owner.ctx, medTimeId!));
       const gone = await w.importRecords(records);
@@ -156,7 +157,7 @@ describe(
         "added",
         "added",
       ]);
-      expect(res.answers[0]!.error?.code).toBe("careRecipientDetailsService:managersOnly");
+      expect(res.answers[0]!.error?.code).toBe("emergencyContactService:notAllowed");
       expect(await w.contacts()).toEqual([]);
       // Neither the dated, the refused, the already there nor a kind with no date of its own.
       expect(res.undated).toEqual([2, 5]);

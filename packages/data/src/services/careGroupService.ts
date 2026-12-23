@@ -56,7 +56,7 @@ export const create = async (ctx: ServiceContext, { recipient, ...data }: CareGr
     const group = await careGroupModel.create({ ...ctx, tx, data });
     if (isError(group)) return group;
     if (!group) return { group: null, recipient: null };
-    // The founder's contact details show in the group at once, if they agreed to that.
+    // Nothing of the founder's account is ticked for the new group yet; this makes what it sees match.
     if (ctx.authUser) {
       const shown = await rebuildShares(tx, ctx.authUser.id, group.id);
       if (isError(shown)) return shown;

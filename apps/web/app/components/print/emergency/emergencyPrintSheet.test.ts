@@ -1,4 +1,5 @@
 import type { EmergencyMemberRow } from "~/lib/profiles/emergencyList";
+import type { EmergencyContact } from "~/lib/profiles/emergencyMatches";
 import type {
   EmergencyDetailsInput,
   EmergencyMedicationInput,
@@ -56,10 +57,6 @@ const details: EmergencyDetailsInput = {
       phone: null,
     },
   ],
-  outsideContacts: [
-    { id: "o1", name: "Rosa Example", relationship: "Neighbour", phone: "(555) 010-4410", emergencyRank: 2 },
-    { id: "o2", name: "Not listed", relationship: null, phone: "(555) 010-0000", emergencyRank: null },
-  ],
 };
 
 const member = (
@@ -70,8 +67,21 @@ const member = (
   is_primary_contact: 0,
   emergency_dropped_at: null,
   share_phones: null,
+  contacts: null,
   ...patch,
 });
+
+const contacts: EmergencyContact[] = [
+  {
+    id: "o1",
+    name: "Rosa Example",
+    type: "neighbor",
+    specialty: null,
+    phones: [{ label: "", number: "(555) 010-4410" }],
+    emergencyRank: 2,
+    memberUserId: null,
+  },
+];
 
 const members: EmergencyMemberRow[] = [
   member({
@@ -152,12 +162,13 @@ const providers = [
   provider({ id: "ph2", name: "Unused Pharmacy", type: "pharmacy" }),
 ];
 
-const full = () =>
+const full = (over: Partial<Parameters<typeof emergencySheet>[0]> = {}) =>
   emergencySheet({
     recipient,
     details,
     address: ADDRESS,
     members,
+    contacts,
     medications,
     providers,
     allergies: allergyState(
@@ -191,6 +202,7 @@ const full = () =>
     ),
     now: NOW,
     locale: "en-US",
+    ...over,
   });
 
 const section = <K extends EmergencySection["id"]>(sheet: ReturnType<typeof full>, id: K) =>
@@ -199,7 +211,6 @@ const section = <K extends EmergencySection["id"]>(sheet: ReturnType<typeof full
 const EMPTY_DETAILS: EmergencyDetailsInput = {
   phones: [],
   insurance: [],
-  outsideContacts: [],
 };
 
 describe("emergencySheet", () => {
@@ -277,7 +288,7 @@ describe("emergencySheet", () => {
     ]);
   });
 
-  it("lists emergency contacts in the one order across members and outside contacts, the primary marked", () => {
+  it("lists emergency contacts in the one order across members and saved people, the primary marked, and no one again in the care team", () => {
     const contacts = section(full(), "emergency")!.contacts;
     expect(contacts.map((c) => [c.position, c.name, c.isPrimary])).toEqual([
       [1, "Dev Member", false],
@@ -289,9 +300,27 @@ describe("emergencySheet", () => {
       phones: [{ label: "Mobile", number: "(555) 010-1001" }],
     });
     expect(contacts[1]!.phones).toEqual([{ label: null, number: "(555) 010-4410" }]);
-    // Not on the list: an unranked outside contact and a member with no place.
-    expect(contacts.map((c) => c.name)).not.toContain("Not listed");
+    expect(contacts[1]!.relationship).toBe("Neighbor");
+    const rosa = { id: "o1", type: "neighbor" as const, name: "Rosa Example", phones: [], isPrimary: true };
+    const team = (id: string) =>
+      section(full({ providers: [{ ...rosa, id, status: "current" }] }), "careTeam")?.providers.map(
+        (p) => p.id,
+      );
+    expect(team("o1")).toBeUndefined();
+    expect(team("o2")).toEqual(["o2"]);
+    // Not on the list: a member with no place.
     expect(contacts.map((c) => c.name)).not.toContain("Dev Viewer");
+  });
+
+  it("keeps in the care team someone with a place but no phone, whom the list leaves out, and drops one listed as the member they are", () => {
+    const [rosa] = contacts;
+    const patel = provider({ id: "o1", name: "Dr. Patel", isPrimary: true });
+    const team = (input: Parameters<typeof full>[0]) =>
+      section(full({ providers: [patel], ...input }), "careTeam")?.providers.map((p) => p.id);
+    expect(team({ contacts: [{ ...rosa!, phones: [] }] })).toEqual(["o1"]);
+    const linked = JSON.stringify([{ id: "o1", name: "Dr. Patel", type: "clinician" }]);
+    const [first, ...rest] = members;
+    expect(team({ contacts: [], members: [{ ...first!, contacts: linked }, ...rest] })).toBeUndefined();
   });
 
   it("lists current medications only, by name, with dose and schedule", () => {

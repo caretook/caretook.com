@@ -56,7 +56,7 @@ import {
   readRows,
 } from "../timeline/timeline.sync";
 import { entryTodoRow } from "./entryTodos.sync";
-import { contactOf, isLivePerson, type HeldContact } from "../providers/heldContact.sync";
+import { contactMemberSql, contactOf, isLivePerson, type HeldContact } from "../providers/heldContact.sync";
 import { todoRowSql } from "./todoRow.sync";
 
 // Todos on this device: local queries for `useLiveQuery` and loaders, and
@@ -189,7 +189,11 @@ const TOP_DONE_AT_SQL = `(SELECT top_todo.done_at FROM todo top_todo WHERE top_t
 const DONE_LISTED_SQL = ` AND (parent_id IS NULL OR ${TOP_DONE_AT_SQL} IS NOT NULL)`;
 
 const whoCondition = ({ who, userId }: TodosFilter): { sql: string; params: unknown[] } => {
-  if (who === "mine") return { sql: " AND assignee_id = ?", params: [userId ?? ""] };
+  if (who === "mine")
+    return {
+      sql: ` AND COALESCE(assignee_id, ${contactMemberSql("todo")}) = ?`,
+      params: [userId ?? ""],
+    };
   if (who === "unassigned")
     return {
       sql: ` AND assignee_id IS NULL AND (assignee_name IS NULL OR TRIM(assignee_name) = '')
@@ -1665,8 +1669,8 @@ export type SubtaskProgressRow = Filled<DeviceRow<typeof todos, "parent_id">, "p
  * A group's subtask progress, every parent in one query (one live query per
  * list, never one per row): live children only, as `subtaskProgress` counts,
  * with the parent's title for a listed subtask's "Part of <parent>", and the
- * assignees of its open live descendants at every level (each once, an
- * unassigned one as null, which `json_group_array` keeps), for whether this
+ * members who have its open live descendants at every level (each once, one
+ * no member has as null, which `json_group_array` keeps), for whether this
  * member may tick it (`waitsOnSubtasks`).
  */
 export const subtaskProgressQuery = (groupId: string): LocalQuery => ({
@@ -1678,8 +1682,9 @@ export const subtaskProgressQuery = (groupId: string): LocalQuery => ({
             WHERE t.deleted_at IS NULL AND below.depth < ?
         )
         , open_below(top, a) AS (
-          SELECT DISTINCT b.top, t.assignee_id FROM below b JOIN todo t ON t.id = b.id
-            WHERE t.done_at IS NULL ORDER BY b.top, t.assignee_id
+          SELECT DISTINCT b.top, COALESCE(t.assignee_id, ${contactMemberSql("t")}) AS holder
+            FROM below b JOIN todo t ON t.id = b.id
+            WHERE t.done_at IS NULL ORDER BY b.top, holder
         )
         , assignees(top, list) AS (SELECT top, json_group_array(a) FROM open_below GROUP BY top)
         SELECT c.parent_id, p.title AS title, COUNT(c.done_at) AS done, COUNT(*) AS total,

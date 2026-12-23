@@ -12,6 +12,7 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import { useMemo } from "react";
 import { invalid, refuse } from "../core/api";
 import { contactOf, contactSql, isLivePerson } from "../providers/heldContact.sync";
+import { linkedMemberSql } from "../providers/providerPlaces.sync";
 import { useLiveQuery } from "../sync/index";
 import { providers, timelineEntryMembers } from "../sync/schema";
 import {
@@ -105,10 +106,10 @@ export const roundMembersQuery = (groupId: string, passLogId: string): LocalQuer
 
 export type EntryContactRow = Computed<{ id: string; name: string | null; type: string | null }>;
 
-/** The saved people on the group's live entries, A to Z, but those deleted since. */
+/** The saved people on the group's live entries, A to Z, but those deleted since or linked to a member (they show as the member). */
 export const groupEntryContactsQuery = (groupId: string): LocalQuery => ({
   sql: `SELECT p.id, p.name, p.type FROM provider p
-        WHERE p.group_id = ? AND p.deleted_at IS NULL AND p.id IN (
+        WHERE p.group_id = ? AND p.deleted_at IS NULL AND ${linkedMemberSql("p")} IS NULL AND p.id IN (
           SELECT m.contact_id FROM timeline_entry_member m
           JOIN timeline_entry e ON e.id = m.entry_id AND e.group_id = m.group_id
           WHERE m.group_id = ? AND m.contact_id IS NOT NULL AND e.deleted_at IS NULL)

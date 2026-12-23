@@ -40,11 +40,11 @@ const typed = (role: string, name: string): EntryMemberLink => ({
 });
 const DEE = "c-dee";
 /** A saved person: Dee, or no one once deleted. */
-const saved = (role: string, live = true): EntryMemberLink => ({
+const saved = (role: string, live = true, memberId: string | null = null): EntryMemberLink => ({
   ...member(role, ""),
   userId: null,
   contactId: DEE,
-  contact: live ? { name: "Dee Marsh", type: "neighbor" } : null,
+  contact: live ? { name: "Dee Marsh", type: "neighbor", memberId } : null,
 });
 const inRole = (people: EntryPeople[], role: string) => people.find((p) => p.role === role)?.people;
 
@@ -214,6 +214,14 @@ describe("peopleOf", () => {
     expect(peopleOf(dose("given"), [])).toEqual([{ role: "gave", people: logger }]);
     expect(peopleOf(vital, [])).toEqual([{ role: "measured", people: logger }]);
     expect(peopleOf(event, [])).toEqual([]);
+  });
+
+  it("shows a member and the saved person linked to them once, with both rows, and a role of either is held", () => {
+    const [own, theirs] = [member("driver", SAM), saved("driver", true, SAM)];
+    expect(inRole(peopleOf(event, [own, theirs], new Set([SAM])), "driver")).toEqual([
+      { type: "member", userId: SAM, linkIds: [own.id, theirs.id] },
+    ]);
+    expect(openRoles(event, [{ role: "driver" }], [theirs], new Set([SAM]))).toEqual([]);
   });
 
   it("replaces the default with a row, and keeps it beside a row in another role", () => {

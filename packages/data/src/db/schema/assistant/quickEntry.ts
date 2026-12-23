@@ -101,6 +101,9 @@ export type QuickEntryProvider = {
   name: string;
   type: ProviderType;
   address?: string | null;
+  /** The member they are, and their place among the emergency contacts: either keeps their address out of a place. */
+  memberId?: string | null;
+  emergencyRank?: number | null;
 };
 
 /** A medication pass (a named round), as quick entry reads it. */
@@ -3517,8 +3520,10 @@ const eventReadings = (s: PartState, forced: boolean): QuickEntryReading[] => {
   const placeProvider = providers.find((p) => p.used.some((i) => placeIdx.includes(i)));
   const placeText = placeIdx.length ? rawOf(s.tokens, placeIdx) : null;
   // A private person's address (a neighbor's home) never fills the place.
+  const shares = ({ type, memberId = null, emergencyRank = null }: QuickEntryProvider) =>
+    sharesContactDetails({ type, memberId, emergencyRank });
   const address = (p: NameMatch<QuickEntryProvider> | undefined) =>
-    (p && sharesContactDetails(p.item.type) && p.item.address?.trim()) || null;
+    (p && shares(p.item) && p.item.address?.trim()) || null;
   // A provider's own name in the place ("at Riverside Dialysis") isn't measured.
   const placeOver = isOverCut(
     rawOf(

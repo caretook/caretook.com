@@ -370,7 +370,6 @@ const QUOTED: Record<string, readonly string[]> = {
     ...keys("providerParts", "primary"),
     ...keys("medications", "allergies.none", "allergies.notRecorded"),
     ...keys("profile", "basics.codeStatus", "conditions.none"),
-    ...keys("profilePages", "emergency.addOutside"),
   ],
   "easy/easy-mode.mdx": [
     ...keys("timelineToday", "now.heading", "todos.heading", "removeLast", "toggle.easy", "toggle.full"),

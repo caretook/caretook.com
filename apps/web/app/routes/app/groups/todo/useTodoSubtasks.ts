@@ -5,7 +5,7 @@ import type { loadTodo } from "./loadTodo";
 import { useMemo } from "react";
 import { useLiveQuery } from "~/lib/sync";
 import { todoDescendantsQuery, todoQuery, toTodo, toTodos } from "~/lib/todos/todos.sync";
-import { subtaskProgress } from "@caretook/data/domain";
+import { holderIdOf, subtaskProgress } from "@caretook/data/domain";
 
 /**
  * The todo's place in its tree, live: its parent (for "Part
@@ -64,8 +64,8 @@ export function useTodoSubtasks(todo: LocalTodo, initial: Awaited<ReturnType<typ
 
 /**
  * A todo's tick progress from the page's tree (as `progressByParent` reads it from the
- * query): its children's counts, and its open descendants' assignees at every level, each
- * once (null: unassigned or a name).
+ * query): its children's counts, and the members who have its open descendants, at every
+ * level, each once (null: no member has it).
  */
 const progressBelow = (
   childrenOf: ReadonlyMap<string, readonly LocalTodo[]>,
@@ -75,7 +75,7 @@ const progressBelow = (
   const visit = (list: readonly LocalTodo[]) => {
     for (const child of list) {
       if (child.deletedAt) continue;
-      if (!child.doneAt) assignees.add(child.assigneeId);
+      if (!child.doneAt) assignees.add(holderIdOf(child));
       visit(childrenOf.get(child.id) ?? []);
     }
   };

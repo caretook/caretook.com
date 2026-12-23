@@ -12,6 +12,9 @@ export type ProfileSheet = (typeof PROFILE_SHEETS)[number];
 const isProfileSheet = (sheet: unknown): sheet is ProfileSheet =>
   (PROFILE_SHEETS as readonly unknown[]).includes(sheet);
 
+/** On the emergency sheet's URL: the saved person to add to the list as it opens. */
+export const EMERGENCY_ADD_PARAM = "add";
+
 /** The profile's bands a link can land on: their HTML ids. */
 export const PROFILE_ANCHORS = { allergies: "allergies", location: "location" } as const;
 
@@ -32,6 +35,9 @@ export const profileUrls = {
    */
   profile: (groupId: string, sheet?: ProfileSheet) =>
     `${groupHome(groupId)}/profile${isProfileSheet(sheet) ? `/${sheet}` : ""}`,
+  /** The emergency sheet with a saved person put on the list, for the phone they lack. */
+  addEmergencyContact: (groupId: string, contactId: string) =>
+    `${groupHome(groupId)}/profile/emergency?${EMERGENCY_ADD_PARAM}=${encodeURIComponent(contactId)}`,
   /** The recipient's printable emergency sheet (a page, not a sheet over the profile). */
   profilePrint: (groupId: string) => `${groupHome(groupId)}/profile/print`,
   /** The add-an-insurance-plan sheet over the profile (writers). */

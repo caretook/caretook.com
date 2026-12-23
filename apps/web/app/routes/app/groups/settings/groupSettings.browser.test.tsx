@@ -471,7 +471,7 @@ describe("Members", () => {
     expect(document.querySelector("[data-role-help]")).toBeNull();
   });
 
-  test("a caretaker: everyone and their roles, no role guide, a menu on their own row only; made an admin on another device: the menus arrive without a reload, only Edit on the owner's row, no Owner offered; a forged Owner gets the server's reason", async () => {
+  test("a caretaker: everyone and their roles, no role guide, a menu on their own row and a viewer's, whose details they may edit; made an admin on another device: the menus arrive without a reload, only Edit on the owner's row, no Owner offered; a forged Owner gets the server's reason", async () => {
     const owner = fx.person({
       id: "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f1a04",
       name: "Olga Moreno",
@@ -485,7 +485,7 @@ describe("Members", () => {
       api: { ...ONLINE, "careGroup.changeRole": () => refusal("careGroupMemberService:ownerOnly") },
     });
     await ready();
-    expect(listed()).toBe("Olga Moreno:Owner,Alex Moreno (you):Caretaker*,Rita Okafor:Viewer");
+    expect(listed()).toBe("Olga Moreno:Owner,Alex Moreno (you):Caretaker*,Rita Okafor:Viewer*");
     // The role guide isn't offered to a caretaker.
     expect(document.querySelector("[data-role-help]")).toBeNull();
     const [mine] = await device.query<{ id: string }>("SELECT id FROM care_group_member WHERE user_id = ?", [

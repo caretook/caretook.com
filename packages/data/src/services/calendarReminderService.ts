@@ -2,7 +2,7 @@ import type { Language } from "../db/schema/app-shell/language";
 import type { ReminderLead } from "../db/schema";
 import type { Tx } from "../db";
 
-import { and, eq, gte, inArray, isNull, lt, notInArray, or, sql } from "drizzle-orm";
+import { and, eq, getTableColumns, gte, inArray, isNull, lt, notInArray, or, sql } from "drizzle-orm";
 import { EASY_ROLE_NAMES } from "../constants";
 import { dbMayFail, txOrDb } from "../db";
 import {
@@ -24,13 +24,14 @@ import { isError } from "../errors";
 import { appSettingModel } from "../models";
 import type { CalendarEntryInput, CalendarTodoInput } from "../domain/calendars/calendarItems";
 import type { ReminderOverrideRule } from "../domain/calendars/reminderPlan";
+import type { HeldTodo } from "../domain/todos/todoRules";
 import type { DosePushKind } from "../domain/medications/dosePush";
 import type { AppError } from "../errors";
 
 // What the reminder sweep reads, as the system: for
 // every group where a current member has reminders on, its recipient, those
 // members (address, language, leads), the appointments and their
-// assignees' open todos starting in a window, and those members' overrides.
+// assignees' open todos (by account, or as the saved person linked to it) starting in a window, and those members' overrides.
 // Not a model service: one sweep reads across groups with direct queries,
 // like the outbox's. The sweep itself (planning, notify) is
 // @caretook/notifications' `sweepReminders`.
@@ -52,7 +53,7 @@ export type ReminderRecipientMember = {
   leads: ReminderLead[];
 };
 
-export type ReminderTodoInput = CalendarTodoInput & { assigneeId: string | null; createdAt: string };
+export type ReminderTodoInput = CalendarTodoInput & HeldTodo & { createdAt: string };
 
 export type ReminderGroupInputs = {
   groupId: string;
@@ -171,12 +172,27 @@ export const reminderInputs = async ({ from, to, tx }: { from: Date; to: Date; t
 
   const todos = await query(() =>
     db
-      .select()
+      .select({ ...getTableColumns(todoSchema), memberId: careGroupMemberSchema.userId })
       .from(todoSchema)
+      .leftJoin(
+        providerSchema,
+        and(
+          eq(providerSchema.groupId, todoSchema.groupId),
+          eq(providerSchema.id, todoSchema.contactId),
+          isNull(providerSchema.deletedAt),
+        ),
+      )
+      .leftJoin(
+        careGroupMemberSchema,
+        and(
+          eq(careGroupMemberSchema.groupId, providerSchema.groupId),
+          eq(careGroupMemberSchema.userId, providerSchema.memberUserId),
+        ),
+      )
       .where(
         and(
           inArray(todoSchema.groupId, groupIds),
-          inArray(todoSchema.assigneeId, userIds),
+          or(inArray(todoSchema.assigneeId, userIds), inArray(careGroupMemberSchema.userId, userIds)),
           isNull(todoSchema.deletedAt),
           isNull(todoSchema.doneAt),
           sql`${todoSchema.dueOn} BETWEEN ${fromDay} AND ${toDay}`,
@@ -215,7 +231,9 @@ export const reminderInputs = async ({ from, to, tx }: { from: Date; to: Date; t
     entries: entries
       .filter((e) => e.groupId === g.groupId)
       .map((e) => ({ ...e, providers: namesOf.get(e.id) ?? [] })),
-    todos: todos.filter((t) => t.groupId === g.groupId),
+    todos: todos
+      .filter((t) => t.groupId === g.groupId)
+      .map(({ memberId, ...t }) => ({ ...t, contact: memberId ? { memberId } : null })),
     overrides: overrides
       .filter((o) => o.groupId === g.groupId)
       .map((o) => ({ userId: o.userId, entryId: o.entryId, mode: o.mode, leads: o.leads })),

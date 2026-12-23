@@ -163,6 +163,8 @@ export function PeopleSummary({
   });
   const isMine = (holder: StandingHolder | undefined) =>
     !!holder && "userId" in holder && holder.userId === meId;
+  /** Whether they may stop `holder`: given to the saved person linked to them, it's a writer's to take off. */
+  const mayStop = (holder: StandingHolder | undefined) => canWrite || !(holder && "contactId" in holder);
   const [asking, setAsking] = useState<OpenNeed | null>(null);
   const fills = !!fill && canWrite;
   const [picking, setPicking] = useState<EntryRole | null>(null);
@@ -299,9 +301,11 @@ export function PeopleSummary({
       return (
         <div className="flex w-full flex-wrap items-center gap-1.5" data-every-visit-mine={role}>
           <span className="text-muted text-sm">{sayRole(t, "claim.every.yours", roleWord(role))}</span>
-          <Button variant="ghost" size="xs" onClick={() => every(role, false, false)} data-stop-every="">
-            {t("claim.every.stop")}
-          </Button>
+          {mayStop(holder) && (
+            <Button variant="ghost" size="xs" onClick={() => every(role, false, false)} data-stop-every="">
+              {t("claim.every.stop")}
+            </Button>
+          )}
         </div>
       );
     const name = nameOfHolder(holder, nameOfMember);
@@ -360,7 +364,7 @@ export function PeopleSummary({
                 <span className="text-muted text-sm">{roleWord(role)}</span>
               )}
               <ChipList label={listLabel(role)} chips={people.map((person) => chipOf(role, person))} />
-              {isMine(series?.holders.get(role)) && holdsHere && (
+              {isMine(series?.holders.get(role)) && holdsHere && mayStop(series?.holders.get(role)) && (
                 <Button variant="ghost" size="xs" onClick={() => every(role, false)} data-stop-every="">
                   {t("claim.every.stop")}
                 </Button>

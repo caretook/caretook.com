@@ -65,6 +65,8 @@ export { careRecipientHomeZSchema } from "./careRecipientHomeService";
 
 import * as emergencyContactService from "./emergencyContactService";
 export { emergencyContactService };
+import * as emergencyListService from "./emergencyListService";
+export { emergencyListService };
 
 import * as userContactService from "./userContactService";
 export { userContactService };
@@ -326,5 +328,7 @@ export { pushSubscriptionService };
 import * as entryEventService from "./entryEventService";
 export { entryEventService };
 
+import * as contactMemberService from "./contactMemberService";
+export { contactMemberService };
 import * as providerPlaceService from "./providerPlaceService";
 export { providerPlaceService };

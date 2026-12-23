@@ -9,22 +9,20 @@ import { careGroupSchema } from "../care-groups/careGroup";
 import { careRecipientSchema } from "./careRecipient";
 import { audits, id, timestamps } from "../core/columns";
 import {
-  CONTACT_LIMITS,
   contactPhonesZSchema,
   optionalEmailZSchema,
   optionalTextZSchema,
   phoneNumberZSchema,
 } from "../core/contactFields";
 
-// The recipient's sensitive details (profiles): their phones and email,
-// insurance plans, and outside emergency contacts (people without an
-// account, such as a neighbour). Their street is the home's
+// The recipient's sensitive details (profiles): their phones and email, and
+// insurance plans. Their street is the home's
 // (`careRecipientHomeAddress`), which every member reads. This row is for
 // owners, admins and caretakers only: it syncs through the `care_group_writers` stream, so viewers' devices never
 // hold it. One row per recipient; its id is the recipient's id.
 //
-// Every write is online, through careRecipientDetailsService and
-// emergencyContactService; nothing here is in the upload switch.
+// Every write is online, through careRecipientDetailsService; nothing here is
+// in the upload switch.
 
 export const INSURANCE_RANKS = ["primary", "secondary", "other"] as const;
 export type InsuranceRank = (typeof INSURANCE_RANKS)[number];
@@ -35,7 +33,6 @@ export const DETAILS_LIMITS = {
   planName: 120,
   memberId: 60,
   groupNumber: 60,
-  outsideContacts: 10,
 } as const;
 
 /** One insurance plan, as stored. */
@@ -49,8 +46,8 @@ export type InsurancePlan = {
   phone: string | null;
 };
 
-/** Someone without an account on the emergency list. `emergencyRank` is their place on it, if any. */
-export type OutsideContact = {
+/** What the retired `outside_contacts` held. */
+type OutsideContact = {
   id: string;
   name: string;
   relationship: string | null;
@@ -70,6 +67,8 @@ export const careRecipientDetailsSchema = pgTable(
     phones: jsonb("phones").$type<ContactPhone[]>().notNull().default([]),
     email: text("email"),
     insurance: jsonb("insurance").$type<InsurancePlan[]>().notNull().default([]),
+    // Retired: emergency contacts are saved people (`provider.emergency_rank`).
+    // Nothing reads or writes it; B-3400 drops it.
     outsideContacts: jsonb("outside_contacts").$type<OutsideContact[]>().notNull().default([]),
     ...timestamps,
     ...audits,
@@ -136,30 +135,9 @@ export const insurancePlansZSchema = z
     }
   });
 
-export const outsideContactZSchema = z.strictObject({
-  id: itemId,
-  name: required(CONTACT_LIMITS.name, "Enter a name"),
-  relationship: optionalTextZSchema(CONTACT_LIMITS.relationship),
-  phone: phoneNumberZSchema,
-});
-export type OutsideContactInput = z.input<typeof outsideContactZSchema>;
-
-/**
- * The outside contacts, as owners and admins edit them. Their places on the
- * emergency list aren't part of it: those are set with the whole order
- * (`emergencyOrderZSchema`), and kept for contacts that stay.
- */
-export const outsideContactsZSchema = z
-  .array(outsideContactZSchema)
-  .max(DETAILS_LIMITS.outsideContacts, {
-    error: `At most ${DETAILS_LIMITS.outsideContacts} outside contacts`,
-  })
-  .superRefine(uniqueIds);
-
 /**
  * What writers edit in the Contact and Insurance sheets. Each field is
- * optional: what's left out keeps its value. Outside contacts are edited
- * separately, by owners and admins (`outsideContactsZSchema`).
+ * optional: what's left out keeps its value.
  */
 export const careRecipientDetailsUpdateZSchema = z.strictObject({
   phones: contactPhonesZSchema.optional(),

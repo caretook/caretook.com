@@ -11,7 +11,7 @@ import {
   providerService,
   userService,
 } from "@caretook/data";
-import { assigneeOf, isUnassigned } from "@caretook/data/domain";
+import { assigneeOf } from "@caretook/data/domain";
 
 // What several tools read: the group, its recipient and the members' public
 // names. Every read is in the actor's scope and the grant's group.
@@ -34,8 +34,8 @@ export const loadGroup = async (ctx: ToolContext) => {
 
 /**
  * Who has a todo, for a member's AI: a member, a saved person or a typed name;
- * null when nobody has it (a saved person deleted since). Of a saved person it
- * gives the name, nothing else.
+ * null when nobody has it (a saved person deleted since). A saved person linked
+ * to a member is that member; of any other it gives the name, nothing else.
  */
 export const loadAssignees = async (
   ctx: ToolContext,
@@ -44,12 +44,17 @@ export const loadAssignees = async (
   const people = await providerService.list(asMember(ctx), { groupId: ctx.groupId });
   if (isError(people)) return people;
   const memberNames = new Map(members.map((m) => [m.id, m.name]));
-  const contactNames = new Map(people.data.map((p) => [p.id, p.name]));
+  const contacts = new Map(
+    people.data.map(({ id, name, memberUserId }) => [
+      id,
+      { name, memberId: memberUserId && memberNames.has(memberUserId) ? memberUserId : null },
+    ]),
+  );
   return (todo: AssigneeFields): { id: string | null; name: string | null } | null => {
-    if (isUnassigned(todo, (id) => contactNames.has(id))) return null;
-    const who = assigneeOf(todo);
+    const contact = (todo.contactId && contacts.get(todo.contactId)) || null;
+    const who = assigneeOf({ ...todo, contact });
     if (who.type === "member") return { id: who.userId, name: memberNames.get(who.userId) ?? null };
-    if (who.type === "contact") return { id: null, name: contactNames.get(who.contactId) ?? null };
+    if (who.type === "contact") return contact && { id: null, name: contact.name };
     return who.type === "name" ? { id: null, name: who.name } : null;
   };
 };

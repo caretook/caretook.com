@@ -223,6 +223,9 @@ export const MODEL_ERRORS = {
   "providerModel:restore": {
     message: "Failed to restore the provider",
   },
+  "providerModel:listNaming": {
+    message: "Failed to read the saved contacts",
+  },
   "providerModel:lock": {
     message: "Failed to lock the provider",
   },

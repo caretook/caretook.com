@@ -9,7 +9,7 @@ import { PROVIDER_UNDO_ADD_METADATA } from "@caretook/data/domain";
 import { isPersonType, PROVIDER_TYPES } from "@caretook/data/schema";
 import { sql } from "drizzle-orm";
 import { fromLocalTimestamp } from "../timeline/timeline.sync";
-import { providerColumns } from "./providerPlaces.sync";
+import { linkedMemberSql, providerColumns } from "./providerPlaces.sync";
 import { newProviderRow, removeProvider, toProvider } from "./providers.sync";
 
 // Saved people as assignees, on this device: who the assign box offers, and
@@ -20,7 +20,7 @@ export type HelpedBeforeRow = ProviderRow & Computed<{ helped_at: string | null 
 const PERSON_TYPES = JSON.stringify(PROVIDER_TYPES.filter(isPersonType));
 
 /**
- * The group's current people (never a place, a past or a deleted one), who was
+ * The group's current people (never a place, a past or a deleted one, or one linked to a member, who is offered as the member), who was
  * given something last first (`helped_at`), then those never given anything, by
  * name. An entry's role, or one on every visit, counts from when they were put in it, a todo from when it
  * was made: it has no time of its own for the assignment, and its last edit isn't one.
@@ -40,7 +40,7 @@ export const helpedBeforeQuery = (groupId: string): LocalQuery => ({
             JOIN appointment_series s ON s.id = r.series_id AND s.deleted_at IS NULL
             WHERE r.group_id = ? AND r.contact_id IS NOT NULL
           ) GROUP BY contact_id) helped ON helped.contact_id = p.id
-        WHERE p.group_id = ? AND p.deleted_at IS NULL AND p.status IS NOT 'past'
+        WHERE p.group_id = ? AND p.deleted_at IS NULL AND p.status IS NOT 'past' AND ${linkedMemberSql("p")} IS NULL
           AND p.type IN (SELECT value FROM json_each(?))
         ORDER BY helped_at IS NULL, helped_at DESC, p.name COLLATE NOCASE, p.id`,
   params: [groupId, groupId, groupId, groupId, PERSON_TYPES],
@@ -90,6 +90,7 @@ const untouched = (
 ) => sql`deleted_at IS NULL AND type = 'person' AND name = ${name} AND specialty IS NULL AND email IS NULL
   AND address IS NULL AND website IS NULL AND COALESCE(phones, '[]') = '[]'
   AND status IS NOT 'past' AND NOT COALESCE(is_primary, 0)
+  AND member_user_id IS NULL AND emergency_rank IS NULL
   AND NOT EXISTS (SELECT 1 FROM note_document WHERE id = provider.id)
   AND NOT EXISTS (SELECT 1 FROM record_tag WHERE provider_id = provider.id)
   AND NOT EXISTS (SELECT 1 FROM recipient_document WHERE provider_id = provider.id)

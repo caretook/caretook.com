@@ -1,6 +1,8 @@
 import {
   entryPersonId,
   entryProviderId,
+  contactMemberService,
+  emergencyListService,
   entryProviderService,
   noteDocumentService,
   providerPlaceId,
@@ -221,6 +223,61 @@ describe("sync.upload: provider", () => {
       name: "Dr. Offline",
       groupId: group.id,
     });
+  });
+});
+
+describe("sync.upload: a contact who is a member", () => {
+  it("never takes who they are or their emergency place from a device, and refuses the delete", async () => {
+    const { owner, viewer, group } = await setup();
+    const id = randomUUID();
+    const set = { member_user_id: viewer.user.id, emergency_rank: 1 };
+    const row = providerRow(group.id, { type: "friend", ...set });
+    const both = [putOp("provider", id, row), patchOp("provider", id, set)];
+    expect(await outcomes(owner.api, both)).toEqual(["applied", "applied"]);
+    const stored = async () => ok(await providerService.getById(owner.ctx, id));
+    expect(await stored()).toMatchObject({ memberUserId: null, emergencyRank: null });
+
+    ok(
+      await contactMemberService.link(owner.ctx, {
+        groupId: group.id,
+        contactId: id,
+        userId: viewer.user.id,
+      }),
+    );
+    expect(await outcomes(owner.api, [deleteOp("provider", id)])).toEqual(["providerService:linkedToMember"]);
+    expect(await stored()).toMatchObject({ memberUserId: viewer.user.id, deletedAt: null });
+  });
+});
+
+describe("sync.upload: an emergency contact", () => {
+  it("is a caretaker's to give a to-do, and not to edit, move to a place or delete", async () => {
+    const owner = await createUser("owner");
+    const caretaker = await createUser("caretaker");
+    const { group, recipient } = await createGroup(owner, [{ user: caretaker.user, role: "caretaker" }]);
+    const api = clientFor(caretaker.ctx.authUser);
+    const [id, clinic, todoId] = [randomUUID(), randomUUID(), randomUUID()];
+    const rosa = { id, name: "Rosa Example", relationship: "Neighbor", phone: "555 010 4410" };
+    ok(await emergencyListService.addPerson(owner.ctx, group.id, rosa));
+    const place = { groupId: group.id, id: clinic, type: "practice", name: "Maple Clinic" } as const;
+    ok(await providerService.create(owner.ctx, place));
+
+    const edits = [
+      patchOp("provider", id, { name: "Rosa E." }),
+      placeOp(group.id, id, clinic),
+      patchOp("provider", id, { deleted_at: "2026-11-17T21:00:00.000000Z" }),
+    ];
+    for (const edit of edits) expect(await outcomes(api, [edit])).toEqual(["permissions:unauthorized"]);
+    const todo = putOp("todo", todoId, {
+      group_id: group.id,
+      recipient_id: recipient.id,
+      title: "Water the ferns",
+      contact_id: id,
+    });
+    expect(await outcomes(api, [todo])).toEqual(["applied"]);
+    expect(ok(await providerService.getById(owner.ctx, id))).toMatchObject({ name: "Rosa Example" });
+    // Theirs to edit again once off the list.
+    ok(await emergencyListService.saveList(owner.ctx, group.id, { people: [] }));
+    expect(await outcomes(api, edits.slice(0, 2))).toEqual(["applied", "applied"]);
   });
 });
 

@@ -68,6 +68,9 @@ export const SCRUB_SPECS = {
       type: "keep",
       status: "keep",
       is_primary: "keep",
+      // Undo of the delete brings back who they are and their place in the emergency order.
+      member_user_id: "keep",
+      emergency_rank: "keep",
     },
     document: true,
   },

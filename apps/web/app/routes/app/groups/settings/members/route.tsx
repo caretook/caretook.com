@@ -57,8 +57,8 @@ import { pageTitle } from "~/lib/app-shell/pageTitle";
 // owners and admins send, resend and revoke here, and invite links and the
 // requests to join they bring (`InviteLinks`, `JoinRequests`). Each member's
 // relationship and contact details come from the local copy too; they save
-// with the role through the API (`updateDetails`), by the member or an owner or admin. The
-// details someone else set for you that differ from your account's
+// with the role through the API (`updateDetails`), by whoever may (`canEditMemberDetails`). The
+// details the group holds for you that differ from your account's
 // (`me.contactNotices`, online only) show on your own card. The demo
 // build offers no invites or invite links: its server refuses them.
 

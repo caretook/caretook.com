@@ -129,8 +129,11 @@ export function offeredRoles(
   return [...new Set<EntryRole>([...builtIn, ...listed, ...customRolesIn(entry.kind, onEntry), ...own])];
 }
 
-/** A saved person without an account (a provider), as an entry shows them. */
-export type EntryContact = { name: string; type: string };
+/**
+ * A saved person (a provider), as an entry shows them. `memberId`: the current member they
+ * are linked to, whose every role of theirs then is; null for anyone else.
+ */
+export type EntryContact = { name: string; type: string; memberId: string | null };
 
 /**
  * A row naming someone on an entry, as these rules read it. `contact` is who
@@ -146,7 +149,7 @@ export type EntryMemberLink = {
 };
 
 /**
- * Someone on an entry: a member, a "Former member" (an account no longer in
+ * Someone on an entry: a member (by their account, or by the saved person linked to it), a "Former member" (an account no longer in
  * the group), a saved person (`contact` null once deleted), a typed name, or
  * "Someone" (a name blanked by a delete).
  * `linkIds` are their rows: none for the default, several for a repeated name.
@@ -166,7 +169,12 @@ export const isHolding = (person: EntryPerson) =>
 
 type Named = Pick<EntryMemberLink, "userId" | "name" | "contactId" | "contact">;
 
-const keyOf = ({ userId, contactId, name }: Named) => {
+/** The account a row stands for: the one it names, or the member its saved person is linked to. */
+export const accountOf = ({ userId, contact }: Pick<Named, "userId" | "contact">) =>
+  userId ?? contact?.memberId ?? null;
+
+const keyOf = ({ contactId, name, ...held }: Named) => {
+  const userId = accountOf(held);
   if (userId) return `user:${userId.toLowerCase()}`;
   return contactId ? `contact:${contactId.toLowerCase()}` : `name:${(name ?? "").trim().toLowerCase()}`;
 };
@@ -184,7 +192,9 @@ export const peopleOf = (
   links: readonly EntryMemberLink[],
   memberIds?: ReadonlySet<string>,
 ): EntryPeople[] => {
-  const personOf = ({ userId, name, contactId, contact }: Named, linkIds: string[]): EntryPerson => {
+  const personOf = ({ name, contactId, ...held }: Named, linkIds: string[]): EntryPerson => {
+    const { contact } = held;
+    const userId = accountOf(held);
     if (userId) {
       const former = memberIds !== undefined && !memberIds.has(userId);
       return { type: former ? ("former" as const) : ("member" as const), userId, linkIds };

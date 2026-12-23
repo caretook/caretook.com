@@ -57,7 +57,7 @@ describe("PeopleStack", () => {
     const dee = (contactId: string, live: boolean): EntryPerson => ({
       type: "contact",
       contactId,
-      contact: live ? { name: "Dee Marsh", type: "neighbor" } : null,
+      contact: live ? { name: "Dee Marsh", type: "neighbor", memberId: null } : null,
       linkIds: [`l${++next}`],
     });
     expect(

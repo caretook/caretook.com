@@ -23,8 +23,8 @@ export const userContactSchema = pgTable("user_contact", {
   contactEmail: text("contact_email"),
   // Multi-line.
   address: text("address"),
-  // When they agreed that every group they're in sees these details, by saving
-  // the Contact details page that says so (null: they haven't).
+  // No longer read or written: each group sees what was ticked for it
+  // (`care_group_member.shared_fields`). Kept until a later release drops it.
   shownToGroupsAt: timestamp("shown_to_groups_at", { precision: 3, mode: "string", withTimezone: true }),
   ...timestamps,
   ...audits,
@@ -46,7 +46,7 @@ export const EMPTY_CONTACT: ContactValues = { phones: [], contactEmail: null, ad
 
 /**
  * What the Contact details page edits. Fields left out keep their value; empty
- * clears. `agreed`: the page said that all their groups see these details.
+ * clears. `agreed` comes from an older app, and is ignored.
  */
 export const userContactUpdateZSchema = z.strictObject({
   phones: contactPhonesZSchema.optional(),

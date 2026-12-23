@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { todoStrip, todoStripText, todoStripWho } from "./todoStrip";
-import type { TodoRuleFields } from "@caretook/data/domain";
+import type { HeldTodo, TodoRuleFields } from "@caretook/data/domain";
 import { todoOrder } from "@caretook/data/domain";
 
 const LA = "America/Los_Angeles";
@@ -12,12 +12,13 @@ const todo = (
   title: string,
   dueOn: string | null,
   extra: Partial<TodoRuleFields> = {},
-): TodoRuleFields & { title: string } => ({
+): TodoRuleFields & HeldTodo & { title: string } => ({
   id: title,
   title,
   assigneeId: null,
   assigneeName: null,
   contactId: null,
+  contact: null,
   dueOn,
   dueTime: null,
   doneAt: null,

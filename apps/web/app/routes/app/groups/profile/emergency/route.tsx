@@ -15,13 +15,13 @@ import { shouldRevalidate as sheetRevalidates } from "~/lib/core/revalidate";
 import { useCloseProfileSheet } from "../profileSheet";
 
 // Shared by web + native. `…/profile/emergency`: the sheet over the profile
-// where owners and admins build the emergency list: members with a phone in
-// the group (one without gets a number there), outside contacts (name, relationship, phone), the order, and the
+// where owners and admins build the emergency list: members, saved people
+// and new ones, each with a phone (one without gets a number there), the order, and the
 // primary contact. It starts from the device's copy and saves online.
 // Anyone else lands on the profile.
 
-export const clientLoader = ({ params, context }: Route.ClientLoaderArgs) =>
-  loadEmergencySheet(context, params.groupId);
+export const clientLoader = ({ request, params, context }: Route.ClientLoaderArgs) =>
+  loadEmergencySheet(context, params.groupId, request.url);
 
 export async function clientAction({
   request,
@@ -51,7 +51,8 @@ export default function EmergencySheet({ loaderData, params }: Route.ComponentPr
       <EmergencyForm
         key={loaderData.userId}
         members={members}
-        outside={loaderData.outside}
+        contacts={loaderData.contacts}
+        add={loaderData.add}
         onDone={close}
         onCancel={close}
       />
