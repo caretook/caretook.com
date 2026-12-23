@@ -45,3 +45,4 @@ apps/web/app/routes/app/groups/entry/entryAround.browser.test.tsx	entry back to 
 apps/web/app/routes/app/groups/periods/periods.browser.test.tsx	the place fields an unpicked kind hides them, and another than Home shows them; a place refused after switching to Home opens them again, with its error	B-3360
 apps/web/app/routes/app/groups/todos/todoEditAssignee.browser.test.tsx	the assignee changed in the sheet two edits in one Undo take back the person the first saved; one it was given to since keeps it	B-3396
 packages/ui/src/TabNav.browser.test.tsx	TabNav TabNav's underline runs along the current tab's foot, and slides to the next	B-3420
+packages/api/src/admin/waitlistAdmin.int.test.ts	admin.waitlist.invite writes the invite in the language of the page they joined from, English with none	B-3432
