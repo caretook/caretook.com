@@ -17,6 +17,7 @@ export default {
       passkey: "Iniciar sesión con una llave de acceso",
       signingInAs: "Inicias sesión como {{email}}",
       otherEmail: "Usar otro correo",
+      usePassword: "Usar tu contraseña",
       sendEmail: "Envíame un enlace para iniciar sesión",
       passkeyStep:
         "Esta página pide iniciar sesión con una llave de acceso. Inicia sesión con la tuya para continuar.",

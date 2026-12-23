@@ -51,8 +51,11 @@ import { waitlistPath } from "./marketing/site/pages";
 // no code. Continue goes to step two, the same for every address (B-67; it
 // asks the server nothing): the password, with "Email me a sign-in link"
 // under it: one email with a link and a 6-digit code (B-96), so the code works
-// when the email is opened on another device. `?with=email` (older links, an
-// expired link's return) makes step one's button send that email at once.
+// when the email is opened on another device. The code's screen leads back to
+// the email box and to the password: the steps have no address of their own,
+// so the browser's Back leaves the page, and the app has no Back.
+// `?with=email` (older links, an expired link's return) makes step one's
+// button send that email at once, with the password under it.
 // Every message about an address is the same whether or not it has an
 // account (lib/auth/authMessages). Each submit button stays disabled while
 // any navigation is busy, so nothing can be sent twice (B-1).
@@ -488,12 +491,26 @@ export default function SignIn({ loaderData, actionData: answer }: Route.Compone
               variant="primary"
               block
               className="mt-2"
-              busy={busy && busyIntent !== "passkey"}
+              busy={busy && busyIntent === (method === "email" ? "send-email" : "continue")}
               disabled={busy}
               busyLabel={method === "email" ? t("signIn.sending") : undefined}
             >
               {method === "email" ? t("signIn.sendEmail") : t("signIn.continue")}
             </Button>
+            {method === "email" && (
+              <Button
+                type="submit"
+                name="intent"
+                value="continue"
+                variant="outlined"
+                block
+                className="mt-2"
+                busy={busy && busyIntent === "continue"}
+                disabled={busy}
+              >
+                {t("signIn.usePassword")}
+              </Button>
+            )}
           </Form>
           {passkeyOffered && (
             <Form method="post" onSubmit={submitOnce} className="space-y-1">
@@ -517,16 +534,7 @@ export default function SignIn({ loaderData, actionData: answer }: Route.Compone
 
       {step === "password" && typed && (
         <div className="space-y-3">
-          <div className="text-sm">
-            <p className="wrap-anywhere">{t("signIn.signingInAs", { email: typed })}</p>
-            <Link
-              to={accountUrls.signIn(method, redirectTo)}
-              replace
-              className={`${LINK} inline-flex min-h-11 items-center`}
-            >
-              {t("signIn.otherEmail")}
-            </Link>
-          </div>
+          <SigningInAs email={typed} startOver={accountUrls.signIn(method, redirectTo)} />
           <Form method="post" onSubmit={submitOnce} className="space-y-1">
             <input type="hidden" name="intent" value="password" />
             {hidden("password")}
@@ -585,6 +593,7 @@ export default function SignIn({ loaderData, actionData: answer }: Route.Compone
 
       {step === "code" && sent?.sentTo && (
         <div className="space-y-3">
+          <SigningInAs email={sent.sentTo} startOver={accountUrls.signIn(method, redirectTo)} />
           <StatusMessage>{t("messages.signInSent", { email: sent.sentTo })}</StatusMessage>
           <Form method="post" onSubmit={submitOnce} className="space-y-1">
             <input type="hidden" name="intent" value="code" />
@@ -635,6 +644,21 @@ export default function SignIn({ loaderData, actionData: answer }: Route.Compone
               {t("signIn.resend")}
             </Button>
           </Form>
+          {/* Asks the server nothing, like step one's Continue: the same for every address. */}
+          <Form method="post" onSubmit={submitOnce}>
+            <input type="hidden" name="intent" value="continue" />
+            <input type="hidden" name="email" value={sent.sentTo} />
+            <input type="hidden" name="redirectTo" value={redirectTo} />
+            <Button
+              type="submit"
+              variant="outlined"
+              block
+              busy={busy && busyIntent === "continue"}
+              disabled={busy}
+            >
+              {t("signIn.usePassword")}
+            </Button>
+          </Form>
         </div>
       )}
 
@@ -650,6 +674,19 @@ export default function SignIn({ loaderData, actionData: answer }: Route.Compone
       )}
       <SignInHelp />
     </AuthCard>
+  );
+}
+
+/** Whose sign-in the password or the emailed code finishes, and the way back to the email box. */
+function SigningInAs({ email, startOver }: { email: string; startOver: string }) {
+  const t = useText(auth);
+  return (
+    <div className="text-sm">
+      <p className="wrap-anywhere">{t("signIn.signingInAs", { email })}</p>
+      <Link to={startOver} replace className={`${LINK} inline-flex min-h-11 items-center`}>
+        {t("signIn.otherEmail")}
+      </Link>
+    </div>
   );
 }
 
