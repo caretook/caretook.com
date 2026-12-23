@@ -5,7 +5,7 @@ import type { ServiceContext } from "./types";
 
 import { SYSTEM_USER } from "../constants";
 import { withTransaction } from "../db";
-import { contactNoticeAnswerZSchema, memberDetailsZSchema } from "../db/schema";
+import { contactNoticeAnswerZSchema, memberDetailsZSchema, sharedFieldsZSchema } from "../db/schema";
 import { isError, newError } from "../errors";
 import {
   careGroupMemberModel,
@@ -42,14 +42,12 @@ export const schemaName = memberContactShareModel.schemaName;
 
 const system = (tx: Tx) => ({ authUser: SYSTEM_USER, tx });
 
-/** A user's account contact details, held, and whether they agreed that their groups see them. Unscoped. */
+/** A user's account contact details, held. Unscoped. */
 const accountOf = async (userId: string, tx: Tx) => {
   const row = await userContactModel.holdForUser(userId, tx);
   if (isError(row)) return row;
-  return { account: accountDetails(row), agreed: !!row?.shownToGroupsAt };
+  return accountDetails(row);
 };
-
-type Account = { account: SharedContact; agreed: boolean };
 
 /** What the member's linked contacts say of them (`listNaming`'s rows of the membership's group). Unscoped. */
 const savedOf = async (tx: Tx, { userId, groupId }: { userId: string; groupId: string }) => {
@@ -67,12 +65,11 @@ const savedOf = async (tx: Tx, { userId, groupId }: { userId: string; groupId: s
 const syncShare = async (
   tx: Tx,
   membership: CareGroupMember,
-  { account, agreed }: Account,
+  account: SharedContact,
   saved: SharedContact,
 ) => {
   const share = sharedContact({
     account,
-    agreed,
     sharedFields: membership.sharedFields,
     group: groupDetails(membership),
     saved,
@@ -276,9 +273,8 @@ export const updateDetails = (
 
     let dropped = false;
     if (changed.length) {
-      const held = await accountOf(userId, tx);
-      if (isError(held)) return held;
-      const { account } = held;
+      const account = await accountOf(userId, tx);
+      if (isError(account)) return account;
       const open = await openNotices(tx, membership.id);
       if (isError(open)) return open;
       // Someone else's relabelled or reformatted value is no new one: its notice stays as it was.
@@ -345,11 +341,11 @@ const noticesOf = async (tx: Tx, membership: CareGroupMember) => {
   const open = await openNotices(tx, membership.id);
   if (isError(open)) return open;
   if (!open.length) return [];
-  const held = await accountOf(membership.userId, tx);
-  if (isError(held)) return held;
+  const account = await accountOf(membership.userId, tx);
+  if (isError(account)) return account;
   const saved = await savedOf(tx, membership);
   if (isError(saved)) return saved;
-  return differing(open, membership, held.account, saved);
+  return differing(open, membership, account, saved);
 };
 
 /**
@@ -359,7 +355,7 @@ const noticesOf = async (tx: Tx, membership: CareGroupMember) => {
 const closeSettledNotices = async (
   tx: Tx,
   membership: CareGroupMember,
-  { account }: Account,
+  account: SharedContact,
   saved: SharedContact,
 ) => {
   const open = await openNotices(tx, membership.id);
@@ -375,15 +371,15 @@ const closeSettledNotices = async (
  * the shares after.
  */
 export const noticeSaved = async (tx: Tx, membership: CareGroupMember) => {
-  const held = await accountOf(membership.userId, tx);
-  if (isError(held)) return held;
+  const account = await accountOf(membership.userId, tx);
+  if (isError(account)) return account;
   const saved = await savedOf(tx, membership);
   if (isError(saved)) return saved;
   const own = groupDetails(membership);
   const opened = differing(
     SHARED_FIELDS.filter((field) => !own[field]),
     membership,
-    held.account,
+    account,
     saved,
   ).map(({ field }) => field);
   if (!opened.length) return null;
@@ -408,6 +404,32 @@ const ownMembership = async (ctx: ServiceContext, groupId: string, tx: Tx) => {
   if (isError(membership)) return membership;
   return membership ?? notFound();
 };
+
+/**
+ * Set which of the actor's account details this group sees (`fields`, all of
+ * them): theirs alone to choose, and no other group's view changes. A detail
+ * the account lacks can be ticked: it shows once there is one. A group left
+ * seeing no phone of theirs takes them off its emergency list.
+ */
+export const setSharedFields = (
+  ctx: ServiceContext,
+  groupId: string,
+  input: z.input<typeof sharedFieldsZSchema>,
+) =>
+  withTransaction(async (tx) => {
+    const parsed = sharedFieldsZSchema.safeParse(input);
+    if (!parsed.success) return invalid("memberSharingService:invalid", parsed.error);
+    const membership = await ownMembership(ctx, groupId, tx);
+    if (isError(membership)) return membership;
+    const sharedFields = SHARED_FIELDS.filter((field) => parsed.data.includes(field));
+    if (!sameValue(sharedFields, membership.sharedFields)) {
+      const saved = await saveMembership(tx, membership, { sharedFields });
+      if (isError(saved)) return saved;
+    }
+    const droppedFrom = await rebuildShares(tx, membership.userId, groupId);
+    if (isError(droppedFrom)) return droppedFrom;
+    return { groupId, sharedFields, droppedFromEmergencyList: droppedFrom.length > 0 };
+  }, ctx);
 
 /** The actor's own unanswered notices in the group: per detail, the group's value and their account's. */
 export const contactNotices = (ctx: ServiceContext, groupId: string) =>

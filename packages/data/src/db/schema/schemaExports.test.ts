@@ -709,6 +709,7 @@ const SCHEMA_EXPORTS = [
   "setGroupLimitZSchema",
   "setRoleZSchema",
   "shareLevel",
+  "sharedFieldsZSchema",
   "sharesContactDetails",
   "sheetDoseMarkZSchema",
   "sheetDoseOutcomes",

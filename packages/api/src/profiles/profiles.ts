@@ -10,6 +10,7 @@ import {
   memberDetailsZSchema,
   memberSharingService,
   outsideContactsZSchema,
+  sharedFieldsZSchema,
   userContactService,
   userContactUpdateZSchema,
 } from "@caretook/data";
@@ -112,15 +113,22 @@ export const profileCareGroup = {
       const { groupId, userId, ...data } = input;
       return unwrap(await memberSharingService.updateDetails(context, groupId, userId, data));
     }),
+
+  /** Which of the caller's own account details this group sees: the whole choice, theirs alone. */
+  setSharedDetails: authedProcedure
+    .input(z.object({ groupId: id, fields: sharedFieldsZSchema }))
+    .handler(async ({ context, input }) =>
+      unwrap(await memberSharingService.setSharedFields(context, input.groupId, input.fields)),
+    ),
 };
 
 export const profileMe = {
-  /** The caller's own contact details (phones, contact email, address), and whether they agreed to show them. */
+  /** The caller's own contact details (phones, contact email, address); `agreed`, for an older app: whether any group sees some. */
   contact: authedProcedure.handler(async ({ context }) => unwrap(await userContactService.get(context))),
 
   /**
    * Save the caller's contact details, and say whether they hold anything now
-   * (as `me.get` does). With `agreed`, every group they're in sees them.
+   * (as `me.get` does). Nothing new is shown to a group: `careGroup.setSharedDetails` does that.
    */
   updateContact: authedProcedure.input(userContactUpdateZSchema).handler(async ({ context, input }) => {
     const contact = unwrap(await userContactService.update(context, input));

@@ -52,23 +52,13 @@ const setup = async () => {
         filter: { groupId: { type: "eq", value: inGroup }, userId: { type: "eq", value: userId } },
       }),
     );
+  /** What someone ticks for a group to see of their account. */
+  const ticked = async (who: { ctx: typeof owner.ctx }, sharedFields: SharedField[], inGroup = groupId) =>
+    ok(await memberSharingService.setSharedFields(who.ctx, inGroup, sharedFields));
   /** A member who shares a phone with the group. */
   const sharePhone = async (who: { ctx: typeof owner.ctx }) => {
-    ok(await userContactService.update(who.ctx, { phones: [PHONE], agreed: true }));
-  };
-  /** What someone chose to show the group before agreeing was one answer for all their groups. */
-  const ticked = async (who: typeof owner, sharedFields: SharedField[], inGroup = groupId) => {
-    ok(
-      await careGroupMemberModel.update({
-        ...system,
-        filter: {
-          groupId: { type: "eq", value: inGroup },
-          userId: { type: "eq", value: who.user.id },
-        },
-        data: { sharedFields },
-      }),
-    );
-    ok(await userContactService.update(who.ctx, {}));
+    ok(await userContactService.update(who.ctx, { phones: [PHONE] }));
+    await ticked(who, ["phones"]);
   };
   return { ticked, owner, admin, caretaker, viewer, outsider, groupId, membership, shareOf, sharePhone };
 };
@@ -449,28 +439,25 @@ describe("members' contact details", () => {
     }
   });
 
-  it("stay hidden from a group until their owner agrees, but for what they showed it before", async () => {
+  it("show in a group only what their owner ticked for it, whatever an older app agrees to", async () => {
     const s = await setup();
     const { group: other } = await createGroup(s.owner, [{ user: s.caretaker.user, role: "caretaker" }]);
     const account = { phones: [PHONE], contactEmail: "c@example.com", address: "Old Street" };
-    expect(ok(await userContactService.update(s.caretaker.ctx, account)).agreed).toBe(false);
+    const first = ok(await userContactService.update(s.caretaker.ctx, { ...account, agreed: true }));
+    expect(first.agreed).toBe(false);
     expect(await s.shareOf(s.caretaker.user.id)).toBeNull();
 
     await s.ticked(s.caretaker, ["address"]);
+    expect(ok(await userContactService.get(s.caretaker.ctx)).agreed).toBe(true);
     expect(await s.shareOf(s.caretaker.user.id)).toMatchObject({ address: "Old Street", phones: null });
     // A later change follows where it's shown, and shows nothing more.
     ok(await userContactService.update(s.caretaker.ctx, { address: "New Street" }));
     expect(await s.shareOf(s.caretaker.user.id)).toMatchObject({ address: "New Street", phones: null });
     expect(await s.shareOf(s.caretaker.user.id, other.id)).toBeNull();
 
-    // Agreeing, with nothing else changed, shows all of it to every group.
-    expect(ok(await userContactService.update(s.caretaker.ctx, { agreed: true })).agreed).toBe(true);
-    for (const groupId of [s.groupId, other.id])
-      expect(await s.shareOf(s.caretaker.user.id, groupId)).toMatchObject({
-        phones: [PHONE],
-        email: "c@example.com",
-        address: "New Street",
-      });
+    await s.ticked(s.caretaker, ["address", "phones"]);
+    expect(await s.shareOf(s.caretaker.user.id)).toMatchObject({ phones: [PHONE], email: null });
+    expect(await s.shareOf(s.caretaker.user.id, other.id)).toBeNull();
     // Every member reads it, the viewer included; an outsider doesn't.
     const read = async (who: typeof s.viewer) =>
       ok(
@@ -484,21 +471,33 @@ describe("members' contact details", () => {
       );
     expect(await read(s.viewer)).toMatchObject({ phones: [PHONE] });
     expect(await read(s.outsider)).toBeNull();
+
+    // Unticked, it's hidden again; only a member has ticks to set.
+    await s.ticked(s.caretaker, []);
+    expect(await s.shareOf(s.caretaker.user.id)).toBeNull();
+    expect(codeOf(await memberSharingService.setSharedFields(s.outsider.ctx, s.groupId, ["phones"]))).toBe(
+      "memberSharingService:notFound",
+    );
   });
 
-  it("show in a group joined or started later only once agreed to", async () => {
+  it("don't show in a group joined or started later until they're ticked for it", async () => {
     const s = await setup();
     await s.sharePhone(s.caretaker);
-    ok(await userContactService.update(s.viewer.ctx, { phones: [PHONE] }));
-    const { group: later } = await createGroup(s.owner, [
-      { user: s.caretaker.user, role: "caretaker" },
-      { user: s.viewer.user, role: "viewer" },
-    ]);
-    expect(await s.shareOf(s.caretaker.user.id, later.id)).toMatchObject({ phones: [PHONE] });
-    expect(await s.shareOf(s.viewer.user.id, later.id)).toBeNull();
-
+    const { group: later } = await createGroup(s.owner, [{ user: s.caretaker.user, role: "caretaker" }]);
     const { group: started } = await createGroup(s.caretaker, []);
-    expect(await s.shareOf(s.caretaker.user.id, started.id)).toMatchObject({ phones: [PHONE] });
+    for (const group of [later, started]) expect(await s.shareOf(s.caretaker.user.id, group.id)).toBeNull();
+  });
+
+  it("take a member off the emergency list when their phone is unticked", async () => {
+    const s = await setup();
+    await s.sharePhone(s.caretaker);
+    ok(
+      await emergencyContactService.setOrder(s.owner.ctx, s.groupId, [
+        { kind: "member", userId: s.caretaker.user.id },
+      ]),
+    );
+    expect(await s.ticked(s.caretaker, ["email"])).toMatchObject({ droppedFromEmergencyList: true });
+    expect((await s.membership(s.caretaker.user.id)).emergencyRank).toBeNull();
   });
 
   it("disappear from a group when the member leaves, or is removed", async () => {
@@ -541,6 +540,7 @@ describe("a member's details for one group", () => {
     const s = await setup();
     const { group: other } = await createGroup(s.owner, [{ user: s.caretaker.user, role: "caretaker" }]);
     await s.sharePhone(s.caretaker);
+    await s.ticked(s.caretaker, ["phones"], other.id);
 
     const saved = ok(await details(s, s.owner, { relationship: "Son", phones: [GROUP_PHONE] }));
     expect(saved).toMatchObject({ relationship: "Son", phones: [GROUP_PHONE], email: null });
@@ -595,19 +595,19 @@ describe("a member's details for one group", () => {
   });
 });
 
-describe("a first contact save made while its owner joins a group", () => {
+describe("a first contact save made while its owner ticks a group to see it", () => {
   it("is shown to that group", async () => {
     const s = await setup();
-    const { id } = s.outsider.user;
-    // Holding their contact details makes both wait, the membership made but not committed.
+    const { id } = s.viewer.user;
+    // Holding their contact details makes both wait, the tick set but not committed.
     const gate = await getDb().$client.connect();
     const key = `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`;
     try {
       await gate.query("BEGIN");
       await gate.query(key, [`user_contact:${id}`]);
       const both = Promise.all([
-        careGroupMemberService.create(system, { groupId: s.groupId, userId: id, role: "caretaker" }),
-        userContactService.update(s.outsider.ctx, { phones: [PHONE], agreed: true }),
+        s.ticked(s.viewer, ["phones"]),
+        userContactService.update(s.viewer.ctx, { phones: [PHONE] }),
       ]);
       await vi.waitFor(
         async () => {
@@ -716,10 +716,7 @@ describe("the notice that a group detail differs from the account's", () => {
     await s.ticked(s.caretaker, ["phones"], seeing.id);
     await s.set(s.owner, { phones: [GROUP_PHONE] });
     expect((await s.answer("copy")).answered).toBe(true);
-    expect(ok(await userContactService.get(s.caretaker.ctx))).toMatchObject({
-      phones: [GROUP_PHONE],
-      agreed: false,
-    });
+    expect(ok(await userContactService.get(s.caretaker.ctx))).toMatchObject({ phones: [GROUP_PHONE] });
     expect(await s.shareOf(s.id, other.id)).toBeNull();
     expect(await s.shareOf(s.id, seeing.id)).toMatchObject({ phones: [GROUP_PHONE] });
   });

@@ -38,7 +38,6 @@ describe("profile seeds", () => {
     for (const member of SEED_MEMBERS.filter((m) => m.emergencyRank !== null || m.isPrimaryContact)) {
       const share = sharedContact({
         account: accountDetails(member.contact),
-        agreed: false,
         sharedFields: member.sharedFields,
         group: groupDetails(null),
         saved: groupDetails(null),

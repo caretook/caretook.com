@@ -990,7 +990,6 @@ export const seed = async (now: number) => {
     const membership = memberships.find((m) => m.userId === uid);
     const share = sharedContact({
       account: accountDetails(member.contact),
-      agreed: false,
       sharedFields: member.sharedFields,
       group: groupDetails(null),
       saved: groupDetails(null),

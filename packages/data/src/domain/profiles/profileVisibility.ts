@@ -153,24 +153,22 @@ export const heldDetails = (group: SharedContact, saved: SharedContact): SharedC
 
 /**
  * What a group sees of a member's contact details. Per detail: the group's own
- * value, else the account's when the member `agreed` that their groups see it
- * or it's among the membership's `sharedFields`, else the one `saved` on a
- * contact linked to them, else nothing.
+ * value, else the account's when the member ticked it for that group (the
+ * membership's `sharedFields`), else the one `saved` on a contact linked to
+ * them, else nothing.
  */
 export const sharedContact = ({
   account,
-  agreed,
   sharedFields,
   group,
   saved,
 }: {
   account: SharedContact;
-  agreed: boolean;
   sharedFields: readonly SharedField[] | null | undefined;
   group: SharedContact;
   saved: SharedContact;
 }): SharedContact => {
-  const shown = (field: SharedField) => agreed || !!sharedFields?.includes(field);
+  const shown = (field: SharedField) => !!sharedFields?.includes(field);
   return {
     phones: group.phones ?? (shown("phones") ? account.phones : null) ?? saved.phones,
     email: group.email ?? (shown("email") ? account.email : null) ?? saved.email,

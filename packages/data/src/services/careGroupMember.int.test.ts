@@ -30,6 +30,7 @@ import {
   googleConnectionService,
   timelineEntryService,
   todoService,
+  memberSharingService,
   userContactService,
   userService,
 } from ".";
@@ -623,9 +624,9 @@ describe("careGroupMemberModel: one lock order", () => {
       ok(
         await userContactService.update(who.ctx, {
           phones: [{ label: "Mobile", number: "(555) 010-2299" }],
-          agreed: true,
         }),
       );
+      ok(await memberSharingService.setSharedFields(who.ctx, w.groupId, ["phones"]));
     }
     // Creation order the reverse of id order, so a lock taken by creation
     // order would cross the role change's id-order lock.

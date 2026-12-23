@@ -35,18 +35,16 @@ export default {
       easy_viewer: "observador en vista fácil",
     },
     roleSees: {
-      owner:
-        "Todo lo del grupo, incluidos los datos de contacto, el seguro y los contactos externos de la persona a tu cuidado.",
-      admin:
-        "Todo lo del grupo, incluidos los datos de contacto, el seguro y los contactos externos de la persona a tu cuidado.",
+      owner: "Todo lo del grupo, incluidos los datos de contacto y el seguro de la persona a tu cuidado.",
+      admin: "Todo lo del grupo, incluidos los datos de contacto y el seguro de la persona a tu cuidado.",
       caretaker:
-        "Todo lo relacionado con el cuidado, incluidos los datos de contacto, el seguro y los contactos externos de la persona a tu cuidado.",
+        "Todo lo relacionado con el cuidado, incluidos los datos de contacto y el seguro de la persona a tu cuidado.",
       viewer:
-        "La cronología, los medicamentos, los profesionales de salud, los eventos, las tareas y el perfil básico de la persona a tu cuidado. No ve sus teléfonos, correo, dirección, seguro ni contactos externos.",
+        "La cronología, los medicamentos, los profesionales de salud, los eventos, las tareas, los contactos de emergencia y el perfil básico de la persona a tu cuidado. No ve sus teléfonos, correo ni seguro.",
       easy_helper:
-        "El cuidado del grupo en la vista fácil. No ve los teléfonos, el correo, la dirección, el seguro ni los contactos externos de la persona a tu cuidado.",
+        "El cuidado del grupo en la vista fácil. No ve los teléfonos, el correo ni el seguro de la persona a tu cuidado.",
       easy_viewer:
-        "El cuidado del grupo en la vista fácil. No ve los teléfonos, el correo, la dirección, el seguro ni los contactos externos de la persona a tu cuidado.",
+        "El cuidado del grupo en la vista fácil. No ve los teléfonos, el correo ni el seguro de la persona a tu cuidado.",
     },
     roleChanges: {
       owner:

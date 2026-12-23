@@ -132,6 +132,7 @@ export function MemberItem({
             </p>
           )}
           {contactLines.length > 0 && <ContactLines lines={contactLines} data-member-contact="" />}
+          {differences.length > 0 && <ContactNotice userId={userId} differences={differences} />}
           {removing && <Message>{access?.leave ? t("list.leaving") : t("list.removing")}</Message>}
           {removeError && <Message tone="error">{removeError}</Message>}
         </div>
@@ -163,7 +164,6 @@ export function MemberItem({
           onClose={() => setEditing(false)}
         />
       )}
-      {differences.length > 0 && <ContactNotice userId={userId} differences={differences} />}
     </ListRow>
   );
 }

@@ -227,14 +227,23 @@ describe("emergency contacts", () => {
 });
 
 describe("members' contact details", () => {
-  it("stay private until agreed to, and never return a sign-in email", async () => {
+  it("stay private until ticked for a group, whatever an older app agrees to, and never return a sign-in email", async () => {
     const s = await setup();
     const { api } = s.caretaker;
     const none = { phones: [], contactEmail: null, address: null, agreed: false };
     expect(await api.me.contact()).toEqual(none);
-    const saved = await api.me.updateContact({ phones: [PHONE], contactEmail: "c@example.com" });
+    const saved = await api.me.updateContact({
+      phones: [PHONE],
+      contactEmail: "c@example.com",
+      agreed: true,
+    });
     expect(saved).toMatchObject({ phones: [PHONE], agreed: false, droppedFromEmergencyLists: [] });
-    expect((await api.me.updateContact({ agreed: true })).agreed).toBe(true);
+    const target = { groupId: s.groupId, userId: s.caretaker.user.id };
+    const shown = async () =>
+      (await s.owner.api.careGroup.updateMemberDetails({ ...target, relationship: "Aide" })).share;
+    expect(await shown()).toBeNull();
+    await api.careGroup.setSharedDetails({ groupId: s.groupId, fields: ["phones"] });
+    expect(await shown()).toMatchObject({ phones: [PHONE], email: null });
     expect(await api.me.contact()).toMatchObject({ contactEmail: "c@example.com", agreed: true });
     const members = await s.viewer.api.careGroup.members({ groupId: s.groupId });
     expect(JSON.stringify(members)).not.toContain("@example.com");

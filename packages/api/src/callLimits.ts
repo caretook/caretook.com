@@ -215,6 +215,7 @@ export const CALL_LIMITS: Record<string, CallEntry> = {
   "careGroup.setEmergencyContacts": signedIn,
   "careGroup.setPrimaryContact": signedIn,
   "careGroup.updateMemberDetails": signedIn,
+  "careGroup.setSharedDetails": signedIn,
   "careGroup.linkContact": signedIn,
   "careGroup.unlinkContact": signedIn,
   "timeline.list": signedIn,

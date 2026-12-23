@@ -1228,9 +1228,9 @@ describe("read tools", { timeout: 60_000 }, () => {
     ok(
       await userContactService.update(w.caretaker.ctx, {
         address: "22 Maple Ave\nEugene, OR 97401",
-        agreed: true,
       }),
     );
+    ok(await memberSharingService.setSharedFields(w.caretaker.ctx, w.group.id, ["address"]));
     const places = {
       // As the place picker saves a member's address: "Name, address" on one line.
       "Lunch at Cara's": "caretaker, 22 Maple Ave, Eugene, OR 97401",
@@ -1265,7 +1265,8 @@ describe("read tools", { timeout: 60_000 }, () => {
       [w.caretaker, "7 Pine Rd, Salem, OR 97301"],
       [w.owner, "3 Elm St, Salem, OR 97301"],
     ] as const) {
-      ok(await userContactService.update(member.ctx, { address, agreed: true }));
+      ok(await userContactService.update(member.ctx, { address }));
+      ok(await memberSharingService.setSharedFields(member.ctx, w.group.id, ["address"]));
     }
     const places = {
       "Street only": "7 Pine Rd",
@@ -2074,9 +2075,9 @@ describe("read tools: nothing private leaves", { timeout: 60_000 }, () => {
           phones: [{ label: "Cell", number: secrets.memberPhone }],
           contactEmail: secrets.memberEmail,
           address: secrets.memberAddress,
-          agreed: true,
         }),
       );
+      ok(await memberSharingService.setSharedFields(who.ctx, w.group.id, ["phones", "email", "address"]));
       ok(
         await memberSharingService.updateDetails(who.ctx, w.group.id, who.user.id, {
           relationship: "Son",

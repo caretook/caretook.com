@@ -118,8 +118,8 @@ const revokeInvitesOf = async (
 
 /**
  * Add a user to a group directly. Normal sign-ups come through invites;
- * this is for staff tools, tests and accepting an invite. The group sees at
- * once the contact details they agreed to show their groups.
+ * this is for staff tools, tests and accepting an invite. The group sees
+ * none of their account's contact details until they tick them for it.
  */
 export const create = (ctx: ServiceContext, data: CareGroupMemberInsert) =>
   withTransaction(async (tx) => {

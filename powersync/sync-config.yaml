@@ -39,7 +39,7 @@ streams:
       - SELECT id, name, easy_tiles, created_at, updated_at, created_by, updated_by, connectors_enabled, details_outside_allowed, connectors_read_only, connectors_files_enabled, document_audience, entry_file_audience FROM care_group WHERE id IN my_groups
       # `invited_by` and `created_at`: who invited each member and when they joined (the Members page).
       # `relationship`, and the group's own contact details for the member (`contact_*`);
-      # `shared_fields`: what it sees of their account's, for older app versions;
+      # `shared_fields`: what they ticked for it to see of their account's (their Contact page);
       # `emergency_rank` and `is_primary_contact`: the emergency list's badges;
       # `emergency_dropped_at`: the managers' note when someone fell off it.
       - >-

@@ -213,7 +213,7 @@ describe("a detail someone else set that differs from your account's", () => {
     ["Use my account's here", "account"],
     ["Copy to my account", "copy"],
     ["Leave it", "leave"],
-  ])("%s answers for that detail, with the value it showed, and its notice goes", async (name, choice) => {
+  ])("%s answers for that detail, with the group's value, and its line goes", async (name, choice) => {
     const calls = apiCalls();
     let left = DIFFERENCES;
     await open(
@@ -226,11 +226,11 @@ describe("a detail someone else set that differs from your account's", () => {
       }),
     );
     const phones = page.getByCss('[data-contact-notice="phones"]');
-    await expect.element(phones.getByText(PHONE, { exact: true })).toBeVisible();
-    await expect.element(phones.getByText(PHONE_2, { exact: true })).toBeVisible();
+    await expect.element(phones.filter({ hasText: PHONE_2 })).toBeVisible();
     expect(rowOf(TEST_USER.id)?.querySelectorAll("[data-contact-notice]")).toHaveLength(2);
     expect(rowOf(CT.id)?.querySelector("[data-contact-notice]")).toBeNull();
-    await userEvent.click(phones.getByRole("button", { name }));
+    await userEvent.click(phones.getByRole("button"));
+    await userEvent.click(page.getByRole("menuitem", { name }));
     await expect.element(phones).not.toBeInTheDocument();
     await expect.element(page.getByCss('[data-contact-notice="address"]')).toBeVisible();
     expect(calls.of("me.answerContactNotice")).toEqual([
@@ -239,18 +239,19 @@ describe("a detail someone else set that differs from your account's", () => {
   });
 
   test("an answer to a value that changed meanwhile is refused, and the new value shows", async () => {
-    let now = PHONE;
+    let now = PHONE_2;
     await open({
-      "me.contactNotices": () => [{ ...DIFFERENCES[0], group: [{ label: "", number: now }] }],
+      "me.contactNotices": () => [{ ...DIFFERENCES[0], account: [{ label: "", number: now }] }],
       "me.answerContactNotice": () => {
         now = "(555) 010-1777";
         return { answered: false, notices: [] };
       },
     });
     const phones = page.getByCss('[data-contact-notice="phones"]');
-    await userEvent.click(phones.getByRole("button", { name: "Leave it" }));
+    await userEvent.click(phones.getByRole("button"));
+    await userEvent.click(page.getByRole("menuitem", { name: "Leave it" }));
     await expect.element(page.getByRole("alert")).toBeVisible();
-    await expect.element(phones.getByText("(555) 010-1777", { exact: true })).toBeVisible();
+    await expect.element(phones.filter({ hasText: "(555) 010-1777" })).toBeVisible();
   });
 
   test("the page is whole when they can't be read", async () => {

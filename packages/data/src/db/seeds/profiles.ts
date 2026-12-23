@@ -194,7 +194,6 @@ export const seed = async () => {
       // The projection, as memberSharingService would write it.
       const share = sharedContact({
         account: accountDetails(member.contact),
-        agreed: false,
         sharedFields: member.sharedFields,
         group: groupDetails(null),
         saved: groupDetails(null),

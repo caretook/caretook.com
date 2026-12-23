@@ -4,7 +4,7 @@ import type { ActionResult } from "~/lib/core/api";
 import { labelWords, members } from "@caretook/data/i18n";
 import { sharedField } from "@caretook/data/labels/profiles";
 import { useFetcher } from "react-router";
-import { Button, Message, Notice } from "~/components/ui";
+import { Menu, Message } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { oneLine } from "~/lib/profiles/memberContact";
@@ -24,9 +24,10 @@ export type NoticeAnswered = ActionResult & { changed?: true };
 export const NOTICE_FIELD = "answer";
 
 /**
- * On your own card: each detail someone else set for this group that differs
- * from your account's, with both and three answers: show your account's here,
- * copy the group's to your account, or leave both. Only you see it.
+ * On your own card: a quiet line for each detail the group holds for you that
+ * differs from your account's, saying your account's (the group's is above
+ * it). Its Change menu has three answers: show your account's here, copy the
+ * group's to your account, or leave both. Only you see it.
  */
 export function ContactNotice({ userId, differences }: { userId: string; differences: ContactDifference[] }) {
   const fetcher = useFetcher<NoticeAnswered>();
@@ -34,7 +35,6 @@ export function ContactNotice({ userId, differences }: { userId: string; differe
   const words = useWords();
   const busy = fetcher.state !== "idle";
   const result = busy ? undefined : fetcher.data;
-  const sent = fetcher.formData?.get(NOTICE_FIELD);
   const answer = (value: ContactNoticeAnswer) =>
     void fetcher.submit(
       { intent: "answerNotice", [NOTICE_FIELD]: JSON.stringify(value), [FOR_USER_FIELD]: userId },
@@ -49,35 +49,23 @@ export function ContactNotice({ userId, differences }: { userId: string; differe
   return (
     <>
       {differences.map(({ field, group, account }) => (
-        <Notice key={field} data-contact-notice={field} className="mt-2">
-          <p className="font-medium">
-            {t("notice.title", { detail: labelWords({ sharedField }, field, words) })}
-          </p>
-          <dl className="my-1 break-words">
-            <div>
-              <dt className="inline">{t("notice.group")}</dt> <dd className="inline">{asText(group)}</dd>
-            </div>
-            <div>
-              <dt className="inline">{t("notice.account")}</dt> <dd className="inline">{asText(account)}</dd>
-            </div>
-          </dl>
-          <div className="flex flex-wrap gap-2">
-            {choices.map(([choice, label]) => {
-              const value: ContactNoticeAnswer = { field, choice, groupValue: group };
-              return (
-                <Button
-                  key={choice}
-                  size="sm"
-                  disabled={busy}
-                  busy={busy && sent === JSON.stringify(value)}
-                  onClick={() => answer(value)}
-                >
-                  {label}
-                </Button>
-              );
-            })}
-          </div>
-        </Notice>
+        <p key={field} data-contact-notice={field} className="text-muted text-sm break-words">
+          {t("notice.account", { value: asText(account) })}{" "}
+          <Menu
+            label={t("notice.changeDetail", { detail: labelWords({ sharedField }, field, words) })}
+            variant="ghost"
+            size="xs"
+            hitArea
+            isDisabled={busy}
+            items={choices.map(([choice, label]) => ({
+              id: choice,
+              label,
+              onAction: () => answer({ field, choice, groupValue: group }),
+            }))}
+          >
+            {t("notice.change")}
+          </Menu>
+        </p>
       ))}
       {result?.ok && result.changed && <Message tone="error">{t("notice.changed")}</Message>}
       {result && !result.ok && <Message tone="error">{result.error}</Message>}

@@ -14,6 +14,7 @@ import {
   heldDetails,
   readableRecipientGroups,
   savedDetails,
+  SHARED_FIELDS,
   sharedContact,
   sharesAnything,
   visibleSharedFields,
@@ -85,19 +86,18 @@ describe("what a group sees of a member's contact details", () => {
   });
   const none = { phones: null, email: null, address: null };
   const see = (over: Partial<Parameters<typeof sharedContact>[0]>) =>
-    sharedContact({ account, agreed: false, sharedFields: [], group: none, saved: none, ...over });
+    sharedContact({ account, sharedFields: [], group: none, saved: none, ...over });
 
-  it("is nothing of the account's until the member agrees, but what they showed this group before", () => {
+  it("is only what the member ticked of the account's", () => {
     expect(see({})).toEqual(none);
     expect(sharesAnything(see({}))).toBe(false);
     expect(see({ sharedFields: ["phones", "address"] })).toEqual({ ...account, email: null });
-    expect(see({ agreed: true })).toEqual(account);
   });
 
   it("is the group's own value where there is one, else the account's", () => {
     const group = groupDetails({ contactPhones: OTHER, contactEmail: "", contactAddress: null });
     expect(see({ group })).toEqual({ ...none, phones: OTHER });
-    expect(see({ group, agreed: true })).toEqual({ ...account, phones: OTHER });
+    expect(see({ group, sharedFields: SHARED_FIELDS })).toEqual({ ...account, phones: OTHER });
     expect(visibleSharedFields(see({ group, sharedFields: ["email"] }))).toEqual(["phones", "email"]);
   });
 
@@ -129,7 +129,9 @@ describe("what a group sees of a member's contact details", () => {
 
   it("makes an emergency contact only of someone whose phone it sees", () => {
     expect(canBeEmergencyContact(see({ sharedFields: ["email"] }))).toBe(false);
-    expect(canBeEmergencyContact(see({ account: accountDetails(null), agreed: true }))).toBe(false);
+    expect(canBeEmergencyContact(see({ account: accountDetails(null), sharedFields: ["phones"] }))).toBe(
+      false,
+    );
     expect(canBeEmergencyContact(see({ group: { ...none, phones: OTHER } }))).toBe(true);
   });
 
