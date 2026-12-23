@@ -54,8 +54,9 @@ export default {
       stay: "No cerrar sesión",
       anyway: "Cerrar sesión de todos modos",
       sent: {
-        title: "Todos tus cambios llegaron al servidor",
-        message: "¿Cerrar sesión ahora?",
+        title: "No queda nada por enviar",
+        message: "Ya puedes cerrar sesión.",
+        confirm: "Cerrar sesión ahora",
       },
       uncounted: {
         title: "No pudimos comprobar si hay cambios sin enviar",

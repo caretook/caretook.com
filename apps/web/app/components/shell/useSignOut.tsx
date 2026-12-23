@@ -8,7 +8,8 @@ import { useWaitingCount } from "~/lib/documents/uploadOutbox";
 import { useSyncState, useSyncStateReader } from "~/lib/sync";
 import { SignOutDialog } from "./SignOutDialog";
 
-const selectWaiting = (s: SyncState) => s.waiting;
+/** Waiting or not saved: a change the server refuses leaves the queue for "Changes not saved", and a wipe loses it too. */
+const selectUnsent = (s: SyncState) => s.waiting + s.notSaved;
 const selectNothing = () => 0;
 
 /**
@@ -19,7 +20,8 @@ const selectNothing = () => 0;
  * The POST names `userId`, so a stale tab never ends someone else's session;
  * their reports are counted when Sign out is pressed. The upload queue
  * is read then too, and followed only while the dialog asks, so its screen
- * doesn't render again on each write.
+ * doesn't render again on each write. A change the server refuses meanwhile
+ * still counts; those not saved before the press don't, as they don't ask.
  */
 export function useSignOut(userId: string) {
   const submit = useSubmit();
@@ -27,7 +29,9 @@ export function useSignOut(userId: string) {
   const files = useWaitingCount();
   const [reports, setReports] = useState(0);
   const [asking, setAsking] = useState(false);
-  const queued = useSyncState(asking ? selectWaiting : selectNothing) ?? 0;
+  const [refusedBefore, setRefusedBefore] = useState(0);
+  const unsentNow = useSyncState(asking ? selectUnsent : selectNothing) ?? 0;
+  const queued = Math.max(0, unsentNow - refusedBefore);
   // POST, as the old header form did (a GET link could be triggered by any page).
   const signOut = () => void submit({ userId }, { method: "post", action: "/sign-out" });
   const waiting = queued + files + reports;
@@ -36,7 +40,9 @@ export function useSignOut(userId: string) {
     start: () => {
       const kept = waitingReportCount(userId);
       setReports(kept);
-      const unsent = (readSync()?.waiting ?? 0) + files;
+      const sync = readSync();
+      setRefusedBefore(sync?.notSaved ?? 0);
+      const unsent = (sync?.waiting ?? 0) + files;
       if (localCopyFate({ reason: "signOut", waiting: unsent + kept }) === "ask") setAsking(true);
       else signOut();
     },

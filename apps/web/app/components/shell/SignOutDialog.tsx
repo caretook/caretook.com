@@ -6,7 +6,7 @@ import { activeWords } from "~/lib/i18n/useWords";
 
 /**
  * The sign-out dialog's words for `waiting` changes still on this device: null
- * when they couldn't be counted, 0 when the last was sent while it asked.
+ * when they couldn't be counted, 0 when none is waiting any more, though it asked.
  */
 export const signOutWarning = (waiting: number | null) => {
   const t = activeWords().of(frame);
@@ -49,7 +49,7 @@ export function SignOutDialog({
       title={warning.title}
       message={warning.message}
       cancelLabel={t("signOut.stay")}
-      confirmLabel={t(shown === 0 ? "account.signOut" : "signOut.anyway")}
+      confirmLabel={t(shown === 0 ? "signOut.sent.confirm" : "signOut.anyway")}
       confirmVariant={shown === 0 ? "primary" : "danger"}
       onConfirm={onConfirm}
       onClose={onClose}
