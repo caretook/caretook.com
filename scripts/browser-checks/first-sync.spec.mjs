@@ -4,7 +4,8 @@
 // 1. Normal sign-in (fast first sync): straight to the timeline, no syncing state.
 // 2. Reload a synced timeline: no syncing state. Then a sheet's URL loaded as a
 //    page (a deep link after a full load) opens the sheet (closing it, filters
-//    kept, is timelineSheetUrls.browser.test.tsx's). Then a new care group
+//    kept, is timelineSheetUrls.browser.test.tsx's), and one that can't open is
+//    its list. Then a new care group
 //    (careGroup.create) syncs in, opens on its setup pages, and Later reaches
 //    its timeline.
 // 3. Slow first sync (the device's proxy holds PowerSync's traffic for HOLD_MS):
@@ -57,6 +58,8 @@ const PS_URL =
   "http://localhost:8080";
 const PS_PORT = String(new URL(PS_URL).port || 80);
 const HOLD_MS = Number(process.env.HOLD_MS ?? 4000);
+/** A record id no seed has. */
+const GONE = "0b6f3c1e-5d1a-4c2e-9a77-3f1d2b8cffff";
 const IPHONE_UA =
   "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1";
 
@@ -174,6 +177,25 @@ test("a normal sign-in, a reload, a sheet's URL and a new group", { tag: "@smoke
     await expect(page.locator("main ol").first()).toBeVisible({ timeout: 20_000 });
     await expect(dialog).toHaveCount(0);
     expect(errors.slice(before)).toEqual([]);
+  });
+
+  await test.step("a gone record's sheet URL loaded as a page is its list, with no error", async () => {
+    const group = path.replace(/\/timeline$/, "");
+    for (const [list, sheet] of [
+      ["contacts", `${GONE}/edit`],
+      ["todos", `${GONE}/edit`],
+      ["periods", `${GONE}/edit`],
+      ["medications/schedule", `${GONE}/edit`],
+      ["medications/list", `${GONE}/edit`],
+      ["profile", `insurance/${GONE}`],
+    ]) {
+      const before = errors.length;
+      await page.goto(`${group}/${list}/${sheet}`);
+      await page.waitForURL((url) => url.pathname === `${group}/${list}`, { timeout: 20_000 });
+      await expect(page.locator("main h1").first(), list).toBeVisible({ timeout: 20_000 });
+      await expect(dialog, list).toHaveCount(0);
+      expect(errors.slice(before), list).toEqual([]);
+    }
   });
 
   // A new care group: careGroup.create on the server, then the group syncs
